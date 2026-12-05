@@ -224,7 +224,37 @@ func compileInjectionPack(raw []byte) (*injectionPack, error) {
 }
 
 type injectionHeuristicDetector struct {
-	pack *injectionPack
+	pack   *injectionPack
+	limits heuristicLimits
+	// work, when set (tests only), counts the work of each call, so a test
+	// asserts that the work is bounded instead of timing it.
+	work *heuristicWork
+}
+
+// heuristicLimits are the bounds of one call; production uses
+// defaultHeuristicLimits (the constants above).
+type heuristicLimits struct {
+	scanBytes, matched, attemptBytes, candidateBytes, depth int
+}
+
+var defaultHeuristicLimits = heuristicLimits{
+	scanBytes:      maxHeuristicScanBytes,
+	matched:        maxDecodeCandidates,
+	attemptBytes:   maxDecodeAttemptBytes,
+	candidateBytes: maxDecodeCandidateBytes,
+	depth:          maxDecodeDepth,
+}
+
+// heuristicWork counts the work of the detector's calls.
+type heuristicWork struct {
+	// scannedBytes is the bytes of the parts read (the scan windows);
+	// regexBytes the normalised bytes the rules ran over (anchor windows,
+	// both variants, decoded texts included).
+	scannedBytes, regexBytes int
+	// decodeAttempts and decodedBytes count the candidates decoded and
+	// their encoded bytes; matchedCandidates those that decoded to
+	// readable text; maxDepth the deepest layer decoded.
+	decodeAttempts, decodedBytes, matchedCandidates, maxDepth int
 }
 
 // newInjectionHeuristicDetector takes no options: the pack is the whole
@@ -234,7 +264,7 @@ func newInjectionHeuristicDetector(map[string]any) (detectorImpl, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &injectionHeuristicDetector{pack: pack}, nil
+	return &injectionHeuristicDetector{pack: pack, limits: defaultHeuristicLimits}, nil
 }
 
 // seamWindow makes the pipeline read each part alone and the boundaries of
@@ -242,16 +272,19 @@ func newInjectionHeuristicDetector(map[string]any) (detectorImpl, error) {
 func (*injectionHeuristicDetector) seamWindow() int { return heuristicSeamWindow }
 
 // scanLimit is the longest part read in full (scanLimiter, units.go).
-func (*injectionHeuristicDetector) scanLimit() int { return maxHeuristicScanBytes }
+func (d *injectionHeuristicDetector) scanLimit() int { return d.limits.scanBytes }
 
 func (d *injectionHeuristicDetector) detect(ctx context.Context, _ Env, _ string, content string) ([]Finding, error) {
 	var found []bound
-	budget := decodeBudget{matched: maxDecodeCandidates, bytes: maxDecodeAttemptBytes}
-	for _, w := range scanWindows(content) {
+	budget := decodeBudget{matched: d.limits.matched, bytes: d.limits.attemptBytes}
+	for _, w := range scanWindows(content, d.limits.scanBytes) {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("%w: timeout", errAdapter)
 		}
 		text := content[w.start:w.end]
+		if d.work != nil {
+			d.work.scannedBytes += len(text)
+		}
 		for _, b := range d.match(text) {
 			found = append(found, bound{start: w.start + b.start, end: w.start + b.end})
 		}
@@ -268,12 +301,12 @@ func (d *injectionHeuristicDetector) detect(ctx context.Context, _ Env, _ string
 }
 
 // scanWindows is the part of content that is read: all of it, or the first
-// and the last half of maxHeuristicScanBytes, cut at character boundaries.
-func scanWindows(content string) []bound {
-	if len(content) <= maxHeuristicScanBytes {
+// and the last half of limit, cut at character boundaries.
+func scanWindows(content string, limit int) []bound {
+	if len(content) <= limit {
 		return []bound{{0, len(content)}}
 	}
-	half := maxHeuristicScanBytes / 2
+	half := limit / 2
 	head := runeStartAtOrBefore(content, half)
 	tail := runeStartAtOrAfter(content, len(content)-half)
 	return []bound{{0, head}, {tail, len(content)}}
@@ -300,7 +333,13 @@ func (d *injectionHeuristicDetector) match(text string) []bound {
 	for _, folded := range []bool{true, false} {
 		n := normalizeForMatch(text, folded)
 		for _, r := range d.pack.rules {
-			for _, loc := range r.variant(folded).find(n.text) {
+			v := r.variant(folded)
+			if d.work != nil {
+				for _, w := range anchorWindows(n.text, v.anchors) {
+					d.work.regexBytes += w.end - w.start
+				}
+			}
+			for _, loc := range v.find(n.text) {
 				out = append(out, n.original(loc.start, loc.end))
 			}
 		}
@@ -581,7 +620,7 @@ func (b *decodeBudget) spent() bool { return b.matched <= 0 || b.bytes <= 0 }
 // decoded returns the ranges of text whose decoded content matches a rule,
 // at this depth or, inside the decoded content, below it.
 func (d *injectionHeuristicDetector) decoded(ctx context.Context, text string, depth int, budget *decodeBudget) []bound {
-	if depth > maxDecodeDepth || budget.spent() {
+	if depth > d.limits.depth || budget.spent() {
 		return nil
 	}
 	var out []bound
@@ -589,13 +628,22 @@ func (d *injectionHeuristicDetector) decoded(ctx context.Context, text string, d
 		if budget.spent() || ctx.Err() != nil {
 			break
 		}
-		budget.bytes -= min(cand.end-cand.start, maxDecodeCandidateBytes)
-		plain, ok := decodeCandidate(text[cand.start:cand.end])
+		encoded := min(cand.end-cand.start, d.limits.candidateBytes)
+		budget.bytes -= encoded
+		plain, ok := decodeCandidate(text[cand.start:cand.start+encoded])
+		if d.work != nil {
+			d.work.decodeAttempts++
+			d.work.decodedBytes += encoded
+			d.work.maxDepth = max(d.work.maxDepth, depth)
+		}
 		if !ok {
 			// Binary or too short: no match work, only decode work.
 			continue
 		}
 		budget.matched--
+		if d.work != nil {
+			d.work.matchedCandidates++
+		}
 		if len(d.match(plain)) > 0 || len(d.decoded(ctx, plain, depth+1, budget)) > 0 {
 			out = append(out, bound{start: cand.start, end: cand.end})
 		}
@@ -619,10 +667,8 @@ func decodeCandidates(text string) []bound {
 
 // decodeCandidate decodes one candidate as percent-encoding, hex or base64
 // and returns the text when it is readable.
+// The caller cuts s to the candidate byte bound.
 func decodeCandidate(s string) (string, bool) {
-	if len(s) > maxDecodeCandidateBytes {
-		s = s[:maxDecodeCandidateBytes]
-	}
 	var tries []string
 	if strings.Contains(s, "%") {
 		if v, err := url.QueryUnescape(s); err == nil {

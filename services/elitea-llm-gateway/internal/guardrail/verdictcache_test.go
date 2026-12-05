@@ -52,7 +52,7 @@ func (c *countingDetector) detect(_ context.Context, _ Env, _ string, content st
 }
 
 func countingRow(d detectorImpl, action string) *Row {
-	return &Row{Name: "r", Stage: StageInput, Timeout: DefaultTimeout, FailMode: FailOpen, Revision: "rev-1",
+	return &Row{Name: "r", Stage: StageInput, Timeout: hangGuardTimeout, FailMode: FailOpen, Revision: "rev-1",
 		Detectors: []*Detector{{Name: "d", Type: TypeHTTP, Action: action, Content: ContentAll, Slot: SlotPromptInjection, impl: d}}}
 }
 

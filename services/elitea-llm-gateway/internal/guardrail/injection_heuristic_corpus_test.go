@@ -97,6 +97,10 @@ func heuristicRow(t *testing.T) *Row {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A deadline that only a hang reaches: a loaded test runner must not
+	// turn a slow scan into error_open (the work bounds are asserted on
+	// counted work, injection_heuristic_test.go).
+	row.Timeout = hangGuardTimeout
 	return row
 }
 
