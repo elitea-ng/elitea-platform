@@ -15,6 +15,10 @@
 - A refusal that passes through two writers raises one signal. A refused
   sealed session cookie that falls through to a refused ordinary session
   cookie raises two signals with distinct event ids.
+- When the pre-authentication aggregation table is full, its overflow
+  entries now keep the first `reason` label, one entry per type and
+  reason, so a flood of requests without a credential (`no_credential`)
+  never absorbs failed sign-ins.
 - A store that did not answer (HTTP 503) and the step-up refusal
   `reauthentication_required` raise nothing. Every status, body and header
   is unchanged and no request waits for its signal.

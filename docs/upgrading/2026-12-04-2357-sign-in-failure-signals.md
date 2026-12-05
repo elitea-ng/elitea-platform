@@ -13,8 +13,8 @@
 - A wrong password for a Form login of a configured user names that person
   as the affected account (the signal's target, a surrogate), never as the
   actor. An unknown login names nobody. The email is never stored. A person
-  the identity provider authenticated and Elitea then refused (a suspended
-  account) is the actor. In the OCSF export, the Authentication `user` is
+  the identity provider or the Form password authenticated and Elitea then
+  refused (a suspended account) is the actor. In the OCSF export, the Authentication `user` is
   the actor when it is a person, otherwise that affected account.
 - Every status, body and header is unchanged, and the answer for a known
   and an unknown login stays the same. The signals take the

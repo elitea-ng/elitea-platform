@@ -78,13 +78,10 @@ type authnRefusal struct {
 }
 
 // signalAuthnRefusal hands one refusal to the request's sink when its
-// reason signals. A reason without a row signals (a refusal is never
-// silently lost); the table test keeps every reason in a row.
+// reason's row says it signals. A reason without a row signals nothing (it
+// may be a dependency fault); the table test keeps every reason in a row.
 func signalAuthnRefusal(r *http.Request, source, reason string, refusal authnRefusal) {
-	if r == nil || accesssignal.SinkFrom(r.Context()) == nil {
-		return
-	}
-	if signalled, known := authnSignalled[reason]; known && !signalled {
+	if r == nil || !authnSignalled[reason] || accesssignal.SinkFrom(r.Context()) == nil {
 		return
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{

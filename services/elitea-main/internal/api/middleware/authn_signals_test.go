@@ -459,3 +459,33 @@ func TestARefusalNeverWaitsForTheBuffer(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// A reason without a table row signals nothing: it may be a dependency
+// fault, and the row test catches the missing row (#2358 review).
+func TestAReasonWithoutARowSignalsNothing(t *testing.T) {
+	sink := &accesssignaltest.Recorder{}
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/things/7", nil)
+	request = request.WithContext(accesssignal.WithSink(request.Context(), sink))
+	signalAuthnRefusal(request, sourceToken, "some_new_store_unavailable", authnRefusal{})
+	signalAuthnRefusal(request, sourceToken, reasonTokenRejected, authnRefusal{})
+	if got := sink.Refusals(); len(got) != 1 || got[0].Reason != reasonTokenRejected {
+		t.Fatalf("signals = %+v, want only the token_rejected one", got)
+	}
+}
+
+// A run token outside its scope whose principal has no positive user id is
+// not an authenticated caller's refusal: no actor, pre-authentication budget.
+func TestARunTokenScopeRefusalWithoutAUserIsPreAuthentication(t *testing.T) {
+	cfg := AuthConfig{SessionSecret: sigSecret, PrincipalValidator: acceptPrincipal}
+	cfg.RunTokens = &RunTokenScope{Audience: runtoken.AudienceArtifacts, Project: func(*http.Request) string { return "42" },
+		Validator: sigRunTokens{user: auth.User{ID: "svc", UserID: "svc", AuthType: "token"}, binding: runtoken.Binding{ProjectID: 43, ExecutionID: "exec-1"}}}
+	request := httptest.NewRequest(http.MethodGet, "/api/v2/things/7", nil)
+	request.Header.Set("Authorization", "Bearer "+runtoken.Prefix+sigTokenSuffix)
+	sink := &accesssignaltest.Recorder{}
+	recorder, reached := serveWithSink(cfg, sink, request)
+	got := sink.Refusals()
+	if reached || recorder.Code != http.StatusForbidden || len(got) != 1 || got[0].Reason != reasonRunTokenScope ||
+		got[0].UserID != 0 || got[0].Authenticated {
+		t.Fatalf("status %d signals %+v, want one pre-authentication run_token_scope without a user", recorder.Code, got)
+	}
+}

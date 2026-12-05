@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	saml2 "github.com/russellhaering/gosaml2"
+	"golang.org/x/oauth2"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
@@ -278,7 +280,7 @@ func TestEverySAMLACSRefusalGivesOneSignalWithItsReason(t *testing.T) {
 		wantUser int64
 	}{
 		"no login request cookie": {call: samlCall{noCookie: true}, status: http.StatusBadRequest, want: browserapp.SignInStateInvalid},
-		"no SAMLResponse":         {call: samlCall{noResponse: true}, status: http.StatusBadRequest, want: browserapp.SignInAssertionInvalid},
+		"no SAMLResponse":         {call: samlCall{noResponse: true}, status: http.StatusBadRequest, want: browserapp.SignInRequestInvalid},
 		"the assertion fails verification": {
 			call:   samlCall{response: hostileMarker, retrieveErr: errors.New("signature invalid")},
 			status: http.StatusUnauthorized, want: browserapp.SignInAssertionInvalid,
@@ -389,5 +391,23 @@ func assertNoCallerText(t *testing.T, got []accesssignal.Refusal) {
 				t.Fatalf("signal holds caller-supplied text %q: %s", planted, serialized)
 			}
 		}
+	}
+}
+
+// Only a refusal of the code is the caller's: a timeout or a rate limit of
+// the token endpoint is a dependency fault (#2357 review).
+func TestOnlyARefusedCodeIsCodeRejected(t *testing.T) {
+	for status, want := range map[int]bool{
+		http.StatusBadRequest: true, http.StatusUnauthorized: true, http.StatusForbidden: true,
+		http.StatusNotFound: false, http.StatusRequestTimeout: false, http.StatusTooManyRequests: false,
+		http.StatusInternalServerError: false, http.StatusBadGateway: false,
+	} {
+		err := fmt.Errorf("exchange: %w", &oauth2.RetrieveError{Response: &http.Response{StatusCode: status}})
+		if got := codeRejected(err); got != want {
+			t.Errorf("codeRejected(%d) = %v, want %v", status, got, want)
+		}
+	}
+	if codeRejected(errors.New("dial tcp: refused")) {
+		t.Error("a network error is code_rejected")
 	}
 }

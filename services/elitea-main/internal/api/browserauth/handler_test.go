@@ -1266,6 +1266,10 @@ func TestEveryFormFailureBranchGivesOneSignalWithItsReason(t *testing.T) {
 		"provisioning reports a suspended identity": {
 			login: "admin", password: "secret", provisionErr: identity.ErrIdentitySuspended, want: browserapp.SignInAccountSuspended,
 		},
+		"provisioning reports a suspended identity with its account": {
+			login: "admin", password: "secret", provisionErr: &identity.SuspendedIdentityError{UserID: 72},
+			want: browserapp.SignInAccountSuspended, wantUser: 72,
+		},
 		"provisioning reports a conflict": {
 			login: "admin", password: "secret", provisionErr: identity.ErrIdentityConflict, want: browserapp.SignInIdentityConflict,
 		},

@@ -1251,9 +1251,10 @@ func joinAccountByEmail(
 // those describe any more, was changed concurrently. No answer names the
 // other account.
 func refusedEmailReason(ctx context.Context, tx pgx.Tx, email string, adoptSCIMUsers bool) error {
+	var accountID int64
 	var suspended, oidcHeld, samlHeld, scim bool
 	err := tx.QueryRow(ctx,
-		`SELECT account.suspended,
+		`SELECT account.id, account.suspended,
 		        EXISTS (SELECT 1 FROM auth_core__user_provider AS bound
 		                WHERE bound.user_id = account.id AND bound.provider_ref LIKE $2::text),
 		        EXISTS (SELECT 1 FROM auth_core__user_provider AS bound
@@ -1264,14 +1265,16 @@ func refusedEmailReason(ctx context.Context, tx pgx.Tx, email string, adoptSCIMU
 		 ORDER BY (account.email = $1::text) DESC, account.id
 		 LIMIT 1`,
 		email, OIDCProviderRefPrefix+"%", SAMLProviderRefPrefix+"%",
-	).Scan(&suspended, &oidcHeld, &samlHeld, &scim)
+	).Scan(&accountID, &suspended, &oidcHeld, &samlHeld, &scim)
 	switch {
 	case err != nil:
 		// pgx.ErrNoRows is a concurrent delete. Any other read error leaves
 		// the cause unknown, and a retry is the right answer for it too.
 		return newIdentityConflict(conflictConcurrentChange)
 	case suspended:
-		return errUserSuspended
+		// The provider verified this email: the account is the actor of
+		// the refused sign-in.
+		return &suspendedError{userID: accountID}
 	case oidcHeld:
 		return newIdentityConflict(conflictOIDCSubjectHeld)
 	case samlHeld:

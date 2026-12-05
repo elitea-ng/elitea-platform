@@ -373,7 +373,7 @@ func (s *Service) Complete(
 		return refused(SignInAssertionInvalid, ErrUnauthenticated)
 	}
 	if assertion.Expiration != nil && !now.Before(*assertion.Expiration) {
-		return refused(SignInStaleTransaction, ErrAuthenticationExpired)
+		return refused(SignInAuthenticationNotRecent, ErrAuthenticationExpired)
 	}
 	if err := authenticatedState(assertion, 1).Validate(); err != nil {
 		return refused(SignInAssertionInvalid, ErrUnauthenticated)
@@ -391,7 +391,13 @@ func (s *Service) Complete(
 	})
 	if err != nil {
 		if errors.Is(err, identity.ErrIdentitySuspended) {
-			return refused(SignInAccountSuspended, ErrUnauthenticated)
+			// The identity authenticated: the account acted, and is refused.
+			failure := SignInFailure{Reason: SignInAccountSuspended}
+			var suspended *identity.SuspendedIdentityError
+			if errors.As(err, &suspended) && suspended.UserID > 0 {
+				failure.UserID = suspended.UserID
+			}
+			return CompleteResult{Failure: failure}, ErrUnauthenticated
 		}
 		if errors.Is(err, identity.ErrIdentityConflict) {
 			return refused(SignInIdentityConflict, ErrUnauthenticated)

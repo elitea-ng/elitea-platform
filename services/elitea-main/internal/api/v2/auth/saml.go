@@ -419,13 +419,13 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxSAMLResponseBytes)
 	if err := r.ParseForm(); err != nil {
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, err))
-		samlSignInFailed(r, browserapp.SignInAssertionInvalid)
+		samlSignInFailed(r, browserapp.SignInRequestInvalid)
 		return
 	}
 	encoded := r.PostFormValue("SAMLResponse")
 	if encoded == "" {
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuthSamlMissingResponse, nil))
-		samlSignInFailed(r, browserapp.SignInAssertionInvalid)
+		samlSignInFailed(r, browserapp.SignInRequestInvalid)
 		return
 	}
 

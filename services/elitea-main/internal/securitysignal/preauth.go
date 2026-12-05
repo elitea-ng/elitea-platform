@@ -413,8 +413,9 @@ func (t *preAuthTable) create(in Input, key netip.Prefix, leveled bool, level st
 
 // toOverflow handles a signal of a full table: it folds into the overflow
 // entry of its type (the type, disposition, attribute value, severity,
-// project, detector and origin; client key raised to its prefix, nothing
-// else of the signal kept, label aggregation:overflow), created in one of
+// project, detector, origin and first reason label; client key raised to
+// its prefix, nothing else of the signal kept, label aggregation:overflow),
+// created in one of
 // the overflowPlaces reserved for them. When every reserved place holds
 // another type, the signal takes a budget entry of its own, so a type is
 // never counted as another. Counted once, reason overflow.
@@ -435,6 +436,11 @@ func (t *preAuthTable) toOverflow(in Input, upper netip.Prefix, leveled bool, du
 		Actor:   InputActor{Type: "unknown", Role: in.Actor.Role},
 		preAuth: in.preAuth,
 	}
+	if reason := firstReasonLabel(in.Labels); reason != "" {
+		// A reason is never counted as another: a flood of requests that
+		// carried no credential does not absorb failed sign-ins (#2358).
+		o.Labels = []string{reason}
+	}
 	t.overflowIdx[h] = len(t.entries)
 	t.create(o, upper, leveled, AggregationLevelOverflow)
 	return due
@@ -444,7 +450,7 @@ func (t *preAuthTable) toOverflow(in Input, upper netip.Prefix, leveled bool, du
 func (t *preAuthTable) hashOverflow(in Input) uint64 {
 	var h maphash.Hash
 	h.SetSeed(t.seed)
-	for _, v := range []string{in.Type, string(in.Disposition), in.AttributeValue, string(in.Severity), in.Origin} {
+	for _, v := range []string{in.Type, string(in.Disposition), in.AttributeValue, string(in.Severity), in.Origin, firstReasonLabel(in.Labels)} {
 		_, _ = h.WriteString(v)
 		_ = h.WriteByte(0)
 	}
@@ -462,7 +468,8 @@ func (t *preAuthTable) hashOverflow(in Input) uint64 {
 // sameOverflow confirms an overflow entry is in's type.
 func sameOverflow(o, in Input) bool {
 	if o.Type != in.Type || o.Disposition != in.Disposition || o.AttributeValue != in.AttributeValue ||
-		o.Severity != in.Severity || o.Origin != in.Origin || o.ProjectID != in.ProjectID {
+		o.Severity != in.Severity || o.Origin != in.Origin || o.ProjectID != in.ProjectID ||
+		firstReasonLabel(o.Labels) != firstReasonLabel(in.Labels) {
 		return false
 	}
 	return (o.Detector == nil) == (in.Detector == nil) && (o.Detector == nil || *o.Detector == *in.Detector)
@@ -544,4 +551,14 @@ func (t *preAuthTable) len() int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return len(t.entries)
+}
+
+// firstReasonLabel is a signal's first reason label, or "".
+func firstReasonLabel(labels []string) string {
+	for _, l := range labels {
+		if strings.HasPrefix(l, LabelReason) {
+			return l
+		}
+	}
+	return ""
 }

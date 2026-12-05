@@ -55,9 +55,17 @@ func suspendedUserID(err error) int64 {
 }
 
 // codeRejected reports an authorization code exchange the identity
-// provider answered with a 4xx: a refusal of the code, not an outage.
+// provider refused (400, 401, 403: invalid_grant, invalid_client): a refusal
+// of the code. Any other answer, a timeout (408) or a rate limit (429)
+// included, is a dependency fault and raises no signal.
 func codeRejected(err error) bool {
 	var retrieve *oauth2.RetrieveError
-	return errors.As(err, &retrieve) && retrieve.Response != nil &&
-		retrieve.Response.StatusCode >= 400 && retrieve.Response.StatusCode < 500
+	if !errors.As(err, &retrieve) || retrieve.Response == nil {
+		return false
+	}
+	switch retrieve.Response.StatusCode {
+	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
+		return true
+	}
+	return false
 }

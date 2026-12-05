@@ -26,13 +26,13 @@ func TestARefusedFallbackReportsItsCause(t *testing.T) {
 		says    string
 		mustNot []string
 	}{
-		"re-created OIDC subject": {scriptedRow{values: []any{false, true, false, false}}, false,
+		"re-created OIDC subject": {scriptedRow{values: []any{5, false, true, false, false}}, false,
 			conflictOIDCSubjectHeld, "elitea-main oidc-relink", []string{"adopt_scim_users", "SAML"}},
-		"SAML holds the account": {scriptedRow{values: []any{false, false, true, false}}, false,
+		"SAML holds the account": {scriptedRow{values: []any{5, false, false, true, false}}, false,
 			conflictSAMLSubjectHeld, "SAML", []string{"oidc-relink", "adopt_scim_users"}},
-		"SCIM adoption refused": {scriptedRow{values: []any{false, false, false, true}}, false,
+		"SCIM adoption refused": {scriptedRow{values: []any{5, false, false, false, true}}, false,
 			conflictSCIMAdoptionRefused, "adopt_scim_users", []string{"oidc-relink", "already linked"}},
-		"SCIM row adoptable now: a concurrent change": {scriptedRow{values: []any{false, false, false, true}}, true,
+		"SCIM row adoptable now: a concurrent change": {scriptedRow{values: []any{5, false, false, false, true}}, true,
 			conflictConcurrentChange, "Sign in again", []string{"oidc-relink", "adopt_scim_users"}},
 		"row deleted concurrently": {scriptedRow{err: pgx.ErrNoRows}, false,
 			conflictConcurrentChange, "Sign in again", []string{"oidc-relink", "adopt_scim_users"}},

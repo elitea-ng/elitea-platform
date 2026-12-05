@@ -106,7 +106,7 @@ func admitRunScope(w http.ResponseWriter, r *http.Request, source string, scope 
 		// The token and its principal were validated: an authenticated
 		// caller's refusal, with the run's actor (authn_signals.go).
 		userID, _ := positiveSessionUserID(user.UserID)
-		logCredentialRefusalAs(r, source, reasonRunTokenScope, authnRefusal{userID: userID, authenticated: true})
+		logCredentialRefusalAs(r, source, reasonRunTokenScope, authnRefusal{userID: userID, authenticated: userID > 0})
 		writeJSONError(w, http.StatusForbidden, errTypePermission, reasonRunTokenScope,
 			"the request names a project or execution this run token is not for")
 		return false
