@@ -367,8 +367,8 @@ func InstallAuditSignals(ingester *Ingester) (uninstall func()) {
 // observes narrows the decision events to the refused sealed sign-in and the
 // denied credential decisions, the agent.session events to the denied ones
 // (#2366), and the config.changed events to those marked with a
-// detection-weakening change: any other append of these types opens no
-// savepoint.
+// detection-weakening or a sink-widening change: any other append of these
+// types opens no savepoint.
 func observes(e securityaudit.SecurityEvent) bool {
 	switch e.Type {
 	case securityaudit.TypeDecision:
@@ -376,7 +376,7 @@ func observes(e securityaudit.SecurityEvent) bool {
 	case securityaudit.TypeAgentSession:
 		return isCredentialDenial(e)
 	case securityaudit.TypeConfigChanged:
-		return len(securityaudit.ControlDisabledChanges(e)) > 0
+		return len(securityaudit.ControlDisabledChanges(e)) > 0 || len(securityaudit.SinkWidenedChanges(e)) > 0
 	}
 	return true
 }
@@ -395,13 +395,14 @@ func DeriveSignal(e securityaudit.SecurityEvent) (Input, bool) {
 }
 
 // DeriveSignals answers every signal one appended event gives: the one of
-// DeriveSignal, or one platform.control_disabled per change kind of a
+// DeriveSignal, or one platform.control_disabled per detection-weakening
+// change kind and one platform.sink_changed per widening change kind of a
 // marked config.changed event.
 func DeriveSignals(e securityaudit.SecurityEvent) []Input {
 	if in, ok := DeriveSignal(e); ok {
 		return []Input{in}
 	}
-	return DeriveControlDisabledSignals(e)
+	return append(DeriveControlDisabledSignals(e), DeriveSinkChangedSignals(e)...)
 }
 
 // observeAppend derives and ingests the signals of one appended event, each
