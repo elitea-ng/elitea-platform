@@ -152,6 +152,8 @@ var ownedRowTables = map[string]string{
 	"elitea_runtime.http_action_rule_audit": `SELECT count(*) FROM elitea_runtime.http_action_rule_audit WHERE project_id = $1`,
 	"elitea_runtime.db_action_rules":        `SELECT count(*) FROM elitea_runtime.db_action_rules WHERE project_id = $1`,
 	"elitea_runtime.db_action_rule_audit":   `SELECT count(*) FROM elitea_runtime.db_action_rule_audit WHERE project_id = $1`,
+	"elitea_runtime.audit_export_dead_letters": `SELECT count(*) FROM elitea_runtime.audit_export_dead_letters WHERE project_id = $1
+	    OR (event #>> '{tenant,project_id}') = ($1::bigint)::text`,
 }
 
 func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID int64) {
@@ -181,6 +183,13 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		 VALUES ($1::bigint, 'warehouse.read', 1, 'postgres', 'analytics', 'read', 1, 1)`,
 		`INSERT INTO elitea_runtime.db_action_rule_audit (rule_id, revision, project_id, actor_id, action, rule_json)
 		 SELECT id, 1, project_id, 1, 'create', '{}'::jsonb FROM elitea_runtime.db_action_rules WHERE project_id = $1::bigint`,
+		// Two export dead letters of the project (shared 0310): the insert
+		// names no project, as a replica of the previous release writes
+		// it, so the trigger derives it from the envelope.
+		`INSERT INTO elitea_runtime.audit_export_dead_letters (source_ref, event_id, sink, reason, attempts, event)
+		 SELECT 'run_step:' || ($1::bigint)::text || n, gen_random_uuid()::text, 'webhook', '422', 5,
+		        jsonb_build_object('source', 'run_step', 'tenant', jsonb_build_object('project_id', $1::bigint))
+		   FROM generate_series(1, 2) AS n`,
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement, projectID); err != nil {

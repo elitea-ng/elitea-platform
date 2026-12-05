@@ -26,6 +26,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -284,6 +286,110 @@ func TestAuthUsersDeleteErasesSignalsInItsTransaction(t *testing.T) {
 	}
 	if _, found := userByEmail(t, readUsers(t, router, ""), victim); found {
 		t.Fatal("the account was not deleted")
+	}
+}
+
+// seedDeadLetter writes one export dead letter whose stored envelope is
+// event (shared 0310 derives its stream and project).
+func seedDeadLetter(t *testing.T, pool *pgxpool.Pool, ref string, event map[string]any) {
+	t.Helper()
+	raw, err := json.Marshal(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.audit_export_dead_letters (source_ref, event_id, sink, reason, attempts, event)
+VALUES ($1, gen_random_uuid()::text, 'webhook', 'permanent rejection: 422', 5, $2::jsonb)`, ref, string(raw)); err != nil {
+		t.Fatalf("seed dead letter %s: %v", ref, err)
+	}
+}
+
+func deadLetterRefs(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(),
+		`SELECT source_ref FROM elitea_runtime.audit_export_dead_letters ORDER BY source_ref`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return refs
+}
+
+// The account delete removes, in its own transaction, every export dead
+// letter that names the deleted person: as the actor, as a user target, by
+// principal reference, or by e-mail anywhere in the stored envelope (ADR-0058
+// decision 7, issue 2483). A failed delete keeps them; a legal hold naming
+// the person does not defer them (the evidence is the source row the hold
+// keeps, not its refused copy). Other people's dead letters stay.
+func TestAuthUsersDeleteRemovesTheDeadLettersThatNameTheUser(t *testing.T) {
+	pool := newAdminUsersPool(t)
+	prepareAdminUsersFixture(t, pool)
+	// The dead-letter table and its 0310 columns, and the legal holds: the
+	// real migrations.
+	for _, migration := range []string{"0195_retention_policy.sql", "0196_audit_export.sql", "0310_audit_export_dead_letter_retention.sql"} {
+		file := filepath.Join("..", "..", "..", "..", "migrations", "shared", migration)
+		sql, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("read %s: %v", file, err)
+		}
+		if _, err := pool.Exec(context.Background(), string(sql)); err != nil {
+			t.Fatalf("apply %s: %v", file, err)
+		}
+	}
+	const victim = "a14-editor@autotest.local"
+	id := userID(t, pool, victim)
+	uid := strconv.Itoa(id)
+	other := strconv.Itoa(id + 100000)
+
+	seedDeadLetter(t, pool, "admin_audit:1", map[string]any{"source": "admin_audit",
+		"actor": map[string]any{"type": "user", "id": uid}, "tenant": map[string]any{"project_id": 3}})
+	seedDeadLetter(t, pool, "admin_audit:2", map[string]any{"source": "admin_audit",
+		"actor": map[string]any{"type": "user", "id": other}, "target": map[string]any{"type": "user", "id": uid}})
+	seedDeadLetter(t, pool, "security_audit:3", map[string]any{"source": "security_audit",
+		"actor": map[string]any{"type": "principal", "id": "user:" + uid}})
+	seedDeadLetter(t, pool, "security_audit:4", map[string]any{"source": "security_audit",
+		"actor": map[string]any{"type": "unknown", "id": "unknown"},
+		"details": map[string]any{"undecodable": true, "stored_event": map[string]any{"mail": "Owner " + strings.ToUpper(victim)}}})
+	// Kept: another person, and an id that only contains the victim's id.
+	seedDeadLetter(t, pool, "admin_audit:5", map[string]any{"source": "admin_audit",
+		"actor": map[string]any{"type": "user", "id": other, "email": "someone@example.com"}})
+	seedDeadLetter(t, pool, "run_step:6", map[string]any{"source": "run_step",
+		"actor": map[string]any{"type": "agent", "id": uid}, "target": map[string]any{"type": "tool_call", "id": uid}})
+	kept := []string{"admin_audit:5", "run_step:6"}
+
+	// An active legal hold on the person does not keep the dead letters.
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case 1', 1)`, id); err != nil {
+		t.Fatalf("place the hold: %v", err)
+	}
+
+	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}}
+	failing := &recordingEraser{fail: errors.New("erasure failed")}
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(failing)), &auth.User{ID: "1", UserID: "1"})
+	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("failing delete: status %d (body %s)", recorder.Code, recorder.Body.String())
+	}
+	if got := deadLetterRefs(t, pool); len(got) != 6 {
+		t.Fatalf("a rolled-back delete removed dead letters: %v", got)
+	}
+
+	router = adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{})), &auth.User{ID: "1", UserID: "1"})
+	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
+		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
+	}
+	if got := deadLetterRefs(t, pool); !slices.Equal(got, kept) {
+		t.Fatalf("dead letters after the delete = %v, want only %v", got, kept)
+	}
+	var naming int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FROM elitea_runtime.audit_export_dead_letters
+ WHERE (event #>> '{actor,id}' = $1 AND event #>> '{actor,type}' = 'user')
+    OR (event #>> '{target,type}' = 'user' AND event #>> '{target,id}' = $1)
+    OR strpos(lower(event::text), lower($2)) > 0`, uid, victim).Scan(&naming); err != nil || naming != 0 {
+		t.Fatalf("%d dead letter(s) still name the deleted user (%v)", naming, err)
 	}
 }
 

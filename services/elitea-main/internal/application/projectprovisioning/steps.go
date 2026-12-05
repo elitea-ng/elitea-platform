@@ -591,6 +591,13 @@ func projectOwnedDeletes() []referencingDelete {
 			table:     "elitea_runtime.db_action_rules",
 			statement: `DELETE FROM elitea_runtime.db_action_rules WHERE project_id = $1`,
 		},
+		{
+			// The project's export dead letters (shared 0310, issue 2483):
+			// refused copies of its events, not their history; the events
+			// themselves stay in their source tables.
+			table:     "elitea_runtime.audit_export_dead_letters",
+			statement: `DELETE FROM elitea_runtime.audit_export_dead_letters WHERE project_id = $1`,
+		},
 	}
 }
 

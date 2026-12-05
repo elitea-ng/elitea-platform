@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -195,4 +196,27 @@ func (*sendCounter) Name() string { return "counting" }
 func (c *sendCounter) Send(context.Context, []Event) error {
 	c.n++
 	return nil
+}
+
+// Every source the relays export maps to a relay stream, and every such
+// stream is in Streams, the list whose dead-letter classes the integration
+// test checks (issue 2483).
+func TestEverySourceStreamIsARelayStream(t *testing.T) {
+	for source, stream := range sourceStreams {
+		if !slices.Contains(Streams, stream) {
+			t.Errorf("source %s maps to stream %q, which is not in Streams", source, stream)
+		}
+		if StreamOf(source) != stream {
+			t.Errorf("StreamOf(%s) = %q", source, StreamOf(source))
+		}
+	}
+	for _, stream := range Streams {
+		found := false
+		for _, s := range sourceStreams {
+			found = found || s == stream
+		}
+		if !found {
+			t.Errorf("stream %q carries no source", stream)
+		}
+	}
 }

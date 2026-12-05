@@ -1466,7 +1466,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// that admits that partition's head once no row is left, and an index on
 	// security_signal_counters (project_id) (issue 2562, ADR-0058 E0.16a). No
 	// table, no permission.
-	require.EqualValues(t, 309, Head(shared))
+	//
+	// 310: shared/0310_audit_export_dead_letter_retention.sql, the table
+	// elitea_runtime.audit_export_dead_letter_classes (stream -> retention
+	// class, three seeded rows) and two columns on the export dead letters,
+	// stream (NOT NULL, back-filled) and project_id, with an index on
+	// (project_id, dead_lettered_at) and an insert trigger that fills them
+	// for an older replica (issue 2483, ADR-0058 E11.3). No permission.
+	require.EqualValues(t, 310, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

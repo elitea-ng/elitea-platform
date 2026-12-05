@@ -42,6 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -435,6 +436,19 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 			return
 		}
+	}
+	// The export dead letters that name the deleted people go in this
+	// transaction (ADR-0058 decision 7, issue 2483), before the accounts:
+	// the match reads their e-mail addresses. A failure rolls the delete
+	// back.
+	deadLetterIDs := make([]int64, len(ids))
+	for i, id := range ids {
+		deadLetterIDs[i] = int64(id)
+	}
+	if _, err := auditexport.DeleteUserDeadLetters(ctx, tx, deadLetterIDs); err != nil {
+		slog.ErrorContext(ctx, "could not delete the deleted users' export dead letters", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
 	}
 	tag, err := tx.Exec(ctx,
 		`DELETE FROM public.auth_core__user WHERE id = ANY($1::int[])`, ids)

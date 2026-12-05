@@ -794,8 +794,8 @@ type DeadLetterRecorder struct{ DB DB }
 
 const insertDeadLetterSQL = `
 INSERT INTO elitea_runtime.audit_export_dead_letters
-    (source_ref, event_id, sink, reason, attempts, event)
-VALUES ($1, $2, $3, $4, $5, $6)
+    (source_ref, event_id, sink, reason, attempts, event, stream, project_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (source_ref, sink) DO UPDATE
    SET attempts = EXCLUDED.attempts, reason = EXCLUDED.reason, dead_lettered_at = clock_timestamp()`
 
@@ -808,6 +808,39 @@ INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, enabled, seed
 VALUES ($1, $2, 'operator', $3,
         coalesce((SELECT fresh FROM elitea_runtime.audit_export_install), false))
 ON CONFLICT (name) DO NOTHING`
+
+// Streams are the relay streams that export events and so can dead-letter
+// them. Each has a row in elitea_runtime.audit_export_dead_letter_classes
+// (shared 0310): the retention class its dead letters follow
+// (TestEveryRelayStreamHasADeadLetterClass). A stream added here needs its
+// row in a new migration.
+var Streams = []string{StreamAdminAudit, StreamRunSteps, StreamSecurityAudit}
+
+// sourceStreams maps an envelope source to the relay stream that carries it.
+var sourceStreams = map[Source]string{
+	SourceAdminAudit:    StreamAdminAudit,
+	SourceRunStep:       StreamRunSteps,
+	SourceSecurityAudit: StreamSecurityAudit,
+}
+
+// StreamOf is the relay stream of an event's source, the stream column of
+// its dead letter. A source no stream carries yet keeps its own name, which
+// has no retention class until its stream adds one.
+func StreamOf(source Source) string {
+	if stream, ok := sourceStreams[source]; ok {
+		return stream
+	}
+	return string(source)
+}
+
+// deadLetterProject is the project column of a dead letter: the tenant
+// project, or nil for a platform event (none, or 0).
+func deadLetterProject(e Event) *int64 {
+	if e.Tenant.ProjectID == nil || *e.Tenant.ProjectID <= 0 {
+		return nil
+	}
+	return e.Tenant.ProjectID
+}
 
 // sinkRecordsLockKey serialises the prune of sink records against dead-letter
 // inserts: the recorder holds it shared for its ensure and insert, the prune
@@ -846,7 +879,8 @@ func (d DeadLetterRecorder) RecordDeadLetters(ctx context.Context, sink string, 
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, insertDeadLetterSQL, e.Ref(), e.EventID, sink, reason, attempts, string(raw)); err != nil {
+		if _, err := tx.Exec(ctx, insertDeadLetterSQL, e.Ref(), e.EventID, sink, reason, attempts, string(raw),
+			StreamOf(e.Source), deadLetterProject(e)); err != nil {
 			return err
 		}
 	}

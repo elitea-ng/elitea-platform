@@ -436,7 +436,7 @@ func TestSinkRecordsPruneWaitsForADeadLetterInFlight(t *testing.T) {
 	if _, err := inflight.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, sinkRecordsLockKey); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := inflight.Exec(ctx, insertDeadLetterSQL, "admin_audit:1", "evt-1", "webhook", "receiver answered 400", 5, "{}"); err != nil {
+	if _, err := inflight.Exec(ctx, insertDeadLetterSQL, "admin_audit:1", "evt-1", "webhook", "receiver answered 400", 5, "{}", StreamAdminAudit, nil); err != nil {
 		t.Fatal(err)
 	}
 
