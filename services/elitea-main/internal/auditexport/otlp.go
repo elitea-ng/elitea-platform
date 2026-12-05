@@ -48,10 +48,7 @@ func (s *OTLPSink) Send(ctx context.Context, events []Event) error {
 		if err != nil {
 			at = time.Now()
 		}
-		severity := otellog.SeverityInfo
-		if e.Outcome == OutcomeDeny || e.Outcome == OutcomeFailure {
-			severity = otellog.SeverityWarn
-		}
+		severity := otlpSeverity(e)
 		attrs := map[string]string{
 			"elitea.audit.schema":     e.Schema,
 			"elitea.audit.event_id":   e.EventID,
@@ -71,9 +68,43 @@ func (s *OTLPSink) Send(ctx context.Context, events []Event) error {
 		if e.OCSF != nil {
 			attrs["elitea.audit.ocsf.class_uid"] = strconv.Itoa(e.OCSF.ClassUID)
 		}
+		if e.Signal != nil {
+			attrs["elitea.signal.type"] = e.Signal.Type
+			attrs["elitea.signal.severity"] = e.Signal.Severity
+			attrs["elitea.signal.category"] = e.Signal.Category
+			if e.Chain != nil {
+				attrs["elitea.signal.partition"] = e.Chain.Partition
+			}
+		}
 		entries = append(entries, observability.LogEntry{
 			EventName: EventName, Time: at, Severity: severity, Body: string(body), Attributes: attrs,
 		})
 	}
 	return s.exporter.Export(ctx, entries)
+}
+
+// signalSeverities maps a signal severity to its OTLP severity (ADR-0058
+// E0.8a): info INFO, low WARN, medium ERROR, high ERROR3, critical FATAL.
+var signalSeverities = map[string]otellog.Severity{
+	"info":     otellog.SeverityInfo,
+	"low":      otellog.SeverityWarn,
+	"medium":   otellog.SeverityError,
+	"high":     otellog.SeverityError3,
+	"critical": otellog.SeverityFatal,
+}
+
+// otlpSeverity is a signal's own severity, else Info, or Warn on a deny or
+// failure outcome. A signal severity outside the closed set reads as Error,
+// never below what an unknown value might mean.
+func otlpSeverity(e Event) otellog.Severity {
+	if e.Signal != nil {
+		if s, ok := signalSeverities[e.Signal.Severity]; ok {
+			return s
+		}
+		return otellog.SeverityError
+	}
+	if e.Outcome == OutcomeDeny || e.Outcome == OutcomeFailure {
+		return otellog.SeverityWarn
+	}
+	return otellog.SeverityInfo
 }

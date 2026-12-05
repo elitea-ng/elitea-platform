@@ -1474,7 +1474,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (project_id, dead_lettered_at) and (stream, dead_lettered_at) and an
 	// insert trigger that fills them
 	// for an older replica (issue 2483, ADR-0058 E11.3). No permission.
-	require.EqualValues(t, 310, Head(shared))
+	//
+	// 311: shared/0311_signal_export_and_expiry_losses.sql, the dead-letter
+	// class row of the security_signal relay stream (issue 2335, ADR-0058
+	// E0.8a) and the table elitea_runtime.audit_export_expiry_losses: one
+	// row per sink and retention delete that outran it, with a partial index
+	// on the rows not yet signalled (issue 2396, ADR-0058 E4.9). No
+	// permission.
+	require.EqualValues(t, 311, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

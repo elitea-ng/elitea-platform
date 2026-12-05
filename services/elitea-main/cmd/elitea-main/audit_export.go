@@ -94,6 +94,9 @@ func auditExportAtBoot(
 	logger.Info("audit export started",
 		"otlp", cfg.OTLPEndpoint != "", "webhook", cfg.WebhookURL != "",
 		"audit_events", cfg.AuditEvents, "run_steps", cfg.RunSteps, "security_audit", true,
+		// The signal stream is behind ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED
+		// (default false, ADR-0058 E0.8a).
+		"security_signals", cfg.SecuritySignals,
 		"governed", admission.Governed())
 	return service, service.Close, nil
 }

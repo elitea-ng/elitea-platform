@@ -33,12 +33,29 @@ const (
 	EnvAuditEventsFrom = "ELITEA_AUDIT_EXPORT_AUDIT_EVENTS_FROM"
 	// EnvRunSteps exports elitea_runtime.run_steps (default true) and
 	// EnvRunStepsFrom chooses where a new sink starts (now or beginning).
-	EnvRunSteps          = "ELITEA_AUDIT_EXPORT_RUN_STEPS"
-	EnvRunStepsFrom      = "ELITEA_AUDIT_EXPORT_RUN_STEPS_FROM"
-	EnvBatchSize         = "ELITEA_AUDIT_EXPORT_BATCH_SIZE"
-	EnvInterval          = "ELITEA_AUDIT_EXPORT_INTERVAL"
-	EnvMaxPermanent      = "ELITEA_AUDIT_EXPORT_MAX_PERMANENT_ATTEMPTS"
-	EnvMetricsAddr       = "ELITEA_AUDIT_EXPORT_METRICS_ADDR"
+	EnvRunSteps     = "ELITEA_AUDIT_EXPORT_RUN_STEPS"
+	EnvRunStepsFrom = "ELITEA_AUDIT_EXPORT_RUN_STEPS_FROM"
+	EnvBatchSize    = "ELITEA_AUDIT_EXPORT_BATCH_SIZE"
+	EnvInterval     = "ELITEA_AUDIT_EXPORT_INTERVAL"
+	EnvMaxPermanent = "ELITEA_AUDIT_EXPORT_MAX_PERMANENT_ATTEMPTS"
+	EnvMetricsAddr  = "ELITEA_AUDIT_EXPORT_METRICS_ADDR"
+	// EnvSecuritySignals is the whole-feature gate of the signal stream
+	// (main.securitySignals.exportEnabled, ADR-0058 E0.8a): default false,
+	// and with it false no signal leaves on any sink.
+	EnvSecuritySignals = "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED"
+	// EnvExpiryGrace is how long retention waits for an enabled sink that
+	// has not received an expired row before it deletes the row anyway,
+	// counts it and raises platform.export_degraded (main.auditExport.expiryGrace,
+	// ADR-0058 E4.9). The scheduler reads the same value as
+	// AUDIT_RETENTION_EXPORT_GRACE.
+	EnvExpiryGrace = "ELITEA_AUDIT_EXPORT_EXPIRY_GRACE"
+	// DefaultExpiryGrace covers a weekend outage (issue 2396).
+	DefaultExpiryGrace = 72 * time.Hour
+	// MinExpiryGrace and MaxExpiryGrace bound the grace: a shorter one is
+	// more likely a typo than a policy, and a longer one is the unbounded
+	// hold the grace replaces.
+	MinExpiryGrace       = time.Hour
+	MaxExpiryGrace       = 90 * 24 * time.Hour
 	maxHeadersFileSize   = 16 << 10
 	defaultOTLPProtocol  = "http"
 	defaultAuditFromMode = "now"
@@ -68,6 +85,12 @@ type Config struct {
 	// RunStepsFromBeginning replays the existing step records on a sink's
 	// first run.
 	RunStepsFromBeginning bool
+	// SecuritySignals exports the security signal ledger (the gate
+	// EnvSecuritySignals, default false).
+	SecuritySignals bool
+	// ExpiryGrace is how long run step retention waits past expiry for an
+	// enabled sink that has not received a run (EnvExpiryGrace).
+	ExpiryGrace time.Duration
 
 	BatchSize            int
 	Interval             time.Duration
@@ -100,7 +123,7 @@ func (c Config) RunStepsSinks() []string {
 var EnvNames = []string{
 	EnvOTLPEndpoint, EnvOTLPProtocol, EnvOTLPHeadersFile, EnvWebhookURL, EnvWebhookKeysFile,
 	EnvEgressAllowlist, EnvAuditEvents, EnvAuditEventsFrom, EnvRunSteps, EnvRunStepsFrom, EnvBatchSize, EnvInterval,
-	EnvMaxPermanent, EnvMetricsAddr,
+	EnvMaxPermanent, EnvMetricsAddr, EnvSecuritySignals, EnvExpiryGrace,
 }
 
 // ConfigFromEnv reads and validates the configuration. With neither endpoint
@@ -196,6 +219,18 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	default:
 		return fail(EnvRunStepsFrom, "must be now or beginning")
 	}
+	if v := get(EnvSecuritySignals); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fail(EnvSecuritySignals, "must be true or false")
+		}
+		cfg.SecuritySignals = b
+	}
+	grace, err := ExpiryGraceFromEnv(lookup)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.ExpiryGrace = grace
 	cfg.BatchSize = DefaultBatchSize
 	if v := get(EnvBatchSize); v != "" {
 		n, err := strconv.Atoi(v)
@@ -222,6 +257,21 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	}
 	cfg.MetricsAddr = get(EnvMetricsAddr)
 	return cfg, nil
+}
+
+// ExpiryGraceFromEnv reads EnvExpiryGrace: DefaultExpiryGrace when unset,
+// otherwise a duration from MinExpiryGrace to MaxExpiryGrace.
+func ExpiryGraceFromEnv(lookup func(string) (string, bool)) (time.Duration, error) {
+	v, _ := lookup(EnvExpiryGrace)
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return DefaultExpiryGrace, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < MinExpiryGrace || d > MaxExpiryGrace {
+		return 0, fmt.Errorf("%w: %s must be a duration from %s to %s", ErrInvalidConfig, EnvExpiryGrace, MinExpiryGrace, MaxExpiryGrace)
+	}
+	return d, nil
 }
 
 func splitList(raw string) []string {
@@ -377,7 +427,8 @@ func (s *Service) SecurityExporter() securityaudit.Exporter {
 	return SecurityExporter{Sink: s.sinks, DeadLetters: s.deadLetters, Metrics: s.metrics, Logger: s.logger}
 }
 
-// Run starts the audit_events and run_steps relays, the backlog monitor and, when
+// Run starts the audit_events and run_steps relays (and, behind
+// ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED, the security signal relay), the backlog monitor and, when
 // ELITEA_AUDIT_EXPORT_METRICS_ADDR is set, the metrics listener. It blocks
 // until ctx ends. securityEnabled reports the security audit stream too.
 func (s *Service) Run(ctx context.Context, securityEnabled bool) error {
@@ -401,26 +452,9 @@ func (s *Service) Run(ctx context.Context, securityEnabled bool) error {
 		}()
 	}
 
-	var relays []*AuditEventsRelay
-	if s.cfg.AuditEvents {
-		relay, err := NewAuditEventsRelay(s.db, AuditEventsConfig{
-			Sinks: s.sinks, FromBeginning: s.cfg.AuditEventsFromBeginning,
-			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
-		})
-		if err != nil {
-			return err
-		}
-		relays = append(relays, relay)
-	}
-	if s.cfg.RunSteps {
-		relay, err := NewRunStepsRelay(s.db, AuditEventsConfig{
-			Sinks: s.sinks, FromBeginning: s.cfg.RunStepsFromBeginning,
-			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
-		})
-		if err != nil {
-			return err
-		}
-		relays = append(relays, relay)
+	relays, err := s.relays()
+	if err != nil {
+		return err
 	}
 	var wg sync.WaitGroup
 	for _, relay := range relays {
@@ -433,6 +467,44 @@ func (s *Service) Run(ctx context.Context, securityEnabled bool) error {
 	<-ctx.Done()
 	wg.Wait()
 	return nil
+}
+
+// relays builds the table relays this configuration runs: audit_events,
+// run_steps and, only behind the gate, the security signal relay.
+func (s *Service) relays() ([]*AuditEventsRelay, error) {
+	var relays []*AuditEventsRelay
+	if s.cfg.AuditEvents {
+		relay, err := NewAuditEventsRelay(s.db, AuditEventsConfig{
+			Sinks: s.sinks, FromBeginning: s.cfg.AuditEventsFromBeginning,
+			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
+		})
+		if err != nil {
+			return nil, err
+		}
+		relays = append(relays, relay)
+	}
+	if s.cfg.RunSteps {
+		relay, err := NewRunStepsRelay(s.db, AuditEventsConfig{
+			Sinks: s.sinks, FromBeginning: s.cfg.RunStepsFromBeginning,
+			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
+		})
+		if err != nil {
+			return nil, err
+		}
+		relays = append(relays, relay)
+	}
+	if s.cfg.SecuritySignals {
+		// Behind the gate: with it false this relay does not exist, so no
+		// signal is read, no signal cursor is created and nothing is sent.
+		relay, err := NewSignalsRelay(s.db, AuditEventsConfig{
+			Sinks: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
+		})
+		if err != nil {
+			return nil, err
+		}
+		relays = append(relays, relay)
+	}
+	return relays, nil
 }
 
 // Close shuts the exporters down.
