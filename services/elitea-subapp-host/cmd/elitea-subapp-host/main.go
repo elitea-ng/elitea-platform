@@ -59,7 +59,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+	"github.com/elitea-ng/elitea-platform/libs/go/securitysignalclient"
+	securityv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/security/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps"
+	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/cancelbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
 	"google.golang.org/grpc"
@@ -159,6 +162,11 @@ func run(logger *slog.Logger) (runErr error) {
 	if bus != nil {
 		options = append(options, spi.WithCancelBus(bus))
 	}
+	reporter, closeReporter := composeRefusalReporter(settings, logger)
+	defer closeReporter()
+	if reporter != nil {
+		options = append(options, spi.WithRefusalReporter(reporter))
+	}
 	server, err := spi.NewServer(settings, app, logger, options...)
 	if err != nil {
 		return err
@@ -193,7 +201,7 @@ func run(logger *slog.Logger) (runErr error) {
 		logger.Info("elitea-subapp-host listening",
 			"app", app.Name, "runner", app.Runner.Name(), "addr", listener.Addr().String(), "admin_addr", adminListener.Addr().String(),
 			"clients", len(settings.PlatformClients), "identity_verified", settings.IdentitySecret != "",
-			"cancel_fanout", bus != nil)
+			"cancel_fanout", bus != nil, "refusal_signals", reporter != nil)
 		errs <- grpcServer.Serve(listener)
 	}()
 	select {
@@ -260,6 +268,46 @@ func listen(server *spi.Server, settings spi.Settings, tlsConfig *tls.Config, lo
 		return nil, nil, fmt.Errorf("listen for gRPC on %s: %w", settings.PlatformGRPCAddr, err)
 	}
 	return grpcServer, listener, nil
+}
+
+// composeRefusalReporter reports the listener's refused calls to Main's
+// security signal service (ADR-0058 E2.4d, #2363) over the callback hop the
+// host already has: <PREFIX>ARTIFACT_SERVICE_URL, Main's platform listener,
+// with the callback client certificate. Without the address, or with a
+// callback that cannot be dialled, the host runs and refuses exactly as
+// before and reports nothing (logged). The connection is lazy: Main being
+// down or refusing a report drops it, counted, and never delays a call.
+// The returned close hands on what the aggregator holds, drains the client
+// within a bound and closes the connection.
+func composeRefusalReporter(settings spi.Settings, logger *slog.Logger) (spi.RefusalReporter, func()) {
+	if strings.TrimSpace(settings.ArtifactServiceURL) == "" {
+		logger.Info("refusal signals are off (no ARTIFACT_SERVICE_URL): refused calls are logged, not reported",
+			"set", settings.Prefix+"ARTIFACT_SERVICE_URL")
+		return nil, func() {}
+	}
+	conn, err := artifacts.Dial(settings.Callback())
+	if err != nil {
+		logger.Warn("refusal signals are off: the callback to Main cannot be dialled", "error", err)
+		return nil, func() {}
+	}
+	client, err := securitysignalclient.New(securitysignalclient.Config{
+		Client: securityv1.NewSecuritySignalServiceClient(conn), Logger: logger,
+	})
+	if err != nil {
+		_ = conn.Close()
+		logger.Warn("refusal signals are off", "error", err)
+		return nil, func() {}
+	}
+	aggregator := securitysignalclient.NewAggregator(client, securitysignalclient.AggregatorConfig{})
+	return aggregator, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = aggregator.Close(ctx)
+		if err := client.Close(ctx); err != nil {
+			logger.Warn("refusal signals still queued at shutdown were dropped", "error", err)
+		}
+		_ = conn.Close()
+	}
 }
 
 // composeCancelBus connects the cancel fan-out when <PREFIX>NATS_URL is set.

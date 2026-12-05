@@ -10,8 +10,9 @@ FROM golang:1.26-trixie AS builder
 WORKDIR /src
 # The module's local replaces (go.mod): the generated platform gRPC
 # contract (../../libs/proto/gen/go), the shared NATS connector
-# (../../libs/go/natsconn, the cancellation fan-out) and the fault
-# convention (../../libs/go/faults). Keep this list in
+# (../../libs/go/natsconn, the cancellation fan-out), the fault
+# convention (../../libs/go/faults) and the security signal report client
+# (../../libs/go/securitysignalclient). Keep this list in
 # step with go.mod's replace directives.
 COPY libs/proto/gen/go ./libs/proto/gen/go
 COPY libs/go/natsconn ./libs/go/natsconn
@@ -21,6 +22,8 @@ COPY libs/go/faults ./libs/go/faults
 COPY libs/go/observability ./libs/go/observability
 # The start-up check of the identity secret.
 COPY libs/go/secretstrength ./libs/go/secretstrength
+# The security signal report client (refused calls, ADR-0058 E2.4d).
+COPY libs/go/securitysignalclient ./libs/go/securitysignalclient
 WORKDIR /src/services/elitea-subapp-host
 COPY services/elitea-subapp-host/go.mod services/elitea-subapp-host/go.sum ./
 COPY services/elitea-subapp-host/ ./

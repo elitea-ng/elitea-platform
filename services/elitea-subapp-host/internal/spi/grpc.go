@@ -98,12 +98,18 @@ func (s *Server) verifiedIdentity(ctx context.Context, optional bool) (Identity,
 		}
 		return Identity{}, status.Error(codes.Unauthenticated, "this host has no identity secret and refuses every call")
 	}
-	if ok && headers.Get(HeaderSignature) != "" && VerifySignature(headers, secret) {
+	signed := ok && headers.Get(HeaderSignature) != ""
+	if signed && VerifySignature(headers, secret) {
 		return IdentityFromHeaders(headers), nil
 	}
 	if optional {
 		return Identity{}, nil
 	}
+	reason := RefusalIdentitySignatureMissing
+	if signed {
+		reason = RefusalIdentitySignatureInvalid
+	}
+	reportRefusal(ctx, s.refusals, methodOf(ctx), reason)
 	return Identity{}, status.Error(codes.Unauthenticated, "a valid identity signature is required")
 }
 
