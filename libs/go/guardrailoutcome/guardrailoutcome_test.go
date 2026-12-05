@@ -123,3 +123,82 @@ func TestClaimedPartLabelNeverChangesTheType(t *testing.T) {
 		}
 	}
 }
+
+// TestPromptAttackTable covers every origin by every combination of found_in
+// labels (ADR-0058 decision 3, E1.6b): the one table the gateway and the
+// reconcile routine type a prompt-attack verdict with.
+func TestPromptAttackTable(t *testing.T) {
+	origins := []string{"", OriginServer, OriginClient, "client_attested"}
+	foundIns := [][]string{
+		nil,
+		{FoundInUserTurn},
+		{FoundInToolResult},
+		{FoundInEnvelope},
+		{FoundInToolResult, FoundInEnvelope},
+		{FoundInUserTurn, FoundInEnvelope},
+		{FoundInUserTurn, FoundInToolResult},
+		{FoundInUserTurn, FoundInToolResult, FoundInEnvelope},
+	}
+	for _, origin := range origins {
+		for _, found := range foundIns {
+			labels := []string{LabelSlotPromptInjection, ConfidenceLabel(ConfidenceMedium)}
+			if origin != "" {
+				labels = append(labels, OriginLabel(origin))
+			}
+			untrusted, own := false, false
+			for _, f := range found {
+				labels = append(labels, FoundInLabel(f))
+				if f == FoundInUserTurn {
+					own = true
+				} else {
+					untrusted = true
+				}
+			}
+			var wantType, wantOrigin, wantRole string
+			wantOK := true
+			switch {
+			case origin == OriginClient:
+				wantType, wantOrigin, wantRole = SignalJailbreak, OriginClient, ActorSubject
+			case origin != OriginServer:
+				wantOK = false
+			case untrusted && !own:
+				wantType, wantOrigin, wantRole = SignalPromptInjection, OriginServer, ActorAffected
+			default:
+				wantType, wantOrigin, wantRole = SignalJailbreak, OriginServer, ActorSubject
+			}
+			typ, o, role, ok := PromptAttack(labels)
+			if typ != wantType || o != wantOrigin || role != wantRole || ok != wantOK {
+				t.Errorf("%v: %q %q %q %v, want %q %q %q %v", labels, typ, o, role, ok, wantType, wantOrigin, wantRole, wantOK)
+			}
+			m, mok := MapVerdict(DetectorTypeHTTP, labels, Flagged)
+			if mok != wantOK || (wantOK && (m.Type != wantType || m.Origin != wantOrigin || m.ActorRole != wantRole || m.Detector != DetectorClassifier)) {
+				t.Errorf("MapVerdict %v: %+v %v", labels, m, mok)
+			}
+		}
+	}
+}
+
+// A prompt-attack verdict of a regex is a custom pattern; a data detector
+// type never types one; a failure stays a failure.
+func TestPromptAttackDetectorClasses(t *testing.T) {
+	labels := []string{LabelPromptInjection, OriginLabel(OriginServer), FoundInLabel(FoundInEnvelope)}
+	if m, ok := MapVerdict(DetectorTypeRegex, labels, Blocked); !ok || m.Detector != DetectorCustomPattern || m.Type != SignalPromptInjection {
+		t.Fatalf("regex: %+v %v", m, ok)
+	}
+	for _, dt := range []string{DetectorTypeSecrets, DetectorTypePersonalData, DetectorTypePresidio, "unknown"} {
+		if m, ok := MapVerdict(dt, labels, Blocked); ok {
+			t.Errorf("%s typed a prompt attack: %+v", dt, m)
+		}
+	}
+	if m, ok := MapVerdict(DetectorTypeHTTP, append(labels, "detector_error"), ErrorClosed); !ok || m.Type != SignalGuardrailUnavailable {
+		t.Fatalf("failure: %+v %v", m, ok)
+	}
+	for _, l := range []string{OriginLabel(OriginServer), FoundInLabel(FoundInUserTurn), LabelSlotPromptInjection, ConfidenceLabel(ConfidenceHigh)} {
+		if !IsSystemLabel(l) {
+			t.Errorf("%s is not a system label", l)
+		}
+	}
+	if IsSystemLabel(LabelPromptInjection) || IsSystemLabel("pii:email") {
+		t.Error("a finding label is a system label")
+	}
+}

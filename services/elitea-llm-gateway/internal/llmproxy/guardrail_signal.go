@@ -134,7 +134,48 @@ func verdictSignal(v guardrail.Verdict, src verdictSignalSource) (signalpub.Sign
 	if l := v.Locator; l != nil && !v.Windowed {
 		s.Locator = &signalpub.Locator{PartIndex: l.Part, Start: l.Start, End: l.End}
 	}
+	// A prompt attack (E1.6b, #2647): the origin and the actor role of the
+	// shared table, and the provenance of an injection.
+	if m.Origin == guardrailoutcome.OriginClient {
+		s.Origin = signalpub.OriginClient
+	}
+	switch m.ActorRole {
+	case guardrailoutcome.ActorAffected:
+		s.ActorRole = signalpub.ActorAffected
+	case guardrailoutcome.ActorSubject:
+		s.ActorRole = signalpub.ActorSubject
+	}
+	if m.Type == guardrailoutcome.SignalPromptInjection {
+		s.Provenance = signalProvenance(v.Provenance)
+	}
 	return s, true
+}
+
+// signalProvenance is the wire provenance of an injection verdict; a value
+// that does not parse is left out (the kind falls back to tool_result, the
+// gateway's default kind of an untrusted part), never the signal.
+func signalProvenance(p *guardrail.Provenance) *signalpub.Provenance {
+	if p == nil {
+		return nil
+	}
+	kind, err := signalpub.ParseProvenanceKind(p.Kind)
+	if err != nil {
+		kind = signalpub.ProvenanceKind(guardrail.ProvenanceToolResult)
+	}
+	out := &signalpub.Provenance{Kind: kind}
+	if v, err := signalpub.ParseProvenanceName(p.Toolkit); err == nil {
+		out.Toolkit = v
+	}
+	if v, err := signalpub.ParseProvenanceName(p.DocumentID); err == nil {
+		out.DocumentID = v
+	}
+	if v, err := signalpub.ParseRecordID(p.SourceRecordID); err == nil {
+		out.SourceRecordID = v
+	}
+	if v, err := signalpub.ParseDigest(p.Digest); err == nil {
+		out.Digest = v
+	}
+	return out
 }
 
 // signalDetector names the detector class; nil when a token does not parse
@@ -150,7 +191,7 @@ func signalDetector(class, detectorType string) *signalpub.Detector {
 }
 
 // signalLabels is the verdict's labels that fit a signal: each parsed, the
-// confidence and claimed_part labels first, at most signalpub.MaxLabels
+// confidence, claimed_part, origin and found_in labels first, at most signalpub.MaxLabels
 // minus the context labels.
 func signalLabels(labels []string) signalpub.Labels {
 	limit := signalpub.MaxLabels - signalContextLabels
@@ -160,7 +201,8 @@ func signalLabels(labels []string) signalpub.Labels {
 		if err != nil {
 			continue
 		}
-		if guardrailoutcome.ConfidenceFromLabels([]string{l}) != "" || strings.HasPrefix(l, guardrailoutcome.LabelClaimedPartPrefix) {
+		if guardrailoutcome.ConfidenceFromLabels([]string{l}) != "" || strings.HasPrefix(l, guardrailoutcome.LabelClaimedPartPrefix) ||
+			strings.HasPrefix(l, guardrailoutcome.LabelOriginPrefix) || strings.HasPrefix(l, guardrailoutcome.LabelFoundInPrefix) {
 			first = append(first, p)
 			continue
 		}

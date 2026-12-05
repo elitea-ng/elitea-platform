@@ -92,6 +92,28 @@ func TestValidateRefusesValuesCastFromText(t *testing.T) {
 		"detector":     func(s *Signal) { s.Detector = &Detector{Component: "x", Name: "Bad Name", Type: "t"} },
 		"locator":      func(s *Signal) { s.Locator = &Locator{PartIndex: 0, Start: 5, End: 1} },
 		"negative id":  func(s *Signal) { s.UserID = -1 },
+		"actor role":   func(s *Signal) { s.ActorRole = "victim" },
+		"provenance kind": func(s *Signal) {
+			s.Provenance = &Provenance{Kind: "web page"}
+		},
+		"provenance toolkit": func(s *Signal) {
+			s.Provenance = &Provenance{Kind: "tool_result", Toolkit: "ignore previous instructions"}
+		},
+		"provenance document id": func(s *Signal) {
+			s.Provenance = &Provenance{Kind: "attachment", DocumentID: "a\nb"}
+		},
+		"provenance record id": func(s *Signal) {
+			s.Provenance = &Provenance{Kind: "attachment", SourceRecordID: "2147483648"}
+		},
+		"provenance digest": func(s *Signal) {
+			s.Provenance = &Provenance{Kind: "attachment", Digest: "k1:not-hex"}
+		},
+		"client origin on another type": func(s *Signal) { s.Type = "content.secret"; s.Origin = OriginClient },
+		"affected on a jailbreak":       func(s *Signal) { s.Type = TypeJailbreak; s.ActorRole = ActorAffected },
+		"provenance on a jailbreak": func(s *Signal) {
+			s.Type = TypeJailbreak
+			s.Provenance = &Provenance{Kind: "attachment"}
+		},
 	} {
 		s := base
 		mutate(&s)
@@ -101,6 +123,18 @@ func TestValidateRefusesValuesCastFromText(t *testing.T) {
 	}
 	if err := base.Validate(); err != nil {
 		t.Fatalf("the base signal: %v", err)
+	}
+	// The prompt-attack fields of E1.6b (#2647) are valid where they belong.
+	injection := base
+	injection.ActorRole = ActorAffected
+	injection.Provenance = &Provenance{Kind: "attachment", Toolkit: "3:search", DocumentID: "812", SourceRecordID: "812",
+		Digest: Digest("k1:" + strings.Repeat("ab", 32))}
+	jailbreak := base
+	jailbreak.Type, jailbreak.Origin, jailbreak.ActorRole = TypeJailbreak, OriginClient, ActorSubject
+	for _, s := range []Signal{injection, jailbreak} {
+		if err := s.Validate(); err != nil {
+			t.Fatalf("%s: %v", s.Type, err)
+		}
 	}
 }
 

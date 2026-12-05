@@ -71,6 +71,13 @@ type Part struct {
 	Header *EnvelopeHeader
 	// Marker is set on the part that holds an envelope's opening marker.
 	Marker bool
+	// Form is the marker form of a PartEnvelope part.
+	Form EnvelopeForm
+	// untrusted is the untrusted text the keyed digest of a finding in this
+	// part covers (ADR-0058 E1.6b): the inner text of an envelope (also for
+	// the part of its opening marker), the inner text of the one envelope of
+	// a tool result, else the whole tool result. Empty on a user_turn part.
+	untrusted string
 }
 
 // InUntrustedScope reports whether a detector with content `untrusted` or
@@ -127,12 +134,35 @@ func SplitInput(texts []string, tool []bool, trusted bool) InputParts {
 		case !trusted:
 			in.add(i, Part{Text: text, Kind: PartUserTurn, Claimed: claimedKind(text, isTool)})
 		case isTool:
-			in.add(i, Part{Text: text, Kind: PartToolResult})
+			in.add(i, toolResultPart(text))
 		default:
 			in.splitEnvelopes(i, text)
 		}
 	}
 	return in
+}
+
+// toolResultPart is the part of one tool result of a trusted request. A
+// tool result the worker wrapped in one envelope keeps that envelope's
+// header (its provenance) and digests the envelope's inner text, so that the
+// same output gives the same digest whatever the step reference.
+func toolResultPart(text string) Part {
+	part := Part{Text: text, Kind: PartToolResult, untrusted: text}
+	parsed := ParseEnvelopes(text)
+	if parsed.Envelopes() != 1 {
+		return part
+	}
+	for _, segment := range parsed.Segments {
+		if segment.Kind != SegmentEnvelope {
+			continue
+		}
+		header := segment.Header
+		part.Header, part.Form = &header, segment.Form
+		if inner := text[segment.InnerStart:segment.InnerEnd]; inner != "" {
+			part.untrusted = inner
+		}
+	}
+	return part
 }
 
 // claimedKind is the kind a client claims for one text of a request that is
@@ -184,14 +214,14 @@ func (in *InputParts) splitEnvelopes(text int, value string) {
 		if markerEnd > segment.Start && value[markerEnd-1] == '\n' {
 			markerEnd--
 		}
-		in.add(text, Part{Text: value[segment.Start:markerEnd], Kind: PartEnvelope, Header: &header, Marker: true})
-		in.keep(text, value[markerEnd:segment.InnerStart])
 		inner := value[segment.InnerStart:segment.InnerEnd]
+		in.add(text, Part{Text: value[segment.Start:markerEnd], Kind: PartEnvelope, Header: &header, Marker: true, Form: segment.Form, untrusted: inner})
+		in.keep(text, value[markerEnd:segment.InnerStart])
 		if inner == "" {
 			in.keep(text, value[segment.InnerStart:segment.End])
 			continue
 		}
-		in.add(text, Part{Text: inner, Kind: PartEnvelope, Header: &header})
+		in.add(text, Part{Text: inner, Kind: PartEnvelope, Header: &header, Form: segment.Form, untrusted: inner})
 		in.keep(text, value[segment.InnerEnd:segment.End])
 	}
 }

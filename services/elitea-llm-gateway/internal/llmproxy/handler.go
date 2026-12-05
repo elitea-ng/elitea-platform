@@ -252,6 +252,9 @@ type Handler struct {
 	// signals is the security signal publisher (ADR-0058 E1.4a, #2345);
 	// nil (a working no-op) without NATS. WithSignalPublisher.
 	signals *signalpub.Publisher
+	// contentDigestKeys is the content digest key of the keyed digest of
+	// untrusted content (WithContentDigestKeys); nil: no digest.
+	contentDigestKeys signalpub.ContentDigestKeys
 	// noAgentResolverLog logs once that agent-scoped guardrails cannot be
 	// evaluated because no agent resolver is wired.
 	noAgentResolverLog sync.Once

@@ -13,3 +13,17 @@ func WithSignalPublisher(p *signalpub.Publisher) HandlerOption {
 
 // SignalPublisher is the wired publisher, or nil.
 func (h *Handler) SignalPublisher() *signalpub.Publisher { return h.signals }
+
+// WithContentDigestKeys wires the content digest key (ADR-0058 E1.6b,
+// #2647; signalkeys.Set): the signal of a prompt injection carries the keyed
+// digest of the untrusted part. Without it, or while the key is missing, no
+// digest is sent and nothing else changes.
+func WithContentDigestKeys(keys signalpub.ContentDigestKeys) HandlerOption {
+	return func(h *Handler) { h.contentDigestKeys = keys }
+}
+
+// contentDigest is the guardrail Env's digest function: "" without a key.
+func (h *Handler) contentDigest(text string) string {
+	d, _ := signalpub.ContentDigest(h.contentDigestKeys, text)
+	return string(d)
+}

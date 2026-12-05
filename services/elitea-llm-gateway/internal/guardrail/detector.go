@@ -41,6 +41,11 @@ type Env struct {
 	// sets it only when GATEWAY_WORKLOAD_IDENTITY_ENABLED is true. Nil makes
 	// a keyless model_armor detector fail.
 	GoogleAccessToken func(ctx context.Context) (string, error)
+	// ContentDigest is the keyed digest of an untrusted part's text for the
+	// provenance of a prompt-injection verdict (attack.go; ADR-0058 E1.6b):
+	// "<key id>:<64 hex>", or "" when the content digest key is missing.
+	// Nil sends no digest.
+	ContentDigest func(text string) string
 }
 
 // detectorImpl is the detector interface: content in; spans, labels and

@@ -1,0 +1,145 @@
+package guardrail
+
+// attack.go — the origin, part and provenance of a prompt-attack verdict
+// (ADR-0058 decision 3, "Type follows origin, not role"; story E1.6b, issue
+// 2647).
+//
+// A verdict reports a prompt attack when its detector fills the
+// prompt_injection slot, or when a finding is labelled prompt_injection
+// (guardrailoutcome.IsPromptAttack). On the input stage the pipeline adds
+// two labels to such a verdict, from the part list only (SplitInput: the
+// verified assembler and the honoured part kinds), never from a finding or
+// from request text:
+//
+//   - origin:server on a request a trusted assembler built, origin:client
+//     on any other;
+//   - found_in:<kind> for each honoured kind of part that holds an attack
+//     finding (user_turn, tool_result, envelope). On a request that is not
+//     trusted every part is a user_turn.
+//
+// guardrailoutcome.PromptAttack turns the two into the signal type: an
+// attack only in untrusted content of a trusted request is
+// content.prompt_injection with the actor affected; one in the caller's own
+// turn (also together with untrusted content), or anywhere on a request that
+// is not trusted, is content.jailbreak with the actor as subject. The labels
+// are stored with the verdict row, so the reconcile routine of elitea-main
+// types a stored row exactly as the gateway did.
+//
+// A content.prompt_injection verdict also carries the provenance of the
+// first untrusted part with an attack finding (the lowest part, then the
+// lowest start): the provenance kind, the toolkit (the envelope's source of
+// a tool result or a retrieved chunk), the document id and the source
+// record id from the envelope header, and the keyed digest of the part's
+// untrusted text (Env.ContentDigest; none when the content digest key is
+// missing). A jailbreak carries none: its text is the caller's, and the
+// provenance of a request that is not trusted is only what a client claimed.
+
+import (
+	"slices"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+)
+
+// The provenance kinds of ADR-0058 decision 1 (signal.provenance.kind) that
+// the gateway names.
+const (
+	ProvenanceToolResult         = "tool_result"
+	ProvenanceRetrieval          = "retrieval"
+	ProvenanceAttachment         = "attachment"
+	ProvenanceSkill              = "skill"
+	ProvenanceParticipantMessage = "participant_message"
+	ProvenanceSubagentBrief      = "subagent_brief"
+)
+
+// headerProvenanceKinds maps the envelope header's provenance field (the
+// worker's untrusted::Provenance) to the ADR's provenance kind.
+var headerProvenanceKinds = map[string]string{
+	"tool":       ProvenanceToolResult,
+	"chunk":      ProvenanceRetrieval,
+	"attachment": ProvenanceAttachment,
+	"skill":      ProvenanceSkill,
+	"message":    ProvenanceParticipantMessage,
+	"brief":      ProvenanceSubagentBrief,
+}
+
+// Provenance is where the content of a prompt-injection finding came from.
+// Every value is a header field of the envelope (bounded by the envelope
+// grammar and checked again by the signal's grammar) or a keyed digest;
+// never the content.
+type Provenance struct {
+	Kind           string
+	Toolkit        string
+	DocumentID     string
+	SourceRecordID string
+	// Digest is the keyed digest of the part's untrusted text, "<key
+	// id>:<64 hex>"; empty without the content digest key.
+	Digest string
+}
+
+// attackFinding reports whether a finding of d reports a prompt attack.
+func attackFinding(d *Detector, f Finding) bool {
+	return d.Slot == SlotPromptInjection || f.Label == guardrailoutcome.LabelPromptInjection
+}
+
+// attackTyping is the origin and found_in labels of a prompt-attack verdict
+// with the attack spans found, and the provenance when the attack is only in
+// untrusted content of a trusted request. kinds nil (an output, a single
+// content) types nothing.
+func attackTyping(kinds []Part, found []partSpan, digest func(string) string) ([]string, *Provenance) {
+	if len(kinds) == 0 {
+		return nil, nil
+	}
+	if slices.ContainsFunc(kinds, func(p Part) bool { return p.Claimed != "" }) {
+		// No trusted assembler built the request: every part is the
+		// caller's own turn whatever the client claimed (claimed_part).
+		return []string{guardrailoutcome.OriginLabel(guardrailoutcome.OriginClient),
+			guardrailoutcome.FoundInLabel(guardrailoutcome.FoundInUserTurn)}, nil
+	}
+	labels := []string{guardrailoutcome.OriginLabel(guardrailoutcome.OriginServer)}
+	var (
+		seen  = map[PartKind]bool{}
+		first *partSpan
+	)
+	for i := range found {
+		s := found[i]
+		k := partAt(kinds, s.part).kind()
+		if !seen[k] {
+			seen[k] = true
+			labels = append(labels, guardrailoutcome.FoundInLabel(string(k)))
+		}
+		if k != PartUserTurn && (first == nil || s.part < first.part || s.part == first.part && s.start < first.start) {
+			first = &s
+		}
+	}
+	if seen[PartUserTurn] || first == nil {
+		return labels, nil
+	}
+	return labels, partProvenance(partAt(kinds, first.part), digest)
+}
+
+// partProvenance is the provenance of one untrusted part of a trusted
+// request.
+func partProvenance(p Part, digest func(string) string) *Provenance {
+	out := &Provenance{Kind: ProvenanceToolResult}
+	if p.Form == FormAttachment {
+		out.Kind = ProvenanceAttachment
+	}
+	if h := p.Header; h != nil {
+		if k, ok := headerProvenanceKinds[h.Provenance]; ok {
+			out.Kind = k
+		}
+		switch out.Kind {
+		case ProvenanceToolResult, ProvenanceRetrieval:
+			out.Toolkit = h.Source
+		}
+		switch out.Kind {
+		case ProvenanceAttachment, ProvenanceRetrieval, ProvenanceSkill:
+			out.DocumentID = h.Record
+		}
+		out.SourceRecordID = h.Record
+	}
+	if digest != nil && p.untrusted != "" {
+		out.Digest = digest(p.untrusted)
+	}
+	return out
+}

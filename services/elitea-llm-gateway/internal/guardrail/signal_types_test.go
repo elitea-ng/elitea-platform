@@ -25,6 +25,10 @@ type signalTypeCase struct {
 		Disposition string `json:"disposition"`
 		Detector    string `json:"detector"`
 		Confidence  string `json:"confidence"`
+		// Origin and ActorRole are given for a prompt-attack case (E1.6b);
+		// absent means server and subject.
+		Origin    string `json:"origin"`
+		ActorRole string `json:"actor_role"`
 	} `json:"signal"`
 }
 
@@ -62,7 +66,8 @@ func TestSignalTypeCases(t *testing.T) {
 			continue
 		}
 		conf, _ := guardrailoutcome.DetectorConfidence(m.Detector)
-		if m.Type != c.Signal.Type || m.Disposition != c.Signal.Disposition || m.Detector != c.Signal.Detector || conf != c.Signal.Confidence {
+		if m.Type != c.Signal.Type || m.Disposition != c.Signal.Disposition || m.Detector != c.Signal.Detector || conf != c.Signal.Confidence ||
+			m.Origin != c.Signal.Origin || m.ActorRole != c.Signal.ActorRole {
 			t.Errorf("%s: gave %+v confidence %s, want %+v", c.Name, m, conf, *c.Signal)
 		}
 	}
