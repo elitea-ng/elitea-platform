@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runcaps"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/depfailure"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/nodeevent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/workloadauth"
 	"go.opentelemetry.io/otel/propagation"
@@ -85,6 +86,9 @@ type Server struct {
 	// see toolkit_call_tool.go for why.
 	toolRuns  ToolkitCallToolIngestor
 	discovery ToolkitAvailableToolsIngestor
+	// refusals receives the authentication refusals of Publish (ADR-0058
+	// E2.4b, WithRefusalSignals); nil sends nothing.
+	refusals runtimesignal.Sink
 	// credentialAuthorization admits terminal state
 	// PAUSED_CREDENTIAL_AUTHORIZATION (WithCredentialAuthorizationPause).
 	// False refuses it, as before the state existed.
@@ -180,6 +184,18 @@ func newServer(config ServerConfig, authorizer WorkloadAuthorizer, ingestor Vali
 	return &Server{config: config, authorizer: authorizer, ingestor: ingestor, failures: failures, indexes: indexes, agents: agents, toolkits: toolkits, nodeEvents: nodeEvents}, nil
 }
 
+// outputService is the gRPC service Publish belongs to.
+var outputService = runtimev1.ExecutionOutputService_ServiceDesc.ServiceName
+
+// WithRefusalSignals gives the server the sink of its authentication
+// refusals (ADR-0058 E2.4b, #2361): a frame answered AUTHENTICATION_FAILED
+// hands one runtimesignal.Refusal to sink. Nil sends nothing. The sink never
+// blocks; the acknowledgement is the same with or without it.
+func (s *Server) WithRefusalSignals(sink runtimesignal.Sink) *Server {
+	s.refusals = sink
+	return s
+}
+
 func (s *Server) Publish(stream grpc.BidiStreamingServer[runtimev1.ExecutionOutputFrameV1, runtimev1.ExecutionOutputAckV1]) error {
 	// The worker must receive credit before it can legally send its first
 	// frame. Sending this transport-only acknowledgement first avoids the
@@ -229,6 +245,10 @@ func (s *Server) Publish(stream grpc.BidiStreamingServer[runtimev1.ExecutionOutp
 			if workloadauth.SessionStoreUnavailable(err) {
 				code, safeMessage, retryable = runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE, "The output workload session store is temporarily unavailable.", true
 				faultCode = faults.WorkloadSessionStoreUnavailable
+			} else {
+				// The non-retryable refusal is a security signal; the
+				// retryable one is a dependency fault and gives none.
+				runtimesignal.Emit(streamCtx, s.refusals, runtimesignal.PlaneOutput, outputService, "Publish", runtimesignal.ReasonWorkloadSessionNotAccepted, identity.GetExecutionId())
 			}
 			faults.Log(streamCtx, slog.Default(), slog.LevelWarn, faults.New(
 				faultCode,

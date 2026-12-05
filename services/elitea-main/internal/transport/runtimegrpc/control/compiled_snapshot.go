@@ -14,6 +14,7 @@ import (
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	grpcpeer "google.golang.org/grpc/peer"
@@ -43,7 +44,7 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 	}
 	peer, err := s.authorizer.AuthorizeWorkload(ctx, r.Fence.GetWorkloadSessionId(), r.Fence.GetProducerId())
 	if err != nil || !sandboxIdentity(peer) {
-		return nil, workloadRefusalStatus(err)
+		return nil, s.workloadRefusalStatus(ctx, "AuthorizeRustCompiledSnapshot", r.GetIdentity().GetExecutionId(), err)
 	}
 	fence, err := fenceDomain(r.Identity, r.Fence, peer)
 	if err != nil {
@@ -54,6 +55,11 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 		return nil, status.Error(codes.PermissionDenied, "The active execution does not permit compiled snapshot work.")
 	}
 	command, err := s.verifier.Verify(ctx, r.SignedCommand)
+	if errors.Is(err, ErrCommandAuthentication) {
+		// The signed command did not verify; the answer below is unchanged.
+		// Its fields are unauthenticated bytes, so no execution id is kept.
+		s.refused(ctx, "AuthorizeRustCompiledSnapshot", runtimesignal.ReasonCommandAuthentication, "")
+	}
 	if err != nil || command == nil || command.GetCommandId() != fence.CommandID || command.GetExecutionId() != fence.ExecutionID || command.GetGeneration() != fence.Generation || command.GetTenantId() != r.Identity.GetTenantId() || command.GetResourceProjectId() != r.Identity.GetResourceProjectId() || (command.GetCommandType() != runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION && command.GetCommandType() != runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_ADHOC) {
 		return nil, status.Error(codes.PermissionDenied, "The snapshot request does not match its signed execution scope.")
 	}
@@ -93,10 +99,12 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 			}
 			connection, ok := grpcpeer.FromContext(ctx)
 			if !ok {
+				s.refused(ctx, "AuthorizeRustCompiledSnapshot", runtimesignal.ReasonPeerUnverified, fence.ExecutionID)
 				return nil, status.Error(codes.Unauthenticated, "Verified workspace peer is required.")
 			}
 			tlsInfo, ok := connection.AuthInfo.(credentials.TLSInfo)
 			if !ok || len(tlsInfo.State.VerifiedChains) == 0 || len(tlsInfo.State.PeerCertificates) == 0 {
+				s.refused(ctx, "AuthorizeRustCompiledSnapshot", runtimesignal.ReasonPeerUnverified, fence.ExecutionID)
 				return nil, status.Error(codes.Unauthenticated, "Verified workspace peer is required.")
 			}
 			reference := code.OriginalVisitRef{VisitID: r.OriginalCodeVisit.VisitId, Revision: uint8(r.OriginalCodeVisit.Revision), DigestSHA256: r.OriginalCodeVisit.DigestSha256}

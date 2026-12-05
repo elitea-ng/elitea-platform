@@ -322,8 +322,15 @@ func alnum(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
-// validClientKey accepts the client key form browserauth.AttemptClientKey
-// writes, canonical: an IPv4 address, or an IPv6 /64 prefix.
+// validClientKey accepts the client key forms Main's own pre-authentication
+// aggregation stores (browserauth.ClientKeyLevelsOf, ADR-0058 E0.6b), each
+// in its canonical spelling only: the key level, an IPv4 address or an IPv6
+// /64 (browserauth.AttemptClientKey), and the prefix level above it, an
+// IPv4 /24 or an IPv6 /48 (a reporter that folds many keys of one prefix
+// into one summary, E2.4d #2363). Any other prefix length, a prefix with
+// host bits set, an IPv4-mapped IPv6 prefix and any non-canonical spelling
+// are refused. The key is the reporter's claim either way: it is never
+// verified, and it places the signal nowhere.
 func validClientKey(k string) bool {
 	if len(k) > MaxClientKey {
 		return false
@@ -332,7 +339,13 @@ func validClientKey(k string) bool {
 		return a.Is4() && a.String() == k
 	}
 	p, err := netip.ParsePrefix(k)
-	return err == nil && p.Addr().Is6() && !p.Addr().Is4In6() && p.Bits() == 64 && p.Masked() == p && p.String() == k
+	if err != nil || p.Masked() != p || p.String() != k || p.Addr().Is4In6() {
+		return false
+	}
+	if p.Addr().Is4() {
+		return p.Bits() == 24
+	}
+	return p.Bits() == 64 || p.Bits() == 48
 }
 
 // String names a Signal without its client key or labels (log safety).

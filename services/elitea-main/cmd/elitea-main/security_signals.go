@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/reportsink"
@@ -275,6 +276,17 @@ func accessRefusalSignals(buffer *securitysignal.Buffer) accesssignal.Sink {
 		return nil
 	}
 	return securitysignal.AccessRefusalSignals{Buffer: buffer}
+}
+
+// runtimeRefusalSignals is the sink of the runtime control plane's
+// authentication refusals (internal/runtimesignal, ADR-0058 E2.4b): the
+// request-path buffer's pre-authentication budget. A nil buffer gives a nil
+// sink (no typed nil), which sends nothing.
+func runtimeRefusalSignals(buffer *securitysignal.Buffer) runtimesignal.Sink {
+	if buffer == nil {
+		return nil
+	}
+	return securitysignal.NewRuntimeRefusalSignals(buffer)
 }
 
 // setSecuritySignalRoutes gives ingest the route table of the router Main

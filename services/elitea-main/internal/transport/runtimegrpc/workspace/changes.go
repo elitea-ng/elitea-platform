@@ -28,7 +28,7 @@ func (s *Server) WorkspaceRecordChanges(stream runtimev1.WorkspaceStoreService_W
 	if header == nil {
 		return stream.SendAndClose(&runtimev1.WorkspaceRecordChangesResponseV1{Rejection: malformed()})
 	}
-	claim, reject := s.authorize(ctx, header.GetClaim())
+	claim, reject := s.authorize(ctx, "WorkspaceRecordChanges", header.GetClaim())
 	if reject != nil {
 		return stream.SendAndClose(&runtimev1.WorkspaceRecordChangesResponseV1{Rejection: reject})
 	}

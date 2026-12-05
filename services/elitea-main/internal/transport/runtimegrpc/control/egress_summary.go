@@ -53,7 +53,7 @@ func (s *Server) ReportEgressSummary(ctx context.Context, request *runtimev1.Rep
 	}
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetFence().GetWorkloadSessionId(), request.GetFence().GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "ReportEgressSummary", request.GetIdentity().GetExecutionId(), err)
 		return egressSummaryRejection(refusalCode, refusalMessage, refusalRetryable), nil
 	}
 	fence, err := fenceDomain(request.GetIdentity(), request.GetFence(), workloadIdentity)
