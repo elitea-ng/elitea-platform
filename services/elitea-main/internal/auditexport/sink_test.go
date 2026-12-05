@@ -171,7 +171,9 @@ func TestMemoAndBatchKeyFollowTheDeliverySeq(t *testing.T) {
 	if batchKey([]Event{first}) == batchKey([]Event{again}) {
 		t.Fatal("webhook delivery id ignores the delivery_seq")
 	}
-	if batchKey([]Event{first}) != batchKey([]Event{first}) {
+	retry := first
+	retry.DeliverySeq = &one
+	if batchKey([]Event{first}) != batchKey([]Event{retry}) {
 		t.Fatal("webhook delivery id is not stable for a retry")
 	}
 	inner := &sendCounter{}
