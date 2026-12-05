@@ -203,3 +203,108 @@ tests:
       - eval_time: 150m
         alertname: EliteaSecuritySignalsReconciled
         exp_alerts: []
+  # EliteaAuthFailureBurst (E0.17, #2643) fires on the FIRST
+  # derived.authn_burst signal (0 -> 1 at minute 11) and resolves once the
+  # signal is older than the window (10m). The series below is synthetic:
+  # the type is registered by the rule of E2.8 (#2367).
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="derived",type="derived.authn_burst",severity="high",confidence="high",disposition="observed",component="main"}'
+        values: '0x10 1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EliteaAuthFailureBurst
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EliteaAuthFailureBurst
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "A failed sign-in burst was detected"
+              description: "The rule derived.authn_burst fired about 1 time(s) in the last 10m: repeated failed sign-ins for one account, or a client the sign-in limiter kept refusing."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaauthfailureburst"
+      - eval_time: 25m
+        alertname: EliteaAuthFailureBurst
+        exp_alerts: []
+  # A derived.authn_burst series that appears late, already at 1 (a restart
+  # between scrapes): the late-series arm fires, and it resolves after the
+  # window.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="derived",type="derived.authn_burst",severity="high",confidence="high",disposition="observed",component="main"}'
+        values: '_x5 1x20'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: EliteaAuthFailureBurst
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "A failed sign-in burst was detected"
+              description: "The rule derived.authn_burst fired about 1 time(s) in the last 10m: repeated failed sign-ins for one account, or a client the sign-in limiter kept refusing."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaauthfailureburst"
+      - eval_time: 20m
+        alertname: EliteaAuthFailureBurst
+        exp_alerts: []
+  # A scrape gap longer than the window over an old derived.authn_burst
+  # total: nothing new happened, so it does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="derived",type="derived.authn_burst",severity="high",confidence="high",disposition="observed",component="main"}'
+        values: '2x20 _x20 2x10'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: EliteaAuthFailureBurst
+        exp_alerts: []
+  # Raw failed sign-ins and limiter refusals are not a burst: the rule
+  # decides that. With no derived.authn_burst series at all (the type not
+  # yet registered), the alert evaluates to nothing and does not error.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="access",type="access.authn_failed",severity="low",confidence="high",disposition="rejected",component="main"}'
+        values: '0 0 0 0 0+40x20'
+      - series: 'elitea_security_signals_total{category="access",type="access.authn_throttled",severity="medium",confidence="high",disposition="throttled",component="main"}'
+        values: '0 0 0 0 0+5x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: EliteaAuthFailureBurst
+        exp_alerts: []
+  # EliteaEgressRefusalSpike: summed over the egress types (no type is above
+  # the threshold alone), 50 in the window is AT the threshold and does not
+  # fire; 51 does. Every series starts at 0, so increase() is exact here.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="egress",type="egress.host_refused",severity="medium",confidence="high",disposition="blocked",component="egress"}'
+        values: '0x10 30x20'
+      - series: 'elitea_security_signals_total{category="egress",type="egress.token_invalid",severity="high",confidence="high",disposition="rejected",component="egress"}'
+        values: '0x10 20x20'
+      - series: 'elitea_security_signals_total{category="egress",type="egress.volume_limit",severity="medium",confidence="high",disposition="blocked",component="egress"}'
+        values: '0x30'
+      # Another category never counts.
+      - series: 'elitea_security_signals_total{category="resource",type="resource.rate_limited",severity="medium",confidence="high",disposition="throttled",component="gateway"}'
+        values: '0x10 500x20'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: EliteaEgressRefusalSpike
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="egress",type="egress.host_refused",severity="medium",confidence="high",disposition="blocked",component="egress"}'
+        values: '0x10 30x20'
+      - series: 'elitea_security_signals_total{category="egress",type="egress.token_invalid",severity="high",confidence="high",disposition="rejected",component="egress"}'
+        values: '0x10 21x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: EliteaEgressRefusalSpike
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EliteaEgressRefusalSpike
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Egress refusals are above their threshold"
+              description: "51 egress refusal signal(s) in the last 10m, more than 50."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaegressrefusalspike"
+      # The refusals are older than the window: it resolves.
+      - eval_time: 25m
+        alertname: EliteaEgressRefusalSpike
+        exp_alerts: []
