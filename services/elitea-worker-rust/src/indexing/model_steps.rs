@@ -60,6 +60,13 @@
 //!   O(1) LRU of 500, as the SDK's `ImageDescriptionCache` but sha256 and
 //!   keyed by the model); a hit costs no call and is not charged. Image
 //!   bytes and descriptions are never logged;
+//! * the document text of a proposal window is untrusted content (ADR-0058
+//!   decision 3, E1.7a #2348): the user message wraps it in the shared
+//!   envelope ([`proposal_window_message`]) with the closed source
+//!   [`PROPOSAL_SOURCE`], `provenance="chunk"` and the document's injective
+//!   id as `record`, so the LLM gateway reads an injection in it as
+//!   `content.prompt_injection` naming the document, never as the run's own
+//!   text. The instructions (the system prompt) stay outside the envelope;
 //! * a document's proposal windows are asked [`WINDOWS_IN_FLIGHT`] at a time,
 //!   answers kept in window order. Documents themselves are still fulfilled
 //!   one after another by the run's loop (a follow-up, not done here).
@@ -74,6 +81,9 @@ use adk_rust::futures::stream::FuturesOrdered;
 use adk_rust::{AdkError, Content, FinishReason, Part};
 use async_trait::async_trait;
 use bytes::Bytes;
+use elitea_agent_runtime::untrusted::{
+    EnvelopeHeader, Provenance, ProvenanceFields, document_id, write_envelope,
+};
 use elitea_doc_chunk::{
     Chunk, ChunkDetails, ChunkError, ChunkPlan, ProposalPlan, StatisticalPlan, VisionPlan,
     parse_chunk_analysis, proposal_system_prompt, proposal_user_message,
@@ -417,16 +427,18 @@ impl ModelSteps {
         Ok(())
     }
 
-    /// Fulfils `plan`. `alive` is checked before every attempt.
+    /// Fulfils `plan` for the document whose source key is `document`.
+    /// `alive` is checked before every attempt.
     pub(crate) async fn fulfil(
         &mut self,
         plan: ChunkPlan,
+        document: &str,
         env: &StepEnv<'_>,
         alive: Alive<'_>,
     ) -> StepEnd {
         match plan {
             ChunkPlan::Chunks(chunks) => StepEnd::Chunks(chunks),
-            ChunkPlan::Proposal(plan) => self.proposal(&plan, env, alive).await,
+            ChunkPlan::Proposal(plan) => self.proposal(&plan, document, env, alive).await,
             ChunkPlan::Statistical(plan) => self.statistical(&plan, env, alive).await,
         }
     }
@@ -434,6 +446,7 @@ impl ModelSteps {
     async fn proposal(
         &mut self,
         plan: &ProposalPlan,
+        document: &str,
         env: &StepEnv<'_>,
         alive: Alive<'_>,
     ) -> StepEnd {
@@ -451,6 +464,7 @@ impl ModelSteps {
             return end;
         }
         let (binder, model_name, settings) = chat;
+        let record = document_id(document);
         let outcome = {
             let gate = self.gate(alive);
             let mut pending = FuturesOrdered::new();
@@ -468,6 +482,7 @@ impl ModelSteps {
                         &gate,
                         &model_name,
                         settings,
+                        &record,
                         window,
                     ));
                 }
@@ -1055,6 +1070,31 @@ impl ImageCache {
     }
 }
 
+/// The closed `source` of a proposal window's envelope (ADR-0058 decision 3,
+/// E1.7a #2348): written by the worker, never taken from the document.
+pub(crate) const PROPOSAL_SOURCE: &str = "index:proposal_window";
+
+/// The user message of one proposal window: the SDK's `Content: ` lead and
+/// the window's document text in the shared envelope, with
+/// `provenance="chunk"` and `record` = `record` (the document's
+/// [`document_id`]). The envelope writer neutralises every envelope marker
+/// inside the text, so a document cannot end its envelope or open another
+/// one; the text is otherwise unchanged, so the model reads the same window.
+#[must_use]
+pub(crate) fn proposal_window_message(record: &str, window: &str) -> String {
+    proposal_user_message(&write_envelope(
+        &EnvelopeHeader {
+            fields: ProvenanceFields {
+                provenance: Some(Provenance::Chunk),
+                record: Some(record),
+                ..ProvenanceFields::default()
+            },
+            ..EnvelopeHeader::new(PROPOSAL_SOURCE)
+        },
+        window,
+    ))
+}
+
 /// The model's `ChunkDetails` for one window, with the attempts the policy
 /// allows (see [`call`]). An answer that is not the requested JSON is a
 /// retryable failure; a reply cut off by `max_tokens` stops the run (another
@@ -1065,10 +1105,11 @@ async fn chat_window(
     gate: &Gate<'_>,
     model_name: &str,
     settings: LlmSettings,
+    record: &str,
     window: &str,
 ) -> Result<Vec<ChunkDetails>, CallFailure> {
     let system = proposal_system_prompt();
-    let user = proposal_user_message(window);
+    let user = proposal_window_message(record, window);
     let content = || Content::new("user").with_text(&user);
     let spec = CallSpec {
         system: &system,

@@ -340,6 +340,51 @@ pub fn attachment_tag(content: &str) -> String {
     tag
 }
 
+/// The longest document id, in bytes (the envelope's `record` rule and the
+/// signal's provenance name rule).
+const MAX_DOCUMENT_ID_BYTES: usize = 128;
+
+/// The prefix of a hashed document id.
+const HASHED_DOCUMENT_PREFIX: &str = "sha256:";
+
+/// The `record` of an envelope around a document a first-party engine or
+/// the indexing model steps read (a repository path, a page id, a URL, a
+/// wiki id), injective so that two documents never count as one injection
+/// source (ADR-0058 E1.7a #2348, E1.7b #2648):
+///
+/// * an id of 1 to 128 bytes of ASCII letters, digits, `_`, `-`, `.` and
+///   `/`, starting with a letter or a digit and not with `sha256/`, is
+///   written with every `/` as `:` (`src/main.rs` is `src:main.rs`);
+/// * any other id (one with a `:`, another character, a leading `.`, `_`,
+///   `-` or `/`, too long, or empty) is `sha256:` and the first 16 hex
+///   characters of its SHA-256.
+///
+/// A mapped id has no `:` but the mapped `/`, so it maps back to one path,
+/// and it never starts with `sha256:` (a path that would map there is
+/// hashed); a hashed id differs from every other hashed id unless the
+/// SHA-256 prefixes collide. Every result is a [`valid_record`] and a valid
+/// signal document id (`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`).
+#[must_use]
+pub fn document_id(id: &str) -> String {
+    let plain = !id.is_empty()
+        && id.len() <= MAX_DOCUMENT_ID_BYTES
+        && id.as_bytes()[0].is_ascii_alphanumeric()
+        && !id.starts_with("sha256/")
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'/'));
+    if plain {
+        return id.replace('/', ":");
+    }
+    let hash = digest::digest(&digest::SHA256, id.as_bytes());
+    let mut out = String::with_capacity(HASHED_DOCUMENT_PREFIX.len() + 16);
+    out.push_str(HASHED_DOCUMENT_PREFIX);
+    for byte in &hash.as_ref()[..8] {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
 /// Wrap untrusted document text in its digest-delimited block, after the
 /// sentence that says it is data:
 ///
@@ -534,6 +579,20 @@ fn opens_delimiter(rest: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn document_ids_are_injective_valid_records() {
+        assert_eq!(document_id("src/main.rs"), "src:main.rs");
+        assert_ne!(document_id("a/b"), document_id("a:b"));
+        for id in ["", "a:b", ".x", "a b", "sha256/00", &"a".repeat(129)] {
+            let out = document_id(id);
+            assert!(out.starts_with("sha256:"), "{id:?} -> {out}");
+            assert_eq!(out.len(), 7 + 16);
+        }
+        for id in ["src/main.rs", "a:b", "https://x.example/p?id=1"] {
+            assert!(valid_record(&document_id(id)));
+        }
+    }
 
     #[test]
     fn the_envelope_names_its_source_and_keeps_the_content() {

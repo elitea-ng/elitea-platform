@@ -63,6 +63,8 @@ mod tests;
 #[cfg(test)]
 mod tools_tests;
 #[cfg(test)]
+mod untrusted_golden_tests;
+#[cfg(test)]
 mod vision_tests;
 
 use std::sync::Arc;
