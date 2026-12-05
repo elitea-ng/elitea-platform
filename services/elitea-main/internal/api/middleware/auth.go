@@ -168,7 +168,7 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 					formSession := user
 					user, err = validatePrincipal(r.Context(), cfg, user)
 					if err != nil {
-						writePrincipalRefusal(w, r, sourceFormSession, err)
+						writePrincipalRefusal(w, r, sourceFormSession, formSession, err)
 						return
 					}
 					user.BrowserSessionProvider = formSession.BrowserSessionProvider
@@ -219,9 +219,10 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 					return
 				}
 				kind := bearerCredentialKind(user)
+				claimed := user
 				user, err = validatePrincipal(r.Context(), cfg, user)
 				if err != nil {
-					writePrincipalRefusal(w, r, sourceAPIKey, err)
+					writePrincipalRefusal(w, r, sourceAPIKey, claimed, err)
 					return
 				}
 				user.CredentialKind = kind
@@ -247,7 +248,7 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 					if sessionErr == nil {
 						user, validationErr := validatePrincipal(r.Context(), cfg, session.User())
 						if validationErr != nil {
-							writePrincipalRefusal(w, r, sourceSession, validationErr)
+							writePrincipalRefusal(w, r, sourceSession, session.User(), validationErr)
 							return
 						}
 						// From the row, after validation: a validator that
@@ -287,9 +288,10 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 				default:
 					user, cookieRefusal, ok := verifySessionCookie(cookie.Value, cfg.SessionSecret)
 					if ok {
+						claimed := user
 						user, validationErr := validatePrincipal(r.Context(), cfg, user)
 						if validationErr != nil {
-							writePrincipalRefusal(w, r, sourceSession, validationErr)
+							writePrincipalRefusal(w, r, sourceSession, claimed, validationErr)
 							return
 						}
 						// The legacy signed cookie: a browser session with no
@@ -332,9 +334,10 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 			}
 
 			kind := bearerCredentialKind(user)
+			claimed := user
 			user, err = validatePrincipal(r.Context(), cfg, user)
 			if err != nil {
-				writePrincipalRefusal(w, r, sourceToken, err)
+				writePrincipalRefusal(w, r, sourceToken, claimed, err)
 				return
 			}
 			user.CredentialKind = kind
@@ -533,6 +536,14 @@ func WriteDeviceRevoked(w http.ResponseWriter) {
 // request's cookies that is safe to keep and is also the discriminator #538
 // needs.
 func logCredentialRefusal(r *http.Request, source, reason string) {
+	logCredentialRefusalAs(r, source, reason, authnRefusal{})
+}
+
+// logCredentialRefusalAs is logCredentialRefusal for a refusal that knows
+// more for its signal (authn_signals.go). The line is the same; the one
+// signal of the refusal is handed to the request's sink here, beside it.
+func logCredentialRefusalAs(r *http.Request, source, reason string, refusal authnRefusal) {
+	defer signalAuthnRefusal(r, source, reason, refusal)
 	slog.WarnContext(r.Context(), "authentication refused the request",
 		"source", source,
 		"reason", reason,
@@ -687,22 +698,24 @@ const (
 // THE CAUSE NEVER CROSSES THE BOUNDARY. The bodies are fixed text. The error
 // goes to the log only, because a pgx message names the host, the database and
 // the query.
-func writePrincipalRefusal(w http.ResponseWriter, r *http.Request, source string, err error) {
+func writePrincipalRefusal(w http.ResponseWriter, r *http.Request, source string, claimed auth.User, err error) {
+	// The account the valid credential named: the signal's actor.
+	userID, _ := positiveSessionUserID(claimed.UserID)
 	// A composition root that forgot the validator. It stays a 401 because the
 	// request carries no proof this deployment would have accepted, and it is
 	// logged apart from the two real answers: nothing was read, and nothing was
 	// refused. This branch is what the forwarded path used to spell inline.
 	if errors.Is(err, errPrincipalValidatorAbsent) {
-		logPrincipalRefusal(r, source, reasonValidatorAbsent, nil)
+		logPrincipalRefusal(r, source, reasonValidatorAbsent, userID, nil)
 		writeInactivePrincipal(w)
 		return
 	}
 	if err == nil || errors.Is(err, auth.ErrPrincipalInactive) {
-		logPrincipalRefusal(r, source, reasonPrincipalInactive, err)
+		logPrincipalRefusal(r, source, reasonPrincipalInactive, userID, err)
 		writeInactivePrincipal(w)
 		return
 	}
-	logPrincipalRefusal(r, source, reasonPrincipalUnavailable, err)
+	logPrincipalRefusal(r, source, reasonPrincipalUnavailable, userID, err)
 	writeJSONError(w, http.StatusServiceUnavailable, "api_error", "principal_store_unavailable",
 		"the authenticated principal could not be validated")
 }
@@ -717,7 +730,10 @@ func writePrincipalRefusal(w http.ResponseWriter, r *http.Request, source string
 // It carries no principal identity. The refused caller is not authenticated,
 // so an id or an email in this line is attacker-controlled text in the
 // operator's log.
-func logPrincipalRefusal(r *http.Request, source, reason string, err error) {
+func logPrincipalRefusal(r *http.Request, source, reason string, userID int64, err error) {
+	// The refusal's one signal, beside its line (authn_signals.go). The
+	// request is not authenticated: pre-authentication, with the account.
+	defer signalAuthnRefusal(r, source, reason, authnRefusal{userID: userID})
 	attributes := []any{
 		"source", source,
 		"reason", reason,
