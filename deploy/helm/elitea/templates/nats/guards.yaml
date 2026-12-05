@@ -153,20 +153,23 @@ value and says why.
 {{- end -}}
 {{- end -}}
 {{- /*
-The three GATEWAY cross-account flows, and nothing else (#1076):
+The four GATEWAY cross-account flows, and nothing else (#1076):
   * GATEWAY's soft alerts, a STREAM export to MAIN only;
   * GATEWAY's budget-writeback consumer, three SERVICE exports to SCHEDULER
     only — its INFO and MSG.NEXT API subjects (imported under the
     JS.GATEWAY.API prefix) and its ack subjects;
   * GATEWAY's security-signal-ingest consumer (ADR-0058 section 4, #2343),
     the same three SERVICE exports to MAIN only, imported by MAIN under its
-    own JS.GATEWAY.API prefix.
+    own JS.GATEWAY.API prefix;
+  * GATEWAY's security-signal-volume-ingest consumer on the volume stream
+    (ADR-0058 E1.20a, #2569), the same three SERVICE exports to MAIN only,
+    imported the same way.
 */ -}}
 {{- $alerts := "gateway.events.project.*.events" -}}
 {{- $services := dict -}}
 {{- $serviceTo := dict -}}
 {{- $serviceAcct := dict -}}
-{{- range $pair := list (list "GATEWAY_BUDGET_DELTAS.budget-writeback" "SCHEDULER") (list "GATEWAY_SECURITY_SIGNALS.security-signal-ingest" "MAIN") -}}
+{{- range $pair := list (list "GATEWAY_BUDGET_DELTAS.budget-writeback" "SCHEDULER") (list "GATEWAY_SECURITY_SIGNALS.security-signal-ingest" "MAIN") (list "GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest" "MAIN") -}}
 {{- $c := index $pair 0 -}}
 {{- $to := index $pair 1 -}}
 {{- $_ := set $services (printf "$JS.API.CONSUMER.INFO.%s" $c) "" -}}
@@ -181,12 +184,12 @@ The three GATEWAY cross-account flows, and nothing else (#1076):
 {{- end -}}
 {{- range $acct := list "MAIN" "SCHEDULER" "WORKER" "SUBAPP" -}}
 {{- if get (get $accounts $acct) "exports" -}}
-{{- fail (printf "account %s exports subjects. GATEWAY (its soft alerts and its security-signal drain to MAIN, its budget-writeback drain to SCHEDULER) and RUNTIME (its worker durables to WORKER) are the only exporters; any other export turns a plane boundary back into a shared subject space (#1076)." $acct) -}}
+{{- fail (printf "account %s exports subjects. GATEWAY (its soft alerts and its two security-signal drains to MAIN, its budget-writeback drain to SCHEDULER) and RUNTIME (its worker durables to WORKER) are the only exporters; any other export turns a plane boundary back into a shared subject space (#1076)." $acct) -}}
 {{- end -}}
 {{- end -}}
 {{- range $acct := list "GATEWAY" "RUNTIME" "SUBAPP" -}}
 {{- if get (get $accounts $acct) "imports" -}}
-{{- fail (printf "account %s imports subjects. The only imports are MAIN's of GATEWAY's %s and security-signal-ingest services, SCHEDULER's of GATEWAY's budget-writeback services and WORKER's of RUNTIME's worker-durable services (#1076)." $acct $alerts) -}}
+{{- fail (printf "account %s imports subjects. The only imports are MAIN's of GATEWAY's %s and its two security-signal consumers' services, SCHEDULER's of GATEWAY's budget-writeback services and WORKER's of RUNTIME's worker-durable services (#1076)." $acct $alerts) -}}
 {{- end -}}
 {{- end -}}
 {{- $exports := get (get $accounts "GATEWAY") "exports" | default list -}}
@@ -201,7 +204,7 @@ The three GATEWAY cross-account flows, and nothing else (#1076):
 {{- end -}}
 {{- end -}}
 {{- if not (or $okAlert $okService) -}}
-{{- fail (printf "GATEWAY export %v is neither the soft-alert stream %s to accounts [MAIN], nor one of the budget-writeback services to accounts [SCHEDULER], nor one of the security-signal-ingest services to accounts [MAIN], with its response type (%s). Another subject, another account or an unrestricted export would let another plane reach the gateway's subjects (#1076)." $e $alerts (keys $services | sortAlpha | join ", ")) -}}
+{{- fail (printf "GATEWAY export %v is neither the soft-alert stream %s to accounts [MAIN], nor one of the budget-writeback services to accounts [SCHEDULER], nor one of the security-signal-ingest services or the security-signal-volume-ingest services to accounts [MAIN], with its response type (%s). Another subject, another account or an unrestricted export would let another plane reach the gateway's subjects (#1076)." $e $alerts (keys $services | sortAlpha | join ", ")) -}}
 {{- end -}}
 {{- if $okService }}{{ $_ := set $exported $svc true }}{{ end -}}
 {{- end -}}
@@ -214,7 +217,7 @@ The three GATEWAY cross-account flows, and nothing else (#1076):
 {{- $to := toString (get $i "to" | default "") -}}
 {{- $okSignal := and (hasKey $i "service") (not (hasKey $i "stream")) (eq (toString (get $sv "account")) "GATEWAY") (hasKey $services $subj) (eq (get $serviceAcct $subj | default "") "MAIN") (eq $to (get $serviceTo $subj)) (hasKey $exported $subj) -}}
 {{- if not (or $okAlert $okSignal) -}}
-{{- fail (printf "MAIN import %v is neither GATEWAY's soft-alert stream %s, unmapped, nor one of GATEWAY's exported security-signal-ingest services, mapped as elitea-main's JetStream API prefix (JS.GATEWAY.API) expects. Anything else widens what MAIN receives from or reaches in another plane (#1076)." $i $alerts) -}}
+{{- fail (printf "MAIN import %v is neither GATEWAY's soft-alert stream %s, unmapped, nor one of GATEWAY's exported security-signal-ingest or security-signal-volume-ingest services, mapped as elitea-main's JetStream API prefix (JS.GATEWAY.API) expects. Anything else widens what MAIN receives from or reaches in another plane (#1076)." $i $alerts) -}}
 {{- end -}}
 {{- end -}}
 {{- $simports := get (get $accounts "SCHEDULER") "imports" | default list -}}

@@ -31,19 +31,42 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 )
 
 // GatewaySignalWireVersion is the version of the wire type Main decodes.
 const GatewaySignalWireVersion = 1
 
-// GatewaySignalSubjectPrefix is the subject root of the gateway's signal
-// stream; the last token is the type with its dot as an underscore.
-const GatewaySignalSubjectPrefix = "gateway.security.signal.v1."
+// GatewaySignalSubjectPrefix is the subject root of the gateway's content
+// signal stream; the last token is the type with its dot as an underscore.
+const GatewaySignalSubjectPrefix = natsconn.SecuritySignalSubjectPrefix
 
-// GatewaySignalSubject is the subject a signal of signalType is published
-// on (the gateway's signalpub.Type.Subject).
+// GatewayVolumeSubjectPrefix is the subject root of the gateway's volume
+// signal stream (ADR-0058 E1.20a, #2569).
+const GatewayVolumeSubjectPrefix = natsconn.SecuritySignalVolumeSubjectPrefix
+
+// GatewaySignalSubject is the subject of signalType on the content signal
+// stream: where every type was published before the volume stream, and
+// where a gateway that predates it still publishes resource.* during a
+// rolling upgrade. The decoder accepts it for every type.
 func GatewaySignalSubject(signalType string) string {
 	return GatewaySignalSubjectPrefix + strings.Replace(signalType, ".", "_", 1)
+}
+
+// GatewayRoutedSubject is the subject the gateway publishes signalType on
+// today (signalpub.Type.Subject): the volume stream's for resource.* and
+// access.authn_*, the content stream's for every other type
+// (natsconn.SecuritySignalSubjectFor, the one route table of both modules).
+func GatewayRoutedSubject(signalType string) string {
+	return natsconn.SecuritySignalSubjectFor(signalType)
+}
+
+// gatewaySubjectFits reports whether subject is one a signal of signalType
+// may arrive on: the content stream's for every type, the volume stream's
+// only for a type the route table sends there. A content.* signal on the
+// volume subject is refused: a content signal is never in the volume stream.
+func gatewaySubjectFits(subject, signalType string) bool {
+	return subject == GatewaySignalSubject(signalType) || subject == GatewayRoutedSubject(signalType)
 }
 
 // gatewayWireStages are the stages of the wire type.
@@ -107,12 +130,21 @@ func DecodeGatewaySignal(subject, eventID string, body []byte) (Input, error) {
 	if dec.More() {
 		return bad("json")
 	}
+	return inputFromWire(subject, eventID, w)
+}
+
+// inputFromWire checks a decoded wire value and maps it to the ingest
+// value. The reconcile routine (reconcile.go) builds the wire value of a
+// stored gateway row and maps it here too, so a reconciled signal is the
+// signal the stream would have carried, only later.
+func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
+	bad := func(field string) (Input, error) { return Input{}, &DecodeError{Field: field} }
 	switch {
 	case w.V != GatewaySignalWireVersion:
 		return bad("v")
 	case w.EventID == "" || w.EventID != eventID:
 		return bad("event_id")
-	case w.Type == "" || subject != GatewaySignalSubject(w.Type):
+	case w.Type == "" || !gatewaySubjectFits(subject, w.Type):
 		return bad("subject")
 	case w.Origin != OriginServer:
 		return bad("origin")

@@ -22,8 +22,9 @@ package securitysignal
 //     (field_<reason>; the signal itself is stored).
 //   - elitea_security_signal_ingest_lag_seconds{source}: how long the oldest
 //     signal accepted and not yet ingested has waited, per source (buffer:
-//     the request-path buffer; gateway_stream: the batch of the gateway
-//     stream drain, by stream timestamp). 0 when nothing waits.
+//     the request-path buffer; gateway_stream and gateway_volume_stream: the
+//     batch of the drain of the gateway's content or volume stream, by
+//     stream timestamp). 0 when nothing waits.
 //   - elitea_security_signals_reconciled_total: signals the reconcile
 //     routine backfilled (E1.9a #2350, E1.9b #2649 increment it; it is
 //     exported at zero until then so its alert can evaluate).
@@ -87,10 +88,14 @@ var detectorComponents = map[string]string{
 const (
 	LagSourceBuffer        = "buffer"
 	LagSourceGatewayStream = "gateway_stream"
+	// LagSourceGatewayVolumeStream is the drain of the gateway's volume
+	// stream (resource.*, access.authn_*; E1.20a #2569), reported apart so a
+	// flood there does not hide the content stream's lag.
+	LagSourceGatewayVolumeStream = "gateway_volume_stream"
 )
 
 // LagSources is the closed set of the source label.
-var LagSources = []string{LagSourceBuffer, LagSourceGatewayStream}
+var LagSources = []string{LagSourceBuffer, LagSourceGatewayStream, LagSourceGatewayVolumeStream}
 
 // rejectionReasons is the closed set of ingest rejection reasons
 // (RejectError.Reason); each is exported as dropped reason
@@ -434,7 +439,7 @@ func (m *SignalMetrics) WriteTextContext(_ context.Context, w io.Writer) error {
 		fmt.Fprintf(&b, "%s{reason=%q} %d\n", MetricSignalsDropped, r, m.dropped[r])
 	}
 	m.mu.Unlock()
-	b.WriteString("# HELP " + MetricIngestLag + " Seconds the oldest security signal accepted and not yet ingested has waited, by source (buffer, gateway_stream); 0 when none waits. While the gateway stream drain is paused, the time since the pause began.\n")
+	b.WriteString("# HELP " + MetricIngestLag + " Seconds the oldest security signal accepted and not yet ingested has waited, by source (buffer, gateway_stream, gateway_volume_stream); 0 when none waits. While a gateway stream drain is paused, the time since the pause began.\n")
 	b.WriteString("# TYPE " + MetricIngestLag + " gauge\n")
 	for _, source := range LagSources {
 		fmt.Fprintf(&b, "%s{source=%q} %g\n", MetricIngestLag, source, lags[source].Seconds())

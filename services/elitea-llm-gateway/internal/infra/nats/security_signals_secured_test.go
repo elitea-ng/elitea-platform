@@ -143,3 +143,120 @@ func TestSecuredSecuritySignalConsumerShape(t *testing.T) {
 			ci, natsconn.SecuritySignalSubjects)
 	}
 }
+
+// TestSecuredVolumeStreamFloodLeavesContentSignalsAlone is ADR-0058 E1.20a
+// (#2569) on the gateway side, against the chart's rendered config after the
+// real bootstrap.sh:
+//
+//   - the volume stream GATEWAY_SECURITY_SIGNALS_VOLUME has its own byte
+//     limit, discard new, and the bootstrap's max_age;
+//   - with the volume stream full and refusing, a publish of a content signal
+//     to the content stream is accepted: the two never share a limit;
+//   - the gateway may publish on gateway.security.volume.v1.* and read the
+//     volume stream's info, and may not create a consumer on it or pull Main's
+//     volume consumer.
+func TestSecuredVolumeStreamFloodLeavesContentSignalsAlone(t *testing.T) {
+	s := natstest.Start(t)
+	// A small byte limit so the test can fill the volume stream; the chart's
+	// is 256 MiB.
+	const volumeBytes = 16 * 1024
+	out := s.Bootstrap(t, map[string]string{
+		"NATS_SIGNALS_VOLUME_MAX_AGE":   "24h",
+		"NATS_SIGNALS_VOLUME_MAX_BYTES": fmt.Sprint(volumeBytes),
+	})
+	if !strings.Contains(out, "GATEWAY_SECURITY_SIGNALS_VOLUME: max_age 24h") {
+		t.Fatalf("the bootstrap did not print the volume stream's window:\n%s", out)
+	}
+	ctx := context.Background()
+	op := func() context.Context {
+		c, cancel := context.WithTimeout(ctx, 2*time.Second)
+		t.Cleanup(cancel)
+		return c
+	}
+	nc := dialAs(t, s, natsconn.IdentityGateway)
+	js, err := jetstream.New(nc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	volume, err := js.Stream(op(), natsconn.SecuritySignalVolumeStream)
+	if err != nil {
+		t.Fatalf("volume stream info as the gateway: %v\nserver log:\n%s", err, s.Log())
+	}
+	cfg := volume.CachedInfo().Config
+	if cfg.MaxAge != 24*time.Hour || cfg.Discard != jetstream.DiscardNew || cfg.Storage != jetstream.FileStorage ||
+		cfg.MaxBytes != volumeBytes || len(cfg.Subjects) != 1 || cfg.Subjects[0] != natsconn.SecuritySignalVolumeSubjects {
+		t.Fatalf("volume stream config = %+v; want file storage, discard new, max_age 24h, max_bytes %d on %s",
+			cfg, volumeBytes, natsconn.SecuritySignalVolumeSubjects)
+	}
+
+	// Flood the volume stream with rate-limit refusals until it refuses.
+	body := []byte(strings.Repeat("x", 512))
+	accepted := 0
+	var refused error
+	for i := range 4 * volumeBytes / len(body) {
+		_, err := js.Publish(op(), natsconn.SecuritySignalSubjectFor("resource.rate_limited"), body,
+			jetstream.WithMsgID(fmt.Sprintf("00000000-0000-4000-8000-%012d", i)))
+		if err != nil {
+			refused = err
+			break
+		}
+		accepted++
+	}
+	if refused == nil || accepted == 0 {
+		t.Fatalf("accepted %d volume messages and no publish was refused; a full stream must refuse", accepted)
+	}
+	if !strings.Contains(strings.ToLower(refused.Error()), "maximum bytes") {
+		t.Fatalf("the volume refusal was %v; want the stream's maximum-bytes refusal", refused)
+	}
+
+	// The content stream still takes a blocked prompt attack.
+	ack, err := js.Publish(op(), natsconn.SecuritySignalSubjectFor("content.prompt_injection"), body,
+		jetstream.WithMsgID("00000000-0000-4000-8000-ffffffffffff"))
+	if err != nil {
+		t.Fatalf("with the volume stream full, a content signal was refused: %v", err)
+	}
+	if ack.Stream != natsconn.SecuritySignalStream {
+		t.Fatalf("the content signal was stored in %s, want %s", ack.Stream, natsconn.SecuritySignalStream)
+	}
+	s.RequireNoViolations(t, natsconn.IdentityGateway)
+
+	// What the gateway must NOT do on the volume stream.
+	filter := natsconn.SecuritySignalVolumeSubjects
+	if _, err := js.CreateOrUpdateConsumer(op(), natsconn.SecuritySignalVolumeStream, jetstream.ConsumerConfig{Durable: "rogue", FilterSubject: filter}); err == nil {
+		t.Error("the gateway created a consumer on the volume stream")
+	}
+	s.RequireViolation(t, natsconn.IdentityGateway, "Publish", "$JS.API.CONSUMER.CREATE."+natsconn.SecuritySignalVolumeStream+".rogue."+filter)
+	_ = nc.Publish("$JS.API.CONSUMER.MSG.NEXT."+natsconn.SecuritySignalVolumeStream+"."+natsconn.SecuritySignalVolumeConsumer, []byte(`{"batch":1}`))
+	_ = nc.Flush()
+	s.RequireViolation(t, natsconn.IdentityGateway, "Publish", "$JS.API.CONSUMER.MSG.NEXT."+natsconn.SecuritySignalVolumeStream+"."+natsconn.SecuritySignalVolumeConsumer)
+}
+
+// The bootstrap's volume consumer is a durable pull consumer like the
+// content stream's, filtered to the volume subjects.
+func TestSecuredSecuritySignalVolumeConsumerShape(t *testing.T) {
+	s := natstest.Start(t)
+	s.Bootstrap(t, nil)
+	admin, err := jetstream.New(dialAs(t, s, natsconn.IdentityBootstrapGateway))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stream, err := admin.Stream(ctx, natsconn.SecuritySignalVolumeStream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stream.CachedInfo().Config; got.MaxAge != 24*time.Hour || got.MaxBytes != 256<<20 {
+		t.Fatalf("default volume stream max_age = %v, max_bytes = %d; want 24h and 256 MiB", got.MaxAge, got.MaxBytes)
+	}
+	cons, err := admin.Consumer(ctx, natsconn.SecuritySignalVolumeStream, natsconn.SecuritySignalVolumeConsumer)
+	if err != nil {
+		t.Fatalf("consumer info: %v", err)
+	}
+	ci := cons.CachedInfo().Config
+	if ci.Durable != natsconn.SecuritySignalVolumeConsumer || ci.DeliverSubject != "" || ci.AckPolicy != jetstream.AckExplicitPolicy ||
+		ci.FilterSubject != natsconn.SecuritySignalVolumeSubjects || ci.MaxDeliver != -1 || ci.MaxAckPending != 1000 || ci.AckWait != 30*time.Second {
+		t.Fatalf("security-signal-volume-ingest = %+v; want a durable pull consumer on %s, explicit acks, ack wait 30s, max_deliver -1, max_ack_pending 1000",
+			ci, natsconn.SecuritySignalVolumeSubjects)
+	}
+}

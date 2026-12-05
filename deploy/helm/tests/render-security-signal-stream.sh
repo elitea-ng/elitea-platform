@@ -11,6 +11,9 @@
 #   - the bootstrap script creates the stream with discard NEW, file storage
 #     and the clamped max_age, creates elitea-main's durable pull consumer, and
 #     PRINTS the effective window on every run;
+#   - the volume stream GATEWAY_SECURITY_SIGNALS_VOLUME (E1.20a, #2569): its
+#     own max_age (default 24h) and byte limit, a max_age above the content
+#     stream's clamped window or not in whole hours refused at render time;
 #   - the chart renders twice to the same bytes.
 #
 # The permission table rows (exports, imports, grants and their mutations)
@@ -84,6 +87,39 @@ ok "the bootstrap creates and verifies the security-signal-ingest durable pull c
 grep -qE '^ *log "GATEWAY_SECURITY_SIGNALS: effective max_age \(the security-signal reconcile window\) is \$\{SIGNALS_MAX_AGE\}' "$BS" \
   || fail "the bootstrap does not print the effective reconcile window"
 ok "the bootstrap prints the effective reconcile window on every run"
+
+# The volume stream (ADR-0058 E1.20a, #2569): its own max_age, never above
+# the content stream's (elitea-main checks a signed signal's age on both
+# streams against that one window), its own byte limit.
+render > "$TMP/r.yaml"
+[ "$(job_value "$TMP/r.yaml" NATS_SIGNALS_VOLUME_MAX_AGE)" = "24h" ] || fail "the volume stream's default max_age is not 24h"
+[ "$(job_value "$TMP/r.yaml" NATS_SIGNALS_VOLUME_MAX_BYTES)" = "268435456" ] || fail "the volume stream's default max_bytes is not 256 MiB"
+ok "the volume stream renders its own 24h max_age and 256 MiB limit by default"
+render --set natsBootstrap.securitySignals.retentionDays=1 --set-string natsBootstrap.securitySignalsVolume.maxAge=24h > "$TMP/r.yaml"
+[ "$(job_value "$TMP/r.yaml" NATS_SIGNALS_VOLUME_MAX_AGE)" = "24h" ] || fail "a volume max_age equal to the content window was not rendered"
+ok "a volume max_age equal to the content stream's clamped window renders"
+if render --set natsBootstrap.securitySignals.retentionDays=1 --set-string natsBootstrap.securitySignalsVolume.maxAge=25h > /dev/null 2> "$TMP/err"; then
+  fail "a volume max_age above the content stream's max_age rendered; it must be refused"
+fi
+grep -qF "must not exceed the content security-signal stream's max_age (24h" "$TMP/err" \
+  || fail "the volume max_age above the content window was refused for another reason: $(tail -1 "$TMP/err")"
+ok "a volume max_age above the content stream's clamped max_age is refused, naming both"
+for bad in 0h 1d 2.5h week; do
+  if render --set-string "natsBootstrap.securitySignalsVolume.maxAge=$bad" > /dev/null 2> "$TMP/err"; then
+    fail "volume maxAge=${bad} rendered; it must be refused"
+  fi
+  grep -qF "natsBootstrap.securitySignalsVolume.maxAge must be" "$TMP/err" \
+    || fail "volume maxAge=${bad} was refused for another reason: $(tail -1 "$TMP/err")"
+  ok "volume maxAge=${bad} is refused, naming the value"
+done
+vblock="$(awk '/ensure_stream GATEWAY_SECURITY_SIGNALS_VOLUME file/,/--no-deny-purge/' "$BS")"
+[ -n "$vblock" ] || fail "the bootstrap does not create GATEWAY_SECURITY_SIGNALS_VOLUME"
+for flag in '--subjects "gateway.security.volume.v1.*"' '--discard new' '--max-age "${SIGNALS_VOLUME_MAX_AGE}"' \
+            '--max-bytes "${SIGNALS_VOLUME_MAX_BYTES}"' '--dupe-window "${SIGNALS_VOLUME_DUPE_WINDOW}"'; do
+  grep -qF -- "$flag" <<<"$vblock" || fail "GATEWAY_SECURITY_SIGNALS_VOLUME is created without ${flag}"
+done
+grep -qF -- '--max-bytes "${SIGNALS_MAX_BYTES}"' <<<"$vblock" && fail "the volume stream shares the content stream's byte limit"
+ok "the bootstrap creates GATEWAY_SECURITY_SIGNALS_VOLUME with discard new and its own max_age and byte limit"
 
 render --set natsBootstrap.securitySignals.retentionDays=3 > "$TMP/a.yaml"
 render --set natsBootstrap.securitySignals.retentionDays=3 > "$TMP/b.yaml"

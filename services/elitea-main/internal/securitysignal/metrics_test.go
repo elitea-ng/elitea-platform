@@ -496,7 +496,7 @@ func TestSignalMetricsGatewayStreamLag(t *testing.T) {
 		sources = append(sources, labelsOf(t, set)["source"])
 	}
 	sort.Strings(sources)
-	if !slices.Equal(sources, []string{"buffer", "gateway_stream"}) {
+	if !slices.Equal(sources, []string{"buffer", "gateway_stream", "gateway_volume_stream"}) {
 		t.Fatalf("lag sources = %v", sources)
 	}
 }

@@ -59,14 +59,17 @@ func TestWireTypeMatchesTheSharedCases(t *testing.T) {
 }
 
 func TestSubjectIsOneTokenUnderTheStreamFilter(t *testing.T) {
-	for _, typ := range []string{"content.prompt_injection", "egress.host_refused", "access.authn_failed"} {
+	for typ, prefix := range map[string]string{
+		"content.prompt_injection": SubjectPrefix, "egress.host_refused": SubjectPrefix,
+		"access.authn_failed": VolumeSubjectPrefix, "resource.rate_limited": VolumeSubjectPrefix,
+	} {
 		st, err := ParseType(typ)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rest := strings.TrimPrefix(st.Subject(), SubjectPrefix)
+		rest := strings.TrimPrefix(st.Subject(), prefix)
 		if rest == st.Subject() || strings.Contains(rest, ".") || rest == "" {
-			t.Errorf("subject %q is not one token under %s*", st.Subject(), SubjectPrefix)
+			t.Errorf("subject %q is not one token under %s*", st.Subject(), prefix)
 		}
 	}
 }

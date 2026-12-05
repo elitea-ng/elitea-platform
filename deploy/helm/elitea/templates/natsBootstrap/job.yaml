@@ -175,6 +175,21 @@ spec:
               value: {{ include "nats-bootstrap.int" (list "securitySignals.ingest.maxDeliver" .Values.natsBootstrap.securitySignals.ingest.maxDeliver) }}
             - name: NATS_SIGNALS_MAX_PENDING
               value: {{ include "nats-bootstrap.int" (list "securitySignals.ingest.maxAckPending" .Values.natsBootstrap.securitySignals.ingest.maxAckPending) }}
+            # GATEWAY_SECURITY_SIGNALS_VOLUME (ADR-0058 E1.20a, #2569): the
+            # volume types' own stream, its own byte limit and max_age (at most
+            # the content stream's, checked by the helper).
+            - name: NATS_SIGNALS_VOLUME_MAX_AGE
+              value: {{ include "elitea.securitySignalVolumeStreamMaxAge" . | quote }}
+            - name: NATS_SIGNALS_VOLUME_MAX_BYTES
+              value: {{ include "nats-bootstrap.int" (list "securitySignalsVolume.maxBytes" .Values.natsBootstrap.securitySignalsVolume.maxBytes) }}
+            - name: NATS_SIGNALS_VOLUME_DUPE_WINDOW
+              value: {{ .Values.natsBootstrap.securitySignalsVolume.duplicateWindow | quote }}
+            - name: NATS_SIGNALS_VOLUME_ACK_WAIT
+              value: {{ .Values.natsBootstrap.securitySignalsVolume.ingest.ackWait | quote }}
+            - name: NATS_SIGNALS_VOLUME_MAX_DELIVER
+              value: {{ include "nats-bootstrap.int" (list "securitySignalsVolume.ingest.maxDeliver" .Values.natsBootstrap.securitySignalsVolume.ingest.maxDeliver) }}
+            - name: NATS_SIGNALS_VOLUME_MAX_PENDING
+              value: {{ include "nats-bootstrap.int" (list "securitySignalsVolume.ingest.maxAckPending" .Values.natsBootstrap.securitySignalsVolume.ingest.maxAckPending) }}
             - name: NATS_PRESENCE_TTL
               value: {{ .Values.natsBootstrap.presence.ttl | quote }}
             - name: NATS_RT_VALIDATE_MAX_MSGS

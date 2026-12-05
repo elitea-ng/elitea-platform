@@ -457,8 +457,9 @@ func (s *Server) localise(conf string) (string, error) {
 		{`"port": 4222`, `"port": ` + strconv.Itoa(s.port)},
 		{`"http_port": 8222`, `"http_port": ` + strconv.Itoa(s.httpPort)},
 		// max_file_store is kept: GATEWAY_BUDGET_DELTAS and
-		// GATEWAY_SECURITY_SIGNALS reserve their MaxBytes (1 GiB each)
-		// against it, so a smaller test budget refuses the streams —
+		// GATEWAY_SECURITY_SIGNALS reserve their MaxBytes (1 GiB each), and
+		// GATEWAY_SECURITY_SIGNALS_VOLUME its 256 MiB, against it, so a
+		// smaller test budget refuses the streams —
 		// and the chart's own budget is the one that has to fit.
 	}
 	for _, sub := range subs {

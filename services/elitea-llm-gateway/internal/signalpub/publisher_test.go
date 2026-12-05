@@ -259,7 +259,7 @@ func TestRefusedAndFailedPublishesMoveTheFailureCounterByType(t *testing.T) {
 	types := []string{"content.provider_refusal", "egress.host_refused", "access.authn_failed"}
 	before := map[string]uint64{}
 	for _, ty := range types {
-		before[ty] = metrics.SignalPublishFailed.Value(ty)
+		before[ty] = metrics.SignalPublishFailedValue(ty)
 	}
 	p.Publish(testSignal(t, 1, "content.provider_refusal"))
 	waitFor(t, func() bool { return countOf(p.Failed(), "content.provider_refusal", ReasonRefused) == 1 })
@@ -274,7 +274,7 @@ func TestRefusedAndFailedPublishesMoveTheFailureCounterByType(t *testing.T) {
 	waitFor(t, func() bool { return countOf(p3.Failed(), "access.authn_failed", ReasonNoNATS) == 1 })
 
 	for _, ty := range types {
-		if got := metrics.SignalPublishFailed.Value(ty) - before[ty]; got != 1 {
+		if got := metrics.SignalPublishFailedValue(ty) - before[ty]; got != 1 {
 			t.Errorf("%s{type=%q} moved by %d, want 1", MetricPublishFailed, ty, got)
 		}
 	}

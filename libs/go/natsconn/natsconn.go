@@ -67,7 +67,7 @@ const (
 	// EnvPrefixRuntime (ELITEA_RUNTIME_NATS_URL and ELITEA_RUNTIME_NATS_TLS_*),
 	// separate from the live-update plane's elitea-main identity so that
 	// neither plane's grants reach the other's account.
-	IdentityMainRuntime = "elitea-main-runtime"
+	IdentityMainRuntime      = "elitea-main-runtime"
 	IdentityBootstrapRuntime = "elitea-nats-bootstrap-runtime"
 
 	// WORKER account: the command bus CONSUMER, presented by the Rust and the
@@ -166,6 +166,59 @@ const (
 	SecuritySignalSubjects = "gateway.security.signal.v1.*"
 	SecuritySignalConsumer = "security-signal-ingest"
 )
+
+// SecuritySignalVolumeStream, SecuritySignalVolumeSubjects and
+// SecuritySignalVolumeConsumer name the gateway's second security-signal
+// stream, for the high-volume types (ADR-0058 E1.20a, #2569), its subject
+// filter and elitea-main's durable pull consumer on it. The stream has its
+// own byte limit and max_age, so a flood of refusals fills only it: a full
+// volume stream never refuses a content signal.
+const (
+	SecuritySignalVolumeStream   = "GATEWAY_SECURITY_SIGNALS_VOLUME"
+	SecuritySignalVolumeSubjects = "gateway.security.volume.v1.*"
+	SecuritySignalVolumeConsumer = "security-signal-volume-ingest"
+)
+
+// The subject roots of the two signal streams (their filters without the
+// wildcard) and the values of the gateway's refused-publish counter label
+// "stream".
+const (
+	SecuritySignalSubjectPrefix       = "gateway.security.signal.v1."
+	SecuritySignalVolumeSubjectPrefix = "gateway.security.volume.v1."
+	SecuritySignalStreamLabel         = "signal"
+	SecuritySignalVolumeStreamLabel   = "volume"
+)
+
+// securitySignalVolumeTypePrefixes is THE route table of the gateway's
+// security signals (ADR-0058 E1.20a, #2569): a type that starts with one of
+// these goes to the volume stream, every other type to the signal stream.
+// content.* is never here: a blocked prompt attack must never wait behind a
+// flood. One table for both modules: the gateway's publisher routes with it
+// (signalpub) and elitea-main's decoder admits the volume subject only for
+// these types.
+var securitySignalVolumeTypePrefixes = []string{"resource.", "access.authn_"}
+
+// SecuritySignalStreamFor is the stream label (SecuritySignalStreamLabel or
+// SecuritySignalVolumeStreamLabel) a signal of signalType is published to.
+func SecuritySignalStreamFor(signalType string) string {
+	for _, p := range securitySignalVolumeTypePrefixes {
+		if strings.HasPrefix(signalType, p) {
+			return SecuritySignalVolumeStreamLabel
+		}
+	}
+	return SecuritySignalStreamLabel
+}
+
+// SecuritySignalSubjectFor is the subject a signal of signalType is
+// published on: the root of its stream and the type with its first dot
+// written as an underscore, one subject token.
+func SecuritySignalSubjectFor(signalType string) string {
+	prefix := SecuritySignalSubjectPrefix
+	if SecuritySignalStreamFor(signalType) == SecuritySignalVolumeStreamLabel {
+		prefix = SecuritySignalVolumeSubjectPrefix
+	}
+	return prefix + strings.Replace(signalType, ".", "_", 1)
+}
 
 // WorkerRuntimeJSAPIPrefix is the JetStream API prefix under which the
 // WORKER account imports RUNTIME's command-bus consumer API: exactly

@@ -28,10 +28,16 @@ import (
 const Other = "other"
 
 // Label is one label of a family and its closed set of values ("other" is
-// always admitted as well).
+// admitted as well unless the label is Exhaustive).
 type Label struct {
 	Name   string
 	Values []string
+	// Exhaustive marks a label whose value is computed by code from a closed
+	// table that has no other value (the stream of a signal type): no
+	// "other" series exists for it. A value outside the set is still counted
+	// as "other" rather than as the raw string; the family's caller makes
+	// that unreachable.
+	Exhaustive bool
 }
 
 // Family is one metric family: a counter or a histogram.
@@ -43,6 +49,11 @@ type Family struct {
 	Labels []Label
 	// Buckets are a histogram's upper bounds, ascending.
 	Buckets []float64
+	// Seeded, when set, picks the label combinations served at zero before
+	// they are first counted (one value per label, in order); nil seeds every
+	// combination. A combination it leaves out is still counted when
+	// incremented.
+	Seeded func(values []string) bool
 
 	mu     sync.Mutex
 	counts map[string]uint64
@@ -137,7 +148,7 @@ func newFamily(f *Family) *Family {
 		var next [][]string
 		for _, c := range combos {
 			values := l.Values
-			if !slices.Contains(values, Other) {
+			if !l.Exhaustive && !slices.Contains(values, Other) {
 				values = append(slices.Clone(values), Other)
 			}
 			for _, v := range values {
@@ -147,6 +158,9 @@ func newFamily(f *Family) *Family {
 		combos = next
 	}
 	for _, c := range combos {
+		if f.Seeded != nil && !f.Seeded(c) {
+			continue
+		}
 		k := strings.Join(c, "\x00")
 		if f.Kind == "histogram" {
 			f.hists[k] = &histogram{buckets: make([]uint64, len(f.Buckets))}

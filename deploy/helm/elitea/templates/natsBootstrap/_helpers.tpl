@@ -174,3 +174,30 @@ render.
 {{- end -}}
 {{- printf "%dh" (mul $days 24) -}}
 {{- end }}
+
+{{/*
+elitea.securitySignalVolumeStreamMaxAge is the max_age of the gateway's volume
+signal stream GATEWAY_SECURITY_SIGNALS_VOLUME (ADR-0058 E1.20a, #2569):
+natsBootstrap.securitySignalsVolume.maxAge, whole hours ("24h"). It has no
+reconcile clamp of its own, but it must not exceed the content stream's
+max_age (elitea.securitySignalStreamMaxAge): elitea-main refuses a signed
+signal older than that one window plus the skew on both streams, so a longer
+volume window would keep messages elitea-main then terminates as expired. A
+value that is not whole hours of at least 1h, or that is larger than the
+content stream's max_age, fails the render, naming both.
+*/}}
+{{- define "elitea.securitySignalVolumeStreamMaxAge" -}}
+{{- $v := toString (((.Values.natsBootstrap.securitySignalsVolume | default dict).maxAge) | default "24h") -}}
+{{- if not (regexMatch "^[0-9]+h$" $v) -}}
+{{- fail (printf "natsBootstrap.securitySignalsVolume.maxAge must be whole hours such as \"24h\", and it is %q (ADR-0058 E1.20a)." $v) -}}
+{{- end -}}
+{{- $hours := int64 (trimSuffix "h" $v) -}}
+{{- $content := int64 (trimSuffix "h" (include "elitea.securitySignalStreamMaxAge" .)) -}}
+{{- if lt $hours 1 -}}
+{{- fail (printf "natsBootstrap.securitySignalsVolume.maxAge must be at least 1h, and it is %q (ADR-0058 E1.20a)." $v) -}}
+{{- end -}}
+{{- if gt $hours $content -}}
+{{- fail (printf "natsBootstrap.securitySignalsVolume.maxAge (%s) must not exceed the content security-signal stream's max_age (%dh, min(7 days, natsBootstrap.securitySignals.retentionDays)): elitea-main checks the age of a signed signal on both streams against that one window (ADR-0058 E1.20a)." $v $content) -}}
+{{- end -}}
+{{- printf "%dh" $hours -}}
+{{- end }}

@@ -48,3 +48,40 @@ func runGatewayDropPoller(ctx context.Context, ingester *securitysignal.Ingester
 		}
 	}
 }
+
+// startGatewaySignalReconcile runs the reconcile routine (ADR-0058 section
+// 4, E1.9a #2350): the gateway's non-pass verdict rows and its own
+// rate-limit and budget refusals whose signal is not in the ledger are
+// backfilled with attribution "reconciled", once a minute, over the stream's
+// max_age (ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE, the drain's window). One
+// Main replica reconciles at a time (an advisory lock per page); no request
+// path waits for it. startSecuritySignalDrain starts it with the drains, so
+// it runs only where the gateway's stream is drained (after the severity
+// overrides were primed). It returns the function that stops and joins it.
+func startGatewaySignalReconcile(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner,
+	lookup func(string) (string, bool), logger *slog.Logger,
+) (stop func()) {
+	if s == nil || db == nil {
+		return func() {}
+	}
+	raw, _ := lookup(securitySignalStreamMaxAgeEnv)
+	window, err := securitysignal.ParseGatewaySignalMaxAge(raw)
+	if err != nil {
+		logger.Warn("security signal reconcile: "+securitySignalStreamMaxAgeEnv+" is not a duration; using the default window", "err", err)
+	}
+	r, err := securitysignal.NewReconciler(securitysignal.ReconcileConfig{DB: db, Ingester: s.ingester, Window: window, Logger: logger})
+	if err != nil {
+		logger.Error("security signal reconcile not started", "err", err)
+		return func() {}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.Run(ctx, securitysignal.DefaultReconcileInterval)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}

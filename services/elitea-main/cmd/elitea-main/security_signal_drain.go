@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"sync"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -17,9 +18,10 @@ import (
 // signed event time older than it plus the skew.
 const securitySignalStreamMaxAgeEnv = "ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE"
 
-// startSecuritySignalDrain starts the drain of the gateway's security
-// signal stream (ADR-0058 section 4, E1.8 #2349) in this replica, and
-// returns the function that stops it and waits for it. The caller defers
+// startSecuritySignalDrain starts the drains of the gateway's two security
+// signal streams (ADR-0058 section 4, E1.8 #2349; the volume stream E1.20a
+// #2569) in this replica, and returns the function that stops them and
+// waits for them. The caller defers
 // it after the pool's Close and after the live-update NATS close, so it
 // runs first and a batch in flight never meets a closed pool.
 //
@@ -49,25 +51,39 @@ func startSecuritySignalDrain(ctx context.Context, s *securitySignals, db securi
 		logger.Warn("security signal drain: "+securitySignalStreamMaxAgeEnv+" is not a duration", "err", err)
 	}
 	verifier := securitysignal.NewSignatureVerifier(securitysignal.VerifierConfig{Keys: s.keys, Logger: logger})
-	sup := &securitysignal.DrainSupervisor{
-		Logger: logger,
-		Bind: func(ctx context.Context) (*securitysignal.Drain, error) {
-			return securitysignal.BindGatewaySignalDrain(ctx, js, securitysignal.DrainConfig{
-				DB: db, Ingester: s.ingester, Verifier: verifier, MaxAge: maxAge, Logger: logger,
-			})
-		},
-	}
 	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		sup.Run(ctx)
-	}()
-	logger.Info("security signal drain started", "stream", natsconn.SecuritySignalStream,
-		"consumer", natsconn.SecuritySignalConsumer, "max_age", maxAge.String())
+	var wg sync.WaitGroup
+	// Two drains, one per stream (ADR-0058 E1.20a, #2569): each its own
+	// supervisor, goroutine and database connection, so a flood of
+	// volume-type refusals never holds back the content stream's drain. The
+	// volume drain checks a signed signal's age against the content stream's
+	// max_age: the chart refuses a volume max_age above it.
+	for _, stream := range []securitysignal.GatewaySignalStream{securitysignal.ContentSignalStream, securitysignal.VolumeSignalStream} {
+		sup := &securitysignal.DrainSupervisor{
+			Logger: logger,
+			Stream: stream,
+			Bind: func(ctx context.Context) (*securitysignal.Drain, error) {
+				return securitysignal.BindGatewaySignalDrain(ctx, js, securitysignal.DrainConfig{
+					Stream: stream, DB: db, Ingester: s.ingester, Verifier: verifier, MaxAge: maxAge, Logger: logger,
+				})
+			},
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sup.Run(ctx)
+		}()
+		logger.Info("security signal drain started", "stream", stream.Name,
+			"consumer", stream.Consumer, "max_age", maxAge.String())
+	}
+	// The reconcile routine is the drain's backstop: it runs only where the
+	// gateway's stream is drained, so on an install without the signal
+	// stream it never turns the gateway's history into reconciled signals.
+	stopReconcile := startGatewaySignalReconcile(ctx, s, db, lookup, logger)
 	return func() {
 		cancel()
-		<-done
+		stopReconcile()
+		wg.Wait()
 	}
 }
 

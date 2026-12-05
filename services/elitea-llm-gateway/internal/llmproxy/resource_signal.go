@@ -35,9 +35,11 @@ package llmproxy
 // FLOOD: a rate limit costs the caller nothing and one client can drive it
 // at will. This file deliberately only publishes, one signal per delivered
 // refusal, through the bounded non-blocking buffer of internal/signalpub
-// (a full buffer drops and counts). Aggregating a flood per key and the
-// volume stream are E1.20a (issue 2569) and E1.20b (issue 2653): do not add
-// ad hoc deduplication here.
+// (a full buffer drops and counts). The route table sends resource.* to
+// the volume stream GATEWAY_SECURITY_SIGNALS_VOLUME (E1.20a, issue 2569), so
+// a flood fills only that stream and never refuses a content signal.
+// Aggregating a flood per key is E1.20b (issue 2653): do not add ad hoc
+// deduplication here.
 //
 // The signal carries ids and bounded labels only: the refusal code, the
 // limit that refused, the budget scope, the rate-limit class and bucket. No

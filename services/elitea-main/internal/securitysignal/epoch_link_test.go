@@ -286,6 +286,7 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"securitysignal/buffer.go":                "comment only",
 		"securitysignal/subjects.go":              "erasure nulls client_key; filters signal_type <> chain.epoch_link",
 		"securitysignal/erasure.go":               "erasure clears review notes; filters signal_type <> chain.epoch_link",
+		"securitysignal/reconcile.go":             "anti-join on event_id; filters signal_type <> chain.epoch_link",
 		"securitysignal/signaltest/signaltest.go": "test fixture",
 	}
 	root := filepath.Join("..", "..")

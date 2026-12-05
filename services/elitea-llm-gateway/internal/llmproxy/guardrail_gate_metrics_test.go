@@ -57,7 +57,7 @@ func TestGuardrailFailClosedCountsARefusal(t *testing.T) {
 }
 
 // Every signal type the gateway publishes has its own value on
-// gateway_security_signal_publish_failed_total{type}: a new producer type
+// gateway_security_signal_publish_failed_total{type,stream}: a new producer type
 // without a row would be counted as other.
 func TestPublishedSignalTypesHaveAMetricValue(t *testing.T) {
 	files, err := filepath.Glob("*.go")
