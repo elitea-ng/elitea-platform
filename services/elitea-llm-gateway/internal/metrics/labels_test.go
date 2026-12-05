@@ -20,6 +20,10 @@ var closedLabels = map[string][]string{
 	"gateway_refusals_total":                       {"reason"},
 	"gateway_guardrail_outcomes_total":             {"stage", "outcome"},
 	"gateway_security_signal_publish_failed_total": {"type", "stream"},
+	// The per-run verdict cache (ADR-0058 E1.17): no label at all.
+	"gateway_guardrail_verdict_cache_hits_total":      nil,
+	"gateway_guardrail_verdict_cache_misses_total":    nil,
+	"gateway_guardrail_verdict_cache_evictions_total": nil,
 }
 
 func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {
@@ -52,7 +56,7 @@ func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {
 	var b strings.Builder
 	Write(&b)
 	body := b.String()
-	line := regexp.MustCompile(`^([a-z_]+)\{([^}]*)\} \S+$`)
+	line := regexp.MustCompile(`^([a-z_]+)(?:\{([^}]*)\})? \S+$`)
 	pair := regexp.MustCompile(`([a-z_]+)="([^"]*)"`)
 	for _, l := range strings.Split(strings.TrimSpace(body), "\n") {
 		if strings.HasPrefix(l, "#") {
