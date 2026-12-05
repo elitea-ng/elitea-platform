@@ -74,6 +74,52 @@ func claimWire(t *testing.T, user int64, record string, claim bool) Input {
 	return in
 }
 
+// skillClaimWire is claimWire for an untrusted skill version: the record
+// is the decimal skill_version id in the run's project, where the snapshot
+// was read (project_skills.go).
+func skillClaimWire(t *testing.T, user int64, record string) Input {
+	t.Helper()
+	w := map[string]any{
+		"v": 1, "event_id": uuid.NewString(), "disposition": "blocked", "confidence": "medium",
+		"detector":   map[string]string{"component": guardrailoutcome.SignalComponent, "name": guardrailoutcome.DetectorClassifier, "type": "http"},
+		"project_id": 7, "user_id": user, "execution_id": "run-" + uuid.NewString(), "stage": "input",
+		"time": time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), "origin": "server",
+		"type": guardrailoutcome.SignalJailbreak, "actor_role": "subject",
+		"labels":     []string{"confidence:medium", "found_in:self_supplied", "origin:server", "prompt_injection"},
+		"provenance": map[string]any{"kind": "skill", "source_record_id": record, "document_id": record, "self_supplied": true},
+	}
+	body, err := json.Marshal(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := DecodeGatewaySignal(GatewayRoutedSubject(guardrailoutcome.SignalJailbreak), w["event_id"].(string), body)
+	if err != nil {
+		t.Fatalf("decode %s: %v", body, err)
+	}
+	return in
+}
+
+// A skill version is verified in the run's project, where the forked
+// skill's base version lives: its author's claim is kept, another reader's
+// is refused as not_author.
+func TestASkillClaimIsVerifiedInTheRunsProject(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	records := seedAuthorRecords(t, pool, 7)
+	ing := newTestIngester()
+	version := strconv.FormatInt(records.skillVersion, 10)
+	row, _ := ingestOne(t, pool, ing, skillClaimWire(t, authorUploaderUserID, version))
+	if c := canonicalOf(t, row); c.Signal.Type != TypeJailbreak || c.Actor.Role != "subject" {
+		t.Fatalf("the skill's author: %s %+v", c.Signal.Type, c.Actor)
+	}
+	row, _ = ingestOne(t, pool, ing, skillClaimWire(t, authorActorUserID, version))
+	if c := canonicalOf(t, row); c.Signal.Type != TypePromptInjection || c.Actor.Role != "affected" || c.Signal.Provenance.Author != "" {
+		t.Fatalf("another reader: %s %+v %+v", c.Signal.Type, c.Actor, c.Signal.Provenance)
+	}
+	if got := claimCounts(t, ing); got[`reason="not_author"`] != 1 || got[`reason="unverifiable"`] != 0 {
+		t.Fatalf("counter %v", got)
+	}
+}
+
 func claimCounts(t *testing.T, ing *Ingester) map[string]float64 {
 	t.Helper()
 	return scrapeSeries(t, writeText(t, ing.Metrics()))[MetricAuthorClaimRefused]

@@ -22,7 +22,7 @@ const TypeRepeatedPromptAttack = "derived.repeated_prompt_attack"
 const TypeInjectionSource = "derived.injection_source"
 
 // TypeInjectionAuthor: content.prompt_injection whose provenance.author is
-// one person, in 3 distinct runs of other people in 24 hours (ADR-0058
+// one person, read by 3 distinct other people in 24 hours (ADR-0058
 // decision 5; E1.18b, issue 2652). It names the author in
 // provenance.author, never as the subject, and notifies only.
 const TypeInjectionAuthor = "derived.injection_author"

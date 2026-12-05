@@ -74,3 +74,19 @@ func TestInjectionAuthorGroupsOnlyOtherPeoplesRuns(t *testing.T) {
 		}
 	}
 }
+
+// A member is a reader, not a run: one reader's runs are one member, and two
+// readers are two.
+func TestInjectionAuthorCountsDistinctReaders(t *testing.T) {
+	r := rules.InjectionAuthor()
+	no := false
+	a, okA := r.Member(authorEntry("user", "reader-1", "author", &no))
+	again, okAgain := r.Member(authorEntry("user", "reader-1", "author", &no))
+	b, okB := r.Member(authorEntry("user", "reader-2", "author", &no))
+	if !okA || !okAgain || !okB || a != again || a == b {
+		t.Fatalf("members %q %q %q", a, again, b)
+	}
+	if _, ok := r.Member(authorEntry("user", "", "author", &no)); ok {
+		t.Fatal("an actor without a surrogate is a member")
+	}
+}

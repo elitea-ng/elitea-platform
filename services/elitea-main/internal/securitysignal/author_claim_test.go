@@ -4,6 +4,7 @@ package securitysignal
 // gateway signals may carry a provenance, and which are claims.
 
 import (
+	"context"
 	"strings"
 	"testing"
 )
@@ -49,5 +50,28 @@ func TestAuthorClaimReasonsAreExportedAtZero(t *testing.T) {
 		if v, ok := series[`reason="`+r+`"`]; !ok || v != 0 {
 			t.Errorf("reason %s: %v %v", r, v, ok)
 		}
+	}
+}
+
+// A claim reaching prepare without a transaction has no record to check: it
+// is refused (an injection, the claim removed), never kept.
+func TestAClaimWithoutATransactionIsRefused(t *testing.T) {
+	in := validInput()
+	in.producer = "gateway"
+	in.Type, in.Origin, in.authorClaim = TypeJailbreak, OriginServer, true
+	in.Actor = InputActor{Type: "user", UserID: 42, Role: "subject"}
+	in.Labels = []string{"found_in:self_supplied"}
+	self := true
+	in.Provenance = &InputProvenance{Kind: "attachment", SourceRecordID: "812", SelfSupplied: &self}
+	ing := newTestIngester()
+	out, reason, _ := ing.verifyAuthorClaim(context.Background(), nil, in)
+	if out.Type != TypePromptInjection || out.Actor.Role != "affected" || reason != AuthorClaimUnverifiable ||
+		out.Provenance.SourceRecordID != "" || out.Provenance.SelfSupplied != nil || len(out.Labels) != 0 {
+		t.Fatalf("refused %+v reason %q", out, reason)
+	}
+	// prepare without a transaction refuses the whole signal; it never
+	// returns the claim unchecked.
+	if _, err := ing.prepare(context.Background(), nil, in); err == nil {
+		t.Fatal("prepare without a transaction succeeded")
 	}
 }

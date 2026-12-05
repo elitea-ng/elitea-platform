@@ -154,7 +154,7 @@ A derived type is written by a detection rule when it reaches its threshold. It 
 | `derived.admin_membership_spread` | One actor wrote central memberships into many projects, or gave one account memberships in many projects (by default more than 5 projects in 24 hours) | `observed` | `high` | no |
 | `derived.repeated_prompt_attack` | One user's `content.jailbreak` in many distinct runs (by default 5 runs in 1 hour); the user is the subject | `observed` | `high` | no |
 | `derived.injection_source` | `content.prompt_injection` from one source, or with one keyed content digest, in many distinct runs (by default 3 runs in 24 hours); names no user | `observed` | `high` | no |
-| `derived.injection_author` | `content.prompt_injection` whose content one person wrote (`provenance.author`), in many distinct runs of other people (by default 3 runs in 24 hours); names the author only in `provenance.author`, never a reader. A lead, not a verdict: notify only (label `response:notify_only`) | `observed` | `high` | no |
+| `derived.injection_author` | `content.prompt_injection` whose content one person wrote (`provenance.author`), read by many distinct other people (by default 3 people in 24 hours); names the author only in `provenance.author`, never a reader. A lead, not a verdict: notify only (label `response:notify_only`) | `observed` | `high` | no |
 
 ### Platform (`platform.*`)
 

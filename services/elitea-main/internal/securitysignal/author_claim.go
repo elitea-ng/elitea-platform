@@ -79,8 +79,17 @@ type resolvedAuthor struct {
 // verifyAuthorClaim checks the author claim of in (Input.authorClaim) and
 // returns the input to store, the claim outcome to count ("" when the claim
 // verified) and the author it read.
+//
+// With no transaction there is no record to read: the claim is refused as
+// unverifiable.
 func (i *Ingester) verifyAuthorClaim(ctx context.Context, tx pgx.Tx, in Input) (Input, string, *resolvedAuthor) {
-	ref, failed := i.recordAuthor(ctx, tx, in)
+	var (
+		ref    authorRef
+		failed = true
+	)
+	if tx != nil {
+		ref, failed = i.recordAuthor(ctx, tx, in)
+	}
 	resolved := &resolvedAuthor{ref: ref, lookupFailed: failed}
 	if personActor(in.Actor.Type) && ref.userID > 0 && ref.userID == in.Actor.UserID {
 		return in, "", resolved

@@ -22,8 +22,9 @@
   message group (attachments and messages, as the worker marks them), as
   well as a decimal row id. The gateway used to drop a UUID record.
 - Taxonomy 1.8.0 adds the rule type `derived.injection_author`: one
-  author's content flagged as `content.prompt_injection` in 3 distinct runs
-  of other people within 24 hours (`high`). It names the author only in
+  author's content flagged as `content.prompt_injection` in the runs of 3
+  distinct other people within 24 hours (`high`; one reader's repeated runs
+  count once). It names the author only in
   `provenance.author`, never a reader, and is notify only (label
   `response:notify_only`): a lead, not a verdict.
 - `derived.repeated_prompt_attack` now also counts verified self-supplied
@@ -39,5 +40,6 @@ content and more `content.jailbreak`; a receiver that validates
 refuses a jailbreak that carries a provenance; an older gateway sends no
 claim and only decimal records, which the new Elitea still resolves. Watch
 `elitea_security_signals_author_claim_refused_total`: a steady `not_author`
-or `unverifiable` count means a worker marks content that Elitea did not
-mark.
+count means a worker marks content that Elitea did not mark; `unverifiable`
+also moves for self-supplied jailbreaks that reconcile rebuilt and for
+content deleted before its signal was stored.

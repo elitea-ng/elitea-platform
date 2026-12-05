@@ -605,9 +605,11 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 		author *resolvedAuthor
 	)
 	switch {
-	case tx == nil:
 	case in.authorClaim:
+		// Before the nil-transaction case: a claim nothing can verify is
+		// refused, never kept.
 		in, claim, author = i.verifyAuthorClaim(ctx, tx, in)
+	case tx == nil:
 	case in.producer == "gateway" && in.Type == TypePromptInjection && (in.Origin == "" || in.Origin == OriginServer) &&
 		in.Provenance != nil && in.Provenance.SourceRecordID != "":
 		ref, failed := i.recordAuthor(ctx, tx, in)

@@ -2,7 +2,8 @@ package rules
 
 // derived.injection_author (ADR-0058 decision 5, rule table; story E1.18b,
 // issue 2652): content.prompt_injection whose provenance.author is one
-// person, in 3 distinct runs of other people in 24 hours.
+// person, read by 3 distinct other people in 24 hours (each in a run of
+// their own).
 //
 // It makes visible an author who plants instructions in content that other
 // people read: an attachment in a shared conversation, a skill they wrote,
@@ -18,9 +19,11 @@ package rules
 // is a lead, not a verdict: the rule is NotifyOnly and starts no automatic
 // response.
 //
-// What counts. A member is a run (MemberRun) of another person: the
-// signal's actor is a person whose surrogate is not the author's, and the
-// content is not self-supplied. A person who reads their own flagged
+// What counts. A member is another person (memberReader): the signal's
+// actor is a person whose surrogate is not the author's, and the content is
+// not self-supplied. One reader who runs the same content again and again
+// counts once: a lead against an author needs several people reached, not
+// one person's repeated runs. A person who reads their own flagged
 // content is derived.repeated_prompt_attack's case (the gateway types it as
 // their jailbreak), never this rule's: their runs count nowhere here.
 
@@ -43,7 +46,7 @@ func InjectionAuthor() Rule {
 		Title:         "One author's content injected into other people's runs",
 		Types:         []string{securitysignal.TypePromptInjection},
 		Groups:        injectionAuthorGroups,
-		Member:        MemberRun,
+		Member:        memberReader,
 		Threshold:     InjectionAuthorThreshold,
 		Window:        InjectionAuthorWindow,
 		MinConfidence: securitysignal.ConfidenceMedium,
@@ -57,6 +60,16 @@ func injectionAuthorGroups(e securitysignal.Entry) []Group {
 		return nil
 	}
 	return []Group{{Key: author}}
+}
+
+// memberReader counts distinct readers: the actor's surrogate, which
+// readByAnotherPerson has checked is a known person other than the author.
+// The surrogate is a member key only; the derived signal never names it.
+func memberReader(e securitysignal.Entry) (string, bool) {
+	if e.Actor.ID == "" {
+		return "", false
+	}
+	return "reader:" + e.Actor.ID, true
 }
 
 // readByAnotherPerson reports a signal whose actor is a known person other

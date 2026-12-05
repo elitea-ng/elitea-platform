@@ -171,6 +171,23 @@ func TestAnAuthorFlaggedInThreeRunsOfOthersFiresInjectionAuthor(t *testing.T) {
 	}
 }
 
+// One other person who reads the same flagged attachment in three runs is
+// one reader: no lead against the author.
+func TestOneReadersRepeatedRunsNeverFireInjectionAuthor(t *testing.T) {
+	pool := newPool(t, 4)
+	upload := authorTenant(t, pool, uploader, reader1)
+	record := upload(uploader)
+	c := newClock(nine)
+	r := defaultReplica(t, c)
+	for n := range 3 {
+		c.Set(nine.Add(time.Duration(n) * time.Hour))
+		ingest(t, pool, r, attachmentSignal(t, c, fmt.Sprintf("run-again-%d", n), reader1, record, false, fmt.Sprintf("planted %d", n)))
+	}
+	if n := len(derivedSignals(t, pool, securitysignal.TypeInjectionAuthor)); n != 0 {
+		t.Fatalf("one reader's three runs fired %d injection_author signals", n)
+	}
+}
+
 // A person who reads their own flagged content in three runs: as the
 // gateway types it (their own turn) it is no injection; even an injection
 // whose record names them (a missing mark) counts nowhere here.
