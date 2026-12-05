@@ -629,7 +629,9 @@ func TestDrainIdleTickFlushesTheRefusalLog(t *testing.T) {
 	r.drain.process(context.Background(), []DrainMessage{m, m2})
 	before := strings.Count(r.logText(), "refused before decode")
 	r.verify.now = func() time.Time { return drainNow.Add(2 * time.Hour) }
-	r.runUntil(t, func() bool { return r.fetch.fetchCount() > 0 })
+	// Wait for the line itself: a stop right after the fetch was counted
+	// can end the run before its idle tick.
+	r.runUntil(t, func() bool { return strings.Count(r.logText(), "refused before decode") > before })
 	if after := strings.Count(r.logText(), "refused before decode"); after != before+1 {
 		t.Fatalf("refusal log lines %d -> %d; the idle tick must write the pending counts", before, after)
 	}
