@@ -45,6 +45,8 @@ type Server struct {
 	startedAt time.Time
 	ready     func(context.Context) map[string]bool
 	cancels   CancelBus
+	// refusals takes the refused calls (refusal_signal.go); nil reports none.
+	refusals RefusalReporter
 }
 
 // Option adjusts a Server.

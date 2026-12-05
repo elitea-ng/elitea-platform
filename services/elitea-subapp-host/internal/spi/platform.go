@@ -253,7 +253,7 @@ func NewGRPCServer(server *Server, clients []string, tlsConfig *tls.Config, logg
 	}
 	grpcServer, err := newAuthorizedGRPCServer(clients, tlsConfig, logger,
 		// An invoke body (MaxInvokeBytes) plus the message's own framing.
-		MaxInvokeBytes+64<<10)
+		MaxInvokeBytes+64<<10, server.refusals)
 	if err != nil {
 		return nil, err
 	}
@@ -266,6 +266,7 @@ func NewGRPCServer(server *Server, clients []string, tlsConfig *tls.Config, logg
 
 // NewPlatformGRPCServer is the platform operations alone over tlsConfig,
 // authorised as NewGRPCServer authorises: for a runner tested without a host.
+// It reports no refusals.
 func NewPlatformGRPCServer(ops PlatformOps, clients []string, tlsConfig *tls.Config, logger *slog.Logger) (*grpc.Server, error) {
 	if ops == nil {
 		return nil, fmt.Errorf("%w: the runner has no platform operations to serve", ErrConfig)
@@ -274,7 +275,7 @@ func NewPlatformGRPCServer(ops PlatformOps, clients []string, tlsConfig *tls.Con
 		logger = slog.Default()
 	}
 	// A request is a project id and a toolkit id; nothing legitimate is larger.
-	server, err := newAuthorizedGRPCServer(clients, tlsConfig, logger, 4096)
+	server, err := newAuthorizedGRPCServer(clients, tlsConfig, logger, 4096, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -293,8 +294,9 @@ func registerPlatform(server *grpc.Server, ops PlatformOps, logger *slog.Logger)
 
 // newAuthorizedGRPCServer is a gRPC server over tlsConfig whose every call,
 // unary or streaming, is authorised by the verified client certificate
-// against clients before any handler runs.
-func newAuthorizedGRPCServer(clients []string, tlsConfig *tls.Config, logger *slog.Logger, maxRecv int) (*grpc.Server, error) {
+// against clients before any handler runs. A refused call is offered to
+// refusals when it is set (refusal_signal.go).
+func newAuthorizedGRPCServer(clients []string, tlsConfig *tls.Config, logger *slog.Logger, maxRecv int, refusals RefusalReporter) (*grpc.Server, error) {
 	switch {
 	case len(clients) == 0:
 		return nil, fmt.Errorf("%w: the gRPC listener needs an allowlist of client certificate identities (PLATFORM_CLIENTS)", ErrConfig)
@@ -303,12 +305,7 @@ func newAuthorizedGRPCServer(clients []string, tlsConfig *tls.Config, logger *sl
 	}
 	allowed := append([]string(nil), clients...)
 	authorize := func(ctx context.Context, method string) (context.Context, error) {
-		caller, err := VerifiedPeerIdentity(ctx, allowed)
-		if err != nil {
-			logger.Warn("refusing a call", "method", method, "code", status.Code(err).String())
-			return nil, err
-		}
-		return context.WithValue(ctx, platformCaller{}, caller), nil
+		return authorizeCall(ctx, method, allowed, logger, refusals)
 	}
 	return grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(tlsConfig)),
@@ -335,6 +332,24 @@ func newAuthorizedGRPCServer(clients []string, tlsConfig *tls.Config, logger *sl
 			return handler(srv, stream)
 		}),
 	), nil
+}
+
+// authorizeCall is the listener's authorisation of one call: the verified
+// client certificate against allowed. A refusal is logged and offered to
+// refusals (peer_unverified for no verified certificate, peer_not_allowed
+// for one the allowlist does not name).
+func authorizeCall(ctx context.Context, method string, allowed []string, logger *slog.Logger, refusals RefusalReporter) (context.Context, error) {
+	caller, err := VerifiedPeerIdentity(ctx, allowed)
+	if err != nil {
+		logger.Warn("refusing a call", "method", method, "code", status.Code(err).String())
+		reason := RefusalPeerUnverified
+		if status.Code(err) == codes.PermissionDenied {
+			reason = RefusalPeerNotAllowed
+		}
+		reportRefusal(ctx, refusals, method, reason)
+		return nil, err
+	}
+	return context.WithValue(ctx, platformCaller{}, caller), nil
 }
 
 func (p *platformService) DeleteProject(ctx context.Context, request *subappv1.DeleteProjectRequest) (*subappv1.DeleteProjectResponse, error) {

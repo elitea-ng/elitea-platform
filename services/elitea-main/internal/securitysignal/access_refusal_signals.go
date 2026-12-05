@@ -39,9 +39,6 @@ const (
 	// name: a permission the gate requires, or one a refused role change
 	// involves. Never the caller's own set.
 	LabelPermission = "permission:"
-	// LabelPlane is where an authentication refusal was decided: a sign-in
-	// plane (form, oidc, saml) or the middleware's credential source.
-	LabelPlane = "plane:"
 	// LabelStage is the sign-in attempt limiter's stage.
 	LabelStage = "stage:"
 )
