@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -300,8 +301,10 @@ func TestALostDeliverySeqRaceResendsWithNewValues(t *testing.T) {
 		if !injected.CompareAndSwap(false, true) {
 			return
 		}
-		// The other instance delivers p2 in the middle of a's send of p1.
-		if _, _, err := other.exportPartitionBatch(context.Background(), sink, "p2"); err != nil {
+		// The other instance delivers p2 in the middle of a's send of p1,
+		// as a replica whose sink-lock session was lost can (the lock is
+		// bypassed: the counter check is the guard for this case).
+		if _, _, err := other.sendPartitionBatch(context.Background(), sink, "p2"); err != nil {
 			t.Error(err)
 		}
 	}
@@ -425,5 +428,49 @@ func TestADeadLetteredEventConsumesItsDeliverySeq(t *testing.T) {
 	}
 	if got := sinkCounter(t, pool, raw.Name()); got != 3 {
 		t.Fatalf("counter = %d, want 3", got)
+	}
+}
+
+// The relays of two streams share the sink's one counter and run at the same
+// time (each has its own relay lock). The sink lock serialises their batches,
+// so neither invalidates the other's send: every event arrives once, in one
+// gap-free sequence, with no re-send (review of #3255).
+func TestTwoStreamsOnOneSinkDoNotResendEachOther(t *testing.T) {
+	pool := newPartitionPool(t)
+	sink := &flakySink{}
+	sink.onSend = func() { time.Sleep(30 * time.Millisecond) } // a slow receiver widens the race
+	audit := newRelay(t, pool, sink, nil)
+	parts := newPartitionRelay(t, pool, sink)
+	for _, relay := range []*AuditEventsRelay{audit, parts} {
+		if _, err := relay.Drain(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := len(insertAudit(t, pool, 9, 0))
+	want += len(insertPartitionRows(t, pool, "p1", 9))
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		for i, relay := range []*AuditEventsRelay{audit, parts} {
+			wg.Add(1)
+			go func() { defer wg.Done(); _, errs[i] = relay.Drain(context.Background()) }()
+		}
+		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			t.Fatalf("concurrent drains: %v", err)
+		}
+		if refs, _ := sink.deliveries(); len(refs) >= want || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	refs, seqs := sink.deliveries()
+	if len(refs) != want {
+		t.Fatalf("delivered %d events, want %d each once: %v", len(refs), want, refs)
+	}
+	assertConsecutive(t, seqs, 1)
+	if got := sinkCounter(t, pool, sink.Name()); got != int64(want) {
+		t.Fatalf("counter = %d, want %d", got, want)
 	}
 }

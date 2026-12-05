@@ -104,7 +104,10 @@ type AuditEventsConfig struct {
 // stamped c+1 .. c+k, where c is the counter read with the position. After
 // the send, one short transaction locks the sink row, checks that the counter
 // still equals c, adds the number of settled events, and moves the
-// partition's cursor with its compare-and-set and the last value delivered.
+// partition's cursor with its compare-and-set and the last value settled
+// (delivered, or dead-lettered). The batches of one sink are serialised
+// across streams and replicas by the sink lock (exportPartitionBatch), so
+// the check fails only when a lock session was lost mid-send.
 // If the counter moved (another partition, or another replica, recorded a
 // delivery in between), nothing is recorded and the batch is read and sent
 // again with new values: a lost race re-sends, it never renumbers what was
@@ -475,7 +478,7 @@ UPDATE elitea_runtime.audit_export_cursors
  WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
    AND last_txid = $7 AND last_id = $8`
 
-// advanceCounterSQL moves the sink's counter to the last value delivered.
+// advanceCounterSQL moves the sink's counter to the last value settled.
 const advanceCounterSQL = `
 UPDATE elitea_runtime.audit_export_sinks
    SET delivery_seq_next = $2, updated_at = clock_timestamp()
@@ -605,7 +608,18 @@ func (r *AuditEventsRelay) pruneSinks(ctx context.Context, names []string) (dele
 // exportPartitionBatch sends one batch of one partition to one sink from
 // its own position, stamped with the sink's next delivery_seq values. full
 // reports a whole batch was read and settled, so more may follow.
+//
+// The sink lock (sinkLockKey) is held across the stamp, the send and the
+// record, so the relays of the other streams, in this process or on another
+// replica, wait instead of invalidating each other's sends: the streams share
+// the sink's one counter. The compare-and-set on the counter stays as the
+// guard for the case the lock cannot cover, a lock session lost mid-send.
 func (r *AuditEventsRelay) exportPartitionBatch(ctx context.Context, sink Sink, partition string) (int, bool, error) {
+	unlock, err := r.lockSink(ctx, sink.Name())
+	if err != nil {
+		return 0, false, err
+	}
+	defer unlock()
 	for attempt := 1; ; attempt++ {
 		n, full, err := r.sendPartitionBatch(ctx, sink, partition)
 		if !errors.Is(err, errSeqMoved) {
@@ -617,6 +631,37 @@ func (r *AuditEventsRelay) exportPartitionBatch(ctx context.Context, sink Sink, 
 		r.cfg.Logger.Debug("auditexport: delivery_seq counter moved during a send; re-sending the batch with new values",
 			"stream", r.spec.stream, "sink", sink.Name(), "partition", partition)
 	}
+}
+
+// sinkLockKey is the session advisory lock that serialises the batches of
+// one sink across streams and replicas.
+func sinkLockKey(sink string) int64 { return lockKey("sink:" + sink) }
+
+// lockSink takes the sink lock on a pooled connection it keeps until unlock.
+// The session holds no transaction while the batch is sent. Waiting is
+// bounded: a holder's send ends within its own timeout.
+func (r *AuditEventsRelay) lockSink(ctx context.Context, sink string) (func(), error) {
+	conn, err := r.db.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sink lock: acquire: %w", err)
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 2*r.cfg.Timeout+30*time.Second)
+	defer cancel()
+	if _, err := conn.Exec(waitCtx, `SELECT pg_advisory_lock($1)`, sinkLockKey(sink)); err != nil {
+		// The session may hold the lock if only the reply was lost: drop it
+		// rather than return it to the pool.
+		_ = conn.Hijack().Close(context.WithoutCancel(ctx))
+		return nil, fmt.Errorf("sink lock: %w", err)
+	}
+	return func() {
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, sinkLockKey(sink)); err != nil {
+			_ = conn.Hijack().Close(unlockCtx) // ending the session releases the lock
+			return
+		}
+		conn.Release()
+	}, nil
 }
 
 // sendPartitionBatch is one attempt of exportPartitionBatch.
@@ -798,7 +843,8 @@ INSERT INTO elitea_runtime.audit_export_dead_letters
     (source_ref, event_id, sink, reason, attempts, event, stream, project_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (source_ref, sink) DO UPDATE
-   SET attempts = EXCLUDED.attempts, reason = EXCLUDED.reason, dead_lettered_at = clock_timestamp()`
+   SET attempts = EXCLUDED.attempts, reason = EXCLUDED.reason, event = EXCLUDED.event,
+       stream = EXCLUDED.stream, project_id = EXCLUDED.project_id, dead_lettered_at = clock_timestamp()`
 
 // ensureDeadLetterSinkSQL gives a dead letter's sink a record when it has
 // none ($1 name, $2 type, $3 enabled). Insert-only: a record the prune

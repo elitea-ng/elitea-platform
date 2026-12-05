@@ -24,7 +24,8 @@
 --                             deletion deletes the project's dead letters by
 --                             it.
 --     index (project_id, dead_lettered_at), next to the existing
---     (dead_lettered_at).
+--     (dead_lettered_at), and (stream, dead_lettered_at) for the sweep,
+--     which deletes one class's streams by age.
 --
 -- The relay (internal/auditexport, DeadLetterRecorder) writes both columns.
 -- A replica of the previous release, still running during a rolling
@@ -115,3 +116,6 @@ ALTER TABLE elitea_runtime.audit_export_dead_letters ALTER COLUMN stream SET NOT
 
 CREATE INDEX IF NOT EXISTS audit_export_dead_letters_project_time
     ON elitea_runtime.audit_export_dead_letters (project_id, dead_lettered_at);
+
+CREATE INDEX IF NOT EXISTS audit_export_dead_letters_stream_time
+    ON elitea_runtime.audit_export_dead_letters (stream, dead_lettered_at);

@@ -222,3 +222,48 @@ func TestEverySourceStreamIsARelayStream(t *testing.T) {
 		}
 	}
 }
+
+// seqDeadLetters records the delivery_seq each dead letter was stored with.
+type seqDeadLetters struct{ seqs []int64 }
+
+func (s *seqDeadLetters) RecordDeadLetters(_ context.Context, _ string, events []Event, _ string, _ int) error {
+	for _, e := range events {
+		s.seqs = append(s.seqs, *e.DeliverySeq)
+	}
+	return nil
+}
+
+// refusingAll refuses every event permanently and counts the offers.
+type refusingAll struct{ offers int }
+
+func (*refusingAll) Name() string { return "refusing" }
+func (r *refusingAll) Send(_ context.Context, events []Event) error {
+	r.offers += len(events)
+	return &PermanentError{Err: errors.New("422"), Events: events[:1]}
+}
+
+// A dead-lettered event that comes back re-stamped (its batch lost a counter
+// race) is not offered to the receiver again; its dead letter is recorded
+// again with the new value, so the stored envelope names the gap the
+// receiver sees (review of #3255).
+func TestARestampedDeadLetterIsReRecordedNotResent(t *testing.T) {
+	five, eight := int64(5), int64(8)
+	first := Event{EventID: "e1", ref: "admin_audit:7", DeliverySeq: &five}
+	again := first
+	again.DeliverySeq = &eight
+	inner := &refusingAll{}
+	store := &seqDeadLetters{}
+	sink := Wrap(inner, PipelineConfig{DeadLetters: store, MaxPermanentAttempts: 1})
+	if err := sink.Send(context.Background(), []Event{first}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.Send(context.Background(), []Event{again}); err != nil {
+		t.Fatal(err)
+	}
+	if inner.offers != 1 {
+		t.Fatalf("the receiver was offered the dead-lettered event %d times, want 1", inner.offers)
+	}
+	if !slices.Equal(store.seqs, []int64{5, 8}) {
+		t.Fatalf("dead letter recorded with %v, want [5 8]", store.seqs)
+	}
+}

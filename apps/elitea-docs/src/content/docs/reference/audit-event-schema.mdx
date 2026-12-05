@@ -42,26 +42,25 @@ Each sink has one counter. Each event that a sink receives from the audit trail 
 
 - **A value is consumed only when the event is settled.** That means the receiver accepted it, or Elitea dead-lettered it after the receiver refused it on five passes. A retry after an outage or an error carries the same value again.
 - **A dead-lettered event leaves a gap on purpose.** It was refused and is not delivered, so its value never arrives. The operator sees the same event in the dead letters (see [Export dead letters](/admin/enterprise-controls/audit-evidence-and-retention#export-dead-letters-retention-and-erasure)).
-- **Duplicates can carry different values.** Delivery is at least once. When two Main replicas record a delivery at the same moment, the one that loses sends its batch again with new values. Its first copy carried values that another event also carries. Deduplicate events on `event_id`, but count **every delivery**, duplicates included, when you look for gaps: a value is missing only if no delivery carried it.
+- **An event's latest delivery has its value.** Delivery is at least once, and a sink's batches are sent one at a time across its streams and the Main replicas. Only if a replica loses its lock in the middle of a send can two replicas stamp the same values. The one whose record fails then sends its batch again with new values, and the earlier copy's values belong to other events. So for each `event_id`, keep the value of the **latest** delivery, and look for gaps among those values. A dead letter stores the value its event was last stamped with.
 - **`security_audit` events carry no `delivery_seq` yet.** The security audit stream is acknowledged per outbox row, not through a position. Its events are not in the sequence, and a gap never involves them. Their integrity is in `chain.sequence` and `chain.hash`.
 
-A receiver that keeps the highest value it has seen and the set of values below it that have not arrived:
+A receiver that keeps the latest value of each event and finds the values below the highest that no event holds:
 
 ```python
-seen = set()
-highest = 0
+latest = {}                     # event_id -> delivery_seq of its latest delivery
 
 def on_event(event):
-    global highest
     seq = event.get("delivery_seq")
-    if seq is None:            # security_audit: not in the sequence
+    if seq is None:             # security_audit: not in the sequence
         return
-    seen.add(seq)               # every delivery counts, duplicates included
-    highest = max(highest, seq)
+    latest[event["event_id"]] = seq
 
 def gaps():
-    # Values that no delivery carried: dead letters, or a loss to investigate.
-    return [v for v in range(1, highest + 1) if v not in seen]
+    # Values no event holds: dead letters, or a loss to investigate.
+    held = set(latest.values())
+    highest = max(held, default=0)
+    return [v for v in range(1, highest + 1) if v not in held]
 ```
 
 Compare `gaps()` with the sink's dead letters. A value that matches no dead letter is a loss: report it.

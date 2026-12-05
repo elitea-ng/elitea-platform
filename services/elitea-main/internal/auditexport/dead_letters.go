@@ -22,14 +22,26 @@ type Execer interface {
 // in its text, compared without case. The accounts must still exist: the
 // statement reads their e-mail addresses.
 const deleteUserDeadLettersSQL = `
-DELETE FROM elitea_runtime.audit_export_dead_letters AS d
- USING (SELECT a.id::text AS id, nullif(lower(btrim(a.email)), '') AS email
-          FROM public.auth_core__user AS a
-         WHERE a.id = ANY($1::bigint[])) AS u
- WHERE (d.event #>> '{actor,type}' = 'user' AND d.event #>> '{actor,id}' = u.id)
-    OR (d.event #>> '{target,type}' = 'user' AND d.event #>> '{target,id}' = u.id)
-    OR strpos(d.event::text, '"user:' || u.id || '"') > 0
-    OR (u.email IS NOT NULL AND strpos(lower(d.event::text), u.email) > 0)`
+WITH person AS (
+    SELECT a.id::text AS id, nullif(lower(btrim(a.email)), '') AS email
+      FROM public.auth_core__user AS a
+     WHERE a.id = ANY($1::bigint[])
+), letter AS (
+    -- One scan of the table, each envelope's text lowered once, matched
+    -- against every deleted account.
+    SELECT d.id, d.event, lower(d.event::text) AS text
+      FROM elitea_runtime.audit_export_dead_letters AS d
+     WHERE EXISTS (SELECT 1 FROM person)
+), named AS (
+    SELECT DISTINCT l.id
+      FROM letter AS l
+      JOIN person AS p
+        ON (l.event #>> '{actor,type}' = 'user' AND l.event #>> '{actor,id}' = p.id)
+        OR (l.event #>> '{target,type}' = 'user' AND l.event #>> '{target,id}' = p.id)
+        OR strpos(l.text, '"user:' || p.id || '"') > 0
+        OR (p.email IS NOT NULL AND strpos(l.text, p.email) > 0)
+)
+DELETE FROM elitea_runtime.audit_export_dead_letters AS d USING named WHERE d.id = named.id`
 
 // DeleteUserDeadLetters deletes, in the caller's transaction, the export dead
 // letters that name the accounts being deleted, so a refused copy of an event

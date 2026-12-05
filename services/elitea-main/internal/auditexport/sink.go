@@ -157,7 +157,7 @@ func Wrap(sink Sink, cfg PipelineConfig) Sink {
 		cfg.MemoSize = defaultMemoSize
 	}
 	cfg.Metrics.Register(sink.Name())
-	return &pipeline{inner: sink, cfg: cfg, memo: newRefMemo(cfg.MemoSize)}
+	return &pipeline{inner: sink, cfg: cfg, memo: newRefMemo(cfg.MemoSize), dead: map[string]deadLetter{}}
 }
 
 type pipeline struct {
@@ -169,13 +169,28 @@ type pipeline struct {
 	// refusedRef is the event the receiver last refused permanently, and
 	// refusedCount the passes that refused it. Events are offered in order,
 	// so at most one event is being counted at a time.
+	// dead remembers, by source row, the events this pipeline dead-lettered
+	// (bounded by MemoSize). A table relay re-stamps a batch whose record
+	// lost a counter race; such an event is not offered to the receiver
+	// again, and its dead letter is re-recorded with the new delivery_seq,
+	// so the stored envelope names the gap the receiver sees.
+	dead         map[string]deadLetter
 	refusedRef   string
 	refusedCount int
 }
 
 func (p *pipeline) Name() string { return p.inner.Name() }
 
+// deadLetter is what the pipeline recorded for a dead-lettered event.
+type deadLetter struct {
+	reason   string
+	attempts int
+}
+
 func (p *pipeline) Send(ctx context.Context, events []Event) error {
+	if err := p.reDeadLetter(ctx, events); err != nil {
+		return err
+	}
 	settled := 0 // leading events of events that are settled
 	for settled < len(events) {
 		// pending are the unsettled events not in the memo; index maps each
@@ -245,12 +260,51 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 		p.cfg.Logger.Error("auditexport: event dead-lettered after repeated permanent rejection; it remains in its source table",
 			"sink", p.Name(), "attempts", attempts, "refs", refs, "reason", permanent.Error())
 		p.remember(refused)
+		p.rememberDead(refused, permanent.Error(), attempts)
 		p.mu.Lock()
 		p.refusedRef, p.refusedCount = "", 0
 		p.mu.Unlock()
 		// The dead-lettered events are settled; carry on with the rest.
 		last := index[n+len(refused)-1]
 		settled = last + 1
+	}
+	return nil
+}
+
+// rememberDead notes dead-lettered events by source row.
+func (p *pipeline) rememberDead(events []Event, reason string, attempts int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.dead)+len(events) > p.cfg.MemoSize {
+		p.dead = map[string]deadLetter{}
+	}
+	for _, e := range events {
+		if ref := e.Ref(); ref != "" {
+			p.dead[ref] = deadLetter{reason: reason, attempts: attempts}
+		}
+	}
+}
+
+// reDeadLetter handles events this pipeline already dead-lettered that come
+// back with another delivery_seq (a re-stamped batch): the dead letter is
+// recorded again with the new envelope and the event is memoised, so it is
+// settled without being sent. A failure leaves every event unsettled.
+func (p *pipeline) reDeadLetter(ctx context.Context, events []Event) error {
+	if p.cfg.DeadLetters == nil {
+		return nil
+	}
+	for _, e := range events {
+		p.mu.Lock()
+		info, dead := p.dead[e.Ref()]
+		known := p.memo.has(memoKey(e))
+		p.mu.Unlock()
+		if !dead || known {
+			continue
+		}
+		if err := p.cfg.DeadLetters.RecordDeadLetters(ctx, p.Name(), []Event{e}, info.reason, info.attempts); err != nil {
+			return fmt.Errorf("re-record dead letter %s: %w", e.Ref(), err)
+		}
+		p.remember([]Event{e})
 	}
 	return nil
 }

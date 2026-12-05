@@ -1470,8 +1470,9 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 310: shared/0310_audit_export_dead_letter_retention.sql, the table
 	// elitea_runtime.audit_export_dead_letter_classes (stream -> retention
 	// class, three seeded rows) and two columns on the export dead letters,
-	// stream (NOT NULL, back-filled) and project_id, with an index on
-	// (project_id, dead_lettered_at) and an insert trigger that fills them
+	// stream (NOT NULL, back-filled) and project_id, with indexes on
+	// (project_id, dead_lettered_at) and (stream, dead_lettered_at) and an
+	// insert trigger that fills them
 	// for an older replica (issue 2483, ADR-0058 E11.3). No permission.
 	require.EqualValues(t, 310, Head(shared))
 

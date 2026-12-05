@@ -181,7 +181,7 @@ WITH doomed AS (
                WHEN o.id IS NULL THEN $3::int
                ELSE LEAST(GREATEST(o.max_age_days, $6::int), coalesce($3::int, 2147483647))
            END)
-     ORDER BY d.id
+     ORDER BY d.dead_lettered_at
      LIMIT $7
        FOR UPDATE OF d SKIP LOCKED
 )

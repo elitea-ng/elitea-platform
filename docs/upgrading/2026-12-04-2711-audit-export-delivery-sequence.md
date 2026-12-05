@@ -10,15 +10,17 @@
   start at 1 and have no gap, across both streams, every chain partition and
   every Main replica. The counter holds the highest value handed out. Each
   position (`elitea_runtime.audit_export_cursors.delivery_seq`) records the
-  value of the last event it delivered.
+  value of the last event it settled (delivered, or dead-lettered).
 - A value is used only when its event is settled: accepted, or dead-lettered.
   A dead-lettered event leaves a gap in the sequence on purpose. A retry
   after an outage carries the same value.
-- When two Main replicas record a delivery at the same moment, the one that
-  loses sends its batch again with new values. It never renumbers what was
-  recorded. A receiver may therefore see one value on two different events.
-  It counts every delivery when it looks for gaps, and deduplicates on
-  `event_id` as before.
+- The batches of one sink are serialised across its streams and the Main
+  replicas (a per-sink lock), so they share the counter without colliding.
+  If a replica loses that lock in the middle of a send, the replica that
+  loses the counter check sends its batch again with new values. It never
+  renumbers what was recorded. A receiver may then see one value on two
+  different events. For each `event_id` it keeps the value of the latest
+  delivery, and it looks for gaps among those values.
 - The webhook delivery id (`X-Elitea-Delivery`) now also covers the
   `delivery_seq` values. A retry of the same batch keeps its id. A batch sent
   again with new values gets a new id.

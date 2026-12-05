@@ -85,3 +85,23 @@ VALUES ('run_step:4', 'e-4', 'webhook', '422', 5, '{"tenant":{"project_id":42}}'
 		t.Fatalf("saw %d dead letters, want %d", seen, len(want))
 	}
 }
+
+// Recording a dead letter again replaces its stored envelope, so a
+// re-stamped event's delivery_seq is the one stored (review of #3255).
+func TestRecordingADeadLetterAgainReplacesItsEnvelope(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	recorder := DeadLetterRecorder{DB: pool}
+	for _, seq := range []int64{5, 8} {
+		v := seq
+		e := Event{Schema: SchemaVersion, EventID: "e-1", Source: SourceAdminAudit, DeliverySeq: &v, ref: "admin_audit:1"}
+		if err := recorder.RecordDeadLetters(ctx, "webhook", []Event{e}, "422", 5); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stored int64
+	if err := pool.QueryRow(ctx, `SELECT (event->>'delivery_seq')::bigint FROM elitea_runtime.audit_export_dead_letters
+		WHERE source_ref = 'admin_audit:1'`).Scan(&stored); err != nil || stored != 8 {
+		t.Fatalf("stored delivery_seq = %d (%v), want 8", stored, err)
+	}
+}
