@@ -12,7 +12,7 @@ func (s *Server) AuthorizeAgentModelCheckpoint(ctx context.Context, request *run
 	}
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetFence().GetWorkloadSessionId(), request.GetFence().GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "AuthorizeAgentModelCheckpoint", request.GetIdentity().GetExecutionId(), err)
 		return modelCheckpointRejection(refusalCode, refusalMessage, refusalRetryable), nil
 	}
 	fence, err := fenceDomain(request.GetIdentity(), request.GetFence(), workloadIdentity)

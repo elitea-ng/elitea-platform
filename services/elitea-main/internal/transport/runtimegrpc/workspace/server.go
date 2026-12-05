@@ -30,6 +30,7 @@ import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 )
 
 const (
@@ -62,6 +63,21 @@ type Server struct {
 	claims     ClaimVerifier
 	store      workspaceruntime.Store
 	logger     *slog.Logger
+	// refusals receives the authentication refusals (ADR-0058 E2.4b,
+	// WithRefusalSignals); nil sends nothing.
+	refusals runtimesignal.Sink
+}
+
+// workspaceService is the gRPC service every workspace RPC belongs to.
+var workspaceService = runtimev1.WorkspaceStoreService_ServiceDesc.ServiceName
+
+// WithRefusalSignals gives the server the sink of its authentication
+// refusals (ADR-0058 E2.4b, #2361): a claim answered AUTHENTICATION_FAILED
+// hands one runtimesignal.Refusal to sink; an unreadable session registry
+// (retryable) hands none. Nil sends nothing. The sink never blocks.
+func (s *Server) WithRefusalSignals(sink runtimesignal.Sink) *Server {
+	s.refusals = sink
+	return s
 }
 
 // NewServer builds the service. store may be nil (feature unavailable);
@@ -82,7 +98,7 @@ func (s *Server) Available() bool { return s != nil && s.store != nil }
 var errUnavailableFeature = errors.New("workspace store is not served")
 
 // authorize turns a wire claim into a verified ClaimRef, or a safe rejection.
-func (s *Server) authorize(ctx context.Context, claim *runtimev1.WorkspaceClaimV1) (workspaceruntime.ClaimRef, *runtimev1.RuntimeErrorV1) {
+func (s *Server) authorize(ctx context.Context, rpc string, claim *runtimev1.WorkspaceClaimV1) (workspaceruntime.ClaimRef, *runtimev1.RuntimeErrorV1) {
 	if claim == nil || claim.GetIdentity() == nil || claim.GetFence() == nil ||
 		!boundedText(claim.GetClaimId(), maxClaimTextBytes) ||
 		!workspaceruntime.ValidThreadUUID(claim.GetThreadUuid()) || claim.GetEpoch() == 0 {
@@ -94,6 +110,9 @@ func (s *Server) authorize(ctx context.Context, claim *runtimev1.WorkspaceClaimV
 	identity, err := s.authorizer.AuthorizeWorkload(ctx, claim.GetFence().GetWorkloadSessionId(), claim.GetFence().GetProducerId())
 	if err != nil || identity == "" {
 		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		if !refusalRetryable {
+			runtimesignal.Emit(ctx, s.refusals, runtimesignal.PlaneWorkspace, workspaceService, rpc, runtimesignal.ReasonWorkloadSessionNotAccepted, claim.GetIdentity().GetExecutionId())
+		}
 		return workspaceruntime.ClaimRef{}, rejection(refusalCode, refusalMessage, refusalRetryable)
 	}
 	fence, err := fenceDomain(claim.GetIdentity(), claim.GetFence(), identity)
@@ -120,7 +139,7 @@ func (s *Server) WorkspaceFetchPlan(request *runtimev1.WorkspaceFetchPlanRequest
 	if request == nil {
 		return stream.Send(&runtimev1.WorkspaceFetchFrameV1{Frame: &runtimev1.WorkspaceFetchFrameV1_Rejection{Rejection: malformed()}})
 	}
-	claim, reject := s.authorize(ctx, request.GetClaim())
+	claim, reject := s.authorize(ctx, "WorkspaceFetchPlan", request.GetClaim())
 	if reject != nil {
 		return stream.Send(&runtimev1.WorkspaceFetchFrameV1{Frame: &runtimev1.WorkspaceFetchFrameV1_Rejection{Rejection: reject}})
 	}
@@ -204,7 +223,7 @@ func (s *Server) WorkspaceUpload(stream runtimev1.WorkspaceStoreService_Workspac
 	if header == nil || !workspaceruntime.ValidSHA256(header.GetSha256()) || header.GetBytes() == 0 || header.GetBytes() > workspaceruntime.MaxSegmentBytes {
 		return stream.SendAndClose(&runtimev1.WorkspaceUploadResponseV1{Rejection: malformed()})
 	}
-	claim, reject := s.authorize(ctx, header.GetClaim())
+	claim, reject := s.authorize(ctx, "WorkspaceUpload", header.GetClaim())
 	if reject != nil {
 		return stream.SendAndClose(&runtimev1.WorkspaceUploadResponseV1{Rejection: reject})
 	}
@@ -308,7 +327,7 @@ func (s *Server) WorkspacePublish(ctx context.Context, request *runtimev1.Worksp
 		}
 		return &runtimev1.WorkspacePublishResponseV1{Rejection: malformed()}, nil
 	}
-	claim, reject := s.authorize(ctx, request.GetClaim())
+	claim, reject := s.authorize(ctx, "WorkspacePublish", request.GetClaim())
 	if reject != nil {
 		return &runtimev1.WorkspacePublishResponseV1{Rejection: reject}, nil
 	}
@@ -340,7 +359,7 @@ func (s *Server) WorkspaceEnvSecret(request *runtimev1.WorkspaceEnvSecretRequest
 	if request == nil {
 		return stream.Send(&runtimev1.WorkspaceEnvSecretFrameV1{Frame: &runtimev1.WorkspaceEnvSecretFrameV1_Rejection{Rejection: malformed()}})
 	}
-	claim, reject := s.authorize(ctx, request.GetClaim())
+	claim, reject := s.authorize(ctx, "WorkspaceEnvSecret", request.GetClaim())
 	if reject != nil {
 		return stream.Send(&runtimev1.WorkspaceEnvSecretFrameV1{Frame: &runtimev1.WorkspaceEnvSecretFrameV1_Rejection{Rejection: reject}})
 	}
@@ -395,7 +414,7 @@ func (s *Server) WorkspaceForgeCredential(ctx context.Context, request *runtimev
 	if request == nil {
 		return &runtimev1.WorkspaceForgeCredentialResponseV1{Rejection: malformed()}, nil
 	}
-	claim, reject := s.authorize(ctx, request.GetClaim())
+	claim, reject := s.authorize(ctx, "WorkspaceForgeCredential", request.GetClaim())
 	if reject != nil {
 		return &runtimev1.WorkspaceForgeCredentialResponseV1{Rejection: reject}, nil
 	}
@@ -437,7 +456,7 @@ func (s *Server) WorkspaceRecordEvent(ctx context.Context, request *runtimev1.Wo
 	if !ok {
 		return &runtimev1.WorkspaceRecordEventResponseV1{Rejection: malformed()}, nil
 	}
-	claim, reject := s.authorize(ctx, request.GetClaim())
+	claim, reject := s.authorize(ctx, "WorkspaceRecordEvent", request.GetClaim())
 	if reject != nil {
 		return &runtimev1.WorkspaceRecordEventResponseV1{Rejection: reject}, nil
 	}

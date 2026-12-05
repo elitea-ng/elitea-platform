@@ -14,6 +14,7 @@ import (
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	grpcpeer "google.golang.org/grpc/peer"
@@ -43,7 +44,7 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 	}
 	peer, err := s.authorizer.AuthorizeWorkload(ctx, r.Fence.GetWorkloadSessionId(), r.Fence.GetProducerId())
 	if err != nil || !sandboxIdentity(peer) {
-		return nil, workloadRefusalStatus(err)
+		return nil, s.workloadRefusalStatus(ctx, "AuthorizeRustCompiledSnapshot", r.GetIdentity().GetExecutionId(), err)
 	}
 	fence, err := fenceDomain(r.Identity, r.Fence, peer)
 	if err != nil {
@@ -93,10 +94,12 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 			}
 			connection, ok := grpcpeer.FromContext(ctx)
 			if !ok {
+				s.refused(ctx, "AuthorizeRustCompiledSnapshot", runtimesignal.ReasonPeerUnverified, fence.ExecutionID)
 				return nil, status.Error(codes.Unauthenticated, "Verified workspace peer is required.")
 			}
 			tlsInfo, ok := connection.AuthInfo.(credentials.TLSInfo)
 			if !ok || len(tlsInfo.State.VerifiedChains) == 0 || len(tlsInfo.State.PeerCertificates) == 0 {
+				s.refused(ctx, "AuthorizeRustCompiledSnapshot", runtimesignal.ReasonPeerUnverified, fence.ExecutionID)
 				return nil, status.Error(codes.Unauthenticated, "Verified workspace peer is required.")
 			}
 			reference := code.OriginalVisitRef{VisitID: r.OriginalCodeVisit.VisitId, Revision: uint8(r.OriginalCodeVisit.Revision), DigestSHA256: r.OriginalCodeVisit.DigestSha256}
