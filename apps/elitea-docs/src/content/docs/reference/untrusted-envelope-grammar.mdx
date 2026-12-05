@@ -61,7 +61,7 @@ A tool result, a retrieved chunk and a sub-agent brief have neither field. A par
 
 ## Escaping
 
-In envelope content, the worker writes the `<` of every `<untrusted` and `</untrusted` as `&lt;`. The match ignores case and allows spaces after `<` and `/`, so `< / UnTrusted >` is escaped too. Nothing else is escaped: the content reaches the model as it was. Content cannot open or close an envelope.
+In envelope content, the worker writes the `<` of every `<untrusted` and `</untrusted` as `&lt;`. The match ignores case and allows ASCII whitespace (space, tab, line feed, form feed or carriage return) after `<` and `/`, so `< / UnTrusted >` and `<\n/untrusted>` are escaped too. Nothing else is escaped: the content reaches the model as it was. Content cannot open or close an envelope.
 
 The worker applies the same rule to the text a person types (their message, and their own earlier messages in the history) before it sends it to the model, outside any envelope. So typed text that looks like an envelope is plain text of the caller's turn. The rule is idempotent (applying it twice gives the same text), it never adds a marker, and text without a marker is unchanged byte for byte. Stored text is not changed.
 
@@ -82,7 +82,7 @@ The parser only finds envelopes. Which request may use them to type content as u
 - Do not write envelope markers yourself in content that a tool returns. The worker wraps every tool result; a marker in the content is escaped.
 - Text in your tool result that looks like `<untrusted ...>` reaches the model escaped, as `&lt;untrusted ...>`.
 - If you build a prompt outside the worker, an envelope that you write is plain text to the gateway unless the request comes from a trusted assembler.
-- The DeepWiki engine writes envelopes with the same writer (the `elitea-untrusted-envelope` crate): `source="deepwiki:<what>"` from the closed set `file`, `readme`, `code_samples`, `repository_tree`, `file_stats`, `symbols`, `repository_context` and `wiki`, `provenance="chunk"`, and `record` = the document id (the path with `/` as `:`, or `sha256:` and 16 hexadecimal characters of the path's SHA-256 for a path with a `:`, another character or more than 128 bytes; the wiki id for text about the whole repository). See [DeepWiki prompts](/admin/enterprise-controls/content-controls#untrusted-content-at-the-gateway).
+- The DeepWiki engine writes envelopes with the same writer (the `elitea-untrusted-envelope` crate): `source="deepwiki:<what>"` from the closed set `file`, `readme`, `code_samples`, `repository_tree`, `file_stats`, `symbols`, `repository_context`, `wiki`, `tool_result` and `conversation`, `provenance="chunk"`, and `record` = the document id (the path with `/` as `:`, or `sha256:` and 16 hexadecimal characters of the path's SHA-256 for a path with a `:`, another character or more than 128 bytes; the wiki id for text about the whole repository). See [DeepWiki prompts](/admin/enterprise-controls/content-controls#untrusted-content-at-the-gateway).
 
 ## Versions
 

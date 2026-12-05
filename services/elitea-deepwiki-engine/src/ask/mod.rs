@@ -503,6 +503,7 @@ pub fn ask_spec(
         policy: Policy::for_model(model, anthropic, !streaming),
         summary_prompt: prompts::SUMMARY,
         clock,
+        record: Some(request.wiki_id.clone()),
     })
 }
 
@@ -547,6 +548,7 @@ pub fn research_spec(
         policy: Policy::for_model(model, anthropic, true),
         summary_prompt: prompts::SUMMARY_DEEPAGENTS,
         clock,
+        record: Some(request.wiki_id.clone()),
     })
 }
 

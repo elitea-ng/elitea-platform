@@ -568,9 +568,14 @@ pub fn analysis_messages(
     let readme = if inputs.readme_content.is_empty() {
         "No README found".to_owned()
     } else {
-        wrap_unless_marker(Source::Readme, record, &inputs.readme_content, NO_README)
+        crate::untrusted::wrap_unless_marker(
+            Source::Readme,
+            record,
+            &inputs.readme_content,
+            NO_README,
+        )
     };
-    let samples = wrap_unless_marker(
+    let samples = crate::untrusted::wrap_unless_marker(
         Source::CodeSamples,
         record,
         &inputs.code_samples,
@@ -579,8 +584,10 @@ pub fn analysis_messages(
     let user = prompts::format(
         template,
         &[
-            ("repository_name", repository_name),
-            ("branch_name", branch),
+            // Names an administrator configured, outside every envelope:
+            // their markers are neutralised all the same.
+            ("repository_name", &crate::untrusted::plain(repository_name)),
+            ("branch_name", &crate::untrusted::plain(branch)),
             (
                 "repository_tree",
                 &wrap(Source::RepositoryTree, record, &inputs.repository_tree),
@@ -595,20 +602,6 @@ pub fn analysis_messages(
     )
     .map_err(|e| super::template_error(&e))?;
     Ok(vec![ChatMessage::System(system), ChatMessage::User(user)])
-}
-
-/// `text` in its envelope, or the engine's own `marker` as it is.
-fn wrap_unless_marker(
-    source: crate::untrusted::Source,
-    record: Option<&str>,
-    text: &str,
-    marker: &str,
-) -> String {
-    if text == marker {
-        marker.to_owned()
-    } else {
-        crate::untrusted::wrap(source, record, text)
-    }
 }
 
 /// Run the analysis node.

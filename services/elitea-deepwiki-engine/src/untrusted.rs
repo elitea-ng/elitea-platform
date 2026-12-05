@@ -3,7 +3,8 @@
 //!
 //! Every piece of repository or wiki text a prompt embeds (file contents,
 //! retrieved chunks, the README, the file tree, symbol listings, a wiki's
-//! generated overview, the wiki list) is wrapped in the shared envelope of
+//! generated overview, the wiki list, the results of the ask agents' tool
+//! calls and the transcript they summarise) is wrapped in the shared envelope of
 //! `elitea-untrusted-envelope`, the writer the worker uses, so the LLM
 //! gateway reads it as untrusted content of a first-party engine's request
 //! (assembler `engine:deepwiki`): an injection in it is
@@ -45,11 +46,16 @@ pub enum Source {
     RepositoryContext,
     /// One wiki in the list a question is resolved against.
     Wiki,
+    /// The result of an ask or deep-research tool call (code, documents,
+    /// search hits, the agent's own files).
+    ToolResult,
+    /// The transcript of the turns an ask or deep-research run summarises.
+    Conversation,
 }
 
 impl Source {
     /// Every source, in declaration order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::File,
         Self::Readme,
         Self::CodeSamples,
@@ -58,6 +64,8 @@ impl Source {
         Self::Symbols,
         Self::RepositoryContext,
         Self::Wiki,
+        Self::ToolResult,
+        Self::Conversation,
     ];
 
     /// The `source` attribute value.
@@ -72,6 +80,8 @@ impl Source {
             Self::Symbols => "deepwiki:symbols",
             Self::RepositoryContext => "deepwiki:repository_context",
             Self::Wiki => "deepwiki:wiki",
+            Self::ToolResult => "deepwiki:tool_result",
+            Self::Conversation => "deepwiki:conversation",
         }
     }
 }
@@ -137,6 +147,33 @@ pub fn wrap(source: Source, document: Option<&str>, text: &str) -> String {
         },
         text,
     )
+}
+
+/// `text` in its envelope, or the engine's own `marker` (such as "No
+/// README file found") as it is: a marker is not repository text.
+#[must_use]
+pub fn wrap_unless_marker(
+    source: Source,
+    record: Option<&str>,
+    text: &str,
+    marker: &str,
+) -> String {
+    if text == marker {
+        marker.to_owned()
+    } else {
+        wrap(source, record, text)
+    }
+}
+
+/// Text a prompt holds outside every envelope that the engine did not write
+/// itself: a repository path in a `<code_source: …>` or
+/// `<document_source: …>` tag, the repository and branch names, and the
+/// fields of a page the planner model named. Its envelope markers are
+/// neutralised, so it can neither open an envelope (with a forged header)
+/// nor close the one around it; any other text is unchanged byte for byte.
+#[must_use]
+pub fn plain(text: &str) -> std::borrow::Cow<'_, str> {
+    elitea_untrusted_envelope::neutralize(text)
 }
 
 /// `text` with every envelope [`wrap`] wrote replaced by its content, with

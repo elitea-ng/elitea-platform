@@ -31,7 +31,7 @@ pub mod validation;
 
 use crate::errors::{EngineError, ErrorType};
 use crate::llm::{ChatMessage, count_tokens};
-use analysis::RepositoryAnalysis;
+use analysis::{NO_README, RepositoryAnalysis};
 use cluster::{ClusterPlanner, ClusterSettings};
 use index::PlannerIndex;
 use model::{ChatModel, user_request};
@@ -261,8 +261,10 @@ pub fn cap_pages(spec: &mut WikiStructureSpec, max_pages: usize) {
 ///
 /// Only a broken prompt template.
 pub fn classic_messages(analysis: &RepositoryAnalysis) -> Result<Vec<ChatMessage>, EngineError> {
-    use crate::untrusted::{Source, wrap};
-    // `repo_context or str(repo_analysis)`.
+    use crate::untrusted::{Source, wrap, wrap_unless_marker};
+    // `repo_context or str(repo_analysis)`. The fallback summary is
+    // wrapped too: it lists the repository's paths, directories and
+    // modules.
     let summary;
     let repo_analysis = if analysis.repository_context.is_empty() {
         summary = analysis.summary.to_python_str();
@@ -282,7 +284,7 @@ pub fn classic_messages(analysis: &RepositoryAnalysis) -> Result<Vec<ChatMessage
             ),
             (
                 "readme_content",
-                &wrap(Source::Readme, record, &analysis.readme_content),
+                &wrap_unless_marker(Source::Readme, record, &analysis.readme_content, NO_README),
             ),
             (
                 "repo_analysis",

@@ -23,6 +23,12 @@
 // not drift unseen either: CONFORMANCE_LOCK holds each one's SHA-256, the Rust
 // and Go tests that read them check it, and this guard fails when a file is
 // missing from the lock, a locked file is missing, or a hash differs.
+// Against the base (--base), the shared contract cannot move quietly either:
+// a file the base locked cannot be dropped (nor the lock itself), and a
+// neutraliser vector file (`untrusted_*_vectors.json`, the escaping rule of
+// the grammar) cannot change without a higher grammar_version. A golden
+// request (`*_golden.json`) follows its engine's prompts, so it may change
+// with a re-lock; the engine's and the gateway's tests both pin it.
 //
 //   node scripts/ci/check-envelope-vectors.mjs [--base <rev>] [repo-root]
 //   node scripts/ci/check-envelope-vectors.mjs --write [repo-root]   (rewrite the lock)
@@ -81,6 +87,27 @@ export function checkConformance(root) {
   return problems;
 }
 
+/**
+ * The problems with the conformance lock in `root` against the base's
+ * (`baseText`, null: the base has none) when the grammar version stayed
+ * `sameVersion`.
+ */
+export function checkConformanceBase(root, baseText, sameVersion) {
+  if (baseText === null) return [];
+  const base = JSON.parse(baseText).files ?? {};
+  const lockPath = path.join(root, CONFORMANCE_LOCK);
+  if (!fs.existsSync(lockPath)) return [`${CONFORMANCE_LOCK} was removed against the base: the shared conformance files are a contract of the worker, the engines and the gateway`];
+  const head = JSON.parse(fs.readFileSync(lockPath, 'utf8')).files ?? {};
+  const problems = [];
+  for (const [name, hash] of Object.entries(base).sort()) {
+    if (!(name in head)) problems.push(`${name} was locked at the base and is gone: dropping a shared conformance file weakens the contract both sides run`);
+    else if (sameVersion && /^untrusted_.+_vectors\.json$/.test(name) && head[name] !== hash) {
+      problems.push(`${name} changed against the base without a grammar version bump: the neutraliser vectors are the grammar's escaping rule`);
+    }
+  }
+  return problems;
+}
+
 /** The lock for vector file bytes `raw`. */
 export function lockFor(raw) {
   const vectors = JSON.parse(raw);
@@ -96,7 +123,7 @@ function parseLock(text, where) {
 }
 
 /** The problems with the vectors and the lock in `root`, against `baseLockText` (null: no base lock). */
-export function check(root, { baseLockText = null } = {}) {
+export function check(root, { baseLockText = null, baseConformanceText = null } = {}) {
   const problems = [];
   const raw = fs.readFileSync(path.join(root, VECTORS));
   let vectors;
@@ -126,6 +153,9 @@ export function check(root, { baseLockText = null } = {}) {
     } else if (lock.sha256 !== base.sha256 && lock.grammar_version === base.grammar_version) {
       problems.push(`the envelope vectors changed against the base without a grammar version bump (still ${lock.grammar_version}): a gateway that reads version ${base.grammar_version} would misread the new grammar`);
     }
+    problems.push(...checkConformanceBase(root, baseConformanceText, lock.grammar_version === base.grammar_version));
+  } else {
+    problems.push(...checkConformanceBase(root, baseConformanceText, true));
   }
   return problems;
 }
@@ -135,6 +165,15 @@ export function lockAt(root, rev) {
   execFileSync('git', ['rev-parse', '--verify', `${rev}^{commit}`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     return execFileSync('git', ['show', `${rev}:${LOCK}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch {
+    return null;
+  }
+}
+
+/** The conformance lock's text at git revision `rev` in `root`; null when the revision has none. */
+export function conformanceLockAt(root, rev) {
+  try {
+    return execFileSync('git', ['show', `${rev}:${CONFORMANCE_LOCK}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch {
     return null;
   }
@@ -161,7 +200,10 @@ if (isMain) {
     }
     process.exit(0);
   }
-  const problems = check(root, { baseLockText: base ? lockAt(root, base) : null });
+  const problems = check(root, {
+    baseLockText: base ? lockAt(root, base) : null,
+    baseConformanceText: base ? conformanceLockAt(root, base) : null,
+  });
   for (const p of problems) console.log(`::error::${p}`);
   if (problems.length) process.exit(1);
   console.log(`envelope vectors: match the lock${base ? ` and the base ${base}` : ' (no base given: the bump check needs --base)'}`);

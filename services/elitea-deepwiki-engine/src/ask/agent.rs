@@ -48,6 +48,7 @@ use crate::llm::{
 };
 use crate::pyjson;
 use crate::runner::{Context, StopSignal};
+use crate::untrusted::{Source, wrap};
 use serde_json::{Value, json};
 use std::future::Future;
 
@@ -161,6 +162,10 @@ pub struct AgentSpec {
     pub policy: Policy,
     pub summary_prompt: &'static str,
     pub clock: Clock,
+    /// The document id of the repository (the wiki id): the `record` of
+    /// the envelope every tool result and every summarised transcript is
+    /// sent in (ADR-0058 E1.7b #2648).
+    pub record: Option<String>,
 }
 
 /// What a run produced.
@@ -392,9 +397,31 @@ pub fn first_request(spec: &AgentSpec) -> ChatRequest {
     request(spec, &[Msg::User(spec.user.clone())], None)
 }
 
-fn request(spec: &AgentSpec, messages: &[Msg], tool_choice: Option<ToolChoice>) -> ChatRequest {
+/// The request of a step: the system prompt and `messages`, each tool
+/// result in its envelope (ADR-0058 E1.7b #2648).
+#[must_use]
+pub fn request(spec: &AgentSpec, messages: &[Msg], tool_choice: Option<ToolChoice>) -> ChatRequest {
     let mut chat = vec![crate::llm::ChatMessage::SystemPrompt(spec.system.clone())];
-    chat.extend(messages.iter().map(Msg::to_chat));
+    chat.extend(messages.iter().map(|message| {
+        match message {
+            // A tool result carries repository text (code, documents, search
+            // hits): it goes to the model in an envelope, its markers
+            // neutralised, so it cannot end the envelope or forge another
+            // one's header (ADR-0058 E1.7b #2648). The conversation keeps the
+            // raw text.
+            Msg::Tool {
+                call_id,
+                name,
+                content,
+            } => Msg::Tool {
+                call_id: call_id.clone(),
+                name: name.clone(),
+                content: wrap(Source::ToolResult, spec.record.as_deref(), content),
+            }
+            .to_chat(),
+            other => other.to_chat(),
+        }
+    }));
     ChatRequest {
         messages: chat,
         tools: spec.tools.clone(),
@@ -402,6 +429,19 @@ fn request(spec: &AgentSpec, messages: &[Msg], tool_choice: Option<ToolChoice>) 
         sampling: Sampling::Default,
         max_tokens: Some(spec.max_tokens),
     }
+}
+
+/// The summary prompt with its `{messages}` slot in an envelope: the
+/// transcript of the summarised turns (tool results included) is sent as
+/// untrusted content (ADR-0058 E1.7b #2648). The transcript is
+/// XML-escaped, so it holds no marker of its own.
+#[must_use]
+pub fn summary_prompt(spec: &AgentSpec) -> String {
+    spec.summary_prompt.replacen(
+        "{messages}",
+        &wrap(Source::Conversation, spec.record.as_deref(), "{messages}"),
+        1,
+    )
 }
 
 async fn summarize<M: Model>(
@@ -412,7 +452,7 @@ async fn summarize<M: Model>(
 ) -> Result<Vec<Msg>, EngineError> {
     summarize::compact(
         &spec.policy,
-        spec.summary_prompt,
+        &summary_prompt(spec),
         Some(spec.max_tokens),
         messages,
         |request| async move { model.call(&request, false, stop, &mut |_| {}).await },

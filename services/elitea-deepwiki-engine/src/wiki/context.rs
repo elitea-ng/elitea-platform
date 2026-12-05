@@ -14,7 +14,7 @@ use super::spec::PageSpec;
 use crate::graph::api_surface::{derive_plugin_endpoints, plugin_name_from_metadata_text};
 use crate::graph::discover::{DOCUMENTATION_EXTENSIONS, KNOWN_FILENAMES};
 use crate::graph::pystr;
-use crate::untrusted::{Source, wrap};
+use crate::untrusted::{Source, plain, wrap};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
@@ -212,10 +212,12 @@ pub fn format_simple_context(
             if doc.start_line > 0 && doc.end_line > 0 {
                 parts.push(format!(
                     "<document_source: {}:L{}-L{}>",
-                    doc.source, doc.start_line, doc.end_line
+                    plain(&doc.source),
+                    doc.start_line,
+                    doc.end_line
                 ));
             } else {
-                parts.push(format!("<document_source: {}>", doc.source));
+                parts.push(format!("<document_source: {}>", plain(&doc.source)));
             }
             parts.push(wrap(Source::File, Some(&doc.source), &doc.content));
             parts.push("</document_source>".to_owned());
@@ -237,7 +239,9 @@ pub fn format_simple_context(
                 Some(found) if !found.is_empty() => found.clone(),
                 _ => imports_regex(file, &combined),
             };
-            parts.push(format!("<code_source: {file}>"));
+            // The path is outside the envelope: its markers are
+            // neutralised (`untrusted::plain`).
+            parts.push(format!("<code_source: {}>", plain(file)));
             // Everything inside the file's tags is derived from the file:
             // one untrusted envelope per file (ADR-0058 E1.7b #2648).
             let outer = std::mem::take(&mut parts);

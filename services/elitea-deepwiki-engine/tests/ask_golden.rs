@@ -51,13 +51,13 @@ fn payload() -> Map<String, Value> {
 }
 
 /// A request body with the untrusted envelopes of ADR-0058 E1.7b (#2648)
-/// unwrapped in its user messages: Python's prompts had none, and with them
+/// unwrapped in its user and tool messages: Python's prompts had none, and with them
 /// unwrapped the prompt is Python's byte for byte.
 fn unwrapped(body: &Value) -> Value {
     let mut body = body.clone();
     if let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) {
         for message in messages {
-            if message["role"] != "user" {
+            if message["role"] != "user" && message["role"] != "tool" {
                 continue;
             }
             if let Some(text) = message["content"].as_str() {

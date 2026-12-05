@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { check, CONFORMANCE_LOCK, conformanceLockFor, LOCK, lockAt, lockFor, VECTORS } from './check-envelope-vectors.mjs';
+import { check, CONFORMANCE_LOCK, conformanceLockAt, conformanceLockFor, LOCK, lockAt, lockFor, VECTORS } from './check-envelope-vectors.mjs';
 
 const vectors = (version, wire) => `${JSON.stringify({ grammar_version: version, written: [{ wire }], parsed: [] }, null, 2)}\n`;
 const lockText = (raw) => `${JSON.stringify(lockFor(raw), null, 2)}\n`;
@@ -34,7 +34,7 @@ function repo() {
   return { root, base: git(root, 'rev-parse', 'HEAD').trim() };
 }
 
-const run = (root, base) => check(root, { baseLockText: lockAt(root, base) });
+const run = (root, base) => check(root, { baseLockText: lockAt(root, base), baseConformanceText: conformanceLockAt(root, base) });
 
 test('unchanged vectors pass against the base', () => {
   const { root, base } = repo();
@@ -136,4 +136,38 @@ test('other fixtures in the directory are not conformance files', () => {
   const { root } = repo();
   fs.writeFileSync(path.join(root, path.dirname(VECTORS), 'memory_conformance.json'), '{}\n');
   assert.deepEqual(check(root), []);
+});
+
+/** A fixture repository whose base also locks the two conformance files. */
+function conformanceRepo() {
+  const { root } = repo();
+  writeConformance(root, 'untrusted_neutralize_vectors.json', '{"cases":[]}\n');
+  writeConformance(root, 'deepwiki_ask_golden.json', '{"messages":[]}\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '-q', '-m', 'conformance');
+  return { root, base: git(root, 'rev-parse', 'HEAD').trim() };
+}
+
+test('a re-locked golden request may change against the base', () => {
+  const { root, base } = conformanceRepo();
+  writeConformance(root, 'deepwiki_ask_golden.json', '{"messages":[1]}\n');
+  assert.deepEqual(run(root, base), []);
+});
+
+test('re-locked neutraliser vectors fail against the base without a grammar bump, and pass with one', () => {
+  const { root, base } = conformanceRepo();
+  writeConformance(root, 'untrusted_neutralize_vectors.json', '{"cases":[1]}\n');
+  assert.match(run(root, base).join('\n'), /untrusted_neutralize_vectors\.json changed against the base without a grammar version bump/);
+  write(root, vectors(2, '<untrusted source="t">\nx\n</untrusted>'));
+  assert.deepEqual(run(root, base), []);
+});
+
+test('dropping a locked conformance file, or the lock, fails against the base', () => {
+  const { root, base } = conformanceRepo();
+  fs.rmSync(path.join(root, path.dirname(VECTORS), 'deepwiki_ask_golden.json'));
+  writeConformance(root, 'untrusted_neutralize_vectors.json', '{"cases":[]}\n');
+  assert.match(run(root, base).join('\n'), /deepwiki_ask_golden\.json was locked at the base and is gone/);
+  fs.rmSync(path.join(root, path.dirname(VECTORS), 'untrusted_neutralize_vectors.json'));
+  fs.rmSync(path.join(root, CONFORMANCE_LOCK));
+  assert.match(run(root, base).join('\n'), /untrusted_conformance\.lock\.json was removed against the base/);
 });

@@ -141,7 +141,12 @@ fn output_continuation_prompt(original_request: &str, visible_content: &str) -> 
 /// neutralised, before the attachment blocks the worker writes itself are
 /// appended; the request's `user_input` (what Main stores and shows) is not
 /// changed. A pipeline's `input` and `messages`, and the text its pause and
-/// resume paths read, come from this content, so they carry the same text.
+/// resume paths read, come from this content, so they carry the same text:
+/// deliberately, as every pipeline node that sends `input` to a model then
+/// sends it neutralised. A node that sends `input` elsewhere (an HTTP
+/// Request or code node) sees `&lt;untrusted` where the person typed
+/// `<untrusted`; only text with such a marker differs, and the docs and the
+/// upgrade note say so for pipeline authors.
 ///
 /// `attachments` is the RESOLVED chunk list, not `payload.input_attachments`:
 /// the assembly reads each pending document over the live claim first and

@@ -3,8 +3,8 @@
 **What changes.**
 
 - Before the worker sends a person's own text to the model, it writes the
-  `<` of every `<untrusted` and `</untrusted` (any case, spaces allowed after
-  `<` and `/`, the attachment tag included) as `&lt;`. This covers the
+  `<` of every `<untrusted` and `</untrusted` (any case, ASCII whitespace
+  allowed after `<` and `/`, the attachment tag included) as `&lt;`. This covers the
   current message, the output-continuation prompt and the asker's own
   earlier messages in the history. Text without such a marker is sent byte
   for byte as before.
@@ -21,7 +21,10 @@
 
 **Who is affected.** Every install with agent chats. A developer who pastes
 text that contains `<untrusted` tags will see the model read them as
-`&lt;untrusted`.
+`&lt;untrusted`. **Pipeline authors:** a pipeline's `input` and `messages`
+hold the neutralised text, so a node that sends `input` outside a model (an
+HTTP Request or a code node) also gets `&lt;untrusted` where the person typed
+`<untrusted`; text without such a marker is unchanged.
 
 **Limit.** Pipeline checkpoints and agent session events saved before the
 upgrade replay their stored text as it was when a paused run resumes.

@@ -201,10 +201,14 @@ pub fn page_prompt(
     repo_context: &str,
     settings: &PageSettings,
 ) -> Result<String, EngineError> {
-    use crate::untrusted::{Source, wrap};
+    use crate::untrusted::{Source, plain, wrap};
     let record = settings.record.as_deref();
-    let section_name = if page.page_name.contains('/') {
-        page.page_name.split('/').next().unwrap_or("")
+    // The page's fields are the planner model's answer, which read the
+    // repository: outside every envelope (they are the page's own words),
+    // with their markers neutralised so they cannot open or close one.
+    let page_name = plain(&page.page_name);
+    let section_name = if page_name.contains('/') {
+        page_name.split('/').next().unwrap_or("")
     } else {
         "Main"
     };
@@ -229,10 +233,10 @@ pub fn page_prompt(
         PAGE_CONTENT_V3_TONE_ADJUSTED,
         &[
             ("section_name", section_name),
-            ("page_name", &page.page_name),
-            ("page_description", &page.description),
-            ("content_focus", &page.content_focus),
-            ("repository_url", &settings.repository_url),
+            ("page_name", &page_name),
+            ("page_description", &plain(&page.description)),
+            ("content_focus", &plain(&page.content_focus)),
+            ("repository_url", &plain(&settings.repository_url)),
             ("wiki_style", &settings.wiki_style),
             ("repository_context", &repository_context),
             ("relevant_content", &relevant_content),

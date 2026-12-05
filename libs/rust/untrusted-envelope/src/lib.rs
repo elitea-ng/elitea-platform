@@ -59,7 +59,7 @@
 //! fields. A reader ignores a field it does not know.
 //!
 //! **Escaping.** In envelope content, the `<` of every `<untrusted` and
-//! `</untrusted`, in any case and with ASCII spaces after `<` and `/`, is
+//! `</untrusted`, in any case and with ASCII whitespace after `<` and `/`, is
 //! written as `&lt;` ([`neutralize`]). Nothing else is escaped, so the
 //! content reaches the model as it was.
 //!
@@ -114,7 +114,7 @@ const UNKNOWN_SOURCE: &str = "tool";
 ///
 /// `source` keeps ASCII letters, digits, `_`, `-`, `.` and `:` (at most 128
 /// bytes). Every `<untrusted` or `</untrusted` in `content`, in any case and
-/// with spaces after `<` or `/`, has its `<` written as `&lt;`: the content
+/// with ASCII whitespace after `<` or `/`, has its `<` written as `&lt;`: the content
 /// cannot open or close an envelope. The overhead is 35 bytes plus the
 /// source name, about 10 to 15 tokens per result.
 #[must_use]
@@ -479,7 +479,7 @@ fn header_value(value: &str) -> Option<String> {
 }
 
 /// `content` with the `<` of every envelope delimiter written as `&lt;`:
-/// every `<untrusted` or `</untrusted`, in any case and with ASCII spaces
+/// every `<untrusted` or `</untrusted`, in any case and with ASCII whitespace
 /// after `<` and `/`. The rule envelope content follows; text that is not
 /// enveloped (a user's turn) can go through it so that it cannot pose as an
 /// envelope. Borrowed when nothing needed a change.
@@ -511,8 +511,10 @@ fn neutralize_into(content: &str, out: &mut String) {
     out.push_str(&content[copied..]);
 }
 
-/// Whether the bytes after a `<` spell the tag: optional ASCII spaces, an
-/// optional `/`, optional ASCII spaces, then the tag name in any case.
+/// Whether the bytes after a `<` spell the tag: optional ASCII whitespace
+/// (`u8::is_ascii_whitespace`: space, tab, line feed, form feed, carriage
+/// return), an optional `/`, optional ASCII whitespace, then the tag name in
+/// any case.
 fn opens_delimiter(rest: &[u8]) -> bool {
     let mut position = 0;
     let skip_spaces = |position: &mut usize| {
