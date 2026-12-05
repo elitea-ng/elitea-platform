@@ -139,18 +139,18 @@ func TestLossMonitorRaisesOneSignalPerLossAndCountsTheExactRows(t *testing.T) {
 	}
 }
 
-// A database failure while raising rolls the pass back: nothing is marked
-// or counted, and the next pass raises it. A refused signal still marks
-// and counts the row.
-func TestLossMonitorRetriesAFailedPassAndPassesARefusal(t *testing.T) {
+// A failure while raising rolls the row back: nothing is marked or counted,
+// and the next pass raises it again. A refused signal still marks and
+// counts the row.
+func TestLossMonitorRetriesAFailedSignalAndPassesARefusal(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
 	id := insertLoss(t, pool, StreamRunSteps, "otlp", 4)
 	failing := newMonitor(t, pool, func(context.Context, pgx.Tx, securitysignal.ExportLoss) error {
 		return errors.New("connection reset")
 	})
-	if _, err := failing.Poll(ctx); err == nil {
-		t.Fatal("a failed signal did not fail the pass")
+	if n, err := failing.Poll(ctx); err != nil || n != 0 {
+		t.Fatalf("a failed signal handled the row: %d %v", n, err)
 	}
 	if v, _ := failing.Lost(StreamRunSteps, "otlp"); v != 0 {
 		t.Fatalf("a failed pass counted %d", v)
@@ -167,5 +167,94 @@ func TestLossMonitorRetriesAFailedPassAndPassesARefusal(t *testing.T) {
 	}
 	if v, _ := refusing.Lost(StreamRunSteps, "otlp"); v != 4 {
 		t.Fatalf("a refused signal's loss counted %d, want 4", v)
+	}
+}
+
+// One row whose signal keeps failing does not hold back the rest of its
+// batch: its savepoint is rolled back alone (its partial writes with it),
+// the other rows are marked and counted, and after maxLossSignalAttempts
+// failed passes it is marked and counted without its signal.
+func TestLossMonitorIsolatesARowWhoseSignalKeepsFailing(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	bad := insertLoss(t, pool, StreamAdminAudit, "webhook", 2)
+	insertLoss(t, pool, StreamAdminAudit, "webhook", 9)
+	if _, err := pool.Exec(ctx, `CREATE TABLE public.loss_probe (loss_id bigint)`); err != nil {
+		t.Fatal(err)
+	}
+	monitor := newMonitor(t, pool, func(ctx context.Context, tx pgx.Tx, l securitysignal.ExportLoss) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO public.loss_probe VALUES ($1)`, l.ID); err != nil {
+			return err
+		}
+		if l.ID == bad {
+			return errors.New("the ledger refused this row")
+		}
+		return nil
+	})
+	signalled := func(id int64) bool {
+		t.Helper()
+		var done bool
+		if err := pool.QueryRow(ctx, `SELECT signalled_at IS NOT NULL FROM elitea_runtime.audit_export_expiry_losses WHERE id = $1`, id).Scan(&done); err != nil {
+			t.Fatal(err)
+		}
+		return done
+	}
+	if n, err := monitor.Poll(ctx); err != nil || n != 1 {
+		t.Fatalf("first pass: %d %v; want the good row handled", n, err)
+	}
+	if v, _ := monitor.Lost(StreamAdminAudit, "webhook"); v != 9 {
+		t.Fatalf("counted %d after the first pass, want the good row's 9", v)
+	}
+	if signalled(bad) {
+		t.Fatal("the failing row was marked on its first failure")
+	}
+	var probes int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.loss_probe WHERE loss_id = $1`, bad).Scan(&probes); err != nil || probes != 0 {
+		t.Fatalf("the failing row's writes survived its savepoint: %d %v", probes, err)
+	}
+	for pass := 2; pass < maxLossSignalAttempts; pass++ {
+		if n, err := monitor.Poll(ctx); err != nil || n != 0 {
+			t.Fatalf("pass %d: %d %v", pass, n, err)
+		}
+	}
+	if signalled(bad) {
+		t.Fatal("the failing row was marked before its last attempt")
+	}
+	if n, err := monitor.Poll(ctx); err != nil || n != 1 {
+		t.Fatalf("last attempt: %d %v; want the row marked without its signal", n, err)
+	}
+	if !signalled(bad) {
+		t.Fatal("the failing row was never marked")
+	}
+	if v, _ := monitor.Lost(StreamAdminAudit, "webhook"); v != 11 {
+		t.Fatalf("counted %d, want 11", v)
+	}
+}
+
+// A replica that starts after a loss was counted elsewhere (or by itself
+// before a restart) still shows the losses signalled in the alert window,
+// once; older ones are not repeated.
+func TestLossMonitorSeedsTheLossesOfTheAlertWindowOnStart(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	recent := insertLoss(t, pool, StreamRunSteps, "otlp", 6)
+	old := insertLoss(t, pool, StreamRunSteps, "otlp", 50)
+	if _, err := pool.Exec(ctx, `
+UPDATE elitea_runtime.audit_export_expiry_losses
+   SET signalled_at = clock_timestamp() - CASE WHEN id = $1 THEN interval '5 minutes' ELSE interval '2 hours' END
+ WHERE id = ANY($2::bigint[])`, recent, []int64{recent, old}); err != nil {
+		t.Fatal(err)
+	}
+	monitor := newMonitor(t, pool, func(context.Context, pgx.Tx, securitysignal.ExportLoss) error {
+		t.Error("a signalled row was raised again")
+		return nil
+	})
+	for range 2 {
+		if n, err := monitor.Poll(ctx); err != nil || n != 0 {
+			t.Fatalf("poll: %d %v", n, err)
+		}
+		if v, _ := monitor.Lost(StreamRunSteps, "otlp"); v != 6 {
+			t.Fatalf("seeded %d, want the recent row's 6 once", v)
+		}
 	}
 }

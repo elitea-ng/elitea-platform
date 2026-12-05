@@ -263,8 +263,17 @@ func TestSignalGateAndExpiryGraceFromEnv(t *testing.T) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
-	// With no endpoint the export is off and nothing else is read.
-	if cfg, err := ConfigFromEnv(env(map[string]string{EnvSecuritySignals: "true"})); err != nil || cfg.SecuritySignals {
+	// With no endpoint the export is off and nothing else is read but the
+	// grace, which the scheduler's sweeps share.
+	if cfg, err := ConfigFromEnv(env(map[string]string{EnvSecuritySignals: "true"})); err != nil || cfg.SecuritySignals || cfg.Enabled() {
 		t.Fatalf("export off: %v %v", cfg.SecuritySignals, err)
+	}
+	if cfg, err := ConfigFromEnv(env(map[string]string{EnvExpiryGrace: "48h"})); err != nil || cfg.ExpiryGrace != 48*time.Hour {
+		t.Fatalf("export off, grace 48h: %v %v", cfg.ExpiryGrace, err)
+	}
+	for _, bad := range []string{"soon", "30m", "2400h"} {
+		if _, err := ConfigFromEnv(env(map[string]string{EnvExpiryGrace: bad})); !errors.Is(err, ErrInvalidConfig) {
+			t.Errorf("export off, grace %q accepted: %v", bad, err)
+		}
 	}
 }

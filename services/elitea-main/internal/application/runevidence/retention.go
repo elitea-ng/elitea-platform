@@ -478,10 +478,6 @@ func (s *Sweeper) SweepContent(ctx context.Context) (RetentionStats, error) {
 		days := maxima[projectID]
 		stats.Projects++
 		cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
-		wait := ExportWait{Sinks: s.cfg.ExportSinks}
-		if s.cfg.ExportGrace > 0 {
-			wait.Until = cutoff.Add(-s.cfg.ExportGrace)
-		}
 		if held, err := s.store.HeldContent(ctx, projectID, cutoff); err == nil {
 			stats.SkippedHold += held
 			s.skippedHold.Add(ctx, held, metric.WithAttributes(class))

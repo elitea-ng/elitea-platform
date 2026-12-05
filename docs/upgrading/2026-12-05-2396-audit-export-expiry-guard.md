@@ -17,9 +17,10 @@ the slowest export position".
 - New chart value `main.auditExport.expiryGrace`, default `72h` (1h to
   2160h). It renders `ELITEA_AUDIT_EXPORT_EXPIRY_GRACE` for elitea-main and
   `AUDIT_RETENTION_EXPORT_GRACE` for elitea-scheduler. An explicit env entry
-  for either still wins. A value outside the bounds stops that retention
-  routine (elitea-main refuses to start; the scheduler logs the refusal and
-  skips the sweep).
+  for either still wins. A value that does not parse or is outside the
+  bounds is refused, even with export off (elitea-main refuses to start; the
+  scheduler logs the refusal and skips both sweeps that use it); it never
+  falls back to the default.
 - New alert `EliteaAuditExportExpiredUnexported` (critical) in the export's
   PrometheusRule, firing on any increase of the counter.
 

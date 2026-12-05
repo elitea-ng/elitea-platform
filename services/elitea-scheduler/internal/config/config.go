@@ -56,8 +56,10 @@ type Config struct {
 	// AuditRetentionExportGrace is how long an expired audit row an enabled
 	// SIEM export sink has not received is kept before it is deleted and the
 	// loss recorded (ADR-0058 E4.9; chart main.auditExport.expiryGrace,
-	// rendered for Main and the scheduler from one value). Zero (unset or
-	// unparsable) takes auditretention.DefaultExportGrace.
+	// rendered for Main and the scheduler from one value). Zero (unset) takes
+	// auditretention.DefaultExportGrace. An unparsable value is
+	// InvalidDuration, which both sweepers refuse as out of bounds, so a typo
+	// stops those sweeps (rows are kept) instead of silently taking 72h.
 	AuditRetentionExportGrace time.Duration
 
 	// SyncTombstoneRetentionDays is how long the incremental-sync tombstones
@@ -106,7 +108,7 @@ func FromEnv() Config {
 		AuditRetentionMaxBatches: intEnv("AUDIT_RETENTION_MAX_BATCHES", 50),
 		// 72 hours (a weekend outage) when unset: the default lives in
 		// auditretention so the two places cannot disagree.
-		AuditRetentionExportGrace: durationEnv("AUDIT_RETENTION_EXPORT_GRACE", 0),
+		AuditRetentionExportGrace: strictDurationEnv("AUDIT_RETENTION_EXPORT_GRACE"),
 
 		SyncTombstoneRetentionDays: intEnv("SYNC_TOMBSTONE_RETENTION_DAYS", 97),
 	}
@@ -150,6 +152,25 @@ func durationEnv(key string, fallback time.Duration) time.Duration {
 	d, err := time.ParseDuration(v)
 	if err != nil {
 		return fallback
+	}
+	return d
+}
+
+// InvalidDuration is what strictDurationEnv returns for a value that does
+// not parse: negative, so every bounded consumer refuses it.
+const InvalidDuration time.Duration = -1
+
+// strictDurationEnv reads a Go duration env var: zero when unset,
+// InvalidDuration when it does not parse. Unlike durationEnv it never falls
+// back, for a value where a silent default would change what is deleted.
+func strictDurationEnv(key string) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return 0
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return InvalidDuration
 	}
 	return d
 }

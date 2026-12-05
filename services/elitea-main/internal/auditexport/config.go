@@ -127,15 +127,23 @@ var EnvNames = []string{
 }
 
 // ConfigFromEnv reads and validates the configuration. With neither endpoint
-// set, export is off and no other variable is read: nothing dials anything.
+// set, export is off and nothing dials anything; only the expiry grace is
+// still read and validated, because the scheduler's retention sweeps read the
+// same value and a malformed one must stop Main as it stops them, not be
+// noticed only when export is turned on.
 func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	get := func(name string) string {
 		v, _ := lookup(name)
 		return strings.TrimSpace(v)
 	}
+	grace, err := ExpiryGraceFromEnv(lookup)
+	if err != nil {
+		return Config{}, err
+	}
 	cfg := Config{
 		OTLPEndpoint: get(EnvOTLPEndpoint),
 		WebhookURL:   get(EnvWebhookURL),
+		ExpiryGrace:  grace,
 	}
 	if !cfg.Enabled() {
 		return cfg, nil
@@ -226,11 +234,6 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		}
 		cfg.SecuritySignals = b
 	}
-	grace, err := ExpiryGraceFromEnv(lookup)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.ExpiryGrace = grace
 	cfg.BatchSize = DefaultBatchSize
 	if v := get(EnvBatchSize); v != "" {
 		n, err := strconv.Atoi(v)
