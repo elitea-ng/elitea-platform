@@ -100,15 +100,14 @@ func proxy(t *testing.T, target func() string) string {
 }
 
 type signalHarness struct {
-	pool     *pgxpool.Pool
-	otlp     *exporttest.OTLPReceiver
-	webhook  *exporttest.WebhookReceiver
-	otlpURL  string
-	hookURL  string
-	metrics  *Metrics
-	sinks    []Sink
-	discard  *slog.Logger
-	otlpStop func()
+	pool    *pgxpool.Pool
+	otlp    *exporttest.OTLPReceiver
+	webhook *exporttest.WebhookReceiver
+	otlpURL string
+	hookURL string
+	metrics *Metrics
+	sinks   []Sink
+	discard *slog.Logger
 }
 
 func newSignalHarness(t *testing.T) *signalHarness {
