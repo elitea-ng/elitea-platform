@@ -551,7 +551,7 @@ func TestEmptyEpochIsNeitherABatchNorADeletion(t *testing.T) {
 	sweeper := newSweeper(t, pool, nil, Config{BatchSize: 5})
 
 	var stats Stats
-	outcome, err := sweeper.deleteEpoch(ctx, Epoch{Partition: "14", Epoch: 1}, &stats)
+	outcome, err := sweeper.deleteEpoch(ctx, Epoch{Partition: "14", Epoch: 1}, false, &stats)
 	if err != nil || outcome != epochEmpty || stats.Batches != 0 || stats.Deleted != 0 {
 		t.Fatalf("empty epoch: outcome %v stats %+v err %v", outcome, stats, err)
 	}

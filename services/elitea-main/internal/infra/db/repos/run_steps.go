@@ -868,31 +868,61 @@ UPDATE elitea_runtime.run_steps SET inputs_object_key = NULL, outputs_object_key
 }
 
 // exportPassedSQL is true when every run_steps export sink that is
-// configured now has passed every step of run h (the sink names are the
-// array parameter $sinks), or none is: retention never outruns the SIEM
-// export (the rule elitea-scheduler's audit sweeper keeps for admin_audit).
-// The cursor of a sink removed, or of a stream no longer exported, does not
-// hold a run forever. Sinks are read through their records (0305): a deleted
-// sink record takes its cursors with it.
+// configured now (the sink names are the array parameter $sinks) and whose
+// record is ENABLED has passed every step of run h, or none is: retention
+// waits for the SIEM export. The cursor of a sink removed, disabled, or of a
+// stream no longer exported, does not hold a run. Sinks are read through
+// their records (0305): a deleted sink record takes its cursors with it.
 func exportPassedSQL(sinks string) string {
 	return `NOT EXISTS (
 	SELECT 1 FROM elitea_runtime.audit_export_cursors c
 	  JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
 	  JOIN elitea_runtime.run_steps st ON st.run_id = h.run_id
-	 WHERE c.stream = 'run_steps' AND k.origin = 'operator'
+	 WHERE c.stream = 'run_steps' AND k.origin = 'operator' AND k.enabled
 	   AND k.name = ANY(` + sinks + `::text[])
 	   AND (st.export_txid, st.id) > (c.last_txid, c.last_id))`
 }
 
+// exportReleasedSQL is exportPassedSQL, or the run's last step is older than
+// the end of the export grace (the timestamptz parameter until, NULL: no
+// end): after the grace an expired run is deleted although a sink has not
+// received it, and the loss is recorded (ADR-0058 E4.9, issue 2396).
+func exportReleasedSQL(sinks, until string) string {
+	return `(` + exportPassedSQL(sinks) + ` OR (` + until + `::timestamptz IS NOT NULL AND h.updated_at < ` + until + `::timestamptz))`
+}
+
+// recordRunLossesSQL records, per enabled configured run_steps sink, the
+// steps of run $1 its position is behind ($2 the sink names), in the
+// transaction that deletes them: the exact rows the delete outruns.
+const recordRunLossesSQL = `
+INSERT INTO elitea_runtime.audit_export_expiry_losses (stream, sink_id, sink_name, rows, oldest_at, newest_at)
+SELECT 'run_steps', k.id, k.name, count(*), min(st.recorded_at), max(st.recorded_at)
+  FROM elitea_runtime.audit_export_cursors c
+  JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
+  JOIN elitea_runtime.run_steps st ON st.run_id = $1
+ WHERE c.stream = 'run_steps' AND k.origin = 'operator' AND k.enabled
+   AND k.name = ANY($2::text[])
+   AND (st.export_txid, st.id) > (c.last_txid, c.last_id)
+ GROUP BY k.id, k.name`
+
+// untilArg is the end of the export grace as a parameter: NULL for none.
+func untilArg(wait runevidence.ExportWait) *time.Time {
+	if wait.Until.IsZero() {
+		return nil
+	}
+	u := wait.Until.UTC()
+	return &u
+}
+
 // ExpiredRuns implements runevidence.RetentionStore.
-func (s *RunSteps) ExpiredRuns(ctx context.Context, projectID int64, cutoff time.Time, exportSinks []string, limit int) ([]string, error) {
+func (s *RunSteps) ExpiredRuns(ctx context.Context, projectID int64, cutoff time.Time, wait runevidence.ExportWait, limit int) ([]string, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT h.run_id FROM elitea_runtime.run_step_heads h
  WHERE h.project_id = $1 AND h.updated_at < $2
    AND NOT `+runHeldSQL+`
-   AND `+exportPassedSQL("$4")+`
+   AND `+exportReleasedSQL("$4", "$5")+`
  ORDER BY h.updated_at, h.run_id
- LIMIT $3`, projectID, cutoff.UTC(), limit, nonNilStrings(exportSinks))
+ LIMIT $3`, projectID, cutoff.UTC(), limit, nonNilStrings(wait.Sinks), untilArg(wait))
 	if err != nil {
 		return nil, fmt.Errorf("run steps: expired runs: %w", err)
 	}
@@ -936,7 +966,7 @@ UPDATE elitea_runtime.run_steps SET content_expired_at = clock_timestamp(), cont
 // DeleteRun implements runevidence.RetentionStore: under the head's row lock
 // it re-checks age, hold and that no content object is still stored, then
 // deletes the steps, the run's sub-agent records and the head.
-func (s *RunSteps) DeleteRun(ctx context.Context, runID string, cutoff time.Time, exportSinks []string) (bool, error) {
+func (s *RunSteps) DeleteRun(ctx context.Context, runID string, cutoff time.Time, wait runevidence.ExportWait) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("run steps: begin delete: %w", err)
@@ -944,17 +974,23 @@ func (s *RunSteps) DeleteRun(ctx context.Context, runID string, cutoff time.Time
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	var eligible bool
 	err = tx.QueryRow(ctx, `
-SELECT h.updated_at < $2 AND NOT `+runHeldSQL+` AND `+exportPassedSQL("$3")+`
+SELECT h.updated_at < $2 AND NOT `+runHeldSQL+` AND `+exportReleasedSQL("$3", "$4")+`
        AND NOT EXISTS (SELECT 1 FROM elitea_runtime.run_steps st
                         WHERE st.run_id = h.run_id
                           AND (st.inputs_object_key IS NOT NULL OR st.outputs_object_key IS NOT NULL))
   FROM elitea_runtime.run_step_heads h WHERE h.run_id = $1
-   FOR UPDATE OF h SKIP LOCKED`, runID, cutoff.UTC(), nonNilStrings(exportSinks)).Scan(&eligible)
+   FOR UPDATE OF h SKIP LOCKED`, runID, cutoff.UTC(), nonNilStrings(wait.Sinks), untilArg(wait)).Scan(&eligible)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !eligible) {
 		return false, nil
 	}
 	if err != nil {
 		return false, fmt.Errorf("run steps: lock run: %w", err)
+	}
+	// A run released by the export grace: count what each enabled sink had
+	// not received, before the rows go (E4.9). A run every sink passed adds
+	// no row.
+	if _, err := tx.Exec(ctx, recordRunLossesSQL, runID, nonNilStrings(wait.Sinks)); err != nil {
+		return false, fmt.Errorf("run steps: record export losses: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.run_steps WHERE run_id = $1`, runID); err != nil {
 		return false, fmt.Errorf("run steps: delete steps: %w", err)

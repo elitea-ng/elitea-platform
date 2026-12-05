@@ -77,18 +77,20 @@ type RetentionStore interface {
 	// CompletePurges clears the object keys of purged steps.
 	CompletePurges(ctx context.Context, ids []int64) error
 	// ExpiredRuns returns up to limit runs of the project whose last step is
-	// before cutoff, that no active legal hold covers and that every
-	// configured run_steps export sink (exportSinks) has passed. A cursor of
-	// a sink not in exportSinks holds nothing.
-	ExpiredRuns(ctx context.Context, projectID int64, cutoff time.Time, exportSinks []string, limit int) ([]string, error)
+	// before cutoff, that no active legal hold covers and that the export
+	// does not wait for (wait).
+	ExpiredRuns(ctx context.Context, projectID int64, cutoff time.Time, wait ExportWait, limit int) ([]string, error)
 	// HeldRuns counts the project's runs a hold keeps past cutoff.
 	HeldRuns(ctx context.Context, projectID int64, cutoff time.Time) (int64, error)
 	// ExpireRunContent marks every stored content side of the run expired
 	// under policy (row first, before the run's rows are deleted).
 	ExpireRunContent(ctx context.Context, runID, policy string) error
 	// DeleteRun deletes the run's head and steps when it is still expired,
-	// unheld and holds no stored content object. deleted is false otherwise.
-	DeleteRun(ctx context.Context, runID string, cutoff time.Time, exportSinks []string) (deleted bool, err error)
+	// unheld, not waited for by the export (wait) and holds no stored content
+	// object. deleted is false otherwise. Steps an enabled sink in wait had
+	// not received are recorded, per sink, in the expiry loss table in the
+	// same transaction.
+	DeleteRun(ctx context.Context, runID string, cutoff time.Time, wait ExportWait) (deleted bool, err error)
 	// AnchorPending anchors up to limit settled runs (latest generation
 	// terminal) whose head moved since the last anchor: the backstop for a
 	// settlement whose anchor request was missed.
@@ -142,6 +144,22 @@ const memoryBackfillEvery = 24 * time.Hour
 // Gate reports whether a maintenance window is open. An error stops the pass.
 type Gate func(ctx context.Context) (bool, error)
 
+// ExportWait is how the SIEM export holds an expired run back (ADR-0058
+// "Expiry before export", E4.9, issue 2396). A run is held while an
+// ENABLED record of a sink in Sinks has a run_steps position behind one of
+// its steps, but only until its last step is older than Until: after that
+// it is deleted, and the steps each such sink had not received are counted
+// in elitea_runtime.audit_export_expiry_losses in the delete's transaction
+// (elitea-main raises platform.export_degraded from that row). A disabled
+// or deleted sink record never holds. A zero Until holds without limit.
+type ExportWait struct {
+	// Sinks names the audit export sinks that export run_steps now
+	// (auditexport.Config.RunStepsSinks); only their cursors hold.
+	Sinks []string
+	// Until is the step record cutoff minus the export grace.
+	Until time.Time
+}
+
 // RetentionConfig bounds one pass. Zero fields take the defaults.
 type RetentionConfig struct {
 	BatchSize  int
@@ -154,6 +172,10 @@ type RetentionConfig struct {
 	// (auditexport.Config.RunStepsSinks); only their cursors hold a run's
 	// deletion.
 	ExportSinks []string
+	// ExportGrace is how long past its expiry a run waits for an enabled
+	// export sink that has not received it (auditexport.Config.ExpiryGrace,
+	// main.auditExport.expiryGrace). Zero waits without limit.
+	ExportGrace time.Duration
 	Meter       metric.Meter
 }
 
@@ -456,6 +478,10 @@ func (s *Sweeper) SweepContent(ctx context.Context) (RetentionStats, error) {
 		days := maxima[projectID]
 		stats.Projects++
 		cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
+		wait := ExportWait{Sinks: s.cfg.ExportSinks}
+		if s.cfg.ExportGrace > 0 {
+			wait.Until = cutoff.Add(-s.cfg.ExportGrace)
+		}
 		if held, err := s.store.HeldContent(ctx, projectID, cutoff); err == nil {
 			stats.SkippedHold += held
 			s.skippedHold.Add(ctx, held, metric.WithAttributes(class))
@@ -545,6 +571,10 @@ func (s *Sweeper) SweepRecords(ctx context.Context) (RetentionStats, error) {
 		days := maxima[projectID]
 		stats.Projects++
 		cutoff := now.Add(-time.Duration(days) * 24 * time.Hour)
+		wait := ExportWait{Sinks: s.cfg.ExportSinks}
+		if s.cfg.ExportGrace > 0 {
+			wait.Until = cutoff.Add(-s.cfg.ExportGrace)
+		}
 		if held, err := s.store.HeldRuns(ctx, projectID, cutoff); err == nil {
 			stats.SkippedHold += held
 			s.skippedHold.Add(ctx, held, metric.WithAttributes(class))
@@ -553,7 +583,7 @@ func (s *Sweeper) SweepRecords(ctx context.Context) (RetentionStats, error) {
 		}
 		for budget > 0 {
 			limit := min(s.cfg.BatchSize, budget)
-			runs, err := s.store.ExpiredRuns(ctx, projectID, cutoff, s.cfg.ExportSinks, limit)
+			runs, err := s.store.ExpiredRuns(ctx, projectID, cutoff, wait, limit)
 			if err != nil {
 				s.fail(ctx, &stats, class, "select", projectID, err)
 				break
@@ -573,7 +603,7 @@ func (s *Sweeper) SweepRecords(ctx context.Context) (RetentionStats, error) {
 			}
 			progressed := false
 			for _, runID := range expired {
-				deleted, err := s.store.DeleteRun(ctx, runID, cutoff, s.cfg.ExportSinks)
+				deleted, err := s.store.DeleteRun(ctx, runID, cutoff, wait)
 				if err != nil {
 					s.fail(ctx, &stats, class, "delete", projectID, err)
 					continue

@@ -72,8 +72,8 @@
 //
 // # Not here
 //
-// The wait for an enabled export sink (E4.9, issue 2396) plugs into
-// Config.Hold. The client-key truncation (E7.4, issue 2432) is another
+// The wait for an enabled export sink (E4.9, issue 2396) is export_wait.go.
+// The client-key truncation (E7.4, issue 2432) is another
 // story. The same routine also deletes deleted projects' partitions
 // (project_deletion.go, E0.16a) and completes deferred erasures
 // (erasure_pending.go, E0.7d1); see Pass.
@@ -87,6 +87,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/retentionpolicy"
@@ -219,6 +220,9 @@ const deleteBatchSQL = `
 	 USING doomed
 	 WHERE victim.id = doomed.id`
 
+// deleteBatchCountingSQL is deleteBatchSQL recording the export losses.
+var deleteBatchCountingSQL = countingSignalLosses(deleteBatchSQL)
+
 // Store is the slice of *pgxpool.Pool the sweeper uses.
 type Store interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -241,8 +245,8 @@ type Epoch struct {
 }
 
 // Hold reports whether an epoch must be kept for now although it expired:
-// the seam for the export wait of E4.9 (issue 2396), the same place as the
-// audit sweeper's ExportHold. Nil holds nothing.
+// a seam for further waits next to the export wait of E4.9
+// (export_wait.go), which the sweeper applies itself. Nil holds nothing.
 type Hold func(ctx context.Context, epoch Epoch) (bool, error)
 
 // Config bounds one pass.
@@ -251,6 +255,11 @@ type Config struct {
 	BatchSize         int
 	MaxBatchesPerPass int
 	Hold              Hold
+	// ExportGrace is how long an expired epoch an enabled export sink has
+	// not received is kept (AUDIT_RETENTION_EXPORT_GRACE, chart
+	// main.auditExport.expiryGrace; export_wait.go). Zero takes
+	// DefaultExportGrace; it is bounded to [MinExportGrace, MaxExportGrace].
+	ExportGrace time.Duration
 }
 
 // Stats is what one pass did.
@@ -276,6 +285,11 @@ type Stats struct {
 	// Drained: no expired, closed epoch that may be deleted was left. A
 	// pinned epoch may not be, so it does not count.
 	Drained bool
+	// ExportHeld counts epochs an enabled export sink still waits for
+	// inside the grace (counted in Held too); Lost the signals deleted past
+	// an enabled sink's position, summed over the sinks.
+	ExportHeld int
+	Lost       int64
 }
 
 // Sweeper deletes expired epochs on a timer.
@@ -307,6 +321,12 @@ func New(store Store, gate Gate, policy retentionpolicy.Reader, cfg Config, logg
 	}
 	if cfg.MaxBatchesPerPass <= 0 {
 		cfg.MaxBatchesPerPass = DefaultMaxBatchesPerPass
+	}
+	if cfg.ExportGrace == 0 {
+		cfg.ExportGrace = DefaultExportGrace
+	}
+	if cfg.ExportGrace < MinExportGrace || cfg.ExportGrace > MaxExportGrace {
+		return nil, fmt.Errorf("security signal retention: export grace %s is outside %s to %s", cfg.ExportGrace, MinExportGrace, MaxExportGrace)
 	}
 	if logger == nil {
 		logger = slog.Default()
@@ -340,7 +360,8 @@ func (s *Sweeper) Pass(ctx context.Context) (string, error) {
 		s.logger.Info("securitysignalretention: project deletion pass complete",
 			"partitions", projects.Partitions, "rows", projects.Rows, "windows", projects.Windows,
 			"counters", projects.Counters, "heads", projects.Heads, "batches", projects.Batches,
-			"pinned", projects.Pinned, "held", projects.Held, "busy", projects.Busy)
+			"pinned", projects.Pinned, "held", projects.Held, "busy", projects.Busy,
+			"export_held", projects.ExportHeld, "lost_to_export", projects.Lost)
 	}
 	erasure, erasureErr := s.SweepErasurePending(passCtx)
 	if erasureErr != nil {
@@ -381,7 +402,13 @@ func (s *Sweeper) passRetention(ctx context.Context) error {
 		"refused", stats.Refused,
 		"held", stats.Held,
 		"pinned", stats.Pinned,
+		"export_held", stats.ExportHeld,
+		"lost_to_export", stats.Lost,
 		"drained", stats.Drained)
+	if stats.Lost > 0 {
+		s.logger.Warn("securitysignalretention: expired signals an enabled export sink had not received were deleted after the export grace",
+			"signals_lost_summed_over_sinks", stats.Lost, "grace", s.cfg.ExportGrace.String())
+	}
 	return nil
 }
 
@@ -418,6 +445,11 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 		return stats, nil
 	}
 
+	wait, err := s.exportWaitPresent(ctx)
+	if err != nil {
+		return stats, err
+	}
+	maxAge := time.Duration(days) * 24 * time.Hour
 	// skip holds the epochs this pass will not retry: busy, refused or held.
 	skip := map[Epoch]bool{}
 	for stats.Batches < s.cfg.MaxBatchesPerPass {
@@ -447,7 +479,20 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 					continue
 				}
 			}
-			outcome, err := s.deleteEpoch(ctx, epoch, &stats)
+			if wait {
+				// The epoch expired when its newest row passed the maximum.
+				held, err := s.exportHeld(ctx, epoch, epoch.Newest.Add(maxAge))
+				if err != nil {
+					return stats, err
+				}
+				if held {
+					stats.Held++
+					stats.ExportHeld++
+					skip[epoch] = true
+					continue
+				}
+			}
+			outcome, err := s.deleteEpoch(ctx, epoch, wait, &stats)
 			if err != nil {
 				return stats, err
 			}
@@ -526,7 +571,7 @@ const (
 // deleteEpoch removes the rows of one epoch in batches until none is left,
 // another sweeper holds the partition, the function refuses or the pass's
 // batch budget is spent.
-func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, stats *Stats) (epochOutcome, error) {
+func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, counting bool, stats *Stats) (epochOutcome, error) {
 	deletedHere := false
 	for {
 		if stats.Batches >= s.cfg.MaxBatchesPerPass {
@@ -535,7 +580,7 @@ func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, stats *Stats) (e
 		if err := ctx.Err(); err != nil {
 			return epochBudget, err
 		}
-		removed, outcome, err := s.deleteBatch(ctx, epoch)
+		removed, lost, outcome, err := s.deleteBatch(ctx, epoch, counting)
 		if err != nil {
 			return epochBudget, err
 		}
@@ -558,6 +603,7 @@ func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, stats *Stats) (e
 		}
 		stats.Batches++
 		stats.Deleted += removed
+		stats.Lost += lost
 		deletedHere = deletedHere || removed > 0
 		if removed < int64(s.cfg.BatchSize) {
 			if !deletedHere {
@@ -569,38 +615,45 @@ func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, stats *Stats) (e
 }
 
 // deleteBatch is one transaction: the partition lock, the function's answer
-// and at most BatchSize of the epoch's newest rows.
-func (s *Sweeper) deleteBatch(ctx context.Context, epoch Epoch) (removed int64, outcome epochOutcome, err error) {
+// and at most BatchSize of the epoch's newest rows, with the export losses
+// when counting (export_wait.go).
+func (s *Sweeper) deleteBatch(ctx context.Context, epoch Epoch, counting bool) (removed, lost int64, outcome epochOutcome, err error) {
 	tx, err := s.store.Begin(ctx)
 	if err != nil {
-		return 0, epochBudget, fmt.Errorf("begin a security signal retention batch: %w", err)
+		return 0, 0, epochBudget, fmt.Errorf("begin a security signal retention batch: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var locked bool
 	if err := tx.QueryRow(ctx, partitionLockSQL, epoch.Partition).Scan(&locked); err != nil {
-		return 0, epochBudget, fmt.Errorf("lock security signal partition %s: %w", epoch.Partition, err)
+		return 0, 0, epochBudget, fmt.Errorf("lock security signal partition %s: %w", epoch.Partition, err)
 	}
 	if !locked {
-		return 0, epochBusy, nil
+		return 0, 0, epochBusy, nil
 	}
 	var deletable, stored, pinned bool
 	if err := tx.QueryRow(ctx, deletableSQL, epoch.Partition, epoch.Epoch).Scan(&deletable, &stored, &pinned); err != nil {
-		return 0, epochBudget, fmt.Errorf("ask whether partition %s epoch %d is deletable: %w", epoch.Partition, epoch.Epoch, err)
+		return 0, 0, epochBudget, fmt.Errorf("ask whether partition %s epoch %d is deletable: %w", epoch.Partition, epoch.Epoch, err)
 	}
 	switch {
 	case !stored:
-		return 0, epochEmpty, nil
+		return 0, 0, epochEmpty, nil
 	case !deletable && pinned:
-		return 0, epochPinned, nil
+		return 0, 0, epochPinned, nil
 	case !deletable:
-		return 0, epochRefused, nil
+		return 0, 0, epochRefused, nil
 	}
-	tag, err := tx.Exec(ctx, deleteBatchSQL, epoch.Partition, epoch.Epoch, s.cfg.BatchSize)
+	if counting {
+		err = tx.QueryRow(ctx, deleteBatchCountingSQL, epoch.Partition, epoch.Epoch, s.cfg.BatchSize).Scan(&removed, &lost)
+	} else {
+		var tag pgconn.CommandTag
+		tag, err = tx.Exec(ctx, deleteBatchSQL, epoch.Partition, epoch.Epoch, s.cfg.BatchSize)
+		removed = tag.RowsAffected()
+	}
 	if err != nil {
-		return 0, epochBudget, fmt.Errorf("delete from partition %s epoch %d: %w", epoch.Partition, epoch.Epoch, err)
+		return 0, 0, epochBudget, fmt.Errorf("delete from partition %s epoch %d: %w", epoch.Partition, epoch.Epoch, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return 0, epochBudget, fmt.Errorf("commit partition %s epoch %d: %w", epoch.Partition, epoch.Epoch, err)
+		return 0, 0, epochBudget, fmt.Errorf("commit partition %s epoch %d: %w", epoch.Partition, epoch.Epoch, err)
 	}
-	return tag.RowsAffected(), epochGone, nil
+	return removed, lost, epochGone, nil
 }

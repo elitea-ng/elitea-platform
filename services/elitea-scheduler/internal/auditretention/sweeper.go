@@ -126,6 +126,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
@@ -277,6 +278,71 @@ var (
 	       AND (e.export_txid, e.id) <= ($3::bigint, $4::bigint)`)
 )
 
+// Expiry before export (ADR-0058 E4.9, issue 2396). The hold is finite: a
+// row past the slowest enabled sink's position is kept only until it has
+// been expired for the export grace, that is while its timestamp is at or
+// after $5 (the cutoff minus the grace). Past that it is deleted, and the
+// same statement records, per enabled sink whose position is behind a
+// deleted row, the exact number of rows that sink never received
+// (elitea_runtime.audit_export_expiry_losses, shared 0311). Main raises
+// platform.export_degraded and counts the loss from that row.
+const graceHoldCondition = `
+	       AND ((e.export_txid, e.id) <= ($3::bigint, $4::bigint) OR e.timestamp < $5::timestamptz)`
+
+// batchDeleteTail is how every batch statement ends: the DELETE of the
+// doomed ids.
+const batchDeleteTail = `
+	DELETE FROM centry.audit_events AS victim
+	 USING doomed
+	 WHERE victim.id = doomed.id`
+
+// countingLosses turns a batch statement into one that deletes the same
+// rows, records the loss of every enabled admin_audit sink behind a deleted
+// row, and returns how many rows it deleted and how many it lost (summed
+// over the sinks). One statement, so the loss rows
+// commit with the delete or not at all.
+func countingLosses(statement string) string {
+	head, ok := strings.CutSuffix(statement, batchDeleteTail)
+	if !ok {
+		panic("auditretention: a batch statement does not end in its DELETE")
+	}
+	return head + `, gone AS (
+	DELETE FROM centry.audit_events AS victim
+	 USING doomed
+	 WHERE victim.id = doomed.id
+	RETURNING victim.id, victim.export_txid, victim.timestamp
+	), lost AS (
+	INSERT INTO elitea_runtime.audit_export_expiry_losses (stream, sink_id, sink_name, rows, oldest_at, newest_at)
+	SELECT 'admin_audit', k.id, k.name, count(*), min(g.timestamp), max(g.timestamp)
+	  FROM gone AS g
+	  JOIN elitea_runtime.audit_export_cursors AS c ON c.stream = 'admin_audit'
+	  JOIN elitea_runtime.audit_export_sinks AS k ON k.id = c.sink_id AND k.enabled
+	 WHERE (g.export_txid, g.id) > (c.last_txid, c.last_id)
+	 GROUP BY k.id, k.name
+	RETURNING rows
+	)
+	SELECT (SELECT count(*) FROM gone), (SELECT coalesce(sum(rows), 0) FROM lost)::bigint`
+}
+
+// The statements with the finite hold.
+var (
+	deleteBatchGraceSQL = countingLosses(`
+	WITH doomed AS (
+	    SELECT id
+	      FROM centry.audit_events AS e
+	     WHERE e.timestamp < $1` + graceHoldCondition + `
+	     ORDER BY e.timestamp
+	     LIMIT $2
+	       FOR UPDATE SKIP LOCKED
+	)` + batchDeleteTail)
+	deleteChainedBatchGraceSQL = countingLosses(chainedDeleteSQL(graceHoldCondition))
+)
+
+// lossTableSQL tells a database with shared 0311 from one without: during a
+// rolling upgrade the scheduler may run before Main has migrated, and then
+// it keeps the unbounded hold it had (nothing would record the loss).
+const lossTableSQL = `SELECT to_regclass('elitea_runtime.audit_export_expiry_losses') IS NOT NULL`
+
 // chainHeadTableSQL tells a database with migration 0206 from one without:
 // the chained statements name columns an older table does not have.
 const chainHeadTableSQL = `SELECT to_regclass('elitea_runtime.audit_events_chain_heads') IS NOT NULL`
@@ -285,11 +351,24 @@ const chainHeadTableSQL = `SELECT to_regclass('elitea_runtime.audit_events_chain
 // see the package doc.
 const (
 	exportCursorTableSQL = `SELECT to_regclass('elitea_runtime.audit_export_cursors') IS NOT NULL`
-	exportPositionSQL    = `
+	// Only an ENABLED sink record holds (ADR-0058 E4.9): a disabled one
+	// is not exported to, and a deleted one took its cursors with it
+	// (0305, ON DELETE CASCADE).
+	exportSinkTableSQL = `SELECT to_regclass('elitea_runtime.audit_export_sinks') IS NOT NULL`
+	// exportPositionBeforeSinksSQL is the position read of a database
+	// before 0305, where a cursor names its sink by name and has no record.
+	exportPositionBeforeSinksSQL = `
 	SELECT last_txid, last_id, updated_at
 	  FROM elitea_runtime.audit_export_cursors
 	 WHERE stream = 'admin_audit'
 	 ORDER BY last_txid, last_id
+	 LIMIT 1`
+	exportPositionSQL = `
+	SELECT c.last_txid, c.last_id, c.updated_at
+	  FROM elitea_runtime.audit_export_cursors AS c
+	  JOIN elitea_runtime.audit_export_sinks AS k ON k.id = c.sink_id AND k.enabled
+	 WHERE c.stream = 'admin_audit'
+	 ORDER BY c.last_txid, c.last_id
 	 LIMIT 1`
 )
 
@@ -320,7 +399,25 @@ type Config struct {
 	Interval          time.Duration
 	BatchSize         int
 	MaxBatchesPerPass int
+	// ExportGrace is how long an expired row an enabled export sink has not
+	// received is kept (AUDIT_RETENTION_EXPORT_GRACE, chart
+	// main.auditExport.expiryGrace). Zero takes DefaultExportGrace; it is
+	// bounded to [MinExportGrace, MaxExportGrace].
+	ExportGrace time.Duration
 }
+
+// The export grace (ADR-0058 E4.9): 72 hours by default, a weekend outage.
+// The bounds are Main's (auditexport.MinExpiryGrace, MaxExpiryGrace): the
+// chart renders one value to both.
+const (
+	DefaultExportGrace = 72 * time.Hour
+	MinExportGrace     = time.Hour
+	MaxExportGrace     = 90 * 24 * time.Hour
+)
+
+// ErrExportGraceOutOfBounds reports a grace outside [MinExportGrace,
+// MaxExportGrace].
+var ErrExportGraceOutOfBounds = errors.New("audit export grace is out of bounds")
 
 // Stats is what one pass did. Returned so a test asserts the numbers rather
 // than the absence of an error, and logged so an operator sees the same ones.
@@ -348,6 +445,14 @@ type Stats struct {
 	// HeldForExport is the SIEM export position the pass stopped at; nil when
 	// the export is off.
 	HeldForExport *ExportHold
+	// GraceEnd is the instant before which an expired row is deleted even
+	// though an enabled sink has not received it (Cutoff minus the export
+	// grace); zero when no hold applied, or the loss table is missing.
+	GraceEnd time.Time
+	// Lost counts the rows deleted past an enabled sink's position, summed
+	// over the sinks that had not received them (one loss row per sink and
+	// batch).
+	Lost int64
 }
 
 // Sweeper deletes expired audit rows on a timer.
@@ -391,8 +496,16 @@ func (s *Sweeper) exportHold(ctx context.Context) (*ExportHold, error) {
 	if !exists {
 		return nil, nil
 	}
+	var records bool
+	if err := s.store.QueryRow(ctx, exportSinkTableSQL).Scan(&records); err != nil {
+		return nil, err
+	}
+	position := exportPositionSQL
+	if !records {
+		position = exportPositionBeforeSinksSQL
+	}
 	var hold ExportHold
-	err := s.store.QueryRow(ctx, exportPositionSQL).Scan(&hold.TxID, &hold.ID, &hold.UpdatedAt)
+	err := s.store.QueryRow(ctx, position).Scan(&hold.TxID, &hold.ID, &hold.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -457,6 +570,12 @@ func New(store Store, gate Gate, cfg Config, logger *slog.Logger) (*Sweeper, err
 	if cfg.MaxBatchesPerPass <= 0 {
 		cfg.MaxBatchesPerPass = DefaultMaxBatchesPerPass
 	}
+	if cfg.ExportGrace == 0 {
+		cfg.ExportGrace = DefaultExportGrace
+	}
+	if cfg.ExportGrace < MinExportGrace || cfg.ExportGrace > MaxExportGrace {
+		return nil, fmt.Errorf("%w: %s, bounds are %s to %s", ErrExportGraceOutOfBounds, cfg.ExportGrace, MinExportGrace, MaxExportGrace)
+	}
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -510,13 +629,24 @@ func (s *Sweeper) runOnce(ctx context.Context) (string, error) {
 		"batches", stats.Batches,
 		"drained", stats.Drained,
 		"held_for_export", stats.HeldForExport != nil,
+		"lost_to_export", stats.Lost,
 		"duration_ms", elapsed.Milliseconds())
 
+	if stats.Lost > 0 {
+		// The grace ran out for rows an enabled sink had not received. The
+		// loss rows are written; elitea-main raises platform.export_degraded
+		// and counts them in elitea_audit_export_expired_unexported_total.
+		s.logger.Warn("auditretention: expired audit rows an enabled export sink had not received were deleted after the export grace",
+			"rows_lost_summed_over_sinks", stats.Lost,
+			"grace", s.cfg.ExportGrace.String(),
+			"grace_end", stats.GraceEnd.Format(time.RFC3339))
+	}
 	if hold := stats.HeldForExport; hold != nil && hold.UpdatedAt.Before(stats.Cutoff) {
-		// Expired rows the SIEM export has not delivered are being kept. During
-		// an outage that is the point; if the export was switched off, its
-		// positions must be deleted to release them.
-		s.logger.Warn("auditretention: the SIEM export position has not moved within the retention window; expired rows after it are kept",
+		// Expired rows the SIEM export has not delivered are being kept, for
+		// the export grace at most (ADR-0058 E4.9). During an outage that is
+		// the point; if the export was switched off, disable or retire its
+		// sink record to release them now.
+		s.logger.Warn("auditretention: the SIEM export position has not moved within the retention window; expired rows after it are kept until the export grace ends",
 			"export_position_updated_at", hold.UpdatedAt.Format(time.RFC3339),
 			"export_txid", hold.TxID, "export_id", hold.ID,
 			"hint", "if audit export was switched off, retire its sink records (admin guide: Audit evidence and retention, Export sinks and their positions); to release this stream alone: DELETE FROM elitea_runtime.audit_export_cursors WHERE stream = 'admin_audit'")
@@ -586,24 +716,43 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 	if err := s.store.QueryRow(ctx, chainHeadTableSQL).Scan(&chained); err != nil {
 		return stats, fmt.Errorf("check the audit chain: %w", err)
 	}
-	plain, held := deleteBatchSQL, deleteBatchHeldSQL
+	plain, held, grace := deleteBatchSQL, deleteBatchHeldSQL, deleteBatchGraceSQL
 	if chained {
-		plain, held = deleteChainedBatchSQL, deleteChainedBatchHeldSQL
+		plain, held, grace = deleteChainedBatchSQL, deleteChainedBatchHeldSQL, deleteChainedBatchGraceSQL
 	}
 	statement, args := plain, []any{stats.Cutoff, s.cfg.BatchSize}
+	counting := false
 	if hold != nil {
 		statement, args = held, []any{stats.Cutoff, s.cfg.BatchSize, hold.TxID, hold.ID}
+		var losses bool
+		if err := s.store.QueryRow(ctx, lossTableSQL).Scan(&losses); err != nil {
+			return stats, fmt.Errorf("check the export loss table: %w", err)
+		}
+		if losses {
+			stats.GraceEnd = stats.Cutoff.Add(-s.cfg.ExportGrace)
+			statement, counting = grace, true
+			args = append(args, stats.GraceEnd)
+		}
 	}
 
 	for stats.Batches < s.cfg.MaxBatchesPerPass {
 		if err := ctx.Err(); err != nil {
 			return stats, err
 		}
-		tag, err := s.store.Exec(ctx, statement, args...)
-		if err != nil {
-			return stats, err
+		var removed int64
+		if counting {
+			var lost int64
+			if err := s.store.QueryRow(ctx, statement, args...).Scan(&removed, &lost); err != nil {
+				return stats, err
+			}
+			stats.Lost += lost
+		} else {
+			tag, err := s.store.Exec(ctx, statement, args...)
+			if err != nil {
+				return stats, err
+			}
+			removed = tag.RowsAffected()
 		}
-		removed := tag.RowsAffected()
 		stats.Batches++
 		stats.Deleted += removed
 		if removed < int64(s.cfg.BatchSize) {

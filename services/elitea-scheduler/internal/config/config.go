@@ -53,6 +53,12 @@ type Config struct {
 	AuditRetentionInterval   time.Duration
 	AuditRetentionBatchSize  int
 	AuditRetentionMaxBatches int
+	// AuditRetentionExportGrace is how long an expired audit row an enabled
+	// SIEM export sink has not received is kept before it is deleted and the
+	// loss recorded (ADR-0058 E4.9; chart main.auditExport.expiryGrace,
+	// rendered for Main and the scheduler from one value). Zero (unset or
+	// unparsable) takes auditretention.DefaultExportGrace.
+	AuditRetentionExportGrace time.Duration
 
 	// SyncTombstoneRetentionDays is how long the incremental-sync tombstones
 	// (ADR-0025 WP6) are kept. It can only be RAISED above
@@ -98,6 +104,9 @@ func FromEnv() Config {
 		AuditRetentionInterval:   durationEnv("AUDIT_RETENTION_INTERVAL", time.Hour),
 		AuditRetentionBatchSize:  intEnv("AUDIT_RETENTION_BATCH_SIZE", 1000),
 		AuditRetentionMaxBatches: intEnv("AUDIT_RETENTION_MAX_BATCHES", 50),
+		// 72 hours (a weekend outage) when unset: the default lives in
+		// auditretention so the two places cannot disagree.
+		AuditRetentionExportGrace: durationEnv("AUDIT_RETENTION_EXPORT_GRACE", 0),
 
 		SyncTombstoneRetentionDays: intEnv("SYNC_TOMBSTONE_RETENTION_DAYS", 97),
 	}

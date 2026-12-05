@@ -62,7 +62,7 @@ func startStepRetention(ctx context.Context, lookup func(string) (string, bool),
 		return state.Enabled, nil
 	}
 	sweeper, err := runevidence.NewSweeper(dbrepos.NewRetentionPolicyRepo(pool), store, content, gate,
-		runevidence.RetentionConfig{ExportSinks: exportCfg.RunStepsSinks()}, logger)
+		runevidence.RetentionConfig{ExportSinks: exportCfg.RunStepsSinks(), ExportGrace: exportCfg.ExpiryGrace}, logger)
 	if err != nil {
 		return err
 	}

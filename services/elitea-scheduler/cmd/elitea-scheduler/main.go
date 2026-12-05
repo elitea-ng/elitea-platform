@@ -148,6 +148,7 @@ func main() {
 		Interval:          cfg.AuditRetentionInterval,
 		BatchSize:         cfg.AuditRetentionBatchSize,
 		MaxBatchesPerPass: cfg.AuditRetentionMaxBatches,
+		ExportGrace:       cfg.AuditRetentionExportGrace,
 	}, retentionpolicy.NewReader(pool, retentionpolicy.ClassAdminAudit), logger)
 	switch {
 	case errors.Is(auditErr, auditretention.ErrDisabled):
@@ -163,7 +164,8 @@ func main() {
 			"err", auditErr, "audit_retention_days", cfg.AuditRetentionDays)
 	default:
 		slog.Info("starting audit retention sweeper",
-			"window_days", cfg.AuditRetentionDays, "interval", cfg.AuditRetentionInterval)
+			"window_days", cfg.AuditRetentionDays, "interval", cfg.AuditRetentionInterval,
+			"export_grace", cfg.AuditRetentionExportGrace.String())
 		go runRoutine(ctx, routineStore, logger, "scheduler.audit_retention",
 			"Deletes audit events older than the retention window.",
 			cfg.AuditRetentionInterval, time.Minute, auditSweeper.Pass)
@@ -195,10 +197,13 @@ func main() {
 	// platform row applies whether or not an administrator saved it (seeded
 	// 400 days); keep forever deletes nothing. The ledger's DELETE trigger
 	// admits only such rows. Gated on maintenance like the audit sweeps.
+	// An enabled export sink behind an expired epoch holds it for the
+	// export grace (AUDIT_RETENTION_EXPORT_GRACE, the same value as the
+	// audit sweep's), then the loss is recorded (ADR-0058 E4.9).
 	if signalSweeper, signalErr := securitysignalretention.New(
 		pool, maintenanceSwitch.Active,
 		retentionpolicy.NewPlatformReader(pool, retentionpolicy.ClassSecuritySignal),
-		securitysignalretention.Config{}, logger,
+		securitysignalretention.Config{ExportGrace: cfg.AuditRetentionExportGrace}, logger,
 	); signalErr != nil {
 		slog.Error("security signal retention did not start; the signal ledger keeps every epoch", "err", signalErr)
 	} else {

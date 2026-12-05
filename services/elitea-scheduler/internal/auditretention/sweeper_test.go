@@ -40,6 +40,8 @@ type recordingStore struct {
 	queryErr    error
 	// chained reports shared migration 0206's chain head table.
 	chained bool
+	// losses reports shared migration 0311's expiry loss table.
+	losses bool
 }
 
 type fakeRow struct {
@@ -71,8 +73,11 @@ func (s *recordingStore) QueryRow(_ context.Context, sql string, _ ...any) pgx.R
 	if sql == chainHeadTableSQL {
 		return fakeRow{values: []any{s.chained}}
 	}
-	if sql == exportCursorTableSQL {
+	if sql == exportCursorTableSQL || sql == exportSinkTableSQL {
 		return fakeRow{values: []any{s.export != nil || s.exportNoRow}}
+	}
+	if sql == lossTableSQL {
+		return fakeRow{values: []any{s.losses}}
 	}
 	if s.export == nil {
 		return fakeRow{err: pgx.ErrNoRows}

@@ -38,8 +38,11 @@ package securitysignalretention
 // the same rows without the journal row, or while the project row exists,
 // is refused by the trigger. The pass does not depend on the retention
 // policy (keep forever does not stop it) and runs under the maintenance
-// gate. Config.Hold (the export wait of E4.9, nil until then) holds a
-// deleted project's epochs as it holds expired ones. One partition whose
+// gate. Config.Hold and the export wait of E4.9 (export_wait.go) hold a
+// deleted project's epochs as they hold expired ones; for the export wait
+// a deleted project's epoch expired when the project was deleted (the
+// journal row), so an enabled sink behind it holds it for the grace after
+// the deletion, and the loss is recorded when it goes. One partition whose
 // deletion fails never holds back the others. Each batch is its own transaction under the partition's advisory
 // lock, shared with the retention pass, so two sweepers never work one
 // partition at once.
@@ -49,8 +52,10 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
@@ -189,6 +194,11 @@ type ProjectStats struct {
 	// Failed partitions whose deletion failed this pass (the others still
 	// went; the errors are returned at the end).
 	Pinned, Held, Busy, Failed int
+	// ExportHeld counts epochs an enabled export sink still waits for
+	// inside the grace (counted in Held too); Lost the signals deleted past
+	// an enabled sink's position, summed over the sinks.
+	ExportHeld int
+	Lost       int64
 }
 
 // SweepProjects runs one project-deletion pass.
@@ -210,6 +220,10 @@ func (s *Sweeper) SweepProjects(ctx context.Context) (ProjectStats, error) {
 	if err := s.store.QueryRow(ctx, sideTablesSQL).Scan(&windows, &counters, &reviews); err != nil {
 		return stats, fmt.Errorf("check the signal side tables: %w", err)
 	}
+	wait, err := s.exportWaitPresent(ctx)
+	if err != nil {
+		return stats, err
+	}
 	// One partition whose deletion fails never holds back the others: the
 	// error is kept and the pass goes on.
 	var failures []error
@@ -227,7 +241,7 @@ func (s *Sweeper) SweepProjects(ctx context.Context) (ProjectStats, error) {
 			if err := ctx.Err(); err != nil {
 				return stats, errors.Join(append(failures, err)...)
 			}
-			if err := s.deletePartition(ctx, partition, windows, counters, reviews, &stats); err != nil {
+			if err := s.deletePartition(ctx, partition, windows, counters, reviews, wait, &stats); err != nil {
 				stats.Failed++
 				failures = append(failures, err)
 			}
@@ -268,7 +282,13 @@ func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool,
 
 // deletePartition walks the partition's epochs from the oldest and then
 // removes what hangs on the partition.
-func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows, counters, reviews bool, stats *ProjectStats) error {
+func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows, counters, reviews, wait bool, stats *ProjectStats) error {
+	var deletedAt time.Time
+	if wait {
+		if err := s.store.QueryRow(ctx, projectDeletedAtSQL, partition).Scan(&deletedAt); err != nil {
+			return fmt.Errorf("read when the project of partition %s was deleted: %w", partition, err)
+		}
+	}
 	var after int64
 	for {
 		var epoch int64
@@ -292,7 +312,18 @@ func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows
 				continue
 			}
 		}
-		outcome, err := s.deleteProjectEpoch(ctx, partition, epoch, reviews, stats)
+		if wait {
+			held, err := s.exportHeld(ctx, Epoch{Partition: partition, Epoch: epoch}, deletedAt)
+			if err != nil {
+				return err
+			}
+			if held {
+				stats.Held++
+				stats.ExportHeld++
+				continue
+			}
+		}
+		outcome, err := s.deleteProjectEpoch(ctx, partition, epoch, reviews, wait, stats)
 		if err != nil {
 			return err
 		}
@@ -320,7 +351,7 @@ func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows
 	return nil
 }
 
-func (s *Sweeper) deleteProjectEpoch(ctx context.Context, partition string, epoch int64, reviews bool, stats *ProjectStats) (epochOutcome, error) {
+func (s *Sweeper) deleteProjectEpoch(ctx context.Context, partition string, epoch int64, reviews, counting bool, stats *ProjectStats) (epochOutcome, error) {
 	for {
 		if stats.Batches >= s.cfg.MaxBatchesPerPass {
 			return epochBudget, nil
@@ -328,7 +359,7 @@ func (s *Sweeper) deleteProjectEpoch(ctx context.Context, partition string, epoc
 		if err := ctx.Err(); err != nil {
 			return epochBudget, err
 		}
-		removed, outcome, err := s.projectBatch(ctx, partition, epoch, reviews)
+		removed, lost, outcome, err := s.projectBatch(ctx, partition, epoch, reviews, counting)
 		if err != nil {
 			return epochBudget, err
 		}
@@ -337,45 +368,52 @@ func (s *Sweeper) deleteProjectEpoch(ctx context.Context, partition string, epoc
 		}
 		stats.Batches++
 		stats.Rows += removed
+		stats.Lost += lost
 		if removed < int64(s.cfg.BatchSize) {
 			return epochGone, nil
 		}
 	}
 }
 
-func (s *Sweeper) projectBatch(ctx context.Context, partition string, epoch int64, reviews bool) (int64, epochOutcome, error) {
+func (s *Sweeper) projectBatch(ctx context.Context, partition string, epoch int64, reviews, counting bool) (removed, lost int64, outcome epochOutcome, err error) {
 	tx, err := s.store.Begin(ctx)
 	if err != nil {
-		return 0, epochBudget, fmt.Errorf("begin a project signal deletion batch: %w", err)
+		return 0, 0, epochBudget, fmt.Errorf("begin a project signal deletion batch: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var locked bool
 	if err := tx.QueryRow(ctx, partitionLockSQL, partition).Scan(&locked); err != nil {
-		return 0, epochBudget, fmt.Errorf("lock security signal partition %s: %w", partition, err)
+		return 0, 0, epochBudget, fmt.Errorf("lock security signal partition %s: %w", partition, err)
 	}
 	if !locked {
-		return 0, epochBusy, nil
+		return 0, 0, epochBusy, nil
 	}
 	var deleted, stored, pinned bool
 	if err := tx.QueryRow(ctx, projectEpochSQL, partition, epoch).Scan(&deleted, &stored, &pinned); err != nil {
-		return 0, epochBudget, fmt.Errorf("ask whether partition %s epoch %d may go: %w", partition, epoch, err)
+		return 0, 0, epochBudget, fmt.Errorf("ask whether partition %s epoch %d may go: %w", partition, epoch, err)
 	}
 	switch {
 	case !deleted:
-		return 0, epochRefused, nil
+		return 0, 0, epochRefused, nil
 	case !stored:
-		return 0, epochEmpty, nil
+		return 0, 0, epochEmpty, nil
 	case pinned:
-		return 0, epochPinned, nil
+		return 0, 0, epochPinned, nil
 	}
-	tag, err := tx.Exec(ctx, projectBatchSQL(reviews), partition, epoch, s.cfg.BatchSize)
+	if counting {
+		err = tx.QueryRow(ctx, countingSignalLosses(projectBatchSQL(reviews)), partition, epoch, s.cfg.BatchSize).Scan(&removed, &lost)
+	} else {
+		var tag pgconn.CommandTag
+		tag, err = tx.Exec(ctx, projectBatchSQL(reviews), partition, epoch, s.cfg.BatchSize)
+		removed = tag.RowsAffected()
+	}
 	if err != nil {
-		return 0, epochBudget, fmt.Errorf("delete from partition %s epoch %d: %w", partition, epoch, err)
+		return 0, 0, epochBudget, fmt.Errorf("delete from partition %s epoch %d: %w", partition, epoch, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return 0, epochBudget, fmt.Errorf("commit partition %s epoch %d: %w", partition, epoch, err)
+		return 0, 0, epochBudget, fmt.Errorf("commit partition %s epoch %d: %w", partition, epoch, err)
 	}
-	return tag.RowsAffected(), epochGone, nil
+	return removed, lost, epochGone, nil
 }
 
 // deletePartitionRest deletes the windows, the counters and the head of a

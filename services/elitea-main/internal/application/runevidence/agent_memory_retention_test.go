@@ -27,7 +27,7 @@ func (emptyRunStore) EvidenceProjects(context.Context) ([]int64, error) {
 	return []int64{4}, nil
 }
 func (emptyRunStore) HeldRuns(context.Context, int64, time.Time) (int64, error) { return 0, nil }
-func (emptyRunStore) ExpiredRuns(context.Context, int64, time.Time, []string, int) ([]string, error) {
+func (emptyRunStore) ExpiredRuns(context.Context, int64, time.Time, ExportWait, int) ([]string, error) {
 	return nil, nil
 }
 
@@ -110,7 +110,7 @@ func TestRecordPassBackfillsDeletedAgentsOncePerDay(t *testing.T) {
 // budget and truncates.
 type fullRunStore struct{ emptyRunStore }
 
-func (fullRunStore) ExpiredRuns(_ context.Context, _ int64, _ time.Time, _ []string, limit int) ([]string, error) {
+func (fullRunStore) ExpiredRuns(_ context.Context, _ int64, _ time.Time, _ ExportWait, limit int) ([]string, error) {
 	runs := make([]string, limit)
 	for i := range runs {
 		runs[i] = "run"
@@ -118,7 +118,7 @@ func (fullRunStore) ExpiredRuns(_ context.Context, _ int64, _ time.Time, _ []str
 	return runs, nil
 }
 func (fullRunStore) ExpireRunContent(context.Context, string, string) error { return nil }
-func (fullRunStore) DeleteRun(context.Context, string, time.Time, []string) (bool, error) {
+func (fullRunStore) DeleteRun(context.Context, string, time.Time, ExportWait) (bool, error) {
 	return true, nil
 }
 
