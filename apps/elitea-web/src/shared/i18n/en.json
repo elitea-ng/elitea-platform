@@ -6513,7 +6513,7 @@
   "chatMessages.guardrail.warnedOutput": "The guardrail \"{{name}}\" warns that the answer holds sensitive content{{what}}. It is shown unchanged.",
   "pages.admin.governance.action.guardrailPreset": "Credentials / Personal data",
   "pages.admin.governance.cloud.actionWarn": "Warn",
-  "pages.admin.governance.field.guardrailDetectorsHelpV2": "An ordered JSON array. Each detector has a type (regex, secrets, personal_data, http, azure_content_safety, bedrock_guardrails, model_armor, llama_guard or presidio) and an action (block, mask, flag or warn). A warn action changes nothing and tells the person in the chat. A credential is a {{secret.NAME}} reference, never a raw value.",
+  "pages.admin.governance.field.guardrailDetectorsHelpV2": "An ordered JSON array. Each detector has a type (regex, secrets, personal_data, injection_heuristic, http, azure_content_safety, bedrock_guardrails, model_armor, llama_guard or presidio) and an action (block, mask, flag or warn). A warn action changes nothing and tells the person in the chat. A credential is a {{secret.NAME}} reference, never a raw value.",
   "pages.admin.governance.preset.action": "When it finds a match",
   "pages.admin.governance.preset.actionBlock": "Block the message",
   "pages.admin.governance.preset.actionMask": "Redact the match",
