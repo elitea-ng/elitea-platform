@@ -319,4 +319,10 @@ func TestWidensAddressExport(t *testing.T) {
 	if WidensAddressExport(platformconfig.Values{}, full) {
 		t.Fatal("saving full over a chart default of full widens")
 	}
+	// Review finding: a save that leaves the key without a readable value
+	// over a chart default of full brings full back, so it widens.
+	if !WidensAddressExport(platformconfig.Values{KeySecuritySignalsAddressTruncation: AddressTruncated},
+		map[string]any{KeySecuritySignalsAddressTruncation: nil}) {
+		t.Fatal("clearing a saved truncated over a chart default of full does not widen")
+	}
 }

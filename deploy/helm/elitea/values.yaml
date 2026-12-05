@@ -4885,10 +4885,12 @@ main:
       export: truncated
       # How long the ledger keeps the clear client address of an access.*
       # signal before the address sweeper truncates it to the /24 or /48
-      # (ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY), in whole hours,
-      # 24..720. elitea-main never waits less than the longest registered
-      # rule window, and refuses to start when this is shorter.
-      ledgerDelayHours: 24
+      # (ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY), in whole hours.
+      # 0 (the default) is automatic: the longest registered rule window,
+      # at least 24 hours, so a later rule with a longer window lengthens
+      # it. A set value is 24..720; elitea-main refuses to start when it is
+      # shorter than the longest rule window.
+      ledgerDelayHours: 0
       # How often each replica's address sweeper runs
       # (ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL), seconds, 60..86400.
       sweepIntervalSeconds: 300

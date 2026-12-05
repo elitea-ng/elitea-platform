@@ -222,7 +222,7 @@ func TestTheSweepPredicateMatchesInPostgres(t *testing.T) {
 	if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.Query(ctx, `EXPLAIN `+selectAddressBatchSQL, time.Now(), 10)
+	rows, err := tx.Query(ctx, `EXPLAIN `+selectAddressBatchSQL, time.Now(), 10, nil, int64(0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,5 +353,62 @@ func TestSwitchingToFullAddressesRaisesSinkChanged(t *testing.T) {
 	appendEvent(t, pool, addressConfigChange(false))
 	if got := signalsOf(t, pool, TypeSinkChanged); len(got) != 1 {
 		t.Fatalf("switching back raised a signal: %d rows", len(got))
+	}
+}
+
+// Review finding: a sweep reads bounded slices from a cursor, so a held
+// backlog older than every free row never stalls the sweep. With one slice
+// of 5 rows per sweep and 30 held rows ahead of 10 free ones, the free rows
+// are truncated within the sweeps it takes to walk past the held ones, and
+// the held rows stay clear.
+func TestAddressSweepWalksPastAHeldBacklog(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	appendMany(t, pool, 7, 30, 30)
+	appendMany(t, pool, 8, 10, 10)
+	backdateRows(t, pool, "7", 1, 72)
+	backdateRows(t, pool, "8", 1, 48)
+	hold := placeHold(t, pool, "project", 7, 0, 0)
+	if !pinned(t, pool, "7", 1) {
+		t.Fatal("the project hold does not pin the epoch")
+	}
+
+	s, err := NewAddressSweeper(AddressSweeperConfig{
+		DB: pool, Delay: 24 * time.Hour, Batch: 5, MaxBatches: 1,
+		Meter: noop.NewMeterProvider().Meter("test"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total AddressSweepResult
+	// 30 held rows are 6 slices, the 10 free rows 2 more; a short slice
+	// then ends the walk.
+	for range 9 {
+		res := sweepAddresses(t, s)
+		total.Truncated += res.Truncated
+		total.Dropped += res.Dropped
+	}
+	if total.Truncated != 10 || total.Dropped != 0 {
+		t.Fatalf("the sweeps truncated %+v, want the 10 free rows", total)
+	}
+	for id, k := range clientKeysOf(t, pool, "8") {
+		if !IsTruncatedClientKey(k) {
+			t.Fatalf("free row %d still holds a clear key", id)
+		}
+	}
+	for id, k := range clientKeysOf(t, pool, "7") {
+		if IsTruncatedClientKey(k) {
+			t.Fatalf("held row %d was truncated", id)
+		}
+	}
+
+	// After the release the cursor has started again at the oldest row,
+	// so the next sweeps truncate the formerly held rows.
+	releaseHold(t, pool, hold)
+	total = AddressSweepResult{}
+	for range 7 {
+		total.Truncated += sweepAddresses(t, s).Truncated
+	}
+	if total.Truncated != 30 {
+		t.Fatalf("after the release the sweeps truncated %d rows, want 30", total.Truncated)
 	}
 }

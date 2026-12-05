@@ -9,6 +9,7 @@ package auditexport_test
 
 import (
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,14 @@ func addressedEvent(signalType, disposition, clientKey string, full bool) audite
 
 func mappedIP(t *testing.T, e auditexport.Event) (class int, ip string) {
 	t.Helper()
+	class, ip, _ = mappedEndpoint(t, e)
+	return class, ip
+}
+
+// mappedEndpoint is the OCSF class, src_endpoint.ip and
+// unmapped.src_endpoint.prefix of e.
+func mappedEndpoint(t *testing.T, e auditexport.Event) (class int, ip, prefix string) {
+	t.Helper()
 	out, err := ocsf.Map(e, securitysignal.Builtin())
 	if err != nil {
 		t.Fatalf("Map: %v", err)
@@ -48,23 +57,38 @@ func mappedIP(t *testing.T, e auditexport.Event) (class int, ip string) {
 	if out.SrcEndpoint != nil {
 		ip = out.SrcEndpoint.IP
 	}
-	return out.ClassUID, ip
+	if m, ok := out.Unmapped["src_endpoint"].(map[string]any); ok {
+		prefix, _ = m["prefix"].(string)
+	}
+	return out.ClassUID, ip, prefix
 }
 
+// OCSF ip is an IP address, never a prefix (review finding): a truncated
+// address is exported as its network address, with the prefix beside it in
+// unmapped.src_endpoint.prefix.
 func TestOCSFSourceEndpointCarriesTheExportedAddress(t *testing.T) {
 	cases := []struct {
-		key             string
-		truncated, full string
+		key                       string
+		truncatedIP, truncatedPfx string
+		fullIP, fullPfx           string
 	}{
-		{"203.0.113.9", "203.0.113.0/24", "203.0.113.9"},
-		{"2001:db8:1:2::/64", "2001:db8:1::/48", "2001:db8:1:2::/64"},
-		{"::ffff:198.51.100.7", "198.51.100.0/24", "198.51.100.7"},
+		{"203.0.113.9", "203.0.113.0", "203.0.113.0/24", "203.0.113.9", ""},
+		{"2001:db8:1:2::/64", "2001:db8:1::", "2001:db8:1::/48", "2001:db8:1:2::", "2001:db8:1:2::/64"},
+		{"::ffff:198.51.100.7", "198.51.100.0", "198.51.100.0/24", "198.51.100.7", ""},
 	}
 	for _, c := range cases {
-		for full, want := range map[bool]string{false: c.truncated, true: c.full} {
-			class, ip := mappedIP(t, addressedEvent("access.authz_denied", "rejected", c.key, full))
-			if class != ocsf.ClassAPIActivity || ip != want {
-				t.Errorf("%s full=%v: class %d ip %q, want API Activity with %q", c.key, full, class, ip, want)
+		for _, full := range []bool{false, true} {
+			wantIP, wantPfx := c.truncatedIP, c.truncatedPfx
+			if full {
+				wantIP, wantPfx = c.fullIP, c.fullPfx
+			}
+			class, ip, prefix := mappedEndpoint(t, addressedEvent("access.authz_denied", "rejected", c.key, full))
+			if class != ocsf.ClassAPIActivity || ip != wantIP || prefix != wantPfx {
+				t.Errorf("%s full=%v: class %d ip %q prefix %q, want API Activity with ip %q prefix %q",
+					c.key, full, class, ip, prefix, wantIP, wantPfx)
+			}
+			if _, err := netip.ParseAddr(ip); err != nil {
+				t.Errorf("%s full=%v: src_endpoint.ip %q is not an IP address: %v", c.key, full, ip, err)
 			}
 		}
 	}

@@ -38,6 +38,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -59,29 +60,47 @@ const addressPendingPredicate = `client_key IS NOT NULL
 // leading zeros, then ::).
 const truncatedClientKeyPattern = `^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.0/24|(([1-9a-f][0-9a-f]{0,3}|0)(:([1-9a-f][0-9a-f]{0,3}|0)){0,2})?::/48)$`
 
-// selectAddressBatchSQL claims the oldest rows still in clear that are older
-// than $1, outside every pinned epoch, at most $2 of them. The pin test
-// runs once per epoch that holds such a row, not once per row.
+// selectAddressBatchSQL reads the next slice of rows still in clear that
+// are older than $1, after the cursor ($3, $4; a NULL $3 starts at the
+// oldest row), at most $2 of them, in (recorded_at, id) order through the
+// partial index. It locks nothing. The pin test runs once per epoch of the
+// slice, never per row and never over the whole backlog, so a batch costs
+// the same however large the backlog is, and held rows are walked past
+// instead of read again on every batch. Epoch link rows are chain records
+// with no client key; they are left out by name too, so a link can never
+// be claimed (TestLedgerReadersKnowEpochLinks).
 const selectAddressBatchSQL = `
-WITH due AS MATERIALIZED (
-    SELECT partition, epoch
+WITH cand AS MATERIALIZED (
+    SELECT id, partition, epoch, recorded_at
       FROM elitea_runtime.security_signals
      WHERE ` + addressPendingPredicate + `
        AND recorded_at < $1
-     GROUP BY partition, epoch
-), free AS MATERIALIZED (
-    SELECT partition, epoch
-      FROM due
-     WHERE NOT elitea_runtime.security_signal_epoch_pinned(partition, epoch)
+       AND signal_type <> '` + EpochLinkType + `'
+       AND ($3::timestamptz IS NULL OR (recorded_at, id) > ($3::timestamptz, $4::bigint))
+     ORDER BY recorded_at, id
+     LIMIT $2
+), ep AS MATERIALIZED (
+    SELECT d.partition, d.epoch,
+           elitea_runtime.security_signal_epoch_pinned(d.partition, d.epoch) AS pinned
+      FROM (SELECT DISTINCT partition, epoch FROM cand) AS d
 )
-SELECT s.id, s.client_key
-  FROM elitea_runtime.security_signals AS s
-  JOIN free AS f ON f.partition = s.partition AND f.epoch = s.epoch
- WHERE ` + addressPendingPredicate + `
-   AND s.recorded_at < $1
- ORDER BY s.recorded_at, s.id
- LIMIT $2
- FOR UPDATE OF s SKIP LOCKED`
+SELECT c.id, c.recorded_at, ep.pinned
+  FROM cand AS c
+  JOIN ep ON ep.partition = c.partition AND ep.epoch = c.epoch
+ ORDER BY c.recorded_at, c.id`
+
+// claimAddressBatchSQL locks the free rows of a slice. SKIP LOCKED leaves a
+// row another replica holds to that replica; the predicate is checked again
+// on the locked row, so a row another replica truncated meanwhile is not
+// taken twice.
+const claimAddressBatchSQL = `
+SELECT id, client_key
+  FROM elitea_runtime.security_signals
+ WHERE id = ANY($1::bigint[])
+   AND ` + addressPendingPredicate + `
+   AND signal_type <> '` + EpochLinkType + `'
+ ORDER BY id
+   FOR UPDATE SKIP LOCKED`
 
 // updateAddressBatchSQL writes the truncated keys of a claimed batch: the
 // side column only. A NULL in $2 drops a key that cannot be truncated.
@@ -99,7 +118,7 @@ const metricAddressTruncated = "elitea.security_signal.address_truncated"
 type AddressSweeperConfig struct {
 	DB SweeperDB
 	// Delay is the configured delay (Config.AddressLedgerDelay); zero
-	// means DefaultAddressLedgerDelay.
+	// means automatic (see Delay).
 	Delay time.Duration
 	// LongestRuleWindow answers the longest window of the registered rules,
 	// read at every sweep so an override that lengthens a rule lengthens the
@@ -133,6 +152,28 @@ type AddressSweeper struct {
 	counter     metric.Int64Counter
 	truncatedOK metric.AddOption
 	droppedOK   metric.AddOption
+
+	// mu guards the cursor: where the next sweep resumes. It survives
+	// sweeps so a backlog longer than MaxBatches slices (held rows
+	// included) is walked to its end over several sweeps, then starts
+	// again at the oldest row.
+	mu     sync.Mutex
+	cursor addressCursor
+}
+
+// addressCursor is the (recorded_at, id) of the last row a sweep read;
+// the zero value starts at the oldest row.
+type addressCursor struct {
+	set bool
+	at  time.Time
+	id  int64
+}
+
+func (c addressCursor) args() (any, int64) {
+	if !c.set {
+		return nil, 0
+	}
+	return c.at, c.id
 }
 
 // ErrAddressLedgerDelay refuses a delay shorter than the longest rule
@@ -160,9 +201,6 @@ func NewAddressSweeper(cfg AddressSweeperConfig) (*AddressSweeper, error) {
 		db: cfg.DB, delay: cfg.Delay, longest: cfg.LongestRuleWindow,
 		interval: cfg.Interval, batch: cfg.Batch, maxBatches: cfg.MaxBatches,
 		now: cfg.Now, logger: cfg.Logger,
-	}
-	if s.delay == 0 {
-		s.delay = DefaultAddressLedgerDelay
 	}
 	if s.interval <= 0 {
 		s.interval = DefaultAddressSweepInterval
@@ -215,36 +253,82 @@ type AddressSweepResult struct {
 	Dropped   int
 }
 
-// Sweep runs batches until a batch comes back short or MaxBatches ran.
+// Sweep runs batches from the cursor until a slice comes back short (the
+// end of the backlog: the cursor starts again at the oldest row) or
+// MaxBatches ran (the next sweep resumes at the cursor).
 func (s *AddressSweeper) Sweep(ctx context.Context) (AddressSweepResult, error) {
 	var total AddressSweepResult
 	cutoff := s.now().Add(-s.Delay())
+	s.mu.Lock()
+	cursor := s.cursor
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.cursor = cursor
+		s.mu.Unlock()
+	}()
 	for range s.maxBatches {
-		got, n, err := s.sweepBatch(ctx, cutoff)
+		got, next, read, err := s.sweepBatch(ctx, cutoff, cursor)
 		total.Truncated += got.Truncated
 		total.Dropped += got.Dropped
 		if err != nil {
 			return total, err
 		}
-		if n < s.batch {
+		if read < s.batch {
+			cursor = addressCursor{}
 			break
 		}
+		cursor = next
 	}
 	return total, nil
 }
 
-// sweepBatch claims and writes one batch in one transaction. n is the rows
-// claimed.
-func (s *AddressSweeper) sweepBatch(ctx context.Context, cutoff time.Time) (AddressSweepResult, int, error) {
+// sweepBatch reads one slice after the cursor and truncates its free rows,
+// in one transaction. next is the cursor after the slice, read the rows the
+// slice held (held and claimed by another replica included).
+func (s *AddressSweeper) sweepBatch(ctx context.Context, cutoff time.Time, cursor addressCursor) (AddressSweepResult, addressCursor, int, error) {
 	var res AddressSweepResult
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return res, 0, err
+		return res, cursor, 0, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	rows, err := tx.Query(ctx, selectAddressBatchSQL, cutoff, s.batch)
+	at, id := cursor.args()
+	rows, err := tx.Query(ctx, selectAddressBatchSQL, cutoff, s.batch, at, id)
 	if err != nil {
-		return res, 0, err
+		return res, cursor, 0, err
+	}
+	var (
+		free []int64
+		read int
+		next = cursor
+	)
+	for rows.Next() {
+		var (
+			rowID      int64
+			recordedAt time.Time
+			pinned     bool
+		)
+		if err := rows.Scan(&rowID, &recordedAt, &pinned); err != nil {
+			rows.Close()
+			return res, cursor, 0, err
+		}
+		read++
+		next = addressCursor{set: true, at: recordedAt, id: rowID}
+		if !pinned {
+			free = append(free, rowID)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return res, cursor, 0, err
+	}
+	if len(free) == 0 {
+		return res, next, read, nil
+	}
+	rows, err = tx.Query(ctx, claimAddressBatchSQL, free)
+	if err != nil {
+		return res, cursor, 0, err
 	}
 	var (
 		ids  []int64
@@ -252,14 +336,14 @@ func (s *AddressSweeper) sweepBatch(ctx context.Context, cutoff time.Time) (Addr
 	)
 	for rows.Next() {
 		var (
-			id  int64
-			key string
+			rowID int64
+			key   string
 		)
-		if err := rows.Scan(&id, &key); err != nil {
+		if err := rows.Scan(&rowID, &key); err != nil {
 			rows.Close()
-			return res, 0, err
+			return AddressSweepResult{}, cursor, 0, err
 		}
-		ids = append(ids, id)
+		ids = append(ids, rowID)
 		if truncated, ok := TruncatedClientKey(key); ok {
 			keys = append(keys, &truncated)
 			res.Truncated++
@@ -270,16 +354,16 @@ func (s *AddressSweeper) sweepBatch(ctx context.Context, cutoff time.Time) (Addr
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return AddressSweepResult{}, 0, err
+		return AddressSweepResult{}, cursor, 0, err
 	}
 	if len(ids) == 0 {
-		return res, 0, nil
+		return AddressSweepResult{}, next, read, nil
 	}
 	if _, err := tx.Exec(ctx, updateAddressBatchSQL, ids, keys); err != nil {
-		return AddressSweepResult{}, 0, err
+		return AddressSweepResult{}, cursor, 0, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return AddressSweepResult{}, 0, err
+		return AddressSweepResult{}, cursor, 0, err
 	}
 	if res.Truncated > 0 {
 		s.counter.Add(ctx, int64(res.Truncated), s.truncatedOK)
@@ -287,7 +371,7 @@ func (s *AddressSweeper) sweepBatch(ctx context.Context, cutoff time.Time) (Addr
 	if res.Dropped > 0 {
 		s.counter.Add(ctx, int64(res.Dropped), s.droppedOK)
 	}
-	return res, len(ids), nil
+	return res, next, read, nil
 }
 
 // Run sweeps every interval until ctx ends. A failed sweep is logged

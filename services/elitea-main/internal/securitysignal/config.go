@@ -121,9 +121,14 @@ const (
 	// MinAddressLedgerDelay is the floor of the ledger address delay: the
 	// ADR's longest rule window (one day). The delay is also never shorter
 	// than the longest registered rule window (AddressSweeperConfig).
-	MinAddressLedgerDelay     = 24 * time.Hour
-	MaxAddressLedgerDelay     = 30 * 24 * time.Hour
-	DefaultAddressLedgerDelay = MinAddressLedgerDelay
+	MinAddressLedgerDelay = 24 * time.Hour
+	MaxAddressLedgerDelay = 30 * 24 * time.Hour
+	// DefaultAddressLedgerDelay is zero: automatic, the longest registered
+	// rule window and at least MinAddressLedgerDelay. Only a delay the
+	// operator set is checked against the longest rule window, so a later
+	// rule with a longer window lengthens the default instead of refusing
+	// the start of an install that set nothing.
+	DefaultAddressLedgerDelay time.Duration = 0
 
 	MinAddressSweepInterval     = time.Minute
 	MaxAddressSweepInterval     = 24 * time.Hour
@@ -342,7 +347,7 @@ func (r *envReader) duration(name string, def, lo, hi time.Duration) time.Durati
 	}
 	d, err := time.ParseDuration(v)
 	if err != nil {
-		r.fail(name, "must be a duration such as %q, and it is %q", def.String(), clip(v))
+		r.fail(name, "must be a duration such as %q, and it is %q", lo.String(), clip(v))
 		return def
 	}
 	if d < lo || d > hi {

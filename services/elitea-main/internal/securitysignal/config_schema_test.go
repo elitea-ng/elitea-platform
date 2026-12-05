@@ -21,6 +21,7 @@ type schemaNode struct {
 	Maximum              *float64               `json:"maximum"`
 	Enum                 []string               `json:"enum"`
 	Items                *schemaNode            `json:"items"`
+	Not                  *schemaNode            `json:"not"`
 	AdditionalProperties json.RawMessage        `json:"additionalProperties"`
 	Properties           map[string]*schemaNode `json:"properties"`
 }
@@ -61,7 +62,6 @@ func TestChartSchemaHasTheGoBounds(t *testing.T) {
 	seconds := func(d time.Duration) int { return int(d / time.Second) }
 	bounds := map[string][2]int{
 		CoalescingWindowEnv:     {MinCoalescingWindowSeconds, MaxCoalescingWindowSeconds},
-		AddressLedgerDelayEnv:   {hours(MinAddressLedgerDelay), hours(MaxAddressLedgerDelay)},
 		AddressSweepIntervalEnv: {seconds(MinAddressSweepInterval), seconds(MaxAddressSweepInterval)},
 		AddressSweepBatchEnv:    {MinAddressSweepBatch, MaxAddressSweepBatch},
 		AuthenticatedBudgetEnv:  {MinBufferBudget, MaxBufferBudget},
@@ -84,6 +84,18 @@ func TestChartSchemaHasTheGoBounds(t *testing.T) {
 		if got := [2]int{int(*n.Minimum), int(*n.Maximum)}; got != want {
 			t.Errorf("%s (%s): schema bounds %v, Go bounds %v", key, env, got, want)
 		}
+	}
+
+	// The ledger delay: 0 is automatic (DefaultAddressLedgerDelay), a set
+	// value is within the Go bounds, and the gap between is refused.
+	if DefaultAddressLedgerDelay != 0 {
+		t.Fatalf("DefaultAddressLedgerDelay is %s; the chart's 0 means automatic", DefaultAddressLedgerDelay)
+	}
+	delay := schema.at(t, ChartKey(AddressLedgerDelayEnv))
+	if delay.Minimum == nil || *delay.Minimum != 0 || delay.Maximum == nil || int(*delay.Maximum) != hours(MaxAddressLedgerDelay) ||
+		delay.Not == nil || delay.Not.Minimum == nil || int(*delay.Not.Minimum) != 1 ||
+		delay.Not.Maximum == nil || int(*delay.Not.Maximum) != hours(MinAddressLedgerDelay)-1 {
+		t.Errorf("ledgerDelayHours: the schema must admit 0 and %d..%d only", hours(MinAddressLedgerDelay), hours(MaxAddressLedgerDelay))
 	}
 
 	enums := map[string][]string{

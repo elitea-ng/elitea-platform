@@ -141,3 +141,18 @@ func TestTheSweepIndexHasTheSweepPredicate(t *testing.T) {
 		t.Fatalf("0311 does not hold the predicate\n%s", want)
 	}
 }
+
+// The upgrade note's CONCURRENTLY statement builds the same index, so the
+// migration finds it (review finding: large ledgers pre-create it).
+func TestTheUpgradeNoteBuildsTheSameIndex(t *testing.T) {
+	raw, err := os.ReadFile("../../../../docs/upgrading/2026-12-05-2432-address-truncation.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := strings.Join(strings.Fields(string(raw)), " ")
+	want := strings.Join(strings.Fields("CREATE INDEX CONCURRENTLY IF NOT EXISTS security_signals_address_pending "+
+		"ON elitea_runtime.security_signals (recorded_at) INCLUDE (partition, epoch) WHERE "+addressPendingPredicate+";"), " ")
+	if !strings.Contains(note, want) {
+		t.Fatalf("the upgrade note does not hold the index statement\n%s", want)
+	}
+}

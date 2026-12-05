@@ -9,7 +9,9 @@ start-up digest of E0.15 (#2561, #2641) covers one map.
 
 Durations are whole units in the chart (ledgerDelayHours,
 sweepIntervalSeconds, intervalSeconds, graceSeconds) so the schema can bound
-them; they are rendered as Go durations ("24h", "300s").
+them; they are rendered as Go durations ("48h", "300s"). ledgerDelayHours 0
+(the default) renders empty: automatic, the longest rule window and at
+least 24 hours.
 
 A main.env entry of the same name is refused: two writers of one variable
 would leave the effective value to map order.
@@ -38,7 +40,7 @@ ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS: {{ int ($s.coalescingWindowSe
 ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING: {{ $s.contentLevelCeiling | default "metadata" | quote }}
 ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE: {{ $s.defaultIdentityMode | default "identified" | quote }}
 ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION: {{ $a.export | default "truncated" | quote }}
-ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY: {{ printf "%dh" (int ($a.ledgerDelayHours | default 24)) | quote }}
+ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY: {{ ternary "" (printf "%dh" (int ($a.ledgerDelayHours | default 0))) (eq (int ($a.ledgerDelayHours | default 0)) 0) | quote }}
 ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL: {{ printf "%ds" (int ($a.sweepIntervalSeconds | default 300)) | quote }}
 ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_BATCH: {{ int ($a.sweepBatch | default 500) | toString | quote }}
 ELITEA_SECURITY_SIGNALS_AUTHENTICATED_BUDGET: {{ int ($b.authenticatedBudget | default 4096) | toString | quote }}

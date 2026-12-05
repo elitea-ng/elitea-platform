@@ -69,7 +69,7 @@ ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS=60
 ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING=metadata
 ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE=identified
 ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION=truncated
-ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY=24h
+ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY=
 ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL=300s
 ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_BATCH=500
 ELITEA_SECURITY_SIGNALS_AUTHENTICATED_BUDGET=4096
@@ -183,6 +183,12 @@ render --set main.securitySignals.defaultIdentityMode=pseudonymous >"$TMP/pseudo
   || fail "defaultIdentityMode=pseudonymous did not render pseudonymous"
 ok "defaultIdentityMode=pseudonymous renders pseudonymous; unset renders identified"
 
+# 2b. ledgerDelayHours 0 (the default) renders empty, automatic; 24 renders 24h.
+render --set main.securitySignals.addressTruncation.ledgerDelayHours=24 >"$TMP/delay.yaml"
+[ "$(main_env ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY "$TMP/delay.yaml")" = 24h ] \
+  || fail "ledgerDelayHours=24 did not render 24h"
+ok "ledgerDelayHours 0 renders empty (automatic) and 24 renders 24h"
+
 # 4. Refusals, each naming its key.
 refuses() {
   local description="$1" expected="$2"
@@ -201,6 +207,8 @@ refuses "an unknown identity mode" 'defaultIdentityMode' --set main.securitySign
 refuses "a negative coalescing window" 'coalescingWindowSeconds' --set main.securitySignals.coalescingWindowSeconds=-60
 refuses "a window above an hour" 'coalescingWindowSeconds' --set main.securitySignals.coalescingWindowSeconds=3601
 refuses "a ledger delay under a day" 'ledgerDelayHours' --set main.securitySignals.addressTruncation.ledgerDelayHours=23
+refuses "a ledger delay of one hour" 'ledgerDelayHours' --set main.securitySignals.addressTruncation.ledgerDelayHours=1
+refuses "a ledger delay above 30 days" 'ledgerDelayHours' --set main.securitySignals.addressTruncation.ledgerDelayHours=721
 refuses "an unknown export form" 'addressTruncation/export|export' --set main.securitySignals.addressTruncation.export=none
 refuses "a budget under 64" 'preAuthBudget' --set main.securitySignals.buffer.preAuthBudget=63
 refuses "a negative grace" 'graceSeconds' --set main.securitySignals.windowSweeper.graceSeconds=-1

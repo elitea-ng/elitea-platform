@@ -3,6 +3,7 @@ package ocsf
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -123,7 +124,13 @@ type Endpoint struct {
 	SvcName string `json:"svc_name,omitempty"`
 	// IP is the caller's address, truncated to /24 or /48 unless the
 	// platform administrator switched full addresses on (ADR-0058 E7.4).
+	// It is always a bare address (the OCSF ip type): for a prefix it is
+	// the network address, and the prefix itself is in
+	// unmapped.src_endpoint.prefix.
 	IP string `json:"ip,omitempty"`
+	// prefix is the exported prefix (203.0.113.0/24) when the address is
+	// one; Map writes it to unmapped.
+	prefix string
 }
 
 // Entity is the OCSF managed entity object.
@@ -349,6 +356,12 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 		out.Actor = &Actor{User: user}
 		out.API = &API{Operation: s.API}
 		out.SrcEndpoint = endpoint
+		if endpoint.prefix != "" {
+			if out.Unmapped == nil {
+				out.Unmapped = map[string]any{}
+			}
+			out.Unmapped["src_endpoint"] = map[string]any{"prefix": endpoint.prefix}
+		}
 		out.StatusID = statusFailure
 	default:
 		// Network Activity: the envelope carries no dst_endpoint yet
@@ -367,12 +380,35 @@ func apiSourceEndpoint(s *auditexport.Signal) *Endpoint {
 		ep.SvcName = s.SrcEndpoint.SvcName
 	}
 	if strings.HasPrefix(s.Type, "access.") {
-		ep.IP = s.ClientAddress
+		ep.IP, ep.prefix = endpointIP(s.ClientAddress)
 	}
 	if ep.SvcName == "" && ep.IP == "" {
 		return nil
 	}
 	return &ep
+}
+
+// endpointIP splits an exported address into the bare address OCSF ip
+// takes and, for a prefix, the prefix text. An address that parses as
+// neither gives nothing, so the field is never filled with a value a strict
+// OCSF validator would refuse.
+func endpointIP(exported string) (ip, prefix string) {
+	if exported == "" {
+		return "", ""
+	}
+	if strings.Contains(exported, "/") {
+		p, err := netip.ParsePrefix(exported)
+		if err != nil {
+			return "", ""
+		}
+		p = p.Masked()
+		return p.Addr().String(), p.String()
+	}
+	a, err := netip.ParseAddr(exported)
+	if err != nil {
+		return "", ""
+	}
+	return a.String(), ""
 }
 
 // personActor is the actor as an OCSF user when it names a person. In the

@@ -169,9 +169,13 @@
                 },
                 "ledgerDelayHours": {
                   "type": "integer",
-                  "minimum": 24,
+                  "minimum": 0,
                   "maximum": 720,
-                  "description": "Hours the ledger keeps the clear client address; never shorter than the longest rule window."
+                  "not": {
+                    "minimum": 1,
+                    "maximum": 23
+                  },
+                  "description": "Hours the ledger keeps the clear client address: 0 is automatic (the longest rule window, at least 24 hours); a set value is 24 to 720 and never shorter than the longest rule window."
                 },
                 "sweepIntervalSeconds": {
                   "type": "integer",

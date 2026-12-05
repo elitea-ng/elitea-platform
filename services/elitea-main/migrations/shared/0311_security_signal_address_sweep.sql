@@ -18,8 +18,14 @@
 -- trigger of 0294 already admits an UPDATE of client_key only and refuses
 -- one of any chained column. A corpus without the ledger (0294) skips the
 -- index. Idempotent. No BEGIN/COMMIT: the ledgered runner wraps the file.
--- The index is built in the runner's transaction (never CONCURRENTLY); the
--- ledger is young and the index holds only the rows still in clear.
+-- Plain, not CONCURRENTLY: the runner applies the file in a transaction.
+-- The build reads the ledger and holds back signal inserts meanwhile (the
+-- request-path buffers absorb a short stall; a long one drops signals and
+-- counts them). The ledger is young, so the build is short; an operator with
+-- a very large ledger can create the index CONCURRENTLY under the same name,
+-- with this predicate, before the upgrade (the upgrade note
+-- docs/upgrading/2026-12-05-2432-address-truncation.md has the statement),
+-- and this file then finds it.
 
 DO $$
 BEGIN

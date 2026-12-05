@@ -1,12 +1,17 @@
 package securitysignal
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"go.opentelemetry.io/otel/metric/noop"
 )
 
 func envOf(m map[string]string) func(string) (string, bool) {
@@ -41,7 +46,7 @@ func TestConfigFromAnEmptyEnvironmentIsTheDefaults(t *testing.T) {
 	if !d.Enabled || d.DefaultIdentityMode != IdentityModeIdentified || d.AddressTruncation != AddressTruncated ||
 		d.AuthenticatedBudget != 4096 || d.PreAuthBudget != 1024 || d.PreAuthAggregation.Size != 1024 ||
 		d.PreAuthAggregation.PrefixKeys != 16 || d.RowCaps.PerKey != 10 || d.RowCaps.PerPrefix != 100 ||
-		d.RowCaps.Keys != 16384 || d.AddressLedgerDelay != 24*time.Hour || d.CoalescingWindow != time.Minute {
+		d.RowCaps.Keys != 16384 || d.AddressLedgerDelay != 0 || d.CoalescingWindow != time.Minute {
 		t.Fatalf("defaults moved: %+v", d)
 	}
 }
@@ -187,4 +192,58 @@ func TestAddressLedgerDelayIsNeverShorterThanTheLongestRuleWindow(t *testing.T) 
 	if err := ValidateAddressLedgerDelay(0, MaxWindow); err != nil {
 		t.Fatalf("zero: %v", err)
 	}
+}
+
+// Review finding: an install that sets no delay must still start when a
+// rule window is longer than a day; the automatic delay then follows the
+// rule window, and an empty variable reads as automatic.
+func TestUnsetAddressLedgerDelayFollowsALongerRuleWindow(t *testing.T) {
+	cfg, err := ConfigFromEnv(func(name string) (string, bool) {
+		if name == AddressLedgerDelayEnv {
+			return "", true
+		}
+		return "", false
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	week := 7 * 24 * time.Hour
+	if err := ValidateAddressLedgerDelay(cfg.AddressLedgerDelay, week); err != nil {
+		t.Fatalf("the default delay is refused under a week-long rule window: %v", err)
+	}
+	s, err := NewAddressSweeper(AddressSweeperConfig{
+		DB: nopSweeperDB{}, Delay: cfg.AddressLedgerDelay,
+		LongestRuleWindow: func() time.Duration { return week },
+		Meter:             noop.NewMeterProvider().Meter("test"),
+	})
+	if err != nil {
+		t.Fatalf("NewAddressSweeper: %v", err)
+	}
+	if s.Delay() != week {
+		t.Fatalf("automatic delay %s, want the rule window %s", s.Delay(), week)
+	}
+	s, _ = NewAddressSweeper(AddressSweeperConfig{DB: nopSweeperDB{}, Meter: noop.NewMeterProvider().Meter("test")})
+	if s.Delay() != MinAddressLedgerDelay {
+		t.Fatalf("automatic delay with no rules %s, want %s", s.Delay(), MinAddressLedgerDelay)
+	}
+	// A delay the operator set is still refused below the rule window.
+	if _, err := NewAddressSweeper(AddressSweeperConfig{
+		DB: nopSweeperDB{}, Delay: 48 * time.Hour,
+		LongestRuleWindow: func() time.Duration { return week },
+		Meter:             noop.NewMeterProvider().Meter("test"),
+	}); !errors.Is(err, ErrAddressLedgerDelay) {
+		t.Fatalf("a set delay under the rule window: %v", err)
+	}
+}
+
+// nopSweeperDB is a database the address sweeper is built with but never
+// calls in these tests.
+type nopSweeperDB struct{}
+
+func (nopSweeperDB) Begin(context.Context) (pgx.Tx, error) { return nil, errors.New("unused") }
+func (nopSweeperDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, errors.New("unused")
+}
+func (nopSweeperDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, errors.New("unused")
 }
