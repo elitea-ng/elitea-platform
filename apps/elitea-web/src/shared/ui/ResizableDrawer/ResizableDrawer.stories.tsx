@@ -75,7 +75,12 @@ export const ModalWithSubtitleAndActions: Story = {
 
 /** The DeepWiki chat: the edge drags and the arrow keys move it. */
 export const Resizable: Story = {
-  args: { width: undefined, initialWidth: 480, minWidth: 352, maxWidth: 800, 'aria-label': 'Wiki chat' },
+  render: () => (
+    <ResizableDrawer open onClose={onClose} initialWidth={480} minWidth={352} maxWidth={800} aria-label="Wiki chat">
+      <ResizableDrawerHeader title="Wiki chat" onClose={onClose} />
+      {body}
+    </ResizableDrawer>
+  ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement.ownerDocument.body);
     const handle = canvas.getByRole('separator', { name: 'Wiki chat' });
