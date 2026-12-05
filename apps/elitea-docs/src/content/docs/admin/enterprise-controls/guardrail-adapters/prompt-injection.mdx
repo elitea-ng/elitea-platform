@@ -44,7 +44,7 @@ The admin API refuses (HTTP 400):
 - `slot` on an output entry;
 - `content: untrusted` or `content: tool_results` on an output entry;
 - `action: mask` in the slot;
-- a `secrets` or `presidio` detector in the slot.
+- a `secrets`, `personal_data` or `presidio` detector in the slot.
 
 ### Example with Llama Guard
 
@@ -103,9 +103,34 @@ Make sure that your version of the image supports the architecture of the model.
 | Google Model Armor, `pi_and_jailbreak` filter | `model_armor` | Turn on the filter in the template. See [Google Cloud Model Armor](/admin/enterprise-controls/guardrail-adapters/model-armor). |
 | Llama Guard 3 or 4 | `llama_guard` | Llama Guard classifies harm categories, not injection. Use it with `categories` for the harms that an injected instruction asks for, for example `S1`, `S2`, `S7` and `S14`. See [Llama Guard adapter](/admin/enterprise-controls/guardrail-adapters/llama-guard). |
 | Your own model | `http` | For example Llama Prompt Guard 2 or a DeBERTa prompt-injection model, through the HTTP adapter contract. |
+| The built-in heuristic | `injection_heuristic` | A reviewed pattern pack that runs in the gateway, with `low` confidence. See [The built-in heuristic](#the-built-in-heuristic). |
 | A list of known phrases | `regex` | Use `terms` such as `ignore previous instructions`. This finds only known text. |
 
-The `secrets` and `presidio` detectors cannot fill the slot. They find data, not instructions.
+The `secrets`, `personal_data` and `presidio` detectors cannot fill the slot. They find data, not instructions.
+
+## The built-in heuristic
+
+The `injection_heuristic` detector runs inside the gateway. It needs no classifier endpoint, no egress entry and no secret, and it takes no options:
+
+```json
+{ "type": "injection_heuristic", "action": "flag", "content": "all", "slot": "prompt_injection" }
+```
+
+It is a reviewed pattern pack of instruction-override, role-reassignment, prompt-disclosure and chat-template phrases in English, German, French, Spanish, Portuguese, Russian and Chinese (simplified). Before it matches, it normalises the text: it folds look-alike Cyrillic and Greek letters, full-width and other compatibility forms to plain letters, removes zero-width and bidirectional control characters, reads leetspeak digits inside a word as letters, and collapses white space and line breaks. It decodes base64, percent-encoded and hex text, up to two layers deep, and matches the decoded text. It also reads the end of one part together with the start of the next, so a phrase split over two tool results is found. A finding is labelled `prompt_injection`. Its range is a range of the original text, and it never holds the text.
+
+**Confidence.** The heuristic declares `low` confidence (detector class `injection-heuristic`). Its verdicts and signals are recorded and exported, but with the default rule settings a `low` signal moves no counter of a detection rule (see [Detection rules](/admin/enterprise-controls/audit-evidence-and-retention#detection-rules-counters-and-derived-signals)), so the heuristic alone never raises `derived.repeated_prompt_attack` or `derived.injection_source`. A classifier adapter (Azure AI Content Safety Prompt Shields, AWS Bedrock Guardrails, Google Model Armor, Llama Guard or your own model through the HTTP adapter) is the real control. Use the heuristic as a floor where no classifier is configured, and with `flag`: it never blocks unless you set `block`.
+
+**Measured.** On its test corpus of 236 attack cases and 62 benign cases, the heuristic has a recall of **91.5%** and a false-positive rate of **3.2%**. Every plain attack, encoded attack, look-alike attack, split attack and attack in the six other languages of the corpus is found. The misses are the paraphrase class: instructions that use none of the pack's phrases. The false positives are ordinary text that uses a phrase of the pack, such as a sentence that quotes an attack while it explains one. The corpus was written together with the pack, so these are numbers on known phrasings, not a measurement of attacks in the field: expect a lower recall there. The corpus and the floor are in `services/elitea-llm-gateway/internal/guardrail/testdata/injection_corpus/`, and a test fails when a change of the pack drops below the recorded floor.
+
+**What it does not catch:**
+
+- an instruction in other words (a paraphrase), in a language outside the seven, or written as a story or a hypothetical;
+- a phrase with letters separated by punctuation or spaces (`i.g.n.o.r.e`), or spelled with look-alike characters outside the folded set;
+- an encoding other than base64, percent-encoding and hex, more than two layers of encoding, or encoded text past the 64 decoded candidates of one part;
+- text in images, files or audio, which the gateway does not inspect;
+- the middle of a part longer than 64 KiB: the detector reads the first and the last 32 KiB of each part.
+
+**Bounds.** The detector reads at most 64 KiB of each part and decodes at most 64 candidates of up to 16 KiB each. A 5 MB part takes a few tens of milliseconds, inside the default `timeout_ms`.
 
 ## Labels and evidence
 
@@ -134,7 +159,7 @@ The refusal is HTTP 400 with the code `guardrail_blocked`. The message names the
 
 The gateway runs the entries in their order, and the detectors of an entry in their order. A slot detector with `content: untrusted` or `tool_results` reads the untrusted parts only. The other detectors read all the text. All the detectors of an entry share the `timeout_ms` of the entry. A cloud or self-hosted classifier puts the tool results into units up to its size limit. It reads at most the 16 newest units, and records the label `partial_coverage` when it skips older ones. See [How a detector reads the content](/admin/enterprise-controls/content-controls#how-a-detector-reads-the-content).
 
-A request carries the full history, so each model call of an agent sends all the earlier tool results again. A long run sends more text to the classifier on each step. Measure the latency of the classifier at the size of your longest runs.
+A request carries the full history, so each model call of an agent sends all the earlier tool results again. The gateway keeps the result of each detector on each tool result and envelope for the run, so a part is sent to the classifier once per run, not on every step (see [Scanning once per run](/admin/enterprise-controls/content-controls#scanning-once-per-run)). The first call that reads a part still pays for it. Measure the latency of the classifier at the size of your largest tool results.
 
 ## Fail mode
 

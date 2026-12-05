@@ -21,7 +21,7 @@ An entry has these settings:
 | --- | --- | --- |
 | Scope | Projects, providers and models, as in the other governance entries. Agents of one project (`scope.agent_ids`), with exactly one project in `scope.project_ids`. Users are not permitted. | Every request |
 | `stage` | `input`: the request, before the provider call. `output`: the answer, streamed or not. | — (required) |
-| `detectors` | An ordered list of 1 to 16 detectors. Each detector has a `type` (`regex`, `secrets`, `personal_data`, `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` or `presidio`) and an `action` (`block`, `mask`, `flag` or `warn`). On an input entry, `content: untrusted` (or `content: tool_results`) makes a detector read the untrusted parts only: see [Untrusted content at the gateway](#untrusted-content-at-the-gateway). | — (required) |
+| `detectors` | An ordered list of 1 to 16 detectors. Each detector has a `type` (`regex`, `secrets`, `personal_data`, `injection_heuristic`, `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` or `presidio`) and an `action` (`block`, `mask`, `flag` or `warn`). On an input entry, `content: untrusted` (or `content: tool_results`) makes a detector read the untrusted parts only: see [Untrusted content at the gateway](#untrusted-content-at-the-gateway). | — (required) |
 | `timeout_ms` | 50 to 30000. The time limit for all detectors of the entry on one check. All the calls of the entry share this one limit. | 2000 |
 | `fail_mode` | `closed`: a detector failure or a timeout refuses the request. `open`: the request continues and the verdict records the failure. | `closed` when a detector blocks or masks; `open` when all detectors flag or warn |
 | `apply_to_embeddings` | `true` applies an input entry to embedding requests too. | `false` |
@@ -60,6 +60,7 @@ The error message names the entry, the detector and the labels. It never contain
   - `iban`: upper-case, with a registered country code, the registered length for that country and a valid mod-97 check.
 
   The pack finds the common formats and trades recall for precision on purpose. Use [Presidio](/admin/enterprise-controls/guardrail-adapters/presidio) when you need names, addresses and national identifiers. A `personal_data` detector cannot fill the prompt-injection slot.
+- **`injection_heuristic`** finds prompt attacks with a built-in, reviewed pattern pack in seven languages, with no service to run and no options. It normalises look-alike characters, invisible characters and leetspeak, decodes base64, percent-encoded and hex text, and labels every finding `prompt_injection`. It declares `low` confidence, so with the default rule settings its signals move no detection rule counter: a classifier adapter is the real control. Its measured recall, false-positive rate and what it does not catch are on [The built-in heuristic](/admin/enterprise-controls/guardrail-adapters/prompt-injection#the-built-in-heuristic).
 - **`http`** sends the content to a classifier that you operate, with the [HTTP adapter contract](#http-adapter-contract).
 - **Cloud classifiers** send the content to a classifier service of your cloud account. Each one has a setup guide:
   - [`azure_content_safety`](/admin/enterprise-controls/guardrail-adapters/azure-content-safety): Azure AI Content Safety harm categories, blocklists and Prompt Shields.
@@ -76,6 +77,7 @@ The gateway sends the content to a detector in calls. The size of one call depen
 
 - **`regex` and `http`** read all the messages and tool results of the check in one call, joined by blank lines. So an `http` detector makes one call for each check.
 - **`secrets` and `personal_data`** read each message and each tool result alone. A match never crosses from one message to the next.
+- **`injection_heuristic`** reads each message and each tool result alone, and also the end of each one together with the start of the next of the same kind (512 bytes of each), so a phrase split over two parts is found once.
 - **The cloud and self-hosted classifiers** have a size limit for one call. The gateway puts whole messages together into units up to that limit. A unit never mixes tool results with other messages.
 - **On a request that a trusted assembler built**, no call mixes two part kinds (the caller's own turn, a tool result, an envelope): `regex` and `http` make one call for each kind present, and a unit holds one kind. See [Untrusted content at the gateway](#untrusted-content-at-the-gateway). A message that is longer than the limit goes into two or more units, cut at a space when one is near. A finding without a position covers its unit, not all of the request.
 
@@ -92,6 +94,16 @@ The gateway counts characters as UTF-16 code units. A character outside the Basi
 A classifier makes at most 16 calls for one check, and at most 4 calls at the same time. All the calls share the `timeout_ms` of the entry. When a check needs more than 16 units, the classifier reads the 16 newest units, which are the end of the conversation. The verdict then has the label `partial_coverage`. A long conversation is thus not a detector failure. In a normal conversation, an earlier request sent the older messages as its newest messages, and the classifier read them then. A client can send a history that it wrote itself. Use a `regex` or `secrets` detector when every character of a long request must be read.
 
 A detector of an input entry can read the untrusted parts only (`content: untrusted`, or `content: tool_results`; see [Untrusted content at the gateway](#untrusted-content-at-the-gateway)), and it can fill the prompt-injection slot (`slot: prompt_injection`). See [Prompt-injection slot](/admin/enterprise-controls/guardrail-adapters/prompt-injection).
+
+#### Scanning once per run
+
+Every model call of an agent run sends the whole conversation, so a tool result or an envelope read at step 2 is in the request of every later step. The gateway keeps, for each run, the result of each detector on each **untrusted part** (a tool result or an envelope of a request a trusted assembler built), so a part is scanned **once per run**, not on every call. A slow classifier is called once for the part, and one poisoned document is one scan.
+
+- **What is kept.** The detector's findings in the part: positions, labels, scores and confidence, never text. A `mask` detector's positions are applied to the current text of the part, which is the same text, because the key is a digest of it.
+- **The key.** The run (tenant, project and execution id), the keyed content digest of the part (an HMAC with the gateway content digest key; no text and no plain hash is kept), the revision of the entry and the detector's place in it. The revision is a hash of the entry as stored and of each built-in pack the entry uses, so **a configuration change misses the cache**: changing an entry, or a gateway release that changes the `secrets` rules or the `injection_heuristic` pack, scans again. The same text in another run, project or tenant is scanned again.
+- **Every call still has its verdict.** A cached result gives the same verdict, outcome and [security signal](#security-signal-of-a-verdict) as a scan, so each model call is still recorded, with the same run and digest. Elitea counts the repeats of one part in one run as one ledger row with a count ([coalescing](/admin/enterprise-controls/audit-evidence-and-retention#coalescing-the-first-row-the-window-row-and-the-summary)).
+- **What is not cached.** The caller's own turn; any part of a request that no trusted assembler built; a detector that failed or timed out (the next call scans again, so an outage never becomes a permanent pass or block); a part that a classifier read only in part (`partial_coverage`); a finding that crosses into a neighbouring part. A detector that reads parts together (`regex`, `http` and the classifiers' units) scans a cached part again when it sits next to a new part, so a match across the two is still found. Without a gateway content digest key, or on a request that names no run, nothing is cached.
+- **Bounds.** Each gateway replica keeps its own cache in memory: at most 4096 runs and 32 MiB, at most 256 parts and 64 KiB per run; a run unused for 30 minutes is dropped, and the least recently used run goes first. An evicted result only costs a scan. The counters `gateway_guardrail_verdict_cache_hits_total`, `gateway_guardrail_verdict_cache_misses_total` and `gateway_guardrail_verdict_cache_evictions_total` show how it works (see [Gateway metrics](/admin/llm-proxy)).
 
 Example entry, which masks secrets and blocks a confidential project name in answers:
 
@@ -229,9 +241,10 @@ When the gateway publishes [security signals](/admin/llm-proxy#gateway-security-
 | `secrets` | `content.secret` | `secret-validated` or `secret-pattern` |
 | `personal_data` | `content.pii` | `personal-data-validated` or `personal-data-pattern` |
 | `regex` | `content.policy_violation` | `custom-pattern` |
+| `injection_heuristic` | A prompt attack (below): every finding is labelled `prompt_injection` | `injection-heuristic` |
 | `presidio` | `content.pii` | `classifier` |
 | `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` | `content.pii` when every label it reported is `pii` or `pii:<entity>`; otherwise `content.policy_violation` | `classifier` |
-| A prompt-injection verdict (label `prompt_injection`, or a slot verdict) that is not an error | `content.prompt_injection` or `content.jailbreak`, by where the finding is (see [Prompt attacks: type follows origin](#prompt-attacks-type-follows-origin)) | `classifier`, or `custom-pattern` for a `regex` entry |
+| A prompt-injection verdict (label `prompt_injection`, or a slot verdict) that is not an error | `content.prompt_injection` or `content.jailbreak`, by where the finding is (see [Prompt attacks: type follows origin](#prompt-attacks-type-follows-origin)) | `classifier`, `custom-pattern` for a `regex` entry, or `injection-heuristic` for the built-in heuristic |
 
 **Declared confidence.** Each detector class has one declared confidence, which the signal carries in `signal.confidence` and as the label `confidence:<level>`; a verdict that merges several findings takes the highest:
 
@@ -242,6 +255,7 @@ When the gateway publishes [security signals](/admin/llm-proxy#gateway-security-
 | `personal-data-validated` | `high` | A payment card number that passed the Luhn check or an IBAN that passed its check digits |
 | `personal-data-pattern` | `low` | Any other personal data pattern (an email address, a phone number) |
 | `custom-pattern` | `low` | A regular expression entry |
+| `injection-heuristic` | `low` | The built-in prompt-attack heuristic, a reviewed pattern pack (taxonomy 1.8.0) |
 | `classifier` | `medium` | A model or a hosted service decided |
 | `detector-failure` | `high` | The detector failed: it is certain that the content was not inspected |
 

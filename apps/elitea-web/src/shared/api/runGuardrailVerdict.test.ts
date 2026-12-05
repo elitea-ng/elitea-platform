@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { RunGuardrailVerdict } from './model/runGuardrailVerdict.zod';
+import { RunGuardrailVerdict } from './generated/model/runGuardrailVerdict.zod';
 
 const verdict = {
   occurred_at: '2026-12-05T10:00:00Z',
