@@ -39,6 +39,7 @@ export const deploymentTab: NavTab = {
         { kind: 'page', slug: 'deployment/verify-artifacts', title: 'Verify release artifacts' },
         { kind: 'page', slug: 'deployment/emergency-stop-runbook', title: 'Emergency stop runbook' },
         { kind: 'page', slug: 'deployment/break-glass-runbook', title: 'Break-glass runbook' },
+        { kind: 'page', slug: 'deployment/security-signals-runbook', title: 'Security signals runbook' },
         { kind: 'page', slug: 'deployment/upgrade-administrative-roles', title: 'Upgrade: administrative roles' },
       ],
     },

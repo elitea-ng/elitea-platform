@@ -51,6 +51,7 @@
         "apps/elitea-web/src/**",
         "libs/proto/contracts/tool-categories-v1.json",
         "libs/ts/client-core/src/brand/tokens.json",
+        "deploy/helm/elitea/templates/main/security-signals-monitoring.yaml",
         "apps/elitea-web/nginx/spa.conf",
         "apps/elitea-web/nginx/docs-security-headers.conf",
         ".github/workflows/ci-docs.yml",

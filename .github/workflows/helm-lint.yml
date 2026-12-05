@@ -526,7 +526,7 @@ jobs:
       # ack-pending alert at 80% of MaxAckPending. Pinned Prometheus release,
       # verified by SHA-256; SCHEDULER_ALERTS_REQUIRE_PROMTOOL makes a missing
       # binary fail instead of skip.
-      - name: Scheduler, safety and break-glass alerts — promtool proves the rules fire
+      - name: Scheduler, safety, break-glass and security signal alerts — promtool proves the rules fire
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -535,6 +535,7 @@ jobs:
           SCHEDULER_ALERTS_REQUIRE_PROMTOOL: "1"
           SAFETY_ALERTS_REQUIRE_PROMTOOL: "1"
           BREAK_GLASS_ALERTS_REQUIRE_PROMTOOL: "1"
+          SECURITY_SIGNAL_ALERTS_REQUIRE_PROMTOOL: "1"
         run: |
           tarball="${RUNNER_TEMP}/prometheus.tar.gz"
           # Through the API, not the github.com download link (504s).
@@ -553,6 +554,12 @@ jobs:
           # max() over the replicas, and fire.
           PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
             bash deploy/helm/tests/render-break-glass-alerts.sh
+          # The security signal alerts (ADR-0058 E0.11b, #2637): high severity
+          # counts medium and high confidence only, a dropped signal fires at
+          # once, the ingest lag above its threshold only, and the reconciled
+          # rate only when it is sustained (not the burst after an upgrade).
+          PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
+            bash deploy/helm/tests/render-security-signal-alerts.sh
 
       # `helm lint` covers every chart. The `template` job below covers only the
       # charts its matrix names, and a chart in neither list is never rendered

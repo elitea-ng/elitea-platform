@@ -4837,6 +4837,44 @@ main:
       # toolkit type suspension stays active this long.
       activeFor: 30m
 
+  # Security signal alerts (ADR-0058 decision 9, E0.11b #2637): a
+  # PrometheusRule over the signal metrics elitea-main serves on the main
+  # metrics listener (elitea_security_signals_total,
+  # elitea_security_signals_dropped_total, elitea_security_signal_ingest_lag_seconds,
+  # elitea_security_signals_reconciled_total). Rendered only where
+  # monitoring.coreos.com/v1 exists and something scrapes that listener
+  # (main.safetyAlerts.podMonitor or the audit export's PodMonitor); it adds
+  # no PodMonitor of its own. All four alerts are warnings, and each names its
+  # section of the runbook page (deployment/security-signals-runbook).
+  securitySignalAlerts:
+    enabled: true
+    labels: {}
+    # The runbook page every alert's runbook_url points into. Empty:
+    # <global.publicUrl>/docs/deployment/security-signals-runbook/ (the docs
+    # the web image serves) when global.publicUrl is set, else the public
+    # docs site.
+    runbookUrl: ""
+    # EliteaSecuritySignalHighSeverity: any high or critical signal of medium
+    # or high confidence within this window (low confidence never counts).
+    highSeverity:
+      window: 5m
+    # EliteaSecuritySignalsDropped: any signal dropped within this window
+    # (values removed from a stored signal, reason field_*, do not count).
+    dropped:
+      window: 10m
+    # EliteaSecuritySignalIngestLag: the oldest waiting signal of a source is
+    # older than `seconds` for `for`.
+    ingestLag:
+      seconds: 300
+      for: 5m
+    # EliteaSecuritySignalsReconciled: more than `above` reconciled signals
+    # per `window`, sustained for `for`. Keep `for` well above `window`: a
+    # burst after an upgrade or a NATS outage is expected and must not fire.
+    reconciled:
+      window: 30m
+      above: 0
+      for: 2h
+
   # Grafana dashboard "Elitea / Agent runs, errors, tool calls and spend"
   # (ADR-0042, #1499): a ConfigMap labelled grafana_dashboard: "1" for a
   # Grafana dashboard sidecar (kube-prometheus-stack's, for example), with the
