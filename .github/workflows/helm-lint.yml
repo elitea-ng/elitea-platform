@@ -537,6 +537,7 @@ jobs:
           BREAK_GLASS_ALERTS_REQUIRE_PROMTOOL: "1"
           SECURITY_SIGNAL_ALERTS_REQUIRE_PROMTOOL: "1"
           GATEWAY_ALERTS_REQUIRE_PROMTOOL: "1"
+          AUDIT_EXPORT_ALERTS_REQUIRE_PROMTOOL: "1"
         run: |
           tarball="${RUNNER_TEMP}/prometheus.tar.gz"
           # Through the API, not the github.com download link (504s).
@@ -567,6 +568,12 @@ jobs:
           # nearly full over its own byte limit; mutations fail the fixture.
           PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
             bash deploy/helm/tests/render-gateway-alerts.sh
+          # The export grace and the expiry-before-export alert (ADR-0058
+          # E4.9, #2396): main.auditExport.expiryGrace reaches Main and the
+          # scheduler, and EliteaAuditExportExpiredUnexported fires on the
+          # first loss and on a late series.
+          PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
+            bash deploy/helm/tests/render-audit-export-sinks.sh
 
       # `helm lint` covers every chart. The `template` job below covers only the
       # charts its matrix names, and a chart in neither list is never rendered

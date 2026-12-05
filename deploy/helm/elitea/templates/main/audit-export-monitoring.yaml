@@ -89,5 +89,21 @@ spec:
           annotations:
             summary: "Audit events were dead-lettered by the {{ "{{" }} $labels.sink {{ "}}" }} export"
             description: "The {{ "{{" }} $labels.sink {{ "}}" }} receiver permanently refused {{ "{{" }} $labels.source {{ "}}" }} events. Read elitea_runtime.audit_export_dead_letters (source_ref, reason, event) and the ERROR log \"batch dead-lettered\"; the events are also still in their source tables."
+        # Expiry before export (ADR-0058 E4.9, #2396): retention held expired
+        # rows an enabled sink had not received for the export grace
+        # (main.auditExport.expiryGrace), then deleted them. Those rows are
+        # gone; the SIEM never got them. Each loss also raised
+        # platform.export_degraded. Series exist at 0 for every enabled sink
+        # record; the `unless ... offset` arm catches a late series.
+        - alert: EliteaAuditExportExpiredUnexported
+          expr: |
+            (sum by (stream, sink) (increase(elitea_audit_export_expired_unexported_total[15m])) > 0)
+            or
+            (sum by (stream, sink) (elitea_audit_export_expired_unexported_total unless elitea_audit_export_expired_unexported_total offset 15m) > 0)
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ "{{" }} $labels.stream {{ "}}" }} rows expired before the {{ "{{" }} $labels.sink {{ "}}" }} export received them"
+            description: "Retention deleted {{ "{{" }} $labels.stream {{ "}}" }} rows the {{ "{{" }} $labels.sink {{ "}}" }} sink had not received, after holding them for the export grace. Read elitea_runtime.audit_export_expiry_losses (rows, oldest_at, newest_at) for the gap, fix or disable the sink, and raise main.auditExport.expiryGrace if outages last longer."
 {{- end }}
 {{- end }}
