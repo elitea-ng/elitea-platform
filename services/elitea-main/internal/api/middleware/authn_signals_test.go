@@ -21,10 +21,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
@@ -158,7 +160,7 @@ func authnCases() map[string]authnCase {
 	runUser := auth.User{ID: "9", UserID: "9", AuthType: "token"}
 	runBearer := bearer("Bearer " + runtoken.Prefix + sigTokenSuffix)
 	return map[string]authnCase{
-		"no credential":          {cfg: base, want: reasonNoCredential, status: 401},
+		"no credential":          {cfg: base, status: 401},
 		"session secret absent":  {cfg: func() AuthConfig { return AuthConfig{PrincipalValidator: acceptPrincipal} }, request: cookie(func(*testing.T) string { return "a.b" }), want: reasonSessionSecretAbsent, status: 401},
 		"malformed cookie":       {cfg: base, request: cookie(func(*testing.T) string { return "no-dot" }), want: reasonSessionMalformed, status: 401},
 		"foreign signature":      {cfg: base, request: cookie(func(t *testing.T) string { return sigCookie(t, "other", map[string]any{"uid": "6"}) }), want: reasonSessionBadSignature, status: 401},
@@ -320,9 +322,9 @@ func TestEveryRefusalReasonHasATableRow(t *testing.T) {
 	if rows < 20 {
 		t.Fatalf("found %d reason constants; the scan is not reading the package", rows)
 	}
-	for _, unsignalled := range []string{reasonServerSessionUnreadable, reasonTokenStoreUnavailable, reasonPrincipalUnavailable} {
-		if authnSignalled[unsignalled] {
-			t.Errorf("dependency fault %q signals", unsignalled)
+	for _, unsignalled := range []string{reasonServerSessionUnreadable, reasonTokenStoreUnavailable, reasonPrincipalUnavailable, reasonNoCredential} {
+		if signalled, row := authnSignalled[unsignalled]; !row || signalled {
+			t.Errorf("%q must have a row that says it does not signal", unsignalled)
 		}
 	}
 }
@@ -335,8 +337,9 @@ func TestNoSignalHoldsACookieOrAToken(t *testing.T) {
 		return auth.User{}, auth.ErrCredentialRejected
 	})
 	for name, prepare := range map[string]func(*http.Request){
-		"cookie only": func(r *http.Request) {
+		"hostile cookie beside a refused API key": func(r *http.Request) {
 			r.AddCookie(&http.Cookie{Name: hostileName, Value: sigTokenSuffix})
+			r.Header.Set("X-API-Key", sigToken())
 		},
 		"session cookie and bearer": func(r *http.Request) {
 			r.AddCookie(&http.Cookie{Name: hostileName, Value: sigTokenSuffix})
@@ -410,7 +413,7 @@ func TestASealedFallThroughGivesTwoDistinctSignals(t *testing.T) {
 func TestRefusalSignalsTakeTheBudgetOfTheirCaller(t *testing.T) {
 	cases := authnCases()
 	for name, wantAuthenticated := range map[string]bool{
-		"no credential": false, "principal inactive": false,
+		"token rejected": false, "principal inactive": false,
 		"run token outside its scope is an authenticated refusal": true,
 	} {
 		testCase := cases[name]
@@ -436,6 +439,7 @@ func TestARefusalNeverWaitsForTheBuffer(t *testing.T) {
 	const deadline = 2 * time.Second
 	for index := 0; index < 1000; index++ {
 		request := httptest.NewRequest(http.MethodGet, "/api/v2/things/7", nil)
+		request.AddCookie(&http.Cookie{Name: browsersession.CookieName, Value: "no-dot"})
 		ctx, cancel := context.WithTimeout(context.Background(), deadline)
 		done := make(chan int, 1)
 		go func() {
@@ -489,3 +493,56 @@ func TestARunTokenScopeRefusalWithoutAUserIsPreAuthentication(t *testing.T) {
 		t.Fatalf("status %d signals %+v, want one pre-authentication run_token_scope without a user", recorder.Code, got)
 	}
 }
+
+// A request with no credential at all is routine signed-out traffic, not an
+// authentication failure (owner decision on #3259): it raises no signal and
+// uses no buffer budget, while a refused credential beside it does.
+func TestARequestWithNoCredentialRaisesNoSignalAndUsesNoBudget(t *testing.T) {
+	ingester := &countingIngester{}
+	buffer, err := securitysignal.NewBuffer(securitysignal.BufferConfig{Ingester: ingester, DB: countingDB{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go buffer.Run(ctx)
+	sink := securitysignal.AccessRefusalSignals{Buffer: buffer}
+	cfg := AuthConfig{SessionSecret: sigSecret, PrincipalValidator: acceptPrincipal}
+	for range 100 {
+		recorder, reached := serveWithSink(cfg, sink, httptest.NewRequest(http.MethodGet, "/api/v2/things/7", nil))
+		if reached || recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d reached = %v, want the 401 unchanged", recorder.Code, reached)
+		}
+	}
+	// The control: one refused credential does reach the buffer.
+	refused := httptest.NewRequest(http.MethodGet, "/api/v2/things/7", nil)
+	refused.AddCookie(&http.Cookie{Name: browsersession.CookieName, Value: "no-dot"})
+	serveWithSink(cfg, sink, refused)
+	if err := buffer.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := ingester.count.Load(); got != 1 {
+		t.Fatalf("the buffer took %d signals, want only the refused credential's one", got)
+	}
+	recorder := &accesssignaltest.Recorder{}
+	serveWithSink(cfg, recorder, httptest.NewRequest(http.MethodGet, "/api/v2/things/7", nil))
+	if got := recorder.Refusals(); len(got) != 0 {
+		t.Fatalf("signals = %+v, want none", got)
+	}
+}
+
+type countingIngester struct{ count atomic.Int64 }
+
+func (c *countingIngester) IngestBatch(_ context.Context, _ pgx.Tx, inputs []securitysignal.Input) ([]securitysignal.BatchResult, error) {
+	c.count.Add(int64(len(inputs)))
+	return make([]securitysignal.BatchResult, len(inputs)), nil
+}
+
+type countingTx struct{ pgx.Tx }
+
+func (countingTx) Commit(context.Context) error   { return nil }
+func (countingTx) Rollback(context.Context) error { return nil }
+
+type countingDB struct{}
+
+func (countingDB) Begin(context.Context) (pgx.Tx, error) { return countingTx{}, nil }

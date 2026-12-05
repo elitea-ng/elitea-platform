@@ -290,8 +290,7 @@ func TestPreAuthTableOverflowKeepsTypesApart(t *testing.T) {
 }
 
 // A full table keeps two reasons of one type in two overflow entries: a
-// flood of requests that carried no credential never absorbs failed
-// sign-ins (#2358 review).
+// flood of expired sessions never absorbs failed sign-ins (#2358 review).
 func TestPreAuthTableOverflowKeepsReasonsApart(t *testing.T) {
 	const size = MinPreAuthTableSize
 	tbl, _ := newMeteredTable(t, PreAuthAggregation{Size: size})
@@ -302,7 +301,7 @@ func TestPreAuthTableOverflowKeepsReasonsApart(t *testing.T) {
 	for round := range 6 {
 		in := preAuthFailure(fmt.Sprintf("10.2.%d.1", round), preAuthEpoch)
 		in.Type, in.API = "access.authn_failed", ""
-		in.Labels = []string{LabelReason + []string{"no_credential", "bad_credentials"}[round%2], LabelPlane + "form"}
+		in.Labels = []string{LabelReason + []string{"session_cookie_expired", "bad_credentials"}[round%2], LabelPlane + "form"}
 		if passed := tbl.add(in, preAuthEpoch); len(passed) != 0 {
 			t.Fatalf("round %d passed through", round)
 		}
@@ -314,7 +313,7 @@ func TestPreAuthTableOverflowKeepsReasonsApart(t *testing.T) {
 		}
 		byReason[e.Labels[1]] += weight(e)
 	}
-	if len(byReason) != 2 || byReason[LabelReason+"no_credential"] != 3 || byReason[LabelReason+"bad_credentials"] != 3 {
+	if len(byReason) != 2 || byReason[LabelReason+"session_cookie_expired"] != 3 || byReason[LabelReason+"bad_credentials"] != 3 {
 		t.Fatalf("overflow by reason %v, want 3 and 3", byReason)
 	}
 }

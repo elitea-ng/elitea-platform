@@ -17,15 +17,20 @@
   cookie raises two signals with distinct event ids.
 - When the pre-authentication aggregation table is full, its overflow
   entries now keep the first `reason` label, one entry per type and
-  reason, so a flood of requests without a credential (`no_credential`)
-  never absorbs failed sign-ins.
+  reason, so a flood of one reason never absorbs failed sign-ins.
+- **A request with no credential at all raises no signal.** A signed-out
+  request to a protected route (no cookie, token or API key) is routine
+  signed-out traffic, not an authentication failure. Its 401 and its
+  refusal log line (`no_credential`) are unchanged, and there is no
+  `reason:no_credential` series to alert on.
 - A store that did not answer (HTTP 503) and the step-up refusal
   `reauthentication_required` raise nothing. Every status, body and header
   is unchanged and no request waits for its signal.
 
 **Who is affected.** SIEM and audit consumers of the signal export, and
 installs that read the ledger: clients with an expired session now raise
-`low` signals, folded per client key per second. No migration, no Helm
+`low` signals, folded per client key per second; signed-out clients raise
+none. No migration, no Helm
 key, no contract change.
 
 **What to do.** Nothing. See *Credentials the authentication middleware

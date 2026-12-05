@@ -15,7 +15,9 @@ package middleware
 // reason has none. A dependency fault (a store that did not answer, 503) is
 // not a statement about the caller and gives no signal; nor does the
 // step-up refusal of an authenticated session (reauthentication_required),
-// whose credential was accepted.
+// whose credential was accepted; nor does a request that carried no
+// credential at all (no_credential, owner decision on #3259): routine
+// signed-out traffic is not an authentication failure.
 //
 // Budgets: a refused credential has no trusted principal, so its signal is
 // pre-authentication, also for principal_inactive (the account is known,
@@ -35,8 +37,10 @@ import (
 // authnSignalled is, for every reason the refusal writers log, whether it
 // gives an access.authn_failed signal.
 var authnSignalled = map[string]bool{
+	// No credential at all: routine signed-out traffic, not an
+	// authentication failure (owner decision on #3259).
+	reasonNoCredential: false,
 	// Credential refusals (401, or 403 for a run token).
-	reasonNoCredential:                   true,
 	reasonSessionSecretAbsent:            true,
 	reasonSessionMalformed:               true,
 	reasonSessionBadSignature:            true,

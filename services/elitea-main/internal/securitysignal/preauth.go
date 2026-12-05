@@ -437,8 +437,8 @@ func (t *preAuthTable) toOverflow(in Input, upper netip.Prefix, leveled bool, du
 		preAuth: in.preAuth,
 	}
 	if reason := firstReasonLabel(in.Labels); reason != "" {
-		// A reason is never counted as another: a flood of requests that
-		// carried no credential does not absorb failed sign-ins (#2358).
+		// A reason is never counted as another: a flood of expired
+		// sessions does not absorb failed sign-ins (#2358).
 		o.Labels = []string{reason}
 	}
 	t.overflowIdx[h] = len(t.entries)
