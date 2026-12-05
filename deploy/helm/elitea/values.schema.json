@@ -96,6 +96,59 @@
               }
             }
           }
+        },
+        "securitySignalAlerts": {
+          "description": "The security signal alerts (ADR-0058 decision 9, templates/main/security-signals-monitoring.yaml). Typed here: the keys of E0.17 (#2643); a window is a Prometheus duration, a threshold a whole number of at least 1.",
+          "type": "object",
+          "properties": {
+            "authFailureBurst": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"window": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"}}
+            },
+            "egressRefusalSpike": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"window": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"}, "above": {"type": "integer", "minimum": 1}}
+            }
+          }
+        }
+      }
+    },
+    "llmGateway": {
+      "type": "object",
+      "properties": {
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "prometheusRule": {
+              "description": "The LLM gateway's security alerts (ADR-0058 E1.10b, templates/llmGateway/prometheusrule.yaml), rendered where the Prometheus Operator API is served and the gateway is scraped. A window is a Prometheus duration; baselineMultiple 0 turns the 24 hour baseline arm off; fraction is above 0 and below 1.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+                "runbookUrl": {"type": "string"},
+                "blockSpike": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {"window": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"}, "above": {"type": "integer", "minimum": 1}, "baselineMultiple": {"type": "number", "minimum": 0}}
+                },
+                "failOpen": {"type": "object", "additionalProperties": false, "properties": {"window": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"}}},
+                "evidenceDropped": {"type": "object", "additionalProperties": false, "properties": {"window": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"}}},
+                "streamNearlyFull": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {"type": "boolean"},
+                    "fraction": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+                    "for": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"},
+                    "exporterScrapedExternally": {"type": "boolean"}
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }
