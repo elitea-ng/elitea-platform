@@ -35,6 +35,10 @@ package securitysignal
 //     own key's first (preauth.go; reason key, prefix or overflow). Counted
 //     through their entry by every other family; overflow says the table
 //     was full.
+//   - elitea_security_signals_author_claim_refused_total{reason}: author
+//     claims of gateway prompt-attack signals ingest refused (not_author,
+//     unverifiable) and author marks found missing (mark_missing; counted
+//     only); author_claim.go, E1.18b #2652.
 //   - elitea_security_signals_reconciled_total: signals the reconcile
 //     routine backfilled (E1.9a #2350, E1.9b #2649 increment it; it is
 //     exported at zero until then so its alert can evaluate).
@@ -168,7 +172,10 @@ type SignalMetrics struct {
 	dropped map[string]uint64
 	capped  map[string]uint64
 	folded  map[string]uint64
-	lag     map[string]LagFunc
+	// authorClaims counts the author claims ingest refused, and the marks
+	// it found missing (author_claim.go).
+	authorClaims map[string]uint64
+	lag          map[string]LagFunc
 
 	reconciled atomic.Uint64
 }
@@ -185,7 +192,10 @@ func NewSignalMetrics(registry *Registry) *SignalMetrics {
 	m := &SignalMetrics{
 		registry: registry, now: time.Now, dropOK: map[string]bool{},
 		signals: map[signalSeries]uint64{}, dropped: map[string]uint64{}, lag: map[string]LagFunc{},
-		capped: map[string]uint64{}, folded: map[string]uint64{},
+		capped: map[string]uint64{}, folded: map[string]uint64{}, authorClaims: map[string]uint64{},
+	}
+	for _, r := range AuthorClaimReasons {
+		m.authorClaims[r] = 0
 	}
 	for _, r := range CappedReasons {
 		m.capped[r] = 0
@@ -506,6 +516,7 @@ func (m *SignalMetrics) WriteTextContext(_ context.Context, w io.Writer) error {
 		fmt.Fprintf(&b, "%s{reason=%q} %d\n", MetricSignalsDropped, r, m.dropped[r])
 	}
 	writeClosed(&b, MetricSignalsCapped, "Pre-authentication security signals the ledger row cap kept out of the ledger (counted by the rules and in elitea_security_signals_total; not lost), by reason (row_cap_key, row_cap_prefix).", m.capped)
+	writeClosed(&b, MetricAuthorClaimRefused, "Author claims of gateway prompt-attack signals that ingest refused (not_author: the record names another person; unverifiable: no record names an author) and author marks it found missing on an injection whose record names the reader (mark_missing, counted only), by reason.", m.authorClaims)
 	writeClosed(&b, MetricPreAuthFolded, "Pre-authentication security signals folded into an aggregation entry, by reason (key, prefix, overflow: the table was full).", m.folded)
 	m.mu.Unlock()
 	b.WriteString("# HELP " + MetricIngestLag + " Seconds the oldest security signal accepted and not yet ingested has waited, by source (buffer, gateway_stream, gateway_volume_stream); 0 when none waits. While a gateway stream drain is paused, the time since the pause began.\n")

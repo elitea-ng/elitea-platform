@@ -283,6 +283,12 @@ type Input struct {
 	// set by DecodeGatewaySignal only ("gateway"). The component label of
 	// the signal counter (metrics_export.go); never stored.
 	producer string
+	// authorClaim is set by the gateway decoder only (gateway_wire.go): a
+	// server content.jailbreak whose type rests on the envelope's
+	// author_is_actor mark (found_in:self_supplied and not the typed turn;
+	// ADR-0058 E1.18b, #2652). Ingest verifies it against the source record
+	// (author_claim.go) before anything reads the type.
+	authorClaim bool
 }
 
 // SeverityOverrides gives the deployment's and the project's severity
@@ -572,6 +578,11 @@ type prepared struct {
 	origin          string
 	// drops are the values sanitize removed.
 	drops []FieldDrop
+	// authorClaim is the outcome of the author claim check to count (a
+	// reason of AuthorClaimReasons; "" for none), and author the author
+	// it read (author_claim.go); nil when no record was read in prepare.
+	authorClaim string
+	author      *resolvedAuthor
 }
 
 var (
@@ -586,6 +597,24 @@ var (
 func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, error) {
 	if in.summaryOf != nil {
 		return i.prepareSummary(tx, in)
+	}
+	// The author claim (author_claim.go), before the type is read: a
+	// refused claim changes it.
+	var (
+		claim  string
+		author *resolvedAuthor
+	)
+	switch {
+	case tx == nil:
+	case in.authorClaim:
+		in, claim, author = i.verifyAuthorClaim(ctx, tx, in)
+	case in.producer == "gateway" && in.Type == TypePromptInjection && (in.Origin == "" || in.Origin == OriginServer) &&
+		in.Provenance != nil && in.Provenance.SourceRecordID != "":
+		ref, failed := i.recordAuthor(ctx, tx, in)
+		author = &resolvedAuthor{ref: ref, lookupFailed: failed}
+		if markMissing(in, author) {
+			claim = AuthorClaimMarkMissing
+		}
 	}
 	t, ok := i.registry.Lookup(in.Type)
 	if !ok {
@@ -704,7 +733,8 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if origin == "" {
 		origin = OriginServer
 	}
-	return prepared{in: in, projectID: projectID, severity: effective, defaultSeverity: def, confidence: confidence, origin: origin, drops: drops}, nil
+	return prepared{in: in, projectID: projectID, severity: effective, defaultSeverity: def, confidence: confidence, origin: origin, drops: drops,
+		authorClaim: claim, author: author}, nil
 }
 
 // owningProject is the ownership rule: the control's project, or the
@@ -851,6 +881,8 @@ func (i *Ingester) countOutcome(ctx context.Context, p prepared, out Outcome) {
 		// Every raw signal accepted: a new row, a folded one, a withheld
 		// one (metrics_export.go).
 		i.signals.countSignal(ctx, p)
+		// A redelivered duplicate's claim was counted the first time.
+		i.signals.countAuthorClaim(ctx, p.authorClaim)
 	}
 	// An aggregation entry counts every signal it stands for (preauth.go).
 	n := weight(p.in)

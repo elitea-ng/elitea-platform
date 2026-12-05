@@ -105,7 +105,19 @@ type Rule struct {
 	Threshold     int
 	Window        time.Duration
 	MinConfidence securitysignal.Confidence
+	// NotifyOnly marks a rule whose derived signal is a lead for a person
+	// to look at, never a verdict: it notifies and starts no automatic
+	// response (ADR-0058 decision 5: derived.injection_author,
+	// derived.local_injection). The response binding of E5.14 (#2416,
+	// #2676, #2677) must read it (Set.NotifyOnly, or the label
+	// NotifyOnlyLabel on the stored derived signal) and refuse any response
+	// but the notification. Tuning (Overrides) never clears it.
+	NotifyOnly bool
 }
+
+// NotifyOnlyLabel is the label every derived signal of a NotifyOnly rule
+// carries.
+const NotifyOnlyLabel = "response:notify_only"
 
 var ruleIDPattern = regexp.MustCompile(`^derived\.[a-z][a-z0-9_]*$`)
 
@@ -186,6 +198,16 @@ func (s *Set) Rules() []Rule {
 	s.mu.RUnlock()
 	sort.Slice(out, func(a, b int) bool { return out[a].ID < out[b].ID })
 	return out
+}
+
+// NotifyOnly reports whether the rule that writes the derived type id is
+// notify-only. An unknown id is notify-only: a binding never starts a
+// response for a rule it cannot see.
+func (s *Set) NotifyOnly(id string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	r, ok := s.rules[id]
+	return !ok || r.NotifyOnly
 }
 
 var defaultSet = NewSet()

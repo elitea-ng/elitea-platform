@@ -180,7 +180,16 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			notes.drops = append(slices.Clone(notes.drops), FieldDrop{Field: FieldAccount, Reason: DropNoMatch})
 		}
 	}
-	authorID, lookupFailed := i.authorOf(ctx, tx, p)
+	var (
+		authorID     authorRef
+		lookupFailed bool
+	)
+	if p.author != nil {
+		// Read in prepare (author_claim.go).
+		authorID, lookupFailed = p.author.ref, p.author.lookupFailed
+	} else {
+		authorID, lookupFailed = i.authorOf(ctx, tx, p)
+	}
 	if lookupFailed {
 		notes.drops = append(slices.Clone(notes.drops), FieldDrop{Field: FieldSourceRecordID, Reason: DropLookupFailed})
 	}
@@ -404,14 +413,14 @@ func (i *Ingester) authorOf(ctx context.Context, tx pgx.Tx, p prepared) (ref aut
 	if pv.SourceRecordID == "" {
 		return authorRef{userID: pv.AuthorUserID}, false
 	}
-	recordID, ok := RecordID(pv.SourceRecordID)
+	record, ok := ParseSourceRecord(pv.SourceRecordID)
 	resolver := i.authors[pv.Kind]
 	if !ok || resolver == nil || p.projectID <= 0 {
 		// A kind with no author record (a tool result, a sub-agent brief)
 		// or a platform-partition signal: no author.
 		return authorRef{named: true}, false
 	}
-	userID, known, err := resolveAuthor(ctx, tx, resolver, p.projectID, recordID)
+	userID, known, err := resolveAuthor(ctx, tx, resolver, p.projectID, record)
 	if err != nil {
 		i.logger.WarnContext(ctx, "security signal author lookup failed; stored without an author",
 			"event_id", p.in.EventID, "kind", pv.Kind)
