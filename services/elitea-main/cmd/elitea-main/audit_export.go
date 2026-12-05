@@ -38,6 +38,12 @@ import (
 // (ADR-0058 E0.11a: elitea_security_signals_total, the dropped counter, the
 // ingest lag and the reconciled counter), so the listener starts whenever
 // its address is set.
+//
+// The expiry loss monitor (ADR-0058 E4.9) runs on every install with a
+// database and the signal ingester, export or not: the retention sweepers
+// record a loss whenever an enabled sink record was behind, and the monitor
+// raises platform.export_degraded for it and serves
+// elitea_audit_export_expired_unexported_total on this listener.
 func auditExportAtBoot(
 	ctx context.Context,
 	lookup func(string) (string, bool),
@@ -46,6 +52,7 @@ func auditExportAtBoot(
 	safetyMetrics *breaker.Metrics,
 	breakGlassMetrics *adminaccess.BreakGlassMetrics,
 	signalMetrics *securitysignal.SignalMetrics,
+	lossSignal auditexport.LossSignaller,
 	logger *slog.Logger,
 ) (service *auditexport.Service, closeFn func(context.Context) error, err error) {
 	cfg, err := auditexport.ConfigFromEnv(lookup)
@@ -53,6 +60,40 @@ func auditExportAtBoot(
 		return nil, nil, err
 	}
 	extra := mainMetrics{}
+	stopLosses := func() {}
+	if pool != nil && lossSignal != nil {
+		monitor, err := auditexport.NewLossMonitor(pool, lossSignal, auditexport.DefaultLossPollInterval, logger)
+		if err != nil {
+			return nil, nil, err
+		}
+		extra = append(extra, monitor)
+		monitorCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			monitor.Run(monitorCtx)
+		}()
+		stopLosses = func() { cancel(); <-done }
+	} else if pool != nil {
+		logger.Error("audit export expiry losses are not signalled: the signal ingester was not installed")
+	}
+	defer func() {
+		// The monitor stops with the returned close function (one is
+		// returned for it alone when nothing else needs closing), or now
+		// when the boot failed.
+		switch {
+		case err != nil:
+			stopLosses()
+		case closeFn == nil:
+			closeFn = func(context.Context) error { stopLosses(); return nil }
+		default:
+			inner := closeFn
+			closeFn = func(ctx context.Context) error {
+				stopLosses()
+				return inner(ctx)
+			}
+		}
+	}()
 	if safetyMetrics != nil {
 		extra = append(extra, safetyMetrics)
 	}

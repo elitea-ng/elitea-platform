@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
@@ -103,6 +104,15 @@ func securitySignalMetrics(s *securitySignals) *securitysignal.SignalMetrics {
 		return nil
 	}
 	return s.ingester.Metrics()
+}
+
+// exportLossSignaller raises platform.export_degraded for an expiry loss
+// row (ADR-0058 E4.9), or is nil when the ingester is not installed.
+func exportLossSignaller(s *securitySignals) auditexport.LossSignaller {
+	if s == nil {
+		return nil
+	}
+	return s.ingester.IngestExportLoss
 }
 
 // securitySignalOverridesCache is the cache an admin save drops, or nil.
