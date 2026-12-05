@@ -412,17 +412,20 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 	requestID, target := login.requestID, login.targetTo
 	if !ok {
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuthSamlMissingCookie, nil))
+		samlSignInFailed(r, browserapp.SignInStateInvalid)
 		return
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxSAMLResponseBytes)
 	if err := r.ParseForm(); err != nil {
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, err))
+		samlSignInFailed(r, browserapp.SignInAssertionInvalid)
 		return
 	}
 	encoded := r.PostFormValue("SAMLResponse")
 	if encoded == "" {
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuthSamlMissingResponse, nil))
+		samlSignInFailed(r, browserapp.SignInAssertionInvalid)
 		return
 	}
 
@@ -432,12 +435,14 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		// It is logged and not returned: the browser gets one sentence.
 		slog.Error("SAML: the assertion was refused", "err", err, "provider", runtime.origin)
 		http.Error(w, "assertion verification failed", http.StatusUnauthorized)
+		samlSignInFailed(r, browserapp.SignInAssertionInvalid)
 		return
 	}
 	if reason, acceptable := assertionAcceptable(assertion, runtime, requestID); !acceptable {
 		slog.Error("SAML: the assertion is verified but not acceptable",
 			"reason", reason, "provider", runtime.origin)
 		http.Error(w, "assertion verification failed", http.StatusUnauthorized)
+		samlSignInFailed(r, browserapp.SignInAssertionInvalid)
 		return
 	}
 
@@ -451,6 +456,7 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 			"provider", runtime.origin, "authn_instant_present", assertion.AuthnInstant != nil,
 			"max_age_seconds", int64(login.limit/time.Second))
 		http.Redirect(w, r, SignInErrorURL(target), http.StatusFound)
+		samlSignInFailed(r, browserapp.SignInAuthenticationNotRecent)
 		return
 	}
 
@@ -459,6 +465,7 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 	if email == "" {
 		slog.Error("SAML: the assertion carries no email address", "provider", runtime.origin)
 		http.Error(w, "email attribute required", http.StatusBadRequest)
+		samlSignInFailed(r, browserapp.SignInEmailMissing)
 		return
 	}
 
@@ -813,20 +820,24 @@ func (h *SAMLHandler) writeProvisioningFailureWithRequest(w http.ResponseWriter,
 	case errors.Is(err, errUserSuspended):
 		slog.Warn("SAML: suspended user attempted login", "email", email)
 		http.Error(w, "account suspended", http.StatusForbidden)
+		samlSignInFailedAs(r, browserapp.SignInAccountSuspended, suspendedUserID(err))
 	case errors.Is(err, errReservedAccount):
 		slog.Warn("SAML: refused a login as the reserved break-glass account")
 		http.Error(w, "this account cannot sign in through single sign-on", http.StatusForbidden)
+		samlSignInFailed(r, browserapp.SignInReservedAccount)
 	case identityConflictCauseOf(err) == conflictProviderNotBound:
 		// The NameID is linked, but not to this provider and IdP entity id
 		// (issue 2558): usually an edit of the provider's entity id.
 		slog.Warn("SAML: refused a login whose link is bound to another provider or issuer", "email", email)
 		http.Error(w, providerNotBoundMessage, http.StatusConflict)
+		samlSignInFailed(r, browserapp.SignInIdentityConflict)
 	case errors.Is(err, errIdentityConflict):
 		// The subject and the address name two different accounts. Only an
 		// operator can decide which one survives, so the login stops here
 		// rather than picking one.
 		slog.Warn("SAML: refused a login that names two accounts", "email", email)
 		http.Error(w, "this identity is already linked to another account", http.StatusConflict)
+		samlSignInFailed(r, browserapp.SignInIdentityConflict)
 	default:
 		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
 			faults.New(faults.AuthUserProvisioningFailed, err, slog.String("provider", "saml")))
