@@ -27,7 +27,7 @@ const TypeInjectionSource = "derived.injection_source"
 // provenance.author, never as the subject, and notifies only.
 const TypeInjectionAuthor = "derived.injection_author"
 
-// injectionAuthorTypesV1 is registered through builtinSets (taxonomy 1.8.0).
+// injectionAuthorTypesV1 is registered through builtinSets (taxonomy 1.9.0).
 var injectionAuthorTypesV1 = []Type{
 	{
 		Name:         TypeInjectionAuthor,

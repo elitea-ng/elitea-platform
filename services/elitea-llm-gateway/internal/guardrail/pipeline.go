@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
@@ -16,6 +17,17 @@ type Pipeline struct {
 	Rows      []*Row
 	Env       Env
 	Collector *Collector
+	// Cache is the per-run verdict cache (verdictcache.go) and Run the run
+	// of the request; nil, or a Run without an execution id or a project,
+	// caches nothing.
+	Cache *VerdictCache
+	Run   RunScope
+
+	// digestMu guards digests, the keyed content digest of each part text
+	// this pipeline has seen: a part is digested once per pipeline, not
+	// once per detector.
+	digestMu sync.Mutex
+	digests  map[string]string
 }
 
 // Active reports whether the pipeline has a row to run.
@@ -149,7 +161,7 @@ func claimedLabels(kinds []Part, found []partSpan) []string {
 }
 
 func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds []Part, filter detectorFilter, spans [][]span, windowed bool) *Verdict {
-	for _, d := range row.Detectors {
+	for di, d := range row.Detectors {
 		if !filter(d) {
 			continue
 		}
@@ -161,8 +173,7 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 			continue
 		}
 		started := time.Now()
-		views, partial := detectorViews(d, parts, kinds, idx)
-		perView, err := p.detectViews(ctx, d, views)
+		views, perView, partial, err := p.scanDetector(ctx, row, di, d, parts, kinds, idx)
 		latency := time.Since(started)
 		v := Verdict{
 			Stage: p.Stage, Row: row.Name, Detector: d.Name, DetectorType: d.Type,
@@ -170,18 +181,28 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 		}
 		if err != nil {
 			v.Labels = []string{LabelDetectorError}
-			if row.FailMode == FailClosed {
+			switch {
+			case row.FailMode == FailClosed:
 				v.Outcome = OutcomeErrorClosed
 				p.Collector.add(v, latency)
 				return &v
+			case !anyFinding(d, views, perView):
+				v.Outcome = OutcomeErrorOpen
+				p.Collector.add(v, latency)
+				continue
 			}
-			v.Outcome = OutcomeErrorOpen
-			p.Collector.add(v, latency)
-			continue
+			// Fail open, but the cache already knows a finding in a part of
+			// this request: the finding is recorded on the verdict (with the
+			// error and partial coverage), a block action still refuses the
+			// request and a mask action still masks it. Any other action
+			// keeps the outcome error_open (below), so the fail-open counter,
+			// its alert and the guardrail_unavailable signal still see the
+			// failure.
+			partial = true
 		}
 		var found, attack []partSpan
 		for i := range views {
-			for _, f := range slotFindings(d, perView[i]) {
+			for _, f := range slotFindings(d, views[i].crossing(perView[i])) {
 				v.Findings++
 				// A finding label of a system form (slot:, confidence:,
 				// claimed_part:, origin:, found_in:, ...) is dropped: only the
@@ -234,6 +255,12 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 			v.Outcome = OutcomeWarned
 		default:
 			v.Outcome = OutcomeFlagged
+		}
+		if err != nil {
+			// The detector failed on a fail-open entry and the request is
+			// served (a block returned above): error_open, as for any
+			// failure, with the cached findings and their masks applied.
+			v.Outcome = OutcomeErrorOpen
 		}
 		p.Collector.add(v, latency)
 	}
@@ -338,4 +365,250 @@ func (p *Pipeline) checkParts(ctx context.Context, parts []string, kinds []Part)
 		out[i] = applyMasks(part, spans[i])
 	}
 	return out, nil
+}
+
+// anyFinding reports whether a view of d holds a finding that counts.
+func anyFinding(d *Detector, views []view, perView [][]Finding) bool {
+	for i := range views {
+		if len(slotFindings(d, views[i].crossing(perView[i]))) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// scanDetector runs d on the parts idx and returns the views it read with
+// the findings of each. With the per-run verdict cache on, an untrusted
+// part whose result the cache holds is not scanned: it comes back as a view
+// of the whole part with the cached findings, so the caller treats a hit
+// exactly as a scan; a seam view whose parts' result the cache holds is not
+// scanned either. The results of the parts and seams that were scanned are
+// stored (verdictcache.go says which). On an error nothing is stored, and
+// the views and findings returned are the cache hits only.
+func (p *Pipeline) scanDetector(ctx context.Context, row *Row, di int, d *Detector, parts []string, kinds []Part, idx []int) ([]view, [][]Finding, bool, error) {
+	keys := p.cacheKeys(row, di, parts, kinds, idx)
+	if keys == nil {
+		views, partial := detectorViews(d, parts, kinds, idx, idx)
+		perView, err := p.detectViews(ctx, d, views)
+		return views, perView, partial, err
+	}
+	hits := map[int][]Finding{}
+	for _, i := range idx {
+		if k, ok := keys[i]; ok {
+			if f, ok := p.Cache.get(p.Run, k); ok {
+				hits[i] = f
+			}
+		}
+	}
+	_, local := d.impl.(segmentLocal)
+	_, seams := d.impl.(seamReader)
+	if !local && !seams {
+		demoteJoinedNeighbours(hits, kinds, idx)
+	}
+	scan := make([]int, 0, len(idx))
+	for _, i := range idx {
+		if _, hit := hits[i]; hit {
+			p.Cache.hit()
+			continue
+		}
+		if _, ok := keys[i]; ok {
+			p.Cache.miss()
+		}
+		scan = append(scan, i)
+	}
+	views, partial := detectorViews(d, parts, kinds, scan, idx)
+	// A seam view whose parts all have keys is cached by their digests.
+	seamKeys := map[int]cacheKey{}
+	cached := map[int][]Finding{}
+	run := make([]view, 0, len(views))
+	runAt := make([]int, 0, len(views))
+	for vi := range views {
+		if views[vi].seam {
+			if k, ok := seamKey(keys, views[vi]); ok {
+				if f, ok := p.Cache.get(p.Run, k); ok {
+					p.Cache.hit()
+					cached[vi] = f
+					continue
+				}
+				p.Cache.miss()
+				seamKeys[vi] = k
+			}
+		}
+		run = append(run, views[vi])
+		runAt = append(runAt, vi)
+	}
+	ran, err := p.detectViews(ctx, d, run)
+	if err != nil {
+		var hv []view
+		var hf [][]Finding
+		for vi, f := range cached {
+			hv, hf = append(hv, views[vi]), append(hf, f)
+		}
+		hv, hf = appendHits(hv, hf, hits, parts, kinds, idx)
+		return hv, hf, partial, err
+	}
+	perView := make([][]Finding, len(views))
+	for j, vi := range runAt {
+		perView[vi] = ran[j]
+	}
+	for vi, f := range cached {
+		perView[vi] = f
+	}
+	p.storeResults(keys, parts, views, perView, partLimit(d))
+	for vi, k := range seamKeys {
+		p.Cache.put(p.Run, k, perView[vi])
+	}
+	views, perView = appendHits(views, perView, hits, parts, kinds, idx)
+	return views, perView, partial, nil
+}
+
+// appendHits adds a view of the whole part, with its cached findings, for
+// every cache hit.
+func appendHits(views []view, perView [][]Finding, hits map[int][]Finding, parts []string, kinds []Part, idx []int) ([]view, [][]Finding) {
+	for _, i := range idx {
+		if f, hit := hits[i]; hit {
+			views = append(views, view{text: parts[i], segs: []seg{{part: i, viewEnd: len(parts[i])}}, class: partAt(kinds, i).viewClass()})
+			perView = append(perView, f)
+		}
+	}
+	return views, perView
+}
+
+// seamKey is the cache key of a seam view: the digests of the parts it
+// reads, in order. A seam's text is fixed by those parts' texts (the window
+// is a constant of the detector), so its findings, in view offsets, are
+// too. ok is false when a part of the seam has no key.
+func seamKey(keys map[int]cacheKey, v view) (cacheKey, bool) {
+	var b strings.Builder
+	var first cacheKey
+	for n, sg := range v.segs {
+		k, ok := keys[sg.part]
+		if !ok {
+			return cacheKey{}, false
+		}
+		if n == 0 {
+			first = k
+		}
+		b.WriteString(k.digest)
+		b.WriteByte(0)
+	}
+	if len(v.segs) == 0 {
+		return cacheKey{}, false
+	}
+	return cacheKey{digest: "seam\x00" + b.String(), revision: first.revision, detector: first.detector, kind: v.class}, true
+}
+
+// demoteJoinedNeighbours drops from hits every cached part next to a part
+// that will be scanned, for a detector that reads parts together (regex,
+// the generic http adapter, the vendor adapters' units): the part is scanned
+// again with its neighbour, so a match across the two is still found.
+// Neighbours are consecutive parts of one view class in idx order, the
+// order in which joinedViews and unitViews put parts side by side.
+func demoteJoinedNeighbours(hits map[int][]Finding, kinds []Part, idx []int) {
+	groups := map[PartKind][]int{}
+	for _, i := range idx {
+		c := partAt(kinds, i).viewClass()
+		groups[c] = append(groups[c], i)
+	}
+	var demote []int
+	for _, g := range groups {
+		for n, i := range g {
+			if _, hit := hits[i]; hit {
+				continue
+			}
+			if n > 0 {
+				demote = append(demote, g[n-1])
+			}
+			if n+1 < len(g) {
+				demote = append(demote, g[n+1])
+			}
+		}
+	}
+	for _, i := range demote {
+		delete(hits, i)
+	}
+}
+
+// cacheKeys returns the cache key of every part of idx whose result may be
+// cached, or nil when the cache is off for this run: no cache, no run, no
+// row revision, no content digest key, or no untrusted part.
+func (p *Pipeline) cacheKeys(row *Row, di int, parts []string, kinds []Part, idx []int) map[int]cacheKey {
+	if p.Cache == nil || !p.Run.valid() || row.Revision == "" || p.Env.ContentDigest == nil {
+		return nil
+	}
+	var keys map[int]cacheKey
+	for _, i := range idx {
+		k := partAt(kinds, i).Kind
+		if k != PartToolResult && k != PartEnvelope {
+			continue
+		}
+		digest := p.contentDigest(parts[i])
+		if digest == "" {
+			// The content digest key is missing: no key for any part.
+			return nil
+		}
+		if keys == nil {
+			keys = map[int]cacheKey{}
+		}
+		// The kind is in the key: a detector may read a tool result and an
+		// envelope of the same text differently (toolResultReader).
+		keys[i] = cacheKey{digest: digest, revision: row.Revision, detector: di, kind: k}
+	}
+	return keys
+}
+
+// contentDigest is Env.ContentDigest of text, computed once per pipeline.
+func (p *Pipeline) contentDigest(text string) string {
+	p.digestMu.Lock()
+	defer p.digestMu.Unlock()
+	if d, ok := p.digests[text]; ok {
+		return d
+	}
+	d := p.Env.ContentDigest(text)
+	if p.digests == nil {
+		p.digests = map[string]string{}
+	}
+	p.digests[text] = d
+	return d
+}
+
+// storeResults caches the findings of every scanned part with a key that
+// was read in full (and is not longer than limit, when limit is set) and
+// whose findings all lie inside it.
+func (p *Pipeline) storeResults(keys map[int]cacheKey, parts []string, views []view, perView [][]Finding, limit int) {
+	covered := map[int]int{}
+	byPart := map[int][]Finding{}
+	tainted := map[int]bool{}
+	for v := range views {
+		if views[v].seam {
+			continue
+		}
+		for _, sg := range views[v].segs {
+			covered[sg.part] += sg.viewEnd - sg.viewStart
+		}
+		for _, f := range perView[v] {
+			spans := views[v].spans(f)
+			if len(spans) != 1 {
+				// Crosses into another part, or cannot be placed: the result
+				// depends on more than this part's text.
+				for _, sg := range views[v].segs {
+					tainted[sg.part] = true
+				}
+				continue
+			}
+			s := spans[0]
+			whole := s.start == 0 && s.end == len(parts[s.part])
+			byPart[s.part] = append(byPart[s.part], Finding{
+				Start: s.start, End: s.end, Whole: f.Whole && whole,
+				Label: f.Label, Score: f.Score, Confidence: f.Confidence,
+			})
+		}
+	}
+	for i, k := range keys {
+		n, scanned := covered[i]
+		if !scanned || n != len(parts[i]) || tainted[i] || (limit > 0 && len(parts[i]) > limit) {
+			continue
+		}
+		p.Cache.put(p.Run, k, byPart[i])
+	}
 }

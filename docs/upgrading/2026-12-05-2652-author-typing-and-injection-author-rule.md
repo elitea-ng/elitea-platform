@@ -21,7 +21,7 @@
 - A signal's source record may now be the canonical lowercase UUID of a
   message group (attachments and messages, as the worker marks them), as
   well as a decimal row id. The gateway used to drop a UUID record.
-- Taxonomy 1.8.0 adds the rule type `derived.injection_author`: one
+- Taxonomy 1.9.0 adds the rule type `derived.injection_author`: one
   author's content flagged as `content.prompt_injection` in the runs of 3
   distinct other people within 24 hours (`high`; one reader's repeated runs
   count once). It names the author only in
@@ -34,7 +34,7 @@
 **Who is affected.** Installs that record gateway security signals. A SIEM
 rule on `content.prompt_injection` sees fewer of them for a person's own
 content and more `content.jailbreak`; a receiver that validates
-`signal.taxonomy_version` should accept 1.8.0.
+`signal.taxonomy_version` should accept 1.9.0.
 
 **What to do.** Upgrade elitea-main before the LLM gateway. An older Elitea
 refuses a jailbreak that carries a provenance; an older gateway sends no

@@ -217,3 +217,21 @@ func TestLeadingLabel(t *testing.T) {
 		}
 	}
 }
+
+// The built-in injection heuristic (E1.11, issue 2352) is its own detector
+// class, declared low: its prompt attacks are typed like any other and
+// carry the heuristic's class, never the classifier's.
+func TestInjectionHeuristicClassIsLow(t *testing.T) {
+	if c, ok := DetectorConfidence(DetectorInjectionHeuristic); !ok || c != ConfidenceLow {
+		t.Fatalf("injection-heuristic confidence %q %v, want low", c, ok)
+	}
+	labels := []string{LabelPromptInjection, LabelSlotPromptInjection, OriginLabel(OriginServer), FoundInLabel(FoundInToolResult)}
+	m, ok := MapVerdict(DetectorTypeInjectionHeuristic, labels, Flagged)
+	if !ok || m.Type != SignalPromptInjection || m.Detector != DetectorInjectionHeuristic || m.ActorRole != ActorAffected {
+		t.Fatalf("heuristic injection: %+v %v", m, ok)
+	}
+	labels = []string{LabelPromptInjection, OriginLabel(OriginClient), FoundInLabel(FoundInUserTurn)}
+	if m, ok := MapVerdict(DetectorTypeInjectionHeuristic, labels, Flagged); !ok || m.Type != SignalJailbreak || m.Detector != DetectorInjectionHeuristic {
+		t.Fatalf("heuristic jailbreak: %+v %v", m, ok)
+	}
+}
