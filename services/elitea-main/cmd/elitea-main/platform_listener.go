@@ -73,12 +73,14 @@ const ModelServiceWorkerIdentityEnv = "ELITEA_MODEL_SERVICE_WORKER_IDENTITY"
 // marked as an engine's.
 const ModelServiceEngineIdentityEnv = "ELITEA_MODEL_SERVICE_ENGINE_IDENTITY"
 
-// GatewaySignAssemblerEnv turns on signing the assembler (scheme v3) for the
-// gateway: "true" or "false", empty is false. OFF by default in this release:
-// a gateway older than this release refuses v3 with 403, and the chart cannot
-// roll the gateway before elitea-main, so the operator turns it on once every
-// gateway replica runs this release. Off, worker and engine calls are signed
-// v1/v2 byte for byte as before. E1.6a (#2347) flips the default.
+// GatewaySignAssemblerEnv switches signing the assembler (scheme v3) for the
+// gateway: "true" or "false", empty is true. ON by default (ADR-0058 E1.6a,
+// #2347): the gateway honours untrusted envelopes and tool results only on
+// a request a trusted assembler built, so an unsigned worker call is caller
+// text. A gateway older than #3249 refuses v3 with 403: every gateway
+// replica must run #3249 or later before this elitea-main starts (upgrade
+// note 2026-12-04-2347). "false" signs worker and engine calls v1/v2 byte
+// for byte as before.
 const GatewaySignAssemblerEnv = "ELITEA_GATEWAY_SIGN_ASSEMBLER"
 
 // ArtifactServiceClientsEnv lists the identities admitted to
@@ -126,12 +128,13 @@ func platformClientsFromEnv(getenv func(string) string) platformClients {
 }
 
 // assemblerPeers are the ModelService peers whose calls carry an assembler:
-// none while GatewaySignAssemblerEnv is off, so every call is signed v1/v2.
+// none while GatewaySignAssemblerEnv is "false", so every call is signed
+// v1/v2. Unset is on.
 func assemblerPeers(clients platformClients) (llmproxy.AssemblerPeers, error) {
 	switch clients.SignAssembler {
-	case "", "false":
+	case "false":
 		return llmproxy.AssemblerPeers{}, nil
-	case "true":
+	case "", "true":
 		return llmproxy.AssemblerPeers{Worker: clients.ModelWorker, Engine: clients.ModelEngine}, nil
 	default:
 		return llmproxy.AssemblerPeers{}, fmt.Errorf("%s must be \"true\" or \"false\", got %q", GatewaySignAssemblerEnv, clients.SignAssembler)
@@ -186,7 +189,7 @@ func platformServicesWithAdmit(publicHandler, admitHandler http.Handler, clients
 		return nil, err
 	}
 	if logger != nil {
-		logger.Info("model service assembler signing", "enabled", clients.SignAssembler == "true",
+		logger.Info("model service assembler signing", "enabled", clients.SignAssembler != "false",
 			"setting", GatewaySignAssemblerEnv)
 	}
 	modelServer, err := modelgrpc.NewServer(publicHandler, logger, modelgrpc.WithAssemblerPeers(peers))

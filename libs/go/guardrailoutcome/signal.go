@@ -133,6 +133,12 @@ const (
 	// LabelConfidencePrefix prefixes the verdict label that states the
 	// verdict's confidence: "confidence:<level>".
 	LabelConfidencePrefix = "confidence:"
+	// LabelClaimedPartPrefix prefixes the verdict label that records the
+	// part kind a client claimed on a request no trusted assembler built
+	// ("claimed_part:tool_result", "claimed_part:envelope",
+	// "claimed_part:user_turn"; ADR-0058 decision 3, E1.6a). It is a system
+	// label: it never changes the type or the disposition.
+	LabelClaimedPartPrefix = "claimed_part:"
 	// labelPII and labelPIIPrefix are the personal-data labels of the
 	// classifier adapters ("pii", "pii:<entity>").
 	labelPII       = "pii"
@@ -140,7 +146,7 @@ const (
 )
 
 // systemLabels are verdict labels the gateway adds; they are not findings.
-var systemLabelPrefixes = []string{"slot:", LabelConfidencePrefix}
+var systemLabelPrefixes = []string{"slot:", LabelConfidencePrefix, LabelClaimedPartPrefix}
 
 var systemLabels = []string{"partial_coverage", "detector_error", "agent_unresolved"}
 

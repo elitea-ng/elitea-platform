@@ -33,6 +33,7 @@ package llmproxy
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -149,8 +150,8 @@ func signalDetector(class, detectorType string) *signalpub.Detector {
 }
 
 // signalLabels is the verdict's labels that fit a signal: each parsed, the
-// confidence label first, at most signalpub.MaxLabels minus the context
-// labels.
+// confidence and claimed_part labels first, at most signalpub.MaxLabels
+// minus the context labels.
 func signalLabels(labels []string) signalpub.Labels {
 	limit := signalpub.MaxLabels - signalContextLabels
 	var first, rest signalpub.Labels
@@ -159,7 +160,7 @@ func signalLabels(labels []string) signalpub.Labels {
 		if err != nil {
 			continue
 		}
-		if guardrailoutcome.ConfidenceFromLabels([]string{l}) != "" {
+		if guardrailoutcome.ConfidenceFromLabels([]string{l}) != "" || strings.HasPrefix(l, guardrailoutcome.LabelClaimedPartPrefix) {
 			first = append(first, p)
 			continue
 		}

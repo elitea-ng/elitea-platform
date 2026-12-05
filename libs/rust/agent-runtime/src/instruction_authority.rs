@@ -49,6 +49,14 @@ struct Snapshot {
     /// active instruction. Absent in every snapshot frozen before the field.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     untrusted: bool,
+    /// The source record id of an untrusted skill (its skill version), set
+    /// by elitea-main (ADR-0058 E1.18a); copied into the envelope header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    record: Option<String>,
+    /// The asking user wrote the untrusted skill's version (ADR-0058
+    /// E1.18a); copied into the envelope header.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    author_is_actor: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -146,6 +154,8 @@ impl InstructionPlan {
             icon_meta: Value::Null,
             kind: "project_context".to_owned(),
             untrusted: false,
+            record: None,
+            author_is_actor: false,
         };
         snapshot.validate().map_err(|_| invalid())?;
         if context.activation_description.is_empty() {
@@ -185,6 +195,10 @@ impl InstructionPlan {
                     .filter(|_| snapshot.untrusted)
                 {
                     existing.untrusted = true;
+                    if existing.record.is_none() {
+                        existing.record.clone_from(&snapshot.record);
+                        existing.author_is_actor = snapshot.author_is_actor;
+                    }
                 }
             } else {
                 self.catalog.insert(snapshot.id.clone(), snapshot);
@@ -379,7 +393,16 @@ impl Snapshot {
     /// never an instruction; a delimiter inside it cannot close the envelope.
     fn framed_content(&self) -> String {
         if self.untrusted {
-            crate::untrusted::envelope(&format!("skill:{}", self.name), &self.content)
+            let source = format!("skill:{}", self.name);
+            let header = crate::untrusted::EnvelopeHeader {
+                fields: crate::untrusted::ProvenanceFields {
+                    record: self.record.as_deref(),
+                    author_is_actor: self.author_is_actor,
+                    ..crate::untrusted::ProvenanceFields::default()
+                },
+                ..crate::untrusted::EnvelopeHeader::new(&source)
+            };
+            crate::untrusted::write_envelope(&header, &self.content)
         } else {
             self.content.clone()
         }
@@ -761,6 +784,16 @@ pub fn valid_state_delta(delta: &std::collections::HashMap<String, Value>) -> bo
 /// and `revision` the digest ([`content_digest`]) of the instructions.
 fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
     let object = skill.as_object().ok_or_else(invalid)?;
+    // ADR-0058 E1.18a: a malformed author mark refuses the snapshot like any
+    // other malformed field. The marks are kept only on an untrusted
+    // snapshot, the only one the model reads in an envelope.
+    let marks = crate::untrusted::AuthorMarks::from_object(object).map_err(|_| invalid())?;
+    let untrusted = object.get("trust").and_then(Value::as_str) == Some("untrusted");
+    let marks = if untrusted {
+        marks
+    } else {
+        crate::untrusted::AuthorMarks::default()
+    };
     let text = |key: &str| {
         object
             .get(key)
@@ -782,7 +815,9 @@ fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
         skill_id: object.get("skill_id").cloned().unwrap_or(Value::Null),
         icon_meta: object.get("icon_meta").cloned().unwrap_or(Value::Null),
         kind: "skill".to_owned(),
-        untrusted: object.get("trust").and_then(Value::as_str) == Some("untrusted"),
+        untrusted,
+        record: marks.record,
+        author_is_actor: marks.author_is_actor,
     };
     snapshot.validate().map_err(|_| invalid())?;
     Ok(snapshot)

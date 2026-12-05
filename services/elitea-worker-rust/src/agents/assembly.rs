@@ -1010,6 +1010,10 @@ pub(crate) fn pipeline_state_history(
 struct HistoryEntry<'a> {
     role: &'static str,
     author: Option<(elitea_agent_runtime::untrusted::MessageAuthorKind, &'a str)>,
+    /// The author marks elitea-main computed for a named author's message
+    /// (ADR-0058 E1.18a): its message group and whether its sender is the
+    /// asking user. Empty for a history written by an older Main.
+    marks: elitea_agent_runtime::untrusted::AuthorMarks,
     texts: Vec<&'a str>,
 }
 
@@ -1036,8 +1040,13 @@ impl HistoryEntry<'_> {
             }
             None => joined,
         };
-        vec![elitea_agent_runtime::untrusted::message_envelope(
-            kind, name, &inner,
+        let header = elitea_agent_runtime::untrusted::EnvelopeHeader {
+            author: Some((kind, name)),
+            fields: self.marks.fields(),
+            ..elitea_agent_runtime::untrusted::EnvelopeHeader::new("message")
+        };
+        vec![elitea_agent_runtime::untrusted::write_envelope(
+            &header, &inner,
         )]
     }
 }
@@ -1055,7 +1064,13 @@ fn admitted_history_entry(value: &Value) -> Result<HistoryEntry<'_>, NativeAgent
     // person other than the one asking, carries its author. It reaches the
     // model as a user-role, labelled, untrusted message, never as an unnamed
     // `assistant`; only the reader's own answers are `model`.
-    let author = history_author(additional)?;
+    let (author, marks) = match history_author(additional)? {
+        Some((kind, name, marks)) => (Some((kind, name)), marks),
+        None => (
+            None,
+            elitea_agent_runtime::untrusted::AuthorMarks::default(),
+        ),
+    };
     let role = match (message.get("role").and_then(Value::as_str), author) {
         (Some("user"), _) => "user",
         (Some("assistant"), None) => "model",
@@ -1105,19 +1120,30 @@ fn admitted_history_entry(value: &Value) -> Result<HistoryEntry<'_>, NativeAgent
     Ok(HistoryEntry {
         role,
         author,
+        marks,
         texts,
     })
 }
 
 /// The `elitea_author` of a history message, when it names one; the only
 /// key `additional_kwargs` may hold.
+///
+/// ADR-0058 E1.18a (#2566): beside `kind` and `name`, elitea-main writes
+/// `record` (the message group) and `author_is_actor` (the sender is the
+/// asking user), computed from its own rows. Both are optional, so a
+/// history written by an older Main still admits; a malformed value, or any
+/// other key, is refused as invalid input.
 fn history_author(
     additional: &Map<String, Value>,
 ) -> Result<
-    Option<(elitea_agent_runtime::untrusted::MessageAuthorKind, &str)>,
+    Option<(
+        elitea_agent_runtime::untrusted::MessageAuthorKind,
+        &str,
+        elitea_agent_runtime::untrusted::AuthorMarks,
+    )>,
     NativeAgentAssemblyError,
 > {
-    use elitea_agent_runtime::untrusted::MessageAuthorKind;
+    use elitea_agent_runtime::untrusted::{AuthorMarks, MessageAuthorKind};
     if additional.is_empty() {
         return Ok(None);
     }
@@ -1135,8 +1161,13 @@ fn history_author(
     let author = additional
         .get("elitea_author")
         .and_then(Value::as_object)
-        .filter(|author| author.len() == 2)
+        .filter(|author| {
+            author
+                .keys()
+                .all(|key| matches!(key.as_str(), "kind" | "name" | "record" | "author_is_actor"))
+        })
         .ok_or_else(invalid_profile)?;
+    let marks = AuthorMarks::from_object(author).map_err(|_| invalid_profile())?;
     let kind = match author.get("kind").and_then(Value::as_str) {
         Some("agent") => MessageAuthorKind::Agent,
         Some("person") => MessageAuthorKind::Person,
@@ -1147,7 +1178,7 @@ fn history_author(
         .and_then(Value::as_str)
         .filter(|name| !name.contains('\0'))
         .ok_or_else(invalid_profile)?;
-    Ok(Some((kind, name)))
+    Ok(Some((kind, name, marks)))
 }
 
 fn application_model(
