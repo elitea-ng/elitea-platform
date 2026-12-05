@@ -133,6 +133,16 @@ fn output_continuation_prompt(original_request: &str, visible_content: &str) -> 
 /// `human_message_content`). With no attachments this is a bare
 /// `Content::new("user").with_text(..)`, so an ordinary turn is untouched.
 ///
+/// ADR-0058 E1.16 (#2564): this is the one place where the person's own text
+/// becomes a model part, and it goes through
+/// [`elitea_agent_runtime::untrusted::neutralize`] here, so a typed
+/// `<untrusted ...>` reaches the model (and the gateway) as `&lt;untrusted ...>`:
+/// plain text of the person's turn, never an envelope. Only the text is
+/// neutralised, before the attachment blocks the worker writes itself are
+/// appended; the request's `user_input` (what Main stores and shows) is not
+/// changed. A pipeline's `input` and `messages`, and the text its pause and
+/// resume paths read, come from this content, so they carry the same text.
+///
 /// `attachments` is the RESOLVED chunk list, not `payload.input_attachments`:
 /// the assembly reads each pending document over the live claim first and
 /// splices its text in beside its header (`attachments::read_attachment_documents`
@@ -146,7 +156,7 @@ fn ordinary_user_content(
     user_text: String,
     attachments: &[Value],
 ) -> Content {
-    let base = Content::new("user").with_text(if output_continuation {
+    let text = if output_continuation {
         output_continuation_prompt(
             &user_text,
             request
@@ -157,7 +167,12 @@ fn ordinary_user_content(
         )
     } else {
         user_text
-    });
+    };
+    let base =
+        Content::new("user").with_text(match elitea_agent_runtime::untrusted::neutralize(&text) {
+            std::borrow::Cow::Borrowed(_) => text,
+            std::borrow::Cow::Owned(neutralized) => neutralized,
+        });
     attachments::append_attachment_parts(base, attachments)
 }
 
