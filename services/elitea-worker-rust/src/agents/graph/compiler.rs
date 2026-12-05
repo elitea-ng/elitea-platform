@@ -91,6 +91,10 @@ use super::map_yaml::{
     MAP_JOIN_MERGE, MAP_REDUCTION_AND_JOIN, MAP_REDUCTION_AND_ON_ERROR, MapNodeDefinition,
     MapYamlError,
 };
+use super::model_prompt::{
+    INPUT_ORIGIN_STATE_KEY, PipelineSource, PromptOrigins, TURN_ATTACHMENTS_STATE_KEY,
+    turn_attachments_value,
+};
 use super::{pipeline_completed_event, pipeline_result_event};
 use map_compiler::validate_map_ownership;
 pub(crate) use parallel_compiler::refuse_child_parallel;
@@ -157,6 +161,8 @@ const INTERNAL_RESULT_KEYS: &[&str] = &[
     super::static_pause::STATIC_AFTER_CHECKPOINTS_STATE_KEY,
     super::static_pause::STATIC_TEXT_RESUME_STATE_KEY,
     PIPELINE_RESULT_TRACE_STATE_KEY,
+    TURN_ATTACHMENTS_STATE_KEY,
+    INPUT_ORIGIN_STATE_KEY,
 ];
 
 #[derive(Clone, Deserialize)]
@@ -1259,6 +1265,27 @@ impl PipelineNodeDefinition {
         }
     }
 
+    /// The source a value this node writes carries into a model prompt
+    /// (ADR-0058 E1.16). A HITL node writes the person's `edit` value
+    /// ([`Self::edit_state_key`]); Decision, Router and Printer nodes write
+    /// no declared key.
+    const fn prompt_source(&self) -> Option<PipelineSource> {
+        match self {
+            Self::Code(_) => Some(PipelineSource::Code),
+            Self::Application(_) => Some(PipelineSource::Agent),
+            Self::Parallel(_) => Some(PipelineSource::Parallel),
+            Self::Map(_) => Some(PipelineSource::Map),
+            Self::DirectTool(_) => Some(PipelineSource::Toolkit),
+            Self::Http(_) => Some(PipelineSource::Http),
+            Self::Db(_) => Some(PipelineSource::Db),
+            Self::Llm(_) => Some(PipelineSource::Llm),
+            Self::StateModifier(_) => Some(PipelineSource::StateModifier),
+            Self::SplitOut(_) => Some(PipelineSource::SplitOut),
+            Self::Aggregate(_) => Some(PipelineSource::Aggregate),
+            Self::Decision(_) | Self::Hitl(_) | Self::Printer(_) | Self::Router(_) => None,
+        }
+    }
+
     fn edit_state_key(&self) -> Option<&str> {
         match self {
             Self::Hitl(node) => node.edit_state_key(),
@@ -1412,7 +1439,79 @@ impl PipelineDefinition {
                 code.bind_debug_definition(definition.definition_digest, yaml_pin);
             }
         }
+        definition.bind_prompt_origins();
         Ok(definition)
+    }
+
+    /// How the LLM node `node` embeds the value of `key` (tests).
+    #[cfg(test)]
+    pub(super) fn llm_prompt_origin(
+        &self,
+        node: &str,
+        key: &str,
+        state: &adk_rust::graph::State,
+    ) -> Option<super::model_prompt::PromptOrigin> {
+        self.nodes.iter().find_map(|candidate| match candidate {
+            PipelineNodeDefinition::Llm(llm) if llm.id() == node => {
+                Some(llm.prompt_origins().origin(key, state))
+            }
+            _ => None,
+        })
+    }
+
+    /// ADR-0058 E1.16 (option B): which node kinds write which state key,
+    /// handed to every node that builds a model prompt, so a value reaches
+    /// the model as the person's text only when only the person writes it
+    /// (`input`, `messages`, a HITL `edit` key) and in an envelope naming
+    /// its writer otherwise.
+    fn bind_prompt_origins(&mut self) {
+        let mut origins = PromptOrigins::default();
+        for node in &self.nodes {
+            if let Some(key) = node.edit_state_key() {
+                origins.add_edit_key(key);
+            }
+            let Some(source) = node.prompt_source() else {
+                continue;
+            };
+            // A cleaned key is reset to its default, never given content.
+            for key in node.output_keys() {
+                origins.add_writer(key, source);
+            }
+            // A code or tool node without declared outputs writes its result
+            // into `messages` (`code_result.rs`, `direct_tool.rs`).
+            if node.output_keys().is_empty()
+                && matches!(
+                    node,
+                    PipelineNodeDefinition::Code(_) | PipelineNodeDefinition::DirectTool(_)
+                )
+            {
+                origins.add_writer("messages", source);
+            }
+        }
+        let origins = Arc::new(origins);
+        for node in &mut self.nodes {
+            match node {
+                PipelineNodeDefinition::Llm(llm) => llm.set_prompt_origins(Arc::clone(&origins)),
+                PipelineNodeDefinition::Decision(decision) => {
+                    decision.set_prompt_origins(Arc::clone(&origins));
+                }
+                PipelineNodeDefinition::Application(application) => {
+                    application.set_prompt_origins(Arc::clone(&origins));
+                }
+                PipelineNodeDefinition::Code(_)
+                | PipelineNodeDefinition::Parallel(_)
+                | PipelineNodeDefinition::Map(_)
+                | PipelineNodeDefinition::DirectTool(_)
+                | PipelineNodeDefinition::Hitl(_)
+                | PipelineNodeDefinition::Http(_)
+                | PipelineNodeDefinition::Db(_)
+                | PipelineNodeDefinition::Printer(_)
+                | PipelineNodeDefinition::Router(_)
+                | PipelineNodeDefinition::StateModifier(_)
+                | PipelineNodeDefinition::SplitOut(_)
+                | PipelineNodeDefinition::Aggregate(_) => {}
+            }
+        }
     }
 
     #[allow(
@@ -2587,6 +2686,7 @@ impl PipelineDefinition {
             APPLICATION_MESSAGES_STATE_KEY.to_owned(),
             APPLICATION_RESULT_STATE_KEY.to_owned(),
             APPLICATION_VISIT_STATE_KEY.to_owned(),
+            super::application::APPLICATION_INPUT_ORIGIN_STATE_KEY.to_owned(),
             HITL_RESUME_STATE_KEY.to_owned(),
             DIRECT_TOOL_RESUME_STATE_KEY.to_owned(),
             LLM_TOOL_RESUME_STATE_KEY.to_owned(),
@@ -2594,6 +2694,8 @@ impl PipelineDefinition {
             super::static_pause::STATIC_TEXT_RESUME_STATE_KEY.to_owned(),
             PIPELINE_NODE_EVENT_SCOPE_STATE_KEY.to_owned(),
             PIPELINE_RESULT_TRACE_STATE_KEY.to_owned(),
+            TURN_ATTACHMENTS_STATE_KEY.to_owned(),
+            INPUT_ORIGIN_STATE_KEY.to_owned(),
         ]);
         channels.extend(self.state.keys().cloned());
         if self.settings.uses_execute_once() {
@@ -4003,21 +4105,31 @@ fn invocation_state(
         .map(|defaults| defaults.clone().into_iter().collect())
         .unwrap_or_default();
     if resume.is_none() {
-        let text = context
+        // ADR-0058 E1.16 (option B): `input` is what the person typed, byte
+        // for byte: the first text part (`session.rs`
+        // `ordinary_user_content`). The attachment blocks the worker wrote
+        // after it are carried apart, and a model prompt that embeds the
+        // typed text gets them after it (`model_prompt.rs`).
+        let mut texts = context
             .user_content()
             .parts
             .iter()
             .filter_map(|part| match part {
                 Part::Text { text } => Some(text.as_str()),
                 _ => None,
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        if !text.is_empty() {
-            state.insert("input".to_owned(), json!(text));
+            });
+        let typed = texts.next().unwrap_or_default();
+        let attachments = texts.collect::<Vec<_>>();
+        if !typed.is_empty() || !attachments.is_empty() {
+            state.insert("input".to_owned(), json!(typed));
             state.insert(
                 "messages".to_owned(),
-                json!([{"role": "user", "content": text}]),
+                json!([{"role": "user", "content": typed}]),
+            );
+            // A new turn replaces the last turn's blocks, or clears them.
+            state.insert(
+                TURN_ATTACHMENTS_STATE_KEY.to_owned(),
+                turn_attachments_value(typed, &attachments).unwrap_or(serde_json::Value::Null),
             );
         }
     }
@@ -4637,6 +4749,8 @@ pub(super) fn reserved_user_state_key(key: &str) -> bool {
         || key == PARALLEL_LLM_INPUTS_STATE_KEY
         || key == PIPELINE_NODE_EVENT_SCOPE_STATE_KEY
         || key == PIPELINE_RESULT_TRACE_STATE_KEY
+        || key == TURN_ATTACHMENTS_STATE_KEY
+        || key == INPUT_ORIGIN_STATE_KEY
         || key == elitea_agent_runtime::graph::node_settings::EXECUTED_ONCE_KEY
         || matches!(
             key,
@@ -4644,6 +4758,7 @@ pub(super) fn reserved_user_state_key(key: &str) -> bool {
                 | APPLICATION_MESSAGES_STATE_KEY
                 | APPLICATION_RESULT_STATE_KEY
                 | APPLICATION_VISIT_STATE_KEY
+                | super::application::APPLICATION_INPUT_ORIGIN_STATE_KEY
                 | SUBGRAPH_RESULT_NODE
                 | SUBGRAPH_ENTRY_NODE
                 | FINISHED_TURN_NODE

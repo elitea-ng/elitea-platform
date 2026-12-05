@@ -18,9 +18,9 @@ use tracing::Instrument as _;
 
 use super::compiler::PIPELINE_YAML_BUDGET;
 use super::llm::{
-    LlmExecutionInput, LlmNodeDefinition, PipelineLlmAgentFactory, normalize_mapping_value,
-    parse_messages, render_fstring, run_model_agent_text,
+    LlmExecutionInput, LlmNodeDefinition, PipelineLlmAgentFactory, run_model_agent_text,
 };
+use super::model_prompt::{PromptOrigins, PromptView};
 use super::router::{RouteTargets, graph_target};
 use super::yaml::{valid_graph_id, valid_output_key};
 use crate::bounded_yaml;
@@ -61,6 +61,8 @@ pub(super) struct DecisionNodeDefinition {
     description: String,
     inputs: Vec<String>,
     routes: RouteTargets,
+    /// How each state value reaches the prompt (ADR-0058 E1.16).
+    prompt_origins: Arc<PromptOrigins>,
 }
 
 impl DecisionNodeDefinition {
@@ -112,6 +114,7 @@ impl DecisionNodeDefinition {
             description: raw.description,
             inputs,
             routes,
+            prompt_origins: Arc::default(),
         })
     }
 
@@ -139,42 +142,63 @@ impl DecisionNodeDefinition {
         copy_digest(context.finish().as_ref())
     }
 
+    /// The pipeline's prompt origins (which node kinds write which key).
+    pub(super) fn set_prompt_origins(&mut self, origins: Arc<PromptOrigins>) {
+        self.prompt_origins = origins;
+    }
+
+    /// The Decision prompt, built at the model-prompt boundary
+    /// ([`super::model_prompt`]): the fixed instruction, the route labels and
+    /// the description template are the author's; each decisional input is
+    /// its state value by origin (the person's text neutralised, a node
+    /// output in its envelope); `messages` is the history.
     fn execution_input(&self, state: &State) -> Result<LlmExecutionInput, DecisionExecutionError> {
-        let mut history = Vec::new();
-        let mut additional = String::new();
-        for field in &self.inputs {
-            if field == "messages" {
-                history = state
-                    .get(field)
-                    .map(parse_messages)
-                    .transpose()
-                    .map_err(|_| DecisionExecutionError::InvalidInput)?
-                    .unwrap_or_default();
-                continue;
-            }
-            if additional.is_empty() {
-                additional.push_str("### Additional info: ");
-            }
-            let value = state
-                .get(field)
-                .map(normalize_mapping_value)
-                .transpose()
-                .map_err(|_| DecisionExecutionError::InvalidInput)?
-                .unwrap_or_default();
-            additional.push_str(field);
-            additional.push_str(": ");
-            additional.push_str(&value);
-            additional.push('\n');
-            ensure_prompt_bound(&additional)?;
-        }
-        let description = render_fstring(&self.description, state)
-            .map_err(|_| DecisionExecutionError::InvalidInput)?;
+        let view = PromptView::new(state, &self.prompt_origins);
+        let invalid = |_| DecisionExecutionError::InvalidInput;
+        let history = if self.inputs.iter().any(|field| field == "messages")
+            && state.contains_key("messages")
+        {
+            view.messages("messages").map_err(invalid)?
+        } else {
+            Vec::new()
+        };
         let steps = self.routes.labels().collect::<Vec<_>>().join(",");
-        let prompt = DECISION_PROMPT
-            .replace("{steps}", &steps)
-            .replace("{description}", &description)
-            .replace("{additional_info}", &additional);
-        ensure_prompt_bound(&prompt)?;
+        let (head, rest) = DECISION_PROMPT
+            .split_once("{steps}")
+            .ok_or(DecisionExecutionError::InvalidInput)?;
+        let (middle, rest) = rest
+            .split_once("{description}")
+            .ok_or(DecisionExecutionError::InvalidInput)?;
+        let (before_additional, tail) = rest
+            .split_once("{additional_info}")
+            .ok_or(DecisionExecutionError::InvalidInput)?;
+        let mut prompt = view.composer();
+        prompt.author(head);
+        prompt.author(&steps);
+        prompt.author(middle);
+        prompt.template(&self.description).map_err(invalid)?;
+        prompt.author(before_additional);
+        let additional_start = prompt.content_bytes();
+        for field in self
+            .inputs
+            .iter()
+            .filter(|field| field.as_str() != "messages")
+        {
+            if prompt.content_bytes() == additional_start {
+                prompt.author("### Additional info: ");
+            }
+            prompt.author(field);
+            prompt.author(": ");
+            prompt.value(field).map_err(invalid)?;
+            prompt.author("\n");
+            ensure_bound(prompt.content_bytes() - additional_start)?;
+        }
+        prompt.author(tail);
+        ensure_bound(prompt.content_bytes())?;
+        let prompt = prompt.finish();
+        if prompt.as_str().contains('\0') {
+            return Err(DecisionExecutionError::ResourceExhausted);
+        }
         Ok(LlmExecutionInput::for_decision(history, prompt))
     }
 }
@@ -261,8 +285,10 @@ fn validate_inputs(inputs: &[String]) -> Result<(), DecisionConfigurationError> 
     Ok(())
 }
 
-fn ensure_prompt_bound(value: &str) -> Result<(), DecisionExecutionError> {
-    if value.len() > MAX_PROMPT_BYTES || value.contains('\0') {
+/// The Decision prompt's bound, on its content bytes (without envelope
+/// overhead), as before the model-prompt boundary.
+const fn ensure_bound(content_bytes: usize) -> Result<(), DecisionExecutionError> {
+    if content_bytes > MAX_PROMPT_BYTES {
         return Err(DecisionExecutionError::ResourceExhausted);
     }
     Ok(())
@@ -306,3 +332,7 @@ enum DecisionExecutionError {
     #[error("the Decision prompt exceeds its resource bound")]
     ResourceExhausted,
 }
+
+#[cfg(test)]
+#[path = "decision_prompt_tests.rs"]
+mod prompt_tests;

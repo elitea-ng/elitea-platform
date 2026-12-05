@@ -24,8 +24,12 @@ use tracing::Instrument as _;
 
 use super::application_activation::ApplicationActivationCheckpointer;
 use super::compiler::PIPELINE_YAML_BUDGET;
-use super::direct_tool::{ensure_state_type, pipeline_tool_context};
+use super::direct_tool::{ensure_state_type, pipeline_tool_context_with_legacy};
 use super::llm::render_fstring;
+use super::model_prompt::{
+    INPUT_ORIGIN_STATE_KEY, ModelText, PromptOrigin, PromptOrigins, PromptView,
+    TURN_ATTACHMENTS_STATE_KEY, input_origin_value, neutralized_value,
+};
 use super::node_events::{
     PIPELINE_NODE_EVENT_SCOPE_STATE_KEY, PIPELINE_NODE_EVENT_SCOPE_WRAPPER_KEY,
     PipelineNodeEventScope, PipelineNodeEventSender,
@@ -50,6 +54,9 @@ const PIPELINE_APPLICATION_HITL_MESSAGE: &str =
 pub(super) const APPLICATION_TASK_STATE_KEY: &str = "__elitea_application_task_v1";
 pub(super) const APPLICATION_MESSAGES_STATE_KEY: &str = "__elitea_application_messages_v1";
 pub(super) const APPLICATION_RESULT_STATE_KEY: &str = "__elitea_application_result_v1";
+/// The origin of a saved child pipeline's `input`, mapped to its
+/// [`INPUT_ORIGIN_STATE_KEY`] (ADR-0058 E1.16).
+pub(super) const APPLICATION_INPUT_ORIGIN_STATE_KEY: &str = "__elitea_application_input_origin_v1";
 /// The visit of a saved child pipeline (FU-248): hex of the Agent node's open
 /// activation digest. A child's node journals are scoped to it.
 pub(crate) const APPLICATION_VISIT_STATE_KEY: &str = "__elitea_application_visit_v1";
@@ -107,9 +114,16 @@ pub(crate) struct ApplicationNodeDefinition {
     input: Vec<String>,
     output: Vec<String>,
     transition: Option<String>,
+    /// How each state value reaches the child's prompt (ADR-0058 E1.16).
+    prompt_origins: Arc<PromptOrigins>,
 }
 
 impl ApplicationNodeDefinition {
+    /// The pipeline's prompt origins (which node kinds write which key).
+    pub(super) fn set_prompt_origins(&mut self, origins: Arc<PromptOrigins>) {
+        self.prompt_origins = origins;
+    }
+
     pub(super) fn from_yaml(yaml: &str) -> Result<Self, ApplicationConfigurationError> {
         if yaml.is_empty() || yaml.len() > MAX_NODE_YAML_BYTES {
             return Err(ApplicationConfigurationError::ResourceExhausted);
@@ -194,6 +208,7 @@ impl ApplicationNodeDefinition {
             input: raw.input,
             output: raw.output,
             transition: raw.transition,
+            prompt_origins: Arc::default(),
         })
     }
 
@@ -325,6 +340,93 @@ impl ApplicationNodeDefinition {
             return Err(ApplicationExecutionError::InvalidTask);
         }
         Ok(task)
+    }
+
+    /// The arguments of a saved Agent child's call, built at the model-prompt
+    /// boundary ([`super::model_prompt`]): the task is the child's user turn
+    /// and each variable is rendered into its instructions, so the person's
+    /// text is neutralised and a node output is in its envelope. A variable
+    /// that is not text keeps its value with every string in it neutralised.
+    fn model_arguments(&self, state: &State) -> Result<Value, ApplicationExecutionError> {
+        let view = PromptView::new(state, &self.prompt_origins);
+        let invalid = |_| ApplicationExecutionError::InvalidTask;
+        let task = match &self.task {
+            ApplicationInputMapping::Fixed(value) => ModelText::plain(
+                value
+                    .as_str()
+                    .ok_or(ApplicationExecutionError::InvalidTask)?,
+            ),
+            ApplicationInputMapping::Variable(key) => {
+                if state.get(key).is_some_and(Value::is_string) {
+                    view.value(key).map_err(invalid)?
+                } else {
+                    ModelText::default()
+                }
+            }
+            ApplicationInputMapping::Template(template) => {
+                view.template(template).map_err(invalid)?
+            }
+        };
+        let task = task.into_string();
+        if task.is_empty() || task.len() > MAX_MAPPING_VALUE_BYTES || task.contains('\0') {
+            return Err(ApplicationExecutionError::InvalidTask);
+        }
+        let mut arguments = serde_json::Map::from_iter([("task".to_owned(), Value::String(task))]);
+        for (key, mapping) in &self.variables {
+            let value = match mapping {
+                ApplicationInputMapping::Fixed(Value::String(text)) => {
+                    Value::String(ModelText::plain(text).into_string())
+                }
+                ApplicationInputMapping::Fixed(value) => neutralized_value(value),
+                ApplicationInputMapping::Variable(source) => match state.get(source) {
+                    Some(Value::String(_)) => {
+                        Value::String(view.value(source).map_err(invalid)?.into_string())
+                    }
+                    Some(value) => neutralized_value(value),
+                    None => return Err(ApplicationExecutionError::InvalidTask),
+                },
+                ApplicationInputMapping::Template(template) => {
+                    Value::String(view.template(template).map_err(invalid)?.into_string())
+                }
+            };
+            arguments.insert(key.clone(), value);
+        }
+        Ok(Value::Object(arguments))
+    }
+
+    /// The arguments a worker before the model-prompt boundary built (the
+    /// mapped values as they are). Only matched against a call that started
+    /// before the upgrade; never sent to a new call.
+    fn legacy_arguments(&self, state: &State) -> Result<Value, ApplicationExecutionError> {
+        let task = self.map_task(state)?;
+        let mut arguments = serde_json::Map::from_iter([("task".to_owned(), json!(task))]);
+        for (key, mapping) in &self.variables {
+            let value = match mapping {
+                ApplicationInputMapping::Fixed(value) => value.clone(),
+                ApplicationInputMapping::Variable(source) => state
+                    .get(source)
+                    .cloned()
+                    .ok_or(ApplicationExecutionError::InvalidTask)?,
+                ApplicationInputMapping::Template(template) => Value::String(
+                    render_fstring(template, state)
+                        .map_err(|_| ApplicationExecutionError::InvalidTask)?,
+                ),
+            };
+            arguments.insert(key.clone(), value);
+        }
+        Ok(Value::Object(arguments))
+    }
+
+    /// Where a saved child pipeline's `input` comes from: the person's turn
+    /// when the task maps only what the person wrote (or the author's fixed
+    /// text), otherwise data ([`INPUT_ORIGIN_STATE_KEY`]).
+    fn task_origin(&self, state: &State) -> PromptOrigin {
+        let view = PromptView::new(state, &self.prompt_origins);
+        match &self.task {
+            ApplicationInputMapping::Fixed(_) => PromptOrigin::Person,
+            ApplicationInputMapping::Variable(key) => view.origin(key),
+            ApplicationInputMapping::Template(template) => view.template_origin(template),
+        }
     }
 
     fn project_response(
@@ -713,7 +815,14 @@ impl ApplicationNode {
         for key in self.definition.variables.keys() {
             inputs.push((self.definition.variable_channel(key), key.clone()));
         }
+        if child.channels.contains_key(INPUT_ORIGIN_STATE_KEY) {
+            inputs.push((
+                APPLICATION_INPUT_ORIGIN_STATE_KEY.to_owned(),
+                INPUT_ORIGIN_STATE_KEY.to_owned(),
+            ));
+        }
         for channel in [
+            TURN_ATTACHMENTS_STATE_KEY,
             "session_id",
             "hitl_decisions",
             super::hitl::HITL_RESUME_STATE_KEY,
@@ -999,7 +1108,16 @@ impl ApplicationNode {
         let resumes_frontier = (self.child_fanout || self.activation_checkpointer.is_some())
             && text_resume.is_none()
             && self.child_resumes_frontier(&checkpoint_thread_id).await?;
+        // ADR-0058 E1.16: the child's `input` is byte-exact; where it came
+        // from decides how the child's model nodes embed it. A text resume
+        // is the person's answer.
+        let input_origin = if text_resume.is_some() {
+            input_origin_value(PromptOrigin::Person)
+        } else {
+            self.child_input_origin(&context.state)?
+        };
         let task = text_resume.unwrap_or(task).to_owned();
+        state.insert(APPLICATION_INPUT_ORIGIN_STATE_KEY.to_owned(), input_origin);
         state.insert(APPLICATION_TASK_STATE_KEY.to_owned(), json!(task));
         if resumes_frontier {
             state.remove(APPLICATION_MESSAGES_STATE_KEY);
@@ -1372,28 +1490,7 @@ impl Node for ApplicationNode {
             match &self.participant {
                 ResolvedApplicationParticipant::Agent(tool)
                 | ResolvedApplicationParticipant::ScopedAgent { tool, .. } => {
-                    let tool_context = pipeline_tool_context(context, self.name(), tool.name());
-                    let mut arguments =
-                        serde_json::Map::from_iter([("task".to_owned(), json!(task))]);
-                    for (key, mapping) in &self.definition.variables {
-                        let value = if self.parallel_inputs {
-                            self.parallel_variable(&context.state, key)?
-                        } else {
-                            match mapping {
-                                ApplicationInputMapping::Fixed(value) => value.clone(),
-                                ApplicationInputMapping::Variable(source) => context
-                                    .state
-                                    .get(source)
-                                    .cloned()
-                                    .ok_or_else(|| node_failure(self.name()))?,
-                                ApplicationInputMapping::Template(template) => Value::String(
-                                    render_fstring(template, &context.state)
-                                        .map_err(|_| node_failure(self.name()))?,
-                                ),
-                            }
-                        };
-                        arguments.insert(key.clone(), value);
-                    }
+                    let (arguments, legacy) = self.agent_arguments(&context.state)?;
                     let (result, call_id) =
                         if let ResolvedApplicationParticipant::ScopedAgent { scope, .. } =
                             &self.participant
@@ -1403,17 +1500,22 @@ impl Node for ApplicationNode {
                                     context,
                                     self.checkpointer.as_ref(),
                                     tool,
-                                    Value::Object(arguments),
+                                    arguments,
+                                    legacy,
                                 )
                                 .await?
                         } else {
-                            let result = match tool
-                                .execute(Arc::clone(&tool_context), Value::Object(arguments))
-                                .await
-                            {
-                                Ok(result) => result,
-                                Err(error) => return Err(self.child_failure(&error).await),
-                            };
+                            let tool_context = pipeline_tool_context_with_legacy(
+                                context,
+                                self.name(),
+                                tool.name(),
+                                legacy,
+                            );
+                            let result =
+                                match tool.execute(Arc::clone(&tool_context), arguments).await {
+                                    Ok(result) => result,
+                                    Err(error) => return Err(self.child_failure(&error).await),
+                                };
                             (result, tool_context.function_call_id().to_owned())
                         };
                     if let Some(interrupt_ids) = nested_application_interrupt_ids(&result) {

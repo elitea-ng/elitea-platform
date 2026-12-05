@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     ApplicationInputMapping, ApplicationNode, ApplicationNodeDefinition, MAX_MAPPING_VALUE_BYTES,
-    node_failure, render_fstring,
+    PromptOrigin, input_origin_value, neutralized_value, node_failure, render_fstring,
 };
+use crate::agents::graph::model_prompt::PipelineSource;
 use adk_rust::graph::{GraphError, Node, State};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -18,6 +19,16 @@ pub(in crate::agents::graph) const PARALLEL_AGENT_INPUTS_STATE_KEY: &str =
 struct FrozenAgentInputs {
     task: String,
     variables: BTreeMap<String, Value>,
+    /// The saved Agent child's call arguments, built at the model-prompt
+    /// boundary when the branch was frozen (ADR-0058 E1.16). A branch frozen
+    /// before that has none: its arguments are the mapped values with every
+    /// string neutralised.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<Value>,
+    /// Where a saved child pipeline's `input` came from (see
+    /// [`super::INPUT_ORIGIN_STATE_KEY`]); `null` or absent for the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    input_origin: Option<Value>,
 }
 
 impl ApplicationNodeDefinition {
@@ -47,8 +58,17 @@ impl ApplicationNodeDefinition {
             };
             variables.insert(key.clone(), value);
         }
-        let frozen = serde_json::to_value(FrozenAgentInputs { task, variables })
+        let model = self
+            .model_arguments(parent)
             .map_err(|_| node_failure(self.id()))?;
+        let input_origin = input_origin_value(self.task_origin(parent));
+        let frozen = serde_json::to_value(FrozenAgentInputs {
+            task,
+            variables,
+            model: Some(model),
+            input_origin: Some(input_origin),
+        })
+        .map_err(|_| node_failure(self.id()))?;
         super::super::parallel::ensure_bounded_json(&frozen, MAX_MAPPING_VALUE_BYTES, "input")
             .map_err(|_| node_failure(self.id()))?;
         let mut state = self
@@ -92,6 +112,65 @@ impl ApplicationNode {
                 .map_task(state)
                 .map_err(|_| node_failure(self.name()))
         }
+    }
+
+    /// A saved Agent child's call arguments ([`ApplicationNodeDefinition::model_arguments`])
+    /// and, when they differ, the arguments a worker before the model-prompt
+    /// boundary built: a call that started before the upgrade is matched by
+    /// those, so it resumes instead of being refused.
+    pub(super) fn agent_arguments(
+        &self,
+        state: &State,
+    ) -> Result<(Value, Option<Value>), GraphError> {
+        let failure = || node_failure(self.name());
+        let (model, legacy) = if self.parallel_inputs {
+            let frozen = self.frozen_inputs(state)?;
+            let mut legacy =
+                serde_json::Map::from_iter([("task".to_owned(), Value::String(frozen.task))]);
+            legacy.extend(frozen.variables);
+            let legacy = Value::Object(legacy);
+            let model = match frozen.model {
+                Some(model) => model,
+                None => neutralized_value(&legacy),
+            };
+            (model, legacy)
+        } else {
+            (
+                self.definition
+                    .model_arguments(state)
+                    .map_err(|_| failure())?,
+                self.definition
+                    .legacy_arguments(state)
+                    .map_err(|_| failure())?,
+            )
+        };
+        let valid = model.as_object().is_some_and(|object| {
+            object
+                .get("task")
+                .and_then(Value::as_str)
+                .is_some_and(|task| {
+                    !task.is_empty()
+                        && task.len() <= MAX_MAPPING_VALUE_BYTES
+                        && !task.contains('\0')
+                })
+                && object.len() == self.definition.variables.len() + 1
+        });
+        if !valid {
+            return Err(failure());
+        }
+        Ok((model.clone(), (legacy != model).then_some(legacy)))
+    }
+
+    /// The [`super::INPUT_ORIGIN_STATE_KEY`] value of a saved child pipeline.
+    pub(super) fn child_input_origin(&self, state: &State) -> Result<Value, GraphError> {
+        if self.parallel_inputs {
+            // A branch frozen before the boundary did not record it: its
+            // task is treated as data.
+            return Ok(self.frozen_inputs(state)?.input_origin.unwrap_or_else(|| {
+                input_origin_value(PromptOrigin::Untrusted(PipelineSource::Task))
+            }));
+        }
+        Ok(input_origin_value(self.definition.task_origin(state)))
     }
 
     pub(super) fn parallel_variable(&self, state: &State, key: &str) -> Result<Value, GraphError> {
