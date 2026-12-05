@@ -16,6 +16,14 @@
 //
 // A base without the lock (the commit that adds it) passes the second check.
 //
+// The other conformance files in the same directory (the neutraliser vectors
+// `untrusted_*_vectors.json` of E1.16 #2564 and the `*_golden.json` requests
+// such as the DeepWiki ask of E1.7b #2648) add coverage of the same grammar
+// without changing it, so they change without a grammar version. They must
+// not drift unseen either: CONFORMANCE_LOCK holds each one's SHA-256, the Rust
+// and Go tests that read them check it, and this guard fails when a file is
+// missing from the lock, a locked file is missing, or a hash differs.
+//
 //   node scripts/ci/check-envelope-vectors.mjs [--base <rev>] [repo-root]
 //   node scripts/ci/check-envelope-vectors.mjs --write [repo-root]   (rewrite the lock)
 
@@ -28,11 +36,55 @@ import { fileURLToPath } from 'node:url';
 
 export const VECTORS = 'libs/rust/agent-runtime/tests/fixtures/untrusted_envelope_vectors.json';
 export const LOCK = 'libs/rust/agent-runtime/tests/fixtures/untrusted_envelope_vectors.lock.json';
+export const CONFORMANCE_LOCK = 'libs/rust/agent-runtime/tests/fixtures/untrusted_conformance.lock.json';
+
+const sha256 = (raw) => createHash('sha256').update(raw).digest('hex');
+
+/** The conformance files (besides the grammar vectors) in the vectors' directory, sorted. */
+export function conformanceFiles(root) {
+  const dir = path.join(root, path.dirname(VECTORS));
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name !== path.basename(VECTORS) && (/^untrusted_.+_vectors\.json$/.test(name) || /_golden\.json$/.test(name)))
+    .sort();
+}
+
+/** The conformance lock for the files in `root`. */
+export function conformanceLockFor(root) {
+  const dir = path.join(root, path.dirname(VECTORS));
+  const files = {};
+  for (const name of conformanceFiles(root)) files[name] = sha256(fs.readFileSync(path.join(dir, name)));
+  return { files };
+}
+
+/** The problems with the conformance files against CONFORMANCE_LOCK. */
+export function checkConformance(root) {
+  const names = conformanceFiles(root);
+  const lockPath = path.join(root, CONFORMANCE_LOCK);
+  if (!fs.existsSync(lockPath)) {
+    return names.length ? [`${CONFORMANCE_LOCK} is missing for ${names.join(', ')}: run node scripts/ci/check-envelope-vectors.mjs --write`] : [];
+  }
+  const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+  if (!lock || typeof lock.files !== 'object' || lock.files === null || Array.isArray(lock.files)) {
+    return [`${CONFORMANCE_LOCK}: needs an object "files" of file name to sha256`];
+  }
+  const want = conformanceLockFor(root).files;
+  const problems = [];
+  for (const name of Object.keys(lock.files).sort()) {
+    if (!(name in want)) problems.push(`${CONFORMANCE_LOCK} locks ${name}, which is missing`);
+  }
+  for (const [name, hash] of Object.entries(want)) {
+    if (!(name in lock.files)) problems.push(`${name} is not in ${CONFORMANCE_LOCK}: run node scripts/ci/check-envelope-vectors.mjs --write`);
+    else if (lock.files[name] !== hash) problems.push(`${name} differs from ${CONFORMANCE_LOCK}: a deliberate change re-locks it with node scripts/ci/check-envelope-vectors.mjs --write`);
+  }
+  return problems;
+}
 
 /** The lock for vector file bytes `raw`. */
 export function lockFor(raw) {
   const vectors = JSON.parse(raw);
-  return { grammar_version: vectors.grammar_version, sha256: createHash('sha256').update(raw).digest('hex') };
+  return { grammar_version: vectors.grammar_version, sha256: sha256(raw) };
 }
 
 function parseLock(text, where) {
@@ -56,6 +108,7 @@ export function check(root, { baseLockText = null } = {}) {
   if (!Number.isInteger(vectors.grammar_version) || vectors.grammar_version < 1) {
     problems.push(`${VECTORS}: grammar_version must be a positive integer`);
   }
+  problems.push(...checkConformance(root));
   const lockPath = path.join(root, LOCK);
   if (!fs.existsSync(lockPath)) return [...problems, `${LOCK} is missing: run node scripts/ci/check-envelope-vectors.mjs --write`];
   const lock = parseLock(fs.readFileSync(lockPath, 'utf8'), LOCK);
@@ -102,6 +155,10 @@ if (isMain) {
   if (write) {
     fs.writeFileSync(path.join(root, LOCK), `${JSON.stringify(lockFor(fs.readFileSync(path.join(root, VECTORS))), null, 2)}\n`);
     console.log(`wrote ${LOCK}`);
+    if (conformanceFiles(root).length) {
+      fs.writeFileSync(path.join(root, CONFORMANCE_LOCK), `${JSON.stringify(conformanceLockFor(root), null, 2)}\n`);
+      console.log(`wrote ${CONFORMANCE_LOCK}`);
+    }
     process.exit(0);
   }
   const problems = check(root, { baseLockText: base ? lockAt(root, base) : null });

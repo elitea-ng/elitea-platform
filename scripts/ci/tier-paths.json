@@ -148,7 +148,8 @@
         "libs/proto/gen/go/**",
         "services/elitea-main/migrations/shared/**",
         "libs/rust/local-tools/src/handoff/secret_rules.json",
-        "libs/rust/agent-runtime/tests/fixtures/untrusted_envelope_vectors.json",
+        "libs/rust/agent-runtime/tests/fixtures/untrusted_*.json",
+        "libs/rust/agent-runtime/tests/fixtures/deepwiki_ask_golden.json",
         "libs/jsonschema/guardrail/**"
       ]
     },
@@ -569,6 +570,7 @@
         "scripts/brand/**",
         "scripts/ci/brand-output-scan.mjs",
         "libs/rust/agent-runtime/**",
+        "libs/rust/untrusted-envelope/**",
         "libs/rust/local-tools/**",
         "libs/rust/workspace-store/**",
         "libs/rust/llm-wire/**",
@@ -622,6 +624,7 @@
         "libs/rust/local-tools/**",
         "libs/rust/workspace-store/**",
         "libs/rust/agent-runtime/**",
+        "libs/rust/untrusted-envelope/**",
         "libs/rust/doc-extract/**",
         "libs/rust/content-source/**",
         "libs/rust/connectors/**",
