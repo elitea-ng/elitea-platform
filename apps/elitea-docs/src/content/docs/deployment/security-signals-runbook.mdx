@@ -41,6 +41,10 @@ SELECT occurred_at, project_id, signal_type, severity, event_id
 
 Rows of the type `chain.epoch_link` are links between ledger epochs, not signals: leave them out. `project_id` `0` is the platform partition.
 
+### See also: when a delivery path fails
+
+What happens to signals when one of the paths from a producer to the ledger fails (the gateway's stream, the request-path buffer, the pre-authentication budget) is described on the Day-2 operations page, in the section "When a security-signal delivery path fails", right after [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive). See [Day-2 operations](/deployment/operations).
+
 ## EliteaSecuritySignalHighSeverity
 
 **What it means.** elitea-main recorded a signal of severity `high` or `critical` whose confidence is `medium` or `high`, in the last 5 minutes (`highSeverity.window`). The alert has one series per signal `type`. A signal of `low` confidence never fires it: a heuristic detector, for example a prompt injection heuristic, is a guess by design, so its findings are recorded and exported but do not page anyone.
