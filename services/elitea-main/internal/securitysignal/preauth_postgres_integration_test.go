@@ -224,8 +224,12 @@ func TestPreAuthFloodInsideOneSlash24StaysInsideItsCap(t *testing.T) {
 func TestPreAuthFloodDoesNotStopAnAuthenticatedCrossTenantSignal(t *testing.T) {
 	rig := newFloodRig(t, RowCaps{PerKey: 1, PerPrefix: 1})
 	inB, _, _ := seedCrossTenant(t, rig.pool)
-	// The pre-auth budget fills: distinct /24s, offered without a drain.
+	// The pre-auth budget fills: distinct /24s over a few seconds (a second's
+	// table holds fewer entries than the budget), offered without a drain.
 	for i := range 3 * DefaultPreAuthBudget {
+		if i%900 == 899 {
+			rig.clock.set(rig.clock.get().Add(time.Second))
+		}
 		rig.buffer.Offer(BudgetPreAuth, Input{
 			EventID: uuid.NewString(), Time: rig.clock.get(), Type: "access.authn_failed", Disposition: DispositionRejected,
 			Actor: InputActor{Type: "unknown", Role: "subject"}, ClientKey: fmt.Sprintf("10.%d.%d.1", i/256, i%256),
@@ -255,5 +259,42 @@ func TestPreAuthFloodDoesNotStopAnAuthenticatedCrossTenantSignal(t *testing.T) {
 	// most (each /24 here is one key).
 	if n := countSignals(t, rig.pool, `signal_type = 'access.authn_failed'`); n > DefaultPreAuthBudget {
 		t.Fatalf("%d pre-auth rows", n)
+	}
+}
+
+// A full aggregation table stores its overflow entries like any other: per
+// type, every signal counted once, nothing lost between the table and the
+// ledger. A coalesced type's window holds every signal the opening row does
+// not (the window count starts at 0; the opening row carries its own).
+func TestPreAuthOverflowEntriesReachTheLedgerPerType(t *testing.T) {
+	const n = 2000
+	rig := newFloodRig(t, RowCaps{PerKey: 1000, PerPrefix: 100000})
+	rig.buffer.preauth = newPreAuthTable(PreAuthAggregation{Size: MinPreAuthTableSize}, nil, rig.metrics)
+	types := []string{"access.authn_failed", typePreAuthOnce}
+	for _, typ := range types {
+		// Distinct /24s, about 167 a second against 60 own places.
+		rig.flood(n, typ, func(i int) string { return fmt.Sprintf("10.%d.%d.1", i/256, i%256) })
+	}
+	for _, typ := range types {
+		rows, inRows, inWindows := rig.stood(typ, "10.0.0.0/8")
+		t.Logf("%s: %d rows stand for %d, %d in windows", typ, rows, inRows, inWindows)
+		if inRows+inWindows != n {
+			t.Fatalf("%s: rows %d stand for %d and windows %d, want %d in all", typ, rows, inRows, inWindows, n)
+		}
+		if got := rig.accepted(typ); got != n {
+			t.Fatalf("%s: counted %d, want %d", typ, got, n)
+		}
+	}
+	var overflowRows int64
+	if err := rig.pool.QueryRow(context.Background(), `
+SELECT count(*) FROM elitea_runtime.security_signals
+ WHERE convert_from(canonical, 'UTF8')::jsonb->'signal'->'labels' ? 'aggregation:overflow'`).Scan(&overflowRows); err != nil {
+		t.Fatal(err)
+	}
+	if overflowRows == 0 {
+		t.Fatal("no overflow entry reached the ledger")
+	}
+	if key, prefix := rig.capped(); key != 0 || prefix != 0 {
+		t.Fatalf("capped %d/%d", key, prefix)
 	}
 }

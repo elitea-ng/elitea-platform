@@ -336,6 +336,12 @@ func (b *Buffer) Len(budget Budget) int { return len(b.queues[budget.resolved()]
 // accepted. It never blocks and never fails the caller: a full budget, or a
 // buffer that is shutting down, drops the signal and counts it. The entry is
 // checked by ingest when it is drained, not here.
+//
+// A pre-authentication signal the aggregation table takes is accepted into
+// the table, so Offer reports true for it: it reaches the budget as part of
+// an entry when its second is handed over, and a full budget then drops
+// the entry and counts every signal it stands for (buffer_full_preauth).
+// The answer is not a promise the signal is queued.
 func (b *Buffer) Offer(budget Budget, in Input) bool {
 	b.offering.Add(1)
 	defer b.offering.Add(-1)

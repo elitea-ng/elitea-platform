@@ -217,30 +217,110 @@ func TestPreAuthTableNeverExceedsItsSizeAndCountsOverflow(t *testing.T) {
 	const size = MinPreAuthTableSize
 	tbl, reader := newMeteredTable(t, PreAuthAggregation{Size: size})
 	const offers = 10000
+	var passed []Input
 	for n := range offers {
 		// Distinct /24s, so the prefix level folds nothing.
 		key := fmt.Sprintf("10.%d.%d.1", n/256, n%256)
-		tbl.add(preAuthFailure(key, preAuthEpoch), preAuthEpoch)
-		if tbl.len() > size || len(tbl.index) > size || len(tbl.prefixes) > size {
+		passed = append(passed, tbl.add(preAuthFailure(key, preAuthEpoch), preAuthEpoch)...)
+		if tbl.len() > size || len(tbl.index) > size || len(tbl.prefixes) > size || len(tbl.overflowIdx) > tbl.overflowPlaces {
 			t.Fatalf("offer %d: %d entries, %d index keys, %d prefix keys, over %d", n, tbl.len(), len(tbl.index), len(tbl.prefixes), size)
 		}
 	}
 	all := tbl.takeAll()
-	if len(all) != size {
-		t.Fatalf("%d entries, want the full table %d", len(all), size)
+	own := size - tbl.overflowPlaces
+	if len(all) != own+1 || len(passed) != 0 {
+		t.Fatalf("%d entries (want %d own keys and one overflow), %d passed through", len(all), own, len(passed))
 	}
 	overflow := all[len(all)-1]
-	if overflow.Labels[0] != LabelAggregation+AggregationLevelOverflow || overflow.ClientKey != "10.0.63.0/24" {
-		t.Fatalf("overflow entry %q %v", overflow.ClientKey, overflow.Labels)
+	if len(overflow.Labels) != 1 || overflow.Labels[0] != LabelAggregation+AggregationLevelOverflow || overflow.API != "" ||
+		overflow.ClientKey != fmt.Sprintf("10.0.%d.0/24", own) {
+		t.Fatalf("overflow entry %q %v api %q", overflow.ClientKey, overflow.Labels, overflow.API)
 	}
 	if weightOf(all) != offers {
 		t.Fatalf("the entries stand for %d signals, want %d", weightOf(all), offers)
 	}
-	if got, want := foldCounts(t, reader)[PreAuthFoldOverflow], int64(offers-(size-1)); got != want {
+	if got, want := foldCounts(t, reader)[PreAuthFoldOverflow], int64(offers-own); got != want {
 		t.Fatalf("overflow counted %d, want %d", got, want)
 	}
 	if cap(tbl.entries) != size || len(tbl.aggs) != size {
 		t.Fatalf("the table grew: entries cap %d, aggs %d", cap(tbl.entries), len(tbl.aggs))
+	}
+}
+
+// A full table never counts one type as another: each type folds into its
+// own overflow entry, and a type with no overflow place left takes a
+// budget entry of its own.
+func TestPreAuthTableOverflowKeepsTypesApart(t *testing.T) {
+	const size = MinPreAuthTableSize
+	tbl, reader := newMeteredTable(t, PreAuthAggregation{Size: size})
+	own := size - tbl.overflowPlaces
+	for n := range own {
+		tbl.add(preAuthFailure(fmt.Sprintf("10.0.%d.1", n), preAuthEpoch), preAuthEpoch)
+	}
+	types := []string{TypeDelegationRefused, "access.authn_failed", "access.authn_throttled", TypeAuthzDenied, TypeEscalationRefused}
+	var passed []Input
+	for round := range 3 {
+		for k, typ := range types {
+			in := preAuthFailure(fmt.Sprintf("10.1.%d.%d", k, round), preAuthEpoch)
+			in.Type = typ
+			if typ == TypeEscalationRefused {
+				in.AttributeValue = "role_self_escalation"
+			}
+			passed = append(passed, tbl.add(in, preAuthEpoch)...)
+		}
+	}
+	all := tbl.takeAll()
+	byType := map[string]int64{}
+	for _, e := range all[own:] {
+		byType[e.Type] += weight(e)
+	}
+	// Four overflow places for five types: the fifth passes through.
+	if len(all) != size || len(byType) != tbl.overflowPlaces || len(passed) != 3 || passed[0].Type != TypeEscalationRefused {
+		t.Fatalf("overflow entries %v, %d passed through (%d entries)", byType, len(passed), len(all))
+	}
+	for typ, n := range byType {
+		if n != 3 {
+			t.Fatalf("overflow of %s stands for %d, want 3", typ, n)
+		}
+	}
+	if got := foldCounts(t, reader)[PreAuthFoldOverflow]; got != 15 {
+		t.Fatalf("overflow counted %d, want 15 (each signal once)", got)
+	}
+}
+
+// Only a later second rolls the table: a clock that steps back folds into
+// the current second.
+func TestPreAuthTableIgnoresAClockThatStepsBack(t *testing.T) {
+	tbl := newPreAuthTable(PreAuthAggregation{}, nil, nil)
+	now := preAuthEpoch.Add(10 * time.Second)
+	tbl.add(preAuthFailure("203.0.113.7", now), now)
+	back := now.Add(-2 * time.Second)
+	for range 5 {
+		if due := tbl.add(preAuthFailure("203.0.113.7", back), back); len(due) != 0 {
+			t.Fatal("a step back rolled the table")
+		}
+	}
+	if due := tbl.takeDue(back); len(due) != 0 {
+		t.Fatal("takeDue handed over the current second on a step back")
+	}
+	if all := tbl.takeAll(); len(all) != 1 || weight(all[0]) != 6 {
+		t.Fatalf("%d entries", len(all))
+	}
+}
+
+// A prefix fold is counted only for a signal that did not get its own
+// key's entry, once.
+func TestPreAuthFoldCountsEachSignalOnce(t *testing.T) {
+	tbl, reader := newMeteredTable(t, PreAuthAggregation{PrefixKeys: 2})
+	for n := range 5 {
+		tbl.add(preAuthFailure(fmt.Sprintf("198.51.100.%d", n), preAuthEpoch), preAuthEpoch)
+	}
+	tbl.add(preAuthFailure("198.51.100.0", preAuthEpoch), preAuthEpoch)
+	got := foldCounts(t, reader)
+	// Keys .0 and .1 have entries; .2, .3, .4 go to the prefix entry (the
+	// first creates it); the repeat of .0 folds into its key's entry.
+	if got[PreAuthFoldPrefix] != 3 || got[PreAuthFoldKey] != 1 || got[PreAuthFoldOverflow] != 0 {
+		t.Fatalf("fold counts %v", got)
 	}
 }
 
@@ -404,49 +484,49 @@ func TestBufferCountsEverySignalAnEntryStandsFor(t *testing.T) {
 func TestRowCapperCapsPerKeyAndPerPrefixPerMinute(t *testing.T) {
 	c := newRowCapper(RowCaps{PerKey: 2, PerPrefix: 3, Keys: MinRowCapKeys})
 	at := preAuthEpoch
-	if r := c.admit(at, "k1", "203.0.113.0/24"); r != "" {
+	if r := c.admit(at, "", "k1", "203.0.113.0/24"); r != "" {
 		t.Fatal(r)
 	}
-	if r := c.admit(at, "k1", "203.0.113.0/24"); r != "" {
+	if r := c.admit(at, "", "k1", "203.0.113.0/24"); r != "" {
 		t.Fatal(r)
 	}
-	if r := c.admit(at, "k1", "203.0.113.0/24"); r != RowCapKey {
+	if r := c.admit(at, "", "k1", "203.0.113.0/24"); r != RowCapKey {
 		t.Fatalf("third row of a key: %q", r)
 	}
-	if r := c.admit(at, "k2", "203.0.113.0/24"); r != "" {
+	if r := c.admit(at, "", "k2", "203.0.113.0/24"); r != "" {
 		t.Fatal(r)
 	}
-	if r := c.admit(at, "k3", "203.0.113.0/24"); r != RowCapPrefix {
+	if r := c.admit(at, "", "k3", "203.0.113.0/24"); r != RowCapPrefix {
 		t.Fatalf("fourth row of a prefix: %q", r)
 	}
 	// A refused row took nothing: k3 in another prefix is admitted.
-	if r := c.admit(at, "k3", "198.51.100.0/24"); r != "" {
+	if r := c.admit(at, "", "k3", "198.51.100.0/24"); r != "" {
 		t.Fatal(r)
 	}
 	// No prefix level: only the key cap.
 	for range 2 {
-		if r := c.admit(at, "k4", ""); r != "" {
+		if r := c.admit(at, "", "k4", ""); r != "" {
 			t.Fatal(r)
 		}
 	}
-	if r := c.admit(at, "k4", ""); r != RowCapKey {
+	if r := c.admit(at, "", "k4", ""); r != RowCapKey {
 		t.Fatal(r)
 	}
 	// The next minute starts empty.
-	if r := c.admit(at.Add(time.Minute), "k1", "203.0.113.0/24"); r != "" {
+	if r := c.admit(at.Add(time.Minute), "", "k1", "203.0.113.0/24"); r != "" {
 		t.Fatalf("a fresh minute: %q", r)
 	}
 
 	// Past the tracked keys, the rest share one slot of PerPrefix rows.
 	c = newRowCapper(RowCaps{PerKey: 1, PerPrefix: 5, Keys: MinRowCapKeys})
 	for n := range MinRowCapKeys {
-		if r := c.admit(at, fmt.Sprintf("key-%d", n), ""); r != "" {
+		if r := c.admit(at, "", fmt.Sprintf("key-%d", n), ""); r != "" {
 			t.Fatalf("tracked key %d: %q", n, r)
 		}
 	}
 	admitted := 0
 	for n := range 100 {
-		if c.admit(at, fmt.Sprintf("extra-%d", n), "") == "" {
+		if c.admit(at, "", fmt.Sprintf("extra-%d", n), "") == "" {
 			admitted++
 		}
 	}
@@ -517,7 +597,7 @@ func TestAuthenticatedSignalsAreNeitherAggregatedNorCapped(t *testing.T) {
 	}
 	// The ingester's cap never applies to it, however full the minute.
 	capper := newRowCapper(RowCaps{PerKey: 1, PerPrefix: 1})
-	capper.admit(preAuthEpoch, "x", "203.0.113.0/24")
+	capper.admit(preAuthEpoch, "", "x", "203.0.113.0/24")
 	i := &Ingester{caps: capper, now: func() time.Time { return preAuthEpoch }}
 	in := preAuthFailure("203.0.113.7", preAuthEpoch)
 	if r, err := i.capRow(context.Background(), nil, prepared{in: in}, Entry{}, windowSpec{}, true); err != nil || r != "" {
@@ -526,5 +606,27 @@ func TestAuthenticatedSignalsAreNeitherAggregatedNorCapped(t *testing.T) {
 	in.preAuth = true
 	if r, _ := i.capRow(context.Background(), nil, prepared{in: in}, Entry{}, windowSpec{}, true); r != RowCapPrefix {
 		t.Fatalf("the same signal pre-auth: %q, want %s", r, RowCapPrefix)
+	}
+}
+
+// The same signal decided twice in a minute (a batch that falls back to one
+// store per input, a retried transaction) takes one row of the caps.
+func TestRowCapperTakesOneRowPerEvent(t *testing.T) {
+	c := newRowCapper(RowCaps{PerKey: 2, PerPrefix: 100})
+	at := preAuthEpoch
+	for range 5 {
+		if r := c.admit(at, "event-1", "k", "203.0.113.0/24"); r != "" {
+			t.Fatalf("a repeat of an admitted event: %q", r)
+		}
+	}
+	if r := c.admit(at, "event-2", "k", "203.0.113.0/24"); r != "" {
+		t.Fatalf("the second event of the key: %q", r)
+	}
+	if r := c.admit(at, "event-3", "k", "203.0.113.0/24"); r != RowCapKey {
+		t.Fatalf("the third event of the key: %q", r)
+	}
+	// A clock that steps back stays in the minute.
+	if r := c.admit(at.Add(-time.Minute), "event-4", "k", "203.0.113.0/24"); r != RowCapKey {
+		t.Fatalf("a step back reset the minute: %q", r)
 	}
 }

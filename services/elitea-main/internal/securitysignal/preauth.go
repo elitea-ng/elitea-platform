@@ -28,20 +28,26 @@ package securitysignal
 //     aggregation:prefix). A client that rotates /64s inside one /48 costs
 //     PrefixKeys+1 entries per second, not one per /64. An IPv4-mapped IPv6
 //     key is unmapped first and keys as the IPv4 address it is.
-//   - The table is fixed-size and never grows. When it is full, every new
-//     key of that second collapses into the one overflow entry (the first
-//     overflowing signal, its client key raised to its prefix, label
-//     aggregation:overflow, the count of every collapsed signal). The
-//     collapse is counted (elitea_security_signals_preauth_folded_total,
-//     reason overflow); the maps behind the table are bounded by the same size.
+//   - The table is fixed-size and never grows. A sixteenth of it (at least
+//     4 places) is kept for overflow entries. When the rest is full, every
+//     new key of that second folds into the overflow entry of its type (the
+//     type, disposition, attribute value, severity, project, detector and
+//     origin: nothing else of the signal is kept, its client key is raised
+//     to its prefix, label aggregation:overflow), so a type is never counted
+//     as another. A type with no overflow place left takes a budget entry
+//     of its own. Every such signal is counted once
+//     (elitea_security_signals_preauth_folded_total, reason overflow); the
+//     maps behind the table are bounded by the same size.
 //   - The table of a second is handed to the budget when the next second
 //     starts: by the next offer, or by the buffer's drain tick (every 250 ms
 //     by default), whichever comes first, and at shutdown before the final
 //     drain. A full budget drops the entry and counts every signal it
 //     stands for (buffer_full_preauth), never one per entry.
 //
-// The rule counters still see every distinct signal: an entry stands only
-// for signals equal in everything a rule groups by. Metric labels are the
+// The rule counters still see every distinct member: an entry stands only
+// for signals equal in everything a rule groups by or counts as a member
+// (every rule counts distinct members, rules.Rule.Member; an overflow entry
+// is the exception the full table makes, and it is counted). Metric labels are the
 // bounded reason only, never a client key.
 
 import (
@@ -95,7 +101,7 @@ const metricPreAuthFolded = "elitea.security_signal.preauth_folded"
 
 // PreAuthAggregation configures the aggregation table.
 type PreAuthAggregation struct {
-	// Size is the entries one second holds, the overflow entry included; 0
+	// Size is the entries one second holds, the overflow places included; 0
 	// means DefaultPreAuthTableSize, a value outside
 	// [MinPreAuthTableSize, MaxPreAuthTableSize] is moved to the bound.
 	Size int
@@ -135,7 +141,7 @@ func weightOf(inputs []Input) int64 {
 // The fold path, the hot path of a flood, allocates nothing: the keys are
 // 64-bit hashes (hash/maphash, a seed per table) of the reason and the
 // parsed client key level, and a hit is confirmed field by field (a
-// colliding signal that is not equal goes to the overflow entry, counted).
+// colliding signal that is not equal takes a budget entry of its own).
 // An entry is created (and allocates) at most size times per second.
 type preAuthTable struct {
 	size, prefixKeys int
@@ -158,8 +164,10 @@ type preAuthTable struct {
 	// hold at most size keys.
 	index    map[uint64]int
 	prefixes map[uint64]int
-	// overflow is the place of the overflow entry, -1 while there is none.
-	overflow int
+	// overflowIdx maps an overflow entry's type hash to its place; at most
+	// overflowPlaces of them, in places reserved at the end of the table.
+	overflowIdx    map[uint64]int
+	overflowPlaces int
 }
 
 // entryMeta is what confirms a hash hit: the entry's client key level.
@@ -181,7 +189,8 @@ func newPreAuthTable(cfg PreAuthAggregation, meter metric.Meter, signals *Signal
 	}
 	prefixKeys = min(max(prefixKeys, 1), MaxPreAuthPrefixKeys)
 	t := &preAuthTable{
-		size: size, prefixKeys: prefixKeys, overflow: -1, seed: maphash.MakeSeed(), signals: signals,
+		size: size, prefixKeys: prefixKeys, seed: maphash.MakeSeed(), signals: signals,
+		overflowPlaces: max(4, size/16), overflowIdx: make(map[uint64]int, max(4, size/16)),
 		entries: make([]Input, 0, size), meta: make([]entryMeta, 0, size), aggs: make([]aggregate, size),
 		index: make(map[uint64]int, size), prefixes: make(map[uint64]int, size),
 	}
@@ -302,13 +311,17 @@ func (t *preAuthTable) combine(reason uint64, level netip.Prefix, raw string) ui
 	return h.Sum64()
 }
 
-// add puts one input in the table at now. It answers the entries of an
-// earlier second, which the caller hands to the budget.
+// add puts one input in the table at now. It answers the inputs the caller
+// hands to the budget: the entries of an earlier second, and an input the
+// table cannot hold (a full table with no overflow place for its type, or a
+// hash collision), which takes a budget entry of its own.
 func (t *preAuthTable) add(in Input, now time.Time) []Input {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	var due []Input
-	if sec := now.Unix(); sec != t.second {
+	// Only a later second rolls the table: a clock that steps back keeps
+	// folding into the current one.
+	if sec := now.Unix(); sec > t.second {
 		due = t.takeLocked()
 		t.second = sec
 	}
@@ -326,9 +339,9 @@ func (t *preAuthTable) add(in Input, now time.Time) []Input {
 			t.countFold(PreAuthFoldKey)
 			return due
 		}
-		// A different signal with the same hash: the overflow takes it.
-		t.toOverflow(in, upper, leveled)
-		return due
+		// A different signal with the same hash (vanishingly rare): it
+		// takes a budget entry of its own.
+		return append(due, in)
 	}
 	prefixHash, level := uint64(0), ""
 	if leveled && key != upper {
@@ -336,24 +349,27 @@ func (t *preAuthTable) add(in Input, now time.Time) []Input {
 		if t.prefixes[prefixHash] >= t.prefixKeys {
 			// The prefix has used its keys' share: the key folds into the
 			// prefix's own entry.
-			t.countFold(PreAuthFoldPrefix)
 			if n, ok := t.index[prefixHash]; ok {
-				if t.matches(n, in, upper, true) {
-					t.fold(n, in)
-				} else {
-					t.toOverflow(in, upper, leveled)
+				if !t.matches(n, in, upper, true) {
+					return append(due, in)
 				}
+				t.fold(n, in)
+				t.countFold(PreAuthFoldPrefix)
 				return due
 			}
 			h, key, level, prefixHash = prefixHash, upper, AggregationLevelPrefix, 0
 		}
 	}
-	if len(t.entries) >= t.size-1 {
-		t.toOverflow(in, upper, leveled)
-		return due
+	if len(t.entries) >= t.size-t.overflowPlaces {
+		return t.toOverflow(in, upper, leveled, due)
 	}
 	if prefixHash != 0 {
 		t.prefixes[prefixHash]++
+	}
+	if level == AggregationLevelPrefix {
+		// The first signal of the prefix's entry did not get an entry of
+		// its own key.
+		t.countFold(PreAuthFoldPrefix)
 	}
 	t.index[h] = len(t.entries)
 	t.create(in, key, leveled, level)
@@ -390,22 +406,61 @@ func (t *preAuthTable) create(in Input, key netip.Prefix, leveled bool, level st
 	t.meta = append(t.meta, m)
 }
 
-// toOverflow folds in into the one overflow entry of a full table (or of a
-// hash collision), creating it from in, its client key raised to its
-// prefix, when there is none. Counted (reason overflow).
-func (t *preAuthTable) toOverflow(in Input, upper netip.Prefix, leveled bool) {
+// toOverflow handles a signal of a full table: it folds into the overflow
+// entry of its type (the type, disposition, attribute value, severity,
+// project, detector and origin; client key raised to its prefix, nothing
+// else of the signal kept, label aggregation:overflow), created in one of
+// the overflowPlaces reserved for them. When every reserved place holds
+// another type, the signal takes a budget entry of its own, so a type is
+// never counted as another. Counted once, reason overflow.
+func (t *preAuthTable) toOverflow(in Input, upper netip.Prefix, leveled bool, due []Input) []Input {
 	t.countFold(PreAuthFoldOverflow)
-	if t.overflow >= 0 {
-		t.fold(t.overflow, in)
-		return
+	h := t.hashOverflow(in)
+	if n, ok := t.overflowIdx[h]; ok && sameOverflow(t.entries[n], in) {
+		t.fold(n, in)
+		return due
 	}
-	if len(t.entries) >= t.size {
-		// Unreachable: one place is kept for the overflow entry.
-		t.fold(len(t.entries)-1, in)
-		return
+	if _, taken := t.overflowIdx[h]; taken || len(t.entries) >= t.size {
+		return append(due, in)
 	}
-	t.overflow = len(t.entries)
-	t.create(in, upper, leveled, AggregationLevelOverflow)
+	o := Input{
+		EventID: in.EventID, Time: in.Time, TraceID: in.TraceID, ProjectID: in.ProjectID,
+		Type: in.Type, Disposition: in.Disposition, AttributeValue: in.AttributeValue, Severity: in.Severity,
+		Detector: in.Detector, Origin: in.Origin, ClientKey: in.ClientKey,
+		Actor:   InputActor{Type: "unknown", Role: in.Actor.Role},
+		preAuth: in.preAuth,
+	}
+	t.overflowIdx[h] = len(t.entries)
+	t.create(o, upper, leveled, AggregationLevelOverflow)
+	return due
+}
+
+// hashOverflow hashes what an overflow entry keeps of a signal.
+func (t *preAuthTable) hashOverflow(in Input) uint64 {
+	var h maphash.Hash
+	h.SetSeed(t.seed)
+	for _, v := range []string{in.Type, string(in.Disposition), in.AttributeValue, string(in.Severity), in.Origin} {
+		_, _ = h.WriteString(v)
+		_ = h.WriteByte(0)
+	}
+	var n [8]byte
+	binary.LittleEndian.PutUint64(n[:], uint64(in.ProjectID))
+	_, _ = h.Write(n[:])
+	if d := in.Detector; d != nil {
+		_, _ = h.WriteString(d.Component)
+		_ = h.WriteByte(0)
+		_, _ = h.WriteString(d.Name)
+	}
+	return h.Sum64()
+}
+
+// sameOverflow confirms an overflow entry is in's type.
+func sameOverflow(o, in Input) bool {
+	if o.Type != in.Type || o.Disposition != in.Disposition || o.AttributeValue != in.AttributeValue ||
+		o.Severity != in.Severity || o.Origin != in.Origin || o.ProjectID != in.ProjectID {
+		return false
+	}
+	return (o.Detector == nil) == (in.Detector == nil) && (o.Detector == nil || *o.Detector == *in.Detector)
 }
 
 // fold counts in into entry n.
@@ -441,7 +496,7 @@ func (t *preAuthTable) takeDue(now time.Time) []Input {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if now.Unix() == t.second {
+	if now.Unix() <= t.second {
 		return nil
 	}
 	return t.takeLocked()
@@ -475,7 +530,7 @@ func (t *preAuthTable) takeLocked() []Input {
 	t.meta = t.meta[:0]
 	clear(t.index)
 	clear(t.prefixes)
-	t.overflow = -1
+	clear(t.overflowIdx)
 	return out
 }
 
