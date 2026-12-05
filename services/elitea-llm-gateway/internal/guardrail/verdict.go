@@ -110,6 +110,10 @@ type Verdict struct {
 	Locator *Locator `json:"-"`
 	// Windowed marks a verdict of a streamed answer, evaluated per window.
 	Windowed bool `json:"-"`
+	// Provenance is the provenance of a content.prompt_injection verdict
+	// (attack.go): header fields and a keyed digest, never content; nil for
+	// every other verdict.
+	Provenance *Provenance `json:"-"`
 	// DecidedAt is when the verdict reached its outcome: the first check,
 	// or the later check that raised the outcome (a streamed window). The
 	// security signal of the verdict carries it as its time.
@@ -195,6 +199,10 @@ func (c *Collector) add(v Verdict, latency time.Duration) {
 		l := *v.Locator
 		cur.Locator = &l
 	}
+	if cur.Provenance == nil && v.Provenance != nil {
+		p := *v.Provenance
+		cur.Provenance = &p
+	}
 	cur.Labels = verdictLabels(append(cur.Labels, v.Labels...), cur.Confidence)
 }
 
@@ -212,6 +220,10 @@ func (c *Collector) Verdicts() []Verdict {
 		if v.Locator != nil {
 			l := *v.Locator
 			v.Locator = &l
+		}
+		if v.Provenance != nil {
+			p := *v.Provenance
+			v.Provenance = &p
 		}
 		out = append(out, v)
 	}

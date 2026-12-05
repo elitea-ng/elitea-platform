@@ -28,6 +28,10 @@ type gatewaySignalTypeCase struct {
 		Disposition string `json:"disposition"`
 		Detector    string `json:"detector"`
 		Confidence  string `json:"confidence"`
+		// Origin and ActorRole are given for a prompt-attack case (E1.6b,
+		// #2647); absent means server and subject.
+		Origin    string `json:"origin"`
+		ActorRole string `json:"actor_role"`
 	} `json:"signal"`
 }
 

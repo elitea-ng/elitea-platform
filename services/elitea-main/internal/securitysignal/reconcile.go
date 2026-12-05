@@ -691,6 +691,16 @@ func verdictWire(row reconcileRow) (gatewayWire, bool) {
 	}
 	w := baseWire(row)
 	w.Type, w.Disposition = m.Type, m.Disposition
+	if !guardrailoutcome.IsErrorOutcome(row.outcome) {
+		if typ, origin, role, attack := reconciledPromptAttack(row.labels); attack {
+			// The same table as MapVerdict's (one function): the origin and
+			// the actor role of the gateway's signal.
+			w.Type, w.Origin = typ, origin
+			if role == guardrailoutcome.ActorAffected {
+				w.ActorRole = role
+			}
+		}
+	}
 	if c, ok := guardrailoutcome.DetectorConfidence(m.Detector); ok {
 		w.Confidence = c
 	}
@@ -730,7 +740,7 @@ func reconcileLabels(labels []string) []string {
 		if !ok {
 			continue
 		}
-		if guardrailoutcome.ConfidenceFromLabels([]string{name}) != "" {
+		if guardrailoutcome.LeadingLabel(name) {
 			first = append(first, name)
 			continue
 		}
@@ -743,45 +753,25 @@ func reconcileLabels(labels []string) []string {
 	return out
 }
 
-// The origin label a prompt-attack verdict row may carry ("origin:<value>").
-const reconcileOriginLabelPrefix = "origin:"
-
 // reconciledPromptAttack is the typing of a stored verdict row that reports
 // a prompt attack (a detector of the prompt_injection slot, or a finding
-// labelled prompt_injection), for when reconcile backfills those (issue
-// 2350, the decision of its scope; the live typing by origin is E1.6b,
-// issue 2647). The row keeps no origin evidence but its labels, so the
-// signal is content.jailbreak with origin client, unless a label
-// "origin:<server|client|client_attested>" names the origin: server text
-// that carries an attack is content.prompt_injection. ok is false for a row
-// that does not report a prompt attack.
-//
-// NOT CALLED YET (owner decision 2026-12-04): MapVerdict gives no signal for
-// a prompt-attack verdict, so the gateway publishes none, and reconcile
-// follows MapVerdict exactly; backfilling these now would move the reconciled
-// counter for signals the stream never dropped. E1.6b (#2647) calls this in
-// verdictWire in the same change that makes the gateway publish them;
-// TestPromptAttackReconcileWaitsForTheGateway fails when MapVerdict starts
-// typing them while this is still uncalled.
-func reconciledPromptAttack(labels []string) (signalType, origin string, ok bool) {
-	attack := false
-	origin = OriginClient
-	for _, l := range labels {
-		switch {
-		case l == guardrailoutcome.LabelSlotPromptInjection || l == guardrailoutcome.LabelPromptInjection:
-			attack = true
-		case len(l) > len(reconcileOriginLabelPrefix) && l[:len(reconcileOriginLabelPrefix)] == reconcileOriginLabelPrefix:
-			switch v := l[len(reconcileOriginLabelPrefix):]; v {
-			case OriginServer, OriginClient, OriginClientAttested:
-				origin = v
-			}
-		}
+// labelled prompt_injection): the gateway's table, read from the row's
+// origin:<server|client> and found_in:<kind> labels, which the gateway wrote
+// into the row from the verified assembler and the honoured part kinds
+// (libs/go/guardrailoutcome.PromptAttack, ADR-0058 E1.6b, issue 2647). So a
+// reconciled prompt attack is the signal the stream would have carried:
+// content.prompt_injection with the actor affected when the attack was only
+// in untrusted content of a trusted request, content.jailbreak with the actor
+// as subject otherwise, origin client when no trusted assembler built the
+// request. The row keeps no provenance, so a reconciled injection names no
+// source and no digest (it counts toward no injection_source group). A row
+// without an origin label was written by a gateway that published nothing
+// for it: ok is false and reconcile backfills nothing (issue 2350's rule:
+// backfill only what the stream dropped). ok is also false for a row that
+// does not report a prompt attack.
+func reconciledPromptAttack(labels []string) (signalType, origin, actorRole string, ok bool) {
+	if !guardrailoutcome.IsPromptAttack(labels) {
+		return "", "", "", false
 	}
-	if !attack {
-		return "", "", false
-	}
-	if origin == OriginServer {
-		return "content.prompt_injection", origin, true
-	}
-	return "content.jailbreak", origin, true
+	return guardrailoutcome.PromptAttack(labels)
 }

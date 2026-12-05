@@ -580,6 +580,10 @@ func main() {
 	// Nothing on the request path waits for it; nil without NATS.
 	signalPublisher := buildSignalPublisher(natsConfigured, srv.NATS, signalSigner, signalResolver, logger)
 	handlerOpts = append(handlerOpts, llmproxy.WithSignalPublisher(signalPublisher))
+	// ADR-0058 E1.6b (#2647): the keyed digest of untrusted content on a
+	// prompt-injection signal, with the content digest key (none while the
+	// key is missing).
+	handlerOpts = append(handlerOpts, llmproxy.WithContentDigestKeys(signalKeys))
 	// ADR-0058 E1.10c (#2651): the per-type count of signals never
 	// published, written to the database for elitea-main's
 	// platform.signal_dropped; off the request path.

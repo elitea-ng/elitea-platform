@@ -179,22 +179,42 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 			p.Collector.add(v, latency)
 			continue
 		}
-		var found []partSpan
+		var found, attack []partSpan
 		for i := range views {
 			for _, f := range slotFindings(d, perView[i]) {
 				v.Findings++
-				v.Labels = append(v.Labels, f.Label)
+				// A finding label of a system form (slot:, confidence:,
+				// claimed_part:, origin:, found_in:, ...) is dropped: only the
+				// pipeline writes those, from the part list.
+				if !guardrailoutcome.IsSystemLabel(f.Label) {
+					v.Labels = append(v.Labels, f.Label)
+				}
 				if f.Score > v.MaxScore {
 					v.MaxScore = f.Score
 				}
 				v.Confidence = guardrailoutcome.MaxConfidence(v.Confidence, findingConfidence(d.Type, f))
-				found = append(found, views[i].spans(f)...)
+				spans := views[i].spans(f)
+				found = append(found, spans...)
+				if attackFinding(d, f) {
+					if len(spans) == 0 {
+						// A finding the gateway cannot place (an empty range)
+						// is typed by the parts the detector read, never by
+						// default as the caller's own turn.
+						spans = views[i].spans(Finding{Whole: true})
+					}
+					attack = append(attack, spans...)
+				}
 			}
 		}
 		if partial {
 			v.Labels = append(v.Labels, LabelPartialCoverage)
 		}
 		v.Labels = append(v.Labels, claimedLabels(kinds, found)...)
+		if v.Findings > 0 && (d.Slot == SlotPromptInjection || len(attack) > 0) {
+			labels, prov := attackTyping(kinds, attack, p.Env.ContentDigest)
+			v.Labels = append(v.Labels, labels...)
+			v.Provenance = prov
+		}
 		if !windowed {
 			v.Locator = firstLocator(found)
 		}

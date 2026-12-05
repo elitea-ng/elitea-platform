@@ -188,6 +188,9 @@ func (h *Handler) unresolvedAgentRows(ctx *schemas.BifrostContext, rows []*guard
 // policy refuses every adapter call.
 func (h *Handler) guardrailEnv() guardrail.Env {
 	env := guardrail.Env{}
+	if h.contentDigestKeys != nil {
+		env.ContentDigest = h.contentDigest
+	}
 	if h.egressPolicy != nil {
 		env.EgressAllows = h.egressPolicy.EgressAllows
 		env.HTTPClient = newCheckConnectionProbeClientWithTimeout(

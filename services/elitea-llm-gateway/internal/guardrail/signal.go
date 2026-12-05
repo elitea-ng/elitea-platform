@@ -95,10 +95,12 @@ func firstLocator(spans []partSpan) *Locator {
 }
 
 // isReservedLabel reports whether a verdict label must survive the label
-// bound: the slot label and the confidence label decide the signal, and the
-// claimed_part labels (at most three) say what a client claimed.
+// bound: the slot, confidence, origin and found_in labels decide the
+// signal, and the claimed_part labels (at most three) say what a client
+// claimed.
 func isReservedLabel(l string) bool {
 	return l == SlotLabel(SlotPromptInjection) || l == guardrailoutcome.LabelPromptInjection ||
 		strings.HasPrefix(l, guardrailoutcome.LabelClaimedPartPrefix) ||
+		strings.HasPrefix(l, guardrailoutcome.LabelOriginPrefix) || strings.HasPrefix(l, guardrailoutcome.LabelFoundInPrefix) ||
 		(len(l) > len(guardrailoutcome.LabelConfidencePrefix) && l[:len(guardrailoutcome.LabelConfidencePrefix)] == guardrailoutcome.LabelConfidencePrefix)
 }
