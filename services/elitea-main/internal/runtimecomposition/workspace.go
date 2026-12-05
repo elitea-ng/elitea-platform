@@ -138,7 +138,11 @@ func newWorkspaceStoreServer(authorizer workspace.WorkloadAuthorizer, claims wor
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return workspace.NewServer(authorizer, claims, dependencies.Workspace.Store, logger)
+	server, err := workspace.NewServer(authorizer, claims, dependencies.Workspace.Store, logger)
+	if err != nil {
+		return nil, err
+	}
+	return server.WithRefusalSignals(dependencies.RuntimeRefusals), nil
 }
 
 // newWorkspaceContextResolver returns a nil interface (never a typed nil)

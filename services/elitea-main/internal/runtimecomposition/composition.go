@@ -54,6 +54,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/commandbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/control"
@@ -209,6 +210,11 @@ type Dependencies struct {
 	IndexVectorDeleter indexingapp.IndexVectorDeleter
 	PermissionResolver auth.PermissionResolver
 	Logger             *slog.Logger
+	// RuntimeRefusals receives the authentication refusals of the control,
+	// output and workspace servers (ADR-0058 E2.4b, #2361): the request-path
+	// buffer of the security signals (securitysignal.RuntimeRefusalSignals),
+	// set by cmd/elitea-main. Nil sends nothing; it never changes an answer.
+	RuntimeRefusals runtimesignal.Sink
 	// Outages is the readiness monitor's per-dependency outage tracker. A
 	// runner's failure that belongs to a dependency it reports lost is logged
 	// at DEBUG; nil means no outage is ever reported, so failures stay ERROR
@@ -1696,6 +1702,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	if err != nil {
 		return nil, err
 	}
+	controlServer.WithRefusalSignals(dependencies.RuntimeRefusals)
 	if dependencies.CredentialProfile.Governed() || dependencies.CredentialProfile.ContinuationGuard() {
 		// A governed execution's command without its security context is
 		// refused at the claim (#1115). Flag off with no governed pins, the
@@ -1991,6 +1998,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	if outputServerErr != nil {
 		return nil, outputServerErr
 	}
+	outputServer.WithRefusalSignals(dependencies.RuntimeRefusals)
 
 	contentRepository, err := storage.NewPostgresContentRepository(dependencies.ContentPool)
 	if err != nil {

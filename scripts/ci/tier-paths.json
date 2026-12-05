@@ -681,6 +681,7 @@
         "libs/proto/**",
         "libs/go/natsconn/**",
         "libs/go/secretstrength/**",
+        "libs/go/securitysignalclient/**",
         "docker-bake.hcl",
         ".github/workflows/helm-install-smoke.yml",
         ".github/workflows/ci-build-once.yml",

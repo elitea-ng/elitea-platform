@@ -99,7 +99,7 @@ func (s *Server) ReportEphemeralAgents(ctx context.Context, request *runtimev1.R
 	}
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetFence().GetWorkloadSessionId(), request.GetFence().GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "ReportEphemeralAgents", request.GetIdentity().GetExecutionId(), err)
 		return ephemeralAgentsRejection(refusalCode, refusalMessage, refusalRetryable), nil
 	}
 	fence, err := fenceDomain(request.GetIdentity(), request.GetFence(), workloadIdentity)
