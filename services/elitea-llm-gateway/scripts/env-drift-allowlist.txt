@@ -54,10 +54,6 @@ GATEWAY_HOP_SECRET
 # then makes the key reference optional (elitea-llm-gateway.masterKeyRef).
 ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS
 
-# The LLM gateway's security signal key files (ADR-0058 E0.14d, #2640,
-# internal/signalkeys): set by the key bootstrap chart story E0.14c (#2639),
-# which mounts the gateway key Secret and sets these names, and removes these
-# lines. Each names a mounted file, never a key value; unset means the key is
-# missing and its feature is off, never a failed start.
-ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE
-ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE
+# The LLM gateway's security signal key files (ADR-0058 E0.14d, #2640) left
+# this list with E0.10b (#2635): main.securitySignals.keys sets them on the
+# gateway Deployment (templates/llmGateway/_security-signal-keys.tpl).

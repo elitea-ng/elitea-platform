@@ -4839,6 +4839,126 @@ main:
       # toolkit type suspension stays active this long.
       activeFor: 30m
 
+  # Security signal store (ADR-0058 decision 8, E0.10b #2635). Every key maps
+  # to one ELITEA_SECURITY_SIGNALS_* variable of elitea-main's ConfigMap
+  # (templates/main/_security-signals.tpl). values.schema.json holds the
+  # bounds; elitea-main checks the same bounds at start-up and refuses to
+  # start on a value outside them, naming the variable and this key.
+  # Precedence: a value here is the BOOT DEFAULT. Once a platform
+  # administrator saves the same key in Admin > Configuration > Security
+  # Signals, the saved value wins. The request-path budgets, the
+  # aggregation table, the row caps, the sweepers and the key files have no
+  # Admin key, so the value here is the value. Do not also set these
+  # variables in main.env: the render refuses that.
+  securitySignals:
+    # The store switch (ELITEA_SECURITY_SIGNALS_ENABLED). Validated and
+    # recorded. Nothing turns the store off yet: E0.15a (#2561) applies it,
+    # together with platform.control_disabled for the change. false only
+    # logs a warning at start-up today.
+    enabled: true
+    # The recorded categories (ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES,
+    # boot default of the section key enabled_categories). Empty: every
+    # category. A list must include platform (the floor types). Applied by
+    # E0.15a (#2561), like the section key.
+    enabledCategories: []
+    # Repeats of one signal inside this window become one ledger row, for the
+    # types without a window of their own
+    # (ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS, 10..3600).
+    coalescingWindowSeconds: 60
+    # The most content a signal export may carry: metadata, reference or
+    # excerpt (ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING).
+    contentLevelCeiling: metadata
+    # The identity mode a new platform sink gets
+    # (ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE): identified names people
+    # (by subject surrogate), pseudonymous gives each sink its own
+    # pseudonyms. A deployment under a works council agreement sets
+    # pseudonymous. The sink form always shows the mode.
+    defaultIdentityMode: identified
+    # Addresses (ADR-0058 decision 7, E7.4 #2432). Truncation is data
+    # minimisation, not anonymisation: a /48 may be one organisation.
+    addressTruncation:
+      # The export form of a client address
+      # (ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION): truncated sends /24 of
+      # an IPv4 and /48 of an IPv6 address. full sends the address the
+      # ledger holds. Switching the Admin key to full raises
+      # platform.sink_changed.
+      export: truncated
+      # How long the ledger keeps the clear client address of an access.*
+      # signal before the address sweeper truncates it to the /24 or /48
+      # (ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY), in whole hours,
+      # 24..720. elitea-main never waits less than the longest registered
+      # rule window, and refuses to start when this is shorter.
+      ledgerDelayHours: 24
+      # How often each replica's address sweeper runs
+      # (ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL), seconds, 60..86400.
+      sweepIntervalSeconds: 300
+      # Rows one sweep statement takes
+      # (ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_BATCH), 1..10000.
+      sweepBatch: 500
+    # The request-path buffer (E0.6a #2330), entries per budget, 64..65536.
+    # A full budget drops and counts the signal; it never blocks a request.
+    buffer:
+      # Signals of an authenticated caller
+      # (ELITEA_SECURITY_SIGNALS_AUTHENTICATED_BUDGET).
+      authenticatedBudget: 4096
+      # Signals raised before the caller was authenticated
+      # (ELITEA_SECURITY_SIGNALS_PREAUTH_BUDGET).
+      preAuthBudget: 1024
+    # The pre-authentication aggregation table in front of the
+    # pre-authentication budget (E0.6b #2630).
+    preAuthAggregation:
+      # Entries per second, the overflow places included
+      # (ELITEA_SECURITY_SIGNALS_PREAUTH_TABLE_SIZE), 64..65536.
+      tableSize: 1024
+      # Keys of one /24 or /48 that get an entry of their own per reason and
+      # second (ELITEA_SECURITY_SIGNALS_PREAUTH_PREFIX_KEYS), 1..1024.
+      prefixKeys: 16
+    # The ledger row caps of pre-authentication signals, per minute
+    # (E0.6b #2630).
+    rowCaps:
+      # Rows per dedup key (ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_KEY),
+      # 1..10000.
+      perKey: 10
+      # Rows per /24 or /48 (ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_PREFIX),
+      # 1..100000.
+      perPrefix: 100
+      # Dedup keys, and prefixes, tracked per minute
+      # (ELITEA_SECURITY_SIGNALS_ROW_CAP_KEYS), 1024..1048576.
+      trackedKeys: 16384
+    # The coalescing window sweeper (E0.5b #2629), every replica.
+    windowSweeper:
+      # ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL, seconds, 1..60.
+      intervalSeconds: 5
+      # How long after a window's end it is swept
+      # (ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE), seconds, 0..300.
+      graceSeconds: 10
+    # The key files (ADR-0058 E0.14). Each names a file, or for the sink keys
+    # a directory, at which a key Secret is mounted, never a key value. Empty
+    # means the key is missing and its feature is off: elitea-main and the
+    # gateway still start, and posture names the missing key. The key
+    # bootstrap Job and the Secret mounts are E0.14c (#2639); until it lands,
+    # the chart mounts no key, so mount the Secrets with your own overlay (a
+    # Kustomize patch or a post-renderer) and point these at them.
+    keys:
+      # elitea-main: the deployment HMAC key (ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE).
+      hmacKeyFile: ""
+      # elitea-main: the checkpoint and epoch link signing key
+      # (ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE).
+      signingKeyFile: ""
+      # elitea-main: the gateway's signing public keys
+      # (ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE).
+      gatewayPublicKeysFile: ""
+      # elitea-main: the directory of the operator sinks' pseudonym keys
+      # (ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR) and the sinks that need one,
+      # comma separated (ELITEA_SECURITY_SIGNALS_SINK_NAMES).
+      sinkKeysDir: ""
+      sinkNames: ""
+      # The LLM gateway: its content digest key
+      # (ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE) and its signal
+      # signing key (ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE).
+      gatewayContentDigestKeyFile: ""
+      gatewaySigningKeyFile: ""
+
   # Security signal alerts (ADR-0058 decision 9, E0.11b #2637): a
   # PrometheusRule over the signal metrics elitea-main serves on the main
   # metrics listener (elitea_security_signals_total,

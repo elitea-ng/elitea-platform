@@ -181,7 +181,7 @@ func TestAddressLedgerDelayIsNeverShorterThanTheLongestRuleWindow(t *testing.T) 
 	}
 	err := ValidateAddressLedgerDelay(48*time.Hour, 48*time.Hour+time.Second)
 	if !errors.Is(err, ErrAddressLedgerDelay) || !strings.Contains(err.Error(), AddressLedgerDelayEnv) ||
-		!strings.Contains(err.Error(), "main.securitySignals.addressTruncation.ledgerDelay") {
+		!strings.Contains(err.Error(), "main.securitySignals.addressTruncation.ledgerDelayHours") {
 		t.Fatalf("shorter: %v", err)
 	}
 	if err := ValidateAddressLedgerDelay(0, MaxWindow); err != nil {

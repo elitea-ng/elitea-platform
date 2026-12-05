@@ -112,7 +112,7 @@ func windowSweepGrace(cfg securitysignal.Config) time.Duration {
 // signal ledger (ADR-0058 decision 7, E7.4 #2432) in this replica: it
 // truncates the clear client key of a row to its /24 or /48 once the row is
 // older than the delay, the longest of the chart's
-// main.securitySignals.addressTruncation.ledgerDelay, one day and the
+// main.securitySignals.addressTruncation.ledgerDelayHours, one day and the
 // longest registered rule window. Every replica runs one; a batch is
 // claimed with FOR UPDATE SKIP LOCKED. A row of an epoch a legal hold pins
 // waits for the release. Maintenance mode does not pause it (a data

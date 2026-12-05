@@ -1,0 +1,58 @@
+{{/*
+elitea-main.securitySignalsEnv: the ELITEA_SECURITY_SIGNALS_* lines of
+elitea-main's ConfigMap, one per key of main.securitySignals (ADR-0058
+decision 8, E0.10b #2635). values.schema.json holds the bounds and
+elitea-main refuses to start on a value outside them
+(internal/securitysignal/config.go, ConfigFromEnv). Every line is always
+rendered, so the ConfigMap states the effective value of every key and the
+start-up digest of E0.15 (#2561, #2641) covers one map.
+
+Durations are whole units in the chart (ledgerDelayHours,
+sweepIntervalSeconds, intervalSeconds, graceSeconds) so the schema can bound
+them; they are rendered as Go durations ("24h", "300s").
+
+A main.env entry of the same name is refused: two writers of one variable
+would leave the effective value to map order.
+*/}}
+{{- define "elitea-main.securitySignalsEnv" -}}
+{{- $s := .Values.main.securitySignals | default dict -}}
+{{- $a := $s.addressTruncation | default dict -}}
+{{- $b := $s.buffer | default dict -}}
+{{- $p := $s.preAuthAggregation | default dict -}}
+{{- $r := $s.rowCaps | default dict -}}
+{{- $w := $s.windowSweeper | default dict -}}
+{{- $k := $s.keys | default dict -}}
+{{- $env := .Values.main.env | default dict -}}
+{{- range $name := list "ELITEA_SECURITY_SIGNALS_ENABLED" "ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES" "ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS" "ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING" "ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE" "ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION" "ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY" "ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL" "ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_BATCH" "ELITEA_SECURITY_SIGNALS_AUTHENTICATED_BUDGET" "ELITEA_SECURITY_SIGNALS_PREAUTH_BUDGET" "ELITEA_SECURITY_SIGNALS_PREAUTH_TABLE_SIZE" "ELITEA_SECURITY_SIGNALS_PREAUTH_PREFIX_KEYS" "ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_KEY" "ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_PREFIX" "ELITEA_SECURITY_SIGNALS_ROW_CAP_KEYS" "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL" "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE" "ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE" "ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE" "ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE" "ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR" "ELITEA_SECURITY_SIGNALS_SINK_NAMES" -}}
+{{- if hasKey $env $name -}}
+{{- fail (printf "main.env.%s is set by main.securitySignals (ADR-0058 E0.10b): remove it from main.env and set the main.securitySignals key instead." $name) -}}
+{{- end -}}
+{{- end -}}
+{{- $categories := $s.enabledCategories | default list -}}
+{{- if and $categories (not (has "platform" $categories)) -}}
+{{- fail "main.securitySignals.enabledCategories must include platform: it holds the floor types, which cannot be switched off (ADR-0058 decision 8)." -}}
+{{- end }}
+ELITEA_SECURITY_SIGNALS_ENABLED: {{ ternary "true" "false" (ne (toString $s.enabled) "false") | quote }}
+ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES: {{ join "," $categories | quote }}
+ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS: {{ int ($s.coalescingWindowSeconds | default 60) | toString | quote }}
+ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING: {{ $s.contentLevelCeiling | default "metadata" | quote }}
+ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE: {{ $s.defaultIdentityMode | default "identified" | quote }}
+ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION: {{ $a.export | default "truncated" | quote }}
+ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY: {{ printf "%dh" (int ($a.ledgerDelayHours | default 24)) | quote }}
+ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL: {{ printf "%ds" (int ($a.sweepIntervalSeconds | default 300)) | quote }}
+ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_BATCH: {{ int ($a.sweepBatch | default 500) | toString | quote }}
+ELITEA_SECURITY_SIGNALS_AUTHENTICATED_BUDGET: {{ int ($b.authenticatedBudget | default 4096) | toString | quote }}
+ELITEA_SECURITY_SIGNALS_PREAUTH_BUDGET: {{ int ($b.preAuthBudget | default 1024) | toString | quote }}
+ELITEA_SECURITY_SIGNALS_PREAUTH_TABLE_SIZE: {{ int ($p.tableSize | default 1024) | toString | quote }}
+ELITEA_SECURITY_SIGNALS_PREAUTH_PREFIX_KEYS: {{ int ($p.prefixKeys | default 16) | toString | quote }}
+ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_KEY: {{ int ($r.perKey | default 10) | toString | quote }}
+ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_PREFIX: {{ int ($r.perPrefix | default 100) | toString | quote }}
+ELITEA_SECURITY_SIGNALS_ROW_CAP_KEYS: {{ int ($r.trackedKeys | default 16384) | toString | quote }}
+ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL: {{ printf "%ds" (int ($w.intervalSeconds | default 5)) | quote }}
+ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE: {{ printf "%ds" (int (ternary 10 $w.graceSeconds (kindIs "invalid" $w.graceSeconds))) | quote }}
+ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE: {{ $k.hmacKeyFile | default "" | quote }}
+ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE: {{ $k.signingKeyFile | default "" | quote }}
+ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE: {{ $k.gatewayPublicKeysFile | default "" | quote }}
+ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR: {{ $k.sinkKeysDir | default "" | quote }}
+ELITEA_SECURITY_SIGNALS_SINK_NAMES: {{ $k.sinkNames | default "" | quote }}
+{{- end }}

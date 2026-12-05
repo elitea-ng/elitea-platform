@@ -47,11 +47,11 @@ const (
 	// (addressTruncation.export).
 	AddressTruncationEnv = "ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION"
 	// AddressLedgerDelayEnv is how long the clear client key stays in the
-	// ledger before the address sweeper truncates it
-	// (addressTruncation.ledgerDelay), a Go duration.
+	// ledger before the address sweeper truncates it, a Go duration (the
+	// chart renders addressTruncation.ledgerDelayHours as "<n>h").
 	AddressLedgerDelayEnv = "ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY"
-	// AddressSweepIntervalEnv is the address sweeper's interval
-	// (addressTruncation.sweepInterval), a Go duration.
+	// AddressSweepIntervalEnv is the address sweeper's interval, a Go
+	// duration (addressTruncation.sweepIntervalSeconds, rendered "<n>s").
 	AddressSweepIntervalEnv = "ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL"
 	// AddressSweepBatchEnv is the rows one address sweep statement takes
 	// (addressTruncation.sweepBatch).
@@ -72,8 +72,9 @@ const (
 	RowCapPerPrefixEnv = "ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_PREFIX"
 	RowCapKeysEnv      = "ELITEA_SECURITY_SIGNALS_ROW_CAP_KEYS"
 	// WindowSweepIntervalEnv and WindowSweepGraceEnv are the coalescing
-	// window sweeper's interval and grace (windowSweeper.interval,
-	// windowSweeper.grace), Go durations.
+	// window sweeper's interval and grace, Go durations
+	// (windowSweeper.intervalSeconds, windowSweeper.graceSeconds, rendered
+	// "<n>s").
 	WindowSweepIntervalEnv = "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL"
 	WindowSweepGraceEnv    = "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE"
 )
@@ -111,8 +112,8 @@ func AddressForms() []string { return []string{AddressTruncated, AddressFull} }
 const RequiredCategory = "platform"
 
 // Bounds of the boot configuration. Every bound is also in the chart's
-// values.schema.json; deploy/helm/tests/render-security-signals.sh keeps
-// the two equal.
+// values.schema.json (main.securitySignals); TestChartSchemaHasTheGoBounds
+// keeps the two equal.
 const (
 	MinCoalescingWindowSeconds = 10
 	MaxCoalescingWindowSeconds = 3600
@@ -222,8 +223,8 @@ var chartKeys = map[string]string{
 	ContentLevelCeilingEnv:  "main.securitySignals.contentLevelCeiling",
 	DefaultIdentityModeEnv:  "main.securitySignals.defaultIdentityMode",
 	AddressTruncationEnv:    "main.securitySignals.addressTruncation.export",
-	AddressLedgerDelayEnv:   "main.securitySignals.addressTruncation.ledgerDelay",
-	AddressSweepIntervalEnv: "main.securitySignals.addressTruncation.sweepInterval",
+	AddressLedgerDelayEnv:   "main.securitySignals.addressTruncation.ledgerDelayHours",
+	AddressSweepIntervalEnv: "main.securitySignals.addressTruncation.sweepIntervalSeconds",
 	AddressSweepBatchEnv:    "main.securitySignals.addressTruncation.sweepBatch",
 	AuthenticatedBudgetEnv:  "main.securitySignals.buffer.authenticatedBudget",
 	PreAuthBudgetEnv:        "main.securitySignals.buffer.preAuthBudget",
@@ -232,8 +233,8 @@ var chartKeys = map[string]string{
 	RowCapPerKeyEnv:         "main.securitySignals.rowCaps.perKey",
 	RowCapPerPrefixEnv:      "main.securitySignals.rowCaps.perPrefix",
 	RowCapKeysEnv:           "main.securitySignals.rowCaps.trackedKeys",
-	WindowSweepIntervalEnv:  "main.securitySignals.windowSweeper.interval",
-	WindowSweepGraceEnv:     "main.securitySignals.windowSweeper.grace",
+	WindowSweepIntervalEnv:  "main.securitySignals.windowSweeper.intervalSeconds",
+	WindowSweepGraceEnv:     "main.securitySignals.windowSweeper.graceSeconds",
 }
 
 // ConfigEnvNames are the variables ConfigFromEnv reads, sorted.
