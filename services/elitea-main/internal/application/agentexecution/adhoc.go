@@ -235,7 +235,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	}
 	// Project skills the message picked: read here, by id, under the
 	// caller's visibility; a pick the caller cannot read refuses the turn.
-	picks, err := service.resolveTurnSkills(ctx, request.ProjectID, request.ConversationUUID, request.ProjectSkillIDs)
+	picks, err := service.resolveTurnSkills(ctx, request.ProjectID, request.ActorUserID, request.ConversationUUID, request.ProjectSkillIDs)
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
@@ -611,7 +611,7 @@ func currentAdhocInputWithView(
 		Meta: []byte(`{}`), ConversationId: &conversationID, Persona: persona,
 		ContextSettings: []byte(`{}`), InvokedSkills: []byte(`[]`),
 		AppliedSkills: []byte(`[]`), AttachedSkills: []byte(`[]`),
-		InputAttachments:       currentTurnInputAttachments(attachments),
+		InputAttachments:       currentTurnInputAttachments(attachments, attachmentAuthorMarks{Record: request.QuestionID, AuthorIsActor: true}),
 		ParallelReconcile:      []byte(`null`),
 		ParallelTerminalErrors: []byte(`[]`),
 		NextInputSuggestion:    noNextInputSuggestion(),

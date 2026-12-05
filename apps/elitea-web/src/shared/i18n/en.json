@@ -5560,7 +5560,7 @@
   "pages.admin.governance.field.guardrailAddDetector": "Add detector",
   "pages.admin.governance.field.guardrailLlamaGuard": "Llama Guard",
   "pages.admin.governance.field.guardrailPresidio": "Presidio Analyzer",
-  "pages.admin.governance.field.guardrailSlotHelp": "Prompt-injection slot: the detector reads tool results only, and every finding gets the label prompt_injection. The slot allows block and flag.",
+  "pages.admin.governance.field.guardrailSlotHelp": "Prompt-injection slot: the detector reads its content scope (tool results unless the detector sets all or untrusted), and every finding gets the label prompt_injection. The slot allows block and flag.",
   "pages.admin.governance.field.guardrailSlotToggle": "{{name}}: prompt-injection slot",
   "pages.admin.governance.cloud.secretHelp": "A {{ref}} reference to a secret of the public project. A raw value is refused.",
   "pages.admin.governance.cloud.title": "Add a cloud classifier detector",

@@ -198,6 +198,78 @@ impl ProvenanceFields<'_> {
     }
 }
 
+/// The author marks of an enveloped part (ADR-0058 E1.18a): the source
+/// record id and whether its author is the actor of the run. elitea-main
+/// computes both from its own records and hands them over with the part
+/// (a history message's `elitea_author`, an attachment marker, an untrusted
+/// skill snapshot); the writer copies them into the header. A tool result
+/// and a retrieved chunk have none.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AuthorMarks {
+    /// The source record id ([`valid_record`]).
+    pub record: Option<String>,
+    /// The author is the actor of the run.
+    pub author_is_actor: bool,
+}
+
+/// A malformed author mark: a `record` that is not [`valid_record`], or an
+/// `author_is_actor` that is not a boolean.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MalformedAuthorMarks;
+
+impl AuthorMarks {
+    /// The marks an object carries under the keys `record` and
+    /// `author_is_actor`. An absent or null key is unset; any other value
+    /// that is not well formed is refused, so a part with a malformed mark
+    /// is invalid input.
+    ///
+    /// # Errors
+    ///
+    /// [`MalformedAuthorMarks`] for a malformed value.
+    pub fn from_object(
+        object: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<Self, MalformedAuthorMarks> {
+        use serde_json::Value;
+        let record = match object.get("record") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(record)) if valid_record(record) => Some(record.clone()),
+            Some(_) => return Err(MalformedAuthorMarks),
+        };
+        let author_is_actor = match object.get("author_is_actor") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(value)) => *value,
+            Some(_) => return Err(MalformedAuthorMarks),
+        };
+        Ok(Self {
+            record,
+            author_is_actor,
+        })
+    }
+
+    /// The header fields of the marks.
+    #[must_use]
+    pub fn fields(&self) -> ProvenanceFields<'_> {
+        ProvenanceFields {
+            record: self.record.as_deref(),
+            author_is_actor: self.author_is_actor,
+            ..ProvenanceFields::default()
+        }
+    }
+}
+
+/// Whether `value` is a `record` value as elitea-main writes it: 1 to 128
+/// bytes of ASCII letters, digits, `_`, `-`, `.` and `:` (the source-name
+/// rule, checked rather than filtered, so a value the writer would change is
+/// refused instead).
+#[must_use]
+pub fn valid_record(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_SOURCE_BYTES
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
+}
+
 /// The header of an envelope (grammar version 1).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EnvelopeHeader<'a> {
@@ -671,5 +743,65 @@ mod tests {
         let off = UntrustedReads::off();
         off.record_read();
         assert!(!off.requires_approval(ToolCategory::Delete));
+    }
+
+    #[test]
+    fn a_record_is_checked_not_filtered() {
+        assert!(valid_record("11111111-1111-4111-8111-111111111111"));
+        assert!(valid_record("1004"));
+        assert!(valid_record(&"a".repeat(MAX_SOURCE_BYTES)));
+        for bad in [
+            "",
+            "a b",
+            "x\"y",
+            "a>b",
+            "é",
+            &"a".repeat(MAX_SOURCE_BYTES + 1),
+        ] {
+            assert!(!valid_record(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn author_marks_are_optional_and_refused_when_malformed() {
+        let object = |value: serde_json::Value| value.as_object().cloned().expect("object");
+        assert_eq!(
+            AuthorMarks::from_object(&object(serde_json::json!({"kind": "person"}))),
+            Ok(AuthorMarks::default())
+        );
+        assert_eq!(
+            AuthorMarks::from_object(&object(
+                serde_json::json!({"record": "g-1", "author_is_actor": true})
+            )),
+            Ok(AuthorMarks {
+                record: Some("g-1".to_owned()),
+                author_is_actor: true
+            })
+        );
+        for bad in [
+            serde_json::json!({"record": 7}),
+            serde_json::json!({"record": ""}),
+            serde_json::json!({"record": "a b"}),
+            serde_json::json!({"author_is_actor": "true"}),
+            serde_json::json!({"author_is_actor": 1}),
+        ] {
+            assert_eq!(
+                AuthorMarks::from_object(&object(bad.clone())),
+                Err(MalformedAuthorMarks),
+                "{bad}"
+            );
+        }
+        let marks = AuthorMarks {
+            record: Some("g-1".to_owned()),
+            author_is_actor: true,
+        };
+        let header = EnvelopeHeader {
+            fields: marks.fields(),
+            ..EnvelopeHeader::new("attachment")
+        };
+        assert_eq!(
+            write_envelope(&header, "x"),
+            "<untrusted source=\"attachment\" record=\"g-1\" author_is_actor=\"true\">\nx\n</untrusted>"
+        );
     }
 }

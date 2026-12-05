@@ -294,8 +294,9 @@ func (h *Handler) applyInputGuardrails(w http.ResponseWriter, ctx *schemas.Bifro
 	}
 	// The tool results are always marked: a tool_results detector reads them
 	// only, and an adapter can read them in another way (Azure Prompt
-	// Shields reads them as documents).
-	if blocked := checkInputScoped(ctx, pipe, texts, tools); blocked != nil {
+	// Shields reads them as documents). Only a trusted assembler's marks and
+	// envelopes are honoured (guardrail_slot.go).
+	if blocked := checkInputScoped(ctx, pipe, texts, tools, AssemblerFromContext(ctx).Trusted, h.observeInputParts); blocked != nil {
 		h.writeGuardrailRefusalContext(ctx, w, provider, model, blocked)
 		return false
 	}

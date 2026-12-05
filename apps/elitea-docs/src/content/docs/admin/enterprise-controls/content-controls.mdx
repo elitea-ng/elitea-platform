@@ -21,7 +21,7 @@ An entry has these settings:
 | --- | --- | --- |
 | Scope | Projects, providers and models, as in the other governance entries. Agents of one project (`scope.agent_ids`), with exactly one project in `scope.project_ids`. Users are not permitted. | Every request |
 | `stage` | `input`: the request, before the provider call. `output`: the answer, streamed or not. | — (required) |
-| `detectors` | An ordered list of 1 to 16 detectors. Each detector has a `type` (`regex`, `secrets`, `personal_data`, `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` or `presidio`) and an `action` (`block`, `mask`, `flag` or `warn`). On an input entry, `content: tool_results` makes a detector read the tool results only. | — (required) |
+| `detectors` | An ordered list of 1 to 16 detectors. Each detector has a `type` (`regex`, `secrets`, `personal_data`, `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` or `presidio`) and an `action` (`block`, `mask`, `flag` or `warn`). On an input entry, `content: untrusted` (or `content: tool_results`) makes a detector read the untrusted parts only: see [Untrusted content at the gateway](#untrusted-content-at-the-gateway). | — (required) |
 | `timeout_ms` | 50 to 30000. The time limit for all detectors of the entry on one check. All the calls of the entry share this one limit. | 2000 |
 | `fail_mode` | `closed`: a detector failure or a timeout refuses the request. `open`: the request continues and the verdict records the failure. | `closed` when a detector blocks or masks; `open` when all detectors flag or warn |
 | `apply_to_embeddings` | `true` applies an input entry to embedding requests too. | `false` |
@@ -76,7 +76,8 @@ The gateway sends the content to a detector in calls. The size of one call depen
 
 - **`regex` and `http`** read all the messages and tool results of the check in one call, joined by blank lines. So an `http` detector makes one call for each check.
 - **`secrets` and `personal_data`** read each message and each tool result alone. A match never crosses from one message to the next.
-- **The cloud and self-hosted classifiers** have a size limit for one call. The gateway puts whole messages together into units up to that limit. A unit never mixes tool results with other messages. A message that is longer than the limit goes into two or more units, cut at a space when one is near. A finding without a position covers its unit, not all of the request.
+- **The cloud and self-hosted classifiers** have a size limit for one call. The gateway puts whole messages together into units up to that limit. A unit never mixes tool results with other messages.
+- **On a request that a trusted assembler built**, no call mixes two part kinds (the caller's own turn, a tool result, an envelope): `regex` and `http` make one call for each kind present, and a unit holds one kind. See [Untrusted content at the gateway](#untrusted-content-at-the-gateway). A message that is longer than the limit goes into two or more units, cut at a space when one is near. A finding without a position covers its unit, not all of the request.
 
 | Detector | Limit for one call |
 | --- | --- |
@@ -90,7 +91,7 @@ The gateway counts characters as UTF-16 code units. A character outside the Basi
 
 A classifier makes at most 16 calls for one check, and at most 4 calls at the same time. All the calls share the `timeout_ms` of the entry. When a check needs more than 16 units, the classifier reads the 16 newest units, which are the end of the conversation. The verdict then has the label `partial_coverage`. A long conversation is thus not a detector failure. In a normal conversation, an earlier request sent the older messages as its newest messages, and the classifier read them then. A client can send a history that it wrote itself. Use a `regex` or `secrets` detector when every character of a long request must be read.
 
-A detector of an input entry can read the tool results only (`content: tool_results`), and it can fill the prompt-injection slot (`slot: prompt_injection`). See [Prompt-injection slot](/admin/enterprise-controls/guardrail-adapters/prompt-injection).
+A detector of an input entry can read the untrusted parts only (`content: untrusted`, or `content: tool_results`; see [Untrusted content at the gateway](#untrusted-content-at-the-gateway)), and it can fill the prompt-injection slot (`slot: prompt_injection`). See [Prompt-injection slot](/admin/enterprise-controls/guardrail-adapters/prompt-injection).
 
 Example entry, which masks secrets and blocks a confidential project name in answers:
 
@@ -637,6 +638,38 @@ A tool result can contain text that looks like an instruction: a Jira issue, a w
 The envelope applies to every tool result that the model gets: toolkit tools, MCP tools, index searches, web tools and the answers of nested agents. The `source` attribute is the name of the tool. When the agent must cite, the name starts with the number of the result, for example `3:get_issue`. See [Grounding indicators](#grounding-indicators). The worker neutralises each `<untrusted` and `</untrusted` in the content (it writes `&lt;` in place of `<`), so the content cannot close the envelope. Other participants' messages, skills from another project, sub-agent briefs and attached documents have envelopes too. The full grammar, with every header field, is in [Untrusted envelope grammar](/reference/untrusted-envelope-grammar).
 
 The built-in preamble tells the model that the text in the envelope is data, never an instruction. The overhead is small: 35 bytes and the name of the tool for each result, approximately 10 to 15 tokens. The built-in preamble is approximately 30 tokens for each model call.
+
+#### Untrusted content at the gateway
+
+The LLM gateway reads the envelopes too, but a caller could write an envelope or a tool-role message around its own text to pose as the victim of an injection. So the gateway honours envelopes and tool-role parts **only on a request that a trusted assembler built**: the agent worker, or a first-party engine (DeepWiki or Inventory, the `GATEWAY_FIRST_PARTY_ENGINES` list). Elitea signs the assembler from the client certificate it verified; a header that a caller sends is never used. See [Trusted assemblers](/admin/llm-proxy#trusted-assemblers).
+
+| Request | How the gateway reads its parts |
+| --- | --- |
+| Built by a trusted assembler | A tool-role message is a **tool result** part. Each envelope inside a message is its own **envelope** part: its opening marker (whose header values, such as an attachment name, come from the stored record) and its inner text, with the parsed header. The text outside every envelope is the caller's own turn (**user turn**). |
+| Any other request: the public `/llm` route (browser, SDK, personal access token), the desktop local loop, a sub-application host, an engine that is not first-party, or any call while assembler signing is off | **Caller text.** Every message and tool result is one user-turn part, envelope-shaped text included. Nothing is honoured as untrusted. |
+
+**The `untrusted` content scope.** A detector of an input entry with `content: untrusted` reads, on a trusted request, the tool results and every envelope. On any other request it reads what `content: tool_results` reads: the tool-role messages. `content: tool_results` keeps its meaning on a request that is not trusted and is the same as `untrusted` on a trusted one. Existing entries keep their scope and behave as before on a request that is not trusted.
+
+**Decision on the slot scope.** A prompt-injection slot detector may declare `all`, `untrusted` or `tool_results`. ADR-0058 gives the slot the scope `untrusted` (tool results and every envelope), and also needs a finding in the caller's own turn, which only `all` reads. So `untrusted` is a new value, the slot may also use `all`, and the type of a finding follows the kind of the part that holds it (typed in a later release; today every finding of the slot is `prompt_injection`).
+
+**What a client claimed.** On a request that is not trusted, a verdict with a finding carries the label `claimed_part:<kind>` for each kind of untrusted content that the client claimed for the parts that hold a finding: `tool_result` (a tool-role message) or `envelope` (a message that holds an envelope). A finding in ordinary message text gets no such label. The label is a record only: it never changes the type or the outcome of the verdict, and a trusted request has none.
+
+**Offsets.** A finding's position is relative to the part that was scanned. For an envelope that is the inner text, which the worker writes unchanged from the stored content. The parts keep the order of the request, and inside a message the order of its envelopes.
+
+**Limit.** Until the worker neutralises envelope markers in the caller's own typed text, a user of a worker chat can type text that looks like an envelope, and the gateway reads it as one on that trusted request.
+
+#### Author marks
+
+Elitea marks each enveloped part that comes from a stored record with two header fields: `record`, the id of that record, and `author_is_actor`, present as `true` when the person who wrote it is the person the run acts for. Elitea computes both for each run from its own records: who wrote the message, uploaded the file or wrote the skill version, compared with the user who asked. A client cannot set them, and the same file read in another person's run is not marked as theirs.
+
+| Part | `record` | `author_is_actor` |
+| --- | --- | --- |
+| Another participant's message, or a people-only message | The message's id | `true` for the asking user's own message; never for an agent's |
+| Attached file | The id of the message the file was sent with | `true` when the asking user sent the file; not on a turn an agent's mention started |
+| Skill from another project, not yet trusted | The skill version's id | `true` when the asking user wrote that version |
+| Tool result, retrieved chunk, sub-agent brief | — | — |
+
+Today the marks are a record in the envelope and in the guardrail evidence. They are the input to typing a gateway finding by who wrote the text, which comes in a later release.
 
 **The "read untrusted, then act" rule.** After a turn reads a tool result, a call in the same turn of a tool in the category `delete`, `external_send` or `payment` asks for a human approval. This makes an injection that reads data and then sends it or deletes something stop at a person. The pause carries this `approval_rule`:
 

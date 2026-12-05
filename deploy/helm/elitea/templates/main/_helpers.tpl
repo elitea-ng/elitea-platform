@@ -1278,7 +1278,10 @@ the worker's identity is required, not optional, whenever the worker runs.
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- $sign := $modelService.signAssembler | default false -}}
+{{- $sign := true -}}
+{{- if and (hasKey $modelService "signAssembler") (not (kindIs "invalid" $modelService.signAssembler)) -}}
+{{- $sign = $modelService.signAssembler -}}
+{{- end -}}
 {{- if not (kindIs "bool" $sign) -}}
 {{- fail (printf "main.runtime.modelService.signAssembler must be true or false, got %v." $sign) -}}
 {{- end -}}
@@ -1785,7 +1788,7 @@ ELITEA_MODEL_SERVICE_CLIENTS: {{ include "elitea-main.modelServiceClients" . | q
      in the identity tuple signed for the LLM gateway. Empty maps nobody. */}}
 ELITEA_MODEL_SERVICE_WORKER_IDENTITY: {{ include "elitea-main.modelServiceWorkerIdentity" . | quote }}
 ELITEA_MODEL_SERVICE_ENGINE_IDENTITY: {{ include "elitea-main.modelServiceEngineIdentity" . | quote }}
-ELITEA_GATEWAY_SIGN_ASSEMBLER: {{ ((((.Values.main.runtime | default dict).modelService | default dict).signAssembler | default false) | toString) | quote }}
+ELITEA_GATEWAY_SIGN_ASSEMBLER: {{ include "elitea-main.signAssembler" . | quote }}
 {{/* #1359 U5: who may call elitea.runtime.v1.ArtifactObjectService and
      elitea.runtime.v1.InternalToolService on that listener. An empty list
      leaves the service unregistered (elitea-main.validatePlatformServices). */}}
@@ -1963,4 +1966,17 @@ microsoftapps.SeedSecretEnv applies). Renders nothing for the default empty list
 {{- $exportScrapes := and $exportConfigured .Values.main.auditExport.metrics.podMonitor.enabled -}}
 {{- $ownPodMonitor := and $listener (not $exportScrapes) .Values.main.safetyAlerts.podMonitor.enabled -}}
 {{- if and .Values.main.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") $listener (or $exportScrapes $ownPodMonitor) -}}true{{- end -}}
+{{- end -}}
+
+{{/* ADR-0058 E1.6a (#2347): main.runtime.modelService.signAssembler, ON when
+     unset or null. Written with hasKey because `default` would turn an
+     explicit false into the default. elitea-main.validateModelService
+     refuses a value that is not a boolean. */}}
+{{- define "elitea-main.signAssembler" -}}
+{{- $modelService := (.Values.main.runtime | default dict).modelService | default dict -}}
+{{- if and (hasKey $modelService "signAssembler") (not (kindIs "invalid" $modelService.signAssembler)) -}}
+{{- $modelService.signAssembler | toString -}}
+{{- else -}}
+true
+{{- end -}}
 {{- end -}}
