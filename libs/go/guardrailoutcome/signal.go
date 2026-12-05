@@ -443,3 +443,15 @@ func isSystemLabel(l string) bool {
 	}
 	return false
 }
+
+// LeadingLabel reports whether a verdict label is one a signal keeps first,
+// before the detector's own labels, when the label list is cut at its
+// limit: the confidence, the claimed part and the prompt-attack typing
+// labels. The gateway's published signal and Main's reconciled one order
+// labels by this one rule, so both keep the same labels.
+func LeadingLabel(label string) bool {
+	return ConfidenceFromLabels([]string{label}) != "" ||
+		strings.HasPrefix(label, LabelClaimedPartPrefix) ||
+		strings.HasPrefix(label, LabelOriginPrefix) ||
+		strings.HasPrefix(label, LabelFoundInPrefix)
+}

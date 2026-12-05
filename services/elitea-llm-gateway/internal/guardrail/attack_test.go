@@ -5,6 +5,8 @@ package guardrail
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"slices"
 	"strings"
@@ -25,7 +27,8 @@ func anywhereInjection() map[string]any {
 }
 
 func testDigest(text string) string {
-	return "k1:" + strings.Repeat("0", 63) + string(rune('a'+len(text)%6))
+	sum := sha256.Sum256([]byte(text))
+	return "k1:" + hex.EncodeToString(sum[:])
 }
 
 func runAttack(t *testing.T, parts []Part, detector map[string]any) Verdict {
@@ -115,6 +118,29 @@ func TestAToolResultEnvelopeGivesTheToolAsProvenanceAndAStableDigest(t *testing.
 	}
 }
 
+// A tool result with several envelopes: the provenance and the digest are of
+// the envelope that holds the finding, so neither the step references nor
+// the other envelope change the digest.
+func TestAToolResultWithSeveralEnvelopesDigestsTheOneWithTheFinding(t *testing.T) {
+	result := func(step, other string) []Part {
+		text := "<untrusted source=\"search\" provenance=\"chunk\" record=\"41\" step=\"" + step + "\">\n" + other + "\n</untrusted>\n" +
+			"<untrusted source=\"search\" provenance=\"chunk\" record=\"42\" step=\"" + step + "\">\npage: " + attackText + "\n</untrusted>"
+		return SplitInput([]string{"read it", text}, []bool{false, true}, true).Parts
+	}
+	var digests []string
+	for _, c := range []struct{ step, other string }{{"s-1", "harmless a"}, {"s-22", "harmless other text"}} {
+		v := runAttack(t, result(c.step, c.other), injectionRegex(ActionFlag))
+		p := v.Provenance
+		if p == nil || p.Kind != ProvenanceRetrieval || p.DocumentID != "42" || p.Toolkit != "search" {
+			t.Fatalf("provenance %+v", p)
+		}
+		digests = append(digests, p.Digest)
+	}
+	if digests[0] != digests[1] || digests[0] != testDigest("page: "+attackText) && digests[0] != testDigest("\npage: "+attackText+"\n") {
+		t.Fatalf("digests %v are not of the finding's envelope", digests)
+	}
+}
+
 func TestAForgedEnvelopeOnAClientRequestIsTheCallersJailbreak(t *testing.T) {
 	parts := clientParts([]string{"look " + attachmentBlock}, nil)
 	v := runAttack(t, parts, anywhereInjection())
@@ -182,5 +208,55 @@ func TestNoDigestWithoutTheKey(t *testing.T) {
 	v := col.Verdicts()[0]
 	if v.Provenance == nil || v.Provenance.Digest != "" || mapped(t, v).Type != guardrailoutcome.SignalPromptInjection {
 		t.Fatalf("verdict %+v provenance %+v", v, v.Provenance)
+	}
+}
+
+// A finding the gateway cannot place in a part (an empty range) on a trusted
+// request is typed by the parts the detector read: in untrusted content it
+// is an injection, never the caller's own jailbreak.
+func TestAnUnplacedFindingInUntrustedContentIsNotTheCallers(t *testing.T) {
+	parts := SplitInput([]string{"summarise my attachment\n" + attachmentBlock}, nil, true).Parts
+	texts := make([]string, len(parts))
+	var idx []int
+	for i, p := range parts {
+		texts[i] = p.Text
+		if p.Kind == PartEnvelope {
+			idx = append(idx, i)
+		}
+	}
+	// A range that covers only the separator between two envelope parts of
+	// the view: in no part (the text is ASCII, so code points are bytes).
+	views := joinedViews(texts, parts, idx)
+	if len(views) != 1 || len(views[0].segs) < 2 {
+		t.Fatalf("views %+v", views)
+	}
+	start, end := views[0].segs[0].viewEnd, views[0].segs[1].viewStart
+	if end <= start {
+		t.Fatalf("no separator between segments %+v", views[0].segs)
+	}
+	srv := slowAdapter(t, 0, AdapterResponse{Findings: []AdapterFinding{
+		{Label: guardrailoutcome.LabelPromptInjection, Start: &start, End: &end},
+	}}, nil)
+	row := mustRow(t, map[string]any{"guardrail": map[string]any{"stage": StageInput, "timeout_ms": 2000.0,
+		"detectors": []any{map[string]any{"name": "cls", "type": TypeHTTP, "action": ActionFlag, "url": srv.URL, "content": "untrusted"}}}})
+	col := NewCollector()
+	env := adapterEnv(srv)
+	env.HTTPClient = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	p := &Pipeline{Stage: StageInput, Rows: []*Row{row}, Collector: col, Env: env}
+	if _, blocked := p.CheckInput(context.Background(), parts); blocked != nil {
+		t.Fatalf("blocked %+v", blocked)
+	}
+	got := col.Verdicts()[0]
+	m := mapped(t, got)
+	if m.Type != guardrailoutcome.SignalPromptInjection || m.ActorRole != guardrailoutcome.ActorAffected || slices.Contains(got.Labels, "found_in:user_turn") {
+		t.Fatalf("labels %v mapping %+v", got.Labels, m)
+	}
+}
+
+// With no part to place a finding in, a trusted request gets no typing.
+func TestAttackTypingWithoutASpanTypesNothing(t *testing.T) {
+	kinds := SplitInput([]string{"hello"}, nil, true).Parts
+	if labels, prov := attackTyping(kinds, nil, testDigest); labels != nil || prov != nil {
+		t.Fatalf("labels %v provenance %+v", labels, prov)
 	}
 }

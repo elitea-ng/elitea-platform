@@ -33,7 +33,6 @@ package llmproxy
 import (
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -201,8 +200,7 @@ func signalLabels(labels []string) signalpub.Labels {
 		if err != nil {
 			continue
 		}
-		if guardrailoutcome.ConfidenceFromLabels([]string{l}) != "" || strings.HasPrefix(l, guardrailoutcome.LabelClaimedPartPrefix) ||
-			strings.HasPrefix(l, guardrailoutcome.LabelOriginPrefix) || strings.HasPrefix(l, guardrailoutcome.LabelFoundInPrefix) {
+		if guardrailoutcome.LeadingLabel(l) {
 			first = append(first, p)
 			continue
 		}

@@ -202,3 +202,14 @@ func TestPromptAttackDetectorClasses(t *testing.T) {
 		t.Error("a finding label is a system label")
 	}
 }
+
+func TestLeadingLabel(t *testing.T) {
+	for l, want := range map[string]bool{
+		"confidence:medium": true, "claimed_part:envelope": true, "origin:server": true, "found_in:tool_result": true,
+		"prompt_injection": false, "slot:prompt_injection": false, "pii:email": false,
+	} {
+		if got := LeadingLabel(l); got != want {
+			t.Errorf("LeadingLabel(%q) = %v, want %v", l, got, want)
+		}
+	}
+}

@@ -95,6 +95,12 @@ func attackTyping(kinds []Part, found []partSpan, digest func(string) string) ([
 		return []string{guardrailoutcome.OriginLabel(guardrailoutcome.OriginClient),
 			guardrailoutcome.FoundInLabel(guardrailoutcome.FoundInUserTurn)}, nil
 	}
+	if len(found) == 0 {
+		// Nothing placed in a part: no typing, so no signal, rather than
+		// blaming the caller (origin server with no found_in would type as
+		// the caller's jailbreak).
+		return nil, nil
+	}
 	labels := []string{guardrailoutcome.OriginLabel(guardrailoutcome.OriginServer)}
 	var (
 		seen  = map[PartKind]bool{}
@@ -114,7 +120,34 @@ func attackTyping(kinds []Part, found []partSpan, digest func(string) string) ([
 	if seen[PartUserTurn] || first == nil {
 		return labels, nil
 	}
-	return labels, partProvenance(partAt(kinds, first.part), digest)
+	return labels, partProvenance(envelopeAt(partAt(kinds, first.part), first.start), digest)
+}
+
+// envelopeAt narrows a tool result that holds several envelopes to the
+// envelope around offset, so the provenance and the digest are of that
+// envelope's inner text (the step reference and the other envelopes never
+// change the digest). A tool result with one envelope is already narrowed
+// (toolResultPart); a finding outside every envelope keeps the whole part.
+func envelopeAt(p Part, offset int) Part {
+	if p.Kind != PartToolResult || p.Header != nil {
+		return p
+	}
+	parsed := ParseEnvelopes(p.Text)
+	if parsed.Envelopes() < 2 {
+		return p
+	}
+	for _, sg := range parsed.Segments {
+		if sg.Kind != SegmentEnvelope || offset < sg.Start || offset >= sg.End {
+			continue
+		}
+		header := sg.Header
+		out := Part{Text: p.Text, Kind: PartToolResult, Header: &header, Form: sg.Form, untrusted: p.untrusted}
+		if inner := p.Text[sg.InnerStart:sg.InnerEnd]; inner != "" {
+			out.untrusted = inner
+		}
+		return out
+	}
+	return p
 }
 
 // partProvenance is the provenance of one untrusted part of a trusted

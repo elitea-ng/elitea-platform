@@ -26,8 +26,10 @@ prompt-injection detector. Expect new `content.prompt_injection` and
 **What to do.**
 
 1. **Upgrade elitea-main before the LLM gateway.** An older elitea-main
-   refuses the new signal fields and removes those messages from the
-   stream.
+   misrecords these signals without any rejection count: it ignores the
+   actor role and the provenance, so it stores an injection as the reading
+   user's own act (subject, no source); it refuses and removes a
+   client-origin jailbreak and a `warned` or `masked` prompt attack.
 2. To group injections by content, mount the gateway content digest key
    (`ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE`) on the gateway.
    Without it, injection signals carry no digest; everything else works.

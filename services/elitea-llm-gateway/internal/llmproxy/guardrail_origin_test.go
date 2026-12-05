@@ -7,6 +7,8 @@ package llmproxy
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,5 +178,22 @@ func TestInjectionWithoutTheDigestKey(t *testing.T) {
 	s := onlySignal(t, serveOrigin(t, "worker", body, false))
 	if string(s.Type) != guardrailoutcome.SignalPromptInjection || s.Provenance == nil || s.Provenance.Digest != "" || s.Provenance.Kind != "attachment" {
 		t.Fatalf("signal = %+v provenance %+v", s, s.Provenance)
+	}
+}
+
+// The published labels keep the typing labels when a verdict has more
+// labels than a signal holds, as Main's reconcile does (one rule,
+// guardrailoutcome.LeadingLabel).
+func TestSignalLabelsKeepTheTypingLabelsAtTheLimit(t *testing.T) {
+	labels := []string{"prompt_injection"}
+	for n := range 20 {
+		labels = append(labels, fmt.Sprintf("category_%d", n))
+	}
+	labels = append(labels, "claimed_part:envelope", "found_in:user_turn", "origin:client", "confidence:medium")
+	got := signalLabels(labels)
+	for _, want := range []string{"confidence:medium", "claimed_part:envelope", "found_in:user_turn", "origin:client"} {
+		if !slices.ContainsFunc(got, func(l signalpub.Label) bool { return string(l) == want }) {
+			t.Fatalf("labels %v lack %s", got, want)
+		}
 	}
 }

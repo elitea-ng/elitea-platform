@@ -209,3 +209,20 @@ func TestLegacyPromptAttackRowsStaySilent(t *testing.T) {
 		t.Fatalf("a backfill pass over %d legacy prompt-attack rows gave %d signals: %+v", len(rows), len(inputs), inputs)
 	}
 }
+
+// A verdict row with more labels than a signal holds keeps the same leading
+// labels as the gateway's published signal (guardrailoutcome.LeadingLabel):
+// the confidence, the claimed part and the typing labels survive the cut.
+func TestReconcileLabelsKeepTheTypingLabelsAtTheLimit(t *testing.T) {
+	labels := []string{"prompt_injection"}
+	for n := range 20 {
+		labels = append(labels, fmt.Sprintf("category_%d", n))
+	}
+	labels = append(labels, "claimed_part:envelope", "found_in:user_turn", "origin:client", "confidence:medium")
+	got := reconcileLabels(labels)
+	for _, want := range []string{"confidence:medium", "claimed_part:envelope", "found_in:user_turn", "origin:client"} {
+		if !slices.Contains(got, want) {
+			t.Fatalf("labels %v lack %s", got, want)
+		}
+	}
+}

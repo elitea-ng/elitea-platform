@@ -196,6 +196,12 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 				spans := views[i].spans(f)
 				found = append(found, spans...)
 				if attackFinding(d, f) {
+					if len(spans) == 0 {
+						// A finding the gateway cannot place (an empty range)
+						// is typed by the parts the detector read, never by
+						// default as the caller's own turn.
+						spans = views[i].spans(Finding{Whole: true})
+					}
 					attack = append(attack, spans...)
 				}
 			}

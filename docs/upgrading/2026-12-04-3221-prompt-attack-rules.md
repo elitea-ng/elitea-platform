@@ -10,6 +10,9 @@
     or with one keyed content digest, in 3 distinct runs within 24 hours.
     It names no user.
 - The rules use the existing counter table; no migration.
+- Only `medium` and `high` confidence signals count: prompt attacks found by
+  a classifier. A `regex` entry's prompt-attack signal (`custom-pattern`,
+  `low`) is recorded but counts toward neither rule.
 
 **Who is affected.** Installs with gateway security signals and a
 prompt-injection detector.

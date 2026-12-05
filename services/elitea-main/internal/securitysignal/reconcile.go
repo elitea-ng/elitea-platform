@@ -740,7 +740,7 @@ func reconcileLabels(labels []string) []string {
 		if !ok {
 			continue
 		}
-		if guardrailoutcome.ConfidenceFromLabels([]string{name}) != "" {
+		if guardrailoutcome.LeadingLabel(name) {
 			first = append(first, name)
 			continue
 		}
