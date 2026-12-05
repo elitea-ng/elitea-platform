@@ -44,6 +44,7 @@ func TestOTLPSinkSendsEnvelopeAsBodyAndFlatAttributes(t *testing.T) {
 		t.Fatal(err)
 	}
 	api := FromAuditRow(AuditRow{ID: 3, Timestamp: time.Now(), UserID: ptr(int64(1)), EventType: "api", Action: "GET /x"})
+	api.DeliverySeq = ptr(int64(9))
 	if err := sink.Send(context.Background(), []Event{deny, api}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +66,12 @@ func TestOTLPSinkSendsEnvelopeAsBodyAndFlatAttributes(t *testing.T) {
 		if first.Attributes[key] != want {
 			t.Fatalf("attribute %s = %q, want %q", key, first.Attributes[key], want)
 		}
+	}
+	if _, ok := first.Attributes["elitea.audit.delivery_seq"]; ok {
+		t.Fatal("an unstamped event has no delivery_seq attribute")
+	}
+	if got := logs.entries[1].Attributes["elitea.audit.delivery_seq"]; got != "9" {
+		t.Fatalf("attribute elitea.audit.delivery_seq = %q, want 9", got)
 	}
 	if first.EventName != EventName || !first.Time.Equal(deny.parsedTime(t)) {
 		t.Fatalf("event name / time: %q %v", first.EventName, first.Time)

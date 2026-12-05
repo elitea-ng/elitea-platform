@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -153,5 +154,116 @@ func TestSinkTypeMatchesTheMigrationSeed(t *testing.T) {
 		if got := sinkType(name); got != want {
 			t.Errorf("sinkType(%q) = %q, want %q (the 0305 mapping)", name, got, want)
 		}
+	}
+}
+
+// The memo and the webhook delivery id tell a re-stamped event apart: a batch
+// re-sent with new delivery_seq values after a lost counter race reaches the
+// receiver again (E11.2b, issue 2711).
+func TestMemoAndBatchKeyFollowTheDeliverySeq(t *testing.T) {
+	one, two := int64(1), int64(2)
+	first := Event{EventID: "e1", ref: "admin_audit:1", DeliverySeq: &one}
+	again := first
+	again.DeliverySeq = &two
+	if memoKey(first) == memoKey(again) {
+		t.Fatal("memo key ignores the delivery_seq")
+	}
+	if batchKey([]Event{first}) == batchKey([]Event{again}) {
+		t.Fatal("webhook delivery id ignores the delivery_seq")
+	}
+	retry := first
+	retry.DeliverySeq = &one
+	if batchKey([]Event{first}) != batchKey([]Event{retry}) {
+		t.Fatal("webhook delivery id is not stable for a retry")
+	}
+	inner := &sendCounter{}
+	sink := Wrap(inner, PipelineConfig{})
+	for _, e := range []Event{first, first, again} {
+		if err := sink.Send(context.Background(), []Event{e}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if inner.n != 2 {
+		t.Fatalf("receiver got %d sends; want 2 (a retry of the same value is not resent, a new value is)", inner.n)
+	}
+	unstamped := Event{EventID: "e2", ref: "security_audit:1"}
+	if memoKey(unstamped) != "security_audit:1" {
+		t.Fatalf("memo key of an unstamped event = %q", memoKey(unstamped))
+	}
+}
+
+type sendCounter struct{ n int }
+
+func (*sendCounter) Name() string { return "counting" }
+func (c *sendCounter) Send(context.Context, []Event) error {
+	c.n++
+	return nil
+}
+
+// Every source the relays export maps to a relay stream, and every such
+// stream is in Streams, the list whose dead-letter classes the integration
+// test checks (issue 2483).
+func TestEverySourceStreamIsARelayStream(t *testing.T) {
+	for source, stream := range sourceStreams {
+		if !slices.Contains(Streams, stream) {
+			t.Errorf("source %s maps to stream %q, which is not in Streams", source, stream)
+		}
+		if StreamOf(source) != stream {
+			t.Errorf("StreamOf(%s) = %q", source, StreamOf(source))
+		}
+	}
+	for _, stream := range Streams {
+		found := false
+		for _, s := range sourceStreams {
+			found = found || s == stream
+		}
+		if !found {
+			t.Errorf("stream %q carries no source", stream)
+		}
+	}
+}
+
+// seqDeadLetters records the delivery_seq each dead letter was stored with.
+type seqDeadLetters struct{ seqs []int64 }
+
+func (s *seqDeadLetters) RecordDeadLetters(_ context.Context, _ string, events []Event, _ string, _ int) error {
+	for _, e := range events {
+		s.seqs = append(s.seqs, *e.DeliverySeq)
+	}
+	return nil
+}
+
+// refusingAll refuses every event permanently and counts the offers.
+type refusingAll struct{ offers int }
+
+func (*refusingAll) Name() string { return "refusing" }
+func (r *refusingAll) Send(_ context.Context, events []Event) error {
+	r.offers += len(events)
+	return &PermanentError{Err: errors.New("422"), Events: events[:1]}
+}
+
+// A dead-lettered event that comes back re-stamped (its batch lost a counter
+// race) is not offered to the receiver again; its dead letter is recorded
+// again with the new value, so the stored envelope names the gap the
+// receiver sees (review of #3255).
+func TestARestampedDeadLetterIsReRecordedNotResent(t *testing.T) {
+	five, eight := int64(5), int64(8)
+	first := Event{EventID: "e1", ref: "admin_audit:7", DeliverySeq: &five}
+	again := first
+	again.DeliverySeq = &eight
+	inner := &refusingAll{}
+	store := &seqDeadLetters{}
+	sink := Wrap(inner, PipelineConfig{DeadLetters: store, MaxPermanentAttempts: 1})
+	if err := sink.Send(context.Background(), []Event{first}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.Send(context.Background(), []Event{again}); err != nil {
+		t.Fatal(err)
+	}
+	if inner.offers != 1 {
+		t.Fatalf("the receiver was offered the dead-lettered event %d times, want 1", inner.offers)
+	}
+	if !slices.Equal(store.seqs, []int64{5, 8}) {
+		t.Fatalf("dead letter recorded with %v, want [5 8]", store.seqs)
 	}
 }

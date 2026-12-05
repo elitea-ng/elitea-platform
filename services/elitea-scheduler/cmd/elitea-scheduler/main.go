@@ -21,6 +21,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/authstateretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/budgetwriteback"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/config"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/deadletterretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/health"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/maintenance"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/nativeauthretention"
@@ -204,6 +205,29 @@ func main() {
 		go runRoutine(ctx, routineStore, logger, "scheduler.security_signal_retention",
 			"Deletes closed security signal epochs whose newest signal is older than the retention maximum.",
 			signalSweeper.Interval(), time.Minute, signalSweeper.Pass)
+	}
+
+	// Export dead-letter retention (ADR-0058 decision 7, issue 2483): a dead
+	// letter follows the retention of its source data class
+	// (elitea_runtime.audit_export_dead_letter_classes, elitea-main shared
+	// 0310), each class's window resolved as its own sweeper resolves it, so
+	// the two audit classes fall back to the same deployment values. Gated
+	// on maintenance like the audit sweeps. An invalid security audit
+	// outbox setting (reported above) keeps its dead letters forever.
+	secAuditDays := 0
+	if secAuditCfg, secAuditErr := securityauditretention.ConfigFromEnv(os.LookupEnv); secAuditErr == nil {
+		secAuditDays = secAuditCfg.RetentionDays
+	}
+	if deadLetterSweeper, deadLetterErr := deadletterretention.New(pool, maintenanceSwitch.Active, deadletterretention.Config{
+		AdminAuditDays:      cfg.AuditRetentionDays,
+		AdminAuditFloorDays: auditretention.MinimumRetentionDays,
+		SecurityAuditDays:   secAuditDays,
+	}, logger); deadLetterErr != nil {
+		slog.Error("export dead-letter retention did not start; dead letters are kept", "err", deadLetterErr)
+	} else {
+		go runRoutine(ctx, routineStore, logger, "scheduler.export_dead_letter_retention",
+			"Deletes export dead letters older than the retention of their source data class.",
+			deadLetterSweeper.Interval(), time.Minute, deadLetterSweeper.Pass)
 	}
 
 	// Incremental-sync tombstone retention (ADR-0025 WP6, elitea-main tenant

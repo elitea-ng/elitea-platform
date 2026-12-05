@@ -22,7 +22,7 @@ How to turn the export on is in [Post-install configuration](/deployment/configu
 | `time` | RFC 3339 string | When the audited operation happened (UTC). |
 | `source` | enum | `security_audit` (the security audit outbox), `admin_audit` (`centry.audit_events`, the Audit Trail), `run_step` (the [step records](/admin/enterprise-controls/audit-evidence-and-retention#run-step-records) of agent runs), `security_signal` (the security signal ledger, ADR-0058). `approval` and `suspension` are reserved for evidence added later. |
 | `event_type` | string | The producer's type: a CloudEvents type such as `ai.elitea.security.v1.decision`, or one of the [Audit Trail event types](#audit-trail-event-types) (`api`, `agent`, `tool`, `chat`, `session`, `retention`, `legal_hold`, `schedule`, `admin_task`) for the Audit Trail, or `security_signal.<type>` for the signal stream. `chain.checkpoint` is the event_type of a chain checkpoint. |
-| `delivery_seq` | integer, optional | The sink's delivery order: one monotonic, gap-free value per sink across all partitions. Absent on an event that has not been stamped by the relay yet. |
+| `delivery_seq` | integer, optional | The sink's delivery order: one monotonic, gap-free value per sink, from 1, across all streams with positions and all partitions. `admin_audit` and `run_step` events carry it. `security_audit` events carry no `delivery_seq` yet. See [`delivery_seq` and finding a gap](#delivery_seq-and-finding-a-gap). |
 | `ocsf` | object, optional | `class_uid` and `category_uid` when an OCSF class fits: 2004 Detection Finding, 3002 Authentication, 3003 Authorize Session, 3004 Entity Management, 3005 User Access Management, 4001 Network Activity, 6003 API Activity. The OCSF version is 1.1.0, exported as `metadata.version` ([OCSF classes](#ocsf-classes)). |
 | `tenant.project_id` | integer or null | The tenant project. `0` is the platform partition of the security audit chain. |
 | `actor` | object | `type` (`user`, `principal`, `agent`, `system`, `unknown`), `id`, and optionally `email`, `chain` (the RFC 8693 actor chain, outermost first), `fidelity` (`native_act`, `configured_act`, `azp_only`, `attributed`, `none`) and `actor.role` (`subject` or `affected`, only on the signal stream). |
@@ -35,6 +35,37 @@ How to turn the export on is in [Post-install configuration](/deployment/configu
 | `details` | object | Fields specific to the source, listed below. |
 
 The OCSF mapping, in the schema's own description: `event_id` to `metadata.uid`, `time` to `time`, `source` to `metadata.product.feature.name`, `ocsf.*` to `class_uid` and `category_uid`, `tenant.project_id` to `cloud.project_uid`, `actor.id` to `actor.user.uid`, `actor.email` to `actor.user.email_addr`, `action` to `activity_name`, `target.*` to `resources[]`, `outcome` to `status_id` and the authorization disposition, `correlation.trace_id` to `metadata.correlation_uid`. `chain.*` and `details.*` have no OCSF attribute and travel in `unmapped`.
+
+### `delivery_seq` and finding a gap
+
+Each sink has one counter. Each event that a sink receives from the audit trail (`admin_audit`) or the step records (`run_step`) carries the next value: 1, 2, 3 and so on, with no gap, across both streams, every chain partition and every Main replica. A receiver finds an event that was withheld or lost from a value that never arrived.
+
+- **A value is consumed only when the event is settled.** That means the receiver accepted it, or Elitea dead-lettered it after the receiver refused it on five passes. A retry after an outage or an error carries the same value again.
+- **A dead-lettered event leaves a gap on purpose.** It was refused and is not delivered, so its value never arrives. The operator sees the same event in the dead letters (see [Export dead letters](/admin/enterprise-controls/audit-evidence-and-retention#export-dead-letters-retention-and-erasure)).
+- **An event's latest delivery has its value.** Delivery is at least once, and a sink's batches are sent one at a time across its streams and the Main replicas. Only if a replica loses its lock in the middle of a send can two replicas stamp the same values. The one whose record fails then sends its batch again with new values, and the earlier copy's values belong to other events. So for each `event_id`, keep the value of the **latest** delivery, and look for gaps among those values. A dead letter stores the value its event was last stamped with.
+- **`security_audit` events carry no `delivery_seq` yet.** The security audit stream is acknowledged per outbox row, not through a position. Its events are not in the sequence, and a gap never involves them. Their integrity is in `chain.sequence` and `chain.hash`.
+
+A receiver that keeps the latest value of each event and finds the values below the highest that no event holds:
+
+```python
+latest = {}                     # event_id -> delivery_seq of its latest delivery
+
+def on_event(event):
+    seq = event.get("delivery_seq")
+    if seq is None:             # security_audit: not in the sequence
+        return
+    latest[event["event_id"]] = seq
+
+def gaps():
+    # Values no event holds: dead letters, or a loss to investigate.
+    held = set(latest.values())
+    highest = max(held, default=0)
+    return [v for v in range(1, highest + 1) if v not in held]
+```
+
+Compare `gaps()` with the sink's dead letters. A value that matches no dead letter is a loss: report it.
+
+The webhook delivery id (`X-Elitea-Delivery`) covers the event ids and their `delivery_seq` values. A retry of the same batch keeps its id. A batch sent again with new values gets a new id, so a receiver that drops repeated delivery ids still receives the new values. The OTLP record carries the value as the attribute `elitea.audit.delivery_seq`.
 
 ### `details` for `security_audit`
 
@@ -283,7 +314,7 @@ Elitea POSTs a JSON batch of up to 100 events:
 |---|---|
 | `X-Elitea-Signature` | `t=<unix seconds>,v1=<hex HMAC-SHA256>` |
 | `X-Elitea-Key-Id` | The `id` of the key that signed. |
-| `X-Elitea-Delivery` | The batch id. Stable across retries of one batch. |
+| `X-Elitea-Delivery` | The batch id. Stable across retries of one batch. A batch re-sent with new `delivery_seq` values gets a new id. |
 | `X-Elitea-Schema` | `elitea.audit.v1`. |
 
 The HMAC is computed over the ASCII timestamp, a dot, and the **exact request body bytes**, with the key named by `X-Elitea-Key-Id`. Verify before you decode the body, compare in constant time, and reject a timestamp more than five minutes from your clock. During a rotation your receiver holds both keys and picks one by the key id.
@@ -325,7 +356,7 @@ export function verify(headers, body /* Buffer */) {
 
 ## OTLP logs
 
-Each event is one OTLP log record: the whole envelope as a JSON string in the log body, event name `elitea.audit.event`, severity `WARN` for `deny` and `failure` outcomes and `INFO` otherwise, and the fields a SIEM filters on as flat attributes: `elitea.audit.schema`, `elitea.audit.event_id`, `elitea.audit.source`, `elitea.audit.event_type`, `elitea.audit.action`, `elitea.audit.outcome`, `elitea.audit.actor.type`, `elitea.audit.actor.id`, `elitea.audit.tenant.project_id`, `elitea.audit.ocsf.class_uid`. The resource carries `service.name` `elitea-main`.
+Each event is one OTLP log record: the whole envelope as a JSON string in the log body, event name `elitea.audit.event`, severity `WARN` for `deny` and `failure` outcomes and `INFO` otherwise, and the fields a SIEM filters on as flat attributes: `elitea.audit.schema`, `elitea.audit.event_id`, `elitea.audit.source`, `elitea.audit.event_type`, `elitea.audit.action`, `elitea.audit.outcome`, `elitea.audit.actor.type`, `elitea.audit.actor.id`, `elitea.audit.tenant.project_id`, `elitea.audit.delivery_seq` (when the event carries one), `elitea.audit.ocsf.class_uid`. The resource carries `service.name` `elitea-main`.
 
 A collector that receives them and writes JSON lines to a file your log shipper reads:
 

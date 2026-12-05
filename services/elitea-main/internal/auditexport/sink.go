@@ -83,11 +83,17 @@ func withSettled(settled int, err error) error {
 	return &PartialError{Settled: settled, Err: err}
 }
 
-// batchKey identifies a batch by its event ids, for the webhook's delivery id.
+// batchKey identifies a batch by its event ids and delivery_seq values, for
+// the webhook's delivery id: a retry of the same batch keeps it, and a batch
+// re-sent with new delivery_seq values gets a new one, so a receiver that
+// drops repeated delivery ids still receives the new values.
 func batchKey(events []Event) string {
 	h := sha256.New()
 	for _, e := range events {
 		_, _ = h.Write([]byte(e.EventID))
+		if e.DeliverySeq != nil {
+			_, _ = h.Write([]byte("#" + strconv.FormatInt(*e.DeliverySeq, 10)))
+		}
 		_, _ = h.Write([]byte{0})
 	}
 	return hex.EncodeToString(h.Sum(nil)[:16])
@@ -124,9 +130,12 @@ const defaultMemoSize = 1 << 16
 //     security audit relay acknowledges an outbox row only when every sink
 //     accepted it, so while one sink is down the relay re-offers the same and
 //     a growing set of rows; the memo is per event, not per batch, so the
-//     healthy sink receives each one once. The audit_events relay keeps a
-//     persisted position per sink and never re-offers in the first place.
-//     The memo is in memory: a restart may resend a batch (at least once).
+//     healthy sink receives each one once. The table relays keep a persisted
+//     position per sink and partition and re-offer only a batch whose
+//     record lost a race, re-stamped with new delivery_seq values; the memo
+//     keys a stamped event by its delivery_seq too (memoKey), so that batch
+//     is sent again. The memo is in memory: a restart may resend a batch (at
+//     least once).
 //   - metrics: delivered and failed counters;
 //   - dead letter: ONLY an event the receiver refused alone, permanently, on
 //     MaxPermanentAttempts passes is dead-lettered, by itself; its neighbours
@@ -148,7 +157,7 @@ func Wrap(sink Sink, cfg PipelineConfig) Sink {
 		cfg.MemoSize = defaultMemoSize
 	}
 	cfg.Metrics.Register(sink.Name())
-	return &pipeline{inner: sink, cfg: cfg, memo: newRefMemo(cfg.MemoSize)}
+	return &pipeline{inner: sink, cfg: cfg, memo: newRefMemo(cfg.MemoSize), dead: map[string]deadLetter{}}
 }
 
 type pipeline struct {
@@ -160,13 +169,28 @@ type pipeline struct {
 	// refusedRef is the event the receiver last refused permanently, and
 	// refusedCount the passes that refused it. Events are offered in order,
 	// so at most one event is being counted at a time.
+	// dead remembers, by source row, the events this pipeline dead-lettered
+	// (bounded by MemoSize). A table relay re-stamps a batch whose record
+	// lost a counter race; such an event is not offered to the receiver
+	// again, and its dead letter is re-recorded with the new delivery_seq,
+	// so the stored envelope names the gap the receiver sees.
+	dead         map[string]deadLetter
 	refusedRef   string
 	refusedCount int
 }
 
 func (p *pipeline) Name() string { return p.inner.Name() }
 
+// deadLetter is what the pipeline recorded for a dead-lettered event.
+type deadLetter struct {
+	reason   string
+	attempts int
+}
+
 func (p *pipeline) Send(ctx context.Context, events []Event) error {
+	if err := p.reDeadLetter(ctx, events); err != nil {
+		return err
+	}
 	settled := 0 // leading events of events that are settled
 	for settled < len(events) {
 		// pending are the unsettled events not in the memo; index maps each
@@ -177,7 +201,7 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 			index   []int
 		)
 		for i := settled; i < len(events); i++ {
-			if !p.memo.has(events[i].Ref()) {
+			if !p.memo.has(memoKey(events[i])) {
 				pending = append(pending, events[i])
 				index = append(index, i)
 			}
@@ -236,6 +260,7 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 		p.cfg.Logger.Error("auditexport: event dead-lettered after repeated permanent rejection; it remains in its source table",
 			"sink", p.Name(), "attempts", attempts, "refs", refs, "reason", permanent.Error())
 		p.remember(refused)
+		p.rememberDead(refused, permanent.Error(), attempts)
 		p.mu.Lock()
 		p.refusedRef, p.refusedCount = "", 0
 		p.mu.Unlock()
@@ -246,14 +271,64 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 	return nil
 }
 
+// rememberDead notes dead-lettered events by source row.
+func (p *pipeline) rememberDead(events []Event, reason string, attempts int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.dead)+len(events) > p.cfg.MemoSize {
+		p.dead = map[string]deadLetter{}
+	}
+	for _, e := range events {
+		if ref := e.Ref(); ref != "" {
+			p.dead[ref] = deadLetter{reason: reason, attempts: attempts}
+		}
+	}
+}
+
+// reDeadLetter handles events this pipeline already dead-lettered that come
+// back with another delivery_seq (a re-stamped batch): the dead letter is
+// recorded again with the new envelope and the event is memoised, so it is
+// settled without being sent. A failure leaves every event unsettled.
+func (p *pipeline) reDeadLetter(ctx context.Context, events []Event) error {
+	if p.cfg.DeadLetters == nil {
+		return nil
+	}
+	for _, e := range events {
+		p.mu.Lock()
+		info, dead := p.dead[e.Ref()]
+		known := p.memo.has(memoKey(e))
+		p.mu.Unlock()
+		if !dead || known {
+			continue
+		}
+		if err := p.cfg.DeadLetters.RecordDeadLetters(ctx, p.Name(), []Event{e}, info.reason, info.attempts); err != nil {
+			return fmt.Errorf("re-record dead letter %s: %w", e.Ref(), err)
+		}
+		p.remember([]Event{e})
+	}
+	return nil
+}
+
 func (p *pipeline) remember(events []Event) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, e := range events {
-		if ref := e.Ref(); ref != "" {
-			p.memo.add(ref)
+		if e.Ref() != "" {
+			p.memo.add(memoKey(e))
 		}
 	}
+}
+
+// memoKey is what the memo remembers of a settled event: its source row,
+// and its delivery_seq when the relay stamped one. A batch the table relay
+// re-sends with new values after a lost counter race (relay.go) must reach
+// the receiver again, or the new values would never arrive and read as a
+// gap; the same event with the same value is not sent twice.
+func memoKey(e Event) string {
+	if e.DeliverySeq == nil {
+		return e.Ref()
+	}
+	return e.Ref() + "#" + strconv.FormatInt(*e.DeliverySeq, 10)
 }
 
 // refMemo is a bounded set: the oldest ref is forgotten first.

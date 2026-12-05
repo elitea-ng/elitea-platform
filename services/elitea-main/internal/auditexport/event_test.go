@@ -402,3 +402,45 @@ func TestCredentialKindEnumMatchesTheRecorder(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The envelope as the relay sends it, stamped with the sink's delivery_seq
+// (E11.2b, issue 2711): the golden validates against elitea.audit.v1 and
+// the field sits right after event_type.
+func TestDeliveredGoldenEnvelopeCarriesDeliverySeq(t *testing.T) {
+	schema := compileSchema(t)
+	event := FromAuditRow(adminAuditGoldenRows()["admin_audit_role_use"])
+	seq := int64(42)
+	event.DeliverySeq = &seq
+	got, err := json.MarshalIndent(event, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	path := goldenDir + "/admin_audit_delivered.golden.json"
+	if os.Getenv("ELITEA_UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(path, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read golden (regenerate with ELITEA_UPDATE_GOLDEN=1): %v", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("envelope differs from %s:\n%s", path, got)
+	}
+	if !bytes.Contains(want, []byte("\"event_type\": \"api\",\n  \"delivery_seq\": 42,")) {
+		t.Fatal("delivery_seq must follow event_type")
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(want, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := validate(t, schema, doc); err != nil {
+		t.Fatalf("delivered golden does not conform to elitea.audit.v1: %v", err)
+	}
+	doc["delivery_seq"] = 0
+	if err := validate(t, schema, doc); err == nil {
+		t.Fatal("delivery_seq 0 must be refused: the first value is 1")
+	}
+}
