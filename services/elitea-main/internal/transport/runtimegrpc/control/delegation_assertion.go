@@ -38,7 +38,7 @@ func (s *Server) MintDelegationAssertion(ctx context.Context, request *runtimev1
 	}
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetFence().GetWorkloadSessionId(), request.GetFence().GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "MintDelegationAssertion", request.GetIdentity().GetExecutionId(), err)
 		return mintRejection(refusalCode, refusalMessage, refusalRetryable, false), nil
 	}
 	fence, err := fenceDomain(request.GetIdentity(), request.GetFence(), workloadIdentity)

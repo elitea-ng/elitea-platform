@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/depfailure"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/protobuf/proto"
@@ -149,6 +150,9 @@ type Server struct {
 	delegationAssertions DelegationAssertions
 	requiredWorkerCaps   runtimedomain.CapabilitySet
 	extraServerCaps      runtimedomain.CapabilitySet
+	// refusals receives the authentication refusals (ADR-0058 E2.4b,
+	// workload_refusal.go); nil sends nothing.
+	refusals runtimesignal.Sink
 }
 
 // AdmissionPinReader reads the credential profile an execution was admitted
@@ -258,12 +262,18 @@ func (s *Server) ClaimCommand(ctx context.Context, request *runtimev1.ClaimComma
 	effective := resolveWorkerCapabilities(request, workerCaps)
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetWorkloadSessionId(), request.GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "ClaimCommand", "", err)
 		return claimRejection(refusalCode, refusalMessage, refusalRetryable), nil
 	}
 	command, err := s.verifier.Verify(ctx, request.GetSignedCommand())
 	if err != nil {
 		logClaimRejection(ctx, "verify_command", nil, err)
+		if errors.Is(err, ErrCommandAuthentication) {
+			// The signed command did not verify (AUTHENTICATION_FAILED).
+			// It names no execution the signal may carry: the command's
+			// own fields are unauthenticated bytes.
+			s.refused(ctx, "ClaimCommand", runtimesignal.ReasonCommandAuthentication, "")
+		}
 		return claimRejectionFor(err), nil
 	}
 	canonicalEnvelope, err := proto.MarshalOptions{Deterministic: true}.Marshal(request.GetSignedCommand())
@@ -461,7 +471,7 @@ func (s *Server) BeginExecution(ctx context.Context, request *runtimev1.BeginExe
 	}
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetFence().GetWorkloadSessionId(), request.GetFence().GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "BeginExecution", request.GetIdentity().GetExecutionId(), err)
 		return beginExecutionRejection(refusalCode, refusalMessage, refusalRetryable), nil
 	}
 	fence, err := fenceDomain(request.GetIdentity(), request.GetFence(), workloadIdentity)
@@ -486,7 +496,7 @@ func (s *Server) AuthorizeInvocation(ctx context.Context, request *runtimev1.Aut
 	}
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetFence().GetWorkloadSessionId(), request.GetFence().GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "AuthorizeInvocation", request.GetIdentity().GetExecutionId(), err)
 		return authorizeInvocationRejection(refusalCode, refusalMessage, refusalRetryable), nil
 	}
 	fence, err := fenceDomain(request.GetIdentity(), request.GetFence(), workloadIdentity)
@@ -514,7 +524,7 @@ func (s *Server) RenewLease(ctx context.Context, request *runtimev1.RenewLeaseRe
 	}
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetFence().GetWorkloadSessionId(), request.GetFence().GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "RenewLease", request.GetIdentity().GetExecutionId(), err)
 		return renewRejection(refusalCode, refusalMessage, refusalRetryable), nil
 	}
 	fence, err := fenceDomain(request.GetIdentity(), request.GetFence(), workloadIdentity)
@@ -552,7 +562,7 @@ func (s *Server) ObserveDesiredState(ctx context.Context, request *runtimev1.Obs
 	}
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetFence().GetWorkloadSessionId(), request.GetFence().GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "ObserveDesiredState", request.GetIdentity().GetExecutionId(), err)
 		return observeRejection(refusalCode, refusalMessage, refusalRetryable), nil
 	}
 	fence, err := fenceDomain(request.GetIdentity(), request.GetFence(), workloadIdentity)
@@ -587,7 +597,7 @@ func (s *Server) PrepareSettlement(ctx context.Context, request *runtimev1.Prepa
 	}
 	workloadIdentity, err := s.authorizer.AuthorizeWorkload(ctx, request.GetFence().GetWorkloadSessionId(), request.GetFence().GetProducerId())
 	if err != nil || workloadIdentity == "" {
-		refusalCode, refusalMessage, refusalRetryable := workloadRefusal(err)
+		refusalCode, refusalMessage, refusalRetryable := s.workloadRefusal(ctx, "PrepareSettlement", request.GetIdentity().GetExecutionId(), err)
 		return settlementRejection(refusalCode, refusalMessage, refusalRetryable), nil
 	}
 	fence, err := fenceDomain(request.GetIdentity(), request.GetFence(), workloadIdentity)
