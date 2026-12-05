@@ -11,7 +11,7 @@ State is a structured object carried from node to node. Two states exist on ever
 
 | State | Type | Holds |
 |---|---|---|
-| `input` | string | The most recent user message |
+| `input` | string | The most recent user message, exactly as the person typed it (attached files are not in it) |
 | `messages` | list | The full conversation history |
 
 Both are built in, but neither is reserved — you can read or write them like any other state key, and a new pipeline starts with them present but disabled until you turn them on for a node that needs them.
@@ -19,7 +19,7 @@ Both are built in, but neither is reserved — you can read or write them like a
 Beyond those two, a pipeline has a fixed set of reserved keys the runtime manages itself — things like `session_id`, `thread_id`, `output`, `result`, `hitl_decisions`, `hitl_interrupt`, `parallel_tasks`, and a family of internal resume markers. You can read them from a node, but avoid naming a custom state the same as one of these — the runtime will overwrite it with its own value.
 
 <Accordion title="Reserved state keys (do not reuse as custom state names)">
-`__elitea_hitl_resume_v1`, `__elitea_tool_resume_v1`, `__elitea_llm_tool_resume_v1`, `__elitea_pipeline_node_event_scope_v1`, `__elitea_pipeline_result_trace_v1`, `__elitea_application_task_v1`, `__elitea_application_messages_v1`, `__elitea_application_result_v1`, `__elitea_subgraph_result_v1`, `output`, `result`, `router_output`, `elitea_response`, `printer_output`, `state_types`, `context_info`, `hitl_decisions`, `hitl_interrupt`, `parallel_tasks`, `_pipeline_blocked`, `session_id`, `thread_id`, `execution_finished`, `chat_history`
+`__elitea_hitl_resume_v1`, `__elitea_tool_resume_v1`, `__elitea_llm_tool_resume_v1`, `__elitea_pipeline_node_event_scope_v1`, `__elitea_pipeline_result_trace_v1`, `__elitea_application_task_v1`, `__elitea_application_messages_v1`, `__elitea_application_result_v1`, `__elitea_application_input_origin_v1`, `__elitea_turn_attachments_v1`, `__elitea_input_origin_v1`, `__elitea_subgraph_result_v1`, `output`, `result`, `router_output`, `elitea_response`, `printer_output`, `state_types`, `context_info`, `hitl_decisions`, `hitl_interrupt`, `parallel_tasks`, `_pipeline_blocked`, `session_id`, `thread_id`, `execution_finished`, `chat_history`
 </Accordion>
 
 Add a custom state from the flow editor's States panel (next to the **+** button for adding nodes), or define it directly in YAML mode.
@@ -47,6 +47,30 @@ When a pipeline answers in a conversation, its state holds the pipeline's own [v
 - **Prefer a variable to a template.** `{chat_history}` in an `fstring` is rendered as JSON, and a rendered input is limited to 64 KB. The template keeps the newest messages that fit beside the rest of its text and drops the older ones (`[]` when none fits). Map `chat_history` as a variable to give the model the whole history.
 
 A saved pipeline that runs as a node of another pipeline gets no `chat_history` of its own. Its parent passes in what the child should read.
+
+### What a model node sees
+
+`input` and `messages` hold what the person typed, byte for byte. An HTTP Request, code, database, toolkit, MCP, router, state modifier or printer node reads that text unchanged. The files a person attaches to the message are not part of `input`: the runtime keeps them apart and adds them to a model prompt after the person's text (see below). A node that reads `input` outside a model gets only the typed text.
+
+Where a node puts text into a **model prompt** (an LLM node's `system`, `task`, `chat_history` and `messages`, a Decision node's prompt, and the task and variables an Agent node gives a saved agent), the runtime builds the prompt from state as follows:
+
+- **The person's text** (`input`, `messages`, the answer to a Printer or tool pause, a HITL **edit** value) goes in as plain text. Any `<untrusted` or `</untrusted` in it is written as `&lt;untrusted`, so typed text can never look like an untrusted envelope. Text without such a marker is unchanged. When the prompt includes the person's current message, the attached files follow it, as the runtime wrote them.
+- **Every value a node produced** (an HTTP response, a code, toolkit, MCP or database result, an LLM or agent answer, a state modifier's value, a Map, Parallel, split-out or aggregate result) goes in its own untrusted envelope, for example:
+
+  ```text
+  Summarise <untrusted source="pipeline:http" provenance="tool" record="state:page">
+  ...the response...
+  </untrusted>
+  ```
+
+  `source` names the kind of node that wrote the key (`pipeline:state` when several kinds write it, or none declares it), and `record` names the state key. The model is told that envelope content is data, and the LLM gateway types an attack in it as an injection from that source, never as the person's own text.
+- **Your own text** in a template or a `fixed` mapping is plain text, like the person's.
+- **Messages.** In `messages` (written only by the person, LLM and Agent nodes) and `chat_history`, user messages are the person's text, assistant messages the model's own, tool messages data in an envelope, and another participant's message keeps the envelope the runtime gave it. A message list that another node kind writes is data: each message is in an envelope.
+
+A key only the person fills is treated as theirs as long as no node writes it. If a state modifier or code node copies `input` into another key, that copy is node output and goes in an envelope.
+
+A saved pipeline that runs as an Agent node of another pipeline gets the task as its `input`, byte for byte. Its model nodes treat it as the person's text when the parent mapped only the person's text (or fixed text) into the task, and as data otherwise.
+
 
 ## Entry point
 
