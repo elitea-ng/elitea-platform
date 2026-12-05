@@ -433,3 +433,68 @@ func TestASlowAgentLookupDoesNotThrottlePublishing(t *testing.T) {
 		t.Errorf("application_id = %d, want empty", got.ApplicationID)
 	}
 }
+
+// TestAVolumeFloodNeverTakesTheRoomOfADetection: the two streams have their
+// own queues (ADR-0058 E1.20a; found by E1.21, #2654). With the worker held
+// in a publish and the volume queue full and dropping, a detection is still
+// queued, and it is published before the volume signals queued before it.
+func TestAVolumeFloodNeverTakesTheRoomOfADetection(t *testing.T) {
+	tr := &fakeTransport{block: make(chan struct{}), entered: make(chan struct{}, 1)}
+	p := newTestPublisher(t, Config{Transport: func() Transport { return tr }, BufferSize: 3, Workers: 1})
+	p.Publish(testSignal(t, 0, "resource.rate_limited"))
+	<-tr.entered
+	for n := 1; n <= 100; n++ {
+		p.Publish(testSignal(t, n, "resource.rate_limited"))
+	}
+	if got := countOf(p.Dropped(), "resource.rate_limited", ReasonBufferFull); got != 97 {
+		t.Fatalf("rate_limited buffer_full drops = %d, want 97", got)
+	}
+	p.Publish(testSignal(t, 200, "content.secret"))
+	if got := countOf(p.Dropped(), "content.secret", ReasonBufferFull); got != 0 || len(p.queue) != 1 {
+		t.Fatalf("the detection was dropped behind the flood (drops %d, signal queue %d)", got, len(p.queue))
+	}
+	close(tr.block)
+	waitFor(t, func() bool { return len(tr.published()) == 5 })
+	if got := tr.published()[1].Header.Get(HeaderEventID); got != fmt.Sprintf("0193a1b2-c3d4-7e5f-8a9b-%012x", 200) {
+		t.Fatalf("the second publish was %s, want the detection first after the one in flight", got)
+	}
+}
+
+// TestABusyDetectionQueueDoesNotStarveTheVolumeQueue: the signal stream's
+// queue goes first, but in bounded bursts (#2654). With both queues full
+// and the worker held, the publishes after it alternate: at most
+// volumeTurnAfter detections, then one volume signal, while detections are
+// still queued.
+func TestABusyDetectionQueueDoesNotStarveTheVolumeQueue(t *testing.T) {
+	const size = 3 * volumeTurnAfter
+	tr := &fakeTransport{block: make(chan struct{}), entered: make(chan struct{}, 1)}
+	p := newTestPublisher(t, Config{Transport: func() Transport { return tr }, BufferSize: size, Workers: 1})
+	p.Publish(testSignal(t, 0, "content.secret"))
+	<-tr.entered
+	for n := 1; n <= size; n++ {
+		p.Publish(testSignal(t, n, "content.secret"))
+		p.Publish(testSignal(t, 1000+n, "resource.rate_limited"))
+	}
+	close(tr.block)
+	waitFor(t, func() bool { return len(tr.published()) == 2*size+1 })
+	run, volumeSeen := 0, 0
+	for i, m := range tr.published()[1:] {
+		id := m.Header.Get(HeaderEventID)
+		var n int
+		if _, err := fmt.Sscanf(id[len(id)-12:], "%x", &n); err != nil {
+			t.Fatal(err)
+		}
+		if n >= 1000 {
+			volumeSeen++
+			run = 0
+			continue
+		}
+		run++
+		if run > volumeTurnAfter && volumeSeen < size {
+			t.Fatalf("publish %d: %d detections in a row while volume signals waited", i+1, run)
+		}
+	}
+	if volumeSeen != size {
+		t.Fatalf("published %d volume signals, want %d", volumeSeen, size)
+	}
+}

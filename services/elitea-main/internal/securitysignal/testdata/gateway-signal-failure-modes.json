@@ -1,0 +1,1072 @@
+{
+  "comment": "Signed gateway signals for the failure-mode tests of ADR-0058 E1.21 (#2654). Produced by the gateway's own producers and signer (services/elitea-llm-gateway/internal/llmproxy/signal_failure_modes_test.go, which fails when this file differs; ELITEA_UPDATE_SIGNAL_FIXTURE=1 rewrites it) and read by elitea-main's failure_modes_postgres_integration_test.go. Each message carries the backstop row the gateway writes for the same decision.",
+  "signer_seed": "ed25519 seed of 32 zero bytes",
+  "messages": [
+    {
+      "name": "stopped-main 00 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f000",
+      "key_id": "sign-test",
+      "signature": "ed25519:aGIPn+pJFtu+lo2Zp24Jy0O+iFu9yhHxIY4NlMKyfvbcwE/WSpc5BIW8y+j+liYiGxRyDARrcYt7S68izKStDA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f000\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2001,\"user_id\":7,\"execution_id\":\"exec-fm-000\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:00Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:00Z",
+        "project_id": 2001,
+        "user_id": 7,
+        "execution_id": "exec-fm-000",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 01 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f001",
+      "key_id": "sign-test",
+      "signature": "ed25519:IZAe24kf39tdDbtZZuH55RxQl1LZXzl06YB9ogsg4I7bBAEzRNuxUOEQSG9F0mAstr7ayp9eA+KGvGEq2b99CA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f001\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2002,\"user_id\":7,\"execution_id\":\"exec-fm-001\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:01Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:01Z",
+        "project_id": 2002,
+        "user_id": 7,
+        "execution_id": "exec-fm-001",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 02 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f002",
+      "key_id": "sign-test",
+      "signature": "ed25519:2ChBtNrzUmY32LKMgdEtvGrfWn+yqjr+kbEf+n4pKykt5AeVUYMb9AJFsIqdbTt/+M2bN34MArA2OkRJ04AjDg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f002\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2003,\"user_id\":7,\"execution_id\":\"exec-fm-002\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:02Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:02Z",
+        "project_id": 2003,
+        "user_id": 7,
+        "execution_id": "exec-fm-002",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 03 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f003",
+      "key_id": "sign-test",
+      "signature": "ed25519:qQCFyY84nHDzR7D4Uj4URzl5tfhiAxRhLGlmKnkc/PgW8gKTfrYQe/f/oKvPqWlP5IE8i4J1sOSuBVdzAcpABA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f003\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2004,\"user_id\":7,\"execution_id\":\"exec-fm-003\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:03Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:03Z",
+        "project_id": 2004,
+        "user_id": 7,
+        "execution_id": "exec-fm-003",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 04 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f004",
+      "key_id": "sign-test",
+      "signature": "ed25519:Nw3bVWi6jT/VIaOkpC4eDtQiyP2aDTIiIbbE0uzMdIfY/4gCtMkPDaHRFG8PijvX6QSReafCl/FfGHIC0TreCg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f004\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2005,\"user_id\":7,\"execution_id\":\"exec-fm-004\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:04Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:04Z",
+        "project_id": 2005,
+        "user_id": 7,
+        "execution_id": "exec-fm-004",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 05 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f005",
+      "key_id": "sign-test",
+      "signature": "ed25519://5TII6LXqLDJKe3wC7xR/NyBpb3DWSLlCcj3dTb6N/lDkZz0eX0HX8zHlE5+Blgojq/so6b1HfQjax6T5qeDA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f005\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2006,\"user_id\":7,\"execution_id\":\"exec-fm-005\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:05Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:05Z",
+        "project_id": 2006,
+        "user_id": 7,
+        "execution_id": "exec-fm-005",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 06 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f006",
+      "key_id": "sign-test",
+      "signature": "ed25519:9/wQdOiy6KDtQR3uR1y6I7J8V96oxmJ/4w9whXYVx91UMH9E3nwd/lUyu8xtd7zWlqi1B2qrIBaUhoDwflW7Ag==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f006\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2007,\"user_id\":7,\"execution_id\":\"exec-fm-006\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:06Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:06Z",
+        "project_id": 2007,
+        "user_id": 7,
+        "execution_id": "exec-fm-006",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 07 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f007",
+      "key_id": "sign-test",
+      "signature": "ed25519:g3HWTOvvXAsN/e5x+uESEiVRDN978IF7xalHnGtlr9xBVqRTgMJH+xt8mC/AYKkPr/fTcp5AmybKUfwU8y43Cg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f007\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2008,\"user_id\":7,\"execution_id\":\"exec-fm-007\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:07Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:07Z",
+        "project_id": 2008,
+        "user_id": 7,
+        "execution_id": "exec-fm-007",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 08 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f008",
+      "key_id": "sign-test",
+      "signature": "ed25519:NwlMSVBWgnl0LAP7wRFmud7ZWUuY/cDCuXPK9c73SL7wfcOXkIq6byTlFwUSNfh4LMssqdlGnAjwgkQ5csRXBg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f008\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2009,\"user_id\":7,\"execution_id\":\"exec-fm-008\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:08Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:08Z",
+        "project_id": 2009,
+        "user_id": 7,
+        "execution_id": "exec-fm-008",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 09 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f009",
+      "key_id": "sign-test",
+      "signature": "ed25519:n0EbKGnHHO4qVGIQmnOs+uKuzK45wR5ciWRzhohHwFWjPbcq9PP/Q16LpgvVPYTQhOqRIcr9wNeZmffkA5XcBg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f009\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2010,\"user_id\":7,\"execution_id\":\"exec-fm-009\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:09Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:09Z",
+        "project_id": 2010,
+        "user_id": 7,
+        "execution_id": "exec-fm-009",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 10 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f00a",
+      "key_id": "sign-test",
+      "signature": "ed25519:zpyloedXu9IpXw6UEb4dkv29MvjQFGEjcNrbi66ewRBEoPhotzv8wZjW6dZX4onZHm4t6PKHKsW7yFo+odnsAQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f00a\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2011,\"user_id\":7,\"execution_id\":\"exec-fm-010\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:10Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:10Z",
+        "project_id": 2011,
+        "user_id": 7,
+        "execution_id": "exec-fm-010",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 11 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f00b",
+      "key_id": "sign-test",
+      "signature": "ed25519:m32Ig5FUCIWzUO9X1yiBGriELSoFYKzEwVH346+pcKwWqoGj3fTa8fuf0NSazupc5ebIhr/pP6RVxGeN6i1UCA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f00b\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2012,\"user_id\":7,\"execution_id\":\"exec-fm-011\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:11Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:11Z",
+        "project_id": 2012,
+        "user_id": 7,
+        "execution_id": "exec-fm-011",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 12 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f00c",
+      "key_id": "sign-test",
+      "signature": "ed25519:IPks9+TTAH70j3Ig7sJN7N+3RUTyq0gP/+/gOIPbB+HA52xDUkTEatgq90KEujJLGD+Dm3uNMYceb5cm2gRWBQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f00c\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2013,\"user_id\":7,\"execution_id\":\"exec-fm-012\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:12Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:12Z",
+        "project_id": 2013,
+        "user_id": 7,
+        "execution_id": "exec-fm-012",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 13 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f00d",
+      "key_id": "sign-test",
+      "signature": "ed25519:rr2ENgrsomN0Sird8xCB235XRCaKzU/nVuNTurXRycmlaq/aPTGrdG7mEsZdbAOpF51QRby275DI4znEIsqWCg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f00d\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2014,\"user_id\":7,\"execution_id\":\"exec-fm-013\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:13Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:13Z",
+        "project_id": 2014,
+        "user_id": 7,
+        "execution_id": "exec-fm-013",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 14 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f00e",
+      "key_id": "sign-test",
+      "signature": "ed25519:TabztLSAU3IWVWbvEXnRsmI61ZWmjHNHcDsN1GVr+JQtJMbvCx3dIbf0duYMexuAkgwsyf86zdle3dWonecpBQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f00e\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2015,\"user_id\":7,\"execution_id\":\"exec-fm-014\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:14Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:14Z",
+        "project_id": 2015,
+        "user_id": 7,
+        "execution_id": "exec-fm-014",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 15 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f00f",
+      "key_id": "sign-test",
+      "signature": "ed25519:mEiGAvW7XbuR4jqc54ypdof39BDWTggUmQIXdbZmNACm2lu2y/fcf7YPkNnQUPVMHUJJ19vtY+davFIMrIw0Bw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f00f\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2016,\"user_id\":7,\"execution_id\":\"exec-fm-015\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:15Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:15Z",
+        "project_id": 2016,
+        "user_id": 7,
+        "execution_id": "exec-fm-015",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 16 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f010",
+      "key_id": "sign-test",
+      "signature": "ed25519:VW1N9uLw9HYuWCUFJL+2fBhi6ezd1ilqPrtkt0wqmQF3aUg0XoQ+g5IiA+d1SFwA4nHbPYMkFKa09EqrCIBNAQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f010\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2017,\"user_id\":7,\"execution_id\":\"exec-fm-016\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:16Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:16Z",
+        "project_id": 2017,
+        "user_id": 7,
+        "execution_id": "exec-fm-016",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 17 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f011",
+      "key_id": "sign-test",
+      "signature": "ed25519:0JPVwosLwnnupZT2A+bV1LnQ9LsRq3XICoshQc5yFla3Tx2NQB8G2k18SNyPWrUfE0Fwq6VgakpSRS+bVlcYBQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f011\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2018,\"user_id\":7,\"execution_id\":\"exec-fm-017\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:17Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:17Z",
+        "project_id": 2018,
+        "user_id": 7,
+        "execution_id": "exec-fm-017",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 18 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f012",
+      "key_id": "sign-test",
+      "signature": "ed25519:C76bCuk5j7QrkF7D4tJR6QubxrpStA4c7Fu8eoOykEtx9jZ5qKEp3mITMlGNlsaOhQDwzFoF/cU8zsvvi5zNCw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f012\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2019,\"user_id\":7,\"execution_id\":\"exec-fm-018\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:18Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:18Z",
+        "project_id": 2019,
+        "user_id": 7,
+        "execution_id": "exec-fm-018",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 19 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f013",
+      "key_id": "sign-test",
+      "signature": "ed25519:YBicxnPWfgJbgipIbK7fE5PTPnAglwvjgb4vmwbjfk/DH4OApOx6CJLElAyuxLhjh2CG3bUX5REFde/WzVlHDQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f013\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2020,\"user_id\":7,\"execution_id\":\"exec-fm-019\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:19Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:19Z",
+        "project_id": 2020,
+        "user_id": 7,
+        "execution_id": "exec-fm-019",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 20 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f014",
+      "key_id": "sign-test",
+      "signature": "ed25519:MUrvhqKWuMZs6k2qz676KjxCUTqFYpNBPkAAijKC0uASKKENXtht5yvOmHYGEIy4RHh/uAdsLMAnqqD+4fxFCA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f014\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2021,\"user_id\":7,\"execution_id\":\"exec-fm-020\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:20Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:20Z",
+        "project_id": 2021,
+        "user_id": 7,
+        "execution_id": "exec-fm-020",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 21 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f015",
+      "key_id": "sign-test",
+      "signature": "ed25519:rIZg12T+tgeaNev81jthcYCRHG6XMhi3Df1uESbKnNTaO30zOCrdpeodHzQNN9QKPa7OnzXW8l0ZyxWFDd8UAg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f015\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2022,\"user_id\":7,\"execution_id\":\"exec-fm-021\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:21Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:21Z",
+        "project_id": 2022,
+        "user_id": 7,
+        "execution_id": "exec-fm-021",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 22 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f016",
+      "key_id": "sign-test",
+      "signature": "ed25519:IqY2Kn1a2W6fFjvRegRiIZauLBQSqQv2JPcWvWIw5dMmYibhM1kNhiQQ5Icx5cNQWpSLJsXGdTziPYgGNTGRAA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f016\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2023,\"user_id\":7,\"execution_id\":\"exec-fm-022\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:22Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:22Z",
+        "project_id": 2023,
+        "user_id": 7,
+        "execution_id": "exec-fm-022",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 23 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f017",
+      "key_id": "sign-test",
+      "signature": "ed25519:crssiJEeE3YrgQ2O9ay3CRG25b3A6bKn3Uk9RDE1+qf7Pwvr4KOtoInToE2PGSSrLwFvOge+jT1x0469vW2HAg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f017\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2024,\"user_id\":7,\"execution_id\":\"exec-fm-023\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:23Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:23Z",
+        "project_id": 2024,
+        "user_id": 7,
+        "execution_id": "exec-fm-023",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 24 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f018",
+      "key_id": "sign-test",
+      "signature": "ed25519:GlLQrB//k6ONo/6p+YuM0RGqRdAohC6VKKQP7t/2+QpD/jAPKxYSK5e0Qxi5720H89jJ3syLoagLPWYmxqWICQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f018\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2025,\"user_id\":7,\"execution_id\":\"exec-fm-024\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:24Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:24Z",
+        "project_id": 2025,
+        "user_id": 7,
+        "execution_id": "exec-fm-024",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 25 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f019",
+      "key_id": "sign-test",
+      "signature": "ed25519:j14jzBPYI8h/xZLeaVl91BuBDN/lSD5ZerPCZhiFjV4Biu+1v+qlRzgtueAiv0djB3ah9Osn1Ty4Riru9LhtCA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f019\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2026,\"user_id\":7,\"execution_id\":\"exec-fm-025\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:25Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:25Z",
+        "project_id": 2026,
+        "user_id": 7,
+        "execution_id": "exec-fm-025",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 26 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f01a",
+      "key_id": "sign-test",
+      "signature": "ed25519:AEflOQB4ghV95iyrRZCiKFVA6eb0Wxw+u0fbswRPaw1+bpH61wFpZ5lOxdYBc8aEpEgKJpbBl0G8dJX0ogjABA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f01a\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2027,\"user_id\":7,\"execution_id\":\"exec-fm-026\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:26Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:26Z",
+        "project_id": 2027,
+        "user_id": 7,
+        "execution_id": "exec-fm-026",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 27 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f01b",
+      "key_id": "sign-test",
+      "signature": "ed25519:c3UqH7/HU3wvlb6oZJHpcBnDsAgJLTDxocJknQ/BgvmVS4IfNgaGY7x0d9cP0+bzEy7duMaMi6afv59Dvk4UDA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f01b\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2028,\"user_id\":7,\"execution_id\":\"exec-fm-027\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:27Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:27Z",
+        "project_id": 2028,
+        "user_id": 7,
+        "execution_id": "exec-fm-027",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 28 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f01c",
+      "key_id": "sign-test",
+      "signature": "ed25519:B/kNQTs28YXBFAus3k/V26UBWfknbmTtWLb+6dFabIpkWxMEztELpVVdo5B1q4bh94QNfgytH07LBQt78725Bw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f01c\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2029,\"user_id\":7,\"execution_id\":\"exec-fm-028\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:28Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:28Z",
+        "project_id": 2029,
+        "user_id": 7,
+        "execution_id": "exec-fm-028",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 29 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f01d",
+      "key_id": "sign-test",
+      "signature": "ed25519:Ghv5YgD02KlGtvGw3dcozuzqVi7TsixJHAI6fv6USu6aHN5syFNX8fjMfCHjogQiy6WRfplsv75hoxynpM/1AA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f01d\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2030,\"user_id\":7,\"execution_id\":\"exec-fm-029\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:29Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:29Z",
+        "project_id": 2030,
+        "user_id": 7,
+        "execution_id": "exec-fm-029",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 30 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f01e",
+      "key_id": "sign-test",
+      "signature": "ed25519:UfN1TJh2VTT7/+Z097pqCdJo8+mWOnzvJbW1Id3lH6YgZLvkVZkxfTZV8nMgrKZpeb/c0kA9yh9SzG2NvzEqDQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f01e\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2031,\"user_id\":7,\"execution_id\":\"exec-fm-030\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:30Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:30Z",
+        "project_id": 2031,
+        "user_id": 7,
+        "execution_id": "exec-fm-030",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 31 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f01f",
+      "key_id": "sign-test",
+      "signature": "ed25519:T7ffqJXD05znRByOceMKbRTkmGaiK8ZDGG4TGtsxzKpDoiMSul2HKb8BnWyOnLxfTp+DnFOovUO94fBhUKsPDw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f01f\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2032,\"user_id\":7,\"execution_id\":\"exec-fm-031\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:31Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:31Z",
+        "project_id": 2032,
+        "user_id": 7,
+        "execution_id": "exec-fm-031",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 32 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f020",
+      "key_id": "sign-test",
+      "signature": "ed25519:HhB5IBC55NtShe3WhhgpZ8aTu2yCs/Kxno9jF2ttKW0V46T2V2SzS5VtaMxb82DgDx4x3zgQ50cRvziWHAuvAA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f020\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2033,\"user_id\":7,\"execution_id\":\"exec-fm-032\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:32Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:32Z",
+        "project_id": 2033,
+        "user_id": 7,
+        "execution_id": "exec-fm-032",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 33 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f021",
+      "key_id": "sign-test",
+      "signature": "ed25519:1Na3oQNdBBniZn4XfMpPEkIPEmDDA/NHKBUmUPpiPl54UpspQD4tXUYLBeC2oy5CbY3gD5wWuqg609gdqPW5BA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f021\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2034,\"user_id\":7,\"execution_id\":\"exec-fm-033\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:33Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:33Z",
+        "project_id": 2034,
+        "user_id": 7,
+        "execution_id": "exec-fm-033",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 34 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f022",
+      "key_id": "sign-test",
+      "signature": "ed25519:Co3mivvEKBAgnJE6bYUCkTiK5qPtGkvHCrdtIZt4UpkUE6HE5Ks1URe/qOEjl3latsgaS5cCVOs7jMxREOy3Bw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f022\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2035,\"user_id\":7,\"execution_id\":\"exec-fm-034\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:34Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:34Z",
+        "project_id": 2035,
+        "user_id": 7,
+        "execution_id": "exec-fm-034",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 35 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f023",
+      "key_id": "sign-test",
+      "signature": "ed25519:+3fllVZOemHXTQbnwYo+SSzcZ/5oTeWgyv9SGr4f6rK0xZDIVN512YJ0kWnamEsyC7rFhNup1vFh9mpshRnLBg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f023\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2036,\"user_id\":7,\"execution_id\":\"exec-fm-035\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:35Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:35Z",
+        "project_id": 2036,
+        "user_id": 7,
+        "execution_id": "exec-fm-035",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 36 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f024",
+      "key_id": "sign-test",
+      "signature": "ed25519:DjyHpIk/SDreSZhSG6QAYxYxsh0D/dmFjpKnFTBc2vUIVqJFt5UH/6/S76NCT8xixuZ1JPih4+oorxs2F7GRBw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f024\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2037,\"user_id\":7,\"execution_id\":\"exec-fm-036\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:36Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:36Z",
+        "project_id": 2037,
+        "user_id": 7,
+        "execution_id": "exec-fm-036",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 37 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f025",
+      "key_id": "sign-test",
+      "signature": "ed25519:dwejUkTgrnSnFCyl0WCMMzWt+NW/rLxLJyru84FSq3456bF5GWYAOpw4zDRmYo2gcEufRx/ieSlhWqXn0G/xDA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f025\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2038,\"user_id\":7,\"execution_id\":\"exec-fm-037\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:37Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:37Z",
+        "project_id": 2038,
+        "user_id": 7,
+        "execution_id": "exec-fm-037",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 38 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f026",
+      "key_id": "sign-test",
+      "signature": "ed25519:36o7wjivM9yIYf97mCvAI1AjAHYUmOwAHjEQdZRYOieHR9jNKUENMcyiYjYSV+5HdF2/z67YcTcc/5qy599sDw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f026\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2039,\"user_id\":7,\"execution_id\":\"exec-fm-038\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:38Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:38Z",
+        "project_id": 2039,
+        "user_id": 7,
+        "execution_id": "exec-fm-038",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 39 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f027",
+      "key_id": "sign-test",
+      "signature": "ed25519:xTnynQV0AnM+DyuzGhkkRxBxAiYRydh2ALRU5VDQVGApkLMvs4NPRI2QKJ6bRkyixKbmFIoNgKpNA+PTxL+aDw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f027\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2040,\"user_id\":7,\"execution_id\":\"exec-fm-039\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:39Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:39Z",
+        "project_id": 2040,
+        "user_id": 7,
+        "execution_id": "exec-fm-039",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 40 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f028",
+      "key_id": "sign-test",
+      "signature": "ed25519:8XGURW8W/p6XMsVaGiQvom/aDokUgHbAjl1G/xjUdafslD+S1lHbY0oB0EPZVk+UPsRUgnQ5hR8SM2CtJPucBA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f028\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2041,\"user_id\":7,\"execution_id\":\"exec-fm-040\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:40Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:40Z",
+        "project_id": 2041,
+        "user_id": 7,
+        "execution_id": "exec-fm-040",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 41 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f029",
+      "key_id": "sign-test",
+      "signature": "ed25519:kgkgT30BEcs9iGLuvjdyfZf2blpj8v8qu922VyYYsdXLtlEorXiZoWz/Fb9Mr3fPrVqWL1XEvnrubg/UXcZcCA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f029\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2042,\"user_id\":7,\"execution_id\":\"exec-fm-041\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:41Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:41Z",
+        "project_id": 2042,
+        "user_id": 7,
+        "execution_id": "exec-fm-041",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 42 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f02a",
+      "key_id": "sign-test",
+      "signature": "ed25519:s3PqRWD7m4hhsweIjUH8u8UnUeLVnhiyavk6cx58Yo05odu3yShHJ+Fhmtk49FyOYH7qePl2im+ZeVMws0NYCw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f02a\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2043,\"user_id\":7,\"execution_id\":\"exec-fm-042\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:42Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:42Z",
+        "project_id": 2043,
+        "user_id": 7,
+        "execution_id": "exec-fm-042",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 43 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f02b",
+      "key_id": "sign-test",
+      "signature": "ed25519:odAD8iA/HrkJSVo2jpj6Xr+vzDS11PJOjHDTPrVt7tJsdRQMAXx2ykbAd7lTwGr1aiiA9hR5yzW5livQdvV4Dw==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f02b\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2044,\"user_id\":7,\"execution_id\":\"exec-fm-043\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:43Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:43Z",
+        "project_id": 2044,
+        "user_id": 7,
+        "execution_id": "exec-fm-043",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 44 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f02c",
+      "key_id": "sign-test",
+      "signature": "ed25519:W/jIkzjUflCuOWMzGECnb0Jd8EmCjrrD5AfU/U0JtlZD5Ecr47FYvO3XMxJe9ukPd/0m3B9oCxqz6qcFxCU9BA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f02c\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2045,\"user_id\":7,\"execution_id\":\"exec-fm-044\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:44Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:44Z",
+        "project_id": 2045,
+        "user_id": 7,
+        "execution_id": "exec-fm-044",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 45 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f02d",
+      "key_id": "sign-test",
+      "signature": "ed25519:vuYleyMCg5Fg/+/dcY+buf0z5XJIdm9K2O80cvNZLCKMkGTg2lEvXCYweXjLIu3n8Lyt1s/CU0ukgk+J/QWuCQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f02d\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2046,\"user_id\":7,\"execution_id\":\"exec-fm-045\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:45Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:45Z",
+        "project_id": 2046,
+        "user_id": 7,
+        "execution_id": "exec-fm-045",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 46 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f02e",
+      "key_id": "sign-test",
+      "signature": "ed25519:vL6gIBfbijRRON1LhQGOgDA+TB2sBswLtzKjBXuMa+CtGb9h/2UeFaIHR7Q8hlOLJOOTDB6L/ffE3RbBam4QAA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f02e\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2047,\"user_id\":7,\"execution_id\":\"exec-fm-046\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:46Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:46Z",
+        "project_id": 2047,
+        "user_id": 7,
+        "execution_id": "exec-fm-046",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 47 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f02f",
+      "key_id": "sign-test",
+      "signature": "ed25519:n/gd5PaR8s1z6Ak2hiF1kOrDeIFmHmWRS+o8yJHIGnKOYIT9gLmM4HctsxUY38gVjAt6usk3fXGbIJRrBDmpBA==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f02f\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2048,\"user_id\":7,\"execution_id\":\"exec-fm-047\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:47Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:47Z",
+        "project_id": 2048,
+        "user_id": 7,
+        "execution_id": "exec-fm-047",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "stopped-main 48 verdict",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f030",
+      "key_id": "sign-test",
+      "signature": "ed25519:4N0ePd5FhDj30Cj63I3fiOGgN5m0OebeenZpobyN+bJ0avofNgYFZ15Nhd8G+vBSW8Y+fKQQ4itSruZ6f5S7BQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f030\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":2049,\"user_id\":7,\"execution_id\":\"exec-fm-048\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:48Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:00:48Z",
+        "project_id": 2049,
+        "user_id": 7,
+        "execution_id": "exec-fm-048",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "stopped-main 49 refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f031",
+      "key_id": "sign-test",
+      "signature": "ed25519:z/pMKbdiIQSGAGgTBsNMvznLXWjqXg1plkYo22MqDQAaFKn4oHR03M7hZQPqUrktbxUqDbOZENa/sRL4wp3cCg==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f031\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":2050,\"user_id\":7,\"execution_id\":\"exec-fm-049\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:00:49Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:00:49Z",
+        "project_id": 2050,
+        "user_id": 7,
+        "execution_id": "exec-fm-049",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    },
+    {
+      "name": "flood injection",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f064",
+      "key_id": "sign-test",
+      "signature": "ed25519:ICvJhlZz0TGjzzP6lN1OXnQTR3+fC3zlRna/JUm1JndyKyKKeNHofHver4JqdLpYsLdtR9r6VxSVZWCBc90mAQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f064\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":43,\"user_id\":9,\"execution_id\":\"exec-fm-100\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:01:40Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.guardrail_verdicts",
+        "occurred_at": "2026-12-01T09:01:40Z",
+        "project_id": 43,
+        "user_id": 9,
+        "execution_id": "exec-fm-100",
+        "route": "/llm/v1/chat/completions",
+        "stage": "input",
+        "detector_type": "secrets",
+        "outcome": "blocked",
+        "labels": [
+          "confidence:high",
+          "github-token"
+        ]
+      }
+    },
+    {
+      "name": "flood refusal",
+      "subject": "gateway.security.volume.v1.resource_rate_limited",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-00000000f065",
+      "key_id": "sign-test",
+      "signature": "ed25519:Xuv4MhcoDbcF4C/ECe/lOiJJhZbx2zab/AgUo7nSHuBA1fZp4TDMtZIYDAFA+eYmdGUYlSKJuyEvoOMfXdZnDQ==",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-00000000f065\",\"type\":\"resource.rate_limited\",\"disposition\":\"throttled\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-admission\",\"name\":\"rate_limit\",\"type\":\"rate_limit\"},\"labels\":[\"code:rate_limit_exceeded\",\"limit:rate_limit\",\"class:project\",\"bucket:requests\"],\"project_id\":42,\"user_id\":8,\"execution_id\":\"exec-fm-101\",\"stage\":\"admission\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-01T09:01:41Z\",\"origin\":\"server\"}",
+      "row": {
+        "table": "gateway.llm_request_logs",
+        "occurred_at": "2026-12-01T09:01:41Z",
+        "project_id": 42,
+        "user_id": 8,
+        "execution_id": "exec-fm-101",
+        "route": "/llm/v1/chat/completions",
+        "status": 429,
+        "error_code": "rate_limit_error"
+      }
+    }
+  ]
+}

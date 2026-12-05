@@ -92,6 +92,19 @@ func (r *TrustedProxyResolver) ResolveClientKey(request *http.Request) (string, 
 	return attemptClientKey(clientIP), nil
 }
 
+// ResolveClientKeys is ResolveClientKey at both client key levels: the key
+// and the prefix above it (the /24 for IPv4, the /48 for IPv6;
+// browserapp.ClientKeyLevels). The security signal flood control (ADR-0058
+// decision 4) aggregates and caps at both, so a client that rotates /64s
+// inside one /48 is still one client at the upper level.
+func (r *TrustedProxyResolver) ResolveClientKeys(request *http.Request) (browserapp.ClientKeys, error) {
+	clientIP, err := r.resolveClientIP(request)
+	if err != nil {
+		return browserapp.ClientKeys{}, err
+	}
+	return browserapp.ClientKeyLevels(clientIP), nil
+}
+
 // attemptClientKey is browserapp.AttemptClientKey, which the single-sign-on
 // planes (internal/api/v2/auth) key their attempts with too.
 func attemptClientKey(address netip.Addr) string {

@@ -340,3 +340,40 @@ func TestALowConfidenceSignalMovesNoCounterAndAMediumOneDoes(t *testing.T) {
 		t.Fatalf("an unauthenticated client signal reached the counters: %v %v", err, tx.statements)
 	}
 }
+
+// Which rows count (E0.6b, #2630): a plain row counts as it always did; a
+// window summary (a count with folded ids) and a derived signal never do;
+// a pre-authentication aggregation entry (a count with no folded ids) is a
+// raw signal of one client and counts once, as the member it is.
+func TestOnlySummariesAndDerivedSignalsAreKeptOutOfTheCounts(t *testing.T) {
+	s := rules.NewSet()
+	if err := s.Register(fixture("derived.fixture_floor")); err != nil {
+		t.Fatal(err)
+	}
+	ev, err := rules.New(rules.Config{Rules: s, Registry: testRegistry(t, "derived.fixture_floor")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name   string
+		mutate func(*securitysignal.Entry)
+		counts bool
+	}{
+		{"a plain row", func(*securitysignal.Entry) {}, true},
+		{"an aggregation entry", func(e *securitysignal.Entry) {
+			e.Signal.Count, e.Signal.FirstSeen, e.Signal.LastSeen = 500, "2026-12-04T12:00:00Z", "2026-12-04T12:00:00.9Z"
+		}, true},
+		{"a window summary", func(e *securitysignal.Entry) {
+			e.Signal.Count, e.Signal.Folded = 3, []string{"00000000-0000-4000-8000-000000000002"}
+		}, false},
+		{"a derived signal", func(e *securitysignal.Entry) { e.Signal.Category = securitysignal.DerivedCategory }, false},
+	} {
+		e := entry("subject")
+		c.mutate(&e)
+		tx := &recordingTx{}
+		_ = ev.ObserveSignal(context.Background(), tx, e, nil)
+		if got := len(tx.statements) > 0; got != c.counts {
+			t.Errorf("%s: reached the counters %v, want %v", c.name, got, c.counts)
+		}
+	}
+}

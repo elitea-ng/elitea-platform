@@ -25,6 +25,16 @@ package securitysignal
 //     the request-path buffer; gateway_stream and gateway_volume_stream: the
 //     batch of the drain of the gateway's content or volume stream, by
 //     stream timestamp). 0 when nothing waits.
+//   - elitea_security_signals_capped_total{reason}: pre-authentication
+//     signals the ledger row cap kept out of the ledger (rowcap.go; reason
+//     row_cap_key or row_cap_prefix). They are not lost: the rule counters
+//     saw them and elitea_security_signals_total counts them, so they are
+//     not in the dropped counter and raise no platform.signal_dropped.
+//   - elitea_security_signals_preauth_folded_total{reason}: pre-authentication
+//     signals the aggregation table folded into an entry that is not their
+//     own key's first (preauth.go; reason key, prefix or overflow). Counted
+//     through their entry by every other family; overflow says the table
+//     was full.
 //   - elitea_security_signals_reconciled_total: signals the reconcile
 //     routine backfilled (E1.9a #2350, E1.9b #2649 increment it; it is
 //     exported at zero until then so its alert can evaluate).
@@ -57,7 +67,17 @@ const (
 	MetricSignalsDropped    = "elitea_security_signals_dropped_total"
 	MetricIngestLag         = "elitea_security_signal_ingest_lag_seconds"
 	MetricSignalsReconciled = "elitea_security_signals_reconciled_total"
+	MetricSignalsCapped     = "elitea_security_signals_capped_total"
+	MetricPreAuthFolded     = "elitea_security_signals_preauth_folded_total"
 )
+
+// CappedReasons is the closed set of the reason label of
+// elitea_security_signals_capped_total (rowcap.go).
+var CappedReasons = []string{RowCapKey, RowCapPrefix}
+
+// PreAuthFoldReasons is the closed set of the reason label of
+// elitea_security_signals_preauth_folded_total (preauth.go).
+var PreAuthFoldReasons = []string{PreAuthFoldKey, PreAuthFoldPrefix, PreAuthFoldOverflow}
 
 // SignalMetricLabels are the six labels of elitea_security_signals_total
 // (ADR-0058 decision 9), in exposition order. Never add one without an ADR
@@ -146,6 +166,8 @@ type SignalMetrics struct {
 	mu      sync.Mutex
 	signals map[signalSeries]uint64
 	dropped map[string]uint64
+	capped  map[string]uint64
+	folded  map[string]uint64
 	lag     map[string]LagFunc
 
 	reconciled atomic.Uint64
@@ -163,6 +185,13 @@ func NewSignalMetrics(registry *Registry) *SignalMetrics {
 	m := &SignalMetrics{
 		registry: registry, now: time.Now, dropOK: map[string]bool{},
 		signals: map[signalSeries]uint64{}, dropped: map[string]uint64{}, lag: map[string]LagFunc{},
+		capped: map[string]uint64{}, folded: map[string]uint64{},
+	}
+	for _, r := range CappedReasons {
+		m.capped[r] = 0
+	}
+	for _, r := range PreAuthFoldReasons {
+		m.folded[r] = 0
 	}
 	for _, r := range DroppedReasons() {
 		m.dropOK[r] = true
@@ -246,16 +275,18 @@ func (m *SignalMetrics) countSignal(ctx context.Context, p prepared) {
 		return
 	}
 	s := m.seriesOf(p)
+	// An aggregation entry counts every signal it stands for (preauth.go).
+	n := uint64(weight(p.in))
 	if d := deferredFrom(ctx, m); d != nil {
-		d.add(func() { m.addSignal(s) })
+		d.add(func() { m.addSignal(s, n) })
 		return
 	}
-	m.addSignal(s)
+	m.addSignal(s, n)
 }
 
-func (m *SignalMetrics) addSignal(s signalSeries) {
+func (m *SignalMetrics) addSignal(s signalSeries, n uint64) {
 	m.mu.Lock()
-	m.signals[s]++
+	m.signals[s] += n
 	m.mu.Unlock()
 }
 
@@ -273,27 +304,63 @@ func (m *SignalMetrics) AddDropped(reason string, n int64) {
 	m.mu.Unlock()
 }
 
+// addClosed adds n to the series reason of a family with a closed reason
+// table (prepared at zero by NewSignalMetrics); a reason outside it is
+// counted as "other".
+func (m *SignalMetrics) addClosed(family map[string]uint64, reason string, n int64) {
+	if m == nil || n <= 0 {
+		return
+	}
+	m.mu.Lock()
+	if _, ok := family[reason]; !ok {
+		reason = MetricOther
+	}
+	family[reason] += uint64(n)
+	m.mu.Unlock()
+}
+
+// countCapped counts n signals the row cap kept out of the ledger
+// (deferred like countSignal: a rolled-back batch counts nothing).
+func (m *SignalMetrics) countCapped(ctx context.Context, reason string, n int64) {
+	if m == nil {
+		return
+	}
+	if d := deferredFrom(ctx, m); d != nil {
+		d.add(func() { m.addClosed(m.capped, reason, n) })
+		return
+	}
+	m.addClosed(m.capped, reason, n)
+}
+
+// AddPreAuthFolded counts n signals the aggregation table folded.
+func (m *SignalMetrics) AddPreAuthFolded(reason string, n int64) {
+	if m == nil {
+		return
+	}
+	m.addClosed(m.folded, reason, n)
+}
+
 // countRejected counts one rejection by its reason (deferred like
 // countSignal).
-func (m *SignalMetrics) countRejected(ctx context.Context, reason string) {
-	m.addDroppedCtx(ctx, "rejected_"+reason)
+func (m *SignalMetrics) countRejected(ctx context.Context, reason string, n int64) {
+	m.addDroppedCtx(ctx, "rejected_"+reason, n)
 }
 
 // countFieldDrop counts one value removed from a stored signal (deferred
 // like countSignal).
 func (m *SignalMetrics) countFieldDrop(ctx context.Context, d FieldDrop) {
-	m.addDroppedCtx(ctx, "field_"+d.Reason)
+	m.addDroppedCtx(ctx, "field_"+d.Reason, 1)
 }
 
-func (m *SignalMetrics) addDroppedCtx(ctx context.Context, reason string) {
+func (m *SignalMetrics) addDroppedCtx(ctx context.Context, reason string, n int64) {
 	if m == nil {
 		return
 	}
 	if d := deferredFrom(ctx, m); d != nil {
-		d.add(func() { m.AddDropped(reason, 1) })
+		d.add(func() { m.AddDropped(reason, n) })
 		return
 	}
-	m.AddDropped(reason, 1)
+	m.AddDropped(reason, n)
 }
 
 // DeferredCounts holds the counts ingest takes inside a transaction the
@@ -422,7 +489,7 @@ func (m *SignalMetrics) WriteTextContext(_ context.Context, w io.Writer) error {
 		series = append(series, s)
 	}
 	sort.Slice(series, func(i, j int) bool { return series[i].less(series[j]) })
-	b.WriteString("# HELP " + MetricSignalsTotal + " Security signals ingest accepted (new ledger rows, coalesced and withheld signals; not duplicates, rejections or window summaries), by category, type, severity, confidence, disposition and producing component.\n")
+	b.WriteString("# HELP " + MetricSignalsTotal + " Security signals ingest accepted (new ledger rows, coalesced, capped and withheld signals; not duplicates, rejections or window summaries), by category, type, severity, confidence, disposition and producing component.\n")
 	b.WriteString("# TYPE " + MetricSignalsTotal + " counter\n")
 	for _, s := range series {
 		fmt.Fprintf(&b, "%s{category=%q,type=%q,severity=%q,confidence=%q,disposition=%q,component=%q} %d\n",
@@ -438,6 +505,8 @@ func (m *SignalMetrics) WriteTextContext(_ context.Context, w io.Writer) error {
 	for _, r := range reasons {
 		fmt.Fprintf(&b, "%s{reason=%q} %d\n", MetricSignalsDropped, r, m.dropped[r])
 	}
+	writeClosed(&b, MetricSignalsCapped, "Pre-authentication security signals the ledger row cap kept out of the ledger (counted by the rules and in elitea_security_signals_total; not lost), by reason (row_cap_key, row_cap_prefix).", m.capped)
+	writeClosed(&b, MetricPreAuthFolded, "Pre-authentication security signals folded into an aggregation entry, by reason (key, prefix, overflow: the table was full).", m.folded)
 	m.mu.Unlock()
 	b.WriteString("# HELP " + MetricIngestLag + " Seconds the oldest security signal accepted and not yet ingested has waited, by source (buffer, gateway_stream, gateway_volume_stream); 0 when none waits. While a gateway stream drain is paused, the time since the pause began.\n")
 	b.WriteString("# TYPE " + MetricIngestLag + " gauge\n")
@@ -449,6 +518,20 @@ func (m *SignalMetrics) WriteTextContext(_ context.Context, w io.Writer) error {
 	fmt.Fprintf(&b, "%s %d\n", MetricSignalsReconciled, m.reconciled.Load())
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// writeClosed writes a counter family with one reason label.
+func writeClosed(b *strings.Builder, name, help string, family map[string]uint64) {
+	reasons := make([]string, 0, len(family))
+	for r := range family {
+		reasons = append(reasons, r)
+	}
+	sort.Strings(reasons)
+	b.WriteString("# HELP " + name + " " + help + "\n")
+	b.WriteString("# TYPE " + name + " counter\n")
+	for _, r := range reasons {
+		fmt.Fprintf(b, "%s{reason=%q} %d\n", name, r, family[r])
+	}
 }
 
 func (s signalSeries) less(o signalSeries) bool {
