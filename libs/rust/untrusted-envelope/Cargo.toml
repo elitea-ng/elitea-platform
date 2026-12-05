@@ -1,0 +1,17 @@
+[package]
+name = "elitea-untrusted-envelope"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "The untrusted-content envelope writer and neutraliser shared by the worker, the agent runtime and the first-party engines (ADR-0058 decision 3)."
+
+[dependencies]
+# The attachment block's digest-derived tag (SHA-256). The copy every
+# consumer already links.
+ring = "0.17.14"
+# Author marks are read from a JSON object (`AuthorMarks::from_object`).
+serde_json = "1.0.154"
+
+[lints]
+workspace = true

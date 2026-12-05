@@ -1025,11 +1025,26 @@ impl HistoryEntry<'_> {
     ///
     /// With a `budget`, a longer message is cut, never dropped; the envelope
     /// wraps the cut text, so it always closes.
+    ///
+    /// The asker's and the reader's own parts go through
+    /// [`elitea_agent_runtime::untrusted::neutralize`] (ADR-0058 E1.16,
+    /// #2564), the rule the current turn follows, so an envelope typed in an
+    /// earlier turn is plain text on every replay; text without a marker is
+    /// kept byte for byte. An earlier turn's attachment is Main's stored
+    /// header chunk here (bucket, name, path, note), never the worker's
+    /// digest-delimited block, which only the current turn's model part
+    /// holds, so no worker-written block is neutralised.
     fn model_texts(&self, budget: Option<usize>) -> Vec<String> {
         let Some((kind, name)) = self.author else {
+            let own = self
+                .texts
+                .iter()
+                .map(|text| elitea_agent_runtime::untrusted::neutralize(text))
+                .collect::<Vec<_>>();
+            let own = own.iter().map(AsRef::as_ref).collect::<Vec<&str>>();
             return match budget {
-                Some(budget) => bounded_view_texts(&self.texts, budget),
-                None => self.texts.iter().map(|text| (*text).to_owned()).collect(),
+                Some(budget) => bounded_view_texts(&own, budget),
+                None => own.into_iter().map(str::to_owned).collect(),
             };
         };
         let joined = self.texts.join("\n\n");

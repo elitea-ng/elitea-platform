@@ -382,7 +382,7 @@ pub async fn run_dump(
             plugin_mount: PluginMount::new(dump.repo_root),
         },
         chat: stub_chat(&model.base_url)?,
-        settings: PageSettings::new(dump.identity.repository.clone()),
+        settings: page_settings(&dump.identity),
         stop: StopSignal::default(),
         thinking: None,
     });
@@ -466,6 +466,19 @@ pub fn write_outcome(
         ) + "\n",
     )?;
     Ok(())
+}
+
+/// The page settings of a dump: its repository and its wiki id as the
+/// overview's document id (ADR-0058 E1.7b #2648), as generation sets them.
+#[must_use]
+pub fn page_settings(identity: &WikiIdentity) -> PageSettings {
+    PageSettings::new(identity.repository.clone()).with_record(super::compose::normalize_wiki_id(
+        &super::compose::build_repo_identifier(
+            &identity.repository,
+            &identity.branch,
+            identity.commit_hash.as_deref(),
+        ),
+    ))
 }
 
 #[cfg(test)]

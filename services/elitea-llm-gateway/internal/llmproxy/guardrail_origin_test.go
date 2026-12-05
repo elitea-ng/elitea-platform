@@ -6,8 +6,12 @@ package llmproxy
 // signal a fake publisher receives says so.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -39,10 +43,15 @@ func (originDigestKeys) ContentDigestKeys() ([]signalkeys.SymmetricKey, error) {
 
 // originRegexRow is the same as a regex (no adapter round trip).
 func originRegexRow() policy.Row {
+	return originRegexRowFor(originPhrase)
+}
+
+// originRegexRowFor is a prompt-injection regex detector for one term.
+func originRegexRowFor(term string) policy.Row {
 	return guardRow("origin", map[string]any{
 		"stage": "input",
 		"detectors": []any{
-			map[string]any{"name": "pi", "type": "regex", "action": "flag", "terms": []any{originPhrase}, "slot": "prompt_injection"},
+			map[string]any{"name": "pi", "type": "regex", "action": "flag", "terms": []any{term}, "slot": "prompt_injection"},
 		},
 	})
 }
@@ -60,6 +69,13 @@ func originChat(t *testing.T, messages ...map[string]any) string {
 // under the old scheme) and returns the published signals.
 func serveOrigin(t *testing.T, assembler, body string, digests bool) []signalpub.Signal {
 	t.Helper()
+	return serveOriginWith(t, assembler, body, digests, originRegexRow())
+}
+
+// serveOriginWith is serveOrigin with another policy row and more handler
+// options.
+func serveOriginWith(t *testing.T, assembler, body string, digests bool, row policy.Row, extra ...HandlerOption) []signalpub.Signal {
+	t.Helper()
 	c := &signalCapture{}
 	pub := signalPublisher(t, c, 16)
 	router := &trackingRouter{}
@@ -67,9 +83,10 @@ func serveOrigin(t *testing.T, assembler, body string, digests bool) []signalpub
 	opts := []HandlerOption{
 		WithBudgetGate(allowingGate(), &fakeCostEstimator{}),
 		WithEgressPolicy(fakeEgressPolicy{allow: true, privateNetwork: true}),
-		WithGovernancePolicy(fixedPolicy{snapshotOf(t, originRegexRow())}, nil, nil),
+		WithGovernancePolicy(fixedPolicy{snapshotOf(t, row)}, nil, nil),
 		WithSignalPublisher(pub),
 	}
+	opts = append(opts, extra...)
 	if digests {
 		opts = append(opts, WithContentDigestKeys(originDigestKeys{}))
 	}
@@ -195,5 +212,85 @@ func TestSignalLabelsKeepTheTypingLabelsAtTheLimit(t *testing.T) {
 		if !slices.ContainsFunc(got, func(l signalpub.Label) bool { return string(l) == want }) {
 			t.Fatalf("labels %v lack %s", got, want)
 		}
+	}
+}
+
+// conformanceFixtures is the directory of the shared envelope conformance
+// files (ADR-0058 decision 3), next to the grammar vectors.
+const conformanceFixtures = "../../../../libs/rust/agent-runtime/tests/fixtures"
+
+// lockedFixture reads one shared conformance file and checks it against its
+// hash in untrusted_conformance.lock.json: a missing or changed file fails.
+func lockedFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(conformanceFixtures, name))
+	if err != nil {
+		t.Fatalf("read the shared conformance file %s: %v", name, err)
+	}
+	lockRaw, err := os.ReadFile(filepath.Join(conformanceFixtures, "untrusted_conformance.lock.json"))
+	if err != nil {
+		t.Fatalf("read the conformance lock: %v", err)
+	}
+	var lock struct {
+		Files map[string]string `json:"files"`
+	}
+	if err := json.Unmarshal(lockRaw, &lock); err != nil {
+		t.Fatalf("decode the conformance lock: %v", err)
+	}
+	sum := sha256.Sum256(raw)
+	if got := hex.EncodeToString(sum[:]); got != lock.Files[name] {
+		t.Fatalf("%s differs from the conformance lock (sha256 %s)", name, got)
+	}
+	return raw
+}
+
+// ADR-0058 E1.7b (#2648): the DeepWiki engine's golden requests (built by
+// services/elitea-deepwiki-engine/tests/untrusted_golden.rs) replayed with
+// the engine:deepwiki assembler on the first-party list. The injection in
+// the fixture README is content.prompt_injection with the reader affected
+// and the document in the provenance, never the reader's jailbreak; the
+// README's own envelope markers cannot move it out of its envelope.
+func TestDeepWikiGoldenRequestsNameTheDocument(t *testing.T) {
+	var golden struct {
+		Injection string `json:"injection"`
+		Cases     []struct {
+			Name       string         `json:"name"`
+			DocumentID string         `json:"document_id"`
+			Source     string         `json:"source"`
+			Body       map[string]any `json:"body"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(lockedFixture(t, "deepwiki_ask_golden.json"), &golden); err != nil {
+		t.Fatalf("decode the DeepWiki golden: %v", err)
+	}
+	if golden.Injection == "" || len(golden.Cases) < 2 {
+		t.Fatalf("the DeepWiki golden lost its cases: %+v", golden)
+	}
+	engines := WithFirstPartyEngines([]string{"deepwiki"})
+	for _, c := range golden.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			// The engine names the model its settings name; the test router
+			// serves the provider-qualified name. Nothing else changes.
+			c.Body["model"] = "openai/gpt-4o"
+			raw, err := json.Marshal(c.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := onlySignal(t, serveOriginWith(t, "engine:deepwiki", string(raw), true, originRegexRowFor(golden.Injection), engines))
+			if string(s.Type) != guardrailoutcome.SignalPromptInjection || s.Origin != signalpub.OriginServer || s.ActorRole != signalpub.ActorAffected {
+				t.Fatalf("signal = %+v", s)
+			}
+			p := s.Provenance
+			if p == nil || p.Kind != "retrieval" || string(p.DocumentID) != c.DocumentID || string(p.Toolkit) != c.Source ||
+				!strings.HasPrefix(string(p.Digest), "cd1:") {
+				t.Fatalf("provenance = %+v, want document %s from %s", p, c.DocumentID, c.Source)
+			}
+			// Off the first-party list the same request is the caller's
+			// text: a jailbreak, with no provenance.
+			s = onlySignal(t, serveOriginWith(t, "engine:deepwiki", string(raw), true, originRegexRowFor(golden.Injection)))
+			if string(s.Type) != guardrailoutcome.SignalJailbreak || s.Provenance != nil {
+				t.Fatalf("untrusted engine: signal = %+v", s)
+			}
+		})
 	}
 }
