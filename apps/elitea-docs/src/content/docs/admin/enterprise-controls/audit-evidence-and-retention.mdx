@@ -378,6 +378,52 @@ A foreign-entity signal names the entity in the label `entity`, as its kind and 
 
 **Expect some noise from stale selectors.** A web client can keep sending a project selector header after its user has left that project. Each such call raises a `selector_not_entitled` signal in the project the user left. The signal is `medium` by design, and the probing rule needs several distinct entities in a short window, so stale selectors alone do not make it fire. A repeated candidate (the same reason, caller, project and entity) is checked once per minute, the coalescing window, so a client that sends a stale selector on every call does not crowd out other signals.
 
+### Sign-in failures and authentication refusals raise signals
+
+Failed sign-ins, sign-in attempts the limiter refuses, and credentials the authentication middleware refuses each raise one signal. As with the other refusals, the signal never changes the answer: the status, the body, the headers and the timing stay the same, and the request does not wait for the signal. None of these callers is authenticated, so every signal below goes to the **pre-authentication budget** of the request-path queue, where it is folded per reason and client key per second and row-capped ([Flood control before sign-in](#flood-control-before-sign-in-aggregation-two-key-levels-and-row-caps)). The one exception is a run token used outside its scope (below).
+
+A dependency fault (a session, token or principal store that did not answer, an identity provider that could not be reached, an HTTP 500 or 503) says nothing about the caller and raises no signal.
+
+#### Failed sign-ins (`access.authn_failed`)
+
+Each failed Form, OIDC or SAML sign-in raises [`access.authn_failed`](/reference/security-signal-types) (`low`). The label `plane` names the sign-in method (`form`, `oidc`, `saml`) and the label `reason` names why it failed, from a closed set:
+
+| Reason | Meaning |
+| --- | --- |
+| `bad_credentials` | A Form login and password that do not match a configured user |
+| `form_user_misconfigured` | The Form user matched but has no usable email in its configuration |
+| `stale_transaction` | The sign-in transaction expired, was already used, or its cookie is missing |
+| `request_invalid` | The sign-in request was not well formed |
+| `state_invalid` | The OIDC or SAML state did not match the sign-in that started it |
+| `code_missing`, `code_rejected` | The identity provider returned no authorization code, or refused to exchange it |
+| `provider_refused` | The identity provider answered the sign-in with an error |
+| `token_invalid`, `assertion_invalid` | The OIDC ID token or the SAML assertion did not verify |
+| `authentication_not_recent` | The identity provider's authentication is older than Elitea accepts |
+| `email_missing`, `email_unverified` | The identity carries no email, or an unverified one |
+| `account_suspended` | The account is suspended |
+| `reserved_account` | The identity names an account reserved for another purpose |
+| `identity_conflict` | The identity is bound to another account or provider |
+| `provisioning_failed` | The account could not be created for the identity |
+
+**Who the signal names.** A wrong password typed for a Form login that belongs to a configured user names that person as the **affected account** (the signal's target, a surrogate in the ledger), never as the actor: anyone can type a login. The account is found from the configured user's email, never from text the caller typed, and the email is not stored. An unknown login names nobody, and its answer is the same as for a known login, so the signal adds no way to tell which logins exist. When the identity provider did authenticate the person and Elitea then refused them (a suspended account), that person is the actor. In the OCSF export the Authentication `user` is the actor when it is a person, otherwise the affected account.
+
+**A flood against one person.** Many failed sign-ins naming one person are folded per client key, so they cost one queue entry per client per second. The person is never the actor of these signals, so they do not use the budget of the person's own signals and do not count towards detection rules about what the person did. The client key identifies the caller.
+
+Not covered: the Microsoft connection flow connects a credential for a person who is already signed in and is not a sign-in, and a wrong password re-entered to confirm a sensitive action is a check of a signed-in session. Neither raises `access.authn_failed`.
+
+#### Sign-in attempts the limiter refuses (`access.authn_throttled`)
+
+Each attempt the sign-in attempt limiter refuses (HTTP 429) raises [`access.authn_throttled`](/reference/security-signal-types) (`medium`, disposition `throttled`), with the limiter stage (label `stage`, such as `form_credential` or `oidc_callback`) and the sign-in method (label `plane`, absent for a stage that belongs to none). The signal carries the client key the limiter counted.
+
+#### Credentials the authentication middleware refuses (`access.authn_failed`)
+
+Each credential the authentication middleware refuses raises `access.authn_failed` with the refusal reason (label `reason`) and the credential source (label `plane`: `session_cookie`, `sealed_session_cookie`, `form_session_cookie`, `bearer_token` or `api_key`). The reasons are the same as in the refusal log line: a missing credential, a malformed, unsigned, expired or unknown session, a revoked or idle server session, a rejected token or API key, a revoked device, a rejected Form session, a run token used against another audience or outside its scope, and an inactive principal. The signal never holds a cookie name, a cookie value or a token.
+
+- A refused credential names nobody. A credential that verified but whose principal is inactive names that account as the actor; the signal is still pre-authentication, because the request is not authenticated.
+- A run token that verified and is used outside its project or execution (`reason:run_token_scope`) is a refusal of an authenticated caller: it names the run's account and goes to the **budget for signed-in callers**.
+- A refusal that passes through two writers (a run token refused by the principal check) raises one signal. A request whose sealed session cookie is refused and that then falls through to a refused ordinary session cookie is two refusals and raises two signals, each with its own event id.
+- The step-up refusal of a signed-in session (`reauthentication_required`) raises none: its credential was accepted.
+
 ### Security signal keys
 
 Five keys protect the signal ledger and what leaves it. None of them is stored in the database, and the chart renders no key material: each key is a file in a mounted Kubernetes Secret, and Elitea reads the file named by an environment variable. The key bootstrap tool in the elitea-main image creates each missing key Secret once and never changes an existing one (see [Security signal keys](/deployment/operations#security-signal-keys) in Day-2 operations); a later release adds the chart's hook Job that runs it on install and upgrade, and the chart values that mount the Secrets or point at your own.
