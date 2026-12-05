@@ -41,7 +41,13 @@
         "services/elitea-main/cmd/elitea-main/event_stream_nats*.go",
         "services/elitea-main/cmd/cutover-ctl/budgetcheck*.go",
         "services/elitea-llm-gateway/internal/infra/nats/**",
-        "services/elitea-scheduler/internal/budgetwriteback/**"
+        "services/elitea-scheduler/internal/budgetwriteback/**",
+        "services/elitea-main/internal/securitysignal/taxonomy_v1.go",
+        "libs/go/guardrailoutcome/guardrailoutcome.go",
+        "services/elitea-llm-gateway/internal/metrics/gateway.go",
+        "services/elitea-llm-gateway/internal/requestlog/requestlog.go",
+        "services/elitea-llm-gateway/internal/requestlog/verdicts.go",
+        "services/elitea-llm-gateway/internal/signalpub/publisher.go"
       ]
     },
     "ci-docs": {
@@ -52,6 +58,7 @@
         "libs/proto/contracts/tool-categories-v1.json",
         "libs/ts/client-core/src/brand/tokens.json",
         "deploy/helm/elitea/templates/main/security-signals-monitoring.yaml",
+        "deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml",
         "apps/elitea-web/nginx/spa.conf",
         "apps/elitea-web/nginx/docs-security-headers.conf",
         ".github/workflows/ci-docs.yml",

@@ -222,6 +222,8 @@ type fakeAuthorization struct {
 	nonce   string
 	// authTime is the id_token's auth_time; nil leaves the claim out.
 	authTime *time.Time
+	// unverified states email_verified false.
+	unverified bool
 }
 
 func newFakeIdentityProvider(t *testing.T) *fakeIdentityProvider {
@@ -290,7 +292,7 @@ func (p *fakeIdentityProvider) idToken(authorization fakeAuthorization) string {
 		"aud":            p.clientID,
 		"sub":            authorization.subject,
 		"email":          authorization.email,
-		"email_verified": true,
+		"email_verified": !authorization.unverified,
 		"name":           authorization.email,
 		"nonce":          authorization.nonce,
 		"iat":            now.Unix(),

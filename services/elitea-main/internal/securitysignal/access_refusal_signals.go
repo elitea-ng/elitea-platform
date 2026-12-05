@@ -39,6 +39,8 @@ const (
 	// name: a permission the gate requires, or one a refused role change
 	// involves. Never the caller's own set.
 	LabelPermission = "permission:"
+	// LabelStage is the sign-in attempt limiter's stage.
+	LabelStage = "stage:"
 )
 
 // AccessRefusalSignals offers each access refusal to Buffer's authenticated
@@ -58,7 +60,25 @@ func (s AccessRefusalSignals) AccessRefused(r accesssignal.Refusal) {
 	if !ok {
 		return
 	}
-	s.Buffer.Offer(BudgetAuthenticated, in)
+	s.Buffer.Offer(BudgetOfRefusal(r), in)
+}
+
+// BudgetOfRefusal is the buffer budget of a refusal: an authentication
+// refusal (a failed sign-in, a refused credential, a limiter refusal) has no
+// authenticated caller and takes the pre-authentication budget, where a
+// flood is aggregated per reason and client key per second (preauth.go).
+// Every other access refusal runs after the principal was resolved.
+func BudgetOfRefusal(r accesssignal.Refusal) Budget {
+	switch r.Kind {
+	case accesssignal.KindAuthnFailed, accesssignal.KindAuthnThrottled:
+		if r.Authenticated {
+			// The credential and the principal were validated (a run
+			// token outside its scope): an authenticated caller.
+			return BudgetAuthenticated
+		}
+		return BudgetPreAuth
+	}
+	return BudgetAuthenticated
 }
 
 // DeriveAccessRefusalSignal answers the Input of one access refusal, and
@@ -84,6 +104,30 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 		in.Labels = append(in.Labels, LabelCode+r.Code)
 		if r.Role != "" {
 			in.Labels = append(in.Labels, LabelRole+r.Role)
+		}
+	case accesssignal.KindAuthnFailed:
+		if r.Reason == "" {
+			return Input{}, false
+		}
+		in = Input{Type: string(accesssignal.KindAuthnFailed)}
+		in.Labels = append(in.Labels, LabelReason+r.Reason)
+		if r.Plane != "" {
+			in.Labels = append(in.Labels, LabelPlane+r.Plane)
+		}
+		if r.UserID <= 0 {
+			// The configured email of the account a failed sign-in
+			// matched: ingest resolves it to the person, or drops it.
+			in.AccountIdentifier = r.AccountIdentifier
+			in.AccountIsTarget = r.AccountIdentifier != ""
+		}
+	case accesssignal.KindAuthnThrottled:
+		if r.Stage == "" {
+			return Input{}, false
+		}
+		in = Input{Type: string(accesssignal.KindAuthnThrottled)}
+		in.Labels = append(in.Labels, LabelStage+r.Stage)
+		if r.Plane != "" {
+			in.Labels = append(in.Labels, LabelPlane+r.Plane)
 		}
 	case accesssignal.KindCrossTenant:
 		var ok bool
@@ -115,6 +159,10 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 	}
 	in.TraceID = traceIDOf(r.TraceID)
 	in.Disposition = DispositionRejected
+	if r.Kind == accesssignal.KindAuthnThrottled {
+		// The registry admits only throttled for the limiter's refusal.
+		in.Disposition = DispositionThrottled
+	}
 	// The matched route template; ingest keeps it only when the router's
 	// table holds it (Ingester.SetRoutes).
 	in.API = r.Route

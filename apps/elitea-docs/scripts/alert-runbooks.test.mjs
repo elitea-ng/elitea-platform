@@ -1,8 +1,10 @@
 /**
  * Every security signal alert names its section of the runbook (ADR-0058
- * decision 9, story E0.11b, issue 2637): each alert of the chart template
- * deploy/helm/elitea/templates/main/security-signals-monitoring.yaml carries
- * a runbook_url annotation that points into
+ * decision 9, stories E0.11b, E0.17 and E1.10b, issues 2637, 2643 and 2650):
+ * each alert of the chart templates
+ * deploy/helm/elitea/templates/main/security-signals-monitoring.yaml and
+ * deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml carries a
+ * runbook_url annotation that points into
  * deployment/security-signals-runbook, and the anchor it names is a heading
  * of that page. An alert added without a runbook section, or a heading
  * renamed under an alert, fails here, before an operator follows a dead link.
@@ -18,6 +20,7 @@ import { describe, it } from 'node:test';
 
 const REPO = new URL('../../../', import.meta.url);
 const TEMPLATE = readFileSync(new URL('deploy/helm/elitea/templates/main/security-signals-monitoring.yaml', REPO), 'utf8');
+const GATEWAY_TEMPLATE = readFileSync(new URL('deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml', REPO), 'utf8');
 const RUNBOOK_SLUG = 'deployment/security-signals-runbook';
 const RUNBOOK = readFileSync(new URL(`../src/content/docs/${RUNBOOK_SLUG}.mdx`, import.meta.url), 'utf8');
 
@@ -82,9 +85,11 @@ export function problems(template, mdx) {
 }
 
 describe('security signal alerts and their runbook', () => {
-  it('reads the four alerts of the template and its runbook defaults', () => {
+  it('reads the six alerts of the Main template and its runbook defaults', () => {
     assert.ok(runbookDefaults(TEMPLATE).length >= 2, 'no $runbook default in the template');
     assert.deepEqual(alertsOf(TEMPLATE).map((a) => a.name).sort(), [
+      'EliteaAuthFailureBurst',
+      'EliteaEgressRefusalSpike',
       'EliteaSecuritySignalHighSeverity',
       'EliteaSecuritySignalIngestLag',
       'EliteaSecuritySignalsDropped',
@@ -92,8 +97,28 @@ describe('security signal alerts and their runbook', () => {
     ]);
   });
 
+  it('reads the five alerts of the gateway template and its runbook defaults', () => {
+    assert.ok(runbookDefaults(GATEWAY_TEMPLATE).length >= 2, 'no $runbook default in the gateway template');
+    assert.deepEqual(alertsOf(GATEWAY_TEMPLATE).map((a) => a.name).sort(), [
+      'EliteaGatewaySecuritySignalsDropped',
+      'EliteaGuardrailBlockSpike',
+      'EliteaGuardrailFailOpen',
+      'EliteaGuardrailVerdictsDropped',
+      'EliteaSecuritySignalStreamNearlyFull',
+    ]);
+  });
+
   it('gives every alert a runbook_url whose anchor is a heading of the runbook page', () => {
     assert.deepEqual(problems(TEMPLATE, RUNBOOK), []);
+    assert.deepEqual(problems(GATEWAY_TEMPLATE, RUNBOOK), []);
+  });
+
+  it('keeps the crash-window paragraph on the runbook page', () => {
+    // E1.10b (#2650): a gateway replica killed without a shutdown loses
+    // about one batch interval, uncounted; the pod restart is the trace.
+    assert.match(RUNBOOK, /^#{2,6}\s+The crash window\s*$/m);
+    assert.match(RUNBOOK, /killed without a shutdown/);
+    assert.match(RUNBOOK, /pod restart/);
   });
 
   it('fails an alert without a runbook_url, and one whose anchor is missing', () => {

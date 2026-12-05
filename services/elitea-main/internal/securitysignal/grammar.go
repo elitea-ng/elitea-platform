@@ -546,6 +546,7 @@ func sanitize(in Input) (Input, []FieldDrop) {
 	if in.AccountIdentifier != "" {
 		if _, ok := AccountIdentifier(in.AccountIdentifier); !ok {
 			in.AccountIdentifier = ""
+			in.AccountIsTarget = false
 			drop(FieldAccount, DropGrammar)
 		}
 	}

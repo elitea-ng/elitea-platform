@@ -16,12 +16,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 )
 
 func TestRoutesPreserveExactFormSurfaceAndMethods(t *testing.T) {
@@ -1143,4 +1146,320 @@ func cloneComponentSessionState(state sessionstate.State) sessionstate.State {
 	}
 	state.ProviderAttributes = append(json.RawMessage(nil), state.ProviderAttributes...)
 	return state
+}
+
+/* ── sign-in failure and limiter signals (ADR-0058 E2.1, #2357) ───────── */
+
+// signalProvisioner answers Provision with result or err.
+type signalProvisioner struct {
+	result identity.ProvisionResult
+	err    error
+}
+
+func (p *signalProvisioner) Provision(context.Context, identity.ProvisionRequest) (identity.ProvisionResult, error) {
+	return p.result, p.err
+}
+
+// formSignalRig is the Form handler over the real application service, with
+// a recording signal sink on every request.
+type formSignalRig struct {
+	handler     http.Handler
+	provisioner *signalProvisioner
+	admitter    *attemptAdmitterStub
+	sink        *accesssignaltest.Recorder
+}
+
+const formSignalUsers = `{"users":[
+	{"login":"admin","password":"secret","attributes":{"email":"admin@example.test"}},
+	{"login":"nomail","password":"secret-2","attributes":{"email":"nobody@` + browserapp.ReservedEmailDomain + `"}}
+]}`
+
+func newFormSignalRig(t *testing.T) *formSignalRig {
+	t.Helper()
+	sessions := &componentSessionStore{records: make(map[string]sessionstate.State)}
+	transactions := &componentTransactionStore{records: make(map[string]browserflow.Transaction)}
+	rig := &formSignalRig{
+		provisioner: &signalProvisioner{result: identity.ProvisionResult{UserID: 71}},
+		sink:        &accesssignaltest.Recorder{},
+	}
+	flow, err := browserapp.NewService(sessions, transactions, rig.provisioner, componentPrincipalValidator{}, 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := browserapp.NewFormProvider([]byte(formSignalUsers))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies, err := NewCookiePolicy(CookieConfig{
+		Name: "centry_auth_session", Secure: true, SameSite: http.SameSiteLaxMode, Lifetime: time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := make([]string, 0, 8)
+	rig.admitter = &attemptAdmitterStub{events: &events}
+	handler, err := NewHandler(flow, provider, rig.admitter, &clientKeyResolverStub{events: &events, key: "203.0.113.7"},
+		cookies, Config{DefaultLoginTarget: "/", DefaultLogoutTarget: "/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rig.handler = accesssignaltest.Wrap(mount(handler), rig.sink, "203.0.113.7")
+	return rig
+}
+
+// signIn begins a login and posts login and password to it; target
+// overrides the transaction id when set.
+func (rig *formSignalRig) signIn(t *testing.T, login, password, target string, withCookie bool) *httptest.ResponseRecorder {
+	t.Helper()
+	begin := httptest.NewRecorder()
+	rig.handler.ServeHTTP(begin, httptest.NewRequest(http.MethodGet, BasePath+LoginPath+"?target_to=%2Fafter", nil))
+	location, err := url.Parse(begin.Header().Get("Location"))
+	if err != nil || len(begin.Result().Cookies()) != 1 {
+		t.Fatalf("begin: %d %v", begin.Code, err)
+	}
+	if target == "" {
+		target = location.Query().Get("target_to")
+	}
+	rig.sink.Reset()
+	form := url.Values{"target": {target}, "login": {login}, "password": {password}}.Encode()
+	request := httptest.NewRequest(http.MethodPost, BasePath+FormAuthorizePath, strings.NewReader(form))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if withCookie {
+		request.AddCookie(begin.Result().Cookies()[0])
+	}
+	recorder := httptest.NewRecorder()
+	rig.handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+// TestEveryFormFailureBranchGivesOneSignalWithItsReason: one table case per
+// failure branch of the Form sign-in.
+func TestEveryFormFailureBranchGivesOneSignalWithItsReason(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		login, password, target string
+		noCookie                bool
+		provision               identity.ProvisionResult
+		provisionErr            error
+		want                    browserapp.SignInFailureReason
+		wantUser                int64
+		wantAccount             string
+	}{
+		"a wrong password for a known login names the account as affected": {
+			login: "admin", password: "wrong", want: browserapp.SignInBadCredentials, wantAccount: "admin@example.test",
+		},
+		"an unknown login names nobody": {
+			login: "stranger", password: "secret", want: browserapp.SignInBadCredentials,
+		},
+		"a right password for a misconfigured user": {
+			login: "nomail", password: "secret-2", want: browserapp.SignInFormUserMisconfigured,
+		},
+		"a stale transaction": {
+			login: "admin", password: "secret", target: canonicalSessionID(250), want: browserapp.SignInStaleTransaction,
+		},
+		"the session cookie went away": {
+			login: "admin", password: "secret", noCookie: true, want: browserapp.SignInStaleTransaction,
+		},
+		"a suspended account after the right password is the actor": {
+			login: "admin", password: "secret", provision: identity.ProvisionResult{UserID: 71, Suspended: true},
+			want: browserapp.SignInAccountSuspended, wantUser: 71,
+		},
+		"provisioning reports a suspended identity": {
+			login: "admin", password: "secret", provisionErr: identity.ErrIdentitySuspended, want: browserapp.SignInAccountSuspended,
+		},
+		"provisioning reports a suspended identity with its account": {
+			login: "admin", password: "secret", provisionErr: &identity.SuspendedIdentityError{UserID: 72},
+			want: browserapp.SignInAccountSuspended, wantUser: 72,
+		},
+		"provisioning reports a conflict": {
+			login: "admin", password: "secret", provisionErr: identity.ErrIdentityConflict, want: browserapp.SignInIdentityConflict,
+		},
+		"provisioning finds no usable address": {
+			login: "admin", password: "secret", provisionErr: identity.ErrMissingEmail, want: browserapp.SignInEmailMissing,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rig := newFormSignalRig(t)
+			if testCase.provision.UserID != 0 {
+				rig.provisioner.result = testCase.provision
+			}
+			rig.provisioner.err = testCase.provisionErr
+			recorder := rig.signIn(t, testCase.login, testCase.password, testCase.target, !testCase.noCookie)
+			if recorder.Code != http.StatusFound {
+				t.Fatalf("status = %d, want the 302 back to the form", recorder.Code)
+			}
+			got := rig.sink.Refusals()
+			if len(got) != 1 {
+				t.Fatalf("signals = %+v, want exactly one", got)
+			}
+			refusal := got[0]
+			if refusal.Kind != accesssignal.KindAuthnFailed || refusal.Reason != string(testCase.want) ||
+				refusal.Plane != string(browserapp.SignInPlaneForm) || refusal.ClientKey != "203.0.113.7" ||
+				refusal.UserID != testCase.wantUser || refusal.AccountIdentifier != testCase.wantAccount {
+				t.Fatalf("signal = %+v, want reason %q user %d account %q", refusal, testCase.want, testCase.wantUser, testCase.wantAccount)
+			}
+		})
+	}
+}
+
+func TestADependencyFailureOfAFormSignInGivesNoSignal(t *testing.T) {
+	rig := newFormSignalRig(t)
+	rig.provisioner.err = errors.New("database unavailable")
+	recorder := rig.signIn(t, "admin", "secret", "", true)
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", recorder.Code)
+	}
+	if got := rig.sink.Refusals(); len(got) != 0 {
+		t.Fatalf("a dependency failure gave signals: %+v", got)
+	}
+}
+
+func TestASuccessfulFormSignInGivesNoSignal(t *testing.T) {
+	rig := newFormSignalRig(t)
+	if recorder := rig.signIn(t, "admin", "secret", "", true); recorder.Header().Get("Location") != "/after" {
+		t.Fatalf("sign-in: %d %q", recorder.Code, recorder.Header().Get("Location"))
+	}
+	if got := rig.sink.Refusals(); len(got) != 0 {
+		t.Fatalf("a successful sign-in gave signals: %+v", got)
+	}
+}
+
+// A known login with a wrong password and an unknown login get the same
+// answer: the account named in the signal is not observable by the caller.
+func TestAKnownAndAnUnknownLoginGetTheSameAnswer(t *testing.T) {
+	answer := func(login string) (int, string, []string) {
+		rig := newFormSignalRig(t)
+		recorder := rig.signIn(t, login, "wrong-password", "", true)
+		headers := make([]string, 0, len(recorder.Header()))
+		for name, values := range recorder.Header() {
+			if name == "Set-Cookie" {
+				// The value is a fresh random id; the attributes must match.
+				for _, value := range values {
+					_, attributes, _ := strings.Cut(value, ";")
+					headers = append(headers, name+":"+attributes)
+				}
+				continue
+			}
+			headers = append(headers, name+":"+strings.Join(values, ","))
+		}
+		sort.Strings(headers)
+		return recorder.Code, recorder.Body.String(), headers
+	}
+	knownCode, knownBody, knownHeaders := answer("admin")
+	unknownCode, unknownBody, unknownHeaders := answer("stranger")
+	if knownCode != unknownCode || knownBody != unknownBody || strings.Join(knownHeaders, "\n") != strings.Join(unknownHeaders, "\n") {
+		t.Fatalf("known login answer (%d %q %v) differs from unknown (%d %q %v)",
+			knownCode, knownBody, knownHeaders, unknownCode, unknownBody, unknownHeaders)
+	}
+}
+
+// A limiter refusal gives one access.authn_throttled with the limiter's
+// key and stage; the 429 and its Retry-After are unchanged.
+func TestAFormLimiterRefusalGivesOneThrottledSignal(t *testing.T) {
+	rig := newFormSignalRig(t)
+	rig.admitter.err = ErrAttemptLimited
+	rig.admitter.retryAfter = 1500 * time.Millisecond
+	recorder := httptest.NewRecorder()
+	rig.handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, BasePath+LoginPath+"?target_to=%2Fafter", nil))
+	if recorder.Code != http.StatusTooManyRequests || recorder.Header().Get("Retry-After") != "2" {
+		t.Fatalf("status = %d Retry-After = %q", recorder.Code, recorder.Header().Get("Retry-After"))
+	}
+	got := rig.sink.Refusals()
+	if len(got) != 1 || got[0].Kind != accesssignal.KindAuthnThrottled || got[0].ClientKey != "203.0.113.7" ||
+		got[0].Stage != string(BrowserAttemptFormBegin) || got[0].Plane != string(browserapp.SignInPlaneForm) {
+		t.Fatalf("signals = %+v, want one throttled at form_begin with the limiter's key", got)
+	}
+
+	// The credential stage, behind the same writer.
+	handler, dependencies := newTestHandler(t)
+	dependencies.admitter.err = ErrAttemptLimited
+	wrapped := &accesssignaltest.Recorder{}
+	form := url.Values{"target": {dependencies.flow.beginResult.TransactionID}, "login": {"admin"}, "password": {"x"}}.Encode()
+	request := httptest.NewRequest(http.MethodPost, BasePath+FormAuthorizePath, strings.NewReader(form))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(sessionCookie(dependencies.flow.beginResult.SessionID))
+	limited := httptest.NewRecorder()
+	accesssignaltest.Wrap(mount(handler), wrapped, "").ServeHTTP(limited, request)
+	got = wrapped.Refusals()
+	if limited.Code != http.StatusTooManyRequests || len(got) != 1 ||
+		got[0].Stage != string(BrowserAttemptFormCredential) || got[0].ClientKey != "client-7" {
+		t.Fatalf("credential stage: %d %+v", limited.Code, got)
+	}
+}
+
+// No signal holds text the caller supplied.
+func TestNoFormSignalHoldsCallerText(t *testing.T) {
+	hostile := "evil|user=admin\nrole=\"x\"<script>"
+	rig := newFormSignalRig(t)
+	rig.signIn(t, hostile, hostile, "", true)
+	rig.signIn(t, "admin", hostile, "", true)
+	got := rig.sink.Refusals()
+	if len(got) == 0 {
+		t.Fatal("no signal recorded")
+	}
+	for _, refusal := range got {
+		serialized, err := json.Marshal(refusal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(serialized), "evil") || strings.Contains(string(serialized), "script") {
+			t.Fatalf("signal holds caller text: %s", serialized)
+		}
+	}
+}
+
+// A sign-in flood does not wait for the signal path: with an ingest that
+// never returns, 1 000 failed Form sign-ins each answer inside the deadline.
+func TestAFormSignInFloodNeverWaitsForTheSignalBuffer(t *testing.T) {
+	sink, stalled := signaltest.StalledRefusalSink(t)
+	handler, dependencies := newTestHandler(t)
+	dependencies.flow.completeErr = browserapp.ErrUnauthenticated
+	dependencies.flow.completeResult = browserapp.CompleteResult{
+		Failure: browserapp.SignInFailure{Reason: browserapp.SignInBadCredentials},
+	}
+	served := accesssignaltest.Wrap(mount(handler), sink, "203.0.113.7")
+	const deadline = 2 * time.Second
+	for index := 0; index < 1000; index++ {
+		form := url.Values{"target": {dependencies.flow.beginResult.TransactionID}, "login": {"admin"}, "password": {"wrong"}}.Encode()
+		request := httptest.NewRequest(http.MethodPost, BasePath+FormAuthorizePath, strings.NewReader(form))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.AddCookie(sessionCookie(dependencies.flow.beginResult.SessionID))
+		ctx, cancel := context.WithTimeout(context.Background(), deadline)
+		done := make(chan int, 1)
+		go func() {
+			recorder := httptest.NewRecorder()
+			served.ServeHTTP(recorder, request.WithContext(ctx))
+			done <- recorder.Code
+		}()
+		select {
+		case code := <-done:
+			if code != http.StatusFound {
+				t.Fatalf("sign-in %d answered %d", index, code)
+			}
+		case <-ctx.Done():
+			t.Fatalf("sign-in %d did not answer inside %s", index, deadline)
+		}
+		cancel()
+	}
+	// The aggregated entries reach the budget on the drain's tick; the
+	// drain then hangs on the stalled database, which the requests above
+	// never noticed.
+	for wait := time.Now().Add(5 * time.Second); stalled.Begins.Load() == 0; {
+		if time.Now().After(wait) {
+			t.Fatal("the drain never tried to write: the stalled ingest was not exercised")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A malformed body is refused before the limiter and the credential check:
+// it is not a sign-in failure and gives no signal.
+func TestAMalformedFormBodyGivesNoSignal(t *testing.T) {
+	rig := newFormSignalRig(t)
+	recorder := rig.signIn(t, "admin\x00", "secret", "", true)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", recorder.Code)
+	}
+	if got := rig.sink.Refusals(); len(got) != 0 {
+		t.Fatalf("a malformed body gave signals: %+v", got)
+	}
 }

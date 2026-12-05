@@ -158,12 +158,14 @@ func TestASuspendedAccountIsReportedAsSuspended(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	_, err := pool.Exec(ctx,
-		`INSERT INTO auth_core__user (email, name, suspended) VALUES ('dave@corp.com', 'Dave', true)`)
-	require.NoError(t, err)
+	var dave int64
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO auth_core__user (email, name, suspended) VALUES ('dave@corp.com', 'Dave', true) RETURNING id`).Scan(&dave))
 
-	_, err = resolveOnce(t, pool, SAMLProviderRefPrefix+"dave-nameid", "dave@corp.com")
+	_, err := resolveOnce(t, pool, SAMLProviderRefPrefix+"dave-nameid", "dave@corp.com")
 	require.ErrorIs(t, err, errUserSuspended)
+	// The provider verified the email: the refused sign-in names the account.
+	require.Equal(t, dave, suspendedUserID(err))
 }
 
 /* ── database bootstrap ────────────────────────────────────────────────── */
