@@ -16,6 +16,11 @@ type Pipeline struct {
 	Rows      []*Row
 	Env       Env
 	Collector *Collector
+	// Cache is the per-run verdict cache (verdictcache.go) and Run the run
+	// of the request; nil, or a Run without an execution id or a project,
+	// caches nothing.
+	Cache *VerdictCache
+	Run   RunScope
 }
 
 // Active reports whether the pipeline has a row to run.
@@ -149,7 +154,7 @@ func claimedLabels(kinds []Part, found []partSpan) []string {
 }
 
 func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds []Part, filter detectorFilter, spans [][]span, windowed bool) *Verdict {
-	for _, d := range row.Detectors {
+	for di, d := range row.Detectors {
 		if !filter(d) {
 			continue
 		}
@@ -161,8 +166,7 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 			continue
 		}
 		started := time.Now()
-		views, partial := detectorViews(d, parts, kinds, idx)
-		perView, err := p.detectViews(ctx, d, views)
+		views, perView, partial, err := p.scanDetector(ctx, row, di, d, parts, kinds, idx)
 		latency := time.Since(started)
 		v := Verdict{
 			Stage: p.Stage, Row: row.Name, Detector: d.Name, DetectorType: d.Type,
@@ -181,7 +185,7 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 		}
 		var found, attack []partSpan
 		for i := range views {
-			for _, f := range slotFindings(d, perView[i]) {
+			for _, f := range slotFindings(d, views[i].crossing(perView[i])) {
 				v.Findings++
 				// A finding label of a system form (slot:, confidence:,
 				// claimed_part:, origin:, found_in:, ...) is dropped: only the
@@ -338,4 +342,153 @@ func (p *Pipeline) checkParts(ctx context.Context, parts []string, kinds []Part)
 		out[i] = applyMasks(part, spans[i])
 	}
 	return out, nil
+}
+
+// scanDetector runs d on the parts idx and returns the views it read with
+// the findings of each. With the per-run verdict cache on, an untrusted
+// part whose result the cache holds is not scanned: it comes back as a view
+// of the whole part with the cached findings, so the caller treats a hit
+// exactly as a scan. The results of the parts that were scanned are stored
+// (verdictcache.go says which); an error stores nothing.
+func (p *Pipeline) scanDetector(ctx context.Context, row *Row, di int, d *Detector, parts []string, kinds []Part, idx []int) ([]view, [][]Finding, bool, error) {
+	keys := p.cacheKeys(row, di, parts, kinds, idx)
+	if keys == nil {
+		views, partial := detectorViews(d, parts, kinds, idx, idx)
+		perView, err := p.detectViews(ctx, d, views)
+		return views, perView, partial, err
+	}
+	hits := map[int][]Finding{}
+	for _, i := range idx {
+		if k, ok := keys[i]; ok {
+			if f, ok := p.Cache.get(p.Run, k); ok {
+				hits[i] = f
+			}
+		}
+	}
+	_, local := d.impl.(segmentLocal)
+	_, seams := d.impl.(seamReader)
+	if !local && !seams {
+		demoteJoinedNeighbours(hits, kinds, idx)
+	}
+	scan := make([]int, 0, len(idx))
+	for _, i := range idx {
+		if _, hit := hits[i]; hit {
+			p.Cache.hit()
+			continue
+		}
+		if _, ok := keys[i]; ok {
+			p.Cache.miss()
+		}
+		scan = append(scan, i)
+	}
+	views, partial := detectorViews(d, parts, kinds, scan, idx)
+	perView, err := p.detectViews(ctx, d, views)
+	if err != nil {
+		return views, perView, partial, err
+	}
+	p.storeResults(keys, parts, views, perView)
+	for _, i := range idx {
+		if f, hit := hits[i]; hit {
+			views = append(views, view{text: parts[i], segs: []seg{{part: i, viewEnd: len(parts[i])}}, class: partAt(kinds, i).viewClass()})
+			perView = append(perView, f)
+		}
+	}
+	return views, perView, partial, nil
+}
+
+// demoteJoinedNeighbours drops from hits every cached part next to a part
+// that will be scanned, for a detector that reads parts together (regex,
+// the generic http adapter, the vendor adapters' units): the part is scanned
+// again with its neighbour, so a match across the two is still found.
+// Neighbours are consecutive parts of one view class in idx order, the
+// order in which joinedViews and unitViews put parts side by side.
+func demoteJoinedNeighbours(hits map[int][]Finding, kinds []Part, idx []int) {
+	groups := map[PartKind][]int{}
+	for _, i := range idx {
+		c := partAt(kinds, i).viewClass()
+		groups[c] = append(groups[c], i)
+	}
+	var demote []int
+	for _, g := range groups {
+		for n, i := range g {
+			if _, hit := hits[i]; hit {
+				continue
+			}
+			if n > 0 {
+				demote = append(demote, g[n-1])
+			}
+			if n+1 < len(g) {
+				demote = append(demote, g[n+1])
+			}
+		}
+	}
+	for _, i := range demote {
+		delete(hits, i)
+	}
+}
+
+// cacheKeys returns the cache key of every part of idx whose result may be
+// cached, or nil when the cache is off for this run: no cache, no run, no
+// row revision, no content digest key, or no untrusted part.
+func (p *Pipeline) cacheKeys(row *Row, di int, parts []string, kinds []Part, idx []int) map[int]cacheKey {
+	if p.Cache == nil || !p.Run.valid() || row.Revision == "" || p.Env.ContentDigest == nil {
+		return nil
+	}
+	var keys map[int]cacheKey
+	for _, i := range idx {
+		k := partAt(kinds, i).Kind
+		if k != PartToolResult && k != PartEnvelope {
+			continue
+		}
+		digest := p.Env.ContentDigest(parts[i])
+		if digest == "" {
+			// The content digest key is missing: no key for any part.
+			return nil
+		}
+		if keys == nil {
+			keys = map[int]cacheKey{}
+		}
+		keys[i] = cacheKey{digest: digest, revision: row.Revision, detector: di}
+	}
+	return keys
+}
+
+// storeResults caches the findings of every scanned part with a key that
+// was read in full and whose findings all lie inside it.
+func (p *Pipeline) storeResults(keys map[int]cacheKey, parts []string, views []view, perView [][]Finding) {
+	covered := map[int]int{}
+	byPart := map[int][]Finding{}
+	tainted := map[int]bool{}
+	for v := range views {
+		if views[v].seam {
+			continue
+		}
+		for _, sg := range views[v].segs {
+			covered[sg.part] += sg.viewEnd - sg.viewStart
+		}
+		for _, f := range perView[v] {
+			spans := views[v].spans(f)
+			if len(spans) != 1 {
+				// Crosses into another part, or cannot be placed: the result
+				// depends on more than this part's text.
+				for _, sg := range views[v].segs {
+					tainted[sg.part] = true
+				}
+				continue
+			}
+			s := spans[0]
+			whole := s.start == 0 && s.end == len(parts[s.part])
+			byPart[s.part] = append(byPart[s.part], Finding{
+				Start: s.start, End: s.end, Whole: f.Whole && whole,
+				Label: f.Label, Score: f.Score, Confidence: f.Confidence,
+			})
+		}
+	}
+	for i, k := range keys {
+		n, scanned := covered[i]
+		if !scanned || n != len(parts[i]) || tainted[i] {
+			continue
+		}
+		p.Cache.put(p.Run, k, byPart[i])
+	}
 }

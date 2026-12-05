@@ -18,6 +18,14 @@ package guardrail
 //     the limit is split into units of at most the limit, at a white space
 //     where one is near.
 //
+//   - A seamReader (the injection heuristic) reads each part in its own
+//     view, and the boundary of two adjacent parts of one view class in a
+//     "seam" view: the last seamWindow bytes of the first part and the first
+//     seamWindow bytes of the second. A seam keeps only the findings that
+//     cross the boundary (the rest the part views already found), so a
+//     phrase split over two parts is found once and each part's own result
+//     depends on that part alone (the per-run verdict cache, verdictcache.go).
+//
 // A view never holds parts of two kinds (parts.go): the joined view is one
 // view per kind, and a unit holds parts of one view class only (on a
 // request that is not trusted every part is a user_turn, and the tool-role
@@ -67,6 +75,12 @@ type boundedReader interface {
 	textLimit() int
 }
 
+// seamReader is a detector that reads each part alone and the boundaries of
+// adjacent parts in seam views of seamWindow bytes per side.
+type seamReader interface {
+	seamWindow() int
+}
+
 // toolResultReader is a detector that reads a unit of tool results in a
 // different way from other content (Azure Prompt Shields reads it as a
 // document). The pipeline calls detectToolResults for a view of tool results
@@ -87,6 +101,9 @@ type view struct {
 	segs []seg
 	// class is the view class of every part of the view (Part.viewClass).
 	class PartKind
+	// seam marks a seam view of a seamReader: only a finding that crosses
+	// its boundary counts.
+	seam bool
 }
 
 // document reports whether a toolResultReader reads the view as a document:
@@ -277,15 +294,56 @@ func unitViews(parts []string, kinds []Part, idx []int, limit int) (views []view
 	return views, false
 }
 
-// detectorViews returns the views that d reads for the parts idx.
-func detectorViews(d *Detector, parts []string, kinds []Part, idx []int) (views []view, partial bool) {
+// seamViews returns a seam view for every two adjacent parts of idx in one
+// view class.
+func seamViews(parts []string, kinds []Part, idx []int, window int) []view {
+	var out []view
+	for n := 1; n < len(idx); n++ {
+		a, b := idx[n-1], idx[n]
+		class := partAt(kinds, a).viewClass()
+		if class != partAt(kinds, b).viewClass() || parts[a] == "" || parts[b] == "" {
+			continue
+		}
+		tailStart := runeStartAtOrAfter(parts[a], max(0, len(parts[a])-window))
+		headEnd := runeStartAtOrBefore(parts[b], min(len(parts[b]), window))
+		first, second := parts[a][tailStart:], parts[b][:headEnd]
+		text := first + segmentSeparator + second
+		out = append(out, view{text: text, class: class, seam: true, segs: []seg{
+			{part: a, partStart: tailStart, viewStart: 0, viewEnd: len(first)},
+			{part: b, partStart: 0, viewStart: len(first) + len(segmentSeparator), viewEnd: len(text)},
+		}})
+	}
+	return out
+}
+
+// crossing keeps the findings of a seam view that cross its boundary.
+func (v *view) crossing(findings []Finding) []Finding {
+	if !v.seam {
+		return findings
+	}
+	out := findings[:0:0]
+	for _, f := range findings {
+		if len(v.spans(f)) > 1 {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// detectorViews returns the views that d reads for the parts scan. all is
+// every part d reads (scan and the parts whose result a cache holds): a
+// seamReader reads the boundaries of all of them.
+func detectorViews(d *Detector, parts []string, kinds []Part, scan, all []int) (views []view, partial bool) {
 	if br, ok := d.impl.(boundedReader); ok {
-		return unitViews(parts, kinds, idx, br.textLimit())
+		return unitViews(parts, kinds, scan, br.textLimit())
+	}
+	if sr, ok := d.impl.(seamReader); ok {
+		return append(partViews(parts, kinds, scan), seamViews(parts, kinds, all, sr.seamWindow())...), false
 	}
 	if _, ok := d.impl.(segmentLocal); ok {
-		return partViews(parts, kinds, idx), false
+		return partViews(parts, kinds, scan), false
 	}
-	return joinedViews(parts, kinds, idx), false
+	return joinedViews(parts, kinds, scan), false
 }
 
 // detectViews runs d on every view, at most detectorConcurrency calls at a

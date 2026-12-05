@@ -51,8 +51,8 @@ func (l Locator) before(o Locator) bool {
 }
 
 // typeConfidence is the declared confidence of a detector type whose
-// findings do not set their own: a custom pattern is low, a classifier
-// adapter is medium.
+// findings do not set their own: a custom pattern and the injection
+// heuristic are low, a classifier adapter is medium.
 func typeConfidence(detectorType string) string {
 	switch detectorType {
 	case TypeRegex:
@@ -60,6 +60,11 @@ func typeConfidence(detectorType string) string {
 	case TypeSecrets, TypePersonalData:
 		// Set per finding; a finding that did not is a bare pattern.
 		return guardrailoutcome.ConfidenceLow
+	case TypeInjectionHeuristic:
+		// Declared once, in the class table both modules read (ADR-0058
+		// decision 1: the injection heuristic is low).
+		c, _ := guardrailoutcome.DetectorConfidence(guardrailoutcome.DetectorInjectionHeuristic)
+		return c
 	}
 	return guardrailoutcome.ConfidenceMedium
 }
