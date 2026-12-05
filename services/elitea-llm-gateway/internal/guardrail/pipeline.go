@@ -192,9 +192,12 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 				continue
 			}
 			// Fail open, but the cache already knows a finding in a part of
-			// this request: the detector's action applies to that finding,
-			// with the error and partial coverage on the verdict, rather
-			// than serving a known finding unchecked.
+			// this request: the finding is recorded on the verdict (with the
+			// error and partial coverage), a block action still refuses the
+			// request and a mask action still masks it. Any other action
+			// keeps the outcome error_open (below), so the fail-open counter,
+			// its alert and the guardrail_unavailable signal still see the
+			// failure.
 			partial = true
 		}
 		var found, attack []partSpan
@@ -252,6 +255,12 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 			v.Outcome = OutcomeWarned
 		default:
 			v.Outcome = OutcomeFlagged
+		}
+		if err != nil {
+			// The detector failed on a fail-open entry and the request is
+			// served (a block returned above): error_open, as for any
+			// failure, with the cached findings and their masks applied.
+			v.Outcome = OutcomeErrorOpen
 		}
 		p.Collector.add(v, latency)
 	}

@@ -48,9 +48,11 @@ package guardrail
 // match across the two is still found.
 //
 // When a detector fails on the parts it scans, a row with fail mode open
-// still applies the detector's action to the findings the cache holds for
-// the request's other parts (with detector_error and partial_coverage), so
-// a known finding is never served unchecked because a new part failed.
+// still records the findings the cache holds for the request's other parts
+// (with detector_error and partial_coverage): a block action refuses the
+// request and a mask action masks them. The outcome of a served request
+// stays error_open, so the fail-open counter and its alert still count the
+// failure.
 //
 // # Bounds
 //

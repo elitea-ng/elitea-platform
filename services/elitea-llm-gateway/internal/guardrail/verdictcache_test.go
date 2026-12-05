@@ -376,10 +376,12 @@ func (l *localCounter) detect(ctx context.Context, env Env, stage, content strin
 	return l.countingDetector.detect(ctx, env, stage, content)
 }
 
-// A detector that fails on a new part, on a fail-open row, still applies
-// its action to the finding the cache holds for another part of the
-// request, with detector_error and partial_coverage; a fail-closed row
-// still blocks with error_closed.
+// A detector that fails on a new part, on a fail-open row, still records
+// the finding the cache holds for another part of the request, with
+// detector_error and partial_coverage. A served request keeps the outcome
+// error_open (the fail-open counter and its alert count it); a block action
+// still refuses the request and a mask action still masks the finding. A
+// fail-closed row still refuses with error_closed.
 func TestAFailureKeepsTheCachedFindings(t *testing.T) {
 	det := &localCounter{}
 	row := countingRow(det, ActionFlag)
@@ -388,9 +390,19 @@ func TestAFailureKeepsTheCachedFindings(t *testing.T) {
 	det.failOn = "NEW PART"
 	_, vs := call(t, p, "turn", poison, "NEW PART from a flaky tool")
 	v := vs[0]
-	if v.Outcome != OutcomeFlagged || v.Findings != 1 || !contains(v.Labels, LabelDetectorError) || !contains(v.Labels, LabelPartialCoverage) {
-		t.Fatalf("fail-open verdict %+v, want the cached finding flagged with the error", v)
+	if v.Outcome != OutcomeErrorOpen || v.Findings != 1 || !contains(v.Labels, LabelDetectorError) || !contains(v.Labels, LabelPartialCoverage) {
+		t.Fatalf("fail-open verdict %+v, want error_open holding the cached finding", v)
 	}
+	row.Detectors[0].Action = ActionMask
+	out, vs := call(t, p, "turn", poison, "NEW PART masked")
+	if vs[0].Outcome != OutcomeErrorOpen || strings.Contains(out[1], poison) {
+		t.Fatalf("mask: outcome %s, text %q", vs[0].Outcome, out[1])
+	}
+	row.Detectors[0].Action = ActionBlock
+	if _, vs = call(t, p, "turn", poison, "NEW PART blocked"); vs[0].Outcome != OutcomeBlocked {
+		t.Fatalf("block: outcome %s", vs[0].Outcome)
+	}
+	row.Detectors[0].Action = ActionFlag
 	if det.poisonViews.Load() != 1 {
 		t.Fatalf("the cached part was scanned again (%d)", det.poisonViews.Load())
 	}
