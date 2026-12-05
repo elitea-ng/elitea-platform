@@ -81,6 +81,8 @@ func (r scriptedRow) Scan(dest ...any) error {
 		switch typed := target.(type) {
 		case *int:
 			*typed = r.values[index].(int)
+		case *int64:
+			*typed = int64(r.values[index].(int))
 		case *bool:
 			*typed = r.values[index].(bool)
 		default:
@@ -198,9 +200,9 @@ func TestALinkedSubjectOnASuspendedAccountIsRefused(t *testing.T) {
 // address must not hand it over.
 func TestANewSubjectCannotJoinAnAccountBoundToAnotherSubject(t *testing.T) {
 	tx := &scriptedTx{rows: []scriptedRow{
-		{err: pgx.ErrNoRows},                       // no link for this subject
-		{err: pgx.ErrNoRows},                       // the email upsert refuses the bound row
-		{values: []any{false, true, false, false}}, // not suspended, an OIDC subject holds it
+		{err: pgx.ErrNoRows},                          // no link for this subject
+		{err: pgx.ErrNoRows},                          // the email upsert refuses the bound row
+		{values: []any{5, false, true, false, false}}, // not suspended, an OIDC subject holds it
 	}}
 
 	_, err := resolveProvisionedUser(
@@ -275,13 +277,18 @@ func TestANewSubjectOnASuspendedAddressIsReportedAsSuspended(t *testing.T) {
 	tx := &scriptedTx{rows: []scriptedRow{
 		{err: pgx.ErrNoRows},
 		{err: pgx.ErrNoRows},
-		{values: []any{true, false, false, false}}, // suspended
+		{values: []any{23, true, false, false, false}}, // suspended
 	}}
 
-	if _, err := resolveProvisionedUser(
+	_, err := resolveProvisionedUser(
 		context.Background(), tx, testBinding, "oidc:sub-B", "alice@corp.com", "Alice", nil, false,
-	); !errors.Is(err, errUserSuspended) {
+	)
+	if !errors.Is(err, errUserSuspended) {
 		t.Fatalf("error is %v, want errUserSuspended", err)
+	}
+	// The provider verified the address: the refused sign-in names account 23.
+	if got := suspendedUserID(err); got != 23 {
+		t.Fatalf("suspended account = %d, want 23", got)
 	}
 }
 

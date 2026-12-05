@@ -225,6 +225,13 @@ type Input struct {
 	// that person (their surrogate); otherwise it is dropped and counted
 	// (FieldAccount), and the signal names no account.
 	AccountIdentifier string
+	// AccountIsTarget makes a matched AccountIdentifier the person target
+	// (the affected account, target {type user, id <surrogate>}) instead
+	// of the actor: a failed sign-in that typed a known login names the
+	// person it was ABOUT, who did not act (anyone can type their login).
+	// The actor stays unknown and the client key identifies the caller, so
+	// a flood naming one person never reads as that person acting.
+	AccountIsTarget bool
 	// ClientKey is the client key: the trusted-proxy-resolved client
 	// address for IPv4 and its /64 for IPv6 (browserauth.AttemptClientKey).
 	// It is chained as a keyed digest, and kept in clear in the side column
@@ -611,6 +618,7 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if in.Origin != "" && in.Origin != OriginServer && in.AccountIdentifier != "" {
 		// A client never names the person a signal is about.
 		in.AccountIdentifier = ""
+		in.AccountIsTarget = false
 		drops = append(drops, FieldDrop{Field: FieldAccount, Reason: DropUntrustedOrigin})
 	}
 	if in.Origin != "" && in.Origin != OriginServer && in.Provenance != nil {
@@ -755,6 +763,9 @@ func checkInputShape(in Input) error {
 	}
 	if in.Origin != "" && !slices.Contains(origins, in.Origin) {
 		return bad("origin")
+	}
+	if in.AccountIsTarget && (in.Target != nil || in.TargetUserID != 0) {
+		return bad("account_is_target (no other target)")
 	}
 	if in.AccountIdentifier != "" && a.Type != "unknown" {
 		// Only an actor ingest does not know is resolved from the identifier

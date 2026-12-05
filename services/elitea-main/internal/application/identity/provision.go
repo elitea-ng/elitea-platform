@@ -171,7 +171,7 @@ func (s *ProvisionService) Provision(ctx context.Context, request ProvisionReque
 		return ProvisionResult{}, sanitizedRepositoryError(ctx, err)
 	}
 	if result.Suspended {
-		return ProvisionResult{}, ErrIdentitySuspended
+		return ProvisionResult{}, &SuspendedIdentityError{UserID: result.UserID}
 	}
 	if result.UserID <= 0 {
 		return ProvisionResult{}, ErrInvalidProvisioningResult
@@ -449,3 +449,11 @@ func sanitizedRepositoryError(ctx context.Context, err error) error {
 		return ErrProvisioningFailed
 	}
 }
+
+// SuspendedIdentityError is ErrIdentitySuspended for the account the
+// identity resolved to: the identity authenticated and the account is
+// refused, so a sign-in failure signal can name it as the actor.
+type SuspendedIdentityError struct{ UserID int64 }
+
+func (e *SuspendedIdentityError) Error() string        { return ErrIdentitySuspended.Error() }
+func (e *SuspendedIdentityError) Is(target error) bool { return target == ErrIdentitySuspended }

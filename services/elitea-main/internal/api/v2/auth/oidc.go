@@ -62,7 +62,11 @@ func OIDCConfigFromEnv() (*OIDCConfig, error) {
 // restart. See oidc_providers.go for the precedence, the cache and the one
 // thing that still needs a restart.
 type OIDCHandler struct {
-	pool          *pgxpool.Pool
+	pool *pgxpool.Pool
+	// provision replaces the account resolution of provisionUser. Nil
+	// means the production step; only a test sets it, to drive the
+	// callback's refusals of an account without a database.
+	provision     func(ctx context.Context, sub, email string) (string, error)
 	secretKey     string
 	secureCookies bool
 
@@ -432,6 +436,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	stateCookie, err := r.Cookie(oidcStateCookie)
 	if err != nil || stateCookie.Value == "" {
 		http.Error(w, "missing state cookie", http.StatusBadRequest)
+		oidcSignInFailed(r, browserapp.SignInStateInvalid)
 		return
 	}
 
@@ -443,6 +448,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		// server, not about the browser's next move.
 		slog.Warn("OIDC: the state cookie does not belong to this callback")
 		http.Error(w, "invalid state cookie", http.StatusBadRequest)
+		oidcSignInFailed(r, browserapp.SignInStateInvalid)
 		return
 	}
 
@@ -471,15 +477,18 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 				"error", r.URL.Query().Get("error"))
 			_, _ = h.consumeCodeVerifier(w, r)
 			http.Redirect(w, r, SignInErrorURL(targetTo), http.StatusFound)
+			oidcSignInFailed(r, browserapp.SignInProviderRefused)
 			return
 		}
 		http.Error(w, "missing authorization code", http.StatusBadRequest)
+		oidcSignInFailed(r, browserapp.SignInCodeMissing)
 		return
 	}
 
 	codeVerifier, ok := h.consumeCodeVerifier(w, r)
 	if !ok {
 		http.Error(w, "missing PKCE verifier cookie", http.StatusBadRequest)
+		oidcSignInFailed(r, browserapp.SignInStateInvalid)
 		return
 	}
 
@@ -488,6 +497,12 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	token, err := runtime.oauth2Cfg.Exchange(oidc.ClientContext(ctx, runtime.client), code, oauth2.VerifierOption(codeVerifier))
 	if err != nil {
 		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
+		if codeRejected(err) {
+			// The provider answered and refused the code (a reused, expired
+			// or foreign code). An unreachable provider is a dependency
+			// fault and gives no signal.
+			oidcSignInFailed(r, browserapp.SignInCodeRejected)
+		}
 		return
 	}
 
@@ -501,6 +516,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Error("OIDC: id_token verification failed", "err", err)
 		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
 		return
 	}
 
@@ -528,6 +544,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		(claims.AuthorizedParty != "" && claims.AuthorizedParty != runtime.oauth2Cfg.ClientID) {
 		slog.Error("OIDC: id_token authorized party is not this client", "sub", claims.Sub)
 		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
 		return
 	}
 
@@ -536,6 +553,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	if !h.consumeNonce(w, r, idToken.Nonce) {
 		slog.Error("OIDC: id_token nonce does not match the login", "sub", claims.Sub)
 		http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+		oidcSignInFailed(r, browserapp.SignInTokenInvalid)
 		return
 	}
 
@@ -552,6 +570,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		// provider error is: the per-login cookies are already cleared, and
 		// a bare error page would be a dead end for the person.
 		http.Redirect(w, r, SignInErrorURL(targetTo), http.StatusFound)
+		oidcSignInFailed(r, browserapp.SignInAuthenticationNotRecent)
 		return
 	}
 
@@ -563,6 +582,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			slog.Error("OIDC: id_token refused by the Entra rules", "sub", claims.Sub, "reason", entraRefusalReason(err))
 			http.Error(w, "id_token verification failed", http.StatusUnauthorized)
+			oidcSignInFailed(r, browserapp.SignInTokenInvalid)
 			return
 		}
 	}
@@ -573,6 +593,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	if claims.Email == "" {
 		slog.Error("OIDC: no email in claims", "sub", claims.Sub)
 		http.Error(w, "email claim required", http.StatusBadRequest)
+		oidcSignInFailed(r, browserapp.SignInEmailMissing)
 		return
 	}
 
@@ -582,6 +603,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	if claims.EmailVerified != nil && !*claims.EmailVerified {
 		slog.Warn("OIDC: refused an unverified email claim", "sub", claims.Sub)
 		http.Error(w, "email claim is not verified", http.StatusForbidden)
+		oidcSignInFailed(r, browserapp.SignInEmailUnverified)
 		return
 	}
 
@@ -591,12 +613,14 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, errUserSuspended) {
 			slog.Warn("OIDC: suspended user attempted login", "email", claims.Email)
 			http.Error(w, "account suspended", http.StatusForbidden)
+			oidcSignInFailedAs(r, browserapp.SignInAccountSuspended, suspendedUserID(err))
 			return
 		}
 		if errors.Is(err, errReservedAccount) {
 			slog.Warn("OIDC: refused a login as the reserved break-glass account", "sub", claims.Sub,
 				"provider", runtime.origin)
 			http.Error(w, "this account cannot sign in through single sign-on", http.StatusForbidden)
+			oidcSignInFailed(r, browserapp.SignInReservedAccount)
 			return
 		}
 		if errors.Is(err, errIdentityConflict) {
@@ -610,11 +634,13 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("OIDC: refused a login that names two accounts",
 				"sub", claims.Sub, "cause", cause.String(), "provider", runtime.origin)
 			http.Error(w, oidcIdentityConflictMessage(cause), http.StatusConflict)
+			oidcSignInFailed(r, browserapp.SignInIdentityConflict)
 			return
 		}
 		if errors.Is(err, errEmailNotVerified) {
 			slog.Warn("OIDC: refused an unverified email for a new subject", "sub", claims.Sub)
 			http.Error(w, "email claim is not verified", http.StatusForbidden)
+			oidcSignInFailed(r, browserapp.SignInEmailUnverified)
 			return
 		}
 		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
@@ -880,6 +906,9 @@ func (h *OIDCHandler) provisionUser(
 	requireVerifiedEmail bool,
 	adoptSCIMUsers bool,
 ) (string, error) {
+	if h.provision != nil {
+		return h.provision(ctx, sub, email)
+	}
 	providerRef := OIDCProviderRefPrefix + sub
 
 	tx, err := h.pool.Begin(ctx)
@@ -1053,7 +1082,7 @@ func reuseLinkedAccount(
 		return 0, false, newIdentityConflict(conflictProviderNotBound)
 	}
 	if suspended {
-		return 0, false, errUserSuspended
+		return 0, false, &suspendedError{userID: int64(userID)}
 	}
 
 	// A change of CASE only is not a change of address. The stored spelling is
@@ -1222,9 +1251,10 @@ func joinAccountByEmail(
 // those describe any more, was changed concurrently. No answer names the
 // other account.
 func refusedEmailReason(ctx context.Context, tx pgx.Tx, email string, adoptSCIMUsers bool) error {
+	var accountID int64
 	var suspended, oidcHeld, samlHeld, scim bool
 	err := tx.QueryRow(ctx,
-		`SELECT account.suspended,
+		`SELECT account.id, account.suspended,
 		        EXISTS (SELECT 1 FROM auth_core__user_provider AS bound
 		                WHERE bound.user_id = account.id AND bound.provider_ref LIKE $2::text),
 		        EXISTS (SELECT 1 FROM auth_core__user_provider AS bound
@@ -1235,14 +1265,16 @@ func refusedEmailReason(ctx context.Context, tx pgx.Tx, email string, adoptSCIMU
 		 ORDER BY (account.email = $1::text) DESC, account.id
 		 LIMIT 1`,
 		email, OIDCProviderRefPrefix+"%", SAMLProviderRefPrefix+"%",
-	).Scan(&suspended, &oidcHeld, &samlHeld, &scim)
+	).Scan(&accountID, &suspended, &oidcHeld, &samlHeld, &scim)
 	switch {
 	case err != nil:
 		// pgx.ErrNoRows is a concurrent delete. Any other read error leaves
 		// the cause unknown, and a retry is the right answer for it too.
 		return newIdentityConflict(conflictConcurrentChange)
 	case suspended:
-		return errUserSuspended
+		// The provider verified this email: the account is the actor of
+		// the refused sign-in.
+		return &suspendedError{userID: accountID}
 	case oidcHeld:
 		return newIdentityConflict(conflictOIDCSubjectHeld)
 	case samlHeld:

@@ -112,6 +112,22 @@ type CompleteRequest struct {
 type CompleteResult struct {
 	SessionID    string
 	ReturnTarget string
+	// Failure says why Complete refused the sign-in, for the sign-in signal
+	// (signal_reasons.go). Its Reason is empty on success and on a
+	// dependency failure, which gives no signal. It never reaches the
+	// caller's response.
+	Failure SignInFailure
+}
+
+// verifierFailure is implemented by a verifier that can say why its last
+// Verify failed (FormAssertionVerifier).
+type verifierFailure interface {
+	VerifyFailure() SignInFailure
+}
+
+// refused is a refusal of Complete with its signal reason.
+func refused(reason SignInFailureReason, err error) (CompleteResult, error) {
+	return CompleteResult{Failure: SignInFailure{Reason: reason}}, err
 }
 
 type Authorization struct {
@@ -279,7 +295,7 @@ func (s *Service) Complete(
 	if browserflow.ValidateOpaqueID(request.SessionID) != nil ||
 		browserflow.ValidateTransactionID(request.TransactionID) != nil ||
 		browserflow.ValidateProvider(request.Provider) != nil || verifier == nil {
-		return CompleteResult{}, ErrInvalidRequest
+		return refused(SignInRequestInvalid, ErrInvalidRequest)
 	}
 
 	now := s.now().UTC()
@@ -291,7 +307,7 @@ func (s *Service) Complete(
 	)
 	if err != nil {
 		if errors.Is(err, browserflow.ErrTransactionRejected) {
-			return CompleteResult{}, ErrTransactionRejected
+			return refused(SignInStaleTransaction, ErrTransactionRejected)
 		}
 		return CompleteResult{}, sanitizedError(
 			ctx,
@@ -303,13 +319,13 @@ func (s *Service) Complete(
 	if transaction.Validate() != nil || !transaction.ActiveAt(now) ||
 		transaction.Provider != request.Provider ||
 		transaction.OriginatingSessionID != request.SessionID {
-		return CompleteResult{}, ErrTransactionRejected
+		return refused(SignInStaleTransaction, ErrTransactionRejected)
 	}
 
 	current, err := s.sessions.Read(ctx, request.SessionID)
 	if err != nil {
 		if errors.Is(err, sessionstate.ErrNotFound) {
-			return CompleteResult{}, ErrTransactionRejected
+			return refused(SignInStaleTransaction, ErrTransactionRejected)
 		}
 		return CompleteResult{}, sanitizedError(
 			ctx,
@@ -319,7 +335,7 @@ func (s *Service) Complete(
 		)
 	}
 	if !isOriginatingSession(current, request.Provider) {
-		return CompleteResult{}, ErrTransactionRejected
+		return refused(SignInStaleTransaction, ErrTransactionRejected)
 	}
 
 	assertion, err := verifier.Verify(ctx, browserflow.VerificationContext{
@@ -342,19 +358,25 @@ func (s *Service) Complete(
 		// typo on the way to a deep link — or to a native sign-in's consent
 		// page — does not strand the user on the default landing page. Only
 		// ReturnTarget is set; no session is.
-		return CompleteResult{ReturnTarget: transaction.ReturnTarget},
+		failure := SignInFailure{Reason: SignInBadCredentials}
+		if described, ok := verifier.(verifierFailure); ok {
+			if stated := described.VerifyFailure(); stated.Reason.Valid() {
+				failure = stated
+			}
+		}
+		return CompleteResult{ReturnTarget: transaction.ReturnTarget, Failure: failure},
 			sanitizedError(ctx, ErrUnauthenticated, "verify provider assertion", err)
 	}
 	assertion = cloneAssertion(assertion)
 	if assertion.Validate() != nil || assertion.Provider != transaction.Provider ||
 		!transaction.Correlation.Equal(assertion.ProtocolCorrelation) {
-		return CompleteResult{}, ErrUnauthenticated
+		return refused(SignInAssertionInvalid, ErrUnauthenticated)
 	}
 	if assertion.Expiration != nil && !now.Before(*assertion.Expiration) {
-		return CompleteResult{}, ErrAuthenticationExpired
+		return refused(SignInAuthenticationNotRecent, ErrAuthenticationExpired)
 	}
 	if err := authenticatedState(assertion, 1).Validate(); err != nil {
-		return CompleteResult{}, ErrUnauthenticated
+		return refused(SignInAssertionInvalid, ErrUnauthenticated)
 	}
 
 	provisioned, err := s.provisioner.Provision(ctx, identity.ProvisionRequest{
@@ -368,9 +390,17 @@ func (s *Service) Complete(
 		},
 	})
 	if err != nil {
-		if errors.Is(err, identity.ErrIdentitySuspended) ||
-			errors.Is(err, identity.ErrIdentityConflict) {
-			return CompleteResult{}, ErrUnauthenticated
+		if errors.Is(err, identity.ErrIdentitySuspended) {
+			// The identity authenticated: the account acted, and is refused.
+			failure := SignInFailure{Reason: SignInAccountSuspended}
+			var suspended *identity.SuspendedIdentityError
+			if errors.As(err, &suspended) && suspended.UserID > 0 {
+				failure.UserID = suspended.UserID
+			}
+			return CompleteResult{Failure: failure}, ErrUnauthenticated
+		}
+		if errors.Is(err, identity.ErrIdentityConflict) {
+			return refused(SignInIdentityConflict, ErrUnauthenticated)
 		}
 		// A configuration error, not an outage: the provider asserted no
 		// usable address. Refuse with the generic failure (never a 503) and
@@ -379,7 +409,7 @@ func (s *Service) Complete(
 			slog.ErrorContext(ctx, "browser sign-in refused: the identity has no usable email address",
 				"provider", assertion.Provider, "provider_reference", assertion.ProviderReference,
 				"error", err)
-			return CompleteResult{}, ErrUnauthenticated
+			return refused(SignInEmailMissing, ErrUnauthenticated)
 		}
 		return CompleteResult{}, sanitizedError(
 			ctx,
@@ -388,8 +418,13 @@ func (s *Service) Complete(
 			err,
 		)
 	}
-	if provisioned.UserID <= 0 || provisioned.Suspended {
-		return CompleteResult{}, ErrUnauthenticated
+	if provisioned.UserID <= 0 {
+		return refused(SignInProvisioningFailed, ErrUnauthenticated)
+	}
+	if provisioned.Suspended {
+		// The password was right: the account acted, and is refused.
+		return CompleteResult{Failure: SignInFailure{Reason: SignInAccountSuspended, UserID: provisioned.UserID}},
+			ErrUnauthenticated
 	}
 
 	replacement := authenticatedState(assertion, provisioned.UserID)

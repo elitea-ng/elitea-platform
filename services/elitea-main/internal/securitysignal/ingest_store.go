@@ -171,6 +171,9 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			i.logger.WarnContext(ctx, "security signal account lookup failed; stored without an account",
 				"event_id", in.EventID)
 			notes.drops = append(slices.Clone(notes.drops), FieldDrop{Field: FieldAccount, Reason: DropLookupFailed})
+		case ok && in.AccountIsTarget:
+			// The affected account, never the actor (Input.AccountIsTarget).
+			in.TargetUserID = userID
 		case ok:
 			in.Actor = InputActor{Type: "user", UserID: userID, Role: in.Actor.Role}
 		default:
