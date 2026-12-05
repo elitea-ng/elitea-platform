@@ -83,11 +83,17 @@ func withSettled(settled int, err error) error {
 	return &PartialError{Settled: settled, Err: err}
 }
 
-// batchKey identifies a batch by its event ids, for the webhook's delivery id.
+// batchKey identifies a batch by its event ids and delivery_seq values, for
+// the webhook's delivery id: a retry of the same batch keeps it, and a batch
+// re-sent with new delivery_seq values gets a new one, so a receiver that
+// drops repeated delivery ids still receives the new values.
 func batchKey(events []Event) string {
 	h := sha256.New()
 	for _, e := range events {
 		_, _ = h.Write([]byte(e.EventID))
+		if e.DeliverySeq != nil {
+			_, _ = h.Write([]byte("#" + strconv.FormatInt(*e.DeliverySeq, 10)))
+		}
 		_, _ = h.Write([]byte{0})
 	}
 	return hex.EncodeToString(h.Sum(nil)[:16])
@@ -124,9 +130,12 @@ const defaultMemoSize = 1 << 16
 //     security audit relay acknowledges an outbox row only when every sink
 //     accepted it, so while one sink is down the relay re-offers the same and
 //     a growing set of rows; the memo is per event, not per batch, so the
-//     healthy sink receives each one once. The audit_events relay keeps a
-//     persisted position per sink and never re-offers in the first place.
-//     The memo is in memory: a restart may resend a batch (at least once).
+//     healthy sink receives each one once. The table relays keep a persisted
+//     position per sink and partition and re-offer only a batch whose
+//     record lost a race, re-stamped with new delivery_seq values; the memo
+//     keys a stamped event by its delivery_seq too (memoKey), so that batch
+//     is sent again. The memo is in memory: a restart may resend a batch (at
+//     least once).
 //   - metrics: delivered and failed counters;
 //   - dead letter: ONLY an event the receiver refused alone, permanently, on
 //     MaxPermanentAttempts passes is dead-lettered, by itself; its neighbours
@@ -177,7 +186,7 @@ func (p *pipeline) Send(ctx context.Context, events []Event) error {
 			index   []int
 		)
 		for i := settled; i < len(events); i++ {
-			if !p.memo.has(events[i].Ref()) {
+			if !p.memo.has(memoKey(events[i])) {
 				pending = append(pending, events[i])
 				index = append(index, i)
 			}
@@ -250,10 +259,22 @@ func (p *pipeline) remember(events []Event) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, e := range events {
-		if ref := e.Ref(); ref != "" {
-			p.memo.add(ref)
+		if e.Ref() != "" {
+			p.memo.add(memoKey(e))
 		}
 	}
+}
+
+// memoKey is what the memo remembers of a settled event: its source row,
+// and its delivery_seq when the relay stamped one. A batch the table relay
+// re-sends with new values after a lost counter race (relay.go) must reach
+// the receiver again, or the new values would never arrive and read as a
+// gap; the same event with the same value is not sent twice.
+func memoKey(e Event) string {
+	if e.DeliverySeq == nil {
+		return e.Ref()
+	}
+	return e.Ref() + "#" + strconv.FormatInt(*e.DeliverySeq, 10)
 }
 
 // refMemo is a bounded set: the oldest ref is forgotten first.

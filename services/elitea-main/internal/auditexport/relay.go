@@ -83,23 +83,44 @@ type AuditEventsConfig struct {
 // # Positions
 //
 // Each sink is a record in elitea_runtime.audit_export_sinks (0305), and has
-// a row per stream in elitea_runtime.audit_export_cursors, keyed by (stream,
-// sink_id, partition_key) with partition_key '' today, with its own
-// position, so a healthy sink receives each row once while another sink is
-// down, and the failing sink resumes from where it stopped. A position moves
-// past a row only after the sink settled it (accepted, or dead-lettered by
-// the pipeline), so a crash or an outage re-sends and never skips.
+// a row per stream and chain partition in elitea_runtime.audit_export_cursors,
+// keyed by (stream, sink_id, partition_key), with its own position, so a
+// healthy sink receives each row once while another sink is down, and the
+// failing sink resumes from where it stopped. A position moves past a row
+// only after the sink settled it (accepted, or dead-lettered by the
+// pipeline), so a crash or an outage re-sends and never skips.
+//
+// admin_audit and run_steps have one position per sink (partition_key '').
+// A partitioned stream (streamSpec.partitioned; the signal stream of E0.8a,
+// issue 2335) has one position per partition: a pass serves its partitions
+// round robin, one batch each per round, and a partition whose batch fails
+// stops for the rest of the pass while the others keep moving (E11.2b, issue
+// 2711).
+//
+// # delivery_seq
+//
+// The sink record's delivery_seq_next is the sink's one delivery_seq counter:
+// the highest value handed out (0: none yet). A batch read for a partition is
+// stamped c+1 .. c+k, where c is the counter read with the position. After
+// the send, one short transaction locks the sink row, checks that the counter
+// still equals c, adds the number of settled events, and moves the
+// partition's cursor with its compare-and-set and the last value delivered.
+// If the counter moved (another partition, or another replica, recorded a
+// delivery in between), nothing is recorded and the batch is read and sent
+// again with new values: a lost race re-sends, it never renumbers what was
+// recorded. The values are therefore monotonic and gap-free per sink across
+// partitions, streams and replicas; a value is missing at the receiver only
+// when its event was dead-lettered (settled, never delivered) or lost.
 //
 // # No transaction across the network
 //
 // A pass reads the position and rows with plain statements, sends, and then
-// advances with a compare-and-set (UPDATE ... WHERE last_txid = old AND
-// last_id = old). Nothing is locked while the receiver is being called. One
-// replica relays at a time because it holds a session-level advisory lock on
-// a dedicated connection; if that connection is lost, another replica may
-// take over mid-pass, and the compare-and-set then refuses the stale
-// replica's advance (its rows were delivered twice, which at-least-once
-// allows).
+// records with the transaction above. Nothing is locked while the receiver
+// is being called. One replica relays at a time because it holds a
+// session-level advisory lock on a dedicated connection; if that connection
+// is lost, another replica may take over mid-pass, and the compare-and-sets
+// then refuse the stale replica's record (its rows were delivered twice,
+// which at-least-once allows).
 type AuditEventsRelay struct {
 	db   DB
 	cfg  AuditEventsConfig
@@ -117,16 +138,31 @@ type AuditEventsRelay struct {
 // (export_txid, id) order.
 type streamSpec struct {
 	stream string
+	// partitioned streams keep one position per chain partition; the others
+	// keep one position per sink, partition_key ''.
+	partitioned bool
 	// newestSQL selects the newest (export_txid, id) of the table, for a
-	// new sink's start position.
+	// new sink's start position. A partitioned stream selects
+	// (partition_key, export_txid, id): the newest row of each partition,
+	// whose partition_key is never ''.
 	newestSQL string
 	// legacySQL reads rows from before the table had export_txid ($1 id,
-	// $2 limit); empty when every row has one.
+	// $2 limit); empty when every row has one. Never set on a partitioned
+	// stream.
 	legacySQL string
 	// rowsSQL reads rows after a position whose transaction ended ($1 txid,
-	// $2 id, $3 limit).
+	// $2 id, $3 limit, and on a partitioned stream $4 the partition).
 	rowsSQL string
 	scan    func(pgx.Rows) ([]Event, []position, error)
+}
+
+// headsSQL selects (partition_key, export_txid, id): the newest row of each
+// partition, or for a stream of one position the newest row under ''.
+func (s streamSpec) headsSQL() string {
+	if s.partitioned {
+		return s.newestSQL
+	}
+	return `SELECT ''::text AS partition_key, n.export_txid, n.id FROM (` + s.newestSQL + `) AS n`
 }
 
 var adminAuditSpec = streamSpec{
@@ -300,31 +336,49 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
  WHERE $3::boolean AND NOT audit_export_sinks.enabled
    AND audit_export_sinks.origin = 'operator' AND audit_export_sinks.type <> 'internal'`
 
-// ensureCursorsSQL gives a new sink its start position. Without
-// FromBeginning that is the newest row this statement can see, or the
+// ensureCursorsSQL gives a sink its start positions ($1 stream, $2 sink
+// names, $3 FromBeginning).
+//
+// Every stream has a '' row per sink. On a stream of one position it is the
+// position. On a partitioned stream it is the sink's start on the stream and
+// is never served or advanced: a partition that appears later starts there,
+// so its rows written after the sink started are delivered and older ones
+// stay history (E11.2b, issue 2711). A partitioned stream never names a
+// partition ''.
+//
+// Without FromBeginning a new sink starts at the newest row this statement
+// can see (per partition, and the newest of all for the '' row), or at the
 // snapshot's xmin when that is later. xmin alone is not enough: any
 // transaction open elsewhere in the cluster holds it below rows that are
 // already committed, and those rows would then be replayed as new. A row
 // still in flight at this instant whose transaction is older than the newest
-// visible row counts as history and is not exported. Every stream has one
-// position per sink today (partition_key ''); per-partition positions are
-// E11.2b (#2711).
-func ensureCursorsSQL(newest string) string {
+// visible row counts as history and is not exported.
+func ensureCursorsSQL(heads string) string {
 	return `
 WITH bound AS (
     SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint AS xmin
-), newest AS (
-    ` + newest + `
+), heads AS (
+    ` + heads + `
+), parts AS (
+    SELECT h.partition_key, h.export_txid, h.id FROM heads AS h WHERE h.partition_key <> ''
+    UNION ALL
+    SELECT '', n.export_txid, n.id
+      FROM (SELECT 1) AS one
+      LEFT JOIN (SELECT export_txid, id FROM heads ORDER BY export_txid DESC, id DESC LIMIT 1) AS n ON true
 ), start AS (
-    SELECT CASE WHEN n.export_txid >= b.xmin THEN n.export_txid ELSE b.xmin END AS txid,
-           CASE WHEN n.export_txid >= b.xmin THEN n.id ELSE 0 END AS id
-      FROM bound AS b LEFT JOIN newest AS n ON true
+    SELECT p.partition_key,
+           CASE WHEN p.export_txid >= b.xmin THEN p.export_txid ELSE b.xmin END AS txid,
+           CASE WHEN p.export_txid >= b.xmin THEN p.id ELSE 0 END AS id
+      FROM parts AS p CROSS JOIN bound AS b
 )
 INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
-SELECT $1::text, k.id, '',
-       CASE WHEN $3::boolean THEN 0::bigint ELSE start.txid END,
-       CASE WHEN $3::boolean THEN 0::bigint ELSE start.id END
-  FROM elitea_runtime.audit_export_sinks AS k CROSS JOIN start
+SELECT $1::text, k.id, st.partition_key,
+       CASE WHEN $3::boolean THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_txid ELSE st.txid END,
+       CASE WHEN $3::boolean THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_id ELSE st.id END
+  FROM elitea_runtime.audit_export_sinks AS k
+ CROSS JOIN start AS st
+  LEFT JOIN elitea_runtime.audit_export_cursors AS mark
+         ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
  WHERE k.origin = 'operator' AND k.name = ANY($2::text[])
 ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 }
@@ -359,13 +413,23 @@ WITH gone AS (
 )
 SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM disabled), (SELECT count(*) FROM released)`
 
-// readPositionSQL reads a sink's position on a stream and the sink record
-// it belongs to.
-const readPositionSQL = `
-SELECT c.sink_id::text, c.last_txid, c.last_id
+// sinkPartitionsSQL lists a sink's partitions on a stream, in a stable
+// order ($1 stream, $2 sink name).
+const sinkPartitionsSQL = `
+SELECT c.partition_key
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
- WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2 AND c.partition_key = ''`
+ WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2
+ ORDER BY c.partition_key`
+
+// readPositionSQL reads one partition's position, the sink record it
+// belongs to and the sink's delivery_seq counter ($1 stream, $2 sink name,
+// $3 partition).
+const readPositionSQL = `
+SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next
+  FROM elitea_runtime.audit_export_cursors c
+  JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
+ WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2 AND c.partition_key = $3`
 
 const auditColumns = `e.id, e.timestamp, e.user_id, e.user_email, e.project_id, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error,
@@ -397,11 +461,32 @@ SELECT e.export_txid, ` + auditColumns + `
  ORDER BY e.export_txid, e.id
  LIMIT $3`
 
+// lockSinkCounterSQL locks the sink row and reads its counter ($1 sink id).
+const lockSinkCounterSQL = `
+SELECT delivery_seq_next FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid FOR UPDATE`
+
+// advanceCursorSQL is the partition's compare-and-set: it moves the position
+// and records the last delivery_seq delivered ($1 stream, $2 sink id, $3
+// partition, $4 txid, $5 id, $6 delivery_seq, $7 old txid, $8 old id).
 const advanceCursorSQL = `
 UPDATE elitea_runtime.audit_export_cursors
-   SET last_txid = $3, last_id = $4, updated_at = clock_timestamp()
- WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = ''
-   AND last_txid = $5 AND last_id = $6`
+   SET last_txid = $4, last_id = $5, delivery_seq = $6, updated_at = clock_timestamp()
+ WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
+   AND last_txid = $7 AND last_id = $8`
+
+// advanceCounterSQL moves the sink's counter to the last value delivered.
+const advanceCounterSQL = `
+UPDATE elitea_runtime.audit_export_sinks
+   SET delivery_seq_next = $2, updated_at = clock_timestamp()
+ WHERE id = $1::uuid`
+
+// errSeqMoved reports that the sink's delivery_seq counter moved between the
+// read and the record: the batch is read and sent again with new values.
+var errSeqMoved = errors.New("audit export delivery_seq counter moved")
+
+// maxSeqAttempts bounds how often one batch is re-sent because the counter
+// moved under it, before the partition waits for the next pass.
+const maxSeqAttempts = 3
 
 // Drain relays every sink until its batch comes back short or fails. It
 // returns the number of events settled, summed over the sinks. A failing sink
@@ -423,7 +508,7 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	if _, err := r.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
 		return 0, fmt.Errorf("audit events export: ensure sink records: %w", err)
 	}
-	if _, err := r.db.Exec(ctx, ensureCursorsSQL(r.spec.newestSQL), r.spec.stream, names, r.cfg.FromBeginning); err != nil {
+	if _, err := r.db.Exec(ctx, ensureCursorsSQL(r.spec.headsSQL()), r.spec.stream, names, r.cfg.FromBeginning); err != nil {
 		return 0, fmt.Errorf("audit events export: ensure cursors: %w", err)
 	}
 	deleted, disabled, released, err := r.pruneSinks(ctx, names)
@@ -437,17 +522,57 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	total := 0
 	var errs []error
 	for _, sink := range r.cfg.Sinks {
-		for {
-			n, full, err := r.exportSinkBatch(ctx, sink)
+		n, err := r.drainSink(ctx, sink)
+		total += n
+		if err != nil {
+			errs = append(errs, fmt.Errorf("sink %s: %w", sink.Name(), err))
+		}
+	}
+	return total, errors.Join(errs...)
+}
+
+// drainSink serves the sink's partitions round robin: one batch each per
+// round, until every partition came back short or failed. A failing
+// partition stops for the rest of the pass; the others keep moving.
+func (r *AuditEventsRelay) drainSink(ctx context.Context, sink Sink) (int, error) {
+	rows, err := r.db.Query(ctx, sinkPartitionsSQL, r.spec.stream, sink.Name())
+	if err != nil {
+		return 0, fmt.Errorf("list partitions: %w", err)
+	}
+	listed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, fmt.Errorf("list partitions: %w", err)
+	}
+	active := listed[:0]
+	for _, partition := range listed {
+		// The '' row of a partitioned stream is the sink's start, not a
+		// partition (ensureCursorsSQL).
+		if !r.spec.partitioned || partition != "" {
+			active = append(active, partition)
+		}
+	}
+	total := 0
+	var errs []error
+	for len(active) > 0 && ctx.Err() == nil {
+		var next []string
+		for _, partition := range active {
+			if ctx.Err() != nil {
+				break
+			}
+			n, full, err := r.exportPartitionBatch(ctx, sink, partition)
 			total += n
 			if err != nil {
-				errs = append(errs, fmt.Errorf("sink %s: %w", sink.Name(), err))
-				break
+				if r.spec.partitioned {
+					err = fmt.Errorf("partition %q: %w", partition, err)
+				}
+				errs = append(errs, err)
+				continue
 			}
-			if !full || ctx.Err() != nil {
-				break
+			if full {
+				next = append(next, partition)
 			}
 		}
+		active = next
 	}
 	return total, errors.Join(errs...)
 }
@@ -476,22 +601,43 @@ func (r *AuditEventsRelay) pruneSinks(ctx context.Context, names []string) (dele
 	return deleted, disabled, released, tx.Commit(ctx)
 }
 
-// exportSinkBatch sends one batch to one sink from its own position. full
+// exportPartitionBatch sends one batch of one partition to one sink from
+// its own position, stamped with the sink's next delivery_seq values. full
 // reports a whole batch was read and settled, so more may follow.
-func (r *AuditEventsRelay) exportSinkBatch(ctx context.Context, sink Sink) (int, bool, error) {
+func (r *AuditEventsRelay) exportPartitionBatch(ctx context.Context, sink Sink, partition string) (int, bool, error) {
+	for attempt := 1; ; attempt++ {
+		n, full, err := r.sendPartitionBatch(ctx, sink, partition)
+		if !errors.Is(err, errSeqMoved) {
+			return n, full, err
+		}
+		if attempt >= maxSeqAttempts {
+			return 0, false, fmt.Errorf("batch re-sent %d times: %w", attempt, err)
+		}
+		r.cfg.Logger.Debug("auditexport: delivery_seq counter moved during a send; re-sending the batch with new values",
+			"stream", r.spec.stream, "sink", sink.Name(), "partition", partition)
+	}
+}
+
+// sendPartitionBatch is one attempt of exportPartitionBatch.
+func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, partition string) (int, bool, error) {
 	var (
 		sinkID string
 		from   position
+		seq    int64
 	)
-	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name()).Scan(&sinkID, &from.txid, &from.id); err != nil {
+	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name(), partition).Scan(&sinkID, &from.txid, &from.id, &seq); err != nil {
 		return 0, false, fmt.Errorf("read position: %w", err)
 	}
-	events, positions, err := r.readAfter(ctx, from)
+	events, positions, err := r.readAfter(ctx, from, partition)
 	if err != nil {
 		return 0, false, err
 	}
 	if len(events) == 0 {
 		return 0, false, nil
+	}
+	for i := range events {
+		v := seq + int64(i) + 1
+		events[i].DeliverySeq = &v
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
 	sendErr := sink.Send(sendCtx, events)
@@ -499,12 +645,14 @@ func (r *AuditEventsRelay) exportSinkBatch(ctx context.Context, sink Sink) (int,
 	settled := settledCount(sendErr, len(events))
 	if settled > 0 {
 		to := positions[settled-1]
-		tag, err := r.db.Exec(ctx, advanceCursorSQL, r.spec.stream, sinkID, to.txid, to.id, from.txid, from.id)
-		if err != nil {
-			return 0, false, errors.Join(sendErr, fmt.Errorf("advance position: %w", err))
-		}
-		if tag.RowsAffected() != 1 {
-			return settled, false, errors.Join(sendErr, ErrCursorMoved)
+		if err := r.record(ctx, sinkID, partition, from, to, seq, seq+int64(settled)); err != nil {
+			if errors.Is(err, errSeqMoved) {
+				return 0, false, err
+			}
+			if errors.Is(err, ErrCursorMoved) {
+				return settled, false, errors.Join(sendErr, err)
+			}
+			return 0, false, errors.Join(sendErr, fmt.Errorf("record delivery: %w", err))
 		}
 	}
 	if sendErr != nil {
@@ -513,10 +661,48 @@ func (r *AuditEventsRelay) exportSinkBatch(ctx context.Context, sink Sink) (int,
 	return settled, len(events) == r.cfg.BatchSize, nil
 }
 
-// readAfter reads the next batch after a position: rows from before
-// export_txid existed first (centry.audit_events before 0196), then rows
-// whose inserting transaction has ended.
-func (r *AuditEventsRelay) readAfter(ctx context.Context, from position) ([]Event, []position, error) {
+// record moves a partition's position from from to to and the sink's
+// counter from seq to last, in one transaction that locks the sink row. It
+// returns errSeqMoved when the counter is no longer seq and ErrCursorMoved
+// when the position is no longer from; either way nothing is recorded.
+func (r *AuditEventsRelay) record(ctx context.Context, sinkID, partition string, from, to position, seq, last int64) error {
+	conn, err := r.db.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	var current int64
+	if err := tx.QueryRow(ctx, lockSinkCounterSQL, sinkID).Scan(&current); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrCursorMoved // the sink record was deleted: its cursors went with it
+		}
+		return err
+	}
+	if current != seq {
+		return errSeqMoved
+	}
+	tag, err := tx.Exec(ctx, advanceCursorSQL, r.spec.stream, sinkID, partition, to.txid, to.id, last, from.txid, from.id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrCursorMoved
+	}
+	if _, err := tx.Exec(ctx, advanceCounterSQL, sinkID, last); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// readAfter reads the next batch of a partition after a position: rows from
+// before export_txid existed first (centry.audit_events before 0196), then
+// rows whose inserting transaction has ended.
+func (r *AuditEventsRelay) readAfter(ctx context.Context, from position, partition string) ([]Event, []position, error) {
 	if from.txid == 0 && r.spec.legacySQL != "" {
 		rows, err := r.db.Query(ctx, r.spec.legacySQL, from.id, r.cfg.BatchSize)
 		if err != nil {
@@ -527,7 +713,11 @@ func (r *AuditEventsRelay) readAfter(ctx context.Context, from position) ([]Even
 			return events, positions, err
 		}
 	}
-	rows, err := r.db.Query(ctx, r.spec.rowsSQL, from.txid, from.id, r.cfg.BatchSize)
+	args := []any{from.txid, from.id, r.cfg.BatchSize}
+	if r.spec.partitioned {
+		args = append(args, partition)
+	}
+	rows, err := r.db.Query(ctx, r.spec.rowsSQL, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read rows: %w", err)
 	}

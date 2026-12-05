@@ -123,6 +123,14 @@ type flakySink struct {
 	delivered []string
 	chains    []*Chain
 	details   []any
+	// seqs are the delivery_seq values of the delivered events, in order
+	// (0 for an unstamped event); attempted those of every offered event,
+	// delivered or not.
+	seqs      []int64
+	attempted map[string][]int64
+	// refuse makes a Send fail, without delivering anything, when it
+	// returns true for one of the events (a stall of one partition).
+	refuse func(Event) bool
 	// onSend runs before each delivery (tests that race the relay).
 	onSend func()
 }
@@ -139,15 +147,41 @@ func (f *flakySink) Send(_ context.Context, events []Event) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.attempted == nil {
+		f.attempted = map[string][]int64{}
+	}
+	for _, e := range events {
+		f.attempted[e.Ref()] = append(f.attempted[e.Ref()], seqOf(e))
+	}
 	if f.down {
 		return errors.New("receiver down")
+	}
+	for _, e := range events {
+		if f.refuse != nil && f.refuse(e) {
+			return errors.New("receiver stalled for " + e.Ref())
+		}
 	}
 	for _, e := range events {
 		f.delivered = append(f.delivered, e.Ref())
 		f.chains = append(f.chains, e.Chain)
 		f.details = append(f.details, e.Details)
+		f.seqs = append(f.seqs, seqOf(e))
 	}
 	return nil
+}
+
+func seqOf(e Event) int64 {
+	if e.DeliverySeq == nil {
+		return 0
+	}
+	return *e.DeliverySeq
+}
+
+// deliveries returns the delivered refs and their delivery_seq values.
+func (f *flakySink) deliveries() ([]string, []int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.delivered...), append([]int64(nil), f.seqs...)
 }
 func (f *flakySink) setDown(v bool) { f.mu.Lock(); f.down = v; f.mu.Unlock() }
 func (f *flakySink) refs() []string {
@@ -552,12 +586,22 @@ func TestTwoRelaysNeverExportTheSameRowConcurrently(t *testing.T) {
 			t.Fatalf("row %d delivered %d times", id, counts[ref(id)])
 		}
 	}
+	// delivery_seq is gap-free per sink across the two relays: 1..30, each
+	// once, and the sink's counter is the highest value sent.
+	_, seqs := sink.deliveries()
+	assertConsecutive(t, seqs, 1)
+	if got := sinkCounter(t, pool, sink.Name()); got != int64(len(seqs)) {
+		t.Fatalf("counter = %d, want %d", got, len(seqs))
+	}
 	// b never got the lock while a held it; once a lets go, b takes over.
 	a.Close()
 	more := insertAudit(t, pool, 1, 0)
 	if n := drainUntil(t, b, 1); n != 1 || sink.refs()[len(sink.refs())-1] != ref(more[0]) {
 		t.Fatalf("b did not take over: n=%d", n)
 	}
+	// b continues the counter: no value is reused across the handover.
+	_, seqs = sink.deliveries()
+	assertConsecutive(t, seqs, 1)
 }
 
 func TestSecurityAuditRowStaysPendingUntilTheSinkAccepts(t *testing.T) {

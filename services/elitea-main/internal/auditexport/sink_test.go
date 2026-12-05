@@ -155,3 +155,44 @@ func TestSinkTypeMatchesTheMigrationSeed(t *testing.T) {
 		}
 	}
 }
+
+// The memo and the webhook delivery id tell a re-stamped event apart: a batch
+// re-sent with new delivery_seq values after a lost counter race reaches the
+// receiver again (E11.2b, issue 2711).
+func TestMemoAndBatchKeyFollowTheDeliverySeq(t *testing.T) {
+	one, two := int64(1), int64(2)
+	first := Event{EventID: "e1", ref: "admin_audit:1", DeliverySeq: &one}
+	again := first
+	again.DeliverySeq = &two
+	if memoKey(first) == memoKey(again) {
+		t.Fatal("memo key ignores the delivery_seq")
+	}
+	if batchKey([]Event{first}) == batchKey([]Event{again}) {
+		t.Fatal("webhook delivery id ignores the delivery_seq")
+	}
+	if batchKey([]Event{first}) != batchKey([]Event{first}) {
+		t.Fatal("webhook delivery id is not stable for a retry")
+	}
+	inner := &sendCounter{}
+	sink := Wrap(inner, PipelineConfig{})
+	for _, e := range []Event{first, first, again} {
+		if err := sink.Send(context.Background(), []Event{e}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if inner.n != 2 {
+		t.Fatalf("receiver got %d sends; want 2 (a retry of the same value is not resent, a new value is)", inner.n)
+	}
+	unstamped := Event{EventID: "e2", ref: "security_audit:1"}
+	if memoKey(unstamped) != "security_audit:1" {
+		t.Fatalf("memo key of an unstamped event = %q", memoKey(unstamped))
+	}
+}
+
+type sendCounter struct{ n int }
+
+func (*sendCounter) Name() string { return "counting" }
+func (c *sendCounter) Send(context.Context, []Event) error {
+	c.n++
+	return nil
+}
