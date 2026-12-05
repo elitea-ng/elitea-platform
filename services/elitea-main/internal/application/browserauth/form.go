@@ -92,6 +92,20 @@ type FormAssertionVerifier struct {
 	loginDigest    [sha256.Size]byte
 	passwordDigest [sha256.Size]byte
 	invalid        bool
+	// failure is what the last failed Verify knows for the sign-in signal
+	// (SignInFailure): decided after the answer, never sent to the caller.
+	failure SignInFailure
+}
+
+// VerifyFailure answers what the last failed Verify knows about the failure,
+// for the sign-in signal: the reason, and the configured email of the user
+// whose login matched when the password did not. The Service calls it after
+// the answer is decided; it adds nothing to the response or its timing.
+func (v *FormAssertionVerifier) VerifyFailure() SignInFailure {
+	if v == nil {
+		return SignInFailure{}
+	}
+	return v.failure
 }
 
 // NewFormProvider parses one complete, bounded Form-provider configuration.
@@ -203,6 +217,11 @@ func (v *FormAssertionVerifier) Verify(
 
 	matchedIndex := 0
 	matches := 0
+	// The user whose LOGIN matched, whatever the password: selected in the
+	// same constant-time pass, so a known login costs what an unknown one
+	// does. It names the affected account of the sign-in signal only.
+	loginIndex := 0
+	loginMatches := 0
 	for index := range v.provider.users {
 		user := &v.provider.users[index]
 		loginMatch := subtle.ConstantTimeCompare(v.loginDigest[:], user.loginDigest[:])
@@ -210,13 +229,24 @@ func (v *FormAssertionVerifier) Verify(
 		match := loginMatch & passwordMatch
 		matchedIndex = subtle.ConstantTimeSelect(match, index, matchedIndex)
 		matches += match
+		loginIndex = subtle.ConstantTimeSelect(loginMatch, index, loginIndex)
+		loginMatches += loginMatch
 	}
 	if v.invalid || matches != 1 {
+		v.failure = SignInFailure{Reason: SignInBadCredentials}
+		if !v.invalid && loginMatches == 1 {
+			// Read after the answer is decided; the response does not
+			// depend on it.
+			if named := &v.provider.users[loginIndex]; !named.misconfigured {
+				v.failure.AccountIdentifier = named.email
+			}
+		}
 		return browserflow.VerifiedAssertion{}, ErrUnauthenticated
 	}
 
 	user := v.provider.users[matchedIndex]
 	if user.misconfigured {
+		v.failure = SignInFailure{Reason: SignInFormUserMisconfigured}
 		// The password was right; the CONFIGURATION is wrong. The browser
 		// gets the generic sign-in failure, and the operator gets the cause.
 		slog.ErrorContext(ctx, "Form sign-in refused: the Form user has no email address configured",

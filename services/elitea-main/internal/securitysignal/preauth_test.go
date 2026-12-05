@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -285,6 +286,35 @@ func TestPreAuthTableOverflowKeepsTypesApart(t *testing.T) {
 	}
 	if got := foldCounts(t, reader)[PreAuthFoldOverflow]; got != 15 {
 		t.Fatalf("overflow counted %d, want 15 (each signal once)", got)
+	}
+}
+
+// A full table keeps two reasons of one type in two overflow entries: a
+// flood of expired sessions never absorbs failed sign-ins (#2358 review).
+func TestPreAuthTableOverflowKeepsReasonsApart(t *testing.T) {
+	const size = MinPreAuthTableSize
+	tbl, _ := newMeteredTable(t, PreAuthAggregation{Size: size})
+	own := size - tbl.overflowPlaces
+	for n := range own {
+		tbl.add(preAuthFailure(fmt.Sprintf("10.0.%d.1", n), preAuthEpoch), preAuthEpoch)
+	}
+	for round := range 6 {
+		in := preAuthFailure(fmt.Sprintf("10.2.%d.1", round), preAuthEpoch)
+		in.Type, in.API = "access.authn_failed", ""
+		in.Labels = []string{LabelReason + []string{"session_cookie_expired", "bad_credentials"}[round%2], LabelPlane + "form"}
+		if passed := tbl.add(in, preAuthEpoch); len(passed) != 0 {
+			t.Fatalf("round %d passed through", round)
+		}
+	}
+	byReason := map[string]int64{}
+	for _, e := range tbl.takeAll()[own:] {
+		if !slices.Equal(e.Labels[:1], []string{LabelAggregation + AggregationLevelOverflow}) || len(e.Labels) != 2 {
+			t.Fatalf("overflow labels %v, want the aggregation label and the reason only", e.Labels)
+		}
+		byReason[e.Labels[1]] += weight(e)
+	}
+	if len(byReason) != 2 || byReason[LabelReason+"session_cookie_expired"] != 3 || byReason[LabelReason+"bad_credentials"] != 3 {
+		t.Fatalf("overflow by reason %v, want 3 and 3", byReason)
 	}
 }
 

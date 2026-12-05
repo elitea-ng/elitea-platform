@@ -828,6 +828,39 @@ func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
 	}
 }
 
+// TestAFailedSignInNamesAKnownAccountAsItsTarget: a failed sign-in that
+// typed a known login names the person as the affected account (target),
+// never as the actor: anyone can type their login (ADR-0058 E2.1, #2357).
+func TestAFailedSignInNamesAKnownAccountAsItsTarget(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email) VALUES (41, 'victim@example.com')`); err != nil {
+		t.Fatalf("seed account: %v", err)
+	}
+	ing := newTestIngester()
+	signIn := func(identifier string) Input {
+		in := validInput()
+		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, 0
+		in.Actor = InputActor{Type: "unknown", Role: "subject"}
+		in.AccountIdentifier, in.AccountIsTarget = identifier, true
+		in.ClientKey = "203.0.113.7"
+		return in
+	}
+	row, out := ingestOne(t, pool, ing, signIn("victim@example.com"))
+	c := canonicalOf(t, row)
+	if c.Actor.Type != "unknown" || c.Target == nil || *c.Target != (Target{Type: "user", ID: surrogateOf(t, pool, 41)}) || len(out.Dropped) != 0 {
+		t.Fatalf("a known account: actor %+v target %+v dropped %+v", c.Actor, c.Target, out.Dropped)
+	}
+	if strings.Contains(string(row.Canonical), "victim@example.com") {
+		t.Fatal("the identifier is in the stored row")
+	}
+	row, out = ingestOne(t, pool, ing, signIn("nobody@example.com"))
+	c = canonicalOf(t, row)
+	if c.Actor.Type != "unknown" || c.Target != nil || len(out.Dropped) != 1 || out.Dropped[0] != (FieldDrop{Field: FieldAccount, Reason: DropNoMatch}) {
+		t.Fatalf("an unknown account: actor %+v target %+v dropped %+v", c.Actor, c.Target, out.Dropped)
+	}
+}
+
 // TestTwoPeopleWhoAddEachOtherNeverDeadlock: two transactions that name the
 // same two new people in opposite roles (actor and membership recipient)
 // issue their surrogates in one order, so neither is aborted as a deadlock

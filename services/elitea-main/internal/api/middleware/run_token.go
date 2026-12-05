@@ -81,9 +81,10 @@ func serveRunToken(next http.Handler, w http.ResponseWriter, r *http.Request, cf
 		writeCredentialRefusal(w, r, source, reasonTokenRejected)
 		return
 	}
+	claimed := user
 	user, err = validatePrincipal(r.Context(), cfg, user)
 	if err != nil {
-		writePrincipalRefusal(w, r, source, err)
+		writePrincipalRefusal(w, r, source, claimed, err)
 		return
 	}
 	// A run token, also in X-API-Key: no administration set (ADR-0059
@@ -102,7 +103,10 @@ func serveRunToken(next http.Handler, w http.ResponseWriter, r *http.Request, cf
 func admitRunScope(w http.ResponseWriter, r *http.Request, source string, scope *RunTokenScope, user auth.User, binding runtoken.Binding) bool {
 	project := strconv.FormatInt(binding.ProjectID, 10)
 	refuse := func() bool {
-		logCredentialRefusal(r, source, reasonRunTokenScope)
+		// The token and its principal were validated: an authenticated
+		// caller's refusal, with the run's actor (authn_signals.go).
+		userID, _ := positiveSessionUserID(user.UserID)
+		logCredentialRefusalAs(r, source, reasonRunTokenScope, authnRefusal{userID: userID, authenticated: userID > 0})
 		writeJSONError(w, http.StatusForbidden, errTypePermission, reasonRunTokenScope,
 			"the request names a project or execution this run token is not for")
 		return false

@@ -303,6 +303,8 @@ func (h *Handler) authorizeForm(writer http.ResponseWriter, request *http.Reques
 		// A bare 400 leaves the user on a dead page with no way back.
 		_ = h.cookies.Clear(writer)
 		h.redirectLoginFailure(writer, request)
+		browserapp.RecordSignInFailure(request, browserapp.SignInPlaneForm,
+			browserapp.SignInFailure{Reason: browserapp.SignInStaleTransaction})
 		return
 	}
 	if !h.admit(writer, request, BrowserAttempt{
@@ -341,6 +343,9 @@ func (h *Handler) authorizeForm(writer http.ResponseWriter, request *http.Reques
 		default:
 			writeProblem(writer, http.StatusServiceUnavailable)
 		}
+		// After the answer: the signal never changes or delays it. A
+		// dependency failure carries no reason and gives no signal.
+		browserapp.RecordSignInFailure(request, browserapp.SignInPlaneForm, result.Failure)
 		return
 	}
 	returnTarget, targetErr := browserflow.CanonicalReturnTarget(result.ReturnTarget)
@@ -556,6 +561,9 @@ func admitAttempt(
 	if errors.Is(err, ErrAttemptLimited) {
 		setRetryAfter(writer, retryAfter)
 		writeProblem(writer, http.StatusTooManyRequests)
+		// One access.authn_throttled with the limiter's key and stage,
+		// after the answer (ADR-0058 E2.1).
+		browserapp.RecordSignInThrottled(request, browserapp.PlaneOf(attempt.Stage), attempt.Stage, attempt.ClientKey)
 		return false
 	}
 	writeProblem(writer, http.StatusServiceUnavailable)

@@ -106,7 +106,7 @@ func serveSealedSession(next http.Handler, w http.ResponseWriter, r *http.Reques
 	}
 	user, err := validatePrincipal(r.Context(), cfg, session.User())
 	if err != nil {
-		writePrincipalRefusal(w, r, sourceSealed, err)
+		writePrincipalRefusal(w, r, sourceSealed, session.User(), err)
 		return true
 	}
 	// From the row, after validation. The authentication time is not
