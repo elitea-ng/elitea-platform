@@ -180,6 +180,14 @@ func TestPartitionedRelayAdvancesEachPartitionIndependently(t *testing.T) {
 	p2 := insertPartitionRows(t, pool, "p2", 10)
 
 	err := drainPartitionsUntil(t, relay, sink, len(p2))
+	if err == nil {
+		// The pass that finished p2 may have read p1 while another
+		// transaction of the shared cluster held the commit-safe bound
+		// below p1's rows: an empty read, not a stall. The p2 rows are
+		// newer than p1's, so the bound has now passed p1 and the next pass
+		// reads and reports it (TestAPassReportsAStallOnlyOnceThePartitionIsReadable).
+		_, err = relay.Drain(context.Background())
+	}
 	if err == nil || !strings.Contains(err.Error(), `partition "p1"`) {
 		t.Fatalf("drain error = %v; want the stalled partition p1 named", err)
 	}
@@ -208,6 +216,73 @@ func TestPartitionedRelayAdvancesEachPartitionIndependently(t *testing.T) {
 	assertConsecutive(t, seqs, 1)
 	if got := sinkCounter(t, pool, sink.Name()); got != int64(len(p1)+len(p2)) {
 		t.Fatalf("counter = %d, want %d", got, len(p1)+len(p2))
+	}
+}
+
+// TestAPassReportsAStallOnlyOnceThePartitionIsReadable pins the interleaving
+// behind a CI flake of the test above: each batch reads under its own
+// commit-safe bound, so the bound can move during one pass. A partition
+// read while an older transaction holds the bound below its rows reads
+// nothing and is no error, and a partition read after the bound moved
+// delivers. The stall is reported by the first pass that can read it.
+func TestAPassReportsAStallOnlyOnceThePartitionIsReadable(t *testing.T) {
+	pool := newPartitionPool(t)
+	ctx := context.Background()
+	sink := &flakySink{}
+	sink.refuse = func(e Event) bool { return partitionOf(e) == "p1" }
+	relay := newPartitionRelay(t, pool, sink)
+	if _, err := relay.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Partitions are served in key order: p1, then p1x, then p2. p1x's row
+	// is readable at once, and its send ends the transaction that holds the
+	// bound, so p1 is read before the bound moves and p2 after.
+	marker := insertPartitionRows(t, pool, "p1x", 1)
+	// Older transactions of a shared cluster must not keep p1x's row behind
+	// the bound, or its send (which releases the held one) never comes.
+	waitReadable(t, pool, len(marker))
+	held, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Rollback(ctx) }()
+	if _, err := held.Exec(ctx, `SELECT pg_current_xact_id()`); err != nil {
+		t.Fatal(err)
+	}
+	p1 := insertPartitionRows(t, pool, "p1", 2)
+	p2 := insertPartitionRows(t, pool, "p2", 2)
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			if err := held.Commit(ctx); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	sink.onSend = release
+
+	_, err = relay.Drain(ctx)
+	release() // in case the pass ended before any send
+	if err != nil {
+		t.Fatalf("pass that read p1 behind the bound: error %v; want none", err)
+	}
+	if attempted := func() bool {
+		sink.mu.Lock()
+		defer sink.mu.Unlock()
+		_, ok := sink.attempted[p1[0]]
+		return ok
+	}(); attempted {
+		t.Fatal("p1 was offered while its rows were behind the commit-safe bound")
+	}
+	sink.onSend = nil
+	// Other transactions of a shared test cluster can hold the bound too.
+	_ = drainPartitionsUntil(t, relay, sink, len(marker)+len(p2))
+	refs, _ := sink.deliveries()
+	if want := append(slices.Clone(marker), p2...); !slices.Equal(refs, want) {
+		t.Fatalf("delivered %v; want %v and no p1 row", refs, want)
+	}
+	if _, err := relay.Drain(ctx); err == nil || !strings.Contains(err.Error(), `partition "p1"`) {
+		t.Fatalf("pass after the bound passed p1: error %v; want the stalled partition p1 named", err)
 	}
 }
 
