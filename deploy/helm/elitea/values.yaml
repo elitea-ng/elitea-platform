@@ -4860,8 +4860,12 @@ main:
       window: 5m
     # EliteaSecuritySignalsDropped: any signal dropped within this window
     # (values removed from a stored signal, reason field_*, do not count).
+    # Signals offered while a replica shuts down (reasons closed and
+    # shutdown_deadline, expected in small numbers on a rollout) count only
+    # above shutdownAbove per window.
     dropped:
       window: 10m
+      shutdownAbove: 10
     # EliteaSecuritySignalIngestLag: the oldest waiting signal of a source is
     # older than `seconds` for `for`.
     ingestLag:

@@ -37,6 +37,21 @@ func TestCheckSignalStreamWindow(t *testing.T) {
 	if err := SignalStreamWindowCheck(ClassGatewayRequestLog, window).Run(Bounds{}, Bounds{MaxAgeDays: days(1)}); !errors.Is(err, ErrBelowSignalStreamWindow) {
 		t.Fatalf("the write check passed 1 day under 3: %v", err)
 	}
+	check := SignalStreamWindowCheck(ClassGatewayRequestLog, window)
+	// A stored maximum already under the window may be kept or lengthened,
+	// not shortened.
+	if err := check.Run(Bounds{MaxAgeDays: days(1)}, Bounds{MinAgeDays: 1, MaxAgeDays: days(1)}); err != nil {
+		t.Fatalf("keeping a stored 1-day maximum: %v", err)
+	}
+	if err := check.Run(Bounds{MaxAgeDays: days(1)}, Bounds{MaxAgeDays: days(2)}); err != nil {
+		t.Fatalf("lengthening 1 day to 2: %v", err)
+	}
+	if err := check.Run(Bounds{MaxAgeDays: days(2)}, Bounds{MaxAgeDays: days(1)}); !errors.Is(err, ErrBelowSignalStreamWindow) {
+		t.Fatalf("shortening 2 days to 1 under a 3-day window: %v", err)
+	}
+	if err := check.Run(Bounds{MaxAgeDays: days(92)}, Bounds{MaxAgeDays: days(2)}); !errors.Is(err, ErrBelowSignalStreamWindow) {
+		t.Fatalf("shortening 92 days to 2 under a 3-day window: %v", err)
+	}
 }
 
 func TestWindowDaysAndFormat(t *testing.T) {

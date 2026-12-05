@@ -47,8 +47,17 @@ import (
 const ChangeReconcileWindowShortened = "reconcile_window_shortened"
 
 // LabelWindow carries the reconcile window of a reconcile_window_shortened
-// signal, in hours ("window:72h").
+// signal: whole hours as "72h", any other window as its duration
+// ("90m0s"), so two windows never share a label.
 const LabelWindow = "window:"
+
+// windowLabel is the value of the LabelWindow label.
+func windowLabel(window time.Duration) string {
+	if window%time.Hour == 0 {
+		return fmt.Sprintf("%dh", int64(window/time.Hour))
+	}
+	return window.String()
+}
 
 // The reasons of a reconcile window posture entry.
 const (
@@ -149,7 +158,7 @@ func reconcileWindowInput(window time.Duration, at time.Time) Input {
 		AttributeValue: ChangeReconcileWindowShortened,
 		Labels: grammarLabels([]string{
 			LabelChange + ChangeReconcileWindowShortened,
-			LabelWindow + fmt.Sprintf("%dh", int64(window/time.Hour)),
+			LabelWindow + windowLabel(window),
 		}),
 	}
 }

@@ -8,7 +8,8 @@
   `EliteaSecuritySignalHighSeverity` (a `high` or `critical` signal of
   `medium` or `high` confidence in 5 minutes; `low` confidence never
   counts), `EliteaSecuritySignalsDropped` (a signal lost before the ledger
-  or refused by ingest), `EliteaSecuritySignalIngestLag` (the oldest waiting
+  or refused by ingest; shutdown drops only above
+  `dropped.shutdownAbove`), `EliteaSecuritySignalIngestLag` (the oldest waiting
   signal is older than 300 seconds for 5 minutes) and
   `EliteaSecuritySignalsReconciled` (reconciled signals keep arriving for 2
   hours; the burst after an upgrade or a NATS outage does not fire it). All
@@ -21,6 +22,7 @@
 - New values under `main.securitySignalAlerts`: `enabled` (default `true`),
   `labels`, `runbookUrl` (empty: the page under `global.publicUrl`, else the
   public docs site), `highSeverity.window` (`5m`), `dropped.window` (`10m`),
+  `dropped.shutdownAbove` (`10`),
   `ingestLag.seconds` (`300`) and `ingestLag.for` (`5m`),
   `reconciled.window` (`30m`), `reconciled.above` (`0`) and
   `reconciled.for` (`2h`).

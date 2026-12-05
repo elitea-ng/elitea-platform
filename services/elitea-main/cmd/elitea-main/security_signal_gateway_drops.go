@@ -97,6 +97,8 @@ func startGatewaySignalReconcile(ctx context.Context, s *securitySignals, db sec
 func logReconcileWindowPosture(ctx context.Context, db securitysignal.TxBeginner, window time.Duration, logger *slog.Logger) {
 	q, ok := db.(securitysignal.RowQuerier)
 	if !ok {
+		logger.Warn("security signal reconcile: the window posture is not logged; the database handle cannot read the request-log retention",
+			"window", window.String())
 		return
 	}
 	entries, err := securitysignal.ReconcileWindowPosture(ctx, q, window)

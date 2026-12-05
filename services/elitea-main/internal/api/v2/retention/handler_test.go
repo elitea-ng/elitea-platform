@@ -269,6 +269,20 @@ func TestSignalStreamWindowGuardsTheRequestLogRetention(t *testing.T) {
 		!strings.Contains(rec.Body.String(), "at least 5 days") {
 		t.Fatalf("4 days under a 100h window: status %d: %s", rec.Code, rec.Body)
 	}
+	// A maximum stored under the window before the upgrade may be kept or
+	// lengthened (review of #3256), not shortened.
+	stored := func(n int) *fakeStore {
+		return &fakeStore{platform: retention.Policy{Class: retention.ClassGatewayRequestLog, MinAgeDays: 1, MaxAgeDays: &n}, hasPlatform: true}
+	}
+	if rec := put(NewHandler(stored(2)).WithSignalStreamWindow(window), "gateway_request_log", 2); rec.Code != http.StatusOK {
+		t.Fatalf("keeping a stored 2-day maximum: status %d: %s", rec.Code, rec.Body)
+	}
+	if rec := put(NewHandler(stored(1)).WithSignalStreamWindow(window), "gateway_request_log", 2); rec.Code != http.StatusOK {
+		t.Fatalf("lengthening a stored 1-day maximum to 2: status %d: %s", rec.Code, rec.Body)
+	}
+	if rec := put(NewHandler(stored(2)).WithSignalStreamWindow(window), "gateway_request_log", 1); rec.Code != http.StatusBadRequest {
+		t.Fatalf("shortening a stored 2-day maximum to 1: status %d: %s", rec.Code, rec.Body)
+	}
 	// No window: nothing checked beyond the class bounds.
 	if rec := put(NewHandler(&fakeStore{}), "gateway_request_log", 1); rec.Code != http.StatusOK {
 		t.Fatalf("no window: status %d: %s", rec.Code, rec.Body)

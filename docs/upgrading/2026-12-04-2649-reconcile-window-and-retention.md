@@ -15,7 +15,8 @@
   by the retention setting" and logs it when the reconcile routine starts.
   Nothing refuses to start: the gateway and elitea-main start whatever the
   window is.
-- A policy stored shorter than the window before this upgrade is kept;
+- A policy stored shorter than the window before this upgrade is kept (it
+  can be saved again with the same or a longer maximum);
   elitea-main logs a warning with the posture entry
   `reconcile_window_exceeds_retention`.
 

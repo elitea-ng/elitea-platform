@@ -223,7 +223,7 @@ func (h *Handler) SetPlatformPolicy(w http.ResponseWriter, r *http.Request) {
 	stored, err := h.store.SetPlatformPolicy(r.Context(), retention.Policy{
 		Class: class, MinAgeDays: *body.MinAgeDays.value, MaxAgeDays: body.MaxAgeDays.value,
 		AllowProjectOverride: *body.AllowProjectOverride.value,
-	}, userID, bothChecks(signalStreamRule(class, h.signalStreamWindow), check.run))
+	}, userID, bothChecks(check.run, signalStreamRule(class, h.signalStreamWindow)))
 	if err != nil {
 		check.writeError(w, r, err)
 		return
@@ -337,8 +337,9 @@ func (t retentionTokenRule) run(before, after retention.Bounds) error {
 }
 
 // signalStreamRule is retention.SignalStreamWindowCheck answering 400: the
-// guard runs in the store's transaction, on the row the write stores, and
-// before the token rule, so the refusal says what to change first.
+// guard runs in the store's transaction, on the row the write stores, after
+// the token and elevation rule, so a caller the rule refuses learns nothing
+// of the deployment's window.
 func signalStreamRule(class retention.DataClass, window time.Duration) retention.WriteCheck {
 	inner := retention.SignalStreamWindowCheck(class, window)
 	if inner == nil {

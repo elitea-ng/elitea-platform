@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -27,7 +28,12 @@ func days(n int) *int { return &n }
 // on the context, and answers the response and the admin audit annotation.
 func serveAsToken(t *testing.T, store *fakeStore, method, target, body string) (*httptest.ResponseRecorder, audit.Annotation) {
 	t.Helper()
-	h := NewHandler(store)
+	return serveHandlerAsToken(t, NewHandler(store), method, target, body)
+}
+
+// serveHandlerAsToken is serveAsToken over a built handler.
+func serveHandlerAsToken(t *testing.T, h *Handler, method, target, body string) (*httptest.ResponseRecorder, audit.Annotation) {
+	t.Helper()
 	router := chi.NewRouter()
 	var slot *audit.AnnotationSlot
 	router.Use(func(next http.Handler) http.Handler {
@@ -137,5 +143,24 @@ func TestASessionShortensRetention(t *testing.T) {
 		"/retention/policies/conversation", `{"min_age_days": 30, "max_age_days": 90, "allow_project_override": true}`)
 	if rec.Code != http.StatusOK || *store.platform.MaxAgeDays != 90 {
 		t.Fatalf("session shorten = %d, stored %+v", rec.Code, store.platform)
+	}
+}
+
+// The token rule runs before the reconcile window guard (review of #3256): a
+// token the rule refuses a shorter request-log retention gets the token
+// refusal, never the window message that names the deployment's stream.
+func TestTheTokenRuleRefusesBeforeTheSignalStreamWindow(t *testing.T) {
+	store := &fakeStore{
+		platform:    retention.Policy{Class: retention.ClassGatewayRequestLog, MinAgeDays: 1, MaxAgeDays: days(92)},
+		hasPlatform: true,
+	}
+	h := NewHandler(store).WithSignalStreamWindow(72 * time.Hour)
+	rec, _ := serveHandlerAsToken(t, h, http.MethodPut, "/retention/policies/gateway_request_log",
+		`{"min_age_days": 1, "max_age_days": 1, "allow_project_override": false}`)
+	if !refusedByTheTokenRule(rec) || strings.Contains(rec.Body.String(), retention.SignalStreamName) {
+		t.Fatalf("%d %s, want the token refusal without the stream", rec.Code, rec.Body)
+	}
+	if *store.platform.MaxAgeDays != 92 {
+		t.Fatalf("stored %+v", store.platform)
 	}
 }

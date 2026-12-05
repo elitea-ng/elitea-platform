@@ -47,12 +47,19 @@ var ErrBelowSignalStreamWindow = fmt.Errorf("%w: shorter than the security signa
 // SignalStreamWindowCheck answers the WriteCheck that refuses a platform
 // policy of class whose maximum is shorter than window (the stream's
 // max_age). It checks nothing for another class, for a zero window, or for
-// a NULL maximum (keep forever; the class refuses it on its own).
+// a NULL maximum (keep forever; the class refuses it on its own). A stored
+// maximum that was already shorter than the window (a policy saved before
+// the upgrade) may be kept or lengthened: only a save that makes it shorter
+// still is refused, so an administrator is never stuck on a row the guard
+// did not create.
 func SignalStreamWindowCheck(class DataClass, window time.Duration) WriteCheck {
 	if !signalStreamClasses[class] || window <= 0 {
 		return nil
 	}
-	return func(_, after Bounds) error {
+	return func(before, after Bounds) error {
+		if before.MaxAgeDays != nil && after.MaxAgeDays != nil && *after.MaxAgeDays >= *before.MaxAgeDays {
+			return nil
+		}
 		return CheckSignalStreamWindow(class, after.MaxAgeDays, window)
 	}
 }

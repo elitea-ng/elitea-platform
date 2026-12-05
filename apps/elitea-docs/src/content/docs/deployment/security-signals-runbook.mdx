@@ -18,9 +18,9 @@ elitea-main serves the signal metrics on its metrics port (`ELITEA_AUDIT_EXPORT_
 
 The Alertmanager `severity` label is separate from the signal's severity. Route the alerts to your on-call: Elitea does not page a person.
 
-The values are under `main.securitySignalAlerts` in the chart: `enabled`, `labels` (the labels your Prometheus selects), `runbookUrl` (empty: this page under `global.publicUrl`, else the public docs site), `highSeverity.window`, `dropped.window`, `ingestLag.seconds` and `ingestLag.for`, and `reconciled.window`, `reconciled.above` and `reconciled.for`. Without the Prometheus Operator, scrape the port with your own monitoring and copy the rules from `deploy/helm/elitea/templates/main/security-signals-monitoring.yaml`.
+The values are under `main.securitySignalAlerts` in the chart: `enabled`, `labels` (the labels your Prometheus selects), `runbookUrl` (empty: this page under `global.publicUrl`, else the public docs site), `highSeverity.window`, `dropped.window` and `dropped.shutdownAbove`, `ingestLag.seconds` and `ingestLag.for`, and `reconciled.window`, `reconciled.above` and `reconciled.for`. Without the Prometheus Operator, scrape the port with your own monitoring and copy the rules from `deploy/helm/elitea/templates/main/security-signals-monitoring.yaml`.
 
-Each counter exists at `0` from the first scrape, so the first event fires the alert. A series that first appears already above `0` (a restart between two scrapes, or the first signal of an overridden severity) is caught too.
+Each counter exists at `0` from the first scrape, so the first event fires the alert. A series that first appears already above `0` (a restart between two scrapes, or the first signal of an overridden severity) is caught too. A series that only went missing for a while (a scrape gap, a new Prometheus scraping old series) is compared with its last sample of the hour before, so its old total does not fire.
 
 ### Series that are not exported yet
 
@@ -55,13 +55,13 @@ Rows of the type `chain.epoch_link` are links between ledger epochs, not signals
 
 ## EliteaSecuritySignalsDropped
 
-**What it means.** Signals were lost before they reached the ledger, or ingest refused them, in the last 10 minutes (`dropped.window`). The alert has one series per `reason` of `elitea_security_signals_dropped_total`. The `field_*` reasons do not fire it: they count a value removed from a signal that was stored. The reasons are listed in [Security-signal metrics](/deployment/operations#security-signal-metrics).
+**What it means.** Signals were lost before they reached the ledger, or ingest refused them, in the last 10 minutes (`dropped.window`). The alert has one series per `reason` of `elitea_security_signals_dropped_total`. The `field_*` reasons do not fire it: they count a value removed from a signal that was stored. The shutdown reasons `closed` and `shutdown_deadline` fire it only above 10 in the window (`dropped.shutdownAbove`): a few are expected on every rollout. The reasons are listed in [Security-signal metrics](/deployment/operations#security-signal-metrics).
 
 **What to check.**
 
 - `buffer_full_authed`, `buffer_full_preauth`: the request-path buffer was full. A burst of refused requests (for example, many failed sign-ins) fills the pre-authentication budget first. Check the ingest lag of the `buffer` source and the database.
 - `ingest_error`: a database failure lost a batch or a derived signal. The elitea-main log has the error.
-- `closed`, `shutdown_deadline`: signals offered during a shutdown. Expected in small numbers during a rollout.
+- `closed`, `shutdown_deadline`: signals offered during a shutdown. A few are expected on every rollout and do not fire the alert; more than `dropped.shutdownAbove` means replicas are stopped before their buffer drains (check the pod's termination grace period and the database during the rollout).
 - `rejected_key_missing`: elitea-main has no deployment HMAC key, so it refuses every signal. See [Security signal keys](/deployment/operations#security-signal-keys).
 - `rejected_severity_overrides`: elitea-main could not read the severity overrides from the database.
 - `rejected_type`, `rejected_disposition`, `rejected_detector` and the other `rejected_*` reasons: a producer sent a signal the registry does not know. Usually one component is newer than elitea-main: upgrade elitea-main.

@@ -25,7 +25,10 @@
 #     critical one of high confidence does, an info one does not, and a
 #     series that appears late is still caught;
 #   - EliteaSecuritySignalsDropped fires on the first dropped signal, not on
-#     a value removed from a stored signal (field_*);
+#     a value removed from a stored signal (field_*), and on shutdown drops
+#     (closed, shutdown_deadline) only above dropped.shutdownAbove;
+#   - a series that only went stale (a scrape gap longer than the window)
+#     does not fire on its old total;
 #   - EliteaSecuritySignalIngestLag fires above its threshold only;
 #   - EliteaSecuritySignalsReconciled fires on a sustained reconciled rate,
 #     not on a single event and not on the burst after an upgrade.
@@ -88,6 +91,7 @@ fi
 
 render --api-versions monitoring.coreos.com/v1 --set main.securitySignalAlerts.labels.release=prom \
   --set-string main.securitySignalAlerts.highSeverity.window=7m --set main.securitySignalAlerts.ingestLag.seconds=900 \
+  --set main.securitySignalAlerts.dropped.shutdownAbove=3 \
   --set-string main.securitySignalAlerts.reconciled.window=1h --set main.securitySignalAlerts.reconciled.above=5 \
   --set-string main.securitySignalAlerts.reconciled.for=3h \
   --set-string global.publicUrl=https://elitea.example.invalid > "$TMP/custom.yaml"
@@ -110,14 +114,16 @@ def flat(expr):
 
 RUNBOOK = "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/"
 SIGNAL = 'elitea_security_signals_total{severity=~"high|critical",confidence=~"medium|high"}'
-DROPPED = 'elitea_security_signals_dropped_total{reason!~"field_.*"}'
+DROPPED = 'elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline"}'
+SHUTDOWN = 'elitea_security_signals_dropped_total{reason=~"closed|shutdown_deadline"}'
 want = {
     "EliteaSecuritySignalHighSeverity": (
         f'(sum by (type) (increase({SIGNAL}[5m])) > 0) or '
-        f'(sum by (type) ({SIGNAL} unless elitea_security_signals_total offset 5m) > 0)', None),
+        f'(sum by (type) ({SIGNAL} unless last_over_time(elitea_security_signals_total[1h] offset 5m)) > 0)', None),
     "EliteaSecuritySignalsDropped": (
         f'(sum by (reason) (increase({DROPPED}[10m])) > 0) or '
-        f'(sum by (reason) ({DROPPED} unless elitea_security_signals_dropped_total offset 10m) > 0)', None),
+        f'(sum by (reason) ({DROPPED} unless last_over_time(elitea_security_signals_dropped_total[1h] offset 10m)) > 0) or '
+        f'(sum by (reason) (increase({SHUTDOWN}[10m])) > 10)', None),
     "EliteaSecuritySignalIngestLag": (
         "max by (source) (elitea_security_signal_ingest_lag_seconds) > 300", "5m"),
     "EliteaSecuritySignalsReconciled": (
@@ -149,6 +155,7 @@ if custom["metadata"]["labels"].get("release") != "prom":
 c = alerts_of(custom)
 checks = [
     ("EliteaSecuritySignalHighSeverity", "[7m]" in c["EliteaSecuritySignalHighSeverity"]["expr"] and "offset 7m" in c["EliteaSecuritySignalHighSeverity"]["expr"]),
+    ("EliteaSecuritySignalsDropped", flat(c["EliteaSecuritySignalsDropped"]["expr"]).endswith("> 3)")),
     ("EliteaSecuritySignalIngestLag", flat(c["EliteaSecuritySignalIngestLag"]["expr"]).endswith("> 900")),
     ("EliteaSecuritySignalsReconciled", flat(c["EliteaSecuritySignalsReconciled"]["expr"]) == "sum (increase(elitea_security_signals_reconciled_total[1h])) > 5"
         and c["EliteaSecuritySignalsReconciled"]["for"] == "3h"),

@@ -98,6 +98,42 @@ tests:
       - eval_time: 24m
         alertname: EliteaSecuritySignalsDropped
         exp_alerts: []
+  # A scrape gap longer than the window (20 minutes): the series comes back
+  # with the totals it had before the gap. Nothing new happened, so neither
+  # first-event alert fires on the old totals.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_dropped_total{reason="ingest_error"}'
+        values: '12x20 _x20 12x10'
+      - series: 'elitea_security_signals_total{category="content",type="content.secret",severity="high",confidence="high",disposition="blocked",component="gateway"}'
+        values: '4x20 _x20 4x10'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: EliteaSecuritySignalsDropped
+        exp_alerts: []
+      - eval_time: 42m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts: []
+  # Shutdown drops (closed, shutdown_deadline) are expected on a rollout:
+  # a few do not fire, more than dropped.shutdownAbove (10) in the window do.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_dropped_total{reason="shutdown_deadline",pod="main-a"}'
+        values: '0 0 0 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3'
+      - series: 'elitea_security_signals_dropped_total{reason="closed",pod="main-b"}'
+        values: '0 0 0 0 0 0 0 0 0 0 40 40 40 40 40 40 40 40 40 40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EliteaSecuritySignalsDropped
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EliteaSecuritySignalsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, reason: closed}
+            exp_annotations:
+              summary: "Security signals were dropped (reason closed)"
+              description: "elitea-main dropped security signals with the reason closed in the last 10m. They are not in the ledger."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalsdropped"
   # EliteaSecuritySignalIngestLag fires above its threshold (300 s) once it
   # held for 5 minutes, per source; at or below the threshold it never fires.
   # Two replicas: max() per source.

@@ -9,10 +9,14 @@
        port (elitea-main.metricsScraped).
 
        Every series exists at 0 from the first scrape, so increase() sees a
-       first event. The two first-event alerts also carry the
-       `unless ... offset` arm of the safety rules: a series that appears
-       late, already above 0 (a restart between scrapes, an overridden
-       severity's first signal), still fires. No series has a project, agent
+       first event. The two first-event alerts also carry a late-series
+       arm: a series that appears late, already above 0 (a restart between
+       scrapes, an overridden severity's first signal), still fires. Unlike
+       the plain `unless X offset W` of the safety rules, the arm compares
+       with the last sample of the hour before the window
+       (last_over_time(X[1h] offset W)), so a series that only went stale
+       for a while (a scrape gap, a new Prometheus target over an old
+       series) is not taken for a new one and its old total does not fire. No series has a project, agent
        or person label; the rules group only by the closed label sets of
        their own metric (type, reason, source).
 
@@ -59,21 +63,26 @@ spec:
           expr: |
             (sum by (type) (increase(elitea_security_signals_total{severity=~"high|critical",confidence=~"medium|high"}[{{ $high.window }}])) > 0)
             or
-            (sum by (type) (elitea_security_signals_total{severity=~"high|critical",confidence=~"medium|high"} unless elitea_security_signals_total offset {{ $high.window }}) > 0)
+            (sum by (type) (elitea_security_signals_total{severity=~"high|critical",confidence=~"medium|high"} unless last_over_time(elitea_security_signals_total[1h] offset {{ $high.window }})) > 0)
           labels:
             severity: warning
           annotations:
             summary: "A high or critical security signal of type {{ "{{" }} $labels.type {{ "}}" }}"
             description: "elitea-main recorded a high or critical {{ "{{" }} $labels.type {{ "}}" }} signal of medium or high confidence in the last {{ $high.window }}. The runbook says how to find the signal in the ledger and what to check."
             runbook_url: "{{ $runbook }}#eliteasecuritysignalhighseverity"
-        # Signals were lost before the ledger or refused by ingest. A value
-        # removed from a signal that was still stored (reason field_*) is
-        # not a lost signal and does not alert. Fires on the first one.
+        # Signals were lost before the ledger or refused by ingest. Fires on
+        # the first one. A value removed from a signal that was still stored
+        # (reason field_*) is not a lost signal and does not alert. Signals
+        # offered while a replica shuts down (closed, shutdown_deadline) are
+        # expected in small numbers on every rollout: they fire only above
+        # dropped.shutdownAbove in the window.
         - alert: EliteaSecuritySignalsDropped
           expr: |
-            (sum by (reason) (increase(elitea_security_signals_dropped_total{reason!~"field_.*"}[{{ $dropped.window }}])) > 0)
+            (sum by (reason) (increase(elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline"}[{{ $dropped.window }}])) > 0)
             or
-            (sum by (reason) (elitea_security_signals_dropped_total{reason!~"field_.*"} unless elitea_security_signals_dropped_total offset {{ $dropped.window }}) > 0)
+            (sum by (reason) (elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline"} unless last_over_time(elitea_security_signals_dropped_total[1h] offset {{ $dropped.window }})) > 0)
+            or
+            (sum by (reason) (increase(elitea_security_signals_dropped_total{reason=~"closed|shutdown_deadline"}[{{ $dropped.window }}])) > {{ $dropped.shutdownAbove }})
           labels:
             severity: warning
           annotations:

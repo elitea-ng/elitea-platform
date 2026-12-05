@@ -61,3 +61,17 @@ func TestReconcileWindowSignalIsOnePerWindowValue(t *testing.T) {
 		t.Fatalf("actor %+v", in.Actor)
 	}
 }
+
+func TestWindowLabelKeepsDistinctWindowsApart(t *testing.T) {
+	for window, want := range map[time.Duration]string{
+		72 * time.Hour: "72h", 90 * time.Minute: "1h30m0s", 100 * time.Minute: "1h40m0s", 30 * time.Minute: "30m0s",
+	} {
+		if got := windowLabel(window); got != want {
+			t.Errorf("windowLabel(%s) = %q, want %q", window, got, want)
+		}
+	}
+	in := reconcileWindowInput(90*time.Minute, time.Now())
+	if !slices.Contains(in.Labels, LabelWindow+"1h30m0s") {
+		t.Fatalf("labels %v", in.Labels)
+	}
+}
