@@ -9,7 +9,9 @@ package securitysignal
 // (signature.go): the body is the gateway's. It still refuses what does not
 // fit, since a refused message is terminated and counted, never ingested:
 // an unknown version, a subject that is not the type's, an event id that is
-// not the message's, an origin other than server.
+// not the message's, an origin other than server (client only on
+// content.jailbreak, E1.6b), an affected actor or a provenance on any type
+// but content.prompt_injection.
 //
 // Mapping to the ingest value: the user id is the subject actor (ingest
 // replaces it by the surrogate), no user is an unknown actor; the
@@ -113,6 +115,35 @@ type gatewayWire struct {
 	Time          time.Time            `json:"time"`
 	Origin        string               `json:"origin"`
 	Locator       *gatewayWireLocator  `json:"locator"`
+	// ActorRole and Provenance are the prompt-attack fields of ADR-0058
+	// E1.6b (#2647); a gateway before it sends neither.
+	ActorRole  string                 `json:"actor_role,omitempty"`
+	Provenance *gatewayWireProvenance `json:"provenance,omitempty"`
+}
+
+// gatewayWireProvenance is the provenance of a content.prompt_injection
+// signal: envelope header values of a trusted request and the keyed digest
+// the gateway made with its content digest key.
+type gatewayWireProvenance struct {
+	Kind           string `json:"kind"`
+	Toolkit        string `json:"toolkit,omitempty"`
+	DocumentID     string `json:"document_id,omitempty"`
+	SourceRecordID string `json:"source_record_id,omitempty"`
+	Digest         string `json:"digest,omitempty"`
+}
+
+// The two prompt-attack types (E1.6b): the only gateway types that may
+// carry origin client, an affected actor or a provenance.
+const (
+	gatewayTypePromptInjection = "content.prompt_injection"
+	gatewayTypeJailbreak       = "content.jailbreak"
+)
+
+// gatewayOriginFits reports whether a gateway signal of signalType may
+// carry origin: server always, client only for content.jailbreak (a prompt
+// attack on a request a client assembled, E1.6b).
+func gatewayOriginFits(signalType, origin string) bool {
+	return origin == OriginServer || origin == OriginClient && signalType == gatewayTypeJailbreak
 }
 
 // DecodeGatewaySignal decodes a verified message body into the ingest
@@ -146,8 +177,12 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		return bad("event_id")
 	case w.Type == "" || !gatewaySubjectFits(subject, w.Type):
 		return bad("subject")
-	case w.Origin != OriginServer:
+	case !gatewayOriginFits(w.Type, w.Origin):
 		return bad("origin")
+	case !gatewayActorRoleFits(w.Type, w.ActorRole):
+		return bad("actor_role")
+	case w.Provenance != nil && (w.Type != gatewayTypePromptInjection || !gatewayProvenanceFits(*w.Provenance)):
+		return bad("provenance")
 	case w.Time.IsZero():
 		return bad("time")
 	case w.ProjectID < 0 || w.UserID < 0 || w.ApplicationID < 0:
@@ -164,12 +199,21 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		ExecutionID: w.ExecutionID,
 		Type:        w.Type,
 		Disposition: Disposition(w.Disposition),
-		Origin:      OriginServer,
+		Origin:      w.Origin,
 		Actor:       InputActor{Type: "unknown"},
 		producer:    "gateway",
 	}
 	if w.UserID > 0 {
-		in.Actor = InputActor{Type: "user", UserID: w.UserID, Role: "subject"}
+		role := "subject"
+		if w.ActorRole == "affected" {
+			// The reader of an injection: never the source (E1.6b).
+			role = "affected"
+		}
+		in.Actor = InputActor{Type: "user", UserID: w.UserID, Role: role}
+	}
+	if p := w.Provenance; p != nil {
+		in.Provenance = &InputProvenance{Kind: p.Kind, Toolkit: p.Toolkit, DocumentID: p.DocumentID,
+			SourceRecordID: p.SourceRecordID, Digest: p.Digest}
 	}
 	if w.ApplicationID > 0 {
 		in.Target = &Target{Type: "application", ID: formatID(w.ApplicationID)}
@@ -202,6 +246,26 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		in.Locator = &SignalLocator{PartIndex: l.PartIndex, ByteStart: l.Start, ByteEnd: l.End}
 	}
 	return in, nil
+}
+
+// gatewayActorRoleFits reports whether a gateway signal of signalType may
+// carry the actor role: none or subject always, affected only on
+// content.prompt_injection (the reader of an injection, E1.6b).
+func gatewayActorRoleFits(signalType, role string) bool {
+	switch role {
+	case "", "subject":
+		return true
+	case "affected":
+		return signalType == gatewayTypePromptInjection
+	}
+	return false
+}
+
+// gatewayProvenanceFits checks the shape of a wire provenance: a known
+// kind and, when set, a keyed digest. The header values are checked by
+// ingest's grammars (a value that fails is dropped and counted).
+func gatewayProvenanceFits(p gatewayWireProvenance) bool {
+	return slices.Contains(provenanceKinds, p.Kind) && (p.Digest == "" || keyedShaped(p.Digest))
 }
 
 // contextLabel is prefix+value when value is set and the result is a

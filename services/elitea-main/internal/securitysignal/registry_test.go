@@ -24,6 +24,7 @@ var recordedTypes = []string{
 	"access.break_glass_activated", "access.break_glass_refused", "access.break_glass_review_overdue",
 	"access.admin_local_signin",
 	"derived.admin_membership_spread",
+	"derived.repeated_prompt_attack", "derived.injection_source",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
 	"resource.breaker_tripped", "resource.suspended",
 	"egress.host_refused", "egress.volume_limit", "egress.token_invalid",
@@ -53,8 +54,8 @@ type sev struct {
 // changed registry value fails here. Every disposition a type can have must
 // have a row here.
 var wantSeverity = map[string][]sev{
-	"content.prompt_injection":          {{blocked, "", SeverityHigh}, {flagged, "", SeverityMedium}},
-	"content.jailbreak":                 {{blocked, "", SeverityMedium}, {flagged, "", SeverityMedium}},
+	"content.prompt_injection":          {{blocked, "", SeverityHigh}, {flagged, "", SeverityMedium}, {warned, "", SeverityMedium}, {masked, "", SeverityMedium}},
+	"content.jailbreak":                 {{blocked, "", SeverityMedium}, {flagged, "", SeverityMedium}, {warned, "", SeverityMedium}, {masked, "", SeverityMedium}},
 	"content.policy_violation":          {{blocked, "", SeverityMedium}, {masked, "", SeverityMedium}, {flagged, "", SeverityMedium}, {warned, "", SeverityMedium}},
 	"content.pii":                       {{masked, "", SeverityLow}, {blocked, "", SeverityMedium}, {flagged, "", SeverityLow}, {warned, "", SeverityLow}},
 	"content.secret":                    {{blocked, "", SeverityHigh}, {masked, "", SeverityHigh}, {flagged, "", SeverityHigh}, {warned, "", SeverityHigh}},
@@ -120,6 +121,8 @@ var wantSeverity = map[string][]sev{
 	"access.admin_local_signin":         {{observed, "default", SeverityHigh}},
 	// ADR-0059 R1.11 (#2578): the derived rule type.
 	"derived.admin_membership_spread": {{observed, "", SeverityHigh}},
+	"derived.repeated_prompt_attack":  {{observed, "", SeverityHigh}},
+	"derived.injection_source":        {{observed, "", SeverityHigh}},
 }
 
 func TestEveryTypeHasADefaultSeverity(t *testing.T) {

@@ -8,6 +8,7 @@ package securitysignal
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -69,9 +70,16 @@ func TestReconcileMappingEqualsTheGateways(t *testing.T) {
 		if conf, ok := r.Confidence(in.Detector.Component, in.Detector.Name); !ok || string(conf) != c.Signal.Confidence {
 			t.Errorf("%s: class %s declares %q (%v), the case says %q", c.Name, in.Detector.Name, conf, ok, c.Signal.Confidence)
 		}
-		if in.Attribution != AttributionReconciled || in.EventID != reconcileTestEventID || in.Origin != OriginServer ||
-			in.ProjectID != 42 || in.ExecutionID != "exec-1" || in.Actor.UserID != 7 || in.producer != "gateway" {
-			t.Errorf("%s: reconciled input %+v", c.Name, in)
+		wantOrigin, wantRole := c.Signal.Origin, c.Signal.ActorRole
+		if wantOrigin == "" {
+			wantOrigin = OriginServer
+		}
+		if wantRole == "" {
+			wantRole = "subject"
+		}
+		if in.Attribution != AttributionReconciled || in.EventID != reconcileTestEventID || in.Origin != wantOrigin ||
+			in.ProjectID != 42 || in.ExecutionID != "exec-1" || in.Actor.UserID != 7 || in.Actor.Role != wantRole || in.producer != "gateway" {
+			t.Errorf("%s: reconciled input %+v, want origin %s role %s", c.Name, in, wantOrigin, wantRole)
 		}
 		if !slices.Contains(in.Labels, "stage:input") {
 			t.Errorf("%s: labels %v lack the stage", c.Name, in.Labels)
@@ -130,56 +138,74 @@ func TestReconcileKeepsOneInputPerEventID(t *testing.T) {
 	}
 }
 
-// The prompt-attack typing of a reconciled verdict (the decision of issue
-// 2350's scope): content.jailbreak with origin client unless a label names
-// the origin; always reconciled when it is called.
-func TestReconciledPromptAttackTyping(t *testing.T) {
-	for _, c := range []struct {
-		labels      []string
-		typ, origin string
-		ok          bool
-	}{
-		{[]string{"slot:prompt_injection", "confidence:medium"}, "content.jailbreak", OriginClient, true},
-		{[]string{"prompt_injection"}, "content.jailbreak", OriginClient, true},
-		{[]string{"slot:prompt_injection", "claimed_part"}, "content.jailbreak", OriginClient, true},
-		{[]string{"slot:prompt_injection", "origin:client_attested"}, "content.jailbreak", OriginClientAttested, true},
-		{[]string{"slot:prompt_injection", "origin:server"}, "content.prompt_injection", OriginServer, true},
-		{[]string{"slot:prompt_injection", "origin:elsewhere"}, "content.jailbreak", OriginClient, true},
-		{[]string{"pii:email"}, "", "", false},
-	} {
-		typ, origin, ok := reconciledPromptAttack(c.labels)
-		if typ != c.typ || origin != c.origin || ok != c.ok {
-			t.Errorf("%v: %q %q %v, want %q %q %v", c.labels, typ, origin, ok, c.typ, c.origin, c.ok)
+// The reconciled prompt-attack signal equals the gateway's for every cell
+// of the table (ADR-0058 E1.6b, #2647): every origin by every combination
+// of found_in labels, through the whole reconcile path (row -> wire ->
+// ingest value) against the gateway's mapping (MapVerdict).
+func TestReconciledPromptAttackEqualsTheGatewayForEveryCell(t *testing.T) {
+	origins := []string{"", guardrailoutcome.OriginServer, guardrailoutcome.OriginClient, "client_attested"}
+	founds := [][]string{nil, {"user_turn"}, {"tool_result"}, {"envelope"}, {"tool_result", "envelope"},
+		{"user_turn", "envelope"}, {"user_turn", "tool_result"}, {"user_turn", "tool_result", "envelope"}}
+	r := Builtin()
+	cells := 0
+	for _, origin := range origins {
+		for _, found := range founds {
+			for _, outcome := range []string{guardrailoutcome.Flagged, guardrailoutcome.Blocked, guardrailoutcome.Warned, guardrailoutcome.Masked} {
+				labels := []string{guardrailoutcome.LabelSlotPromptInjection, guardrailoutcome.ConfidenceLabel(guardrailoutcome.ConfidenceMedium)}
+				if origin != "" {
+					labels = append(labels, guardrailoutcome.OriginLabel(origin))
+				}
+				for _, f := range found {
+					labels = append(labels, guardrailoutcome.FoundInLabel(f))
+				}
+				live, liveOK := guardrailoutcome.MapVerdict(guardrailoutcome.DetectorTypeHTTP, labels, outcome)
+				row := verdictRowOf(gatewaySignalTypeCase{DetectorType: guardrailoutcome.DetectorTypeHTTP, Labels: labels, Outcome: outcome})
+				in, ok := reconcileInput(reconcileSourceVerdicts, row)
+				if ok != liveOK {
+					t.Errorf("%v %s: reconciled %v, the gateway %v", labels, outcome, ok, liveOK)
+					continue
+				}
+				if !ok {
+					continue
+				}
+				cells++
+				wantRole := live.ActorRole
+				if in.Type != live.Type || in.Origin != live.Origin || in.Actor.Role != wantRole || in.Attribution != AttributionReconciled ||
+					in.Provenance != nil {
+					t.Errorf("%v %s: reconciled %s origin %s role %s, the gateway %+v", labels, outcome, in.Type, in.Origin, in.Actor.Role, live)
+				}
+				if _, err := r.DefaultSeverity(in.Type, in.Disposition, ""); err != nil {
+					t.Errorf("%v %s: the registry refuses %s/%s: %v", labels, outcome, in.Type, in.Disposition, err)
+				}
+			}
 		}
 	}
-	for _, typ := range []string{"content.jailbreak", "content.prompt_injection"} {
-		if _, ok := Builtin().Lookup(typ); !ok {
-			t.Errorf("%s is not a registry type", typ)
-		}
+	if cells == 0 {
+		t.Fatal("no cell gave a signal")
 	}
 }
 
-// Guard for E1.6b (#2647): reconcile follows MapVerdict exactly, and
-// reconciledPromptAttack is not called while MapVerdict gives no signal for
-// a prompt-attack verdict. When #2647 makes MapVerdict (and so the gateway)
-// type those verdicts, this fails until reconcile types them too: call
-// reconciledPromptAttack from verdictWire and replace this guard with a
-// test of the reconciled prompt-attack signal.
-func TestPromptAttackReconcileWaitsForTheGateway(t *testing.T) {
-	attacks := 0
-	for _, c := range readGatewaySignalTypeCases(t) {
-		if _, _, isAttack := reconciledPromptAttack(c.Labels); !isAttack {
-			continue
-		}
-		attacks++
-		if _, ok := guardrailoutcome.MapVerdict(c.DetectorType, c.Labels, c.Outcome); ok && !guardrailoutcome.IsErrorOutcome(c.Outcome) {
-			t.Errorf("%s: MapVerdict now types a prompt-attack verdict; reconcile must type it as well (call reconciledPromptAttack in verdictWire, #2647)", c.Name)
-		}
-		if _, ok := reconcileInput(reconcileSourceVerdicts, verdictRowOf(c)); ok && !guardrailoutcome.IsErrorOutcome(c.Outcome) {
-			t.Errorf("%s: reconcile backfills a prompt-attack verdict the gateway does not publish", c.Name)
+// A prompt-attack row a gateway wrote before E1.6b (no origin label) gave
+// no signal on the stream, so reconcile backfills none: a backfill pass
+// over such rows yields zero inputs (the reconciled counter cannot move),
+// which keeps the reconciled-signal rate alert (#2637) quiet on upgrade.
+func TestLegacyPromptAttackRowsStaySilent(t *testing.T) {
+	var rows []reconcileRow
+	for n, labels := range [][]string{
+		{"confidence:medium", "prompt_injection", "slot:prompt_injection"},
+		{"confidence:medium", "prompt_injection"},
+		{"claimed_part:envelope", "confidence:medium", "prompt_injection", "slot:prompt_injection"},
+		{"claimed_part:tool_result", "prompt_injection", "slot:prompt_injection"},
+	} {
+		for _, outcome := range []string{guardrailoutcome.Flagged, guardrailoutcome.Blocked} {
+			row := verdictRowOf(gatewaySignalTypeCase{DetectorType: guardrailoutcome.DetectorTypeHTTP, Labels: labels, Outcome: outcome})
+			row.id = int64(len(rows) + 1)
+			row.eventID = fmt.Sprintf("0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f%04x", n*2+len(rows))
+			rows = append(rows, row)
 		}
 	}
-	if attacks == 0 {
-		t.Fatal("the case file has no prompt-attack verdict; the guard checks nothing")
+	inputs, _ := reconcileInputs(reconcileSourceVerdicts, rows)
+	if len(inputs) != 0 {
+		t.Fatalf("a backfill pass over %d legacy prompt-attack rows gave %d signals: %+v", len(rows), len(inputs), inputs)
 	}
 }
