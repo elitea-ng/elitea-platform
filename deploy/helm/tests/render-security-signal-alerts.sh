@@ -5,8 +5,10 @@
 # Renders templates/main/security-signals-monitoring.yaml and checks:
 #   - with the Prometheus Operator API and the default listener, one
 #     PrometheusRule holding exactly EliteaSecuritySignalHighSeverity,
-#     EliteaSecuritySignalsDropped, EliteaSecuritySignalIngestLag and
-#     EliteaSecuritySignalsReconciled, each with its expression, the
+#     EliteaSecuritySignalsDropped, EliteaSecuritySignalIngestLag,
+#     EliteaSecuritySignalsReconciled and (E0.17, #2643)
+#     EliteaAuthFailureBurst and EliteaEgressRefusalSpike, each with its
+#     expression, the
 #     Alertmanager severity warning and a runbook_url into the runbook page,
 #     and no PodMonitor (the safety or the audit export PodMonitor scrapes
 #     the port; a second one would double every sum());
@@ -31,7 +33,16 @@
 #     does not fire on its old total;
 #   - EliteaSecuritySignalIngestLag fires above its threshold only;
 #   - EliteaSecuritySignalsReconciled fires on a sustained reconciled rate,
-#     not on a single event and not on the burst after an upgrade.
+#     not on a single event and not on the burst after an upgrade;
+#   - EliteaAuthFailureBurst fires on the first derived.authn_burst signal
+#     and on a late series, resolves after the window, does not fire on a
+#     scrape gap over an old total, and not on raw access.authn_failed
+#     signals (the rule decides what a burst is, not the alert);
+#   - EliteaEgressRefusalSpike fires above its threshold and not at or below
+#     it, summed over the three egress types.
+# Mutations of the rendered rule (the burst alert's late-series arm or
+# its type, the egress threshold) must make the fixture FAIL: a fixture that
+# passes whatever the rule says proves nothing.
 #
 # PROMTOOL names the binary (default: promtool on PATH). CI sets
 # SECURITY_SIGNAL_ALERTS_REQUIRE_PROMTOOL=1, so a missing promtool fails the
@@ -80,6 +91,26 @@ got="$(render | kinds)"
 got="$(render --api-versions monitoring.coreos.com/v1 --set main.securitySignalAlerts.enabled=false | kinds)"
 [ -z "$got" ] || fail "with the alerts off: want nothing, got '$got'"
 
+# A threshold that is no threshold is refused at render time, naming the key.
+for bad in 0 -5 2.5 ten; do
+  out="$("$HELM_BIN" template elitea "$DIR/helm/elitea" -n elitea -f "$FEATURES_OFF" \
+    --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1 \
+    --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
+    --api-versions monitoring.coreos.com/v1 --set "main.securitySignalAlerts.egressRefusalSpike.above=$bad" \
+    --show-only templates/main/security-signals-monitoring.yaml 2>&1 || true)"
+  case "$out" in
+    *egressRefusalSpike*) ;;
+    *) fail "egressRefusalSpike.above=$bad was not refused: $out" ;;
+  esac
+done
+
+# The egress category the spike alert reads is a category of the signal
+# registry (elitea-main's taxonomy); derived.authn_burst is not registered
+# until E2.8 (#2367), and the alert then matches no series (checked by the
+# fixture: no error, no alert).
+grep -q '"egress\.host_refused"' "$REPO/services/elitea-main/internal/securitysignal/taxonomy_v1.go" \
+  || fail "the registry has no egress.host_refused type: EliteaEgressRefusalSpike reads category=\"egress\""
+
 render --api-versions monitoring.coreos.com/v1 > "$TMP/render.yaml"
 render --api-versions monitoring.coreos.com/v1 > "$TMP/render-again.yaml"
 [ -s "$TMP/render.yaml" ] || fail "the default render is empty"
@@ -94,6 +125,8 @@ render --api-versions monitoring.coreos.com/v1 --set main.securitySignalAlerts.l
   --set main.securitySignalAlerts.dropped.shutdownAbove=3 \
   --set-string main.securitySignalAlerts.reconciled.window=1h --set main.securitySignalAlerts.reconciled.above=5 \
   --set-string main.securitySignalAlerts.reconciled.for=3h \
+  --set-string main.securitySignalAlerts.authFailureBurst.window=15m \
+  --set-string main.securitySignalAlerts.egressRefusalSpike.window=30m --set main.securitySignalAlerts.egressRefusalSpike.above=200 \
   --set-string global.publicUrl=https://elitea.example.invalid > "$TMP/custom.yaml"
 
 python3 - "$TMP/render.yaml" "$TMP/rules.yaml" "$TMP/custom.yaml" <<'PY'
@@ -128,6 +161,11 @@ want = {
         "max by (source) (elitea_security_signal_ingest_lag_seconds) > 300", "5m"),
     "EliteaSecuritySignalsReconciled": (
         "sum (increase(elitea_security_signals_reconciled_total[30m])) > 0", "2h"),
+    "EliteaAuthFailureBurst": (
+        '(sum (increase(elitea_security_signals_total{type="derived.authn_burst"}[10m])) > 0) or '
+        '(sum (elitea_security_signals_total{type="derived.authn_burst"} unless last_over_time(elitea_security_signals_total[1h] offset 10m)) > 0)', None),
+    "EliteaEgressRefusalSpike": (
+        'sum (increase(elitea_security_signals_total{category="egress"}[10m])) > 50', None),
 }
 
 rule = rule_of(sys.argv[1])
@@ -159,6 +197,8 @@ checks = [
     ("EliteaSecuritySignalIngestLag", flat(c["EliteaSecuritySignalIngestLag"]["expr"]).endswith("> 900")),
     ("EliteaSecuritySignalsReconciled", flat(c["EliteaSecuritySignalsReconciled"]["expr"]) == "sum (increase(elitea_security_signals_reconciled_total[1h])) > 5"
         and c["EliteaSecuritySignalsReconciled"]["for"] == "3h"),
+    ("EliteaAuthFailureBurst", "[15m]" in c["EliteaAuthFailureBurst"]["expr"] and "offset 15m" in c["EliteaAuthFailureBurst"]["expr"]),
+    ("EliteaEgressRefusalSpike", flat(c["EliteaEgressRefusalSpike"]["expr"]) == 'sum (increase(elitea_security_signals_total{category="egress"}[30m])) > 200'),
     ("runbook_url", c["EliteaSecuritySignalsDropped"]["annotations"]["runbook_url"]
         == "https://elitea.example.invalid/docs/deployment/security-signals-runbook/#eliteasecuritysignalsdropped"),
 ]
@@ -167,7 +207,7 @@ for name, ok in checks:
         sys.exit(f"render-security-signal-alerts: {name} does not follow its value")
 yaml.safe_dump({"groups": rule["spec"]["groups"]}, open(sys.argv[2], "w"))
 PY
-echo "render-security-signal-alerts: the chart renders the four rules"
+echo "render-security-signal-alerts: the chart renders the six rules"
 
 if ! command -v "$PROMTOOL" >/dev/null 2>&1; then
   if [ "${SECURITY_SIGNAL_ALERTS_REQUIRE_PROMTOOL:-0}" = "1" ]; then
@@ -180,4 +220,32 @@ fi
 cp "$DIR/helm/tests/fixtures/security-signal-alerts.test.yaml" "$TMP/security-signal-alerts.test.yaml"
 "$PROMTOOL" check rules "$TMP/rules.yaml"
 "$PROMTOOL" test rules "$TMP/security-signal-alerts.test.yaml"
+
+# Mutations: each changed rule must fail the fixture.
+mutate() {
+  local name="$1" from="$2" to="$3"
+  python3 - "$TMP/rules.yaml" "$from" "$to" > "$TMP/mutant.yaml" <<'PY'
+import sys, yaml
+doc = yaml.safe_load(open(sys.argv[1]))
+hit = False
+for g in doc["groups"]:
+    for r in g["rules"]:
+        if sys.argv[2] in r["expr"]:
+            r["expr"], hit = r["expr"].replace(sys.argv[2], sys.argv[3]), True
+if not hit:
+    sys.exit(f"mutation target not in the rule: {sys.argv[2]}")
+print(yaml.safe_dump(doc), end="")
+PY
+  mkdir -p "$TMP/m"
+  cp "$TMP/mutant.yaml" "$TMP/m/rules.yaml"
+  cp "$TMP/security-signal-alerts.test.yaml" "$TMP/m/"
+  if "$PROMTOOL" test rules "$TMP/m/security-signal-alerts.test.yaml" >/dev/null 2>&1; then
+    fail "the fixture passes the mutated rule ($name)"
+  fi
+}
+mutate "burst without its late-series arm" \
+  'unless last_over_time(elitea_security_signals_total[1h] offset 10m)' 'unless elitea_security_signals_total offset 10m'
+mutate "burst on raw authn_failed" 'type="derived.authn_burst"' 'type=~"derived.authn_burst|access.authn_failed"'
+mutate "egress threshold lowered" '[10m])) > 50' '[10m])) > 40'
+mutate "egress threshold raised" '[10m])) > 50' '[10m])) > 60'
 echo "render-security-signal-alerts: passed"

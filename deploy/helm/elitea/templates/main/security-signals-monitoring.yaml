@@ -25,7 +25,14 @@
        holds the two together). The Alertmanager severity is separate from
        the signal severity: all four are warning (ADR-0058 makes none of
        them critical). The volume stream's alerts are E1.10b (#2650); the
-       gateway's own rules live on the gateway listener (E1.10a/b/c). */ -}}
+       gateway's own rules live on the gateway listener (E1.10a/b/c):
+       templates/llmGateway/prometheusrule.yaml (E1.10b, #2650).
+
+       EliteaAuthFailureBurst and EliteaEgressRefusalSpike (E0.17, #2643)
+       read the same signal counter by its type and category labels. The
+       type derived.authn_burst is registered by the rule of E2.8 (#2367):
+       until then no such series exists and the alert matches nothing (it
+       neither errors nor fires). */ -}}
 {{- $alerts := .Values.main.securitySignalAlerts | default dict }}
 {{- if $alerts.enabled }}
 {{- $runbook := $alerts.runbookUrl }}
@@ -40,6 +47,9 @@
 {{- $dropped := $alerts.dropped | default dict }}
 {{- $lag := $alerts.ingestLag | default dict }}
 {{- $reconciled := $alerts.reconciled | default dict }}
+{{- $burst := $alerts.authFailureBurst | default dict }}
+{{- $egress := $alerts.egressRefusalSpike | default dict }}
+{{- $egressAbove := include "elitea.integer" (dict "field" "main.securitySignalAlerts.egressRefusalSpike.above" "value" $egress.above "min" 1) }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -115,5 +125,36 @@ spec:
             summary: "Security signals keep arriving through reconcile, not through the stream"
             description: "The reconcile routine has rebuilt more than {{ $reconciled.above }} gateway signal(s) per {{ $reconciled.window }} for {{ $reconciled.for }}: the gateway's signal stream is not delivering them."
             runbook_url: "{{ $runbook }}#eliteasecuritysignalsreconciled"
+        # The correlation rule derived.authn_burst fired (E2.8, #2367): ten
+        # failed sign-ins for one account in 5 minutes, or a client the
+        # sign-in limiter kept refusing. Fires on the first derived signal and
+        # resolves after the window. Not a detector of signed-out traffic: a
+        # request without any credential raises no signal at all. Late-series
+        # arm as above: a restart between scrapes still fires, a scrape gap
+        # over an old total does not.
+        - alert: EliteaAuthFailureBurst
+          expr: |
+            (sum (increase(elitea_security_signals_total{type="derived.authn_burst"}[{{ $burst.window }}])) > 0)
+            or
+            (sum (elitea_security_signals_total{type="derived.authn_burst"} unless last_over_time(elitea_security_signals_total[1h] offset {{ $burst.window }})) > 0)
+          labels:
+            severity: warning
+          annotations:
+            summary: "A failed sign-in burst was detected"
+            description: "The rule derived.authn_burst fired about {{ "{{" }} $value | humanize {{ "}}" }} time(s) in the last {{ $burst.window }}: repeated failed sign-ins for one account, or a client the sign-in limiter kept refusing."
+            runbook_url: "{{ $runbook }}#eliteaauthfailureburst"
+        # Egress refusals (egress.host_refused, egress.volume_limit,
+        # egress.token_invalid) above a platform-wide rate. The counter counts
+        # every raw signal, also those the ledger coalesced or capped, so
+        # this is the true rate. No grouping: one series for the platform,
+        # never by project or agent.
+        - alert: EliteaEgressRefusalSpike
+          expr: sum (increase(elitea_security_signals_total{category="egress"}[{{ $egress.window }}])) > {{ $egressAbove }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "Egress refusals are above their threshold"
+            description: "{{ "{{" }} $value | humanize {{ "}}" }} egress refusal signal(s) in the last {{ $egress.window }}, more than {{ $egressAbove }}."
+            runbook_url: "{{ $runbook }}#eliteaegressrefusalspike"
 {{- end }}
 {{- end }}

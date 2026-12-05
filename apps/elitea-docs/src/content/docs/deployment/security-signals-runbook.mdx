@@ -1,13 +1,13 @@
 ---
 title: "Security signals runbook"
-description: "What each security signal alert means, what to check and what to do: high severity signals, dropped signals, ingest lag and signals that keep arriving through reconcile. Each alert's runbook_url points to its section here."
+description: "What each security signal alert means, what to check and what to do: high severity signals, dropped signals, ingest lag, reconciled signals, failed sign-in bursts, egress refusal spikes and the LLM gateway's guardrail and signal stream alerts. Each alert's runbook_url points to its section here."
 ---
 
 This runbook is the operator procedure for the security signal alerts that the chart ships (ADR-0058 decision 9). Every alert carries a `runbook_url` annotation that points to its section on this page. [Security-signal metrics](/deployment/operations#security-signal-metrics) describes the series the alerts read, and [Security signal ledger](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-ledger) explains what a signal is.
 
 ## Where the alerts come from
 
-elitea-main serves the signal metrics on its metrics port (`ELITEA_AUDIT_EXPORT_METRICS_ADDR`, default `:9464`, port name `audit-metrics`), also when the audit export is off. Wherever the Prometheus Operator API is available and something scrapes that port (the PodMonitor of the runtime safety alerts, or the audit export's), the chart renders the PrometheusRule `<release>-security-signals` with four alerts:
+elitea-main serves the signal metrics on its metrics port (`ELITEA_AUDIT_EXPORT_METRICS_ADDR`, default `:9464`, port name `audit-metrics`), also when the audit export is off. Wherever the Prometheus Operator API is available and something scrapes that port (the PodMonitor of the runtime safety alerts, or the audit export's), the chart renders the PrometheusRule `<release>-security-signals` with six alerts:
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
@@ -15,16 +15,55 @@ elitea-main serves the signal metrics on its metrics port (`ELITEA_AUDIT_EXPORT_
 | `EliteaSecuritySignalsDropped` | A signal was lost before the ledger or refused by ingest. | warning |
 | `EliteaSecuritySignalIngestLag` | The oldest waiting signal of a source has waited more than 300 seconds, for 5 minutes. | warning |
 | `EliteaSecuritySignalsReconciled` | The reconcile routine keeps rebuilding gateway signals for 2 hours. | warning |
+| `EliteaAuthFailureBurst` | The detection rule `derived.authn_burst` fired in the last 10 minutes. | warning |
+| `EliteaEgressRefusalSpike` | More than 50 egress refusal signals in 10 minutes, platform-wide. | warning |
+
+The LLM gateway serves its own counters on its `/metrics` (port `http`, `:8083`). Wherever the Prometheus Operator API is available and something scrapes the gateway (its PodMonitor, on by default, the `prometheus.io` annotations, or `llmGateway.metrics.scrapedExternally`), the chart renders a second PrometheusRule, `elitea-llm-gateway-security`, with five alerts:
+
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `EliteaGuardrailBlockSpike` | More than 20 guardrail blocks in 10 minutes, and a block rate over 3 times the average rate of the 24 hours before. | warning |
+| `EliteaGuardrailFailOpen` | A guardrail detector failed on a fail-open entry, so a request was served without its inspection. | warning |
+| `EliteaGuardrailVerdictsDropped` | Guardrail verdict rows or request-log rows were dropped unwritten. | warning |
+| `EliteaGatewaySecuritySignalsDropped` | The gateway dropped a security signal from its queue or could not publish one. | warning |
+| `EliteaSecuritySignalStreamNearlyFull` | A gateway signal stream holds more than 80% of its byte limit, for 5 minutes. | warning |
+
+The stream alert reads the NATS exporter's `nats_stream_total_bytes`, so it renders only where that exporter is scraped: the bundled exporter with its PodMonitor (`nats.promExporter.enabled`, on by default, and `nats.promExporter.podMonitor.enabled`, OFF by default), or with `llmGateway.metrics.prometheusRule.streamNearlyFull.exporterScrapedExternally` set because your own scrape covers the exporter. **By default the stream alert is not rendered**: turn on the exporter's PodMonitor where the Prometheus Operator runs to get it.
 
 The Alertmanager `severity` label is separate from the signal's severity. Route the alerts to your on-call: Elitea does not page a person.
 
-The values are under `main.securitySignalAlerts` in the chart: `enabled`, `labels` (the labels your Prometheus selects), `runbookUrl` (empty: this page under `global.publicUrl`, else the public docs site), `highSeverity.window`, `dropped.window` and `dropped.shutdownAbove`, `ingestLag.seconds` and `ingestLag.for`, and `reconciled.window`, `reconciled.above` and `reconciled.for`. Without the Prometheus Operator, scrape the port with your own monitoring and copy the rules from `deploy/helm/elitea/templates/main/security-signals-monitoring.yaml`.
+The values are under `main.securitySignalAlerts` in the chart: `enabled`, `labels` (the labels your Prometheus selects), `runbookUrl` (empty: this page under `global.publicUrl`, else the public docs site), `highSeverity.window`, `dropped.window` and `dropped.shutdownAbove`, `ingestLag.seconds` and `ingestLag.for`, `reconciled.window`, `reconciled.above` and `reconciled.for`, `authFailureBurst.window`, and `egressRefusalSpike.window` and `egressRefusalSpike.above`. The gateway's are under `llmGateway.metrics.prometheusRule` (see [Tune the thresholds](#tune-the-thresholds)). Without the Prometheus Operator, scrape the ports with your own monitoring and copy the rules from `deploy/helm/elitea/templates/main/security-signals-monitoring.yaml` and `deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml`.
 
 Each counter exists at `0` from the first scrape, so the first event fires the alert. A series that first appears already above `0` (a restart between two scrapes, or the first signal of an overridden severity) is caught too. A series that only went missing for a while (a scrape gap, a new Prometheus scraping old series) is compared with its last sample of the hour before, so its old total does not fire.
 
+### Tune the thresholds
+
+The thresholds are conservative defaults, not measured values: they are set to stay quiet on a normal day, and an install learns its own levels. Watch the series for a week, then set the values in your chart values file. A window is a Prometheus duration (`10m`, `1h`); the values schema refuses anything else, a threshold below 1, a negative multiple and a fraction outside 0 to 1.
+
+| Value | Default | Raise it when | Lower it when |
+| --- | --- | --- | --- |
+| `main.securitySignalAlerts.egressRefusalSpike.above` per `.window` | 50 per `10m` | Agents routinely try hosts outside the allowlist, so refusals are normal. | Egress is rare and every refusal matters. |
+| `main.securitySignalAlerts.authFailureBurst.window` | `10m` | You want the alert to stay open longer after a burst. | You want it to resolve sooner. The rule decides what a burst is, not this value. |
+| `llmGateway.metrics.prometheusRule.blockSpike.above` per `.window` | 20 per `10m` | Many users and many blocks: the floor fires on a normal busy hour. | A small install where a handful of blocks is already unusual. |
+| `llmGateway.metrics.prometheusRule.blockSpike.baselineMultiple` | `3` | Your block rate swings a lot through the day. | Set `0` to use the floor alone (see below). |
+| `llmGateway.metrics.prometheusRule.failOpen.window` and `.evidenceDropped.window` | `10m` | You want the alert to stay open longer. | You want it to resolve sooner. Both fire on the first event, whatever the window. |
+| `llmGateway.metrics.prometheusRule.streamNearlyFull.fraction` and `.for` | `0.8` for `5m` | A stream that is often near its limit during floods and drains on its own. | You want more time between the alert and a full stream. |
+
+`EliteaGuardrailBlockSpike` fires only when BOTH the floor and the baseline arm agree. A deployment with few blocks has a 24 hour baseline near 0, so the baseline arm agrees with almost anything and the floor decides. A deployment that blocks many requests every day can never fire on the baseline arm alone: a steady high rate is its own baseline. If your block rate grows steadily (a new policy, more users) and you want the floor alone to decide, set `baselineMultiple` to `0`. The baseline is the average rate over the hours of the last day that have data, so a new install with a few hours of history compares with those hours; no history at all (a new install, a new Prometheus) reads as a baseline of 0, and the floor decides.
+
+The stream alert divides each stream's bytes by the byte limit the NATS bootstrap Job creates that stream with: `natsBootstrap.securitySignals.maxBytes` (1 GiB) for `GATEWAY_SECURITY_SIGNALS` and `natsBootstrap.securitySignalsVolume.maxBytes` (256 MiB) for `GATEWAY_SECURITY_SIGNALS_VOLUME`. Change those values and the alert follows; there is no second setting. A stream whose limit is `0` or `-1` (no limit) has no stream alert.
+
 ### Series that are not exported yet
 
-The checklist in [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive) and other pages name further elitea-main counters: `elitea_security_signal_drain_total`, `elitea_security_signal_signature_refused_total`, `elitea_security_signal_ingest_total`, `elitea_security_signal_epoch_links_total`, `elitea_security_signal_idle_rotation_total`, `elitea_security_signal_window_sweep_total`, `elitea_security_signal_key_state` and the other key and report counters. elitea-main records them, but does not export them to Prometheus yet; that comes with the OpenTelemetry metrics export (issue 2441). No alert reads them. Until then, use elitea-main's log lines, which this page names for each check. The four series above and the LLM gateway's own counters (`gateway_security_signal_publish_failed_total{type,stream}`, `gateway_security_signal_dropped_total`, on the gateway's `/metrics`) are exported today.
+The checklist in [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive) and other pages name further elitea-main counters: `elitea_security_signal_drain_total`, `elitea_security_signal_signature_refused_total`, `elitea_security_signal_ingest_total`, `elitea_security_signal_epoch_links_total`, `elitea_security_signal_idle_rotation_total`, `elitea_security_signal_window_sweep_total`, `elitea_security_signal_key_state` and the other key and report counters. elitea-main records them, but does not export them to Prometheus yet; that comes with the OpenTelemetry metrics export (issue 2441). No alert reads them. Until then, use elitea-main's log lines, which this page names for each check. The series above and the LLM gateway's own counters (`gateway_refusals_total{reason}`, `gateway_guardrail_outcomes_total{stage,outcome}`, `gateway_guardrail_verdict_write_failures_total`, `gateway_request_log_dropped_total`, `gateway_security_signal_publish_failed_total{type,stream}`, `gateway_security_signal_dropped_total`, on the gateway's `/metrics`) are exported today.
+
+### Signals no producer raises yet
+
+Two alerts read signal types that nothing raises yet. They are valid rules and evaluate without error; they have no data, and cannot fire, until the producers ship:
+
+- `EliteaAuthFailureBurst` reads `derived.authn_burst`. The detection rule that writes it, and registers the type, is E2.8 (issue 2367). Until then there is no such series. The raw failed sign-in signals it counts (`access.authn_failed`, `access.authn_throttled`) are recorded today, but the alert does not read them: what a burst is (per account, per client) is the rule's decision.
+- `EliteaEgressRefusalSpike` reads the category `egress` (`egress.host_refused`, `egress.volume_limit`, `egress.token_invalid`). Its producers are the egress stories of E3 (the egress proxy's signals, issue 2376; host refusals reported through the report service, issue 2375). Until then the series stay at `0`.
+
 
 ### Find a signal
 
@@ -96,3 +135,90 @@ What happens to signals when one of the paths from a producer to the ledger fail
 4. elitea-main logs `security signal reconcile: backfilled gateway signals the stream did not deliver` with the count for each round that rebuilt something.
 
 **What to do.** Fix the stream path. Nothing is lost while reconcile rebuilds the signals, but rebuilt signals arrive minutes late, carry no gateway signature (their attribution is `reconciled`), and lose the labels the rows do not keep. Signals without a table backstop (`content.provider_refusal`, `access.authn_failed`, `egress.host_refused`) are lost on the same broken path: they raise `platform.signal_dropped`. See [Reconciled security signals](/deployment/operations#reconciled-security-signals).
+
+## EliteaAuthFailureBurst
+
+**What it means.** A `derived.authn_burst` signal was recorded in the last 10 minutes (`authFailureBurst.window`): the detection rule for repeated failed sign-ins fired. What counts as a burst (per account, per client, its thresholds and its severity) is the rule's definition, documented with the rule when it ships; this alert only reports that it fired. The alert fires on the first derived signal and resolves one window after the last. It has no labels other than `severity`: the account and the client are in the signal, not in the alert. No data until E2.8 (issue 2367) ships the rule (see [Signals no producer raises yet](#signals-no-producer-raises-yet)).
+
+It is not a detector of signed-out traffic. A request that carries no credential at all raises no signal, so a flood of anonymous requests never fires this alert. It counts failed attempts with a credential: a wrong password, a refused token, a limiter refusal.
+
+**What to check.**
+
+1. The derived signal in the ledger (see [Find a signal](#find-a-signal)): `signal_type = 'derived.authn_burst'`. It lists the failed attempts it stands for, and its subject is the account or the client key.
+2. Whether it is one account (a forgotten password, a stale token in a script) or many: several `derived.authn_burst` signals with different subjects in a short time point to an attempt against many accounts.
+3. If the derived signal is `high` or `critical` (see [Security signal types](/reference/security-signal-types)), `EliteaSecuritySignalHighSeverity` fires for it too: handle the two as one event.
+
+**What to do.** For one account, contact its owner and check its recent successful sign-ins. For an attempt against many accounts or from one client range, block the source at your edge and check the sign-in limiter's settings. Rotate any credential the attempts may have reached.
+
+## EliteaEgressRefusalSpike
+
+**What it means.** More than 50 egress refusal signals (`egressRefusalSpike.above`) were recorded in the last 10 minutes (`egressRefusalSpike.window`), summed over `egress.host_refused`, `egress.volume_limit` and `egress.token_invalid`, for the whole platform. The signal counter counts every refusal, also those the ledger folded into a coalescing window, so this is the true rate. The alert has no project or agent label. No data until the E3 egress producers ship (see [Signals no producer raises yet](#signals-no-producer-raises-yet)).
+
+**What to check.**
+
+1. Which type: `sum by (type) (increase(elitea_security_signals_total{category="egress"}[1h]))`.
+2. Which runs and projects: find the signals in the ledger (see [Find a signal](#find-a-signal)) by `signal_type LIKE 'egress.%'`. Many refusals from one run usually mean an agent retrying a blocked host in a loop.
+3. `egress.token_invalid` in numbers: something sends egress requests with a missing, expired or invalid run token. That is not an agent mistake: find the source.
+
+**What to do.** For an agent in a loop, stop the run and fix the agent or its tool. For a host that should be reachable, add it to the egress allowlist. For invalid tokens, treat it as a security event.
+
+## EliteaGuardrailBlockSpike
+
+**What it means.** The gateway's guardrails blocked more than 20 requests (`blockSpike.above`) in the last 10 minutes (`blockSpike.window`), and the block rate in that window is over 3 times (`blockSpike.baselineMultiple`) the rate of the 24 hours before it. It reads `gateway_refusals_total{reason="guardrail_blocked"}`, summed over the replicas. The alert has no project, agent or user label. See [Tune the thresholds](#tune-the-thresholds) for why a busy deployment can only fire it on a real rise.
+
+**What to check.**
+
+1. Which detectors block: the guardrail verdict signals in the ledger (`signal_type LIKE 'content.%'`, see [Find a signal](#find-a-signal)), and `EliteaSecuritySignalHighSeverity` for the same window.
+2. One project or many: the signals carry the project. One user sending blocked prompts again and again, a new agent whose prompts trip a detector, and a guardrail rule changed in the last hour look alike in this alert.
+3. Did a guardrail setting change? A new or tightened rule raises the block rate on purpose: check the administration audit log.
+
+**What to do.** For a rule change, confirm it was intended. For one user or agent, follow your incident process for the content. For a detector that blocks legitimate traffic, adjust its rule.
+
+## EliteaGuardrailFailOpen
+
+**What it means.** A guardrail detector failed on an entry whose fail mode is open, in the last 10 minutes (`failOpen.window`): the request was served without that detector's inspection. It reads `gateway_guardrail_outcomes_total{outcome="error_open"}` and fires on the first one, per `stage` (`input` or `output`). A series that appears late (a replica restarted between scrapes) still fires; a scrape gap over an old total does not.
+
+**What to check.**
+
+1. Which detector: the `content.guardrail_unavailable` signals in the ledger with disposition `error_open`.
+2. Why it failed: the gateway log around the time (a detector service unreachable, a timeout).
+3. How many requests went through uninspected: `sum by (stage) (increase(gateway_guardrail_outcomes_total{outcome="error_open"}[1h]))`.
+
+**What to do.** Restore the detector. If the entry must never be bypassed, set its fail mode to closed: a failure then refuses the request (`error_closed`) instead of serving it.
+
+## EliteaGuardrailVerdictsDropped
+
+**What it means.** The gateway dropped guardrail verdict rows (`gateway_guardrail_verdict_write_failures_total`) or request-log rows (`gateway_request_log_dropped_total`) unwritten, in the last 10 minutes (`evidenceDropped.window`). The `counter` label names which. Fires on the first one. A failed verdict write is retried and held first; a row is dropped only when the held queue overflows, the database refuses the row for good, or the queue is left at shutdown. A request-log row is dropped when its bounded buffer is full. These rows are the table backstop the reconcile routine rebuilds lost signals from: a signal whose row is also gone is lost.
+
+**What to check.**
+
+1. The database: is it slow, full or refusing writes? The gateway log names the error.
+2. The request load: a burst can fill the request-log buffer.
+3. A rollout: rows still queued when a replica shuts down are dropped. That is a real loss of evidence, so the alert fires for it too (there is no rollout allowance: the counter has no reason label to tell a shutdown drop apart). A drop that coincides with a rollout means a replica stopped before its queue drained: check the pod's termination grace period and the database during the rollout.
+
+**What to do.** Fix the database or give the gateway more replicas. Rows that were dropped are not recovered.
+
+## EliteaGatewaySecuritySignalsDropped
+
+**What it means.** The gateway did not deliver security signals to its stream in the last 10 minutes (`evidenceDropped.window`). The `counter` label names why: `gateway_security_signal_dropped_total` (an in-memory queue was full, a signal failed its grammar, or the gateway was stopping) or `gateway_security_signal_publish_failed_total` (the publish failed: no NATS connection, a full stream, a timeout, or signing off), with the signal `type` and the `stream` (`signal` or `volume`). Fires on the first one, also for a late series, never on a scrape gap.
+
+Signals with a table backstop (guardrail verdicts, rate-limit and budget refusals) are rebuilt by the reconcile routine, so for them this is a delay. The three types without one (`content.provider_refusal`, `access.authn_failed`, `egress.host_refused`) are lost, and elitea-main raises `platform.signal_dropped` for them.
+
+**What to check.** Follow step 5 of [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive): the gateway's NATS connection, its signing key (`gateway_security_signal_sign_total{result="key_missing"}`), and whether the stream is full (`EliteaSecuritySignalStreamNearlyFull`). The table [When a security-signal delivery path fails](/deployment/operations#when-a-security-signal-delivery-path-fails) says where each signal is in each case.
+
+**What to do.** Fix the delivery path. A flood of rate-limit refusals that fills the volume queue is expected and drops only refusal signals; their request-log rows are reconciled.
+
+## EliteaSecuritySignalStreamNearlyFull
+
+**What it means.** A gateway signal stream has held more than 80% (`streamNearlyFull.fraction`) of its byte limit for 5 minutes (`streamNearlyFull.for`). The `stream_name` label is `GATEWAY_SECURITY_SIGNALS` or `GATEWAY_SECURITY_SIGNALS_VOLUME`; each is measured against its own limit (`natsBootstrap.securitySignals.maxBytes`, `natsBootstrap.securitySignalsVolume.maxBytes`). A full stream refuses new signals (discard `new`), so this fires before the gateway's publishes start to fail.
+
+**What to check.**
+
+1. Is elitea-main draining? `EliteaSecuritySignalIngestLag` for `gateway_stream` or `gateway_volume_stream`, and [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive): a paused or detached drain fills its stream.
+2. A flood: a full volume stream during a flood of rate-limit refusals is expected and never refuses a content signal (see [The volume signal stream](/deployment/operations#the-volume-signal-stream)).
+
+**What to do.** Fix the drain; the stream empties as elitea-main ingests it. If the stream fills during normal load, raise its `maxBytes` (it is reserved in the NATS file store, so check `max_file_store` first).
+
+## The crash window
+
+A gateway replica that is killed without a shutdown (an out-of-memory kill, a node failure) loses the security signals and guardrail verdict rows it held in memory and had not yet published or written: about one batch interval, about one second of that replica's traffic. The loss is not counted, because the process that would count it is gone, so none of the alerts above fires for it. The pod restart is the visible trace: watch for gateway restarts with the reason `OOMKilled` or a container exit without a termination grace period. An elitea-main replica killed the same way loses its request-path buffer, also uncounted.

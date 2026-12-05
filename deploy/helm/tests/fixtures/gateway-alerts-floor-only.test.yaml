@@ -1,0 +1,33 @@
+# promtool unit tests for EliteaGuardrailBlockSpike with
+# llmGateway.metrics.prometheusRule.blockSpike.baselineMultiple=0 (E1.10b
+# #2650): the floor alone decides. Run by
+# deploy/helm/tests/render-gateway-alerts.sh against the rule rendered with
+# that value.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+tests:
+  # A steady 6 blocks a minute all day: without the baseline arm, 60 in the
+  # window is above the floor (20) and fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_refusals_total{reason="guardrail_blocked",pod="gw-a"}'
+        values: '0+6x1460'
+    alert_rule_test:
+      - eval_time: 1452m
+        alertname: EliteaGuardrailBlockSpike
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Guardrail blocks are spiking"
+              description: "The gateway's guardrails blocked 60 request(s) in the last 10m, more than 20."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaguardrailblockspike"
+  # About 10 in the window stays under the floor.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_refusals_total{reason="guardrail_blocked",pod="gw-a"}'
+        values: '0x1440 0+1x20'
+    alert_rule_test:
+      - eval_time: 1452m
+        alertname: EliteaGuardrailBlockSpike
+        exp_alerts: []
