@@ -133,20 +133,21 @@ fn output_continuation_prompt(original_request: &str, visible_content: &str) -> 
 /// `human_message_content`). With no attachments this is a bare
 /// `Content::new("user").with_text(..)`, so an ordinary turn is untouched.
 ///
-/// ADR-0058 E1.16 (#2564): this is the one place where the person's own text
-/// becomes a model part, and it goes through
+/// ADR-0058 E1.16 (#2564): this is where the person's own text becomes a
+/// model part. For an agent it goes through
 /// [`elitea_agent_runtime::untrusted::neutralize`] here, so a typed
 /// `<untrusted ...>` reaches the model (and the gateway) as `&lt;untrusted ...>`:
 /// plain text of the person's turn, never an envelope. Only the text is
 /// neutralised, before the attachment blocks the worker writes itself are
 /// appended; the request's `user_input` (what Main stores and shows) is not
-/// changed. A pipeline's `input` and `messages`, and the text its pause and
-/// resume paths read, come from this content, so they carry the same text:
-/// deliberately, as every pipeline node that sends `input` to a model then
-/// sends it neutralised. A node that sends `input` elsewhere (an HTTP
-/// Request or code node) sees `&lt;untrusted` where the person typed
-/// `<untrusted`; only text with such a marker differs, and the docs and the
-/// upgrade note say so for pipeline authors.
+/// changed.
+///
+/// A pipeline (`byte_exact`) keeps the text as typed (option B): its `input`
+/// is what the person typed, which an HTTP Request, code or database node
+/// reads unchanged. A pipeline sends no part of this content to a model as
+/// it is: each model-calling node builds its prompt at the model-prompt
+/// boundary (`graph/model_prompt.rs`), which neutralises the text there and
+/// appends these attachment blocks after it.
 ///
 /// `attachments` is the RESOLVED chunk list, not `payload.input_attachments`:
 /// the assembly reads each pending document over the live claim first and
@@ -160,6 +161,7 @@ fn ordinary_user_content(
     output_continuation: bool,
     user_text: String,
     attachments: &[Value],
+    byte_exact: bool,
 ) -> Content {
     let text = if output_continuation {
         output_continuation_prompt(
@@ -173,12 +175,33 @@ fn ordinary_user_content(
     } else {
         user_text
     };
-    let base =
-        Content::new("user").with_text(match elitea_agent_runtime::untrusted::neutralize(&text) {
+    let text = if byte_exact {
+        text
+    } else {
+        match elitea_agent_runtime::untrusted::neutralize(&text) {
             std::borrow::Cow::Borrowed(_) => text,
             std::borrow::Cow::Owned(neutralized) => neutralized,
-        });
-    attachments::append_attachment_parts(base, attachments)
+        }
+    };
+    attachments::append_attachment_parts(Content::new("user").with_text(text), attachments)
+}
+
+/// The user content a worker of the previous release (#2564, before option B)
+/// stored for a pipeline turn: its first text part neutralised. A paused run
+/// saved then holds that form; `None` when it equals `content`.
+pub(super) fn neutralized_turn_form(content: &Content) -> Option<Content> {
+    let mut earlier = content.clone();
+    let first = earlier.parts.iter_mut().find_map(|part| match part {
+        adk_rust::Part::Text { text } => Some(text),
+        _ => None,
+    })?;
+    match elitea_agent_runtime::untrusted::neutralize(first.as_str()) {
+        std::borrow::Cow::Borrowed(_) => None,
+        std::borrow::Cow::Owned(neutralized) => {
+            *first = neutralized;
+            Some(earlier)
+        }
+    }
 }
 
 /// The uuid of this turn's question (#1831): Main's `current_message_id`,
@@ -1413,6 +1436,8 @@ impl OrdinaryNativeAgentPlan {
             UserInput::ContentBlocks(_) => return Err(invalid_input()),
         };
         let writes_question = writes_own_question(request, output_continuation, pipeline_resume);
+        // ADR-0058 E1.16 (option B): a pipeline's `input` is byte-exact.
+        let byte_exact_input = pipeline_resume.is_some();
         let thread_id = request
             .payload
             .thread_id
@@ -1475,8 +1500,13 @@ impl OrdinaryNativeAgentPlan {
             projection.with_instruction_skills(profile.instruction_plan().public_active());
         // #606: the turn's own attachments are spliced into the human message
         // after the user's text by `ordinary_user_content`.
-        let user_content =
-            ordinary_user_content(request, output_continuation, user_text, attachments);
+        let user_content = ordinary_user_content(
+            request,
+            output_continuation,
+            user_text,
+            attachments,
+            byte_exact_input,
+        );
         Ok(Self {
             user_id,
             session_id,
@@ -1551,6 +1581,11 @@ impl OrdinaryNativeAgentPlan {
     #[cfg(test)]
     pub(super) fn user_id(&self) -> &str {
         self.user_id.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(super) const fn user_content(&self) -> &Content {
+        &self.user_content
     }
 
     #[cfg(test)]
@@ -2446,12 +2481,17 @@ impl PipelineStateServices {
             super::dispatch_journal::DispatchOwner::new(plan.execution_id.clone(), plan.generation);
         let mut owns = super::application_tools::ContinuationSuffix::default();
         // A text continuation's own input is its user event (E4).
+        // A pipeline turn saved before option B stored its text neutralised.
         let own_input = serde_json::to_value(&plan.user_content).ok();
+        let earlier_input = neutralized_turn_form(&plan.user_content)
+            .and_then(|content| serde_json::to_value(content).ok());
         let suffix =
             super::dispatch_journal::owned_continuation_suffix(&events, pause, &owner, |event| {
                 owns.owns(event, |content| {
+                    let encoded = serde_json::to_value(content).ok();
                     super::application_tools::is_pipeline_resume_marker(content)
-                        || serde_json::to_value(content).ok() == own_input
+                        || encoded == own_input
+                        || (earlier_input.is_some() && encoded == earlier_input)
                 })
             })
             .map_err(|_| {
@@ -5299,7 +5339,7 @@ async fn append_history_event(
     id: String,
     content: Content,
 ) -> Result<(), NativeAgentAssemblyError> {
-    let mut event = Event::with_id(id, "frozen-current-history");
+    let mut event = Event::with_id(id, super::runner_history::SEEDED_HISTORY_INVOCATION);
     event.author = if content.role == "user" {
         "user".to_owned()
     } else {
@@ -5553,7 +5593,7 @@ async fn append_reconciliation_marker(
     covered: &[&str],
     binding: &HistoryBinding,
 ) -> Result<(), NativeAgentAssemblyError> {
-    let mut event = Event::new("frozen-current-history");
+    let mut event = Event::new(super::runner_history::SEEDED_HISTORY_INVOCATION);
     "elitea-history".clone_into(&mut event.author);
     let mut marker = serde_json::json!({"version": 1, "covered": covered});
     if let Some(view) = &binding.view {
