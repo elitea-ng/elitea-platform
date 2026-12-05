@@ -10,7 +10,7 @@
   taxonomy 1.8.0. With the default rule settings a `low` signal moves no
   detection rule counter.
 - The run view's verdict `detector_type` enum lists `injection_heuristic`
-  (client contract unchanged: one enum value added).
+  (client contract 1.71: one enum value added; a client that parses verdicts must accept it).
 - No migration.
 
 **Who is affected.** Installs that add the detector to a guardrail entry.
