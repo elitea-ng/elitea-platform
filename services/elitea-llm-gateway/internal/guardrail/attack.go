@@ -31,8 +31,17 @@ package guardrail
 // a tool result or a retrieved chunk), the document id and the source
 // record id from the envelope header, and the keyed digest of the part's
 // untrusted text (Env.ContentDigest; none when the content digest key is
-// missing). A jailbreak carries none: its text is the caller's, and the
+// missing). A jailbreak typed from the caller's typed turn, or on a request
+// that is not trusted, carries none: its text is the caller's, and the
 // provenance of a request that is not trusted is only what a client claimed.
+//
+// Author typing (ADR-0058 decision 3, "Author"; E1.18b, issue 2652): a
+// finding inside an envelope whose header says author_is_actor (an
+// attachment, a skill or a message of the asking person, marked by Main) is
+// found_in:self_supplied, which types as content.jailbreak with the actor as
+// subject, like typed text. Such a jailbreak (with no finding in the typed
+// turn) carries the provenance of the first self-supplied part with
+// SelfSupplied set: Main verifies the claim against the source record.
 
 import (
 	"slices"
@@ -74,6 +83,12 @@ type Provenance struct {
 	// Digest is the keyed digest of the part's untrusted text, "<key
 	// id>:<64 hex>"; empty without the content digest key.
 	Digest string
+	// SelfSupplied is the claim of a content.jailbreak found only in
+	// content the asking person supplied (the envelope header's
+	// author_is_actor, which Main wrote into the run input): Main checks it
+	// against the source record at ingest and refuses it when the record
+	// does not name the actor (E1.18b, issue 2652).
+	SelfSupplied bool
 }
 
 // attackFinding reports whether a finding of d reports a prompt attack.
@@ -103,24 +118,64 @@ func attackTyping(kinds []Part, found []partSpan, digest func(string) string) ([
 	}
 	labels := []string{guardrailoutcome.OriginLabel(guardrailoutcome.OriginServer)}
 	var (
-		seen  = map[PartKind]bool{}
-		first *partSpan
+		seen        = map[string]bool{}
+		first, self *partSpan
 	)
 	for i := range found {
 		s := found[i]
-		k := partAt(kinds, s.part).kind()
+		k := string(partAt(kinds, s.part).kind())
+		if k != string(PartUserTurn) && selfSupplied(envelopeAt(partAt(kinds, s.part), s.start)) {
+			k = guardrailoutcome.FoundInSelfSupplied
+			if self == nil || s.before(*self) {
+				self = &s
+			}
+		}
 		if !seen[k] {
 			seen[k] = true
-			labels = append(labels, guardrailoutcome.FoundInLabel(string(k)))
+			labels = append(labels, guardrailoutcome.FoundInLabel(k))
 		}
-		if k != PartUserTurn && (first == nil || s.part < first.part || s.part == first.part && s.start < first.start) {
+		if k != string(PartUserTurn) && k != guardrailoutcome.FoundInSelfSupplied && (first == nil || s.before(*first)) {
 			first = &s
 		}
 	}
-	if seen[PartUserTurn] || first == nil {
+	switch {
+	case seen[string(PartUserTurn)]:
+		// The caller's typed text: no provenance (it is theirs).
+		return labels, nil
+	case self != nil:
+		// The caller's own content in an envelope Main marked
+		// author_is_actor: a jailbreak whose provenance names the part
+		// and claims self_supplied, which Main verifies at ingest
+		// against its own record (E1.18b, issue 2652).
+		p := partProvenance(envelopeAt(partAt(kinds, self.part), self.start), digest)
+		p.SelfSupplied = true
+		return labels, p
+	case first == nil:
 		return labels, nil
 	}
 	return labels, partProvenance(envelopeAt(partAt(kinds, first.part), first.start), digest)
+}
+
+// before orders attack spans: the lowest part, then the lowest start.
+func (s partSpan) before(o partSpan) bool {
+	return s.part < o.part || s.part == o.part && s.start < o.start
+}
+
+// selfSupplied reports whether an untrusted part is content the asking
+// person supplied themselves: an envelope whose header says author_is_actor,
+// of a provenance kind Main keeps an author record for (an attachment, a
+// skill, a participant's message). A tool result and a retrieved chunk have
+// no author Main can vouch for, so their header's mark is ignored and they
+// stay untrusted content (ADR-0058 decision 3, "Author").
+func selfSupplied(p Part) bool {
+	if p.Header == nil || !p.Header.AuthorIsActor {
+		return false
+	}
+	switch partProvenance(p, nil).Kind {
+	case ProvenanceAttachment, ProvenanceSkill, ProvenanceParticipantMessage:
+		return true
+	}
+	return false
 }
 
 // envelopeAt narrows a tool result that holds several envelopes to the

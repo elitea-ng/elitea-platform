@@ -32,6 +32,7 @@ package llmproxy
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -144,7 +145,14 @@ func verdictSignal(v guardrail.Verdict, src verdictSignalSource) (signalpub.Sign
 	case guardrailoutcome.ActorSubject:
 		s.ActorRole = signalpub.ActorSubject
 	}
-	if m.Type == guardrailoutcome.SignalPromptInjection {
+	switch {
+	case m.Type == guardrailoutcome.SignalPromptInjection && v.Provenance != nil && !v.Provenance.SelfSupplied:
+		s.Provenance = signalProvenance(v.Provenance)
+	case m.Type == guardrailoutcome.SignalJailbreak && m.Origin == guardrailoutcome.OriginServer &&
+		selfSuppliedOnly(v.Labels) && v.Provenance != nil && v.Provenance.SelfSupplied:
+		// A jailbreak in the caller's own attachment, skill or message
+		// (E1.18b, #2652): the provenance names the part and claims
+		// self_supplied; Main verifies the claim against the record.
 		s.Provenance = signalProvenance(v.Provenance)
 	}
 	return s, true
@@ -161,7 +169,7 @@ func signalProvenance(p *guardrail.Provenance) *signalpub.Provenance {
 	if err != nil {
 		kind = signalpub.ProvenanceKind(guardrail.ProvenanceToolResult)
 	}
-	out := &signalpub.Provenance{Kind: kind}
+	out := &signalpub.Provenance{Kind: kind, SelfSupplied: p.SelfSupplied}
 	if v, err := signalpub.ParseProvenanceName(p.Toolkit); err == nil {
 		out.Toolkit = v
 	}
@@ -175,6 +183,15 @@ func signalProvenance(p *guardrail.Provenance) *signalpub.Provenance {
 		out.Digest = v
 	}
 	return out
+}
+
+// selfSuppliedOnly reports whether a prompt-attack verdict was found in
+// content the caller supplied (found_in:self_supplied) and not in their
+// typed turn: the jailbreak whose type rests on the author mark.
+func selfSuppliedOnly(labels []string) bool {
+	self := guardrailoutcome.FoundInLabel(guardrailoutcome.FoundInSelfSupplied)
+	own := guardrailoutcome.FoundInLabel(guardrailoutcome.FoundInUserTurn)
+	return slices.Contains(labels, self) && !slices.Contains(labels, own)
 }
 
 // signalDetector names the detector class; nil when a token does not parse

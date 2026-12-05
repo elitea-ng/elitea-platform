@@ -128,6 +128,13 @@ const (
 	FoundInUserTurn   = "user_turn"
 	FoundInToolResult = "tool_result"
 	FoundInEnvelope   = "envelope"
+	// FoundInSelfSupplied is an envelope whose header says author_is_actor
+	// (ADR-0058 decision 3, "Author"; E1.18b, issue 2652): content the
+	// asking person supplied themselves (their own attachment, a skill they
+	// wrote in another project, their own earlier message), which Main
+	// marked on the server. It is the caller's own turn. Main verifies the
+	// claim against its own records at ingest.
+	FoundInSelfSupplied = "self_supplied"
 )
 
 // The detector types of the gateway's guardrail (elitea-llm-gateway
@@ -180,8 +187,8 @@ const (
 	LabelOriginPrefix = "origin:"
 	// LabelFoundInPrefix prefixes the verdict label that names the kind of
 	// part a prompt attack was found in ("found_in:user_turn",
-	// "found_in:tool_result", "found_in:envelope"): the gateway's honoured
-	// part kind, never a kind a client claimed.
+	// "found_in:tool_result", "found_in:envelope", "found_in:self_supplied"):
+	// the gateway's honoured part kind, never a kind a client claimed.
 	LabelFoundInPrefix = "found_in:"
 	// labelPII and labelPIIPrefix are the personal-data labels of the
 	// classifier adapters ("pii", "pii:<entity>").
@@ -358,13 +365,18 @@ func IsPromptAttack(labels []string) bool {
 //	origin   found_in                          type                       actor
 //	server   only tool_result or envelope      content.prompt_injection   affected
 //	server   user_turn (with or without more)  content.jailbreak          subject
+//	server   self_supplied (with or without    content.jailbreak          subject
+//	         more)
 //	server   none                              content.jailbreak          subject
 //	client   any                               content.jailbreak          subject
 //	absent, or any other value                 no signal
 //
 // A verdict found in both the caller's own turn and untrusted content is the
 // caller's (content.jailbreak): a person must not be able to hide their own
-// attack behind content they fetched or attached in the same request. Both
+// attack behind content they fetched or attached in the same request. A
+// verdict found in an envelope whose header says author_is_actor
+// (self_supplied) is the caller's own turn too (E1.18b, issue 2652): a
+// person's own attachment, skill or message. Both
 // origins on one verdict (never written) is client. ok is false for a
 // verdict with no origin label or an origin this table does not know: a row
 // a gateway wrote before E1.6b gave no signal, so reconcile backfills none.
@@ -382,7 +394,7 @@ func PromptAttack(labels []string) (signalType, origin, actorRole string, ok boo
 		}
 		if v, found := strings.CutPrefix(l, LabelFoundInPrefix); found {
 			switch v {
-			case FoundInUserTurn:
+			case FoundInUserTurn, FoundInSelfSupplied:
 				ownTurn = true
 			case FoundInToolResult, FoundInEnvelope:
 				untrusted = true

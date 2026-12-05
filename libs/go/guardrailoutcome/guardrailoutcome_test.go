@@ -138,6 +138,10 @@ func TestPromptAttackTable(t *testing.T) {
 		{FoundInUserTurn, FoundInEnvelope},
 		{FoundInUserTurn, FoundInToolResult},
 		{FoundInUserTurn, FoundInToolResult, FoundInEnvelope},
+		{FoundInSelfSupplied},
+		{FoundInSelfSupplied, FoundInEnvelope},
+		{FoundInSelfSupplied, FoundInToolResult},
+		{FoundInUserTurn, FoundInSelfSupplied},
 	}
 	for _, origin := range origins {
 		for _, found := range foundIns {
@@ -148,7 +152,7 @@ func TestPromptAttackTable(t *testing.T) {
 			untrusted, own := false, false
 			for _, f := range found {
 				labels = append(labels, FoundInLabel(f))
-				if f == FoundInUserTurn {
+				if f == FoundInUserTurn || f == FoundInSelfSupplied {
 					own = true
 				} else {
 					untrusted = true

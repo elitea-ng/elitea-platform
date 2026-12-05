@@ -265,10 +265,15 @@ func ParseProvenanceName(s string) (ProvenanceName, error) {
 }
 
 // RecordID is the source record id of an envelope header: a decimal row id
-// of elitea-main, 1 to 2147483647, no sign and no leading zero.
+// of elitea-main, 1 to 2147483647, no sign and no leading zero (a skill
+// version), or the canonical lower-case uuid of a message group (the record
+// of an attachment or a participant's message; ADR-0058 E1.18b, #2652).
 type RecordID string
 
-var recordIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
+var (
+	recordIDPattern   = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
+	recordUUIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+)
 
 // ParseRecordID checks a source record id.
 func ParseRecordID(s string) (RecordID, error) {
@@ -279,6 +284,9 @@ func ParseRecordID(s string) (RecordID, error) {
 }
 
 func validRecordID(s string) bool {
+	if recordUUIDPattern.MatchString(s) {
+		return true
+	}
 	if !recordIDPattern.MatchString(s) {
 		return false
 	}
@@ -312,6 +320,11 @@ type Provenance struct {
 	DocumentID     ProvenanceName `json:"document_id,omitempty"`
 	SourceRecordID RecordID       `json:"source_record_id,omitempty"`
 	Digest         Digest         `json:"digest,omitempty"`
+	// SelfSupplied is the claim of a content.jailbreak found only in
+	// content the actor supplied (an envelope Main marked author_is_actor;
+	// E1.18b, #2652). Main verifies it against the source record and
+	// refuses it when the record does not name the actor.
+	SelfSupplied bool `json:"self_supplied,omitempty"`
 }
 
 // Locator points into the content without quoting it: a part index and a
@@ -385,8 +398,13 @@ func (s Signal) Validate() error {
 		return invalid("origin")
 	case !s.ActorRole.valid(), s.ActorRole == ActorAffected && s.Type != TypePromptInjection:
 		return invalid("actor_role")
-	case s.Provenance != nil && s.Type != TypePromptInjection:
+	case s.Provenance != nil && s.Type != TypePromptInjection &&
+		(s.Type != TypeJailbreak || s.Origin == OriginClient || !s.Provenance.SelfSupplied):
+		// An injection's provenance, or the self-supplied claim of a
+		// server jailbreak (E1.18b): nothing else carries one.
 		return invalid("provenance")
+	case s.Provenance != nil && s.Type == TypePromptInjection && s.Provenance.SelfSupplied:
+		return invalid("provenance.self_supplied")
 	}
 	if p := s.Provenance; p != nil {
 		switch {

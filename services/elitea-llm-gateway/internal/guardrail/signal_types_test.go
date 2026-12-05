@@ -30,6 +30,14 @@ type signalTypeCase struct {
 		Origin    string `json:"origin"`
 		ActorRole string `json:"actor_role"`
 	} `json:"signal"`
+	// Part, when given, is the envelope the case's found_in labels come
+	// from (author typing, E1.18b): author_typing_test.go types it.
+	Part *struct {
+		Kind          string `json:"kind"`
+		Provenance    string `json:"provenance"`
+		Record        string `json:"record"`
+		AuthorIsActor bool   `json:"author_is_actor"`
+	} `json:"part"`
 }
 
 // loadSignalTypeCases reads the shared case file. A missing file fails the
