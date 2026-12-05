@@ -31,6 +31,13 @@ type wireInput struct {
 	Time        time.Time      `json:"time"`
 	Origin      string         `json:"origin"`
 	Locator     *SignalLocator `json:"locator"`
+	Provenance  *struct {
+		Kind           string `json:"kind"`
+		Toolkit        string `json:"toolkit"`
+		DocumentID     string `json:"document_id"`
+		SourceRecordID string `json:"source_record_id"`
+		Digest         string `json:"digest"`
+	} `json:"provenance"`
 }
 
 func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
@@ -67,6 +74,10 @@ func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
 				// The component label of the signal counter (E0.11a).
 				producer: "gateway",
 			}
+			if p := c.Input.Provenance; p != nil {
+				want.Provenance = &InputProvenance{Kind: p.Kind, Toolkit: p.Toolkit, DocumentID: p.DocumentID,
+					SourceRecordID: p.SourceRecordID, Digest: p.Digest}
+			}
 			if !reflect.DeepEqual(in, want) {
 				t.Fatalf("decoded\n%+v\nwant\n%+v", in, want)
 			}
@@ -84,6 +95,11 @@ func TestDecodeGatewaySignalRefusals(t *testing.T) {
 	if _, err := DecodeGatewaySignal(subject, id, []byte(good)); err != nil {
 		t.Fatalf("the good body: %v", err)
 	}
+	const injectionSubject = "gateway.security.signal.v1.content_prompt_injection"
+	injection := strings.Replace(good, "content.provider_refusal", "content.prompt_injection", 1)
+	if _, err := DecodeGatewaySignal(injectionSubject, id, []byte(injection)); err != nil {
+		t.Fatalf("the injection body: %v", err)
+	}
 	// A field Main does not know is ignored (a newer gateway may add one).
 	if _, err := DecodeGatewaySignal(subject, id, []byte(strings.Replace(good, `"origin"`, `"new_field":3,"origin"`, 1))); err != nil {
 		t.Fatalf("an unknown field: %v", err)
@@ -97,6 +113,12 @@ func TestDecodeGatewaySignalRefusals(t *testing.T) {
 		{"another event id", subject, "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d", good, "event_id"},
 		{"another subject", "gateway.security.signal.v1.content_secret", id, good, "subject"},
 		{"client origin", subject, id, strings.Replace(good, `"server"`, `"client"`, 1), "origin"},
+		{"affected actor on another type", subject, id, strings.Replace(good, `"origin"`, `"actor_role":"affected","origin"`, 1), "actor_role"},
+		{"unknown actor role", subject, id, strings.Replace(good, `"origin"`, `"actor_role":"victim","origin"`, 1), "actor_role"},
+		{"provenance on another type", subject, id, strings.Replace(good, `"origin"`, `"provenance":{"kind":"attachment"},"origin"`, 1), "provenance"},
+		{"client origin on an injection", injectionSubject, id, strings.Replace(injection, `"server"`, `"client"`, 1), "origin"},
+		{"unknown provenance kind", injectionSubject, id, strings.Replace(injection, `"origin"`, `"provenance":{"kind":"web page"},"origin"`, 1), "provenance"},
+		{"plain digest", injectionSubject, id, strings.Replace(injection, `"origin"`, `"provenance":{"kind":"attachment","digest":"abc"},"origin"`, 1), "provenance"},
 		{"no time", subject, id, strings.Replace(good, `"time":"2026-12-04T10:11:12Z",`, "", 1), "time"},
 		{"negative user", subject, id, strings.Replace(good, `"origin"`, `"user_id":-1,"origin"`, 1), "id"},
 		{"unknown stage", subject, id, strings.Replace(good, `"origin"`, `"stage":"prompt","origin"`, 1), "stage"},

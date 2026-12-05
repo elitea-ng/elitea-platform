@@ -1,5 +1,5 @@
 {
-  "comment": "The guardrail verdict -> security signal mapping (ADR-0058 section 3, E1.4b #2646): (detector type, labels, outcome) of one verdict row -> signal type, disposition, detector class and its declared confidence, or null for no signal. Implemented once in libs/go/guardrailoutcome (MapVerdict, DetectorClasses). Read by services/elitea-llm-gateway/internal/guardrail/signal_types_test.go and by services/elitea-main/internal/securitysignal (gateway_verdict_signals_test.go, which also checks every type and disposition against the registry). The reconcile routine (E1.9a #2350) rebuilds signals from stored verdict rows with the same mapping.",
+  "comment": "The guardrail verdict -> security signal mapping (ADR-0058 section 3, E1.4b #2646): (detector type, labels, outcome) of one verdict row -> signal type, disposition, detector class and its declared confidence, or null for no signal. Implemented once in libs/go/guardrailoutcome (MapVerdict, DetectorClasses). Read by services/elitea-llm-gateway/internal/guardrail/signal_types_test.go and by services/elitea-main/internal/securitysignal (gateway_verdict_signals_test.go, which also checks every type and disposition against the registry). The reconcile routine (E1.9a #2350) rebuilds signals from stored verdict rows with the same mapping. Prompt-attack verdicts (E1.6b #2647) are typed from the origin:<server|client> and found_in:<kind> labels the gateway writes from the verified assembler and the honoured part kinds; signal.origin and signal.actor_role are given for those cases (absent: server and subject). A prompt-attack row without an origin label (written before E1.6b) gives no signal.",
   "cases": [
     {
       "name": "secrets flagged, validated",
@@ -1022,48 +1022,6 @@
       }
     },
     {
-      "name": "prompt_injection slot flagged: no signal until E1.6b (#2647)",
-      "detector_type": "http",
-      "labels": [
-        "confidence:medium",
-        "prompt_injection",
-        "slot:prompt_injection"
-      ],
-      "outcome": "flagged",
-      "signal": null
-    },
-    {
-      "name": "azure prompt attack label flagged outside the slot: no signal until E1.6b (#2647)",
-      "detector_type": "azure_content_safety",
-      "labels": [
-        "confidence:medium",
-        "prompt_injection"
-      ],
-      "outcome": "flagged",
-      "signal": null
-    },
-    {
-      "name": "prompt_injection slot blocked: no signal until E1.6b (#2647)",
-      "detector_type": "http",
-      "labels": [
-        "confidence:medium",
-        "prompt_injection",
-        "slot:prompt_injection"
-      ],
-      "outcome": "blocked",
-      "signal": null
-    },
-    {
-      "name": "azure prompt attack label blocked outside the slot: no signal until E1.6b (#2647)",
-      "detector_type": "azure_content_safety",
-      "labels": [
-        "confidence:medium",
-        "prompt_injection"
-      ],
-      "outcome": "blocked",
-      "signal": null
-    },
-    {
       "name": "secrets pass: no signal",
       "detector_type": "secrets",
       "labels": [],
@@ -1111,6 +1069,305 @@
       "labels": [
         "confidence:medium",
         "x"
+      ],
+      "outcome": "flagged",
+      "signal": null
+    },
+    {
+      "name": "prompt_injection slot flagged in an envelope of a trusted request: injection, actor affected",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "prompt_injection slot blocked in an envelope of a trusted request: injection, actor affected",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "prompt_injection slot warned in an envelope of a trusted request: injection, actor affected",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "warned",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "prompt_injection slot flagged in a tool result of a trusted request: injection",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:tool_result",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "prompt_injection slot blocked in a tool result and an envelope: injection",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "found_in:tool_result",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "prompt_injection slot flagged in the caller's own turn of a trusted request: jailbreak, origin server",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:user_turn",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "mixed verdict (own turn and an envelope) of a trusted request: the caller's own turn wins",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "found_in:user_turn",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "azure prompt attack label outside the slot, own turn of a trusted request: jailbreak",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "confidence:medium",
+        "found_in:user_turn",
+        "origin:server",
+        "prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "azure prompt attack label masked in a tool result of a trusted request: injection",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "confidence:medium",
+        "found_in:tool_result",
+        "origin:server",
+        "prompt_injection"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "masked",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "forged envelope on a request no trusted assembler built: jailbreak, origin client",
+      "detector_type": "http",
+      "labels": [
+        "claimed_part:envelope",
+        "confidence:medium",
+        "found_in:user_turn",
+        "origin:client",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "client",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "claimed tool result on a request no trusted assembler built: jailbreak, origin client",
+      "detector_type": "http",
+      "labels": [
+        "claimed_part:tool_result",
+        "confidence:medium",
+        "found_in:user_turn",
+        "origin:client",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "client",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "regex in the prompt_injection slot, envelope of a trusted request: custom pattern",
+      "detector_type": "regex",
+      "labels": [
+        "confidence:low",
+        "found_in:envelope",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "flagged",
+        "detector": "custom-pattern",
+        "confidence": "low",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "legacy prompt_injection slot row with no origin label: no signal (a gateway before E1.6b published none)",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": null
+    },
+    {
+      "name": "legacy azure prompt attack row with no origin label: no signal",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "confidence:medium",
+        "prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": null
+    },
+    {
+      "name": "legacy claimed_part row with no origin label: no signal",
+      "detector_type": "http",
+      "labels": [
+        "claimed_part:envelope",
+        "confidence:medium",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": null
+    },
+    {
+      "name": "an origin the table does not know: no signal",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "origin:client_attested",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": null
+    },
+    {
+      "name": "a prompt attack label on a data detector type: no signal",
+      "detector_type": "presidio",
+      "labels": [
+        "found_in:envelope",
+        "origin:server",
+        "prompt_injection"
       ],
       "outcome": "flagged",
       "signal": null

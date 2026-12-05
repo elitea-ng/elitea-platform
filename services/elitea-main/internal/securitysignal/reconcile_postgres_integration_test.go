@@ -74,7 +74,8 @@ func TestReconcileBackfillsWhatTheStreamDidNotDeliverOnce(t *testing.T) {
 	insertRefusal(t, pool, old, reconcileID(2), 102, 429, "rate_limit_error")
 	insertRefusal(t, pool, old, reconcileID(3), 103, 402, "budget_exceeded")
 	// No signal: a NULL event id, a pass, a too-young row, a provider's
-	// own quota answer, a prompt-attack verdict (until #2647), a row older
+	// own quota answer, a prompt-attack verdict a gateway wrote before
+	// #2647 (no origin label: the stream carried nothing), a row older
 	// than the window.
 	insertVerdict(t, pool, old, nil, 104, "secrets", "blocked", []string{})
 	insertVerdict(t, pool, old, reconcileID(5), 105, "secrets", "pass", []string{})
