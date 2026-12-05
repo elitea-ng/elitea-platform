@@ -358,15 +358,21 @@ func TestInjectionHeuristicAnchorsLoseNoMatch(t *testing.T) {
 func TestInjectionHeuristicAnchorFloodDoesBoundedWork(t *testing.T) {
 	text := strings.Repeat("show send skip print share stop never ignore the rules ", 5<<20/56)
 	assertBoundedWork(t, text, 1)
+	// The mutation needs only a part past the bound, not a flood (a flood
+	// read in full is slow under the race detector).
 	raised := defaultHeuristicLimits
 	raised.scanBytes = 8 << 20
-	if w := measure(t, raised, text); len(workViolations(w, 1)) == 0 {
+	plain := strings.Repeat("The quarterly numbers look fine and the team is on track. ", 2*maxHeuristicScanBytes/58)
+	if w := measure(t, raised, plain); len(workViolations(w, 1)) == 0 {
 		t.Fatalf("an unbounded scan did work %+v inside the bounds", w)
 	}
 }
 
-// hangGuardTimeout only catches a hang: the work checks are the bound.
-const hangGuardTimeout = 30 * time.Second
+// hangGuardTimeout only catches a hang: the work checks are the bound. It
+// is far above the time of the worst case (the anchor flood takes about
+// half a second, and some ten seconds under the race detector), so a slow
+// or loaded runner cannot reach it.
+const hangGuardTimeout = 2 * time.Minute
 
 // hangGuard runs f and fails the test if it has not returned after
 // hangGuardTimeout.

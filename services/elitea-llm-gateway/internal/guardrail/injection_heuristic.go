@@ -630,7 +630,7 @@ func (d *injectionHeuristicDetector) decoded(ctx context.Context, text string, d
 		}
 		encoded := min(cand.end-cand.start, d.limits.candidateBytes)
 		budget.bytes -= encoded
-		plain, ok := decodeCandidate(text[cand.start:cand.start+encoded])
+		plain, ok := decodeCandidate(text[cand.start : cand.start+encoded])
 		if d.work != nil {
 			d.work.decodeAttempts++
 			d.work.decodedBytes += encoded
