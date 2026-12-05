@@ -11,6 +11,9 @@ package admin
 // one config.changed security audit event in the save's transaction
 // (signalconfig.RecordSecuritySignalsConfigChangeTx).
 //
+// A key the section has never saved reads as the chart's boot default
+// (main.securitySignals, ADR-0058 E0.10b); a saved key wins over it.
+//
 // Only the severity overrides take effect in this release: ingest applies
 // them through a per-replica cache (signalconfig.SeverityOverrideCache)
 // that a save on this replica drops at once and that other replicas read
@@ -21,6 +24,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -111,7 +115,7 @@ func securitySignalsSection() map[string]any {
 					signalconfig.MinSecuritySignalWindowSeconds, signalconfig.MaxSecuritySignalWindowSeconds,
 					pendingFieldNote(signalconfig.KeySecuritySignalsCoalescingWindow)),
 				"section": section,
-				"default": signalconfig.DefaultSecuritySignalWindowSeconds,
+				"default": int64(defaults.CoalescingWindow / time.Second),
 				"minimum": signalconfig.MinSecuritySignalWindowSeconds,
 				"maximum": signalconfig.MaxSecuritySignalWindowSeconds,
 			},
@@ -122,7 +126,9 @@ func securitySignalsSection() map[string]any {
 				"Whether a new platform sink names people (identified) or uses pseudonyms (pseudonymous).",
 				signalconfig.IdentityModes(), defaults.DefaultIdentityMode),
 			enumField(signalconfig.KeySecuritySignalsAddressTruncation, "Address Truncation",
-				"Exports keep /24 of an IPv4 and /48 of an IPv6 address (truncated) or the full address.",
+				"Exports keep /24 of an IPv4 and /48 of an IPv6 address (truncated) or the full address. "+
+					"Switching to full raises platform.sink_changed. A truncated address is still personal data. "+
+					"The ledger keeps the clear address only until the address sweeper truncates it.",
 				signalconfig.AddressTruncations(), defaults.AddressTruncation),
 		},
 	}

@@ -174,3 +174,45 @@ SELECT 32, 'access.fixture_' || n, '', 'high', 7 FROM generate_series(1, $1) AS 
 		t.Fatal(err)
 	}
 }
+
+func sinkChangedRows(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM elitea_runtime.security_signals WHERE signal_type = 'platform.sink_changed'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// AC (E7.4, #2432): a save of the security_signals section that switches
+// the export to full addresses is one config.changed event and raises one
+// platform.sink_changed, in the save's transaction; switching back is a
+// config.changed event and raises nothing.
+func TestSavingFullAddressesRaisesSinkChanged(t *testing.T) {
+	pool := newSecuritySignalSettingsPool(t)
+	ingester := securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: securitysignal.KeysForTest()})
+	t.Cleanup(securitysignal.InstallAuditSignals(ingester))
+
+	save := func(prior platformconfig.Values, value string) {
+		t.Helper()
+		if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+			return signalconfig.RecordSecuritySignalsConfigChangeTx(t.Context(), tx, prior,
+				map[string]any{signalconfig.KeySecuritySignalsAddressTruncation: value}, "7")
+		}); err != nil {
+			t.Fatalf("save %s: %v", value, err)
+		}
+	}
+	save(platformconfig.Values{}, signalconfig.AddressFull)
+	if n := sinkChangedRows(t, pool); n != 1 {
+		t.Fatalf("switching to full: %d platform.sink_changed rows, want 1", n)
+	}
+	save(platformconfig.Values{signalconfig.KeySecuritySignalsAddressTruncation: signalconfig.AddressFull}, signalconfig.AddressTruncated)
+	if n := sinkChangedRows(t, pool); n != 1 {
+		t.Fatalf("switching back: %d platform.sink_changed rows, want still 1", n)
+	}
+	events := projectOverrideEvents(t, pool)
+	if len(events) != 2 || !strings.Contains(events[0], "sink_widened:address_full") || strings.Contains(events[1], "sink_widened") {
+		t.Fatalf("config.changed events %q, want two, the first marked as widening", events)
+	}
+}

@@ -85,7 +85,7 @@ func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior p
 	if err != nil {
 		return fmt.Errorf("security signals config: the audit appender: %w", err)
 	}
-	if _, err := appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
+	event := securityaudit.SecurityEvent{
 		Type:         securityaudit.TypeConfigChanged,
 		Action:       ActionSecuritySignalsConfigChanged,
 		Effect:       securityaudit.EffectAllow,
@@ -93,10 +93,38 @@ func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior p
 		PrincipalRef: author,
 		ResourceType: securitySignalsConfigResource,
 		ResourceID:   securitySignalsConfigResource + ":" + SectionSecuritySignals,
-	}); err != nil {
+	}
+	if WidensAddressExport(prior, saved) {
+		// ADR-0058 E7.4 (#2432): full addresses in the export widen what
+		// every sink receives, so the event raises platform.sink_changed.
+		securityaudit.MarkSinkWidened(&event, securitysignal.SinkChangeAddressFull)
+	}
+	if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
 		return fmt.Errorf("security signals config: append the audit event: %w", err)
 	}
 	return nil
+}
+
+// WidensAddressExport reports whether a save switches the export from
+// truncated to full addresses: the value in effect after the save is full
+// and the value in effect before it was not. "In effect" is the stored key,
+// else the chart's boot default, so a save that leaves the key without a
+// readable value (and with it the boot default) is measured by the value
+// that then applies, not by what the save wrote. A save that keeps full, or
+// switches back to truncated, widens nothing.
+func WidensAddressExport(prior platformconfig.Values, saved map[string]any) bool {
+	if _, touched := saved[KeySecuritySignalsAddressTruncation]; !touched {
+		return false
+	}
+	after := platformconfig.Values{}
+	for k, v := range prior {
+		after[k] = v
+	}
+	for k, v := range saved {
+		after[k] = v
+	}
+	return SecuritySignalSettingsFromValues(after).AddressTruncation == AddressFull &&
+		SecuritySignalSettingsFromValues(prior).AddressTruncation != AddressFull
 }
 
 // maxOverrideReasons keeps the event within the audit list bound (32) next
