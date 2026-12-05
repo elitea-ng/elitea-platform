@@ -8,11 +8,15 @@ use super::{
 };
 use crate::agents::graph::model_prompt::PipelineSource;
 use adk_rust::graph::{GraphError, Node, State};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub(in crate::agents::graph) const PARALLEL_AGENT_INPUTS_STATE_KEY: &str =
     "__elitea_parallel_agent_inputs_v1";
+
+/// The bound of a frozen branch's boundary arguments: the mapped values'
+/// bound twice over, for envelopes and the turn's attachment blocks.
+const MAX_FROZEN_MODEL_ARGUMENTS_BYTES: usize = 2 * MAX_MAPPING_VALUE_BYTES;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -62,6 +66,21 @@ impl ApplicationNodeDefinition {
             .model_arguments(parent)
             .map_err(|_| node_failure(self.id()))?;
         let input_origin = input_origin_value(self.task_origin(parent));
+        // The mapped values keep their bound; the boundary's arguments hold
+        // the same text plus envelopes and attachment blocks, bounded apart,
+        // so a branch freezes whatever it froze before.
+        super::super::parallel::ensure_bounded_json(
+            &json!({"task": &task, "variables": &variables}),
+            MAX_MAPPING_VALUE_BYTES,
+            "input",
+        )
+        .map_err(|_| node_failure(self.id()))?;
+        super::super::parallel::ensure_bounded_json(
+            &model,
+            MAX_FROZEN_MODEL_ARGUMENTS_BYTES,
+            "input",
+        )
+        .map_err(|_| node_failure(self.id()))?;
         let frozen = serde_json::to_value(FrozenAgentInputs {
             task,
             variables,
@@ -69,8 +88,6 @@ impl ApplicationNodeDefinition {
             input_origin: Some(input_origin),
         })
         .map_err(|_| node_failure(self.id()))?;
-        super::super::parallel::ensure_bounded_json(&frozen, MAX_MAPPING_VALUE_BYTES, "input")
-            .map_err(|_| node_failure(self.id()))?;
         let mut state = self
             .input
             .iter()

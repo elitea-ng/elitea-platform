@@ -26,6 +26,10 @@ says for pipeline authors. Agents are not affected.
   `provenance="tool"` and `record="state:<key>"`. Before, those values
   reached the prompt as plain text, so content a node fetched could look
   like an envelope or be typed as the person's own text.
+- A structured value (an object or a list) a node wrote and an Agent node
+  maps into a variable keeps its type, with each string inside it in an
+  envelope. A template of the saved agent that compares such a string to a
+  fixed value no longer matches; read the field into an LLM node instead.
 - So a prompt that interpolates node output now carries envelope tags
   around it, and the model's answers can change slightly. A value copied
   from `input` by a state modifier or code node is node output and is

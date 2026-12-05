@@ -348,7 +348,9 @@ impl ApplicationNodeDefinition {
     /// text is neutralised and a node output is in its envelope. A variable
     /// that is not text keeps its value with every string in it neutralised.
     fn model_arguments(&self, state: &State) -> Result<Value, ApplicationExecutionError> {
-        let view = PromptView::new(state, &self.prompt_origins);
+        // A child's task and variables keep the bound of a mapped value
+        // (not the LLM node's prompt bound).
+        let view = PromptView::new(state, &self.prompt_origins).with_limit(MAX_MAPPING_VALUE_BYTES);
         let invalid = |_| ApplicationExecutionError::InvalidTask;
         let task = match &self.task {
             ApplicationInputMapping::Fixed(value) => ModelText::plain(
@@ -382,7 +384,7 @@ impl ApplicationNodeDefinition {
                     Some(Value::String(_)) => {
                         Value::String(view.value(source).map_err(invalid)?.into_string())
                     }
-                    Some(value) => neutralized_value(value),
+                    Some(_) => view.structured_value(source).map_err(invalid)?,
                     None => return Err(ApplicationExecutionError::InvalidTask),
                 },
                 ApplicationInputMapping::Template(template) => {

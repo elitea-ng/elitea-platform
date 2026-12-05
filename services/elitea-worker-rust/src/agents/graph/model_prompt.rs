@@ -427,8 +427,8 @@ impl PromptBuilder {
         }
     }
 
-    fn check(&self) -> Result<(), LlmExecutionError> {
-        if self.content_bytes > MAX_RENDERED_INPUT_BYTES {
+    fn check(&self, limit: usize) -> Result<(), LlmExecutionError> {
+        if self.content_bytes > limit {
             return Err(LlmExecutionError::ResourceExhausted);
         }
         Ok(())
@@ -466,13 +466,18 @@ pub(crate) fn turn_attachments_value(text: &str, parts: &[&str]) -> Option<Value
 
 /// A state value as prompt text (a string as it is, anything else as JSON).
 fn value_text(value: &Value) -> Result<String, LlmExecutionError> {
+    bounded_value_text(value, MAX_RENDERED_INPUT_BYTES)
+}
+
+/// [`value_text`] under the bound `limit`.
+fn bounded_value_text(value: &Value, limit: usize) -> Result<String, LlmExecutionError> {
     let text = match value {
         Value::String(text) => text.clone(),
         value => {
             serde_json::to_string(value).map_err(|_| LlmExecutionError::InvalidInputMapping)?
         }
     };
-    if text.len() > MAX_RENDERED_INPUT_BYTES || text.contains('\0') {
+    if text.len() > limit || text.contains('\0') {
         return Err(LlmExecutionError::ResourceExhausted);
     }
     Ok(text)
@@ -483,11 +488,25 @@ fn value_text(value: &Value) -> Result<String, LlmExecutionError> {
 pub(crate) struct PromptView<'a> {
     state: &'a State,
     origins: &'a PromptOrigins,
+    /// The content bound of one value or template (an LLM prompt's by
+    /// default; an Agent node's mapping has its own).
+    limit: usize,
 }
 
 impl<'a> PromptView<'a> {
     pub(crate) const fn new(state: &'a State, origins: &'a PromptOrigins) -> Self {
-        Self { state, origins }
+        Self {
+            state,
+            origins,
+            limit: MAX_RENDERED_INPUT_BYTES,
+        }
+    }
+
+    /// The same view with the content bound `limit` for [`Self::value`] and
+    /// [`Self::template`].
+    pub(crate) const fn with_limit(mut self, limit: usize) -> Self {
+        self.limit = limit;
+        self
     }
 
     /// How the value of `key` reaches the prompt.
@@ -525,13 +544,39 @@ impl<'a> PromptView<'a> {
         let text = self
             .state
             .get(key)
-            .map(value_text)
+            .map(|value| bounded_value_text(value, self.limit))
             .transpose()?
             .unwrap_or_default();
         let mut builder = PromptBuilder::default();
         self.push_value(&mut builder, key, &text);
-        builder.check()?;
+        builder.check(self.limit)?;
         Ok(builder.finish())
+    }
+
+    /// A structured (non-text) value of `key` that keeps its type (an Agent
+    /// node's variable): the person's with its strings neutralised; a node's
+    /// with every non-empty string in an envelope naming its writer and key.
+    pub(crate) fn structured_value(&self, key: &str) -> Result<Value, LlmExecutionError> {
+        let Some(value) = self.state.get(key) else {
+            return Ok(Value::Null);
+        };
+        let mapped = match self.origin(key) {
+            PromptOrigin::Person => neutralized_value(value),
+            PromptOrigin::Untrusted(source) => map_strings(value, &mut |text| {
+                if text.is_empty() {
+                    String::new()
+                } else {
+                    state_envelope(source, key, text)
+                }
+            }),
+        };
+        // Envelope overhead per string is bounded by the value's own bound.
+        let encoded =
+            serde_json::to_vec(&mapped).map_err(|_| LlmExecutionError::InvalidInputMapping)?;
+        if encoded.len() > 4 * self.limit {
+            return Err(LlmExecutionError::ResourceExhausted);
+        }
+        Ok(mapped)
     }
 
     /// A template (an `fstring` mapping): the author's text is plain, each
@@ -553,21 +598,21 @@ impl<'a> PromptView<'a> {
     fn template_builder(&self, template: &str) -> Result<PromptBuilder, LlmExecutionError> {
         let (skeleton, uses) = self.render_template(template, "[]")?;
         if uses == 0 {
-            skeleton.check()?;
+            skeleton.check(self.limit)?;
             return Ok(skeleton);
         }
         let Some(Value::Array(history)) = self.state.get("chat_history") else {
-            skeleton.check()?;
+            skeleton.check(self.limit)?;
             return Ok(skeleton);
         };
-        let mut budget = MAX_RENDERED_INPUT_BYTES.saturating_sub(skeleton.content_bytes) / uses + 2;
+        let mut budget = self.limit.saturating_sub(skeleton.content_bytes) / uses + 2;
         loop {
             let fitting = newest_json_fitting(history, budget)?;
             let (rendered, _) = self.render_template(template, &fitting)?;
-            if rendered.content_bytes <= MAX_RENDERED_INPUT_BYTES {
+            if rendered.content_bytes <= self.limit {
                 return Ok(rendered);
             }
-            let over = rendered.content_bytes - MAX_RENDERED_INPUT_BYTES;
+            let over = rendered.content_bytes - self.limit;
             if budget <= 2 {
                 return Err(LlmExecutionError::ResourceExhausted);
             }
@@ -624,7 +669,7 @@ impl<'a> PromptView<'a> {
                         builder.written(state_envelope(source, key, history), history.len());
                     }
                     (_, Some(value)) => {
-                        let text = value_text(value)?;
+                        let text = bounded_value_text(value, self.limit)?;
                         self.push_value(&mut builder, key, &text);
                     }
                     (_, None) => builder.plain(&template[open..=end]),
@@ -635,7 +680,7 @@ impl<'a> PromptView<'a> {
                 cursor = open + 1;
             }
             // A runaway template stops early; the exact bound is the caller's.
-            if builder.content_bytes > 4 * MAX_RENDERED_INPUT_BYTES {
+            if builder.content_bytes > 4 * self.limit {
                 return Err(LlmExecutionError::ResourceExhausted);
             }
         }
@@ -726,7 +771,9 @@ impl<'a> PromptView<'a> {
                 }
                 // The reader's context view: the worker wrote another
                 // participant's message as an envelope; keep exactly that.
-                ListForm::Turns { .. } if role == "user" && seeded && writer_envelope(block) => {
+                ListForm::Turns { .. }
+                    if role == "user" && seeded && peer_message_envelope(block) =>
+                {
                     ModelText(block.clone())
                 }
                 ListForm::Turns { .. } => ModelText::plain(block),
@@ -784,14 +831,14 @@ impl PromptComposer<'_> {
             .transpose()?
             .unwrap_or_default();
         self.view.push_value(&mut self.builder, key, &text);
-        self.builder.check()
+        self.builder.check(self.view.limit)
     }
 
     /// A template, as [`PromptView::template`] renders it.
     pub(crate) fn template(&mut self, template: &str) -> Result<(), LlmExecutionError> {
         let rendered = self.view.template_builder(template)?;
         self.builder.append(rendered);
-        self.builder.check()
+        self.builder.check(self.view.limit)
     }
 
     /// The content bytes so far, without envelope overhead.
@@ -978,17 +1025,25 @@ fn header_fields(mut header: &str) -> Option<BTreeMap<&str, &str>> {
     Some(fields)
 }
 
-/// `value` with every string in it neutralised (a structured value mapped
-/// into a child agent's variables: it keeps its type and cannot pose as an
-/// envelope).
+/// `value` with every string in it (keys too) neutralised: a structured
+/// value of the person's mapped into a child agent's variables keeps its type
+/// and cannot pose as an envelope.
 pub(crate) fn neutralized_value(value: &Value) -> Value {
+    map_strings(value, &mut |text| neutralize(text).into_owned())
+}
+
+/// `value` with every string leaf passed through `leaf` and every object key
+/// neutralised.
+fn map_strings(value: &Value, leaf: &mut impl FnMut(&str) -> String) -> Value {
     match value {
-        Value::String(text) => Value::String(neutralize(text).into_owned()),
-        Value::Array(items) => Value::Array(items.iter().map(neutralized_value).collect()),
+        Value::String(text) => Value::String(leaf(text)),
+        Value::Array(items) => {
+            Value::Array(items.iter().map(|item| map_strings(item, leaf)).collect())
+        }
         Value::Object(object) => Value::Object(
             object
                 .iter()
-                .map(|(key, value)| (key.clone(), neutralized_value(value)))
+                .map(|(key, value)| (neutralize(key).into_owned(), map_strings(value, leaf)))
                 .collect::<Map<_, _>>(),
         ),
         other => other.clone(),

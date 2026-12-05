@@ -67,6 +67,9 @@ Where a node puts text into a **model prompt** (an LLM node's `system`, `task`, 
 - **Your own text** in a template or a `fixed` mapping is plain text, like the person's.
 - **Messages.** In `messages` (written only by the person, LLM and Agent nodes) and `chat_history`, user messages are the person's text, assistant messages the model's own, tool messages data in an envelope, and another participant's message keeps the envelope the runtime gave it. A message list that another node kind writes is data: each message is in an envelope.
 
+- **Structured values.** A non-text value (an object or a list) that an Agent node maps into a variable keeps its type, so the saved agent's template can still read its fields. A node's value has each string inside it in its own envelope, as above; the person's has its strings neutralised. A code or toolkit node without declared outputs writes its result into `messages`, so a `messages` list such a node writes is data.
+- **Size.** An LLM or Decision prompt holds at most 64 KiB of content; an Agent node's task and each variable keep their 240 KiB bound. Envelope tags do not count toward either; the person's attached files do.
+
 A key only the person fills is treated as theirs as long as no node writes it. If a state modifier or code node copies `input` into another key, that copy is node output and goes in an envelope.
 
 A saved pipeline that runs as an Agent node of another pipeline gets the task as its `input`, byte for byte. Its model nodes treat it as the person's text when the parent mapped only the person's text (or fixed text) into the task, and as data otherwise.
