@@ -1,0 +1,273 @@
+# promtool unit tests for the LLM gateway's security alerts (ADR-0058
+# decision 9 and section 4, E1.10b #2650), run by
+# deploy/helm/tests/render-gateway-alerts.sh against the rule the elitea
+# chart renders (templates/llmGateway/prometheusrule.yaml) with its default
+# values: block floor 20 per 10m and 3 times the 24 hour baseline, fail-open
+# and dropped evidence on the first increase, stream 80% for 5m. The
+# baselineMultiple 0 case is gateway-alerts-floor-only.test.yaml.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+tests:
+  # EliteaGuardrailBlockSpike, BOTH arms: about one block every 10 minutes
+  # for a day, then 3 a minute. 30 in the window is above the floor (20) and
+  # the rate is above 3 times the baseline: it fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_refusals_total{reason="guardrail_blocked",pod="gw-a"}'
+        values: '0+0.1x1440 144+3x20'
+      # Other refusal reasons never count.
+      - series: 'gateway_refusals_total{reason="rate_limited",pod="gw-a"}'
+        values: '0+50x1460'
+    alert_rule_test:
+      - eval_time: 1440m
+        alertname: EliteaGuardrailBlockSpike
+        exp_alerts: []
+      - eval_time: 1452m
+        alertname: EliteaGuardrailBlockSpike
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Guardrail blocks are spiking"
+              description: "The gateway's guardrails blocked 30 request(s) in the last 10m, more than 20 and more than 3 times the rate of the 24 hours before."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaguardrailblockspike"
+  # FLOOR ONLY: a steady 6 blocks a minute all day. 60 in the window is
+  # above the floor, but the rate is its own baseline: it never fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_refusals_total{reason="guardrail_blocked",pod="gw-a"}'
+        values: '0+6x1460'
+    alert_rule_test:
+      - eval_time: 1452m
+        alertname: EliteaGuardrailBlockSpike
+        exp_alerts: []
+  # BASELINE ONLY: no block for a day, then about 10 in the window. Far
+  # above a baseline of 0, but under the floor: it does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_refusals_total{reason="guardrail_blocked",pod="gw-a"}'
+        values: '0x1440 0+1x20'
+    alert_rule_test:
+      - eval_time: 1452m
+        alertname: EliteaGuardrailBlockSpike
+        exp_alerts: []
+  # No history at all (a new install, a new Prometheus): the baseline reads
+  # as 0 and the floor decides. Two replicas are summed.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_refusals_total{reason="guardrail_blocked",pod="gw-a"}'
+        values: '0x5 0+3x15'
+      - series: 'gateway_refusals_total{reason="guardrail_blocked",pod="gw-b"}'
+        values: '0x5 0+2x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: EliteaGuardrailBlockSpike
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Guardrail blocks are spiking"
+              description: "The gateway's guardrails blocked 30 request(s) in the last 10m, more than 20 and more than 3 times the rate of the 24 hours before."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaguardrailblockspike"
+  # EliteaGuardrailFailOpen fires on the FIRST error_open (0 -> 1), per
+  # stage, and resolves after the window; error_closed (the request was
+  # refused) and the other outcomes never fire it.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_guardrail_outcomes_total{stage="input",outcome="error_open",pod="gw-a"}'
+        values: '0x10 1x30'
+      - series: 'gateway_guardrail_outcomes_total{stage="output",outcome="error_open",pod="gw-a"}'
+        values: '0x40'
+      - series: 'gateway_guardrail_outcomes_total{stage="output",outcome="error_closed",pod="gw-a"}'
+        values: '0x10 9x30'
+      - series: 'gateway_guardrail_outcomes_total{stage="input",outcome="blocked",pod="gw-a"}'
+        values: '0+4x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EliteaGuardrailFailOpen
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EliteaGuardrailFailOpen
+        exp_alerts:
+          - exp_labels: {severity: warning, stage: input}
+            exp_annotations:
+              summary: "A guardrail detector failed open (stage input)"
+              description: "In the last 10m, a guardrail detector failed on a fail-open entry at the input stage 1 time(s): those requests were served without its inspection."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaguardrailfailopen"
+      - eval_time: 25m
+        alertname: EliteaGuardrailFailOpen
+        exp_alerts: []
+  # A late error_open series, already at 2 (a restart between scrapes),
+  # fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_guardrail_outcomes_total{stage="output",outcome="error_open",pod="gw-b"}'
+        values: '_x5 2x20'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: EliteaGuardrailFailOpen
+        exp_alerts:
+          - exp_labels: {severity: warning, stage: output}
+            exp_annotations:
+              summary: "A guardrail detector failed open (stage output)"
+              description: "In the last 10m, a guardrail detector failed on a fail-open entry at the output stage 2 time(s): those requests were served without its inspection."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaguardrailfailopen"
+  # A scrape gap longer than the window over an old total: nothing new
+  # happened, so it does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_guardrail_outcomes_total{stage="input",outcome="error_open",pod="gw-a"}'
+        values: '3x20 _x20 3x10'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: EliteaGuardrailFailOpen
+        exp_alerts: []
+  # EliteaGuardrailVerdictsDropped fires on the first increase of EACH of
+  # its two counters, with the counter named.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_guardrail_verdict_write_failures_total{pod="gw-a"}'
+        values: '0x10 1x30'
+      - series: 'gateway_request_log_dropped_total{pod="gw-a"}'
+        values: '0x10 4x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EliteaGuardrailVerdictsDropped
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EliteaGuardrailVerdictsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, counter: gateway_guardrail_verdict_write_failures_total}
+            exp_annotations:
+              summary: "The gateway dropped evidence rows (gateway_guardrail_verdict_write_failures_total)"
+              description: "gateway_guardrail_verdict_write_failures_total rose in the last 10m: guardrail verdict or request-log rows were not written, and reconcile cannot rebuild a signal from a row that is missing."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaguardrailverdictsdropped"
+          - exp_labels: {severity: warning, counter: gateway_request_log_dropped_total}
+            exp_annotations:
+              summary: "The gateway dropped evidence rows (gateway_request_log_dropped_total)"
+              description: "gateway_request_log_dropped_total rose in the last 10m: guardrail verdict or request-log rows were not written, and reconcile cannot rebuild a signal from a row that is missing."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaguardrailverdictsdropped"
+      - eval_time: 25m
+        alertname: EliteaGuardrailVerdictsDropped
+        exp_alerts: []
+  # A late request-log series fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_request_log_dropped_total{pod="gw-b"}'
+        values: '_x5 7x20'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: EliteaGuardrailVerdictsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, counter: gateway_request_log_dropped_total}
+            exp_annotations:
+              summary: "The gateway dropped evidence rows (gateway_request_log_dropped_total)"
+              description: "gateway_request_log_dropped_total rose in the last 10m: guardrail verdict or request-log rows were not written, and reconcile cannot rebuild a signal from a row that is missing."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteaguardrailverdictsdropped"
+  # A scrape gap longer than the window over an old total: nothing new
+  # happened, so it does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_guardrail_verdict_write_failures_total{pod="gw-a"}'
+        values: '5x20 _x20 5x10'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: EliteaGuardrailVerdictsDropped
+        exp_alerts: []
+  # EliteaGatewaySecuritySignalsDropped fires on the first increase of EACH
+  # of its two counters: the queue drop, and a publish failure by type and
+  # stream.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_security_signal_dropped_total{pod="gw-a"}'
+        values: '0x10 2x30'
+      - series: 'gateway_security_signal_publish_failed_total{type="access.authn_failed",stream="volume",pod="gw-a"}'
+        values: '0x10 1x30'
+      - series: 'gateway_security_signal_publish_failed_total{type="content.secret",stream="signal",pod="gw-a"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EliteaGatewaySecuritySignalsDropped
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EliteaGatewaySecuritySignalsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, counter: gateway_security_signal_dropped_total}
+            exp_annotations:
+              summary: "The gateway did not publish security signals (gateway_security_signal_dropped_total)"
+              description: "gateway_security_signal_dropped_total rose in the last 10m: those signals did not reach the stream."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteagatewaysecuritysignalsdropped"
+          - exp_labels: {severity: warning, counter: gateway_security_signal_publish_failed_total, type: access.authn_failed, stream: volume}
+            exp_annotations:
+              summary: "The gateway did not publish security signals (gateway_security_signal_publish_failed_total)"
+              description: "gateway_security_signal_publish_failed_total rose in the last 10m for access.authn_failed on the volume stream: those signals did not reach the stream."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteagatewaysecuritysignalsdropped"
+      - eval_time: 25m
+        alertname: EliteaGatewaySecuritySignalsDropped
+        exp_alerts: []
+  # A late publish-failure series fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_security_signal_publish_failed_total{type="egress.host_refused",stream="signal",pod="gw-b"}'
+        values: '_x5 3x20'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: EliteaGatewaySecuritySignalsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, counter: gateway_security_signal_publish_failed_total, type: egress.host_refused, stream: signal}
+            exp_annotations:
+              summary: "The gateway did not publish security signals (gateway_security_signal_publish_failed_total)"
+              description: "gateway_security_signal_publish_failed_total rose in the last 10m for egress.host_refused on the signal stream: those signals did not reach the stream."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteagatewaysecuritysignalsdropped"
+  # A scrape gap longer than the window over an old total: nothing new
+  # happened, so it does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_security_signal_dropped_total{pod="gw-a"}'
+        values: '9x20 _x20 9x10'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: EliteaGatewaySecuritySignalsDropped
+        exp_alerts: []
+  # EliteaSecuritySignalStreamNearlyFull: the content stream at 85% of its
+  # 1 GiB fires once it held for 5 minutes; the volume stream at 50% of its
+  # 256 MiB does not; another stream at 99% is not a signal stream. Three
+  # NATS servers report the same stream: max().
+  - interval: 1m
+    input_series:
+      - series: 'nats_stream_total_bytes{stream_name="GATEWAY_SECURITY_SIGNALS",server_id="n1"}'
+        values: '912680551x15'
+      - series: 'nats_stream_total_bytes{stream_name="GATEWAY_SECURITY_SIGNALS",server_id="n2"}'
+        values: '900000000x15'
+      - series: 'nats_stream_total_bytes{stream_name="GATEWAY_SECURITY_SIGNALS_VOLUME",server_id="n1"}'
+        values: '134217728x15'
+      - series: 'nats_stream_total_bytes{stream_name="GATEWAY_BUDGET_DELTAS",server_id="n1"}'
+        values: '1063004405x15'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: EliteaSecuritySignalStreamNearlyFull
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: EliteaSecuritySignalStreamNearlyFull
+        exp_alerts:
+          - exp_labels: {severity: warning, stream_name: GATEWAY_SECURITY_SIGNALS}
+            exp_annotations:
+              summary: "Security signal stream GATEWAY_SECURITY_SIGNALS is nearly full"
+              description: "GATEWAY_SECURITY_SIGNALS holds 85% of its byte limit for 5m. When it is full, it refuses new signals."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalstreamnearlyfull"
+  # The volume stream at 90% of ITS 256 MiB fires; the content stream with
+  # the same bytes (22% of 1 GiB) does not: each stream has its own limit.
+  - interval: 1m
+    input_series:
+      - series: 'nats_stream_total_bytes{stream_name="GATEWAY_SECURITY_SIGNALS_VOLUME",server_id="n1"}'
+        values: '241591911x15'
+      - series: 'nats_stream_total_bytes{stream_name="GATEWAY_SECURITY_SIGNALS",server_id="n1"}'
+        values: '241591911x15'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: EliteaSecuritySignalStreamNearlyFull
+        exp_alerts:
+          - exp_labels: {severity: warning, stream_name: GATEWAY_SECURITY_SIGNALS_VOLUME}
+            exp_annotations:
+              summary: "Security signal stream GATEWAY_SECURITY_SIGNALS_VOLUME is nearly full"
+              description: "GATEWAY_SECURITY_SIGNALS_VOLUME holds 90% of its byte limit for 5m. When it is full, it refuses new signals."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalstreamnearlyfull"

@@ -1,0 +1,178 @@
+{{- if and .Values.llmGateway.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") (eq (include "elitea.scaling.scraped" (dict "ctx" . "v" .Values.llmGateway)) "true") }}
+{{- /* The gateway's security alerts (ADR-0058 decision 9 and section 4,
+       story E1.10b, #2650): guardrail block spike, guardrail fail-open,
+       verdicts or request-log rows dropped, security signals not published,
+       and a signal stream nearly full.
+
+       Rendered only where the Prometheus Operator API is served AND
+       something scrapes the gateway's /metrics (the PodMonitor of
+       monitoring.yaml, the prometheus.io annotations, or
+       llmGateway.metrics.scrapedExternally): an alert over a series nothing
+       scrapes could never fire.
+
+       Every gateway counter exists at 0 from the first scrape, so increase()
+       sees a first event. The first-event alerts also carry a late-series
+       arm (as templates/main/security-signals-monitoring.yaml): a series that
+       appears late, already above 0, fires; a series that only went stale (a
+       scrape gap) is compared with its last sample of the hour before, so
+       its old total does not fire.
+
+       Label values are the gateway's closed vocabularies:
+       guardrail_blocked is a reason of internal/metrics.RefusalReasons,
+       error_open the outcome guardrailoutcome.ErrorOpen
+       (libs/go/guardrailoutcome); render-gateway-alerts.sh checks both
+       against the Go source. No gateway series has a user, project or agent
+       label, and no rule groups by one.
+
+       The stream alert reads the NATS exporter (nats_stream_total_bytes) and
+       divides each stream's bytes by the byte limit the NATS bootstrap gives
+       it (natsBootstrap.securitySignals.maxBytes and
+       natsBootstrap.securitySignalsVolume.maxBytes), one arm per stream. It
+       renders where the bundled exporter is on, or where
+       streamNearlyFull.exporterScrapedExternally says your own exporter is
+       scraped; a stream whose maxBytes is not above 0 has no limit and no
+       arm. */ -}}
+{{- $metrics := .Values.llmGateway.metrics | default dict }}
+{{- $rule := $metrics.prometheusRule | default dict }}
+{{- if dig "enabled" true $rule }}
+{{- $runbook := $rule.runbookUrl }}
+{{- if not $runbook }}
+{{- if .Values.global.publicUrl }}
+{{- $runbook = printf "%s/docs/deployment/security-signals-runbook/" (trimSuffix "/" .Values.global.publicUrl) }}
+{{- else }}
+{{- $runbook = "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/" }}
+{{- end }}
+{{- end }}
+{{- $block := $rule.blockSpike | default dict }}
+{{- $blockAbove := include "elitea.integer" (dict "field" "llmGateway.metrics.prometheusRule.blockSpike.above" "value" $block.above "min" 1) }}
+{{- $blockMultiple := toString ($block.baselineMultiple | default 0) }}
+{{- if not (regexMatch "^[0-9]+(\\.[0-9]+)?$" $blockMultiple) }}
+{{- fail (printf "llmGateway.metrics.prometheusRule.blockSpike.baselineMultiple must be a number, 0 or more (0 turns the baseline arm off), and it is %v" $blockMultiple) }}
+{{- end }}
+{{- $failOpen := $rule.failOpen | default dict }}
+{{- $dropped := $rule.evidenceDropped | default dict }}
+{{- $stream := $rule.streamNearlyFull | default dict }}
+{{- $streamArms := list }}
+{{- if and (dig "enabled" true $stream) (or (and .Values.nats.enabled (dig "promExporter" "enabled" false .Values.nats)) (dig "exporterScrapedExternally" false $stream)) }}
+{{- $fraction := toString $stream.fraction }}
+{{- if or (not (regexMatch "^0?\\.[0-9]+$" $fraction)) (le (float64 $fraction) 0.0) }}
+{{- fail (printf "llmGateway.metrics.prometheusRule.streamNearlyFull.fraction must be a number above 0 and below 1, and it is %v" $fraction) }}
+{{- end }}
+{{- $bootstrap := .Values.natsBootstrap | default dict }}
+{{- range $s := list (list "GATEWAY_SECURITY_SIGNALS" "securitySignals") (list "GATEWAY_SECURITY_SIGNALS_VOLUME" "securitySignalsVolume") }}
+{{- $limit := dig (index $s 1) "maxBytes" "" $bootstrap }}
+{{- if and (ne (toString $limit) "") (ne (toString $limit) "<nil>") }}
+{{- $bytes := include "elitea.integer" (dict "field" (printf "natsBootstrap.%s.maxBytes" (index $s 1)) "value" $limit "min" -1) }}
+{{- if gt (int64 $bytes) 0 }}
+{{- $streamArms = append $streamArms (printf "(max by (stream_name) (nats_stream_total_bytes{stream_name=\"%s\"}) / %s > %v)" (index $s 0) $bytes $fraction) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "elitea-llm-gateway.fullname" . }}-security
+  labels:
+    {{- include "elitea-llm-gateway.labels" . | nindent 4 }}
+    {{- with $rule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: elitea-llm-gateway-security
+      rules:
+        # Guardrail blocks above a floor AND above a multiple of their 24
+        # hour baseline (ADR-0058 decision 9). The baseline is taken before
+        # the window (offset), so the spike does not raise its own baseline;
+        # no history reads as a baseline of 0. baselineMultiple 0 drops the
+        # baseline arm and the floor alone decides. Platform-wide: one series.
+        - alert: EliteaGuardrailBlockSpike
+          expr: |
+            (sum (increase(gateway_refusals_total{reason="guardrail_blocked"}[{{ $block.window }}])) > {{ $blockAbove }})
+            {{- if gt (float64 $blockMultiple) 0.0 }}
+            and
+            (sum (rate(gateway_refusals_total{reason="guardrail_blocked"}[{{ $block.window }}])) > {{ $blockMultiple }} * (sum (rate(gateway_refusals_total{reason="guardrail_blocked"}[1d] offset {{ $block.window }})) or vector(0)))
+            {{- end }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "Guardrail blocks are spiking"
+            description: "The gateway's guardrails blocked {{ "{{" }} $value | humanize {{ "}}" }} request(s) in the last {{ $block.window }}, more than {{ $blockAbove }}{{ if gt (float64 $blockMultiple) 0.0 }} and more than {{ $blockMultiple }} times the rate of the 24 hours before{{ end }}."
+            runbook_url: "{{ $runbook }}#eliteaguardrailblockspike"
+        # A detector failed on a fail-open entry: the request was served
+        # uninspected by it. Fires on the first one, per stage.
+        - alert: EliteaGuardrailFailOpen
+          expr: |
+            (sum by (stage) (increase(gateway_guardrail_outcomes_total{outcome="error_open"}[{{ $failOpen.window }}])) > 0)
+            or
+            (sum by (stage) (gateway_guardrail_outcomes_total{outcome="error_open"} unless last_over_time(gateway_guardrail_outcomes_total[1h] offset {{ $failOpen.window }})) > 0)
+          labels:
+            severity: warning
+          annotations:
+            summary: "A guardrail detector failed open (stage {{ "{{" }} $labels.stage {{ "}}" }})"
+            description: "In the last {{ $failOpen.window }}, a guardrail detector failed on a fail-open entry at the {{ "{{" }} $labels.stage {{ "}}" }} stage {{ "{{" }} $value | humanize {{ "}}" }} time(s): those requests were served without its inspection."
+            runbook_url: "{{ $runbook }}#eliteaguardrailfailopen"
+        # Table evidence was dropped unwritten: guardrail verdict rows, or
+        # request-log rows (the table backstop of a refused request's
+        # signal). Fires on the first one; the counter label names which.
+        - alert: EliteaGuardrailVerdictsDropped
+          expr: |
+            {{- $first := true }}
+            {{- range $c := list "gateway_guardrail_verdict_write_failures_total" "gateway_request_log_dropped_total" }}
+            {{- if not $first }}
+            or
+            {{- end }}
+            {{- $first = false }}
+            label_replace(sum (increase({{ $c }}[{{ $dropped.window }}])) > 0, "counter", "{{ $c }}", "", "")
+            or
+            label_replace(sum ({{ $c }} unless last_over_time({{ $c }}[1h] offset {{ $dropped.window }})) > 0, "counter", "{{ $c }}", "", "")
+            {{- end }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "The gateway dropped evidence rows ({{ "{{" }} $labels.counter {{ "}}" }})"
+            description: "{{ "{{" }} $labels.counter {{ "}}" }} rose in the last {{ $dropped.window }}: guardrail verdict or request-log rows were not written, and reconcile cannot rebuild a signal from a row that is missing."
+            runbook_url: "{{ $runbook }}#eliteaguardrailverdictsdropped"
+        # Security signals the gateway did not publish: its in-memory queue
+        # dropped them, or the publish failed (no NATS connection, a full
+        # stream, signing off). Fires on the first one. Signals with a table
+        # backstop are rebuilt later by reconcile; the three types without
+        # one are lost (elitea-main raises platform.signal_dropped).
+        - alert: EliteaGatewaySecuritySignalsDropped
+          expr: |
+            label_replace(sum (increase(gateway_security_signal_dropped_total[{{ $dropped.window }}])) > 0, "counter", "gateway_security_signal_dropped_total", "", "")
+            or
+            label_replace(sum (gateway_security_signal_dropped_total unless last_over_time(gateway_security_signal_dropped_total[1h] offset {{ $dropped.window }})) > 0, "counter", "gateway_security_signal_dropped_total", "", "")
+            or
+            label_replace(sum by (type, stream) (increase(gateway_security_signal_publish_failed_total[{{ $dropped.window }}])) > 0, "counter", "gateway_security_signal_publish_failed_total", "", "")
+            or
+            label_replace(sum by (type, stream) (gateway_security_signal_publish_failed_total unless last_over_time(gateway_security_signal_publish_failed_total[1h] offset {{ $dropped.window }})) > 0, "counter", "gateway_security_signal_publish_failed_total", "", "")
+          labels:
+            severity: warning
+          annotations:
+            summary: "The gateway did not publish security signals ({{ "{{" }} $labels.counter {{ "}}" }})"
+            description: "{{ "{{" }} $labels.counter {{ "}}" }} rose in the last {{ $dropped.window }}{{ "{{" }} if $labels.type {{ "}}" }} for {{ "{{" }} $labels.type {{ "}}" }} on the {{ "{{" }} $labels.stream {{ "}}" }} stream{{ "{{" }} end {{ "}}" }}: those signals did not reach the stream."
+            runbook_url: "{{ $runbook }}#eliteagatewaysecuritysignalsdropped"
+        {{- if $streamArms }}
+        # A gateway signal stream is over the fraction of its byte limit. A
+        # full stream (discard new) refuses new signals, so this fires
+        # before that. One arm per stream, each over its own limit.
+        - alert: EliteaSecuritySignalStreamNearlyFull
+          expr: |
+            {{- range $i, $arm := $streamArms }}
+            {{- if $i }}
+            or
+            {{- end }}
+            {{ $arm }}
+            {{- end }}
+          for: {{ $stream.for }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "Security signal stream {{ "{{" }} $labels.stream_name {{ "}}" }} is nearly full"
+            description: "{{ "{{" }} $labels.stream_name {{ "}}" }} holds {{ "{{" }} $value | humanizePercentage {{ "}}" }} of its byte limit for {{ $stream.for }}. When it is full, it refuses new signals."
+            runbook_url: "{{ $runbook }}#eliteasecuritysignalstreamnearlyfull"
+        {{- end }}
+{{- end }}
+{{- end }}
