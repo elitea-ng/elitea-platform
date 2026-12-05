@@ -112,14 +112,46 @@ type jsDrainFetcher struct{ cons jetstream.Consumer }
 // nothing is, it waits for one message, up to drainFetchWait or until ctx
 // ends, so a lone signal is not held for the rest of a batch and a stop
 // does not wait out the fetch.
+//
+// The wait is the server's (FetchMaxWait), never ctx's: a pull request the
+// client stops reading while the server can still deliver into it parks
+// what the server delivers until the consumer's ack wait (30 s) ends. When
+// ctx ends first, Fetch returns at once and hands back what still arrives
+// for the request (handBack).
 func (f jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 	out, err := collect(f.cons.FetchNoWait(drainBatchSize))
 	if len(out) > 0 || err != nil {
 		return out, err
 	}
-	wctx, cancel := context.WithTimeout(ctx, drainFetchWait)
-	defer cancel()
-	return collect(f.cons.Fetch(1, jetstream.FetchContext(wctx)))
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	mb, err := f.cons.Fetch(1, jetstream.FetchMaxWait(drainFetchWait))
+	if err != nil {
+		return nil, err
+	}
+	msgs := mb.Messages()
+	for {
+		select {
+		case m, ok := <-msgs:
+			if !ok {
+				return out, batchErr(mb)
+			}
+			out = append(out, m)
+		case <-ctx.Done():
+			go handBack(msgs)
+			return out, ctx.Err()
+		}
+	}
+}
+
+// handBack naks, for immediate redelivery, every message a pull request
+// still yields after its fetch stopped waiting, until the request ends
+// (within drainFetchWait and the client's one second of slack).
+func handBack(msgs <-chan jetstream.Msg) {
+	for m := range msgs {
+		_ = m.Nak()
+	}
 }
 
 func collect(mb jetstream.MessageBatch, err error) ([]DrainMessage, error) {
@@ -130,10 +162,16 @@ func collect(mb jetstream.MessageBatch, err error) ([]DrainMessage, error) {
 	for m := range mb.Messages() {
 		out = append(out, m)
 	}
+	return out, batchErr(mb)
+}
+
+// batchErr is the error that ended mb; an expiry or an empty consumer is
+// none.
+func batchErr(mb jetstream.MessageBatch) error {
 	if berr := mb.Error(); berr != nil && !errors.Is(berr, context.DeadlineExceeded) && !errors.Is(berr, jetstream.ErrNoMessages) {
-		return out, berr
+		return berr
 	}
-	return out, nil
+	return nil
 }
 
 // BindGatewaySignalDrain binds the consumer of cfg.Stream (the content
