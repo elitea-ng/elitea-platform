@@ -129,6 +129,10 @@ func newTestBuffer(t *testing.T, ing BatchIngester, cfg BufferConfig) (*Buffer, 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// These tests are about the budgets: each pre-authentication offer
+	// takes its own entry. The aggregation table in front of the
+	// pre-authentication budget has its own tests (preauth_test.go).
+	b.preauth = nil
 	return b, reader
 }
 

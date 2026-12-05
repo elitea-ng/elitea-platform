@@ -331,6 +331,14 @@ func TestSignalMetricsTablesCoverTheCode(t *testing.T) {
 			}
 			reasons[v] = true
 		}
+		if f == "rowcap.go" || f == "preauth.go" {
+			// The row cap and fold reasons have closed tables of their own.
+			for _, m := range regexp.MustCompile(`(?m)^\s*((?:RowCap|PreAuthFold)[A-Z][A-Za-z]*)\s*=\s*"([a-z_]+)"`).FindAllStringSubmatch(string(src), -1) {
+				if !slices.Contains(CappedReasons, m[2]) && !slices.Contains(PreAuthFoldReasons, m[2]) {
+					t.Errorf("%s reason %s (%q) has no row in CappedReasons or PreAuthFoldReasons", f, m[1], m[2])
+				}
+			}
+		}
 		if f == "grammar.go" {
 			for _, m := range dropConst.FindAllStringSubmatch(string(src), -1) {
 				if !slices.Contains(fieldDropReasons, m[2]) {
@@ -380,6 +388,9 @@ func TestSignalMetricsDroppedEqualsBufferDrops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Each offer takes its own entry (the aggregation table has its own
+	// tests, preauth_test.go).
+	buf.preauth = nil
 	in := validInput()
 	for range MinBufferBudget + 3 {
 		buf.Offer(BudgetAuthenticated, in)
@@ -418,6 +429,9 @@ func TestSignalMetricsLagGrowsWhileBlockedAndClears(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Each offer takes its own entry (the aggregation table has its own
+	// tests, preauth_test.go).
+	buf.preauth = nil
 	lag := func() float64 {
 		return scrapeSeries(t, writeText(t, m))[MetricIngestLag][`source="buffer"`]
 	}
@@ -569,5 +583,41 @@ func TestSignalMetricsBufferLagHealsALostMark(t *testing.T) {
 	clock.Add(int64(3 * time.Second))
 	if got := m.Lag(LagSourceBuffer); got != 3*time.Second {
 		t.Fatalf("lag of an entry whose mark was lost = %v, want 3s", got)
+	}
+}
+
+// The capped and folded families are on the Prometheus text at zero from
+// the first scrape, move by their counts and keep their closed reasons.
+func TestSignalMetricsCappedAndFoldedFamilies(t *testing.T) {
+	m := NewSignalMetrics(nil)
+	series := scrapeSeries(t, writeText(t, m))
+	for _, r := range CappedReasons {
+		if v, ok := series[MetricSignalsCapped][`reason="`+r+`"`]; !ok || v != 0 {
+			t.Fatalf("capped{reason=%q} = %v (present %v), want 0", r, v, ok)
+		}
+	}
+	for _, r := range PreAuthFoldReasons {
+		if v, ok := series[MetricPreAuthFolded][`reason="`+r+`"`]; !ok || v != 0 {
+			t.Fatalf("preauth_folded{reason=%q} = %v (present %v), want 0", r, v, ok)
+		}
+	}
+	m.countCapped(context.Background(), RowCapPrefix, 9990)
+	m.countCapped(context.Background(), "made_up", 1)
+	m.AddPreAuthFolded(PreAuthFoldOverflow, 3)
+	series = scrapeSeries(t, writeText(t, m))
+	if v := series[MetricSignalsCapped][`reason="row_cap_prefix"`]; v != 9990 {
+		t.Fatalf("capped row_cap_prefix = %v", v)
+	}
+	if v := series[MetricSignalsCapped][`reason="other"`]; v != 1 {
+		t.Fatalf("an unknown reason became %v, want other=1", series[MetricSignalsCapped])
+	}
+	if v := series[MetricPreAuthFolded][`reason="overflow"`]; v != 3 {
+		t.Fatalf("preauth_folded overflow = %v", v)
+	}
+	// A capped signal is not a loss: the dropped counter does not move.
+	for r, v := range series[MetricSignalsDropped] {
+		if v != 0 {
+			t.Fatalf("dropped %s = %v after capped counts", r, v)
+		}
 	}
 }

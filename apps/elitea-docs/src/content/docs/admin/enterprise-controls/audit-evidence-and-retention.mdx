@@ -256,6 +256,28 @@ The label carries the reason only: no signal content, user or client address. Ea
 
 **Shutdown and crashes.** On a graceful shutdown the replica stops taking new signals after it stops serving requests, and writes everything it accepted, for up to 5 seconds. At the deadline the batch being written is cancelled, so its database connection is released before the replica closes its pool. A replica that is killed without a shutdown (an out-of-memory kill) loses what its queue held: at most the two budgets and the one batch being written. That loss cannot be counted, because the process that would count it is gone; the pod restart is the visible trace.
 
+### Flood control before sign-in: aggregation, two key levels and row caps
+
+A password-spraying client costs nothing per attempt, so the signals of refusals made before the caller was authenticated pass through three bounds before they reach the ledger. Signed-in callers' signals (such as `access.cross_tenant` or `access.authz_denied`) pass through none of them: they are never aggregated and never capped, so a flood from the same network cannot hide them.
+
+**Two client key levels.** A client is keyed at two levels: the address and its /24 for IPv4, the /64 and its /48 for IPv6. An IPv4-mapped IPv6 address is the IPv4 address it is. A client that rotates through the /64s of one /48 allocation (65 536 of them) is many keys at the lower level and one at the upper level, and every bound below applies at both levels. The client key comes from the trusted proxy interpretation of the request (the same as the sign-in attempt limiter's).
+
+**Aggregation per second.** In front of the pre-authentication budget, a fixed-size table folds equal signals of one client key within one second into one entry that carries their count. Equal means equal in everything that is stored (the type, the reason labels, the route, the account named, the client key) except the event id, the time and the trace id. A flood therefore costs one queue entry per key per second, not one per request. In one second, one /24 or /48 gets 16 entries of its own keys per reason; every further key of that prefix folds into one entry of the prefix itself (its client key is the /24 or the /48, and it carries the label `aggregation:prefix`). The table never grows: when it is full, every new key of that second collapses into one overflow entry (client key raised to its prefix, label `aggregation:overflow`). A signal that carries something that must stay its own (a notice reference, evidence, a run, a conversation) is never aggregated. The stored row of an entry holds its `count`, `first_seen` and `last_seen`; a later entry folded into its coalescing window adds its whole count to the window.
+
+**Ledger row caps per minute.** The ledger takes at most a fixed number of rows per dedup key per minute and per /24 or /48 per minute. A signal over a cap writes no row and opens no coalescing window, but it is not lost: the detection rules have already counted it, and it is counted in `elitea_security_signals_total` and in `elitea_security_signals_capped_total{reason}` (`row_cap_key` or `row_cap_prefix`). It is not a dropped signal, so it does not move `elitea_security_signals_dropped_total` and raises no `platform.signal_dropped`. A signal that folds into an open window writes no row and is never capped, and a signal with a notice reference is never capped, so its reference always resolves.
+
+| Setting | Value in this release | Bounds |
+| --- | --- | --- |
+| Aggregation table | 1 024 entries per second per replica, the overflow entry included | 64 to 65 536 |
+| Own keys of one prefix per reason | 16 per second | 1 to 1 024 |
+| Rows per dedup key | 10 per minute per replica | 1 to 10 000 |
+| Rows per /24 or /48 | 100 per minute per replica | 1 to 100 000 |
+| Keys and prefixes tracked | 16 384 per minute per replica; further keys share one allowance of the per-prefix cap | 1 024 to 1 048 576 |
+
+These values are fixed in this release; a later release adds chart values for them. **The bounds are per replica:** each elitea-main replica holds its own table and its own row counts in memory, so the ledger takes at most the replica count times the row caps. The metric `elitea_security_signals_preauth_folded_total{reason}` counts the signals folded into an entry other than their key's own (`key`, `prefix`, `overflow`); a rising `overflow` means the table was full. No metric label carries a client address.
+
+A capped signal is stored nowhere, so a redelivery of it cannot be recognised: it is capped again or, in a later minute, written. The counts are at least the number of distinct signals, never fewer.
+
 ### How the sub-application host and the scheduler report signals
 
 Elitea's main service is the only writer of the signal ledger and the only holder of its keys. The sub-application host (which runs DeepWiki and Inventory) and the scheduler are separate processes, so they report their signals to the main service over the internal gRPC listener (mutual TLS, port 9446): the service `elitea.security.v1.SecuritySignalService`, method `Report`. The main service runs each reported signal through the same ingest step as every other signal, so it decides the severity, the attribution, the owning partition and the person's surrogate. A reporter cannot set any of them.

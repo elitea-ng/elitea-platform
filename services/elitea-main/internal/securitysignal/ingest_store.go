@@ -268,6 +268,14 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	if in.SourceService != "" {
 		sig.SrcEndpoint = &SignalEndpoint{SvcName: in.SourceService}
 	}
+	if a := in.aggregated; a != nil && a.count > 1 && in.Summary == nil {
+		// A pre-authentication aggregation entry (preauth.go): how many
+		// equal signals it stands for, and when they came. No folded list:
+		// that marks a window summary.
+		sig.Count = a.count
+		sig.FirstSeen = a.first.UTC().Truncate(time.Microsecond).Format(timeLayout)
+		sig.LastSeen = a.last.UTC().Truncate(time.Microsecond).Format(timeLayout)
+	}
 	if s := in.Summary; s != nil {
 		sig.Count, sig.Folded = s.Count, s.Folded
 		if !s.FirstSeen.IsZero() {
@@ -602,6 +610,11 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 			return Row{}, Outcome{}, err
 		}
 		at := i.now()
+		if d.capped != "" {
+			// The row cap refused a row: the rules saw the signal, the
+			// counters count it, nothing is written (rowcap.go).
+			return Row{}, Outcome{Withheld: withheld, Capped: d.capped, Dropped: notes.drops}, nil
+		}
 		if !d.first && !d.standalone {
 			err := writeReference(ctx, sp, p.in.NoticeReference, 0, d.windowID, at)
 			return Row{}, Outcome{Withheld: withheld, Coalesced: true, WindowID: d.windowID, Dropped: notes.drops}, err
@@ -726,6 +739,9 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 		appendOf []int // indexes into fresh of toAppend
 	)
 	for j, d := range decisions {
+		if d.capped != "" {
+			continue
+		}
 		if d.first || d.standalone {
 			toAppend = append(toAppend, entries[j])
 			appendOf = append(appendOf, j)
@@ -753,7 +769,7 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 	}
 	for j, k := range fresh {
 		d := decisions[j]
-		out := Outcome{Withheld: withheld[k], WindowID: d.windowID, Coalesced: !d.first && !d.standalone, Dropped: dropped[k]}
+		out := Outcome{Withheld: withheld[k], WindowID: d.windowID, Coalesced: !d.first && !d.standalone && d.capped == "", Capped: d.capped, Dropped: dropped[k]}
 		rows[k], outs[k] = rowOf[j], out
 		if withheld[k] {
 			i.logWithheld(ctx, freshPrepared[j].in.EventID, PartitionFor(freshPrepared[j].projectID), d.windowID)

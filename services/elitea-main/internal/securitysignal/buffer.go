@@ -181,6 +181,10 @@ type BufferConfig struct {
 	// Metrics receive the drops and the buffer's lag report; nil means the
 	// ingester's (Ingester.Metrics), else none.
 	Metrics *SignalMetrics
+	// PreAuthAggregation sizes the aggregation table in front of the
+	// pre-authentication budget (preauth.go); the zero value is the
+	// defaults.
+	PreAuthAggregation PreAuthAggregation
 	Meter   metric.Meter
 	Logger  *slog.Logger
 }
@@ -229,6 +233,9 @@ type Buffer struct {
 	// candidates suppresses repeated cross-tenant candidates
 	// (cross_tenant_signals.go).
 	candidates *candidateRepeats
+	// preauth aggregates the pre-authentication offers per reason and
+	// client key per second before they take a budget entry (preauth.go).
+	preauth *preAuthTable
 }
 
 // ErrBufferConfig reports a Buffer built without an ingester or a database.
@@ -275,6 +282,7 @@ func NewBuffer(cfg BufferConfig) (*Buffer, error) {
 		ticker: cfg.Ticker, dropped: newDroppedCounter(cfg.Meter), logger: cfg.Logger,
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 		candidates: newCandidateRepeats(),
+		preauth:    newPreAuthTable(cfg.PreAuthAggregation, cfg.Meter, cfg.Metrics),
 	}
 	b.abort, b.abortWrites = context.WithCancel(context.Background())
 	b.queues[BudgetPreAuth] = make(chan bufferEntry, budget(cfg.PreAuthBudget, DefaultPreAuthBudget))
@@ -341,6 +349,24 @@ func (b *Buffer) Offer(budget Budget, in Input) bool {
 		return true
 	}
 	budget = budget.resolved()
+	if budget == BudgetPreAuth {
+		// The row caps apply to it at ingest (rowcap.go).
+		in.preAuth = true
+		if b.preauth != nil && aggregatable(in) {
+			// Into the aggregation table; the entries of an earlier second
+			// take their budget entries now (preauth.go).
+			b.enqueue(BudgetPreAuth, b.preauth.add(in, b.now()))
+			return true
+		}
+	}
+	accepted := b.put(budget, in)
+	b.wakeDrain()
+	return accepted
+}
+
+// put sends one entry to its budget's queue, or drops it and counts every
+// signal it stands for when the budget is full.
+func (b *Buffer) put(budget Budget, in Input) bool {
 	q := b.queues[budget]
 	at := b.now().UnixNano()
 	// Marked before the send: a mark after it could outlive an entry the
@@ -348,19 +374,45 @@ func (b *Buffer) Offer(budget Budget, in Input) bool {
 	b.pending[budget].CompareAndSwap(0, at)
 	select {
 	case q <- bufferEntry{in: in, at: at}:
+		return true
 	default:
 		if budget == BudgetAuthenticated {
-			b.countDropped(1, DropBufferFullAuthed)
+			b.countDropped(weight(in), DropBufferFullAuthed)
 		} else {
-			b.countDropped(1, DropBufferFullPreAuth)
+			b.countDropped(weight(in), DropBufferFullPreAuth)
 		}
 		return false
 	}
+}
+
+// enqueue sends aggregation entries to a budget and wakes the drain.
+func (b *Buffer) enqueue(budget Budget, entries []Input) {
+	if len(entries) == 0 {
+		return
+	}
+	for _, in := range entries {
+		b.put(budget, in)
+	}
+	b.wakeDrain()
+}
+
+func (b *Buffer) wakeDrain() {
 	select {
 	case b.wake <- struct{}{}:
 	default:
 	}
-	return true
+}
+
+// flushAggregation hands the aggregation entries of the seconds before now
+// to the pre-authentication budget; all of them when final (shutdown).
+func (b *Buffer) flushAggregation(final bool) {
+	var due []Input
+	if final {
+		due = b.preauth.takeAll()
+	} else {
+		due = b.preauth.takeDue(b.now())
+	}
+	b.enqueue(BudgetPreAuth, due)
 }
 
 // Run drains the buffer until Shutdown is called, then drains what was
@@ -378,14 +430,17 @@ func (b *Buffer) Run(ctx context.Context) {
 		case <-ctx.Done():
 			b.beginClose()
 			b.waitOffers()
+			b.flushAggregation(true)
 			b.drain(context.WithoutCancel(ctx))
 			return
 		case <-b.stop:
 			b.waitOffers()
+			b.flushAggregation(true)
 			b.drain(ctx)
 			return
 		case <-b.wake:
 		case <-tick:
+			b.flushAggregation(false)
 		}
 		b.drain(ctx)
 	}
@@ -405,6 +460,7 @@ func (b *Buffer) Shutdown(ctx context.Context) error {
 		go func() {
 			defer close(b.done)
 			b.waitOffers()
+			b.flushAggregation(true)
 			b.drain(context.WithoutCancel(ctx))
 		}()
 	}
@@ -420,14 +476,15 @@ func (b *Buffer) Shutdown(ctx context.Context) error {
 	// returns its connection, and the writer counts it if it failed.
 	b.abortWrites()
 	// Run may still be draining: take what is left so no entry is counted
-	// twice (a taken entry is either written by Run or counted here).
-	left := 0
+	// twice (a taken entry is either written by Run or counted here). Each
+	// entry counts the signals it stands for, the aggregation table's too.
+	left := weightOf(b.preauth.takeAll())
 	for _, q := range b.queues {
 	empty:
 		for {
 			select {
-			case <-q:
-				left++
+			case e := <-q:
+				left += weight(e.in)
 			default:
 				break empty
 			}
@@ -435,7 +492,7 @@ func (b *Buffer) Shutdown(ctx context.Context) error {
 	}
 	b.pending[0].Store(0)
 	b.pending[1].Store(0)
-	b.countDropped(int64(left), DropShutdownDeadline)
+	b.countDropped(left, DropShutdownDeadline)
 	b.logger.Warn("security signal buffer shut down before its drain finished", "queued_lost", left)
 	return fmt.Errorf("security signal buffer: shutdown: %w", ctx.Err())
 }
@@ -521,7 +578,7 @@ func (b *Buffer) take(batch []Input) []Input {
 func (b *Buffer) flush(ctx context.Context, batch []Input) {
 	if b.isAbandoned() {
 		// Taken after Shutdown counted the queues: counted here.
-		b.countDropped(int64(len(batch)), DropShutdownDeadline)
+		b.countDropped(weightOf(batch), DropShutdownDeadline)
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -556,11 +613,11 @@ func (b *Buffer) flush(ctx context.Context, batch []Input) {
 	}
 	switch {
 	case err != nil && b.isAbandoned():
-		b.countDropped(int64(len(batch)), DropShutdownDeadline)
+		b.countDropped(weightOf(batch), DropShutdownDeadline)
 		clear(batch)
 		return
 	case err != nil:
-		b.countDropped(int64(len(batch)), DropIngestError)
+		b.countDropped(weightOf(batch), DropIngestError)
 		// The count and the error only: never an entry's content.
 		b.logger.Warn("security signal batch dropped", "signals", len(batch), "error", err)
 	}

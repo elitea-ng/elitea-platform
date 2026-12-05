@@ -265,6 +265,13 @@ type Input struct {
 	// of a dropped episode, whose raise gets an unkeyed dedup marker while
 	// the deployment key is missing.
 	fallback string
+	// aggregated is set by the pre-authentication aggregation table only
+	// (preauth.go): the entry stands for count equal signals, written as
+	// signal.count, first_seen and last_seen when count is above 1.
+	aggregated *aggregate
+	// preAuth is set by the request-path buffer only (Buffer.Offer with
+	// BudgetPreAuth): the ledger row caps apply to it (rowcap.go).
+	preAuth bool
 	// producer is the workload that sent the signal when it is not Main:
 	// set by DecodeGatewaySignal only ("gateway"). The component label of
 	// the signal counter (metrics_export.go); never stored.
@@ -327,6 +334,9 @@ type IngesterConfig struct {
 	// set for Registry. The buffer and the gateway drain built over this
 	// ingester count into the same set (Metrics()).
 	Metrics *SignalMetrics
+	// RowCaps are the ledger row caps of pre-authentication signals
+	// (rowcap.go); the zero value is the defaults.
+	RowCaps RowCaps
 }
 
 // Ingester is the one door into the ledger.
@@ -353,6 +363,9 @@ type Ingester struct {
 	routes atomic.Pointer[RouteTable]
 	// signals is the exported signal metrics (metrics_export.go).
 	signals *SignalMetrics
+	// caps are the ledger row caps of pre-authentication signals
+	// (rowcap.go).
+	caps *rowCapper
 }
 
 // SetRoutes gives ingest the route table of the router Main serves, built
@@ -392,6 +405,7 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 		appender: NewAppenderWith(AppenderConfig{Meter: cfg.Meter, Now: cfg.EpochNow, Signer: cfg.Signer}), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
 		counters: cfg.Counters, now: cfg.Now, authors: cfg.Authors, accounts: cfg.Accounts,
 		drops: newFieldDropMetrics(cfg.Meter), dropped: newDroppedCounter(cfg.Meter),
+		caps: newRowCapper(cfg.RowCaps),
 	}
 }
 
@@ -419,6 +433,7 @@ const (
 	resultSubjectWithheld = "subject_withheld"
 	resultDuplicate       = "duplicate"
 	resultCoalesced       = "coalesced"
+	resultCapped          = "capped"
 	resultRejected        = "rejected"
 	resultFailed          = "failed"
 )
@@ -434,6 +449,10 @@ type Outcome struct {
 	// Coalesced: the signal was folded into the open window WindowID and
 	// wrote no ledger row; Row is empty.
 	Coalesced bool
+	// Capped: a pre-authentication signal the ledger row cap refused
+	// (rowcap.go): the reason (RowCapKey, RowCapPrefix). It wrote no row
+	// and no window; the rule counters saw it and the counters count it.
+	Capped string
 	// WindowID is the window the signal opened (a first row) or was folded
 	// into; 0 for a summary signal and for a late signal of a closed window.
 	WindowID int64
@@ -498,10 +517,10 @@ func (i *Ingester) IngestBatch(ctx context.Context, tx pgx.Tx, inputs []Input) (
 		if err != nil {
 			if !errors.Is(err, ErrRejected) {
 				// Count what this batch was offered before failing it.
-				i.countErr(ctx, err)
-				for _, r := range results[:n] {
+				i.countErrN(ctx, err, weight(in))
+				for m, r := range results[:n] {
 					if r.Err != nil {
-						i.countErr(ctx, r.Err)
+						i.countErrN(ctx, r.Err, weight(inputs[m]))
 					}
 				}
 				return nil, err
@@ -513,8 +532,8 @@ func (i *Ingester) IngestBatch(ctx context.Context, tx pgx.Tx, inputs []Input) (
 		ready = append(ready, n)
 	}
 	if len(ready) == 0 {
-		for _, r := range results {
-			i.countErr(ctx, r.Err)
+		for n, r := range results {
+			i.countErrN(ctx, r.Err, weight(inputs[n]))
 		}
 		return results, nil
 	}
@@ -528,7 +547,7 @@ func (i *Ingester) IngestBatch(ctx context.Context, tx pgx.Tx, inputs []Input) (
 	}
 	for n, r := range results {
 		if r.Err != nil {
-			i.countErr(ctx, r.Err)
+			i.countErrN(ctx, r.Err, weight(inputs[n]))
 		} else {
 			i.countOutcome(ctx, prepared[n], r.Outcome)
 		}
@@ -790,17 +809,21 @@ func checkTargetShape(in Input) error {
 }
 
 // countErr counts an error as rejected (with its reason) or failed.
-func (i *Ingester) countErr(ctx context.Context, err error) {
+func (i *Ingester) countErr(ctx context.Context, err error) { i.countErrN(ctx, err, 1) }
+
+// countErrN is countErr for an input that stands for n signals (a
+// pre-authentication aggregation entry, preauth.go).
+func (i *Ingester) countErrN(ctx context.Context, err error, n int64) {
 	var re *RejectError
 	if errors.As(err, &re) {
-		i.metrics.count(ctx, resultRejected, re.Reason)
-		i.signals.countRejected(ctx, re.Reason)
+		i.metrics.countN(ctx, resultRejected, re.Reason, n)
+		i.signals.countRejected(ctx, re.Reason, n)
 		if re.Reason == ReasonKeyMissing {
 			i.lost.record(i.now())
 		}
 		return
 	}
-	i.metrics.count(ctx, resultFailed, "")
+	i.metrics.countN(ctx, resultFailed, "", n)
 }
 
 func (i *Ingester) countOutcome(ctx context.Context, p prepared, out Outcome) {
@@ -818,17 +841,23 @@ func (i *Ingester) countOutcome(ctx context.Context, p prepared, out Outcome) {
 		// one (metrics_export.go).
 		i.signals.countSignal(ctx, p)
 	}
+	// An aggregation entry counts every signal it stands for (preauth.go).
+	n := weight(p.in)
 	switch {
 	case out.Duplicate:
 		i.metrics.count(ctx, resultDuplicate, "")
 	case out.Withheld:
-		// Before coalesced: subject_withheld counts every signal that named
-		// a person pending erasure, folded or not.
-		i.metrics.count(ctx, resultSubjectWithheld, "")
+		// Before coalesced and capped: subject_withheld counts every signal
+		// that named a person pending erasure, folded, capped or not.
+		i.metrics.countN(ctx, resultSubjectWithheld, "", n)
+	case out.Capped != "":
+		// The row cap refused a row: counted by its reason (rowcap.go).
+		i.metrics.countN(ctx, resultCapped, out.Capped, n)
+		i.signals.countCapped(ctx, out.Capped, n)
 	case out.Coalesced:
-		i.metrics.count(ctx, resultCoalesced, "")
+		i.metrics.countN(ctx, resultCoalesced, "", n)
 	default:
-		i.metrics.count(ctx, resultIngested, "")
+		i.metrics.countN(ctx, resultIngested, "", n)
 	}
 }
 

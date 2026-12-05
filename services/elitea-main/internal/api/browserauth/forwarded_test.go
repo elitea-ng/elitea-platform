@@ -86,6 +86,34 @@ func TestTrustedProxyResolverGroupsIPv6ClientKeysByPrefix64(t *testing.T) {
 	}
 }
 
+// The security signal flood control keys at two levels (ADR-0058 decision
+// 4): the attempt key and the /24 or /48 above it, from the same trusted
+// interpretation of the hops.
+func TestTrustedProxyResolverResolvesBothClientKeyLevels(t *testing.T) {
+	resolver := newTestTrustedProxyResolver(t)
+	for forwarded, want := range map[string][2]string{
+		"2001:db8:1:2:aaaa:bbbb:cccc:dddd": {"2001:db8:1:2::/64", "2001:db8:1::/48"},
+		"2001:db8:1:ffff::1":               {"2001:db8:1:ffff::/64", "2001:db8:1::/48"},
+		"198.51.100.44":                    {"198.51.100.44", "198.51.100.0/24"},
+		"::ffff:198.51.100.44":             {"198.51.100.44", "198.51.100.0/24"},
+	} {
+		request := forwardedTestRequest("/auth/login")
+		request.Header.Set("X-Forwarded-For", forwarded)
+		keys, err := resolver.ResolveClientKeys(request)
+		if err != nil || keys.Key != want[0] || keys.Prefix != want[1] {
+			t.Fatalf("ResolveClientKeys(%s) = %+v, %v; want %v", forwarded, keys, err, want)
+		}
+		if key, _ := resolver.ResolveClientKey(request); key != keys.Key {
+			t.Fatalf("ResolveClientKeys(%s) key %q differs from ResolveClientKey %q", forwarded, keys.Key, key)
+		}
+	}
+	request := forwardedTestRequest("/auth/login")
+	request.Header.Del("X-Forwarded-For")
+	if _, err := resolver.ResolveClientKeys(request); !errors.Is(err, ErrInvalidForwardedRequest) {
+		t.Fatalf("ResolveClientKeys without a client chain: %v", err)
+	}
+}
+
 func TestTrustedProxyResolverRejectsUntrustedOrAmbiguousInput(t *testing.T) {
 	tests := []struct {
 		name   string

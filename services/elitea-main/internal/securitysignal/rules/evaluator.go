@@ -200,9 +200,13 @@ func floorRank(c securitysignal.Confidence) int {
 
 // countable is the rule for every rule that needs no rule: a signal a
 // client sent from an unauthenticated route (origin client, no person
-// actor) is in no count, and neither is a derived or a summary signal.
+// actor) is in no count, and neither is a derived or a summary signal. A
+// summary carries its count with the folded event ids; a pre-authentication
+// aggregation entry carries a count with no folded ids and is a raw signal
+// that counts (it stands for equal signals of one client, one member of any
+// group).
 func countable(e securitysignal.Entry) bool {
-	if e.Signal.Category == securitysignal.DerivedCategory || e.Signal.Count > 0 {
+	if e.Signal.Category == securitysignal.DerivedCategory || (e.Signal.Count > 0 && len(e.Signal.Folded) > 0) {
 		return false
 	}
 	if e.Signal.Origin == securitysignal.OriginClient && !person(e.Actor.Type) {

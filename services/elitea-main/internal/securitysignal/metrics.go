@@ -51,9 +51,12 @@ func recordHeadLockWait(ctx context.Context, histogram metric.Float64Histogram, 
 // metricIngest counts ingest results. The Prometheus exporter writes it as
 // elitea_security_signal_ingest_total. Labels are bounded: result is
 // ingested, subject_withheld, duplicate, coalesced (folded into a window,
-// no ledger row), rejected or failed; reason is the
-// refusal's bounded reason (type, disposition, attribute, severity,
-// detector, entry, key_missing, severity_overrides) or empty. A count is taken when ingest
+// no ledger row), capped (a pre-authentication signal the ledger row cap
+// refused, rowcap.go: reason row_cap_key or row_cap_prefix), rejected or
+// failed; reason is the refusal's bounded reason (type, disposition,
+// attribute, severity, detector, entry, key_missing, severity_overrides),
+// the cap's, or empty. A pre-authentication aggregation entry counts every
+// signal it stands for (preauth.go). A count is taken when ingest
 // returns; a caller's transaction that later rolls back does not undo it.
 const metricIngest = "elitea.security_signal.ingest"
 
@@ -64,7 +67,7 @@ func newIngestMetrics(meter metric.Meter) ingestMetrics {
 		meter = otel.Meter("elitea-main")
 	}
 	counter, err := meter.Int64Counter(metricIngest,
-		metric.WithDescription("Security signals offered to ingest, by result (ingested, subject_withheld, duplicate, rejected, failed) and refusal reason."))
+		metric.WithDescription("Security signals offered to ingest, by result (ingested, subject_withheld, duplicate, coalesced, capped, rejected, failed) and reason."))
 	if err != nil {
 		// Counting is evidence, never a reason to refuse a signal.
 		return ingestMetrics{}
@@ -73,10 +76,16 @@ func newIngestMetrics(meter metric.Meter) ingestMetrics {
 }
 
 func (m ingestMetrics) count(ctx context.Context, result, reason string) {
-	if m.counter == nil {
+	m.countN(ctx, result, reason, 1)
+}
+
+// countN counts n signals of one result: an aggregation entry stands for n
+// (preauth.go).
+func (m ingestMetrics) countN(ctx context.Context, result, reason string, n int64) {
+	if m.counter == nil || n <= 0 {
 		return
 	}
-	m.counter.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(
+	m.counter.Add(context.WithoutCancel(ctx), n, metric.WithAttributes(
 		attribute.String("result", result), attribute.String("reason", reason)))
 }
 

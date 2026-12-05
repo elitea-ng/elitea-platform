@@ -149,7 +149,7 @@ INSERT INTO elitea_runtime.security_signal_windows AS w
      first_event_id, first_seen, last_seen)
 VALUES ($1, $2, $3, $4, $5, $6, $7::text::uuid, $8, $8)
 ON CONFLICT (window_key, window_start) DO UPDATE SET
-    count = w.count + 1,
+    count = w.count + $11,
     first_seen = LEAST(w.first_seen, EXCLUDED.first_seen),
     last_seen = GREATEST(w.last_seen, EXCLUDED.last_seen),
     folded_event_ids = CASE WHEN cardinality(w.folded_event_ids) < 20
@@ -192,11 +192,16 @@ type windowDecision struct {
 	// standalone: the window is closed; the signal goes to the ledger and
 	// is not part of any window.
 	standalone bool
+	// capped: a pre-authentication signal the row cap refused (rowcap.go,
+	// the reason); it writes no row and opens no window.
+	capped string
 }
 
 // decide upserts the window row of one entry. The caller holds the entry's
-// partition head lock.
-func decide(ctx context.Context, tx pgx.Tx, w windowSpec, e Entry) (windowDecision, error) {
+// partition head lock. n is the signals the entry stands for (weight: a
+// pre-authentication aggregation entry stands for its count), which a fold
+// adds to the window's count, so the summary counts every signal.
+func decide(ctx context.Context, tx pgx.Tx, w windowSpec, e Entry, n int64) (windowDecision, error) {
 	partition := PartitionFor(e.ProjectID)
 	var runID, conversationID *string
 	if c := e.Correlation; c != nil {
@@ -212,7 +217,7 @@ func decide(ctx context.Context, tx pgx.Tx, w windowSpec, e Entry) (windowDecisi
 		inserted bool
 	)
 	err := tx.QueryRow(ctx, upsertWindowSQL, w.key, w.start, w.end, partition, e.ProjectID, e.Signal.Type,
-		e.EventID, e.Time, runID, conversationID).Scan(&id, &inserted)
+		e.EventID, e.Time, runID, conversationID, max(n, 1)).Scan(&id, &inserted)
 	if err == nil && inserted {
 		// A redelivery of a signal folded into the key's previous window,
 		// arriving after the window rolled over, is not a new first row.
@@ -318,6 +323,10 @@ func (i *Ingester) coalesceOne(ctx context.Context, tx pgx.Tx, p prepared, e Ent
 		return windowDecision{first: true}, nil
 	}
 	if i.neverCoalesced(e) {
+		capped, err := i.capRow(ctx, tx, p, e, windowSpec{}, true)
+		if err != nil || capped != "" {
+			return windowDecision{capped: capped}, err
+		}
 		return windowDecision{standalone: true}, nil
 	}
 	w, err := i.windowOf(p, e, i.now())
@@ -327,7 +336,11 @@ func (i *Ingester) coalesceOne(ctx context.Context, tx pgx.Tx, p prepared, e Ent
 	if err := i.appender.lockPartitionHead(ctx, tx, PartitionFor(e.ProjectID)); err != nil {
 		return windowDecision{}, err
 	}
-	return decide(ctx, tx, w, e)
+	capped, err := i.capRow(ctx, tx, p, e, w, false)
+	if err != nil || capped != "" {
+		return windowDecision{capped: capped}, err
+	}
+	return decide(ctx, tx, w, e, weight(p.in))
 }
 
 // neverCoalesced: the entry's type is registered with NoCoalesce, so the
@@ -407,8 +420,31 @@ func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, 
 		}
 		return x.start.Before(y.start)
 	})
+	for k := range entries {
+		// The row caps of the signals that never coalesce, in input order.
+		if !decisions[k].standalone {
+			continue
+		}
+		capped, err := i.capRow(ctx, tx, ps[k], entries[k], windowSpec{}, true)
+		if err != nil {
+			return nil, err
+		}
+		if capped != "" {
+			decisions[k] = windowDecision{capped: capped}
+		}
+	}
 	for _, k := range order {
-		d, err := decide(ctx, tx, specs[k], entries[k])
+		// Each cap is decided just before its window, so an earlier entry
+		// of the batch that opened the window makes this one a fold.
+		capped, err := i.capRow(ctx, tx, ps[k], entries[k], specs[k], false)
+		if err != nil {
+			return nil, err
+		}
+		if capped != "" {
+			decisions[k] = windowDecision{capped: capped}
+			continue
+		}
+		d, err := decide(ctx, tx, specs[k], entries[k], weight(ps[k].in))
 		if err != nil {
 			return nil, err
 		}
