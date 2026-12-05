@@ -13,26 +13,36 @@ package securitysignal
 // budget drops and counts.
 //
 //   - Labels: plane:<control|output|workspace>, rpc:<method>,
-//     reason:<workload_session_not_accepted|command_authentication|peer_unverified>.
+//     reason:<workload_session_not_accepted|command_authentication|peer_unverified>,
+//     and peer:<verified workload identity> when the peer has one
+//     (runtimesignal.Refusal.PeerLabel).
 //   - signal.api is the full gRPC method.
-//   - The client key is the refused peer: its verified workload identity
-//     when it has one, else its address (the IPv4 address, the IPv6 /64).
+//   - The client key is the refused peer's address (the IPv4 address, the
+//     IPv6 /64), so the pods of one workload identity stay apart and the
+//     prefix-level bounds apply.
 //   - The execution id, when the request named one in the form Main mints
 //     (runtimesignal.ExecutionIDForm), is the refused
 //     caller's CLAIM. The signal names no project, so it stays in the
 //     platform partition and ingest attaches nothing of the run
 //     (attribution unresolved, attributionOf): a forged execution id cannot
 //     place a signal in another tenant's partition or attach its run.
-//   - A signal with an execution id is never folded by the pre-auth
-//     aggregation table (aggregatable); it takes a budget entry of its own,
-//     so its flood bound is the pre-authentication budget plus the ledger
-//     row caps. A signal without one (a refused claim) folds per client key
-//     per second.
+//   - The pre-auth aggregation table never folds a signal with an
+//     execution id (aggregatable). A Worker whose session was revoked keeps
+//     polling with its execution id, so only the FIRST refusal of one key
+//     (plane, rpc, reason, peer, client key) in one second keeps its
+//     execution id; every further one in that second is offered without it
+//     and folds per client key per second like any pre-authentication
+//     signal. The gate is fixed-size (runtimeRefusalGateKeys per second);
+//     once full, every further refusal of that second is offered without
+//     its execution id. A refusal with an execution id therefore takes at
+//     most one budget entry per key per second, then the ledger's row caps.
 //
 // The signal never holds the workload session id, the producer id, the
 // signed command or certificate bytes: the Refusal does not carry them.
 
 import (
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -52,24 +62,63 @@ const (
 	LabelRPC = "rpc:"
 )
 
-// RuntimeRefusalSignals offers each runtime refusal to Buffer's
-// pre-authentication budget. A nil Buffer sends nothing.
+// runtimeRefusalGateKeys bounds the keys whose first refusal of a second
+// keeps its execution id.
+const runtimeRefusalGateKeys = 4096
+
+// RuntimeRefusalSignals offers each runtime refusal to buffer's
+// pre-authentication budget (NewRuntimeRefusalSignals).
 type RuntimeRefusalSignals struct {
-	Buffer *Buffer
+	buffer *Buffer
+
+	mu     sync.Mutex
+	second int64
+	seen   map[string]struct{}
 }
 
-var _ runtimesignal.Sink = RuntimeRefusalSignals{}
+var _ runtimesignal.Sink = (*RuntimeRefusalSignals)(nil)
 
-// WorkloadRefused offers one refusal's signal. It never blocks.
-func (s RuntimeRefusalSignals) WorkloadRefused(r runtimesignal.Refusal) {
-	if s.Buffer == nil {
+// NewRuntimeRefusalSignals is the sink of the runtime refusals; a nil
+// buffer sends nothing.
+func NewRuntimeRefusalSignals(buffer *Buffer) *RuntimeRefusalSignals {
+	return &RuntimeRefusalSignals{buffer: buffer, seen: make(map[string]struct{}, runtimeRefusalGateKeys)}
+}
+
+// WorkloadRefused offers one refusal's signal. It never blocks (a mutex
+// over a fixed-size set, then Buffer.Offer).
+func (s *RuntimeRefusalSignals) WorkloadRefused(r runtimesignal.Refusal) {
+	if s == nil || s.buffer == nil {
 		return
 	}
 	in, ok := DeriveRuntimeRefusalSignal(r)
 	if !ok {
 		return
 	}
-	s.Buffer.Offer(BudgetPreAuth, in)
+	if in.ExecutionID != "" && !s.firstOfSecond(in) {
+		// A repeat in this second: it folds with its key's other refusals.
+		in.ExecutionID = ""
+	}
+	s.buffer.Offer(BudgetPreAuth, in)
+}
+
+// firstOfSecond reports whether in is the first refusal of its key in its
+// second (and the gate still had room for its key).
+func (s *RuntimeRefusalSignals) firstOfSecond(in Input) bool {
+	key := in.ClientKey + "\x00" + strings.Join(in.Labels, "\x00")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sec := in.Time.Unix(); sec != s.second {
+		if sec < s.second {
+			return false
+		}
+		s.second = sec
+		clear(s.seen)
+	}
+	if _, ok := s.seen[key]; ok || len(s.seen) >= runtimeRefusalGateKeys {
+		return false
+	}
+	s.seen[key] = struct{}{}
+	return true
 }
 
 // DeriveRuntimeRefusalSignal answers the access.authn_failed of one runtime
@@ -100,6 +149,9 @@ func DeriveRuntimeRefusalSignal(r runtimesignal.Refusal) (Input, bool) {
 		labels = append(labels, LabelRPC+r.RPC)
 	}
 	labels = append(labels, LabelReason+string(r.Reason))
+	if peer := r.PeerLabel(); peer != "" {
+		labels = append(labels, peer)
+	}
 	in := Input{
 		EventID:     id.String(),
 		Time:        at.UTC(),

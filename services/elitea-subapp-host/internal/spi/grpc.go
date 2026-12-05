@@ -96,6 +96,9 @@ func (s *Server) verifiedIdentity(ctx context.Context, optional bool) (Identity,
 		if optional || s.settings.InsecureIdentity {
 			return Identity{}, nil
 		}
+		// No secret to verify against: no call carries a signature this
+		// host accepts, so every refusal is a missing one.
+		reportRefusal(ctx, s.refusals, methodOf(ctx), RefusalIdentitySignatureMissing)
 		return Identity{}, status.Error(codes.Unauthenticated, "this host has no identity secret and refuses every call")
 	}
 	signed := ok && headers.Get(HeaderSignature) != ""

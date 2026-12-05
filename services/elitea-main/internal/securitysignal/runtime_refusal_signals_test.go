@@ -31,9 +31,9 @@ func TestARuntimeRefusalIsOneUnauthenticatedAuthnFailed(t *testing.T) {
 	if !ok {
 		t.Fatal("not derived")
 	}
-	want := []string{"plane:output", "rpc:Publish", "reason:workload_session_not_accepted"}
+	want := []string{"plane:output", "rpc:Publish", "reason:workload_session_not_accepted", "peer:spiffe://elitea.test/workload/worker-1"}
 	if in.Type != "access.authn_failed" || in.Disposition != DispositionRejected || !slices.Equal(in.Labels, want) ||
-		in.API != "elitea.runtime.v1.ExecutionOutputService/Publish" || in.ClientKey != "spiffe://elitea.test/workload/worker-1" ||
+		in.API != "elitea.runtime.v1.ExecutionOutputService/Publish" || in.ClientKey != "10.0.0.9" ||
 		in.Actor != (InputActor{Type: "unknown", Role: "subject"}) || in.ProjectID != 0 || in.SourceService != "" ||
 		in.ExecutionID != "0123456789abcdef0123456789abcdef" || in.Target != nil || in.ConversationID != "" {
 		t.Fatalf("input = %+v", in)
@@ -72,24 +72,34 @@ func TestARuntimeRefusalOutsideTheClosedSetsIsNotASignal(t *testing.T) {
 	}
 }
 
-// The client key is bounded: an identity above 64 bytes keeps a prefix and
-// a digest of the whole, and fits the ledger's bound; with no identity, the
-// address keys as the limiter keys it.
+// The client key is the peer's address, keyed as the limiter keys it, so
+// the pods of one workload identity stay apart; the identity is a bounded
+// label: an identity outside the label grammar or bound is its digest.
 func TestARuntimeRefusalClientKeyIsBounded(t *testing.T) {
 	r := runtimeRefusal()
-	r.PeerIdentity = "spiffe://elitea.test/" + strings.Repeat("a", 80)
-	key := r.ClientKey()
-	other := r
-	other.PeerIdentity += "b"
-	if len(key) != 64 || !strings.HasPrefix(key, "spiffe://elitea.test/") || key == other.ClientKey() {
-		t.Fatalf("key %q (%d) / %q", key, len(key), other.ClientKey())
+	if r.ClientKey() != "10.0.0.9" {
+		t.Fatalf("key %q", r.ClientKey())
 	}
-	in, _ := DeriveRuntimeRefusalSignal(r)
-	if err := checkInputShape(in); err != nil {
-		t.Fatalf("shape: %v", err)
+	for _, id := range []string{"spiffe://elitea.test/" + strings.Repeat("a", 200), "worker 1\n", "wörker"} {
+		r.PeerIdentity = id
+		other := r
+		other.PeerIdentity += "b"
+		label := r.PeerLabel()
+		if !strings.HasPrefix(label, "peer:sha256:") || len(label) != len("peer:sha256:")+16 || label == other.PeerLabel() {
+			t.Fatalf("%q: label %q / %q", id, label, other.PeerLabel())
+		}
+		in, _ := DeriveRuntimeRefusalSignal(r)
+		if err := checkInputShape(in); err != nil {
+			t.Fatalf("shape: %v", err)
+		}
+		for _, l := range in.Labels {
+			if _, ok := Name(l); !ok {
+				t.Fatalf("label %q fails the Name grammar", l)
+			}
+		}
 	}
 	r.PeerIdentity = ""
-	if r.ClientKey() != "10.0.0.9" {
+	if r.PeerLabel() != "" || r.ClientKey() != "10.0.0.9" {
 		t.Fatalf("ipv4 key %q", r.ClientKey())
 	}
 	r.PeerAddress = netip.MustParseAddr("2001:db8:1:2:3:4:5:6")
@@ -131,7 +141,7 @@ func TestRuntimeRefusalsNeverWaitForAStuckIngest(t *testing.T) {
 		t.Fatal(err)
 	}
 	var offered atomic.Int64
-	server.WithRefusalSignals(countingRuntimeSink{next: RuntimeRefusalSignals{Buffer: b}, n: &offered})
+	server.WithRefusalSignals(countingRuntimeSink{next: NewRuntimeRefusalSignals(b), n: &offered})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -196,5 +206,65 @@ func TestRuntimeRefusalAggregation(t *testing.T) {
 	in, _ = DeriveRuntimeRefusalSignal(runtimeRefusal())
 	if aggregatable(in) {
 		t.Fatal("a refusal naming an execution was aggregatable")
+	}
+}
+
+// A Worker whose session was revoked keeps polling with its execution id:
+// only the first refusal of a key in a second keeps the id, the rest fold,
+// so 1 000 refusals of one key in one second take two budget entries (the
+// first, and the folded summary of the rest), not 1 000. Another key, and
+// the next second, keep theirs.
+func TestRepeatedRuntimeRefusalsOfOneKeyFoldWithinTheSecond(t *testing.T) {
+	ing := &fakeBatchIngester{block: make(chan struct{}), entered: make(chan struct{}, 1)}
+	defer close(ing.block)
+	at := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	// The real buffer with its aggregation table (newTestBuffer turns it off).
+	b, err := NewBuffer(BufferConfig{Ingester: ing, DB: bufferDB{}, Ticker: newManualTicker().seam,
+		PreAuthBudget: MinBufferBudget, Now: func() time.Time { return at }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := NewRuntimeRefusalSignals(b)
+	for i := range 1000 {
+		r := runtimeRefusal()
+		r.Time = at.Add(time.Duration(i) * time.Microsecond)
+		r.ExecutionID = fmt.Sprintf("%032x", i+1)
+		sink.WorkloadRefused(r)
+	}
+	b.flushAggregation(true)
+	if n := b.Len(BudgetPreAuth); n != 2 {
+		t.Fatalf("%d budget entries for 1 000 refusals of one key in one second, want 2", n)
+	}
+	other := runtimeRefusal()
+	other.Time, other.RPC = at, "RenewLease"
+	first, _ := DeriveRuntimeRefusalSignal(other)
+	if !sink.firstOfSecond(first) {
+		t.Fatal("another key lost its execution id")
+	}
+	next := runtimeRefusal()
+	next.Time = at.Add(time.Second)
+	in, _ := DeriveRuntimeRefusalSignal(next)
+	if !sink.firstOfSecond(in) || sink.firstOfSecond(in) {
+		t.Fatal("the next second: first keeps the id, a repeat does not")
+	}
+	late, _ := DeriveRuntimeRefusalSignal(runtimeRefusal())
+	if sink.firstOfSecond(late) {
+		t.Fatal("a refusal of an earlier second kept its id")
+	}
+	// The gate is fixed-size: once full, the second's further keys fold.
+	full := NewRuntimeRefusalSignals(nil)
+	for i := range runtimeRefusalGateKeys {
+		r := runtimeRefusal()
+		r.PeerAddress = netip.AddrFrom4([4]byte{10, byte(i >> 16), byte(i >> 8), byte(i)})
+		in, _ := DeriveRuntimeRefusalSignal(r)
+		if !full.firstOfSecond(in) {
+			t.Fatalf("key %d refused below the bound", i)
+		}
+	}
+	r := runtimeRefusal()
+	r.PeerAddress = netip.MustParseAddr("192.0.2.1")
+	in, _ = DeriveRuntimeRefusalSignal(r)
+	if full.firstOfSecond(in) || len(full.seen) != runtimeRefusalGateKeys {
+		t.Fatal("the gate grew past its bound")
 	}
 }

@@ -286,7 +286,7 @@ func runtimeRefusalSignals(buffer *securitysignal.Buffer) runtimesignal.Sink {
 	if buffer == nil {
 		return nil
 	}
-	return securitysignal.RuntimeRefusalSignals{Buffer: buffer}
+	return securitysignal.NewRuntimeRefusalSignals(buffer)
 }
 
 // setSecuritySignalRoutes gives ingest the route table of the router Main

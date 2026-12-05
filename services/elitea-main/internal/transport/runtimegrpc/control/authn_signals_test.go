@@ -86,6 +86,13 @@ type refusingRPC struct {
 // workload check.
 func refusingServer(t *testing.T, refusal error, sink runtimesignal.Sink) *Server {
 	t.Helper()
+	return refusingServerWith(t, refusal, nil, sink)
+}
+
+// refusingServerWith is refusingServer with verifier in place of the real
+// test verifier (nil keeps it).
+func refusingServerWith(t *testing.T, refusal error, verifier CommandVerifier, sink runtimesignal.Sink) *Server {
+	t.Helper()
 	calls := []string{}
 	lease := signalLease()
 	config := testControlServerConfig()
@@ -98,8 +105,11 @@ func refusingServer(t *testing.T, refusal error, sink runtimesignal.Sink) *Serve
 	fixture := compiledSnapshotFixture(t)
 	config.CompiledSnapshots, config.CompiledProfiles = fixture.config.CompiledSnapshots, fixture.config.CompiledProfiles
 	config.OriginalCodeWorkspaces = fixture.config.OriginalCodeWorkspaces
+	if verifier == nil {
+		verifier = verifierSpy{calls: &calls, verifier: newTestVerifier(t)}
+	}
 	server, err := NewServer(config, workloadAuthorizerStub{calls: &calls, err: refusal},
-		verifierSpy{calls: &calls, verifier: newTestVerifier(t)},
+		verifier,
 		checkpointControllerStub{claimControllerStub: claimControllerStub{calls: &calls, lease: lease}},
 		inputResolverStub{calls: &calls, manifest: validManifest()}, &settlementControllerStub{calls: &calls})
 	if err != nil {
@@ -227,7 +237,7 @@ func TestEveryWorkloadRefusalOfTheControlServerGivesOneSignal(t *testing.T) {
 			}
 			r := got[0]
 			if r.Plane != runtimesignal.PlaneControl || r.RPC != rpc.rpc || r.Service != controlService ||
-				r.Reason != runtimesignal.ReasonWorkloadSessionNotAccepted || r.ClientKey() != peerIdentity ||
+				r.Reason != runtimesignal.ReasonWorkloadSessionNotAccepted || r.ClientKey() != "10.1.2.3" || r.PeerLabel() != "peer:"+peerIdentity ||
 				r.PeerAddress.String() != "10.1.2.3" || r.ExecutionID != rpc.execution || r.Time.IsZero() {
 				t.Fatalf("refusal = %+v (client key %q)", r, r.ClientKey())
 			}
@@ -325,6 +335,52 @@ func TestTheSignedCommandRefusalGivesOneSignal(t *testing.T) {
 	}
 	if got := sink2.refusals(); len(got) != 0 {
 		t.Fatalf("a malformed command gave signals: %+v", got)
+	}
+}
+
+// The two sandbox RPCs answer a signed command that does not verify with
+// PermissionDenied (unchanged) and raise command_authentication, with no
+// execution id (the command's fields are unauthenticated). Any other
+// verify failure raises nothing.
+func TestTheSandboxRPCsSignedCommandRefusalGivesOneSignal(t *testing.T) {
+	lease := signalLease()
+	fence, identity := fenceProto(lease.Fence), identityForFence(lease.Fence)
+	forged := &runtimev1.SignedWorkerCommandEnvelopeV1{KeyId: "forged-key", WorkerCommandBytes: []byte("forged command bytes"), Signature: []byte("forged signature")}
+	snapshot := compiledSnapshotFixture(t).request
+	snapshot.SignedCommand = forged
+	sandbox := &runtimev1.AuthorizeSandboxJobRequestV1{Identity: identity, Fence: fence, ActivationId: "node/activation-1",
+		RequestDigest: bytes.Repeat([]byte{3}, 32), Audience: "sandbox-prod", SignedCommand: forged}
+	calls := map[string]func(ctx context.Context, s *Server) error{
+		"AuthorizeSandboxJob": func(ctx context.Context, s *Server) error {
+			_, err := s.AuthorizeSandboxJob(ctx, sandbox)
+			return err
+		},
+		"AuthorizeRustCompiledSnapshot": func(ctx context.Context, s *Server) error {
+			_, err := s.AuthorizeRustCompiledSnapshot(ctx, snapshot)
+			return err
+		},
+	}
+	for rpc, call := range calls {
+		t.Run(rpc, func(t *testing.T) {
+			sink := &recordingSink{}
+			server := refusingServerWith(t, nil, sandboxVerifierStub{err: ErrCommandAuthentication}, sink)
+			if err := call(peerContext(t, "spiffe://elitea.test/workload/sandbox"), server); status.Code(err) != codes.PermissionDenied {
+				t.Fatalf("answer %v, want PermissionDenied", err)
+			}
+			got := sink.refusals()
+			if len(got) != 1 || got[0].Reason != runtimesignal.ReasonCommandAuthentication || got[0].RPC != rpc || got[0].ExecutionID != "" {
+				t.Fatalf("refusals = %+v", got)
+			}
+			assertNoSecretInRefusal(t, got[0], "forged command bytes", "forged signature")
+			other := &recordingSink{}
+			server = refusingServerWith(t, nil, sandboxVerifierStub{err: ErrMalformedWorkerCommand}, other)
+			if err := call(peerContext(t, "spiffe://elitea.test/workload/sandbox"), server); status.Code(err) != codes.PermissionDenied {
+				t.Fatalf("answer %v, want PermissionDenied", err)
+			}
+			if got := other.refusals(); len(got) != 0 {
+				t.Fatalf("a malformed command gave signals: %+v", got)
+			}
+		})
 	}
 }
 

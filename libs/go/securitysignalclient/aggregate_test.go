@@ -73,6 +73,7 @@ func newTestAggregator(t *testing.T, out Reporter, cfg AggregatorConfig) (*Aggre
 func TestEqualSignalsOfOneSecondBecomeOneSummary(t *testing.T) {
 	out := &recordingReporter{}
 	a, c := newTestAggregator(t, out, AggregatorConfig{})
+	c.set(t0.Add(900 * time.Millisecond)) // the offered times are not ahead of the clock
 	for n := range 5 {
 		s := refused("203.0.113.9")
 		s.OccurredAt = t0.Add(time.Duration(n*100) * time.Millisecond)
@@ -261,5 +262,31 @@ func TestTheTickAndCloseHandOn(t *testing.T) {
 	}
 	if got := out.signals(); len(got) != 2 || got[1].ClientKey != "203.0.113.2" {
 		t.Fatalf("close: %+v", got)
+	}
+}
+
+// A time ahead of the clock is taken as now, so it cannot hold the window
+// open; Close hands on the table even when its context has ended, and an
+// Offer after Close is handed on at once.
+func TestAFutureTimeAndALateOfferAreHandedOn(t *testing.T) {
+	out := &recordingReporter{}
+	a, c := newTestAggregator(t, out, AggregatorConfig{})
+	ahead := refused("203.0.113.1")
+	ahead.OccurredAt = t0.Add(time.Hour)
+	a.Offer(ahead)
+	c.set(t0.Add(time.Second))
+	a.Offer(refused("203.0.113.2"))
+	if got := out.signals(); len(got) != 1 || !got[0].OccurredAt.Equal(t0) {
+		t.Fatalf("the future signal held the window: %+v", got)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_ = a.Close(ctx)
+	if got := out.signals(); len(got) != 2 || got[1].ClientKey != "203.0.113.2" {
+		t.Fatalf("close with an ended context lost the table: %+v", got)
+	}
+	a.Offer(refused("203.0.113.3"))
+	if got := out.signals(); len(got) != 3 || got[2].ClientKey != "203.0.113.3" || got[2].Count != 0 {
+		t.Fatalf("an offer after close: %+v", got)
 	}
 }

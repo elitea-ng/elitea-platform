@@ -7,7 +7,8 @@
   (disposition `rejected`): no verified client certificate
   (`reason:peer_unverified`), a certificate `PLATFORM_CLIENTS` does not name
   (`reason:peer_not_allowed`), a provider call with no identity signature
-  (`reason:identity_signature_missing`) or with one that does not verify
+  (`reason:identity_signature_missing`, also every provider call of a host
+  that has no identity secret) or with one that does not verify
   (`reason:identity_signature_invalid`). Each carries the label `rpc:` (the
   routed gRPC method) and the peer's address as the client key; no project,
   no person, no certificate, signature or metadata value.

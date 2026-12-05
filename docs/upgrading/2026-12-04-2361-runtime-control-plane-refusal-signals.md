@@ -8,14 +8,15 @@
   - a workload session that is not an active session of the caller's
     verified workload identity, on any control, output or workspace RPC
     (label `reason:workload_session_not_accepted`);
-  - a claimed command whose signature does not verify
-    (`reason:command_authentication`);
+  - a signed command that does not verify, on a claim or on the two sandbox
+    RPCs (`reason:command_authentication`);
   - a compiled-snapshot request from a peer with no verified workspace
     identity (`reason:peer_unverified`).
-- Each signal carries the labels `plane:` and `rpc:`, the gRPC service and
-  method as `signal.api`, and a client key: the peer's verified certificate
-  identity, or its address (IPv4, or the IPv6 /64). It never holds a session
-  id, producer id, fence token, command or signature.
+- Each signal carries the labels `plane:`, `rpc:` and, for a peer with a
+  verified certificate identity, `peer:<identity>` (or its digest); the gRPC
+  service and method as `signal.api`; and the peer's address as the client
+  key (IPv4, or the IPv6 /64). It never holds a session id, producer id,
+  fence token, command or signature.
 - The execution id a refused call names is kept as the correlation id when it
   has the form Elitea mints. It is an unverified claim: the signal always
   lands in the platform partition with attribution `unresolved`, and it never
@@ -23,8 +24,11 @@
 - Every answer, status and timing is unchanged. A session registry that
   cannot be read (retryable `DEPENDENCY_UNAVAILABLE`) raises nothing. The
   signal goes to the request-path queue's pre-authentication budget; a full
-  budget drops and counts it. The execution id is not in the dedup key, so a
-  flood from one peer writes one ledger row per key and window.
+  budget drops and counts it. Only the first refusal of a key in a second
+  keeps its execution id; the rest fold, so a Worker retrying with a revoked
+  session takes one queue entry per key per second. The execution id is not
+  in the dedup key, so a flood from one peer writes one ledger row per key
+  and window.
 
 **Who is affected.** SIEM and audit consumers of the signal export: Workers
 whose sessions were revoked, or a peer presenting someone else's session,

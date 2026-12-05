@@ -55,13 +55,12 @@ func TestARuntimeRefusalNeverAttachesTheRunItNames(t *testing.T) {
 	}
 }
 
-// The flood bound of a refusal that names an execution: it is never folded
-// before the buffer (preauth.go keeps a signal with an execution id out of
-// the aggregation), so it takes the pre-authentication budget, then the
-// ledger's row caps and coalescing. The execution id is not part of the
-// dedup key, so forging a new one per call opens no new window and no new
-// row-cap key: a flood of distinct forged ids from one peer writes one row
-// and every refusal is still counted.
+// The flood bound of a refusal that names an execution, through the real
+// sink: the first of a key in a second keeps its id, the rest fold, then
+// the ledger's row caps and coalescing apply. The execution id is not part
+// of the dedup key, so forging a new one per call opens no new window and
+// no new row-cap key: a flood of distinct forged ids from one peer writes
+// one row and every refusal is still counted.
 func TestARuntimeRefusalFloodWithForgedExecutionIDsWritesOneRowPerKey(t *testing.T) {
 	const n = 2000
 	for name, mutate := range map[string]func(r *runtimesignal.Refusal){
@@ -72,6 +71,7 @@ func TestARuntimeRefusalFloodWithForgedExecutionIDsWritesOneRowPerKey(t *testing
 			rig := newFloodRig(t, RowCaps{PerKey: 5, PerPrefix: 50})
 			ctx := context.Background()
 			start := rig.clock.get()
+			sink := NewRuntimeRefusalSignals(rig.buffer)
 			var key string
 			for i := range n {
 				at := start.Add(time.Duration(i) * 25 * time.Millisecond) // 50 s
@@ -85,12 +85,8 @@ func TestARuntimeRefusalFloodWithForgedExecutionIDsWritesOneRowPerKey(t *testing
 				mutate(&r)
 				r.Time = at
 				r.ExecutionID = fmt.Sprintf("%032x", i+1)
-				in, ok := DeriveRuntimeRefusalSignal(r)
-				if !ok {
-					t.Fatal("not derived")
-				}
-				key = in.ClientKey
-				rig.buffer.Offer(BudgetPreAuth, in)
+				key = r.ClientKey()
+				sink.WorkloadRefused(r)
 			}
 			rig.buffer.flushAggregation(true)
 			rig.buffer.drain(ctx)

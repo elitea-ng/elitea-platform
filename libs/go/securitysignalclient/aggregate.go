@@ -25,7 +25,8 @@ package securitysignalclient
 //     count above the service's MaxCount bound.
 //   - The window of a second is handed to the Reporter when the next second
 //     starts: by the next Offer, or by the flush tick, whichever comes
-//     first, and at Close.
+//     first, and at Close. A signal time ahead of the clock is taken as
+//     now; after Close every signal is handed on at once.
 //
 // Offer never blocks on Main: it takes a mutex, and the Reporter (a
 // *Client) only queues.
@@ -105,9 +106,10 @@ type Aggregator struct {
 	prefixes    map[string]int
 	overflowIdx map[string]int
 
-	stop chan struct{}
-	done chan struct{}
-	once sync.Once
+	stop   chan struct{}
+	done   chan struct{}
+	once   sync.Once
+	closed bool // guarded by mu: after Close, Offer hands each signal on at once
 }
 
 type aggEntry struct {
@@ -175,11 +177,21 @@ func (a *Aggregator) run(tick time.Duration) {
 
 // Offer folds one signal into the current second. It never blocks on Main.
 func (a *Aggregator) Offer(s Signal) {
+	now := a.now()
 	at := s.OccurredAt
-	if at.IsZero() {
-		at = a.now()
+	if at.IsZero() || at.After(now) {
+		// A time ahead of the clock would hold the window open until the
+		// clock reached it; it is taken as now.
+		at = now
 	}
 	a.mu.Lock()
+	if a.closed {
+		a.mu.Unlock()
+		single := s
+		single.OccurredAt, single.Count, single.FirstSeen = at, 0, time.Time{}
+		a.out.Report(single)
+		return
+	}
 	var due []*aggEntry
 	if sec := at.Unix(); sec != a.second {
 		if sec > a.second {
@@ -316,17 +328,23 @@ func (a *Aggregator) emit(entries []*aggEntry) {
 	}
 }
 
-// Close stops the flush tick and hands on what the table holds. The
-// Reporter is not closed.
+// Close stops the flush tick and hands on what the table holds, always,
+// even when ctx ends before the tick stopped (the hand-on never blocks).
+// After Close, Offer hands each signal on at once, unfolded. The Reporter
+// is not closed.
 func (a *Aggregator) Close(ctx context.Context) error {
 	a.once.Do(func() { close(a.stop) })
+	a.mu.Lock()
+	a.closed = true
+	a.mu.Unlock()
+	var err error
 	select {
 	case <-a.done:
 	case <-ctx.Done():
-		return ctx.Err()
+		err = ctx.Err()
 	}
 	a.Flush()
-	return nil
+	return err
 }
 
 // reasonKey is everything of s that makes two signals equal, except the

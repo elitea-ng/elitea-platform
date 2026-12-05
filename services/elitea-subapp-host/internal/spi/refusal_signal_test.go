@@ -51,7 +51,12 @@ func (r *recordingReporter) take() []securitysignalclient.Signal {
 
 func reportingServer(t *testing.T, reporter spi.RefusalReporter) *spi.Server {
 	t.Helper()
-	s, err := spi.SettingsFromEnv("ELITEA_ECHO_", env(map[string]string{"ELITEA_ECHO_IDENTITY_SECRET": sharedSecret}))
+	return reportingServerWith(t, reporter, map[string]string{"ELITEA_ECHO_IDENTITY_SECRET": sharedSecret})
+}
+
+func reportingServerWith(t *testing.T, reporter spi.RefusalReporter, pairs map[string]string) *spi.Server {
+	t.Helper()
+	s, err := spi.SettingsFromEnv("ELITEA_ECHO_", env(pairs))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,6 +131,26 @@ func TestEveryRefusedCallGivesOneSignal(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertRefusal(t, reporter.take(), spi.RefusalPeerNotAllowed, "/elitea.subapp.v1.ProviderService/Describe", "elitea-worker", string(other.Certificate[0][:32]))
+}
+
+// A host with no identity secret (and no development flag) refuses every
+// provider call; each refusal is a missing signature. Health still needs
+// none.
+func TestAHostWithNoIdentitySecretReportsEveryRefusal(t *testing.T) {
+	reporter := &recordingReporter{}
+	l := spitest.Start(t, reportingServerWith(t, reporter, map[string]string{spi.InsecureIdentityEnvVar: "false"}))
+	ctx, cancel := context.WithTimeout(signedContext(spi.Identity{ProjectID: "1", UserID: "7"}), 10*time.Second)
+	defer cancel()
+	if _, err := l.Provider().Slots(ctx, &subappv1.SlotsRequest{}); status.Code(err) != codes.Unauthenticated {
+		t.Fatal(err)
+	}
+	assertRefusal(t, reporter.take(), spi.RefusalIdentitySignatureMissing, "/elitea.subapp.v1.ProviderService/Slots", sharedSecret)
+	if _, err := l.Provider().Health(ctx, &subappv1.HealthRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := reporter.take(); len(got) != 0 {
+		t.Fatalf("health gave signals: %+v", got)
+	}
 }
 
 // A connection without a verified certificate cannot finish the handshake

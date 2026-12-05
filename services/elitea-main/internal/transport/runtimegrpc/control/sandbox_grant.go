@@ -11,6 +11,7 @@ import (
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -77,6 +78,11 @@ func (s *Server) AuthorizeSandboxJob(ctx context.Context, request *runtimev1.Aut
 		return nil, status.Error(codes.PermissionDenied, "The execution is no longer authorized to start sandbox work.")
 	}
 	command, err := s.verifier.Verify(ctx, request.GetSignedCommand())
+	if errors.Is(err, ErrCommandAuthentication) {
+		// The signed command did not verify; the answer below is unchanged.
+		// Its fields are unauthenticated bytes, so no execution id is kept.
+		s.refused(ctx, "AuthorizeSandboxJob", runtimesignal.ReasonCommandAuthentication, "")
+	}
 	if err != nil || command == nil || command.GetCommandId() != fence.CommandID || command.GetExecutionId() != fence.ExecutionID || command.GetGeneration() != fence.Generation || command.GetTenantId() != request.GetIdentity().GetTenantId() || command.GetResourceProjectId() != request.GetIdentity().GetResourceProjectId() {
 		return nil, status.Error(codes.PermissionDenied, "The sandbox request does not match its signed execution scope.")
 	}

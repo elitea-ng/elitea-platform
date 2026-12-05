@@ -17,7 +17,7 @@
 // asynchronous, also for a block"). A server with no sink sends nothing.
 //
 // A Refusal holds identifiers and enumerations only: the plane, the RPC,
-// a closed reason, the verified peer identity or the peer address, and the
+// a closed reason, the verified peer identity, the peer address, and the
 // execution id the request named. It never holds the workload session id,
 // the producer id, the signed command or any certificate bytes.
 package runtimesignal
@@ -30,7 +30,6 @@ import (
 	"net/netip"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/peer"
@@ -66,8 +65,6 @@ const (
 // Reasons is the closed reason set.
 var Reasons = []Reason{ReasonWorkloadSessionNotAccepted, ReasonCommandAuthentication, ReasonPeerUnverified}
 
-// MaxClientKeyBytes bounds ClientKey (the ledger's client key bound).
-const MaxClientKeyBytes = 64
 
 // Refusal is one refused runtime call.
 type Refusal struct {
@@ -159,20 +156,12 @@ func peerAddress(ctx context.Context) netip.Addr {
 	return netip.Addr{}
 }
 
-// ClientKey is the refused peer as a client key: the verified workload
-// identity when there is one, else the peer address keyed as the browser
-// limiter keys it (the IPv4 address, the IPv6 /64), else empty. An identity
-// longer than MaxClientKeyBytes keeps its first 47 bytes and a 16-hex digest
-// of the whole, so two long identities never share a key by their prefix.
-// An identity with a control character is not used.
+// ClientKey is the refused peer's address keyed as the browser limiter keys
+// it (the IPv4 address, the IPv6 /64), else empty. The verified workload
+// identity is not the key: every pod of one workload shares it, so keying
+// on it would cap and fold them together and lose which pod was refused
+// (PeerLabel carries it).
 func (r Refusal) ClientKey() string {
-	if id := r.PeerIdentity; id != "" && !strings.ContainsFunc(id, unicode.IsControl) {
-		if len(id) <= MaxClientKeyBytes {
-			return id
-		}
-		sum := sha256.Sum256([]byte(id))
-		return id[:47] + "~" + hex.EncodeToString(sum[:8])
-	}
 	a := r.PeerAddress
 	if !a.IsValid() {
 		return ""
@@ -185,6 +174,34 @@ func (r Refusal) ClientKey() string {
 		return ""
 	}
 	return p.String()
+}
+
+// The peer label: peer:<verified workload identity>.
+const (
+	LabelPeer = "peer:"
+	// maxPeerLabel is the ledger's label bound (128 bytes).
+	maxPeerLabel = 128
+)
+
+// PeerLabel is the verified workload identity as a label: peer:<identity>
+// when the identity is within the label grammar (ASCII letters, digits and
+// _ - . : / ( ) # +) and bound, else peer:sha256:<16 hex digits of its
+// SHA-256>, so an identity outside the grammar is still told apart. Empty
+// without a verified identity.
+func (r Refusal) PeerLabel() string {
+	id := r.PeerIdentity
+	if id == "" {
+		return ""
+	}
+	if len(LabelPeer)+len(id) <= maxPeerLabel && !strings.ContainsFunc(id, func(c rune) bool { return !labelRune(c) }) {
+		return LabelPeer + id
+	}
+	sum := sha256.Sum256([]byte(id))
+	return LabelPeer + "sha256:" + hex.EncodeToString(sum[:8])
+}
+
+func labelRune(c rune) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("_-.:/()#+", c)
 }
 
 // API is the full gRPC method ("elitea.runtime.v1.RuntimeControlService/ClaimCommand").

@@ -55,6 +55,11 @@ func (s *Server) AuthorizeRustCompiledSnapshot(ctx context.Context, r *runtimev1
 		return nil, status.Error(codes.PermissionDenied, "The active execution does not permit compiled snapshot work.")
 	}
 	command, err := s.verifier.Verify(ctx, r.SignedCommand)
+	if errors.Is(err, ErrCommandAuthentication) {
+		// The signed command did not verify; the answer below is unchanged.
+		// Its fields are unauthenticated bytes, so no execution id is kept.
+		s.refused(ctx, "AuthorizeRustCompiledSnapshot", runtimesignal.ReasonCommandAuthentication, "")
+	}
 	if err != nil || command == nil || command.GetCommandId() != fence.CommandID || command.GetExecutionId() != fence.ExecutionID || command.GetGeneration() != fence.Generation || command.GetTenantId() != r.Identity.GetTenantId() || command.GetResourceProjectId() != r.Identity.GetResourceProjectId() || (command.GetCommandType() != runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION && command.GetCommandType() != runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_ADHOC) {
 		return nil, status.Error(codes.PermissionDenied, "The snapshot request does not match its signed execution scope.")
 	}
