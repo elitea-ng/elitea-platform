@@ -59,10 +59,24 @@ type Store interface {
 // Handler serves the routes. A zero Handler answers 503.
 type Handler struct {
 	store Store
+	// signalStreamWindow is the max_age of the gateway's security signal
+	// stream (WithSignalStreamWindow); zero checks nothing.
+	signalStreamWindow time.Duration
 }
 
 // NewHandler builds the handler.
 func NewHandler(store Store) *Handler { return &Handler{store: store} }
+
+// WithSignalStreamWindow sets the max_age of the gateway's security signal
+// stream (ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE, the reconcile window;
+// ADR-0058 E1.9b): a platform policy of a class the reconcile routine reads
+// (gateway_request_log, which the verdict rows follow) whose maximum is
+// shorter is refused with 400, naming the stream and the chart value to
+// lower first (retention.SignalStreamWindowCheck). It returns h.
+func (h *Handler) WithSignalStreamWindow(window time.Duration) *Handler {
+	h.signalStreamWindow = window
+	return h
+}
 
 // enforcedBy says, per class, what applies a maximum, so the page can show it.
 var enforcedBy = map[retention.DataClass]string{
@@ -209,7 +223,7 @@ func (h *Handler) SetPlatformPolicy(w http.ResponseWriter, r *http.Request) {
 	stored, err := h.store.SetPlatformPolicy(r.Context(), retention.Policy{
 		Class: class, MinAgeDays: *body.MinAgeDays.value, MaxAgeDays: body.MaxAgeDays.value,
 		AllowProjectOverride: *body.AllowProjectOverride.value,
-	}, userID, check.run)
+	}, userID, bothChecks(check.run, signalStreamRule(class, h.signalStreamWindow)))
 	if err != nil {
 		check.writeError(w, r, err)
 		return
@@ -320,6 +334,33 @@ func (t retentionTokenRule) run(before, after retention.Bounds) error {
 		adminaccess.FlagElevation(t.r.Context())
 	}
 	return nil
+}
+
+// signalStreamRule is retention.SignalStreamWindowCheck answering 400: the
+// guard runs in the store's transaction, on the row the write stores, after
+// the token and elevation rule, so a caller the rule refuses learns nothing
+// of the deployment's window.
+func signalStreamRule(class retention.DataClass, window time.Duration) retention.WriteCheck {
+	inner := retention.SignalStreamWindowCheck(class, window)
+	if inner == nil {
+		return nil
+	}
+	return func(before, after retention.Bounds) error {
+		if err := inner(before, after); err != nil {
+			return apierr.BadRequest(err.Error())
+		}
+		return nil
+	}
+}
+
+// bothChecks runs first, then second; nil checks nothing.
+func bothChecks(first, second retention.WriteCheck) retention.WriteCheck {
+	return func(before, after retention.Bounds) error {
+		if err := first.Run(before, after); err != nil {
+			return err
+		}
+		return second.Run(before, after)
+	}
 }
 
 // writeError answers a store error: the token rule's refusal as the

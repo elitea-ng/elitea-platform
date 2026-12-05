@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -17,6 +18,16 @@ import (
 // (the helper elitea.securitySignalStreamMaxAge). The drain refuses a
 // signed event time older than it plus the skew.
 const securitySignalStreamMaxAgeEnv = "ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE"
+
+// securitySignalStreamWindow is the stream's max_age as the drain and the
+// reconcile routine read it (the default 7 days when unset or not a
+// duration; the drain logs that case): the window the retention write guard
+// holds gateway_request_log to (ADR-0058 E1.9b).
+func securitySignalStreamWindow(lookup func(string) (string, bool)) time.Duration {
+	raw, _ := lookup(securitySignalStreamMaxAgeEnv)
+	window, _ := securitysignal.ParseGatewaySignalMaxAge(raw)
+	return window
+}
 
 // startSecuritySignalDrain starts the drains of the gateway's two security
 // signal streams (ADR-0058 section 4, E1.8 #2349; the volume stream E1.20a

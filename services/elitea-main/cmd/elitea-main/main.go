@@ -3261,6 +3261,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	monitorCtx, stopMonitor := context.WithCancel(ctx)
 	defer stopMonitor()
 	go readinessMonitor.Run(monitorCtx)
+	// A gateway_request_log maximum below the security signal stream's
+	// max_age is refused (ADR-0058 E1.9b): the reconcile routine reads those
+	// rows for as long as a message can wait in the stream.
+	retentionAdmin := v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)).
+		WithSignalStreamWindow(securitySignalStreamWindow(os.LookupEnv))
 	r := api.NewRouter(api.RouterConfig{
 		// The access refusal signals of the request path (ADR-0058 E2.6a
 		// access.authz_denied, E2.9 access.escalation_refused).
@@ -3274,7 +3279,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// configuration they read. The trusted proxy list is the one the
 		// sign-in limiters key on.
 		PostureBreakGlass:             breakGlassPostureSources(os.Getenv, scimClientAddresses.Configured()),
-		RetentionAdmin:                v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)),
+		RetentionAdmin:                retentionAdmin,
 		ElevationStart:                elevationStartControls(browserSessionStore, formGraph.FormSessionStore()),
 		SealedSignIn:                  sealedSignIn,
 		AgentIdentityAdmin:            agentIdentity.Admin,

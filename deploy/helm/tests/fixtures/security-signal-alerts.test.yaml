@@ -1,0 +1,205 @@
+# promtool unit tests for the security signal alerts (ADR-0058 decision 9,
+# E0.11b #2637), run by deploy/helm/tests/render-security-signal-alerts.sh
+# against the rule the elitea chart renders
+# (templates/main/security-signals-monitoring.yaml) with its default values.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+tests:
+  # EliteaSecuritySignalHighSeverity counts medium and high confidence only.
+  # Every series exists at 0 from the first scrape; one signal of each kind
+  # arrives at minute 5.
+  - interval: 1m
+    input_series:
+      # high severity, LOW confidence (an injection heuristic): never fires.
+      - series: 'elitea_security_signals_total{category="content",type="content.prompt_injection",severity="high",confidence="low",disposition="blocked",component="gateway"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      # high severity, MEDIUM confidence: fires.
+      - series: 'elitea_security_signals_total{category="content",type="content.secret",severity="high",confidence="medium",disposition="blocked",component="gateway"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      # critical severity, HIGH confidence: fires.
+      - series: 'elitea_security_signals_total{category="platform",type="platform.chain_broken",severity="critical",confidence="high",disposition="observed",component="main"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      # info severity, HIGH confidence: never fires.
+      - series: 'elitea_security_signals_total{category="platform",type="platform.sink_test",severity="info",confidence="high",disposition="observed",component="main"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      # medium severity, HIGH confidence: never fires.
+      - series: 'elitea_security_signals_total{category="resource",type="resource.rate_limited",severity="medium",confidence="high",disposition="throttled",component="gateway"}'
+        values: '0 0 0 0 0 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts:
+          - exp_labels: {severity: warning, type: content.secret}
+            exp_annotations:
+              summary: "A high or critical security signal of type content.secret"
+              description: "elitea-main recorded a high or critical content.secret signal of medium or high confidence in the last 5m. The runbook says how to find the signal in the ledger and what to check."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalhighseverity"
+          - exp_labels: {severity: warning, type: platform.chain_broken}
+            exp_annotations:
+              summary: "A high or critical security signal of type platform.chain_broken"
+              description: "elitea-main recorded a high or critical platform.chain_broken signal of medium or high confidence in the last 5m. The runbook says how to find the signal in the ledger and what to check."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalhighseverity"
+      # The signals are older than the window: the alert resolves.
+      - eval_time: 15m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts: []
+  # A series that appears late, already at 1 (an overridden severity's first
+  # signal, or a restart between scrapes): the `unless ... offset` arm fires.
+  # A late low-confidence series still does not.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="access",type="access.authz_denied",severity="high",confidence="high",disposition="blocked",component="main"}'
+        values: '_ _ _ _ _ 1 1 1 1 1'
+      - series: 'elitea_security_signals_total{category="content",type="content.prompt_injection",severity="critical",confidence="low",disposition="blocked",component="gateway"}'
+        values: '_ _ _ _ _ 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts:
+          - exp_labels: {severity: warning, type: access.authz_denied}
+            exp_annotations:
+              summary: "A high or critical security signal of type access.authz_denied"
+              description: "elitea-main recorded a high or critical access.authz_denied signal of medium or high confidence in the last 5m. The runbook says how to find the signal in the ledger and what to check."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalhighseverity"
+  # EliteaSecuritySignalsDropped fires on the FIRST dropped signal (0 -> 1)
+  # and on a series that appears late; a value removed from a stored signal
+  # (field_*) never fires.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_dropped_total{reason="buffer_full_authed"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'elitea_security_signals_dropped_total{reason="field_grammar"}'
+        values: '0 0 0 0 0 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5'
+      - series: 'elitea_security_signals_dropped_total{reason="rejected_key_missing"}'
+        values: '_ _ _ _ _ 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3'
+      - series: 'elitea_security_signals_dropped_total{reason="ingest_error"}'
+        values: '0x25'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: EliteaSecuritySignalsDropped
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: EliteaSecuritySignalsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, reason: buffer_full_authed}
+            exp_annotations:
+              summary: "Security signals were dropped (reason buffer_full_authed)"
+              description: "elitea-main dropped security signals with the reason buffer_full_authed in the last 10m. They are not in the ledger."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalsdropped"
+          - exp_labels: {severity: warning, reason: rejected_key_missing}
+            exp_annotations:
+              summary: "Security signals were dropped (reason rejected_key_missing)"
+              description: "elitea-main dropped security signals with the reason rejected_key_missing in the last 10m. They are not in the ledger."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalsdropped"
+      - eval_time: 24m
+        alertname: EliteaSecuritySignalsDropped
+        exp_alerts: []
+  # A scrape gap longer than the window (20 minutes): the series comes back
+  # with the totals it had before the gap. Nothing new happened, so neither
+  # first-event alert fires on the old totals.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_dropped_total{reason="ingest_error"}'
+        values: '12x20 _x20 12x10'
+      - series: 'elitea_security_signals_total{category="content",type="content.secret",severity="high",confidence="high",disposition="blocked",component="gateway"}'
+        values: '4x20 _x20 4x10'
+    alert_rule_test:
+      - eval_time: 42m
+        alertname: EliteaSecuritySignalsDropped
+        exp_alerts: []
+      - eval_time: 42m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts: []
+  # Shutdown drops (closed, shutdown_deadline) are expected on a rollout:
+  # a few do not fire, more than dropped.shutdownAbove (10) in the window do.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_dropped_total{reason="shutdown_deadline",pod="main-a"}'
+        values: '0 0 0 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3'
+      - series: 'elitea_security_signals_dropped_total{reason="closed",pod="main-b"}'
+        values: '0 0 0 0 0 0 0 0 0 0 40 40 40 40 40 40 40 40 40 40'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EliteaSecuritySignalsDropped
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EliteaSecuritySignalsDropped
+        exp_alerts:
+          - exp_labels: {severity: warning, reason: closed}
+            exp_annotations:
+              summary: "Security signals were dropped (reason closed)"
+              description: "elitea-main dropped security signals with the reason closed in the last 10m. They are not in the ledger."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalsdropped"
+  # EliteaSecuritySignalIngestLag fires above its threshold (300 s) once it
+  # held for 5 minutes, per source; at or below the threshold it never fires.
+  # Two replicas: max() per source.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signal_ingest_lag_seconds{source="gateway_stream",pod="main-a"}'
+        values: '0 0 600 600 600 600 600 600 600 600 600 600'
+      - series: 'elitea_security_signal_ingest_lag_seconds{source="gateway_stream",pod="main-b"}'
+        values: '0x12'
+      - series: 'elitea_security_signal_ingest_lag_seconds{source="buffer",pod="main-a"}'
+        values: '300x12'
+      - series: 'elitea_security_signal_ingest_lag_seconds{source="gateway_volume_stream",pod="main-a"}'
+        values: '120x12'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EliteaSecuritySignalIngestLag
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: EliteaSecuritySignalIngestLag
+        exp_alerts:
+          - exp_labels: {severity: warning, source: gateway_stream}
+            exp_annotations:
+              summary: "Security signal ingest is 10m 0s behind (source gateway_stream)"
+              description: "The oldest security signal of the gateway_stream source has waited more than 300 seconds for 5m. Signals wait; none is lost yet."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalingestlag"
+  # EliteaSecuritySignalsReconciled: a sustained reconciled rate (one
+  # signal a minute, for three hours) fires once it held for 2 hours.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_reconciled_total{pod="main-a"}'
+        values: '0+1x180'
+    alert_rule_test:
+      - eval_time: 100m
+        alertname: EliteaSecuritySignalsReconciled
+        exp_alerts: []
+      - eval_time: 150m
+        alertname: EliteaSecuritySignalsReconciled
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Security signals keep arriving through reconcile, not through the stream"
+              description: "The reconcile routine has rebuilt more than 0 gateway signal(s) per 30m for 2h: the gateway's signal stream is not delivering them."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalsreconciled"
+  # A single reconciled signal never fires.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_reconciled_total{pod="main-a"}'
+        values: '0 0 0 0 0 1x175'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: EliteaSecuritySignalsReconciled
+        exp_alerts: []
+      - eval_time: 150m
+        alertname: EliteaSecuritySignalsReconciled
+        exp_alerts: []
+  # The expected burst: after an upgrade or a NATS outage the first rounds
+  # rebuild thousands of signals within half an hour, then nothing. It never
+  # fires.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_reconciled_total{pod="main-a"}'
+        values: '0 0+2000x30 60000x150'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: EliteaSecuritySignalsReconciled
+        exp_alerts: []
+      - eval_time: 150m
+        alertname: EliteaSecuritySignalsReconciled
+        exp_alerts: []

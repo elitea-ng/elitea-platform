@@ -1955,8 +1955,9 @@ microsoftapps.SeedSecretEnv applies). Renders nothing for the default empty list
 
   The scrape path is the audit export's PodMonitor when it renders
   (audit-export-monitoring.yaml), else the safety alerts' own PodMonitor
-  (safety-monitoring.yaml). Both rule files (safety-monitoring.yaml and
-  break-glass-monitoring.yaml) read this one answer.
+  (safety-monitoring.yaml). Every rule file over the listener
+  (safety-monitoring.yaml, break-glass-monitoring.yaml and
+  security-signals-monitoring.yaml) reads this one answer.
 */ -}}
 {{- define "elitea-main.metricsScraped" -}}
 {{- $env := .Values.main.env | default dict -}}

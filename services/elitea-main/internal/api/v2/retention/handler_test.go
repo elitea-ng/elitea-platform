@@ -3,10 +3,12 @@ package retention
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -218,5 +220,71 @@ func TestListReturnsEnforcedByForEveryClass(t *testing.T) {
 			(p.FloorDays != 30 || !strings.Contains(p.EnforcedBy, "scheduler.security_signal_retention")) {
 			t.Errorf("security_signal: floor %d, enforced_by %q", p.FloorDays, p.EnforcedBy)
 		}
+	}
+}
+
+// The reconcile window guard (ADR-0058 E1.9b, issue 2649): with the
+// security signal stream's max_age at 3 days, a gateway_request_log
+// maximum below it is refused with a message that names the stream and the
+// chart value to lower first, and nothing is stored; 3 days and more are
+// stored. Other classes, and a handler without a window, are not checked.
+func TestSignalStreamWindowGuardsTheRequestLogRetention(t *testing.T) {
+	const window = 72 * time.Hour
+	put := func(h *Handler, class string, maxDays int) *httptest.ResponseRecorder {
+		rec, _ := serve(t, h, http.MethodPut, "/retention/policies/{dataClass}", "/retention/policies/"+class,
+			fmt.Sprintf(`{"min_age_days": 1, "max_age_days": %d, "allow_project_override": false}`, maxDays))
+		return rec
+	}
+
+	store := &fakeStore{}
+	rec := put(NewHandler(store).WithSignalStreamWindow(window), "gateway_request_log", 2)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("2 days under a 3-day window: status %d, want 400: %s", rec.Code, rec.Body)
+	}
+	for _, want := range []string{"GATEWAY_SECURITY_SIGNALS", "natsBootstrap.securitySignals.retentionDays", "3 days", "first"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("refusal %s does not name %q", rec.Body, want)
+		}
+	}
+	if store.hasPlatform {
+		t.Fatalf("a refused write stored %+v", store.platform)
+	}
+
+	for _, days := range []int{3, 92} {
+		store := &fakeStore{}
+		if rec := put(NewHandler(store).WithSignalStreamWindow(window), "gateway_request_log", days); rec.Code != http.StatusOK {
+			t.Fatalf("%d days under a 3-day window: status %d: %s", days, rec.Code, rec.Body)
+		}
+		if !store.hasPlatform || *store.platform.MaxAgeDays != days {
+			t.Fatalf("%d days: stored %+v", days, store.platform)
+		}
+	}
+
+	// Another class is not the reconcile routine's.
+	if rec := put(NewHandler(&fakeStore{}).WithSignalStreamWindow(window), "conversation", 1); rec.Code != http.StatusOK {
+		t.Fatalf("conversation: status %d: %s", rec.Code, rec.Body)
+	}
+	// A window that is not a whole number of days needs the days that cover it.
+	if rec := put(NewHandler(&fakeStore{}).WithSignalStreamWindow(100*time.Hour), "gateway_request_log", 4); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "at least 5 days") {
+		t.Fatalf("4 days under a 100h window: status %d: %s", rec.Code, rec.Body)
+	}
+	// A maximum stored under the window before the upgrade may be kept or
+	// lengthened (review of #3256), not shortened.
+	stored := func(n int) *fakeStore {
+		return &fakeStore{platform: retention.Policy{Class: retention.ClassGatewayRequestLog, MinAgeDays: 1, MaxAgeDays: &n}, hasPlatform: true}
+	}
+	if rec := put(NewHandler(stored(2)).WithSignalStreamWindow(window), "gateway_request_log", 2); rec.Code != http.StatusOK {
+		t.Fatalf("keeping a stored 2-day maximum: status %d: %s", rec.Code, rec.Body)
+	}
+	if rec := put(NewHandler(stored(1)).WithSignalStreamWindow(window), "gateway_request_log", 2); rec.Code != http.StatusOK {
+		t.Fatalf("lengthening a stored 1-day maximum to 2: status %d: %s", rec.Code, rec.Body)
+	}
+	if rec := put(NewHandler(stored(2)).WithSignalStreamWindow(window), "gateway_request_log", 1); rec.Code != http.StatusBadRequest {
+		t.Fatalf("shortening a stored 2-day maximum to 1: status %d: %s", rec.Code, rec.Body)
+	}
+	// No window: nothing checked beyond the class bounds.
+	if rec := put(NewHandler(&fakeStore{}), "gateway_request_log", 1); rec.Code != http.StatusOK {
+		t.Fatalf("no window: status %d: %s", rec.Code, rec.Body)
 	}
 }

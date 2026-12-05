@@ -1,0 +1,119 @@
+{{- if eq (include "elitea-main.metricsScraped" .) "true" }}
+{{- /* Security signal alerts (ADR-0058 decision 9, story E0.11b, #2637).
+       elitea-main serves the signal metrics on the main metrics listener
+       (ELITEA_AUDIT_EXPORT_METRICS_ADDR, port audit-metrics), beside the
+       runtime safety figures (E0.11a, #2338), and the PodMonitor of
+       safety-monitoring.yaml or of audit-export-monitoring.yaml scrapes them.
+       This file adds no PodMonitor of its own: a second one on the port
+       would double every sum(). It renders only where something scrapes the
+       port (elitea-main.metricsScraped).
+
+       Every series exists at 0 from the first scrape, so increase() sees a
+       first event. The two first-event alerts also carry a late-series
+       arm: a series that appears late, already above 0 (a restart between
+       scrapes, an overridden severity's first signal), still fires. Unlike
+       the plain `unless X offset W` of the safety rules, the arm compares
+       with the last sample of the hour before the window
+       (last_over_time(X[1h] offset W)), so a series that only went stale
+       for a while (a scrape gap, a new Prometheus target over an old
+       series) is not taken for a new one and its old total does not fire. No series has a project, agent
+       or person label; the rules group only by the closed label sets of
+       their own metric (type, reason, source).
+
+       Every alert's runbook_url names its anchor on the runbook page
+       deployment/security-signals-runbook (apps/elitea-docs; a docs test
+       holds the two together). The Alertmanager severity is separate from
+       the signal severity: all four are warning (ADR-0058 makes none of
+       them critical). The volume stream's alerts are E1.10b (#2650); the
+       gateway's own rules live on the gateway listener (E1.10a/b/c). */ -}}
+{{- $alerts := .Values.main.securitySignalAlerts | default dict }}
+{{- if $alerts.enabled }}
+{{- $runbook := $alerts.runbookUrl }}
+{{- if not $runbook }}
+{{- if .Values.global.publicUrl }}
+{{- $runbook = printf "%s/docs/deployment/security-signals-runbook/" (trimSuffix "/" .Values.global.publicUrl) }}
+{{- else }}
+{{- $runbook = "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/" }}
+{{- end }}
+{{- end }}
+{{- $high := $alerts.highSeverity | default dict }}
+{{- $dropped := $alerts.dropped | default dict }}
+{{- $lag := $alerts.ingestLag | default dict }}
+{{- $reconciled := $alerts.reconciled | default dict }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "elitea-main.fullname" . }}-security-signals
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "elitea-main.labels" . | nindent 4 }}
+    {{- with $alerts.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: elitea-security-signals
+      rules:
+        # A high or critical signal of medium or high confidence. A low
+        # confidence signal never counts: an injection heuristic is a guess
+        # by design, so a high severity guess must not page anyone. Grouped by
+        # type only: the rule's own severity label would overwrite the
+        # signal's, so the signal severity stays in the filter.
+        - alert: EliteaSecuritySignalHighSeverity
+          expr: |
+            (sum by (type) (increase(elitea_security_signals_total{severity=~"high|critical",confidence=~"medium|high"}[{{ $high.window }}])) > 0)
+            or
+            (sum by (type) (elitea_security_signals_total{severity=~"high|critical",confidence=~"medium|high"} unless last_over_time(elitea_security_signals_total[1h] offset {{ $high.window }})) > 0)
+          labels:
+            severity: warning
+          annotations:
+            summary: "A high or critical security signal of type {{ "{{" }} $labels.type {{ "}}" }}"
+            description: "elitea-main recorded a high or critical {{ "{{" }} $labels.type {{ "}}" }} signal of medium or high confidence in the last {{ $high.window }}. The runbook says how to find the signal in the ledger and what to check."
+            runbook_url: "{{ $runbook }}#eliteasecuritysignalhighseverity"
+        # Signals were lost before the ledger or refused by ingest. Fires on
+        # the first one. A value removed from a signal that was still stored
+        # (reason field_*) is not a lost signal and does not alert. Signals
+        # offered while a replica shuts down (closed, shutdown_deadline) are
+        # expected in small numbers on every rollout: they fire only above
+        # dropped.shutdownAbove in the window.
+        - alert: EliteaSecuritySignalsDropped
+          expr: |
+            (sum by (reason) (increase(elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline"}[{{ $dropped.window }}])) > 0)
+            or
+            (sum by (reason) (elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline"} unless last_over_time(elitea_security_signals_dropped_total[1h] offset {{ $dropped.window }})) > 0)
+            or
+            (sum by (reason) (increase(elitea_security_signals_dropped_total{reason=~"closed|shutdown_deadline"}[{{ $dropped.window }}])) > {{ $dropped.shutdownAbove }})
+          labels:
+            severity: warning
+          annotations:
+            summary: "Security signals were dropped (reason {{ "{{" }} $labels.reason {{ "}}" }})"
+            description: "elitea-main dropped security signals with the reason {{ "{{" }} $labels.reason {{ "}}" }} in the last {{ $dropped.window }}. They are not in the ledger."
+            runbook_url: "{{ $runbook }}#eliteasecuritysignalsdropped"
+        # The oldest signal accepted and not yet ingested has waited longer
+        # than the threshold (a stuck batch, a paused gateway stream drain).
+        # A gauge: every replica reports its own, so max() per source.
+        - alert: EliteaSecuritySignalIngestLag
+          expr: max by (source) (elitea_security_signal_ingest_lag_seconds) > {{ $lag.seconds }}
+          for: {{ $lag.for }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "Security signal ingest is {{ "{{" }} $value | humanizeDuration {{ "}}" }} behind (source {{ "{{" }} $labels.source {{ "}}" }})"
+            description: "The oldest security signal of the {{ "{{" }} $labels.source {{ "}}" }} source has waited more than {{ $lag.seconds }} seconds for {{ $lag.for }}. Signals wait; none is lost yet."
+            runbook_url: "{{ $runbook }}#eliteasecuritysignalingestlag"
+        # Signals keep arriving through reconcile and not through the stream:
+        # the stream path is broken. A burst right after an upgrade or a NATS
+        # outage is expected and does not fire: the rate must stay above the
+        # threshold for the whole `for`, which is longer than the window. No
+        # `unless ... offset` arm: one late sample is not a sustained rate.
+        - alert: EliteaSecuritySignalsReconciled
+          expr: sum (increase(elitea_security_signals_reconciled_total[{{ $reconciled.window }}])) > {{ $reconciled.above }}
+          for: {{ $reconciled.for }}
+          labels:
+            severity: warning
+          annotations:
+            summary: "Security signals keep arriving through reconcile, not through the stream"
+            description: "The reconcile routine has rebuilt more than {{ $reconciled.above }} gateway signal(s) per {{ $reconciled.window }} for {{ $reconciled.for }}: the gateway's signal stream is not delivering them."
+            runbook_url: "{{ $runbook }}#eliteasecuritysignalsreconciled"
+{{- end }}
+{{- end }}

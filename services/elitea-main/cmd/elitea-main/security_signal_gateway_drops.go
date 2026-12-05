@@ -78,10 +78,41 @@ func startGatewaySignalReconcile(ctx context.Context, s *securitySignals, db sec
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
+		logReconcileWindowPosture(ctx, db, window, logger)
 		r.Run(ctx, securitysignal.DefaultReconcileInterval)
 	}()
 	return func() {
 		cancel()
 		<-done
+	}
+}
+
+// logReconcileWindowPosture logs, at start-up, the effective reconcile
+// window against the stored gateway_request_log retention (ADR-0058 E1.9b):
+// the posture entries securitysignal.ReconcileWindowPosture answers, one
+// line each. A window shorter than 7 days is logged at info; a retention
+// shorter than the window, which the write guard can no longer prevent
+// (a policy stored before the upgrade), at warn. A failed read is logged
+// and never stops the routine.
+func logReconcileWindowPosture(ctx context.Context, db securitysignal.TxBeginner, window time.Duration, logger *slog.Logger) {
+	q, ok := db.(securitysignal.RowQuerier)
+	if !ok {
+		logger.Warn("security signal reconcile: the window posture is not logged; the database handle cannot read the request-log retention",
+			"window", window.String())
+		return
+	}
+	entries, err := securitysignal.ReconcileWindowPosture(ctx, q, window)
+	if err != nil {
+		logger.Warn("security signal reconcile: the request-log retention was not read; the window posture is unknown",
+			"err", err, "window", window.String())
+		return
+	}
+	for _, e := range entries {
+		level := slog.LevelInfo
+		if e.Reason == securitysignal.PostureReconcileWindowExceedsRetention {
+			level = slog.LevelWarn
+		}
+		logger.Log(ctx, level, "security signal reconcile window: "+e.Message,
+			"posture", e.Reason, "window", e.Window.String(), "retention_days", e.RetentionDays)
 	}
 }

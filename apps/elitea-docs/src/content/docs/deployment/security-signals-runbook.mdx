@@ -1,0 +1,98 @@
+---
+title: "Security signals runbook"
+description: "What each security signal alert means, what to check and what to do: high severity signals, dropped signals, ingest lag and signals that keep arriving through reconcile. Each alert's runbook_url points to its section here."
+---
+
+This runbook is the operator procedure for the security signal alerts that the chart ships (ADR-0058 decision 9). Every alert carries a `runbook_url` annotation that points to its section on this page. [Security-signal metrics](/deployment/operations#security-signal-metrics) describes the series the alerts read, and [Security signal ledger](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-ledger) explains what a signal is.
+
+## Where the alerts come from
+
+elitea-main serves the signal metrics on its metrics port (`ELITEA_AUDIT_EXPORT_METRICS_ADDR`, default `:9464`, port name `audit-metrics`), also when the audit export is off. Wherever the Prometheus Operator API is available and something scrapes that port (the PodMonitor of the runtime safety alerts, or the audit export's), the chart renders the PrometheusRule `<release>-security-signals` with four alerts:
+
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `EliteaSecuritySignalHighSeverity` | A `high` or `critical` signal of `medium` or `high` confidence was recorded in the last 5 minutes. | warning |
+| `EliteaSecuritySignalsDropped` | A signal was lost before the ledger or refused by ingest. | warning |
+| `EliteaSecuritySignalIngestLag` | The oldest waiting signal of a source has waited more than 300 seconds, for 5 minutes. | warning |
+| `EliteaSecuritySignalsReconciled` | The reconcile routine keeps rebuilding gateway signals for 2 hours. | warning |
+
+The Alertmanager `severity` label is separate from the signal's severity. Route the alerts to your on-call: Elitea does not page a person.
+
+The values are under `main.securitySignalAlerts` in the chart: `enabled`, `labels` (the labels your Prometheus selects), `runbookUrl` (empty: this page under `global.publicUrl`, else the public docs site), `highSeverity.window`, `dropped.window` and `dropped.shutdownAbove`, `ingestLag.seconds` and `ingestLag.for`, and `reconciled.window`, `reconciled.above` and `reconciled.for`. Without the Prometheus Operator, scrape the port with your own monitoring and copy the rules from `deploy/helm/elitea/templates/main/security-signals-monitoring.yaml`.
+
+Each counter exists at `0` from the first scrape, so the first event fires the alert. A series that first appears already above `0` (a restart between two scrapes, or the first signal of an overridden severity) is caught too. A series that only went missing for a while (a scrape gap, a new Prometheus scraping old series) is compared with its last sample of the hour before, so its old total does not fire.
+
+### Series that are not exported yet
+
+The checklist in [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive) and other pages name further elitea-main counters: `elitea_security_signal_drain_total`, `elitea_security_signal_signature_refused_total`, `elitea_security_signal_ingest_total`, `elitea_security_signal_epoch_links_total`, `elitea_security_signal_idle_rotation_total`, `elitea_security_signal_window_sweep_total`, `elitea_security_signal_key_state` and the other key and report counters. elitea-main records them, but does not export them to Prometheus yet; that comes with the OpenTelemetry metrics export (issue 2441). No alert reads them. Until then, use elitea-main's log lines, which this page names for each check. The four series above and the LLM gateway's own counters (`gateway_security_signal_publish_failed_total{type,stream}`, `gateway_security_signal_dropped_total`, on the gateway's `/metrics`) are exported today.
+
+### Find a signal
+
+There is no signal console yet. A signal is in the ledger table `elitea_runtime.security_signals`, and in your SIEM when the audit export sends signals. A read-only query for the last hour, newest first:
+
+```sql
+SELECT occurred_at, project_id, signal_type, severity, event_id
+  FROM elitea_runtime.security_signals
+ WHERE occurred_at > now() - interval '1 hour'
+   AND signal_type <> 'chain.epoch_link'
+ ORDER BY occurred_at DESC
+ LIMIT 50;
+```
+
+Rows of the type `chain.epoch_link` are links between ledger epochs, not signals: leave them out. `project_id` `0` is the platform partition.
+
+### See also: when a delivery path fails
+
+What happens to signals when one of the paths from a producer to the ledger fails (the gateway's stream, the request-path buffer, the pre-authentication budget) is described on the Day-2 operations page, in the section "When a security-signal delivery path fails", right after [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive). See [Day-2 operations](/deployment/operations).
+
+## EliteaSecuritySignalHighSeverity
+
+**What it means.** elitea-main recorded a signal of severity `high` or `critical` whose confidence is `medium` or `high`, in the last 5 minutes (`highSeverity.window`). The alert has one series per signal `type`. A signal of `low` confidence never fires it: a heuristic detector, for example a prompt injection heuristic, is a guess by design, so its findings are recorded and exported but do not page anyone.
+
+**What to check.**
+
+1. Which type: the alert's `type` label. [Security signal types](/reference/security-signal-types) gives the meaning and the default severity of each.
+2. The signal itself: find it in the ledger (see [Find a signal](#find-a-signal)) by its type and time. Its project, the subject (a surrogate, never a name) and the evidence are in the row.
+3. Whether it is one event or a series: `sum by (type) (increase(elitea_security_signals_total{severity=~"high|critical"}[1h]))`.
+
+**What to do.** Treat it as a security event of your incident process. For an access type (`access.*`), check what the subject was refused and whether the refusals continue. For `platform.control_disabled`, someone switched a detection control off or weakened it: confirm the change with its author (the source audit event is in the signal's labels). For `platform.chain_broken`, follow the chain verification. For a break-glass type (`access.break_glass_*`), follow the [Break-glass runbook](/deployment/break-glass-runbook).
+
+## EliteaSecuritySignalsDropped
+
+**What it means.** Signals were lost before they reached the ledger, or ingest refused them, in the last 10 minutes (`dropped.window`). The alert has one series per `reason` of `elitea_security_signals_dropped_total`. The `field_*` reasons do not fire it: they count a value removed from a signal that was stored. The shutdown reasons `closed` and `shutdown_deadline` fire it only above 10 in the window (`dropped.shutdownAbove`): a few are expected on every rollout. The reasons are listed in [Security-signal metrics](/deployment/operations#security-signal-metrics).
+
+**What to check.**
+
+- `buffer_full_authed`, `buffer_full_preauth`: the request-path buffer was full. A burst of refused requests (for example, many failed sign-ins) fills the pre-authentication budget first. Check the ingest lag of the `buffer` source and the database.
+- `ingest_error`: a database failure lost a batch or a derived signal. The elitea-main log has the error.
+- `closed`, `shutdown_deadline`: signals offered during a shutdown. A few are expected on every rollout and do not fire the alert; more than `dropped.shutdownAbove` means replicas are stopped before their buffer drains (check the pod's termination grace period and the database during the rollout).
+- `rejected_key_missing`: elitea-main has no deployment HMAC key, so it refuses every signal. See [Security signal keys](/deployment/operations#security-signal-keys).
+- `rejected_severity_overrides`: elitea-main could not read the severity overrides from the database.
+- `rejected_type`, `rejected_disposition`, `rejected_detector` and the other `rejected_*` reasons: a producer sent a signal the registry does not know. Usually one component is newer than elitea-main: upgrade elitea-main.
+
+**What to do.** Fix the cause above. Signals that were dropped are not recovered. For signals refused for a missing key, elitea-main also raises one `platform.signal_dropped` signal per episode, at the first timer tick after the first drop, with the count lost up to then. Gateway signals with a table backstop that the stream did not deliver are rebuilt by the reconcile routine and are not dropped.
+
+## EliteaSecuritySignalIngestLag
+
+**What it means.** The oldest signal that elitea-main accepted and has not yet stored has waited more than 300 seconds (`ingestLag.seconds`), for 5 minutes (`ingestLag.for`). The `source` label says where: `buffer` (signals raised on elitea-main's own request path), `gateway_stream` or `gateway_volume_stream` (the drains of the gateway's two streams). While a gateway drain is paused, the lag is the time since the pause began. Signals are waiting; none is lost yet.
+
+**What to check.**
+
+1. For a gateway source: is the drain paused? elitea-main logs `security signal drain paused` with a reason (`gateway_key_missing`, `key_missing`, `severity_overrides`). Follow [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive).
+2. Is the database slow or locked? A drain or buffer batch that waits on a lock keeps its signals waiting.
+3. Is elitea-main itself starved (CPU throttling, restarts)?
+
+**What to do.** Fix the cause; the signals are stored when it clears. A gateway stream keeps its messages for its `max_age` (see [Security-signal reconcile window](/deployment/operations#security-signal-reconcile-window)). A lag that approaches that age loses messages; the reconcile routine rebuilds those that have a table backstop.
+
+## EliteaSecuritySignalsReconciled
+
+**What it means.** The reconcile routine rebuilt more than 0 gateway signals (`reconciled.above`) in every 30 minutes (`reconciled.window`) for 2 hours (`reconciled.for`). Those signals reached the ledger from the gateway's verdict and request-log rows, not through the signal stream: the stream path is losing them. A burst of reconciled signals right after an upgrade or a NATS outage is expected, and does not fire the alert: it stops when the stream is back.
+
+**What to check.**
+
+1. On the gateway's `/metrics`: `gateway_security_signal_publish_failed_total{type,stream}` rising means the gateway cannot publish (no NATS connection, no signing key, a full stream). `gateway_security_signal_dropped_total` rising means its publish buffer overflowed.
+2. Is a stream full? A paused drain fills its stream, and a full stream refuses new messages.
+3. Is the drain attached and running? See [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive).
+4. elitea-main logs `security signal reconcile: backfilled gateway signals the stream did not deliver` with the count for each round that rebuilt something.
+
+**What to do.** Fix the stream path. Nothing is lost while reconcile rebuilds the signals, but rebuilt signals arrive minutes late, carry no gateway signature (their attribution is `reconciled`), and lose the labels the rows do not keep. Signals without a table backstop (`content.provider_refusal`, `access.authn_failed`, `egress.host_refused`) are lost on the same broken path: they raise `platform.signal_dropped`. See [Reconciled security signals](/deployment/operations#reconciled-security-signals).
