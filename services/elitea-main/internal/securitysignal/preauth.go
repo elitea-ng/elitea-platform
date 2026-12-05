@@ -256,6 +256,11 @@ func (t *preAuthTable) hashReason(in Input) uint64 {
 	str(in.Actor.Role)
 	num(in.TargetUserID)
 	str(in.AccountIdentifier)
+	if in.AccountIsTarget {
+		num(1)
+	} else {
+		num(0)
+	}
 	if d := in.Detector; d != nil {
 		num(1)
 		str(d.Component)
@@ -279,7 +284,7 @@ func (t *preAuthTable) hashReason(in Input) uint64 {
 func sameReason(a, b Input) bool {
 	if a.Type != b.Type || a.Disposition != b.Disposition || a.AttributeValue != b.AttributeValue ||
 		a.Severity != b.Severity || a.ProjectID != b.ProjectID || a.SpansProjects != b.SpansProjects ||
-		a.Actor != b.Actor || a.TargetUserID != b.TargetUserID || a.AccountIdentifier != b.AccountIdentifier ||
+		a.Actor != b.Actor || a.TargetUserID != b.TargetUserID || a.AccountIdentifier != b.AccountIdentifier || a.AccountIsTarget != b.AccountIsTarget ||
 		a.API != b.API || a.SourceService != b.SourceService || a.Origin != b.Origin || a.Attribution != b.Attribution {
 		return false
 	}
