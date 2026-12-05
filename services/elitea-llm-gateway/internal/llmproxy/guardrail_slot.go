@@ -20,6 +20,13 @@ package llmproxy
 // The texts are the same pointers that chatRequestTexts and
 // responsesRequestTexts return, so the input stage marks a part as a tool
 // result by pointer identity.
+//
+// Whether the marks are honoured is the trust decision of the request's
+// verified assembler (AssemblerFromContext, ADR-0058 E1.6a #2347): on a
+// request a trusted assembler built, a tool-role text is a tool_result part
+// and each untrusted envelope in any other text is its own envelope part; on
+// any other request every text is the caller's own turn and the claim is a
+// verdict label only (internal/guardrail/parts.go).
 
 import (
 	"context"
@@ -51,25 +58,32 @@ func responsesToolResultTexts(req *schemas.BifrostResponsesRequest) []*string {
 	return out
 }
 
-// checkInputScoped runs the input stage. It marks each text that is in tools, runs guardrail.CheckInput and
-// writes the masked values back. It returns the refusing verdict, or nil.
-func checkInputScoped(ctx context.Context, pipe *guardrail.Pipeline, texts, tools []*string) *guardrail.Verdict {
+// checkInputScoped runs the input stage. It classifies the texts into parts
+// (tools names the tool-role texts; trusted is the trust decision of the
+// verified assembler), runs guardrail.CheckInput and writes the masked
+// values back. It returns the refusing verdict, or nil.
+// observe, when set (tests), receives the part list.
+func checkInputScoped(ctx context.Context, pipe *guardrail.Pipeline, texts, tools []*string, trusted bool, observe func([]guardrail.Part)) *guardrail.Verdict {
 	isTool := make(map[*string]bool, len(tools))
 	for _, t := range tools {
 		isTool[t] = true
 	}
-	parts := make([]string, len(texts))
+	values := make([]string, len(texts))
 	marks := make([]bool, len(texts))
 	for i, t := range texts {
-		parts[i] = *t
+		values[i] = *t
 		marks[i] = isTool[t]
 	}
-	masked, blocked := pipe.CheckInput(ctx, parts, marks)
+	in := guardrail.SplitInput(values, marks, trusted)
+	if observe != nil {
+		observe(in.Parts)
+	}
+	masked, blocked := pipe.CheckInput(ctx, in.Parts)
 	if blocked != nil {
 		return blocked
 	}
-	for i, t := range texts {
-		*t = masked[i]
+	for i, value := range in.Join(masked) {
+		*texts[i] = value
 	}
 	return nil
 }

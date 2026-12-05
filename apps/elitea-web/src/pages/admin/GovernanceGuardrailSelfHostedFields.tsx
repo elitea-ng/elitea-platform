@@ -7,9 +7,12 @@
  *
  * - "Add" appends a Llama Guard or a Presidio detector template.
  * - On an input row, one switch per detector puts the detector in the
- *   `prompt_injection` slot. The switch sets `content: tool_results` and
- *   `slot: prompt_injection`, and changes a `mask` action to `block`: the slot
- *   allows block and flag only. The server checks every key on write.
+ *   `prompt_injection` slot. The switch sets `slot: prompt_injection`, keeps
+ *   a content scope the slot accepts (`all`, `untrusted`, `tool_results`) and
+ *   sets `tool_results` otherwise, and changes a `mask` action to `block`: the
+ *   slot allows block and flag only. Switching it off removes the slot and the
+ *   `tool_results` scope the switch writes, and keeps any other scope. The
+ *   server checks every key on write.
  */
 import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -50,15 +53,18 @@ function isSlot(d: Detector): boolean {
   return d.slot === 'prompt_injection';
 }
 
+/** The content scopes a slot detector may declare (ADR-0058 E1.6a). */
+const SLOT_SCOPES = new Set(['all', 'untrusted', 'tool_results']);
+
 function withSlot(d: Detector, on: boolean): Detector {
   const next: Detector = { ...d };
   if (on) {
-    next.content = 'tool_results';
+    if (typeof next.content !== 'string' || !SLOT_SCOPES.has(next.content)) next.content = 'tool_results';
     next.slot = 'prompt_injection';
     if (next.action === 'mask') next.action = 'block';
   } else {
     delete next.slot;
-    delete next.content;
+    if (next.content === 'tool_results') delete next.content;
   }
   return next;
 }
@@ -112,7 +118,7 @@ export function GuardrailSelfHostedFields({ detectors, isInput, onDetectorsChang
           <FormHelperText>
             {t(
               'pages.admin.governance.field.guardrailSlotHelp',
-              'Prompt-injection slot: the detector reads tool results only, and every finding gets the label prompt_injection. The slot allows block and flag.',
+              'Prompt-injection slot: the detector reads its content scope (tool results unless the detector sets all or untrusted), and every finding gets the label prompt_injection. The slot allows block and flag.',
             )}
           </FormHelperText>
           {list.map((d, i) => {

@@ -254,13 +254,18 @@ refuses "an explicit engine identity the model service does not admit" "main.run
 refuses "an explicit worker identity the model service does not admit" "main.runtime.modelService.workerIdentity \"spiffe://x.test/ns/a/sa/fleet\" is not admitted to the model service" \
   --set-string main.runtime.modelService.workerIdentity=spiffe://x.test/ns/a/sa/fleet
 
-# The signing switch (ELITEA_GATEWAY_SIGN_ASSEMBLER): off by default in this
-# release, on when set, and only a boolean.
-expect "assembler signing is off by default" "$(cm ELITEA_GATEWAY_SIGN_ASSEMBLER)" "false"
+# The signing switch (ELITEA_GATEWAY_SIGN_ASSEMBLER): on by default (#2347),
+# off when set to false (an explicit false must not fall back to the
+# default), on again when unset to null, and only a boolean.
+expect "assembler signing is on by default" "$(cm ELITEA_GATEWAY_SIGN_ASSEMBLER)" "true"
 helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
-  --set main.runtime.modelService.signAssembler=true >"$WORK/sign.yaml"
-expect "assembler signing on passes through to the env var" \
-  "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_GATEWAY_SIGN_ASSEMBLER' "$WORK/sign.yaml")" "true"
+  --set main.runtime.modelService.signAssembler=false >"$WORK/sign.yaml"
+expect "assembler signing off passes through to the env var" \
+  "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_GATEWAY_SIGN_ASSEMBLER' "$WORK/sign.yaml")" "false"
+helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+  --set main.runtime.modelService.signAssembler=null >"$WORK/sign-null.yaml"
+expect "a null signAssembler is the default, on" \
+  "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_GATEWAY_SIGN_ASSEMBLER' "$WORK/sign-null.yaml")" "true"
 refuses "a signAssembler that is not a boolean" "main.runtime.modelService.signAssembler must be true or false" \
   --set-string main.runtime.modelService.signAssembler=yes
 

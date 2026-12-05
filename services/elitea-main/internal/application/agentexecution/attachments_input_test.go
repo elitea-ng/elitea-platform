@@ -155,7 +155,7 @@ func TestCurrentTurnInputAttachmentsFlattensMultiChunkContent(t *testing.T) {
 		{Content: json.RawMessage(`[{"type":"text","text":"a"},{"type":"text","text":"b"}]`)},
 		{Content: json.RawMessage(`[]`)},
 		{Content: json.RawMessage(`[{"type":"text","text":"c"}]`)},
-	})
+	}, attachmentAuthorMarks{})
 	want := `[{"type":"text","text":"a"},{"type":"text","text":"b"},{"type":"text","text":"c"}]`
 	if string(got) != want {
 		t.Fatalf("input_attachments=%s want %s", got, want)
@@ -168,10 +168,10 @@ func TestCurrentTurnInputAttachmentsFlattensMultiChunkContent(t *testing.T) {
 		{Content: json.RawMessage(`{}`)},
 		{Content: nil},
 		{Content: json.RawMessage(`[{"type":"text","text":"c"}]`)},
-	}); string(got) != `[{"type":"text","text":"c"}]` {
+	}, attachmentAuthorMarks{}); string(got) != `[{"type":"text","text":"c"}]` {
 		t.Fatalf("input_attachments=%s", got)
 	}
-	if got := currentTurnInputAttachments(nil); string(got) != "[]" {
+	if got := currentTurnInputAttachments(nil, attachmentAuthorMarks{}); string(got) != "[]" {
 		t.Fatalf("input_attachments=%q", got)
 	}
 }

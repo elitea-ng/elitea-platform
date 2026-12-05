@@ -90,6 +90,14 @@ func TestPostgresChatHistoryExtendsAPriorTurnsAttachmentChunksInItemOrder(t *tes
 		marker["name"] != "conv/report.pdf" {
 		t.Fatalf("marker=%+v", content[1])
 	}
+	// ADR-0058 E1.18a (#2566): the asker's own attachment, marked per run;
+	// a chunk without a marker gets nothing.
+	if marker["record"] != questionID || marker["author_is_actor"] != true {
+		t.Fatalf("attachment author marks=%+v", marker)
+	}
+	if _, marked := content[2]["elitea_attachment"]; marked {
+		t.Fatalf("an unmarked chunk gained a marker: %+v", content[2])
+	}
 	if len(history[1].Content) != 1 || history[1].Content[0]["text"] != "it is a report" {
 		t.Fatalf("assistant content=%+v", history[1].Content)
 	}
@@ -266,6 +274,50 @@ func TestPostgresAdhocChatHistoryExtendsAPriorTurnsAttachmentChunks(t *testing.T
 		history[0].Content[1]["text"] != "Bucket: chat-attachments" ||
 		history[0].Content[2]["text"] != "EXTRACTED TEXT" {
 		t.Fatalf("ad-hoc history=%s", target.ChatHistoryJson)
+	}
+}
+
+// ADR-0058 E1.18a (#2566): another person's attachment is not the asking
+// user's, and the stored row is never changed: the marks are computed per run.
+func TestPostgresChatHistoryMarksAnotherPersonsAttachmentAsNotTheActors(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedCurrentAgentContinuationSchema(t, pool)
+	tx := beginCurrentAgentAttachmentTx(t, pool)
+	queries := sqlcgen.New(tx)
+
+	if _, err := tx.Exec(t.Context(), `
+INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
+    (27, '90000000-0000-4000-8000-000000002566', 'user', '{"id":12}'::jsonb, '{"user_name":"Sam"}'::json);
+INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
+    (1, 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+		t.Fatal(err)
+	}
+	theirs := insertPostgresHistoryGroup(t, tx, 2566001, 27, 0, "see the plan", 2)
+	insertPostgresHistoryGroup(t, tx, 2566002, 21, theirs, "Read it.", 1)
+	group := postgresGroupUUID(t, tx, theirs)
+	const stored = `[{"type":"text","text":"Bucket: chat-attachments","elitea_attachment":{"needs_content_extraction":true,"name":"conv/plan.pdf"}}]`
+	attachPostgresChunksToGroup(t, tx, group, 1, stored)
+
+	history := resolvePostgresApplicationChatHistory(
+		t, queries, mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031"),
+		"50000000-0000-4000-8000-000000002566",
+	)
+	if len(history) != 2 || len(history[0].Content) != 2 {
+		t.Fatalf("history=%+v", history)
+	}
+	marker, _ := history[0].Content[1]["elitea_attachment"].(map[string]any)
+	if marker["record"] != group || marker["author_is_actor"] != false || marker["name"] != "conv/plan.pdf" {
+		t.Fatalf("marker=%+v", marker)
+	}
+	var raw string
+	if err := tx.QueryRow(t.Context(), `
+SELECT attachment.content::text FROM chat_messages_attachment AS attachment
+JOIN chat_message_items AS item ON item.id = attachment.id
+WHERE item.message_group_id = $1`, theirs).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(raw, "author_is_actor") || strings.Contains(raw, "record") {
+		t.Fatalf("the stored content changed: %s", raw)
 	}
 }
 

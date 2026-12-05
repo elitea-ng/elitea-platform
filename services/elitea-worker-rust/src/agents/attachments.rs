@@ -336,6 +336,10 @@ pub(super) fn validate_marker(marker: Option<&Value>) -> Result<(), NativeAgentA
         Some(Value::Bool(value)) => *value,
         Some(_) => return Err(invalid_profile()),
     };
+    // ADR-0058 E1.18a (#2566): the author marks elitea-main adds to the run
+    // input. Optional (an older Main writes none), refused when malformed.
+    elitea_agent_runtime::untrusted::AuthorMarks::from_object(marker)
+        .map_err(|_| invalid_profile())?;
     for field in ["bucket", "name", "filepath", "item_id"] {
         let malformed = marker
             .get(field)
@@ -409,6 +413,35 @@ pub(crate) enum AttachmentRead {
 
 /// Every read of this turn, by reference.
 pub(crate) type AttachmentReads = BTreeMap<AttachmentReference, AttachmentRead>;
+
+/// The author marks of each pending attachment (ADR-0058 E1.18a), by
+/// reference: what its block's header carries.
+pub(crate) type AttachmentMarks =
+    BTreeMap<AttachmentReference, elitea_agent_runtime::untrusted::AuthorMarks>;
+
+/// The author marks elitea-main put on each extraction marker of the turn.
+///
+/// The same object attached twice is one read and one block. Its bytes are
+/// those of the LAST upload of that key, so the last marker that names the
+/// reference decides. A marker without marks (an older Main) gives none.
+pub(crate) fn attachment_marks(input_attachments: &[Value]) -> AttachmentMarks {
+    let mut marks = AttachmentMarks::new();
+    for (index, chunk) in input_attachments.iter().enumerate() {
+        let Some(object) = chunk.as_object() else {
+            continue;
+        };
+        let Some(reference) = extraction_reference(input_attachments, index, object) else {
+            continue;
+        };
+        let Some(marker) = object.get(ATTACHMENT_MARKER_KEY).and_then(Value::as_object) else {
+            continue;
+        };
+        let parsed =
+            elitea_agent_runtime::untrusted::AuthorMarks::from_object(marker).unwrap_or_default();
+        marks.insert(reference, parsed);
+    }
+    marks
+}
 
 /// The text one turn may hold in memory for all its attachments together.
 /// Main serves at most 2 MiB per file and admission allows 64 files; this cap
@@ -1302,8 +1335,9 @@ mod tests {
         let reads =
             read_attachment_documents(platform, &test_runtime_context_authority(), &pending).await;
         let budget = crate::agents::attachment_context::AttachmentBudget::new(258_499, false, 0);
+        let marks = attachment_marks(attachments);
         let rendered = crate::agents::attachment_context::render_attachment_reads(
-            &pending, reads, &budget, true,
+            &pending, reads, &marks, &budget, true,
         );
         resolved_attachment_chunks(attachments, &rendered.texts)
     }
@@ -1352,6 +1386,63 @@ mod tests {
         assert!(parts[2].contains("COMPLETE"));
         assert!(parts[2].contains("--- page 2 ---"));
         assert!(parts[2].contains("| pdf | 2 pages | complete]"));
+    }
+
+    /// ADR-0058 E1.18a (#2566): the attachment block's header carries the
+    /// author marks elitea-main put on the marker, and only those.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_attachment_block_carries_the_markers_author_marks() {
+        let content = "first page 1\n\nsecond page";
+        for (marks, want) in [
+            (
+                json!({"record": "g-1", "author_is_actor": true}),
+                " record=\"g-1\" author_is_actor=\"true\">",
+            ),
+            (
+                json!({"record": "g-2", "author_is_actor": false}),
+                " record=\"g-2\">",
+            ),
+        ] {
+            let mut chunk = header("conv/report.pdf");
+            for (key, value) in marks.as_object().expect("marks") {
+                chunk["elitea_attachment"][key] = value.clone();
+            }
+            let attachments = vec![chunk];
+            validate_input_attachments(&attachments).expect("marks are admitted");
+            let (platform, _) = platform_with(vec![document(&v2_document(content).to_string())]);
+            let resolved = read_and_render(&platform, &attachments).await;
+            let parts = text_parts(&append_attachment_parts(user_message(), &resolved));
+            let block = parts[2]
+                .lines()
+                .find(|line| line.starts_with("<untrusted-attachment-"))
+                .expect("the block's opening marker");
+            assert!(block.ends_with(want), "{block}");
+        }
+        // An older Main's marker has no marks: the header has none.
+        let attachments = vec![header("conv/report.pdf")];
+        let (platform, _) = platform_with(vec![document(&v2_document(content).to_string())]);
+        let resolved = read_and_render(&platform, &attachments).await;
+        let parts = text_parts(&append_attachment_parts(user_message(), &resolved));
+        assert!(!parts[2].contains("record="), "{}", parts[2]);
+    }
+
+    #[test]
+    fn a_malformed_author_mark_on_a_marker_is_refused() {
+        for marks in [
+            json!({"record": "a b"}),
+            json!({"record": 1}),
+            json!({"author_is_actor": "true"}),
+        ] {
+            let mut chunk = header("conv/report.pdf");
+            for (key, value) in marks.as_object().expect("marks") {
+                chunk["elitea_attachment"][key] = value.clone();
+            }
+            assert_eq!(
+                err_code(&[chunk]),
+                NativeAgentAssemblyErrorCode::InvalidInput,
+                "{marks}"
+            );
+        }
     }
 
     #[tokio::test(flavor = "current_thread")]

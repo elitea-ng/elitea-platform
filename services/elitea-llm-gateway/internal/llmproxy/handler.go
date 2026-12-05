@@ -18,6 +18,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/hopmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/overhead"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
@@ -48,6 +49,9 @@ type Handler struct {
 	// firstPartyEngines are the engine ids whose assembler is trusted
 	// (assembler.go, WithFirstPartyEngines); nil trusts no engine.
 	firstPartyEngines map[string]bool
+	// observeInputParts receives the classified parts of every input stage
+	// (guardrail_slot.go). Only this package's tests set it.
+	observeInputParts func([]guardrail.Part)
 	// admissionKey signs a metered admission (metered.go). It is derived from
 	// identitySecret, so every replica verifies an admission any replica
 	// issued; with no secret it is nil and the metered routes refuse.

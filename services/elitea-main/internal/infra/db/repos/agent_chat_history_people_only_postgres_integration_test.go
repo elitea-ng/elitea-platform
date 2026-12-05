@@ -73,6 +73,16 @@ WHERE id IN (1970004, 1970005)`); err != nil {
 	if author, _ := history[2].AdditionalKwargs["elitea_author"].(map[string]any); author["name"] != "Sam" {
 		t.Fatalf("Sam's post is named: %+v", history[2].AdditionalKwargs)
 	}
+	// ADR-0058 E1.18a (#2566): the asker's own people-only post is the
+	// asking user's; Sam's is not.
+	if author, _ := history[3].AdditionalKwargs["elitea_author"].(map[string]any); author["author_is_actor"] != true ||
+		author["record"] != postgresGroupUUID(t, tx, 1970005) {
+		t.Fatalf("asker author marks = %+v", author)
+	}
+	if author, _ := history[2].AdditionalKwargs["elitea_author"].(map[string]any); author["author_is_actor"] != false ||
+		author["record"] != postgresGroupUUID(t, tx, 1970004) {
+		t.Fatalf("Sam's author marks = %+v", author)
+	}
 }
 
 // The ad-hoc projection is a separate copy of the same SQL.
@@ -104,5 +114,9 @@ func TestPostgresAdhocChatHistoryCarriesAPeopleOnlyPost(t *testing.T) {
 	if len(history) != 3 || history[2].Content[len(history[2].Content)-1]["text"] != "@Sam lunch?" ||
 		history[2].AdditionalKwargs["elitea_addressed"] != "people" {
 		t.Fatalf("history=%s", target.ChatHistoryJson)
+	}
+	if author, _ := history[2].AdditionalKwargs["elitea_author"].(map[string]any); author["author_is_actor"] != true ||
+		author["record"] != postgresGroupUUID(t, tx, 1970014) {
+		t.Fatalf("asker author marks = %+v", author)
 	}
 }

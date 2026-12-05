@@ -798,7 +798,7 @@ func currentApplicationInputWithView(
 		ConversationId: &conversationID, ContextSettings: []byte(`{}`),
 		InvokedSkills: skills.invoked, AppliedSkills: skills.applied,
 		AttachedSkills:    skills.attached,
-		InputAttachments:  currentTurnInputAttachments(attachments),
+		InputAttachments:  currentTurnInputAttachments(attachments, currentTurnAttachmentMarks(request.QuestionID, request.FloorTurn)),
 		ParallelReconcile: []byte(`null`), ParallelTerminalErrors: []byte(`[]`),
 		NextInputSuggestion: noNextInputSuggestion(),
 		ToolkitGuardrails:   bytes.Clone(toolkitGuardrails),

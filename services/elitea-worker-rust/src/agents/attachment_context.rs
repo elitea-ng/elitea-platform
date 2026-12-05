@@ -51,7 +51,7 @@ use serde_json::{Map, Value};
 
 use super::attachment_tools::{AttachmentLibrary, LibraryDocument};
 use super::attachments::{
-    AttachmentContents, AttachmentRead, AttachmentReads, AttachmentReference,
+    AttachmentContents, AttachmentMarks, AttachmentRead, AttachmentReads, AttachmentReference,
 };
 use super::context_budget::RequestContextBudget;
 use super::request::{AgentExecutionRequest, UserInput};
@@ -224,12 +224,17 @@ pub(crate) struct RenderedAttachments {
 /// attachment tools for this turn: a note that offers a tool the model does
 /// not have is exactly the false promise this module exists to remove.
 #[must_use]
+///
+/// `marks` are the author marks of each reference (ADR-0058 E1.18a): its
+/// block's header carries them. A reference without marks gets none.
 pub(crate) fn render_attachment_reads(
     order: &[AttachmentReference],
     reads: AttachmentReads,
+    marks: &AttachmentMarks,
     budget: &AttachmentBudget,
     tools_available: bool,
 ) -> RenderedAttachments {
+    let unmarked = untrusted::AuthorMarks::default();
     let mut reads = reads;
     let mut texts = BTreeMap::new();
     let mut remaining = budget.attachment_tokens();
@@ -240,16 +245,24 @@ pub(crate) fn render_attachment_reads(
         };
         let id = attachment_id(reference);
         let name = display_name(reference.name());
+        let fields = marks.get(reference).unwrap_or(&unmarked).fields();
         let text = match read {
             AttachmentRead::Unreadable(reason) => unreadable_note(&id, &name, reason),
             AttachmentRead::Document(document) => {
-                let full = render_full(&id, &name, &document);
+                let full = render_full(&id, &name, &fields, &document);
                 if tokens(full.len()) <= remaining {
                     remaining -= tokens(full.len());
                     full
                 } else {
-                    let overview =
-                        render_overview(&id, &name, &document, budget, remaining, tools_available);
+                    let overview = render_overview(
+                        &id,
+                        &name,
+                        &fields,
+                        &document,
+                        budget,
+                        remaining,
+                        tools_available,
+                    );
                     remaining = remaining.saturating_sub(tokens(overview.len()));
                     if tools_available {
                         library.push(LibraryDocument::new(id, name, document));
@@ -315,6 +328,18 @@ pub(crate) fn untrusted_block(tag: &str, attributes: &str, body: &str) -> String
         &untrusted::ProvenanceFields::default(),
         body,
     )
+}
+
+/// [`untrusted_block`] with the attachment's author marks in its header
+/// (ADR-0058 E1.18a). An attachment tool's answer is a tool result and uses
+/// [`untrusted_block`]: it has no author Main vouches for in that place.
+fn marked_block(
+    tag: &str,
+    attributes: &str,
+    fields: &untrusted::ProvenanceFields<'_>,
+    body: &str,
+) -> String {
+    untrusted::attachment_block(tag, attributes, fields, body)
 }
 
 fn unit_noun(kind: &str, plural: bool) -> &'static str {
@@ -468,7 +493,12 @@ fn header_line(id: &str, name: &str, layout: &AttachmentTextLayout, state: &str)
     )
 }
 
-fn render_full(id: &str, name: &str, document: &AttachmentDocument) -> String {
+fn render_full(
+    id: &str,
+    name: &str,
+    fields: &untrusted::ProvenanceFields<'_>,
+    document: &AttachmentDocument,
+) -> String {
     let layout = &document.layout;
     let tag = block_tag(&document.content);
     let last = layout.units.len().saturating_sub(1);
@@ -485,13 +515,14 @@ fn render_full(id: &str, name: &str, document: &AttachmentDocument) -> String {
         text.push_str("PARTIAL: the block below holds all text the platform could extract, which is not the whole file.\n");
     }
     text.push_str(&coverage_notes(layout));
-    text.push_str(&untrusted_block(
+    text.push_str(&marked_block(
         &tag,
         &format!(
             "id=\"{id}\" name=\"{name}\" {}=\"1-{}\"",
             unit_noun(layout_kind(layout), true),
             layout.units.len()
         ),
+        fields,
         &body,
     ));
     text
@@ -538,6 +569,7 @@ fn outline(document: &AttachmentDocument, max_bytes: usize) -> String {
 fn render_overview(
     id: &str,
     name: &str,
+    fields: &untrusted::ProvenanceFields<'_>,
     document: &AttachmentDocument,
     budget: &AttachmentBudget,
     remaining: u64,
@@ -614,9 +646,10 @@ fn render_overview(
     } else {
         "none".to_owned()
     };
-    text.push_str(&untrusted_block(
+    text.push_str(&marked_block(
         &tag,
         &format!("id=\"{id}\" name=\"{name}\" shown=\"{range}\""),
+        fields,
         &body,
     ));
     text

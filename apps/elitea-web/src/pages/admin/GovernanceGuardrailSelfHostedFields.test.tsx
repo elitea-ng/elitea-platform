@@ -3,7 +3,7 @@
  * of a guardrail (ADR-0043 decisions 1 and 4).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import { ThemeProvider } from '@mui/material/styles';
 
@@ -75,6 +75,20 @@ describe('GuardrailSelfHostedFields', () => {
     const [d] = written(onChange);
     expect(d?.slot).toBeUndefined();
     expect(d?.content).toBeUndefined();
+  });
+
+  it('keeps a content scope the slot accepts, both ways', () => {
+    const on = renderFields([{ name: 'pi', type: 'regex', action: 'flag', terms: ['x'], content: 'untrusted' }]);
+    fireEvent.click(screen.getByTestId('governance-guardrail-slot-0'));
+    expect(written(on)[0]).toMatchObject({ content: 'untrusted', slot: 'prompt_injection' });
+    cleanup();
+    const off = renderFields([
+      { name: 'pi', type: 'regex', action: 'flag', terms: ['x'], content: 'all', slot: 'prompt_injection' },
+    ]);
+    fireEvent.click(screen.getByTestId('governance-guardrail-slot-0'));
+    const [d] = written(off);
+    expect(d?.slot).toBeUndefined();
+    expect(d?.content).toBe('all');
   });
 
   it('does not offer the slot to a secrets detector', () => {

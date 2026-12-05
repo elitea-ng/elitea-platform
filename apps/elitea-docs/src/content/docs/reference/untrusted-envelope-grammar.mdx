@@ -49,6 +49,16 @@ The header is a list of attributes after the tag. Each attribute is one space, a
 
 A reader ignores a field that it does not know, so a gateway that is older than a new field keeps reading the envelope.
 
+`record` and `author_is_actor` (the author marks) come from Elitea's own records for each run, never from a client. The worker writes them on the parts below and on no other part:
+
+| Part | `record` | `author_is_actor` |
+| --- | --- | --- |
+| Another participant's message (`source="message"`) | The message's id | Set when the asking user wrote the message |
+| Attachment block | The id of the message the file was sent with | Set when the asking user sent the file |
+| Skill from another project (`source="skill:<name>"`) | The skill version's id | Set when the asking user wrote that version |
+
+A tool result, a retrieved chunk and a sub-agent brief have neither field. A part from an older Elitea release has neither field. See [Author marks](/admin/enterprise-controls/content-controls#author-marks).
+
 ## Escaping
 
 In envelope content, the worker writes the `<` of every `<untrusted` and `</untrusted` as `&lt;`. The match ignores case and allows spaces after `<` and `/`, so `< / UnTrusted >` is escaped too. Nothing else is escaped: the content reaches the model as it was. Content cannot open or close an envelope.
