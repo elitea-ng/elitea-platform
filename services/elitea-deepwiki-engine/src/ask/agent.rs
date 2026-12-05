@@ -385,6 +385,13 @@ impl<S: IndexStore> Runner<'_, S> {
     }
 }
 
+/// The first request of a run: the system prompt and the first user message
+/// (the shared conformance golden of ADR-0058 E1.7b #2648 pins it).
+#[must_use]
+pub fn first_request(spec: &AgentSpec) -> ChatRequest {
+    request(spec, &[Msg::User(spec.user.clone())], None)
+}
+
 fn request(spec: &AgentSpec, messages: &[Msg], tool_choice: Option<ToolChoice>) -> ChatRequest {
     let mut chat = vec![crate::llm::ChatMessage::SystemPrompt(spec.system.clone())];
     chat.extend(messages.iter().map(Msg::to_chat));

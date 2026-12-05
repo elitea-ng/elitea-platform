@@ -261,6 +261,7 @@ pub fn cap_pages(spec: &mut WikiStructureSpec, max_pages: usize) {
 ///
 /// Only a broken prompt template.
 pub fn classic_messages(analysis: &RepositoryAnalysis) -> Result<Vec<ChatMessage>, EngineError> {
+    use crate::untrusted::{Source, wrap};
     // `repo_context or str(repo_analysis)`.
     let summary;
     let repo_analysis = if analysis.repository_context.is_empty() {
@@ -269,12 +270,24 @@ pub fn classic_messages(analysis: &RepositoryAnalysis) -> Result<Vec<ChatMessage
     } else {
         analysis.repository_context.as_str()
     };
+    // The repository text in its envelopes (ADR-0058 E1.7b #2648), the
+    // wiki id as the document id.
+    let record = analysis.record.as_deref();
     let user = prompts::format(
         prompts::STRUCTURE_USER,
         &[
-            ("repository_tree", &analysis.repository_tree),
-            ("readme_content", &analysis.readme_content),
-            ("repo_analysis", repo_analysis),
+            (
+                "repository_tree",
+                &wrap(Source::RepositoryTree, record, &analysis.repository_tree),
+            ),
+            (
+                "readme_content",
+                &wrap(Source::Readme, record, &analysis.readme_content),
+            ),
+            (
+                "repo_analysis",
+                &wrap(Source::RepositoryContext, record, repo_analysis),
+            ),
             ("target_audience", prompts::TARGET_AUDIENCE_MIXED),
             ("wiki_type", "comprehensive"),
         ],

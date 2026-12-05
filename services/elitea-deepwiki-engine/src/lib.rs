@@ -21,6 +21,7 @@ pub use elitea_engine_sidecar::server;
 pub mod source;
 pub mod storage;
 pub mod structure;
+pub mod untrusted;
 pub mod wiki;
 pub mod worker;
 

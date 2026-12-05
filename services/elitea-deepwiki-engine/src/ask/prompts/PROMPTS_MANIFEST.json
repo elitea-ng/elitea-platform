@@ -1,5 +1,6 @@
 {
   "_provenance": "Historical provenance: each `source` names the Python file the value was copied from, in the Python engine (services/elitea-deepwiki) as it stood at origin/main 1233e1582e8ec633d1f308f53025fcda550d012a. That tree is deleted; the sha256 values are the record.",
+  "_untrusted_envelope": "ADR-0058 E1.7b (#2648): the templates and their hashes are unchanged; the repository and wiki text substituted into them (the repository summary in the ask and deep-research user message (src/ask/mod.rs repository_summary) and each wiki line of the resolution prompt (src/ask/resolve.rs wiki_list_text)) is wrapped in the shared untrusted envelope (src/untrusted.rs: source deepwiki:<what>, provenance chunk, record = the document id). The golden tests compare the prompts with the envelopes unwrapped (untrusted::unwrap_for_comparison) and assert the envelopes are there.",
   "prompts": [
     {
       "file": "ask_workflow.txt",
