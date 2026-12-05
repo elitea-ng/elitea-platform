@@ -1,7 +1,8 @@
 // Package accesssignal carries the access refusals of Main's request path
-// (ADR-0058 decision 3: the authorization decision and the role policy) to
-// the security signal ledger, without making the code that refuses import
-// the ledger.
+// (ADR-0058 decision 3: the authorization decision, the role policy, and the
+// authentication refusals of the sign-in planes, the attempt limiter and the
+// authentication middleware) to the security signal ledger, without making
+// the code that refuses import the ledger.
 //
 // The permission gate (internal/api/middleware) and the single refusal writer
 // of the role policy (internal/adminaccess.Write) describe each refusal as a
@@ -42,6 +43,15 @@ const (
 	// project outside the caller's reach (E2.6b, #2656). Its partition is
 	// the project that was reached, decided by Check.
 	KindCrossTenant Kind = "access.cross_tenant"
+	// KindAuthnFailed is access.authn_failed: a sign-in failed (Form, OIDC,
+	// SAML; E2.1, #2357) or the authentication middleware refused a
+	// credential (session, token, device, principal, run token; E2.2,
+	// #2358). The caller is not authenticated: the signal takes the
+	// pre-authentication budget.
+	KindAuthnFailed Kind = "access.authn_failed"
+	// KindAuthnThrottled is access.authn_throttled: the sign-in attempt
+	// limiter refused an attempt (E2.1, #2357). Pre-authentication budget.
+	KindAuthnThrottled Kind = "access.authn_throttled"
 )
 
 // Check is what the signal's consumer must establish, off the request path,
@@ -100,8 +110,8 @@ type Refusal struct {
 	TraceID string
 	// Time is when the refusal was decided; zero means now.
 	Time time.Time
-	// Reason is why a KindCrossTenant refusal was made (the refusing
-	// code's enumeration).
+	// Reason is why a KindCrossTenant or KindAuthnFailed refusal was made
+	// (the refusing code's closed enumeration, never caller text).
 	Reason string
 	// Check is what the consumer must establish for KindCrossTenant.
 	Check Check
@@ -110,6 +120,24 @@ type Refusal struct {
 	// in the signal.
 	EntityKind string
 	EntityID   string
+	// Plane names where an authentication refusal was decided
+	// (KindAuthnFailed, KindAuthnThrottled): a sign-in plane (form, oidc,
+	// saml) or the credential source of the middleware (session_cookie,
+	// bearer_token, ...). An enumeration of the refusing code.
+	Plane string
+	// Stage is the limiter stage of a KindAuthnThrottled refusal
+	// (browserauth.BrowserAttemptStage).
+	Stage string
+	// AccountIdentifier is the configured email of the account a failed
+	// sign-in matched (a Form user whose login matched), never text the
+	// caller typed. The consumer resolves it to the person off the request
+	// path; it is never stored. Empty when no account matched.
+	AccountIdentifier string
+	// Authenticated marks an authentication refusal of a caller whose
+	// credential and principal were both validated (a run token used
+	// outside its project or execution): it takes the authenticated
+	// budget. Every other authentication refusal is pre-authentication.
+	Authenticated bool
 	// ClientKey is the request's client key (Emit fills it from the
 	// context): the trusted-proxy-resolved client address for IPv4, its /64
 	// for IPv6; empty when the resolver could not interpret the request.

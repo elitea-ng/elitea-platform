@@ -4880,6 +4880,18 @@ main:
       window: 30m
       above: 0
       for: 2h
+    # EliteaAuthFailureBurst (E0.17, #2643): the rule derived.authn_burst
+    # fired within this window (the first derived signal fires; the alert
+    # resolves one window later). No data until the rule ships (E2.8, #2367).
+    authFailureBurst:
+      window: 10m
+    # EliteaEgressRefusalSpike (E0.17, #2643): more than `above` egress
+    # refusal signals (category egress) per `window`, platform-wide. A
+    # conservative default: raise it where agents routinely probe blocked
+    # hosts, lower it where egress is rare.
+    egressRefusalSpike:
+      window: 10m
+      above: 50
 
   # Grafana dashboard "Elitea / Agent runs, errors, tool calls and spend"
   # (ADR-0042, #1499): a ConfigMap labelled grafana_dashboard: "1" for a
@@ -6203,6 +6215,55 @@ llmGateway:
       enabled: true
       interval: 30s
       labels: {}
+    # The gateway's security alerts (ADR-0058 E1.10b, #2650;
+    # templates/llmGateway/prometheusrule.yaml): one PrometheusRule
+    # elitea-llm-gateway-security, rendered only where
+    # monitoring.coreos.com/v1 is served AND something scrapes /metrics
+    # (podMonitor, scrapeAnnotations or scrapedExternally). Every alert's
+    # runbook_url points into the docs page
+    # deployment/security-signals-runbook. The thresholds are conservative
+    # defaults: see that page for how to tune them.
+    prometheusRule:
+      enabled: true
+      # Extra labels for the Prometheus' ruleSelector.
+      labels: {}
+      # The runbook page. Empty: <global.publicUrl>/docs/deployment/
+      # security-signals-runbook/ when global.publicUrl is set, else the
+      # public docs site.
+      runbookUrl: ""
+      # EliteaGuardrailBlockSpike: more than `above` guardrail blocks per
+      # `window` AND a block rate over `baselineMultiple` times the average
+      # rate of the 24 hours before (of the hours there are, on a new install). A deployment with few blocks has a baseline near
+      # 0, so the floor decides there; set baselineMultiple to 0 to use the
+      # floor alone.
+      blockSpike:
+        window: 10m
+        above: 20
+        baselineMultiple: 3
+      # EliteaGuardrailFailOpen: any detector failure on a fail-open entry
+      # within `window`.
+      failOpen:
+        window: 10m
+      # EliteaGuardrailVerdictsDropped and EliteaGatewaySecuritySignalsDropped:
+      # any verdict row, request-log row or security signal dropped or not
+      # published within `window`.
+      evidenceDropped:
+        window: 10m
+      # EliteaSecuritySignalStreamNearlyFull: a gateway signal stream holds
+      # more than `fraction` of its byte limit (natsBootstrap.securitySignals.
+      # maxBytes and natsBootstrap.securitySignalsVolume.maxBytes, the values
+      # the NATS bootstrap creates the streams with) for `for`. Reads the
+      # NATS exporter's nats_stream_total_bytes, so it renders only where the
+      # exporter is SCRAPED: the bundled exporter with its PodMonitor
+      # (nats.promExporter.enabled and nats.promExporter.podMonitor.enabled;
+      # that PodMonitor is off by default, so by default this alert is not
+      # rendered), or exporterScrapedExternally true when your own scrape
+      # covers the exporter. An exporter nothing scrapes could never fire it.
+      streamNearlyFull:
+        enabled: true
+        fraction: 0.8
+        for: 5m
+        exporterScrapedExternally: false
 
   # The opt-in ingress to the gateway (issue #241) was removed (#1359): the gateway serves
   # /llm only to elitea-main over mutual-TLS gRPC. The chart refuses

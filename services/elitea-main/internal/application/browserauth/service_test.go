@@ -326,13 +326,15 @@ func TestCompleteValidatesBeforeIdentityEffects(t *testing.T) {
 		name   string
 		mutate func(*browserflow.VerifiedAssertion, time.Time)
 		want   error
+		reason SignInFailureReason
 	}{
 		{
 			name: "expired assertion",
 			mutate: func(assertion *browserflow.VerifiedAssertion, now time.Time) {
 				assertion.Expiration = &now
 			},
-			want: ErrAuthenticationExpired,
+			want:   ErrAuthenticationExpired,
+			reason: SignInAuthenticationNotRecent,
 		},
 		{
 			name: "duplicate provider attribute",
@@ -366,13 +368,16 @@ func TestCompleteValidatesBeforeIdentityEffects(t *testing.T) {
 			test.mutate(&assertion, clock.Now())
 
 			verifier := &assertionVerifierStub{assertion: assertion}
-			_, err := service.Complete(context.Background(), CompleteRequest{
+			result, err := service.Complete(context.Background(), CompleteRequest{
 				SessionID:     begin.SessionID,
 				TransactionID: begin.TransactionID,
 				Provider:      "oidc",
 			}, verifier)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("error = %v, want %v", err, test.want)
+			}
+			if test.reason != "" && result.Failure.Reason != test.reason {
+				t.Fatalf("failure reason = %q, want %q", result.Failure.Reason, test.reason)
 			}
 			if transactions.consumeCount() != 1 || verifier.callCount() != 1 || provisioner.callCount() != 0 {
 				t.Fatalf("consume calls = %d, provision calls = %d", transactions.consumeCount(), provisioner.callCount())

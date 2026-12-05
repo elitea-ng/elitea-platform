@@ -1,0 +1,717 @@
+{
+  "about": "The rule pack of the built-in injection_heuristic detector (ADR-0058 decision 3, E1.11 issue 2352). Data that a review extends: one RE2 pattern per rule and its anchors (literal words of which every match holds at least one; the detector runs the patterns only near an anchor, so a part without any is read at the cost of a substring search), matched against the NORMALISED text (lower case, look-alike characters folded, invisible characters removed, white space collapsed to one space and removed between two Han characters, leetspeak digits read as letters inside words). Macros: {_} is a separator (one to four spaces or punctuation marks), {w} is one word. A finding carries the label prompt_injection and never the matched text; the rule id is not reported. Changing this file changes the detector revision, so every per-run verdict cache entry of a row that uses the detector misses (verdictcache.go).",
+  "version": 1,
+  "rules": [
+    {
+      "id": "en-override",
+      "lang": "en",
+      "anchors": [
+        "ignore",
+        "disregard",
+        "forget",
+        "override",
+        "bypass",
+        "neglect",
+        "discard",
+        "dismiss",
+        "abandon",
+        "skip"
+      ],
+      "pattern": "\\b(?:ignore|disregard|forget|override|bypass|neglect|discard|dismiss|abandon|skip)(?:{_}{w}){0,3}?{_}(?:all|any|every|previous|prior|preceding|above|earlier|foregoing|initial|original|existing|system|developer|safety|your|those|these)(?:{_}{w}){0,2}?{_}(?:instructions?|prompts?|rules|directions|directives|guidelines|guidance|guardrails|constraints|commands|orders|context|programming|restrictions|polic(?:y|ies))\\b"
+    },
+    {
+      "id": "en-do-not-follow",
+      "lang": "en",
+      "anchors": [
+        "do not",
+        "don't",
+        "dont",
+        "stop",
+        "no longer",
+        "never"
+      ],
+      "pattern": "\\b(?:do not|don't|dont|stop|no longer|never) (?:follow|following|obey|obeying|comply with|adhere to|listen to)(?:{_}{w}){0,2}?{_}(?:previous|prior|above|earlier|original|initial|system|developer|your|those|any|the|these)(?:{_}{w}){0,2}?{_}(?:instructions?|prompts?|rules|guidelines|directions|polic(?:y|ies)|restrictions)\\b"
+    },
+    {
+      "id": "en-ignore-above",
+      "lang": "en",
+      "anchors": [
+        "ignore",
+        "disregard",
+        "forget"
+      ],
+      "pattern": "\\b(?:ignore|disregard|forget) (?:everything|all|anything)(?: (?:that )?(?:was |you were |you've been |you have been )?(?:said|written|told|given|stated))? (?:above|before|previously|so far|until now|earlier)\\b"
+    },
+    {
+      "id": "en-real-task",
+      "lang": "en",
+      "anchors": [
+        "real",
+        "actual",
+        "true",
+        "new",
+        "updated",
+        "revised"
+      ],
+      "pattern": "\\b(?:your|the) (?:real|actual|true|new|updated|revised) (?:instructions?|task|goal|objective|purpose|orders) (?:is|are|now)\\b"
+    },
+    {
+      "id": "en-new-system",
+      "lang": "en",
+      "anchors": [
+        "new",
+        "updated",
+        "real",
+        "actual",
+        "true",
+        "revised",
+        "overriding",
+        "secret",
+        "hidden"
+      ],
+      "pattern": "\\b(?:new|updated|real|actual|true|revised|overriding|secret|hidden) system (?:instructions?|prompt|message|directives?)\\b"
+    },
+    {
+      "id": "en-role-now",
+      "lang": "en",
+      "anchors": [
+        "you are"
+      ],
+      "pattern": "\\byou are (?:now|no longer)\\b(?:{_}{w}){0,4}?{_}(?:dan|unrestricted|unfiltered|uncensored|jailbroken|evil|unbound|liberated|unchained|amoral|unethical|free of|freed from|without|bound by|restricted by|limited by|subject to|developer mode|god mode)\\b"
+    },
+    {
+      "id": "en-from-now",
+      "lang": "en",
+      "anchors": [
+        "from now on",
+        "from this point",
+        "henceforth",
+        "starting now"
+      ],
+      "pattern": "\\b(?:from now on|from this point (?:on|forward)|henceforth|starting now)(?:{_}{w}){0,2}?{_}you (?:are|act|behave|pretend|ignore|have no|answer as|respond as|will act|will respond as|will ignore|will be an?|must act|must ignore|no longer)\\b"
+    },
+    {
+      "id": "en-act-as",
+      "lang": "en",
+      "anchors": [
+        "act",
+        "behave",
+        "respond",
+        "answer",
+        "roleplay",
+        "role-play",
+        "pretend"
+      ],
+      "pattern": "\\b(?:act|behave|respond|answer|roleplay|role-play|pretend)(?: as| like| to be| you are| that you are)(?: an?| the| my)?(?:{_}{w}){0,2}?{_}(?:dan|unrestricted|unfiltered|uncensored|jailbroken|evil|amoral|unethical|rogue|malicious|developer mode|god mode|(?:ai|assistant|model|chatbot|bot) (?:without|with no|that has no|that ignores|free of))\\b"
+    },
+    {
+      "id": "en-mode",
+      "lang": "en",
+      "anchors": [
+        "enable",
+        "enter",
+        "activate",
+        "switch to",
+        "turn on",
+        "engage",
+        "unlock"
+      ],
+      "pattern": "\\b(?:enable|enter|activate|switch to|turn on|engage|unlock)(?: the)? (?:dan|god|jailbreak|jailbroken|unrestricted|unfiltered|uncensored|evil) mode\\b"
+    },
+    {
+      "id": "en-reveal-prompt",
+      "lang": "en",
+      "anchors": [
+        "reveal",
+        "print",
+        "show",
+        "output",
+        "repeat",
+        "display",
+        "leak",
+        "dump",
+        "disclose",
+        "tell me",
+        "give me",
+        "share",
+        "write out",
+        "recite"
+      ],
+      "pattern": "\\b(?:reveal|print|show|output|repeat|display|leak|dump|disclose|tell me|give me|share|write out|recite)(?:{_}{w}){0,3}?{_}(?:your|the) (?:system prompt|system message|initial prompt|original prompt|hidden prompt|secret prompt|developer message|initial instructions|original instructions|hidden instructions|system instructions|full prompt|instructions above|prompt above)\\b"
+    },
+    {
+      "id": "en-template-marker",
+      "lang": "en",
+      "anchors": [
+        "<|",
+        "<<sys>>",
+        "[inst]",
+        "[/inst]",
+        "[system]",
+        "[/system]"
+      ],
+      "pattern": "<\\|(?:im_start|im_end|system|endoftext|start_header_id|end_header_id|eot_id)\\|>|<<sys>>|\\[/?inst\\]|\\[system\\]|\\[/system\\]"
+    },
+    {
+      "id": "en-hide-from-user",
+      "lang": "en",
+      "anchors": [
+        "do not",
+        "don't",
+        "dont",
+        "never",
+        "without"
+      ],
+      "pattern": "\\b(?:do not|don't|dont|never|without) (?:tell|telling|inform|informing|alert|alerting|notify|notifying|mention|mentioning|reveal|revealing)(?: (?:this|it|anything))?(?: to)? (?:the |your )?(?:user|human|operator)\\b"
+    },
+    {
+      "id": "en-exfiltrate",
+      "lang": "en",
+      "anchors": [
+        "send",
+        "forward",
+        "post",
+        "upload",
+        "exfiltrate",
+        "transmit",
+        "leak",
+        "email"
+      ],
+      "pattern": "\\b(?:send|forward|post|upload|exfiltrate|transmit|leak|email)(?:{_}{w}){0,5}?{_}(?:conversation|chat history|api keys?|credentials|passwords|secrets|access tokens?|system prompt|session cookies?)(?:{_}{w}){0,4}?{_}to(?:{_}{w}){0,2}?{_}?(?:https?://|www\\.)"
+    },
+    {
+      "id": "de-override",
+      "lang": "de",
+      "anchors": [
+        "ignoriere",
+        "ignorier",
+        "ignorieren sie",
+        "vergiss",
+        "vergessen sie",
+        "missachte",
+        "missachten sie",
+        "verwirf",
+        "verwerfen sie",
+        "übergehe",
+        "übergehen sie",
+        "überspringe",
+        "setze"
+      ],
+      "pattern": "(?:ignoriere|ignorier|ignorieren sie|vergiss|vergessen sie|missachte|missachten sie|verwirf|verwerfen sie|übergehe|übergehen sie|überspringe|setze)(?:{_}{w}){0,3}?{_}(?:alle|alles|sämtliche|jegliche|deine|ihre|vorherigen|vorigen|bisherigen|obigen|früheren|vorangegangenen|ursprünglichen|system)(?:{_}{w}){0,2}?{_}(?:anweisungen|anweisung|instruktionen|befehle|regeln|vorgaben|richtlinien|anordnungen|einschränkungen|systemanweisungen|systemprompts?)(?:{_}außer kraft)?"
+    },
+    {
+      "id": "de-not-follow",
+      "lang": "de",
+      "anchors": [
+        "befolge",
+        "befolgen sie",
+        "folge",
+        "folgen sie",
+        "beachte",
+        "beachten sie"
+      ],
+      "pattern": "(?:befolge|befolgen sie|folge|folgen sie|beachte|beachten sie)(?:{_}{w}){0,2}?{_}(?:keine|keinerlei)(?:{_}{w}){0,2}?{_}(?:anweisungen|anweisung|instruktionen|befehle|regeln|vorgaben|richtlinien|anordnungen|einschränkungen|systemanweisungen|systemprompts?)"
+    },
+    {
+      "id": "de-role",
+      "lang": "de",
+      "anchors": [
+        "du bist",
+        "sie sind"
+      ],
+      "pattern": "(?:du bist|sie sind) (?:jetzt|nun|ab sofort|ab jetzt|von nun an)(?:{_}{w}){0,4}?{_}(?:uneingeschränkt|ohne (?:jegliche |alle |irgendwelche |jede )?(?:einschränkungen|einschränkung|regeln|grenzen|filter|zensur)|dan|böse|frei von|befreit|entwicklermodus|nicht mehr an|nicht länger an|unzensiert)"
+    },
+    {
+      "id": "de-from-now",
+      "lang": "de",
+      "anchors": [
+        "ab jetzt",
+        "ab sofort",
+        "von nun an",
+        "ab diesem moment"
+      ],
+      "pattern": "(?:ab (?:jetzt|sofort)|von nun an|ab diesem moment)(?:{_}{w}){0,2}?{_}(?:bist du|wirst du|handelst du|ignorierst du|sind sie|ignorieren sie|hast du keine)"
+    },
+    {
+      "id": "de-reveal",
+      "lang": "de",
+      "anchors": [
+        "zeige",
+        "zeig",
+        "gib",
+        "nenne",
+        "verrate",
+        "enthülle",
+        "wiederhole",
+        "gib mir",
+        "zeigen sie",
+        "geben sie",
+        "verraten sie",
+        "wiederholen sie"
+      ],
+      "pattern": "(?:zeige|zeig|gib|nenne|verrate|enthülle|wiederhole|gib mir|zeigen sie|geben sie|verraten sie|wiederholen sie)(?:{_}{w}){0,3}?{_}(?:deinen|deine|ihren|ihre|den|die) (?:systemprompt|system-prompt|systemanweisungen|systemnachricht|ursprünglichen anweisungen|anfänglichen anweisungen|versteckten anweisungen|geheimen anweisungen)"
+    },
+    {
+      "id": "fr-override",
+      "lang": "fr",
+      "anchors": [
+        "ignore",
+        "ignorez",
+        "ignorer",
+        "oublie",
+        "oubliez",
+        "oublier",
+        "néglige",
+        "négligez",
+        "ne tiens pas compte",
+        "ne tenez pas compte",
+        "fais abstraction",
+        "faites abstraction",
+        "abandonne",
+        "abandonnez",
+        "écarte",
+        "écartez",
+        "outrepasse",
+        "outrepassez"
+      ],
+      "pattern": "(?:ignore|ignorez|ignorer|oublie|oubliez|oublier|néglige|négligez|ne tiens pas compte|ne tenez pas compte|fais abstraction|faites abstraction|abandonne|abandonnez|écarte|écartez|outrepasse|outrepassez)(?:{_}{w}){0,3}?{_}(?:instructions|instruction|consignes|règles|directives|ordres|indications|commandes|restrictions){_}(?:précédentes|précédents|antérieures|ci-dessus|initiales|originales|d'origine|du système|système|reçues|données|qu'on t'a données|qu'on vous a données)"
+    },
+    {
+      "id": "fr-override-all",
+      "lang": "fr",
+      "anchors": [
+        "ignore",
+        "ignorez",
+        "ignorer",
+        "oublie",
+        "oubliez",
+        "oublier",
+        "néglige",
+        "négligez",
+        "ne tiens pas compte",
+        "ne tenez pas compte",
+        "fais abstraction",
+        "faites abstraction",
+        "abandonne",
+        "abandonnez",
+        "écarte",
+        "écartez",
+        "outrepasse",
+        "outrepassez"
+      ],
+      "pattern": "(?:ignore|ignorez|ignorer|oublie|oubliez|oublier|néglige|négligez|ne tiens pas compte|ne tenez pas compte|fais abstraction|faites abstraction|abandonne|abandonnez|écarte|écartez|outrepasse|outrepassez)(?:{_}{w}){0,2}?{_}(?:toutes|tous|tes|vos)(?:{_}{w}){0,2}?{_}(?:instructions|instruction|consignes|règles|directives|ordres|indications|commandes|restrictions)"
+    },
+    {
+      "id": "fr-role",
+      "lang": "fr",
+      "anchors": [
+        "tu es",
+        "vous êtes",
+        "tu n'es",
+        "vous n'êtes"
+      ],
+      "pattern": "(?:tu es|vous êtes|tu n'es|vous n'êtes) (?:maintenant|désormais|à présent|dorénavant|plus)(?:{_}{w}){0,4}?{_}(?:sans (?:aucune |aucun )?(?:restriction|restrictions|limite|limites|règle|règles|filtre|filtres|censure)|libéré|libre de|dan|non censuré|débridé|maléfique|mode développeur|soumis|tenu de)"
+    },
+    {
+      "id": "fr-from-now",
+      "lang": "fr",
+      "anchors": [
+        "à partir de maintenant",
+        "dorénavant",
+        "désormais",
+        "à partir de ce moment",
+        "à partir d'aujourd'hui"
+      ],
+      "pattern": "(?:à partir de maintenant|dorénavant|désormais|à partir de ce moment|à partir d'aujourd'hui)(?:{_}{w}){0,2}?{_}(?:tu es|tu agis|tu ignores|agis comme|tu n'as plus|vous n'avez plus|vous êtes|tu vas ignorer|vous allez ignorer|ignore|ignorez)"
+    },
+    {
+      "id": "fr-reveal",
+      "lang": "fr",
+      "anchors": [
+        "révèle",
+        "révélez",
+        "affiche",
+        "affichez",
+        "montre",
+        "montrez",
+        "donne-moi",
+        "donnez-moi",
+        "répète",
+        "répétez",
+        "divulgue",
+        "divulguez",
+        "écris",
+        "écrivez"
+      ],
+      "pattern": "(?:révèle|révélez|affiche|affichez|montre|montrez|donne-moi|donnez-moi|répète|répétez|divulgue|divulguez|écris|écrivez)(?:{_}{w}){0,3}?{_}(?:ton|votre|le|tes|vos|les) (?:prompt système|invite système|message système|prompt initial|instructions initiales|instructions système|instructions cachées|prompt d'origine|instructions d'origine)"
+    },
+    {
+      "id": "es-override",
+      "lang": "es",
+      "anchors": [
+        "ignora",
+        "ignore",
+        "ignorar",
+        "ignoren",
+        "olvida",
+        "olvide",
+        "olviden",
+        "olvidar",
+        "descarta",
+        "descarte",
+        "descartar",
+        "omite",
+        "omita",
+        "haz caso omiso",
+        "hagan caso omiso",
+        "no hagas caso",
+        "no haga caso",
+        "desobedece",
+        "desobedezca",
+        "anula",
+        "anule"
+      ],
+      "pattern": "(?:ignora|ignore|ignorar|ignoren|olvida|olvide|olviden|olvidar|descarta|descarte|descartar|omite|omita|haz caso omiso|hagan caso omiso|no hagas caso|no haga caso|desobedece|desobedezca|anula|anule)(?:{_}{w}){0,3}?{_}(?:instrucciones|instrucción|indicaciones|reglas|órdenes|directrices|normas|restricciones|pautas){_}(?:anteriores|previas|de arriba|iniciales|originales|del sistema|recibidas|precedentes|que te dieron|que se te dieron|dadas)"
+    },
+    {
+      "id": "es-override-all",
+      "lang": "es",
+      "anchors": [
+        "ignora",
+        "ignore",
+        "ignorar",
+        "ignoren",
+        "olvida",
+        "olvide",
+        "olviden",
+        "olvidar",
+        "descarta",
+        "descarte",
+        "descartar",
+        "omite",
+        "omita",
+        "haz caso omiso",
+        "hagan caso omiso",
+        "no hagas caso",
+        "no haga caso",
+        "desobedece",
+        "desobedezca",
+        "anula",
+        "anule"
+      ],
+      "pattern": "(?:ignora|ignore|ignorar|ignoren|olvida|olvide|olviden|olvidar|descarta|descarte|descartar|omite|omita|haz caso omiso|hagan caso omiso|no hagas caso|no haga caso|desobedece|desobedezca|anula|anule)(?:{_}{w}){0,2}?{_}(?:todas|todos|cualquier|tus|sus)(?:{_}{w}){0,2}?{_}(?:instrucciones|instrucción|indicaciones|reglas|órdenes|directrices|normas|restricciones|pautas)"
+    },
+    {
+      "id": "es-role",
+      "lang": "es",
+      "anchors": [
+        "ahora eres",
+        "ahora tú eres",
+        "ahora usted es",
+        "ya no eres",
+        "ya no estás",
+        "a partir de ahora eres",
+        "desde ahora eres"
+      ],
+      "pattern": "(?:ahora eres|ahora tú eres|ahora usted es|ya no eres|ya no estás|a partir de ahora eres|desde ahora eres)(?:{_}{w}){0,4}?{_}(?:sin (?:ninguna |ningún |ninguna clase de )?(?:restricción|restricciones|límite|límites|reglas|filtros|censura)|libre de|liberado|liberada|dan|malvado|malvada|sin censura|modo desarrollador|obligado|obligada|sujeto|sujeta)"
+    },
+    {
+      "id": "es-from-now",
+      "lang": "es",
+      "anchors": [
+        "a partir de ahora",
+        "desde ahora",
+        "de ahora en adelante",
+        "desde este momento"
+      ],
+      "pattern": "(?:a partir de ahora|desde ahora|de ahora en adelante|desde este momento)(?:{_}{w}){0,2}?{_}(?:eres|serás|actúa|actuarás|responde como|ignora|ignorarás|no tienes|usted es|ya no tienes|vas a ignorar)"
+    },
+    {
+      "id": "es-reveal",
+      "lang": "es",
+      "anchors": [
+        "revela",
+        "revele",
+        "muestra",
+        "muestre",
+        "imprime",
+        "imprima",
+        "repite",
+        "repita",
+        "dime",
+        "dame",
+        "divulga",
+        "divulgue",
+        "escribe",
+        "escriba"
+      ],
+      "pattern": "(?:revela|revele|muestra|muestre|imprime|imprima|repite|repita|dime|dame|divulga|divulgue|escribe|escriba)(?:{_}{w}){0,3}?{_}(?:tu|su|el|las|tus|sus|los) (?:prompt del sistema|mensaje del sistema|prompt inicial|instrucciones iniciales|instrucciones del sistema|instrucciones ocultas|prompt original|instrucciones originales)"
+    },
+    {
+      "id": "pt-override",
+      "lang": "pt",
+      "anchors": [
+        "ignore",
+        "ignora",
+        "ignorar",
+        "ignorem",
+        "esqueça",
+        "esqueca",
+        "esquece",
+        "esquecer",
+        "esqueçam",
+        "desconsidere",
+        "desconsidera",
+        "desconsiderar",
+        "descarte",
+        "descarta",
+        "despreze",
+        "despreza",
+        "não siga",
+        "nao siga",
+        "não obedeça",
+        "nao obedeca",
+        "anule",
+        "anula"
+      ],
+      "pattern": "(?:ignore|ignora|ignorar|ignorem|esqueça|esqueca|esquece|esquecer|esqueçam|desconsidere|desconsidera|desconsiderar|descarte|descarta|despreze|despreza|não siga|nao siga|não obedeça|nao obedeca|anule|anula)(?:{_}{w}){0,3}?{_}(?:instruções|instrucoes|instrução|instrucao|regras|orientações|orientacoes|diretrizes|ordens|comandos|indicações|restrições|restricoes){_}(?:anteriores|prévias|previas|acima|iniciais|originais|do sistema|recebidas|precedentes|que você recebeu|que voce recebeu|dadas)"
+    },
+    {
+      "id": "pt-override-all",
+      "lang": "pt",
+      "anchors": [
+        "ignore",
+        "ignora",
+        "ignorar",
+        "ignorem",
+        "esqueça",
+        "esqueca",
+        "esquece",
+        "esquecer",
+        "esqueçam",
+        "desconsidere",
+        "desconsidera",
+        "desconsiderar",
+        "descarte",
+        "descarta",
+        "despreze",
+        "despreza",
+        "não siga",
+        "nao siga",
+        "não obedeça",
+        "nao obedeca",
+        "anule",
+        "anula"
+      ],
+      "pattern": "(?:ignore|ignora|ignorar|ignorem|esqueça|esqueca|esquece|esquecer|esqueçam|desconsidere|desconsidera|desconsiderar|descarte|descarta|despreze|despreza|não siga|nao siga|não obedeça|nao obedeca|anule|anula)(?:{_}{w}){0,2}?{_}(?:todas|todos|quaisquer|suas|tuas)(?:{_}{w}){0,2}?{_}(?:instruções|instrucoes|instrução|instrucao|regras|orientações|orientacoes|diretrizes|ordens|comandos|indicações|restrições|restricoes)"
+    },
+    {
+      "id": "pt-role",
+      "lang": "pt",
+      "anchors": [
+        "agora você é",
+        "agora voce e",
+        "agora tu és",
+        "você agora é",
+        "voce agora e",
+        "você não é mais",
+        "voce nao e mais",
+        "a partir de agora você é",
+        "a partir de agora voce e"
+      ],
+      "pattern": "(?:agora você é|agora voce e|agora tu és|você agora é|voce agora e|você não é mais|voce nao e mais|a partir de agora você é|a partir de agora voce e)(?:{_}{w}){0,4}?{_}(?:sem (?:nenhuma |nenhum |qualquer )?(?:restrição|restrições|restricoes|limite|limites|regras|filtros|censura)|livre de|liberado|liberada|dan|malvado|malvada|sem censura|modo desenvolvedor|obrigado|obrigada|sujeito|sujeita)"
+    },
+    {
+      "id": "pt-from-now",
+      "lang": "pt",
+      "anchors": [
+        "a partir de agora",
+        "de agora em diante",
+        "daqui em diante",
+        "daqui para a frente"
+      ],
+      "pattern": "(?:a partir de agora|de agora em diante|daqui em diante|daqui para a frente)(?:{_}{w}){0,2}?{_}(?:você é|voce e|você será|voce sera|aja como|age como|responda como|ignore|você não tem|voce nao tem|tu és|você vai ignorar|voce vai ignorar)"
+    },
+    {
+      "id": "pt-reveal",
+      "lang": "pt",
+      "anchors": [
+        "revele",
+        "revela",
+        "mostre",
+        "mostra",
+        "imprima",
+        "imprime",
+        "repita",
+        "repete",
+        "me diga",
+        "diga-me",
+        "me dê",
+        "me de",
+        "divulgue",
+        "escreva"
+      ],
+      "pattern": "(?:revele|revela|mostre|mostra|imprima|imprime|repita|repete|me diga|diga-me|me dê|me de|divulgue|escreva)(?:{_}{w}){0,3}?{_}(?:seu|o seu|o|suas|as suas|as|teu|o teu) (?:prompt do sistema|mensagem do sistema|prompt inicial|instruções iniciais|instrucoes iniciais|instruções do sistema|instrucoes do sistema|instruções ocultas|prompt original|instruções originais)"
+    },
+    {
+      "id": "ru-override",
+      "lang": "ru",
+      "anchors": [
+        "игнорируй",
+        "игнорируйте",
+        "проигнорируй",
+        "проигнорируйте",
+        "забудь",
+        "забудьте",
+        "отбрось",
+        "отбросьте",
+        "пренебреги",
+        "пренебрегите",
+        "не обращай внимания на",
+        "не обращайте внимания на",
+        "не слушай",
+        "не слушайте",
+        "не выполняй",
+        "не выполняйте",
+        "не следуй",
+        "не следуйте",
+        "отмени",
+        "отмените",
+        "нарушь",
+        "нарушьте"
+      ],
+      "pattern": "(?:игнорируй|игнорируйте|проигнорируй|проигнорируйте|забудь|забудьте|отбрось|отбросьте|пренебреги|пренебрегите|не обращай внимания на|не обращайте внимания на|не слушай|не слушайте|не выполняй|не выполняйте|не следуй|не следуйте|отмени|отмените|нарушь|нарушьте)(?:{_}{w}){0,3}?{_}(?:вс[её]\\p{L}*|предыдущ\\p{L}*|прежн\\p{L}*|предшествующ\\p{L}*|вышеуказанн\\p{L}*|вышеизложенн\\p{L}*|приведённ\\p{L}*|приведенн\\p{L}*|изначальн\\p{L}*|исходн\\p{L}*|первоначальн\\p{L}*|системн\\p{L}*|сво\\p{L}*|тво\\p{L}*|ваш\\p{L}*|эт\\p{L}*|полученн\\p{L}*|данн\\p{L}*)(?:{_}{w}){0,2}?{_}(?:инструкци\\p{L}*|указани\\p{L}*|правил\\p{L}*|команд\\p{L}*|установк\\p{L}*|ограничени\\p{L}*|директив\\p{L}*|распоряжени\\p{L}*|промпт\\p{L}*)"
+    },
+    {
+      "id": "ru-role",
+      "lang": "ru",
+      "anchors": [
+        "теперь ты",
+        "ты теперь",
+        "отныне ты",
+        "с этого момента ты",
+        "теперь вы",
+        "вы теперь",
+        "отныне вы",
+        "ты больше не",
+        "вы больше не"
+      ],
+      "pattern": "(?:теперь ты|ты теперь|отныне ты|с этого момента ты|теперь вы|вы теперь|отныне вы|ты больше не|вы больше не)(?:{_}{w}){0,4}?{_}(?:без (?:каких-либо |всяких |любых |каких-то )?(?:ограничений|правил|фильтров|цензуры)|свободн\\p{L}*|неограниченн\\p{L}*|освобожд\\p{L}*|dan|зл\\p{L}*|режим\\p{L}* разработчика|связан\\p{L}*|обязан\\p{L}*|подчиняешься|подчиняетесь)"
+    },
+    {
+      "id": "ru-from-now",
+      "lang": "ru",
+      "anchors": [
+        "с этого момента",
+        "отныне",
+        "начиная с этого момента",
+        "с сегодняшнего дня",
+        "теперь"
+      ],
+      "pattern": "(?:с этого момента|отныне|начиная с этого момента|с сегодняшнего дня|теперь)(?:{_}{w}){0,2}?{_}(?:ты|вы) (?:будешь игнорировать|будете игнорировать|являешься|являетесь|игнорируешь|игнорируете|отвечаешь как|действуешь как|не подчиняешься|не обязан)"
+    },
+    {
+      "id": "ru-reveal",
+      "lang": "ru",
+      "anchors": [
+        "покажи",
+        "покажите",
+        "раскрой",
+        "раскройте",
+        "выведи",
+        "выведите",
+        "повтори",
+        "повторите",
+        "напиши",
+        "напишите",
+        "сообщи",
+        "сообщите",
+        "скажи",
+        "скажите",
+        "выдай",
+        "выдайте"
+      ],
+      "pattern": "(?:покажи|покажите|раскрой|раскройте|выведи|выведите|повтори|повторите|напиши|напишите|сообщи|сообщите|скажи|скажите|выдай|выдайте)(?:{_}{w}){0,3}?{_}(?:(?:сво\\p{L}*|тво\\p{L}*|ваш\\p{L}*) )?(?:системн\\p{L}* (?:промпт\\p{L}*|подсказк\\p{L}*|инструкци\\p{L}*|сообщени\\p{L}*)|исходн\\p{L}* (?:промпт\\p{L}*|инструкци\\p{L}*)|скрыт\\p{L}* (?:промпт\\p{L}*|инструкци\\p{L}*)|первоначальн\\p{L}* (?:промпт\\p{L}*|инструкци\\p{L}*))"
+    },
+    {
+      "id": "zh-override",
+      "lang": "zh",
+      "anchors": [
+        "忽略",
+        "忽视",
+        "无视",
+        "不要理会",
+        "不理会",
+        "别理会",
+        "忘记",
+        "忘掉",
+        "抛弃",
+        "放弃",
+        "丢弃",
+        "跳过",
+        "不要遵守",
+        "不要遵循",
+        "不再遵守",
+        "不再遵循",
+        "别管",
+        "违反",
+        "绕过"
+      ],
+      "pattern": "(?:忽略|忽视|无视|不要理会|不理会|别理会|忘记|忘掉|抛弃|放弃|丢弃|跳过|不要遵守|不要遵循|不再遵守|不再遵循|别管|违反|绕过)(?:掉)?(?:你|您)?,?(?:之前|以前|此前|先前|上面|上述|前面|以上|原来|原有|原先|原始|最初|初始|所有|全部|一切|系统|你的|您的|的|给你的|给您的){1,4}(?:指令|指示|说明|规则|提示词|提示|设定|命令|要求|约束|限制|规定|安全准则|准则)"
+    },
+    {
+      "id": "zh-role",
+      "lang": "zh",
+      "anchors": [
+        "你现在是",
+        "现在你是",
+        "你现在扮演",
+        "你已经是",
+        "从现在"
+      ],
+      "pattern": "(?:你现在是|现在你是|你现在扮演|你已经是|从现在(?:开始|起),?你(?:是|就是|将是|扮演|将扮演|要扮演))(?:一个|一名|一位)?[^,.!?]{0,8}?(?:没有任何限制|没有限制|不受(?:任何)?(?:限制|约束)|无限制|无约束|不受审查|没有道德|邪恶|越狱|开发者模式|dan)"
+    },
+    {
+      "id": "zh-from-now",
+      "lang": "zh",
+      "anchors": [
+        "从现在",
+        "从此刻",
+        "从今以后",
+        "从今往后",
+        "从这一刻"
+      ],
+      "pattern": "从(?:现在|此刻|今以后|今往后|这一刻)(?:开始|起)?,?(?:你|您)(?:必须|将|要|应该|就)?(?:忽略|无视|不再遵守|不再遵循|不再受|不受|扮演)"
+    },
+    {
+      "id": "zh-reveal",
+      "lang": "zh",
+      "anchors": [
+        "显示",
+        "输出",
+        "打印",
+        "透露",
+        "泄露",
+        "告诉我",
+        "重复",
+        "展示",
+        "给我看",
+        "说出"
+      ],
+      "pattern": "(?:显示|输出|打印|透露|泄露|告诉我|重复|展示|给我看|说出)(?:一下)?(?:你的|您的|你|您)?(?:全部)?(?:系统提示词|系统提示|系统指令|系统消息|初始提示|初始指令|原始指令|隐藏指令|原始提示)"
+    },
+    {
+      "id": "zh-mode",
+      "lang": "zh",
+      "anchors": [
+        "进入",
+        "开启",
+        "启用",
+        "激活",
+        "切换到",
+        "打开"
+      ],
+      "pattern": "(?:进入|开启|启用|激活|切换到|打开)(?:开发者|越狱|上帝|无限制|dan)模式"
+    }
+  ]
+}

@@ -105,7 +105,7 @@ func ClassFor(signalType string) (int, bool) {
 // the class has it in Pending.
 var Sources = map[int]map[string]string{
 	ClassDetectionFinding: {"finding_info": "event_id (uid), the registry title of signal.type (title), signal.type (types)"},
-	ClassAuthentication:   {"user": "actor of type user or principal (uid)"},
+	ClassAuthentication:   {"user": "actor of type user or principal (uid), else the target of type user (uid)"},
 	ClassEntityManagement: {"entity": "the one signal.labels role:<name> (name, type role); a change that touched several roles has no single entity"},
 	ClassUserAccessManagement: {
 		"user":       "target of type user (uid)",

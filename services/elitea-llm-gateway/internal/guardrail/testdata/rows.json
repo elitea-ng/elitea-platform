@@ -1,6 +1,12 @@
 {
   "about": "Guardrail row cases. The gateway (ParseRow, internal/guardrail) and elitea-main (validateGuardrailData, internal/api/gateway) must both accept every valid case and both refuse every invalid one. Each side's test reads this file. Every valid case names its effective_fail_mode: the gateway compiles the row to it and elitea-main computes the same value when it decides whether a change opened the fail mode (platform.control_disabled, issue 2636).",
   "cases": [
+    {"name": "injection_heuristic baseline shape", "valid": true, "effective_fail_mode": "open", "data": {"guardrail": {"stage": "input", "detectors": [{"type": "injection_heuristic", "action": "flag", "content": "all", "slot": "prompt_injection"}]}}},
+    {"name": "injection_heuristic on untrusted content, block", "valid": true, "effective_fail_mode": "closed", "data": {"guardrail": {"stage": "input", "detectors": [{"name": "heuristic", "type": "injection_heuristic", "action": "block", "content": "untrusted", "slot": "prompt_injection"}]}}},
+    {"name": "injection_heuristic without the slot, warn", "valid": true, "effective_fail_mode": "open", "data": {"guardrail": {"stage": "input", "detectors": [{"type": "injection_heuristic", "action": "warn"}]}}},
+    {"name": "injection_heuristic mask in the injection slot", "valid": false, "data": {"guardrail": {"stage": "input", "detectors": [{"type": "injection_heuristic", "action": "mask", "slot": "prompt_injection"}]}}},
+    {"name": "injection_heuristic slot on an output row", "valid": false, "data": {"guardrail": {"stage": "output", "detectors": [{"type": "injection_heuristic", "action": "flag", "slot": "prompt_injection"}]}}},
+    {"name": "injection_heuristic bad action", "valid": false, "data": {"guardrail": {"stage": "input", "detectors": [{"type": "injection_heuristic", "action": "quarantine"}]}}},
     {"name": "personal_data pack", "valid": true, "effective_fail_mode": "closed", "data": {"guardrail": {"stage": "input", "detectors": [{"type": "personal_data", "action": "mask"}]}}},
     {"name": "personal_data subset with warn", "valid": true, "effective_fail_mode": "open", "data": {"guardrail": {"stage": "input", "detectors": [{"name": "pii", "type": "personal_data", "action": "warn", "rules": ["email", "iban"]}]}}},
     {"name": "personal_data unknown rule", "valid": false, "data": {"guardrail": {"stage": "input", "detectors": [{"type": "personal_data", "action": "mask", "rules": ["ssn"]}]}}},

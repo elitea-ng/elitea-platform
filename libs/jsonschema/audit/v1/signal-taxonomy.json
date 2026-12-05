@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.7.0",
+  "taxonomy_version": "1.8.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -1169,6 +1169,11 @@
       "component": "gateway-guardrail",
       "name": "detector-failure",
       "confidence": "high"
+    },
+    {
+      "component": "gateway-guardrail",
+      "name": "injection-heuristic",
+      "confidence": "low"
     },
     {
       "component": "gateway-guardrail",

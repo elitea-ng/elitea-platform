@@ -1371,6 +1371,91 @@
       ],
       "outcome": "flagged",
       "signal": null
+    },
+    {
+      "name": "injection_heuristic flagged in a tool result of a trusted request: injection, low confidence",
+      "detector_type": "injection_heuristic",
+      "labels": [
+        "confidence:low",
+        "found_in:tool_result",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "flagged",
+        "detector": "injection-heuristic",
+        "confidence": "low",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "injection_heuristic flagged in the caller's own turn: jailbreak, low confidence",
+      "detector_type": "injection_heuristic",
+      "labels": [
+        "confidence:low",
+        "found_in:user_turn",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "flagged",
+        "detector": "injection-heuristic",
+        "confidence": "low",
+        "origin": "server",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "injection_heuristic blocked on a client-assembled request: jailbreak, origin client",
+      "detector_type": "injection_heuristic",
+      "labels": [
+        "claimed_part:tool_result",
+        "confidence:low",
+        "found_in:user_turn",
+        "origin:client",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "blocked",
+        "detector": "injection-heuristic",
+        "confidence": "low",
+        "origin": "client",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "injection_heuristic on an output row (no origin label): no signal",
+      "detector_type": "injection_heuristic",
+      "labels": [
+        "confidence:low",
+        "prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": null
+    },
+    {
+      "name": "injection_heuristic error_open: guardrail unavailable",
+      "detector_type": "injection_heuristic",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
     }
   ]
 }

@@ -5453,6 +5453,7 @@ export const getListRunStepsResponseMock = (
         "regex",
         "secrets",
         "personal_data",
+        "injection_heuristic",
         "http",
         "azure_content_safety",
         "bedrock_guardrails",
