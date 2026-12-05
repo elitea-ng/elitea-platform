@@ -250,7 +250,7 @@ func TestEmbeddedImageChunksTravelToTheWorkerInOrder(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 	var flat []map[string]any
-	if unmarshalErr := json.Unmarshal(currentTurnInputAttachments(attachments), &flat); unmarshalErr != nil {
+	if unmarshalErr := json.Unmarshal(currentTurnInputAttachments(attachments, attachmentAuthorMarks{}), &flat); unmarshalErr != nil {
 		t.Fatalf("err=%v", unmarshalErr)
 	}
 	if len(flat) != 3 {

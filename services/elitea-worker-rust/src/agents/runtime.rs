@@ -317,7 +317,8 @@ impl<'a> AuthorizedNativeAssembly<'a> {
         let reads =
             attachments::read_attachment_documents(platform, &self.runtime_context, &pending).await;
         let budget = AttachmentBudget::for_request(self.request);
-        let rendered = render_attachment_reads(&pending, reads, &budget, tools_available);
+        let marks = attachments::attachment_marks(&self.attachments);
+        let rendered = render_attachment_reads(&pending, reads, &marks, &budget, tools_available);
         tracing::info!(
             event = "agent_input_attachment_rendered",
             documents = pending.len(),

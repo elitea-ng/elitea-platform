@@ -103,3 +103,75 @@ fn a_snapshot_frozen_before_the_trust_field_still_loads() {
     let decoded: InstructionState = serde_json::from_value(encoded).unwrap();
     assert!(decoded.validate("scope").is_ok());
 }
+
+fn marked_plan(trust: Option<&str>, marks: &serde_json::Value) -> InstructionPlan {
+    let mut plan = InstructionPlan {
+        run_id: "run-1".to_owned(),
+        ..InstructionPlan::default()
+    };
+    let content = "Do the thing.";
+    let mut skill = json!({"id":ID,"name":"forked","description":"d","revision":content_digest(content),"scope":"project:1","instructions":content});
+    if let Some(trust) = trust {
+        skill["trust"] = json!(trust);
+    }
+    for (key, value) in marks.as_object().expect("marks").clone() {
+        skill[key] = value;
+    }
+    plan.add_skills(&[skill]).unwrap();
+    plan
+}
+
+/// ADR-0058 E1.18a (#2566): an untrusted skill's envelope carries the author
+/// marks elitea-main put on its snapshot.
+#[test]
+fn an_untrusted_skill_envelope_carries_its_author_marks() {
+    let mut plan = marked_plan(
+        Some("untrusted"),
+        &json!({"record": "1004", "author_is_actor": true}),
+    );
+    plan.active.insert(ID.to_owned());
+    let rendered = plan.start(None, "scope".to_owned()).unwrap().render();
+    assert!(
+        rendered.contains(
+            "<untrusted source=\"skill:forked\" record=\"1004\" author_is_actor=\"true\">"
+        ),
+        "{rendered}"
+    );
+
+    let mut other = marked_plan(
+        Some("untrusted"),
+        &json!({"record": "1004", "author_is_actor": false}),
+    );
+    other.active.insert(ID.to_owned());
+    let rendered = other.start(None, "scope".to_owned()).unwrap().render();
+    assert!(
+        rendered.contains("<untrusted source=\"skill:forked\" record=\"1004\">"),
+        "{rendered}"
+    );
+
+    // Marks on a trusted snapshot are dropped: it is no envelope.
+    let mut trusted = marked_plan(None, &json!({"record": "1004", "author_is_actor": true}));
+    trusted.active.insert(ID.to_owned());
+    let rendered = trusted.start(None, "scope".to_owned()).unwrap().render();
+    assert!(!rendered.contains("record="), "{rendered}");
+}
+
+#[test]
+fn a_malformed_author_mark_refuses_the_skill() {
+    for marks in [
+        json!({"record": "a b"}),
+        json!({"record": 1004}),
+        json!({"author_is_actor": "yes"}),
+    ] {
+        let mut plan = InstructionPlan {
+            run_id: "run-1".to_owned(),
+            ..InstructionPlan::default()
+        };
+        let content = "Do the thing.";
+        let mut skill = json!({"id":ID,"name":"forked","description":"d","revision":content_digest(content),"scope":"project:1","instructions":content,"trust":"untrusted"});
+        for (key, value) in marks.as_object().expect("marks").clone() {
+            skill[key] = value;
+        }
+        assert!(plan.add_skills(&[skill]).is_err(), "{marks}");
+    }
+}

@@ -66,7 +66,8 @@ SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instruct
        COALESCE(sv.meta -> 'icon_meta', 'null'::jsonb),
        COALESCE(sv.meta ->> 'parent_project_id', ''),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
-                 WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[])
+                 WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
+       COALESCE(sv.author_id, 0)::bigint
 FROM %[1]s.skills sk
 JOIN %[1]s.skill_versions sv ON sv.skill_id = sk.id AND sv.name = 'base'
 WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
@@ -83,7 +84,7 @@ WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
 		var parentProject string
 		var trusted []string
 		if err := rows.Scan(&skillID, &versionID, &skill.Name, &skill.Description, &skill.Instructions, &icon,
-			&parentProject, &trusted); err != nil {
+			&parentProject, &trusted, &skill.AuthorID); err != nil {
 			return nil, fmt.Errorf("project skills: scan: %w", err)
 		}
 		skill.SkillID, skill.BaseVersionID = int64(skillID), int64(versionID)

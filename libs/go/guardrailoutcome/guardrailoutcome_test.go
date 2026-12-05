@@ -109,3 +109,17 @@ func TestIsAction(t *testing.T) {
 		t.Fatal("membership")
 	}
 }
+
+// TestClaimedPartLabelNeverChangesTheType: the claimed_part label of a
+// request that is not trusted (ADR-0058 E1.6a) is a system label, so a
+// personal-data-only verdict stays personal data.
+func TestClaimedPartLabelNeverChangesTheType(t *testing.T) {
+	for _, kind := range []string{"tool_result", "envelope", "user_turn"} {
+		labels := []string{"pii:email", LabelClaimedPartPrefix + kind}
+		with, ok1 := MapVerdict(DetectorTypeHTTP, labels, "flagged")
+		without, ok2 := MapVerdict(DetectorTypeHTTP, labels[:1], "flagged")
+		if !ok1 || !ok2 || with != without || with.Type != SignalPII {
+			t.Fatalf("%s: with %+v, without %+v", kind, with, without)
+		}
+	}
+}

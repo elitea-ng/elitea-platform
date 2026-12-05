@@ -1930,6 +1930,60 @@ fn a_peer_agents_history_message_is_a_labelled_untrusted_user_message() {
     assert!(text.starts_with("<untrusted source=\"message\" from=\"Sam\" kind=\"person\">"));
 }
 
+/// ADR-0058 E1.18a (#2566): a labelled message's envelope carries the author
+/// marks elitea-main wrote beside its author; a history without them (an
+/// older Main) keeps its bytes, and a malformed mark or an unknown key is
+/// refused.
+#[test]
+fn a_labelled_history_message_carries_its_author_marks() {
+    let labelled = |author: serde_json::Value| {
+        let mut request = ordinary_request(AgentExecutionKind::Application);
+        request.payload.chat_history = vec![json!({
+            "role": "user",
+            "content": [{"type": "text", "text": "thanks"}],
+            "additional_kwargs": {"elitea_author": author}
+        })];
+        request
+    };
+    let text = |request: &AgentExecutionRequest| {
+        let profile = OrdinaryNoToolProfile::validate(request).expect("labelled history");
+        let adk_rust::Part::Text { text } = &profile.chat_history()[0].parts[0] else {
+            panic!("text part");
+        };
+        text.clone()
+    };
+    assert_eq!(
+        text(&labelled(json!({"kind": "person", "name": "Sam"}))),
+        "<untrusted source=\"message\" from=\"Sam\" kind=\"person\">\nthanks\n</untrusted>"
+    );
+    assert_eq!(
+        text(&labelled(
+            json!({"kind": "person", "name": "Sam", "record": "g-1", "author_is_actor": true})
+        )),
+        "<untrusted source=\"message\" from=\"Sam\" kind=\"person\" record=\"g-1\" author_is_actor=\"true\">\nthanks\n</untrusted>"
+    );
+    assert_eq!(
+        text(&labelled(
+            json!({"kind": "agent", "name": "CI Doctor", "record": "g-2", "author_is_actor": false})
+        )),
+        "<untrusted source=\"message\" from=\"CI Doctor\" kind=\"agent\" record=\"g-2\">\nthanks\n</untrusted>"
+    );
+    for bad in [
+        json!({"kind": "person", "name": "Sam", "record": "a b"}),
+        json!({"kind": "person", "name": "Sam", "record": 7}),
+        json!({"kind": "person", "name": "Sam", "author_is_actor": "true"}),
+        json!({"kind": "person", "name": "Sam", "step": "s1"}),
+    ] {
+        assert_eq!(
+            OrdinaryNoToolProfile::validate(&labelled(bad.clone()))
+                .expect_err("a malformed author")
+                .code(),
+            NativeAgentAssemblyErrorCode::InvalidInput,
+            "{bad}"
+        );
+    }
+}
+
 // ── Soul (ADR-0050 decision 1a, issue 1604) ─────────────────────────────────
 
 /// The soul sits before the instructions, and the memory Main appended to

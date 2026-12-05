@@ -14,9 +14,14 @@ package guardrail
 //     match never crosses a message boundary.
 //   - A boundedReader (the vendor adapters) has a vendor limit on the text of
 //     one call. Its views are "units". A unit holds whole consecutive parts,
-//     joined by segmentSeparator, up to the limit. A unit never mixes tool
-//     results with other parts. A part that is longer than the limit is split
-//     into units of at most the limit, at a white space where one is near.
+//     joined by segmentSeparator, up to the limit. A part that is longer than
+//     the limit is split into units of at most the limit, at a white space
+//     where one is near.
+//
+// A view never holds parts of two kinds (parts.go): the joined view is one
+// view per kind, and a unit holds parts of one view class only (on a
+// request that is not trusted every part is a user_turn, and the tool-role
+// parts are still kept in their own units, as they always were).
 //
 // # The call bound
 //
@@ -64,7 +69,8 @@ type boundedReader interface {
 
 // toolResultReader is a detector that reads a unit of tool results in a
 // different way from other content (Azure Prompt Shields reads it as a
-// document). The pipeline calls detectToolResults for such a unit.
+// document). The pipeline calls detectToolResults for a view of tool results
+// and for a view of envelopes of a trusted request.
 type toolResultReader interface {
 	detectToolResults(ctx context.Context, env Env, stage, content string) ([]Finding, error)
 }
@@ -79,9 +85,13 @@ type seg struct {
 type view struct {
 	text string
 	segs []seg
-	// tool is true when every part of the view is a tool result.
-	tool bool
+	// class is the view class of every part of the view (Part.viewClass).
+	class PartKind
 }
+
+// document reports whether a toolResultReader reads the view as a document:
+// tool results, and the envelopes of a trusted request.
+func (v *view) document() bool { return v.class == PartToolResult || v.class == PartEnvelope }
 
 // partSpan is a byte range in one part.
 type partSpan struct {
@@ -111,12 +121,40 @@ func (v *view) spans(f Finding) []partSpan {
 	return out
 }
 
-func isToolPart(tool []bool, i int) bool { return i < len(tool) && tool[i] }
+// partAt is the kind of part i; a user_turn part with no claim when kinds
+// does not name it.
+func partAt(kinds []Part, i int) Part {
+	if i < len(kinds) {
+		return kinds[i]
+	}
+	return Part{Kind: PartUserTurn}
+}
+
+// joinedViews returns the parts idx joined by segmentSeparator: one view
+// per kind, in the order the kinds first appear. A request that is not
+// trusted has one kind, so one view, as before.
+func joinedViews(parts []string, kinds []Part, idx []int) []view {
+	var order []PartKind
+	groups := map[PartKind][]int{}
+	for _, i := range idx {
+		k := partAt(kinds, i).kind()
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], i)
+	}
+	out := make([]view, 0, len(order))
+	for _, k := range order {
+		out = append(out, joinedView(parts, kinds, groups[k]))
+	}
+	return out
+}
 
 // joinedView returns one view of the parts idx, joined by segmentSeparator.
-func joinedView(parts []string, tool []bool, idx []int) view {
+// Its class is tool_result only when every part is in that class.
+func joinedView(parts []string, kinds []Part, idx []int) view {
 	var b strings.Builder
-	v := view{tool: true}
+	var v view
 	for n, i := range idx {
 		if n > 0 {
 			b.WriteString(segmentSeparator)
@@ -124,17 +162,23 @@ func joinedView(parts []string, tool []bool, idx []int) view {
 		start := b.Len()
 		b.WriteString(parts[i])
 		v.segs = append(v.segs, seg{part: i, viewStart: start, viewEnd: b.Len()})
-		v.tool = v.tool && isToolPart(tool, i)
+		c := partAt(kinds, i).viewClass()
+		switch {
+		case n == 0:
+			v.class = c
+		case v.class != c:
+			v.class = PartUserTurn
+		}
 	}
 	v.text = b.String()
 	return v
 }
 
 // partViews returns one view per part.
-func partViews(parts []string, tool []bool, idx []int) []view {
+func partViews(parts []string, kinds []Part, idx []int) []view {
 	out := make([]view, 0, len(idx))
 	for _, i := range idx {
-		out = append(out, view{text: parts[i], segs: []seg{{part: i, viewEnd: len(parts[i])}}, tool: isToolPart(tool, i)})
+		out = append(out, view{text: parts[i], segs: []seg{{part: i, viewEnd: len(parts[i])}}, class: partAt(kinds, i).viewClass()})
 	}
 	return out
 }
@@ -183,7 +227,7 @@ func splitText(s string, limit int) []bound {
 // unitViews packs the parts idx into units of at most limit UTF-16 code
 // units. It returns the newest maxDetectorCalls units, and partial when it
 // dropped older ones. An empty part needs no unit.
-func unitViews(parts []string, tool []bool, idx []int, limit int) (views []view, partial bool) {
+func unitViews(parts []string, kinds []Part, idx []int, limit int) (views []view, partial bool) {
 	sepCost := textCost(segmentSeparator)
 	var (
 		b       strings.Builder
@@ -203,20 +247,20 @@ func unitViews(parts []string, tool []bool, idx []int, limit int) (views []view,
 		if text == "" {
 			continue
 		}
-		t := isToolPart(tool, i)
+		t := partAt(kinds, i).viewClass()
 		cost := textCost(text)
 		if cost > limit {
 			flush()
 			for _, r := range splitText(text, limit) {
-				views = append(views, view{text: text[r.start:r.end], segs: []seg{{part: i, partStart: r.start, viewEnd: r.end - r.start}}, tool: t})
+				views = append(views, view{text: text[r.start:r.end], segs: []seg{{part: i, partStart: r.start, viewEnd: r.end - r.start}}, class: t})
 			}
 			continue
 		}
-		if cur != nil && (cur.tool != t || curCost+sepCost+cost > limit) {
+		if cur != nil && (cur.class != t || curCost+sepCost+cost > limit) {
 			flush()
 		}
 		if cur == nil {
-			cur = &view{tool: t}
+			cur = &view{class: t}
 		} else {
 			b.WriteString(segmentSeparator)
 			curCost += sepCost
@@ -234,14 +278,14 @@ func unitViews(parts []string, tool []bool, idx []int, limit int) (views []view,
 }
 
 // detectorViews returns the views that d reads for the parts idx.
-func detectorViews(d *Detector, parts []string, tool []bool, idx []int) (views []view, partial bool) {
+func detectorViews(d *Detector, parts []string, kinds []Part, idx []int) (views []view, partial bool) {
 	if br, ok := d.impl.(boundedReader); ok {
-		return unitViews(parts, tool, idx, br.textLimit())
+		return unitViews(parts, kinds, idx, br.textLimit())
 	}
 	if _, ok := d.impl.(segmentLocal); ok {
-		return partViews(parts, tool, idx), false
+		return partViews(parts, kinds, idx), false
 	}
-	return []view{joinedView(parts, tool, idx)}, false
+	return joinedViews(parts, kinds, idx), false
 }
 
 // detectViews runs d on every view, at most detectorConcurrency calls at a
@@ -249,7 +293,7 @@ func detectorViews(d *Detector, parts []string, tool []bool, idx []int) (views [
 // cancels the calls that remain.
 func (p *Pipeline) detectViews(ctx context.Context, d *Detector, views []view) ([][]Finding, error) {
 	call := func(ctx context.Context, v *view) ([]Finding, error) {
-		if tr, ok := d.impl.(toolResultReader); ok && v.tool {
+		if tr, ok := d.impl.(toolResultReader); ok && v.document() {
 			return tr.detectToolResults(ctx, p.Env, p.Stage, v.text)
 		}
 		return d.impl.detect(ctx, p.Env, p.Stage, v.text)

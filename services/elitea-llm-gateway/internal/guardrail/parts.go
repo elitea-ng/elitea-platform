@@ -1,0 +1,236 @@
+package guardrail
+
+// parts.go — the kind of each part of an input stage (ADR-0058 decision 3,
+// E1.6a #2347).
+//
+// A finding means something different depending on who wrote the text: the
+// same string is an attack on the reader when it sits in another person's
+// attachment and an attempt by the caller when it is typed. The gateway can
+// only tell the two apart on a request that a TRUSTED assembler built (the
+// worker or a first-party engine; llmproxy.AssemblerFromContext), so only
+// such a request is split by origin:
+//
+//   - A tool-role part is a PartToolResult.
+//   - Each untrusted envelope inside any other text (envelope.go) is its own
+//     part of kind PartEnvelope: the opening marker (Part.Marker; its header
+//     values come from the stored record, for example an attachment name)
+//     and the inner text, both with the parsed header. The closing marker
+//     and the line feeds around the inner text are kept as they are and
+//     are not scanned.
+//   - The text outside every envelope stays PartUserTurn.
+//
+// On every other request (a v1/v2 identity, an empty assembler, a client
+// that assembles its own requests) nothing is honoured: each text is one
+// PartUserTurn part, its envelope-shaped text included, and Part.Claimed
+// records the kind the client claimed for it: tool_result for a tool-role
+// part, envelope for a text that holds an envelope, user_turn otherwise.
+// A claim of tool_result or envelope becomes the verdict label
+// `claimed_part:<kind>` of the parts that hold a finding (pipeline.go); a
+// user_turn claim is no label. It never changes the type or the
+// disposition of the verdict.
+//
+// Offsets: a finding's byte range is relative to the part that was scanned.
+// For an envelope part that is the inner text, which the worker writes from
+// the stored content unchanged. The part list keeps the order of the texts,
+// and inside a text the order of its segments (the excerpt story E7.2 relies
+// on it).
+
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+)
+
+// PartKind is the origin of one part of the input stage.
+type PartKind string
+
+const (
+	// PartUserTurn is the caller's own text: every part of a request that is
+	// not trusted, and the text outside every envelope of a trusted one.
+	PartUserTurn PartKind = "user_turn"
+	// PartToolResult is a tool-role part of a trusted request.
+	PartToolResult PartKind = "tool_result"
+	// PartEnvelope is one untrusted envelope of a trusted request.
+	PartEnvelope PartKind = "envelope"
+)
+
+// ClaimedPartLabel is the verdict label of a part kind that a client claimed
+// on a request that is not trusted.
+func ClaimedPartLabel(kind PartKind) string {
+	return guardrailoutcome.LabelClaimedPartPrefix + string(kind)
+}
+
+// Part is one text the input stage scans.
+type Part struct {
+	Text string
+	// Kind is the kind the gateway honours: always PartUserTurn on a request
+	// that is not trusted.
+	Kind PartKind
+	// Claimed is the kind the client claimed, set only on a request that is
+	// not trusted; empty on a trusted one.
+	Claimed PartKind
+	// Header is the parsed envelope header of a PartEnvelope part.
+	Header *EnvelopeHeader
+	// Marker is set on the part that holds an envelope's opening marker.
+	Marker bool
+}
+
+// InUntrustedScope reports whether a detector with content `untrusted` or
+// `tool_results` reads the part: on a trusted request a tool result or an
+// envelope part, on any other request a part that the client sent as a tool
+// result (the meaning `tool_results` has always had).
+func (p Part) InUntrustedScope() bool {
+	return p.Kind == PartToolResult || p.Kind == PartEnvelope || p.Claimed == PartToolResult
+}
+
+// viewClass is the class of parts a detector view may hold together. On a
+// trusted request it is the kind. On any other request every part is a
+// user_turn, and the tool-role parts are still kept apart from the rest, as
+// they always were (an adapter reads them as documents).
+func (p Part) viewClass() PartKind {
+	if p.Claimed == PartToolResult {
+		return PartToolResult
+	}
+	if p.Kind == "" {
+		return PartUserTurn
+	}
+	return p.Kind
+}
+
+// kind is the honoured kind, PartUserTurn when unset.
+func (p Part) kind() PartKind {
+	if p.Kind == "" {
+		return PartUserTurn
+	}
+	return p.Kind
+}
+
+// piece is one piece of an input text: the index of a part, or a literal
+// that is kept as it is (part < 0).
+type piece struct {
+	part    int
+	literal string
+}
+
+// InputParts is the part list of an input stage and how to put the masked
+// parts back into the texts they came from.
+type InputParts struct {
+	Parts  []Part
+	pieces [][]piece
+}
+
+// SplitInput classifies texts into parts. tool marks the tool-role texts.
+// trusted is the trust decision of the request's verified assembler.
+func SplitInput(texts []string, tool []bool, trusted bool) InputParts {
+	in := InputParts{pieces: make([][]piece, len(texts))}
+	for i, text := range texts {
+		isTool := i < len(tool) && tool[i]
+		switch {
+		case !trusted:
+			in.add(i, Part{Text: text, Kind: PartUserTurn, Claimed: claimedKind(text, isTool)})
+		case isTool:
+			in.add(i, Part{Text: text, Kind: PartToolResult})
+		default:
+			in.splitEnvelopes(i, text)
+		}
+	}
+	return in
+}
+
+// claimedKind is the kind a client claims for one text of a request that is
+// not trusted.
+func claimedKind(text string, tool bool) PartKind {
+	switch {
+	case tool:
+		return PartToolResult
+	case ParseEnvelopes(text).Envelopes() > 0:
+		return PartEnvelope
+	}
+	return PartUserTurn
+}
+
+func (in *InputParts) add(text int, part Part) {
+	in.pieces[text] = append(in.pieces[text], piece{part: len(in.Parts)})
+	in.Parts = append(in.Parts, part)
+}
+
+func (in *InputParts) keep(text int, literal string) {
+	if literal != "" {
+		in.pieces[text] = append(in.pieces[text], piece{part: -1, literal: literal})
+	}
+}
+
+// addText adds a non-empty part, or keeps an empty one as a literal.
+func (in *InputParts) addText(text int, part Part) {
+	if part.Text == "" {
+		return
+	}
+	in.add(text, part)
+}
+
+// splitEnvelopes splits one text of a trusted request into user_turn and
+// envelope parts.
+func (in *InputParts) splitEnvelopes(text int, value string) {
+	parsed := ParseEnvelopes(value)
+	if parsed.Envelopes() == 0 {
+		in.add(text, Part{Text: value, Kind: PartUserTurn})
+		return
+	}
+	for _, segment := range parsed.Segments {
+		if segment.Kind == SegmentText {
+			in.addText(text, Part{Text: value[segment.Start:segment.End], Kind: PartUserTurn})
+			continue
+		}
+		header := segment.Header
+		markerEnd := segment.InnerStart
+		if markerEnd > segment.Start && value[markerEnd-1] == '\n' {
+			markerEnd--
+		}
+		in.add(text, Part{Text: value[segment.Start:markerEnd], Kind: PartEnvelope, Header: &header, Marker: true})
+		in.keep(text, value[markerEnd:segment.InnerStart])
+		inner := value[segment.InnerStart:segment.InnerEnd]
+		if inner == "" {
+			in.keep(text, value[segment.InnerStart:segment.End])
+			continue
+		}
+		in.add(text, Part{Text: inner, Kind: PartEnvelope, Header: &header})
+		in.keep(text, value[segment.InnerEnd:segment.End])
+	}
+}
+
+// Texts returns the text of every part, in part order.
+func (in InputParts) Texts() []string {
+	out := make([]string, len(in.Parts))
+	for i, part := range in.Parts {
+		out[i] = part.Text
+	}
+	return out
+}
+
+// Join puts masked part texts (in part order) back into the input texts.
+// The literal pieces are kept as they are.
+func (in InputParts) Join(masked []string) []string {
+	out := make([]string, len(in.pieces))
+	for i, pieces := range in.pieces {
+		if len(pieces) == 1 && pieces[0].part >= 0 {
+			out[i] = masked[pieces[0].part]
+			continue
+		}
+		size := 0
+		for _, pc := range pieces {
+			if pc.part >= 0 {
+				size += len(masked[pc.part])
+			} else {
+				size += len(pc.literal)
+			}
+		}
+		b := make([]byte, 0, size)
+		for _, pc := range pieces {
+			if pc.part >= 0 {
+				b = append(b, masked[pc.part]...)
+			} else {
+				b = append(b, pc.literal...)
+			}
+		}
+		out[i] = string(b)
+	}
+	return out
+}

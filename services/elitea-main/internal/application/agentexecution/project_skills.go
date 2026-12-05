@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -55,6 +56,10 @@ type CurrentProjectSkill struct {
 	// PublisherProjectID is the project the skill was forked from, when
 	// Untrusted. Zero otherwise.
 	PublisherProjectID int64
+	// AuthorID is skill_versions.author_id of the base version (a user id;
+	// 0 when unknown). It decides author_is_actor on an untrusted snapshot
+	// (ADR-0058 E1.18a, #2566).
+	AuthorID int64
 }
 
 // CurrentProjectSkillResolver reads the project skills a turn names by id,
@@ -127,7 +132,7 @@ func (service *CurrentApplicationStartService) resolveProjectSkills(
 	ctx context.Context,
 	request CurrentApplicationStartRequest,
 ) ([]map[string]any, error) {
-	return service.resolveTurnSkills(ctx, request.ProjectID, request.ConversationUUID, request.ProjectSkillIDs)
+	return service.resolveTurnSkills(ctx, request.ProjectID, request.ActorUserID, request.ConversationUUID, request.ProjectSkillIDs)
 }
 
 // resolveTurnSkills freezes the skills of one turn: the conversation's pins
@@ -148,6 +153,7 @@ func (service *CurrentApplicationStartService) resolveProjectSkills(
 func (service *CurrentApplicationStartService) resolveTurnSkills(
 	ctx context.Context,
 	projectID int64,
+	actorUserID int64,
 	conversationUUID string,
 	picks []int64,
 ) ([]map[string]any, error) {
@@ -159,7 +165,7 @@ func (service *CurrentApplicationStartService) resolveTurnSkills(
 		}
 	}
 	if len(pinned.ProjectSkillIDs) == 0 && len(pinned.Listing) == 0 {
-		return service.resolveProjectSkillIDs(ctx, projectID, picks)
+		return service.resolveProjectSkillIDs(ctx, projectID, actorUserID, picks)
 	}
 	if len(pinned.ProjectSkillIDs)+len(pinned.Listing)+len(picks) > currentMaxProjectSkillPicks {
 		// A pick the pins already hold is not a sixth skill.
@@ -184,7 +190,7 @@ func (service *CurrentApplicationStartService) resolveTurnSkills(
 	// a name the answering agent already holds drops the pin, too.
 	pinSnapshots := make([]map[string]any, 0, len(pinned.ProjectSkillIDs)+len(pinned.Listing))
 	for _, id := range pinned.ProjectSkillIDs {
-		one, err := service.resolveProjectSkillIDs(ctx, projectID, []int64{id})
+		one, err := service.resolveProjectSkillIDs(ctx, projectID, actorUserID, []int64{id})
 		if errors.Is(err, ErrProjectSkillUnknown) {
 			continue
 		}
@@ -208,7 +214,7 @@ func (service *CurrentApplicationStartService) resolveTurnSkills(
 			pickIDs = append(pickIDs, id)
 		}
 	}
-	pickSnapshots, err := service.resolveProjectSkillIDs(ctx, projectID, pickIDs)
+	pickSnapshots, err := service.resolveProjectSkillIDs(ctx, projectID, actorUserID, pickIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -250,10 +256,13 @@ func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
 
 // resolveProjectSkillIDs is resolveProjectSkills for the ids of either start
 // contract: an agent turn and a model chat read and freeze a pick the same
-// way, so the runtime admits both by the same rules.
+// way, so the runtime admits both by the same rules. actorUserID is the
+// asking user of the admitted turn: an untrusted snapshot says whether that
+// user wrote the skill version.
 func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 	ctx context.Context,
 	projectID int64,
+	actorUserID int64,
 	skillIDs []int64,
 ) ([]map[string]any, error) {
 	if len(skillIDs) == 0 {
@@ -299,6 +308,12 @@ func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 			// Absent when trusted, so a trusted skill's snapshot and digest
 			// are the ones every earlier turn froze.
 			snapshot["trust"] = "untrusted"
+			// ADR-0058 E1.18a (#2566): the worker copies these into the
+			// skill's envelope header. A skill the asker wrote in another
+			// project is their own turn; one another person wrote is not.
+			// Only on the untrusted snapshot, the only one enveloped.
+			snapshot["record"] = strconv.FormatInt(skill.BaseVersionID, 10)
+			snapshot["author_is_actor"] = actorUserID > 0 && skill.AuthorID == actorUserID
 		}
 		snapshots = append(snapshots, snapshot)
 	}
