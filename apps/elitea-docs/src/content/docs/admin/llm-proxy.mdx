@@ -134,6 +134,10 @@ The gateway also checks model content. **Content guardrail** entries under **Adm
 
 Each check is a verdict without content in `gateway.guardrail_verdicts`. The verdicts have the same retention as the request log. See [Guardrail pipeline](/admin/enterprise-controls/content-controls#guardrail-pipeline).
 
+### Retention of the request log and the verdicts
+
+The request log and the verdicts share one retention class, `gateway_request_log` (Admin › **Data retention**; at least 1 day, never forever). Elitea rebuilds a security signal the stream did not deliver from these rows, for as long as a message can wait in the stream `GATEWAY_SECURITY_SIGNALS` (its `max_age`, the reconcile window: the shorter of 7 days and `natsBootstrap.securitySignals.retentionDays`). So Elitea refuses a `gateway_request_log` maximum shorter than that window, with a 400 that names the stream and says to lower `natsBootstrap.securitySignals.retentionDays` first (it sets the stream's `max_age`) and then retry. To keep the request log for fewer than 7 days, set the chart value to the same number of days, upgrade, then save the shorter maximum. See [Security-signal reconcile window](/deployment/operations#security-signal-reconcile-window).
+
 ### Event ids and the verdict write
 
 Each request-log row and each verdict row has an `event_id`, a random UUID the gateway sets when it decides. A request gets its id when it arrives. Each detector outcome gets its own id, and its `request_event_id` names the request-log row of the same request. The security signal for the same fact has the same id, so a signal that arrives late and a signal rebuilt from these rows count as one. Rows written before the upgrade have no id (`NULL`). Rows written by a gateway that started before the database migration also have none.

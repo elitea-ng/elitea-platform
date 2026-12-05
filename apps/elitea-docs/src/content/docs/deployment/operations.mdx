@@ -129,6 +129,8 @@ The `reason` values of the dropped counter:
 - `rejected_<reason>`: ingest refused the signal (`type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `key_missing`, `severity_overrides`).
 - `field_<reason>`: a value removed from a signal that was still stored (`grammar`, `too_many`, `no_match`, `lookup_failed`, `untrusted_origin`).
 
+Wherever the Prometheus Operator API is available and something scrapes the port, the chart renders four alerts over these series: `EliteaSecuritySignalHighSeverity`, `EliteaSecuritySignalsDropped`, `EliteaSecuritySignalIngestLag` and `EliteaSecuritySignalsReconciled` (`main.securitySignalAlerts`). Each links its section of the [Security signals runbook](/deployment/security-signals-runbook), which also lists the elitea-main counters named on this page that are not exported to Prometheus yet.
+
 So that `increase()` sees a first event, every series exists at `0` from the first scrape. For the signal counter that means one series per registered type, disposition and default severity, for each confidence and for the components `main` and `gateway`: about 500 series per replica (the bound is 1000, checked by a test). An overridden severity's first series appears on its first signal. Counts live in each replica's memory and start at zero when it starts; sum them over the replicas. Signals from the request-path buffer and the gateway stream are counted after their transaction commits, so a batch that fails and is delivered again is counted once. A signal a producer ingests inside its own transaction (an administration change, for example) is counted when ingest returns, so one whose transaction then rolls back is still counted.
 
 ## Security-signal reconcile window
@@ -143,7 +145,13 @@ natsBootstrap:
     retentionDays: 3   # empty (default): not shorter than 7 days
 ```
 
-The window is the shorter of 7 days and this value. The chart gives the same value to the stream and to elitea-main (`ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE`). The bootstrap Job prints the window on every install and upgrade (`GATEWAY_SECURITY_SIGNALS: effective max_age ... is 72h`). Keep the value equal to your `gateway_request_log` retention. elitea-main will refuse a retention change that would go below the window. The gateway always starts, whatever the window is.
+The window is the shorter of 7 days and this value. The chart gives the same value to the stream and to elitea-main (`ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE`). The bootstrap Job prints the window on every install and upgrade (`GATEWAY_SECURITY_SIGNALS: effective max_age ... is 72h`). Keep the value equal to your `gateway_request_log` retention (the guardrail verdicts follow it). The gateway and elitea-main always start, whatever the window is. What a shorter window does:
+
+- **Reconcile covers the window.** The reconcile routine rebuilds signals from rows inside the window only: with 3 days, a row 2.5 days old is rebuilt and a row 3.5 days old is not.
+- **A posture entry.** elitea-main holds the security posture entry `reconcile window shortened to 3 days by the retention setting` (reason `reconcile_window_shortened`) and logs it when the routine starts. The admin console's posture card, still to come, will show it.
+- **One signal.** The routine raises `platform.control_disabled` (`high`) with the change kind `reconcile_window_shortened` and the label `window:72h`, once per window value: every replica and every restart finds it stored already. A later change to another value raises one more; going back to a value raised before does not.
+- **The retention write guard.** elitea-main refuses a `gateway_request_log` maximum shorter than the window (HTTP 400). The message names the stream `GATEWAY_SECURITY_SIGNALS` and says to lower `natsBootstrap.securitySignals.retentionDays` first (it sets the stream's `max_age`) and then retry. Order a shorter retention like this: set the chart value, upgrade, then save the policy.
+- **A policy that was already shorter.** A policy stored before the upgrade, shorter than the window (the chart value left empty), is kept. elitea-main logs a warning at start-up with the posture entry `reconcile_window_exceeds_retention`, and signals whose rows were already deleted cannot be rebuilt. Set the chart value to the policy's days, or lengthen the policy.
 
 When the stream is full (1 GiB by default, `natsBootstrap.securitySignals.maxBytes`), it refuses new signals and keeps the old ones. It reserves that space in the NATS file store, next to the 1 GiB of `GATEWAY_BUDGET_DELTAS`. See `deploy/helm/elitea/NATS.md` for the stream, its consumer and its permissions.
 
@@ -174,7 +182,7 @@ The gateway also writes what it signals to Postgres: a guardrail verdict row for
 - **Where.** It runs with the drains, so only where elitea-main has the live-update NATS connection (`ELITEA_EVENTS_NATS_URL`). An install without the gateway's stream does not turn its gateway history into reconciled signals.
 - **What it costs.** Each round reads at most 2,000 rows per source, in transactions of 200; a round that does not finish continues on the next. No request waits for it. A failed round is logged (`security signal reconcile: round failed`) and retried with a growing pause, up to 10 minutes. A round that rebuilt anything logs `security signal reconcile: backfilled gateway signals the stream did not deliver` with the count.
 
-A steady rate of reconciled signals means the stream is losing signals: check the gateway's `gateway_security_signal_publish_failed_total{type,stream}` and `gateway_security_signal_dropped_total`, and whether a stream is full. A short burst after a NATS outage or a restart is expected.
+A steady rate of reconciled signals means the stream is losing signals (the alert `EliteaSecuritySignalsReconciled`, see [its runbook](/deployment/security-signals-runbook#eliteasecuritysignalsreconciled)): check the gateway's `gateway_security_signal_publish_failed_total{type,stream}` and `gateway_security_signal_dropped_total`, and whether a stream is full. A short burst after a NATS outage or a restart is expected.
 
 ## Security signals do not arrive
 

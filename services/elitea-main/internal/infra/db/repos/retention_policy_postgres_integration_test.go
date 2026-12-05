@@ -10,6 +10,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -79,4 +80,35 @@ func classNames() []string {
 		out = append(out, string(c))
 	}
 	return out
+}
+
+// The reconcile window guard (ADR-0058 E1.9b, issue 2649) runs in the
+// store's transaction: with the security signal stream's max_age at 3 days,
+// a gateway_request_log maximum of 2 days is refused with the message that
+// names the stream and the chart value, and the stored row stays; 3 days is
+// stored.
+func TestRetentionRequestLogBelowSignalStreamWindowIsRefused(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	store := NewRetentionPolicyRepo(pool)
+	ctx := context.Background()
+	check := retention.SignalStreamWindowCheck(retention.ClassGatewayRequestLog, 72*time.Hour)
+
+	_, err := store.SetPlatformPolicy(ctx, retention.Policy{
+		Class: retention.ClassGatewayRequestLog, MinAgeDays: 1, MaxAgeDays: ptrInt(2),
+	}, 1, check)
+	if !errors.Is(err, retention.ErrBelowSignalStreamWindow) ||
+		!strings.Contains(err.Error(), retention.SignalStreamName) || !strings.Contains(err.Error(), retention.SignalStreamRetentionValue) {
+		t.Fatalf("2 days under a 3-day window = %v, want the refusal naming the stream and the value", err)
+	}
+	kept, err := store.PlatformPolicy(ctx, retention.ClassGatewayRequestLog)
+	if err != nil || kept.MaxAgeDays == nil || *kept.MaxAgeDays != 92 || kept.UpdatedBy != nil {
+		t.Fatalf("after the refusal = %+v, %v; want the seeded 92 days", kept, err)
+	}
+
+	saved, err := store.SetPlatformPolicy(ctx, retention.Policy{
+		Class: retention.ClassGatewayRequestLog, MinAgeDays: 1, MaxAgeDays: ptrInt(3),
+	}, 1, check)
+	if err != nil || saved.MaxAgeDays == nil || *saved.MaxAgeDays != 3 {
+		t.Fatalf("3 days under a 3-day window = %+v, %v; want stored", saved, err)
+	}
 }

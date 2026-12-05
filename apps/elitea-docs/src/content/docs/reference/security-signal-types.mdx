@@ -158,7 +158,7 @@ A derived type is written by a detection rule when it reaches its threshold. It 
 | Type | Meaning | Dispositions | Default severity | Floor |
 |---|---|---|---|---|
 | `platform.chain_broken` | Scheduled chain verification failed | `observed` | `critical` | yes |
-| `platform.control_disabled` | Detection-weakening change; never coalesces. Change kinds so far: `break_glass_approval_off`, and `guardrail_row_disabled` and `fail_mode_open` ([guardrail rows](/admin/enterprise-controls/audit-evidence-and-retention#changes-to-guardrail-rows-are-audited-and-raise-platformcontrol_disabled)) | `observed` | `critical` (change `break_glass_approval_off`); `high` (any other change) | yes |
+| `platform.control_disabled` | Detection-weakening change; never coalesces. Change kinds so far: `break_glass_approval_off`, `guardrail_row_disabled` and `fail_mode_open` ([guardrail rows](/admin/enterprise-controls/audit-evidence-and-retention#changes-to-guardrail-rows-are-audited-and-raise-platformcontrol_disabled)), and `reconcile_window_shortened` ([reconcile window](/deployment/operations#security-signal-reconcile-window)) | `observed` | `critical` (change `break_glass_approval_off`); `high` (any other change) | yes |
 | `platform.export_degraded` | Export sink dead-lettered or evidence expired before export | `observed` | `high` | yes |
 | `platform.inspection_disabled` | No guardrail detector is configured | `observed` | `medium` | yes |
 | `platform.llm_route_changed` | Endpoint, credential or keyless identity of a global provider changed | `observed` | `high` (rating `default`); `critical` (rating `break_glass`) | yes |

@@ -216,6 +216,9 @@ type ReconcileConfig struct {
 type Reconciler struct {
 	cfg     ReconcileConfig
 	cursors map[string]*reconcileCursor
+	// windowRaised: this process stored (or found) the
+	// reconcile_window_shortened signal of its window (reconcile_window.go).
+	windowRaised bool
 }
 
 // ReconcileRound is the result of one round.
@@ -323,6 +326,13 @@ func (r *Reconciler) RunOnce(ctx context.Context) (ReconcileRound, error) {
 	var out ReconcileRound
 	if !r.cfg.Ingester.DigestKeyReady() {
 		return out, nil
+	}
+	// A window shorter than 7 days is a detection-weakening change: raised
+	// once per window value (E1.9b). A failure never stops the round; the
+	// next round tries again.
+	if err := r.raiseWindowShortened(ctx); err != nil && ctx.Err() == nil {
+		r.cfg.Logger.Warn("security signal reconcile: the shortened-window signal is not stored yet; retrying next round",
+			"err", err, "window", r.cfg.Window.String())
 	}
 	now := r.cfg.Now()
 	for _, source := range []string{reconcileSourceVerdicts, reconcileSourceRefusals} {
