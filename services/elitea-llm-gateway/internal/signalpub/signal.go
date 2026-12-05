@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
@@ -199,11 +200,119 @@ func ParseRouteTemplate(s string) (RouteTemplate, error) {
 	return RouteTemplate(s), nil
 }
 
-// Origin is where the signal was decided; the gateway is a server.
+// Origin is where the text behind the signal came from (ADR-0058 decision
+// 1, signal.origin): server when a trusted assembler built the request (and
+// for every signal that is not about request text), client for a prompt
+// attack on a request a client assembled (E1.6b, #2647).
 type Origin string
 
-// OriginServer is the only origin of a gateway signal.
-const OriginServer Origin = "server"
+// The origins.
+const (
+	OriginServer Origin = "server"
+	OriginClient Origin = "client"
+)
+
+func (o Origin) valid() bool { return o == OriginServer || o == OriginClient }
+
+// ActorRole is the actor's role (ADR-0058 decision 1, actor.role): subject
+// (the default) or affected (an injection the actor's run met, E1.6b).
+type ActorRole string
+
+// The two prompt-attack types (E1.6b): the only types with origin client,
+// an affected actor or a provenance.
+const (
+	TypePromptInjection Type = "content.prompt_injection"
+	TypeJailbreak       Type = "content.jailbreak"
+)
+
+// The actor roles.
+const (
+	ActorSubject  ActorRole = "subject"
+	ActorAffected ActorRole = "affected"
+)
+
+func (r ActorRole) valid() bool { return r == "" || r == ActorSubject || r == ActorAffected }
+
+// ProvenanceKind is the kind of content a finding was in (ADR-0058 decision
+// 1, signal.provenance.kind): a closed set.
+type ProvenanceKind string
+
+var provenanceKinds = []ProvenanceKind{
+	"user_turn", "tool_result", "retrieval", "attachment", "skill", "participant_message", "subagent_brief",
+}
+
+// ParseProvenanceKind checks a provenance kind.
+func ParseProvenanceKind(s string) (ProvenanceKind, error) {
+	if !slices.Contains(provenanceKinds, ProvenanceKind(s)) {
+		return "", invalid("provenance.kind")
+	}
+	return ProvenanceKind(s), nil
+}
+
+// ProvenanceName is an envelope header value naming a source (a tool name,
+// a document id): the writer's character set (ASCII letters, digits, _ - .
+// and :), 128 bytes at most.
+type ProvenanceName string
+
+var provenanceNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
+
+// ParseProvenanceName checks a provenance name.
+func ParseProvenanceName(s string) (ProvenanceName, error) {
+	if !provenanceNamePattern.MatchString(s) {
+		return "", invalid("provenance")
+	}
+	return ProvenanceName(s), nil
+}
+
+// RecordID is the source record id of an envelope header: a decimal row id
+// of elitea-main, 1 to 2147483647, no sign and no leading zero.
+type RecordID string
+
+var recordIDPattern = regexp.MustCompile(`^[1-9][0-9]{0,9}$`)
+
+// ParseRecordID checks a source record id.
+func ParseRecordID(s string) (RecordID, error) {
+	if !validRecordID(s) {
+		return "", invalid("provenance.source_record_id")
+	}
+	return RecordID(s), nil
+}
+
+func validRecordID(s string) bool {
+	if !recordIDPattern.MatchString(s) {
+		return false
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	return err == nil && n <= 1<<31-1
+}
+
+// Digest is a keyed digest: "<key id>:<64 lower-case hex>", the form of
+// elitea-main's keyed values (HMAC-SHA256; digest.go). Fixed length after
+// the key id: it cannot hold content.
+type Digest string
+
+var digestPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}:[0-9a-f]{64}$`)
+
+// ParseDigest checks a keyed digest.
+func ParseDigest(s string) (Digest, error) {
+	if !digestPattern.MatchString(s) {
+		return "", invalid("provenance.digest")
+	}
+	return Digest(s), nil
+}
+
+// Provenance is where the content of a content.prompt_injection finding
+// came from (ADR-0058 decision 1, signal.provenance; E1.6b): the values of
+// the envelope header of a trusted request and the keyed digest of the
+// untrusted text. Main resolves the source record id to the author at
+// ingest and never stores it.
+type Provenance struct {
+	Kind           ProvenanceKind `json:"kind"`
+	Toolkit        ProvenanceName `json:"toolkit,omitempty"`
+	DocumentID     ProvenanceName `json:"document_id,omitempty"`
+	SourceRecordID RecordID       `json:"source_record_id,omitempty"`
+	Digest         Digest         `json:"digest,omitempty"`
+}
 
 // Locator points into the content without quoting it: a part index and a
 // byte range, all integers.
@@ -234,6 +343,10 @@ type Signal struct {
 	Time          time.Time     `json:"time"`
 	Origin        Origin        `json:"origin"`
 	Locator       *Locator      `json:"locator,omitempty"`
+	// ActorRole is the role of the user: empty is subject (E1.6b).
+	ActorRole ActorRole `json:"actor_role,omitempty"`
+	// Provenance is set on content.prompt_injection only (E1.6b).
+	Provenance *Provenance `json:"provenance,omitempty"`
 }
 
 // NewSignal builds a signal of version 1 with origin server, decided at at (UTC).
@@ -267,8 +380,26 @@ func (s Signal) Validate() error {
 		return invalid("route")
 	case s.Time.IsZero():
 		return invalid("time")
-	case s.Origin != OriginServer:
+	case !s.Origin.valid(), s.Origin == OriginClient && s.Type != TypeJailbreak:
+		// Only a prompt attack is ever typed by a client's request.
 		return invalid("origin")
+	case !s.ActorRole.valid(), s.ActorRole == ActorAffected && s.Type != TypePromptInjection:
+		return invalid("actor_role")
+	case s.Provenance != nil && s.Type != TypePromptInjection:
+		return invalid("provenance")
+	}
+	if p := s.Provenance; p != nil {
+		switch {
+		case !slices.Contains(provenanceKinds, p.Kind):
+			return invalid("provenance.kind")
+		case p.Toolkit != "" && !provenanceNamePattern.MatchString(string(p.Toolkit)),
+			p.DocumentID != "" && !provenanceNamePattern.MatchString(string(p.DocumentID)):
+			return invalid("provenance")
+		case p.SourceRecordID != "" && !validRecordID(string(p.SourceRecordID)):
+			return invalid("provenance.source_record_id")
+		case p.Digest != "" && !digestPattern.MatchString(string(p.Digest)):
+			return invalid("provenance.digest")
+		}
 	}
 	if d := s.Detector; d != nil {
 		for _, tok := range []Token{d.Component, d.Name, d.Type} {

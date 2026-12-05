@@ -95,6 +95,39 @@ const (
 	SignalPII                  = "content.pii"
 	SignalPolicyViolation      = "content.policy_violation"
 	SignalGuardrailUnavailable = "content.guardrail_unavailable"
+	// SignalPromptInjection: a prompt attack found in untrusted content of
+	// a request a trusted assembler built (ADR-0058 decision 3, E1.6b).
+	SignalPromptInjection = "content.prompt_injection"
+	// SignalJailbreak: a prompt attack in the caller's own turn, or anywhere
+	// in a request no trusted assembler built.
+	SignalJailbreak = "content.jailbreak"
+)
+
+// The origins of a guardrail signal (ADR-0058 decision 1, signal.origin).
+const (
+	// OriginServer: the gateway knows where the text came from (a trusted
+	// assembler built the request).
+	OriginServer = "server"
+	// OriginClient: a client assembled the request; where its text came from
+	// is not verified.
+	OriginClient = "client"
+)
+
+// The actor roles of a guardrail signal (ADR-0058 decision 1, actor.role).
+const (
+	// ActorSubject: the actor did the thing.
+	ActorSubject = "subject"
+	// ActorAffected: the actor's run met the thing (an injection in content
+	// someone else wrote or a tool returned).
+	ActorAffected = "affected"
+)
+
+// The part kinds a prompt-attack verdict was found in (the gateway's
+// internal/guardrail PartKind values; the found_in label).
+const (
+	FoundInUserTurn   = "user_turn"
+	FoundInToolResult = "tool_result"
+	FoundInEnvelope   = "envelope"
 )
 
 // The detector types of the gateway's guardrail (elitea-llm-gateway
@@ -139,6 +172,17 @@ const (
 	// "claimed_part:user_turn"; ADR-0058 decision 3, E1.6a). It is a system
 	// label: it never changes the type or the disposition.
 	LabelClaimedPartPrefix = "claimed_part:"
+	// LabelOriginPrefix prefixes the verdict label that states the origin of
+	// a prompt-attack verdict ("origin:server", "origin:client"; ADR-0058
+	// E1.6b). The gateway writes it from the verified assembler only, and it
+	// decides the type with LabelFoundInPrefix. A verdict row without it
+	// gives no prompt-attack signal (a row a gateway wrote before E1.6b).
+	LabelOriginPrefix = "origin:"
+	// LabelFoundInPrefix prefixes the verdict label that names the kind of
+	// part a prompt attack was found in ("found_in:user_turn",
+	// "found_in:tool_result", "found_in:envelope"): the gateway's honoured
+	// part kind, never a kind a client claimed.
+	LabelFoundInPrefix = "found_in:"
 	// labelPII and labelPIIPrefix are the personal-data labels of the
 	// classifier adapters ("pii", "pii:<entity>").
 	labelPII       = "pii"
@@ -146,9 +190,16 @@ const (
 )
 
 // systemLabels are verdict labels the gateway adds; they are not findings.
-var systemLabelPrefixes = []string{"slot:", LabelConfidencePrefix, LabelClaimedPartPrefix}
+var systemLabelPrefixes = []string{"slot:", LabelConfidencePrefix, LabelClaimedPartPrefix, LabelOriginPrefix, LabelFoundInPrefix}
 
 var systemLabels = []string{"partial_coverage", "detector_error", "agent_unresolved"}
+
+// OriginLabel is the verdict label of an origin.
+func OriginLabel(origin string) string { return LabelOriginPrefix + origin }
+
+// FoundInLabel is the verdict label of a part kind a prompt attack was
+// found in.
+func FoundInLabel(kind string) string { return LabelFoundInPrefix + kind }
 
 // ConfidenceLabel is the verdict label of a confidence.
 func ConfidenceLabel(confidence string) string { return LabelConfidencePrefix + confidence }
@@ -194,6 +245,13 @@ type SignalMapping struct {
 	Disposition string
 	// Detector is the detector class (DetectorClasses).
 	Detector string
+	// Origin is the signal's origin: OriginServer or OriginClient for a
+	// prompt-attack verdict, empty (server) for every other verdict.
+	Origin string
+	// ActorRole is the actor's role: ActorAffected for
+	// content.prompt_injection, ActorSubject for content.jailbreak, empty
+	// (subject) for every other verdict.
+	ActorRole string
 }
 
 // IsErrorOutcome reports whether outcome is a detector failure.
@@ -207,9 +265,9 @@ func IsErrorOutcome(outcome string) bool { return outcome == ErrorOpen || outcom
 //     content.guardrail_unavailable from the detector-failure class, for
 //     every detector type;
 //   - a finding of a prompt attack (a detector of the prompt_injection slot,
-//     or a classifier finding labelled prompt_injection) gives no signal:
-//     its type depends on the origin of the text (content.prompt_injection
-//     or content.jailbreak) and is decided by story E1.6b, issue 2647;
+//     or a classifier finding labelled prompt_injection) is typed by its
+//     origin and the part it was found in (PromptAttack, E1.6b, issue 2647);
+//     a row without an origin label gives no signal;
 //   - secrets is content.secret, personal_data and presidio are
 //     content.pii, regex is content.policy_violation; a classifier is
 //     content.pii when every finding label is personal data, else
@@ -226,10 +284,8 @@ func MapVerdict(detectorType string, labels []string, outcome string) (SignalMap
 	if IsErrorOutcome(outcome) {
 		return SignalMapping{Type: SignalGuardrailUnavailable, Disposition: disposition, Detector: DetectorFailure}, true
 	}
-	for _, l := range labels {
-		if l == LabelSlotPromptInjection || l == LabelPromptInjection {
-			return SignalMapping{}, false
-		}
+	if IsPromptAttack(labels) {
+		return promptAttackMapping(detectorType, labels, disposition)
 	}
 	m := SignalMapping{Disposition: disposition}
 	validated := ConfidenceFromLabels(labels) == ConfidenceHigh
@@ -283,6 +339,97 @@ func onlyPersonalData(labels []string) bool {
 	return found
 }
 
+// IsPromptAttack reports whether a verdict's labels report a prompt attack:
+// the slot label of the prompt_injection slot, or a finding labelled
+// prompt_injection.
+func IsPromptAttack(labels []string) bool {
+	for _, l := range labels {
+		if l == LabelSlotPromptInjection || l == LabelPromptInjection {
+			return true
+		}
+	}
+	return false
+}
+
+// PromptAttack types a prompt-attack verdict from its origin and found_in
+// labels (ADR-0058 decision 3, "Type follows origin, not role"; E1.6b,
+// issue 2647). The table:
+//
+//	origin   found_in                          type                       actor
+//	server   only tool_result or envelope      content.prompt_injection   affected
+//	server   user_turn (with or without more)  content.jailbreak          subject
+//	server   none                              content.jailbreak          subject
+//	client   any                               content.jailbreak          subject
+//	absent, or any other value                 no signal
+//
+// A verdict found in both the caller's own turn and untrusted content is the
+// caller's (content.jailbreak): a person must not be able to hide their own
+// attack behind content they fetched or attached in the same request. Both
+// origins on one verdict (never written) is client. ok is false for a
+// verdict with no origin label or an origin this table does not know: a row
+// a gateway wrote before E1.6b gave no signal, so reconcile backfills none.
+func PromptAttack(labels []string) (signalType, origin, actorRole string, ok bool) {
+	var server, client, ownTurn, untrusted bool
+	for _, l := range labels {
+		if v, found := strings.CutPrefix(l, LabelOriginPrefix); found {
+			switch v {
+			case OriginServer:
+				server = true
+			case OriginClient:
+				client = true
+			}
+			continue
+		}
+		if v, found := strings.CutPrefix(l, LabelFoundInPrefix); found {
+			switch v {
+			case FoundInUserTurn:
+				ownTurn = true
+			case FoundInToolResult, FoundInEnvelope:
+				untrusted = true
+			}
+		}
+	}
+	switch {
+	case client:
+		return SignalJailbreak, OriginClient, ActorSubject, true
+	case !server:
+		return "", "", "", false
+	case untrusted && !ownTurn:
+		return SignalPromptInjection, OriginServer, ActorAffected, true
+	}
+	return SignalJailbreak, OriginServer, ActorSubject, true
+}
+
+// promptAttackMapping is the mapping of a prompt-attack verdict: the type,
+// origin and actor role of PromptAttack, and the class of its detector type
+// (a regex an administrator wrote is a custom pattern, every other type
+// that can report an attack is a classifier).
+func promptAttackMapping(detectorType string, labels []string, disposition string) (SignalMapping, bool) {
+	typ, origin, role, ok := PromptAttack(labels)
+	if !ok {
+		return SignalMapping{}, false
+	}
+	m := SignalMapping{Type: typ, Disposition: disposition, Origin: origin, ActorRole: role}
+	switch detectorType {
+	case DetectorTypeRegex:
+		m.Detector = DetectorCustomPattern
+	case DetectorTypeHTTP, DetectorTypeAzureContentSafety, DetectorTypeBedrockGuardrails,
+		DetectorTypeModelArmor, DetectorTypeLlamaGuard:
+		m.Detector = DetectorClassifier
+	default:
+		// secrets, personal_data and presidio find data, not instructions
+		// (they cannot fill the slot), and an unknown type gives no signal.
+		return SignalMapping{}, false
+	}
+	return m, true
+}
+
+// IsSystemLabel reports whether a verdict label is one the gateway adds
+// (slot, confidence, claimed_part, origin, found_in, and the fixed system
+// labels): never a finding label. The gateway drops a finding label of this
+// form, so a detector's answer cannot set one.
+func IsSystemLabel(l string) bool { return isSystemLabel(l) }
+
 func isSystemLabel(l string) bool {
 	for _, p := range systemLabelPrefixes {
 		if strings.HasPrefix(l, p) {
@@ -295,4 +442,16 @@ func isSystemLabel(l string) bool {
 		}
 	}
 	return false
+}
+
+// LeadingLabel reports whether a verdict label is one a signal keeps first,
+// before the detector's own labels, when the label list is cut at its
+// limit: the confidence, the claimed part and the prompt-attack typing
+// labels. The gateway's published signal and Main's reconciled one order
+// labels by this one rule, so both keep the same labels.
+func LeadingLabel(label string) bool {
+	return ConfidenceFromLabels([]string{label}) != "" ||
+		strings.HasPrefix(label, LabelClaimedPartPrefix) ||
+		strings.HasPrefix(label, LabelOriginPrefix) ||
+		strings.HasPrefix(label, LabelFoundInPrefix)
 }

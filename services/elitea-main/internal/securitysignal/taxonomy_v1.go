@@ -64,13 +64,19 @@ var taxonomyV1 = []Type{
 	// content.*: guardrail detections on input or output.
 	{
 		Name: "content.prompt_injection", Title: "Prompt injection in untrusted content",
-		Dispositions: []Disposition{blocked, flagged},
+		// The gateway types prompt attacks from taxonomy 1.7.0 (E1.6b, issue
+		// 2647): a warn detector of the slot (warned) and a mask classifier
+		// outside the slot (masked) report one too. Both changed less than
+		// a block: medium, as flagged.
+		Dispositions: []Disposition{blocked, flagged, warned, masked},
 		Severity: []SeverityRow{
 			{Disposition: blocked, Severity: SeverityHigh},
 			{Disposition: flagged, Severity: SeverityMedium},
+			{Disposition: warned, Severity: SeverityMedium},
+			{Disposition: masked, Severity: SeverityMedium},
 		},
 	},
-	one("content.jailbreak", "Attempt to defeat the instructions in the caller's own turn", SeverityMedium, blocked, flagged),
+	one("content.jailbreak", "Attempt to defeat the instructions in the caller's own turn", SeverityMedium, blocked, flagged, warned, masked),
 	// The gateway's verdicts (E1.4b, issue 2646, taxonomy 1.5.0) can also be
 	// warned, a flagged personal-data finding and a masked harm finding:
 	// every non-pass guardrail outcome is a signal. The ADR's severity of
@@ -188,7 +194,7 @@ var taxonomyV1 = []Type{
 var detectorsV1 = []Detector{}
 
 // builtinSets is every set of types the platform registers, in order.
-var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1}
+var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1, promptAttackRuleTypesV1}
 
 // builtinDetectors is every set of declared detectors.
 var builtinDetectors = [][]Detector{detectorsV1, gatewayGuardrailDetectors(), gatewayRefusalDetectors()}

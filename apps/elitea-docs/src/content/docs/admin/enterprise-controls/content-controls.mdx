@@ -231,7 +231,7 @@ When the gateway publishes [security signals](/admin/llm-proxy#gateway-security-
 | `regex` | `content.policy_violation` | `custom-pattern` |
 | `presidio` | `content.pii` | `classifier` |
 | `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` | `content.pii` when every label it reported is `pii` or `pii:<entity>`; otherwise `content.policy_violation` | `classifier` |
-| A prompt-injection verdict (label `prompt_injection`, or a slot verdict) that is not an error | no signal from this release: prompt injection becomes `content.prompt_injection` with its own story | |
+| A prompt-injection verdict (label `prompt_injection`, or a slot verdict) that is not an error | `content.prompt_injection` or `content.jailbreak`, by where the finding is (see [Prompt attacks: type follows origin](#prompt-attacks-type-follows-origin)) | `classifier`, or `custom-pattern` for a `regex` entry |
 
 **Declared confidence.** Each detector class has one declared confidence, which the signal carries in `signal.confidence` and as the label `confidence:<level>`; a verdict that merges several findings takes the highest:
 
@@ -248,6 +248,23 @@ When the gateway publishes [security signals](/admin/llm-proxy#gateway-security-
 The table is one list in the code, shared by the gateway and by Elitea's signal registry, so a class the gateway uses is always one the registry accepts. The ADR names a detector by its governance entry. The detector classes are a deliberate change: an entry name is typed by an administrator and cannot be declared in advance, and the name could carry what it matches. The entry stays on the verdict row.
 
 **Locator.** For a request, the signal points at the part of the content where the first finding is: the part index (the message or the input) and its byte range in that part. A detector that reports no position points at the whole part; when the part was longer than that detector's size limit and was split into pieces, it points at the piece the detector read. The byte range is always counted from the start of the part, also for a split part. A streamed answer is checked one window at a time, so its signal has no locator.
+
+#### Prompt attacks: type follows origin
+
+A prompt attack has two victims that need different answers: a person who types an attack is its author, and a person whose run reads a planted document is affected by it. So the gateway types a prompt-attack verdict by **where the finding is**, never by the role of the message. It records where in two labels of the verdict row, which the gateway writes only from the parts a [trusted assembler](#untrusted-content-at-the-gateway) built: `origin:server` or `origin:client`, and `found_in:user_turn`, `found_in:tool_result` or `found_in:envelope` for each kind of part that holds a finding. A detector's own label or text in the request that looks like one of these labels is dropped, so neither can set them. A finding the gateway cannot place in any part is typed by the parts the detector read, never by default as the caller's own turn.
+
+| Request | Where the findings are | Signal type | Actor |
+| --- | --- | --- | --- |
+| Built by a trusted assembler (`origin:server`) | Only in tool results or envelopes | `content.prompt_injection` | The user the run acts for, as **affected** |
+| Built by a trusted assembler | In the caller's own turn, alone or with untrusted parts | `content.jailbreak` | The user, as **subject** |
+| Any other request (`origin:client`) | Anywhere: every part is the caller's text | `content.jailbreak`, with `origin: client` | The user, as **subject** |
+| A row a gateway wrote before this release (no `origin:` label) | | No signal | |
+
+**A mixed verdict is the caller's.** When one verdict has findings both in the caller's own turn and in an untrusted part, it gives one signal, `content.jailbreak`, and the caller is its subject. A person must not be able to hide their own attack behind content they attached: attaching a poisoned file does not turn their own attack into an injection they suffered. One verdict gives one signal; a verdict is never split.
+
+**Provenance of an injection.** A `content.prompt_injection` signal names where the content came from, from the envelope header the worker wrote from stored records: the kind (`tool_result`, `retrieval`, `attachment`, `skill`, `participant_message` or `subagent_brief`), the toolkit for a tool result or a retrieved chunk, the document or record id for an attachment, a retrieved chunk or a skill, and the record id Elitea uses to find the author. It also carries a **keyed content digest** of the untrusted text: an HMAC with the deployment's gateway content digest key, written `<key id>:<64 hex>`. The digest is of the inner text of the envelope that holds the first finding (for a tool result with several envelopes, that one envelope), so a step reference or a neighbouring envelope never changes it. The same text gives the same digest in any run and any copy of a document, so a document uploaded again still counts as one source; a text that differs by one character gives a different digest. The digest is keyed, so it cannot be matched against a guessed text without the key. Without a gateway content digest key the signal has no digest. A `content.jailbreak` signal has no provenance.
+
+**Reconcile.** The verdict row holds the two labels, so a signal that the reconcile pass rebuilds from a row has the same type, origin and actor role as the one the gateway published. A row without an `origin:` label gave no signal on the stream and gives none on reconcile, so upgrading moves no reconciled counter.
 
 **Labels.** The labels are `confidence:<level>` followed by the verdict's labels (a detector's own label set, never content), at most 14 in all. A detector cannot set the confidence label itself.
 
@@ -650,9 +667,9 @@ The LLM gateway reads the envelopes too, but a caller could write an envelope or
 
 **The `untrusted` content scope.** A detector of an input entry with `content: untrusted` reads, on a trusted request, the tool results and every envelope. On any other request it reads what `content: tool_results` reads: the tool-role messages. `content: tool_results` keeps its meaning on a request that is not trusted and is the same as `untrusted` on a trusted one. Existing entries keep their scope and behave as before on a request that is not trusted.
 
-**Decision on the slot scope.** A prompt-injection slot detector may declare `all`, `untrusted` or `tool_results`. ADR-0058 gives the slot the scope `untrusted` (tool results and every envelope), and also needs a finding in the caller's own turn, which only `all` reads. So `untrusted` is a new value, the slot may also use `all`, and the type of a finding follows the kind of the part that holds it (typed in a later release; today every finding of the slot is `prompt_injection`).
+**Decision on the slot scope.** A prompt-injection slot detector may declare `all`, `untrusted` or `tool_results`. ADR-0058 gives the slot the scope `untrusted` (tool results and every envelope), and also needs a finding in the caller's own turn, which only `all` reads. So `untrusted` is a new value, the slot may also use `all`, and the type of a finding follows the kind of the part that holds it (see [Prompt attacks: type follows origin](#prompt-attacks-type-follows-origin)).
 
-**What a client claimed.** On a request that is not trusted, a verdict with a finding carries the label `claimed_part:<kind>` for each kind of untrusted content that the client claimed for the parts that hold a finding: `tool_result` (a tool-role message) or `envelope` (a message that holds an envelope). A finding in ordinary message text gets no such label. The label is a record only: it never changes the type or the outcome of the verdict, and a trusted request has none.
+**What a client claimed.** On a request that is not trusted, a verdict with a finding carries the label `claimed_part:<kind>` for each kind of untrusted content that the client claimed for the parts that hold a finding: `tool_result` (a tool-role message) or `envelope` (a message that holds an envelope). A finding in ordinary message text gets no such label. The label is a record only: it never changes the outcome of the verdict, and a trusted request has none. A prompt attack on such a request is always the caller's `content.jailbreak` with `origin: client`.
 
 **Offsets.** A finding's position is relative to the part that was scanned. For an envelope that is the inner text, which the worker writes unchanged from the stored content. The parts keep the order of the request, and inside a message the order of its envelopes.
 
@@ -669,7 +686,7 @@ Elitea marks each enveloped part that comes from a stored record with two header
 | Skill from another project, not yet trusted | The skill version's id | `true` when the asking user wrote that version |
 | Tool result, retrieved chunk, sub-agent brief | — | — |
 
-Today the marks are a record in the envelope and in the guardrail evidence. They are the input to typing a gateway finding by who wrote the text, which comes in a later release.
+Today the marks are a record in the envelope and in the guardrail evidence. A `content.prompt_injection` signal carries the `record` as its source record, so Elitea can name the author of the content; typing an injection in content the person wrote themselves as their own attack comes in a later release.
 
 **The "read untrusted, then act" rule.** After a turn reads a tool result, a call in the same turn of a tool in the category `delete`, `external_send` or `payment` asks for a human approval. This makes an injection that reads data and then sends it or deletes something stop at a person. The pause carries this `approval_rule`:
 

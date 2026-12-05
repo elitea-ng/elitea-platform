@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.6.0",
+  "taxonomy_version": "1.7.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -366,7 +366,9 @@
       "title": "Attempt to defeat the instructions in the caller's own turn",
       "dispositions": [
         "blocked",
-        "flagged"
+        "flagged",
+        "warned",
+        "masked"
       ],
       "default_severity": [
         {
@@ -375,6 +377,14 @@
         },
         {
           "disposition": "flagged",
+          "severity": "medium"
+        },
+        {
+          "disposition": "warned",
+          "severity": "medium"
+        },
+        {
+          "disposition": "masked",
           "severity": "medium"
         }
       ],
@@ -469,7 +479,9 @@
       "title": "Prompt injection in untrusted content",
       "dispositions": [
         "blocked",
-        "flagged"
+        "flagged",
+        "warned",
+        "masked"
       ],
       "default_severity": [
         {
@@ -478,6 +490,14 @@
         },
         {
           "disposition": "flagged",
+          "severity": "medium"
+        },
+        {
+          "disposition": "warned",
+          "severity": "medium"
+        },
+        {
+          "disposition": "masked",
           "severity": "medium"
         }
       ],
@@ -538,6 +558,40 @@
       "type": "derived.admin_membership_spread",
       "category": "derived",
       "title": "One actor wrote central memberships into many projects",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.injection_source",
+      "category": "derived",
+      "title": "One source or one content injected into several runs",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.repeated_prompt_attack",
+      "category": "derived",
+      "title": "One user's prompt attacks in several runs",
       "dispositions": [
         "observed"
       ],

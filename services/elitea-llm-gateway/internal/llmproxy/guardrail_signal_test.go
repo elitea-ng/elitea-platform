@@ -248,10 +248,11 @@ func TestStreamedOutputVerdictSignalHasNoLocator(t *testing.T) {
 	}
 }
 
-// TestPromptInjectionSlotVerdictGivesNoSignal: the slot's type depends on
-// the origin of the text (E1.6b, #2647); until then it gives no signal,
-// while the secret verdict of the same request does.
-func TestPromptInjectionSlotVerdictGivesNoSignal(t *testing.T) {
+// TestPromptInjectionSlotVerdictOnAClientRequest: the slot verdict of a
+// request no trusted assembler built is typed (E1.6b, #2647): the claimed
+// tool result is the caller's own turn, content.jailbreak with origin
+// client, next to the secret verdict of the same request.
+func TestPromptInjectionSlotVerdictOnAClientRequest(t *testing.T) {
 	c := &signalCapture{}
 	pub := signalPublisher(t, c, 16)
 	rows := []policy.Row{injectionSlotRow("flag"), secretsRow("input", "flag")}
@@ -261,22 +262,17 @@ func TestPromptInjectionSlotVerdictGivesNoSignal(t *testing.T) {
 		{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"fetch","arguments":"{}"}}]},
 		{"role":"tool","tool_call_id":"c1","content":"` + injectionText + `"}]}`
 	_, verdicts := serveLogged(t, h.Chat, guardPost("/llm/v1/chat/completions", tool))
-	slot := 0
-	for _, v := range verdicts {
-		if v.Slot == guardrail.SlotPromptInjection && v.Outcome == guardrail.OutcomeFlagged {
-			slot++
-		}
-	}
-	if slot != 1 || len(verdicts) != 2 {
+	if len(verdicts) != 2 {
 		t.Fatalf("verdicts = %+v", verdicts)
 	}
-	waitSignals(t, c, 1)
-	// Stop drains the queue: after it nothing more can be published.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	pub.Stop(ctx)
-	got := c.signals(t)
-	if len(got) != 1 || got[0].Type != guardrailoutcome.SignalSecret {
-		t.Fatalf("signals = %+v, want only the secret", got)
+	got := waitSignals(t, c, 2)
+	types := map[string]signalpub.Signal{}
+	for _, s := range got {
+		types[string(s.Type)] = s
+	}
+	jb, ok := types[guardrailoutcome.SignalJailbreak]
+	if !ok || types[guardrailoutcome.SignalSecret].Type == "" || jb.Origin != signalpub.OriginClient ||
+		jb.ActorRole != signalpub.ActorSubject || jb.Provenance != nil {
+		t.Fatalf("signals = %+v", got)
 	}
 }

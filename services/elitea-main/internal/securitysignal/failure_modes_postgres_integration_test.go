@@ -427,8 +427,21 @@ func TestStreamPathCutReconcileBackfillsEachMissingSignalOnce(t *testing.T) {
 	if dups != uint64(len(cut)) {
 		t.Fatalf("late stream messages: %d duplicates, want %d (content %v volume %v)", dups, len(cut), content.Counts(), volume.Counts())
 	}
-	if n := countSignals(t, pool, `signal_type <> 'chain.epoch_link'`); n != len(stopped) {
-		t.Fatalf("%d ledger rows, want %d", n, len(stopped))
+	// The reconciler's 24-hour window is below the 7-day floor, so it also
+	// records exactly one platform.control_disabled of the change kind
+	// reconcile_window_shortened (#3256); every other row is one gateway
+	// signal.
+	windowShortened := `signal_type = 'platform.control_disabled' AND convert_from(canonical, 'UTF8')::jsonb #> '{signal,labels}' ? $1`
+	if n := countSignals(t, pool, windowShortened, "change:"+ChangeReconcileWindowShortened); n != 1 {
+		t.Fatalf("%d reconcile_window_shortened signals, want 1", n)
+	}
+	if n := countSignals(t, pool, `signal_type <> 'chain.epoch_link' AND NOT (`+windowShortened+`)`, "change:"+ChangeReconcileWindowShortened); n != len(stopped) {
+		t.Fatalf("%d gateway ledger rows, want %d", n, len(stopped))
+	}
+	for _, m := range stopped {
+		if n := countSignals(t, pool, `event_id = $1::uuid`, m.EventID); n != 1 {
+			t.Errorf("%s: %d ledger rows, want one", m.Name, n)
+		}
 	}
 	if n := droppedSum(ing.Metrics()); n != 0 {
 		t.Errorf("dropped counter %d, want 0", n)
