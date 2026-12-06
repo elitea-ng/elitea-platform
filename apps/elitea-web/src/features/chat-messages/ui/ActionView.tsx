@@ -4,12 +4,13 @@
  *
  * Port of `apps/elitea-ui/src/components/Chat/ActionView.jsx`.
  */
-import type { ErrorInfo, ReactNode } from 'react';
+import type { ErrorInfo, MouseEvent, ReactNode } from 'react';
 
 import type { BlockedNotice as BlockedNoticeValue } from '@elitea/client-core/stream';
 import { PureComponent, lazy, Suspense, useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
+import Collapse from '@mui/material/Collapse';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
@@ -18,8 +19,11 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 import { BlockedNotice } from '@/shared/ui/BlockedNotice';
 
 import { fanoutMemberPreview } from '../lib/fanoutMemberDetails';
+import { buildActionMetaLine, resolveSemanticStepPresentation } from '../lib/stepCategory';
+import { useTraceStepDetail } from '../model/traceStepDetail';
 import { BudgetUsageLink, toolResultBudgetCode } from './error-trace/BudgetUsageLink';
 import { PullRequestLink } from './PullRequestLink';
+import { StepCategoryIcon } from './chat-box/StepCategoryIcon';
 import type { Theme } from '@mui/material/styles';
 
 const LazyToolModal = lazy(() => import('./ToolModal').then((module) => ({ default: module.ToolModal })));
@@ -95,6 +99,8 @@ export interface ActionViewProps {
     readonly timestamp?: string;
     /** A control refused this call (ADR-0058 E6.3): its blocked notice. */
     readonly blockedNotice?: BlockedNoticeValue | undefined;
+    readonly created_at?: unknown;
+    readonly ended_at?: unknown;
     /** A pin rebuilt from a persisted trace row — see `ToolModalProps` (#951). */
     readonly traceStepId?: number;
     readonly traceMessageGroupId?: number;
@@ -105,36 +111,55 @@ export interface ActionViewProps {
   readonly isSelected?: boolean;
 }
 
-function statusToneColor(theme: Theme, status: string | undefined, isError: boolean): string {
-  if (isError) return theme.vars.palette.role.danger;
-  if (status === 'complete') return theme.vars.palette.role.success;
-  if (status === 'processing' || status === 'running') return theme.vars.palette.role.signal;
-  return theme.vars.palette.role.textMuted;
-}
-
 function errorWashSurface(theme: Theme): string {
   return `color-mix(in srgb, ${theme.vars.palette.role.danger} 10%, ${theme.vars.palette.role.elevated})`;
 }
 
+function normalizeCandidateOutput(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.toLowerCase() === 'error' ? '' : trimmed;
+}
+
 /**
- * `ActionView` — renders a single tool action (thinking step, tool call,
- * or LLM response) in the streaming or completed state. Clicking it opens
- * a `ToolModal` with that action's full input/output detail.
+ * `ActionView` — renders a collapsible calm inline tool/context/skill row in
+ * the timeline matching V3 mockups, with inline metadata + `View details`
+ * link that lazy-mounts `ToolModal`.
  */
 export function ActionView({ action, onClick, isSelected = false }: ActionViewProps): ReactNode {
+  const [expanded, setExpanded] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const isError = Boolean(action.isError || action.status === 'error');
   const formattedOutputs = useMemo(
     () => (action.toolOutputs === undefined ? undefined : convertJsonToString(action.toolOutputs)),
     [action.toolOutputs],
   );
+  const cleanCandidate = normalizeCandidateOutput(action.content || formattedOutputs || '');
   const displayText =
-    action.content ||
-    formattedOutputs ||
-    fanoutMemberPreview(action.toolMeta, action.status, isError);
+    isError || action.status === 'processing'
+      ? cleanCandidate || fanoutMemberPreview(action.toolMeta, action.status, isError)
+      : '';
+  const detail = useTraceStepDetail(
+    action,
+    expanded && !isModalOpen && cleanCandidate === '' && action.traceStepId !== undefined,
+  );
+  const expandedPreview = useMemo(() => {
+    if (!expanded) return '';
+    const candidate = cleanCandidate || normalizeCandidateOutput(detail?.output ?? '');
+    return candidate || fanoutMemberPreview(action.toolMeta, action.status, isError);
+  }, [action.status, action.toolMeta, cleanCandidate, detail?.output, expanded, isError]);
 
-  const handleClick = (): void => {
+  const presentation = resolveSemanticStepPresentation(action);
+  const category = presentation.category;
+  const categoryLabel = t(presentation.labelKey, presentation.labelDefault);
+  const stepTitle = presentation.target;
+  const metaLine = buildActionMetaLine(action, stepTitle, isError);
+
+  const handleToggle = (): void => {
     onClick?.();
+    setExpanded((prev) => !prev);
+  };
+  const handleOpenModal = (event: MouseEvent<HTMLButtonElement>): void => {
+    event.stopPropagation();
     setIsModalOpen(true);
   };
   const handleClose = useCallback((): void => {
@@ -144,49 +169,85 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
   return (
     <>
       <Box
-        // The only handle a browser test has on a tool INVOCATION row. The
-        // row's text is the tool name, which also appears in the answer text
-        // beside it, so `getByText` cannot tell "the runtime ran a tool" from
-        // "the model mentioned one" (measured: the toolkit journeys' mock
-        // quotes the tool result in the reply). `data-tool-action-name`
-        // carries the name so the assertion names one row rather than
-        // matching whichever row happens to contain the string.
         data-testid="chat-tool-action"
         data-tool-action-name={action.name ?? ''}
-        onClick={handleClick}
+        onClick={handleToggle}
         sx={(theme: Theme) => ({
-          px: 1.5,
-          py: 1,
-          mb: 0.5,
-          borderRadius: theme.vars.shape.radiusMd,
-          border: `1px solid ${
-            isError
-              ? theme.vars.palette.role.danger
-              : isSelected
-                ? theme.vars.palette.role.primary
-                : theme.vars.palette.role.border
-          }`,
+          px: 1,
+          py: 0.5,
+          borderRadius: theme.vars.shape.radiusSm,
+          border: isError
+            ? `1px solid ${theme.vars.palette.role.danger}`
+            : isSelected
+              ? `1px solid ${theme.vars.palette.role.primary}`
+              : '1px solid transparent',
           backgroundColor: isError
             ? errorWashSurface(theme)
             : isSelected
               ? theme.vars.palette.role.selected
-              : theme.vars.palette.role.elevated,
+              : 'transparent',
           cursor: 'pointer',
-          fontFamily: theme.typography.fontFamilyMono,
-          fontSize: theme.typography.bodySmall.fontSize,
           overflow: 'hidden',
           transition: 'background-color 120ms ease, border-color 120ms ease',
           '&:hover': {
             backgroundColor: isError ? errorWashSurface(theme) : theme.vars.palette.role.hover,
-            borderColor: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.borderStrong,
           },
         })}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.5 }}>
+        <Box
+          component="button"
+          type="button"
+          aria-expanded={expanded}
+          onClick={(event: MouseEvent<HTMLButtonElement>) => {
+            event.stopPropagation();
+            handleToggle();
+          }}
+          sx={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.5,
+            minWidth: 0,
+            border: 'none',
+            background: 'transparent',
+            p: 0,
+            textAlign: 'left',
+            cursor: 'pointer',
+          }}
+        >
+          <Box
+            component="span"
+            aria-hidden="true"
+            sx={(theme: Theme) => ({
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              color: theme.vars.palette.role.textMuted,
+              transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
+              transition: 'transform 160ms ease',
+            })}
+          >
+            <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </Box>
           <Typography
             variant="labelSmall"
+            component="span"
             sx={(theme: Theme) => ({
-              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.signal,
+              color: theme.vars.palette.role.textMuted,
+              flexShrink: 0,
+            })}
+          >
+            {categoryLabel}
+          </Typography>
+          <StepCategoryIcon category={category} />
+          <Typography
+            variant="labelSmall"
+            component="span"
+            sx={(theme: Theme) => ({
+              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.text,
               fontWeight: 600,
               minWidth: 0,
               overflow: 'hidden',
@@ -194,45 +255,101 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
               whiteSpace: 'nowrap',
             })}
           >
-            {action.name || action.type || 'Action'}
+            {stepTitle}
           </Typography>
-          {action.status && (
-            <Typography
-              variant="labelSmall"
-              component="span"
-              sx={(theme: Theme) => ({
-                flexShrink: 0,
-                px: 1,
-                borderRadius: theme.vars.shape.radiusPill,
-                border: `1px solid ${theme.vars.palette.role.border}`,
-                backgroundColor: theme.vars.palette.role.surface,
-                color: statusToneColor(theme, action.status, isError),
-              })}
-            >
-              {action.status}
-            </Typography>
-          )}
         </Box>
-        <Typography
-          variant="bodySmall"
-          sx={(theme: Theme) => ({
-            // Clamped rather than free-flowing since a reasoning model's row
-            // holds its ENTIRE chain of thought (`lib/chatStreamReasoning.ts`),
-            // which is hundreds of lines and would bury the answer under its
-            // own preview. Clamping, not scrolling: a scroll region inside a
-            // click-to-open row swallows the page's own wheel events, and the
-            // full text is one click away in the `ToolModal` this row opens.
-            display: '-webkit-box',
-            WebkitBoxOrient: 'vertical',
-            WebkitLineClamp: 8,
-            overflow: 'hidden',
-            color: theme.vars.palette.role.textMuted,
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-          })}
-        >
-          {displayText || '...'}
-        </Typography>
+        {displayText && !expanded && (
+          <Typography
+            variant="bodySmall"
+            sx={(theme: Theme) => ({
+              mt: 0.5,
+              ml: 2,
+              display: '-webkit-box',
+              WebkitBoxOrient: 'vertical',
+              WebkitLineClamp: 2,
+              overflow: 'hidden',
+              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.textMuted,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+            })}
+          >
+            {displayText}
+          </Typography>
+        )}
+        <Collapse in={expanded} unmountOnExit>
+          <Box
+            data-testid="chat-tool-action-panel"
+            onClick={(event) => event.stopPropagation()}
+            sx={(theme: Theme) => ({
+              mt: 0.5,
+              ml: 2,
+              px: 1.5,
+              py: 1,
+              borderRadius: theme.vars.shape.radiusSm,
+              border: `1px solid ${theme.vars.palette.role.border}`,
+              backgroundColor: theme.vars.palette.role.elevated,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 0.5,
+            })}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+              <Typography
+                variant="labelSmall"
+                data-testid="chat-tool-action-meta"
+                sx={(theme: Theme) => ({
+                  color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.textMuted,
+                  fontVariantNumeric: 'tabular-nums',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                })}
+              >
+                {metaLine}
+              </Typography>
+              <Box
+                component="button"
+                type="button"
+                data-testid="chat-tool-action-view-details"
+                onClick={handleOpenModal}
+                sx={(theme: Theme) => ({
+                  border: 'none',
+                  background: 'transparent',
+                  p: 0,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  color: theme.vars.palette.role.textMuted,
+                  fontFamily: theme.typography.fontFamily,
+                  fontSize: theme.typography.labelSmall.fontSize,
+                  fontWeight: 500,
+                  '&:hover': {
+                    color: theme.vars.palette.role.primary,
+                    textDecoration: 'underline',
+                  },
+                })}
+              >
+                {t('features.chatMessages.viewDetails', 'View details')}
+              </Box>
+            </Box>
+            {expandedPreview && (
+              <Typography
+                variant="bodySmall"
+                data-testid="chat-tool-action-preview"
+                sx={(theme: Theme) => ({
+                  color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.text,
+                  display: '-webkit-box',
+                  WebkitBoxOrient: 'vertical',
+                  WebkitLineClamp: 4,
+                  overflow: 'hidden',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                })}
+              >
+                {expandedPreview}
+              </Typography>
+            )}
+          </Box>
+        </Collapse>
         {action.toolOutputPartial ? (
           // Said on the ROW, not only in the modal: the preview above is a
           // prefix that ends mid-document and otherwise reads exactly like a

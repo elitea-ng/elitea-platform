@@ -245,3 +245,42 @@ func TestAgentProducerInjectsTraceparentFromContextWhenUnset(t *testing.T) {
 		t.Fatalf("WorkerCommandV1.Traceparent = %q, want %q", command.GetTraceparent(), wantTP)
 	}
 }
+
+// The envelope carries the outbox row's trace context exactly: the value
+// Main stored at admission (ADR-0058 E8.2), never the span the dispatcher
+// happens to run under.
+func TestAgentProducerCarriesTheStoredTraceparentNotTheDispatchSpan(t *testing.T) {
+	appender := &appenderStub{}
+	producer, err := NewAgentExecutionProducer(validAgentProducerConfig(), &signerStub{}, appender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	traceID, _ := trace.TraceIDFromHex("0af7651916cd43dd8448eb211c80319c")
+	spanID, _ := trace.SpanIDFromHex("b7ad6b7169203331")
+	dispatchCtx := trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled,
+	}))
+
+	dispatch := validAgentTransportDispatch()
+	dispatch.Traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	dispatch.Tracestate = "elitea=1"
+	prepared, err := producer.PrepareAgentExecution(dispatchCtx, dispatch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := producer.AppendPrepared(dispatchCtx, dispatch.OutboxID, prepared); err != nil {
+		t.Fatal(err)
+	}
+	var envelope runtimev1.SignedWorkerCommandEnvelopeV1
+	if err := proto.Unmarshal(appender.value, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	var command runtimev1.WorkerCommandV1
+	if err := proto.Unmarshal(envelope.GetWorkerCommandBytes(), &command); err != nil {
+		t.Fatal(err)
+	}
+	if command.GetTraceparent() != dispatch.Traceparent || command.GetTracestate() != dispatch.Tracestate {
+		t.Fatalf("envelope trace = (%q, %q), want the row's (%q, %q)",
+			command.GetTraceparent(), command.GetTracestate(), dispatch.Traceparent, dispatch.Tracestate)
+	}
+}

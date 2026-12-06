@@ -1,7 +1,7 @@
 /**
  * A cloud answer's temporary sub-agents (client contract 1.48, ADR-0050
  * decision 4), under the answer's thinking: one row per child with its
- * dashed-ring avatar (the image of its profile's avatar key, else the brand mark), its profile name, a "Temporary" badge, its steps and
+ * dashed-ring avatar (the image of its profile's avatar key, else the brand mark), its profile name, a "Subagent" badge, its steps and
  * tokens and its status; opened, its own tool calls and its final answer.
  * Open while the child runs. The lane is the shared `SubAgentLaneCard`
  * (issue 1924), the one the workspace transcript draws too.
@@ -19,11 +19,28 @@ import type { CloudSubAgentLane, DelegationNotice } from '@elitea/client-core/st
 
 import { DelegationNotices } from '@/shared/ui/delegation-notices';
 import { SubAgentLaneCard } from '@/shared/ui/sub-agent-lane';
+import { t } from '@/shared/i18n';
 
+import { useTranscriptViewer } from '../../model/transcriptViewerContext';
+import { resolveSemanticStepPresentation } from '../../lib/stepCategory';
 import { AgentAvatar } from './AgentAvatar';
+import { calmBracketGroupSx, calmGroupHeaderSx } from './CalmActivity.styles';
+import { StepCategoryIcon } from './StepCategoryIcon';
 
 function toolLine(item: Extract<CloudSubAgentLane['items'][number], { type: 'tool' }>): string {
   const state = item.ok === undefined ? '…' : item.ok ? '✓' : '✗';
+  const presentation = resolveSemanticStepPresentation({
+    name: item.tool,
+    status: item.ok === undefined ? 'processing' : item.ok ? 'complete' : 'error',
+    toolInputs: item.argsSummary,
+    toolOutputs: item.summary,
+  });
+  const isSemanticSkillOrContext = presentation.category === 'skill' || presentation.category === 'context';
+  if (isSemanticSkillOrContext) {
+    const label = t(presentation.labelKey, presentation.labelDefault);
+    const result = item.summary === undefined ? '' : ` → ${item.summary}`;
+    return `${state} ${label} ${presentation.target}${result}`;
+  }
   const args = item.argsSummary === undefined ? '' : ` ${item.argsSummary}`;
   const result = item.summary === undefined ? '' : ` → ${item.summary}`;
   return `${state} ${item.tool}${args}${result}`;
@@ -46,8 +63,16 @@ const toolLineSx = (theme: Theme) => ({
 
 function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
   // Every cloud child is a temporary participant (decision 7e).
+  const viewer = useTranscriptViewer();
+  const runId = `subagent:${lane.agentId}`;
+  const hasRun = Boolean(viewer?.getRun(runId));
   return (
-    <SubAgentLaneCard lane={{ ...lane, temporary: true }} variant="answer" avatar={<AgentAvatar ephemeral avatarKey={lane.avatar} size="1rem" />}>
+    <SubAgentLaneCard
+      lane={{ ...lane, temporary: true }}
+      variant="answer"
+      avatar={<AgentAvatar ephemeral avatarKey={lane.avatar} size="1rem" />}
+      onOpenTranscript={hasRun && viewer ? () => viewer.openRun(runId) : undefined}
+    >
       {lane.items.map((item, index) => (
         <Typography
           key={item.type === 'tool' ? `c${item.callId}` : `t${String(index)}`}
@@ -78,19 +103,16 @@ export function CloudSubAgents({ lanes, notices }: { readonly lanes: readonly Cl
       {lanes === undefined || lanes.length === 0 ? null : (
         <Box
           data-testid="cloud-subagents"
-          sx={(theme: Theme) => ({
-            width: '100%',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1,
-            p: 1,
-            mb: 1,
-            borderRadius: theme.vars.shape.radiusMd,
-            border: `1px solid ${theme.vars.palette.role.border}`,
-            backgroundColor: theme.vars.palette.role.elevated,
-          })}
+          sx={lanes.length >= 2 ? calmBracketGroupSx : { width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 1, mb: 1 }}
         >
+          {lanes.length >= 2 && (
+            <Box sx={calmGroupHeaderSx}>
+              <StepCategoryIcon category="parallel" />
+              <Typography variant="labelSmall" sx={(theme: Theme) => ({ fontWeight: 500, color: theme.vars.palette.role.signal })}>
+                {t('features.chatMessages.fanoutParallel', 'Parallel · {{count}} concurrent runs', { count: lanes.length })}
+              </Typography>
+            </Box>
+          )}
           {lanes.map((lane) => (
             <Lane key={lane.agentId} lane={lane} />
           ))}

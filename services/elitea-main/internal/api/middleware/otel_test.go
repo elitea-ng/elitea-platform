@@ -157,6 +157,43 @@ func TestOtelMiddleware_AcceptsTrustedContextMarkerAndRejectsPublicHeaders(t *te
 	}
 }
 
+// A trusted in-process hop with no trace header (a platform-listener RPC
+// served through the public handler, internal/transport/platformcall)
+// parents the request span on the span already on the context: the gRPC
+// server span the shared trace option started for the verified peer
+// (ADR-0058 section 11, E8.6a1). Without the marker the same context gets a
+// new root.
+func TestOtelMiddleware_TrustedContextWithoutHeaderParentsOnTheContextSpan(t *testing.T) {
+	prev := otel.GetTracerProvider()
+	tp := sdktrace.NewTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() {
+		_ = tp.Shutdown(context.Background())
+		otel.SetTracerProvider(prev)
+	})
+
+	rpcCtx, rpc := tp.Tracer("test").Start(context.Background(), "rpc", trace.WithSpanKind(trace.SpanKindServer))
+	defer rpc.End()
+	var seenSC trace.SpanContext
+	handler := middleware.OtelMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenSC = trace.SpanContextFromContext(r.Context())
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	trusted := httptest.NewRequest(http.MethodGet, "/api/v2/artifacts", nil).
+		WithContext(middleware.WithTrustedTraceContext(rpcCtx))
+	handler.ServeHTTP(httptest.NewRecorder(), trusted)
+	if seenSC.TraceID() != rpc.SpanContext().TraceID() || seenSC.SpanID() == rpc.SpanContext().SpanID() {
+		t.Fatalf("trusted hop span = %s, want a child of the RPC span in %s", seenSC.TraceID(), rpc.SpanContext().TraceID())
+	}
+
+	unmarked := httptest.NewRequest(http.MethodGet, "/api/v2/artifacts", nil).WithContext(rpcCtx)
+	handler.ServeHTTP(httptest.NewRecorder(), unmarked)
+	if seenSC.TraceID() == rpc.SpanContext().TraceID() {
+		t.Fatal("an unmarked request joined the context's trace instead of starting a new root")
+	}
+}
+
 func TestOtelMiddlewareWithTrust_AcceptsTrustedProxyAndRejectsUntrustedPeer(t *testing.T) {
 	prev := otel.GetTracerProvider()
 	tp := sdktrace.NewTracerProvider()

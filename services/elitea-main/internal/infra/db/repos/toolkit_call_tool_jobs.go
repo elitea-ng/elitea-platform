@@ -262,6 +262,8 @@ func (r *ToolkitCallToolJobsRepository) AdmitToolkitCallTool(
 	if err := bindCodeToolkitChild(ctx, tx, admission); err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}
+	// The admitting request's trace context (ADR-0058 E8.2).
+	traceparent, tracestate := outboxTraceContext(ctx)
 	if err := txQueries.InsertRuntimeCommandOutbox(ctx, sqlcgen.InsertRuntimeCommandOutboxParams{
 		OutboxID:       admission.Record.Outbox.ID,
 		ExecutionID:    admission.Record.Outbox.ExecutionID,
@@ -272,6 +274,8 @@ func (r *ToolkitCallToolJobsRepository) AdmitToolkitCallTool(
 		Priority:       int32(r.policy.Priority),
 		Deadline:       timestamp(timing.Deadline),
 		LimitsRevision: r.policy.LimitsRevision,
+		Traceparent:    traceparent,
+		Tracestate:     tracestate,
 		CreatedAt:      timestamp(timing.AdmittedAt),
 	}); err != nil {
 		return executionapp.AdmissionOutcome{}, fmt.Errorf("insert tool-run command outbox: %w", err)

@@ -19,6 +19,7 @@ import (
 	grpcstatus "google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/browsersession"
@@ -149,6 +150,7 @@ func browserViewConn(requester string, cfg BrowserViewEndpoint) (*grpc.ClientCon
 		grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)),
 		grpc.WithNoProxy(),
 		grpc.WithDisableRetry(),
+		grpctrace.ClientOption(),
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(browserViewMessageBytes), grpc.MaxCallSendMsgSize(64<<10)),
 	)
 }

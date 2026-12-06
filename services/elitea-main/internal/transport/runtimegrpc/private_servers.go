@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	"google.golang.org/grpc"
@@ -155,8 +156,8 @@ func newPrivateServerSet(config PrivateServerConfig, services PrivateServices, l
 	}
 	controlOptions := privateGRPCServerOptions(controlCodec, config.ControlTLS, config.ControlGRPC)
 	outputOptions := privateGRPCServerOptions(outputCodec, config.OutputTLS, config.OutputGRPC)
-	controlServer := grpc.NewServer(controlOptions...)
-	outputServer := grpc.NewServer(outputOptions...)
+	controlServer := grpc.NewServer(append(controlOptions, grpctrace.ServerOption())...)
+	outputServer := grpc.NewServer(append(outputOptions, grpctrace.ServerOption())...)
 	runtimev1.RegisterRuntimeControlServiceServer(controlServer, services.Control)
 	if services.VectorIntrospection != nil {
 		vectorv1.RegisterTokenIntrospectionServiceServer(controlServer, services.VectorIntrospection)

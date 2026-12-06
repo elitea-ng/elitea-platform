@@ -113,6 +113,18 @@ func newCommandOutboxRepository(store sharedStore, expectedStream string) (*Comm
 	}, nil
 }
 
+// outboxTraceContext is the W3C traceparent and tracestate every command
+// outbox INSERT writes (ADR-0058 section 11, E8.2): the span context of the
+// admitting request, taken in the admission transaction because the
+// dispatcher runs later with no request and only copies the stored value
+// into the command.
+//
+// The value is what the TraceContext propagator writes for ctx's span, never
+// a header string as a caller sent it, so it is a valid W3C value or
+// nothing: an absent or invalid span context writes the empty string. A
+// tracestate over its bound is dropped on its own, keeping the traceparent.
+// A public caller's tracestate never reaches here (the HTTP middleware drops
+// it), and baggage is never written.
 func outboxTraceContext(ctx context.Context) (string, string) {
 	if ctx == nil {
 		return "", ""
@@ -141,25 +153,6 @@ func validOutboxHeaderValue(value string, maxBytes int) bool {
 		}
 	}
 	return true
-}
-
-func persistOutboxTraceContext(ctx context.Context, tx sqlExecutor, outboxID string) error {
-	traceparent, tracestate := outboxTraceContext(ctx)
-	if traceparent == "" && tracestate == "" {
-		return nil
-	}
-	if _, err := tx.Exec(ctx, `
-UPDATE elitea_runtime.command_outbox
-SET traceparent = $2,
-    tracestate = $3
-WHERE outbox_id = $1`,
-		outboxID,
-		traceparent,
-		tracestate,
-	); err != nil {
-		return fmt.Errorf("persist command outbox trace context: %w", err)
-	}
-	return nil
 }
 
 func insertCommandOutbox(ctx context.Context, tx sqlExecutor, policy ExecutionDispatchPolicy, record executiondomain.Admission, timing admissionTiming) error {

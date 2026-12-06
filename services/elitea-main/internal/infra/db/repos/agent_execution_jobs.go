@@ -905,6 +905,10 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 			return executionapp.AdmissionOutcome{}, nil, err
 		}
 	}
+	// The trace context of the request that admits the run (ADR-0058 E8.2):
+	// the dispatcher copies it into the command, so the worker continues
+	// this trace.
+	traceparent, tracestate := outboxTraceContext(ctx)
 	if err := txQueries.InsertRuntimeCommandOutbox(
 		ctx,
 		sqlcgen.InsertRuntimeCommandOutboxParams{
@@ -917,13 +921,12 @@ ON CONFLICT (root_execution_id) DO NOTHING`,
 			Priority:       int32(r.policy.Priority),
 			Deadline:       timestamp(timing.Deadline),
 			LimitsRevision: r.policy.LimitsRevision,
+			Traceparent:    traceparent,
+			Tracestate:     tracestate,
 			CreatedAt:      timestamp(timing.AdmittedAt),
 		},
 	); err != nil {
 		return executionapp.AdmissionOutcome{}, nil, fmt.Errorf("insert agent command outbox: %w", err)
-	}
-	if err := persistOutboxTraceContext(ctx, pgxExecutor{queryer: tx}, admission.Record.Outbox.ID); err != nil {
-		return executionapp.AdmissionOutcome{}, nil, err
 	}
 	facts := recordFacts(admission.Record, timing.AdmittedAt, agentApplicationVersionID(admission))
 	facts.applicationID, facts.governed = admission.ApplicationID(), admission.GovernedCredentials

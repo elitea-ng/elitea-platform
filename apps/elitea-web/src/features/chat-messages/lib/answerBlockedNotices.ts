@@ -72,6 +72,15 @@ function kindOfFailureCode(code: string | undefined): BlockedNoticeKind | undefi
   return code !== undefined && Object.hasOwn(FAILURE_CODE_KINDS, code) ? FAILURE_CODE_KINDS[code] : undefined;
 }
 
+/**
+ * The blocked notice a tool action carries (`blockedNotice`, set by the
+ * stream reducer from its `agent_tool_error`), re-parsed because an action
+ * draft's extra fields are untyped; undefined for any other value or kind.
+ */
+export function actionBlockedNotice(action: { readonly [key: string]: unknown }): BlockedNotice | undefined {
+  return toolBlockedNotice({ blocked_notice: action['blockedNotice'] });
+}
+
 /** What the route said about one run, as the hook returns it. */
 export interface RouteNotices {
   /** The typed notices (`blocked_notices`), each with its reference. */

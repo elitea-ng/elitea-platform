@@ -155,6 +155,17 @@ function resolveActionCreatedAt(
  * have is a detail-only column the modal fetches on open (#951). Dropping it
  * here would silently lose a step the API says exists.
  */
+function resolveLlmStatus(step: ThinkingStepWire): { readonly status: string; readonly isError: boolean } {
+  const isError = Boolean(step.is_error || step.status === ToolActionStatus.error);
+  if (isError) return { status: ToolActionStatus.error, isError: true };
+  if (step.status === ToolActionStatus.cancelled) return { status: ToolActionStatus.cancelled, isError: false };
+  if (step.status === ToolActionStatus.actionRequired) return { status: ToolActionStatus.actionRequired, isError: false };
+  if (step.status === ToolActionStatus.processing || step.status === 'running') {
+    return { status: ToolActionStatus.processing, isError: false };
+  }
+  return { status: ToolActionStatus.complete, isError: false };
+}
+
 function buildLlmToolAction(
   step: ThinkingStepWire,
   fallbackCreatedAt: string,
@@ -164,6 +175,7 @@ function buildLlmToolAction(
   if ((!text || !text.trim()) && step.trace_step_id === undefined) return undefined;
   const { modelName, toolName } = resolveLlmResponseMetadata(step);
   const endedAt = step.timestamp_finish || fallbackCreatedAt;
+  const { status, isError } = resolveLlmStatus(step);
   return {
     ...traceStepIdentity(step),
     type: TOOL_ACTION_TYPES.Llm,
@@ -171,7 +183,9 @@ function buildLlmToolAction(
     parent_agent_name: step.parent_agent_name || null,
     ...restoredOwner(step),
     id: step.message?.id,
-    status: ToolActionStatus.complete,
+    status,
+    ...(isError ? { isError: true } : {}),
+    ...(step.has_thinking === undefined ? {} : { hasThinking: step.has_thinking }),
     toolInputs: '',
     toolOutputs: text ?? '',
     toolMeta: { ls_model_name: modelName },
@@ -214,23 +228,35 @@ function resolveToolActionName(step: ToolCallStepWire): string {
   return step.tool_name || step.name || 'Tool Call';
 }
 
+function extractSemanticToolMeta(step: ToolCallStepWire): Record<string, unknown> {
+  const toolMeta = step.tool_meta ?? {};
+  const nestedMeta = toolMeta.metadata ?? {};
+  const meta = step.metadata ?? {};
+  const out: Record<string, unknown> = {
+    agent_type: toolMeta.agent_type ?? nestedMeta.agent_type ?? meta.agent_type,
+  };
+  if (toolMeta.display_target !== undefined) out.display_target = toolMeta.display_target;
+  if (toolMeta.loaded_skill !== undefined) out.loaded_skill = toolMeta.loaded_skill;
+  const fanout = nestedMeta.fanout_v1 ?? meta.fanout_v1;
+  if (fanout !== undefined) out.fanout_v1 = fanout;
+  if (step.pause) out.pause = step.pause;
+  return out;
+}
+
 /** `toolMeta` object (lines 225-236). */
-function buildToolCallMeta(
-  step: ToolCallStepWire,
-  toolkitName: string,
-  toolkitType: string,
-): Record<string, unknown> {
+function buildToolCallMeta(step: ToolCallStepWire, toolkitName: string, toolkitType: string): Record<string, unknown> {
+  const toolMeta = step.tool_meta ?? {};
+  const meta = step.metadata ?? {};
   return {
-    ls_model_name: step.tool_meta?.model_name,
+    ls_model_name: toolMeta.model_name,
     toolkit_name: toolkitName,
-    display_name: step.tool_meta?.display_name || step.tool_meta?.metadata?.display_name,
+    display_name: toolMeta.display_name || toolMeta.metadata?.display_name,
     toolkit_type: toolkitType,
-    mcp_server_url: step.metadata?.mcp_server_url,
-    langgraph_node: step.metadata?.langgraph_node,
-    icon_meta: step.tool_meta?.icon_meta,
-    agent_type: step.tool_meta?.metadata?.agent_type,
+    mcp_server_url: meta.mcp_server_url,
+    langgraph_node: meta.langgraph_node,
+    icon_meta: toolMeta.icon_meta,
+    ...extractSemanticToolMeta(step),
     ...codeDebugToolMeta(step),
-    ...(step.pause ? { pause: step.pause } : {}),
   };
 }
 
@@ -283,6 +309,18 @@ function restoredOwner(step: ThinkingStepWire): { parent_agent_call_id?: string;
   };
 }
 
+function resolveToolCallStatus(step: ToolCallStepWire): { readonly status: string; readonly isError: boolean } {
+  const rawStatus = step.status ?? step.metadata?.status;
+  const isError = Boolean(step.error || step.is_error === true || rawStatus === ToolActionStatus.error);
+  if (isError) return { status: ToolActionStatus.error, isError: true };
+  if (rawStatus === ToolActionStatus.cancelled) return { status: ToolActionStatus.cancelled, isError: false };
+  if (rawStatus === ToolActionStatus.actionRequired) return { status: ToolActionStatus.actionRequired, isError: false };
+  if ((rawStatus === ToolActionStatus.processing || rawStatus === 'running') && !step.timestamp_finish) {
+    return { status: ToolActionStatus.processing, isError: false };
+  }
+  return { status: ToolActionStatus.complete, isError: false };
+}
+
 /** The tool-call branch (lines 192-246). */
 function buildToolCallAction(
   step: ToolCallStepWire,
@@ -294,6 +332,7 @@ function buildToolCallAction(
   const toolkitName = resolveToolkitName(step, toolNameRaw);
   const toolkitType = resolveToolkitType(step, toolkitName, tools);
   const endedAt = step.timestamp_finish || fallbackCreatedAt;
+  const { status, isError } = resolveToolCallStatus(step);
   return {
     ...traceStepIdentity(step),
     type: TOOL_ACTION_TYPES.Tool,
@@ -303,7 +342,7 @@ function buildToolCallAction(
     parent_agent_call_id: step.metadata?.parent_agent_call_id,
     ...persistedHierarchy(step.metadata),
     id: step.tool_run_id,
-    status: ToolActionStatus.complete,
+    status,
     toolInputs: step.tool_inputs,
     toolOutputs: step.tool_output,
     toolMeta: buildToolCallMeta(step, toolkitName, toolkitType),
@@ -311,7 +350,7 @@ function buildToolCallAction(
     ended_at: endedAt,
     timestamp: endedAt,
     content: step.content || convertJsonToString(step.error ?? ''),
-    isError: Boolean(step.error),
+    isError,
   };
 }
 
@@ -322,7 +361,7 @@ function isWrapperCompletion(action: ToolActionDraft, name: string): boolean {
     !action.parent_agent_name &&
     (action.name === name || action.original_name === name) &&
     !action.isError &&
-    !!action.toolOutputs
+    Boolean(action.toolOutputs || (action.traceStepId !== undefined && action.status === ToolActionStatus.complete))
   );
 }
 

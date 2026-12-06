@@ -8,7 +8,7 @@
  * reason the reducer carries the flag this file renders.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
@@ -42,11 +42,29 @@ describe('ActionView', () => {
     expect(screen.getByTestId('chat-tool-action-partial-output')).toHaveTextContent(/partial output/i);
   });
 
-  it('says nothing of the kind for an ordinary complete result', () => {
-    renderWithTheme(<ActionView action={{ name: 'read_file', toolOutputs: 'a short result' }} />);
+  it('collapses settled output by default, expands inline metadata + View details on click, and opens ToolModal from View details', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(
+      <ActionView
+        action={{
+          name: 'read_file',
+          status: 'complete',
+          created_at: '2026-12-04T10:00:00.000Z',
+          ended_at: '2026-12-04T10:00:00.290Z',
+          timestamp: '2026-12-04T10:00:00.290Z',
+          toolOutputs: 'a short result',
+        }}
+      />,
+    );
 
     expect(screen.queryByTestId('chat-tool-action-partial-output')).toBeNull();
-    expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('a short result');
+    expect(screen.getByTestId('chat-tool-action')).not.toHaveTextContent('a short result');
+    await user.click(screen.getByTestId('chat-tool-action'));
+    expect(screen.getByTestId('chat-tool-action-meta')).toHaveTextContent('290ms · Complete');
+    expect(screen.getByTestId('chat-tool-action-preview')).toHaveTextContent('a short result');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByTestId('chat-tool-action-view-details'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('a short result');
   });
 
   it('says nothing of the kind for a chunked output that DID arrive whole', () => {
@@ -89,7 +107,8 @@ describe('ActionView', () => {
         }}
       />,
     );
-    expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('wrote report.json');
+    expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('write_report');
+    expect(screen.getByTestId('chat-tool-action')).not.toHaveTextContent('wrote report.json');
   });
 
   it('does not mount ToolModal or stringify complex inputs while closed across many rows, and lazy-mounts on click', async () => {
@@ -114,7 +133,10 @@ describe('ActionView', () => {
 
     const rows = screen.getAllByTestId('chat-tool-action');
     await userEvent.click(rows[0]!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(serializeSpy).not.toHaveBeenCalled();
 
+    await userEvent.click(within(rows[0]!).getByTestId('chat-tool-action-view-details'));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(serializeSpy).toHaveBeenCalledTimes(1);
   });

@@ -139,7 +139,8 @@ export interface ChatMessageListProps {
   readonly assistant?: ChatMessageListAssistant | undefined;
   /**
    * Steering during execution (contract 1.27): shows each answer's delivered steering messages under it, and
-   * someone else's that still wait. The reader's own waiting ones are the composer's queue.
+   * someone else's that still wait. Can also carry the optional left-column `footer` (composer + starters)
+   * and `centered` mode so empty, starter-visible, and active states share one stable React tree slot.
    */
-  readonly steering?: boolean | undefined;
+  readonly steering?: boolean | { readonly enabled?: boolean; readonly footer?: ReactNode; readonly centered?: boolean } | undefined;
 }
