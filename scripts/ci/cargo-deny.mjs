@@ -66,10 +66,30 @@ export function ignoreProblems(denyToml, today = new Date()) {
   return problems;
 }
 
-export function main({ root = ROOT, run = spawnSync, out = console.log, err = console.error, today = new Date() } = {}) {
+/**
+ * Where cargo-deny keeps the advisory databases when deny.toml names no
+ * `db-path` (it names none): `$CARGO_HOME/advisory-dbs`.
+ */
+export function advisoryDbDir(env = process.env) {
+  const cargoHome = env.CARGO_HOME || path.join(env.HOME || "", ".cargo");
+  return path.join(cargoHome, "advisory-dbs");
+}
+
+/** Whether a fetched advisory database is on disk under `dir`. */
+export function advisoryDbPresent(dir, readdir = fs.readdirSync) {
+  try {
+    return readdir(dir).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export function main({ root = ROOT, run = spawnSync, out = console.log, err = console.error, today = new Date(), dbPresent = () => advisoryDbPresent(advisoryDbDir()) } = {}) {
   const listing = run("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 });
   const { dirs, problems } = workspacesToScan(String(listing.stdout).split("\n").filter(Boolean));
   problems.push(...ignoreProblems(fs.readFileSync(path.join(root, "deny.toml"), "utf8"), today));
+  // Every check runs --offline, so the database must already be on disk.
+  if (!dbPresent()) problems.push(`no advisory database under ${advisoryDbDir()}: run \`cargo deny --manifest-path libs/rust/Cargo.toml fetch db\` first (the workflow's fetch step does)`);
   for (const p of problems) err(`::error::${p}`);
   if (problems.length) return 1;
   let failed = 0;

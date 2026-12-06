@@ -135,7 +135,10 @@ async fn serve() -> ExitCode {
     // OTLP only while the deployment names a collector (ADR-0058 E8.5): no
     // endpoint, no exporter and no connection. The events inside the spans
     // (file names, skip details) are never exported.
-    let telemetry = telemetry::init_spans_only("elitea-doc-extractor");
+    let telemetry = telemetry::init_spans_only(
+        "elitea-doc-extractor",
+        &[elitea_doc_extractor::service::TRACE_TARGET],
+    );
     let exporting = telemetry.exporting();
     let code = serve_with(exporting).await;
     telemetry.shutdown().await;

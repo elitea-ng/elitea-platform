@@ -849,6 +849,12 @@ fn skip_for(error: &DocumentError) -> ExtractSkip {
     skip(reason, error.to_string())
 }
 
+/// The `tracing` target of [`extract_span`], the one target the extractor
+/// exports spans of (`telemetry::init_spans_only` in `main.rs`): a span of
+/// any other target, the extractor's own or a dependency's, never leaves the
+/// process.
+pub const TRACE_TARGET: &str = "elitea_doc_extractor::trace";
+
 /// The name of the span of one `Extract` call (ADR-0058 E8.5).
 pub const EXTRACT_SPAN: &str = "elitea.extract.v1.DocumentExtractService/Extract";
 
@@ -860,7 +866,7 @@ pub const EXTRACT_SPAN: &str = "elitea.extract.v1.DocumentExtractService/Extract
 #[must_use]
 pub fn extract_span() -> tracing::Span {
     tracing::info_span!(
-        target: "elitea_doc_extractor::trace",
+        target: TRACE_TARGET,
         parent: None,
         "extract",
         otel.name = EXTRACT_SPAN,
@@ -873,8 +879,9 @@ pub fn extract_span() -> tracing::Span {
 }
 
 /// Record the bounded outcome of an `Extract` call on its span: `text`,
-/// `skip` with the skip reason's protocol name, or `refused` with the
-/// status code.
+/// `skip` with the skip reason's protocol name, `refused` with the status
+/// code's name as the Go handlers and `elitea-trace-grpc` write it
+/// (`INVALID_ARGUMENT`), or `empty` for a response with no outcome.
 pub fn record_extract_outcome(
     span: &tracing::Span,
     result: &Result<Response<ExtractResponse>, Status>,
@@ -895,6 +902,8 @@ pub fn record_extract_outcome(
                     .as_str_name(),
             );
         }
+        // A response with no outcome: this server never sends one (every
+        // path sets text or skip), kept bounded rather than unrecorded.
         Ok(None) => {
             span.record("extract.outcome", "empty");
         }
@@ -902,7 +911,7 @@ pub fn record_extract_outcome(
             span.record("extract.outcome", "refused");
             span.record(
                 "rpc.response.status_code",
-                format!("{:?}", status.code()).as_str(),
+                elitea_trace_grpc::code_name(i32::from(status.code())).unwrap_or("UNKNOWN"),
             );
             span.record("otel.status_code", "error");
         }

@@ -142,7 +142,12 @@ untrusted documents, so what it exports is held to the minimum. One span per
 `Extract` call (`elitea.extract.v1.DocumentExtractService/Extract`), always a
 root (it reads no trace context; the worker's own client span stands for the
 hop), with the outcome class (`text`, `skip` and the skip reason's protocol
-name, or `refused` and the status code) and nothing else. The log lines
+name, `refused` and the status code's name such as `INVALID_ARGUMENT`, or
+`empty` for a response with no outcome, which this server never sends) and
+no other request-derived attribute. Only spans of the target
+`elitea_doc_extractor::trace` are exported (`service::TRACE_TARGET`): a span
+any other code opens, a dependency's included, never leaves the process,
+and `RUST_LOG` does not change that. The log lines
 inside a call (file names, content types, skip details) stay on stderr: the
 events inside a span are never exported. `tests/trace_export.rs` plants
 markers in a file name, a content type and the document text and checks that

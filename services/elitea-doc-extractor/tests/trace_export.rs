@@ -215,6 +215,9 @@ async fn each_extract_call_is_a_span_at_the_collector_with_no_document_content()
             ("OTEL_EXPORTER_OTLP_ENDPOINT", collector.address.as_str()),
             // Export within a fraction of a second rather than the default 5 s.
             ("OTEL_BSP_SCHEDULE_DELAY", "100"),
+            // Quiet log lines do not stop span export: the exported span
+            // target does not follow RUST_LOG.
+            ("RUST_LOG", "warn"),
         ],
         Stdio::null(),
     );
@@ -274,17 +277,31 @@ async fn each_extract_call_is_a_span_at_the_collector_with_no_document_content()
     }
 }
 
-/// The serving line's `span_export` field, read from the child's stderr.
+/// How long the child may take to print its serving line.
+const SERVING_LINE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The serving line's `span_export` field, read from the child's stderr. A
+/// child that never prints it fails the test after [`SERVING_LINE_TIMEOUT`]
+/// (and is killed) rather than hanging it.
 fn span_export_reported(env: &[(&str, &str)]) -> String {
     let mut extractor = start(env, Stdio::piped());
     let stderr = extractor.child.stderr.take().expect("stderr");
-    let line = BufReader::new(stderr)
-        .lines()
-        .map_while(Result::ok)
-        .find(|line| line.contains("elitea-doc-extractor serving"))
-        .expect("the serving line");
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let line = BufReader::new(stderr)
+            .lines()
+            .map_while(Result::ok)
+            .find(|line| line.contains("elitea-doc-extractor serving"));
+        let _ = sender.send(line);
+    });
+    let line = receiver.recv_timeout(SERVING_LINE_TIMEOUT);
+    // Kills the child, which closes its stderr and ends the reader.
     drop(extractor);
-    line
+    match line {
+        Ok(Some(line)) => line,
+        Ok(None) => panic!("the extractor exited without its serving line"),
+        Err(_) => panic!("no serving line within {SERVING_LINE_TIMEOUT:?}"),
+    }
 }
 
 #[test]

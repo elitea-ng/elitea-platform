@@ -103,8 +103,10 @@ where
                     let keep = (!ended).then_some(span);
                     Ok(response.map(|body| TracedBody::new(body, keep, false)))
                 }
+                // A transport error (refused connection, TLS failure, reset,
+                // timeout) carries no gRPC status: the span is an error and
+                // names no code rather than guess one.
                 Err(error) => {
-                    span.record("rpc.response.status_code", "UNAVAILABLE");
                     span.record("otel.status_code", "error");
                     Err(error)
                 }

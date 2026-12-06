@@ -954,6 +954,7 @@ version = "0.1.0"
 dependencies = [
  "elitea-doc-extract",
  "elitea-engine-sidecar",
+ "elitea-trace-grpc",
  "hyper-util",
  "prost",
  "protoc-bin-vendored",
@@ -980,6 +981,19 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "elitea-trace-grpc"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "http-body",
+ "opentelemetry",
+ "pin-project-lite",
+ "tower",
+ "tracing",
+ "tracing-opentelemetry",
 ]
 
 [[package]]

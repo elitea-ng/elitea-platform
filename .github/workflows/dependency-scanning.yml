@@ -200,6 +200,7 @@ jobs:
       # read Username"), so the fetch has a bounded retry and fails with a
       # message that says what failed when the database stays unreachable.
       - name: Fetch the advisory database (bounded retry)
+        id: advisory-db
         if: ${{ !cancelled() && steps.reach.outputs.rust == 'true' }}
         run: |
           set -uo pipefail
@@ -214,6 +215,8 @@ jobs:
           done
           echo "::error::cargo deny could not fetch the RustSec advisory database after 4 attempts; no manifest was scanned"
           exit 1
+      # Only after the database arrived: without it every --offline check
+      # would fail, once per workspace, after the fetch step already said why.
       - name: cargo-deny over every Cargo.lock
-        if: ${{ !cancelled() && steps.reach.outputs.rust == 'true' }}
+        if: ${{ !cancelled() && steps.reach.outputs.rust == 'true' && steps.advisory-db.outcome == 'success' }}
         run: node scripts/ci/cargo-deny.mjs

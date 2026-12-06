@@ -10,7 +10,8 @@
   a new trace.
 - The document extractor (`elitea-doc-extractor`) records one span per
   `Extract` call (`elitea.extract.v1.DocumentExtractService/Extract`) with
-  the outcome class only. The log lines inside a call (file names, content
+  the outcome class only, and exports no other span (its own or a
+  dependency's), whatever `RUST_LOG` says. The log lines inside a call (file names, content
   types, skip details) stay on stderr and are never exported. The binary now
   links the OTLP span exporter. It is the extractor's one network client, and
   it exists only while a collector endpoint is set.
@@ -30,8 +31,11 @@
   listener. elitea-vector continues a trace only from a caller whose client
   certificate the handshake verified. A caller with a bearer token alone
   starts its own trace. Each call is a client span in the caller and a
-  server span in the service, named after the gRPC method, with the method
-  and the status code as its only attributes.
+  server span in the service, named after the gRPC method. The method and
+  the status code (none when the connection itself failed) are the only
+  attributes taken from the call; the tracing library adds where in the
+  service's own code the span was opened (`code.*`, `thread.*`). These hop
+  spans are exported whatever `RUST_LOG` says.
 
 **Who is affected.** Installs that export traces: the egress proxy, the
 extractor, elitea-vector and the engines now add spans to the traces of the

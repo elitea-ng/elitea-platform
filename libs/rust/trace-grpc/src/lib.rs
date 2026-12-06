@@ -21,8 +21,11 @@
 //!   and on a server only the methods it was told it serves
 //!   ([`TraceServerLayer::new`]). A call to any other path gets no span, so a
 //!   peer cannot add a span name. `grpc.health.v1` calls get no span.
-//! * A span carries the method and the gRPC status code, nothing else: no
-//!   peer address, no metadata, no message.
+//! * A span carries the method and the gRPC status code (none for a
+//!   transport failure, which has no status) and no other request-derived
+//!   attribute: no peer address, no metadata, no message. tracing-opentelemetry
+//!   adds its call-site metadata (`code.*`, `thread.*`, `target`, `level`,
+//!   `busy_ns`, `idle_ns`), which names this crate's code, not the request.
 //!
 //! The signed-in caller rule of the public edge (a signed-in caller's trace
 //! continues, an anonymous one is only linked, `tracestate` from a public
@@ -68,6 +71,18 @@ const STATUS_NAMES: [&str; 17] = [
     "UNAUTHENTICATED",
 ];
 
+/// The name of gRPC status code `code` (`INVALID_ARGUMENT` for 3), the value
+/// of the `rpc.response.status_code` span attribute, or `None` for anything
+/// that is not one of the 17 codes. For spans opened outside this crate (the
+/// document extractor's), so every service spells the attribute one way.
+#[must_use]
+pub fn code_name(code: i32) -> Option<&'static str> {
+    usize::try_from(code)
+        .ok()
+        .and_then(|index| STATUS_NAMES.get(index))
+        .copied()
+}
+
 /// The name of a `grpc-status` header value, or `None` for anything that is
 /// not one of the 17 codes.
 fn status_name(headers: &http::HeaderMap) -> Option<(u8, &'static str)> {
@@ -101,6 +116,16 @@ fn method_name(path: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn code_names_are_the_go_handlers_names() {
+        assert_eq!(super::code_name(0), Some("OK"));
+        assert_eq!(super::code_name(3), Some("INVALID_ARGUMENT"));
+        assert_eq!(super::code_name(8), Some("RESOURCE_EXHAUSTED"));
+        assert_eq!(super::code_name(16), Some("UNAUTHENTICATED"));
+        assert_eq!(super::code_name(17), None);
+        assert_eq!(super::code_name(-1), None);
+    }
+
     use super::*;
 
     #[test]

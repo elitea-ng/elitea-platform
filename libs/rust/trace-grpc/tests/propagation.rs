@@ -186,7 +186,8 @@ async fn an_internal_call_is_one_trace_the_server_span_is_the_client_span_s_chil
         .clone()
         .expect("the handler ran");
     assert_eq!(seen.span_id(), server.span_context.span_id());
-    // Method and status code, nothing else.
+    // Method and status code, and no other request-derived attribute (the
+    // rest is tracing-opentelemetry's own call-site metadata).
     for span in [&client, &server] {
         let keys: Vec<&str> = span
             .attributes
@@ -209,6 +210,42 @@ async fn an_internal_call_is_one_trace_the_server_span_is_the_client_span_s_chil
             );
         }
     }
+}
+
+#[tokio::test]
+async fn a_transport_failure_is_an_error_span_that_names_no_status_code() {
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    let _guard = tracing::subscriber::set_default(subscriber);
+    // A port nothing listens on: the connection is refused, no gRPC status.
+    let address = {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        listener.local_addr().unwrap()
+    };
+    let channel = Endpoint::from_shared(format!("http://{address}"))
+        .unwrap()
+        .connect_lazy();
+    assert!(call(channel).await.is_err());
+
+    let finished = spans(&exporter, &[SpanKind::Client]).await;
+    let client = one(&finished, &SpanKind::Client);
+    assert!(
+        matches!(client.status, opentelemetry::trace::Status::Error { .. }),
+        "{:?}",
+        client.status
+    );
+    assert!(
+        !client
+            .attributes
+            .iter()
+            .any(|attribute| attribute.key.as_str() == "rpc.response.status_code"),
+        "a transport failure must not guess a status code: {:?}",
+        client.attributes
+    );
 }
 
 #[tokio::test]

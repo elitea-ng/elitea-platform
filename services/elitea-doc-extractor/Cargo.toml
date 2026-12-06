@@ -24,6 +24,10 @@ elitea-doc-extract = { path = "../../libs/rust/doc-extract", features = ["docume
 # extractor reads untrusted documents, and without a collector it has
 # nowhere to send anything. Compose runs it with `network_mode: none`.
 elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar", default-features = false, features = ["telemetry"] }
+# `code_name`: the span's status code spelled as every other service spells
+# it. The crate's tower layers are not used here (the extractor reads no
+# trace context).
+elitea-trace-grpc = { path = "../../libs/rust/trace-grpc" }
 # The client connector over the socket (`healthcheck`, the tests).
 hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
 prost = "=0.14.4"

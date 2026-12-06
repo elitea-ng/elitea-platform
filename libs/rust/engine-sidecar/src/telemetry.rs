@@ -10,7 +10,10 @@
 //! reads per model call.
 //!
 //! Log lines stay exactly as they were — `RUST_LOG` filter (default `info`),
-//! stderr — because a worker child's stderr is relayed by its parent.
+//! stderr — because a worker child's stderr is relayed by its parent. The
+//! exporter takes what `RUST_LOG` lets through plus, always, the gRPC trace
+//! layer's spans ([`init`]), or only named span targets
+//! ([`init_spans_only`]).
 //! Telemetry never fails a start: an exporter that cannot be built is
 //! reported on stderr and the process runs without it.
 //!
@@ -83,39 +86,74 @@ pub fn export_enabled(
         .any(|value| !value.trim().is_empty())
 }
 
+/// The `tracing` target of the gRPC trace layer's spans (`elitea-trace-grpc`).
+/// [`init`] exports them whatever `RUST_LOG` says: quieting the log lines
+/// must not silently stop the hop spans.
+pub const TRACE_GRPC_TARGET: &str = "elitea_trace_grpc";
+
 /// Install the process's tracing as `service_name`. Must run inside a Tokio
 /// runtime (the batch exporter is a task on it). A second call in one
 /// process installs nothing and exports nothing.
+///
+/// The exporter takes what `RUST_LOG` lets through (default `info`), and the
+/// gRPC trace layer's spans ([`TRACE_GRPC_TARGET`]) always.
 pub fn init(service_name: &'static str) -> Telemetry {
-    install(service_name, true)
+    install(service_name, Export::Filtered)
 }
 
-/// [`init`] for a process whose log lines may name what it handles (the
-/// document extractor's lines carry file names and skip details): spans are
-/// exported, the events inside them are not, so a log line never leaves the
-/// process through the span exporter. Log lines on stderr are unchanged.
-pub fn init_spans_only(service_name: &'static str) -> Telemetry {
-    install(service_name, false)
+/// [`init`] for a process whose spans and log lines may name what it handles
+/// (the document extractor's carry file names and skip details): only the
+/// spans whose `tracing` target is one of `targets` (or under one, `a::b`
+/// under `a`) are exported, whatever `RUST_LOG` says, and never an event, so
+/// a log line or a dependency's span never leaves the process through the
+/// span exporter. Log lines on stderr are unchanged.
+pub fn init_spans_only(service_name: &'static str, targets: &'static [&'static str]) -> Telemetry {
+    install(service_name, Export::SpansOf(targets))
 }
 
-fn install(service_name: &'static str, span_events: bool) -> Telemetry {
+/// What the span exporter takes.
+#[derive(Clone, Copy)]
+enum Export {
+    /// `RUST_LOG`'s selection, events included, and the trace layer's spans.
+    Filtered,
+    /// Only spans of these targets.
+    SpansOf(&'static [&'static str]),
+}
+
+/// Whether `target` is one of `allowed` or a module under one.
+fn target_in(target: &str, allowed: &[&str]) -> bool {
+    allowed.iter().any(|allowed| {
+        target
+            .strip_prefix(allowed)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
+    })
+}
+
+fn install(service_name: &'static str, export: Export) -> Telemetry {
+    type Boxed = Box<dyn Layer<tracing_subscriber::Registry> + Send + Sync>;
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     let fmt = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
         .with_filter(filter());
     let provider = provider(service_name);
-    let otel = provider.as_ref().map(|provider| {
-        tracing_opentelemetry::layer()
-            .with_tracer(provider.tracer(service_name))
-            .with_filter(
-                filter().and(filter_fn(move |metadata: &tracing::Metadata<'_>| {
-                    span_events || metadata.is_span()
-                })),
-            )
+    let otel = provider.as_ref().map(|provider| -> Boxed {
+        let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer(service_name));
+        match export {
+            Export::Filtered => layer
+                .with_filter(filter().or(filter_fn(|metadata: &tracing::Metadata<'_>| {
+                    metadata.is_span() && target_in(metadata.target(), &[TRACE_GRPC_TARGET])
+                })))
+                .boxed(),
+            Export::SpansOf(targets) => layer
+                .with_filter(filter_fn(move |metadata: &tracing::Metadata<'_>| {
+                    metadata.is_span() && target_in(metadata.target(), targets)
+                }))
+                .boxed(),
+        }
     });
     if tracing_subscriber::registry()
-        .with(fmt)
         .with(otel)
+        .with(fmt)
         .try_init()
         .is_err()
     {
@@ -170,6 +208,24 @@ fn provider(service_name: &'static str) -> Option<SdkTracerProvider> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_target_matches_itself_and_its_modules_only() {
+        let allowed = ["elitea_doc_extractor::trace"];
+        assert!(target_in("elitea_doc_extractor::trace", &allowed));
+        assert!(target_in("elitea_doc_extractor::trace::inner", &allowed));
+        assert!(!target_in("elitea_doc_extractor::tracer", &allowed));
+        assert!(!target_in("elitea_doc_extractor", &allowed));
+        assert!(!target_in("elitea_doc_extract", &allowed));
+        assert!(!target_in("xberg::pdf", &allowed));
+        assert!(!target_in("anything", &[]));
+    }
+
+    #[cfg(feature = "server")]
+    #[test]
+    fn the_always_exported_target_is_the_trace_layers() {
+        assert_eq!(TRACE_GRPC_TARGET, elitea_trace_grpc::TARGET);
+    }
 
     #[test]
     fn export_follows_the_sdk_switches() {
