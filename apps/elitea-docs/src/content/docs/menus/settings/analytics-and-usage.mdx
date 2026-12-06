@@ -25,6 +25,8 @@ Choose a date range with the quick presets (Today/Last 7d/Last 30d/Last 90d) or 
 
 Select **Export to Excel** to download all tabs for the selected range as a single workbook.
 
+The counts in an administrator's [User activity summary](/admin/users-and-roles#activity-summary) link here with `?user_id=<id>`: the page then opens on the Users tab with that person's detail, for the selected project.
+
 <Note title="What counts as an LLM call">
 The LLM calls, tokens, active users and cost figures count completed model calls only. A model call is a request to a model route: chat, completions, embeddings, responses, messages, images, audio or realtime. A completed call is one the gateway answered with a status below 400. A budget refusal, a rate limit, a validation error or a provider failure is not counted, because the Usage tab does not bill it. The Agents & Pipelines tab counts every model-call attempt, because it shows errors. The Health tab counts every request on every route, including model listings and requests to unknown paths, because it exists to show what failed. Analytics reads the gateway request log, which keeps 92 days of requests.
 </Note>

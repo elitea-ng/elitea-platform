@@ -44,6 +44,17 @@ It covers what the audit trail records:
 
 It does not cover chats, agent and pipeline runs, model calls or ordinary content edits. For a person who only chats, the drawer is usually empty: an empty drawer means "no administrative or security actions", not "no activity".
 
+### Activity summary
+
+Above the audit rows, the **Activity summary** shows what the person did use in the drawer's date range, one entry per UTC day with at least one call:
+
+- **Model calls**: the completed model calls the person made, in any project. A refused or failed call is not counted, and neither are requests that are not model calls, such as listing models.
+- **Runs that called a model**: the different agent or pipeline runs those calls were made for. A run that made no model call is not counted, so this is not every run the person started.
+
+Both come from the gateway's request log, the same record the [Analytics](/menus/settings/analytics-and-usage) Overview and Users tabs read, with the same day boundaries (UTC). Calls made by runs no person started (scheduled, webhook and indexing runs, and idle compaction) are left out, as they are from the person's figures on Analytics. The request log keeps 92 days, so the summary covers at most 90 days: choose a shorter range if the drawer's range is longer. Each count links to Analytics › Users with the person's detail open, for the project selected in the main app.
+
+The summary shows counts only, behind the same permission as the drawer (`models.admin.audit_trail.view`). A deleted account has no summary.
+
 The search box matches the action, the entity name, the request route and the email; `%` and `_` match themselves. With the user fixed, the Traces view lists every trace that has at least one of this user's events, so a trace may also hold someone else's events; Spans lists only this user's.
 
 ## Several administration roles per person
