@@ -67,6 +67,10 @@ type AuditEventsConfig struct {
 	BatchSize     int
 	Timeout       time.Duration
 	Logger        *slog.Logger
+	// SignalsVariable is ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED (nil: unset),
+	// the first input of the per-sink signal switch (signals_switch.go).
+	// Read by the signal relay only.
+	SignalsVariable *bool
 }
 
 // AuditEventsRelay tails centry.audit_events and sends new rows to each sink.
@@ -133,6 +137,8 @@ type AuditEventsRelay struct {
 	db   DB
 	cfg  AuditEventsConfig
 	spec streamSpec
+	// gate is the per-sink signal switch; nil on the other streams.
+	gate *signalGate
 
 	// pass serialises Drain within the process; the advisory lock does so
 	// across replicas.
@@ -534,6 +540,11 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	if _, err := r.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
 		return 0, fmt.Errorf("audit events export: ensure sink records: %w", err)
 	}
+	configured := names
+	sinks, names, err := r.switchedOn(ctx, names)
+	if err != nil {
+		return 0, err
+	}
 	ensure := ensureCursorsSQL(r.spec.headsSQL())
 	if r.spec.chainOrdered {
 		ensure = ensureChainCursorsSQL
@@ -544,7 +555,7 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	if _, err := r.db.Exec(ctx, ensure, r.spec.stream, names, r.cfg.FromBeginning); err != nil {
 		return 0, fmt.Errorf("audit events export: ensure cursors: %w", err)
 	}
-	deleted, disabled, released, err := r.pruneSinks(ctx, names)
+	deleted, disabled, released, err := r.pruneSinks(ctx, configured)
 	if err != nil {
 		return 0, fmt.Errorf("audit events export: prune sink records: %w", err)
 	}
@@ -554,7 +565,7 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	}
 	total := 0
 	var errs []error
-	for _, sink := range r.cfg.Sinks {
+	for _, sink := range sinks {
 		n, err := r.drainSink(ctx, sink)
 		total += n
 		if err != nil {
@@ -562,6 +573,51 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 		}
 	}
 	return total, errors.Join(errs...)
+}
+
+// switchedOn returns the sinks this pass serves and their names: every
+// configured sink, or on the signal stream those whose signal switch is on.
+// On a sink's transition to off (the first pass that sees it off, or off
+// after on) it deletes the sink's stream positions and logs the off notice;
+// a sink that stays off gets neither again, since nothing recreates its
+// positions while it is off.
+func (r *AuditEventsRelay) switchedOn(ctx context.Context, names []string) ([]Sink, []string, error) {
+	if r.gate == nil {
+		return r.cfg.Sinks, names, nil
+	}
+	off, err := r.gate.sinksOff(ctx, r.db, names)
+	if err != nil {
+		return nil, nil, fmt.Errorf("audit events export: %w", err)
+	}
+	turnedOff := make([]string, 0, len(off))
+	reasons := map[string]SignalSwitchReason{}
+	sinks := make([]Sink, 0, len(r.cfg.Sinks))
+	onNames := make([]string, 0, len(names))
+	for _, sink := range r.cfg.Sinks {
+		name := sink.Name()
+		why, isOff := off[name]
+		if r.gate.observe(name, why, isOff) {
+			turnedOff, reasons[name] = append(turnedOff, name), why
+		}
+		if !isOff {
+			sinks, onNames = append(sinks, sink), append(onNames, name)
+		}
+	}
+	if len(turnedOff) == 0 {
+		return sinks, onNames, nil
+	}
+	if _, err := r.db.Exec(ctx, releaseSignalPositionsSQL, r.spec.stream, turnedOff); err != nil {
+		// Forget the transitions, so the next pass deletes and notices again.
+		r.gate.forget(turnedOff)
+		return nil, nil, fmt.Errorf("audit events export: release the positions of sinks with signals off: %w", err)
+	}
+	for _, name := range turnedOff {
+		why := reasons[name]
+		r.cfg.Logger.Warn("auditexport: security signals are off for this sink",
+			"sink", name, "signals", "off", "reason", string(why),
+			"why", signalSwitchHelp(why), "turn_on_with", SignalsSettingName)
+	}
+	return sinks, onNames, nil
 }
 
 // drainSink serves the sink's partitions round robin: one batch each per

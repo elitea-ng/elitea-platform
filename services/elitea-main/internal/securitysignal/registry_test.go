@@ -25,6 +25,7 @@ var recordedTypes = []string{
 	"access.admin_local_signin",
 	"derived.admin_membership_spread",
 	"derived.repeated_prompt_attack", "derived.injection_source", "derived.injection_author",
+	"derived.authn_burst", "derived.authn_spray", "derived.authz_probe",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
 	"resource.breaker_tripped", "resource.suspended",
 	"egress.host_refused", "egress.volume_limit", "egress.token_invalid",
@@ -124,6 +125,9 @@ var wantSeverity = map[string][]sev{
 	"derived.repeated_prompt_attack":  {{observed, "", SeverityHigh}},
 	"derived.injection_source":        {{observed, "", SeverityHigh}},
 	"derived.injection_author":        {{observed, "", SeverityHigh}},
+	"derived.authn_burst":             {{observed, "", SeverityHigh}},
+	"derived.authn_spray":             {{observed, "", SeverityHigh}},
+	"derived.authz_probe":             {{observed, "", SeverityHigh}},
 }
 
 func TestEveryTypeHasADefaultSeverity(t *testing.T) {

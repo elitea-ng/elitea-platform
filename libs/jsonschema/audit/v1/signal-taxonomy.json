@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.9.0",
+  "taxonomy_version": "1.10.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -558,6 +558,57 @@
       "type": "derived.admin_membership_spread",
       "category": "derived",
       "title": "One actor wrote central memberships into many projects",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.authn_burst",
+      "category": "derived",
+      "title": "Repeated failed sign-ins for one account, or a client throttled minute after minute",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.authn_spray",
+      "category": "derived",
+      "title": "Failed sign-ins for unusually many distinct accounts",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.authz_probe",
+      "category": "derived",
+      "title": "One principal probing other projects, routes or roles",
       "dispositions": [
         "observed"
       ],
