@@ -60,6 +60,11 @@ import { DateRangeField } from './components/DateRangeField';
 export interface AnalyticsContainerProps {
   readonly projectId: string | undefined;
   readonly projectName?: string;
+  /**
+   * Open on the Users tab with this person's detail (the `user_id` search
+   * param; the admin User activity drawer links here, ADR-0058 E10.4b).
+   */
+  readonly initialUserId?: string | undefined;
 }
 
 const TAB_LABELS: readonly { readonly key: string; readonly fallback: string }[] = [
@@ -120,7 +125,7 @@ const contentAreaSx: SxProps<Theme> = {
   position: 'relative',
 };
 
-export function AnalyticsContainer({ projectId, projectName }: AnalyticsContainerProps): ReactNode {
+export function AnalyticsContainer({ projectId, projectName, initialUserId }: AnalyticsContainerProps): ReactNode {
   const [selectedPreset, setSelectedPreset] = useState<string>(DEFAULT_DATE_PRESET.value);
   // One `now` for both bounds, so the initial pair cannot straddle midnight.
   const [initialRange] = useState(() => presetToDateRange(DEFAULT_DATE_PRESET.days, new Date()));
@@ -128,8 +133,10 @@ export function AnalyticsContainer({ projectId, projectName }: AnalyticsContaine
   const [dateTo, setDateTo] = useState<Date>(initialRange.to);
   const [fromOpen, setFromOpen] = useState(false);
   const [toOpen, setToOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<number>(ANALYTICS_TAB.overview);
-  const [pendingUserId, setPendingUserId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<number>(
+    initialUserId === undefined ? ANALYTICS_TAB.overview : ANALYTICS_TAB.users,
+  );
+  const [pendingUserId, setPendingUserId] = useState<string | null>(initialUserId ?? null);
 
   const range = useMemo(() => toIsoRange({ from: dateFrom, to: dateTo }), [dateFrom, dateTo]);
 

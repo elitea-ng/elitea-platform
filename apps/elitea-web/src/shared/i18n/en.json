@@ -8499,5 +8499,13 @@
   "features.chatMessages.viewDetailsFor": "View details for {{name}}",
   "features.chatMessages.workedFor": "Worked for {{duration}}",
   "features.chatMessages.closeTranscriptViewer": "Close",
-  "features.chatMessages.htmlPreview.unsupportedType": "Unsupported binary payload for HTML preview."
+  "features.chatMessages.htmlPreview.unsupportedType": "Unsupported binary payload for HTML preview.",
+  "pages.admin.users.activity.summary.empty": "No model calls in this range.",
+  "pages.admin.users.activity.summary.heading": "Activity summary",
+  "pages.admin.users.activity.summary.loadError": "Failed to load the activity summary.",
+  "pages.admin.users.activity.summary.loading": "Loading…",
+  "pages.admin.users.activity.summary.modelCalls": "Model calls: {{count}}",
+  "pages.admin.users.activity.summary.runs": "Runs that called a model: {{count}}",
+  "pages.admin.users.activity.summary.scope": "Model calls and runs that called a model, per UTC day, in any project.",
+  "pages.admin.users.activity.summary.tooWide": "The summary covers at most 90 days. Choose a shorter range."
 }

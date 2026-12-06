@@ -264,6 +264,12 @@ export const paramSchemas = {
    * JSON-coerced value is a member, so `.catch()` absorbs it.
    */
   scope: z.enum(['project', 'user']).catch('project').prefault('project'),
+  /**
+   * Not in P1's manifest — `/settings/analytics?user_id=<id>` (ADR-0058
+   * E10.4b, issue 2707). The admin User activity drawer's summary strip links
+   * here, so the page opens on Analytics › Users with that person's detail.
+   */
+  user_id: text(),
 
   // ── shared/"any" scope (PARAM-062..087) ──────────────────────────────────
   author_id: text(),
