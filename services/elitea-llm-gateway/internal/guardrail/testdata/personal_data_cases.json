@@ -1,5 +1,5 @@
 {
-  "about": "Personal data cases (ADR-0058 E7.2b, issue 2683; look-alike fold, issue 3295; adjacent values, issue 3296). The gateway's personal_data detector (internal/guardrail, personal_data_shared_test.go) and elitea-main's excerpt masker (internal/securitysignal/excerpt/mask) both read this file: each case lists the findings, in text order, that the pack reports, and an empty list means the text holds none. The masker's output for a case is the text with each finding replaced by its token. A value is the original text of the finding: a look-alike value (full-width forms, an ideographic space, a zero-width or other format character inside it) is read through the fold and reported with its original bytes. iban_lengths is the IBAN country table both sides must hold.",
+  "about": "Personal data cases (ADR-0058 E7.2b, issue 2683; look-alike fold, issue 3295; adjacent values, issue 3296). The gateway's personal_data detector (internal/guardrail, personal_data_shared_test.go) and elitea-main's excerpt masker (internal/securitysignal/excerpt/mask) both read this file: each case lists the findings, in text order, that the pack reports, and an empty list means the text holds none. The masker's output for a case is the text with each finding replaced by its token. A value is the original text of the finding: a look-alike value (full-width forms, an ideographic space, a zero-width or other format character inside it) is read through the fold and reported with its original bytes. iban_lengths is the IBAN country table both sides must hold. Where a finding read as written and a folded finding of the same rule overlap, the one read as written is the finding.",
   "iban_lengths": {
     "AD": 24,
     "AE": 23,
@@ -641,6 +641,26 @@
     {
       "name": "zero-width characters around a value stay outside it",
       "text": "​jane@corp.io​",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane@corp.io"
+        }
+      ]
+    },
+    {
+      "name": "zero-width space between a word and an address",
+      "text": "see​jane@corp.io now",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane@corp.io"
+        }
+      ]
+    },
+    {
+      "name": "zero-width space between an address and a word",
+      "text": "mail jane@corp.io​xyz",
       "findings": [
         {
           "rule": "email",

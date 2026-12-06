@@ -11,13 +11,18 @@ package mask
 //     space;
 //   - an invisible character (zero-width, bidi control, soft hyphen, word
 //     joiner, variation selector, tag) and every other format character
-//     (Unicode category Cf) is dropped.
+//     (Unicode category Cf, a fixed Unicode 15.0 table) is dropped.
 //
 // Nothing else changes (no case folding). Each pass reads the text as
 // written and, when the fold changes it, the folded copy too; a finding of
 // the folded copy is mapped back to the original bytes, so the whole value,
-// its look-alike characters included, becomes the token. A mapped range
-// starts and ends on a rune boundary.
+// its look-alike characters included, becomes the token, unless it overlaps
+// a finding of the same rule read as written (that one wins, as in the
+// gateway, so an invisible character never widens a value over the word
+// next to it). A mapped range starts and ends on a rune boundary; one that runs
+// to the end of the folded copy runs to the end of the text. The set of
+// characters the fold changes is pinned against the gateway's by
+// services/elitea-llm-gateway/internal/guardrail/testdata/lookalike_fold_set.json.
 //
 // Bounds: the fold is one pass, the folded copy is never longer than the
 // text, the map holds at most one segment per changed character plus one per
@@ -27,7 +32,6 @@ package mask
 import (
 	"sort"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -53,9 +57,28 @@ func foldWidth(r rune) (byte, bool) {
 	return 0, false
 }
 
+// formatChars are the format characters (Unicode category Cf as of Unicode
+// 15.0) that invisible does not list. The table is fixed, not read from the
+// unicode package: the gateway and elitea-main build with Go releases of
+// different Unicode versions, and both must drop the same characters
+// (testdata/lookalike_fold_set.json pins the set).
+var formatChars = [][2]rune{
+	{0x0600, 0x0605}, {0x06DD, 0x06DD}, {0x070F, 0x070F}, {0x0890, 0x0891},
+	{0x08E2, 0x08E2}, {0x206A, 0x206F}, {0xFFF9, 0xFFFB}, {0x110BD, 0x110BD},
+	{0x110CD, 0x110CD}, {0x13430, 0x1343F}, {0x1BCA0, 0x1BCA3}, {0x1D173, 0x1D17A},
+}
+
 // foldDrops reports a character the fold removes.
 func foldDrops(r rune) bool {
-	return invisible(r) || unicode.Is(unicode.Cf, r)
+	if invisible(r) {
+		return true
+	}
+	for _, g := range formatChars {
+		if r >= g[0] && r <= g[1] {
+			return true
+		}
+	}
+	return false
 }
 
 // invisible reports a zero-width character, a bidi control, the soft

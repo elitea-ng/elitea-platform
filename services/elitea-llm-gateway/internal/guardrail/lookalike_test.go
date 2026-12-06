@@ -2,7 +2,10 @@ package guardrail
 
 import (
 	"context"
+	"encoding/json"
 	"math/rand/v2"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -189,5 +192,79 @@ func TestSecretsReadLookalikes(t *testing.T) {
 		if !hit {
 			t.Errorf("%s: findings %+v do not cover the look-alike value", tc.label, found)
 		}
+	}
+}
+
+// foldRanges returns the inclusive code point ranges where pred holds.
+func foldRanges(pred func(rune) bool) [][2]int {
+	var out [][2]int
+	for r := rune(0); r <= utf8.MaxRune; r++ {
+		if !pred(r) {
+			continue
+		}
+		if n := len(out); n > 0 && out[n-1][1] == int(r)-1 {
+			out[n-1][1] = int(r)
+		} else {
+			out = append(out, [2]int{int(r), int(r)})
+		}
+	}
+	return out
+}
+
+// TestFoldSetMatchesTheSharedFile: the characters the fold changes are the
+// ones testdata/lookalike_fold_set.json lists; elitea-main's excerpt masker
+// compares its own fold with the same file.
+func TestFoldSetMatchesTheSharedFile(t *testing.T) {
+	raw, err := os.ReadFile("testdata/lookalike_fold_set.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Wide [][2]int `json:"wide"`
+		Drop [][2]int `json:"drop"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	wide := foldRanges(func(r rune) bool { _, ok := foldWidth(r); return ok })
+	drop := foldRanges(foldDrops)
+	if !slices.Equal(wide, doc.Wide) {
+		t.Errorf("full-width set %v, the shared file says %v", wide, doc.Wide)
+	}
+	if !slices.Equal(drop, doc.Drop) {
+		t.Errorf("dropped set %v, the shared file says %v", drop, doc.Drop)
+	}
+}
+
+// TestFoldedFindingAtTheEndStaysOpen: a folded finding that reaches the end
+// of the folded text reaches the end of the text, over trailing dropped
+// characters, so the stream filter still sees a match that may go on.
+func TestFoldedFindingAtTheEndStaysOpen(t *testing.T) {
+	d, err := newSecretsDetector(map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
+	text := "token " + token[:10] + "​" + token[10:] + "​​"
+	found, _ := d.detect(context.Background(), Env{}, StageOutput, text)
+	open := false
+	for _, f := range found {
+		if f.Label == "github-token" && f.End == len(text) {
+			open = true
+		}
+	}
+	if !open {
+		t.Fatalf("findings %+v: none runs to the end of the text (%d)", found, len(text))
+	}
+}
+
+// TestWithLookalikesKeepsTheReadingAsWritten: an invisible character between
+// a word and a value does not widen the value over the word, and the result
+// is in text order.
+func TestWithLookalikesKeepsTheReadingAsWritten(t *testing.T) {
+	got := personalLabels(t, nil, "see​jane@corp.io and ＋４４ ２０ ７９４６ ０９５８ then bob@acme.io")
+	want := []string{"email=jane@corp.io", "phone=＋４４ ２０ ７９４６ ０９５８", "email=bob@acme.io"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

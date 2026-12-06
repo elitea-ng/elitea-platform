@@ -1,7 +1,10 @@
 package mask
 
 import (
+	"encoding/json"
 	"math/rand/v2"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -125,6 +128,57 @@ func TestFoldMatchesTheGateway(t *testing.T) {
 		got, ok := foldLookalikes(tc.in)
 		if !ok || got.text != tc.want {
 			t.Errorf("fold(%q) = %q, %v; want %q", tc.in, got.text, ok, tc.want)
+		}
+	}
+}
+
+// TestFoldSetMatchesTheGateway: the characters the fold changes are the ones
+// the gateway's shared file lists (its TestFoldSetMatchesTheSharedFile reads
+// it too), so the masker never reads fewer look-alikes than the gateway.
+func TestFoldSetMatchesTheGateway(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../elitea-llm-gateway/internal/guardrail/testdata/lookalike_fold_set.json")
+	if err != nil {
+		t.Fatalf("read the shared fold set: %v", err)
+	}
+	var doc struct {
+		Wide [][2]int `json:"wide"`
+		Drop [][2]int `json:"drop"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	ranges := func(pred func(rune) bool) [][2]int {
+		var out [][2]int
+		for r := rune(0); r <= utf8.MaxRune; r++ {
+			if !pred(r) {
+				continue
+			}
+			if n := len(out); n > 0 && out[n-1][1] == int(r)-1 {
+				out[n-1][1] = int(r)
+			} else {
+				out = append(out, [2]int{int(r), int(r)})
+			}
+		}
+		return out
+	}
+	if got := ranges(func(r rune) bool { _, ok := foldWidth(r); return ok }); !slices.Equal(got, doc.Wide) {
+		t.Errorf("full-width set %v, the gateway's file says %v", got, doc.Wide)
+	}
+	if got := ranges(foldDrops); !slices.Equal(got, doc.Drop) {
+		t.Errorf("dropped set %v, the gateway's file says %v", got, doc.Drop)
+	}
+}
+
+// TestLookalikeReadingAsWrittenWins: an invisible character between a word
+// and a value does not widen the mask over the word, and a value that runs
+// to the end of the text takes the trailing invisible characters with it.
+func TestLookalikeReadingAsWrittenWins(t *testing.T) {
+	for _, tc := range []struct{ text, want string }{
+		{"see​jane@corp.io now", "see​[email] now"},
+		{"card 4111​1111​1111​1111​", "card [card]"},
+	} {
+		if got, _ := Mask(tc.text); got != tc.want {
+			t.Errorf("Mask(%q) = %q, want %q", tc.text, got, tc.want)
 		}
 	}
 }

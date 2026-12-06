@@ -279,12 +279,35 @@ func findingsOf(rules []secretRule, text string) ([]replacement, int) {
 	scanned := len(text)
 	if ft, ok := foldLookalikes(text); ok {
 		scanned += len(ft.text)
+		plain := len(found)
 		for _, f := range rawFindings(rules, ft.text, nil) {
+			if f.end <= f.start || f.start < 0 || f.end > len(ft.text) {
+				continue
+			}
+			atEnd := f.end == len(ft.text)
 			f.start, f.end = ft.original(f.start, f.end)
-			found = append(found, f)
+			if atEnd {
+				f.end = len(text)
+			}
+			// The gateway's rule: a finding read as written wins over an
+			// overlapping folded finding of the same rule, so an invisible
+			// character never widens a value over the word next to it.
+			if !overlapsRule(found[:plain], f) {
+				found = append(found, f)
+			}
 		}
 	}
 	return merge(text, found), scanned
+}
+
+// overlapsRule reports whether f overlaps a finding of the same rule.
+func overlapsRule(found []span, f span) bool {
+	for _, g := range found {
+		if g.rule == f.rule && f.start < g.end && g.start < f.end {
+			return true
+		}
+	}
+	return false
 }
 
 // rawFindings appends the secret and personal data findings of text to out;

@@ -11,13 +11,15 @@ package guardrail
 //     space;
 //   - an invisible character (zero-width, bidi control, soft hyphen, word
 //     joiner, variation selector, tag; the injection heuristic's set) and
-//     every other format character (Unicode category Cf) is dropped.
+//     every other format character (Unicode category Cf, a fixed Unicode 15.0
+//     table) is dropped.
 //
 // Nothing else changes: no case folding (a secret rule and the IBAN rule are
 // case-sensitive) and no other compatibility mapping. A detector runs on the
 // text as written and, when the fold changes it, on the folded copy too; a
-// finding of the folded copy is mapped back to the original bytes and
-// replaces an overlapping finding of the same label read as written.
+// finding of the folded copy is mapped back to the original bytes and kept
+// unless it overlaps a finding of the same label read as written (the
+// reading as written wins).
 //
 // Offsets: a folded byte maps to the whole original character it came from,
 // so a mapped range starts and ends on a rune boundary and never splits a
@@ -33,12 +35,13 @@ package guardrail
 // issue 3295 is open).
 //
 // elitea-main's excerpt masker (internal/securitysignal/excerpt/mask) holds
-// the same fold; testdata/personal_data_cases.json pins both.
+// the same fold; testdata/personal_data_cases.json pins both detectors, and
+// testdata/lookalike_fold_set.json pins the set of characters the fold
+// changes on both sides (TestFoldSetMatchesTheSharedFile).
 
 import (
 	"sort"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -64,9 +67,28 @@ func foldWidth(r rune) (byte, bool) {
 	return 0, false
 }
 
+// formatChars are the format characters (Unicode category Cf as of Unicode
+// 15.0) that invisible does not list. The table is fixed, not read from the
+// unicode package: the gateway and elitea-main build with Go releases of
+// different Unicode versions, and both must drop the same characters
+// (testdata/lookalike_fold_set.json pins the set).
+var formatChars = [][2]rune{
+	{0x0600, 0x0605}, {0x06DD, 0x06DD}, {0x070F, 0x070F}, {0x0890, 0x0891},
+	{0x08E2, 0x08E2}, {0x206A, 0x206F}, {0xFFF9, 0xFFFB}, {0x110BD, 0x110BD},
+	{0x110CD, 0x110CD}, {0x13430, 0x1343F}, {0x1BCA0, 0x1BCA3}, {0x1D173, 0x1D17A},
+}
+
 // foldDrops reports a character the fold removes.
 func foldDrops(r rune) bool {
-	return invisible(r) || unicode.Is(unicode.Cf, r)
+	if invisible(r) {
+		return true
+	}
+	for _, g := range formatChars {
+		if r >= g[0] && r <= g[1] {
+			return true
+		}
+	}
+	return false
 }
 
 // foldLookalikes returns the folded copy of s, or ok=false when the fold
@@ -138,27 +160,35 @@ func (t foldedText) original(s, e int) (int, int) {
 }
 
 // withLookalikes runs detect on content and, when the fold changes it, on
-// the folded copy; see the file comment.
+// the folded copy; see the file comment. A finding read as written wins: a
+// folded finding that overlaps a finding of the same label read as written
+// is dropped, so an invisible character between a word and a value never
+// widens the value over the word ("see<U+200B>jane@corp.io" stays
+// "jane@corp.io"). A folded finding that runs to the end of the folded text
+// runs to the end of content, over trailing dropped characters, so a match
+// that is still open at the end of a text stays open (stream.go, maskRest).
+// When the fold changes the text, the result is in text order.
 func withLookalikes(content string, detect func(string) []Finding) []Finding {
-	plain := detect(content)
+	out := detect(content)
 	ft, ok := foldLookalikes(content)
 	if !ok {
-		return plain
+		return out
 	}
-	var out []Finding
+	plain := len(out)
 	for _, f := range detect(ft.text) {
 		if f.End <= f.Start || f.Start < 0 || f.End > len(ft.text) {
 			continue
 		}
+		atEnd := f.End == len(ft.text)
 		f.Start, f.End = ft.original(f.Start, f.End)
-		out = append(out, f)
-	}
-	folded := len(out)
-	for _, f := range plain {
-		if !overlapsLabel(out[:folded], f) {
+		if atEnd {
+			f.End = len(content)
+		}
+		if !overlapsLabel(out[:plain], f) {
 			out = append(out, f)
 		}
 	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Start < out[j].Start })
 	return out
 }
 
