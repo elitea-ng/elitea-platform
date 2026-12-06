@@ -1,4 +1,4 @@
--- 0319_audit_export_chain_state.sql — the export's chain continuity check
+-- 0320_audit_export_chain_state.sql — the export's chain continuity check
 -- (ADR-0058 decision 6 "Gap detection at the receiver", issue #2395 E4.8a).
 --
 --   audit_export_cursors.last_chain_sequence, last_chain_hash

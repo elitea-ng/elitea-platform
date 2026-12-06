@@ -2,7 +2,7 @@
 
 **What changes.**
 
-- Shared migration 0319 adds two nullable columns to
+- Shared migration 0320 adds two nullable columns to
   `elitea_runtime.audit_export_cursors`, `last_chain_sequence` and
   `last_chain_hash` (the chain position and hash of the last row a sink
   received, where one position covers one chain), with a `NOT VALID` check
