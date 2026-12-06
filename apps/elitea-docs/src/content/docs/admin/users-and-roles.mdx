@@ -19,7 +19,7 @@ Open **Users** in the admin console. The table lists every account on the deploy
     From the row menu: delete the account, grant or revoke the global admin role, or suspend/unsuspend it. A suspended account cannot sign in.
   </Step>
   <Step title="Review activity">
-    Open the activity drawer for a per-user view built on the same audit data as the Audit Trail page.
+    Open the activity drawer for a per-user view built on the same audit data as the Audit Trail page. See [User activity](#user-activity) for what it covers.
   </Step>
   <Step title="Export">
     **Export to CSV** downloads the current list.
@@ -31,6 +31,20 @@ Open **Users** in the admin console. The table lists every account on the deploy
 <Note>
 Invitations do not have a dedicated accept-invite page. A new member accepts an invite by signing in; the invite is resolved by matching their identity on first login.
 </Note>
+
+## User activity
+
+**User activity** in a user's row menu is the [Audit Trail](/admin/audit-trail) for that one account. It says so at the top: "Administrative and security-relevant actions by this user".
+
+It covers what the audit trail records:
+
+- changes on administrative surfaces: the admin pages, access tokens, SCIM provisioning, secrets, project configurations, projects and their membership, budgets and governance;
+- requests to those surfaces that were refused (401 or 403);
+- other events recorded for the person, such as browser sessions starting and ending.
+
+It does not cover chats, agent and pipeline runs, model calls or ordinary content edits. For a person who only chats, the drawer is usually empty: an empty drawer means "no administrative or security actions", not "no activity".
+
+The search box matches the action, the entity name, the request route and the email; `%` and `_` match themselves. With the user fixed, the Traces view lists every trace that has at least one of this user's events, so a trace may also hold someone else's events; Spans lists only this user's.
 
 ## Several administration roles per person
 
