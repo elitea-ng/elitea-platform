@@ -83,7 +83,7 @@ func TestTheListenerOpensABoundedSpanPerCallWithNoPlantedMarker(t *testing.T) {
 			t.Fatalf("span name %q is not a compiled method", span.Name())
 		}
 		for _, kv := range span.Attributes() {
-			value := kv.Value.Emit()
+			value := kv.Value.String()
 			for _, marker := range markers {
 				if marker != "" && strings.Contains(value, marker) {
 					t.Fatalf("span %s attribute %s = %q holds %q", span.Name(), kv.Key, value, marker)
@@ -93,7 +93,7 @@ func TestTheListenerOpensABoundedSpanPerCallWithNoPlantedMarker(t *testing.T) {
 		for _, event := range span.Events() {
 			for _, kv := range event.Attributes {
 				for _, marker := range markers {
-					if marker != "" && strings.Contains(kv.Value.Emit(), marker) {
+					if marker != "" && strings.Contains(kv.Value.String(), marker) {
 						t.Fatalf("span %s event %s holds %q", span.Name(), event.Name, marker)
 					}
 				}

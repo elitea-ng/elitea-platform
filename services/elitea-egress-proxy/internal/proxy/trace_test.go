@@ -111,7 +111,7 @@ func TestTheConnectionSpanCarriesTheBoundedOutcome(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, kv := range span.Attributes() {
-		got[string(kv.Key)] = kv.Value.Emit()
+		got[string(kv.Key)] = kv.Value.String()
 	}
 	if got["egress.mode"] != modeConnect || got["egress.outcome"] != OutcomeOK {
 		t.Fatalf("span attributes = %v, want mode connect and outcome ok", got)
@@ -174,7 +174,7 @@ func TestNoSpanAttributeHoldsAPlantedMarker(t *testing.T) {
 	markers := []string{hostMarker, "example.com", execMarker, pathMarker, tok, "MARKERMETHOD", "203.0.113"}
 	for _, span := range spans {
 		for _, kv := range span.Attributes() {
-			value := kv.Value.Emit()
+			value := kv.Value.String()
 			for _, marker := range markers {
 				if strings.Contains(value, marker) {
 					t.Fatalf("span attribute %s = %q holds %q", kv.Key, value, marker)
