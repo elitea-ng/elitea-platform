@@ -65,9 +65,10 @@ func serveInternalOBOToken(next http.Handler, w http.ResponseWriter, r *http.Req
 		return
 	}
 	r = r.WithContext(oboCtx)
+	claimed := user
 	user, err = validatePrincipal(r.Context(), cfg, user)
 	if err != nil {
-		writePrincipalRefusal(w, r, source, err)
+		writePrincipalRefusal(w, r, source, claimed, err)
 		return
 	}
 	user.CredentialKind = auth.CredentialKindRun
