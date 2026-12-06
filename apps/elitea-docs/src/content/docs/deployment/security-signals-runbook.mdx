@@ -107,6 +107,7 @@ What happens to signals when one of the paths from a producer to the ledger fail
 - `closed`, `shutdown_deadline`: signals offered during a shutdown. A few are expected on every rollout and do not fire the alert; more than `dropped.shutdownAbove` means replicas are stopped before their buffer drains (check the pod's termination grace period and the database during the rollout).
 - `rejected_key_missing`: elitea-main has no deployment HMAC key, so it refuses every signal. See [Security signal keys](/deployment/operations#security-signal-keys).
 - `rejected_severity_overrides`: elitea-main could not read the severity overrides from the database.
+- `rejected_category_disabled` never fires the alert: an administrator switched the category off in the **Security Signals** configuration section, and that save raised `platform.control_disabled` (`change:category_disabled`). Floor types are never refused for it. If you did not expect the category off, follow that signal instead. After the category is switched on again, the reconcile routine can record gateway verdicts from the off period, late (see the audit evidence page).
 - `rejected_type`, `rejected_disposition`, `rejected_detector` and the other `rejected_*` reasons: a producer sent a signal the registry does not know. Usually one component is newer than elitea-main: upgrade elitea-main.
 
 **What to do.** Fix the cause above. Signals that were dropped are not recovered. For signals refused for a missing key, elitea-main also raises one `platform.signal_dropped` signal per episode, at the first timer tick after the first drop, with the count lost up to then. Gateway signals with a table backstop that the stream did not deliver are rebuilt by the reconcile routine and are not dropped.
@@ -227,6 +228,18 @@ A client that is refused again and again (a rate limit, a budget, a sign-in) is 
 - **The key table is bounded.** 4,096 keys per second per gateway replica. Further keys of that second fold into one overflow signal per type and reason, labelled `aggregation:overflow`, which names no user, project or route. The totals per type and reason stay exact.
 - **What a refused person is shown.** Every refusal folded into one signal shows that signal's support reference and carries its event id in the request log, so the reference of the hundredth refusal resolves: to the reference of its signal. A refusal that fell into an overflow signal is shown no reference: the overflow signal belongs to many people.
 - **When the stream is full.** A full volume stream refuses the folded signals; `gateway_security_signal_publish_failed_total{stream="volume"}` and `gateway_security_signal_dropped_total` move by the number of refusals each stood for, never by one per message. The reconcile routine rebuilds each lost folded signal once, with its count, from the request-log rows that share its event id. The content stream is never touched: a blocked request's detection reaches the ledger and the export sinks while the flood goes on.
+
+## Content inspection disabled
+
+**What it means.** The signal `platform.inspection_disabled` (severity `medium`) is raised once per UTC day while no enabled guardrail row of the LLM gateway holds a detector, so nothing inspects prompts or answers. Every replica checks every 5 minutes; the day's signal has one event id, so the replicas store one row per day. elitea-main also logs `security signal posture: content inspection disabled ...` at warn when it starts.
+
+A new install starts with three baseline guardrail rows that only flag: secrets in prompts and in answers, and the heuristic prompt-attack detector on input (see [Baseline guardrail rows](/admin/enterprise-controls/content-controls#baseline-guardrail-rows)). The signal means they, and every other row, were disabled or deleted. Each of those changes also raised `platform.control_disabled` (`change:guardrail_row_disabled`) when it was made.
+
+**What to check.** In the admin console, `/gateway/governance`: which guardrail rows exist and are enabled. The audit trail shows who disabled or deleted the last one (`config.guardrail.updated` or `config.guardrail.deleted`).
+
+**What to do.** If inspection off is not a decision you made, enable or recreate a guardrail row. If it is your decision, the daily signal is the record of it; lower its notification route, not the signal (it is a floor type and its severity cannot be lowered).
+
+**The posture entry `no_prompt_attack_detector_medium`.** elitea-main also logs this entry at start-up when no enabled input row holds a prompt-attack detector (the `prompt_injection` slot) of medium confidence or above. The baseline heuristic detector is low confidence, so a baseline-only install shows it. Low-confidence signals are recorded, but the detection rules, `EliteaSecuritySignalHighSeverity` and the default notification route ignore them, so prompt attacks raise no alert. Add a classifier adapter (`http`, `llama_guard`, `azure_content_safety`, `bedrock_guardrails` or `model_armor`) in the `prompt_injection` slot to clear it. The secret findings of the baseline are not affected: a valid provider key in an answer is `content.secret` at high confidence and severity `high`, which does reach the alert.
 
 ## The crash window
 

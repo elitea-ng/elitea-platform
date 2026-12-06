@@ -671,6 +671,34 @@ The two are independent: one update that disables a row and opens its fail mode 
 
 The signal is recorded in the same transaction as the change and its audit event, so a change that fails or rolls back leaves neither. If the audit event cannot be written, the change is refused (HTTP 500) and nothing is changed. If the signal cannot be recorded (for example, no deployment key is in place yet), it is counted and dropped, and the change and its audit event still commit.
 
+### Detection-weakening changes and floor types
+
+A **detection-weakening change** is any change after which the platform detects, records, exports or notifies less than before (ADR-0058 decision 8). Each one raises one [`platform.control_disabled`](/reference/security-signal-types) signal, in the same transaction as the change and its `config.changed` audit event, with the label `change:<kind>`. Every kind is `high`, except `break_glass_approval_off`, which is `critical`. A change that strengthens detection raises nothing. Two weakening changes in one save raise two signals.
+
+| `change` | Raised when | In this release |
+| --- | --- | --- |
+| `guardrail_row_disabled` | An enabled guardrail row is disabled, deleted or changed into another kind of entry | Yes (see above) |
+| `fail_mode_open` | A guardrail row's effective fail mode goes from closed to open | Yes (see above) |
+| `category_disabled` | A category is removed from `enabled_categories` | Yes |
+| `severity_lowered` | The effective severity of a type's row goes down: a platform override, or a project override lowered or removed | Yes |
+| `coalescing_widened` | `coalescing_window_seconds` grows | Yes |
+| `retention_shortened` | The platform maximum of the `security_signal` or `gateway_request_log` retention class is shortened | Yes |
+| `reconcile_window_shortened` | The gateway signal stream's maximum age is below the default | Yes |
+| `break_glass_approval_off` | Break-glass approval is switched off | Yes |
+| `store_disabled`, `hmac_key_rotated`, `helm_value_changed` | The signal store is switched off, the deployment key changes, or a chart value of the signal pipeline changes between two starts | No: a later release compares the values across starts |
+| `rule_disabled`, `rule_threshold_raised`, `rule_confidence_raised` | A detection rule is disabled or needs more, or surer, signals | No: comes with the rules page |
+| `route_removed`, `route_narrowed` | A notification route is deleted, emptied or narrowed | No: comes with notification routes |
+| `sink_disabled`, `sink_filter_narrowed`, `sink_signals_off` | An audit export sink is disabled, its filter narrowed, or its signal switch turned off | No: comes with sink administration |
+
+Each kind not raised yet is listed with the release that builds its surface, and a CI check fails when a kind is neither raised nor listed. A shortened retention also writes a `config.changed` audit event with the action `config.retention.platform.changed` and the reasons `class:<class>` and `max:<days>`.
+
+**Floor types.** Every `platform.*` type except `platform.sink_test`, and the break-glass types `access.break_glass_activated`, `access.break_glass_refused` and `access.break_glass_review_overdue`, are floor types. That is a property of the type in code, not a setting. For a floor type:
+
+- no override, platform or project, can set its severity below the registry value;
+- switching its category off does not stop it being recorded;
+- every audit export filter admits it, whatever the filter's minimum severity, categories or projects (chain checkpoints are admitted too);
+- the default notification route cannot be deleted, made non-default, narrowed to fewer types, left without a recipient, or limited to projects.
+
 ### Detection rules: counters and derived signals
 
 One refused prompt is noise. The same finding in many runs of one person, or content from one source that turns up in many runs, is a pattern. **Detection rules** count signals and, when a rule reaches its threshold, record one **derived signal** (a `derived.*` type) that lists the signals behind it. Each rule has its own `derived.*` type in [Security signal types](/reference/security-signal-types). The rules in this release are in [Rules](#rules) below.
@@ -745,20 +773,20 @@ Per-count tuning of the fixed counts is planned for the rules page of a later re
 
 ### Configure security signals: severity overrides
 
-Platform administration has a **Security Signals** section on the Configuration page (`security_signals`, in the Security area). Each save is one security audit event `ai.elitea.security.v1.config.changed` with the action `config.security_signals.changed`, the resource `platform_config:security_signals`, the author's user id, and one reason `key:<name>` for each key whose value changed (`no_change` when none did). For a change of `severity_overrides` it also names each entry set or changed (`override:<severity>:<type>` or `override:<severity>:<type>:<row>`) and each entry removed (`override_removed:<type>[:<row>]`), up to 24, then `override_changes_more:<n>`. These are registry names and severities. No other value is in the event. Saves of the section run one after another, so each event names what that save changed. If the event cannot be written, nothing of the save is stored.
+Platform administration has a **Security Signals** section on the Configuration page (`security_signals`, in the Security area). Each save is one security audit event `ai.elitea.security.v1.config.changed` with the action `config.security_signals.changed`, the resource `platform_config:security_signals`, the author's user id, and one reason `key:<name>` for each key whose value changed (`no_change` when none did). For a change of `severity_overrides` it also names each entry set or changed (`override:<severity>:<type>` or `override:<severity>:<type>:<row>`) and each entry removed (`override_removed:<type>[:<row>]`), up to 20, then `override_changes_more:<n>`. A save that weakens detection also carries `control_disabled:<change>` for each [detection-weakening change](#detection-weakening-changes-and-floor-types) it makes, and raises one `platform.control_disabled` per change. These are registry names and severities. No other value is in the event. Saves of the section run one after another, so each event names what that save changed. If the event cannot be written, nothing of the save is stored.
 
 **Who can change it.** Until the security signal permissions arrive in a later release, the section is read with `platform.config.view` and saved with `platform.config.manage`. A holder of `platform.config.manage` can therefore **lower** the severity of any type that is not a floor type. A floor type (every `platform.*` type except `platform.sink_test`, and the three break-glass types) can never go below its registry severity, and every change is in the security audit. A save is refused during a break-glass elevation.
 
 | Key | Default | Values | In force |
 | --- | --- | --- | --- |
 | `severity_overrides` | none | Up to 256 entries (see below) | Yes. A saved change applies to new signals within 15 seconds on every replica, and at once on the replica that saved it. |
-| `enabled_categories` | every category | Categories of [Security signal types](/reference/security-signal-types); `platform` cannot be removed | No. Stored and validated; a later release applies it (E0.15a). |
-| `coalescing_window_seconds` | `60` | 10 to 3600 | No. Stored and validated; a later release applies it (E0.15a). |
+| `enabled_categories` | every category | Categories of [Security signal types](/reference/security-signal-types); `platform` cannot be removed | Yes, within 15 seconds like the overrides. A signal of a category that is off is not recorded, except a floor type, which is always recorded. Switching a category off raises `platform.control_disabled` (`change:category_disabled`). |
+| `coalescing_window_seconds` | `60` | 10 to 3600 | Yes, within 15 seconds. It is the window of every type that does not set its own. Widening it raises `platform.control_disabled` (`change:coalescing_widened`). |
 | `content_level_ceiling` | `metadata` | `metadata`, `reference`, `excerpt` | No. A later release applies it (E7.1a). |
 | `default_identity_mode` | `identified` | `identified`, `pseudonymous` | No. A later release applies it (E0.9b). |
 | `address_truncation` | `truncated` (/24 for IPv4, /48 for IPv6) | `truncated`, `full` | Applied by the signal export from the next batch; saving `full` raises `platform.sink_changed`. See [Client addresses on signals](#client-addresses-on-signals). |
 
-Switching a category off or widening the window would let the platform record less. Those two keys take effect only together with the signal that reports such a change.
+Switching a category off or widening the window lets the platform record less, so each of those saves raises its signal in the same transaction as the save. A signal not recorded because its category is off is counted in `elitea_security_signals_rejected_total` with the reason `category_disabled`; that reason is excluded from the dropped-signal alert, because the administrator chose it and the change itself raised a signal. A category that is off is not recorded at all, not held back: when you switch it on again, only new signals are recorded. The exception is the LLM gateway's table-backed signals (guardrail verdicts and refusals): the reconcile routine rebuilds a missing one from its table row for as long as that row is inside the reconcile window (7 days by default). So switching `content` back on can record, late, verdicts from the last days it was off, with their original times.
 
 **Severity overrides.** The registry gives each type a severity table: one row per disposition and, for a few types, per value of one named attribute (for example the refusal code of `access.escalation_refused`). One entry changes one row or all rows of a type:
 
