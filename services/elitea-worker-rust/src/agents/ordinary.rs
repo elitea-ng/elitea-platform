@@ -1081,6 +1081,30 @@ impl OrdinaryNativeAgentAssembler {
                     )),
                     _ => None,
                 };
+            let skill_attachment_library = if attachment_library
+                .as_ref()
+                .is_some_and(|library| library.has_source())
+            {
+                attachment_library.clone()
+            } else if nested_attachment_library
+                .as_ref()
+                .is_some_and(|library| library.has_source())
+            {
+                nested_attachment_library.clone()
+            } else {
+                let lib =
+                    Arc::new(super::attachment_tools::AttachmentLibrary::new(Vec::new(), 4096));
+                lib.attach_source(
+                    Arc::new(super::attachments::ClaimAttachmentSource::new(
+                        Arc::clone(&self.platform),
+                        Arc::clone(runtime_context),
+                        Vec::new(),
+                    )),
+                    &[],
+                );
+                lib.attach_untrusted(Arc::clone(tool_policy.content_controls().untrusted()));
+                Some(lib)
+            };
             let skill_ctx = super::skills_runtime::SkillRuntimeContext {
                 project_id: i64::try_from(context.resource_project_id()).unwrap_or(0),
                 execution_id: context.execution_id().to_owned(),
@@ -1093,7 +1117,7 @@ impl OrdinaryNativeAgentAssembler {
                 skills: admitted_skills.clone(),
                 reader,
                 artifact_store,
-                attachment_library: attachment_library.clone(),
+                attachment_library: skill_attachment_library,
                 artifact_registry: super::skills_runtime::SkillArtifactRegistry::new(),
                 output_attachments: Some(runtime_context.output_attachments()),
                 executor: skill_executor,

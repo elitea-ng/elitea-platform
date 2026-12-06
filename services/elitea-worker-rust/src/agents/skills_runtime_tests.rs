@@ -667,3 +667,127 @@ impl crate::agents::attachment_tools::AttachmentSource for NoopAttachmentSource 
         crate::agents::attachments::AttachmentRead::Unreadable("unused")
     }
 }
+
+#[tokio::test]
+async fn cross_turn_input_artifacts_resolve_by_id_and_name_and_stage_clean_filename() {
+    let script_bytes = b"print('ok')";
+    let manifest_sha = sha256_hex(script_bytes);
+    let fake_rpc = FakeInternalTools::new("pat").with_skill_file(
+        77,
+        901,
+        &manifest_sha,
+        elitea_platform_rpc::pb::ReadSkillFileResponseV1 {
+            path: "scripts/summarize_inputs.py".into(),
+            manifest_sha256: manifest_sha.clone(),
+            file_sha256: sha256_hex(script_bytes),
+            content_type: "text/x-python".into(),
+            is_text: true,
+            total_size_bytes: u64::try_from(script_bytes.len()).unwrap_or(0),
+            offset_bytes: 0,
+            content: script_bytes.to_vec().into(),
+            eof: true,
+            truncated: false,
+        },
+    );
+    let client =
+        elitea_platform_rpc::internal_tools::InternalToolClient::new(serve(None, Some(fake_rpc)));
+    let bearer = Bearer::new("pat").unwrap();
+    let reader = Arc::new(RpcSkillFileReader::new(client, bearer));
+
+    let key = "33333333-3333-3333-3333-333333333333/skill-out-06f6a0ee647810e7--metrics.json";
+    let ref_obj = AttachmentReference::stored("chat-attachments", key);
+    let metrics_id = crate::agents::attachment_context::attachment_id(&ref_obj);
+
+    let store = Arc::new(MemoryArtifactStore::new("chat-attachments"));
+    store.seed(key, b"{\"avg_score\":96}");
+
+    let listing_entry = crate::agents::attachment_tools::ListedAttachment {
+        reference: ref_obj,
+        size_bytes: 16,
+        modified_at: "2026-12-06T09:00:00Z".into(),
+    };
+    let library = Arc::new(AttachmentLibrary::new(Vec::new(), 4096));
+    library.attach_source(Arc::new(StaticListedSource { listing: listing_entry }), &[]);
+
+    let executor = Arc::new(RecordingExecutor::completing("summary ok", Vec::new()));
+    let skill = build_skill(
+        "CrossTurn",
+        false,
+        Some(10),
+        &manifest_sha,
+        vec![manifest_entry("scripts/summarize_inputs.py", script_bytes, true)],
+    );
+    let tool = RunSkillScriptTool::new(SkillRuntimeContext {
+        project_id: 10,
+        execution_id: "exec-turn2".into(),
+        generation: 1,
+        conversation_id: "33333333-3333-3333-3333-333333333333".into(),
+        unattended: false,
+        skills: vec![skill],
+        reader,
+        artifact_store: Some(store),
+        attachment_library: Some(library),
+        artifact_registry: SkillArtifactRegistry::new(),
+        output_attachments: None,
+        executor: Some(executor.clone()),
+        receipt_cache: SkillScriptReceiptCache::new(),
+    });
+
+    let res_by_id = tool
+        .execute(
+            tool_ctx("turn2-1"),
+            json!({
+                "skill": "CrossTurn",
+                "script_path": "scripts/summarize_inputs.py",
+                "input_artifacts": [metrics_id]
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_by_id["status"], "completed");
+
+    let res_by_name = tool
+        .execute(
+            tool_ctx("turn2-2"),
+            json!({
+                "skill": "CrossTurn",
+                "script_path": "scripts/summarize_inputs.py",
+                "input_artifacts": ["metrics.json"]
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res_by_name["status"], "completed");
+    assert_eq!(clean_input_rel_path(key, "fallback"), "metrics.json");
+
+    let invocations = executor.invocations.lock().unwrap();
+    assert_eq!(invocations.len(), 2);
+    assert_eq!(invocations[0].spec.input_artifacts[0].path, "metrics.json");
+    assert_eq!(invocations[1].spec.input_artifacts[0].path, "metrics.json");
+}
+
+struct StaticListedSource {
+    listing: crate::agents::attachment_tools::ListedAttachment,
+}
+
+#[async_trait]
+impl crate::agents::attachment_tools::AttachmentSource for StaticListedSource {
+    async fn list(
+        &self,
+    ) -> Result<crate::agents::attachment_tools::Listing, crate::agents::attachment_tools::SourceError>
+    {
+        Ok(crate::agents::attachment_tools::Listing {
+            attachments: vec![self.listing.clone()],
+            truncated: false,
+            bucket: Some(self.listing.reference.bucket().to_owned()),
+            key_prefix: None,
+        })
+    }
+
+    async fn read(
+        &self,
+        _reference: &AttachmentReference,
+    ) -> crate::agents::attachments::AttachmentRead {
+        crate::agents::attachments::AttachmentRead::Unreadable("unused")
+    }
+}

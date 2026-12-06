@@ -1047,6 +1047,8 @@ impl RunSkillScriptTool {
         let summary = json!({
             "artifact_id": art_id,
             "path": entry.file.path,
+            "bucket": bucket,
+            "filepath": format!("/{bucket}/{key}"),
             "mime_type": entry.file.mime_type,
             "size_bytes": entry.file.size_bytes,
             "sha256": entry.file.sha256,
@@ -1117,6 +1119,8 @@ impl RunSkillScriptTool {
                 json!({
                     "artifact_id": u.artifact_id,
                     "path": u.file.path,
+                    "bucket": u.bucket,
+                    "filepath": format!("/{}/{}", u.bucket, u.object_key),
                     "mime_type": u.file.mime_type,
                     "size_bytes": u.file.size_bytes,
                     "sha256": u.file.sha256,
@@ -1479,12 +1483,27 @@ fn parse_input_artifacts_field(args: &Value) -> Result<Vec<String>, Value> {
     Ok(out)
 }
 
+pub(crate) fn strip_skill_output_prefix(name: &str) -> &str {
+    if let Some(rest) = name.strip_prefix("skill-out-")
+        && let Some((hex, tail)) = rest.split_once("--")
+        && hex.len() == 16
+        && hex
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        && !tail.is_empty()
+    {
+        return tail;
+    }
+    name
+}
+
 fn clean_input_rel_path(object_key: &str, fallback_id: &str) -> String {
-    let trimmed = object_key
+    let raw_trimmed = object_key
         .split('/')
         .next_back()
         .filter(|seg| !seg.is_empty() && !seg.starts_with('.'))
         .unwrap_or(fallback_id);
+    let trimmed = strip_skill_output_prefix(raw_trimmed);
     let sanitized: String = trimmed
         .chars()
         .map(|c| {

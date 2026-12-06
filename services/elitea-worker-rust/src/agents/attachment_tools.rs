@@ -312,7 +312,11 @@ impl AttachmentLibrary {
                     .rsplit('/')
                     .next()
                     .unwrap_or(item.reference.name());
-                if id == needle || item.reference.name() == needle || tail == needle {
+                if id == needle
+                    || item.reference.name() == needle
+                    || tail == needle
+                    || super::skills_runtime::strip_skill_output_prefix(tail) == needle
+                {
                     return Some((id, item.reference));
                 }
             }
