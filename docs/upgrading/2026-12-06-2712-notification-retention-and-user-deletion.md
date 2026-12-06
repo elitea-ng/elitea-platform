@@ -17,8 +17,10 @@
   not) in the delete's transaction, and removes `sender_user_id` and `sender`
   from other people's notifications that name the person (chat mentions). The
   same routine finishes this after an upgrade for accounts deleted earlier:
-  notifications of a user id with no account row are deleted on its first
-  pass.
+  notifications addressed to a positive user id with no account row are
+  deleted on its first pass, including those of accounts deleted before this
+  release. A row whose user id is NULL, 0 or negative names no person and is
+  never deleted this way.
 - A legal hold keeps what it covers: a `project` hold the notifications of its
   project, a `user` hold the notifications of its person and that person's
   name as a sender. They are deleted on the first pass after the release.

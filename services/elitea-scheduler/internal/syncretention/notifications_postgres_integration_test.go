@@ -198,6 +198,50 @@ UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, rele
 	}
 }
 
+// A row addressed to no real person (user_id 0, NULL on a legacy schema
+// whose column is nullable, or a negative id) is not an orphan, project or
+// platform scope alike; a platform row of a gone person is.
+func TestNotificationSweepNeverTreatsANonPersonAsDeleted(t *testing.T) {
+	pool := newNotificationPool(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `ALTER TABLE centry.notifications ALTER COLUMN user_id DROP NOT NULL`); err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Now()
+	ids := seedNotifications(t, pool, clock,
+		seeded{project: 1, user: 0},
+		seeded{project: nil, user: 0},
+		seeded{project: 0, user: -3},
+		seeded{project: nil, user: 515151}, // platform row of a gone person: deleted
+	)
+	var nullUser int
+	if err := pool.QueryRow(ctx, `
+INSERT INTO centry.notifications (project_id, user_id, is_seen, meta, event_type, created_at, updated_at)
+VALUES (NULL, NULL, false, '{"sender_user_id": 0}', 'run_finished', now(), now()) RETURNING id`).Scan(&nullUser); err != nil {
+		t.Fatal(err)
+	}
+	sweeper, err := NewNotificationSweeper(pool, func(context.Context) bool { return false }, NotificationConfig{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats, err := sweeper.Sweep(ctx)
+	if err != nil || stats.Orphaned != 1 || stats.Unnamed != 0 {
+		t.Fatalf("stats = %+v, %v; want only the gone person's platform row deleted", stats, err)
+	}
+	left := remaining(t, pool, append(ids, nullUser)...)
+	for i, id := range ids[:3] {
+		if !left[id] {
+			t.Errorf("row %d (no real person) was deleted", i)
+		}
+	}
+	if !left[nullUser] {
+		t.Error("the NULL user row was deleted")
+	}
+	if left[ids[3]] {
+		t.Error("the platform row of a gone person was kept")
+	}
+}
+
 // Before elitea-main has applied 0321 the pass changes nothing.
 func TestNotificationSweepWaitsForTheMigration(t *testing.T) {
 	pool := newSyncPool(t)

@@ -13,7 +13,8 @@ package syncretention
 //     (NOTIFICATION_RETENTION_DAYS). Unseen ones are kept, however old. A
 //     window of 0 keeps seen notifications forever and skips this job only.
 //  2. Deferred erasure: deletes the notifications of people whose account
-//     is gone (no public.auth_core__user row). The account delete removes
+//     is gone (a positive user_id with no public.auth_core__user row; a
+//     NULL or non-positive user_id is never treated as a deleted person). The account delete removes
 //     them in its own transaction; what is left is what a hold kept, and
 //     it goes here once the hold is released.
 //  3. Deferred sender removal: removes meta.sender_user_id and meta.sender
@@ -52,11 +53,17 @@ const notificationAgeSQL = `
 	DELETE FROM centry.notifications AS victim USING doomed WHERE victim.id = doomed.id`
 
 // notificationOrphanSQL deletes at most $1 unheld notifications of people
-// whose account is gone.
+// whose account is gone. Only a row addressed to a real person id (> 0) can
+// be an orphan: a NULL or non-positive user_id (a legacy or system row)
+// names nobody who was deleted and is never touched. A platform row
+// (project NULL, or 0 from an older release) is deleted only on that same
+// test: when its positive user id has no account any more.
 const notificationOrphanSQL = `
 	WITH doomed AS (
 	    SELECT n.id FROM centry.notifications AS n
-	     WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__user AS u WHERE u.id = n.user_id)
+	     WHERE n.user_id IS NOT NULL
+	       AND n.user_id > 0
+	       AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS u WHERE u.id = n.user_id)
 	       AND NOT centry.notification_held(n.project_id, n.user_id)
 	     LIMIT $1
 	       FOR UPDATE SKIP LOCKED
@@ -74,6 +81,7 @@ const notificationSenderSQL = `
 	                       THEN (n.meta->>'sender_user_id')::bigint END AS sender) AS s
 	     WHERE n.meta ? 'sender_user_id'
 	       AND s.sender IS NOT NULL
+	       AND s.sender > 0
 	       AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS u WHERE u.id = s.sender)
 	       AND NOT centry.notification_user_held(s.sender)
 	     LIMIT $1
