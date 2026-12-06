@@ -78,6 +78,31 @@ var ErrInvalidRule = errors.New("security signal rule is invalid")
 type Group struct {
 	Key  GroupKey
 	Fire GroupKey
+	// Half names one half of a rule that counts several things (ADR-0058
+	// decision 5: derived.authn_burst's account and throttled halves,
+	// derived.authz_probe's three). A half counts on its own, also when it
+	// shares Key with another half; the halves of one fire group fire at
+	// most once per window together, and the derived signal carries the
+	// label "half:<name>". Empty: the rule's only count.
+	Half string
+	// Member, when set, is the distinct thing this group counts in place of
+	// the rule's Member.
+	Member string
+	// Signals: this group counts signals, not distinct things. Each signal
+	// is a member (its event id), and a pre-authentication aggregation
+	// entry is as many members as the signals it stands for, up to the
+	// threshold (ADR-0058 decision 4: an entry stands for equal signals,
+	// and the rule counts every one).
+	Signals bool
+	// Threshold and Window, when set, are this half's own values, which the
+	// rule's tuning (Overrides) does not change; zero takes the rule's
+	// values in effect.
+	Threshold int
+	Window    time.Duration
+	// ClientKeyed marks a group keyed by the client key: it counts nothing
+	// while the client keys are not trusted (Evaluator.SetClientKeysTrusted:
+	// without trusted proxy CIDRs every request has the ingress's address).
+	ClientKeyed bool
 }
 
 // fireKey is Fire or Key.
@@ -113,7 +138,31 @@ type Rule struct {
 	// NotifyOnlyLabel on the stored derived signal) and refuse any response
 	// but the notification. Tuning (Overrides) never clears it.
 	NotifyOnly bool
+	// Baseline, when set, raises the threshold above the deployment's own
+	// usual count: the rule fires when its count is above Multiple times the
+	// baseline, and never below Threshold (the floor). derived.authn_spray.
+	Baseline *Baseline
+	// ClientKeyed marks a rule with a client-keyed half: the posture names
+	// it while the client keys are not trusted (Evaluator.Posture).
+	ClientKeyed bool
 }
+
+// Baseline is a rule's own history: the mean count of distinct members per
+// aligned window over Period, the windows that saw no member included.
+type Baseline struct {
+	// Multiple is the code default of the multiple (Override.Multiple tunes
+	// it), within [MinMultiple, MaxMultiple].
+	Multiple float64
+	// Period is how far back the baseline reads; at most MaxWindow, the age
+	// past which Prune deletes the history.
+	Period time.Duration
+}
+
+// Bounds of a baseline multiple.
+const (
+	MinMultiple = 1.0
+	MaxMultiple = 100.0
+)
 
 // NotifyOnlyLabel is the label every derived signal of a NotifyOnly rule
 // carries.
@@ -154,8 +203,18 @@ func checkRule(r Rule) error {
 	if !r.MinConfidence.Valid() {
 		return bad("minimum confidence %q", r.MinConfidence)
 	}
+	if b := r.Baseline; b != nil {
+		if !multipleInBounds(b.Multiple) {
+			return bad("baseline multiple %g outside %g..%g", b.Multiple, MinMultiple, MaxMultiple)
+		}
+		if b.Period < r.Window || b.Period > MaxWindow || b.Period%r.Window != 0 {
+			return bad("baseline period %s is not a whole number of windows up to %s", b.Period, MaxWindow)
+		}
+	}
 	return nil
 }
+
+func multipleInBounds(m float64) bool { return m >= MinMultiple && m <= MaxMultiple }
 
 func thresholdInBounds(n int) bool                        { return n >= MinThreshold && n <= MaxThreshold }
 func windowInBounds(w time.Duration) bool                 { return w >= MinWindow && w <= MaxWindow }
@@ -225,6 +284,16 @@ func MemberRun(e securitysignal.Entry) (string, bool) {
 		return "", false
 	}
 	return e.Correlation.CorrelationID, true
+}
+
+// MemberSignal counts signals: each signal is a member (its event id). A
+// group that counts signals sets Group.Signals, which also counts every
+// signal a pre-authentication aggregation entry stands for.
+func MemberSignal(e securitysignal.Entry) (string, bool) {
+	if e.EventID == "" {
+		return "", false
+	}
+	return e.EventID, true
 }
 
 // MemberProject counts distinct projects (the owning project; never the

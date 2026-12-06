@@ -125,6 +125,16 @@ type securitySignals struct {
 	uninstall func()
 }
 
+// setSecuritySignalClientKeysTrusted tells the rule evaluator whether the
+// deployment's client keys can be trusted (trusted proxy CIDRs configured).
+// A nil s (signals not installed) is a no-op.
+func setSecuritySignalClientKeysTrusted(s *securitySignals, trusted bool) {
+	if s == nil || s.rules == nil {
+		return
+	}
+	s.rules.SetClientKeysTrusted(trusted)
+}
+
 // securitySignalMetrics are the signal metrics the main metrics listener
 // serves (ADR-0058 E0.11a), or nil.
 func securitySignalMetrics(s *securitySignals) *securitysignal.SignalMetrics {

@@ -155,7 +155,14 @@ type Entry struct {
 	ClientKeyDigest string
 	// ClientKey is the clear client key; a side column, not chained.
 	ClientKey string
-	Signal    Signal
+	// ClientKeyPrefixDigest is the keyed digest of the level above the
+	// client key (the /24 of an IPv4 key, the /48 of an IPv6 one;
+	// browserauth.ClientKeyLevelsOf), for the rules that key on both levels
+	// (ADR-0058 decision 5, E2.8). It equals ClientKeyDigest when the key
+	// already is that prefix. Neither stored nor chained: ingest computes it
+	// for the rule counters only. Empty when the key has no upper level.
+	ClientKeyPrefixDigest string
+	Signal                Signal
 }
 
 // Canonical is the chained form of a ledger row: what the hash covers.

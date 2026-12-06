@@ -887,6 +887,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return fmt.Errorf("load SCIM caller-address settings: %w", err)
 	}
+	// The client-keyed halves of the identity rules (ADR-0058 decision 5,
+	// E2.8 derived.authn_burst) count only behind trusted proxy CIDRs:
+	// without them every caller has the ingress's address. The evaluator's
+	// posture names the rules while they are off.
+	setSecuritySignalClientKeysTrusted(installedSecuritySignals.Load(), scimClientAddresses.Configured())
 
 	// Wire OIDC browser-session authentication when OIDC_ISSUER_URL is set.
 	// SessionHandler and OIDCHandler are independent of the FormGraph path and
