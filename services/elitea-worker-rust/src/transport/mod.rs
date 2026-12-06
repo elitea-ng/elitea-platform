@@ -38,9 +38,9 @@ mod runtime_context_tests;
 #[cfg(test)]
 mod runtime_context_workspace_tests;
 mod summary_model;
-mod tool_envelope;
 #[cfg(test)]
 mod summary_selection_tests;
+mod tool_envelope;
 
 pub use control_grpc::{
     ControlGrpcClient, ControlGrpcConfig, ControlGrpcError, ControlRpc, TonicControlRpc,
