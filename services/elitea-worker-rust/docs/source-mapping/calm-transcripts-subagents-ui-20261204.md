@@ -111,6 +111,13 @@ Scope: Full-stack UI + trace projection changes across `apps/elitea-web` (`src/e
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/TranscriptViewerRows.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/RunsStatusPill.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/TranscriptWorkbenchShell.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/chat-box/AnswerAttachments.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/chat-box/AnswerAttachments.test.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/chat-box/ApplicationAnswer.types.ts`
+- `apps/elitea-web/src/features/chat-messages/ui/chat-box/ApplicationAnswer.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/chat-box/ChatMessageList.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/attachments/MessageAttachmentList.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/attachments/NormalAttachment.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/CalmTranscripts.test.tsx`
 - `services/elitea-worker-rust/docs/source-mapping/calm-transcripts-subagents-ui-20261204.md` (this doc)
 - `services/elitea-worker-rust/docs/source-mapping/README.md`
@@ -162,14 +169,29 @@ All Web checks run inside `apps/elitea-web/` with Node `v24.19.0` (`PATH="/opt/h
 - `npm audit --omit=dev`: reported **4 pre-existing high advisories** (`dompurify <=3.4.18` × 2, `ws 8.0.0 - 8.22.2` / `engine.io-client` / `socket.io-client` × 2); `0` new dependencies added (`package.json` and `package-lock.json` unmodified).
 - Secret scan (`git diff | grep -iE ...`): **`SECRET_SCAN_CLEAN`**.
 
-### Fixtures & Live Browser Rehearsal Status
-- **Vitest / MSW fixtures**: Created programmatically in unit/component tests (synthetic `ChatMessage`, `MessageTraceStep`, `TraceStepDetail`, and `Blob`/data-URL HTML fixtures).
-- **Live `w3a-rehearse` Real-Browser Evidence (Pending Coordinator Run)**: No Docker/`kind` stack was launched inside this pure-Web PR branch; live browser verification against a real-model `w3a-rehearse` stack (verifying real reload of coordinator `thinking_step`, saved agent/pipeline `T1`–`T6` execution tree + transcript pane, split `ToolModal`, and null-origin HTML mockup preview) will be recorded by the coordinator in follow-up acceptance.
+### Fixtures & Live Browser Rehearsal (`w3arehearse`, `2026-12-06`)
+- **Vitest / MSW fixtures**: Created programmatically in unit/component tests (`AnswerAttachments.test.tsx`, `CalmTranscripts.test.tsx`, `IsolatedHtmlPreview.test.tsx`, `ActionView.test.tsx`).
+- **Post-fix Web checks (`e7be9d0e3`, Node `v24.19.0`)**: `tsc --noEmit` (`0`), `oxlint --deny-warnings` (`7060` files, `0` warnings/errors), `check-budgets` (`7965` files OK), `i18n-backfill --check` (`8496` keys), `check-testid-namespace` (`3520` IDs), `check-stale-disclosure`, `check-layer-cycle` (`6383` modules), `check-dead-code` (`8084` files), `check-handlers`, and 6 targeted Vitest suites (`89/89` passed).
+- **Rehearsal images & §3b binary/bundle verification (zero mocks; `verify-profile: 50 passed, 0 failed`)**:
+  - `ghcr.io/elitea-ng/elitea-main:w3a-rehearse` (`sha256:ed38e571e3bea642cb98b4c74f8760cb5163639c68e1a39ac6d4013b3f406671`; extracted `/elitea-main` sha256 `4bd78843f31b0816bb3a30f812ec4c60854c558cada283d8aa0dae9441a9db22`; verified `display_target`, `has_thinking`, `fallback_has_thinking`, `ensureSystemAttachmentBucket`).
+  - `ghcr.io/elitea-ng/elitea-web:w3a-rehearse` (`sha256:7edeb3d27c52c7703e4ec3999d5d83a3eef2d31fc9b9a097f368932257c4354c`; extracted `spa/assets/index-CCli0aMV.js` sha256 `51e83091dd4b27103810a684549b85dec957e91149247ddf653bf50824681121`; verified `attachment-preview-html`, `display_target`, `Executed skill code file:`, `Called saved:`, `View details`, `Subagent`, `has_thinking`; `LEGACY_TOGGLE_MATCHES=0` for legacy `Skills Builder` / `Project Context Builder`).
+  - `ghcr.io/elitea-ng/elitea-worker-rust:w3a-rehearse` (`sha256:2284d7b65329a44d492279389e4918c82d9341b9bf6f78e4203e76d2bba73ed2`; extracted binary sha256 `1308b143eaeaa2049f866b1025caadedc359f2c14c80a498dc5e7b61de26dd44`; local Docker Desktop 16 GiB VM built throwaway `w3a-rehearse` with `lto = false` / `codegen-units = 16` + `CARGO_BUILD_JOBS=2` — `Cargo.toml` on all PR branches remains unmodified).
+- **Live Browser Scenarios (`http://w3arehearse.localhost:18540/app/`, `1280x800`, Project `1`):**
+  - **Scenario A (Reload Chats `24` & `13`)**: Persisted semantic labels (`Loaded skill: w3a-multi-artifact-skill`, `Loaded skill file: references/guide.md`, `Executed skill code file: scripts/generate_artifacts.py`), zero empty `Thought for <1s>` duplicates, collapsible `ActionView` rows expanding `{duration} · {status} · {tool}` + JSON preview + `View details` -> `ToolModal`, `"Subagent"` badge (`0` `"Temporary"`), balanced 2-pane `TranscriptWorkbenchShell` + `ExecutionTreeRail`.
+  - **Scenario B1 (Chat `26` `27d4c9e2-...`, `global.openai.gpt-5.6-luna` smoke)** & **Scenario B2 (Chat `27` `1bb1f49f-...`, natural language — zero tool/script names)**: Both executed Turn 1 -> pinned `w3a-multi-artifact-skill` -> chained Turn 2 (`summarize_inputs.py` -> `avg_score: 96.0`) -> hard reload preserving V3 labels and stripped read-only cards (`chart.png`, `dashboard.html`, `metrics.json`, `chained_summary.json`; `0` Remove buttons). Clicking `Preview HTML` opened `<iframe data-testid="html-preview-iframe" sandbox="allow-scripts">` (opaque null origin; parent document unreadable; parent nginx CSP blocked inline `<script>` inside `srcDoc`, leaving `"checking isolation..."` fail-closed). *(Live note: assistant attachment cards rendered after reload/sync because live SSE frames omit `attachment_message` items and step `output` loads lazily; see Follow-Up 5.)*
+  - **Scenario C (Chat `29` `daf9753e-...`, `eu.anthropic.claude-sonnet-4-6` natural language)**: `Parallel · 2 concurrent runs` rendered `Spawned` `Skills Inspector` & `Agents Inspector` with `"Subagent"` badge (`0` `"Temporary"`), balanced `TranscriptViewerPane` + `ExecutionTreeRail`, expanded `Thought for <1s>` in child lane, and persisted across hard reload. *(Saved-agent `launch_capability` `Called saved: agent #2` returned `DELEGATION_GRANT_INVALID` on existing Project 1 fixture; tracked outside PR 3-A.)*
+  - **Scenario D (Chat `30` `ab4a0594-...`, `global.openai.gpt-5.6-luna`, combined `elitea_builder` natural language)**: Single `Elitea MCP Tools` toggle (`0` legacy builder toggles); created Project 1 skill `2` (`w3a-builder-live-check`, `"Wave 3A Builder Live Check"`), verified across hard reload and in Workshop -> Skills (`/app/skills/all/2`).
+- **Gateway LLM Token Totals across B1+B2+C+D (`gateway.llm_request_logs`, `>= 2026-12-06T12:34:00Z`)**:
+  - `global.openai.gpt-5.6-luna`: `29` calls, `105,875` prompt / `2,678` completion / `44,652` cache_read / `60,939` cache_write tokens (`36,324` ms).
+  - `eu.anthropic.claude-sonnet-4-6`: `7` calls, `43,182` prompt / `8,983` completion tokens (`68,301` ms).
+  - `eu.anthropic.claude-haiku-4-5-20251001-v1:0` (brief/goal checks): `18` calls, `16,462` prompt / `3,911` completion tokens (`29,261` ms).
+- **Teardown**: `w3arehearse` torn down cleanly via `stack.sh down --name w3arehearse --volumes` (`0` remaining containers/volumes).
 
 ---
 
 ## 6. Follow-Ups (Polishing Phase)
-1. **Record completed live `w3a-rehearse` & `w3a-kind` verification evidence** before merging PRs `3-A -> 3-B -> 3-C`.
-2. **Subagent Code Execution (`run_code` / `run_skill_script`)**: Enable gated subagent access under explicit monotonic parent `SubAgentGrant` + `UntrustedSkillScriptGate` confirmation bubbling in `agent-runtime` / `elitea-worker-rust` (`child.rs`, `ordinary.rs`).
-3. **Cross-Provider Intermediate Thinking Summaries**: Route OpenAI GPT-5.x/o-series tool-calling turns via `/llm/v1/responses` with `reasoning: { effort, summary: "auto" }` (plus Gemini `include_thoughts` and Bedrock/Anthropic parity) so intermediate `Thought for <time>` bursts populate for all reasoning models.
-4. **Air-Gapped Sandbox Warm Container Pool**: Pre-warm idle gVisor/CPython sandboxes in `elitea-sandbox-supervisor` to cut `run_code` / `run_skill_script` cold-start latency (~6–7s) to sub-second.
+1. **Subagent Code Execution (`run_code` / `run_skill_script`)**: Enable gated subagent access under explicit monotonic parent `SubAgentGrant` + `UntrustedSkillScriptGate` confirmation bubbling in `agent-runtime` / `elitea-worker-rust` (`child.rs`, `ordinary.rs`).
+2. **Cross-Provider Intermediate Thinking Summaries**: Route OpenAI GPT-5.x/o-series tool-calling turns via `/llm/v1/responses` with `reasoning: { effort, summary: "auto" }` (plus Gemini `include_thoughts` and Bedrock/Anthropic thinking defaults enabled on orchestrator chats) so intermediate `Thought for <time>` bursts populate across providers.
+3. **Air-Gapped Sandbox Warm Container Pool**: Pre-warm idle gVisor/CPython sandboxes in `elitea-sandbox-supervisor` to cut `run_code` / `run_skill_script` cold-start latency (~6–7s) to sub-second.
+4. **Live Stream Settlement Refresh for Assistant Attachments**: Invalidate/refetch conversation messages on SSE completion (or emit settled `attachment_message` items over stream settlement) so generated skill-output cards appear immediately before reload.
+5. **Saved-Agent Delegation Grant Fixture / Serialization Investigation**: Investigate `DELEGATION_GRANT_INVALID` (`admitted delegation grant payload is malformed JSON`) observed when calling pre-seeded saved agent `w3a-saved-analyst-openai` via dynamic `launch_capability`.
