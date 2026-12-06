@@ -205,7 +205,9 @@ A signal about untrusted content carries `actor.role` as `affected` (the actor's
 
 ### Signals on the export
 
-The signal stream is off until `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true` (default `false`; see [Configuration](/deployment/configuration#export-audit-evidence-to-a-siem)). While it is off, no signal leaves on any sink and no signal stream position exists. When it is on, the stream goes to the same OTLP and webhook sinks as the other streams:
+The signal stream is off until `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true` (default `false`; see [Configuration](/deployment/configuration#export-audit-evidence-to-a-siem)). While it is off, no signal leaves on any sink and no signal stream position exists. When it is on, the stream goes to the same OTLP and webhook sinks as the other streams, each of which has its own signal switch:
+
+- **Per-sink switch.** For the OTLP and webhook sinks, `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` decides when it is set; otherwise the sink record's `signals_enabled` decides when it is set; otherwise signals are on for a fresh install and **off after an upgrade**, so a receiver that already takes the audit trail gets no new event type until an operator turns it on. A sink with its switch off receives no `security_signal` event and has no signal stream position; switched on, it starts at the newest signal. See [Security signals on the audit export](/deployment/operations#security-signals-on-the-audit-export).
 
 - **Order.** Each chain partition (the platform partition `0` and one per project) has its own position per sink. Inside a partition, events go out in chain order (`chain.sequence`), at least once; a receiver reorders on `chain.sequence` and deduplicates on `event_id`. Partitions are served in turn, one batch each, so a busy project cannot hold back the platform partition.
 - **Chain fields.** `chain.partition`, `chain.sequence`, `chain.prev_hash` and `chain.hash` are those of the ledger row, so a receiver can check the chain it received. The epoch link rows are chain records and are not sent.

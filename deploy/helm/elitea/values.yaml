@@ -4962,7 +4962,10 @@ main:
     # (ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED, ADR-0058 E0.8a/E0.8b). false:
     # no signal leaves on any sink, whatever a sink's own switch says
     # (main.auditExport.signals.enabled for the environment sinks). true:
-    # each sink's switch decides. Default false until E0.9b (#2634).
+    # each sink's switch decides. Default false until E0.9b (#2634). A
+    # main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED from before this key
+    # existed still wins; true here beside a main.env value that is not
+    # "true" is refused.
     exportEnabled: false
     # The security signal keys (ADR-0058 decision 7, E0.14). The chart never
     # renders key material. A pre-install/pre-upgrade hook Job

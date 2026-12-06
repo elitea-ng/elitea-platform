@@ -85,10 +85,18 @@ refuses() { # refuses <what> <pattern> <args...>
 }
 refuses "a main.env switch beside the value" "main.auditExport.signals.enabled" \
   --set main.auditExport.signals.enabled=true --set-string main.env.ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED=false
-refuses "a main.env gate" "main.securitySignals" --set-string main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED=true
+refuses "exportEnabled true beside a main.env gate that is not true" "main.securitySignals.exportEnabled" \
+  --set main.securitySignals.exportEnabled=true --set-string main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED=false
 refuses "a string switch" "signals" --set-string main.auditExport.signals.enabled=yes
 refuses "an unknown key under signals" "bogus" --set main.auditExport.signals.bogus=true
-ok "a main.env entry of either name, a non-boolean switch and an unknown key are refused"
+ok "a main.env switch, a conflicting main.env gate, a non-boolean switch and an unknown key are refused"
+
+# The way the #2335 upgrade note set the gate before the chart key existed
+# keeps working: a main.env entry alone is rendered once, with its value.
+render --set-string main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED=true >"$TMP/env-gate.yaml"
+[ "$(value ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED "$TMP/env-gate.yaml")" = true ] || fail "a main.env gate is not rendered"
+[ "$(grep -c '^  ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED:' "$TMP/env-gate.yaml")" = 1 ] || fail "the gate is rendered twice"
+ok "a main.env gate from before the chart key still works, rendered once"
 
 render >"$TMP/again.yaml"
 cmp -s "$TMP/default.yaml" "$TMP/again.yaml" || fail "two renders differ"
