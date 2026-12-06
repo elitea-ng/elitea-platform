@@ -75,6 +75,19 @@ type DrainFetcher interface {
 	Fetch(ctx context.Context) ([]DrainMessage, error)
 }
 
+// drainFetchCloser is a DrainFetcher that holds messages between fetches
+// (a subscription that prefetches); Close hands them back. Drain.Run
+// closes it when it pauses and when it returns.
+type drainFetchCloser interface {
+	Close()
+}
+
+func (d *Drain) closeFetch() {
+	if c, ok := d.fetch.(drainFetchCloser); ok {
+		c.Close()
+	}
+}
+
 // The redelivery backoff of a transient failure (owner decision
 // 2026-12-04, the scheduler's budget write-back values).
 const (
@@ -268,12 +281,14 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 // supervisor binds again). A batch that has started is finished, within
 // drainIngestTimeout, even when ctx ends during it.
 func (d *Drain) Run(ctx context.Context) {
+	defer d.closeFetch()
 	for {
 		if ctx.Err() != nil {
 			return
 		}
 		if reason := d.mainSideFault(); reason != "" {
 			d.setPaused(reason)
+			d.closeFetch()
 			d.verifier.FlushRefusalLog()
 			if !d.sleep(ctx, d.pause) {
 				return
