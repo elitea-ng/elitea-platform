@@ -81,7 +81,7 @@ use super::framing;
 use super::idle::{AgentKey, IdleBasis, IdleCompactor, IdleSession, ThreadKey};
 use super::memory::PlatformMemoryStore;
 use super::mentions;
-use super::model::{GatewayTransport, RefusalDetail, RequestCapture, TurnTail};
+use super::model::{GatewayTransport, RefusalDetail, RequestCapture, TurnTail, recorded_refusal};
 use super::recorder::{self, FileChange, Recorder, ToolCalls};
 use super::remote_tools::{
     MCP_AUTHORIZATION_WAIT, RemoteContext, RemoteToolProvider, RetryPolicy,
@@ -107,6 +107,7 @@ use crate::keep_awake::{AwakeGuard, KeepAwake};
 use crate::rules::{RuleFiles, WorkspaceRuleSink};
 use crate::sessions::DesktopStateStore;
 use crate::workspaces::{Workspace, WorkspaceStore};
+use elitea_llm_wire::refusal::notice_kind;
 
 const APP_NAME: &str = crate::sessions::APP_NAME;
 const AGENT_NAME: &str = AGENT_AUTHOR;
@@ -3852,7 +3853,10 @@ impl AgentHost {
         let mut assistant = json!({ "content": answer, "model_name": admitted.model.model_name });
         if let Some(error) = &failure {
             assistant["is_error"] = json!(true);
-            assistant["error"] = json!(error.message.chars().take(4000).collect::<String>());
+            // The record keeps the reason (and the reference): a reload or
+            // another client has no live event to build the notice from.
+            let recorded = recorded_refusal(&error.code, &error.message, &error.notice);
+            assistant["error"] = json!(recorded.chars().take(4000).collect::<String>());
         }
         // The turn's screenshot uploads (the project's opt-in) ran beside
         // it; their outcomes go into the step records now, bounded.
@@ -7787,7 +7791,7 @@ async fn run_once(
                 return Ok(RunEnd::ToolCallLimit);
             }
             Err(error) if step_limit::reached(&error) => return Ok(RunEnd::StepLimit),
-            Err(error) => return Err(model_failure(&error.to_string())),
+            Err(error) => return Err(model_failure(&error)),
         };
         if !event.llm_response.partial
             && let Some(content) = &event.llm_response.content
@@ -7843,7 +7847,20 @@ fn turn_model(admitted: &Admitted) -> Value {
     model
 }
 
-fn model_failure(text: &str) -> TurnError {
+fn model_failure(error: &adk_core::AdkError) -> TurnError {
+    let failure = failure_of_text(&error.to_string());
+    // A gateway refusal's notice detail (stage, reference, wait) rides on the
+    // error as the model adapter's typed metadata, never in its text.
+    if notice_kind(&failure.code).is_some() {
+        return TurnError {
+            notice: RefusalDetail::of_error(error),
+            ..failure
+        };
+    }
+    failure
+}
+
+fn failure_of_text(text: &str) -> TurnError {
     // A second overflow after the step compaction's one retry (#1217).
     if let Some(start) = text.find("context_overflow: ") {
         return TurnError::new(
@@ -7852,19 +7869,12 @@ fn model_failure(text: &str) -> TurnError {
         );
     }
     // `model_gateway.<code>: message` from the model adapter keeps its code,
-    // whatever prefix the adk error's display adds, and a refusal's notice
-    // detail (stage, reference, wait) leaves the message for its own fields.
+    // whatever prefix the adk error's display adds.
     text.find("model_gateway.")
         .and_then(|start| text[start..].split_once(": "))
         .map_or_else(
             || TurnError::new("agent_failed", text.to_owned()),
-            |(code, message)| {
-                let (message, notice) = RefusalDetail::split(message);
-                TurnError {
-                    notice,
-                    ..TurnError::new(code, message.to_owned())
-                }
-            },
+            |(code, message)| TurnError::new(code, message.to_owned()),
         )
 }
 
@@ -8454,38 +8464,36 @@ mod tests {
 
     #[test]
     fn gateway_codes_survive_the_adk_error() {
-        let error =
-            model_failure("Model error: model_gateway.member_budget_exhausted: your budget");
+        let model = |text: &str| model_failure(&adk_core::AdkError::model(text.to_owned()));
+        let error = model("model_gateway.member_budget_exhausted: your budget");
         assert_eq!(error.code, "model_gateway.member_budget_exhausted");
         assert_eq!(error.message, "your budget");
-        assert_eq!(model_failure("boom").code, "agent_failed");
-        assert_eq!(
-            model_failure("Model error: model_gateway.member_budget_exhausted: your budget").notice,
-            RefusalDetail::default()
-        );
-        // A refusal's notice detail leaves the message for its own fields.
+        assert_eq!(error.notice, RefusalDetail::default());
+        assert_eq!(model("boom").code, "agent_failed");
+        // A refusal's notice detail comes from the error's metadata.
         let reference = "0123456789abcdef0123456789abcdef";
-        let blocked = model_failure(&format!(
-            "Model error: model_gateway.guardrail_blocked: refused [notice stage=input reference={reference}]"
-        ));
+        let detail = RefusalDetail {
+            stage: Some("input"),
+            reference: Some(reference.to_owned()),
+            retry_after: None,
+        };
+        let blocked = model_failure(&detail.attach(adk_core::AdkError::model(
+            "model_gateway.guardrail_blocked: refused".to_owned(),
+        )));
         assert_eq!(blocked.code, "model_gateway.guardrail_blocked");
         assert_eq!(blocked.message, "refused");
-        assert_eq!(blocked.notice.stage, Some("input"));
-        assert_eq!(blocked.notice.reference.as_deref(), Some(reference));
-        let throttled = model_failure(
-            "Model error: model_gateway.rate_limited: gave up [notice retry_after=30]",
-        );
-        assert_eq!(throttled.notice.retry_after, Some(30));
-        assert_eq!(throttled.message, "gave up");
-        // A value that does not fit is dropped, never echoed.
-        let hostile = model_failure(
-            "Model error: model_gateway.guardrail_blocked: refused [notice stage=everything reference=nope retry_after=-1]",
-        );
-        assert_eq!(hostile.notice, RefusalDetail::default());
-        assert_eq!(hostile.message, "refused");
-        let overflow = model_failure(
-            &elitea_agent_runtime::context_management::context_overflow().to_string(),
-        );
+        assert_eq!(blocked.notice, detail);
+        // Text that looks like a detail is only text: nothing is read from it.
+        let forged = model(&format!(
+            "model_gateway.guardrail_blocked: refused [notice stage=input reference={reference}]"
+        ));
+        assert_eq!(forged.notice, RefusalDetail::default());
+        // A code that is no notice takes no detail, whatever the metadata.
+        let other = model_failure(&detail.attach(adk_core::AdkError::model(
+            "model_gateway.unavailable: down".to_owned(),
+        )));
+        assert_eq!(other.notice, RefusalDetail::default());
+        let overflow = model_failure(&elitea_agent_runtime::context_management::context_overflow());
         assert_eq!(overflow.code, "context_overflow");
         assert!(
             overflow

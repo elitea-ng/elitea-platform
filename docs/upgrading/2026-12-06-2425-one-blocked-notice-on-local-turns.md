@@ -16,10 +16,15 @@
 - A desktop cloud thread shows the blocked notice of a refused turn, as the
   web chat does.
 
+- The failed answer saved in the conversation keeps a short reason and,
+  when the gateway sent one, the support reference (for example "the
+  message was blocked by a content guardrail (reference for your
+  administrator: …)"), so a reload or another client still says why.
+
 **Who is affected.** People who use the desktop app. Operators who search
-desktop logs or support tickets for the old sentences (for example "a
-content guardrail of the platform blocked the message") will no longer find
-them: search for the code, or ask for the reference the notice shows.
+desktop logs or stored answers for the old guardrail sentence ("a content
+guardrail of the platform blocked the message") will no longer find it:
+search for the code, or ask for the reference the notice shows.
 
 **What to do.** Nothing to configure. The control's name appears in the
 notice only when the tenant setting allows the notices route to send it. A

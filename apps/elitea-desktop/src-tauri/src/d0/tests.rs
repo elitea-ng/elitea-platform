@@ -1284,6 +1284,12 @@ async fn a_model_refusal_is_committed_as_a_failed_turn() {
     let body: Value = serde_json::from_str(&commit.body).unwrap();
     assert_eq!(body["assistant_message"]["is_error"], true);
     assert_eq!(body["assistant_message"]["content"], "");
+    // The record keeps the reason, which a reload or another client reads
+    // without the live event (the event's message is the neutral line).
+    assert_eq!(
+        body["assistant_message"]["error"],
+        "your budget for this period is used up"
+    );
 }
 
 /// A model stream cut off before its finish reason: what the model said so

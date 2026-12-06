@@ -130,7 +130,9 @@ export function blockedNoticesOf(response: unknown): readonly BlockedNotice[] {
 
 /**
  * The gateway refusal codes a desktop local turn fails with (the Rust host
- * calls the gateway itself, ADR-0058 E6.5) and the notice kind each one is.
+ * calls the gateway itself, ADR-0058 E6.5) and the notice kind each one is:
+ * the `notice_kinds` table of `conformance/llm-caller/contract.json`, which
+ * the host's `notice_kind` also follows (both tests read it).
  */
 const GATEWAY_REFUSAL_KINDS: Readonly<Record<string, BlockedNoticeKind>> = {
   'model_gateway.guardrail_blocked': 'guardrail',

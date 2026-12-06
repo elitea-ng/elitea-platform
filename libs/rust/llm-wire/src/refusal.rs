@@ -69,6 +69,24 @@ pub fn is_guardrail_block(body: &[u8]) -> bool {
         && error.get("code").and_then(Value::as_str) == Some("guardrail_blocked")
 }
 
+/// The blocked notice kind a refusal code is (ADR-0058 decision 10), for
+/// the codes a client shows as a notice: a content guardrail block, a
+/// throttle, the three budgets and a project the model is not open to.
+/// `None` for any other code. The table is the contract's `notice_kinds`;
+/// client-core's `gatewayRefusalNotice` reads the same one.
+#[must_use]
+pub fn notice_kind(code: &str) -> Option<&'static str> {
+    Some(match code {
+        GUARDRAIL_BLOCKED_CODE => "guardrail",
+        "model_gateway.rate_limited" => "rate_limited",
+        "model_gateway.member_budget_exhausted"
+        | "model_gateway.project_budget_exhausted"
+        | "model_gateway.budget_exhausted" => "budget_exceeded",
+        "model_gateway.forbidden" => "access_denied",
+        _ => return None,
+    })
+}
+
 /// The length of a refusal's support reference: 32 lower-case hex
 /// characters (ADR-0058 decision 10).
 pub const NOTICE_REFERENCE_CHARS: usize = 32;

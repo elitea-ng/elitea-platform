@@ -270,6 +270,18 @@ describe('blockedNoticeText', () => {
 describe('gatewayRefusalNotice (a desktop local turn, ADR-0058 E6.5)', () => {
   const reference = '3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c';
 
+  it("maps exactly the codes of the caller contract's notice_kinds table, to its kinds", () => {
+    const contractPath = fileURLToPath(new URL('../../../../../conformance/llm-caller/contract.json', import.meta.url));
+    const contract = JSON.parse(readFileSync(contractPath, 'utf8')) as {
+      notice_kinds: { codes: Record<string, string> };
+      refusals: { code: string }[];
+    };
+    const table = contract.notice_kinds.codes;
+    assert.ok(Object.keys(table).length > 0);
+    for (const [code, kind] of Object.entries(table)) assert.equal(gatewayRefusalNotice({ code })?.kind, kind, code);
+    for (const { code } of contract.refusals) assert.equal(gatewayRefusalNotice({ code }) !== undefined, Object.hasOwn(table, code), code);
+  });
+
   it('maps each gateway refusal code to its kind', () => {
     const kind = (code: string) => gatewayRefusalNotice({ code })?.kind;
     assert.equal(kind('model_gateway.guardrail_blocked'), 'guardrail');
