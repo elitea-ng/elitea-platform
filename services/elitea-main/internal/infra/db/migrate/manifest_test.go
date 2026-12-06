@@ -1513,7 +1513,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// project_id nullable (a platform notification) and created_at /
 	// updated_at as timestamptz read as UTC (issue 2485, ADR-0058 E11.5a).
 	// No table, no index, no permission.
-	require.EqualValues(t, 316, Head(shared))
+	//
+	// 323: shared/0323_security_signal_trace_id.sql, the nullable column
+	// elitea_runtime.security_signals.trace_id (a W3C trace id, checked to
+	// its form, no default, not backfilled): a queryable copy of
+	// correlation.trace_id outside the chained form, which the append-only
+	// trigger of 0294 does not cover (issue 2696, ADR-0058 E8.24). No table,
+	// no index, no trigger, no permission. 0317 to 0322 are taken by open
+	// pull requests; the second to merge renumbers.
+	require.EqualValues(t, 323, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
