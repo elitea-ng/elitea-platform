@@ -162,6 +162,10 @@ type streamSpec struct {
 	// $2 id, $3 limit, and on a partitioned stream $4 the partition).
 	rowsSQL string
 	scan    func(pgx.Rows) ([]Event, []position, error)
+	// scanWith, when set, replaces scan: it is called once per batch,
+	// before the rows are read, and returns the scan for that batch (the
+	// signal stream reads its address form with it).
+	scanWith func(ctx context.Context, db RowQuerier) (func(pgx.Rows) ([]Event, []position, error), error)
 	// chainOrdered streams keep the chain position (epoch, partition_seq)
 	// in (last_txid, last_id), in place of (export_txid, id): their rows
 	// are appended under a partition lock held to commit, so chain order is
@@ -785,11 +789,18 @@ func (r *AuditEventsRelay) readAfter(ctx context.Context, from position, partiti
 	if r.spec.partitioned {
 		args = append(args, partition)
 	}
+	scan := r.spec.scan
+	if r.spec.scanWith != nil {
+		var err error
+		if scan, err = r.spec.scanWith(ctx, r.db); err != nil {
+			return nil, nil, err
+		}
+	}
 	rows, err := r.db.Query(ctx, r.spec.rowsSQL, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read rows: %w", err)
 	}
-	events, positions, err := r.spec.scan(rows)
+	events, positions, err := scan(rows)
 	if err != nil || len(events) == 0 || r.spec.prepare == nil {
 		return events, positions, err
 	}

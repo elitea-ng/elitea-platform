@@ -59,9 +59,6 @@ func SecuritySignalPendingKeys() map[string]string {
 		KeySecuritySignalsCoalescingWindow:    "E0.15a (#2561)",
 		KeySecuritySignalsContentLevelCeiling: "E7.1a (#2429)",
 		KeySecuritySignalsDefaultIdentityMode: "E0.9b (#2634)",
-		// The export of signals (E0.8a, #2335) reads it through
-		// securitysignal.ExportClientAddress (E7.4, #2432).
-		KeySecuritySignalsAddressTruncation: "E0.8a (#2335)",
 	}
 }
 

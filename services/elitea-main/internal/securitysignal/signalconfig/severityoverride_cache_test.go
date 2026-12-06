@@ -156,7 +156,6 @@ func TestPendingSecuritySignalKeysAreReadByNothing(t *testing.T) {
 		KeySecuritySignalsCoalescingWindow:    {"KeySecuritySignalsCoalescingWindow", "CoalescingWindow"},
 		KeySecuritySignalsContentLevelCeiling: {"KeySecuritySignalsContentLevelCeiling", "ContentLevelCeiling"},
 		KeySecuritySignalsDefaultIdentityMode: {"KeySecuritySignalsDefaultIdentityMode", "DefaultIdentityMode"},
-		KeySecuritySignalsAddressTruncation:   {"KeySecuritySignalsAddressTruncation", "AddressTruncation"},
 	}
 	pending := SecuritySignalPendingKeys()
 	if len(pending) != len(guards) {

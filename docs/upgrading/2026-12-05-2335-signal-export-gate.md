@@ -12,13 +12,19 @@
   project) has its own position per sink, events go in chain order inside a
   partition, partitions are served in turn, and each event takes the sink's
   next `delivery_seq`. A person actor is exported as the user id, or as
-  `unknown` once erased or pending erasure. The clear client address the
-  ledger keeps for some access signals is not exported.
+  `unknown` once erased or pending erasure. An `access.*` signal carries
+  its client address to the OCSF form (`src_endpoint.ip`) in the form the
+  Security Signals key `address_truncation` gives: the /24 or /48 by
+  default, the address the ledger holds when it is `full`. The setting is
+  read for every batch. No other type carries an address, nor does a
+  signal whose person is erased, pending erasure or withheld; the Elitea
+  JSON envelope never does. This is when `address_truncation` starts to
+  apply (#2432 stored it).
 - OTLP records of a signal take their severity from the signal severity
   (`info` INFO, `low` WARN, `medium` ERROR, `high` ERROR3, `critical`
   FATAL) and carry `elitea.signal.type`, `.severity`, `.category` and
   `.partition`.
-- Shared migration 0311 adds the dead-letter class of the new stream: its
+- Shared migration 0312 adds the dead-letter class of the new stream: its
   dead letters follow the `security_signal` retention class.
 
 **Who is affected.** No one until the variable is set. The chart value that

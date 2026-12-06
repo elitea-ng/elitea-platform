@@ -44,10 +44,21 @@ package auditexport
 // actor resolved for an identified sink (purpose Export): a person's
 // surrogate becomes the user id, and an erased or erasure-pending person
 // exports no user id (id "unknown"). Target and provenance surrogates stay
-// surrogates. The clear client key side column is never read here; the
-// chained keyed digest has no envelope field and is not exported. Every
-// field is an identifier, an enumeration, a digest, a count or a bounded
-// label: no content.
+// surrogates. The chained keyed digest of the client key has no envelope
+// field and is not exported. Every field is an identifier, an enumeration, a
+// digest, a count or a bounded label: no content.
+//
+// # The client address
+//
+// An access.* row's clear client key (the side column) becomes
+// Signal.ClientAddress through securitysignal.ExportClientAddress, in the
+// form the Security Signals key address_truncation gives (truncated, the
+// /24 or /48, by default; full, the key as the ledger holds it), read once
+// per batch so a saved change applies from the next batch. Only the formats
+// with an address field carry it (OCSF src_endpoint.ip); the elitea envelope
+// never does (json:"-"). Every other type carries none, an erased person's
+// rows hold no key any more, and a row whose person actor does not resolve
+// for export (erased, pending erasure or withheld) carries none either.
 
 import (
 	"bytes"
@@ -60,7 +71,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 // StreamSecuritySignals is the cursor stream of the signal ledger.
@@ -77,15 +90,15 @@ var signalsSpec = streamSpec{
 	newestSQL: `SELECT h.partition AS partition_key, h.epoch AS export_txid, h.last_seq AS id
   FROM elitea_runtime.security_signal_heads AS h`,
 	rowsSQL: `
-SELECT s.epoch, s.partition_seq, s.id, s.canonical, s.prev_hash, s.hash
+SELECT s.epoch, s.partition_seq, s.id, s.canonical, s.prev_hash, s.hash, s.client_key
   FROM elitea_runtime.security_signals AS s
  WHERE s.partition = $4
    AND (s.epoch, s.partition_seq) > ($1::bigint, $2::bigint)
    AND s.signal_type <> '` + epochLinkType + `'
  ORDER BY s.epoch, s.partition_seq
  LIMIT $3`,
-	scan:    scanSignalRows,
-	prepare: resolveSignalActors,
+	scanWith: signalScanner,
+	prepare:  resolveSignalActors,
 }
 
 // ensureChainCursorsSQL gives a sink its start positions on a chain-ordered
@@ -127,7 +140,42 @@ func NewSignalsRelay(db DB, cfg AuditEventsConfig) (*AuditEventsRelay, error) {
 	return newTableRelay(db, cfg, signalsSpec)
 }
 
-func scanSignalRows(rows pgx.Rows) ([]Event, []position, error) {
+// signalScanner reads the address form once for the batch and scans its
+// rows with it.
+func signalScanner(ctx context.Context, db RowQuerier) (func(pgx.Rows) ([]Event, []position, error), error) {
+	full, err := exportFullAddresses(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	return func(rows pgx.Rows) ([]Event, []position, error) { return scanSignalRows(rows, full) }, nil
+}
+
+const addressTruncationSQL = `SELECT value FROM centry.platform_config WHERE section = $1 AND key = $2`
+
+// exportFullAddresses reports whether the Security Signals key
+// address_truncation is full: the saved value, else the chart's boot
+// default, else truncated. A value the save path would refuse reads as the
+// default. A database without the configuration table reads the default; any
+// other error fails the batch, so a full setting is never read as truncated
+// or the reverse by accident.
+func exportFullAddresses(ctx context.Context, db RowQuerier) (bool, error) {
+	values := platformconfig.Values{}
+	var raw []byte
+	err := db.QueryRow(ctx, addressTruncationSQL, signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsAddressTruncation).Scan(&raw)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows), platformconfig.UndefinedTable(err):
+	case err != nil:
+		return false, fmt.Errorf("read the address truncation setting: %w", err)
+	default:
+		var decoded any
+		if err := json.Unmarshal(raw, &decoded); err == nil {
+			values[signalconfig.KeySecuritySignalsAddressTruncation] = decoded
+		}
+	}
+	return signalconfig.SecuritySignalSettingsFromValues(values).AddressTruncation == signalconfig.AddressFull, nil
+}
+
+func scanSignalRows(rows pgx.Rows, fullAddress bool) ([]Event, []position, error) {
 	defer rows.Close()
 	var (
 		events    []Event
@@ -138,11 +186,16 @@ func scanSignalRows(rows pgx.Rows) ([]Event, []position, error) {
 			epoch, seq, id int64
 			canonical      []byte
 			prev, hash     []byte
+			clientKey      *string
 		)
-		if err := rows.Scan(&epoch, &seq, &id, &canonical, &prev, &hash); err != nil {
+		if err := rows.Scan(&epoch, &seq, &id, &canonical, &prev, &hash, &clientKey); err != nil {
 			return nil, nil, err
 		}
-		event, err := FromSignalRow(SignalRow{ID: id, Canonical: canonical, PrevHash: prev, Hash: hash})
+		row := SignalRow{ID: id, Canonical: canonical, PrevHash: prev, Hash: hash, FullAddress: fullAddress}
+		if clientKey != nil {
+			row.ClientKey = *clientKey
+		}
+		event, err := FromSignalRow(row)
 		if err != nil {
 			// A ledger row is validated and chained when it is written, so
 			// this is a corrupted row: the partition waits (the lag alert
@@ -155,13 +208,19 @@ func scanSignalRows(rows pgx.Rows) ([]Event, []position, error) {
 	return events, positions, rows.Err()
 }
 
-// SignalRow is one ledger row as the export reads it: the chained form and
-// the chain links. The clear client key is not part of it.
+// SignalRow is one ledger row as the export reads it: the chained form, the
+// chain links, and the clear client key side column ("" when NULL) with
+// the address form to export it in.
 type SignalRow struct {
 	ID        int64
 	Canonical []byte
 	PrevHash  []byte
 	Hash      []byte
+	// ClientKey is the ledger's clear client key; it reaches the event only
+	// as Signal.ClientAddress (never serialised in the envelope).
+	ClientKey string
+	// FullAddress is address_truncation == full.
+	FullAddress bool
 }
 
 // SignalOutcome is the envelope outcome of a disposition: deny for a
@@ -197,6 +256,7 @@ func FromSignalRow(row SignalRow) (Event, error) {
 	if err != nil {
 		return Event{}, fmt.Errorf("security signal row %d: %w", row.ID, err)
 	}
+	signal.ClientAddress = securitysignal.ExportClientAddress(c.Signal.Type, row.ClientKey, row.FullAddress)
 	project := c.ProjectID
 	actor := Actor{Type: c.Actor.Type, ID: c.Actor.ID, Role: c.Actor.Role}
 	if actor.Type == "" {
@@ -263,12 +323,18 @@ func personActor(actorType string) bool { return actorType == "user" || actorTyp
 // resolveSignalActors replaces each person actor's surrogate by the user
 // id, for an identified sink (purpose Export). A surrogate that resolves to
 // nobody for export (never issued, erased, or pending erasure) exports no
-// user id: the id becomes "unknown". A database failure fails the batch.
+// user id: the id becomes "unknown", and the event exports no client
+// address either, so a person the export may not name is not traced by
+// their address. A database failure fails the batch.
 func resolveSignalActors(ctx context.Context, db RowQuerier, events []Event) error {
 	resolved := map[string]string{}
 	for i := range events {
 		actor := &events[i].Actor
-		if !personActor(actor.Type) || actor.ID == "unknown" {
+		if !personActor(actor.Type) {
+			continue
+		}
+		if actor.ID == "unknown" {
+			dropClientAddress(&events[i])
 			continue
 		}
 		id, ok := resolved[actor.ID]
@@ -285,6 +351,15 @@ func resolveSignalActors(ctx context.Context, db RowQuerier, events []Event) err
 			resolved[actor.ID] = id
 		}
 		actor.ID = id
+		if id == "unknown" {
+			dropClientAddress(&events[i])
+		}
 	}
 	return nil
+}
+
+func dropClientAddress(e *Event) {
+	if e.Signal != nil {
+		e.Signal.ClientAddress = ""
+	}
 }

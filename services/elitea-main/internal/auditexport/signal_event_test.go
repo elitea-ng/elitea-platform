@@ -253,3 +253,41 @@ func TestSignalActorResolutionFailureFailsTheBatch(t *testing.T) {
 		t.Fatal("a failed lookup must fail the batch, never export the surrogate as a user id")
 	}
 }
+
+// FromSignalRow carries the row's clear client key as ClientAddress through
+// securitysignal.ExportClientAddress: truncated or full by the row's form,
+// only for an access.* type, and never in the envelope JSON.
+func TestFromSignalRowCarriesTheClientAddress(t *testing.T) {
+	access := func(c *securitysignal.Canonical) {
+		c.Signal.Type, c.Signal.Category, c.Signal.Disposition = "access.authz_denied", "access", securitysignal.DispositionRejected
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*securitysignal.Canonical)
+		key    string
+		full   bool
+		want   string
+	}{
+		{"truncated", access, "203.0.113.9", false, "203.0.113.0/24"},
+		{"full", access, "203.0.113.9", true, "203.0.113.9"},
+		{"no key", access, "", true, ""},
+		{"not access", nil, "203.0.113.9", true, ""},
+	} {
+		row := goldenRow(t, tc.mutate)
+		row.ClientKey, row.FullAddress = tc.key, tc.full
+		e, err := FromSignalRow(row)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if e.Signal.ClientAddress != tc.want {
+			t.Errorf("%s: ClientAddress %q, want %q", tc.name, e.Signal.ClientAddress, tc.want)
+		}
+		raw, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "203.0.113") {
+			t.Errorf("%s: the envelope holds the address: %s", tc.name, raw)
+		}
+	}
+}
