@@ -142,7 +142,7 @@ func verdictSignal(v guardrail.Verdict, src verdictSignalSource) (signalpub.Sign
 		s.Route = rt
 	}
 	if l := v.Locator; l != nil && !v.Windowed {
-		s.Locator = &signalpub.Locator{PartIndex: l.Part, Start: l.Start, End: l.End}
+		s.Locator = signalLocator(*l)
 	}
 	// A prompt attack (E1.6b, #2647): the origin and the actor role of the
 	// shared table, and the provenance of an injection.
@@ -257,4 +257,21 @@ func refusingDisposition(d signalpub.Disposition) bool {
 		return true
 	}
 	return false
+}
+
+// signalLocator is the wire locator of a verdict's locator. A step reference
+// (E7.5, #2685) changes what the range is relative to (the envelope's inner
+// text), so one that is not a valid StepRef drops the whole locator rather
+// than leave an inner range without its step.
+func signalLocator(l guardrail.Locator) *signalpub.Locator {
+	out := &signalpub.Locator{PartIndex: l.Part, Start: l.Start, End: l.End}
+	if l.Step == "" {
+		return out
+	}
+	step, err := signalpub.ParseStepRef(l.Step)
+	if err != nil {
+		return nil
+	}
+	out.Step = step
+	return out
 }

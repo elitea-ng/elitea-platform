@@ -6,7 +6,8 @@ package guardrail
 // libs/rust/local-tools/src/handoff/secret_rules.json. Go cannot embed a file
 // from outside its module, so secret_rules.json here is a byte copy of that
 // file, and secrets_pin_test.go fails when the two differ. Edit the Rust file
-// and copy it here; do not edit this copy alone.
+// and copy it here (and to elitea-main's internal/securitysignal/excerpt/mask,
+// pinned the same way); do not edit a copy alone.
 
 import (
 	"context"

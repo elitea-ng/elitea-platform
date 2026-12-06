@@ -237,7 +237,7 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 			v.Provenance = prov
 		}
 		if !windowed {
-			v.Locator = firstLocator(found)
+			v.Locator = firstLocator(found, kinds)
 		}
 		switch {
 		case v.Findings == 0:

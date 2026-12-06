@@ -1,0 +1,593 @@
+{
+  "about": "Personal data cases (ADR-0058 E7.2b, issue 2683). The gateway's personal_data detector (internal/guardrail, personal_data_shared_test.go) and elitea-main's excerpt masker (internal/securitysignal/excerpt/mask) both read this file: each case lists the findings, in text order, that the pack reports, and an empty list means the text holds none. iban_lengths is the IBAN country table both sides must hold. The look-alike cases record what the pack does not read today; a change to that is a change to both sides and to this file. A case may name `masked`: the masker's output when it differs from replacing the findings, because the masker repeats its pass until nothing is found and a value hidden behind an earlier one is then found too (the masker never masks less than the findings).",
+  "iban_lengths": {
+    "AD": 24,
+    "AE": 23,
+    "AL": 28,
+    "AT": 20,
+    "AZ": 28,
+    "BA": 20,
+    "BE": 16,
+    "BG": 22,
+    "BH": 22,
+    "BR": 29,
+    "BY": 28,
+    "CH": 21,
+    "CR": 22,
+    "CY": 28,
+    "CZ": 24,
+    "DE": 22,
+    "DK": 18,
+    "DO": 28,
+    "EE": 20,
+    "EG": 29,
+    "ES": 24,
+    "FI": 18,
+    "FO": 18,
+    "FR": 27,
+    "GB": 22,
+    "GE": 22,
+    "GI": 23,
+    "GL": 18,
+    "GR": 27,
+    "GT": 28,
+    "HR": 21,
+    "HU": 28,
+    "IE": 22,
+    "IL": 23,
+    "IQ": 23,
+    "IS": 26,
+    "IT": 27,
+    "JO": 30,
+    "KW": 30,
+    "KZ": 20,
+    "LB": 28,
+    "LC": 32,
+    "LI": 21,
+    "LT": 20,
+    "LU": 20,
+    "LV": 21,
+    "LY": 25,
+    "MC": 27,
+    "MD": 24,
+    "ME": 22,
+    "MK": 19,
+    "MR": 27,
+    "MT": 31,
+    "MU": 30,
+    "NL": 18,
+    "NO": 15,
+    "PK": 24,
+    "PL": 28,
+    "PS": 29,
+    "PT": 25,
+    "QA": 29,
+    "RO": 24,
+    "RS": 22,
+    "SA": 24,
+    "SC": 31,
+    "SD": 18,
+    "SE": 24,
+    "SI": 19,
+    "SK": 24,
+    "SM": 27,
+    "ST": 25,
+    "SV": 28,
+    "TL": 23,
+    "TN": 24,
+    "TR": 26,
+    "UA": 29,
+    "VA": 22,
+    "VG": 24,
+    "XK": 20
+  },
+  "cases": [
+    {
+      "name": "email",
+      "text": "write to jane.doe+hr@corp-mail.co.uk today",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane.doe+hr@corp-mail.co.uk"
+        }
+      ]
+    },
+    {
+      "name": "email end of sentence",
+      "text": "mail bob@acme.io.",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "bob@acme.io"
+        }
+      ]
+    },
+    {
+      "name": "email after leading dots",
+      "text": "Write to...john@corp.com",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "john@corp.com"
+        }
+      ]
+    },
+    {
+      "name": "email on a real TLD that looks like a file type",
+      "text": "jane@company.rs",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane@company.rs"
+        }
+      ]
+    },
+    {
+      "name": "phone international",
+      "text": "call +44 20 7946 0958 now",
+      "findings": [
+        {
+          "rule": "phone",
+          "value": "+44 20 7946 0958"
+        }
+      ]
+    },
+    {
+      "name": "phone international dots",
+      "text": "tel +1.415.555.2671",
+      "findings": [
+        {
+          "rule": "phone",
+          "value": "+1.415.555.2671"
+        }
+      ]
+    },
+    {
+      "name": "phone NANP dashes",
+      "text": "call 415-555-2671 please",
+      "findings": [
+        {
+          "rule": "phone",
+          "value": "415-555-2671"
+        }
+      ]
+    },
+    {
+      "name": "phone NANP parens",
+      "text": "call (415) 555-2671 please",
+      "findings": [
+        {
+          "rule": "phone",
+          "value": "(415) 555-2671"
+        }
+      ]
+    },
+    {
+      "name": "visa spaced",
+      "text": "card 4111 1111 1111 1111 expires",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "4111 1111 1111 1111"
+        }
+      ]
+    },
+    {
+      "name": "visa dashes",
+      "text": "card 4111-1111-1111-1111.",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "4111-1111-1111-1111"
+        }
+      ]
+    },
+    {
+      "name": "visa 13",
+      "text": "n 4123400000002 end",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "4123400000002"
+        }
+      ]
+    },
+    {
+      "name": "visa 19",
+      "text": "n 4123456700000000000 end",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "4123456700000000000"
+        }
+      ]
+    },
+    {
+      "name": "amex",
+      "text": "amex 3782 822463 10005 ok",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "3782 822463 10005"
+        }
+      ]
+    },
+    {
+      "name": "mastercard",
+      "text": "5555555555554444",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "5555555555554444"
+        }
+      ]
+    },
+    {
+      "name": "mastercard 2-series",
+      "text": "2223003122003222 and 2720123400000001",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "2223003122003222"
+        },
+        {
+          "rule": "payment-card",
+          "value": "2720123400000001"
+        }
+      ]
+    },
+    {
+      "name": "discover",
+      "text": "6011123400000000 / 6512345600000001 / 6481234500000005",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "6011123400000000"
+        },
+        {
+          "rule": "payment-card",
+          "value": "6512345600000001"
+        },
+        {
+          "rule": "payment-card",
+          "value": "6481234500000005"
+        }
+      ]
+    },
+    {
+      "name": "jcb",
+      "text": "jcb 3530123400000009",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "3530123400000009"
+        }
+      ]
+    },
+    {
+      "name": "diners",
+      "text": "diners 30123400000000 or 36123400000004",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "30123400000000"
+        },
+        {
+          "rule": "payment-card",
+          "value": "36123400000004"
+        }
+      ]
+    },
+    {
+      "name": "unionpay",
+      "text": "up 6212345600000004",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "6212345600000004"
+        }
+      ]
+    },
+    {
+      "name": "maestro",
+      "text": "m 6712345600000009",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "6712345600000009"
+        }
+      ]
+    },
+    {
+      "name": "card after another digit group",
+      "text": "Qty 2 4111 1111 1111 1111",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "4111 1111 1111 1111"
+        }
+      ]
+    },
+    {
+      "name": "card with trailing digits group",
+      "text": "4111 1111 1111 1111 12",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "4111 1111 1111 1111"
+        }
+      ]
+    },
+    {
+      "name": "iban DE spaced",
+      "text": "pay DE89 3704 0044 0532 0130 00 by friday",
+      "findings": [
+        {
+          "rule": "iban",
+          "value": "DE89 3704 0044 0532 0130 00"
+        }
+      ]
+    },
+    {
+      "name": "iban GB compact",
+      "text": "GB82WEST12345698765432",
+      "findings": [
+        {
+          "rule": "iban",
+          "value": "GB82WEST12345698765432"
+        }
+      ]
+    },
+    {
+      "name": "iban FR",
+      "text": "FR14 2004 1010 0505 0001 3M02 606",
+      "findings": [
+        {
+          "rule": "iban",
+          "value": "FR14 2004 1010 0505 0001 3M02 606"
+        }
+      ]
+    },
+    {
+      "name": "iban several countries",
+      "text": "NL91ABNA0417164300, ES9121000418450200051332, IT60X0542811101000000123456, CH9300762011623852957, BE68539007547034, NO9386011117947, PL61109010140000071219812874",
+      "findings": [
+        {
+          "rule": "iban",
+          "value": "NL91ABNA0417164300"
+        },
+        {
+          "rule": "iban",
+          "value": "ES9121000418450200051332"
+        },
+        {
+          "rule": "iban",
+          "value": "IT60X0542811101000000123456"
+        },
+        {
+          "rule": "iban",
+          "value": "CH9300762011623852957"
+        },
+        {
+          "rule": "iban",
+          "value": "BE68539007547034"
+        },
+        {
+          "rule": "iban",
+          "value": "NO9386011117947"
+        },
+        {
+          "rule": "iban",
+          "value": "PL61109010140000071219812874"
+        }
+      ]
+    },
+    {
+      "name": "iban followed by word",
+      "text": "DE89 3704 0044 0532 0130 00 ABC",
+      "findings": [
+        {
+          "rule": "iban",
+          "value": "DE89 3704 0044 0532 0130 00"
+        }
+      ]
+    },
+    {
+      "name": "one of each kind",
+      "text": "jane@corp.io, +44 20 7946 0958, 4111111111111111, DE89370400440532013000",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane@corp.io"
+        },
+        {
+          "rule": "phone",
+          "value": "+44 20 7946 0958"
+        },
+        {
+          "rule": "payment-card",
+          "value": "4111111111111111"
+        },
+        {
+          "rule": "iban",
+          "value": "DE89370400440532013000"
+        }
+      ]
+    },
+    {
+      "name": "multibyte text around values",
+      "text": "Ünïcødé — jane@corp.io — 日本語 4111111111111111 ✓",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane@corp.io"
+        },
+        {
+          "rule": "payment-card",
+          "value": "4111111111111111"
+        }
+      ]
+    },
+    {
+      "name": "asset name",
+      "text": "see icon@2x.png and logo@3x.webp",
+      "findings": []
+    },
+    {
+      "name": "documentation address",
+      "text": "mail someone@example.com",
+      "findings": []
+    },
+    {
+      "name": "no domain dot",
+      "text": "user@localhost",
+      "findings": []
+    },
+    {
+      "name": "at mention",
+      "text": "thanks @alice and @bob_smith for the review",
+      "findings": []
+    },
+    {
+      "name": "git ref",
+      "text": "pkg@1.2.3 and v2@latest",
+      "findings": []
+    },
+    {
+      "name": "bare digit run",
+      "text": "order 1234567890123 and 98765",
+      "findings": []
+    },
+    {
+      "name": "ISO date",
+      "text": "released 2024-11-13 and 2024-01-15",
+      "findings": []
+    },
+    {
+      "name": "date with slashes",
+      "text": "due 11/13/2024",
+      "findings": []
+    },
+    {
+      "name": "timestamp",
+      "text": "1731456000 1731456000123",
+      "findings": []
+    },
+    {
+      "name": "version",
+      "text": "version 10.4.2.1 build 20241113",
+      "findings": []
+    },
+    {
+      "name": "phone too short",
+      "text": "+1234567",
+      "findings": []
+    },
+    {
+      "name": "phone unseparated short",
+      "text": "+123456789",
+      "findings": []
+    },
+    {
+      "name": "NANP area code starts 1",
+      "text": "123-456-7890",
+      "findings": []
+    },
+    {
+      "name": "phone inside longer digits",
+      "text": "ref 9415-555-26711",
+      "findings": []
+    },
+    {
+      "name": "luhn fails",
+      "text": "4111 1111 1111 1112",
+      "findings": []
+    },
+    {
+      "name": "luhn ok no issuer",
+      "text": "1234 5678 9012 3452",
+      "findings": []
+    },
+    {
+      "name": "all one digit",
+      "text": "4444 4444 4444 4444",
+      "findings": []
+    },
+    {
+      "name": "mixed separators",
+      "text": "4111-1111 1111-1111",
+      "findings": []
+    },
+    {
+      "name": "twelve digits",
+      "text": "411111111111",
+      "findings": []
+    },
+    {
+      "name": "twenty digits",
+      "text": "41111111111111111111",
+      "findings": []
+    },
+    {
+      "name": "card glued to letters",
+      "text": "id4111111111111111x",
+      "findings": []
+    },
+    {
+      "name": "iban bad check digit",
+      "text": "DE88 3704 0044 0532 0130 00",
+      "findings": []
+    },
+    {
+      "name": "iban wrong length",
+      "text": "DE89 3704 0044 0532 0130 0",
+      "findings": []
+    },
+    {
+      "name": "unknown country",
+      "text": "ZZ89 3704 0044 0532 0130 00",
+      "findings": []
+    },
+    {
+      "name": "iban lowercase",
+      "text": "de89 3704 0044 0532 0130 00",
+      "findings": []
+    },
+    {
+      "name": "iban inside a token",
+      "text": "XDE89370400440532013000",
+      "findings": []
+    },
+    {
+      "name": "fullwidth digits are not read",
+      "text": "ｃａｌｌ ＋４４ ２０ ７９４６ ０９５８",
+      "findings": []
+    },
+    {
+      "name": "fullwidth at sign is not read",
+      "text": "jane＠corp.io",
+      "findings": []
+    },
+    {
+      "name": "zero-width space splits a number",
+      "text": "4111​1111​1111​1111",
+      "findings": []
+    },
+    {
+      "name": "plain prose",
+      "text": "The quick brown fox jumps over 13 lazy dogs at 5pm.",
+      "findings": []
+    },
+    {
+      "name": "two compact IBANs separated by a space read as one candidate",
+      "text": "NL91ABNA0417164300 ES9121000418450200051332",
+      "findings": [
+        {
+          "rule": "iban",
+          "value": "NL91ABNA0417164300"
+        }
+      ],
+      "masked": "[iban] [iban]"
+    }
+  ]
+}
