@@ -1,3 +1,4 @@
+import { CAP_ASK_ADMIN, blockedNoticeLines } from '@/features/chat/blockedNotice';
 import { agentParticipant, agentsCanJoin, chatTarget, groupText, participantName, participantUserId, toChatMessages } from '@/features/chat/messageModel';
 
 const participants = [
@@ -277,6 +278,34 @@ describe('failed answers', () => {
       message_groups: [{ ...failed, meta: undefined, metadata: { is_error: true, error_code: 'PROJECT_BUDGET_EXHAUSTED' } }],
     });
     expect(project.error).toMatch(/^This project's shared budget is used up/);
+  });
+
+  it('show a stored CAP_REACHED answer as the cap stop notice with the cap name (ADR-0058 E6.6)', () => {
+    const [capped] = toChatMessages({
+      participants,
+      message_groups: [{
+        ...failed,
+        task_id: 'run-cap-1',
+        meta: { is_error: true, error_code: 'CAP_REACHED', cap: 'max_tool_calls', error: 'The run stopped because it reached the maximum number of tool calls an administrator set.' },
+      }],
+    });
+    expect(capped.failure).toEqual({ code: 'CAP_REACHED', cap: 'max_tool_calls', notice: { kind: 'cap_reached', reported: false } });
+    expect(capped.runId).toBe('run-cap-1');
+    const lines = blockedNoticeLines(capped.failure!.notice!, capped.failure!.cap);
+    expect(lines).toEqual(['The run stopped at its limit.', 'Limit: maximum number of tool calls', CAP_ASK_ADMIN]);
+    // From `metadata` (the messages route) too, and without a cap name.
+    const [unnamed] = toChatMessages({ participants, message_groups: [{ ...failed, meta: undefined, metadata: { is_error: true, error_code: 'CAP_REACHED' } }] });
+    expect(unnamed.failure).toEqual({ code: 'CAP_REACHED', notice: { kind: 'cap_reached', reported: false } });
+    expect(blockedNoticeLines(unnamed.failure!.notice!, unnamed.failure!.cap)).toEqual(['The run stopped at its limit.', CAP_ASK_ADMIN]);
+  });
+
+  it('keep the failure of a mapped code only, so only those answers read the notices route again', () => {
+    const [denied] = toChatMessages({ participants, message_groups: [{ ...failed, task_id: 'run-2', meta: { is_error: true, error_code: 'MODEL_ACCESS_DENIED', error: 'x' } }] });
+    expect(denied).toMatchObject({ failure: { code: 'MODEL_ACCESS_DENIED' }, runId: 'run-2' });
+    expect(denied.failure?.notice).toBeUndefined();
+    const [other] = toChatMessages({ participants, message_groups: [{ ...failed, task_id: 'run-3' }] });
+    expect(other.failure).toBeUndefined();
+    expect(other.runId).toBeUndefined();
   });
 });
 
