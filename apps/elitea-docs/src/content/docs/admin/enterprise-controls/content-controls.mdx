@@ -396,6 +396,8 @@ A client that receives a notice of a kind it does not know shows its generic fai
 
 #### The blocked notice on the web
 
+**In this release** Elitea does not send `blocked_notice` yet: a guardrail block in the web chat shows the notice built from the old `blocked` or `unavailable` notice, without a reference, and the other kinds keep their generic error text. The rest of this section describes the web chat once Elitea sends the typed notice (planned: the failure frames and the notices route, issues 2679 and 2681).
+
 In the web chat, every refusal shows one notice under the answer, the same for every kind: a guardrail block, a refused or unapproved tool call, a rate limit, a used-up budget, a suspended agent, a run cap, a refused outside connection and a refused access. The notice says:
 
 - **what refused**, in a sentence for the kind, for example "Your message was blocked by a content guardrail." or "Too many requests right now.";
@@ -406,9 +408,7 @@ In the web chat, every refusal shows one notice under the answer, the same for e
 
 The notice of a failed turn appears as soon as the run ends, from the failure frame. When the turn has settled, the chat asks the notices route once, and the route's notice, which adds the support reference, replaces it. A reloaded failed answer asks the route again. When a notice explains the failure, the generic error text is left out. For a run cap and a used-up budget, the action to pass the cap once and the link to the usage page stay beside the notice. A tool call that a policy refused, that a person did not approve, or whose outside connection was refused shows its notice at the call in the run's steps. The older "Details for support" box of a failed answer (an error code and the message id) stays as it is; it is not the support reference.
 
-**The notice never names the detector, a finding label or a score**, and never the guardrail entry. A server before client contract 1.72 still sends the old `blocked` and `unavailable` notices: the web shows them as a guardrail notice of their stage, without the entry, the detector or the labels they carry.
-
-**In this release** Elitea does not send `blocked_notice` yet, so a guardrail block shows the notice from the old `blocked` or `unavailable` notice, without a reference, and the other kinds keep their generic error text until Elitea sends their notices.
+**The notice never names the detector, a finding label or a score**, and never the guardrail entry. A server before client contract 1.72 still sends the old `blocked` and `unavailable` notices: the web shows them as a guardrail notice of their stage, without the entry, the detector or the labels they carry. **The desktop and mobile apps** do not show the blocked notice yet: they still read the old notices and show the guardrail entry's name, until they adopt the blocked notice in a later release. The "never names the entry" rule holds today for the web chat and for API callers.
 
 **What to tell an administrator.** Give them the reference, or copy it into a support ticket. The administrator resolves it to the security signal of the refusal, or to the coalescing window that folded it, which holds the detail the notice leaves out ([The support reference of a refusal](/admin/enterprise-controls/audit-evidence-and-retention#the-support-reference-of-a-refusal)). A notice without a reference (for example a person rejected the call, or the signal could not be recorded) cannot be looked up; then give the time and the conversation.
 

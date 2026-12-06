@@ -20,20 +20,22 @@ const REFUSAL_KINDS: ReadonlySet<string> = new Set(['blocked', 'unavailable']);
 /**
  * The failure codes that map to a notice kind (E6.1b's code table): the
  * guardrail refusals, the throttle, the budgets, the run cap and the access
- * refusals. The notices route is asked for these, and for any failure whose
- * frame carried a notice.
+ * refusals.
  */
-export const NOTICE_FAILURE_CODES: ReadonlySet<string> = new Set([
-  'MODEL_REQUEST_REJECTED',
-  'MODEL_UNAVAILABLE',
-  'MODEL_RATE_LIMITED',
-  'PROJECT_BUDGET_EXHAUSTED',
-  'MEMBER_BUDGET_EXHAUSTED',
-  'MODEL_BUDGET_EXHAUSTED',
-  'CAP_REACHED',
-  'MODEL_ACCESS_DENIED',
-  'AUTHORIZATION_FAILED',
-]);
+const FAILURE_CODE_KINDS: Readonly<Record<string, BlockedNoticeKind>> = {
+  MODEL_REQUEST_REJECTED: 'guardrail',
+  MODEL_UNAVAILABLE: 'guardrail',
+  MODEL_RATE_LIMITED: 'rate_limited',
+  PROJECT_BUDGET_EXHAUSTED: 'budget_exceeded',
+  MEMBER_BUDGET_EXHAUSTED: 'budget_exceeded',
+  MODEL_BUDGET_EXHAUSTED: 'budget_exceeded',
+  CAP_REACHED: 'cap_reached',
+  MODEL_ACCESS_DENIED: 'access_denied',
+  AUTHORIZATION_FAILED: 'access_denied',
+};
+
+/** The codes the notices route is asked for (and any failure whose frame carried a notice). */
+export const NOTICE_FAILURE_CODES: ReadonlySet<string> = new Set(Object.keys(FAILURE_CODE_KINDS));
 
 /** The tool-row kinds: a refusal at one tool call. */
 const TOOL_NOTICE_KINDS: ReadonlySet<BlockedNoticeKind> = new Set(['tool_denied', 'approval_rejected', 'egress_refused']);
@@ -58,24 +60,49 @@ function fromOldNotice(notice: RunGuardrailNotice): BlockedNotice {
   return { kind: 'guardrail', ...(notice.stage === 'output' ? { stage: 'output' } : { stage: 'input' }), reported: false };
 }
 
-/** The route's notices, else the old refusal notices as guardrail notices (one per stage). */
-function routeNotices(blocked: readonly BlockedNotice[], old: readonly RunGuardrailNotice[]): readonly BlockedNotice[] {
-  if (blocked.length > 0) return blocked;
+/** The old refusal notices as guardrail notices, one per stage. */
+function fromOldNotices(old: readonly RunGuardrailNotice[]): readonly BlockedNotice[] {
   const byStage = new Map<string, BlockedNotice>();
   for (const notice of old.filter(isRefusalNotice)) byStage.set(notice.stage, fromOldNotice(notice));
   return [...byStage.values()];
 }
 
+/** The kind a failure code means (E6.1b's table), or undefined for any other code. */
+function kindOfFailureCode(code: string | undefined): BlockedNoticeKind | undefined {
+  return code !== undefined && Object.hasOwn(FAILURE_CODE_KINDS, code) ? FAILURE_CODE_KINDS[code] : undefined;
+}
+
+/** What the route said about one run, as the hook returns it. */
+export interface RouteNotices {
+  /** The typed notices (`blocked_notices`), each with its reference. */
+  readonly blocked: readonly BlockedNotice[];
+  /** The old notices (`notices`). */
+  readonly old: readonly RunGuardrailNotice[];
+}
+
 /**
- * The notices an answer shows: the route's, then the frame's notice unless
- * the route answered one of its kind.
+ * The notices an answer shows. The frame's notice is the failure's own: a
+ * typed route notice of its kind replaces it (adding the reference), an old
+ * notice never does (it carries less). A tool-row kind from the route is
+ * shown at its call, not under the answer, unless it is the failure's own.
  */
-export function answerBlockedNotices(
-  frame: BlockedNotice | undefined,
-  blocked: readonly BlockedNotice[],
-  old: readonly RunGuardrailNotice[],
-): readonly BlockedNotice[] {
-  const fromRoute = routeNotices(blocked, old);
-  if (frame === undefined || fromRoute.some((notice) => notice.kind === frame.kind)) return fromRoute;
-  return [frame, ...fromRoute];
+export function answerBlockedNotices(frame: BlockedNotice | undefined, route: RouteNotices): readonly BlockedNotice[] {
+  const typed = route.blocked.length > 0;
+  const fromRoute = (typed ? route.blocked : fromOldNotices(route.old))
+    .filter((notice) => !TOOL_NOTICE_KINDS.has(notice.kind) || notice.kind === frame?.kind);
+  if (frame === undefined) return fromRoute;
+  const replaced = typed && fromRoute.some((notice) => notice.kind === frame.kind);
+  return replaced ? fromRoute : [frame, ...fromRoute.filter((notice) => notice.kind !== frame.kind)];
+}
+
+/**
+ * Whether the notices explain why the turn failed, so the generic error is
+ * left out: the failure frame carried a notice, or a notice is of the kind
+ * the failure code means. A notice of another refusal in the run (an
+ * earlier refused tool call) does not explain a model failure.
+ */
+export function noticesExplainFailure(frame: BlockedNotice | undefined, notices: readonly BlockedNotice[], failureCode: string | undefined): boolean {
+  if (frame !== undefined) return true;
+  const kind = kindOfFailureCode(failureCode);
+  return kind !== undefined && notices.some((notice) => notice.kind === kind);
 }

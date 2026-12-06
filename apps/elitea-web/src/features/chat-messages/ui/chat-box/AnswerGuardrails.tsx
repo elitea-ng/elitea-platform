@@ -17,7 +17,7 @@ import Box from '@mui/material/Box';
 
 import { BlockedNotice } from '@/shared/ui/BlockedNotice';
 
-import { answerBlockedNotices, isRefusalNotice } from '../../lib/answerBlockedNotices';
+import { answerBlockedNotices, isRefusalNotice, noticesExplainFailure } from '../../lib/answerBlockedNotices';
 import { guardrailNoticeSeverity, guardrailNoticeText } from '../../lib/guardrailNoticeText';
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory.types';
 import { useGuardrailNotices } from '../../model/useGuardrailNotices';
@@ -41,9 +41,10 @@ export function AnswerGuardrails({ answer, projectId, settled, children }: Answe
     projectId, runId: answer.executionId ?? answer.taskId, settled, failed,
     failureCode: answer.failureCode, framed: answer.blockedNotice !== undefined, live: answer.executionId !== undefined,
   });
-  const blocked = answerBlockedNotices(failed ? answer.blockedNotice : undefined, found.blockedNotices, found.notices);
+  const frame = failed ? answer.blockedNotice : undefined;
+  const blocked = answerBlockedNotices(frame, { blocked: found.blockedNotices, old: found.notices });
   const others = found.notices.filter((notice) => !isRefusalNotice(notice));
-  const explained = failed && blocked.length > 0;
+  const explained = failed && noticesExplainFailure(frame, blocked, answer.failureCode);
   return (
     <>
       {blocked.length + others.length > 0 && (

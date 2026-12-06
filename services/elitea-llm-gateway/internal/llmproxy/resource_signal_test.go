@@ -365,7 +365,14 @@ func TestRealtimeSessionPoolRefusalGivesOneSignal(t *testing.T) {
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("status = %d, want 429", resp.StatusCode)
 	}
+	body := decodeError(t, resp)
 	got := waitSignals(t, c, 1)
+	// The 429 body carries the signal's support reference (E6.2); its
+	// message and code do not change.
+	if body.Error.Reference == "" || body.Error.Reference != string(got[0].NoticeReference) ||
+		body.Error.Code != "rate_limit_exceeded" || body.Error.Message != realtimeCapacityVerdict.message {
+		t.Fatalf("refusal body %+v, signal notice_reference %q", body, got[0].NoticeReference)
+	}
 	_ = first.CloseNow()
 	records := stopRecorder(t, rec, sink, inflight)
 	if len(got) != 1 || got[0].Type != signalRateLimited || labelSet(got[0]) != "code:rate_limit_exceeded,limit:realtime_capacity" {

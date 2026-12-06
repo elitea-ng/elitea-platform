@@ -153,6 +153,12 @@ func resourceNoticeReference(ctx context.Context, eventID uuid.UUID) signalpub.N
 // resource.* signal and has a request-log row; "" otherwise (the refusal
 // gives no signal, so a reference would resolve to nothing). It is minted
 // even when the signal publisher is off.
+//
+// It is keyed on the row's own event id, as publishRefusal is: an HTTP
+// request delivers one refusal body. The later episodes of a realtime
+// session (publishRefusalEpisode, a derived event id each) are refused on
+// the socket after the upgrade and write no HTTP body, so they never reach
+// here.
 func deliveredRefusalReference(ctx context.Context, v budgetVerdict) signalpub.NoticeReference {
 	if _, _, _, ok := refusalKind(v); !ok || ctx == nil {
 		return ""

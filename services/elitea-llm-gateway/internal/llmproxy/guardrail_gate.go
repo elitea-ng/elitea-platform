@@ -268,8 +268,12 @@ func guardrailRefusal(v *guardrail.Verdict, ref signalpub.NoticeReference) guard
 	return b
 }
 
-// refusalStage is the stage a refusal names: input or output, "" for any
-// other value (the stage is a closed set; nothing else reaches a caller).
+// refusalStage is the stage a refusal names: input or output. Every verdict
+// that refuses is written by a pipeline of one of those two stages
+// (guardrailPipeline, guardrail.RecordScopeUnresolved with the pipeline's
+// stage), so any other value is a programming error; it is left out of the
+// message and of error.stage rather than echoed to the caller
+// (TestGuardrailRefusalNamesOnlyAKnownStage).
 func refusalStage(stage string) string {
 	switch stage {
 	case guardrail.StageInput, guardrail.StageOutput:

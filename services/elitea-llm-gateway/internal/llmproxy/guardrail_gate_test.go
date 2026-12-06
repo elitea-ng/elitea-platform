@@ -608,3 +608,18 @@ func TestRefusalWithoutARequestLogStillHasAReference(t *testing.T) {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// TestGuardrailRefusalNamesOnlyAKnownStage: the stage is input or output;
+// any other value never reaches the caller.
+func TestGuardrailRefusalNamesOnlyAKnownStage(t *testing.T) {
+	for stage, want := range map[string]string{guardrail.StageInput: "input", guardrail.StageOutput: "output", "tool_args": "", "": ""} {
+		b := guardrailRefusal(&guardrail.Verdict{Stage: stage, Outcome: guardrail.OutcomeBlocked}, "0123456789abcdef0123456789abcdef")
+		wantMsg := "content guardrail blocked the request (reference 0123456789abcdef0123456789abcdef)"
+		if want != "" {
+			wantMsg = "content guardrail blocked the request (stage " + want + ", reference 0123456789abcdef0123456789abcdef)"
+		}
+		if b.stage != want || b.message != wantMsg {
+			t.Errorf("stage %q: got stage %q message %q", stage, b.stage, b.message)
+		}
+	}
+}
