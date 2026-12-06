@@ -526,4 +526,46 @@ VALUES
 	if tm9205 := readMeta("9205"); tm9205["display_target"] != "" {
 		t.Fatalf("row 9205 (explicit empty sentinel) display_target = %#v, want empty string", tm9205["display_target"])
 	}
+
+	_, err = pool.Exec(context.Background(), fmt.Sprintf(`
+INSERT INTO %s.chat_message_trace_step
+    (id, message_group_id, kind, has_visible_content, started_at, text, thinking, attrs)
+VALUES
+    (9206, 11, 'thinking_step', TRUE, $1, 'Final answer text', '', NULL),
+    (9207, 11, 'thinking_step', TRUE, $2, '', 'Intermediate reasoning', '{}'::jsonb),
+    (9208, 11, 'thinking_step', TRUE, $3, 'Ignored sentinel', 'should-not-detoast', '{"has_thinking":false}'::jsonb)`, schema),
+		at(45*time.Second), at(46*time.Second), at(47*time.Second))
+	if err != nil {
+		t.Fatalf("insert thinking fallback fixtures: %v", err)
+	}
+
+	body = decodeTraces(t, tracesDo(t, router,
+		fmt.Sprintf("/message_traces/prompt_lib/%d/%d?message_group_id=11", traceProjectID, traceConversationID)),
+		http.StatusOK)
+	byID = map[string]map[string]any{}
+	for _, raw := range body["rows"].([]any) {
+		row := raw.(map[string]any)
+		byID[fmt.Sprint(row["id"])] = row
+	}
+	readHasThinking := func(id string) bool {
+		row, ok := byID[id]
+		if !ok {
+			t.Fatalf("missing thinking row %s", id)
+		}
+		attrs, _ := row["attrs"].(map[string]any)
+		flag, ok := attrs["has_thinking"].(bool)
+		if !ok {
+			t.Fatalf("row %s missing boolean has_thinking in attrs: %#v", id, attrs)
+		}
+		return flag
+	}
+	if readHasThinking("9206") {
+		t.Fatalf("row 9206 (empty thinking) expected has_thinking=false")
+	}
+	if !readHasThinking("9207") {
+		t.Fatalf("row 9207 (non-empty thinking) expected has_thinking=true")
+	}
+	if readHasThinking("9208") {
+		t.Fatalf("row 9208 (explicit sentinel has_thinking=false) expected has_thinking=false")
+	}
 }

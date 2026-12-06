@@ -70,6 +70,8 @@ function toActionViewAction(draft: ToolActionDraft, toolOutputs: string | undefi
     ...(toolOutputs !== undefined ? { toolOutputs } : {}),
     ...(draft.toolMeta !== undefined ? { toolMeta: draft.toolMeta } : {}),
     ...(draft.isError !== undefined ? { isError: draft.isError } : {}),
+    ...(draft.created_at ? { created_at: draft.created_at } : {}),
+    ...(draft.ended_at ? { ended_at: draft.ended_at } : {}),
     // A restored pin's row identity: this mapper is an explicit WHITELIST, so
     // a field left out here is a field the modal can never see (#951).
     ...(draft.traceStepId !== undefined ? { traceStepId: draft.traceStepId } : {}),
@@ -129,6 +131,19 @@ function renderTimelineAction(
     );
   }
   return <ActionRow key={key} action={action} inSubAgent={inSubAgent} />;
+}
+
+function isNonThinkingCoordinatorStep(draft: ToolActionDraft): boolean {
+  if (!isReasoningAction(draft)) return false;
+  if (draft.parent_agent_name || draft.parent_agent_call_id) return false;
+  if (draft['hasThinking'] === false) return true;
+  return (
+    draft.traceStepId === undefined &&
+    typeof draft.thinking === 'string' &&
+    draft.thinking.trim() === '' &&
+    typeof draft.content === 'string' &&
+    draft.content.trim() !== ''
+  );
 }
 
 function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKeys, liveNowMs }: {
@@ -290,7 +305,11 @@ export function ApplicationAnswerThinking({
   }, []);
 
   const visibleActions = useMemo(
-    () => actions.filter((action) => !isOrchestratorPlumbingAction(asDraft(action))),
+    () =>
+      actions.filter((action) => {
+        const draft = asDraft(action);
+        return !isOrchestratorPlumbingAction(draft) && !isNonThinkingCoordinatorStep(draft);
+      }),
     [actions],
   );
   const blocks = useMemo(

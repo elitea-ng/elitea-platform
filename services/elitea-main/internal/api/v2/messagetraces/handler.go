@@ -311,7 +311,16 @@ SELECT trace.id, trace.message_group_id, trace.kind, trace.tool_name,
                ELSE ''
            END
            ELSE ''
-       END AS fallback_agent_type
+       END AS fallback_agent_type,
+       CASE
+           WHEN trace.kind = 'thinking_step'
+            AND (
+                COALESCE(jsonb_typeof(trace.attrs), '') <> 'object'
+                OR NOT (trace.attrs ? 'has_thinking')
+            )
+           THEN NULLIF(BTRIM(COALESCE(trace.thinking, '')), '') IS NOT NULL
+           ELSE NULL
+       END AS fallback_has_thinking
 FROM %s.chat_message_trace_step AS trace
 JOIN %s.chat_message_group AS message_group ON message_group.id = trace.message_group_id
 WHERE %s
@@ -332,16 +341,17 @@ LIMIT %s OFFSET %s`,
 		var attrs []byte
 		var fallbackTarget string
 		var fallbackAgentType string
+		var fallbackHasThinking *bool
 		if err := pgRows.Scan(
 			&item.ID, &item.MessageGroupID, &item.Kind, &item.ToolName,
 			&item.ParentAgentName, &item.ParentAgentCallID,
 			&item.StartedAt, &item.FinishedAt, &item.IsError,
 			&item.StepType, &item.ModelName, &item.FinishReason, &attrs,
-			&fallbackTarget, &fallbackAgentType,
+			&fallbackTarget, &fallbackAgentType, &fallbackHasThinking,
 		); err != nil {
 			return nil, err
 		}
-		item.Attrs = mergeFallbackDisplayTarget(attrs, fallbackTarget, fallbackAgentType)
+		item.Attrs = mergeFallbackDisplayTarget(attrs, fallbackTarget, fallbackAgentType, fallbackHasThinking)
 		items = append(items, item)
 	}
 	return items, pgRows.Err()
@@ -583,10 +593,14 @@ func sanitizeFallbackText(value string) string {
 	return cleaned
 }
 
-func mergeFallbackDisplayTarget(attrsRaw []byte, fallbackTarget, fallbackAgentType string) any {
+func mergeFallbackDisplayTarget(
+	attrsRaw []byte,
+	fallbackTarget, fallbackAgentType string,
+	fallbackHasThinking *bool,
+) any {
 	target := sanitizeFallbackText(fallbackTarget)
 	agentType := sanitizeFallbackText(fallbackAgentType)
-	if target == "" && agentType == "" {
+	if target == "" && agentType == "" && fallbackHasThinking == nil {
 		return rawJSON(attrsRaw)
 	}
 	var attrs map[string]any
@@ -597,6 +611,14 @@ func mergeFallbackDisplayTarget(attrsRaw []byte, fallbackTarget, fallbackAgentTy
 	}
 	if attrs == nil {
 		attrs = map[string]any{}
+	}
+	if fallbackHasThinking != nil {
+		if _, exists := attrs["has_thinking"]; !exists {
+			attrs["has_thinking"] = *fallbackHasThinking
+		}
+	}
+	if target == "" && agentType == "" {
+		return attrs
 	}
 	toolMeta, ok := attrs["tool_meta"].(map[string]any)
 	if !ok || toolMeta == nil {

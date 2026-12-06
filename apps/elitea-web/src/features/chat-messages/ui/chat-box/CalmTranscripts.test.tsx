@@ -407,7 +407,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     expect(screen.queryByText('launch_capability')).toBeNull();
     expect(screen.getByTestId('chat-fanout-parallel-group')).toHaveTextContent('Parallel · 2 concurrent runs');
     expect(screen.getAllByText('Spawned').length).toBe(2);
-    expect(screen.getAllByText('Temporary').length).toBe(2);
+    expect(screen.getAllByText('Subagent').length).toBe(2);
     expect(screen.getAllByTestId('chat-subagent-open-transcript-pill').length).toBe(2);
   });
 
@@ -802,6 +802,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
 
     const failedRow = screen.getByText('scripts/generate_artifacts.py');
     await user.click(failedRow);
+    const failedCard = failedRow.closest('[data-testid="chat-tool-action"]') as HTMLElement;
+    await user.click(within(failedCard).getByTestId('chat-tool-action-view-details'));
     await waitFor(() => expect(requestedGroupIds).toEqual(['24']));
     expect(await screen.findByText(/output_artifact_upload_failed/)).toBeVisible();
   });
@@ -846,7 +848,53 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
 
     await user.click(screen.getByRole('button', { name: /Worked for/ }));
     expect(screen.getByText('constructor')).toBeVisible();
-    expect(screen.getByText('Temporary')).toBeVisible();
+    expect(screen.getByText('Subagent')).toBeVisible();
     expect(screen.queryByText('Saved Agent')).toBeNull();
+  });
+
+  it('hides non-thinking coordinator final-answer shells while keeping genuine intermediate Thought bursts chronological', async () => {
+    const user = userEvent.setup();
+    const actions = asActions([
+      {
+        id: 'th-inter',
+        type: 'thinking_step',
+        name: 'thinking_step',
+        status: 'complete',
+        hasThinking: true,
+        thinking: 'Checking skill options before reading the guide.',
+        content: '',
+        created_at: '2026-12-04T10:00:00Z',
+        timestamp: '2026-12-04T10:00:02Z',
+      },
+      {
+        id: 'tc-1',
+        type: 'tool',
+        name: 'load_skill',
+        status: 'complete',
+        toolMeta: { display_target: 'w3a-multi-artifact-skill' },
+        created_at: '2026-12-04T10:00:02Z',
+        timestamp: '2026-12-04T10:00:03Z',
+      },
+      {
+        id: 'th-final-shell',
+        type: 'thinking_step',
+        name: 'thinking_step',
+        status: 'complete',
+        hasThinking: false,
+        thinking: '',
+        content: 'Here is the final response text.',
+        created_at: '2026-12-04T10:00:03Z',
+        timestamp: '2026-12-04T10:00:04Z',
+      },
+    ]);
+
+    renderWithTheme(<ApplicationAnswerThinking isStreaming={false} actions={actions} />);
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    const bursts = screen.getAllByTestId('chat-thought-burst');
+    expect(bursts).toHaveLength(1);
+    await user.click(within(bursts[0]!).getByRole('button', { name: /Thought for 2s/ }));
+    expect(screen.getByTestId('chat-thought-burst-body')).toHaveTextContent(
+      'Checking skill options before reading the guide.',
+    );
   });
 });

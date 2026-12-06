@@ -122,7 +122,7 @@ function collectCloudLanes(lanes: readonly CloudSubAgentLane[] | undefined, mess
       parentId,
       tier: lane.depth ?? 1,
       name: lane.displayName ?? lane.label ?? `Sub-agent ${lane.ordinal}`,
-      kindLabel: 'Temporary',
+      kindLabel: 'Subagent',
       isTemporary: true,
       dagCacheHit: false,
       status: mapLaneStatus(lane.status),
@@ -130,7 +130,7 @@ function collectCloudLanes(lanes: readonly CloudSubAgentLane[] | undefined, mess
       duration: '',
       stepsCount: lane.steps ?? steps.length,
       tokensLabel: tokens > 0 ? `${tokens.toLocaleString()} tokens` : undefined,
-      brief: lane.label ?? lane.displayName ?? 'Temporary sub-agent task.',
+      brief: lane.label ?? lane.displayName ?? 'Subagent task.',
       messageId,
       guardrailsCount: 0,
       steerable: msgStreaming && lane.status === 'running',
@@ -194,6 +194,9 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
     const draft = actions[i]!;
     const key = draft.id || `${draft.type}-${i}`;
     if (isReasoningAction(draft)) {
+      if (draft['hasThinking'] === false) {
+        continue;
+      }
       const content = typeof draft.thinking === 'string' && draft.thinking.trim()
         ? draft.thinking
         : typeof draft.content === 'string'

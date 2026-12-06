@@ -53,7 +53,7 @@ function TreeBranch({
           ? t('features.chatMessages.dagCached', 'Cached')
           : run.parallelGroup;
         const hasChildren = (childrenByParent.get(run.id)?.length ?? 0) > 0;
-        const kindDisplay = run.kindLabel || (run.isTemporary ? t('features.chatMessages.temporaryRun', 'Temporary') : '');
+        const kindDisplay = run.kindLabel || (run.isTemporary ? t('features.chatMessages.temporaryRun', 'Subagent') : '');
 
         return (
           <Box key={run.id} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>

@@ -349,7 +349,13 @@ async function liveToolPinText(page: Page, toolName: string, minimumLength: numb
             }
           }
           if ((await pin.count()) === 0) return 0;
-          await pin.click({ timeout: 5_000 }).catch(() => undefined);
+          if ((await pin.getAttribute('aria-expanded')) !== 'true') {
+            await pin.click({ timeout: 5_000 }).catch(() => undefined);
+          }
+          await pin
+            .getByTestId('chat-tool-action-view-details')
+            .click({ timeout: 5_000 })
+            .catch(() => undefined);
           return 0;
         }
         await outputPane.getByRole('button', { name: 'Copy OUTPUT' }).click({ timeout: 5_000 }).catch(() => undefined);

@@ -802,11 +802,12 @@ func currentAgentThinkingStepToRow(
 	if len(displayMetadata) != 0 {
 		attrs["response_metadata"] = displayMetadata
 	}
+	text := currentAgentStringPointer(entry["text"])
+	thinking := currentAgentStringPointer(entry["thinking"])
+	attrs["has_thinking"] = thinking != nil && strings.TrimSpace(*thinking) != ""
 	if err := validateCurrentAgentAttrs(attrs); err != nil {
 		return currentAgentTraceRow{}, err
 	}
-	text := currentAgentStringPointer(entry["text"])
-	thinking := currentAgentStringPointer(entry["thinking"])
 	runID := currentAgentString(entry["tool_run_id"])
 	if runID == "" {
 		runID = currentAgentString(entry["run_id"])

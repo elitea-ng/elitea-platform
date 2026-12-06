@@ -185,6 +185,7 @@ function buildLlmToolAction(
     id: step.message?.id,
     status,
     ...(isError ? { isError: true } : {}),
+    ...(step.has_thinking === undefined ? {} : { hasThinking: step.has_thinking }),
     toolInputs: '',
     toolOutputs: text ?? '',
     toolMeta: { ls_model_name: modelName },

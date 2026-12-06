@@ -266,7 +266,7 @@ function AnswerLaneHeader({
       )}
       {lane.temporary === true && (
         <Typography variant="labelSmall" component="span" data-testid={`${prefix}-temporary`} sx={answerPrefixSx}>
-          {t('shared.ui.subAgentLane.temporary', 'Temporary')}
+          {t('shared.ui.subAgentLane.temporary', 'Subagent')}
         </Typography>
       )}
       {spent !== null && (
@@ -296,7 +296,7 @@ function TranscriptLaneHeader({ lane, prefix, bodyId, open, running, spent, titl
       </Typography>
       {lane.temporary === true && (
         <Typography variant="bodySmall" component="span" data-testid={`${prefix}-temporary`} sx={badgeSx}>
-          {t('shared.ui.subAgentLane.temporary', 'Temporary')}
+          {t('shared.ui.subAgentLane.temporary', 'Subagent')}
         </Typography>
       )}
       {spent !== null && (

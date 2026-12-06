@@ -204,7 +204,7 @@ function resolveKindBadgeLabel(mode: DelegationMode | undefined, agentType: stri
     case 'message_from':
     case 'subagent':
     default:
-      return t('features.chatMessages.delegation.kindTemporary', 'Temporary');
+      return t('features.chatMessages.delegation.kindTemporary', 'Subagent');
   }
 }
 

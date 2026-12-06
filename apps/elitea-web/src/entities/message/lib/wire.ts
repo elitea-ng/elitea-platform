@@ -92,6 +92,7 @@ export interface ThinkingStepWire {
    */
   readonly trace_step_id?: number;
   readonly trace_message_group_id?: number;
+  readonly has_thinking?: boolean;
   readonly thinking?: unknown;
   readonly message?: {
     readonly id?: string;

@@ -79,7 +79,7 @@ describe('SubAgentLanes for a cloud temporary child (client contract 1.48)', () 
     const lane = screen.getByTestId('subagent-lane');
     expect(lane).toHaveTextContent('Owl · callers');
     expect(lane).not.toHaveTextContent('Sub-agent 1');
-    expect(screen.getByTestId('subagent-temporary')).toHaveTextContent('Temporary');
+    expect(screen.getByTestId('subagent-temporary')).toHaveTextContent('Subagent');
     expect(screen.getByTestId('lane-avatar')).toHaveTextContent('a_1');
   });
 

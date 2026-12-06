@@ -602,7 +602,9 @@ test('the tool-call pins a turn showed are still rendered after a reload', async
     const detail = first === undefined ? undefined : await getTraceStep(page, fixture.projectId, first);
     const body = (detail?.tool_output ?? detail?.text ?? '').trim();
     if (body !== '') {
-      await page.getByTestId('chat-tool-action').first().click();
+      const firstPin = page.getByTestId('chat-tool-action').first();
+      await firstPin.click();
+      await firstPin.getByTestId('chat-tool-action-view-details').click();
       await expect(
         page.getByTestId('tool-modal-pane-output'),
         'the restored pin opened onto an empty modal — the step body was never fetched',

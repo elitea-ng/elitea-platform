@@ -864,3 +864,31 @@ func TestCurrentAgentTraceDisplayTargetAndFanoutPersistence(t *testing.T) {
 		}
 	})
 }
+
+func TestCurrentAgentThinkingStepFlagsHasThinking(t *testing.T) {
+	finalOnly, err := currentAgentThinkingStepToRow(9, map[string]any{
+		"tool_run_id": "llm-final",
+		"type":        "ChatGeneration",
+		"text":        "Final answer",
+		"thinking":    "   ",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flag, ok := finalOnly.attrs["has_thinking"].(bool); !ok || flag {
+		t.Fatalf("final-only thinking_step has_thinking = %#v, want false", finalOnly.attrs["has_thinking"])
+	}
+
+	withThought, err := currentAgentThinkingStepToRow(9, map[string]any{
+		"tool_run_id": "llm-thought",
+		"type":        "ChatGeneration",
+		"text":        "",
+		"thinking":    "Compare candidate skills before invoking tool.",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flag, ok := withThought.attrs["has_thinking"].(bool); !ok || !flag {
+		t.Fatalf("reasoning thinking_step has_thinking = %#v, want true", withThought.attrs["has_thinking"])
+	}
+}

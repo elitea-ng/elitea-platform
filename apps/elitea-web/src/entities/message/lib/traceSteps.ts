@@ -116,16 +116,22 @@ function thinkingMessageEnvelope(
   };
 }
 
+function optionalBoolean(attrs: Record<string, unknown>, key: string): { readonly has_thinking?: boolean } {
+  const value = attrs[key];
+  return typeof value === 'boolean' ? { has_thinking: value } : {};
+}
+
 /** One `thinking_step` row as the wire entry `buildToolActions` consumes. */
 function toThinkingStep(row: TraceStepRow): ThinkingStepWire {
-  const attrs = record(row.attrs);
-  const path = attrs?.['parent_agent_path'];
-  const status = text(attrs?.['status']);
+  const attrs = record(row.attrs) ?? {};
+  const path = attrs['parent_agent_path'];
+  const status = text(attrs['status']);
   const parentName = text(row.parent_agent_name);
   const parentCallId = text(row.parent_agent_call_id);
   return {
     trace_step_id: row.id,
     trace_message_group_id: row.message_group_id,
+    ...optionalBoolean(attrs, 'has_thinking'),
     ...(parentName ? { parent_agent_name: parentName } : {}),
     ...(parentCallId ? { parent_agent_call_id: parentCallId } : {}),
     ...(path === undefined ? {} : { parent_agent_path: path }),

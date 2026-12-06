@@ -33,6 +33,10 @@ Scope: Full-stack UI + trace projection changes across `apps/elitea-web` (`src/e
    - **`agent_trace.go`**: Added `fanout_v1` to `currentAgentToolMetadataKeys`, bounded `normalizeCurrentAgentFanoutV1`, control-char stripping `sanitizeCurrentAgentDisplayText` (`<= 256` runes), and `extractCurrentAgentDisplayTarget` projecting `display_target`, `loaded_skill`, and `agent_type` ONLY for the 11 semantic/delegation tools (`load_skill`, `read_skill_file`, `load_skill_resource`, `run_skill_script`, `list_skills`, `read_project_context`, `load_project_context`, `search_project_context`, `list_project_context`, `spawn_agent`, `launch_capability`), always stamping `display_target` (including `""`) for those 11 tools so `listSteps` skips `tool_inputs` on all new rows while never leaking non-semantic tool inputs (`run_code`, `http_request`).
    - **`messagetraces/handler.go`**: Preserves the zero-TOAST invariant on all newly projected rows by guarding both SQL `fallback_target` and `fallback_agent_type` expressions with `COALESCE(jsonb_typeof(trace.attrs->'tool_meta'), '') <> 'object' OR NOT ((trace.attrs->'tool_meta') ? 'display_target')` before touching `trace.tool_inputs` (only legacy pre-fix rows evaluate the `LOWER(BTRIM(trace.tool_name))` + `jsonb_typeof` + `^0*[1-9][0-9]*$` fallback).
    - **Web reload hydration & balanced split-view**: Restores `display_target`, `loaded_skill`, `agent_type`, `fanout_v1` in `toolActions.ts` and `stepCategory.ts` (including `Called saved:` for `launch_capability`), stops fabricating `error: 'error'` in `traceSteps.ts` while still re-fetching full `Input`/`Output` on clicked error trace steps in `ToolModal.tsx`, uses prototype-safe (`Object.create(null)` + `Object.hasOwn`) `deriveSubAgentTypeByName` isolated from inner-tool `toolkit_type`, and balances `TranscriptWorkbenchShell`/`TranscriptViewerPane` grid fractions so main chat and split viewer stay readable alongside `ExecutionTreeRail` at `1280x800`.
+7. **V3 Conformant Collapsible Timeline Rows, `"Subagent"` Label & Genuine Thinking Filter** (`agent_trace.go:808-812`, `messagetraces/handler.go:304-312`, `ActionView.tsx`, `SubAgentAccordion.tsx`, `ExecutionTreeRail.tsx`, `SubAgentLaneCard.tsx`, `transcriptRuns.ts`, `ApplicationAnswerThinking.tsx`, `en.json`):
+   - Replaced `"Temporary"` with `"Subagent"` across subagent chips, lanes, and execution tree labels while preserving `"Saved Agent"` / `"Saved Pipeline"` distinctions.
+   - Made `ActionView` rows collapsible inline (`>` chevron -> `<Collapse>` panel with deterministic `{duration} · {status} · {tool}` header, plain-text escaped output preview hydrated lazily via `useTraceStepDetail`, and explicit **`View details`** link opening split `ToolModal`).
+   - Stamped `attrs["has_thinking"]` on persisted `thinking_step` rows (`agent_trace.go`, with zero-TOAST legacy SQL fallback `fallback_has_thinking` in `messagetraces/handler.go`) and omitted coordinator/subagent final-answer-only shells where `hasThinking === false` so non-thinking models never render fake `Thought for <1s>` rows while genuine intermediate/final reasoning bursts stay chronological.
 
 ### Live Steering Integration & Suppressed-Plumbing Behaviour
 - **Live `Steer` Execution** (`ChatMessageList.tsx`, `TranscriptViewerPane.tsx:274`, `TranscriptSteerFooter.tsx:33-168`, `en.json`): `ChatMessageList` wires `onSteerRun` into `TranscriptWorkbenchShell` when `steering && projectId && isStreaming`, sending live mid-flight guidance through `queueSteering` with sanitized run names, syncing accepted items into `useChatSteeringStore`, and surfacing rejected/ended/rate-limited sends via inline `role="alert"` (`data-testid="chat-transcript-steer-error"`) in `TranscriptSteerFooter` while keeping the draft intact. Completed/non-steerable turns (`!isSteerable`, `TranscriptSteerFooter.tsx:60-104`) keep the footer anchored in a cleanly disabled read-only state with caption instead of vanishing.
@@ -74,6 +78,8 @@ Scope: Full-stack UI + trace projection changes across `apps/elitea-web` (`src/e
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/PersistedMessageTrace.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/ApplicationAnswer.test.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/ApplicationAnswerThinking.test.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/chat-box/CloudSubAgents.test.tsx`
+- `apps/elitea-web/src/features/workspace/ui/SubAgentLanes.test.tsx`
 - `apps/elitea-web/src/pages/pipelines/ui/PipelineTestChatCodeDebug.test.tsx`
 - `apps/elitea-web/e2e/streaming/chat.tail-trace-steps.spec.ts`
 - `apps/elitea-web/e2e/streaming/chat.tail-artifacts-read-file.spec.ts`
@@ -138,8 +144,8 @@ All touched paths are pure client UI (`Web/browser`) reading durable `Main` / `P
 ## 5. Verification Results (Observed)
 
 All Go checks run inside `services/elitea-main/` (`ELITEA_TEST_DATABASE_URL` pointing at ephemeral `postgres:17`):
-- `go test -race -v -count=1 ./internal/infra/db/repos -run 'TestCurrentAgentTrace|DisplayTarget|Fanout'`: **PASS** (`4.371s`, 0 skipped).
-- `go test -race -v -count=1 ./internal/api/v2/messagetraces/...`: **PASS** (`2.792s`, all 10 unit + PostgreSQL integration tests passed, 0 skipped).
+- `go test -race -v -count=1 ./internal/infra/db/repos -run 'TestCurrentAgentTrace|DisplayTarget|Fanout|Thinking'`: **PASS** (`3.953s`, 0 skipped).
+- `go test -race -v -count=1 ./internal/api/v2/messagetraces/...`: **PASS** (`1.748s`, all 10 unit + PostgreSQL integration tests passed, 0 skipped).
 - `go vet ./internal/infra/db/repos/... ./internal/api/v2/messagetraces/...`: **PASS** (exit `0`).
 
 All Web checks run inside `apps/elitea-web/` with Node `v24.19.0` (`PATH="/opt/homebrew/opt/node@24/bin:$PATH"`):
@@ -147,12 +153,12 @@ All Web checks run inside `apps/elitea-web/` with Node `v24.19.0` (`PATH="/opt/h
 - `npm run typecheck`: **0 errors** (exit `0`).
 - `npm run lint -- --deny-warnings`: **0 warnings, 0 errors** across `7058` files (`212` rules, exit `0`).
 - `node scripts/check-budgets.mjs`: **OK** (`7963` files within §3.5 budgets).
-- `node scripts/check-testid-namespace.mjs`: **OK** (`3514` statically resolved test IDs in one namespace across `7957` files).
-- `node scripts/i18n-backfill.mjs --check`: **OK** (`8494` keys in `en.json`, `0` drift / `0` missing literals across `5689` source files).
+- `node scripts/check-testid-namespace.mjs`: **OK** (`3518` statically resolved test IDs in one namespace across `7957` files).
+- `node scripts/i18n-backfill.mjs --check`: **OK** (`8496` keys in `en.json`, `0` drift / `0` missing literals across `5689` source files).
 - `node scripts/check-stale-disclosure.mjs`: **OK** (`10` claims, `10` probes).
 - `node scripts/check-layer-cycle.mjs`: **OK** (`6382` modules, `28294` dependencies, `0` errors/warnings).
 - `node scripts/check-dead-code.mjs`: **OK** (Knip `0` unused exports/files across `8082` project / `1777` entry files).
-- `npx vitest run src/entities/message/ src/features/chat-messages/ src/shared/ui/sub-agent-lane/`: **111 test files passed (111)**, **1152 passed | 2 expected fail (1154)** (`0` failed, `0` skipped).
+- `npx vitest run src/entities/message/ src/features/chat-messages/ src/shared/ui/sub-agent-lane/ src/features/workspace/ui/SubAgentLanes.test.tsx`: **112 test files passed (112)**, **1161 passed | 2 expected fail (1163)** (`0` failed, `0` skipped).
 - `npm audit --omit=dev`: reported **4 pre-existing high advisories** (`dompurify <=3.4.18` × 2, `ws 8.0.0 - 8.22.2` / `engine.io-client` / `socket.io-client` × 2); `0` new dependencies added (`package.json` and `package-lock.json` unmodified).
 - Secret scan (`git diff | grep -iE ...`): **`SECRET_SCAN_CLEAN`**.
 
@@ -162,5 +168,8 @@ All Web checks run inside `apps/elitea-web/` with Node `v24.19.0` (`PATH="/opt/h
 
 ---
 
-## 6. Follow-Ups
-1. Record completed live `w3a-rehearse` Flow C and `w3a-kind` verification evidence once rehearsal completes.
+## 6. Follow-Ups (Polishing Phase)
+1. **Record completed live `w3a-rehearse` & `w3a-kind` verification evidence** before merging PRs `3-A -> 3-B -> 3-C`.
+2. **Subagent Code Execution (`run_code` / `run_skill_script`)**: Enable gated subagent access under explicit monotonic parent `SubAgentGrant` + `UntrustedSkillScriptGate` confirmation bubbling in `agent-runtime` / `elitea-worker-rust` (`child.rs`, `ordinary.rs`).
+3. **Cross-Provider Intermediate Thinking Summaries**: Route OpenAI GPT-5.x/o-series tool-calling turns via `/llm/v1/responses` with `reasoning: { effort, summary: "auto" }` (plus Gemini `include_thoughts` and Bedrock/Anthropic parity) so intermediate `Thought for <time>` bursts populate for all reasoning models.
+4. **Air-Gapped Sandbox Warm Container Pool**: Pre-warm idle gVisor/CPython sandboxes in `elitea-sandbox-supervisor` to cut `run_code` / `run_skill_script` cold-start latency (~6–7s) to sub-second.
