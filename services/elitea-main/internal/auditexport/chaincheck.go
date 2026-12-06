@@ -54,7 +54,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -81,7 +83,8 @@ const (
 type ChainSignaller func(ctx context.Context, tx pgx.Tx, b securitysignal.ChainBreak) error
 
 // ChainCheck is what the chain check needs besides the database: the
-// signaller (nil: a break is recorded and marked, and an error is logged)
+// signaller (nil: a break is recorded and marked, an error is logged, and
+// its signal stays pending until a process with a signaller raises it)
 // and the public keys of the signing key that verify epoch links (nil: no
 // key held, so every signed link is unverifiable).
 type ChainCheck struct {
@@ -183,6 +186,10 @@ func (c *chainChecker) Check(ctx context.Context, events []Event, epochs []int64
 	if err != nil {
 		return fmt.Errorf("chain check: %w", err)
 	}
+	// Earliest first, so a partition records its first break, and a later
+	// one of the same batch (out of chain order, or another epoch) is
+	// skipped by brokenAt.
+	slices.SortFunc(findings, compareFindings)
 	state, err := c.readState(ctx, rows)
 	if err != nil {
 		return fmt.Errorf("chain check: read the chain state: %w", err)
@@ -207,6 +214,7 @@ func (c *chainChecker) Check(ctx context.Context, events []Event, epochs []int64
 		}
 		state.add(f)
 	}
+	c.raisePending(ctx, state.pending)
 	for _, r := range rows {
 		if status := state.status(r.key); status != "" {
 			events[r.idx].Chain.Status = status
@@ -282,6 +290,19 @@ func (c *chainChecker) findings(ctx context.Context, rows []chainRow, anchor cha
 	return findings, nil
 }
 
+func compareFindings(a, b chainFinding) int {
+	if c := strings.Compare(a.key.partition, b.key.partition); c != 0 {
+		return c
+	}
+	switch {
+	case a.key.before(b.key):
+		return -1
+	case b.key.before(a.key):
+		return 1
+	}
+	return 0
+}
+
 func appendLinkFinding(findings []chainFinding, r chainRow, predHash []byte) []chainFinding {
 	if bytes.Equal(r.prev, predHash) {
 		return findings
@@ -341,6 +362,8 @@ type chainState struct {
 	// unverifiable is the earliest unverifiable position per (partition,
 	// epoch).
 	unverifiable map[chainKey]chainKey
+	// pending are the recorded breaks whose signal was never stored.
+	pending []chainFinding
 }
 
 func (s *chainState) brokenAt(k chainKey) bool {
@@ -376,7 +399,7 @@ func (s *chainState) status(k chainKey) string {
 }
 
 const readChainStateSQL = `
-SELECT partition_key, status, since_epoch, broken_since_sequence
+SELECT partition_key, status, since_epoch, broken_since_sequence, coalesce(reason, ''), signal_raised
   FROM elitea_runtime.audit_export_chain_state
  WHERE stream = $1 AND partition_key = ANY($2::text[])`
 
@@ -396,29 +419,47 @@ func (c *chainChecker) readState(ctx context.Context, rows []chainRow) (*chainSt
 	defer result.Close()
 	state := &chainState{broken: map[string]chainKey{}, unverifiable: map[chainKey]chainKey{}}
 	for result.Next() {
-		var f chainFinding
-		if err := result.Scan(&f.key.partition, &f.status, &f.key.epoch, &f.key.seq); err != nil {
+		var (
+			f      chainFinding
+			raised bool
+		)
+		if err := result.Scan(&f.key.partition, &f.status, &f.key.epoch, &f.key.seq, &f.reason, &raised); err != nil {
 			return nil, err
 		}
 		state.add(f)
+		if f.status == chainStateBroken && !raised {
+			state.pending = append(state.pending, f)
+		}
 	}
 	return state, result.Err()
 }
 
 // insertChainStateSQL records a finding once ($1 stream, $2 partition, $3
-// status, $4 epoch, $5 sequence, $6 signal event id or NULL). It returns a
-// row only to the first inserter.
+// status, $4 epoch, $5 sequence, $6 signal event id or NULL, $7 reason or
+// NULL), its signal not raised yet. It returns a row only to the first
+// inserter.
 const insertChainStateSQL = `
 INSERT INTO elitea_runtime.audit_export_chain_state
-    (stream, partition_key, status, since_epoch, broken_since_sequence, detected_at, signal_event_id)
-VALUES ($1, $2, $3, $4, $5, clock_timestamp(), $6)
+    (stream, partition_key, status, since_epoch, broken_since_sequence, detected_at, signal_event_id, reason)
+VALUES ($1, $2, $3, $4, $5, clock_timestamp(), $6, $7)
 ON CONFLICT (stream, partition_key, status, since_epoch, broken_since_sequence) DO NOTHING
+RETURNING detected_at`
+
+// markRaisedSQL claims a break's signal ($1 stream, $2 partition, $3
+// epoch, $4 sequence): the row lock makes one replica the raiser, and the
+// row stays unraised unless the transaction that stored the signal commits.
+const markRaisedSQL = `
+UPDATE elitea_runtime.audit_export_chain_state
+   SET signal_raised = true
+ WHERE stream = $1 AND partition_key = $2 AND status = 'broken'
+   AND since_epoch = $3 AND broken_since_sequence = $4 AND NOT signal_raised
 RETURNING detected_at`
 
 // record inserts a finding and, for the first inserter of a break, raises
 // platform.chain_broken in the same transaction. A signal the ingester
-// refuses is logged (the ingester counts it); the break is still recorded,
-// so the export goes on marking it.
+// refuses (or no ingester) is logged and leaves the break recorded with its
+// signal pending: the export goes on marking it, and raisePending raises
+// the signal on a later batch, so a recorded break never stays silent.
 func (c *chainChecker) record(ctx context.Context, f chainFinding) error {
 	conn, err := c.db.Acquire(ctx)
 	if err != nil {
@@ -431,13 +472,13 @@ func (c *chainChecker) record(ctx context.Context, f chainFinding) error {
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	b := securitysignal.ChainBreak{Stream: c.stream, Partition: f.key.partition, Epoch: f.key.epoch, Sequence: f.key.seq, Reason: f.reason}
-	var eventID *string
+	var eventID, reason *string
 	if f.status == chainStateBroken {
 		id := securitysignal.ChainBreakEventID(b)
-		eventID = &id
+		eventID, reason = &id, &f.reason
 	}
 	var detected time.Time
-	err = tx.QueryRow(ctx, insertChainStateSQL, c.stream, f.key.partition, f.status, f.key.epoch, f.key.seq, eventID).Scan(&detected)
+	err = tx.QueryRow(ctx, insertChainStateSQL, c.stream, f.key.partition, f.status, f.key.epoch, f.key.seq, eventID, reason).Scan(&detected)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // another pass, sink or replica recorded it first
 	}
@@ -446,7 +487,11 @@ func (c *chainChecker) record(ctx context.Context, f chainFinding) error {
 	}
 	if f.status == chainStateBroken {
 		b.At = detected
-		c.raise(ctx, tx, b)
+		if c.raise(ctx, tx, b) {
+			if _, err := tx.Exec(ctx, markRaisedSQL, c.stream, f.key.partition, f.key.epoch, f.key.seq); err != nil {
+				return err
+			}
+		}
 		c.logger.Error("auditexport: an export chain is broken; export continues and marks the partition",
 			"stream", c.stream, "partition", f.key.partition, "epoch", f.key.epoch, "sequence", f.key.seq, "reason", f.reason)
 	} else {
@@ -457,26 +502,81 @@ func (c *chainChecker) record(ctx context.Context, f chainFinding) error {
 }
 
 // raise ingests the signal of b inside a savepoint, so a refused signal
-// leaves the recorded break in place.
-func (c *chainChecker) raise(ctx context.Context, tx pgx.Tx, b securitysignal.ChainBreak) {
+// leaves the recorded break in place. It reports whether the signal is
+// stored.
+func (c *chainChecker) raise(ctx context.Context, tx pgx.Tx, b securitysignal.ChainBreak) bool {
 	if c.check.Signal == nil {
-		c.logger.Error("auditexport: platform.chain_broken not raised: the signal ingester is not installed",
+		c.logger.Error("auditexport: platform.chain_broken pending: the signal ingester is not installed",
 			"stream", b.Stream, "partition", b.Partition, "sequence", b.Sequence)
-		return
+		return false
 	}
 	sp, err := tx.Begin(ctx)
 	if err != nil {
-		c.logger.Error("auditexport: platform.chain_broken not raised", "stream", b.Stream, "err", err)
-		return
+		c.logger.Error("auditexport: platform.chain_broken pending", "stream", b.Stream, "err", err)
+		return false
 	}
 	if err := c.check.Signal(ctx, sp, b); err != nil {
 		_ = sp.Rollback(ctx)
-		c.logger.Error("auditexport: platform.chain_broken not raised", "stream", b.Stream,
+		c.logger.Error("auditexport: platform.chain_broken pending", "stream", b.Stream,
 			"partition", b.Partition, "sequence", b.Sequence, "err", err)
+		return false
+	}
+	if err := sp.Commit(ctx); err != nil {
+		c.logger.Error("auditexport: platform.chain_broken pending", "stream", b.Stream, "err", err)
+		return false
+	}
+	return true
+}
+
+// raisePending raises the signal of each recorded break whose signal was
+// never stored (the ingester refused it, or was not installed). The event
+// id is that of the first attempt, so a signal stored twice is one ledger
+// row. A failure is logged and retried on a later batch; it never stops
+// the export. Without a signaller there is nothing to retry with.
+func (c *chainChecker) raisePending(ctx context.Context, pending []chainFinding) {
+	if c.check.Signal == nil {
 		return
 	}
-	_ = sp.Commit(ctx)
+	for _, f := range pending {
+		if err := c.raiseOne(ctx, f); err != nil {
+			c.logger.Error("auditexport: platform.chain_broken pending", "stream", c.stream,
+				"partition", f.key.partition, "sequence", f.key.seq, "err", err)
+		}
+	}
 }
+
+// raiseOne claims, raises and marks one pending signal in one transaction;
+// the claim is rolled back unless the signal is stored.
+func (c *chainChecker) raiseOne(ctx context.Context, f chainFinding) error {
+	conn, err := c.db.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	var detected time.Time
+	err = tx.QueryRow(ctx, markRaisedSQL, c.stream, f.key.partition, f.key.epoch, f.key.seq).Scan(&detected)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // another replica raised it
+	}
+	if err != nil {
+		return err
+	}
+	b := securitysignal.ChainBreak{
+		Stream: c.stream, Partition: f.key.partition, Epoch: f.key.epoch,
+		Sequence: f.key.seq, Reason: f.reason, At: detected,
+	}
+	if !c.raise(ctx, tx, b) {
+		return errChainSignalPending
+	}
+	return tx.Commit(ctx)
+}
+
+var errChainSignalPending = errors.New("the signal was not stored; retried on a later batch")
 
 // checkChain runs the stream's chain check on a batch read from position
 // from, with the cursor's last chain values as the anchor.

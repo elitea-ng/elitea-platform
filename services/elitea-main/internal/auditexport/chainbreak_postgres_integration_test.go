@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -693,4 +694,57 @@ func TestChainBreakAdminAuditPruneAnchor(t *testing.T) {
 	if len(raises.all()) != 0 || chainStateRows(t, pool, StreamAdminAudit, "broken") != 0 {
 		t.Fatalf("an unverifiable position raised: %+v", raises.all())
 	}
+}
+
+// A break recorded while its signal could not be stored (no ingester, or
+// the ingester refused it) is raised by a later batch, exactly once.
+func TestChainBreakPendingSignalIsRaisedLater(t *testing.T) {
+	for name, first := range map[string]ChainCheck{
+		"no ingester": {},
+		"ingester refuses": {Signal: func(context.Context, pgx.Tx, securitysignal.ChainBreak) error {
+			return errors.New("signal key missing")
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool := newExportPool(t)
+			ids := insertAudit(t, pool, 4, 0)
+			planted := chainSeqOf(t, pool, ids[2])
+			asReplica(t, pool, `UPDATE elitea_runtime.audit_events_chain SET prev_hash = $1 WHERE audit_id = $2`, wrongHash, ids[2])
+
+			one := &flakySink{name: "one"}
+			a := newRelay(t, pool, one, func(c *AuditEventsConfig) { c.FromBeginning, c.BatchSize, c.Chain = true, 10, first })
+			drainIgnoring(t, a, one, 4)
+			a.Close()
+			assertMarkedFrom(t, one, planted, ChainStatusBrokenSince)
+			if n := len(signaltest.SignalsOf(t, pool, securitysignal.TypeChainBroken)); n != 0 {
+				t.Fatalf("%d signals stored by a refusing ingester", n)
+			}
+			if raised := signalRaised(t, pool); raised {
+				t.Fatal("the break reads raised with no signal stored")
+			}
+
+			// The next batch, with a working ingester, raises it once.
+			raises := &chainRaises{}
+			check := raises.check(t)
+			insertAudit(t, pool, 1, 0)
+			b := newRelay(t, pool, one, func(c *AuditEventsConfig) { c.Chain = check })
+			drainIgnoring(t, b, one, 5)
+			insertAudit(t, pool, 1, 0)
+			drainIgnoring(t, b, one, 6)
+			assertOneRaise(t, pool, raises, StreamAdminAudit, "0", planted, securitysignal.ReasonChainLinkMismatch)
+			if !signalRaised(t, pool) {
+				t.Fatal("the raised break still reads pending")
+			}
+		})
+	}
+}
+
+func signalRaised(t *testing.T, pool *pgxpool.Pool) bool {
+	t.Helper()
+	var raised bool
+	if err := pool.QueryRow(context.Background(),
+		`SELECT signal_raised FROM elitea_runtime.audit_export_chain_state WHERE status = 'broken'`).Scan(&raised); err != nil {
+		t.Fatal(err)
+	}
+	return raised
 }

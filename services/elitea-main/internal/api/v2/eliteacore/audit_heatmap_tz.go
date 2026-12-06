@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"time"
 	_ "time/tzdata" // the IANA database, whatever the image carries
 
@@ -89,4 +90,24 @@ func zonedDaySlots(from, to time.Time, loc *time.Location) []int64 {
 func localMidnight(t time.Time, loc *time.Location) time.Time {
 	local := t.In(loc)
 	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
+}
+
+// snapToSlots moves each counted cell onto the slot that holds its bucket:
+// the latest slot at or before it. Go and PostgreSQL agree on every local
+// midnight that exists, but where a zone skips midnight (a daylight-saving
+// change at 00:00) they can name the day's start differently, and a cell
+// off the grid would vanish from the series while still in the total.
+func snapToSlots(counts map[[2]int64]int64, slots []int64) map[[2]int64]int64 {
+	if len(slots) == 0 {
+		return counts
+	}
+	out := make(map[[2]int64]int64, len(counts))
+	for key, n := range counts {
+		i := sort.Search(len(slots), func(i int) bool { return slots[i] > key[0] }) - 1
+		if i < 0 {
+			i = 0
+		}
+		out[[2]int64{slots[i], key[1]}] += n
+	}
+	return out
 }

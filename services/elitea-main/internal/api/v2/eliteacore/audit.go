@@ -489,6 +489,9 @@ func (h *Handler) serveHeatmap(w http.ResponseWriter, r *http.Request, template,
 		auditReadFailed(w, what)
 		return
 	}
+	if zoned(loc, interval) {
+		counts = snapToSlots(counts, slots)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"data": heatmapSeries(counts, slots),

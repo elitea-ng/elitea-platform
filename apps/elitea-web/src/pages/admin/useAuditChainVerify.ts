@@ -22,15 +22,15 @@ export const AUDIT_CHAIN_VERIFY_LIMIT = 100_000;
  * It is never shown as verified.
  */
 export type AuditChainOutcome =
-  | { readonly kind: 'verified'; readonly report: AuditChainVerification }
-  | { readonly kind: 'partial'; readonly report: AuditChainVerification }
-  | { readonly kind: 'broken'; readonly report: AuditChainVerification }
+  | { readonly kind: 'verified' | 'partial' | 'broken'; readonly report: AuditChainVerification; readonly checked: number }
   | { readonly kind: 'failed' };
 
-function chainOutcome(report: AuditChainVerification): AuditChainOutcome {
-  if (!report.ok || report.break !== null) return { kind: 'broken', report };
-  if (report.truncated) return { kind: 'partial', report };
-  return { kind: 'verified', report };
+/** `carried`: the rows the earlier walks of a continued check verified. */
+function chainOutcome(report: AuditChainVerification, carried: number): AuditChainOutcome {
+  const checked = carried + report.checked;
+  if (!report.ok || report.break !== null) return { kind: 'broken', report, checked };
+  if (report.truncated) return { kind: 'partial', report, checked };
+  return { kind: 'verified', report, checked };
 }
 
 export interface AuditChainVerifyState {
@@ -53,7 +53,10 @@ export function useAuditChainVerify(): AuditChainVerifyState {
       if (response.status !== 200) throw new Error(`verify ${response.status}`);
       return response.data;
     },
-    onSuccess: (report) => setOutcome(chainOutcome(report)),
+    onSuccess: (report, from) =>
+      setOutcome((previous) =>
+        chainOutcome(report, from !== undefined && previous?.kind === 'partial' ? previous.checked : 0),
+      ),
     onError: () => setOutcome({ kind: 'failed' }),
   });
   const { mutate, isPending } = walk;

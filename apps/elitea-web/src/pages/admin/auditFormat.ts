@@ -92,6 +92,18 @@ export function formatBucket(epochSeconds: number, intervalSeconds: number, rang
 }
 
 /**
+ * The end of a bucket. A day bucket is the viewer's local day (the read
+ * sends the viewer's zone), so it ends at the next local midnight: 23 or 25
+ * hours later on a daylight-saving change, not a fixed 86400 seconds.
+ */
+export function bucketEnd(bucket: number, intervalSeconds: number): number {
+  if (intervalSeconds < 86400) return bucket + intervalSeconds;
+  const next = new Date(bucket * 1000);
+  next.setDate(next.getDate() + 1);
+  return Math.floor(next.getTime() / 1000);
+}
+
+/**
  * The label for a span/trace row: the action, with the tool or model that ran
  * it appended when there is one. Matches the reference page's `action [tool]`.
  */

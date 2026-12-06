@@ -101,6 +101,10 @@ describe('Admin › Audit Trail › Verify integrity', () => {
 
     await user.click(screen.getByTestId('admin-audit-verify-continue'));
     await waitFor(() => expect(screen.getByTestId('admin-audit-verify-result')).toHaveTextContent('Verified:'));
+    // The rows of both walks, not only the last one's.
+    expect(screen.getByTestId('admin-audit-verify-result')).toHaveTextContent(
+      `Verified: ${PARTIAL.checked + HOLDS.checked} rows hold`,
+    );
     expect(asked[1]?.searchParams.get('from')).toBe('100001');
     expect(screen.queryByTestId('admin-audit-verify-continue')).not.toBeInTheDocument();
   });

@@ -107,3 +107,27 @@ func TestHeatmapSubDayBucketsIgnoreTheZone(t *testing.T) {
 		t.Fatal("zoned() does not apply to day buckets only")
 	}
 }
+
+// A counted bucket that is not exactly on the grid (a zone whose
+// daylight-saving change skips midnight, where Go and PostgreSQL can name
+// the day's start an hour apart) lands on the slot that holds it, so the
+// series still sums to the total.
+func TestHeatmapCountsOffTheGridSnapToTheirSlot(t *testing.T) {
+	slots := []int64{1000, 87400, 173800}
+	counts := map[[2]int64]int64{
+		{87400 + 3600, 2}: 3, // an hour after its slot's midnight
+		{87400, 2}:        1,
+		{1000, 0}:         2,
+		{500, 1}:          4, // before the first slot: the first slot
+	}
+	got := snapToSlots(counts, slots)
+	want := map[[2]int64]int64{{87400, 2}: 4, {1000, 0}: 2, {1000, 1}: 4}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+}

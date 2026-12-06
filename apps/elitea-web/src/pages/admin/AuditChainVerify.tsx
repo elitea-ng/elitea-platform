@@ -25,14 +25,14 @@ function outcomeText(outcome: AuditChainOutcome): string {
   switch (outcome.kind) {
     case 'verified':
       return t('pages.admin.audit.verify.verified', 'Verified: {{count}} rows hold, through position {{head}}.', {
-        count: outcome.report.checked,
+        count: outcome.checked,
         head: outcome.report.head_seq,
       });
     case 'partial':
       return t(
         'pages.admin.audit.verify.partial',
         'Partially verified: {{count}} rows hold; positions from {{next}} are not checked yet.',
-        { count: outcome.report.checked, next: outcome.report.next_from ?? '' },
+        { count: outcome.checked, next: outcome.report.next_from ?? '' },
       );
     case 'broken':
       return t(

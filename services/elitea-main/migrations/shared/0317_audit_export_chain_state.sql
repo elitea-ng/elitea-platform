@@ -15,7 +15,9 @@
 --                             relay cannot vouch for, per stream and chain
 --                             partition (not per sink: a break belongs to
 --                             the chain). The insert is the decision: the
---                             first inserter raises platform.chain_broken,
+--                             first inserter raises platform.chain_broken
+--                             (signal_raised; a refused signal is raised by
+--                             a later batch),
 --                             every later pass, sink or replica finds the
 --                             row. status broken marks every later event of
 --                             the partition with chain.status
@@ -73,8 +75,18 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.audit_export_chain_state (
     -- The platform.chain_broken event id (deterministic per position);
     -- NULL for an unverifiable position, which raises nothing.
     signal_event_id       text,
+    -- The break's reason code (the signal's reason label); NULL for an
+    -- unverifiable position.
+    reason                text CHECK (reason IN ('link_mismatch', 'row_missing', 'epoch_link')),
+    -- True once the transaction that stored the platform.chain_broken
+    -- committed. A break recorded while the ingester refused the signal, or
+    -- was not installed, stays false and a later batch raises it (same event
+    -- id), so a recorded break never stays silent.
+    signal_raised         boolean NOT NULL DEFAULT false,
     PRIMARY KEY (stream, partition_key, status, since_epoch, broken_since_sequence),
-    CHECK ((status = 'broken') = (signal_event_id IS NOT NULL))
+    CHECK ((status = 'broken') = (signal_event_id IS NOT NULL)),
+    CHECK ((status = 'broken') = (reason IS NOT NULL)),
+    CHECK (status = 'broken' OR NOT signal_raised)
 );
 
 COMMENT ON TABLE elitea_runtime.audit_export_chain_state IS
