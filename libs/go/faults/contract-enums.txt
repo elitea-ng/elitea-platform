@@ -1,0 +1,15 @@
+# Dotless wire values of published contract enums that TestLegacyCodesOnlyShrink
+# would otherwise read as old-style fault codes (a string literal with "_" in a
+# Rust `fn as_str`/`fn code` body). Only a value of an enum a client contract
+# publishes qualifies, listed as `path:value` with the contract version and the
+# issue in the comment above it, so a further literal added to the same file
+# still fails. A fault is never listed here: it belongs in
+# libs/go/faults/registry. A line whose value the file no longer holds fails;
+# delete it.
+
+# Client contract 1.79, issue 2465 (ADR-0058 E9.8a): the closed outcome_kind
+# of a desktop local turn's step records.
+apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_egress
+apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_policy
+apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_scheme
+apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_secure_field
