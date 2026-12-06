@@ -68,6 +68,11 @@ impl PipelineApplicationResolver for TestActivations {
     }
 }
 
+/// Run until try 1 is resolved and its failure (the `RetryAt` wait) is
+/// durable in the node journal, then drop the run as a dying Worker does.
+/// Waiting on the journal row, not on a fixed delay after the dispatch row
+/// resolves: on a loaded runner the append can land later than any such
+/// delay, and a kill before it makes the replacement re-attach to try 1.
 async fn run_until_retry_wait(
     h: &Harness,
     graph: &CompiledGraph,
@@ -79,17 +84,23 @@ async fn run_until_retry_wait(
         tokio::select! {
             result = &mut run => return Some(result),
             () = tokio::time::sleep(Duration::from_millis(20)) => {
-                // Once try 1's dispatch row is resolved (1, 0), wait briefly inside
-                // the 1500 ms RetryAt sleep so the journal append is committed before kill.
-                if dispatch_rows(h).await == (1, 0) {
-                    tokio::select! {
-                        result = &mut run => return Some(result),
-                        () = tokio::time::sleep(Duration::from_millis(120)) => return None,
-                    }
+                if dispatch_rows(h).await == (1, 0) && failure_journaled(h).await {
+                    return None;
                 }
             }
         }
     }
+}
+
+/// Whether a node journal (`n1:` thread) has committed a failure event.
+async fn failure_journaled(h: &Harness) -> bool {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_graph_checkpoints \
+         WHERE thread_id LIKE 'n1:%' AND metadata LIKE '%\"kind\":\"failure%')",
+    )
+    .fetch_one(&h.pool)
+    .await
+    .unwrap()
 }
 
 async fn compile_root(
