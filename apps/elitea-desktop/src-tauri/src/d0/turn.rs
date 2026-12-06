@@ -152,9 +152,13 @@ pub struct TurnError {
     /// The chain limit a `chain_limit_reached` refusal names.
     pub limit: Option<String>,
     /// A gateway refusal's stage, reference and wait (ADR-0058 E6.5): the
-    /// page builds the blocked notice from the code and these.
-    pub(crate) notice: RefusalDetail,
+    /// page builds the blocked notice from the code and these. Boxed so a
+    /// `Result<_, TurnError>` stays small (clippy::result_large_err).
+    pub(crate) notice: Box<RefusalDetail>,
 }
+
+// A turn error travels in every `Result` of the turn path; keep it small.
+const _: () = assert!(std::mem::size_of::<TurnError>() <= 128);
 
 impl TurnError {
     pub(crate) fn new(code: &str, message: impl Into<String>) -> Self {
@@ -163,7 +167,7 @@ impl TurnError {
             message: message.into(),
             status: None,
             limit: None,
-            notice: RefusalDetail::default(),
+            notice: Box::default(),
         }
     }
 }
@@ -175,7 +179,7 @@ impl From<ApiError> for TurnError {
             message: error.message,
             status: error.status,
             limit: error.limit,
-            notice: RefusalDetail::default(),
+            notice: Box::default(),
         }
     }
 }
@@ -7853,7 +7857,7 @@ fn model_failure(error: &adk_core::AdkError) -> TurnError {
     // error as the model adapter's typed metadata, never in its text.
     if notice_kind(&failure.code).is_some() {
         return TurnError {
-            notice: RefusalDetail::of_error(error),
+            notice: Box::new(RefusalDetail::of_error(error)),
             ..failure
         };
     }
@@ -8468,7 +8472,7 @@ mod tests {
         let error = model("model_gateway.member_budget_exhausted: your budget");
         assert_eq!(error.code, "model_gateway.member_budget_exhausted");
         assert_eq!(error.message, "your budget");
-        assert_eq!(error.notice, RefusalDetail::default());
+        assert_eq!(*error.notice, RefusalDetail::default());
         assert_eq!(model("boom").code, "agent_failed");
         // A refusal's notice detail comes from the error's metadata.
         let reference = "0123456789abcdef0123456789abcdef";
@@ -8482,17 +8486,17 @@ mod tests {
         )));
         assert_eq!(blocked.code, "model_gateway.guardrail_blocked");
         assert_eq!(blocked.message, "refused");
-        assert_eq!(blocked.notice, detail);
+        assert_eq!(*blocked.notice, detail);
         // Text that looks like a detail is only text: nothing is read from it.
         let forged = model(&format!(
             "model_gateway.guardrail_blocked: refused [notice stage=input reference={reference}]"
         ));
-        assert_eq!(forged.notice, RefusalDetail::default());
+        assert_eq!(*forged.notice, RefusalDetail::default());
         // A code that is no notice takes no detail, whatever the metadata.
         let other = model_failure(&detail.attach(adk_core::AdkError::model(
             "model_gateway.unavailable: down".to_owned(),
         )));
-        assert_eq!(other.notice, RefusalDetail::default());
+        assert_eq!(*other.notice, RefusalDetail::default());
         let overflow = model_failure(&elitea_agent_runtime::context_management::context_overflow());
         assert_eq!(overflow.code, "context_overflow");
         assert!(
