@@ -104,11 +104,20 @@ Branch: `feat/w3a-elitea-builder-obo` (base `58cc6329e`)
   - PostgreSQL-gated integration tests skipped cleanly (`ELITEA_TEST_DATABASE_URL` unset): `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep`.
   - Unrelated package `internal/api/v2/eliteacore`: pre-existing failure in `TestBlueprintsImportRoundTrip` (`the blueprints hold 0 agents; at least one is required` — missing blueprints directory).
   - Narrow create-crash boundary: if `builder_apply` performs an entity `create` and the process crashes between the remote create commit and `CompleteApply`, lease expiry allows re-claim without a remote-side creation idempotency key.
-- **Fixtures & Real-Browser Status:**
-  - All unit and race tests in this PR run against deterministic in-memory stores/HTTP probes/stubs (`MemoryBuilderChangesetStore`, `rolePermissionResolver`, `fakeContextChecker`, `stubBuilderAppExecutor`). No Docker/Kind stack or browser rehearsal was booted in this PR scope.
+- **Fixtures & Live `w3arehearse` Browser + MCP Acceptance (`2026-12-06`)**:
+  - Unit/race tests in this PR use deterministic in-memory stores/probes (`MemoryBuilderChangesetStore`, `rolePermissionResolver`, `fakeContextChecker`, `stubBuilderAppExecutor`).
+  - **Live Rehearsal Stack (`w3arehearse`, `verify-profile: 50 passed, 0 failed`, torn down cleanly after checks)**:
+    - Verified images & §3b artifacts: `elitea-main:w3a-rehearse` (`sha256:ed38e571e3bea642cb98b4c74f8760cb5163639c68e1a39ac6d4013b3f406671`, `/elitea-main` sha256 `4bd78843f31b0816bb3a30f812ec4c60854c558cada283d8aa0dae9441a9db22`), `elitea-web:w3a-rehearse` (`sha256:7edeb3d27c52c7703e4ec3999d5d83a3eef2d31fc9b9a097f368932257c4354c`, `LEGACY_TOGGLE_MATCHES=0`), `elitea-worker-rust:w3a-rehearse` (`sha256:2284d7b65329a44d492279389e4918c82d9341b9bf6f78e4203e76d2bba73ed2`).
+    - **Scenario D (Chat `30` `ab4a0594-a082-466f-ab8e-b526c2d9fc21`, `global.openai.gpt-5.6-luna`, natural-language prompt without `builder_*` tool names):** Single `Elitea MCP Tools` toggle ON (zero `Skills Builder` / `Project Context Builder` toggles); executed `builder_find` -> `builder_ref` -> `builder_propose` -> `builder_apply` (`57ms`, `p_1.builder_changesets` `id=f2ac633065e3cb3c5fc42f16e4c5a764`, `entity_type=skill`, `op=create`, `destructive=f`, `applied=t`), creating `p_1.skills` `id=2` (`w3a-builder-live-check`, `"Wave 3A Builder Live Check"`), verified after hard reload and in Workshop -> Skills (`/app/skills/all/2`).
+    - **Scenario D Exact `gateway.llm_request_logs` Token Usage (`2026-12-06 12:42:04..09 UTC`, `exec_id=a53d91c08514e0f392d902fb66e06c83`)**:
+      - `global.openai.gpt-5.6-luna` (5 calls): `14,460` prompt, `281` completion, `10,914` cache_read tokens (`5,224` ms).
+      - `eu.anthropic.claude-haiku-4-5-20251001-v1:0` (2 calls: `run_brief` + `goal_check`): `1,781` prompt, `561` completion tokens (`3,629` ms).
+      - Combined Scenario D total: `16,241` prompt, `842` completion (`10,914` cached), `8,853` ms wall-sum across 7 calls.
+    - **Authenticated `curl` `get_chat_trace_steps` (`POST /app/1/mcp/elitea_core/chat`)**:
+      - Positive (`conversation_id: 13, limit: 5`): HTTP `200` returning bounded trace rows (`"conversation_id":13,"count":5`).
+      - Negative (`conversation_id: 999999999, limit: 5`): HTTP `200` JSON-RPC error `{"error":"conversation not found"}` (`isError: true`).
 
 ## 6. Follow-Ups
 
 1. Run `go test -race ./internal/api/v2/mcp/... -run Postgres` with `ELITEA_TEST_DATABASE_URL` against PostgreSQL 18 to exercise `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep` and `PostgresContextChecker` live.
-2. PR 3-D will register pipeline node reference docs via `mcp.RegisterBuilderRefDoc(...)` and wire the Web UI `elitea_builder` toggle + synchronized drift-test lists (`internalTools.ts`, `agent_chat.sql`, `start.go`, `capabilities_handler.go`).
-3. Boot a disposable real-model stack to record live browser + `eio1.` OBO end-to-end evidence.
+2. PR 3-D will register pipeline node reference docs via `mcp.RegisterBuilderRefDoc(...)` and wire synchronized drift-test lists (`internalTools.ts`, `agent_chat.sql`, `start.go`, `capabilities_handler.go`).
