@@ -24,7 +24,7 @@ package browsersession
 //	action      session.start | session.expire | session.logout | session.revoke
 //	entity_type browser_session
 //	entity_id   browser_sessions.ref (never the id: that is the cookie value)
-//	entity_name provider=<oidc|saml|form> [idp=<provider key>] [reason=<idle|absolute>]
+//	entity_name provider=<oidc|saml|sealed> [idp=<provider key>] [reason=<idle|absolute>]
 //	user_id, user_email
 //	timestamp   created_at for a start, ended_at for an end
 //	duration_ms 0 for a start; the session's age at its end
@@ -43,7 +43,13 @@ package browsersession
 // string: nothing replayable. The relay names the session by its ref and
 // the sign-in by its plane and, where the sign-in went through a configured
 // identity provider row, that row's key (idp_id, shared 0314, ADR-0058
-// E10.3; a Form sign-in and an environment-configured provider have none).
+// E10.3; a sealed sign-in and an environment-configured provider have none).
+//
+// WHAT IT DOES NOT SEE. The Form plane keeps its sessions in
+// elitea_auth.form_sessions (shared 0153), not in this table, so a Form
+// sign-in, sign-out or expiry has no event here. The store accepts the
+// provider `form`, and the relay would record such a row, but no Form code
+// path writes one.
 
 import (
 	"context"

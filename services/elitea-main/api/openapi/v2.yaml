@@ -48364,7 +48364,7 @@ paths:
                         status_code: null
                         duration_ms: 5412000
                         is_error: false
-                        entity_name: provider=form
+                        entity_name: provider=saml idp=partner_saml
                         tool_name: null
                         model_name: null
                         trace_id: null

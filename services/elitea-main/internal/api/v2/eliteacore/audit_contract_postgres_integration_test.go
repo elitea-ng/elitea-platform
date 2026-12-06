@@ -47,7 +47,7 @@ func seedWriterShapedAuditRows(t *testing.T, pool *pgxpool.Pool) (live, deleted 
 		    (timestamp, user_id, user_email, project_id, event_type, action, is_error, duration_ms,
 		     entity_type, entity_id, entity_name)
 		  VALUES ($1, $2, 'ana.lopez@example.com', NULL, 'session', 'session.logout', FALSE, 5412000,
-		     'browser_session', 1000, 'provider=form')`,
+		     'browser_session', 1000, 'provider=saml idp=partner_saml')`,
 			[]any{baseInstant.Add(time.Minute), live}},
 		// The API middleware with the legal hold annotation.
 		{`INSERT INTO centry.audit_events

@@ -221,13 +221,22 @@ func (m *Manager) CreateCookie(ctx context.Context, request NewSession) (string,
 	case !request.AuthenticatedAt.IsZero() && request.AuthenticatedAt.Before(now):
 		authenticatedAt = request.AuthenticatedAt.UTC()
 	}
+	identityProvider := IdentityProviderKey(request.IdentityProvider)
+	if identityProvider == "" && request.IdentityProvider != "" {
+		// A stored provider key from before keys were normalised, or longer
+		// than the column admits: the session and its audit rows name the
+		// plane only. Said once per sign-in so an operator can find why one
+		// provider's rows carry no idp=; the key itself is not logged.
+		m.logger.WarnContext(ctx, "browser session records no identity provider: the provider key is not in the key form",
+			"provider", request.Provider, "key_length", len(request.IdentityProvider))
+	}
 	session := Session{
 		ID:                   id,
 		UserID:               request.UserID,
 		Email:                request.Email,
 		Provider:             request.Provider,
 		ProviderSessionIndex: request.ProviderSessionIndex,
-		IdentityProvider:     IdentityProviderKey(request.IdentityProvider),
+		IdentityProvider:     identityProvider,
 		CreatedAt:            now,
 		AuthenticatedAt:      authenticatedAt,
 		AuthenticationProven: request.AuthenticationProven && !authenticatedAt.IsZero(),

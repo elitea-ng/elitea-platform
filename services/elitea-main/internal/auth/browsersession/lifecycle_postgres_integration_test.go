@@ -155,6 +155,9 @@ func TestPostgresLifecycleEventsNameThePlaneAndTheIdentityProvider(t *testing.T)
 		ended   string
 		action  string
 	}{
+		// The store's provider `form`: the relay records it, though the
+		// Form plane itself keeps its sessions in form_sessions and writes
+		// no row here (see lifecycle.go).
 		{user: 11, request: NewSession{Email: "form@example.test", Provider: ProviderForm},
 			end:   func(cookie string) error { return manager.Revoke(ctx, cookie) },
 			start: "provider=form", ended: "provider=form", action: AuditLogout},

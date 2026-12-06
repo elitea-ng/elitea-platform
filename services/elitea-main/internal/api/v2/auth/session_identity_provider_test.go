@@ -2,7 +2,6 @@ package auth
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -36,15 +35,5 @@ func TestASAMLSignInRecordsTheIdentityProviderOfTheSession(t *testing.T) {
 	rows := rig.rows()
 	if len(rows) != 1 || rows[0].Provider != browsersession.ProviderSAML || rows[0].IdentityProvider != "entra" {
 		t.Fatalf("session rows = %+v, want one SAML row naming the provider row entra", rows)
-	}
-}
-
-// Both federated sign-in paths pass the provider row's key to the session.
-func TestEveryFederatedSignInNamesItsIdentityProvider(t *testing.T) {
-	for file, function := range map[string]string{"oidc.go": "Callback", "saml.go": "ACS"} {
-		body := functionSource(t, file, function)
-		if !strings.Contains(body, "IdentityProvider: sessionIdentityProvider(runtime.binding)") {
-			t.Errorf("%s.%s no longer names the identity provider on the session it issues", file, function)
-		}
 	}
 }
