@@ -26,6 +26,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import auditEventTypes from '../auditEventTypes.json';
+import { viewerTimeZone } from '../auditTimeZone';
 
 /** Only `administration` has a handler, server-side as in the legacy API. */
 const ADMIN_MODE = 'administration';
@@ -315,6 +316,9 @@ export function useAuditHeatmap(
     queryFn: async (): Promise<AuditHeatmap> => {
       const query = new URLSearchParams();
       appendFilters(query, filters);
+      // Day buckets follow the viewer's zone, as their labels do (E10.7).
+      const zone = viewerTimeZone();
+      if (zone) query.set('tz', zone);
       const response = await eliteaFetch<unknown>(`/elitea_core/${resource}/${ADMIN_MODE}?${query.toString()}`);
       return readHeatmap(response, totalKey);
     },

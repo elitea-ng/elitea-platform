@@ -35,6 +35,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -87,9 +88,16 @@ type Enrichment struct {
 	// published on the context and never written again, so it is read
 	// without the mutex.
 	eventID uuid.UUID
+	// rowEventID is the event id the row is written with when it is not
+	// eventID: the event id of the fold bucket the request's refusal signal
+	// went into (ADR-0058 E1.20b, FoldInto). Set at most once.
+	rowEventID atomic.Pointer[uuid.UUID]
 	// providerRefusal latches the request's one content.provider_refusal
 	// signal (ClaimProviderRefusal).
 	providerRefusal atomic.Bool
+	// folded holds the event ids whose refusal signal this request already
+	// folded (ClaimRefusalSignal; under noticeMu), at most maxNoticeReferences.
+	folded []uuid.UUID
 	// notices are the support references of the request's refusals
 	// (ADR-0058 E6.8, NoticeReference), at most maxNoticeReferences. Its own mutex: it is read after the row is
 	// sealed (the deferred signal publish runs after the answer).
@@ -128,6 +136,78 @@ func (e *Enrichment) EventID() uuid.UUID {
 		return uuid.Nil
 	}
 	return e.eventID
+}
+
+// FoldInto makes the row carry the event id of the fold bucket the
+// request's refusal signal was folded into (ADR-0058 E1.20b,
+// signalpub.Aggregator): the refused rows of one bucket share its id, so
+// reconcile (E1.9a) rebuilds a lost folded message as one signal counting
+// its rows. Only the first call counts; EventID keeps returning the id
+// minted at admission (the key of the request's notice references). A nil
+// id or handle does nothing.
+func (e *Enrichment) FoldInto(id uuid.UUID) {
+	if e == nil || id == uuid.Nil || id == e.eventID {
+		return
+	}
+	e.rowEventID.CompareAndSwap(nil, &id)
+}
+
+// RowEventID is the event id the request-log row is written with: the fold
+// bucket's when FoldInto named one, else EventID. uuid.Nil on a nil handle.
+func (e *Enrichment) RowEventID() uuid.UUID {
+	if e == nil {
+		return uuid.Nil
+	}
+	if id := e.rowEventID.Load(); id != nil {
+		return *id
+	}
+	return e.eventID
+}
+
+// ReplaceNoticeReference sets the support reference of the refusal named by
+// key to ref (ADR-0058 E1.20b: a folded refusal shows its bucket's
+// reference, the one its published signal carries). Call it where the
+// refusal is decided, before its text is written. An empty ref means the
+// refusal shows none (a refusal folded into an overflow bucket, whose own
+// reference would resolve to nothing); NoticeReference then answers "" for
+// the key and mints nothing. An empty key changes nothing.
+func (e *Enrichment) ReplaceNoticeReference(key string, ref signalpub.NoticeReference) {
+	if e == nil || key == "" {
+		return
+	}
+	e.noticeMu.Lock()
+	defer e.noticeMu.Unlock()
+	for i, n := range e.notices {
+		if n.key == key {
+			e.notices[i].ref = ref
+			return
+		}
+	}
+	if len(e.notices) == maxNoticeReferences {
+		e.notices = append(e.notices[:0], e.notices[1:]...)
+	}
+	e.notices = append(e.notices, noticeSlot{key: key, ref: ref})
+}
+
+// ClaimRefusalSignal reports true the first time a request's refusal of
+// event id id is offered for folding, false after (ADR-0058 E1.20b): a
+// bucket counts each refusal once, as the ledger kept one row per event id
+// before folding. It holds the last maxNoticeReferences ids. False on a nil
+// handle.
+func (e *Enrichment) ClaimRefusalSignal(id uuid.UUID) bool {
+	if e == nil {
+		return false
+	}
+	e.noticeMu.Lock()
+	defer e.noticeMu.Unlock()
+	if slices.Contains(e.folded, id) {
+		return false
+	}
+	if len(e.folded) == maxNoticeReferences {
+		e.folded = append(e.folded[:0], e.folded[1:]...)
+	}
+	e.folded = append(e.folded, id)
+	return true
 }
 
 // ClaimProviderRefusal reports true exactly once per request: the first
@@ -384,6 +464,17 @@ func (e *Enrichment) seal() snapshot {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.sealed = true
+	if row := e.RowEventID(); row != e.eventID {
+		// The verdict rows name the row by the id it is written with: a
+		// folded refusal's row shares its bucket's event id with the
+		// bucket's other refused rows (reconcile counts them by it), so a
+		// verdict's request_event_id names that group, not one row.
+		// Nothing joins on it today; a reader that needs one row joins on
+		// the id together with the time.
+		for i := range e.guardrails {
+			e.guardrails[i].RequestEventID = row
+		}
+	}
 	return snapshot{
 		provider:   e.provider,
 		model:      e.model,
@@ -592,7 +683,7 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 				final := enrichment.seal()
 				elapsed := recorder.now().Sub(started)
 				recorder.Record(Record{
-					EventID:     enrichment.eventID,
+					EventID:     enrichment.RowEventID(),
 					OccurredAt:  started,
 					ProjectID:   r.Header.Get(headerProjectID),
 					UserID:      r.Header.Get(headerUserID),

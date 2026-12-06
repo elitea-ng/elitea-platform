@@ -113,12 +113,31 @@ const API: [string, RegExp, unknown][] = [
   ['GET', /\/auth\/permissions\/prompt_lib\/42$/, ['get', 'create', 'update', 'delete'].map((verb) => ({ name: `models.chat.folders.${verb}`, enabled: true }))],
 ];
 
+/**
+ * The guardrail notices route's answer (ADR-0058 E6.4, E6.5): empty until a journey sets one, from the contract's
+ * `BlockedNotice*` examples (`e2e/fixtures/blockedNoticeExamples.ts`), with `__harness.setGuardrailNotices`.
+ */
+let guardrailNotices: unknown = { run_id: '', notices: [], blocked_notices: [] };
+/** The runs the notices route was asked for, in order. */
+export const guardrailNoticeReads: string[] = [];
+
+export function setGuardrailNotices(answer: unknown): void {
+  guardrailNotices = answer;
+}
+
+const GUARDRAIL_NOTICES = /\/elitea_core\/guardrail_notices\/prompt_lib\/42\/([^/]+)$/;
+
 export function installApiStub(): void {
   const answer = (method: string, url: string, body?: unknown): Response => {
     const parsed = new URL(url, window.location.origin);
     const path = parsed.pathname;
     const floor = floorAnswer(method, path, body); // several agents in a thread (`devHarnessFloor.ts`)
     if (floor !== undefined) return floor;
+    const noticesRun = method === 'GET' ? GUARDRAIL_NOTICES.exec(path)?.[1] : undefined;
+    if (noticesRun !== undefined) {
+      guardrailNoticeReads.push(decodeURIComponent(noticesRun));
+      return new Response(JSON.stringify(guardrailNotices), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     if (method === 'GET' && parsed.searchParams.get('archived') === 'only') {
       return new Response(JSON.stringify(ARCHIVED_CHATS), { status: 200, headers: { 'content-type': 'application/json' } });
     }

@@ -178,7 +178,7 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
                 <HooksProposals workspaceId={workspace.id} />
                 <ThreadTurns
                   earlier={{ history: session.history, shown: session.shown, onFork: forking.onFork, resume: { onResume: (turnId) => void turn.resume(turnId), busy, offers: turn.offersResume } }}
-                  current={{ turn, prompts: session.prompts, promptImages: session.promptImages, onFork: forking.onFork, live: { onRetryTurn: () => session.run('retry'), onContinue: commands.continueTurn }, toolOffer: sandboxOffer(workspace) }}
+                  current={{ turn, prompts: session.prompts, promptImages: session.promptImages, onFork: forking.onFork, live: { onRetryTurn: () => session.run('retry'), onContinue: commands.continueTurn }, toolOffer: sandboxOffer(workspace), projectId: String(projectId) }}
                 />
                 {session.prompts.length === 0 && <PendingFirstMessage slot={session.first} />}
                 <approval.Dialog request={continueRequest} queued={0} onRespond={session.answer} />

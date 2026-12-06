@@ -464,8 +464,9 @@ const floodMessages = 4096
 // TestAFloodOnTheVolumeStreamDoesNotDelayABlockedInjection is the Main half
 // of the "Flood" row: while the volume stream's backlog of refusals is
 // published and drained, the blocked request's signal, published in the
-// middle of it, is in the ledger within 30 seconds. To be tightened by
-// E1.20b (#2653, AC 2) against the test SIEM.
+// middle of it, is in the ledger within 30 seconds. The same row against
+// a FULL volume stream and the test SIEM (E1.20b, #2653, AC 2) is
+// flood_postgres_integration_test.go.
 func TestAFloodOnTheVolumeStreamDoesNotDelayABlockedInjection(t *testing.T) {
 	_, injection, refusal := loadFailureFixture(t)
 	s := natstest.Start(t)

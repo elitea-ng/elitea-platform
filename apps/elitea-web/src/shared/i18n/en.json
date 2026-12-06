@@ -8521,5 +8521,11 @@
   "app.errorBoundary.supportHint": "If this keeps happening, send this reference to your administrator.",
   "app.errorBoundary.supportRef": "Support reference: {{ref}}",
   "shared.errorToast.copySupportRef": "Copy",
-  "shared.errorToast.supportRef": "Support ref: {{ref}}"
+  "shared.errorToast.supportRef": "Support ref: {{ref}}",
+  "pages.admin.audit.verify.action": "Verify integrity",
+  "pages.admin.audit.verify.broken": "Chain broken at position {{position}} (row {{row}}, {{reason}}).",
+  "pages.admin.audit.verify.continue": "Continue",
+  "pages.admin.audit.verify.failed": "The integrity check could not run.",
+  "pages.admin.audit.verify.partial": "Partially verified: {{count}} rows hold; positions from {{next}} are not checked yet.",
+  "pages.admin.audit.verify.verified": "Verified: {{count}} rows hold, through position {{head}}."
 }
