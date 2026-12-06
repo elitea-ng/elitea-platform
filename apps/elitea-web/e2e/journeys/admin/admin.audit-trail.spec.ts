@@ -27,10 +27,10 @@ import { AUDIT_FIXTURE_ANCHOR, BASE_URL, E2E_TIMEZONE, STORAGE_STATE } from '../
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
 /** Seeded by `scripts/e2e-stack.sh seed` — see its "audit trail fixture" block. */
-const SEEDED_ROOT_ACTION = 'POST /chat/e2e';
-const SEEDED_SECOND_TRACE = 'GET /agents/e2e';
-const SEEDED_LLM_SPAN = 'completion/e2e';
-const SEEDED_ERROR_SPAN = 'search/e2e';
+const SEEDED_ROOT_ACTION = 'POST /admin/legal_holds/e2e';
+const SEEDED_SECOND_TRACE = 'session.start/e2e';
+const SEEDED_HOLD_SPAN = 'legal_hold.create/e2e';
+const SEEDED_ERROR_SPAN = 'PUT /admin/retention/e2e';
 
 /**
  * The substring every seeded action carries and no platform-emitted row does.
@@ -45,7 +45,8 @@ const SEEDED_ERROR_SPAN = 'search/e2e';
  *
  * So every count below is taken over rows the SERVER narrowed to the fixture.
  * The leading slash is what makes the token exclusive: the seeded actions are
- * `POST /chat/e2e`, `completion/e2e`, `search/e2e`, `GET /agents/e2e`, while the
+ * `POST /admin/legal_holds/e2e`, `legal_hold.create/e2e`,
+ * `PUT /admin/retention/e2e`, `session.start/e2e`, while the
  * emitted rows carry `PUT /api/v2/admin/...` actions and the persona address
  * `e2e-admin@autotest.local` — which a bare `e2e` would match and this does not.
  * The search filter is server-side (it ILIKEs action, entity_name, http_route
@@ -210,6 +211,9 @@ adminTest('J29: the audit trail lists seeded traces, and expands one into its sp
   // so a 403 here would mean the gate and the seed have drifted apart.
   await expect(page.getByText(SEEDED_ROOT_ACTION), emptyWindowHint).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(SEEDED_SECOND_TRACE), emptyWindowHint).toBeVisible();
+  // The rows are product-shaped (ADR-0058 E10.5b): a browser session row and
+  // an administrative request are both traces in the default view, with no
+  // tab or type filter changed. The row stored with no trace id is J29d's.
 
   // The empty state and the table are mutually exclusive branches. Both stubs
   // this page replaced would land here.
@@ -223,7 +227,7 @@ adminTest('J29: the audit trail lists seeded traces, and expands one into its sp
 
   // Expanding fetches only that trace's spans, lazily.
   await alphaRow.getByRole('button', { name: 'Expand trace' }).click();
-  await expect(page.getByText(SEEDED_LLM_SPAN)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(SEEDED_HOLD_SPAN)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(SEEDED_ERROR_SPAN)).toBeVisible();
   // The single-span trace's span is NOT pulled in: the panel is filtered by
   // trace_id, not showing whatever the last query happened to return.
@@ -249,14 +253,14 @@ adminTest('J29b: the trace and span views report different counts for the same r
   ]);
   expect(spanListing.status(), 'the span listing must be authorised server-side').toBe(200);
 
-  await expect(page.getByText(SEEDED_LLM_SPAN)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(SEEDED_HOLD_SPAN)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('audit-span-row')).toHaveCount(4);
 
   // The error span's status code is rendered from the row's own column. Every
   // field on this page was checked against the real table for exactly this
   // reason — the admin Users reference page rendered a chip from a column that
   // does not exist, so it showed one constant for every row.
-  await expect(page.getByTestId('audit-span-row').filter({ hasText: SEEDED_ERROR_SPAN })).toContainText('500');
+  await expect(page.getByTestId('audit-span-row').filter({ hasText: SEEDED_ERROR_SPAN })).toContainText('403');
 });
 
 adminTest('J29c: the errors-only filter is applied by the server, not the browser', async ({ page }) => {
