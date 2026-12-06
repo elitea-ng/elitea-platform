@@ -30,16 +30,23 @@
 -- column are catalogue changes: no row is rewritten. The CHECKs scan the
 -- table once (a handful of rows).
 --
+-- A database without audit_export_sinks (a template built without 0305,
+-- which owns the table) is left unchanged: the whole file is a no-op there.
+--
 -- Additive and idempotent. No BEGIN/COMMIT: the ledgered runner wraps the
 -- file.
+
+DO $$
+BEGIN
+IF to_regclass('elitea_runtime.audit_export_sinks') IS NULL THEN
+    RETURN; -- 0305 owns the table; nothing to add to
+END IF;
 
 ALTER TABLE elitea_runtime.audit_export_sinks
     ADD COLUMN IF NOT EXISTS identity_mode text NOT NULL DEFAULT 'identified';
 ALTER TABLE elitea_runtime.audit_export_sinks
     ADD COLUMN IF NOT EXISTS pseudonym_key_id text;
 
-DO $$
-BEGIN
 IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
      WHERE conrelid = 'elitea_runtime.audit_export_sinks'::regclass
@@ -58,10 +65,10 @@ IF NOT EXISTS (
         ADD CONSTRAINT audit_export_sinks_pseudonym_key_id_check
         CHECK (pseudonym_key_id IS NULL OR pseudonym_key_id ~ '^[A-Za-z0-9._-]{1,32}$');
 END IF;
-END
-$$;
 
 COMMENT ON COLUMN elitea_runtime.audit_export_sinks.identity_mode IS
     'identified or pseudonymous: how every source on the sink names a person (ADR-0058 E0.9a, issue 2336).';
 COMMENT ON COLUMN elitea_runtime.audit_export_sinks.pseudonym_key_id IS
     'The id of the per-sink pseudonym key to use; NULL is the newest key of the sink''s key file. Never key material (ADR-0058 E0.9a).';
+END
+$$;
