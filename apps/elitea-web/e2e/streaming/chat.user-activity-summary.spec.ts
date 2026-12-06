@@ -15,6 +15,7 @@
 import { expect, test } from '@playwright/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
+import { fillComposer } from '../fixtures/api';
 
 const CHAT_PERSONA = 'e2e-chat@autotest.local';
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -32,13 +33,13 @@ test('a chat turn shows up as a model call in the User activity summary', async 
   await modelOption.click();
   await expect(page.getByTestId('model-selector-name')).toContainText(MODEL_NAME, { timeout: 10_000 });
 
-  const input = page.getByTestId('chat-message-input');
-  await expect(input).toBeEditable({ timeout: 15_000 });
-  await input.fill(`autotest activity ${Date.now()}`);
+  // fillComposer retries the fill until Send is enabled: a bare fill can be
+  // discarded while the pane resolves its conversation.
+  const sendButton = await fillComposer(page, `autotest activity ${Date.now()}`);
   const started = page.waitForResponse((r) => START_RE.test(r.url()) && r.request().method() === 'POST', {
     timeout: 30_000,
   });
-  await page.getByTestId('chat-send-button').click();
+  await sendButton.click();
   expect((await started).status(), 'the turn must be admitted').toBeLessThan(300);
   const answer = page.getByTestId('chat-message-list').getByTestId('application-answer').first();
   await expect(answer, 'the turn must answer, which means the model was called').not.toHaveText('', {
