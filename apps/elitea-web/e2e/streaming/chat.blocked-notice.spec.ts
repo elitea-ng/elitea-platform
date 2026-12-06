@@ -26,7 +26,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
-import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteConversation } from '../fixtures/api';
+import { AUTOTEST_PREFIX, createConversation, deleteConversation, readCallerPersonalProjectId } from '../fixtures/api';
 import { BLOCKED_NOTICE_EXAMPLES } from '../fixtures/blockedNoticeExamples';
 
 const USER_ID = '00000000-0000-4000-8000-000000002423';
@@ -88,8 +88,8 @@ function noticesAnswer(notice: Readonly<Record<string, unknown>>) {
   };
 }
 
-async function serve(page: Page, conversationId: string, notice: Readonly<Record<string, unknown>>): Promise<void> {
-  await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${DEFAULT_PROJECT_ID}/${conversationId}\\b`), (route) =>
+async function serve(page: Page, projectId: string, conversationId: string, notice: Readonly<Record<string, unknown>>): Promise<void> {
+  await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${projectId}/${conversationId}\\b`), (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(transcript(conversationId)) }),
   );
   await page.route(/\/elitea_core\/message_traces\/prompt_lib\//, (route) =>
@@ -104,20 +104,27 @@ async function serve(page: Page, conversationId: string, notice: Readonly<Record
 }
 
 test.describe('blocked notice in the chat (fixture)', () => {
+  // The chat-stream persona works in its own project, as every journey of
+  // this lane does (chat.artifacts-image-read, chat.agent-turns): the
+  // default project grants it no conversation create.
+  let projectId = '';
   let conversationId = '';
 
   test.beforeEach(async ({ request }) => {
-    conversationId = await createConversation(request, `${AUTOTEST_PREFIX}blocked-notice-${Date.now()}`);
+    projectId = await readCallerPersonalProjectId(request);
+    expect(projectId, 'this persona works in its own project').not.toBe('');
+    conversationId = await createConversation(request, `${AUTOTEST_PREFIX}blocked-notice-${Date.now()}`, projectId);
   });
 
   test.afterEach(async ({ request }) => {
-    if (conversationId !== '') await deleteConversation(request, conversationId);
+    if (conversationId !== '') await deleteConversation(request, conversationId, projectId).catch(() => {});
+    conversationId = '';
   });
 
   for (const { example, text } of JOURNEYS) {
     const notice = BLOCKED_NOTICE_EXAMPLES[example] ?? {};
     test(`${String(notice['kind'])}: the kind's text, the reference and nothing of the detector`, async ({ page }) => {
-      await serve(page, conversationId, notice);
+      await serve(page, projectId, conversationId, notice);
       await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
 
       const card = page.getByTestId('blocked-notice').first();
