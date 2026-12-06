@@ -30,9 +30,14 @@ package guardrail
 // longer than the text (a full-width form is 3 bytes in, 1 out), and the map
 // holds one segment per changed character plus one per copied run between
 // them. The detectors' work at most doubles, and only for a text that holds
-// a character the fold changes. The confidence of a folded finding is the
-// confidence of the same finding read as written (an owner question on
-// issue 3295 is open).
+// a character the fold changes.
+//
+// Confidence: a folded finding has the confidence of the same finding read
+// as written. ADR-0058 (the signal.confidence row, decision 9) declares
+// confidence by what validates the match, and a folded value passes the same
+// check; a lower confidence would also drop an obfuscated secret below the
+// medium threshold the high-severity alert and the default notification
+// route use (owner decision on issue 3295).
 //
 // elitea-main's excerpt masker (internal/securitysignal/excerpt/mask) holds
 // the same fold; testdata/personal_data_cases.json pins both detectors, and
