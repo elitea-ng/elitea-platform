@@ -129,15 +129,22 @@ func consumerInfo(t *testing.T, cons jetstream.Consumer) *jetstream.ConsumerInfo
 	return info
 }
 
-// waitFetching waits until the server holds a pull request of each drain:
-// the drain waits in a fetch.
-func waitFetching(t *testing.T, js jetstream.JetStream, drains ...*Drain) {
+// waitIdle waits until each drain received everything published to it so
+// far (sent[n] for drains[n]), its consumer holds nothing pending or
+// unacked, and the server holds a pull request of the drain: the drain
+// waits in a fetch with nothing to do.
+func waitIdle(t *testing.T, js jetstream.JetStream, sent []uint64, drains ...*Drain) {
 	t.Helper()
-	for _, d := range drains {
+	for n, d := range drains {
 		cons := drainConsumer(t, js, d)
-		for deadline := time.Now().Add(time.Minute); consumerInfo(t, cons).NumWaiting == 0; time.Sleep(5 * time.Millisecond) {
+		for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(5 * time.Millisecond) {
+			info := consumerInfo(t, cons)
+			if d.Counts()[drainReceived+"/"] >= sent[n] && info.NumPending == 0 && info.NumAckPending == 0 && info.NumWaiting > 0 {
+				break
+			}
 			if time.Now().After(deadline) {
-				t.Fatalf("drain %s never waited in a fetch", d.stream.Label)
+				t.Fatalf("drain %s never went idle: counts %v, pending %d, ack pending %d, waiting %d",
+					d.stream.Label, d.Counts(), info.NumPending, info.NumAckPending, info.NumWaiting)
 			}
 		}
 	}
@@ -162,8 +169,8 @@ func TestABurstDuringAFetchWaitsOutNoAckWait(t *testing.T) {
 	defer func() { cancel(); <-stopped }()
 
 	const rounds, perRound = 3, 400
-	for range rounds {
-		waitFetching(t, js, content, volume)
+	for round := range uint64(rounds) {
+		waitIdle(t, js, []uint64{round * perRound / 4, round * perRound}, content, volume)
 		publishBurst(t, gw, refusal, perRound)
 		publishBurst(t, gw, injection, perRound/4)
 	}
@@ -293,6 +300,8 @@ func (c *countingFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 
 func (c *countingFetcher) Close() { c.inner.Close() }
 
+var _ drainFetchCloser = (*countingFetcher)(nil)
+
 // An idle drain does not spin: each fetch waits drainFetchWait for a first
 // message, and the server holds at most the one pull request of its
 // subscription. A busy loop would show as many fetches per wait.
@@ -337,7 +346,7 @@ func TestADrainReturnsWhenItsConsumerIsGone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() { defer close(stopped); volume.Run(ctx) }()
-	waitFetching(t, js, volume)
+	waitIdle(t, js, []uint64{0}, volume)
 	s.ResetJetStream(t)
 	select {
 	case <-stopped:

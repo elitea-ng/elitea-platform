@@ -27,6 +27,9 @@ const (
 	// drainFetchWait bounds the wait of a fetch that finds nothing waiting;
 	// it returns as soon as one message arrives (the drain's idle tick).
 	drainFetchWait = 5 * time.Second
+	// drainHandBackWait bounds Close: the wait for what a drained iterator
+	// still holds, all of it handed back before the drain returns.
+	drainHandBackWait = 5 * time.Second
 	// drainTopUpWait bounds the wait for each further message of a batch
 	// whose first message is in hand: what the subscription already holds
 	// is taken, nothing is waited for.
@@ -143,6 +146,11 @@ func (f *jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 		return nil, err
 	}
 	if f.it == nil {
+		// The iterator holds up to one batch beyond the one in hand; their
+		// ack timers run meanwhile. A held message is next batch's and is
+		// reset (InProgress) when that batch starts, so it waits at most one
+		// batch's ingest (drainIngestTimeout, 20 s), inside the ack wait
+		// (30 s). Run closes the fetcher before any longer wait (a pause).
 		it, err := f.cons.Messages(jetstream.PullMaxMessages(drainBatchSize))
 		if err != nil {
 			return nil, err
@@ -164,10 +172,13 @@ func (f *jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 		ictx, icancel := context.WithTimeout(ctx, drainFetchWait)
 		_, err := f.cons.Info(ictx)
 		icancel()
-		if err != nil {
+		if err != nil && consumerGone(err) {
 			f.Close()
 			return nil, err
 		}
+		// Any other failure (a busy server, a short outage) is not a
+		// fetch failure: the iterator keeps its subscription and the next
+		// idle tick asks again.
 		return nil, nil
 	default:
 		f.Close()
@@ -190,6 +201,8 @@ func (f *jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 	return out, nil
 }
 
+var _ drainFetchCloser = (*jsDrainFetcher)(nil)
+
 // Close drains the iterator: no new pull requests, and what the server
 // delivered before it saw the unsubscribe is handed back (handBack).
 func (f *jsDrainFetcher) Close() {
@@ -199,17 +212,31 @@ func (f *jsDrainFetcher) Close() {
 	it := f.it
 	f.it = nil
 	it.Drain()
-	go handBack(it, f.logger)
+	handBack(it, f.logger)
 }
 
 // handBack naks, for immediate redelivery, every message a drained
-// iterator still yields, until it is closed. A nak that fails (the
-// connection closed at shutdown) leaves the message to the ack wait; that
-// is logged.
+// iterator still yields, until it is closed or drainHandBackWait passed. It
+// runs before the drain returns, so a shutdown that closes the connection
+// next does not cut it short. A message it could not return (a failed nak,
+// or the wait ran out) waits out the consumer's ack wait; that is logged.
 func handBack(it jetstream.MessagesContext, logger *slog.Logger) {
+	deadline := time.Now().Add(drainHandBackWait)
 	for {
-		m, err := it.Next()
+		left := time.Until(deadline)
+		if left <= 0 {
+			if logger != nil {
+				logger.Warn("security signal drain: stopped handing back prefetched signals; any left are redelivered after the consumer's ack wait",
+					"waited", drainHandBackWait.String())
+			}
+			it.Stop()
+			return
+		}
+		m, err := it.Next(jetstream.NextMaxWait(left))
 		if err != nil {
+			if errors.Is(err, nats.ErrTimeout) {
+				continue
+			}
 			return
 		}
 		if err := m.Nak(); err != nil && logger != nil {
