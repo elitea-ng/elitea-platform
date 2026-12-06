@@ -253,7 +253,16 @@ export function useAuditDrawer(pin: AuditDrawerPin): AuditDrawerState {
       setCellFilter(null);
       setPage(0);
     }, [draftRange]),
-    onRefresh: useCallback(() => setRefreshToken((previous) => previous + 1), []),
+    onRefresh: useCallback(() => {
+      // As on the page: a relative preset is re-run against the clock.
+      const range = activePreset === null ? undefined : presetRange(activePreset, new Date());
+      if (range) {
+        const moved = { dateFrom: range.from, dateTo: range.to };
+        setDraftRange(moved);
+        setAppliedRange(moved);
+      }
+      setRefreshToken((previous) => previous + 1);
+    }, [activePreset]),
     onTraceSelect: useCallback((traceId: string) => {
       setTraceFilter(traceId);
       setPage(0);

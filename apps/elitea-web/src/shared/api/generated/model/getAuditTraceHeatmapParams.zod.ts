@@ -42,6 +42,8 @@
  */
 import * as zod from "zod";
 
+export const getAuditTraceHeatmapParamsTzMax = 64;
+
 export const GetAuditTraceHeatmapParams = zod.object({
   search: zod.string().optional(),
   tab: zod.string().optional(),
@@ -57,6 +59,7 @@ export const GetAuditTraceHeatmapParams = zod.object({
   date_to: zod.string().optional(),
   duration_min: zod.number().optional(),
   duration_max: zod.number().optional(),
+  tz: zod.string().max(getAuditTraceHeatmapParamsTzMax).optional(),
 });
 
 export type GetAuditTraceHeatmapParams = zod.input<

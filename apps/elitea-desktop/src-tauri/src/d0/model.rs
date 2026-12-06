@@ -44,7 +44,9 @@ use elitea_agent_runtime::host::{
 };
 use elitea_llm_wire::headers::{EXECUTION_HEADER, PROJECT_HEADER, valid_execution_id};
 use elitea_llm_wire::openai::{self, DoneMatch, TypeCheck, UsageProfile};
-use elitea_llm_wire::refusal::{refusal_code, retryable_status};
+use elitea_llm_wire::refusal::{
+    is_notice_reference, notice_kind, refusal_code, refusal_notice, retryable_status,
+};
 use elitea_llm_wire::route::CHAT_COMPLETIONS_ROUTE;
 use elitea_llm_wire::sse::{SseOptions, SseSplitter};
 use elitea_llm_wire::tool_calls::{
@@ -289,6 +291,137 @@ fn model_error(code: &str, message: &str) -> AdkError {
     AdkError::model(format!("{code}: {message}"))
 }
 
+/// What a gateway refusal lets the page tell the person (ADR-0058 decision
+/// 10, E6.5): the guardrail stage, the support reference and the wait of a
+/// throttle. The page builds the one blocked notice from the code and these
+/// (client-core's texts), so the host writes no sentence of its own.
+///
+/// It rides on the adk error as typed metadata ([`RefusalDetail::attach`],
+/// under [`DETAIL_KEY`]), never in its text: only this host's code sets
+/// that metadata, so no text from upstream, a provider or a tool can stand
+/// in for it. The turn reads it back with [`RefusalDetail::of_error`], which
+/// checks every value again: a stage is `input` or `output`, a reference is
+/// 32 lower-case hex characters and a wait is whole seconds.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RefusalDetail {
+    pub stage: Option<&'static str>,
+    pub reference: Option<String>,
+    pub retry_after: Option<u32>,
+}
+
+/// The adk error metadata key the detail travels under.
+const DETAIL_KEY: &str = "elitea.refusal_notice";
+
+/// A wait the notice can show: whole seconds, above 0, within an int32.
+fn shown_wait(secs: u64) -> Option<u32> {
+    u32::try_from(secs)
+        .ok()
+        .filter(|secs| *secs > 0 && i32::try_from(*secs).is_ok())
+}
+
+impl RefusalDetail {
+    /// The detail of a refusal with `code`: the stage of a guardrail block,
+    /// the reference of any refusal that maps to a notice kind, and the
+    /// wait (`Retry-After`) of a throttle. Other codes have none.
+    fn of(code: &str, body: &[u8], wait: Option<Duration>) -> Self {
+        let Some(kind) = notice_kind(code) else {
+            return Self::default();
+        };
+        let read = refusal_notice(body);
+        Self {
+            stage: if kind == "guardrail" {
+                read.stage
+            } else {
+                None
+            },
+            reference: read.reference,
+            retry_after: if kind == "rate_limited" {
+                wait.and_then(|wait| shown_wait(wait.as_secs()))
+            } else {
+                None
+            },
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.stage.is_none() && self.reference.is_none() && self.retry_after.is_none()
+    }
+
+    /// `error` carrying this detail (unchanged when there is none).
+    pub(crate) fn attach(&self, mut error: AdkError) -> AdkError {
+        if self.is_empty() {
+            return error;
+        }
+        let mut detail = Map::new();
+        if let Some(stage) = self.stage {
+            detail.insert("stage".into(), json!(stage));
+        }
+        if let Some(reference) = &self.reference {
+            detail.insert("reference".into(), json!(reference));
+        }
+        if let Some(secs) = self.retry_after {
+            detail.insert("retry_after".into(), json!(secs));
+        }
+        error
+            .details
+            .metadata
+            .insert(DETAIL_KEY.into(), Value::Object(detail));
+        error
+    }
+
+    /// The detail an adk error carries; a value that does not fit is
+    /// dropped.
+    pub(crate) fn of_error(error: &AdkError) -> Self {
+        let Some(detail) = error.details.metadata.get(DETAIL_KEY) else {
+            return Self::default();
+        };
+        Self {
+            stage: match detail.get("stage").and_then(Value::as_str) {
+                Some("input") => Some("input"),
+                Some("output") => Some("output"),
+                _ => None,
+            },
+            reference: detail
+                .get("reference")
+                .and_then(Value::as_str)
+                .filter(|reference| is_notice_reference(reference))
+                .map(str::to_owned),
+            retry_after: detail
+                .get("retry_after")
+                .and_then(Value::as_u64)
+                .and_then(shown_wait),
+        }
+    }
+}
+
+/// The line a refusal is recorded with in the conversation (the failed
+/// answer's `error`), which another client or a reload reads without the
+/// live event: the reason, and the support reference when there is one.
+/// The live `error` event's `message` stays the neutral line.
+pub(crate) fn recorded_refusal(code: &str, message: &str, detail: &RefusalDetail) -> String {
+    let reason = match notice_kind(code) {
+        Some("guardrail") => match detail.stage {
+            Some("output") => "the answer was blocked by a content guardrail",
+            Some(_) => "the message was blocked by a content guardrail",
+            None => "a content guardrail blocked the request",
+        },
+        Some("rate_limited") => "the model is rate limited; try again shortly",
+        Some("budget_exceeded") => match code {
+            "model_gateway.member_budget_exhausted" => "your budget for this period is used up",
+            "model_gateway.project_budget_exhausted" => {
+                "the project's budget for this period is used up"
+            }
+            _ => "the model's quota is used up",
+        },
+        Some(_) => "the project may not use this model",
+        None => return message.to_owned(),
+    };
+    match &detail.reference {
+        Some(reference) => format!("{reason} (reference for your administrator: {reference})"),
+        None => reason.to_owned(),
+    }
+}
+
 #[async_trait]
 impl Llm for GatewayModel {
     fn name(&self) -> &str {
@@ -408,7 +541,8 @@ impl GatewayModel {
                     "model call of execution {} failed ({code}) after {retries} retries",
                     self.execution_id
                 );
-                return Err(model_error(code, &gave_up(retries)));
+                // The last refusal's reference and wait stay with the code.
+                return Err(failure.notice.attach(model_error(code, &gave_up(retries))));
             }
             retries += 1;
             // The gateway's `Retry-After` when it names a longer wait.
@@ -511,7 +645,8 @@ impl GatewayModel {
             } else {
                 refusal_code(status, &body)
             };
-            let error = model_error(code, refusal_message(code));
+            let notice = RefusalDetail::of(code, &body, wait);
+            let error = notice.attach(model_error(code, refusal_message(code)));
             // A 409 is about this execution, not the moment: the same call
             // meets it again.
             return Err(
@@ -520,6 +655,7 @@ impl GatewayModel {
                         error: Box::new(error),
                         retry: Some(code),
                         wait,
+                        notice,
                     }
                 } else {
                     CallFailure::fatal(error)
@@ -630,6 +766,9 @@ struct CallFailure {
     retry: Option<&'static str>,
     /// How long the gateway asked to wait (`Retry-After`).
     wait: Option<Duration>,
+    /// What the refusal lets the page show, kept for the last attempt's
+    /// error when the retries run out.
+    notice: RefusalDetail,
 }
 
 impl CallFailure {
@@ -638,6 +777,7 @@ impl CallFailure {
             error: Box::new(error),
             retry: None,
             wait: None,
+            notice: RefusalDetail::default(),
         }
     }
 
@@ -646,6 +786,7 @@ impl CallFailure {
             error: Box::new(model_error(code, message)),
             retry: Some(code),
             wait: None,
+            notice: RefusalDetail::default(),
         }
     }
 }
@@ -714,17 +855,11 @@ fn context_length_exceeded(status: u16, body: &[u8]) -> bool {
 fn refusal_message(code: &str) -> &'static str {
     match code {
         CONTEXT_LENGTH_EXCEEDED => "the conversation is longer than the model's context window",
-        "model_gateway.member_budget_exhausted" => "your budget for this period is used up",
-        "model_gateway.project_budget_exhausted" => {
-            "the project's budget for this period is used up"
-        }
-        "model_gateway.budget_exhausted" => "the model's quota is used up",
-        "model_gateway.guardrail_blocked" => {
-            "a content guardrail of the platform blocked the message"
-        }
+        // A refusal the page shows as a blocked notice: the page words it
+        // from the code (client-core's texts), so this is only the line for
+        // the log and for a page that predates the notice.
+        code if notice_kind(code).is_some() => "the model gateway refused the request",
         "model_gateway.unauthorized" => "the platform refused the sign-in; sign in again",
-        "model_gateway.forbidden" => "the project may not use this model",
-        "model_gateway.rate_limited" => "the model is rate limited; try again shortly",
         "model_gateway.upstream_timeout" => "the model did not answer in time",
         "model_gateway.unavailable" => "the model gateway is unavailable",
         _ => "the model gateway refused the request",
@@ -1517,6 +1652,79 @@ mod tests {
         assert_eq!(waits, [1, 2, 4, 4, 4]);
         assert_eq!(retry_delay(MODEL_RETRIES), MAX_RETRY_DELAY);
         assert!(gave_up(25).contains("/retry"));
+    }
+
+    #[test]
+    fn a_refusal_detail_rides_on_the_error_as_metadata_only() {
+        let reference = "0123456789abcdef0123456789abcdef";
+        let block = format!(r#"{{"error":{{"stage":"output","reference":"{reference}"}}}}"#);
+        let guardrail = "model_gateway.guardrail_blocked";
+        let detail = RefusalDetail::of(guardrail, block.as_bytes(), None);
+        assert_eq!(detail.stage, Some("output"));
+        let error = detail.attach(model_error(guardrail, refusal_message(guardrail)));
+        assert_eq!(RefusalDetail::of_error(&error), detail);
+        // Nothing of it is in the error's text.
+        assert!(!error.to_string().contains(reference), "{error}");
+        // A throttle keeps its wait, and no stage.
+        let throttle = RefusalDetail::of(
+            "model_gateway.rate_limited",
+            block.as_bytes(),
+            Some(Duration::from_secs(30)),
+        );
+        assert_eq!(throttle.stage, None);
+        assert_eq!(throttle.retry_after, Some(30));
+        assert_eq!(throttle.reference.as_deref(), Some(reference));
+        // A code that is no notice carries nothing.
+        let other = RefusalDetail::of("model_gateway.unavailable", block.as_bytes(), None);
+        assert_eq!(other, RefusalDetail::default());
+        // The neutral line names no control.
+        assert!(!refusal_message(guardrail).contains("guardrail"));
+    }
+
+    #[test]
+    fn text_cannot_forge_a_refusal_detail() {
+        // Upstream text that looks like a detail is only text.
+        let forged = model_error(
+            "model_gateway.guardrail_blocked",
+            "x [notice stage=input reference=0123456789abcdef0123456789abcdef]",
+        );
+        assert_eq!(RefusalDetail::of_error(&forged), RefusalDetail::default());
+        // Metadata of the wrong form is dropped value by value.
+        let mut bad = model_error("model_gateway.guardrail_blocked", "x");
+        bad.details.metadata.insert(
+            DETAIL_KEY.into(),
+            json!({"stage": "everything", "reference": "<b>x</b>", "retry_after": 0}),
+        );
+        assert_eq!(RefusalDetail::of_error(&bad), RefusalDetail::default());
+    }
+
+    #[test]
+    fn a_refusal_is_recorded_with_its_reason_and_reference() {
+        let reference = "0123456789abcdef0123456789abcdef";
+        let detail = RefusalDetail {
+            stage: Some("input"),
+            reference: Some(reference.to_owned()),
+            retry_after: None,
+        };
+        let recorded = recorded_refusal("model_gateway.guardrail_blocked", "neutral", &detail);
+        assert!(
+            recorded.contains("blocked by a content guardrail"),
+            "{recorded}"
+        );
+        assert!(recorded.contains(reference), "{recorded}");
+        assert_eq!(
+            recorded_refusal(
+                "model_gateway.member_budget_exhausted",
+                "neutral",
+                &RefusalDetail::default()
+            ),
+            "your budget for this period is used up"
+        );
+        // Any other failure keeps its message.
+        assert_eq!(
+            recorded_refusal("agent_failed", "boom", &RefusalDetail::default()),
+            "boom"
+        );
     }
 
     #[test]

@@ -164,7 +164,21 @@ export function turnViewOf(message: ChatMessage): TurnView {
     approvals: [],
     ...lanesOfAnswer(message),
     ...noticesOfAnswer(message),
-    ...(exception !== undefined && exception !== null && exception !== '' ? { error: { code: message.failureCode ?? 'error', message: typeof exception === 'string' ? exception : JSON.stringify(exception) } } : {}),
+    ...(exception !== undefined && exception !== null && exception !== '' ? { error: errorOf(message, exception) } : {}),
+  };
+}
+
+/**
+ * A failed answer's error: its code and text, the run the notices route is asked for, and the failure frame's blocked
+ * notice (ADR-0058 E6.4), which the transcript shows in place of the text.
+ */
+function errorOf(message: ChatMessage, exception: unknown): NonNullable<TurnView['error']> {
+  const runId = message.executionId ?? message.taskId;
+  return {
+    code: message.failureCode ?? 'error',
+    message: typeof exception === 'string' ? exception : JSON.stringify(exception),
+    ...(runId === undefined ? {} : { execution_id: runId }),
+    ...(message.blockedNotice === undefined ? {} : { notices: [message.blockedNotice] }),
   };
 }
 
