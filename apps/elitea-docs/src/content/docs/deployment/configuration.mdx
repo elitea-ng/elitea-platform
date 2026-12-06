@@ -305,7 +305,7 @@ The internal gRPC calls carry the trace on, each as a client span in the caller 
 - the sub-application host and elitea-main, both ways;
 - the egress proxy to elitea-main.
 
-A listener reads trace context only from a caller that presented a client certificate the listener verified, and only `traceparent` and `tracestate`. Baggage is never read or sent. A call names its span after the gRPC method only when the service knows that method; a call to any other method name gets no span. Health checks get no span. These spans add no metrics series. The LLM gateway does not yet record its own span for a call: its work shows under elitea-main's client span.
+A listener reads trace context only from a caller that presented a client certificate signed by the listener's client CA, and only `traceparent` and `tracestate`. A caller with such a certificate that the listener's allowlist then refuses still has its refused call recorded as a span in the trace it sent; nothing it asked for runs. Baggage is never read or sent. A call names its span after the gRPC method only when the service knows that method; a call to any other method name gets no span. Health checks get no span. These spans add no metrics series, and elitea-main no longer writes the `rpc_client_*` series for its calls to the LLM gateway (bounded gRPC metrics come in a later release). The LLM gateway does not yet record its own span for a call: its work shows under elitea-main's client span.
 
 ### Metrics
 

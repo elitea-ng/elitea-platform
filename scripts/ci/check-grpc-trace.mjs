@@ -33,10 +33,25 @@ export const ALLOWLIST = new Map([
   ['services/elitea-main/cmd/elitea-grpc-health/main.go', 'the container health probe: one grpc.health.v1 call, never in a trace'],
 ]);
 
-const CALLS = [
-  { re: /\bgrpc\.NewServer\(/g, option: 'grpctrace.ServerOption(', kind: 'server' },
-  { re: /\bgrpc\.(?:NewClient|Dial|DialContext)\(/g, option: 'grpctrace.ClientOption(', kind: 'client' },
-];
+// calls answers the constructions to look for, for the name the file
+// imports google.golang.org/grpc under (`grpc` unless it is aliased).
+export function calls(alias = 'grpc') {
+  const q = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return [
+    { re: new RegExp(`\\b${q}\\.NewServer\\(`, 'g'), option: 'grpctrace.ServerOption(', kind: 'server' },
+    { re: new RegExp(`\\b${q}\\.(?:NewClient|Dial|DialContext)\\(`, 'g'), option: 'grpctrace.ClientOption(', kind: 'client' },
+  ];
+}
+
+// grpcAlias answers the name text imports google.golang.org/grpc under
+// (`.` or `_` as written), or null when it does not import it. A blank
+// import builds nothing; a dot import that builds a server or client is
+// refused by problemsIn, since its calls carry no qualifier to read.
+export function grpcAlias(code) {
+  const m = /^\s*(?:import\s+)?([A-Za-z_][A-Za-z0-9_]*|\.|_)?\s*"google\.golang\.org\/grpc"\s*$/m.exec(code);
+  if (m === null) return null;
+  return m[1] ?? 'grpc';
+}
 
 // blankComments replaces every Go comment with spaces, keeping offsets and
 // newlines, and leaves string and rune literals alone.
@@ -85,14 +100,31 @@ export function enclosingFunction(text, offset) {
 }
 
 // problemsIn answers one line per construction in text without its option.
+// Within one function there must be at least as many options as
+// constructions, so two servers built side by side each need their own.
 export function problemsIn(file, text) {
   const code = blankComments(text);
+  const alias = grpcAlias(code);
+  if (alias === null) return [];
+  if (alias === '.' || alias === '_') {
+    return alias === '.' && /\b(?:NewServer|NewClient|Dial|DialContext)\(/.test(code)
+      ? [`${file}: google.golang.org/grpc is dot-imported; import it by name so the trace check can read it`]
+      : [];
+  }
   const out = [];
-  for (const { re, option, kind } of CALLS) {
+  for (const { re, option, kind } of calls(alias)) {
+    const byFunction = new Map();
     for (const m of code.matchAll(re)) {
       const [start, end] = enclosingFunction(code, m.index);
-      if (!code.slice(start, end).includes(option)) {
-        const line = code.slice(0, m.index).split('\n').length;
+      const key = `${start}:${end}`;
+      if (!byFunction.has(key)) byFunction.set(key, { start, end, at: [] });
+      byFunction.get(key).at.push(m.index);
+    }
+    for (const { start, end, at } of byFunction.values()) {
+      const options = code.slice(start, end).split(option).length - 1;
+      if (options >= at.length) continue;
+      for (const index of at.slice(options)) {
+        const line = code.slice(0, index).split('\n').length;
         out.push(`${file}:${line}: a gRPC ${kind} is built without ${option}) (libs/go/observability/grpctrace)`);
       }
     }
@@ -103,19 +135,30 @@ export function problemsIn(file, text) {
 // constructs reports whether text builds a gRPC server or client at all.
 export function constructs(text) {
   const code = blankComments(text);
-  return CALLS.some(({ re }) => new RegExp(re.source).test(code));
+  const alias = grpcAlias(code);
+  return alias !== null && calls(alias).some(({ re }) => new RegExp(re.source).test(code));
 }
 
-// workModules reads the `use` directives of go.work.
+// workModules reads the `use` directives of go.work, line by line: a `use (`
+// block runs to the line that is a lone `)`, so a comment holding `)` cannot
+// end it early. A go.work that names no module is an error.
 export function workModules(goWork) {
   const out = [];
-  const block = /^use\s*\(([^)]*)\)/m.exec(goWork);
-  const lines = block === null ? [] : block[1].split('\n');
-  for (const m of goWork.matchAll(/^use\s+([^\s(]\S*)\s*$/gm)) lines.push(m[1]);
-  for (const raw of lines) {
-    const entry = raw.replace(/\/\/.*$/, '').trim();
-    if (entry !== '') out.push(entry.replace(/^\.\//, ''));
+  let inBlock = false;
+  for (const raw of goWork.split('\n')) {
+    const line = raw.replace(/\/\/.*$/, '').trim();
+    if (inBlock) {
+      if (line === ')') inBlock = false;
+      else if (line !== '') out.push(line.replace(/^\.\//, ''));
+      continue;
+    }
+    if (/^use\s*\($/.test(line)) inBlock = true;
+    else {
+      const single = /^use\s+(\S+)$/.exec(line);
+      if (single !== null) out.push(single[1].replace(/^\.\//, ''));
+    }
   }
+  if (out.length === 0) throw new Error('go.work names no module');
   return out;
 }
 

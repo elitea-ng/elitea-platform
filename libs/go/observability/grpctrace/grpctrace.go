@@ -15,8 +15,13 @@
 //     or written, so no peer can attach key-value data every later hop
 //     carries on.
 //   - A server reads trace context only from a peer that presented a client
-//     certificate the TLS handshake verified (an internal service of the
-//     platform). From any other peer the two metadata keys are removed from
+//     certificate the TLS handshake verified against the listener's client
+//     CA (an internal service of the platform). Trust here means that CA,
+//     not the listener's per-service allowlist: the stats handler runs
+//     before the authorisation interceptor, so a CA-signed peer the
+//     allowlist then refuses still gets its (refused) call recorded as a
+//     span in the trace it sent. Its handler never runs, so nothing it asked
+//     for is done in that trace. From any other peer the two metadata keys are removed from
 //     the call's incoming metadata before anything reads them: the call
 //     starts its own trace, and the handler cannot copy them on either.
 //   - A call gets a span only when its method is compiled into this process
@@ -25,8 +30,11 @@
 //     its own choosing gets no span, and so cannot add a span name or an
 //     attribute value. (grpc-go never ends a span for a method the server
 //     does not serve either: it reports no End for it.)
-//   - The handlers record no metrics (E8.8 adds bounded gRPC server metrics),
-//     so nothing here adds a series to the services' metrics listeners.
+//   - The handlers record no metrics (E8.8 adds bounded gRPC metrics), so
+//     nothing here adds a series to the services' metrics listeners. This
+//     also removes the otelgrpc client series elitea-main's gateway client
+//     wrote since the meter provider was installed (E8.7, not yet released);
+//     the configuration docs say so.
 //   - grpc.health.v1 calls get no span: probes would otherwise start a trace
 //     every few seconds.
 //   - With the trace export off (the no-op tracer provider observability.New

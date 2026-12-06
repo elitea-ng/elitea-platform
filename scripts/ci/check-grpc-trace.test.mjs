@@ -6,11 +6,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-import { ALLOWLIST, blankComments, check, goFiles, problemsIn, workModules } from './check-grpc-trace.mjs';
+import { ALLOWLIST, blankComments, check, goFiles, grpcAlias, problemsIn, workModules } from './check-grpc-trace.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 const SERVER_WITH = `package a
+
+import "google.golang.org/grpc"
 
 func build() *grpc.Server {
 	options := []grpc.ServerOption{grpctrace.ServerOption()}
@@ -25,6 +27,8 @@ test('the repository passes: every go.work server and client carries the option'
 test('a server or client without the option fails, naming the file and line', () => {
   const text = `package a
 
+import "google.golang.org/grpc"
+
 func serve() {
 	server := grpc.NewServer(grpc.Creds(creds))
 	conn, _ := grpc.NewClient(target, grpc.WithTransportCredentials(creds))
@@ -33,14 +37,16 @@ func serve() {
 }
 `;
   assert.deepEqual(problemsIn('svc/a.go', text), [
-    'svc/a.go:4: a gRPC server is built without grpctrace.ServerOption() (libs/go/observability/grpctrace)',
-    'svc/a.go:5: a gRPC client is built without grpctrace.ClientOption() (libs/go/observability/grpctrace)',
+    'svc/a.go:6: a gRPC server is built without grpctrace.ServerOption() (libs/go/observability/grpctrace)',
+    'svc/a.go:7: a gRPC client is built without grpctrace.ClientOption() (libs/go/observability/grpctrace)',
   ]);
 });
 
 test('the option anywhere in the same function passes', () => {
   assert.deepEqual(problemsIn('svc/a.go', SERVER_WITH), []);
   const client = `package a
+
+import "google.golang.org/grpc"
 
 func dial() {
 	conn, err := grpc.NewClient(target,
@@ -55,6 +61,8 @@ func dial() {
 test('the option in another function does not count', () => {
   const text = `package a
 
+import "google.golang.org/grpc"
+
 func options() []grpc.ServerOption {
 	return []grpc.ServerOption{grpctrace.ServerOption()}
 }
@@ -68,6 +76,8 @@ func build() *grpc.Server {
 
 test('a comment naming the option does not count, and a commented-out construction is not one', () => {
   const text = `package a
+
+import "google.golang.org/grpc"
 
 func build() *grpc.Server {
 	// grpctrace.ServerOption() would go here
@@ -84,6 +94,8 @@ func build() *grpc.Server {
 
 test('the deprecated Dial and DialContext are clients too', () => {
   const text = `package a
+
+import "google.golang.org/grpc"
 
 func dial() {
 	grpc.Dial(target)
@@ -110,7 +122,44 @@ test('test files, testdata and nested modules are not read; go.work use lines ar
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  assert.deepEqual(workModules('go 1.26\n\nuse (\n\t./a\n\t./b // note\n)\n\nuse ./c\n'), ['a', 'b', 'c']);
+  assert.deepEqual(workModules('go 1.26\n\nuse (\n\t./a\n\t./b // note (with a paren)\n\t./d\n)\n\nuse ./c\n'), ['a', 'b', 'd', 'c']);
+  assert.throws(() => workModules('go 1.26\n'), /names no module/);
+});
+
+test('two constructions in one function need two options', () => {
+  const text = `package a
+
+import "google.golang.org/grpc"
+
+func build() {
+	control := grpc.NewServer(append(options, grpctrace.ServerOption())...)
+	output := grpc.NewServer(options...)
+}
+`;
+  assert.deepEqual(problemsIn('svc/a.go', text), [
+    'svc/a.go:7: a gRPC server is built without grpctrace.ServerOption() (libs/go/observability/grpctrace)',
+  ]);
+});
+
+test('an aliased grpc import is read; a dot import that builds is refused; a file without grpc is skipped', () => {
+  const aliased = `package a
+
+import (
+	g "google.golang.org/grpc"
+)
+
+func build() { g.NewServer() }
+`;
+  assert.equal(grpcAlias(aliased), 'g');
+  assert.equal(problemsIn('svc/a.go', aliased).length, 1);
+  const dot = `package a
+
+import . "google.golang.org/grpc"
+
+func build() { NewServer() }
+`;
+  assert.equal(problemsIn('svc/a.go', dot).length, 1);
+  assert.deepEqual(problemsIn('svc/a.go', 'package a\n\nfunc build() { other.NewServer() }\n'), []);
 });
 
 test('every allowlisted file exists and states a reason', () => {

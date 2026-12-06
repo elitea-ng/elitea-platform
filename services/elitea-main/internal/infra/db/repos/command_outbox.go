@@ -117,12 +117,14 @@ func newCommandOutboxRepository(store sharedStore, expectedStream string) (*Comm
 // outbox INSERT writes (ADR-0058 section 11, E8.2): the span context of the
 // admitting request, taken in the admission transaction because the
 // dispatcher runs later with no request and only copies the stored value
-// into the command. The value is what the TraceContext propagator writes
-// for ctx's span, never a header string as a caller sent it, so it is a
-// valid W3C value or nothing: an absent or invalid span context writes the empty string,
-// and a tracestate over its bound is dropped on its own. A public caller's
-// tracestate never reaches here (the HTTP middleware drops it), and baggage
-// is never written.
+// into the command.
+//
+// The value is what the TraceContext propagator writes for ctx's span, never
+// a header string as a caller sent it, so it is a valid W3C value or
+// nothing: an absent or invalid span context writes the empty string. A
+// tracestate over its bound is dropped on its own, keeping the traceparent.
+// A public caller's tracestate never reaches here (the HTTP middleware drops
+// it), and baggage is never written.
 func outboxTraceContext(ctx context.Context) (string, string) {
 	if ctx == nil {
 		return "", ""
