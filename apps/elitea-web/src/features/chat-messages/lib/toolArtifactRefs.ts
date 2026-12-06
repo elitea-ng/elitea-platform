@@ -42,12 +42,15 @@ export function isSafeArtifactFilepath(filepath: string): boolean {
   return true;
 }
 
+const SKILL_OUT_PREFIX_RE = /^skill-out-[0-9a-f]{16}--/i;
+
 function buildRef(rawFilepath: string, explicitName?: string): ToolArtifactRef | undefined {
   const normalized = rawFilepath.startsWith('filepath:') ? rawFilepath.slice('filepath:'.length) : rawFilepath;
   if (!isSafeArtifactFilepath(normalized)) return undefined;
   const parsed = parseAttachmentFilepath(normalized);
   if (!parsed || parsed.bucket === UNASSIGNED_BUCKET) return undefined;
-  const baseName = parsed.filename.split('/').pop() ?? parsed.filename;
+  const rawBaseName = parsed.filename.split('/').pop() ?? parsed.filename;
+  const baseName = rawBaseName.replace(SKILL_OUT_PREFIX_RE, '') || rawBaseName;
   const label = explicitName ?? baseName;
   return {
     key: `${parsed.bucket}/${parsed.filename}`,
@@ -66,7 +69,7 @@ function collectFromRecord(
 ): void {
   if (depth > 4) return;
   const rawPath = asText(obj['filepath']) ?? asText(obj['file_path']);
-  const explicitName = asText(obj['name']) ?? asText(obj['filename']);
+  const explicitName = asText(obj['name']) ?? asText(obj['filename']) ?? asText(obj['path']);
   const bucket = asText(obj['bucket']);
   if (rawPath !== undefined) {
     add(buildRef(rawPath, explicitName));

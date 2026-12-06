@@ -29,6 +29,8 @@ import { parseAttachmentFilepath, planAttachmentDownload } from './attachmentDow
 import { isSafeArtifactFilepath } from '../../lib/toolArtifactRefs';
 import type { NormalAttachmentArtifactData } from './types';
 
+const SKILL_OUT_PREFIX_RE = /^skill-out-[0-9a-f]{16}--/i;
+
 const IconButtonAny = IconButton as React.ComponentType<
   React.ComponentProps<typeof IconButton> & { variant?: string }
 >;
@@ -70,6 +72,7 @@ export function NormalAttachment({
   onOpenFileInCanvas,
 }: NormalAttachmentProps): React.ReactElement | null {
   const attachmentName = getAttachmentName(attachment ?? {});
+  const displayAttachmentName = attachmentName.replace(SKILL_OUT_PREFIX_RE, '') || attachmentName;
   // For old custom bucket attachments, use filepath (/{bucket}/{filename});
   // for new attachments, use name — baseline: NormalAttachment.jsx:39. Kept
   // separate from `attachmentName` (the display label): this is the RAW
@@ -208,6 +211,8 @@ export function NormalAttachment({
   // Don't render if no valid attachment name (baseline: `!attachmentName` early return)
   if (!attachmentName) return null;
 
+  const isReadOnly = onRemoveAttachment === undefined;
+
   return (
     <>
       <Box
@@ -215,7 +220,7 @@ export function NormalAttachment({
         onMouseLeave={() => setIsHovering(false)}
         sx={(theme) => ({
           display: 'flex',
-          width: '12.125rem',
+          ...(isReadOnly ? { width: 'auto', minWidth: '12.125rem', maxWidth: '22rem' } : { width: '12.125rem' }),
           height: '2.25rem',
           // eslint-disable-next-line elitea/ad-hoc-radius — file card border radius
           borderRadius: '0.5rem',
@@ -228,7 +233,7 @@ export function NormalAttachment({
           ...sx,
         })}
         data-testid="chat-artifact-file-card"
-        data-name={attachmentName}
+        data-name={displayAttachmentName}
       >
         <Typography
           variant="bodyMedium"
@@ -239,16 +244,18 @@ export function NormalAttachment({
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             lineHeight: 'normal',
+            whiteSpace: 'nowrap',
           }}
         >
-          {attachmentName}
+          {displayAttachmentName}
         </Typography>
         <Box
           sx={{
-            display: isHovering ? 'flex' : 'none',
+            display: isHovering || isReadOnly ? 'flex' : 'none',
             alignItems: 'center',
             justifyContent: 'flex-end',
             gap: '0.15rem',
+            flexShrink: 0,
           }}
         >
           {htmlPreviewSource && (
@@ -291,9 +298,11 @@ export function NormalAttachment({
           <IconButtonAny variant="elitea" color="tertiary" size="small" onClick={onClickDownload} aria-label="Download attachment">
             ↓
           </IconButtonAny>
-          <IconButtonAny variant="elitea" color="tertiary" size="small" onClick={onClickRemove} aria-label="Remove attachment">
-            ✕
-          </IconButtonAny>
+          {onRemoveAttachment && (
+            <IconButtonAny variant="elitea" color="tertiary" size="small" onClick={onClickRemove} aria-label="Remove attachment">
+              ✕
+            </IconButtonAny>
+          )}
         </Box>
       </Box>
 
@@ -301,7 +310,7 @@ export function NormalAttachment({
         <HtmlPreviewModal
           open={openHtmlPreview}
           onClose={() => setOpenHtmlPreview(false)}
-          fileName={attachmentName}
+          fileName={displayAttachmentName}
           source={htmlPreviewSource}
           onDownload={triggerDownload}
         />

@@ -348,7 +348,7 @@ export function ChatMessageList({
                         ? () => { onRegenerateAnswer(messageId); }
                         : undefined,
                     shouldDisableRegenerate: messageIsStreaming || Boolean(message.isLoading) || message.id === WELCOME_MESSAGE_ID,
-                    onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection,
+                    onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection, onOpenFileInCanvas,
                   }}
                   continuation={{
                     hideContinueButton,
