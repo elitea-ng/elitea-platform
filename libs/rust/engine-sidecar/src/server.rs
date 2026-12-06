@@ -28,6 +28,7 @@ use crate::proto::{
 use elitea_engine_core::errors::EngineError;
 use elitea_engine_core::pyjson::dumps;
 use elitea_engine_core::stream::{Context, Line, StopSignal};
+use elitea_trace_grpc::TraceServerLayer;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::io;
@@ -401,11 +402,26 @@ pub async fn serve_with_options<E: Engine>(
         drain(&shared, options.drain_timeout).await;
     };
     tonic::transport::Server::builder()
+        // A span per call, parented by the host's trace context (ADR-0058
+        // section 11, E8.6a2). The socket's directory is the only way in, so
+        // every peer is one of the pod's own processes.
+        .layer(TraceServerLayer::new(
+            TRACED_METHODS,
+            elitea_trace_grpc::trust_socket_peer,
+        ))
         .add_service(with_limit(sidecar, options.max_invoke_bytes))
         .serve_with_incoming_shutdown(UnixListenerStream::new(listener), drained)
         .await
         .map_err(io::Error::other)
 }
+
+/// The methods of `elitea.engine.v1.EngineService` that get a span: every
+/// method of the service (a test holds the list to `engine.proto`).
+pub const TRACED_METHODS: &[&str] = &[
+    "/elitea.engine.v1.EngineService/Invoke",
+    "/elitea.engine.v1.EngineService/Stop",
+    "/elitea.engine.v1.EngineService/Health",
+];
 
 /// Wait until no invocation runs, or until `timeout` ends.
 async fn drain<E>(shared: &Shared<E>, timeout: Duration) {
@@ -442,5 +458,27 @@ async fn drain<E>(shared: &Shared<E>, timeout: Duration) {
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod trace_tests {
+    use super::TRACED_METHODS;
+
+    /// Every rpc of `engine.proto` gets a span, and nothing else: a method
+    /// added to the service without a line here would go untraced.
+    #[test]
+    fn the_traced_methods_are_the_services_methods() {
+        let proto = include_str!("../../../proto/elitea/engine/v1/engine.proto");
+        let mut declared: Vec<String> = proto
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("rpc "))
+            .filter_map(|rest| rest.split('(').next())
+            .map(|name| format!("/elitea.engine.v1.EngineService/{}", name.trim()))
+            .collect();
+        declared.sort();
+        let mut traced: Vec<String> = TRACED_METHODS.iter().map(|m| (*m).to_owned()).collect();
+        traced.sort();
+        assert_eq!(declared, traced);
     }
 }

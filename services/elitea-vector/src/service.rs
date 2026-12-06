@@ -50,6 +50,25 @@ pub use elitea_vector_index::client::{
 /// every point that ties with the last one inside the depth (see
 /// [`VectorService::ranked`]).
 const MAX_TIE_CANDIDATES: u64 = 1000;
+
+/// The methods of `elitea.vector.v1.VectorService` the listener's trace layer
+/// opens a span for (ADR-0058 E8.6a2): every method of the service, and a
+/// test holds the list to `vector.proto`. A call to any other path gets no
+/// span, so a caller cannot add a span name.
+pub const TRACED_METHODS: &[&str] = &[
+    "/elitea.vector.v1.VectorService/Upsert",
+    "/elitea.vector.v1.VectorService/Delete",
+    "/elitea.vector.v1.VectorService/DropProject",
+    "/elitea.vector.v1.VectorService/Search",
+    "/elitea.vector.v1.VectorService/HybridSearch",
+    "/elitea.vector.v1.VectorService/Count",
+    "/elitea.vector.v1.VectorService/ListIndexes",
+    "/elitea.vector.v1.VectorService/ListDocuments",
+    "/elitea.vector.v1.VectorService/ReadMemory",
+    "/elitea.vector.v1.VectorService/SetMemoryMetadata",
+    "/elitea.vector.v1.VectorService/DeleteMemoryUser",
+    "/elitea.vector.v1.VectorService/DeleteMemoryToolkit",
+];
 /// The longest `text` of a point, and of a hybrid query.
 const MAX_TEXT_BYTES: usize = 1 << 20;
 const MAX_QUERY_TEXT_BYTES: usize = 8 << 10;
@@ -2059,5 +2078,34 @@ mod tests {
                 tonic::Code::PermissionDenied
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod trace_tests {
+    use super::TRACED_METHODS;
+
+    /// Every rpc of `VectorService` gets a span, and nothing else.
+    #[test]
+    fn the_traced_methods_are_the_services_methods() {
+        let proto = include_str!("../../../libs/proto/elitea/vector/v1/vector.proto");
+        let mut declared: Vec<String> = proto
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("rpc "))
+            .filter_map(|rest| rest.split('(').next())
+            .map(|name| format!("/elitea.vector.v1.VectorService/{}", name.trim()))
+            .collect();
+        declared.sort();
+        let mut traced: Vec<String> = TRACED_METHODS.iter().map(|m| (*m).to_owned()).collect();
+        traced.sort();
+        assert_eq!(declared, traced);
+    }
+
+    /// A call with no TLS information (no handshake, or no client
+    /// certificate) never parents a span.
+    #[test]
+    fn a_peer_without_a_verified_certificate_is_not_trusted() {
+        let extensions = tonic::codegen::http::Extensions::new();
+        assert!(!crate::tls::verified_client_certificate(&extensions));
     }
 }

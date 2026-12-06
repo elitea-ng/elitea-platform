@@ -13,6 +13,10 @@
 //! stderr — because a worker child's stderr is relayed by its parent.
 //! Telemetry never fails a start: an exporter that cannot be built is
 //! reported on stderr and the process runs without it.
+//!
+//! The sampler is the SDK's, which reads `OTEL_TRACES_SAMPLER` and
+//! `OTEL_TRACES_SAMPLER_ARG` (default parent-based always-on), the variables
+//! the Go services read (ADR-0058 E8.1).
 
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_otlp::{Protocol, WithExportConfig as _, WithHttpConfig as _};
@@ -22,6 +26,7 @@ use opentelemetry_sdk::trace::SdkTracerProvider;
 use opentelemetry_sdk::trace::span_processor_with_async_runtime::BatchSpanProcessor;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::Layer as _;
+use tracing_subscriber::filter::{FilterExt as _, filter_fn};
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::SubscriberInitExt as _;
 
@@ -82,6 +87,18 @@ pub fn export_enabled(
 /// runtime (the batch exporter is a task on it). A second call in one
 /// process installs nothing and exports nothing.
 pub fn init(service_name: &'static str) -> Telemetry {
+    install(service_name, true)
+}
+
+/// [`init`] for a process whose log lines may name what it handles (the
+/// document extractor's lines carry file names and skip details): spans are
+/// exported, the events inside them are not, so a log line never leaves the
+/// process through the span exporter. Log lines on stderr are unchanged.
+pub fn init_spans_only(service_name: &'static str) -> Telemetry {
+    install(service_name, false)
+}
+
+fn install(service_name: &'static str, span_events: bool) -> Telemetry {
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     let fmt = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
@@ -90,7 +107,11 @@ pub fn init(service_name: &'static str) -> Telemetry {
     let otel = provider.as_ref().map(|provider| {
         tracing_opentelemetry::layer()
             .with_tracer(provider.tracer(service_name))
-            .with_filter(filter())
+            .with_filter(
+                filter().and(filter_fn(move |metadata: &tracing::Metadata<'_>| {
+                    span_events || metadata.is_span()
+                })),
+            )
     });
     if tracing_subscriber::registry()
         .with(fmt)

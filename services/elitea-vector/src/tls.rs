@@ -401,6 +401,19 @@ fn server_config_with_verifier(
     Arc::new(config)
 }
 
+/// Whether the call's peer presented a client certificate the handshake
+/// verified against the listener's client CA (a platform service): the
+/// [`elitea_trace_grpc::PeerTrust`] of the listener, so only such a peer can
+/// parent the call's span (ADR-0058 E8.6a2). A caller with a bearer token
+/// and no certificate starts its own trace.
+#[must_use]
+pub fn verified_client_certificate(extensions: &tonic::codegen::http::Extensions) -> bool {
+    extensions
+        .get::<tonic::transport::server::TlsConnectInfo<tonic::transport::server::TcpConnectInfo>>()
+        .and_then(tonic::transport::server::TlsConnectInfo::peer_certs)
+        .is_some_and(|certificates| !certificates.is_empty())
+}
+
 /// Accepts TCP connections on `listener` and completes their TLS handshakes
 /// in the background; the stream yields the established connections.
 ///

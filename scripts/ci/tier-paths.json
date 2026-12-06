@@ -553,6 +553,7 @@
         "services/elitea-vector/**",
         "libs/proto/elitea/vector/**",
         "libs/rust/engine-sidecar/**",
+        "libs/rust/trace-grpc/**",
         "libs/rust/engine-core/**",
         "libs/rust/Cargo.toml",
         ".github/workflows/ci-vector.yml"
@@ -592,6 +593,7 @@
         "libs/rust/desktop-control/**",
         "libs/rust/vendor/agent-desktop/**",
         "libs/rust/platform-rpc/**",
+        "libs/rust/trace-grpc/**",
         "libs/proto/elitea/runtime/v1/artifact_object.proto",
         "libs/proto/elitea/runtime/v1/internal_tool.proto",
         "libs/proto/contracts/**",
@@ -654,6 +656,7 @@
         "libs/rust/llm-wire/**",
         "libs/rust/local-embed/**",
         "libs/rust/platform-rpc/**",
+        "libs/rust/trace-grpc/**",
         "libs/rust/vendor/adk-agent/**",
         "libs/rust/vendor/adk-runner/**",
         "libs/proto/elitea/runtime/v1/artifact_object.proto",

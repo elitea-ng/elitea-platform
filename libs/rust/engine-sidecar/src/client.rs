@@ -9,6 +9,7 @@
 
 use crate::proto::engine_service_client::EngineServiceClient;
 use crate::proto::{HealthRequest, InvokeEvent, InvokeRequest, StopRequest, invoke_event};
+use elitea_trace_grpc::TraceClient;
 use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -24,7 +25,7 @@ pub const MAX_RESULT_BYTES: usize = 64 << 20;
 /// A connected client of one sidecar.
 #[derive(Clone)]
 pub struct EngineClient {
-    inner: EngineServiceClient<Channel>,
+    inner: EngineServiceClient<TraceClient<Channel>>,
 }
 
 impl EngineClient {
@@ -45,7 +46,8 @@ impl EngineClient {
             .await
             .map_err(|error| format!("cannot connect to {}: {error}", socket.display()))?;
         Ok(Self {
-            inner: EngineServiceClient::new(channel)
+            // A span per call, its trace context on the request (E8.6a2).
+            inner: EngineServiceClient::new(TraceClient::new(channel))
                 .max_decoding_message_size(MAX_RESULT_BYTES)
                 .max_encoding_message_size(usize::MAX),
         })

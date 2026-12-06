@@ -7,6 +7,7 @@
 //! access, MCP disabled) is [`ToolCallError::Refused`].
 
 use bytes::Bytes;
+use elitea_trace_grpc::TraceClient;
 use tonic::transport::Channel;
 
 use crate::pb::internal_tool_service_client::InternalToolServiceClient;
@@ -175,7 +176,7 @@ impl CallStream {
 /// The service client over a caller-built channel. Cheap to clone.
 #[derive(Clone, Debug)]
 pub struct InternalToolClient {
-    inner: InternalToolServiceClient<Channel>,
+    inner: InternalToolServiceClient<TraceClient<Channel>>,
 }
 
 impl InternalToolClient {
@@ -183,7 +184,8 @@ impl InternalToolClient {
     #[must_use]
     pub fn new(channel: Channel) -> Self {
         Self {
-            inner: InternalToolServiceClient::new(channel)
+            // A span per call, its trace context on the request (E8.6a2).
+            inner: InternalToolServiceClient::new(TraceClient::new(channel))
                 .max_decoding_message_size(MAX_MESSAGE_BYTES)
                 .max_encoding_message_size(MAX_MESSAGE_BYTES),
         }
