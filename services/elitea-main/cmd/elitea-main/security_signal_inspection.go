@@ -27,8 +27,14 @@ func securitySignalPostureSources(s *securitySignals, pool *pgxpool.Pool, lookup
 		// Never a typed nil in the interface: Read would call it.
 		src.DB = pool
 	}
-	if s != nil {
-		src.Rules, src.Keys = s.rules, s.keys
+	// Each pointer goes into its interface only when set: Read calls a
+	// non-nil interface, and a typed nil would panic in the start-up
+	// goroutine.
+	if s != nil && s.rules != nil {
+		src.Rules = s.rules
+	}
+	if s != nil && s.keys != nil {
+		src.Keys = s.keys
 	}
 	if lookup != nil {
 		raw, _ := lookup(securitySignalStreamMaxAgeEnv)

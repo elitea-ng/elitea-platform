@@ -41,3 +41,15 @@ func TestSecuritySignalPostureSourcesWireTheEvaluatorAndKeys(t *testing.T) {
 		t.Fatalf("posture reasons %q, want the evaluator's entry and a missing key", reasons)
 	}
 }
+
+// Installed signals without an evaluator or keys give nil sources, never a
+// typed nil Read would call.
+func TestSecuritySignalPostureSourcesNeverHoldATypedNil(t *testing.T) {
+	src := securitySignalPostureSources(&securitySignals{}, nil, nil)
+	if src.Rules != nil || src.Keys != nil || src.DB != nil {
+		t.Fatalf("sources %+v hold a typed nil", src)
+	}
+	if _, err := posture.Read(context.Background(), src); err != nil {
+		t.Fatal(err)
+	}
+}

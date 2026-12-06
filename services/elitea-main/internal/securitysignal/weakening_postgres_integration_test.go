@@ -278,3 +278,18 @@ func TestAppliedSectionWindowCoalesces(t *testing.T) {
 		}
 	}
 }
+
+// A project override can never set a floor type below its registry
+// severity: the project path refuses anything below the platform's value,
+// which for a floor type is never below the registry's (E0.15a).
+func TestProjectOverrideCannotLowerAFloorType(t *testing.T) {
+	pool := securitysignal.LedgerPoolForTest(t)
+	reg := securitysignal.Builtin()
+	for _, name := range securitysignal.FloorTypes(reg) {
+		entry := name + "=info"
+		err := setProjectOverride(t, pool, 51, entry)
+		if !errors.Is(err, signalconfig.ErrSecuritySignalProjectOverride) {
+			t.Errorf("%s: err = %v, want a refusal", entry, err)
+		}
+	}
+}

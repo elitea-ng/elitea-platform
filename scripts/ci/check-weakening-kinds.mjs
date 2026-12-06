@@ -10,8 +10,12 @@
 //     (`WiredBy: "<story>"`), or
 //   - a raise site exists: a non-test Go file of services/elitea-main other
 //     than weakening.go that marks or raises platform.control_disabled
-//     (it calls MarkControlDisabled or builds a TypeControlDisabled signal)
-//     and names the kind, by its constant or as the quoted kind.
+//     (it calls MarkControlDisabled, or builds a signal literal with
+//     `Type: TypeControlDisabled`) and names the kind, by its constant or as
+//     the quoted kind. A mention of TypeControlDisabled elsewhere (its
+//     definition, an event id) is no raise site, and a registry file
+//     (taxonomy*.go), which lists every kind as an attribute value, never
+//     counts.
 //
 // A kind with neither fails the check, so a kind cannot be catalogued and
 // silently left unwired. A constant missing from the catalog fails too.
@@ -52,8 +56,12 @@ export function catalogEntries(text) {
 
 // raises reports whether a Go source marks or raises platform.control_disabled.
 export function raises(text) {
-  return /\bMarkControlDisabled\s*\(|\bTypeControlDisabled\b/.test(stripGoComments(text));
+  return /\bMarkControlDisabled\s*\(|\bType:\s*(?:securitysignal\.)?TypeControlDisabled\b/.test(stripGoComments(text));
 }
+
+// isRegistry reports whether a file is a registry file, which names every
+// kind without raising any.
+export const isRegistry = (file) => /(^|\/)taxonomy[^/]*\.go$/.test(file);
 
 // names reports whether a Go source names the constant or the quoted kind.
 export function names(text, { name, kind }) {
@@ -67,7 +75,7 @@ export function check(weakeningText, sources) {
   const constants = kindConstants(weakeningText);
   if (constants.length === 0) return [`no Change<Name> = "<kind>" constant in ${PATHS.weakening}`];
   const catalog = catalogEntries(weakeningText);
-  const raisers = sources.filter((s) => raises(s.text));
+  const raisers = sources.filter((s) => !isRegistry(s.file) && raises(s.text));
   const problems = [];
   for (const c of constants) {
     if (!catalog.has(c.name)) {

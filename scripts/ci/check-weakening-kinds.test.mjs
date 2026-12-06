@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-import { PATHS, catalogEntries, check, kindConstants, raises } from './check-weakening-kinds.mjs';
+import { PATHS, catalogEntries, check, isRegistry, kindConstants, raises } from './check-weakening-kinds.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -53,6 +53,22 @@ test('a file that names the kind but raises nothing is no raise site', () => {
 test('a kind mentioned only in a comment is not raised', () => {
   const comment = { file: 'd.go', text: '// MarkControlDisabled(e, "gamma")\nfunc h() {}' };
   assert.equal(check(WEAKENING, [RAISER, comment]).length, 1);
+});
+
+test('a definition of TypeControlDisabled naming the kind is no raise site', () => {
+  const def = { file: 'e.go', text: 'const TypeControlDisabled = "platform.control_disabled"\nvar id = eventID("gamma", TypeControlDisabled)' };
+  assert.equal(raises(def.text), false);
+  assert.equal(check(WEAKENING, [RAISER, def]).length, 1);
+});
+
+test('a registry file never counts, even when it raises', () => {
+  const registry = { file: 'internal/securitysignal/taxonomy_v1.go', text: 'var t = Type{Type: TypeControlDisabled, Values: []string{"gamma"}}' };
+  assert.equal(isRegistry(registry.file), true);
+  assert.equal(check(WEAKENING, [RAISER, registry]).length, 1);
+});
+
+test('a signal literal of the type is a raise site', () => {
+  assert.equal(raises('return Input{Type: securitysignal.TypeControlDisabled}'), true);
 });
 
 test('a constant missing from the catalog fails', () => {
