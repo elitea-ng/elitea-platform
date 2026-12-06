@@ -8,11 +8,15 @@
   received, where one position covers one chain), with a `NOT VALID` check
   constraint. It also adds the table `elitea_runtime.audit_export_chain_state`,
   one row per chain break or position the export cannot vouch for, per stream
-  and chain partition. No existing row is rewritten.
+  and chain partition, with its reason and whether its signal was stored
+  (`signal_raised`). No existing row is rewritten.
 - Before it sends a batch, the audit export now checks that each chained
   event links to the stored row before it in its partition. On a break it
   records the break, raises one `platform.chain_broken` signal (severity
-  `critical`) in the same transaction, and **keeps sending**.
+  `critical`) in the same transaction, and **keeps sending**. If the signal
+  cannot be stored then (the signal key is missing, or the ingester is not
+  running), the break is still recorded and marked, and a later batch raises
+  the signal once it can.
 - The envelope's `chain` object can carry a new key, `status`:
   `broken_since=<sequence>` on the first event outside the chain and on every
   later event of that partition, or `unverifiable_since=<sequence>` where the
