@@ -30,6 +30,7 @@ import { load as loadYaml } from 'js-yaml';
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, clickCreateButton, deleteAgent } from '../../fixtures/api';
 import {
+  awaitPipelineEditorAfterCreate,
   createPipelineThroughApi,
   parseStoredGraph,
   readStoredPipelineVersion,
@@ -93,7 +94,7 @@ async function createPipeline(page: Page, name: string): Promise<string> {
   await panel.getByTestId('agent-description-input').fill(`${AUTOTEST_PREFIX}JRNY-016 validation`);
   await page.getByTestId('pipeline-save-button').click();
 
-  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
+  await awaitPipelineEditorAfterCreate(page);
   const id = /\/app\/pipelines\/latest\/(\d+)/.exec(page.url())?.[1];
   expect(id, 'create must navigate to the backend-assigned pipeline id').toBeTruthy();
   createdIds.push(id as string);
