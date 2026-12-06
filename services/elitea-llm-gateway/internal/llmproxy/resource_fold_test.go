@@ -6,11 +6,13 @@ package llmproxy
 // carries the bucket's event id (so reconcile rebuilds a lost message as one
 // signal of count 100) and every refusal's notice reference (the value the
 // refusal text shows, requestlog key "resource:<event id>") is the bucket's,
-// the one the published signal carries and Main stores. Another user's
+// the one the published signal carries, the refusal body's error.reference
+// and the reference Main stores. Another user's
 // refusals never share the bucket.
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -24,8 +26,9 @@ import (
 // shownReferences serves requests and records, per user header, the notice
 // reference each refusal holds for its text.
 type shownReferences struct {
-	mu   sync.Mutex
-	refs map[string][]signalpub.NoticeReference
+	mu     sync.Mutex
+	refs   map[string][]signalpub.NoticeReference
+	bodies map[string][]string // error.reference of each refusal body
 }
 
 func (s *shownReferences) serve(srv *loggedServer, req *http.Request) int {
@@ -39,6 +42,17 @@ func (s *shownReferences) serve(srv *loggedServer, req *http.Request) int {
 		s.refs[user] = append(s.refs[user], ref)
 		s.mu.Unlock()
 	})).ServeHTTP(resp, req)
+	if resp.Code == http.StatusTooManyRequests {
+		var body struct {
+			Error struct {
+				Reference string `json:"reference"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(resp.Body.Bytes(), &body)
+		s.mu.Lock()
+		s.bodies[user] = append(s.bodies[user], body.Error.Reference)
+		s.mu.Unlock()
+	}
 	return resp.Code
 }
 
@@ -48,7 +62,7 @@ func TestRefusalsOfOneBucketPublishOneSignalAndShareItsIDAndReference(t *testing
 	// by Stop.
 	pub := signalpub.NewPublisher(signalpub.Config{Signer: testSigner(), Transport: func() signalpub.Transport { return capture }, Clock: roundClock})
 	srv := newLoggedServer(failureHandler(t, pub))
-	shown := &shownReferences{refs: map[string][]signalpub.NoticeReference{}}
+	shown := &shownReferences{refs: map[string][]signalpub.NoticeReference{}, bodies: map[string][]string{}}
 	if code := shown.serve(srv, failureRequest(t, "warmup")); code != http.StatusOK {
 		t.Fatalf("warm-up status %d", code)
 	}
@@ -86,12 +100,17 @@ func TestRefusalsOfOneBucketPublishOneSignalAndShareItsIDAndReference(t *testing
 	if seven.EventID == nine.EventID || seven.NoticeReference == nine.NoticeReference || seven.NoticeReference == "" {
 		t.Fatal("two users' refusals share a bucket's event id or reference")
 	}
-	// Every refusal shows its bucket's reference.
+	// Every refusal shows its bucket's reference: held for the request and
+	// written to the refusal body as error.reference (E6.2), so the
+	// reference of the hundredth refusal resolves to the bucket's.
 	for user, want := range map[string]signalpub.NoticeReference{"7": seven.NoticeReference, "9": nine.NoticeReference} {
-		refs := shown.refs[user]
+		refs, bodies := shown.refs[user], shown.bodies[user]
+		if len(bodies) != len(refs) {
+			t.Fatalf("user %s: %d refusal bodies for %d refusals", user, len(bodies), len(refs))
+		}
 		for i, ref := range refs {
-			if ref != want {
-				t.Fatalf("user %s refusal %d shows reference %q, want the bucket's %q", user, i, ref, want)
+			if ref != want || bodies[i] != string(want) {
+				t.Fatalf("user %s refusal %d shows reference %q and body %q, want the bucket's %q", user, i, ref, bodies[i], want)
 			}
 		}
 	}
