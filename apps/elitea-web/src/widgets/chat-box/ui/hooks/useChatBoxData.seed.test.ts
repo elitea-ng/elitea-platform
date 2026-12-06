@@ -115,6 +115,31 @@ describe('a settled refetch after a reload mid-turn (#6654)', () => {
     expect(resolveSeededChatHistory(live, seed, false, wasSeeded)).toBe(live);
   });
 
+  it('keeps a refused turn the stream settled when the seed still holds it in flight', () => {
+    // CI, #3308: the reattach's failure frame settled the answer with its
+    // notice; a re-seed a moment later carried the persisted row as it stood
+    // (streaming, empty) and unmounted the notice for good.
+    const firstSeed = [question, streaming('')];
+    const refused: ChatMessage = {
+      ...settled(''), exception: 'refused',
+      blockedNotice: { kind: 'guardrail', stage: 'input' } as ChatMessage['blockedNotice'],
+    };
+    const later: ChatMessage = { ...question, content: 'a newer copy of the question' };
+    const seed = [later, streaming('')];
+    const wasSeeded = (message: ChatMessage): boolean => firstSeed.includes(message) || seed.includes(message);
+    const kept = resolveSeededChatHistory([question, refused], seed, false, wasSeeded);
+    expect(kept[1]).toBe(refused);
+    // The rest of the seed still wins.
+    expect(kept[0]).toBe(later);
+  });
+
+  it('takes the seed whole once the persisted row has settled too', () => {
+    const refused: ChatMessage = { ...settled(''), exception: 'refused' };
+    const seed = [question, { ...settled(''), exception: 'refused (persisted)' }];
+    const wasSeeded = (message: ChatMessage): boolean => seed.includes(message);
+    expect(resolveSeededChatHistory([question, refused], seed, false, wasSeeded)).toBe(seed);
+  });
+
   it('keeps the live turn when the seed does not hold it at all', () => {
     const firstSeed = [question, { ...streaming('...'), id: 'a2' }];
     const seed = [question, settled('older answer')];
