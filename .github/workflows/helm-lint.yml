@@ -102,7 +102,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           if ! command -v yq >/dev/null 2>&1; then
-            sudo wget -qO /usr/local/bin/yq \
+            sudo wget -q --tries=4 --waitretry=15 --retry-on-http-error=500,502,503,504 \
+              -O /usr/local/bin/yq \
               "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_amd64"
             sudo chmod +x /usr/local/bin/yq
           fi
@@ -475,8 +476,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Through the API, not the github.com download link (504s).
-          gh release download "${KUBECONFORM_VERSION}" --repo yannh/kubeconform \
-            --pattern kubeconform-linux-amd64.tar.gz --output /tmp/kubeconform.tar.gz --clobber
+          # Bounded retry: the release API answers 5xx now and then.
+          for attempt in 1 2 3 4; do
+            gh release download "${KUBECONFORM_VERSION}" --repo yannh/kubeconform \
+              --pattern kubeconform-linux-amd64.tar.gz --output /tmp/kubeconform.tar.gz --clobber && break
+            [ "$attempt" -lt 4 ] || exit 1
+            echo "::warning::release download failed (attempt $attempt of 4); retrying"
+            sleep $((attempt * 15))
+          done
           echo "${KUBECONFORM_SHA256}  /tmp/kubeconform.tar.gz" | sha256sum -c -
           tar -xzf /tmp/kubeconform.tar.gz -C /usr/local/bin kubeconform
           kubeconform -v
@@ -550,8 +557,14 @@ jobs:
         run: |
           tarball="${RUNNER_TEMP}/prometheus.tar.gz"
           # Through the API, not the github.com download link (504s).
-          gh release download "v${PROMETHEUS_VERSION}" --repo prometheus/prometheus \
-            --pattern "prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz" --output "$tarball" --clobber
+          # Bounded retry: the release API answers 5xx now and then.
+          for attempt in 1 2 3 4; do
+            gh release download "v${PROMETHEUS_VERSION}" --repo prometheus/prometheus \
+              --pattern "prometheus-${PROMETHEUS_VERSION}.linux-amd64.tar.gz" --output "$tarball" --clobber && break
+            [ "$attempt" -lt 4 ] || exit 1
+            echo "::warning::release download failed (attempt $attempt of 4); retrying"
+            sleep $((attempt * 15))
+          done
           echo "${PROMETHEUS_SHA256}  ${tarball}" | sha256sum -c -
           tar -xzf "$tarball" -C "${RUNNER_TEMP}"
           PROMTOOL="${RUNNER_TEMP}/prometheus-${PROMETHEUS_VERSION}.linux-amd64/promtool" \
@@ -885,8 +898,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Through the API, not the github.com download link (504s).
-          gh release download "${KUBECONFORM_VERSION}" --repo yannh/kubeconform \
-            --pattern kubeconform-linux-amd64.tar.gz --output "${RUNNER_TEMP}/kubeconform.tar.gz" --clobber
+          # Bounded retry: the release API answers 5xx now and then.
+          for attempt in 1 2 3 4; do
+            gh release download "${KUBECONFORM_VERSION}" --repo yannh/kubeconform \
+              --pattern kubeconform-linux-amd64.tar.gz --output "${RUNNER_TEMP}/kubeconform.tar.gz" --clobber && break
+            [ "$attempt" -lt 4 ] || exit 1
+            echo "::warning::release download failed (attempt $attempt of 4); retrying"
+            sleep $((attempt * 15))
+          done
           echo "${KUBECONFORM_SHA256}  ${RUNNER_TEMP}/kubeconform.tar.gz" | sha256sum -c -
           # The job's own directory, not /usr/local/bin: the self-hosted pool
           # runs without root.
