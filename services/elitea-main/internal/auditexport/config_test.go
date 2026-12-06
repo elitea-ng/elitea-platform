@@ -277,3 +277,15 @@ func TestSignalGateAndExpiryGraceFromEnv(t *testing.T) {
 		}
 	}
 }
+
+// The metrics address is Main's metrics listener, which serves on every
+// install: it is read with export off too (ADR-0058 E8.7).
+func TestMetricsAddrIsReadWithExportOff(t *testing.T) {
+	cfg, err := ConfigFromEnv(env(map[string]string{EnvMetricsAddr: ":9464"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Enabled() || cfg.MetricsAddr != ":9464" {
+		t.Fatalf("enabled=%v MetricsAddr=%q, want export off and the address read", cfg.Enabled(), cfg.MetricsAddr)
+	}
+}

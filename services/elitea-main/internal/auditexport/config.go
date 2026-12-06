@@ -144,6 +144,11 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		OTLPEndpoint: get(EnvOTLPEndpoint),
 		WebhookURL:   get(EnvWebhookURL),
 		ExpiryGrace:  grace,
+		// Read with export off too: the address is Main's metrics listener,
+		// which serves the safety, break-glass, signal and OTel series on
+		// every install (ADR-0058 E8.7). It was read only with an exporter
+		// configured, so the listener never started without one.
+		MetricsAddr: get(EnvMetricsAddr),
 	}
 	if !cfg.Enabled() {
 		return cfg, nil
@@ -258,7 +263,6 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		}
 		cfg.MaxPermanentAttempts = n
 	}
-	cfg.MetricsAddr = get(EnvMetricsAddr)
 	return cfg, nil
 }
 

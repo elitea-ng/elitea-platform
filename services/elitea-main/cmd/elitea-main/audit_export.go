@@ -29,7 +29,10 @@ import (
 // accepted it. closeFn shuts the OTLP exporter down.
 //
 // The export's metrics listener (ELITEA_AUDIT_EXPORT_METRICS_ADDR) is the
-// main metrics listener: it also serves the runtime safety metrics
+// main metrics listener: it also serves the OTel instruments of the whole
+// process (ADR-0058 E8.7: HTTP server, credential broker, security audit,
+// run caps, retention, storage) after every hand-written family, the runtime
+// safety metrics
 // (safetyMetrics: active suspensions, breaker trips) and the break-glass
 // metrics (ADR-0059 R2.10a: active elevations, activations). With no
 // exporter configured, the listener still starts when the address is set,
@@ -106,6 +109,13 @@ func auditExportAtBoot(
 		// installSecuritySignals runs in main() before the server starts,
 		// so this is a wiring fault: say so rather than serve no series.
 		logger.Error("security signal metrics are not served: the signal ingester was not installed before the metrics listener")
+	}
+	// The OTel instruments (ADR-0058 E8.7) come LAST, after every
+	// hand-written family, in the same scrape. No exported OTel name may
+	// equal a hand-written family (a second # TYPE makes Prometheus reject
+	// the whole scrape): metrics_names_test.go pins both lists.
+	if otelMetrics := meterMetrics(); otelMetrics != nil {
+		extra = append(extra, otelMetrics)
 	}
 	if !cfg.Enabled() {
 		if cfg.MetricsAddr != "" && len(extra) > 0 {

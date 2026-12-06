@@ -26,7 +26,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/nats-io/nats.go"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminui"
@@ -350,7 +349,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// traces to, so the ingest pipeline is self-verifying — every request
 	// this process serves produces a span an operator can see land in the
 	// collector, with no separate "did tracing actually work" check needed.
-	obsProvider, err := observability.New(ctx, observability.ConfigFromEnv("elitea-main", ""))
+	// It also installs the meter provider whose Prometheus output the metrics
+	// listener serves (ADR-0058 E8.7, metrics_provider.go).
+	obsProvider, err := newMainObservability(ctx)
 	if err != nil {
 		return fmt.Errorf("initialize observability: %w", err)
 	}

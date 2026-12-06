@@ -115,11 +115,14 @@ const (
 
 // metricDropped counts the signals lost before the ledger: a full buffer
 // budget, a failed drain or derive transaction, an offer after shutdown and
-// what a shutdown deadline left. The Prometheus exporter writes it as
-// elitea_security_signals_dropped_total; the label reason is one of the
-// Drop* constants. The export and its alert are E0.11a (#2338) and E0.11b
-// (#2637).
-const metricDropped = "elitea.security_signals.dropped"
+// what a shutdown deadline left; the label reason is one of the Drop*
+// constants. The Prometheus exporter writes it as
+// elitea_security_signal_buffer_dropped_total (ADR-0058 E8.7). The alerted
+// series is the hand-written elitea_security_signals_dropped_total
+// (metrics_export.go, E0.11a #2338); this instrument was named
+// elitea.security_signals.dropped until its first export and was renamed so
+// the two never share a family name in one scrape.
+const metricDropped = "elitea.security_signal.buffer_dropped"
 
 // droppedCounter is the dropped counter with its label sets prepared, so
 // counting allocates nothing.

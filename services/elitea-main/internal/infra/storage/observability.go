@@ -15,12 +15,12 @@ import (
 
 // S18: instruments follow the house pattern in
 // internal/api/middleware/otel.go — package-level instruments created in
-// init() against the global default MeterProvider (otel.Meter("elitea-main")),
-// not an injected one. Nothing in this codebase constructs an explicit
-// MeterProvider; the global default is what every existing instrument
-// already registers against, so a storage-specific one would silently
-// export to a different (no-op, absent an explicit otel.SetMeterProvider
-// call) provider than the rest of the service.
+// init() against the global MeterProvider (otel.Meter("elitea-main")), not an
+// injected one. main() installs that provider once, through
+// observability.New (a Prometheus reader served on the metrics listener,
+// ADR-0058 E8.7); these init()-time instruments are delegates that bind to
+// it. artifact.storage.project_bytes_used is labelled by project and is left
+// out of that export (cmd/elitea-main droppedInstruments).
 var (
 	operationDuration metric.Float64Histogram
 	operationErrors   metric.Int64Counter
