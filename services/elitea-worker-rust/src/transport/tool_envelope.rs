@@ -263,6 +263,51 @@ mod tests {
         }
     }
 
+    /// Two calls of the same tool (two approvals, two dispatches) are two
+    /// steps: each result names its own step, and the step reference only
+    /// annotates. The function response the runtime hands on is unchanged and
+    /// the envelope's inner text is the result byte for byte, step or not.
+    #[test]
+    fn two_calls_of_the_same_tool_each_name_their_own_step_and_keep_their_result() {
+        let first = "11111111-1111-4111-8111-111111111111:outputs";
+        let second = "22222222-2222-4222-8222-222222222222:outputs";
+        let parts = vec![response("call-a", None), response("call-b", None)];
+        let before: Vec<Value> = parts
+            .iter()
+            .map(|part| match part {
+                Part::FunctionResponse {
+                    function_response, ..
+                } => function_response.response.clone(),
+                _ => Value::Null,
+            })
+            .collect();
+        let annotated = annotate_step_refs(request(parts), |id, _| match id {
+            "call-a" => Some(first.to_owned()),
+            "call-b" => Some(second.to_owned()),
+            _ => None,
+        });
+        let mut steps = Vec::new();
+        for (part, original) in annotated.contents[0].parts.iter().zip(&before) {
+            let Part::FunctionResponse {
+                function_response,
+                annotations,
+                ..
+            } = part
+            else {
+                panic!("not a function response");
+            };
+            assert_eq!(&function_response.response, original);
+            assert_eq!(function_response.name, "search");
+            let result = serde_json::to_string(&function_response.response).unwrap();
+            let wrapped = tool_result_envelope("search", &result, annotations.as_ref());
+            let plain = tool_result_envelope("search", &result, None);
+            let inner = |wire: &str| wire.split_once('\n').unwrap().1.to_owned();
+            assert_eq!(inner(&wrapped), inner(&plain));
+            steps.push(annotations.as_ref().unwrap()[STEP_ANNOTATION].clone());
+        }
+        assert_eq!(steps, vec![json!(first), json!(second)]);
+    }
+
     /// The same call noted again on the same step with other stored outputs
     /// is ambiguous: neither content gets the reference.
     #[test]
