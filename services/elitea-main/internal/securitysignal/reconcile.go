@@ -43,8 +43,8 @@ package securitysignal
 // refusals of one type, reason and key in one second into one message with a
 // count, and every refused row of that fold bucket carries the bucket's
 // event id. A page therefore keeps one input per event id and gives it the
-// number of refused rows that carry the id (refusalGroups: the rows within
-// foldRowMargin of the page's rows) as its count, so a lost folded message
+// number of refused rows that carry the id (refusalGroups) as its count, so
+// a lost folded message
 // is rebuilt as ONE signal whose window and rule counters move by the
 // count: no double count, and the reconciled counter moves once. Rows of
 // an overflow bucket (the gateway's key cap) carry several users or
@@ -106,16 +106,32 @@ const (
 	DefaultReconcileMaxRowsPerRound = 2000
 )
 
-// foldRowMargin is how far apart in occurred_at the refused rows of one fold
-// bucket can be. A bucket is one second of refusal decisions, and a row's
-// occurred_at is its request's start: a request is refused at admission,
-// after its body was read, so its rows start within seconds of each other.
-// The margin bounds the count query to the error index's range.
-const foldRowMargin = 30 * time.Second
+// A bucket is one second of refusal decisions; a row's occurred_at is its
+// request's START, and occurred_at + duration_ms its end, which follows the
+// refusal at once. So the rows of one bucket END within seconds of each
+// other, while a slow upload can START a row long before its refusal. The
+// count query is bounded on occurred_at for the error index:
+//
+//   - from foldRowSpread before the page's earliest row (keyset order puts
+//     a bucket's earliest row in the first page that meets it; a row whose
+//     upload took longer than foldRowSpread is the one left out), never
+//     before the pass's lower bound;
+//   - to foldRowMargin after the latest END among the page's rows of the
+//     bucket: every row of the bucket starts before its own end, which is
+//     within seconds of the others'.
+//
+// A bucket whose latest end is past the pass's upper bound (the grace) is
+// too young: its rows are left for a later pass, so a count is never taken
+// while the bucket's last rows may still be written, and the stream's
+// message, which carries the full count, normally wins meanwhile.
+const (
+	foldRowSpread = 15 * time.Minute
+	foldRowMargin = 30 * time.Second
+)
 
 // reconcileRefusalGroupsSQL counts the refused rows per event id of a page
-// ($3), inside the page's time range widened by the margin ($1, $2), with
-// how many users and projects they name and their time range.
+// ($3), with occurred_at in [$1, $2], with how many users and projects they
+// name and their time range.
 const reconcileRefusalGroupsSQL = `
 SELECT r.event_id::text, count(*)::bigint, count(DISTINCT COALESCE(r.user_id, 0))::bigint,
        count(DISTINCT COALESCE(r.project_id, 0))::bigint, min(r.occurred_at), max(r.occurred_at)
@@ -132,36 +148,51 @@ type refusalGroup struct {
 	first, last            time.Time
 }
 
-// refusalGroups counts the refused rows of each event id of a page.
-func refusalGroups(ctx context.Context, tx pgx.Tx, rows []reconcileRow) (map[string]refusalGroup, error) {
-	ids := make([]string, 0, len(rows))
-	seen := map[string]bool{}
-	lo, hi := rows[0].at, rows[0].at
+// refusalGroups counts the refused rows of each event id of a page whose
+// rows all ended by upper (the pass's grace line), within the bounds of
+// foldRowSpread and foldRowMargin; young names the event ids whose latest
+// end is past upper (left for a later pass).
+func refusalGroups(ctx context.Context, tx pgx.Tx, rows []reconcileRow, lower, upper time.Time) (groups map[string]refusalGroup, young map[string]bool, err error) {
+	ends := map[string]time.Time{}
+	lo := rows[0].at
 	for _, row := range rows {
-		if !seen[row.eventID] {
-			seen[row.eventID] = true
-			ids = append(ids, row.eventID)
+		if end, ok := ends[row.eventID]; !ok || row.end.After(end) {
+			ends[row.eventID] = row.end
 		}
-		lo, hi = minTime(lo, row.at), maxTime(hi, row.at)
+		lo = minTime(lo, row.at)
 	}
-	q, err := tx.Query(ctx, reconcileRefusalGroupsSQL, lo.Add(-foldRowMargin), hi.Add(foldRowMargin), ids)
+	young = map[string]bool{}
+	ids := make([]string, 0, len(ends))
+	var hi time.Time
+	for id, end := range ends {
+		if end.After(upper) {
+			young[id] = true
+			continue
+		}
+		ids = append(ids, id)
+		hi = maxTime(hi, end)
+	}
+	groups = map[string]refusalGroup{}
+	if len(ids) == 0 {
+		return groups, young, nil
+	}
+	q, err := tx.Query(ctx, reconcileRefusalGroupsSQL, maxTime(lower, lo.Add(-foldRowSpread)), hi.Add(foldRowMargin), ids)
 	if err != nil {
-		return nil, fmt.Errorf("count fold buckets: %w", err)
+		return nil, nil, fmt.Errorf("count fold buckets: %w", err)
 	}
-	out := map[string]refusalGroup{}
 	for q.Next() {
 		var id string
 		var g refusalGroup
 		if err := q.Scan(&id, &g.count, &g.users, &g.projects, &g.first, &g.last); err != nil {
 			q.Close()
-			return nil, fmt.Errorf("count fold buckets: %w", err)
+			return nil, nil, fmt.Errorf("count fold buckets: %w", err)
 		}
-		out[id] = g
+		groups[id] = g
 	}
 	if err := q.Err(); err != nil {
-		return nil, fmt.Errorf("count fold buckets: %w", err)
+		return nil, nil, fmt.Errorf("count fold buckets: %w", err)
 	}
-	return out, nil
+	return groups, young, nil
 }
 
 func minTime(a, b time.Time) time.Time {
@@ -253,7 +284,7 @@ SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, 0),
 	reconcileRefusalQuery = `
 SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, 0),
        CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = r.user_id) THEN r.user_id ELSE 0 END,
-       COALESCE(r.execution_id, ''), r.route, r.error_code
+       COALESCE(r.execution_id, ''), r.route, r.error_code, COALESCE(r.duration_ms, 0)
   FROM gateway.llm_request_logs r
  WHERE r.status >= 400
    AND r.occurred_at >= $1 AND r.occurred_at < $2
@@ -279,8 +310,10 @@ type reconcileRow struct {
 	// A verdict row.
 	stage, detectorType, outcome string
 	labels                       []string
-	// A request-log row.
+	// A request-log row, and when its request ended (occurred_at +
+	// duration_ms).
 	errorCode string
+	end       time.Time
 }
 
 // reconcileCursor is the scan state of one source in this replica.
@@ -536,19 +569,31 @@ func (r *Reconciler) page(ctx context.Context, source string, c *reconcileCursor
 	out.Read = len(rows)
 	last := rows[len(rows)-1]
 	var groups map[string]refusalGroup
+	candidates := rows
 	if source == reconcileSourceRefusals {
-		if groups, err = refusalGroups(ctx, tx, rows); err != nil {
+		var young map[string]bool
+		if groups, young, err = refusalGroups(ctx, tx, rows, lower, upper); err != nil {
 			return out, reconcileRow{}, 0, err
 		}
-		applyRefusalGroups(rows, groups)
+		if len(young) > 0 {
+			candidates = make([]reconcileRow, 0, len(rows))
+			for _, row := range rows {
+				if young[row.eventID] {
+					out.Skipped++
+					continue
+				}
+				candidates = append(candidates, row)
+			}
+		}
+		applyRefusalGroups(candidates, groups)
 	}
-	inputs, skipped := reconcileInputs(source, rows)
+	inputs, skipped := reconcileInputs(source, candidates)
 	foldInputs(inputs, groups)
 	inputs, folded, err := r.dropFolded(ctx, tx, inputs)
 	if err != nil {
 		return out, reconcileRow{}, 0, err
 	}
-	out.Skipped = skipped
+	out.Skipped += skipped
 	out.Duplicates = folded
 	if len(inputs) == 0 {
 		return out, last, len(rows), nil
@@ -735,7 +780,9 @@ func (r *Reconciler) read(ctx context.Context, tx pgx.Tx, source string, c *reco
 				&x.stage, &x.detectorType, &x.outcome, &x.labels)
 			return x, err
 		}
-		err := row.Scan(&x.id, &x.at, &x.eventID, &x.projectID, &x.userID, &x.executionID, &x.route, &x.errorCode)
+		var durationMs int64
+		err := row.Scan(&x.id, &x.at, &x.eventID, &x.projectID, &x.userID, &x.executionID, &x.route, &x.errorCode, &durationMs)
+		x.end = x.at.Add(time.Duration(max(durationMs, 0)) * time.Millisecond)
 		return x, err
 	})
 }
