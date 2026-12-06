@@ -6,9 +6,7 @@
  * `AUDIT_CHAIN_VERIFY_LIMIT` rows; a longer chain is continued from
  * `next_from` by another click.
  */
-import { useCallback, useState } from 'react';
-
-import { useMutation } from '@tanstack/react-query';
+import { useCallback, useRef, useState } from 'react';
 
 import { verifyAuditChain } from '@/shared/api/generated/admin/admin';
 import type { AuditChainVerification } from '@/shared/api/generated/model';
@@ -44,28 +42,30 @@ export interface AuditChainVerifyState {
 
 export function useAuditChainVerify(): AuditChainVerifyState {
   const [outcome, setOutcome] = useState<AuditChainOutcome | null>(null);
-  const walk = useMutation({
-    mutationFn: async (from: number | undefined) => {
-      const response = await verifyAuditChain({
-        limit: AUDIT_CHAIN_VERIFY_LIMIT,
-        ...(from === undefined ? {} : { from }),
+  const [pending, setPending] = useState(false);
+  // The in-flight flag the handlers read: state lags a render, a ref does not,
+  // so two clicks in one frame still start one walk.
+  const inFlight = useRef(false);
+  // A GET kept out of the query cache (one walk per click), so a plain call,
+  // not a mutation hook: it writes nothing.
+  const walk = useCallback((from: number | undefined, carried: number) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
+    verifyAuditChain({ limit: AUDIT_CHAIN_VERIFY_LIMIT, ...(from === undefined ? {} : { from }) })
+      .then((response) => {
+        setOutcome(response.status === 200 ? chainOutcome(response.data, carried) : { kind: 'failed' });
+      })
+      .catch(() => setOutcome({ kind: 'failed' }))
+      .finally(() => {
+        inFlight.current = false;
+        setPending(false);
       });
-      if (response.status !== 200) throw new Error(`verify ${response.status}`);
-      return response.data;
-    },
-    onSuccess: (report, from) =>
-      setOutcome((previous) =>
-        chainOutcome(report, from !== undefined && previous?.kind === 'partial' ? previous.checked : 0),
-      ),
-    onError: () => setOutcome({ kind: 'failed' }),
-  });
-  const { mutate, isPending } = walk;
-  const onVerify = useCallback(() => {
-    if (!isPending) mutate(undefined);
-  }, [isPending, mutate]);
-  const nextFrom = outcome?.kind === 'partial' ? outcome.report.next_from : null;
+  }, []);
+  const onVerify = useCallback(() => walk(undefined, 0), [walk]);
+  const partial = outcome?.kind === 'partial' ? outcome : null;
   const onContinue = useCallback(() => {
-    if (!isPending && nextFrom !== null) mutate(nextFrom);
-  }, [isPending, mutate, nextFrom]);
-  return { outcome, pending: isPending, onVerify, onContinue };
+    if (partial?.report.next_from != null) walk(partial.report.next_from, partial.checked);
+  }, [partial, walk]);
+  return { outcome, pending, onVerify, onContinue };
 }
