@@ -96,9 +96,10 @@ func IdentityModes() []string { return securitysignal.IdentityModes() }
 // AddressTruncations is the closed set of address_truncation.
 func AddressTruncations() []string { return securitysignal.AddressForms() }
 
-// SignalCategories are the categories of the registry, sorted. The
-// platform category holds the floor types and cannot be switched off.
-func SignalCategories(reg *securitysignal.Registry) []string { return securitysignal.Categories(reg) }
+// SignalCategories are the categories a save may list, sorted: the
+// switchable categories and every category of the registry. The platform
+// category holds the floor types and cannot be switched off.
+func SignalCategories(reg *securitysignal.Registry) []string { return securitysignal.KnownCategories(reg) }
 
 // requiredSignalCategory is the category that stays enabled.
 const requiredSignalCategory = securitysignal.RequiredCategory

@@ -111,6 +111,32 @@ func AddressForms() []string { return []string{AddressTruncated, AddressFull} }
 // the floor types.
 const RequiredCategory = "platform"
 
+// SwitchableCategories are the categories enabled_categories can switch
+// off: the taxonomy's categories when the key came into force (E0.15a,
+// taxonomy 1.10.0), whether or not a type of each is registered yet.
+//
+// The section stores an allow-list, so a category absent from a saved list
+// is off only when the save could have listed it. A category a later
+// taxonomy adds was never offered to the administrator who saved: it stays
+// on (RecordingSettings of signalconfig), and an older save never drops it
+// silently. A release that adds a category and wants it switchable must
+// make the section store which categories a save saw; until then it is
+// recorded.
+var SwitchableCategories = []string{"access", "content", "derived", "device", "egress", "platform", "resource", "sandbox", "tool"}
+
+// KnownCategories are the switchable categories and every category of reg,
+// sorted: the categories a save may list and the default enables.
+func KnownCategories(reg *Registry) []string {
+	out := slices.Clone(SwitchableCategories)
+	for _, c := range Categories(reg) {
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Bounds of the boot configuration. Every bound is also in the chart's
 // values.schema.json (main.securitySignals); TestChartSchemaHasTheGoBounds
 // keeps the two equal.
@@ -188,7 +214,7 @@ const StoreSwitchPending = "E0.15b (#2641)"
 func DefaultConfig() Config {
 	return Config{
 		Enabled:              true,
-		EnabledCategories:    Categories(Builtin()),
+		EnabledCategories:    KnownCategories(Builtin()),
 		CoalescingWindow:     DefaultWindow,
 		ContentLevelCeiling:  ContentLevelMetadata,
 		DefaultIdentityMode:  IdentityModeIdentified,
@@ -382,7 +408,7 @@ func (r *envReader) categories(name string, def []string) []string {
 	if v == "" {
 		return def
 	}
-	known := Categories(Builtin())
+	known := KnownCategories(Builtin())
 	var out []string
 	for _, part := range strings.Split(v, ",") {
 		c := strings.TrimSpace(part)

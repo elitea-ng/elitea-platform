@@ -1,6 +1,8 @@
 package signalconfig
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"testing"
 
@@ -73,5 +75,60 @@ func TestSectionValidatorRefusesEveryFloorTypeBelowItsDefault(t *testing.T) {
 	// The category route: platform cannot be switched off.
 	if reason := ValidateSecuritySignalsValues(reg, map[string]any{KeySecuritySignalsEnabledCategories: anyList("content")}); reason == "" {
 		t.Error("a save without the platform category was accepted")
+	}
+}
+
+// The switchable categories are the taxonomy's categories (the published
+// listing), whether or not a type of each is registered in code yet.
+func TestSwitchableCategoriesAreTheTaxonomyCategories(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../libs/jsonschema/audit/v1/signal-taxonomy.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Types []struct {
+			Category string `json:"category"`
+		} `json:"types"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var cats []string
+	for _, ty := range doc.Types {
+		if !slices.Contains(cats, ty.Category) {
+			cats = append(cats, ty.Category)
+		}
+	}
+	slices.Sort(cats)
+	if !slices.Equal(cats, securitysignal.SwitchableCategories) {
+		t.Fatalf("taxonomy categories %q, SwitchableCategories %q: a new category stays on until the section stores which categories a save saw (see SwitchableCategories)", cats, securitysignal.SwitchableCategories)
+	}
+}
+
+// A saved allow-list switches off only the switchable categories it omits:
+// a category a later taxonomy adds is never dropped by an older save, and a
+// section never saved switches nothing off.
+func TestRecordingSettingsSwitchOffOnlyWhatASaveCouldList(t *testing.T) {
+	reg := securitysignal.Builtin()
+	if off := RecordingSettingsOf(reg, DefaultSecuritySignalSettings()).DisabledCategories; len(off) != 0 {
+		t.Fatalf("a section never saved switches off %q", off)
+	}
+	saved := SecuritySignalSettings{EnabledCategories: []string{"access", "platform"}}
+	off := RecordingSettingsOf(reg, saved).DisabledCategories
+	if slices.Contains(off, "access") || slices.Contains(off, "platform") || !slices.Contains(off, "content") {
+		t.Fatalf("off %q", off)
+	}
+	for _, c := range off {
+		if !slices.Contains(securitysignal.SwitchableCategories, c) {
+			t.Fatalf("%q is off though no save could have listed it", c)
+		}
+	}
+	if slices.Contains(off, "a_category_of_a_later_taxonomy") {
+		t.Fatal("an unknown category is off")
+	}
+	// A stored list naming a category with no registered type keeps it.
+	got := SecuritySignalSettingsFromValues(map[string]any{KeySecuritySignalsEnabledCategories: []any{"sandbox", "platform"}})
+	if !slices.Contains(got.EnabledCategories, "sandbox") {
+		t.Fatalf("stored sandbox dropped on read: %q", got.EnabledCategories)
 	}
 }

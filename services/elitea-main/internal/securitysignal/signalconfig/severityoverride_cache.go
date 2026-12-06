@@ -345,11 +345,12 @@ func (c *SeverityOverrideCache) RecordingSettings() (securitysignal.RecordingSet
 }
 
 // RecordingSettingsOf is what ingest applies of a read section: the
-// registry's categories the section does not enable, and its window.
-func RecordingSettingsOf(reg *securitysignal.Registry, s SecuritySignalSettings) securitysignal.RecordingSettings {
+// switchable categories the section does not enable, and its window. A
+// section never saved enables every category.
+func RecordingSettingsOf(_ *securitysignal.Registry, s SecuritySignalSettings) securitysignal.RecordingSettings {
 	var off []string
-	for _, c := range SignalCategories(reg) {
-		if !slices.Contains(s.EnabledCategories, c) {
+	for _, c := range securitysignal.SwitchableCategories {
+		if c != requiredSignalCategory && !slices.Contains(s.EnabledCategories, c) {
 			off = append(off, c)
 		}
 	}
