@@ -201,3 +201,42 @@ func TestResolveCallerFailsClosed(t *testing.T) {
 		t.Fatalf("caller = %+v refusal = %+v", caller, refusal)
 	}
 }
+
+// ADR-0058 decision 8, rule 5 (E5.1, issue 2403): no built-in role holds
+// security.signals.reidentify, so an admin, who holds every other security
+// permission, is refused when adding it to a role; a super_admin may add it
+// to a custom administration role.
+func TestOnlyASuperAdminAddsTheReidentifyPermission(t *testing.T) {
+	admin, ok := LookupBuiltInRole(RoleAdmin)
+	if !ok {
+		t.Fatal("admin is not a built-in role")
+	}
+	held := SetOf(admin.Set()...)
+	if held[SecuritySignalsReidentify] {
+		t.Fatalf("the admin role declares %s", SecuritySignalsReidentify)
+	}
+	refusal := CheckCentralEdit(CentralEdit{
+		Caller:    held,
+		HeldRoles: map[string]bool{RoleAdmin: true},
+		Mode:      ModeAdministration,
+		Granted:   []Cell{{Role: "signal_reviewers", Permission: SecuritySignalsReidentify}},
+	})
+	if refusal == nil || refusal.Code != CodePermissionNotHeld || refusal.Role != "signal_reviewers" ||
+		!reflect.DeepEqual(refusal.Permissions, []string{SecuritySignalsReidentify}) {
+		t.Fatalf("refusal = %+v, want %s naming %s", refusal, CodePermissionNotHeld, SecuritySignalsReidentify)
+	}
+
+	superAdmin, _ := LookupBuiltInRole(RoleSuperAdmin)
+	if refusal := CheckCentralEdit(CentralEdit{
+		Caller:     SetOf(superAdmin.Set()...),
+		SuperAdmin: true,
+		HeldRoles:  map[string]bool{RoleSuperAdmin: true},
+		Mode:       ModeAdministration,
+		Granted:    []Cell{{Role: "signal_reviewers", Permission: SecuritySignalsReidentify}},
+	}); refusal != nil {
+		t.Fatalf("a super_admin adding it to a custom role was refused: %+v", refusal)
+	}
+	if SeededOnly(SecuritySignalsReidentify) {
+		t.Fatalf("%s is seeded_only; a super_admin could not add it to a custom role", SecuritySignalsReidentify)
+	}
+}

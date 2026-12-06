@@ -76,6 +76,21 @@ const (
 	RetentionManage          = "retention.manage"
 	LegalHoldManage          = "legal_hold.manage"
 
+	// The security signal ledger (ADR-0058 decision 8, story E5.1, shared
+	// 0322). super_admin and admin hold the first five; the Security auditor
+	// holds the two reads and RunsEvidenceRead. No built-in role holds
+	// SecuritySignalsReidentify (ungrantedByMigration): only a super_admin
+	// adds it, to a custom administration role.
+	SecuritySignalsView        = "security.signals.view"
+	SecuritySignalsProjectView = "security.signals.project.view"
+	SecuritySignalsReview      = "security.signals.review"
+	SecuritySignalsManage      = "security.signals.manage"
+	SecurityExportManage       = "security.export.manage"
+	SecuritySignalsReidentify  = "security.signals.reidentify"
+	// RunsEvidenceRead reads run step records (shared 0205 grants it to
+	// super_admin and admin; 0322 to the Security auditor).
+	RunsEvidenceRead = "runs.evidence.read"
+
 	// Platform.
 	RuntimePlugins                       = "runtime.plugins"
 	ConfigurationBranding                = "configuration.branding"
@@ -265,6 +280,13 @@ func tableRows() []Permission {
 		narrow(EntitlementsExportManage, AreaSecurity, ClassWrite, RuntimePlugins, EntitlementsExport),
 		row(RetentionManage, AreaSecurity, ClassWrite),
 		row(LegalHoldManage, AreaSecurity, ClassWrite),
+		row(SecuritySignalsView, AreaSecurity, ClassRead),
+		row(SecuritySignalsProjectView, AreaSecurity, ClassRead),
+		row(SecuritySignalsReview, AreaSecurity, ClassApprove),
+		row(SecuritySignalsManage, AreaSecurity, ClassWrite),
+		row(SecurityExportManage, AreaSecurity, ClassWrite),
+		row(SecuritySignalsReidentify, AreaSecurity, ClassWrite),
+		row(RunsEvidenceRead, AreaSecurity, ClassRead),
 
 		// Platform.
 		runtimePlugins,

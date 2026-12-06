@@ -13,7 +13,7 @@ The **Security auditor** is the built-in administration role `security_auditor`.
 | `access.roles.view` | Read who holds which administration role, every role definition and comparison, the tokens with administration access, the [access history](/admin/audit-trail#access-history), the [access posture](/admin/users-and-roles#access-posture) and the history of break-glass elevations; [export an access review](/admin/users-and-roles#export-an-access-review). |
 | `access.breakglass.review` | [Review an elevation](/admin/break-glass#the-review-after-use) it was not involved in, and read the revert list of an unauthorized one. |
 
-The security signal permissions of ADR-0058 (`security.signals.view`, `security.signals.project.view`, `runs.evidence.read`) join the set when the security signals ship. The role never holds `security.signals.reidentify`.
+It also holds the security signal reads of ADR-0058: `security.signals.view`, `security.signals.project.view` and `runs.evidence.read`. The role never holds `security.signals.reidentify` (see [Security signal permissions](/admin/users-and-roles#security-signal-permissions)).
 
 In the console it opens two areas:
 

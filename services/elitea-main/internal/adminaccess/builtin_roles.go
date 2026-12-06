@@ -80,11 +80,11 @@ var (
 		AdminModeration, AdminModerationEdit,
 		ModelsAdminProjectBudgetsView,
 	}
-	// securityAuditorSet is the part of ADR-0059. ADR-0058 story E5.1 (#2403)
-	// adds security.signals.view, security.signals.project.view and
-	// runs.evidence.read to the registry and to this set when it merges.
+	// securityAuditorSet: three names of ADR-0059 (shared 0263) and three of
+	// ADR-0058 E5.1 (shared 0322).
 	securityAuditorSet = []string{
 		ModelsAdminAuditTrailView, AccessRolesView, AccessBreakglassReview,
+		SecuritySignalsView, SecuritySignalsProjectView, RunsEvidenceRead,
 	}
 	emergencyAccessSet = []string{AccessBreakglassRequest}
 )
@@ -107,7 +107,12 @@ var administratorExclusions = map[string][]string{
 // configuration.users.users.delete is granted in the default mode only (shared
 // 0076); the central removal route of R0.6a accepts it beside
 // projects.members.manage, which both administrator roles hold.
-var ungrantedByMigration = []string{ConfigurationServiceDescriptors, ConfigurationUsersUsersDelete}
+//
+// security.signals.reidentify is granted to no built-in role (ADR-0058
+// decision 8, rule 4); a super_admin adds it to a custom role.
+var ungrantedByMigration = []string{
+	ConfigurationServiceDescriptors, ConfigurationUsersUsersDelete, SecuritySignalsReidentify,
+}
 
 func administratorSet(role string) func() []string {
 	return func() []string {

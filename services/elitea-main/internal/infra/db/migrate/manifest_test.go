@@ -1513,7 +1513,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// project_id nullable (a platform notification) and created_at /
 	// updated_at as timestamptz read as UTC (issue 2485, ADR-0058 E11.5a).
 	// No table, no index, no permission.
-	require.EqualValues(t, 316, Head(shared))
+	//
+	// 322: shared/0322_security_signal_permissions.sql, the six security
+	// signal permissions: five to the administration super_admin and admin,
+	// security.signals.project.view to the default-mode admin and to the
+	// admin role of every project with saved overrides, and the Security
+	// auditor's three (security.signals.view, .project.view,
+	// runs.evidence.read) under the three seed cases of 0263; creates
+	// elitea_auth.admin_role_seeds with 0263's definition if absent.
+	// security.signals.reidentify is granted to no role (issue 2403, ADR-0058
+	// E5.1). No other table.
+	require.EqualValues(t, 322, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

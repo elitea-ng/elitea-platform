@@ -8,10 +8,9 @@ package migrations_test
 // before 0263) and legacy (001_initial.sql with the central roles of
 // testdata/postgres/legacy-rbac-matrix.json, then the corpus before 0263).
 //
-// ADR-0058 story E5.1 (#2403) creates the same seed table and the
-// security_auditor role. Until it merges, e51Fixture stands in for it: the
-// seed-table DDL of 0263 and the role insert with its three grants. Replace
-// the fixture with the real migration file when #2403 lands.
+// ADR-0058 story E5.1 (#2403, shared 0322) creates the same seed table and
+// the security_auditor role. The order test runs the real file before and
+// after 0263; the other tests here hide 0322 so they measure 0263 alone.
 
 import (
 	"bytes"
@@ -41,44 +40,15 @@ import (
 const (
 	builtInRolesFile      = "0263_builtin_admin_roles.sql"
 	builtInRolesMigration = "shared/" + builtInRolesFile
-)
 
-// e51Grants are the three security_auditor grants of ADR-0058 E5.1.
-var e51Grants = []string{"runs.evidence.read", "security.signals.project.view", "security.signals.view"}
+	securityPermissionsFile      = "0322_security_signal_permissions.sql"
+	securityPermissionsMigration = "shared/" + securityPermissionsFile
+)
 
 // newRoles are the roles 0263 creates.
 var newRoles = []string{
 	adminaccess.RoleLLMManager, adminaccess.RoleProjectAdministrator,
 	adminaccess.RoleEmergencyAccess, adminaccess.RoleSecurityAuditor,
-}
-
-// e51Fixture is ADR-0058 E5.1's part of security_auditor: the seed table if
-// absent, and the role with its seed row and three grants under the same
-// three cases as 0263.
-func e51Fixture(t *testing.T) string {
-	t.Helper()
-	return `DO $$
-DECLARE found_role integer; has_seed boolean;
-BEGIN
-    ` + seedTableDDL(t) + `;
-    SELECT id INTO found_role FROM public.auth_core__role
-    WHERE mode = 'administration' AND name = 'security_auditor';
-    IF found_role IS NULL THEN
-        INSERT INTO public.auth_core__role (name, mode) VALUES ('security_auditor', 'administration')
-        RETURNING id INTO found_role;
-        INSERT INTO elitea_auth.admin_role_seeds (role_id, name, mode, marker, seeded_by)
-        VALUES (found_role, 'security_auditor', 'administration', 'declared', 'e51-fixture');
-    ELSE
-        SELECT EXISTS (SELECT 1 FROM elitea_auth.admin_role_seeds WHERE role_id = found_role) INTO has_seed;
-        IF NOT has_seed THEN
-            RETURN;
-        END IF;
-    END IF;
-    INSERT INTO public.auth_core__role_permission (role_id, permission)
-    SELECT found_role, unnest(ARRAY['security.signals.view', 'security.signals.project.view', 'runs.evidence.read'])
-    ON CONFLICT (role_id, permission) DO NOTHING;
-END
-$$;`
 }
 
 // seedTableDDL is the CREATE SCHEMA and CREATE TABLE of 0263, as written there.
@@ -107,12 +77,12 @@ var seedTableDDLPattern = regexp.MustCompile(
 func TestBuiltInAdminRolesHoldTheRegistrySetsInEitherOrder(t *testing.T) {
 	orders := map[string]func(*testing.T, *pgxpool.Pool){
 		"e51 first": func(t *testing.T, pool *pgxpool.Pool) {
-			execSQL(t, pool, e51Fixture(t))
-			applySharedCorpus(t, pool)
+			execMigrationFile(t, pool, securityPermissionsMigration)
+			applyCorpusWithout(t, pool, securityPermissionsFile)
 		},
 		"0263 first": func(t *testing.T, pool *pgxpool.Pool) {
-			applySharedCorpus(t, pool)
-			execSQL(t, pool, e51Fixture(t))
+			applyCorpusWithout(t, pool, securityPermissionsFile)
+			execMigrationFile(t, pool, securityPermissionsMigration)
 		},
 	}
 	results := map[string]map[string][]string{}
@@ -158,9 +128,6 @@ func assertRegistryParity(t *testing.T, sets map[string][]string) {
 						role.Name, name, slices.Contains(held, name), slices.Contains(want, name))
 				}
 			}
-		case adminaccess.RoleSecurityAuditor:
-			want = sortedUnion(want, e51Grants)
-			fallthrough
 		default:
 			if !slices.Equal(held, want) {
 				t.Errorf("%s holds %v, want %v", role.Name, held, want)
@@ -269,7 +236,7 @@ SELECT setval(pg_get_serial_sequence('public.auth_core__role', 'id'), 1, false);
 		t.Fatalf("premise: the largest role id is %d, want at least 7", largest)
 	}
 
-	applySharedCorpus(t, pool)
+	applyCorpusWithout(t, pool, securityPermissionsFile)
 	for _, name := range newRoles {
 		var id int
 		queryRow(t, pool, `SELECT id FROM public.auth_core__role WHERE mode = 'administration' AND name = '`+name+`'`, &id)
@@ -296,7 +263,7 @@ func TestBuiltInAdminRolesKeepEveryGrant(t *testing.T) {
 				adminaccess.RoleEditor, adminaccess.RoleViewer, adminaccess.RoleSystem} {
 				seededBefore[role] = roleSet(t, pool, role)
 			}
-			applySharedCorpus(t, pool)
+			applyCorpusWithout(t, pool, securityPermissionsFile)
 			after := allRoleGrants(t, pool)
 
 			// Each seeded role, its set before and after.
@@ -365,11 +332,14 @@ func TestBuiltInAdminRolesIsANoOpWithoutAuthCore(t *testing.T) {
 
 /* ── harness ───────────────────────────────────────────────────────────── */
 
+// newPoolBefore0263 is the corpus without 0263 and without 0322, the two
+// files that create the seed table.
 func newPoolBefore0263(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newEmptyDatabase(t)
 	applyBootstrapSchema(t, pool)
-	applyCorpusWithout(t, pool, builtInRolesFile)
+	applyCorpusWithout(t, pool, builtInRolesFile, securityPermissionsFile)
+	assertNoSeedTable(t, pool)
 	return pool
 }
 
@@ -378,25 +348,51 @@ func newLegacyPoolBefore0263(t *testing.T) *pgxpool.Pool {
 	pool := newEmptyDatabase(t)
 	applyBootstrapSchema(t, pool)
 	loadLegacyRBACMatrix(t, pool)
-	applyCorpusWithout(t, pool, builtInRolesFile)
+	applyCorpusWithout(t, pool, builtInRolesFile, securityPermissionsFile)
+	assertNoSeedTable(t, pool)
 	if n := len(roleSet(t, pool, adminaccess.RoleSystem)); n == 0 {
 		t.Fatal("premise: the legacy database has no administration system role")
 	}
 	return pool
 }
 
-func applyCorpusWithout(t *testing.T, pool *pgxpool.Pool, hidden string) {
+// applyCorpusWithout applies the shared corpus with the named files hidden.
+func applyCorpusWithout(t *testing.T, pool *pgxpool.Pool, hidden ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	if err := migrate.New(pool, withoutFile{FS: migrations.Files, hidden: hidden}).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply the shared corpus without %s: %v", hidden, err)
+	if err := migrate.New(pool, withoutFiles{FS: migrations.Files, hidden: hidden}).ApplyShared(ctx); err != nil {
+		t.Fatalf("apply the shared corpus without %v: %v", hidden, err)
 	}
+}
+
+func assertNoSeedTable(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
 	var present bool
 	queryRow(t, pool, `SELECT to_regclass('elitea_auth.admin_role_seeds') IS NOT NULL`, &present)
 	if present {
-		t.Fatalf("the corpus without %s already has the seed table", hidden)
+		t.Fatal("the corpus without 0263 and 0322 already has the seed table")
 	}
+}
+
+// withoutFiles hides several files of the corpus.
+type withoutFiles struct {
+	fs.FS
+	hidden []string
+}
+
+func (w withoutFiles) ReadDir(name string) ([]fs.DirEntry, error) {
+	entries, err := fs.ReadDir(w.FS, name)
+	if err != nil {
+		return nil, err
+	}
+	kept := entries[:0:0]
+	for _, entry := range entries {
+		if !slices.Contains(w.hidden, entry.Name()) {
+			kept = append(kept, entry)
+		}
+	}
+	return kept, nil
 }
 
 func execSQL(t *testing.T, pool *pgxpool.Pool, sql string) {
@@ -529,12 +525,6 @@ WHERE role.mode = 'administration'`)
 		t.Fatalf("iterate: %v", err)
 	}
 	return out
-}
-
-func sortedUnion(a, b []string) []string {
-	out := append(slices.Clone(a), b...)
-	slices.Sort(out)
-	return slices.Compact(out)
 }
 
 // rolesAPI mounts the role rename and delete of the administration mode.
