@@ -68,7 +68,9 @@ func auditReadFailed(w http.ResponseWriter, what string) {
 // auditSpan is one `centry.audit_events` row, with exactly the fields audit.py
 // serialises. Every column here exists in the table — verified against
 // legacy/plugins/tracing/models/audit_event.py, which owned the write path in
-// the legacy runtime, and against a live database.
+// the legacy runtime, and against a live database. One is not read from the
+// row: `user_email` is the account's current email, resolved at read time,
+// null for a user id whose account no longer exists (audit_identity.go).
 //
 // The write path in THIS service is internal/audit + internal/api/middleware/
 // audit.go. Until that landed nothing in the Go product wrote this table, so
@@ -131,27 +133,32 @@ func (h *Handler) listAuditSpans(
 		return []auditSpan{}, 0, nil
 	}
 
+	identity, err := h.resolveAuditIdentity(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
 	args := &argList{}
-	where := whereClause(filters.conditions("e", args, true))
+	where := whereClause(filters.conditions("e", identity.email, args, true))
 
 	var total int64
-	countSQL := fmt.Sprintf(`SELECT COUNT(*) FROM %s AS e WHERE %s`, auditTable, where)
+	countSQL := fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, identity.from, where)
 	if err := h.pool.QueryRow(ctx, countSQL, args.values...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count audit spans: %w", err)
 	}
 
-	// No JOIN: one audit_events row is one span, so `total` and the page can
+	// The only JOIN is the account table on its primary key (auditIdentity):
+	// one audit_events row is still one span, so `total` and the page can
 	// never disagree the way the admin user listing's LEFT JOIN made them.
 	listSQL := fmt.Sprintf(`
-SELECT e.id, e.timestamp, e.user_id, e.user_email, e.project_id, e.event_type, e.action,
+SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_id, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error, e.entity_name,
        e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id
-FROM %s AS e
+FROM %s
 WHERE %s
 ORDER BY %s
 LIMIT %s OFFSET %s`,
-		auditTable, where,
-		orderBy(listing.sortBy, listing.sortOrder, sortableSpanColumns, "timestamp", "e.id"),
+		identity.email, identity.from, where,
+		orderBy(listing.sortBy, listing.sortOrder, spanSortColumns(identity.email), "timestamp", "e.id"),
 		args.add(listing.limit), args.add(listing.offset))
 
 	pgRows, err := h.pool.Query(ctx, listSQL, args.values...)
@@ -205,6 +212,11 @@ type auditTrace struct {
 // (its timestamp plus its own duration) minus the earliest span START. A trace
 // whose spans are all instantaneous is 0ms, not NULL.
 //
+// `user_email` is not grouped on and not the MIN of a stored copy: it is the
+// email resolved at read time (auditIdentity) of the trace's first span that
+// names a user, or, when no span does, the first span's actor label. A
+// deleted person's trace therefore has no email.
+//
 // The trace key is traceKeySQL: a row stored with no trace id (before shared
 // 0301 gave every row one) is a trace of its own, keyed 'row-<id>', rather
 // than left out (ADR-0058 E10.1). `row_id` is that row's id, NULL for a real
@@ -218,11 +230,11 @@ SELECT ` + traceKeySQL + ` AS trace_id,
        COUNT(*) AS span_count,
        COUNT(*) FILTER (WHERE e.is_error) AS error_count,
        BOOL_OR(e.is_error) AS has_error,
-       MIN(e.user_email) AS user_email,
+       (ARRAY_AGG(%[1]s ORDER BY e.user_id IS NULL, e.timestamp, e.id))[1] AS user_email,
        MIN(e.project_id) AS project_id,
        ARRAY_AGG(DISTINCT e.event_type) AS event_types
-FROM %s AS e
-WHERE %s
+FROM %[2]s
+WHERE %[3]s
 GROUP BY 1`
 
 // traceKeySQL is the trace a row belongs to: its trace id, or for a row
@@ -276,8 +288,13 @@ func (h *Handler) listAuditTraces(
 		return []auditTrace{}, 0, nil
 	}
 
+	identity, err := h.resolveAuditIdentity(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
 	args := &argList{}
-	aggregate := fmt.Sprintf(traceAggregateSQL, auditTable, whereClause(filters.conditions("e", args, false)))
+	aggregate := fmt.Sprintf(traceAggregateSQL,
+		identity.email, identity.from, whereClause(filters.conditions("e", identity.email, args, false)))
 	outerWhere := whereClause(traceDurationConditions(filters, args))
 
 	var total int64
@@ -377,7 +394,7 @@ func (h *Handler) AuditTraceHeatmap(w http.ResponseWriter, r *http.Request) {
 // it into ">10s" (the CASE's else) would invent latency that was never measured.
 const spanHeatmapSQL = `
 SELECT %[3]s AS bucket, %[4]s AS band, COUNT(*)
-FROM %[1]s AS e
+FROM %[1]s
 WHERE e.duration_ms IS NOT NULL AND %[2]s
 GROUP BY 1, 2`
 
@@ -389,7 +406,7 @@ WITH a AS (
            MIN(e.timestamp) AS start_time,
            (MAX(EXTRACT(EPOCH FROM e.timestamp) + COALESCE(e.duration_ms, 0) / 1000)
             - MIN(EXTRACT(EPOCH FROM e.timestamp))) * 1000 AS duration_ms
-    FROM %[1]s AS e
+    FROM %[1]s
     WHERE %[2]s
     GROUP BY 1
 )
@@ -454,14 +471,18 @@ func (h *Handler) countHeatmapCells(
 		return counts, 0, nil
 	}
 
+	identity, err := h.resolveAuditIdentity(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
 	columns := heatmapColumns[template]
 	args := &argList{}
 	// The trace heatmap's duration filter applies to the aggregate, so like the
 	// trace listing it is kept out of the span-level WHERE.
 	spanLevelDuration := template == spanHeatmapSQL
 	query := fmt.Sprintf(template,
-		auditTable,
-		whereClause(filters.conditions("e", args, spanLevelDuration)),
+		identity.from,
+		whereClause(filters.conditions("e", identity.email, args, spanLevelDuration)),
 		bucketExpression(columns[0], interval),
 		bandExpression(columns[1]))
 

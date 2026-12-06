@@ -52,6 +52,7 @@ import (
 type auditSpanRow struct {
 	ID         int64    `json:"id"`
 	Timestamp  *string  `json:"timestamp"`
+	UserID     *int64   `json:"user_id"`
 	UserEmail  *string  `json:"user_email"`
 	ProjectID  *int64   `json:"project_id"`
 	EventType  string   `json:"event_type"`
@@ -173,10 +174,30 @@ type seedSpan struct {
 	toolName   string
 }
 
+// seedAccount is the id of the account with this email, created on first use.
+// The reads resolve a row's email from the account its user id names
+// (ADR-0058 E11.1a), so a seeded row's email is its account's.
+func seedAccount(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+	t.Helper()
+	var id int64
+	if err := pool.QueryRow(context.Background(), `
+INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1)
+ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
+RETURNING id`, email).Scan(&id); err != nil {
+		t.Fatalf("seed account: %v", err)
+	}
+	return id
+}
+
 func seedAuditEvents(t *testing.T, pool *pgxpool.Pool, spans []seedSpan) {
 	t.Helper()
 	ctx := context.Background()
 	for _, span := range spans {
+		// A row with no email names user 7, who has no account.
+		userID := int64(7)
+		if span.userEmail != "" {
+			userID = seedAccount(t, pool, span.userEmail)
+		}
 		var parent, tool any
 		if span.parentSpan != "" {
 			parent = span.parentSpan
@@ -188,10 +209,10 @@ func seedAuditEvents(t *testing.T, pool *pgxpool.Pool, spans []seedSpan) {
 INSERT INTO centry.audit_events
   (timestamp, user_id, user_email, project_id, event_type, action, http_method,
    status_code, duration_ms, is_error, tool_name, trace_id, span_id, parent_span_id)
-VALUES ($1, 7, $2, $3, $4, $5, 'GET', $6, $7, $8, $9, $10, $11, $12)`,
+VALUES ($1, $13, $2, $3, $4, $5, 'GET', $6, $7, $8, $9, $10, $11, $12)`,
 			baseInstant.Add(span.offset), span.userEmail, span.projectID, span.eventType,
 			span.action, span.statusCode, span.durationMS, span.isError, tool,
-			span.traceID, span.spanID, parent)
+			span.traceID, span.spanID, parent, userID)
 		if err != nil {
 			t.Fatalf("seed audit event: %v", err)
 		}
@@ -300,8 +321,10 @@ func TestAuditTrailFiltersAreAppliedByTheServer(t *testing.T) {
 		{"comma-separated event_type set", "event_type=api,tool", []string{"invoke", "list_agents"}},
 		{"errors only", "is_error=true", []string{"invoke"}},
 		{"project", "project_id=2", []string{"invoke"}},
-		{"user", "user_id=7", []string{"completion", "invoke", "list_agents"}},
-		{"search matches the tool name, not just the action", "search=github_sea", []string{"invoke"}},
+		{"user", fmt.Sprintf("user_id=%d", seedAccount(t, pool, "bo@autotest.local")), []string{"invoke"}},
+		// No writer fills tool_name, and the search box does not name it
+		// (ADR-0058 E10.4a), so the search does not match it.
+		{"search does not match the tool name", "search=github_sea", nil},
 		{"search matches the user email", "search=cy@autotest", []string{"completion"}},
 		{"duration lower bound", "duration_min=800", []string{"completion", "invoke"}},
 		{"duration upper bound", "duration_max=800", []string{"list_agents"}},

@@ -1,0 +1,81 @@
+package eliteacore
+
+// The Audit Trail resolves a person's email when it is READ (ADR-0058
+// E11.1a, issue #2481).
+//
+// centry.audit_events.user_email is a copy of the address taken when the row
+// was written. Read from the row, it shows the address a person had then, and
+// it keeps showing it after the account is deleted. So every read here takes
+// the email of a row that names a user from the account table:
+//
+//   - a live account: its current email;
+//   - an account that no longer exists (deleted, erased): no email. The page
+//     shows "deleted user" with the id; the stored copy is never shown;
+//   - a row with no user id (a SCIM client's label, a system task): the
+//     stored actor label, as before.
+//
+// The join is on the primary key, so it adds at most one row per event and
+// the page can never disagree with its count.
+//
+// A database built without the account table (test fixtures that build only
+// centry.audit_events) still answers: the probe below finds the table absent
+// before any statement names it, and a user's email then reads as absent,
+// never as the stored copy. A probe and not a caught 42P01: PostgreSQL
+// resolves FROM names while parsing, so a guard inside the statement cannot
+// help (internal/infra/db/repos/analytics.go, userIdentities, says more).
+
+import (
+	"context"
+	"fmt"
+	"strings"
+)
+
+// auditUserTable is the account table a row's user id names.
+const auditUserTable = `public.auth_core__user`
+
+// auditIdentity is how one read finds the email of a row: the FROM clause
+// (the audit table as `e`, joined to the account table as `u` when it exists)
+// and the SQL expression of the row's email.
+type auditIdentity struct {
+	from  string
+	email string
+}
+
+// Both expressions keep the stored value only for a row with no user id: the
+// stored column there is an actor label, not a person's address.
+const (
+	auditEmailJoined = `CASE WHEN e.user_id IS NULL THEN e.user_email ELSE u.email END`
+	auditEmailAlone  = `CASE WHEN e.user_id IS NULL THEN e.user_email END`
+)
+
+// auditIdentityFor is the identity source with or without the account table.
+func auditIdentityFor(userTablePresent bool) auditIdentity {
+	if !userTablePresent {
+		return auditIdentity{from: auditTable + ` AS e`, email: auditEmailAlone}
+	}
+	return auditIdentity{
+		from:  auditTable + ` AS e LEFT JOIN ` + auditUserTable + ` AS u ON u.id = e.user_id`,
+		email: auditEmailJoined,
+	}
+}
+
+// resolveAuditIdentity probes for the account table. A failed probe is a
+// failure, not an absent table: answering "no table" for a dropped
+// connection would show every person as deleted with nothing reporting it.
+func (h *Handler) resolveAuditIdentity(ctx context.Context) (auditIdentity, error) {
+	var present bool
+	if err := h.pool.QueryRow(ctx,
+		`SELECT to_regclass($1) IS NOT NULL`, auditUserTable).Scan(&present); err != nil {
+		return auditIdentity{}, fmt.Errorf("probe the account table: %w", err)
+	}
+	return auditIdentityFor(present), nil
+}
+
+// escapeLikePattern escapes the LIKE wildcards in a search term, so `%`, `_`
+// and `\` match themselves (PostgreSQL's default LIKE escape is `\`). Copied
+// from internal/api/v2/supportassistant.
+func escapeLikePattern(term string) string {
+	replaced := strings.ReplaceAll(term, `\`, `\\`)
+	replaced = strings.ReplaceAll(replaced, "%", `\%`)
+	return strings.ReplaceAll(replaced, "_", `\_`)
+}

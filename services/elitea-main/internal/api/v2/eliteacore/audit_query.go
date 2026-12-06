@@ -26,6 +26,7 @@ package eliteacore
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -192,19 +193,17 @@ func (a *argList) add(value any) string {
 	return "$" + strconv.Itoa(len(a.values))
 }
 
-// conditions renders the filter set as SQL predicates against `alias`.
+// conditions renders the filter set as SQL predicates against `alias`;
+// `email` is the expression of the row's email (auditIdentity.email).
 //
 // `includeDuration` is false for the trace endpoints: there, `duration_min` /
 // `duration_max` describe the duration of the whole TRACE, which only exists
 // after the per-trace aggregation, so applying them to individual spans here
 // would silently filter on the wrong quantity.
-func (f auditFilters) conditions(alias string, args *argList, includeDuration bool) []string {
+func (f auditFilters) conditions(alias, email string, args *argList, includeDuration bool) []string {
 	var where []string
 	if f.search != "" {
-		pattern := args.add("%" + f.search + "%")
-		where = append(where, fmt.Sprintf(
-			"(%[1]s.action ILIKE %[2]s OR %[1]s.tool_name ILIKE %[2]s OR %[1]s.user_email ILIKE %[2]s OR %[1]s.model_name ILIKE %[2]s)",
-			alias, pattern))
+		where = append(where, searchCondition(alias, email, f.search, args))
 	}
 	if condition := f.tabCondition(alias, args); condition != "" {
 		where = append(where, condition)
@@ -235,6 +234,19 @@ func (f auditFilters) conditions(alias string, args *argList, includeDuration bo
 	}
 	where = append(where, f.rangeConditions(alias, args, includeDuration)...)
 	return where
+}
+
+// searchCondition is the free-text search (ADR-0058 E10.4a, E11.1a): the
+// action, the entity name, the HTTP route and the email the row resolves to
+// at read time, and nothing else, so the search box can name what it
+// searches. tool_name and model_name are not searched: no writer fills them.
+// The term's `%`, `_` and `\` match themselves, so `%` finds a literal per
+// cent sign rather than every row.
+func searchCondition(alias, email, term string, args *argList) string {
+	pattern := args.add("%" + escapeLikePattern(term) + "%")
+	return fmt.Sprintf(
+		"(%[1]s.action ILIKE %[2]s OR %[1]s.entity_name ILIKE %[2]s OR %[1]s.http_route ILIKE %[2]s OR (%[3]s) ILIKE %[2]s)",
+		alias, pattern, email)
 }
 
 func (f auditFilters) rangeConditions(alias string, args *argList, includeDuration bool) []string {
@@ -285,10 +297,11 @@ func whereClause(conditions []string) string {
 
 // sortableSpanColumns mirrors audit.py's `_SORT_WHITELIST`. The value is
 // interpolated into the ORDER BY, so this map is also what keeps the query
-// injection-free; an unknown `sort_by` falls back to `timestamp`.
+// injection-free; an unknown `sort_by` falls back to `timestamp`. `user_email`
+// sorts on the email resolved at read time (spanSortColumns).
 var sortableSpanColumns = map[string]string{
 	"timestamp":   "e.timestamp",
-	"user_email":  "e.user_email",
+	"user_email":  "",
 	"event_type":  "e.event_type",
 	"action":      "e.action",
 	"http_method": "e.http_method",
@@ -296,6 +309,14 @@ var sortableSpanColumns = map[string]string{
 	"duration_ms": "e.duration_ms",
 	"project_id":  "e.project_id",
 	"entity_name": "e.entity_name",
+}
+
+// spanSortColumns is sortableSpanColumns with `user_email` bound to the
+// email expression of this read.
+func spanSortColumns(email string) map[string]string {
+	columns := maps.Clone(sortableSpanColumns)
+	columns["user_email"] = "(" + email + ")"
+	return columns
 }
 
 // sortableTraceColumns mirrors audit_traces.py's `_SORT_WHITELIST`.
