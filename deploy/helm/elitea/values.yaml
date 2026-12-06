@@ -5033,10 +5033,12 @@ main:
         # minutes. Running out (DeadlineExceeded) fails the hook even with
         # continue, because the tool never got to decide.
         activeDeadlineSeconds: 600
+        # At the GKE Autopilot floor (50m CPU, 52Mi memory): Autopilot raises
+        # a smaller request and Argo CD then shows the Job OutOfSync (#1460).
         resources:
           requests:
-            cpu: 20m
-            memory: 32Mi
+            cpu: 50m
+            memory: 64Mi
           limits:
             memory: 64Mi
       # Overrides of the key file paths. Empty (the default): the file in the

@@ -173,7 +173,7 @@ spec:
             capabilities:
               drop: ["ALL"]
           resources:
-            {{- toYaml ($b.resources | default (dict "requests" (dict "cpu" "20m" "memory" "32Mi") "limits" (dict "memory" "64Mi"))) | nindent 12 }}
+            {{- toYaml ($b.resources | default (dict "requests" (dict "cpu" "50m" "memory" "64Mi") "limits" (dict "memory" "64Mi"))) | nindent 12 }}
       {{- /* Where elitea-main runs: a cluster whose pools are tainted or
              arch-pinned schedules the hook there too, or it stays Pending
              until its deadline and fails the upgrade. */}}

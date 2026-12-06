@@ -137,6 +137,8 @@ ok "the Role grants get (on the Job's Secrets by name) and create on secrets, no
 [ "$(sel Job "$JOB" '.spec.template.spec.containers[0].command[0]' "$TMP/default.yaml")" = /elitea-key-bootstrap ] || fail "the Job does not run /elitea-key-bootstrap"
 [ "$(sel Job "$JOB" '.spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem' "$TMP/default.yaml")" = true ] || fail "the Job's root filesystem is writable"
 [ "$(sel Job "$JOB" '.spec.template.spec.securityContext.runAsNonRoot' "$TMP/default.yaml")" = true ] || fail "the Job may run as root"
+[ "$(sel Job "$JOB" '.spec.template.spec.containers[0].resources.requests.cpu' "$TMP/default.yaml")" = 50m ] || fail "the Job's CPU request is not the Autopilot floor 50m"
+[ "$(sel Job "$JOB" '.spec.template.spec.containers[0].resources.requests.memory' "$TMP/default.yaml")" = 64Mi ] || fail "the Job's memory request is not 64Mi (Autopilot floor 52Mi)"
 [ "$(sel Job "$JOB" '.spec.backoffLimit' "$TMP/default.yaml")" -le 2 ] || fail "the Job's backoffLimit is not small"
 [ "$(sel Job "$JOB" '.spec.activeDeadlineSeconds' "$TMP/default.yaml")" -ge 600 ] || fail "the Job's activeDeadlineSeconds leaves no room for the image pull"
 ok "the Job runs the tool for every group, non-root, read-only, bounded"
