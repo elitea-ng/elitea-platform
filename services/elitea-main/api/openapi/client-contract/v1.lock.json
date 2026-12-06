@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.74",
+  "client_contract": "1.77",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",

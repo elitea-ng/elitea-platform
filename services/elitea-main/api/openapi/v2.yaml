@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.74"
+  x-elitea-client-contract: "1.77"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -377,6 +377,17 @@ components:
       required: false
       schema: { type: number }
       description: The duration bound in milliseconds (exclusive), applied as `duration_min` is.
+    AuditHeatmapZone:
+      name: tz
+      in: query
+      required: false
+      schema: { type: string, maxLength: 64, example: America/New_York }
+      description: >-
+        The viewer's IANA time zone. When the bucket is one day (a window of
+        more than 30 days), each bucket is a local day in this zone and its
+        `x` is that day's local midnight; shorter buckets stay on the UTC grid.
+        Without it day buckets start at UTC midnight. A name that is not an
+        IANA zone answers 400.
     AuditLimit:
       name: limit
       in: query
@@ -48550,6 +48561,7 @@ paths:
         - $ref: '#/components/parameters/AuditDateTo'
         - $ref: '#/components/parameters/AuditDurationMin'
         - $ref: '#/components/parameters/AuditDurationMax'
+        - $ref: '#/components/parameters/AuditHeatmapZone'
       responses:
         '200':
           description: The counts per band and bucket
@@ -48576,8 +48588,8 @@ paths:
         '400':
           description: >-
             date_from or date_to is missing, date_to is not after date_from
-            (`invalid_date_range` when it is earlier), or the window is too
-            wide to chart
+            (`invalid_date_range` when it is earlier), the window is too
+            wide to chart, or `tz` is not an IANA time zone
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -48611,6 +48623,7 @@ paths:
         - $ref: '#/components/parameters/AuditDateTo'
         - $ref: '#/components/parameters/AuditDurationMin'
         - $ref: '#/components/parameters/AuditDurationMax'
+        - $ref: '#/components/parameters/AuditHeatmapZone'
       responses:
         '200':
           description: The counts per band and bucket
@@ -48637,8 +48650,8 @@ paths:
         '400':
           description: >-
             date_from or date_to is missing, date_to is not after date_from
-            (`invalid_date_range` when it is earlier), or the window is too
-            wide to chart
+            (`invalid_date_range` when it is earlier), the window is too
+            wide to chart, or `tz` is not an IANA time zone
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

@@ -458,6 +458,10 @@ func (h *Handler) serveHeatmap(w http.ResponseWriter, r *http.Request, template,
 	if !ok {
 		return
 	}
+	loc, ok := heatmapZoneOrFail(w, r)
+	if !ok {
+		return
+	}
 	// Both bounds are required: without them there is no axis to draw and no
 	// way to choose a bucket width. The legacy runtime answers 400 here too.
 	if filters.dateFrom == nil || filters.dateTo == nil {
@@ -472,12 +476,15 @@ func (h *Handler) serveHeatmap(w http.ResponseWriter, r *http.Request, template,
 
 	interval := pickInterval(rangeSeconds)
 	slots := timeSlots(*filters.dateFrom, *filters.dateTo, interval)
+	if zoned(loc, interval) {
+		slots = zonedDaySlots(*filters.dateFrom, *filters.dateTo, loc)
+	}
 	if len(slots) > maxHeatmapBuckets {
 		apierr.WriteStatus(w, http.StatusBadRequest, "date range is too wide to chart")
 		return
 	}
 
-	counts, total, err := h.countHeatmapCells(r.Context(), filters, template, interval)
+	counts, total, err := h.countHeatmapCells(r.Context(), filters, template, interval, loc)
 	if err != nil {
 		auditReadFailed(w, what)
 		return
@@ -496,7 +503,7 @@ func (h *Handler) serveHeatmap(w http.ResponseWriter, r *http.Request, template,
 }
 
 func (h *Handler) countHeatmapCells(
-	ctx context.Context, filters auditFilters, template string, interval bucketInterval,
+	ctx context.Context, filters auditFilters, template string, interval bucketInterval, loc *time.Location,
 ) (map[[2]int64]int64, int64, error) {
 	counts := map[[2]int64]int64{}
 	if h.pool == nil {
@@ -512,11 +519,12 @@ func (h *Handler) countHeatmapCells(
 	// The trace heatmap's duration filter applies to the aggregate, so like the
 	// trace listing it is kept out of the span-level WHERE.
 	spanLevelDuration := template == spanHeatmapSQL
-	query := fmt.Sprintf(template,
-		identity.source(filters.search != ""),
-		whereClause(filters.conditions("e", identity.email, args, spanLevelDuration)),
-		bucketExpression(columns[0], interval),
-		bandExpression(columns[1]))
+	where := whereClause(filters.conditions("e", identity.email, args, spanLevelDuration))
+	bucket := bucketExpression(columns[0], interval)
+	if zoned(loc, interval) {
+		bucket = zonedDayBucketExpression(columns[0], args.add(loc.String()))
+	}
+	query := fmt.Sprintf(template, identity.source(filters.search != ""), where, bucket, bandExpression(columns[1]))
 
 	pgRows, err := h.pool.Query(ctx, query, args.values...)
 	if err != nil {

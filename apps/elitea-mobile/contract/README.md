@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.77
+
+| Area | What |
+|---|---|
+| Audit Trail heatmap time zone (ADR-0058 E10.7, issue 2479) | The two admin heatmap reads take an optional `tz`. Not `client` operations: the app uses none, and only the version line of the generated file changes (generated only, no UI). |
+
 ## Client contract 1.74
 
 | Area | What |
