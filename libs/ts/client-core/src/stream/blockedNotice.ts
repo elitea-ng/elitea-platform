@@ -128,6 +128,43 @@ export function blockedNoticesOf(response: unknown): readonly BlockedNotice[] {
   return parseBlockedNotices(record(response)?.blocked_notices);
 }
 
+/**
+ * The gateway refusal codes a desktop local turn fails with (the Rust host
+ * calls the gateway itself, ADR-0058 E6.5) and the notice kind each one is:
+ * the `notice_kinds` table of `conformance/llm-caller/contract.json`, which
+ * the host's `notice_kind` also follows (both tests read it).
+ */
+const GATEWAY_REFUSAL_KINDS: Readonly<Record<string, BlockedNoticeKind>> = {
+  'model_gateway.guardrail_blocked': 'guardrail',
+  'model_gateway.rate_limited': 'rate_limited',
+  'model_gateway.member_budget_exhausted': 'budget_exceeded',
+  'model_gateway.project_budget_exhausted': 'budget_exceeded',
+  'model_gateway.budget_exhausted': 'budget_exceeded',
+  'model_gateway.forbidden': 'access_denied',
+};
+
+/** What a local turn's failure carries (the desktop host's `error` event). */
+export interface GatewayRefusal {
+  readonly code: string;
+  readonly stage?: unknown;
+  readonly reference?: unknown;
+  readonly retry_after?: unknown;
+}
+
+/**
+ * The blocked notice of a gateway refusal code, or `undefined` for a code
+ * that is no refusal of a control. The code decides the kind; the stage,
+ * the reference and the wait are kept only when they fit (the same rules as
+ * `parseBlockedNotice`), so a refusal from an older gateway is a notice
+ * without them. A local turn has no control name: it comes only from the
+ * notices route, and only when the tenant allows it.
+ */
+export function gatewayRefusalNotice(refusal: GatewayRefusal): BlockedNotice | undefined {
+  const kind = Object.hasOwn(GATEWAY_REFUSAL_KINDS, refusal.code) ? GATEWAY_REFUSAL_KINDS[refusal.code] : undefined;
+  if (kind === undefined) return undefined;
+  return parseBlockedNotice({ kind, stage: refusal.stage, reference: refusal.reference, retry_after: refusal.retry_after, reported: false });
+}
+
 /** The placeholders a source string may hold. */
 export type BlockedNoticePlaceholder = 'policy' | 'retry' | 'reference';
 

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
+	"time"
 )
 
 // signalFixtureNames is the set of golden fixtures for the signal stream.
@@ -273,7 +273,6 @@ func TestSignalUnmappedSourcesRejectSignal(t *testing.T) {
 	}
 }
 
-
 // jsonSemanticEqual compares two decoded JSON values semantically: encoding/json
 // sorts map keys, so re-marshalled documents are canonically comparable while
 // key order is free. It is not a strict type check: the schema validation is the
@@ -311,5 +310,47 @@ func TestSignalTypeCategoryConsistency(t *testing.T) {
 	}
 	if full["event_type"] != "security_signal."+type_ {
 		t.Fatalf("event_type %q is not security_signal.%s", full["event_type"], type_)
+	}
+}
+
+// chain.status (E4.8a, issue 2395): an event validates with and without it,
+// with either value the relay writes, and a value outside the pattern is
+// refused, so a receiver can rely on the two forms.
+func TestChainStatusValidatesWithAndWithout(t *testing.T) {
+	schema := compileSchema(t)
+	without := loadSignalFixture(t, "security_signal_minimal.golden.json")
+	if _, ok := without["chain"].(map[string]any)["status"]; ok {
+		t.Fatal("the minimal fixture already carries chain.status")
+	}
+	if err := validate(t, schema, without); err != nil {
+		t.Fatalf("an event without chain.status was refused: %v", err)
+	}
+	for _, status := range []string{"broken_since=1", "broken_since=42", "unverifiable_since=7"} {
+		with := loadSignalFixture(t, "security_signal_minimal.golden.json")
+		with["chain"].(map[string]any)["status"] = status
+		if err := validate(t, schema, with); err != nil {
+			t.Fatalf("chain.status %q was refused: %v", status, err)
+		}
+	}
+	for _, status := range []string{"", "ok", "intact", "broken_since=0", "broken_since=", "broken_since=x", "unverifiable", "broken_since=3 "} {
+		bad := loadSignalFixture(t, "security_signal_minimal.golden.json")
+		bad["chain"].(map[string]any)["status"] = status
+		if err := validate(t, schema, bad); err == nil {
+			t.Fatalf("chain.status %q was accepted", status)
+		}
+	}
+	// The Go envelope writes the field only when set, so an event of an
+	// intact chain carries none.
+	raw, err := json.Marshal(Event{Chain: &Chain{Partition: "0", Sequence: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"status"`) {
+		t.Fatalf("an unmarked chain serialised a status: %s", raw)
+	}
+	security := FromAuditRow(AuditRow{ID: 9, EventType: "api", Action: "GET /x", Timestamp: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)})
+	security.Chain = &Chain{Partition: "0", Sequence: 2, PrevHash: strings.Repeat("a", 64), Hash: strings.Repeat("b", 64), Status: "broken_since=2"}
+	if err := validate(t, schema, security); err != nil {
+		t.Fatalf("an admin_audit event with chain.status was refused: %v", err)
 	}
 }

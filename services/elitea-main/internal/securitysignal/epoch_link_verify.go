@@ -311,3 +311,56 @@ func VerifyPartition(ctx context.Context, db DB, partition string, keys LinkKeyS
 	}
 	return out, nil
 }
+
+// EpochStartVerdict is how one epoch of a partition is anchored, as
+// CheckEpochStart finds it.
+type EpochStartVerdict struct {
+	// Start is how the epoch is anchored; empty when it has no first row.
+	Start EpochStart
+	// PrevPruned names a previous epoch retention deleted, whole or in part.
+	PrevPruned string
+	// Break is set when the anchor itself breaks the chain: a link that does
+	// not verify, a previous epoch that does not match it (even when the link
+	// is unsigned), or a missing epoch no prune or hold explains.
+	Break *Break
+	// FirstHash and FirstPrevHash are the first row's chain links.
+	FirstHash, FirstPrevHash []byte
+}
+
+// Verified reports an anchor that is trusted: no break, a stored first row,
+// a link that is signed and checked (or a genesis or legacy start), and no
+// pruned previous epoch the link could not be compared with.
+func (v EpochStartVerdict) Verified() bool {
+	return v.Break == nil && v.Start != "" && v.Start != LinkUnsigned && v.Start != LinkUnverified && v.PrevPruned == PrunedNone
+}
+
+const epochStartRowSQL = `
+SELECT id, signal_type, canonical, prev_hash, hash FROM elitea_runtime.security_signals
+ WHERE partition = $1 AND epoch = $2 AND partition_seq = 1`
+
+// CheckEpochStart checks the first row of (partition, epoch) the way the
+// verifier does (checkStart): the epoch link's signature with keys (nil:
+// none held) and the previous epoch against the link, or a legacy or genesis
+// start. It does not walk the epoch. The audit export relay (E4.8a) runs it
+// once per epoch it exports. A missing first row is a break.
+func CheckEpochStart(ctx context.Context, db DB, partition string, epoch int64, keys LinkKeySource) (EpochStartVerdict, error) {
+	var (
+		row     storedRow
+		verdict EpochStartVerdict
+	)
+	err := db.QueryRow(ctx, epochStartRowSQL, partition, epoch).Scan(&row.id, &row.signalType, &row.canonical, &verdict.FirstPrevHash, &verdict.FirstHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		verdict.Break = &Break{Partition: partition, Epoch: epoch, PartitionSeq: 1, Reason: "the first row of the epoch is missing"}
+		return verdict, nil
+	}
+	if err != nil {
+		return verdict, fmt.Errorf("read security signals: %w", err)
+	}
+	report := Report{Partition: partition, Epoch: epoch}
+	brk, err := checkStart(ctx, db, &report, &row, keys)
+	if err != nil {
+		return verdict, err
+	}
+	verdict.Start, verdict.PrevPruned, verdict.Break = report.Start, report.PrevPruned, brk
+	return verdict, nil
+}
