@@ -67,18 +67,12 @@ export function useStoredBlockedNotices(
 ): readonly BlockedNotice[] {
   const runId = storedNoticeRun(message);
   const key = projectId !== null && runId !== null ? `${projectId}:${runId}` : null;
-  const [found, setFound] = useState<{ key: string; route: RunNotices } | null>(() =>
-    key !== null && cache.has(key) ? { key, route: cache.get(key) as RunNotices } : null,
-  );
+  // Only a read finished in this view lands in state, from the read's callback; a cached run is read during render.
+  const [found, setFound] = useState<{ key: string; route: RunNotices } | null>(null);
 
   useEffect(() => {
     if (key === null || projectId === null || runId === null) return undefined;
-    const cached = cache.get(key);
-    if (cached !== undefined) {
-      setFound({ key, route: cached });
-      return undefined;
-    }
-    if (knownEmpty(key, Date.now())) return undefined;
+    if (cache.has(key) || knownEmpty(key, Date.now())) return undefined;
     const controller = new AbortController();
     void reader(projectId, runId, controller.signal).then((route) => {
       if (controller.signal.aborted) return;
@@ -88,6 +82,6 @@ export function useStoredBlockedNotices(
     return () => controller.abort();
   }, [key, projectId, runId, reader]);
 
-  const route = found !== null && found.key === key ? found.route : NO_RUN_NOTICES;
+  const route = (found !== null && found.key === key ? found.route : key !== null ? cache.get(key) : undefined) ?? NO_RUN_NOTICES;
   return turnBlockedNotices(message.failure?.notice, { blocked: route.blocked, old: route.notices });
 }
