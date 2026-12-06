@@ -4798,6 +4798,17 @@ main:
     # read-only at mountPath. Empty mounts nothing.
     secretName: ""
     mountPath: /etc/elitea/audit-export
+    # The security signal switch of the two environment sinks (otlp,
+    # webhook), ADR-0058 E0.8b: ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED.
+    # Consulted only while main.securitySignals.exportEnabled is true (the
+    # whole-feature gate: false sends no signal anywhere).
+    #   unset (the default): each sink's record decides, and an unset record
+    #     falls back to the install: on for a fresh install, OFF after an
+    #     upgrade, so an existing SIEM never receives a new event type
+    #     without notice. elitea-main logs one notice per sink that is off.
+    #   true / false: on / off for both sinks, whatever the record says.
+    # Leave `enabled` out (or null) for unset; never "" or a default.
+    signals: {}
     # Expiry before export (ADR-0058 E4.9): how long an expired row an
     # ENABLED export sink has not received is kept before retention deletes
     # it anyway. Past it the row is deleted, the loss is counted
@@ -4947,30 +4958,81 @@ main:
       # How long after a window's end it is swept
       # (ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE), seconds, 0..300.
       graceSeconds: 10
-    # The key files (ADR-0058 E0.14). Each names a file, or for the sink keys
-    # a directory, at which a key Secret is mounted, never a key value. Empty
-    # means the key is missing and its feature is off: elitea-main and the
-    # gateway still start, and posture names the missing key. The key
-    # bootstrap Job and the Secret mounts are E0.14c (#2639); until it lands,
-    # the chart mounts no key, so mount the Secrets with your own overlay (a
-    # Kustomize patch or a post-renderer) and point these at them.
+    # The whole-feature gate of the signal stream on the audit export
+    # (ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED, ADR-0058 E0.8a/E0.8b). false:
+    # no signal leaves on any sink, whatever a sink's own switch says
+    # (main.auditExport.signals.enabled for the environment sinks). true:
+    # each sink's switch decides. Default false until E0.9b (#2634).
+    exportEnabled: false
+    # The security signal keys (ADR-0058 decision 7, E0.14). The chart never
+    # renders key material. A pre-install/pre-upgrade hook Job
+    # (templates/securitySignals/, Argo CD PreSync) runs elitea-key-bootstrap,
+    # which creates each missing key Secret ONCE and never changes an existing
+    # one, so every render is byte-identical and an Argo CD sync never rolls a
+    # key. The Secrets are mounted with optional: true: elitea-main and the
+    # gateway start without them (posture and the key state metric name the
+    # missing key) when the Job did not run (rendered YAML applied by hand,
+    # hooks skipped).
+    #
+    # The Job-created Secrets carry no app.kubernetes.io/instance label, so
+    # `helm uninstall` and an Argo CD prune keep them on purpose: losing the
+    # deployment HMAC key or a pseudonym key loses the joins (dedup keys,
+    # pseudonyms) with every signal already stored. Back them up
+    # (deployment/operations: Backups).
     keys:
-      # elitea-main: the deployment HMAC key (ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE).
-      hmacKeyFile: ""
-      # elitea-main: the checkpoint and epoch link signing key
-      # (ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE).
-      signingKeyFile: ""
-      # elitea-main: the gateway's signing public keys
-      # (ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE).
-      gatewayPublicKeysFile: ""
-      # elitea-main: the directory of the operator sinks' pseudonym keys
-      # (ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR) and the sinks that need one,
-      # comma separated (ELITEA_SECURITY_SIGNALS_SINK_NAMES).
-      sinkKeysDir: ""
+      # elitea-main's keys: hmac-key.json (the deployment HMAC key),
+      # signing-key.json (checkpoint and epoch link signing) and
+      # gateway-public-keys.json (the gateway's signing public keys).
+      main:
+        # A Secret you create and fill (for example from your secret manager
+        # through externalSecrets) with the three data keys above. Set: the
+        # Job creates no main Secret and no sink Secret. Empty: the Job
+        # creates elitea-security-signal-keys.
+        existingSecret: ""
+        mountPath: /etc/elitea/security-signal-keys/main
+      # The LLM gateway's keys: content-digest-key.json and signing-key.json.
+      # Main's gateway-public-keys.json is derived from this Secret when the
+      # Job creates the main Secret; with only one of the two existingSecret
+      # values set, put the matching gateway-public-keys.json into the main
+      # Secret yourself.
+      gateway:
+        # Set: the Job creates no gateway Secret. Empty: the Job creates
+        # elitea-security-signal-gateway-keys.
+        existingSecret: ""
+        mountPath: /etc/elitea/security-signal-keys/gateway
+      # The operator sinks that get a pseudonym key, comma separated DNS
+      # labels (ELITEA_SECURITY_SIGNALS_SINK_NAMES). Empty by default; the
+      # operator sink values of E4.x add names here. Each sink's key is the
+      # Secret <sinks.secretPrefix><name>, data key <name>.json, created by
+      # the Job unless main.existingSecret is set (then you create them).
       sinkNames: ""
-      # The LLM gateway: its content digest key
-      # (ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE) and its signal
-      # signing key (ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE).
+      sinks:
+        secretPrefix: elitea-security-signal-sink-
+        mountPath: /etc/elitea/security-signal-keys/sinks
+      # The bootstrap Job.
+      bootstrap:
+        # What a failed call to the Kubernetes API does: continue (the
+        # default) logs the failure in the Job's pod and lets the install or
+        # upgrade go on, and the services run without the keys it did not
+        # create, which posture names as missing; abort fails the hook, and
+        # with it the install, upgrade or Argo CD sync. Strict installs set
+        # abort. A configuration error (a bad sink name) fails the hook in
+        # both modes.
+        onFailure: continue
+        backoffLimit: 1
+        activeDeadlineSeconds: 180
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            memory: 64Mi
+      # Overrides of the key file paths. Empty (the default): the file in the
+      # mounts above. A path you set wins, for keys you mount yourself.
+      hmacKeyFile: ""
+      signingKeyFile: ""
+      gatewayPublicKeysFile: ""
+      sinkKeysDir: ""
       gatewayContentDigestKeyFile: ""
       gatewaySigningKeyFile: ""
 
