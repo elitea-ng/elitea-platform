@@ -234,12 +234,12 @@ CREATE TABLE centry.notifications (
     id serial PRIMARY KEY,
     uuid uuid NOT NULL UNIQUE,
     is_seen boolean NOT NULL,
-    project_id integer NOT NULL,
+    project_id integer,
     user_id integer NOT NULL,
     meta jsonb NOT NULL,
     event_type varchar NOT NULL,
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz
 );`); err != nil {
 		testPool.Close()
 		drop()

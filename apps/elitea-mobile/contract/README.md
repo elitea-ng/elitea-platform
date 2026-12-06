@@ -185,6 +185,12 @@ Reduced motion shows the still only and downloads nothing else.
 |---|---|
 | User activity summary (ADR-0058 E10.4b, issue 2707) | One admin read enters the spec (`getUserActivitySummary`). It is not a `client` operation: the app uses none, and the generated client changes only in its contract header. |
 
+## Client contract 1.75
+
+| Area | What |
+|---|---|
+| Platform notifications (ADR-0058 E11.5a, issue 2485) | `Notification.scope` (`platform` or `project`, regenerated here); `project_id` is `0` for a platform row. `notificationScope` (`src/api/queries/notifications.ts`) trusts a known `scope` and falls back to `project_id` for an unknown one or none. The notifications stream accepts a platform frame on any project's bell; the inbox renders the row like any other. A server before 1.75 never writes one. |
+
 ## Client contract 1.74
 
 | Area | What |

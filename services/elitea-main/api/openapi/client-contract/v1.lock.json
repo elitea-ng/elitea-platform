@@ -20509,6 +20509,13 @@
                       "project_id": {
                         "type": "integer"
                       },
+                      "scope": {
+                        "type": "string",
+                        "enum": [
+                          "platform",
+                          "project"
+                        ]
+                      },
                       "updated_at": {
                         "type": "string",
                         "nullable": true
@@ -41265,6 +41272,13 @@
                 },
                 "project_id": {
                   "type": "integer"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "platform",
+                    "project"
+                  ]
                 },
                 "updated_at": {
                   "type": "string",

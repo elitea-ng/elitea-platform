@@ -1000,6 +1000,13 @@ SELECT h.updated_at < $2 AND NOT `+runHeldSQL+` AND `+exportReleasedSQL("$3", "$
 	if _, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.ephemeral_agents WHERE execution_id = $1`, runID); err != nil {
 		return false, fmt.Errorf("run steps: delete sub-agents: %w", err)
 	}
+	// The run's approval ledger rows (0211) follow its step records (issue
+	// 2484, ADR-0058 E11.4): the same eligibility, hold and export checks
+	// above admit them. The ledger's trigger (0315) refuses every other
+	// delete, so the transaction names this run first.
+	if err := deleteRunApprovals(ctx, tx, runID); err != nil {
+		return false, err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.run_step_heads WHERE run_id = $1`, runID); err != nil {
 		return false, fmt.Errorf("run steps: delete head: %w", err)
 	}

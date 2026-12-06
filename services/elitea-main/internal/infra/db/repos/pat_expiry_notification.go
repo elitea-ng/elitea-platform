@@ -56,9 +56,12 @@ const PATExpiryNotificationEventType = "personal_access_token_expiring"
 //	           filters on user_id alone (queries/notifications.sql), so
 //	           ELITEA-0756's scoping is a property of this value and nothing
 //	           else.
-//	ProjectID  satisfies centry.notifications.project_id, which is NOT NULL. It
-//	           carries no meaning for this event — Settings › Tokens is not
-//	           project-scoped and the client's href resolver ignores it.
+//
+// The notice names no project: Settings › Tokens is not project-scoped, so
+// the row is a platform notification with a NULL project_id (shared 0316,
+// issue 2485). It used to borrow one (the token's bound project, else one
+// the owner owned or belonged to, else 0) only because the column was NOT
+// NULL.
 
 // PATExpiryNotificationRepository reads the tokens due a warning and writes
 // the notification plus its mark.
@@ -107,29 +110,17 @@ func NewPATExpiryNotificationRepository(pool *pgxpool.Pool) (*PATExpiryNotificat
 //	user_id IS NOT NULL             there is no one to notify otherwise, and
 //	                                notifications.user_id is NOT NULL.
 //
-// The project id is the token's bound project when it has one, else any
-// project its owner owns, else any project its owner is a member of, else 0 —
-// see the candidate-type note above for why the value carries no meaning here.
-// It must be SOMETHING because the column is NOT NULL.
+// No project is selected: the notice is a platform notification (see the
+// candidate-type note above).
 const patExpiryCandidateQuery = `
 SELECT
     token.id,
     COALESCE(token.name, '')::text AS name,
     token.user_id,
-    COALESCE(
-        binding.project_id,
-        (SELECT owned.id FROM centry.project AS owned
-          WHERE owned.owner_id = token.user_id ORDER BY owned.id LIMIT 1),
-        (SELECT assignment.project_id FROM public.auth_core__project_user_role AS assignment
-          WHERE assignment.user_id = token.user_id ORDER BY assignment.project_id LIMIT 1),
-        0
-    )::integer AS project_id,
     token.expires
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_lifecycle AS lifecycle
        ON lifecycle.token_id = token.id
-LEFT JOIN elitea_identity.token_project_binding AS binding
-       ON binding.token_id = token.id
 WHERE token.expires IS NOT NULL
   AND token.user_id IS NOT NULL
   AND token.expires > $1
@@ -169,7 +160,7 @@ func (r *PATExpiryNotificationRepository) ListPATsNeedingExpiryNotice(
 		var candidate patexpiry.Candidate
 		if err := rows.Scan(
 			&candidate.TokenID, &candidate.Name, &candidate.UserID,
-			&candidate.ProjectID, &candidate.Expires,
+			&candidate.Expires,
 		); err != nil {
 			return nil, fmt.Errorf("scan token needing an expiry notice: %w", err)
 		}
@@ -226,8 +217,8 @@ RETURNING token_id`, candidate.TokenID, candidate.Expires, now.UTC()).Scan(&clai
 
 	if _, err := tx.Exec(ctx, `
 INSERT INTO centry.notifications (is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-VALUES (FALSE, $1, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
-		candidate.ProjectID, candidate.UserID, meta, PATExpiryNotificationEventType,
+VALUES (FALSE, NULL, $1, $2::jsonb, $3, now(), now())`,
+		candidate.UserID, meta, PATExpiryNotificationEventType,
 	); err != nil {
 		return false, fmt.Errorf("insert token %d expiry notification: %w", candidate.TokenID, err)
 	}
