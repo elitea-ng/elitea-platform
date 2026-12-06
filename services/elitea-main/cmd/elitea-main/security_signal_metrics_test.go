@@ -15,7 +15,7 @@ import (
 )
 
 func TestMainMetricsListenerServesTheSignalMetrics(t *testing.T) {
-	signals := installSecuritySignals(func(string) (string, bool) { return "", false }, true)
+	signals := mustInstallSecuritySignals(t, func(string) (string, bool) { return "", false }, true)
 	t.Cleanup(signals.uninstall)
 	m := securitySignalMetrics(signals)
 	if m == nil {

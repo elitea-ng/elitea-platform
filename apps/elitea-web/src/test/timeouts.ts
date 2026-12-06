@@ -12,8 +12,11 @@
  * config-level `testTimeout`. Outside coverage the scale is 1 and nothing
  * changes.
  *
- * Waits passed to one `findBy*`/`waitFor` call are left alone: they return as
- * soon as their assertion holds and are not budgets.
+ * A `{ timeout }` passed to one `findBy*`/`waitFor` call REPLACES the scaled
+ * `asyncUtilTimeout` for that call. A wait returns as soon as its assertion
+ * holds, but its timeout is still a ceiling: a literal one stays the same under
+ * coverage while the page it waits for gets 2-3x slower (EditApplication's
+ * writer-controls test, PR 3269 CI). Pass none, or pass `testTimeout(N)`.
  */
 
 /** Parses a scale value. Anything that is not a finite number of at least 1 reads as 1. */

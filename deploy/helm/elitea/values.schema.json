@@ -97,6 +97,221 @@
             }
           }
         },
+        "securitySignals": {
+          "description": "The security signal store (ADR-0058 decision 8, E0.10b #2635): one ELITEA_SECURITY_SIGNALS_* variable of elitea-main per key (templates/main/_security-signals.tpl). The bounds here are the bounds elitea-main checks at start-up (internal/securitysignal/config.go); the Go test TestChartSchemaHasTheGoBounds keeps them equal. A value here is the boot default; a key saved in the security_signals section wins over it.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "The store switch. Validated; applied by E0.15a (#2561)."
+            },
+            "enabledCategories": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "access",
+                  "content",
+                  "derived",
+                  "device",
+                  "egress",
+                  "platform",
+                  "resource",
+                  "sandbox",
+                  "tool"
+                ]
+              },
+              "anyOf": [
+                {
+                  "maxItems": 0
+                },
+                {
+                  "contains": {
+                    "const": "platform"
+                  }
+                }
+              ],
+              "description": "The recorded categories; empty is every category. A list must include platform."
+            },
+            "coalescingWindowSeconds": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 3600,
+              "description": "The coalescing window, seconds."
+            },
+            "contentLevelCeiling": {
+              "type": "string",
+              "enum": [
+                "metadata",
+                "reference",
+                "excerpt"
+              ]
+            },
+            "defaultIdentityMode": {
+              "type": "string",
+              "enum": [
+                "identified",
+                "pseudonymous"
+              ]
+            },
+            "addressTruncation": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "export": {
+                  "type": "string",
+                  "enum": [
+                    "truncated",
+                    "full"
+                  ]
+                },
+                "ledgerDelayHours": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 720,
+                  "not": {
+                    "minimum": 1,
+                    "maximum": 23
+                  },
+                  "description": "Hours the ledger keeps the clear client address: 0 is automatic (the longest rule window, at least 24 hours); a set value is 24 to 720 and never shorter than the longest rule window."
+                },
+                "sweepIntervalSeconds": {
+                  "type": "integer",
+                  "minimum": 60,
+                  "maximum": 86400,
+                  "description": "The address sweeper's interval, seconds."
+                },
+                "sweepBatch": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "description": "Rows one address sweep statement takes."
+                }
+              }
+            },
+            "buffer": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "authenticatedBudget": {
+                  "type": "integer",
+                  "minimum": 64,
+                  "maximum": 65536,
+                  "description": "Request-path buffer entries for signals of an authenticated caller."
+                },
+                "preAuthBudget": {
+                  "type": "integer",
+                  "minimum": 64,
+                  "maximum": 65536,
+                  "description": "Request-path buffer entries for pre-authentication signals."
+                }
+              }
+            },
+            "preAuthAggregation": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tableSize": {
+                  "type": "integer",
+                  "minimum": 64,
+                  "maximum": 65536,
+                  "description": "Aggregation table entries per second."
+                },
+                "prefixKeys": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1024,
+                  "description": "Keys of one /24 or /48 with an entry of their own per reason and second."
+                }
+              }
+            },
+            "rowCaps": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "perKey": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "description": "Ledger rows per dedup key per minute."
+                },
+                "perPrefix": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "description": "Ledger rows per /24 or /48 per minute."
+                },
+                "trackedKeys": {
+                  "type": "integer",
+                  "minimum": 1024,
+                  "maximum": 1048576,
+                  "description": "Dedup keys and prefixes tracked per minute."
+                }
+              }
+            },
+            "windowSweeper": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "intervalSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60,
+                  "description": "The coalescing window sweeper's interval, seconds."
+                },
+                "graceSeconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 300,
+                  "description": "How long after a window's end it is swept, seconds."
+                }
+              }
+            },
+            "keys": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Mounted key file paths (absolute) or empty (the key is missing, its feature off). Never a key value.",
+              "properties": {
+                "hmacKeyFile": {
+                  "type": "string",
+                  "pattern": "^(/[^,\\s]*)?$",
+                  "maxLength": 4096
+                },
+                "signingKeyFile": {
+                  "type": "string",
+                  "pattern": "^(/[^,\\s]*)?$",
+                  "maxLength": 4096
+                },
+                "gatewayPublicKeysFile": {
+                  "type": "string",
+                  "pattern": "^(/[^,\\s]*)?$",
+                  "maxLength": 4096
+                },
+                "sinkKeysDir": {
+                  "type": "string",
+                  "pattern": "^(/[^,\\s]*)?$",
+                  "maxLength": 4096
+                },
+                "sinkNames": {
+                  "type": "string",
+                  "pattern": "^([a-z0-9][a-z0-9_-]{0,62}(,[a-z0-9][a-z0-9_-]{0,62})*)?$"
+                },
+                "gatewayContentDigestKeyFile": {
+                  "type": "string",
+                  "pattern": "^(/[^,\\s]*)?$",
+                  "maxLength": 4096
+                },
+                "gatewaySigningKeyFile": {
+                  "type": "string",
+                  "pattern": "^(/[^,\\s]*)?$",
+                  "maxLength": 4096
+                }
+              }
+            }
+          }
+        },
         "securitySignalAlerts": {
           "description": "The security signal alerts (ADR-0058 decision 9, templates/main/security-signals-monitoring.yaml). Typed here: the keys of E0.17 (#2643); a window is a Prometheus duration, a threshold a whole number of at least 1.",
           "type": "object",

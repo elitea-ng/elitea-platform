@@ -26,3 +26,13 @@
 [data-testid^='admin-access-suggestion-'] {
   display: none !important;
 }
+
+/* The access review export's period on Access defaults to the first day of last
+   month and today, so it moves with the date of the run. Its pixels are masked
+   (`adminVolatileRegions`), but a native date input sizes itself to the text it
+   shows: on 2026-12-06 "To" grew 1px and pushed "What" and "Download" right
+   (PR 3272's visual job, after midnight UTC). A fixed width keeps the row's
+   layout independent of the date. */
+[data-testid='admin-access-review-date'] {
+  width: 10rem !important;
+}

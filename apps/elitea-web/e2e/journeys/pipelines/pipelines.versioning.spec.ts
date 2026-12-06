@@ -29,6 +29,7 @@ import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, clickCreateButton, delet
 import {
   COMPILER_LEGAL_NODE_ID,
   addNodeThroughMenu,
+  awaitPipelineEditorAfterCreate,
   parseStoredGraph,
   readDefaultPipelineVersionId,
   readStoredPipelineVersion,
@@ -61,7 +62,7 @@ async function createPipelineThroughUi(page: Page, name: string): Promise<string
   await panel.getByTestId('agent-description-input').fill(`${AUTOTEST_PREFIX}JRNY-016b versioning`);
   await page.getByTestId('pipeline-save-button').click();
 
-  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
+  await awaitPipelineEditorAfterCreate(page);
   const id = /\/app\/pipelines\/latest\/(\d+)/.exec(page.url())?.[1];
   expect(id, 'create must navigate to the backend-assigned pipeline id').toBeTruthy();
   createdIds.push(id as string);

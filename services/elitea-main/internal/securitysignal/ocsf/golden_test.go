@@ -130,6 +130,11 @@ func withClassFields(e auditexport.Event) auditexport.Event {
 		// A delegation the worker refused (#2366).
 		e.Signal.API = "delegation.agent_tool"
 		e.Signal.SrcEndpoint = &auditexport.SignalEndpoint{SvcName: "elitea-worker"}
+	case "access.authz_denied":
+		// A refused request from outside: the route template and the
+		// exported client address (E7.4, #2432), truncated by default.
+		e.Signal.API = "/api/v2/projects/{projectID}/applications"
+		e.Signal.ClientAddress = securitysignal.ExportClientAddress(e.Signal.Type, "203.0.113.9", false)
 	}
 	if e.Signal.Category == securitysignal.DerivedCategory {
 		e.Signal.Count = 6
@@ -225,7 +230,9 @@ func missing(t *testing.T) []missingCase {
 	// 4001: an invalid run token with no destination.
 	token := build("egress.token_invalid", 8005)
 	// 6003: a refused remote agent assertion is a call from outside: it
-	// names its operation but has no src_endpoint until #2432.
+	// names its operation, and without an exported client address (the
+	// address was not resolved, or the relay set none) it has no
+	// src_endpoint.
 	inbound := build("access.delegation_refused", 8006)
 	inbound.Signal.API, inbound.Signal.SrcEndpoint = "mcp.endpoint", nil
 	// 6003: a credential denied to an agent session names no person.
@@ -238,7 +245,11 @@ func missing(t *testing.T) []missingCase {
 	// src_endpoint are present.
 	agentCaller := build("access.delegation_refused", 8008)
 	agentCaller.Actor = auditexport.Actor{Type: "agent", ID: "2", Role: "subject"}
+	// 6003: a refused request whose client address was not resolved.
+	noAddress := build("access.authz_denied", 8009)
+	noAddress.Signal.ClientAddress = ""
 	return []missingCase{
+		{"6003 refused request without an address", noAddress, []string{"actor", "api", "src_endpoint"}},
 		{"3002 without user", authn, []string{"user"}},
 		{"3005 without user", membership, []string{"user", "privileges"}},
 		{"3004 without entity", role, []string{"entity"}},

@@ -509,6 +509,30 @@ async function settledNodeCount(page: Page): Promise<number> {
 }
 
 /**
+ * After Save on the create page, wait until the EDIT page has replaced it and its canvas holds the stored graph.
+ *
+ * The URL is not that signal. The router commits `/pipelines/latest/<id>` first and then loads the edit route's
+ * code-split chunk; until it arrives the create page stays mounted under the new URL, with its own configuration pane,
+ * canvas and END node (native run 47578489890: a snapshot right after the Save click shows `/latest/26` over
+ * `create-pipeline-workspace`). A step that ran then acted on a page about to be thrown away: it folded the create
+ * page's pane, and the edit page mounted with its own pane open, so "Expand the configuration panel" never came. The
+ * edit page's canvas also mounts before the stored document is drawn on it, so a one-shot read of its node ids could
+ * see END alone. Every pipeline created through the form is stored with the starter graph
+ * (`shared/lib/pipelineStarterTemplate.ts`), so "a node besides END is drawn" is the settled state.
+ */
+export async function awaitPipelineEditorAfterCreate(page: Page): Promise<void> {
+  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
+  await expect(page.getByTestId('create-pipeline-workspace'), 'the create page must give way to the editor').toHaveCount(0, {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId('pipeline-config-tab'), 'the editor must render its configuration pane').toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.react-flow__node[data-id="END"]'), 'the editor must draw its canvas').toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(AUTHORED_NODES), 'a new pipeline must open on the starter graph, not on END alone').not.toHaveCount(0, {
+    timeout: 20_000,
+  });
+}
+
+/**
  * Folds the left configuration pane and closes the on-demand right TestPanel
  * (if open) so the canvas has the page's full width.
  */

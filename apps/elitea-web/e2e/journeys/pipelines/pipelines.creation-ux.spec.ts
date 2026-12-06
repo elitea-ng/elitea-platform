@@ -17,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX, clickCreateButton } from '../../fixtures/api';
-import { createPipelineThroughApi, deletePipeline, type CreatedPipeline } from '../../fixtures/pipelines';
+import { awaitPipelineEditorAfterCreate, createPipelineThroughApi, deletePipeline, type CreatedPipeline } from '../../fixtures/pipelines';
 
 const created: CreatedPipeline[] = [];
 
@@ -59,7 +59,7 @@ test('the create form is canvas-first (Flow/YAML active pre-save) and activates 
   await panel.getByTestId('agent-description-input').fill(`${AUTOTEST_PREFIX}creation-ux description`);
   await page.getByTestId('pipeline-save-button').click();
 
-  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
+  await awaitPipelineEditorAfterCreate(page);
   const id = /\/app\/pipelines\/latest\/(\d+)/.exec(page.url())?.[1];
   expect(id).toBeTruthy();
   created.push({ id: id as string, versionId: '', projectId: '1' });

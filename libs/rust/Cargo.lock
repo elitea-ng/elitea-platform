@@ -2410,6 +2410,7 @@ dependencies = [
  "elitea-llm-wire",
  "elitea-office-core",
  "elitea-platform-rpc",
+ "elitea-untrusted-envelope",
  "fancy-regex 0.20.0",
  "futures",
  "hmac",
@@ -2863,6 +2864,14 @@ dependencies = [
  "tonic",
  "tracing",
  "zeroize",
+]
+
+[[package]]
+name = "elitea-untrusted-envelope"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "serde_json",
 ]
 
 [[package]]

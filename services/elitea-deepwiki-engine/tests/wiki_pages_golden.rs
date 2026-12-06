@@ -13,9 +13,10 @@
 
 use elitea_deepwiki_engine::errors::EngineError;
 use elitea_deepwiki_engine::runner::StopSignal;
+use elitea_deepwiki_engine::untrusted;
 use elitea_deepwiki_engine::wiki::context::PluginMount;
 use elitea_deepwiki_engine::wiki::expansion::ExpansionFlags;
-use elitea_deepwiki_engine::wiki::pages::{PageGenerator, PageSettings, generate_pages};
+use elitea_deepwiki_engine::wiki::pages::{PageGenerator, generate_pages};
 use elitea_deepwiki_engine::wiki::parity::{self, StubModel};
 use elitea_deepwiki_engine::wiki::retrieve::{CONTEXT_TOKEN_BUDGET, RetrievalContext};
 use elitea_deepwiki_engine::wiki::search::{PageSearch, ReplaySearch};
@@ -50,6 +51,30 @@ fn page_of(request: &Value) -> String {
         .find_map(|l| l.strip_prefix("- Page: "))
         .unwrap()
         .to_owned()
+}
+
+/// The messages with the untrusted envelopes of ADR-0058 E1.7b (#2648)
+/// unwrapped: the page prompt holds repository text only inside them (at
+/// least the overview's), the system prompt none; unwrapped, the prompt is
+/// Python's byte for byte.
+fn unwrapped_messages(messages: &Value) -> Value {
+    let mut messages = messages.clone();
+    for message in messages.as_array_mut().unwrap() {
+        let text = message["content"].as_str().unwrap().to_owned();
+        if message["role"] == "system" {
+            assert!(
+                !text.contains("<untrusted"),
+                "a system prompt holds an envelope"
+            );
+            continue;
+        }
+        assert!(
+            text.contains("<untrusted source=\"deepwiki:repository_context\""),
+            "the overview is not in an envelope"
+        );
+        message["content"] = Value::String(untrusted::unwrap_for_comparison(&text));
+    }
+    messages
 }
 
 /// Replace the time- and uuid-derived parts of a name or text.
@@ -123,7 +148,7 @@ async fn the_rust_page_phase_equals_the_python_reference() {
     for (want, got) in python.iter().zip(&rust) {
         assert_eq!(
             want["messages"],
-            got["messages"],
+            unwrapped_messages(&got["messages"]),
             "prompt of {}",
             page_of(want)
         );
@@ -231,7 +256,7 @@ async fn probe_generator(
             plugin_mount: PluginMount::new(dump.repo_root.clone()),
         },
         chat: parity::stub_chat(&model.base_url).unwrap(),
-        settings: PageSettings::new(dump.identity.repository.clone()),
+        settings: parity::page_settings(&dump.identity),
         stop,
         thinking: None,
     });

@@ -500,6 +500,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-security-signal-stream.sh
 
+      # The security signal store's chart keys (ADR-0058 E0.10b, #2635; the
+      # address keys of E7.4, #2432): every main.securitySignals key reaches
+      # its ELITEA_SECURITY_SIGNALS_* variable, the rendered names are the
+      # names elitea-main reads, a bad value or an unknown key is refused
+      # with the key named, and the chart renders twice to the same bytes.
+      - name: Security signal store — main.securitySignals keys, bounds and environment mapping
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-security-signals.sh
+
       # The bootstrap Job's init container against a fake API that behaves
       # like cert-manager (#2911): it waits through a new Certificate's
       # transient Ready=False, and deletes a leftover Certificate before its

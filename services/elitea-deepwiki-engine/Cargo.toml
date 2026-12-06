@@ -26,6 +26,10 @@ elitea-platform-rpc = { path = "../../libs/rust/platform-rpc" }
 elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar" }
 elitea-graph-algos = { path = "../../libs/rust/graph-algos" }
 elitea-pg-migrate = { path = "../../libs/rust/pg-migrate" }
+# The untrusted-content envelope writer (ADR-0058 E1.7b #2648): repository
+# and wiki text in the prompts is wrapped as the worker wraps it, without
+# linking the agent runtime (`untrusted`).
+elitea-untrusted-envelope = { path = "../../libs/rust/untrusted-envelope" }
 # Dense vectors live in Qdrant behind elitea-vector (ADR-0031 D1-D3,
 # #1359): the typed elitea.vector.v1 client, over mTLS with the callback
 # identity and the invocation's callback bearer (`storage::dense`). TLS

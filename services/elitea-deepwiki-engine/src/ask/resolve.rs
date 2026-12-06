@@ -21,7 +21,7 @@ use crate::llm::{ChatClient, ChatMessage, ChatRequest, ModelSettings, Sampling, 
 use crate::runner::Context;
 use serde_json::{Map, Value, json};
 
-/// `_wiki_list_text`.
+/// `_wiki_list_text`, each wiki's line in its own untrusted envelope.
 #[must_use]
 pub fn wiki_list_text(wikis: &[Value]) -> String {
     wikis
@@ -42,7 +42,13 @@ pub fn wiki_list_text(wikis: &[Value]) -> String {
                 }
                 other => (pyfmt::str_of(other), String::new(), String::new()),
             };
-            format!("- {id}: {title} - {}", pyfmt::head(&description, 150))
+            // Each wiki's line is wiki text (ADR-0058 E1.7b #2648): its own
+            // envelope, with the wiki id as its document id.
+            crate::untrusted::wrap(
+                crate::untrusted::Source::Wiki,
+                Some(&id),
+                &format!("- {id}: {title} - {}", pyfmt::head(&description, 150)),
+            )
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -168,7 +174,18 @@ mod tests {
             json!({"wiki_id": "c--d--main", "description": null}),
             json!("bare--id--main"),
         ];
-        let text = wiki_list_text(&wikis);
+        let wrapped = wiki_list_text(&wikis);
+        // One envelope per wiki, named by its id (ADR-0058 E1.7b #2648).
+        assert_eq!(
+            wrapped
+                .matches("<untrusted source=\"deepwiki:wiki\"")
+                .count(),
+            3
+        );
+        assert!(wrapped.starts_with(
+            "<untrusted source=\"deepwiki:wiki\" provenance=\"chunk\" record=\"a--b--main\">\n- a--b--main: B - "
+        ));
+        let text = crate::untrusted::unwrap_for_comparison(&wrapped);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], format!("- a--b--main: B - {}", "x".repeat(150)));
         assert_eq!(lines[1], "- c--d--main:  - ");
