@@ -113,6 +113,23 @@ describe('Admin › Users › activity drawer', () => {
     expect(await screen.findByText('svc@example.com (ID: 7)')).toBeInTheDocument();
   });
 
+  it('states what it covers, links to the docs, and names the searched fields', async () => {
+    // ADR-0058 E10.4a: the audit trail holds administrative and security
+    // actions, not chats or model calls, so an ordinary user's drawer is
+    // usually empty. It must say so rather than look like "did nothing".
+    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+
+    const scope = await screen.findByTestId('user-activity-scope');
+    expect(scope).toHaveTextContent('Administrative and security-relevant actions by this user.');
+    const link = screen.getByRole('link', { name: 'What this covers' });
+    expect(link.getAttribute('href')).toMatch(/\/admin\/users-and-roles#user-activity$/);
+
+    // Exactly the fields the server's `search` matches (searchCondition in
+    // services/elitea-main/internal/api/v2/eliteacore/audit_query.go): no
+    // tools, no projects.
+    expect(screen.getByPlaceholderText('Search action, entity, route, email')).toBeInTheDocument();
+  });
+
   it('scopes EVERY audit query to that user', async () => {
     renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
     await screen.findByText('Ada (ID: 11)');

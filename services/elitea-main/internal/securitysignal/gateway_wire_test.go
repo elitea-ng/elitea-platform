@@ -40,6 +40,8 @@ type wireInput struct {
 	} `json:"provenance"`
 	// AuthorClaim is the self_supplied claim ingest verifies (E1.18b).
 	AuthorClaim bool `json:"author_claim"`
+	// NoticeReference is the refusal's support reference (E6.8).
+	NoticeReference string `json:"notice_reference"`
 }
 
 func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
@@ -74,8 +76,9 @@ func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
 				Target: c.Input.Target, ExecutionID: c.Input.ExecutionID, Time: c.Input.Time,
 				Origin: c.Input.Origin, Locator: c.Input.Locator,
 				// The component label of the signal counter (E0.11a).
-				producer:    "gateway",
-				authorClaim: c.Input.AuthorClaim,
+				producer:        "gateway",
+				authorClaim:     c.Input.AuthorClaim,
+				NoticeReference: c.Input.NoticeReference,
 			}
 			if p := c.Input.Provenance; p != nil {
 				want.Provenance = &InputProvenance{Kind: p.Kind, Toolkit: p.Toolkit, DocumentID: p.DocumentID,

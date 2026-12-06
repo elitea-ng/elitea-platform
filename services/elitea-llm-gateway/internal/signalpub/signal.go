@@ -360,6 +360,9 @@ type Signal struct {
 	ActorRole ActorRole `json:"actor_role,omitempty"`
 	// Provenance is set on content.prompt_injection only (E1.6b).
 	Provenance *Provenance `json:"provenance,omitempty"`
+	// NoticeReference is the support reference of the refusal the person
+	// was shown (E6.8): set only on the signal of a delivered refusal.
+	NoticeReference NoticeReference `json:"notice_reference,omitempty"`
 }
 
 // NewSignal builds a signal of version 1 with origin server, decided at at (UTC).
@@ -405,6 +408,8 @@ func (s Signal) Validate() error {
 		return invalid("provenance")
 	case s.Provenance != nil && s.Type == TypePromptInjection && s.Provenance.SelfSupplied:
 		return invalid("provenance.self_supplied")
+	case s.NoticeReference != "" && !noticeReferencePattern.MatchString(string(s.NoticeReference)):
+		return invalid("notice_reference")
 	}
 	if p := s.Provenance; p != nil {
 		switch {

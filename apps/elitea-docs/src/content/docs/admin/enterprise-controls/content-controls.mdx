@@ -364,6 +364,29 @@ A block reaches the worker as the gateway error `guardrail_blocked`. The run fai
 
 **What the notices do not cover.** The web chat shows a notice under an answer that streamed in the open window, and under a stored answer that failed with a guardrail block. After a reload, a redaction or a warning on an answer that did not fail is not shown again. The mobile app shows the notices of the turn that the person has just watched, until the next turn starts. The conversation still keeps the text that the person wrote, as sent: the gateway masks only what goes to the model. Inspecting a message before it is stored needs an amendment of ADR-0043, and this release does not do it.
 
+#### The blocked notice object
+
+Every refusal a person can be shown is getting one typed object, `blocked_notice` (client contract 1.72, ADR-0058 decision 10), parsed and worded once in the shared client package and shown the same way on the web, the desktop app and the mobile app. This release defines the object in the API contract and in the clients' shared parser; Elitea starts to send it, and the clients start to show it, in later releases.
+
+| Field | What it holds |
+| --- | --- |
+| `kind` | What kind of control refused: `guardrail`, `tool_denied`, `approval_rejected`, `rate_limited`, `budget_exceeded`, `suspended`, `cap_reached`, `egress_refused` or `access_denied`. |
+| `stage` | For `guardrail` only: `input` (the message to the model) or `output` (the answer). |
+| `policy` | The display name of the control, at most 120 characters, only when the tenant allows it to be shown. |
+| `reference` | The support reference: 32 lower-case hex characters that the person can give to an administrator. It is random and never the event id ([The support reference of a refusal](/admin/enterprise-controls/audit-evidence-and-retention#the-support-reference-of-a-refusal)). |
+| `retry_after` | For `rate_limited` only: the seconds until the call may be tried again. |
+| `reported` | `true` when the tenant reports refusals. It is the same for every refusal, so it says nothing about what escalates. |
+
+**The notice names the kind, never the detector, a finding label or a score.** Those are in the security signal, for administrators; in the notice they would help a person tune an attempt to get past the control. The notice texts in the client package name the kind, the stage and the reference only, and a test fails when one of them names a detector, a label or a score.
+
+The object travels in three places, each optional, so a client that does not know it behaves as before:
+
+- `response_metadata.blocked_notice` on the frame that ends a failed run (`error`, `llm_error`, `agent_exception`);
+- `response_metadata.blocked_notice` on an `agent_tool_error` frame that a control refused;
+- `blocked_notices`, at most 16, on the guardrail notices route above.
+
+A client that receives a notice of a kind it does not know shows its generic failure text. The existing guardrail notices (`blocked`, `redacted`, `warned`, `unavailable`) stay as they are; a redaction and a warning are not refusals and get no `blocked_notice`.
+
 ### Presets
 
 **Admin › LLM Governance › Credentials / Personal data** is a one-screen preset. Choose whether to check credentials (the `secrets` rules), personal data (the `personal_data` rules) or both, what to do with a match (block, redact or warn) and where to check (what people send to the model, the answer of the model, or both). The preset creates the entries through the ordinary create route, one for each stage, for example `Credentials and personal data - input` and `Credentials and personal data - output`. The defaults block credentials and mask personal data. The entries apply to every project; edit an entry to narrow its scope. They are ordinary entries: change or delete them like any other.

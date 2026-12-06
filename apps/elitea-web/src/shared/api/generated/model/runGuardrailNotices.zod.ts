@@ -41,11 +41,21 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { BlockedNotice } from "./blockedNotice.zod";
 import { RunGuardrailNotice } from "./runGuardrailNotice.zod";
+
+export const runGuardrailNoticesBlockedNoticesMax = 16;
 
 export const RunGuardrailNotices = zod.object({
   run_id: zod.string(),
   notices: zod.array(RunGuardrailNotice),
+  blocked_notices: zod
+    .array(BlockedNotice)
+    .max(runGuardrailNoticesBlockedNoticesMax)
+    .optional()
+    .describe(
+      "Client contract 1.72 (ADR-0058 decision 10). The typed notices of the run's refusals, at most 16. Absent from a server before it; a client then shows `notices` as before.",
+    ),
 });
 
 export type RunGuardrailNotices = zod.input<typeof RunGuardrailNotices>;

@@ -2439,6 +2439,18 @@ export const getListRunGuardrailNoticesResponseMock = (
     requests: faker.number.int(),
     first_seen_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   })),
+  blocked_notices: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 16 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      kind: "guardrail",
+      stage: "input",
+      reference: "3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c",
+      reported: true,
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 

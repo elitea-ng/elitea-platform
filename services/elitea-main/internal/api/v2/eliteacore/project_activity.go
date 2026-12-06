@@ -30,10 +30,15 @@ package eliteacore
 // differently — occupies TWO rows there, both keyed to the same `user_id`. The
 // client indexes its activity map by `user_id` (`activityMap.set(row.user_id,
 // row.event_count)`), so the second row silently overwrites the first and the
-// square shows a PARTIAL count. This groups by `user_id` alone and reports the
-// address from the most recent event, so each user appears exactly once with
-// their whole count. It is the same row-multiplication shape as the admin user
-// listing's LEFT JOIN, one aggregation level up.
+// square shows a PARTIAL count. This groups by `user_id` alone, so each user
+// appears exactly once with their whole count. It is the same
+// row-multiplication shape as the admin user listing's LEFT JOIN, one
+// aggregation level up.
+//
+// The address is the account's CURRENT email, resolved at read time from the
+// account table (ADR-0058 E11.1a, see audit_identity.go), never the copy
+// stored on the rows: a user whose account no longer exists (deleted, erased)
+// comes back with no email.
 //
 // ## Authorisation
 //
@@ -53,9 +58,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// projectUserActivityRow is one member's event count. `user_email` is nullable
-// because `centry.audit_events.user_email` is: an event may name a user id
-// whose address was never recorded.
+// projectUserActivityRow is one member's event count. `user_email` is null
+// when the user id names no account: the account was deleted.
 type projectUserActivityRow struct {
 	UserID     int64   `json:"user_id"`
 	UserEmail  *string `json:"user_email"`
@@ -101,6 +105,10 @@ func (h *Handler) listProjectUserActivity(
 		return []projectUserActivityRow{}, nil
 	}
 
+	identity, err := h.resolveAuditIdentity(ctx)
+	if err != nil {
+		return nil, err
+	}
 	args := &argList{}
 	where := fmt.Sprintf("e.project_id = %s AND e.user_id IS NOT NULL", args.add(projectID))
 	if dateFrom != nil {
@@ -110,22 +118,25 @@ func (h *Handler) listProjectUserActivity(
 		where += fmt.Sprintf(" AND e.timestamp <= %s", args.add(*dateTo))
 	}
 
-	// `user_email` is picked by DISTINCT ON's ordering rather than grouped on —
+	// Grouped by `user_id` alone: the email is the account's (one row per id
+	// at most, the join is on its primary key), so it cannot split a user —
 	// see this file's header. `ORDER BY count DESC` alone is not a total order,
 	// so `user_id` is the tiebreaker: without it, two members with equal counts
 	// swap places between refreshes of an unchanged table.
+	// Counted first, then each counted user joined to its account once.
+	email, accountJoin := `NULL::text`, ``
+	if identity.join != "" {
+		email, accountJoin = `u.email`, ` LEFT JOIN `+auditUserTable+` AS u ON u.id = counted.user_id`
+	}
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-SELECT counted.user_id, counted.user_email, counted.event_count
+SELECT counted.user_id, %s AS user_email, counted.event_count
 FROM (
-    SELECT DISTINCT ON (e.user_id)
-           e.user_id,
-           e.user_email,
-           COUNT(*) OVER (PARTITION BY e.user_id) AS event_count
-    FROM %s AS e
+    SELECT e.user_id, COUNT(*) AS event_count
+    FROM %s
     WHERE %s
-    ORDER BY e.user_id, e.timestamp DESC NULLS LAST, e.id DESC
-) AS counted
-ORDER BY counted.event_count DESC, counted.user_id`, auditTable, where), args.values...)
+    GROUP BY e.user_id
+) AS counted%s
+ORDER BY counted.event_count DESC, counted.user_id`, email, identity.source(false), where, accountJoin), args.values...)
 	if err != nil {
 		return nil, fmt.Errorf("query project user activity: %w", err)
 	}

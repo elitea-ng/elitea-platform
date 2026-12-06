@@ -347,7 +347,7 @@ func TestCoalesceNoticeReferenceOfTheFiftiethSignalResolvesToTheWindow(t *testin
 	)
 	for k := 1; k <= 50; k++ {
 		in := equalInput(k)
-		in.NoticeReference = uuid.NewString()
+		in.NoticeReference = NewReference()
 		references = append(references, in.NoticeReference)
 		row, out := mustIngest(t, pool, ing, in)
 		if k == 1 {
@@ -365,7 +365,7 @@ func TestCoalesceNoticeReferenceOfTheFiftiethSignalResolvesToTheWindow(t *testin
 	if err != nil || !ok || ref.SignalID != firstRow.ID || ref.WindowID != 0 {
 		t.Fatalf("the first reference resolved to %+v %v %v, want signal %d", ref, ok, err, firstRow.ID)
 	}
-	if _, ok, err := ResolveReference(context.Background(), pool, uuid.NewString()); ok || err != nil {
+	if _, ok, err := ResolveReference(context.Background(), pool, NewReference()); ok || err != nil {
 		t.Fatalf("an unknown reference resolved: %v %v", ok, err)
 	}
 	if _, _, err := ResolveReference(context.Background(), pool, "not-a-reference"); !errors.Is(err, ErrInvalidReference) {
@@ -444,7 +444,7 @@ func TestCoalesceRedelivery(t *testing.T) {
 	for k := 0; k <= 25; k++ {
 		in := equalInput(k)
 		if k%2 == 0 {
-			in.NoticeReference = uuid.NewString()
+			in.NoticeReference = NewReference()
 		}
 		mustIngest(t, pool, ing, in)
 		inputs = append(inputs, in)
@@ -483,8 +483,11 @@ func TestCoalesceRedelivery(t *testing.T) {
 	if base != 25 {
 		t.Fatalf("window count %d before the redeliveries, want 25", base)
 	}
-	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_references`); n != 13 {
-		t.Fatalf("%d references, want 13", n)
+	// 13 producer references, and one minted at ingest for the first folded
+	// refusal sent without one (E6.8): later minted ones, the redelivery
+	// past the cap included, find the window referenced and write none.
+	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_references`); n != 14 {
+		t.Fatalf("%d references, want 14", n)
 	}
 }
 
@@ -510,7 +513,7 @@ func TestCoalesceBatchWithSeveralWindowKeys(t *testing.T) {
 	clock := newTestClock(time.Date(2026, 12, 2, 9, 0, 10, 0, time.UTC))
 	ing := coalescingIngester(t, clock, nil)
 	inputs := []Input{keyed(9, "1"), keyed(7, "2"), keyed(9, "1"), keyed(7, "3"), keyed(7, "2"), keyed(9, "1")}
-	inputs[2].NoticeReference = uuid.NewString()
+	inputs[2].NoticeReference = NewReference()
 	var results []BatchResult
 	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
 		var err error
@@ -683,7 +686,7 @@ func TestCoalesceReusedNoticeReferenceNeverDropsASignal(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	clock := newTestClock(time.Date(2026, 12, 2, 9, 0, 10, 0, time.UTC))
 	ing := coalescingIngester(t, clock, nil)
-	ref := uuid.NewString()
+	ref := NewReference()
 	first := equalInput(1)
 	first.NoticeReference = ref
 	firstRow, firstOut := mustIngest(t, pool, ing, first)
@@ -701,7 +704,7 @@ func TestCoalesceReusedNoticeReferenceNeverDropsASignal(t *testing.T) {
 
 	// A reference of a window that lists every folded id, reused by a
 	// signal it does not hold: folded without the reference.
-	windowRef := uuid.NewString()
+	windowRef := NewReference()
 	folded := equalInput(3)
 	folded.NoticeReference = windowRef
 	mustIngest(t, pool, ing, folded)

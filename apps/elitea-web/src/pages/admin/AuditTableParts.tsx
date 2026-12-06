@@ -25,6 +25,8 @@ import TableSortLabel from '@mui/material/TableSortLabel';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
+import { t } from '@/shared/i18n';
+
 import { eventTypeColor } from './auditFormat';
 import { eventTypeLabel } from './AuditTrailFilters';
 
@@ -135,5 +137,27 @@ export function TextCell({ children }: { readonly children: ReactNode }): ReactN
     >
       {children}
     </Typography>
+  );
+}
+
+/**
+ * Who a span names (ADR-0058 E11.1a). The server resolves the email from the
+ * account when it reads the row, so a span with a user id and no email names
+ * an account that no longer exists: it reads "deleted user" with the id,
+ * never as a blank that looks like "nobody". A span with neither is a dash.
+ */
+export function AuditUserCell({
+  userId,
+  userEmail,
+}: {
+  readonly userId: number | null;
+  readonly userEmail: string | null;
+}): ReactNode {
+  if (userEmail !== null) return <TextCell>{userEmail}</TextCell>;
+  if (userId === null) return <TextCell>—</TextCell>;
+  return (
+    <TextCell>
+      {t('pages.admin.audit.deletedUser', 'Deleted user (ID: {{id}})', { id: userId })}
+    </TextCell>
   );
 }

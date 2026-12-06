@@ -56,7 +56,7 @@ export function AuditDrawerFilters({ state, searchPlaceholder, searchTestId }: A
           onChange={state.onSearchChange}
           placeholder={searchPlaceholder}
           data-testid={searchTestId}
-          sx={{ width: '18rem' }}
+          sx={{ width: '20rem' }}
         />
         {/*
           Active drill-downs, each removable. They are shown because they change

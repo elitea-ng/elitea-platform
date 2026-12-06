@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.71
+ * client contract:    1.72
  * operations sha256:  a836121d14038ae2f1db1dde8f4300b624195ee490ebe669220b1372ba3cd2fb
  */
 export interface paths {
@@ -3220,6 +3220,38 @@ export interface components {
             id: string;
             name: string;
         };
+        /**
+         * @description Client contract 1.72 (ADR-0058 decision 10, issue 2421). One typed notice for a refusal the person was shown, the same on web, desktop and mobile: the kind of control that refused, the stage for a guardrail, a support reference to give to an administrator and, for a throttle, when to try again. It names the kind only, never the detector, a finding label or a score. Parse it with client-core's `parseBlockedNotice` and word it with `blockedNoticeText`; a notice whose `kind` the client does not know is shown as the generic failure. `components/examples/BlockedNotice*` holds one example for every kind and stage: they are the fixtures of every client.
+         * @example {
+         *       "kind": "guardrail",
+         *       "stage": "input",
+         *       "reference": "3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c",
+         *       "reported": true
+         *     }
+         */
+        BlockedNotice: {
+            /**
+             * @description `guardrail`: a content guardrail refused the request or the answer. `tool_denied`: a policy refused a tool call. `approval_rejected`: a person rejected a tool call. `rate_limited`: a rate limit or throttle refused the call. `budget_exceeded`: a budget refused the call. `suspended`: the agent or the run is suspended (a breaker tripped). `cap_reached`: a run cap stopped the run. `egress_refused`: an outbound host or volume limit refused a request. `access_denied`: authorization refused the request. More kinds may be added: a client treats an unknown kind as no notice, so it reads this object with `parseBlockedNotice` and never validates it strictly against this enum (an unknown kind must not cost the rest of the frame or response).
+             * @enum {string}
+             */
+            kind: "guardrail" | "tool_denied" | "approval_rejected" | "rate_limited" | "budget_exceeded" | "suspended" | "cap_reached" | "egress_refused" | "access_denied";
+            /** @description The administrator's display name of the control, present only when the tenant allows it to be shown. Untrusted text: render it as plain text. */
+            policy?: string;
+            /** @description The support reference: a random 128-bit value as 32 lower-case hex characters that the person can give to an administrator, who resolves it to the security signal (or the window that folded it). It is never the event id. Absent when the server has none. */
+            reference?: string;
+            /** @description True when the tenant's disclosure policy says that refusals are reported. It does not depend on this refusal, so it says nothing about what escalates. */
+            reported: boolean;
+            /**
+             * Format: int32
+             * @description Seconds until a throttled call may be tried again; only with `rate_limited`.
+             */
+            retry_after?: number;
+            /**
+             * @description Only with `guardrail`: `input` (the request to the model) or `output` (the answer).
+             * @enum {string}
+             */
+            stage?: "input" | "output";
+        };
         /** @description A brand pack conforming to https://elitea.ai/schemas/brand-pack/1.json. NOTE(W2): mirrors internal/api/v2/branding/pack.go:123 field for field (the Go mirror of apps/elitea-web/src/shared/brand/schema.ts). */
         BrandPack: {
             $schema: string;
@@ -5445,6 +5477,8 @@ export interface components {
             stage: string;
         };
         RunGuardrailNotices: {
+            /** @description Client contract 1.72 (ADR-0058 decision 10). The typed notices of the run's refusals, at most 16. Absent from a server before it; a client then shows `notices` as before. */
+            blocked_notices?: components["schemas"]["BlockedNotice"][];
             notices: components["schemas"]["RunGuardrailNotice"][];
             run_id: string;
         };

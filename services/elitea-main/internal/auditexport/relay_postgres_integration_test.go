@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -123,6 +124,7 @@ type flakySink struct {
 	delivered []string
 	chains    []*Chain
 	details   []any
+	actors    []Actor
 	// seqs are the delivery_seq values of the delivered events, in order
 	// (0 for an unstamped event); attempted those of every offered event,
 	// delivered or not.
@@ -165,6 +167,7 @@ func (f *flakySink) Send(_ context.Context, events []Event) error {
 		f.delivered = append(f.delivered, e.Ref())
 		f.chains = append(f.chains, e.Chain)
 		f.details = append(f.details, e.Details)
+		f.actors = append(f.actors, e.Actor)
 		f.seqs = append(f.seqs, seqOf(e))
 	}
 	return nil
@@ -353,6 +356,75 @@ VALUES (clock_timestamp(), 'api', 'POST /b', false, '{}', 'system', false) RETUR
 	if got := byRow[absent]; got.ActingRoles != nil || got.CredentialKind != "" || got.CentralOverride != nil ||
 		got.ReasonMissing != nil || got.ElevationFlagged != nil {
 		t.Fatalf("NULL columns must be omitted: %+v", got)
+	}
+}
+
+// ADR-0058 E11.1a (#2481): actor.email is the account's current email, read
+// when the event is exported, not the copy stored on the row. A deleted
+// (erased) account exports no email; a row with no user keeps its actor
+// label. Rows from before 0196 (export_txid 0) resolve the same way.
+func TestAuditEventsRelayExportsTheCurrentEmailOfTheActor(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	account := func(email string) int64 {
+		t.Helper()
+		var id int64
+		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
+			email).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	live, gone := account("live.current@example.com"), account("gone@example.com")
+	insert := func(userID any, stored string) int64 {
+		t.Helper()
+		var id int64
+		if err := pool.QueryRow(ctx, `
+INSERT INTO centry.audit_events (timestamp, user_id, user_email, event_type, action, is_error)
+VALUES (clock_timestamp(), $1, $2, 'api', 'PUT /x', false) RETURNING id`, userID, stored).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// The stored column differs from the account for every user row.
+	liveLegacy := insert(live, "live.stale@example.com")
+	liveRow := insert(live, "live.stale@example.com")
+	goneRow := insert(gone, "gone@example.com")
+	labelRow := insert(nil, "scim:directory-sync")
+	if _, err := pool.Exec(ctx, `UPDATE centry.audit_events SET export_txid = 0 WHERE id = $1`, liveLegacy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, gone); err != nil {
+		t.Fatal(err)
+	}
+
+	sink := &flakySink{}
+	relay := newRelay(t, pool, sink, func(c *AuditEventsConfig) { c.FromBeginning = true })
+	want := map[string]Actor{
+		ref(liveLegacy): {Type: "user", ID: strconv.FormatInt(live, 10), Email: "live.current@example.com"},
+		ref(liveRow):    {Type: "user", ID: strconv.FormatInt(live, 10), Email: "live.current@example.com"},
+		ref(goneRow):    {Type: "user", ID: strconv.FormatInt(gone, 10)},
+		ref(labelRow):   {Type: "unknown", ID: "unknown", Email: "scim:directory-sync"},
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	got := map[string]Actor{}
+	for len(got) < len(want) && time.Now().Before(deadline) {
+		if _, err := relay.Drain(ctx); err != nil {
+			t.Fatalf("drain: %v", err)
+		}
+		sink.mu.Lock()
+		for i, delivered := range sink.delivered {
+			if _, ours := want[delivered]; ours {
+				got[delivered] = sink.actors[i]
+			}
+		}
+		sink.mu.Unlock()
+		time.Sleep(50 * time.Millisecond)
+	}
+	for row, actor := range want {
+		if g := got[row]; g.Type != actor.Type || g.ID != actor.ID || g.Email != actor.Email {
+			t.Errorf("%s actor = %+v, want %+v", row, got[row], actor)
+		}
 	}
 }
 
