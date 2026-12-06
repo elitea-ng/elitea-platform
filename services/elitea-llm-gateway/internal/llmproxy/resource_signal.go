@@ -116,7 +116,9 @@ func (h *Handler) publishRefusal(ctx context.Context, v budgetVerdict) {
 	if h == nil || h.signals == nil || ctx == nil {
 		return
 	}
-	if s, ok := refusalSignal(v, refusalSourceFromContext(ctx)); ok {
+	src := refusalSourceFromContext(ctx)
+	if s, ok := refusalSignal(v, src); ok {
+		s.NoticeReference = resourceNoticeReference(ctx, src.eventID)
 		h.signals.Publish(s)
 	}
 }
@@ -131,8 +133,18 @@ func (h *Handler) publishRefusalEpisode(ctx context.Context, v budgetVerdict, n 
 	src := refusalSourceFromContext(ctx)
 	src.eventID = episodeEventID(src.eventID, n)
 	if s, ok := refusalSignal(v, src); ok {
+		s.NoticeReference = resourceNoticeReference(ctx, src.eventID)
 		h.signals.Publish(s)
 	}
+}
+
+// resourceNoticeReference is the support reference of the delivered
+// refusal whose signal has event id eventID (E6.8): minted here, where the
+// refusal is delivered, and held for the request so the refusal text
+// (E6.2) carries the same value. Each episode of a realtime session has its
+// own event id and so its own reference.
+func resourceNoticeReference(ctx context.Context, eventID uuid.UUID) signalpub.NoticeReference {
+	return requestlog.FromContext(ctx).NoticeReference("resource:" + eventID.String())
 }
 
 // episodeEventID is the event id of the n-th refusal of one request: the

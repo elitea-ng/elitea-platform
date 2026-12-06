@@ -70,6 +70,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
 // Refusal codes.
@@ -237,6 +238,10 @@ func guardrailRefusal(v *guardrail.Verdict) (int, string, string) {
 	return status, code, msg + ")"
 }
 
+// guardrailNoticeKey names a guardrail refusal's verdict for its support
+// reference (requestlog.Enrichment.NoticeReference).
+func guardrailNoticeKey(v *guardrail.Verdict) string { return "guardrail:" + v.Key() }
+
 func writeGuardrailRefusal(w http.ResponseWriter, v *guardrail.Verdict) {
 	status, code, msg := guardrailRefusal(v)
 	writeError(w, status, guardrailErrorType, msg, code)
@@ -246,6 +251,9 @@ func (h *Handler) logGuardrailRefusal(ctx context.Context, provider, model strin
 	if v == nil {
 		return
 	}
+	// The refusal is decided here: its support reference is minted now and
+	// held for the request, so the verdict's signal carries it (E6.8).
+	requestlog.FromContext(ctx).NoticeReference(guardrailNoticeKey(v))
 	status, code, _ := guardrailRefusal(v)
 	reason := gatewaycodes.ReasonGuardrailBlocked
 	grpcCode := codes.InvalidArgument

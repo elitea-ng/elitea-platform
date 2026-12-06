@@ -44,6 +44,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
 
 // Identity headers, mirrored from internal/llmproxy. They are read rather than
@@ -89,21 +90,26 @@ type Enrichment struct {
 	// providerRefusal latches the request's one content.provider_refusal
 	// signal (ClaimProviderRefusal).
 	providerRefusal atomic.Bool
-	mu              sync.Mutex
-	sealed          bool
-	provider        string
-	model           string
-	streaming       bool
-	errorCode       string
-	promptToks      int64
-	outputToks      int64
-	cacheRead       int64
-	cacheWrite      int64
-	reasoning       int64
-	owner           string
-	metered         *MeteredFields
-	image           *ImageFields
-	guardrails      []guardrail.Verdict
+	// notices are the support references of the request's refusals
+	// (ADR-0058 E6.8, NoticeReference), at most maxNoticeReferences. Its own mutex: it is read after the row is
+	// sealed (the deferred signal publish runs after the answer).
+	noticeMu   sync.Mutex
+	notices    []noticeSlot
+	mu         sync.Mutex
+	sealed     bool
+	provider   string
+	model      string
+	streaming  bool
+	errorCode  string
+	promptToks int64
+	outputToks int64
+	cacheRead  int64
+	cacheWrite int64
+	reasoning  int64
+	owner      string
+	metered    *MeteredFields
+	image      *ImageFields
+	guardrails []guardrail.Verdict
 }
 
 // FromContext returns the enrichment handle for this request, or nil when the
@@ -133,6 +139,60 @@ func (e *Enrichment) ClaimProviderRefusal() bool {
 		return false
 	}
 	return e.providerRefusal.CompareAndSwap(false, true)
+}
+
+// noticeSlot is one refusal's support reference and the key of the refusal
+// it belongs to.
+type noticeSlot struct {
+	key string
+	ref signalpub.NoticeReference
+}
+
+// maxNoticeReferences bounds the references one request holds: a long-lived
+// request (a realtime session) that refuses many times drops the oldest.
+const maxNoticeReferences = 16
+
+// NoticeReference is the support reference of the refusal named by key
+// (ADR-0058 E6.8): minted from crypto/rand the first time it is asked for,
+// the same value for every later call with the same key. Call it where the
+// refusal is decided, so the refusal text (E6.2) and the refusal's signal
+// carry one value. Each refusal of a request (each blocking verdict, each
+// realtime episode) has its own key and reference, and a later refusal
+// never replaces an earlier one's, so the earlier one's deferred signal
+// still carries the value its person was shown. "" on a nil handle.
+func (e *Enrichment) NoticeReference(key string) signalpub.NoticeReference {
+	if e == nil || key == "" {
+		return ""
+	}
+	e.noticeMu.Lock()
+	defer e.noticeMu.Unlock()
+	for _, n := range e.notices {
+		if n.key == key {
+			return n.ref
+		}
+	}
+	if len(e.notices) == maxNoticeReferences {
+		e.notices = append(e.notices[:0], e.notices[1:]...)
+	}
+	ref := signalpub.NewNoticeReference()
+	e.notices = append(e.notices, noticeSlot{key: key, ref: ref})
+	return ref
+}
+
+// NoticeReferenceOf is the reference minted for key, "" when none was. It
+// never mints.
+func (e *Enrichment) NoticeReferenceOf(key string) signalpub.NoticeReference {
+	if e == nil || key == "" {
+		return ""
+	}
+	e.noticeMu.Lock()
+	defer e.noticeMu.Unlock()
+	for _, n := range e.notices {
+		if n.key == key {
+			return n.ref
+		}
+	}
+	return ""
 }
 
 // SetModel records which provider and model served the request.

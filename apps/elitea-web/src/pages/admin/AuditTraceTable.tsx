@@ -30,7 +30,13 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 
 import { useAuditSpans, type AuditTraceRow } from './api/adminAuditApi';
-import { EventTypeIcon, SortableHeaderCell, StatusCodeCell, TextCell } from './AuditTableParts';
+import {
+  AuditUserCell,
+  EventTypeIcon,
+  SortableHeaderCell,
+  StatusCodeCell,
+  TextCell,
+} from './AuditTableParts';
 import { formatAction, formatDuration, formatTimestamp } from './auditFormat';
 
 /**
@@ -204,7 +210,7 @@ function TraceRows({ trace, isExpanded, onToggle, onTraceSelect }: TraceRowsProp
           </Typography>
         </TableCell>
         <TableCell>
-          <TextCell>{trace.user_email ?? '—'}</TextCell>
+          <AuditUserCell userId={trace.user_id ?? null} userEmail={trace.user_email} />
         </TableCell>
         <TableCell>
           <TextCell>{formatDuration(trace.duration_ms)}</TextCell>
@@ -290,7 +296,7 @@ const TraceSpanRows = memo(function TraceSpanRows({ traceId }: { readonly traceI
             </Typography>
           </TableCell>
           <TableCell>
-            <TextCell>{span.user_email ?? '—'}</TextCell>
+            <AuditUserCell userId={span.user_id} userEmail={span.user_email} />
           </TableCell>
           <TableCell>
             <TextCell>{formatDuration(span.duration_ms)}</TextCell>

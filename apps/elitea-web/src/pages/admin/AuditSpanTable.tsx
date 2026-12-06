@@ -21,7 +21,13 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 
 import type { AuditSpanRow } from './api/adminAuditApi';
-import { EventTypeIcon, SortableHeaderCell, StatusCodeCell, TextCell } from './AuditTableParts';
+import {
+  AuditUserCell,
+  EventTypeIcon,
+  SortableHeaderCell,
+  StatusCodeCell,
+  TextCell,
+} from './AuditTableParts';
 import { formatAction, formatDuration, formatTimestamp } from './auditFormat';
 
 export interface AuditSpanTableProps {
@@ -121,7 +127,7 @@ export const AuditSpanTable = memo(function AuditSpanTable({
                 )}
               </TableCell>
               <TableCell>
-                <TextCell>{row.user_email ?? '—'}</TextCell>
+                <AuditUserCell userId={row.user_id} userEmail={row.user_email} />
               </TableCell>
               <TableCell>
                 <StatusCodeCell statusCode={row.status_code} />

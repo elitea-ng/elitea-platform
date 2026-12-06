@@ -151,7 +151,7 @@ func TestSweeperSummaryReferenceResolves(t *testing.T) {
 	ing := coalescingIngester(t, clock, nil)
 	mustIngest(t, pool, ing, equalInput(0))
 	in := equalInput(1)
-	in.NoticeReference = "5e0a3a5e-6b44-4b38-9b0d-2c1a8f0e4d11"
+	in.NoticeReference = "5e0a3a5e6b444b389b0d2c1a8f0e4d11"
 	_, out := mustIngest(t, pool, ing, in)
 	clock.Set(windowEnd.Add(DefaultSweepGrace))
 	if res := mustSweep(t, newTestSweeper(t, pool, ing, clock)); res.Summarized != 1 {

@@ -1,0 +1,20 @@
+{
+  "comment": "The support reference of a blocked notice (ADR-0058 decision 10, E6.8 #2680): 16 random bytes from crypto/rand written as 32 lower-case hex characters, never derived from the event id. Read by services/elitea-main/internal/securitysignal/reference_test.go (NewReference, ValidReference) and services/elitea-llm-gateway/internal/signalpub/notice_reference_test.go (NewNoticeReference, ParseNoticeReference). Change both sides together.",
+  "length": 32,
+  "valid": [
+    "00000000000000000000000000000000",
+    "9f1c2e4a7b3d5f60812a4c6e8b0d2f41",
+    "ffffffffffffffffffffffffffffffff"
+  ],
+  "invalid": [
+    { "name": "empty", "value": "" },
+    { "name": "31 characters", "value": "9f1c2e4a7b3d5f60812a4c6e8b0d2f4" },
+    { "name": "33 characters", "value": "9f1c2e4a7b3d5f60812a4c6e8b0d2f410" },
+    { "name": "upper-case hex", "value": "9F1C2E4A7B3D5F60812A4C6E8B0D2F41" },
+    { "name": "a uuid with dashes (the form of an event id)", "value": "9f1c2e4a-7b3d-5f60-812a-4c6e8b0d2f41" },
+    { "name": "a braced uuid", "value": "{9f1c2e4a7b3d5f60812a4c6e8b0d2f41}" },
+    { "name": "not hex", "value": "9f1c2e4a7b3d5f60812a4c6e8b0d2f4g" },
+    { "name": "surrounding space", "value": " 9f1c2e4a7b3d5f60812a4c6e8b0d2f41" },
+    { "name": "a trailing line break", "value": "9f1c2e4a7b3d5f60812a4c6e8b0d2f41\n" }
+  ]
+}

@@ -95,6 +95,11 @@ export interface AuditTraceRow {
   readonly span_count: number;
   readonly error_count: number;
   readonly has_error: boolean;
+  /**
+   * The user of the trace's first span that names one; with no `user_email`
+   * the account was deleted. Optional: an older server does not send it.
+   */
+  readonly user_id?: number | null;
   readonly user_email: string | null;
   readonly project_id: number | null;
   readonly event_types: readonly string[];

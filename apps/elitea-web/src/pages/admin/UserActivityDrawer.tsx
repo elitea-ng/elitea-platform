@@ -21,6 +21,15 @@
  * `./ProjectActivityDrawer`. What is local is the heading and the absence of a
  * per-member strip, which has no meaning for a single person.
  *
+ * ## What it covers, said on screen
+ *
+ * The audit middleware records administrative mutations and refused requests
+ * on administrative surfaces, not chats, agent runs or model calls. For an
+ * ordinary user the drawer is therefore usually empty, and an empty table
+ * reads as "this person did nothing". The heading says what it covers and
+ * links to the page that says what it does not (ADR-0058 E10.4a). The search
+ * placeholder names exactly the fields the server searches.
+ *
  * ## One thing the traces view means here, and does not on the page
  *
  * With `user_id` pinned, the TRACES listing returns every trace containing at
@@ -34,15 +43,20 @@ import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
 import Box from '@mui/material/Box';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
+import Link from '@mui/material/Link';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
+import { docsLink } from '@/shared/brand';
 import { t } from '@/shared/i18n';
 
 import { AuditDrawerFilters, AuditDrawerResults } from './AuditDrawerParts';
 import { AuditHeatmap } from './AuditHeatmap';
 import type { AdminUserRow } from './api/adminUsersApi';
 import { useUserActivityDrawer } from './useUserActivityDrawer';
+
+/** Users and roles › User activity: what the drawer covers and what it does not. */
+const USER_ACTIVITY_DOCS_PATH = 'admin/users-and-roles#user-activity';
 
 export interface UserActivityDrawerProps {
   /** The user to describe, or `null` when the drawer is closed. */
@@ -102,6 +116,7 @@ function UserActivityContent({
           <Typography variant="bodyMedium" color="text.secondary">
             {`${user.name || user.email} (ID: ${user.id})`}
           </Typography>
+          <ActivityScope />
         </Box>
         <Box sx={{ display: 'flex', gap: '0.25rem' }}>
           <Tooltip title={t('pages.admin.users.activity.refresh', 'Refresh')}>
@@ -125,7 +140,7 @@ function UserActivityContent({
 
       <AuditDrawerFilters
         state={state}
-        searchPlaceholder={t('pages.admin.users.activity.search', 'Search actions, tools, projects')}
+        searchPlaceholder={t('pages.admin.users.activity.searchFields', 'Search action, entity, route, email')}
         searchTestId="user-activity-search"
       />
 
@@ -141,5 +156,17 @@ function UserActivityContent({
         errorMessage={t('pages.admin.users.activity.loadError', 'Failed to load this user’s activity.')}
       />
     </Box>
+  );
+}
+
+/** The drawer's scope, with a link to what it does and does not cover. */
+function ActivityScope() {
+  return (
+    <Typography variant="bodySmall" color="role.textMuted" data-testid="user-activity-scope">
+      {t('pages.admin.users.activity.scope', 'Administrative and security-relevant actions by this user.')}{' '}
+      <Link href={docsLink(USER_ACTIVITY_DOCS_PATH)} target="_blank" rel="noopener noreferrer">
+        {t('pages.admin.users.activity.scopeLink', 'What this covers')}
+      </Link>
+    </Typography>
   );
 }

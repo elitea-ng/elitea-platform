@@ -84,7 +84,16 @@ func activityFor(body projectActivityBody, userID int64) (projectActivityRow, bo
 //	user 704 — 2 events in project 8801, TYING user 702's count so the ordering
 //	           has a tie to break
 //	NULL     — 1 event in project 8801 with no user at all
+//
+// Each user has an account. User 702's account email is a THIRD address,
+// neither stored spelling: the answer is the account's current email
+// (ADR-0058 E11.1a), not the copy stored on the rows.
 const projectActivityFixtureSQL = `
+INSERT INTO public.auth_core__user (id, email, name) VALUES
+    (701, 'seven-oh-one@autotest.local', '701'),
+    (702, 'current-address@autotest.local', '702'),
+    (703, 'seven-oh-three@autotest.local', '703'),
+    (704, 'seven-oh-four@autotest.local', '704');
 INSERT INTO centry.audit_events (timestamp, user_id, user_email, project_id, event_type, action) VALUES
     ('2026-03-10T10:00:00', 701, 'seven-oh-one@autotest.local', 8801, 'api', 'a'),
     ('2026-03-10T10:05:00', 701, 'seven-oh-one@autotest.local', 8801, 'api', 'b'),
@@ -154,9 +163,31 @@ func TestProjectUserActivityMergesAUserWhoseEmailChanged(t *testing.T) {
 	if row.EventCount != 2 {
 		t.Errorf("user 702 event_count = %d, want 2", row.EventCount)
 	}
-	// The address reported is the most recent one, not an arbitrary pick.
-	if row.UserEmail == nil || *row.UserEmail != "new-address@autotest.local" {
-		t.Errorf("user 702 user_email = %v, want the most recent address", row.UserEmail)
+	// The address reported is the account's current one, not a stored copy.
+	if row.UserEmail == nil || *row.UserEmail != "current-address@autotest.local" {
+		t.Errorf("user 702 user_email = %v, want the account's current address", row.UserEmail)
+	}
+}
+
+// A user whose account was deleted (the admin Users delete, or erasure)
+// still counts, and comes back with no email: never the stored copy.
+func TestProjectUserActivityShowsNoEmailForADeletedAccount(t *testing.T) {
+	pool := newAuditPool(t)
+	seedProjectActivity(t, pool)
+	if _, err := pool.Exec(context.Background(), `DELETE FROM public.auth_core__user WHERE id = 701`); err != nil {
+		t.Fatalf("delete account 701: %v", err)
+	}
+	router := projectActivityRouter(eliteacore.NewHandler(pool))
+
+	row, found := activityFor(readProjectActivity(t, router, "project_id=8801"), 701)
+	if !found {
+		t.Fatalf("user 701 missing after the account was deleted")
+	}
+	if row.EventCount != 3 {
+		t.Errorf("user 701 event_count = %d, want 3", row.EventCount)
+	}
+	if row.UserEmail != nil {
+		t.Errorf("user 701 user_email = %q, want none", *row.UserEmail)
 	}
 }
 

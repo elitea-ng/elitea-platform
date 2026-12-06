@@ -47,8 +47,9 @@ const SEEDED_ERROR_SPAN = 'search/e2e';
  * `POST /chat/e2e`, `completion/e2e`, `search/e2e`, `GET /agents/e2e`, while the
  * emitted rows carry `PUT /api/v2/admin/...` actions and the persona address
  * `e2e-admin@autotest.local` — which a bare `e2e` would match and this does not.
- * The search filter is server-side (it ILIKEs action/tool_name/user_email/
- * model_name), so this narrows the query, not the rendered page.
+ * The search filter is server-side (it ILIKEs action, entity_name, http_route
+ * and the email resolved from the account), so this narrows the query, not the
+ * rendered page.
  */
 const SEEDED_ACTION_TOKEN = '/e2e';
 
