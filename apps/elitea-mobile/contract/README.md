@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.72
+
+| Area | What |
+|---|---|
+| Blocked notice (ADR-0058 E6.1a, issue 2421) | `BlockedNotice` (`kind`, `stage`, `policy`, `reference`, `retry_after`, `reported`) may arrive as `response_metadata.blocked_notice` on a failure frame (`error`, `llm_error`, `agent_exception`) or an `agent_tool_error`, and as `blocked_notices` on `listRunGuardrailNotices` (regenerated here). The app parses and words it with client-core (`parseBlockedNotice`, `blockedNoticeText`), showing the English source strings: it has no translation library. Rendering comes with E6.6 (#2426); until then the app shows what it showed before. A server before 1.72 never sends it. |
+
 ## Client contract 1.71
 
 | Area | What |
