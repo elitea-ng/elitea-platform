@@ -27,6 +27,9 @@
 //     and ends outside it must not leave its first half in the clear, so the
 //     caller passes the window with a margin (Margin, or the whole part) and
 //     cuts after masking; MaskWindow does both and keeps a token whole.
+//   - Look-alike characters: a value in full-width forms or split by
+//     zero-width characters is read through the fold of lookalike.go and
+//     masked whole, with the gateway's fold.
 //   - Bounded work: an input over MaxInputBytes, an input that is not valid
 //     UTF-8, a rule set that does not load, or a text that still has a
 //     finding after maxPasses passes is not masked piecemeal: the whole text
@@ -244,8 +247,8 @@ func run(text string) result {
 	}
 	res := result{out: text}
 	for range maxPasses {
-		res.scanned += len(res.out)
-		reps := findings(rules, res.out)
+		reps, scanned := findingsOf(rules, res.out)
+		res.scanned += scanned
 		if len(reps) == 0 {
 			return res
 		}
@@ -265,17 +268,43 @@ func run(text string) result {
 // finding widened to the whole tokens it touches, overlapping findings
 // merged, and a range that holds only tokens dropped (it is masked already).
 func findings(rules []secretRule, text string) []replacement {
-	var found []span
+	reps, _ := findingsOf(rules, text)
+	return reps
+}
+
+// findingsOf is findings, and the bytes it read: the text, and the folded
+// copy when the look-alike fold (lookalike.go) changes the text.
+func findingsOf(rules []secretRule, text string) ([]replacement, int) {
+	found := rawFindings(rules, text, nil)
+	scanned := len(text)
+	if ft, ok := foldLookalikes(text); ok {
+		scanned += len(ft.text)
+		for _, f := range rawFindings(rules, ft.text, nil) {
+			f.start, f.end = ft.original(f.start, f.end)
+			found = append(found, f)
+		}
+	}
+	return merge(text, found), scanned
+}
+
+// rawFindings appends the secret and personal data findings of text to out;
+// every span is non-empty.
+func rawFindings(rules []secretRule, text string, out []span) []span {
 	for _, r := range rules {
 		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
 			start, end := m[2*r.secretGroup], m[2*r.secretGroup+1]
 			if start < 0 || end <= start || allowed(r.allow, text[start:end]) {
 				continue
 			}
-			found = append(found, span{start: start, end: end, rule: ruleSecret})
+			out = append(out, span{start: start, end: end, rule: ruleSecret})
 		}
 	}
-	found = personalFindings(text, found)
+	return personalFindings(text, out)
+}
+
+// merge widens every finding to the whole tokens it touches, merges
+// overlapping findings and drops a range that holds only tokens.
+func merge(text string, found []span) []replacement {
 	if len(found) == 0 {
 		return nil
 	}
