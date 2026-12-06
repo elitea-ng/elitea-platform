@@ -652,7 +652,9 @@ impl RemoteCodeRuntime {
         // Hydration remains inert and has its own fixed observation budget.
         // Execution observation starts only after readiness. The recovery
         // allowance does not change the supervisor's execution deadline.
-        observe(trace.as_ref(), CodePhase::Execution, async {
+        // Boxed (clippy::large_futures): the execution loop holds the whole
+        // sandbox submission future.
+        Box::pin(observe(trace.as_ref(), CodePhase::Execution, async {
         let deadline = observation_deadline(effective_timeout_seconds(
             profile.timeout_seconds,
             invocation.timeout_ms,
@@ -764,7 +766,7 @@ impl RemoteCodeRuntime {
             )
             .await;
         }
-        }).await
+        })).await
     }
 }
 
