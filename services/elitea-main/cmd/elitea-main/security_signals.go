@@ -153,6 +153,16 @@ func exportLossSignaller(s *securitySignals) auditexport.LossSignaller {
 	return s.ingester.IngestExportLoss
 }
 
+// securitySignalPseudonymKeys are the per-sink pseudonym keys of the
+// operator sinks (ADR-0058 E0.9a), or nil: a pseudonymous sink then sends
+// nothing.
+func securitySignalPseudonymKeys(s *securitySignals) auditexport.PseudonymKeySource {
+	if s == nil || s.keys == nil {
+		return nil
+	}
+	return s.keys
+}
+
 // securitySignalOverridesCache is the cache an admin save drops, or nil.
 func securitySignalOverridesCache(s *securitySignals) admin.SectionInvalidator {
 	if s == nil || s.overrides == nil {

@@ -342,6 +342,9 @@ type Deps struct {
 	ServiceVersion string
 	// ExtraMetrics, when set, are written after the export's own figures.
 	ExtraMetrics ExtraMetrics
+	// PseudonymKeys are the per-sink pseudonym keys of the operator sinks
+	// (keys.Set). Nil: a sink set to pseudonymous sends nothing (E0.9a).
+	PseudonymKeys PseudonymKeySource
 }
 
 // Build constructs the sinks. It reads the key and header files once, so a
@@ -366,6 +369,16 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 	metrics.RegisterDecodeFailures()
 	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics}
 	var sinks Fanout
+	// Every sink applies its record's identity mode inside the pipeline, in
+	// front of the receiver, for every stream (identity_sink.go).
+	modes := NewPostgresModeSource(deps.DB)
+	var subjects SubjectResolver
+	if beginner, ok := deps.DB.(TxBeginner); ok {
+		subjects = NewPostgresSubjects(beginner)
+	}
+	withIdentity := func(sink Sink) Sink {
+		return NewIdentitySink(sink, sink.Name(), modes, deps.PseudonymKeys, subjects)
+	}
 
 	if cfg.OTLPEndpoint != "" {
 		headers, err := readHeadersFile(cfg.OTLPHeadersFile)
@@ -384,7 +397,7 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 		if err != nil {
 			return nil, err
 		}
-		sinks = append(sinks, Wrap(sink, pipeline))
+		sinks = append(sinks, Wrap(withIdentity(sink), pipeline))
 	}
 
 	if cfg.WebhookURL != "" {
@@ -408,7 +421,7 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 		if err != nil {
 			return nil, err
 		}
-		sinks = append(sinks, Wrap(sink, pipeline))
+		sinks = append(sinks, Wrap(withIdentity(sink), pipeline))
 	}
 	svc.sinks = sinks
 	return svc, nil

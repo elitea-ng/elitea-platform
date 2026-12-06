@@ -113,6 +113,12 @@ type Actor struct {
 	// Role is what the actor has to do with the signal: "subject" or
 	// "affected". Only the security_signal stream sets it.
 	Role string `json:"role,omitempty"`
+
+	// subject is the surrogate of a person actor of a signal, kept by the
+	// relay when it resolves the id for an identified sink, so a
+	// pseudonymous sink keys the surrogate (identity_sink.go). Never
+	// serialised.
+	subject string
 }
 
 // Target is what the action acted on.

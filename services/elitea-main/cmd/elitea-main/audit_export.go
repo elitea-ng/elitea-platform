@@ -58,6 +58,7 @@ func auditExportAtBoot(
 	breakGlassMetrics *adminaccess.BreakGlassMetrics,
 	signalMetrics *securitysignal.SignalMetrics,
 	lossSignal auditexport.LossSignaller,
+	pseudonymKeys auditexport.PseudonymKeySource,
 	logger *slog.Logger,
 ) (service *auditexport.Service, closeFn func(context.Context) error, err error) {
 	cfg, err := auditexport.ConfigFromEnv(lookup)
@@ -128,7 +129,7 @@ func auditExportAtBoot(
 	if pool == nil {
 		return nil, nil, fmt.Errorf("audit export needs the platform database")
 	}
-	deps := auditexport.Deps{DB: pool, Logger: logger}
+	deps := auditexport.Deps{DB: pool, Logger: logger, PseudonymKeys: pseudonymKeys}
 	if len(extra) > 0 {
 		deps.ExtraMetrics = extra
 	}
