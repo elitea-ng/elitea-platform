@@ -37,18 +37,29 @@ func (s *PostgresStore) Insert(ctx context.Context, session Session) error {
 		INSERT INTO elitea_auth.browser_sessions (
 			id, user_id, email, provider, provider_session_index,
 			created_at, last_seen_at, expires_at, idle_timeout_seconds,
-			authenticated_at, authentication_proven
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			authenticated_at, authentication_proven, idp_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		session.ID, session.UserID, session.Email, session.Provider,
 		session.ProviderSessionIndex, session.CreatedAt, session.LastSeenAt,
 		session.ExpiresAt, int32(session.IdleTimeout/time.Second),
 		authenticatedAtParameter(session.AuthenticatedAt),
 		session.AuthenticationProven && !session.AuthenticatedAt.IsZero(),
+		identityProviderParameter(session.IdentityProvider),
 	)
 	if err != nil {
 		return fmt.Errorf("browsersession: insert session: %w", err)
 	}
 	return nil
+}
+
+// identityProviderParameter writes NULL for no identity provider, and for a
+// value the column's check would refuse: losing the provider name is better
+// than losing the sign-in.
+func identityProviderParameter(key string) any {
+	if key = IdentityProviderKey(key); key == "" {
+		return nil
+	}
+	return key
 }
 
 // authenticatedAtParameter writes NULL for a zero time: an unknown

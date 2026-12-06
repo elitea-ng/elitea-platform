@@ -166,6 +166,20 @@ The `event_type` of an `admin_audit` event is one of these. The list is one voca
 
 Every `admin_audit` event written since the trace identity release carries `correlation.trace_id` and `correlation.span_id`. An event recorded during a traced request carries that request's OpenTelemetry ids. Any other event gets a random 32-digit trace id and a 16-digit span id, one trace per event. A row stored earlier without a trace id has no `correlation` ids.
 
+### Reading the Audit Trail over the API
+
+The Audit Trail page reads the same rows through five operations in the platform's OpenAPI document (`services/elitea-main/api/openapi/v2.yaml`). Each needs the `models.admin.audit_trail.view` permission, and the document holds an example answer for each, shaped like the rows the platform writes.
+
+| Operation | Route | Answers |
+|---|---|---|
+| `listAuditSpans` | `GET /api/v2/elitea_core/audit/administration` | One page of rows (`AuditSpan`) and `total`. |
+| `listAuditTraces` | `GET /api/v2/elitea_core/audit_traces/administration` | One page of traces (`AuditTrace`) and `total`. A row stored without a trace id is a trace of its own, `row-<id>`. |
+| `getAuditSpanHeatmap` | `GET /api/v2/elitea_core/audit_heatmap/administration` | Row counts by time bucket and duration band (`AuditHeatmap`). |
+| `getAuditTraceHeatmap` | `GET /api/v2/elitea_core/audit_trace_heatmap/administration` | Trace counts by time bucket and duration band (`AuditHeatmap`). |
+| `listProjectUserActivity` | `GET /api/v2/elitea_core/project_user_activity/administration` | The row count of each person in one project (`ProjectUserActivity`). |
+
+The list reads take the same filters (`search`, `tab`, `event_type`, `user_id`, `project_id`, `trace_id`, `date_from`, `date_to`, `duration_min`, `duration_max` and others); both heatmaps need `date_from` and `date_to`. Every row has `user_id`, and `user_email` is the account's current address when it is read: it is null for a person whose account no longer exists, which the page shows as "Deleted user" with the id. A browser session row (`session`) has no HTTP fields. Its `entity_name` names the sign-in plane and, where known, the identity provider. It never holds a session secret, a cookie value or a token. The integrity check of the same rows is `GET /api/v2/elitea_core/audit_chain_verify/administration` (`verifyAuditChain`).
+
 ### `details` for `run_step`
 
 `row_id`, `run_id`, `step_id`, `seq`, `generation`, `kind` (`model_call`, `tool_call`, `retrieval`, `approval`, `delegation`, `cap`, `error`, `output`), `started_at`, `ended_at`, `summary` (small fields per kind), `cited_step_ids`, `cited_document_ids`, `inputs` and `outputs` (each `digest`, `size`, `original_size`, `truncated`, `filtered`, `media_type` and `ref`, the object-store reference), and, when known: `application_id`, `release_id`, `definition_digest`, `node_id`, `name`, `toolkit_id`, `retrieval` (`index_name`, `query`, `filters_json`, `top_k`, `documents` with `document_id`, `source`, `score`, `rank`). The event carries digests and references, never the content.

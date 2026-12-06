@@ -91,7 +91,11 @@ type Session struct {
 	Email                string
 	Provider             string
 	ProviderSessionIndex string
-	CreatedAt            time.Time
+	// IdentityProvider is the provider key of the sign-in (shared 0314),
+	// "" for none. It is written with the row and read only by the
+	// lifecycle relay.
+	IdentityProvider string
+	CreatedAt        time.Time
 	// AuthenticatedAt is when the person behind this session last
 	// authenticated (shared 0262, ADR-0059 R1.10): the OIDC auth_time when
 	// the provider sent one, otherwise the sign-in. A refresh never moves it;

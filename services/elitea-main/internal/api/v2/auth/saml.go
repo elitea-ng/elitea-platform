@@ -485,6 +485,9 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		UserID:   numericUserID,
 		Email:    email,
 		Provider: browsersession.ProviderSAML,
+		// The configured provider row the sign-in went through, named on
+		// the session's audit rows (ADR-0058 E10.3).
+		IdentityProvider: sessionIdentityProvider(runtime.binding),
 		// The value a LogoutRequest must name. Empty when the identity
 		// provider sent no SessionIndex, which is legal and only means single
 		// logout cannot address this session.

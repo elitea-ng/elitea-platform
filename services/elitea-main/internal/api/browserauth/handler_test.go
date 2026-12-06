@@ -580,6 +580,12 @@ func TestFormAuthorizeMapsCredentialAndDependencyFailuresGenerically(t *testing.
 		if strings.Contains(recorder.Body.String(), "unknown-user") || strings.Contains(recorder.Body.String(), "secret-canary") {
 			t.Fatalf("response leaked credential input: %q", recorder.Body.String())
 		}
+		// ADR-0058 E10.3: a refused sign-in issues no session, so no
+		// session lifecycle event can follow it (refusals are signals,
+		// E2.1). The browser keeps only its unauthenticated cookie.
+		if len(recorder.Result().Cookies()) != 0 {
+			t.Fatalf("a refused sign-in set cookies: %+v", recorder.Result().Cookies())
+		}
 	})
 
 	// ADR-0025 §3.9: a wrong password keeps the return target, so a typo on

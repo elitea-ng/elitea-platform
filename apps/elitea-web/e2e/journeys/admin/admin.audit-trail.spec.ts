@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
+import { signInThroughOidc } from '../../fixtures/session';
 import { AUDIT_FIXTURE_ANCHOR, BASE_URL, E2E_TIMEZONE, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
@@ -346,6 +347,51 @@ adminTest('J29e: a legal hold placed in the admin UI is on the Audit Trail with 
 
   await expect(page.getByTestId('audit-trace-row').filter({ hasText: 'legal_hold.create' }).first()).toBeVisible();
 });
+
+const ADMIN_EMAIL = 'e2e-admin@autotest.local';
+
+adminTest(
+  'J29f: a browser sign-in is a session.start row on the Audit Trail with no filter changed',
+  async ({ browser }) => {
+    // ADR-0058 E10.3. The session relay (routine main.browser_session_audit,
+    // every minute) turns each new server-side session into a session.start
+    // row, timestamped at the sign-in. A sign-in of this test's own, in its own
+    // context, so the row is new and the shared admin session is untouched.
+    adminTest.setTimeout(240_000);
+    const context = await browser.newContext({ storageState: undefined });
+    const page = await context.newPage();
+    try {
+      const signedInAt = Date.now() - 5_000;
+      await signInThroughOidc(page, ADMIN_EMAIL, '/admin/app/audit');
+
+      // The relay writes within about a minute; reload the default view until
+      // the row is in. Tab, type, search and window are the page's defaults.
+      await expect(async () => {
+        const listing = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_traces/administration'));
+        await page.goto(BASE_URL + '/admin/app/audit', { waitUntil: 'domcontentloaded' });
+        const response = await listing;
+        const requested = new URL(response.url()).searchParams;
+        expect(requested.get('tab')).toBe('user');
+        expect(requested.get('event_type')).toBeNull();
+        expect(requested.get('search')).toBeNull();
+        const body = (await response.json()) as {
+          rows?: { root_action?: string; start_time?: string; user_email?: string | null }[];
+        };
+        const fresh = (body.rows ?? []).filter(
+          (row) =>
+            row.root_action === 'session.start' &&
+            row.user_email === ADMIN_EMAIL &&
+            new Date(String(row.start_time)).getTime() >= signedInAt,
+        );
+        expect(fresh.length, 'the default listing carries the new session.start row').toBeGreaterThan(0);
+      }).toPass({ timeout: 180_000, intervals: [10_000] });
+
+      await expect(page.getByTestId('audit-trace-row').filter({ hasText: 'session.start' }).first()).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  },
+);
 
 /*
  * NOT COVERED here — deliberately, and each covered elsewhere or stated:

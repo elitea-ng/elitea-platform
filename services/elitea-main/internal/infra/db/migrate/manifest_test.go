@@ -1492,7 +1492,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// column elitea_runtime.audit_export_sinks.signals_enabled, the
 	// per-sink security signal switch (issue 2633, ADR-0058 E0.8b). No
 	// table, no index, no permission.
-	require.EqualValues(t, 313, Head(shared))
+	//
+	// 314: shared/0314_browser_session_identity_provider.sql, the nullable
+	// column elitea_auth.browser_sessions.idp_id (a provider key, checked to
+	// the key form), which the session lifecycle relay names on its audit
+	// rows as idp=<id> (issue 2475, ADR-0058 E10.3). No table, no
+	// permission.
+	require.EqualValues(t, 314, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
