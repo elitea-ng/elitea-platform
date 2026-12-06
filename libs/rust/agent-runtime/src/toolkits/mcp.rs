@@ -645,12 +645,8 @@ impl AdkHttpMcpConnector {
             .configured_bearer()
             .ok_or_else(unsupported_authority)?;
         let scope = scope_of(config.endpoint()).ok_or_else(invalid_configuration)?;
-        let mut toolset = InternalMcpToolset::new(
-            config.toolkit_name(),
-            client,
-            bearer.clone(),
-            scope,
-        );
+        let mut toolset =
+            InternalMcpToolset::new(config.toolkit_name(), client, bearer.clone(), scope);
         if let Some(obo) = config
             .internal_run_token
             .clone()
@@ -2129,7 +2125,9 @@ mod internal_obo_connector_tests {
     use elitea_platform_rpc::InternalRunToken;
     use serde_json::json;
 
-    use super::{InternalOboMcpConnector, McpConnector, McpMaterializationError, McpSession, RemoteMcpConfig};
+    use super::{
+        InternalOboMcpConnector, McpConnector, McpMaterializationError, McpSession, RemoteMcpConfig,
+    };
     use crate::toolkits::FrozenToolSnapshot;
 
     struct RecordingConnector {
@@ -2149,10 +2147,12 @@ mod internal_obo_connector_tests {
             &self,
             config: &RemoteMcpConfig,
         ) -> Result<McpSession, McpMaterializationError> {
-            self.seen_obo
-                .lock()
-                .expect("lock")
-                .push(config.internal_run_token.as_ref().map(|t| t.expose().to_owned()));
+            self.seen_obo.lock().expect("lock").push(
+                config
+                    .internal_run_token
+                    .as_ref()
+                    .map(|t| t.expose().to_owned()),
+            );
             Err(super::dependency_unavailable())
         }
     }

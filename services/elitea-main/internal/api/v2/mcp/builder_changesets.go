@@ -24,9 +24,6 @@ const (
 	// builderSweepBatchSize bounds how many expired changeset rows are swept per call.
 	builderSweepBatchSize = 256
 
-	// builderChangesetMaxActivePerUser bounds in-memory / pending staging per actor.
-	builderChangesetMaxActivePerUser = 128
-
 	// builderApplyLeaseTTL bounds how long an uncompleted apply lease blocks retry/takeover.
 	builderApplyLeaseTTL = 60 * time.Second
 )
