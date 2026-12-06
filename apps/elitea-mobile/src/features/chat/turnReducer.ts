@@ -16,7 +16,7 @@ import {
 
 import type { ExecutionFailed, Frame, NodeEvent } from '@/features/chat/frames';
 import { budgetRefusalText, budgetScopeOf, type BudgetScope } from '@/features/usage/budgetRefusal';
-import { CAP_REACHED_CODE, capReachedNotice, kindOfFailureCode } from '@/features/chat/blockedNotice';
+import { CAP_REACHED_CODE, capReachedNotice } from '@/features/chat/blockedNotice';
 import {
   isToolFrame,
   mergeFanout,
@@ -55,9 +55,10 @@ export interface TurnError {
   /** Set when a model budget refused the turn (the thread offers the usage card). */
   budget?: BudgetScope;
   /**
-   * The public failure code, when it maps to a blocked notice kind (ADR-0058
-   * E6.6; a budget refusal is marked by `budget` instead): the thread then
-   * asks the notices route for the run's notices.
+   * The public failure code of an `execution.failed` frame, when it carried
+   * one (a budget refusal is marked by `budget` instead). ADR-0058 E6.6: the
+   * thread asks the notices route for a failure whose code maps to a notice
+   * kind, or that has no code (a failure node frame); not for another code.
    */
   code?: string;
   /** The run cap a `CAP_REACHED` failure stopped at, when the server named it. */
@@ -182,9 +183,9 @@ function failureText(content: unknown): string {
   return text.length > MAX_ERROR_TEXT ? `${text.slice(0, MAX_ERROR_TEXT)}…` : text;
 }
 
-/** The code of a failure, kept only when it maps to a blocked notice kind. */
+/** The public code of a failure, when the frame carried one. */
 function noticeCode(code: string | null | undefined): Pick<TurnError, 'code'> {
-  return code != null && kindOfFailureCode(code) !== undefined ? { code } : {};
+  return typeof code === 'string' && code !== '' ? { code } : {};
 }
 
 /** The error of an `execution.failed` frame (not a stop). */

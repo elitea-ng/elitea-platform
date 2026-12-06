@@ -5,8 +5,6 @@ import { StyleSheet, View } from 'react-native';
 import { BLOCKED_NOTICE_LINES, fillBlockedNoticeMessage, type BlockedNotice } from '@elitea/client-core/stream';
 
 import { blockedNoticeLines } from '@/features/chat/blockedNotice';
-import type { ChatMessage } from '@/features/chat/messageModel';
-import { useStoredBlockedNotices } from '@/features/chat/useStoredBlockedNotices';
 import { Button, haptic, Text } from '@/ui';
 
 /**
@@ -79,12 +77,6 @@ export function BlockedNoticeList({ notices, cap }: { notices: readonly BlockedN
       ))}
     </View>
   );
-}
-
-/** A stored failed answer's notices: the cap stop at once, the route's (with the reference) once read. */
-export function StoredBlockedNotices({ projectId, message }: { projectId: number | null; message: ChatMessage }) {
-  const notices = useStoredBlockedNotices(projectId, message);
-  return <BlockedNoticeList notices={notices} cap={message.failure?.cap ?? null} />;
 }
 
 const styles = StyleSheet.create({

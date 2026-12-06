@@ -6,7 +6,7 @@ import {
   type BlockedNoticeKind,
 } from '@elitea/client-core/stream';
 
-import type { GuardrailNotice } from '@/api/queries/guardrailNotices';
+import type { GuardrailNotice, RunNotices } from '@/api/queries/guardrailNotices';
 
 /**
  * The one blocked notice on mobile (ADR-0058 decision 10, E6.6 #2426).
@@ -112,25 +112,15 @@ function fromOldNotices(old: readonly GuardrailNotice[]): BlockedNotice[] {
   return [...byStage.values()];
 }
 
-/** What the route said about one run. */
-export interface RouteNotices {
-  /** The typed notices (`blocked_notices`), each with its reference. */
-  readonly blocked: readonly BlockedNotice[];
-  /** The old notices (`notices`). */
-  readonly old: readonly GuardrailNotice[];
-}
-
-export const NO_ROUTE_NOTICES: RouteNotices = { blocked: [], old: [] };
-
 /**
  * The blocked notices a turn shows. The frame's notice is the failure's own:
  * a typed route notice of its kind replaces it (adding the reference); an old
  * notice never does (it carries less). Mobile shows a refused tool call's
  * notice here too, under the answer: it has no per-call notice.
  */
-export function turnBlockedNotices(frame: BlockedNotice | undefined, route: RouteNotices): BlockedNotice[] {
+export function turnBlockedNotices(frame: BlockedNotice | undefined, route: RunNotices): BlockedNotice[] {
   const typed = route.blocked.length > 0;
-  const fromRoute = typed ? [...route.blocked] : fromOldNotices(route.old);
+  const fromRoute = typed ? [...route.blocked] : fromOldNotices(route.notices);
   if (frame === undefined) return fromRoute;
   const replaced = typed && fromRoute.some((notice) => notice.kind === frame.kind);
   return replaced ? fromRoute : [frame, ...fromRoute.filter((notice) => notice.kind !== frame.kind)];

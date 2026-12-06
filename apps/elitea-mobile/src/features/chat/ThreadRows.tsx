@@ -12,6 +12,8 @@ import { useDesign } from '@/design/DesignProvider';
 import type { BlockedNotice } from '@elitea/client-core/stream';
 
 import { BlockedNoticeList } from '@/features/chat/BlockedNoticeRows';
+import { noticesExplainFailure } from '@/features/chat/blockedNotice';
+import { useStoredBlockedNotices } from '@/features/chat/useStoredBlockedNotices';
 import { BLOCKED_STOPPED, noticeText } from '@/features/chat/guardrailNotice';
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { TEAM_COPY } from '@/features/localWork/teamCopy';
@@ -77,7 +79,8 @@ export function PersistedMessage({
   onActions,
   avatar,
   actions,
-  notices,
+  projectId = null,
+  showNotices = false,
 }: {
   message: ChatMessage;
   onActions: () => void;
@@ -90,9 +93,16 @@ export function PersistedMessage({
   avatar?: ReactNode;
   /** The answer's action row (finished answers only). */
   actions?: ReactNode;
-  /** A stored failed answer's blocked notices (ADR-0058 E6.6, `StoredBlockedNotices`). */
-  notices?: ReactNode;
+  /** The project, for a stored failed answer's notices read (ADR-0058 E6.6). */
+  projectId?: number | null;
+  /** Show a stored failed answer's blocked notices here (false for the turn just watched: its own row shows them). */
+  showNotices?: boolean;
 }) {
+  // The turn just watched reads nothing here: its own row shows its notices.
+  const stored = useStoredBlockedNotices(showNotices ? projectId : null, message);
+  const notices = showNotices ? stored : [];
+  // The short line only when a notice shown here says why the answer failed.
+  const explained = message.error !== null && notices.length > 0 && noticesExplainFailure(message.failure?.notice, notices, message.failure?.code);
   const status = message.isStreaming
     ? 'Still generating…'
     : message.hasUnsupportedItems
@@ -107,14 +117,14 @@ export function PersistedMessage({
       meta={messageMeta(answer ? answerAuthorLine(message.author, message.authorRole, message.messageClass) : (message.author ?? OWN_LABEL), message.createdAt)}
       avatar={answer ? avatar : undefined}
       status={status}
-      error={message.error !== null && message.failure?.notice !== undefined ? BLOCKED_STOPPED : message.error}
+      error={explained ? BLOCKED_STOPPED : message.error}
       highlight={message.role === 'user' ? highlight : null}
       onActions={message.text.trim() !== '' || answer ? onActions : null}
       actions={answer && !message.isStreaming ? actions : undefined}
       footer={
-        message.attachments.length > 0 || tools.length > 0 || (message.delegationNotices?.length ?? 0) > 0 || message.ranOutsideSandbox || message.fullAuto || message.projectInstructions || notices ? (
+        message.attachments.length > 0 || tools.length > 0 || (message.delegationNotices?.length ?? 0) > 0 || message.ranOutsideSandbox || message.fullAuto || message.projectInstructions || notices.length > 0 ? (
           <>
-            {notices}
+            <BlockedNoticeList notices={notices} cap={message.failure?.cap ?? null} />
             {message.ranOutsideSandbox ? <OutsideSandboxMarker /> : null}
             {message.fullAuto ? <FullAutoMarker /> : null}
             {message.projectInstructions ? <ProjectInstructionsMarker {...message.projectInstructions} /> : null}

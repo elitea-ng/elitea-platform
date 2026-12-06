@@ -12,7 +12,6 @@ declare const __dirname: string;
 interface NodeFs {
   readFileSync(path: string, encoding: 'utf8'): string;
 }
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const fs = require('fs') as NodeFs;
 
 const SPEC = `${__dirname}/../../../../services/elitea-main/api/openapi/v2.yaml`;

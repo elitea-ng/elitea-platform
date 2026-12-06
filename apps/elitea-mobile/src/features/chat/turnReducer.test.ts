@@ -95,7 +95,16 @@ describe('turnReducer over fixtures', () => {
     expect(reduceTurn(INITIAL_TURN, frame).error?.cap).toBe('max_wall_seconds');
   });
 
-  it('keeps the blocked notice of a failure frame (client contract 1.72) and the code of a mapped failure', () => {
+  it('a cap name that does not fit is dropped, never the failure frame', () => {
+    const long = 'x'.repeat(200);
+    const frame = parseFrame({ id: '9', event: 'execution.failed', data: JSON.stringify({ code: 'CAP_REACHED', cap: long, safe_message: 'x' }) });
+    expect(frame.kind).toBe('failed');
+    const state = reduceTurn(INITIAL_TURN, frame);
+    expect(state.error).toMatchObject({ code: 'CAP_REACHED', notice: { kind: 'cap_reached' } });
+    expect(blockedNoticeLines(state.error!.notice!, state.error!.cap)).toEqual(['The run stopped at its limit.', CAP_ASK_ADMIN]);
+  });
+
+  it('keeps the blocked notice of a failure frame (client contract 1.72) and the failure code', () => {
     const node = (type: string, extra: Record<string, unknown> = {}): Frame => ({ kind: 'node', node: { type, ...extra } });
     const framed = reduceTurn(INITIAL_TURN, node('error', {
       content: 'refused',
@@ -105,7 +114,7 @@ describe('turnReducer over fixtures', () => {
     expect(reduceTurn(INITIAL_TURN, node('error', { content: 'x', response_metadata: { blocked_notice: { kind: 'unknown_kind' } } })).error?.notice).toBeUndefined();
     expect(reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'MODEL_RATE_LIMITED', safe_message: 'slow down', retryable: true } }).error)
       .toEqual({ message: 'slow down', retryable: true, code: 'MODEL_RATE_LIMITED' });
-    expect(reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'MODEL_TIMEOUT', safe_message: 'late' } }).error).toEqual({ message: 'late', retryable: false });
+    expect(reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'MODEL_TIMEOUT', safe_message: 'late' } }).error).toEqual({ message: 'late', retryable: false, code: 'MODEL_TIMEOUT' });
   });
 
   it('ends on llm_error', () => {

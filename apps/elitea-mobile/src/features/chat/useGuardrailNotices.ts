@@ -52,15 +52,17 @@ export async function readGuardrailNotices(
 
 /**
  * Whether an ended turn can have notices worth a read: a finished answer (a
- * redaction or a warning), or a failure that a control may have refused, that
- * is one whose code maps to a notice kind, a budget refusal, or a failure
- * frame that carried a notice. Any other failure asks nothing.
+ * redaction or a warning), or a failure that a control may have refused: one
+ * whose code maps to a notice kind, a budget refusal, a failure frame that
+ * carried a notice, or a failure without a code (a failure node frame, which
+ * is how an older server reports a guardrail block). A failure whose code is
+ * known and maps to no notice kind asks nothing.
  */
 export function turnAsksForNotices(turn: TurnState): boolean {
   if (turn.phase === 'done') return true;
   if (turn.phase !== 'failed' || turn.error === null) return false;
   const { notice, budget, code } = turn.error;
-  return notice !== undefined || budget !== undefined || (code !== undefined && NOTICE_FAILURE_CODES.has(code));
+  return notice !== undefined || budget !== undefined || code === undefined || NOTICE_FAILURE_CODES.has(code);
 }
 
 /** The notices of a live turn: its frame's notice merged with what the route said about its run. */
@@ -68,7 +70,7 @@ export function turnNotices(live: LiveTurn | null, route: RunNotices): TurnGuard
   if (live === null) return null;
   const failed = live.turn.phase === 'failed' ? live.turn.error : null;
   const frame = failed?.notice;
-  const blocked = turnBlockedNotices(frame, { blocked: route.blocked, old: route.notices });
+  const blocked = turnBlockedNotices(frame, route);
   const notices = nonRefusalNotices(route.notices);
   if (blocked.length === 0 && notices.length === 0) return null;
   // A server before 1.72: an old block or unavailable notice explained the failure, as it did before.

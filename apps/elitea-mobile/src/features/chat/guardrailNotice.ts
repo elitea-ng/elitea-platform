@@ -10,11 +10,6 @@ import type { GuardrailNotice } from '@/api/queries/guardrailNotices';
  * kind and the stage only, never the entry, the detector or the labels.
  */
 
-/** A notice that explains why the turn failed, so the generic failure line is redundant. */
-export function explainsFailure(notice: GuardrailNotice): boolean {
-  return notice.kind === 'blocked' || notice.kind === 'unavailable';
-}
-
 export function noticeText(notice: GuardrailNotice): string {
   const name = notice.guardrail;
   // No labels, no "()": the sentence names what was found only when it knows.

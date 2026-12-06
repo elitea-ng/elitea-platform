@@ -119,8 +119,6 @@ import { CloudExecutorNotice } from '@/features/localWork/CloudExecutorNotice';
 import { lastAnswerRanOnDesktop } from '@/features/localWork/model';
 import { useLocalWork } from '@/features/localWork/useLocalWork';
 import { useGuardrailNotices, type TurnGuardrailNotices } from '@/features/chat/useGuardrailNotices';
-import { StoredBlockedNotices } from '@/features/chat/BlockedNoticeRows';
-import { storedNoticeRun } from '@/features/chat/useStoredBlockedNotices';
 import { useSelfUserId } from '@/state/selfIdentity';
 import { useSession } from '@/state/session';
 import { useOutboxItems } from '@/sync/appOutbox';
@@ -1014,12 +1012,8 @@ export function ThreadView({
                               : subAgentSteps(message.subAgents ?? [], !message.isStreaming)
                           }
                           onOpenTool={setOpenStep}
-                          notices={
-                            // The turn just watched shows its notices in its own row, under the answer.
-                            storedNoticeRun(message) !== null && storedNoticeRun(message) !== (live?.execution?.executionId ?? null) ? (
-                              <StoredBlockedNotices projectId={projectId} message={message} />
-                            ) : undefined
-                          }
+                          projectId={projectId}
+                          showNotices={message.failure !== undefined && (message.runId === undefined || message.runId !== live?.execution?.executionId)}
                           onActions={() => setActionsFor({ message, dislike: false })}
                           avatar={message.role === 'assistant' ? avatarFor(message.authorParticipantId, message.author) : undefined}
                           actions={
