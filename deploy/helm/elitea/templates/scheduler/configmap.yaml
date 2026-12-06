@@ -6,6 +6,9 @@
   each chart carried its own default.
 */ -}}
 {{- $env := .Values.scheduler.env | default dict }}
+{{- /* The export grace (ADR-0058 E4.9): main.auditExport.expiryGrace, the value Main gets too. */ -}}
+{{- $expiryGrace := (((.Values.main | default dict).auditExport | default dict).expiryGrace | default "") | toString }}
+{{- if and $expiryGrace (not (get $env "AUDIT_RETENTION_EXPORT_GRACE")) }}{{- $env = merge (deepCopy $env) (dict "AUDIT_RETENTION_EXPORT_GRACE" $expiryGrace) }}{{- end }}
 {{- if not (get $env "GATEWAY_NATS_URL") }}{{- $env = merge (deepCopy $env) (dict "GATEWAY_NATS_URL" (include "elitea.natsUrl" $)) }}{{- end }}
 {{- /* The chart owns GATEWAY_NATS_TLS_* when it mounts the certificate (data below). */ -}}
 {{- if .Values.natsClient.tls.enabled }}{{- $env = omit $env "GATEWAY_NATS_TLS_CA_FILE" "GATEWAY_NATS_TLS_CERT_FILE" "GATEWAY_NATS_TLS_KEY_FILE" }}{{- end }}

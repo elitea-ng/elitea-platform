@@ -26,6 +26,11 @@ type DB interface {
 	Acquire(ctx context.Context) (*pgxpool.Conn, error)
 }
 
+// RowQuerier reads one row: a pool, a connection or a transaction.
+type RowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 // Relay defaults.
 const (
 	DefaultInterval      = 5 * time.Second
@@ -157,6 +162,20 @@ type streamSpec struct {
 	// $2 id, $3 limit, and on a partitioned stream $4 the partition).
 	rowsSQL string
 	scan    func(pgx.Rows) ([]Event, []position, error)
+	// scanWith, when set, replaces scan: it is called once per batch,
+	// before the rows are read, and returns the scan for that batch (the
+	// signal stream reads its address form with it).
+	scanWith func(ctx context.Context, db RowQuerier) (func(pgx.Rows) ([]Event, []position, error), error)
+	// chainOrdered streams keep the chain position (epoch, partition_seq)
+	// in (last_txid, last_id), in place of (export_txid, id): their rows
+	// are appended under a partition lock held to commit, so chain order is
+	// commit order (signals.go). Their start positions come from
+	// ensureChainCursorsSQL, and positions of a partition that no longer
+	// exists are dropped (dropGonePartitionsSQL).
+	chainOrdered bool
+	// prepare, when set, completes a scanned batch with what needs the
+	// database (the signal stream resolves its actors).
+	prepare func(ctx context.Context, db RowQuerier, events []Event) error
 }
 
 // headsSQL selects (partition_key, export_txid, id): the newest row of each
@@ -512,7 +531,14 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	if _, err := r.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
 		return 0, fmt.Errorf("audit events export: ensure sink records: %w", err)
 	}
-	if _, err := r.db.Exec(ctx, ensureCursorsSQL(r.spec.headsSQL()), r.spec.stream, names, r.cfg.FromBeginning); err != nil {
+	ensure := ensureCursorsSQL(r.spec.headsSQL())
+	if r.spec.chainOrdered {
+		ensure = ensureChainCursorsSQL
+		if _, err := r.db.Exec(ctx, dropGonePartitionsSQL, r.spec.stream); err != nil {
+			return 0, fmt.Errorf("audit events export: drop the positions of deleted partitions: %w", err)
+		}
+	}
+	if _, err := r.db.Exec(ctx, ensure, r.spec.stream, names, r.cfg.FromBeginning); err != nil {
 		return 0, fmt.Errorf("audit events export: ensure cursors: %w", err)
 	}
 	deleted, disabled, released, err := r.pruneSinks(ctx, names)
@@ -763,11 +789,25 @@ func (r *AuditEventsRelay) readAfter(ctx context.Context, from position, partiti
 	if r.spec.partitioned {
 		args = append(args, partition)
 	}
+	scan := r.spec.scan
+	if r.spec.scanWith != nil {
+		var err error
+		if scan, err = r.spec.scanWith(ctx, r.db); err != nil {
+			return nil, nil, err
+		}
+	}
 	rows, err := r.db.Query(ctx, r.spec.rowsSQL, args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read rows: %w", err)
 	}
-	return r.spec.scan(rows)
+	events, positions, err := scan(rows)
+	if err != nil || len(events) == 0 || r.spec.prepare == nil {
+		return events, positions, err
+	}
+	if err := r.spec.prepare(ctx, r.db, events); err != nil {
+		return nil, nil, err
+	}
+	return events, positions, nil
 }
 
 func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
@@ -861,13 +901,14 @@ ON CONFLICT (name) DO NOTHING`
 // (shared 0310): the retention class its dead letters follow
 // (TestEveryRelayStreamHasADeadLetterClass). A stream added here needs its
 // row in a new migration.
-var Streams = []string{StreamAdminAudit, StreamRunSteps, StreamSecurityAudit}
+var Streams = []string{StreamAdminAudit, StreamRunSteps, StreamSecurityAudit, StreamSecuritySignals}
 
 // sourceStreams maps an envelope source to the relay stream that carries it.
 var sourceStreams = map[Source]string{
-	SourceAdminAudit:    StreamAdminAudit,
-	SourceRunStep:       StreamRunSteps,
-	SourceSecurityAudit: StreamSecurityAudit,
+	SourceAdminAudit:     StreamAdminAudit,
+	SourceRunStep:        StreamRunSteps,
+	SourceSecurityAudit:  StreamSecurityAudit,
+	SourceSecuritySignal: StreamSecuritySignals,
 }
 
 // StreamOf is the relay stream of an event's source, the stream column of

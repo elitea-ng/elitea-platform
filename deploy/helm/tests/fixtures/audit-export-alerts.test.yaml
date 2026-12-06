@@ -1,0 +1,44 @@
+# promtool unit tests for the expiry-before-export alert (ADR-0058 E4.9,
+# #2396), run by deploy/helm/tests/render-audit-export-sinks.sh against the
+# rule the elitea chart renders (templates/main/audit-export-monitoring.yaml).
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+tests:
+  # elitea-main serves every enabled sink's series at 0; then one loss of 12
+  # admin_audit rows on the webhook sink. The alert fires on it, names the
+  # stream and the sink, and resolves once the loss is older than the window.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_audit_export_expired_unexported_total{stream="admin_audit",sink="webhook"}'
+        values: '0 0 0 0 0 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12 12'
+      - series: 'elitea_audit_export_expired_unexported_total{stream="run_steps",sink="webhook"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: EliteaAuditExportExpiredUnexported
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: EliteaAuditExportExpiredUnexported
+        exp_alerts:
+          - exp_labels: {severity: critical, stream: admin_audit, sink: webhook}
+            exp_annotations:
+              summary: "admin_audit rows expired before the webhook export received them"
+              description: "Retention deleted admin_audit rows the webhook sink had not received, after holding them for the export grace. Read elitea_runtime.audit_export_expiry_losses (rows, oldest_at, newest_at) for the gap, fix or disable the sink, and raise main.auditExport.expiryGrace if outages last longer."
+      - eval_time: 25m
+        alertname: EliteaAuditExportExpiredUnexported
+        exp_alerts: []
+  # A series that appears late, already above 0 (a restart between scrapes):
+  # the `unless ... offset` arm fires.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_audit_export_expired_unexported_total{stream="security_signal",sink="otlp"}'
+        values: '_ _ _ _ _ 3 3 3 3 3'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: EliteaAuditExportExpiredUnexported
+        exp_alerts:
+          - exp_labels: {severity: critical, stream: security_signal, sink: otlp}
+            exp_annotations:
+              summary: "security_signal rows expired before the otlp export received them"
+              description: "Retention deleted security_signal rows the otlp sink had not received, after holding them for the export grace. Read elitea_runtime.audit_export_expiry_losses (rows, oldest_at, newest_at) for the gap, fix or disable the sink, and raise main.auditExport.expiryGrace if outages last longer."

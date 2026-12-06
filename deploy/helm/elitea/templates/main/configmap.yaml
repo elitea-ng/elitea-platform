@@ -80,6 +80,16 @@
 {{- $env = merge (deepCopy $env) (dict "ELITEA_DB_EGRESS_ALLOWLIST" ($.Values.worker.dbEgressAllowlist | toString)) }}
 {{- end }}
 {{- /*
+  The export grace (ADR-0058 E4.9, #2396): main.auditExport.expiryGrace is
+  rendered for Main here and for the scheduler as AUDIT_RETENTION_EXPORT_GRACE
+  (templates/scheduler/configmap.yaml), one value for both. An explicit env
+  entry still wins.
+*/ -}}
+{{- $expiryGrace := ((.Values.main.auditExport | default dict).expiryGrace | default "") | toString }}
+{{- if and $expiryGrace (not (get $env "ELITEA_AUDIT_EXPORT_EXPIRY_GRACE")) }}
+{{- $env = merge (deepCopy $env) (dict "ELITEA_AUDIT_EXPORT_EXPIRY_GRACE" $expiryGrace) }}
+{{- end }}
+{{- /*
   The application engines' platform gRPC targets (#1243, #1244): where
   elitea-main deletes a project's (and a toolkit's) data in DeepWiki and
   Inventory. DERIVED from the engine's own values — <service name>:<platformGrpc

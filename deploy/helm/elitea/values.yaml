@@ -4798,6 +4798,16 @@ main:
     # read-only at mountPath. Empty mounts nothing.
     secretName: ""
     mountPath: /etc/elitea/audit-export
+    # Expiry before export (ADR-0058 E4.9): how long an expired row an
+    # ENABLED export sink has not received is kept before retention deletes
+    # it anyway. Past it the row is deleted, the loss is counted
+    # (elitea_audit_export_expired_unexported_total{stream,sink}) and
+    # platform.export_degraded is raised, so a dead sink no longer grows the
+    # tables for ever. 72h covers a weekend outage. One value for Main
+    # (ELITEA_AUDIT_EXPORT_EXPIRY_GRACE: run steps) and the scheduler
+    # (AUDIT_RETENTION_EXPORT_GRACE: admin audit and the signal ledger);
+    # 1h to 2160h.
+    expiryGrace: 72h
     metrics:
       # The port ELITEA_AUDIT_EXPORT_METRICS_ADDR listens on.
       port: 9464
@@ -4816,6 +4826,9 @@ main:
         lagSeconds: 900
         # EliteaAuditExportBacklog: more undelivered events than this.
         backlogEvents: 10000
+        # EliteaAuditExportExpiredUnexported fires on any increase of
+        # elitea_audit_export_expired_unexported_total (no threshold: every
+        # lost row is evidence the SIEM never got).
 
   # Runtime safety alerts (ADR-0041 decisions 1 and 2, #1498): the agent
   # circuit breaker's trips (elitea_breaker_trips_total{rule}) and the active

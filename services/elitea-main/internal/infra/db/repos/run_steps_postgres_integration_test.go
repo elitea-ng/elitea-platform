@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
@@ -552,19 +553,19 @@ func TestRunStepsRecordRetentionStopsWaitingForADeletedSinkRecord(t *testing.T) 
 	insertRunStepsCursor(t, pool, "webhook")
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	sinks := []string{"webhook"}
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, sinks, 10); err != nil || len(runs) != 0 {
+	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, runevidence.ExportWait{Sinks: sinks}, 10); err != nil || len(runs) != 0 {
 		t.Fatalf("expired runs with the sink behind = %v, %v; want none", runs, err)
 	}
-	if deleted, err := store.DeleteRun(ctx, "exec-rs-deleted-sink", cutoff, sinks); err != nil || deleted {
+	if deleted, err := store.DeleteRun(ctx, "exec-rs-deleted-sink", cutoff, runevidence.ExportWait{Sinks: sinks}); err != nil || deleted {
 		t.Fatalf("DeleteRun with the sink behind = %v, %v; want held", deleted, err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_sinks WHERE name = 'webhook'`); err != nil {
 		t.Fatal(err)
 	}
-	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, sinks, 10); err != nil || len(runs) != 1 {
+	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, runevidence.ExportWait{Sinks: sinks}, 10); err != nil || len(runs) != 1 {
 		t.Fatalf("expired runs after deleting the sink record = %v, %v; want the run", runs, err)
 	}
-	if deleted, err := store.DeleteRun(ctx, "exec-rs-deleted-sink", cutoff, sinks); err != nil || !deleted {
+	if deleted, err := store.DeleteRun(ctx, "exec-rs-deleted-sink", cutoff, runevidence.ExportWait{Sinks: sinks}); err != nil || !deleted {
 		t.Fatalf("DeleteRun after deleting the sink record = %v, %v; want deleted", deleted, err)
 	}
 }
@@ -630,5 +631,74 @@ func TestRunStepsContentRetentionDeletesOrphans(t *testing.T) {
 	rows.Close()
 	if len(left) != 1 || left[0] != young {
 		t.Fatalf("journal left %v", left)
+	}
+}
+
+// Expiry before export (ADR-0058 E4.9, issue 2396): an enabled sink behind
+// an expired run holds it only until the run has been expired for the
+// grace; then DeleteRun deletes it and records, in the same transaction,
+// one loss row for that sink with the exact number of steps it had not
+// received. A disabled sink record never holds and records no loss.
+func TestRunStepsExpiryGraceReleasesARunAndRecordsTheLoss(t *testing.T) {
+	pool, store, service, _ := setUpRunSteps(t)
+	ctx := context.Background()
+	seedEgressExecution(t, pool, "exec-rs-grace", 3, 31)
+	if _, err := service.Report(ctx, "exec-rs-grace", 1, twoToolsAndARetrieval()); err != nil {
+		t.Fatal(err)
+	}
+	var steps int64
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.run_steps WHERE run_id = 'exec-rs-grace'`).Scan(&steps); err != nil || steps == 0 {
+		t.Fatalf("steps %d %v", steps, err)
+	}
+	expiredAt := time.Now().Add(-10 * 24 * time.Hour)
+	for _, sql := range []string{
+		`UPDATE elitea_runtime.run_step_heads SET updated_at = $1`,
+		`UPDATE elitea_runtime.run_steps SET inputs_object_key = NULL, outputs_object_key = NULL WHERE $1::timestamptz IS NOT NULL`,
+	} {
+		if _, err := pool.Exec(ctx, sql, expiredAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insertRunStepsCursor(t, pool, "webhook")
+	insertRunStepsCursor(t, pool, "otlp")
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET enabled = false WHERE name = 'otlp'`); err != nil {
+		t.Fatal(err)
+	}
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
+	sinks := []string{"webhook", "otlp"}
+	// Within the grace (the run expired 3 days ago, the grace is 4 days).
+	within := runevidence.ExportWait{Sinks: sinks, Until: cutoff.Add(-4 * 24 * time.Hour)}
+	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, within, 10); err != nil || len(runs) != 0 {
+		t.Fatalf("expired runs within the grace = %v, %v", runs, err)
+	}
+	if deleted, err := store.DeleteRun(ctx, "exec-rs-grace", cutoff, within); err != nil || deleted {
+		t.Fatalf("DeleteRun within the grace = %v, %v", deleted, err)
+	}
+	// Past the grace (2 days).
+	past := runevidence.ExportWait{Sinks: sinks, Until: cutoff.Add(-2 * 24 * time.Hour)}
+	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, past, 10); err != nil || len(runs) != 1 {
+		t.Fatalf("expired runs past the grace = %v, %v", runs, err)
+	}
+	if deleted, err := store.DeleteRun(ctx, "exec-rs-grace", cutoff, past); err != nil || !deleted {
+		t.Fatalf("DeleteRun past the grace = %v, %v", deleted, err)
+	}
+	rows, err := pool.Query(ctx, `SELECT stream, sink_name, rows, signalled_at IS NULL FROM elitea_runtime.audit_export_expiry_losses`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type loss struct {
+		stream, sink string
+		rows         int64
+		unsignalled  bool
+	}
+	losses, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (loss, error) {
+		var l loss
+		return l, r.Scan(&l.stream, &l.sink, &l.rows, &l.unsignalled)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(losses) != 1 || losses[0] != (loss{"run_steps", "webhook", steps, true}) {
+		t.Fatalf("losses = %+v, want one unsignalled run_steps/webhook row of %d", losses, steps)
 	}
 }
