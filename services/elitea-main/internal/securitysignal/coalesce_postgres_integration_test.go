@@ -483,11 +483,11 @@ func TestCoalesceRedelivery(t *testing.T) {
 	if base != 25 {
 		t.Fatalf("window count %d before the redeliveries, want 25", base)
 	}
-	// 13 producer references, 13 minted at ingest for the refusals sent
-	// without one (E6.8), and one more minted for the redelivery past the
-	// cap that is counted again. Every other redelivery writes none.
-	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_references`); n != 27 {
-		t.Fatalf("%d references, want 27", n)
+	// 13 producer references, and one minted at ingest for the first folded
+	// refusal sent without one (E6.8): later minted ones, the redelivery
+	// past the cap included, find the window referenced and write none.
+	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_references`); n != 14 {
+		t.Fatalf("%d references, want 14", n)
 	}
 }
 

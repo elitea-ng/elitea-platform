@@ -43,7 +43,7 @@ export interface BlockedNotice {
   readonly policy?: string;
   /** The support reference: 32 lower-case hex characters. */
   readonly reference?: string;
-  /** Seconds until a throttled call may be tried again. */
+  /** Only with `rate_limited`: seconds until the call may be tried again. */
   readonly retryAfter?: number;
   /** True when the tenant reports refusals. */
   readonly reported: boolean;
@@ -82,9 +82,9 @@ function retryAfterOf(value: unknown): number | undefined {
 /**
  * One notice, or `undefined` when the value is not one or its kind is
  * unknown. A field that does not fit (a reference that is not 32 lower-case
- * hex characters, a `retry_after` that is not a positive integer, a policy
- * longer than 120 characters, a stage on another kind) is dropped, never the
- * notice.
+ * hex characters, a `retry_after` that is not a positive integer or is on a
+ * kind other than `rate_limited`, a policy longer than 120 characters, a
+ * stage on another kind) is dropped, never the notice.
  */
 export function parseBlockedNotice(value: unknown): BlockedNotice | undefined {
   const raw = record(value);
@@ -93,7 +93,7 @@ export function parseBlockedNotice(value: unknown): BlockedNotice | undefined {
   const stage = kind === 'guardrail' && typeof raw.stage === 'string' && STAGES.has(raw.stage) ? (raw.stage as BlockedNoticeStage) : undefined;
   const policy = policyOf(raw.policy);
   const reference = referenceOf(raw.reference);
-  const retryAfter = retryAfterOf(raw.retry_after);
+  const retryAfter = kind === 'rate_limited' ? retryAfterOf(raw.retry_after) : undefined;
   return {
     kind,
     ...(stage === undefined ? {} : { stage }),
@@ -161,6 +161,7 @@ export const BLOCKED_NOTICE_HEADLINES: Readonly<Record<string, string>> = {
 export const BLOCKED_NOTICE_LINES = {
   policy: { key: 'blockedNotice.policy', source: 'Control: <policy>' },
   retry: { key: 'blockedNotice.retry', source: 'Try again in <retry> seconds.' },
+  retryOne: { key: 'blockedNotice.retryOne', source: 'Try again in 1 second.' },
   reported: { key: 'blockedNotice.reported', source: 'Refusals are reported to your administrators.' },
   reference: { key: 'blockedNotice.reference', source: 'Reference for your administrator: <reference>' },
 } as const;
@@ -179,7 +180,8 @@ export function blockedNoticeText(notice: BlockedNotice): readonly BlockedNotice
   const key = blockedNoticeKey(notice);
   const lines: BlockedNoticeMessage[] = [{ key, source: BLOCKED_NOTICE_HEADLINES[key] ?? '', values: {} }];
   if (notice.policy !== undefined) lines.push({ ...BLOCKED_NOTICE_LINES.policy, values: { policy: notice.policy } });
-  if (notice.retryAfter !== undefined) lines.push({ ...BLOCKED_NOTICE_LINES.retry, values: { retry: String(notice.retryAfter) } });
+  if (notice.retryAfter === 1) lines.push({ ...BLOCKED_NOTICE_LINES.retryOne, values: {} });
+  else if (notice.retryAfter !== undefined) lines.push({ ...BLOCKED_NOTICE_LINES.retry, values: { retry: String(notice.retryAfter) } });
   if (notice.reported) lines.push({ ...BLOCKED_NOTICE_LINES.reported, values: {} });
   if (notice.reference !== undefined) lines.push({ ...BLOCKED_NOTICE_LINES.reference, values: { reference: notice.reference } });
   return lines;

@@ -90,11 +90,11 @@ type Enrichment struct {
 	// providerRefusal latches the request's one content.provider_refusal
 	// signal (ClaimProviderRefusal).
 	providerRefusal atomic.Bool
-	// notice is the support reference of the request's refusal (ADR-0058
-	// E6.8, NoticeReference). Its own mutex: it is read after the row is
+	// notices are the support references of the request's refusals
+	// (ADR-0058 E6.8, NoticeReference), at most maxNoticeReferences. Its own mutex: it is read after the row is
 	// sealed (the deferred signal publish runs after the answer).
 	noticeMu   sync.Mutex
-	notice     noticeSlot
+	notices    []noticeSlot
 	mu         sync.Mutex
 	sealed     bool
 	provider   string
@@ -148,38 +148,51 @@ type noticeSlot struct {
 	ref signalpub.NoticeReference
 }
 
+// maxNoticeReferences bounds the references one request holds: a long-lived
+// request (a realtime session) that refuses many times drops the oldest.
+const maxNoticeReferences = 16
+
 // NoticeReference is the support reference of the refusal named by key
 // (ADR-0058 E6.8): minted from crypto/rand the first time it is asked for,
 // the same value for every later call with the same key. Call it where the
-// refusal is decided, never in the deferred request-log call, so the refusal
-// text (E6.2) and the refusal's signal carry one value. A request refuses
-// once; a long-lived request that refuses again (a realtime episode) asks
-// with another key and gets a new reference. "" on a nil handle.
+// refusal is decided, so the refusal text (E6.2) and the refusal's signal
+// carry one value. Each refusal of a request (each blocking verdict, each
+// realtime episode) has its own key and reference, and a later refusal
+// never replaces an earlier one's, so the earlier one's deferred signal
+// still carries the value its person was shown. "" on a nil handle.
 func (e *Enrichment) NoticeReference(key string) signalpub.NoticeReference {
 	if e == nil || key == "" {
 		return ""
 	}
 	e.noticeMu.Lock()
 	defer e.noticeMu.Unlock()
-	if e.notice.key != key || e.notice.ref == "" {
-		e.notice = noticeSlot{key: key, ref: signalpub.NewNoticeReference()}
+	for _, n := range e.notices {
+		if n.key == key {
+			return n.ref
+		}
 	}
-	return e.notice.ref
+	if len(e.notices) == maxNoticeReferences {
+		e.notices = append(e.notices[:0], e.notices[1:]...)
+	}
+	ref := signalpub.NewNoticeReference()
+	e.notices = append(e.notices, noticeSlot{key: key, ref: ref})
+	return ref
 }
 
-// NoticeReferenceOf is the reference minted for key, "" when the request's
-// refusal has another key or none was minted. It never mints: the signal of
-// a verdict that was not the refusal carries no reference.
+// NoticeReferenceOf is the reference minted for key, "" when none was. It
+// never mints.
 func (e *Enrichment) NoticeReferenceOf(key string) signalpub.NoticeReference {
 	if e == nil || key == "" {
 		return ""
 	}
 	e.noticeMu.Lock()
 	defer e.noticeMu.Unlock()
-	if e.notice.key != key {
-		return ""
+	for _, n := range e.notices {
+		if n.key == key {
+			return n.ref
+		}
 	}
-	return e.notice.ref
+	return ""
 }
 
 // SetModel records which provider and model served the request.

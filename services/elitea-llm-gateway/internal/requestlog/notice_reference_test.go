@@ -5,6 +5,7 @@ package requestlog
 // the deferred signal publish without minting.
 
 import (
+	"strconv"
 	"sync"
 	"testing"
 
@@ -38,8 +39,30 @@ func TestNoticeReferenceIsMintedOncePerRefusal(t *testing.T) {
 	if next == first || next == "" {
 		t.Fatalf("a second refusal reused %q", next)
 	}
-	if got := e.NoticeReferenceOf("guardrail:a"); got != "" {
-		t.Fatalf("the earlier refusal's key still reads %q", got)
+	// The earlier refusal keeps its reference: its signal is published
+	// after the later refusal (review of PR 3277).
+	if got := e.NoticeReferenceOf("guardrail:a"); got != first {
+		t.Fatalf("the earlier refusal's key reads %q, want %q", got, first)
+	}
+	if got := e.NoticeReferenceOf("resource:2"); got != next {
+		t.Fatalf("the later refusal's key reads %q, want %q", got, next)
+	}
+}
+
+func TestNoticeReferencesAreBoundedOldestFirst(t *testing.T) {
+	e := &Enrichment{eventID: uuid.New()}
+	first := e.NoticeReference("resource:0")
+	for i := 1; i <= maxNoticeReferences; i++ {
+		e.NoticeReference("resource:" + strconv.Itoa(i))
+	}
+	if len(e.notices) != maxNoticeReferences {
+		t.Fatalf("%d references held, want %d", len(e.notices), maxNoticeReferences)
+	}
+	if got := e.NoticeReferenceOf("resource:0"); got != "" {
+		t.Fatalf("the oldest reference %q is still held", first)
+	}
+	if got := e.NoticeReferenceOf("resource:1"); got == "" {
+		t.Fatal("the second oldest was dropped")
 	}
 }
 

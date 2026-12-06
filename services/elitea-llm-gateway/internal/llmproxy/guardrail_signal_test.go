@@ -273,6 +273,41 @@ func TestStreamedOutputVerdictSignalHasNoLocator(t *testing.T) {
 	}
 }
 
+// TestStreamedOutputBlockSignalCarriesANoticeReference: a block written on
+// the stream (not through logGuardrailRefusal) still gives its signal a
+// support reference (E6.8, review of PR 3277).
+func TestStreamedOutputBlockSignalCarriesANoticeReference(t *testing.T) {
+	c := &signalCapture{}
+	pub := signalPublisher(t, c, 16)
+	router := &trackingRouter{}
+	parts := splitAnswer()
+	router.streamChan = newChunkChan(guardChatDelta(parts[0], false), guardChatDelta(parts[1], false), guardChatDelta(parts[2], true))
+	h := signalGuardHandler(t, router, pub, secretsRow("output", "block"))
+	_, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+	if len(verdicts) != 1 || verdicts[0].Outcome != guardrail.OutcomeBlocked {
+		t.Fatalf("verdicts = %+v", verdicts)
+	}
+	s := waitSignals(t, c, 1)[0]
+	if s.Disposition != guardrailoutcome.DispositionBlocked || s.Stage != signalpub.StageOutput {
+		t.Fatalf("signal = %+v", s)
+	}
+	if _, err := signalpub.ParseNoticeReference(string(s.NoticeReference)); err != nil {
+		t.Fatalf("notice reference %q: %v", s.NoticeReference, err)
+	}
+}
+
+func TestOnlyRefusingDispositionsMintAReference(t *testing.T) {
+	for d, want := range map[string]bool{
+		guardrailoutcome.DispositionBlocked: true, guardrailoutcome.DispositionErrorClosed: true,
+		guardrailoutcome.DispositionMasked: false, guardrailoutcome.DispositionFlagged: false,
+		guardrailoutcome.DispositionWarned: false, guardrailoutcome.DispositionErrorOpen: false,
+	} {
+		if got := refusingDisposition(signalpub.Disposition(d)); got != want {
+			t.Errorf("%s: %v, want %v", d, got, want)
+		}
+	}
+}
+
 // TestPromptInjectionSlotVerdictOnAClientRequest: the slot verdict of a
 // request no trusted assembler built is typed (E1.6b, #2647): the claimed
 // tool result is the caller's own turn, content.jailbreak with origin

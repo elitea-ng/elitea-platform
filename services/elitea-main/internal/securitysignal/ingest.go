@@ -257,6 +257,11 @@ type Input struct {
 	// a notice type (NoticeKindOf). It is stored only in
 	// security_signal_references, never on the row or in the export.
 	NoticeReference string
+	// referenceMinted is set when ingest minted NoticeReference (no person
+	// was shown it): a folded signal then stores it only while its window
+	// has no reference, so a flood adds at most one row per window
+	// (writeFoldedReference).
+	referenceMinted bool
 
 	// gatewayAPI is set by DecodeGatewaySignal only (gateway_wire.go): API
 	// holds a route template of the gateway's router
@@ -735,6 +740,7 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 		// A refusal a person can be shown always has a reference an
 		// administrator can look up (E6.8), even from a producer before it.
 		in.NoticeReference = NewReference()
+		in.referenceMinted = true
 	}
 	origin := in.Origin
 	if origin == "" {

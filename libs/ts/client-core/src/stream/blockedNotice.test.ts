@@ -114,6 +114,8 @@ describe('parseBlockedNotice', () => {
     ['an over-long policy', { ...base, policy: 'x'.repeat(121) }, 'policy'],
     ['a blank policy', { ...base, policy: '   ' }, 'policy'],
     ['a stage on another kind', { ...base, stage: 'input' }, 'stage'],
+    ['a retry_after on a kind that is not a throttle', { ...base, kind: 'suspended' }, 'retryAfter'],
+    ['a retry_after on a budget refusal', { ...base, kind: 'budget_exceeded' }, 'retryAfter'],
     ['an unknown stage', { ...base, kind: 'guardrail', stage: 'tool' }, 'stage'],
   ];
   for (const [name, value, field] of dropped) {
@@ -240,6 +242,12 @@ describe('blockedNoticeText', () => {
       'Reference for your administrator: ffffffffffffffffffffffffffffffff',
     ]);
     assert.deepEqual(blockedNoticeText({ kind: 'access_denied', reported: false }).map((line) => line.key), ['blockedNotice.access_denied']);
+  });
+
+  it('words a wait of one second in the singular', () => {
+    const lines = blockedNoticeText({ kind: 'rate_limited', retryAfter: 1, reported: false });
+    assert.deepEqual(lines.map((line) => line.key), ['blockedNotice.rate_limited', 'blockedNotice.retryOne']);
+    assert.equal(fillBlockedNoticeMessage(lines[1]!), 'Try again in 1 second.');
   });
 
   it('fills a translation with the same placeholders', () => {

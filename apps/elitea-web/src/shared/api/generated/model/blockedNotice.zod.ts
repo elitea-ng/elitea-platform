@@ -61,7 +61,7 @@ export const BlockedNotice = zod
         "access_denied",
       ])
       .describe(
-        "`guardrail`: a content guardrail refused the request or the answer. `tool_denied`: a policy refused a tool call. `approval_rejected`: a person rejected a tool call. `rate_limited`: a rate limit or throttle refused the call. `budget_exceeded`: a budget refused the call. `suspended`: the agent or the run is suspended (a breaker tripped). `cap_reached`: a run cap stopped the run. `egress_refused`: an outbound host or volume limit refused a request. `access_denied`: authorization refused the request. More kinds may be added: a client treats an unknown kind as no notice.",
+        "`guardrail`: a content guardrail refused the request or the answer. `tool_denied`: a policy refused a tool call. `approval_rejected`: a person rejected a tool call. `rate_limited`: a rate limit or throttle refused the call. `budget_exceeded`: a budget refused the call. `suspended`: the agent or the run is suspended (a breaker tripped). `cap_reached`: a run cap stopped the run. `egress_refused`: an outbound host or volume limit refused a request. `access_denied`: authorization refused the request. More kinds may be added: a client treats an unknown kind as no notice, so it reads this object with `parseBlockedNotice` and never validates it strictly against this enum (an unknown kind must not cost the rest of the frame or response).",
       ),
     stage: zod
       .enum(["input", "output"])
@@ -88,7 +88,7 @@ export const BlockedNotice = zod
       .min(1)
       .optional()
       .describe(
-        "Seconds until a throttled call may be tried again; only for throttles.",
+        "Seconds until a throttled call may be tried again; only with `rate_limited`.",
       ),
     reported: zod
       .boolean()

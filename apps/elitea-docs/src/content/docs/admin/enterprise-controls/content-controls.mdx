@@ -374,7 +374,7 @@ Every refusal a person can be shown is getting one typed object, `blocked_notice
 | `stage` | For `guardrail` only: `input` (the message to the model) or `output` (the answer). |
 | `policy` | The display name of the control, at most 120 characters, only when the tenant allows it to be shown. |
 | `reference` | The support reference: 32 lower-case hex characters that the person can give to an administrator. It is random and never the event id ([The support reference of a refusal](/admin/enterprise-controls/audit-evidence-and-retention#the-support-reference-of-a-refusal)). |
-| `retry_after` | For a throttle: the seconds until the call may be tried again. |
+| `retry_after` | For `rate_limited` only: the seconds until the call may be tried again. |
 | `reported` | `true` when the tenant reports refusals. It is the same for every refusal, so it says nothing about what escalates. |
 
 **The notice names the kind, never the detector, a finding label or a score.** Those are in the security signal, for administrators; in the notice they would help a person tune an attempt to get past the control. The notice texts in the client package name the kind, the stage and the reference only, and a test fails when one of them names a detector, a label or a score.

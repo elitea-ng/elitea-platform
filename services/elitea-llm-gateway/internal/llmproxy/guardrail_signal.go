@@ -70,9 +70,13 @@ func (h *Handler) recordGuardrailVerdicts(ctx *schemas.BifrostContext, r *http.R
 	src := verdictSignalSource{identity: identityFromHeaders(r.Header), route: routeTemplate(r), at: time.Now()}
 	for _, v := range verdicts {
 		if s, ok := verdictSignal(v, src); ok {
-			// The verdict that refused carries the reference minted when the
-			// refusal was decided (logGuardrailRefusal); no other does.
-			s.NoticeReference = enrichment.NoticeReferenceOf(guardrailNoticeKey(&v))
+			// A verdict that refused carries its refusal's reference: the one
+			// minted when the refusal was decided (logGuardrailRefusal), or one
+			// minted here for a refusal written elsewhere (a streamed block, a
+			// fail-closed outage). A verdict that did not refuse carries none.
+			if refusingDisposition(s.Disposition) {
+				s.NoticeReference = enrichment.NoticeReference(guardrailNoticeKey(&v))
+			}
 			h.signals.Publish(s)
 		}
 	}
@@ -243,4 +247,14 @@ func positiveID(s string) int64 {
 		return 0
 	}
 	return n
+}
+
+// refusingDisposition reports whether a verdict's disposition refused the
+// request, so a person was shown a refusal with a support reference.
+func refusingDisposition(d signalpub.Disposition) bool {
+	switch string(d) {
+	case guardrailoutcome.DispositionBlocked, guardrailoutcome.DispositionErrorClosed:
+		return true
+	}
+	return false
 }
