@@ -13,7 +13,8 @@
 -- The condition is the load-bearing line. The rows are inserted only when
 -- elitea_runtime.is_fresh_install() holds (every account is the untouched
 -- bootstrap seed, or there is none; shared 0305) AND gateway.governance_config
--- holds no guardrail row. An upgrade has real users or its own rows, and a
+-- holds no guardrail row; without the function (a database built without
+-- 0305) nothing is inserted. An upgrade has real users or its own rows, and a
 -- backup restored into a new database has users: neither gets anything
 -- switched on. The ledgered runner applies this file once, so an
 -- administrator who deletes the rows later does not get them back on a
@@ -26,6 +27,12 @@
 DO $$
 BEGIN
     IF to_regclass('gateway.governance_config') IS NULL THEN
+        RETURN;
+    END IF;
+    -- The install fact is shared 0305's single definition. A database
+    -- built without 0305 (a test template of an older corpus) has no fact,
+    -- so it gets no rows: never guess a fresh install.
+    IF to_regprocedure('elitea_runtime.is_fresh_install()') IS NULL THEN
         RETURN;
     END IF;
     IF NOT elitea_runtime.is_fresh_install() THEN
