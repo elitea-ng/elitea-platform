@@ -66,6 +66,9 @@ DECLARE
     sequence_last bigint;
     found_role    integer;
     has_seed      boolean;
+    -- The seed row's seeded_by, declared here so that no grant statement
+    -- below carries a dotted literal that is not a permission.
+    this_file     constant text := '0322_security_signal_permissions.sql';
 BEGIN
     IF to_regclass('public.auth_core__role') IS NULL
        OR to_regclass('public.auth_core__role_permission') IS NULL THEN
@@ -125,8 +128,7 @@ BEGIN
         VALUES ('security_auditor', 'administration')
         RETURNING id INTO found_role;
         INSERT INTO elitea_auth.admin_role_seeds (role_id, name, mode, marker, seeded_by)
-        VALUES (found_role, 'security_auditor', 'administration', 'declared',
-                '0322_security_signal_permissions.sql');
+        VALUES (found_role, 'security_auditor', 'administration', 'declared', this_file);
         has_seed := true;
     ELSE
         SELECT EXISTS (SELECT 1 FROM elitea_auth.admin_role_seeds WHERE role_id = found_role)

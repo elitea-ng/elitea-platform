@@ -32,6 +32,12 @@ var preRegistryDeclared = []string{
 	"runtime.plugins",
 }
 
+// grantedToNoRole are registry names that no migration grants, added after
+// the registry and offered by the catalogue so that a role can be given them:
+// security.signals.reidentify (ADR-0058 decision 8, rule 5, shared 0322),
+// which only a super_admin adds, to a custom administration role.
+var grantedToNoRole = []string{"security.signals.reidentify"}
+
 // TestRolesCatalogueIsUnchangedForTheExistingNames is the golden test of the
 // catalogue `GET /admin/permissions/{scope}/{mode}` lists. catalogueFrom is
 // the whole composition of that list from the names the database holds a
@@ -48,7 +54,8 @@ func TestRolesCatalogueIsUnchangedForTheExistingNames(t *testing.T) {
 		t.Fatal("found no grant in migrations/shared; the INSERT shape changed")
 	}
 
-	before := mergePermissionCatalogue(withoutRetired(seeded), preRegistryDeclared)
+	before := mergePermissionCatalogue(withoutRetired(seeded),
+		append(slices.Clone(preRegistryDeclared), grantedToNoRole...))
 	after := catalogueFrom(seeded)
 	if !slices.Equal(before, after) {
 		t.Errorf("the catalogue on a seeded database changed.\n  added:   %v\n  removed: %v",

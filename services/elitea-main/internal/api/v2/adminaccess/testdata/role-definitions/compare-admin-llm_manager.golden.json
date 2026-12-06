@@ -4,7 +4,7 @@
     "display_name": "Platform administrator",
     "built_in": true,
     "status": "built_in",
-    "permission_count": 79
+    "permission_count": 85
   },
   "b": {
     "name": "llm_manager",
@@ -317,10 +317,16 @@
       "provider_hub.descriptor.activate",
       "provider_hub.descriptor.register",
       "retention.manage",
+      "runs.evidence.read",
       "runtime.admin.published_agents",
       "runtime.airun.serviceproviders",
       "runtime.plugins",
       "safety.suspend",
+      "security.export.manage",
+      "security.signals.manage",
+      "security.signals.project.view",
+      "security.signals.review",
+      "security.signals.view",
       "toolkit_catalogue.type.manage"
     ],
     "only_b": []

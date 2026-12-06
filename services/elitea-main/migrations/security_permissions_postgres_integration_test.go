@@ -267,7 +267,7 @@ SELECT 'column ' || column_name || ' ' || data_type || ' ' || COALESCE(character
 FROM information_schema.columns
 WHERE table_schema = 'elitea_auth' AND table_name = 'admin_role_seeds'
 UNION ALL
-SELECT 'constraint ' || contype || ' ' || pg_get_constraintdef(oid)
+SELECT 'constraint ' || contype::text || ' ' || pg_get_constraintdef(oid)
 FROM pg_constraint
 WHERE conrelid = 'elitea_auth.admin_role_seeds'::regclass
 ORDER BY 1`)
