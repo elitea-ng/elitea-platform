@@ -131,6 +131,11 @@ func (i *Ingester) windowOf(p prepared, e Entry, now time.Time) (windowSpec, err
 	if err != nil {
 		return windowSpec{}, reject("type", err)
 	}
+	if t, ok := i.registry.Lookup(e.Signal.Type); ok && t.Window == 0 && p.window > 0 {
+		// The section's window (ADR-0058 decision 8) applies to a type
+		// that sets none of its own.
+		w = p.window
+	}
 	key := e.Signal.DedupKey
 	if keyKind == KeySubject && personActor(e.Actor.Type) && e.Actor.ID != "" {
 		if key, err = subjectWindowKey(i.keys, e.Signal.Type, p.projectID, e.Actor.ID); err != nil {

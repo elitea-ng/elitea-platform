@@ -1514,7 +1514,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// updated_at as timestamptz read as UTC (issue 2485, ADR-0058 E11.5a).
 	// No table, no index, no permission.
 	//
-	// 317: shared/0317_audit_export_chain_state.sql, the nullable columns
+	// 318: shared/0318_guardrail_baseline_row.sql, the three baseline
+	// guardrail rows of gateway.governance_config (secrets on input and
+	// output, the heuristic injection detector in the prompt_injection slot,
+	// all flag), inserted only on a fresh install with no guardrail row
+	// (issue 2353, ADR-0058 E1.12). No table, no column, no permission.
+	//
+	// 319: shared/0319_audit_export_chain_state.sql, the nullable columns
 	// last_chain_sequence and last_chain_hash on
 	// elitea_runtime.audit_export_cursors (written with the position, where
 	// one position covers one chain) and the table
@@ -1522,7 +1528,7 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// unverifiable position per stream and chain partition, whose first
 	// insert raises platform.chain_broken (issue 2395, ADR-0058 E4.8a). No
 	// permission.
-	require.EqualValues(t, 317, Head(shared))
+	require.EqualValues(t, 319, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

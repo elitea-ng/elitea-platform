@@ -24,7 +24,7 @@ package auditexport
 // # What a break does
 //
 // The break is recorded in elitea_runtime.audit_export_chain_state (shared
-// 0317). The insert is the decision: the first inserter, whatever the
+// 0319). The insert is the decision: the first inserter, whatever the
 // replica or sink, raises one platform.chain_broken in the same transaction;
 // later passes and other sinks find the row and raise nothing. A partition
 // that is already broken at or before a position records no further break

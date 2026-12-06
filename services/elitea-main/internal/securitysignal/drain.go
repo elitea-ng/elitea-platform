@@ -525,6 +525,11 @@ func (d *Drain) settleResults(items []drainItem, results []BatchResult) {
 		case ReasonSeverityOverrides:
 			d.overrides = d.now().Add(d.pause)
 			d.nak(m, ReasonSeverityOverrides)
+		case ReasonCategoryDisabled:
+			// The administrator switched the category off (raised as
+			// platform.control_disabled at the time): not a fault, counted
+			// and not logged per message.
+			d.term(m, DrainReasonRejectedPrefix+reason)
 		default:
 			d.logger.Warn("security signal drain: signal refused by ingest; terminated",
 				"event_id", items[n].in.EventID, "reason", reason)

@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -152,6 +154,36 @@ func TestGuardrailPersonalDataRuleIDsMatchTheGateway(t *testing.T) {
 			if !containsString(guardrailPersonalDataRuleIDs, id) {
 				t.Errorf("the gateway's rule %q is missing from guardrailPersonalDataRuleIDs", id)
 			}
+		}
+	}
+}
+
+// The baseline rows of the shared migration (ADR-0058 E1.12, issue 2353)
+// pass the write-side check; the gateway parses the same file with ParseRow
+// (rows_parity_test.go), and both name them in rows.json.
+func TestGuardrailBaselineMigrationRowsPassTheWriteCheck(t *testing.T) {
+	matches, err := filepath.Glob("../../../migrations/shared/*_guardrail_baseline_row.sql")
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("the baseline migration: %v %v", matches, err)
+	}
+	raw, err := os.ReadFile(matches[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	bodies := regexp.MustCompile(`'(\{"guardrail".*?\})'::jsonb`).FindAllStringSubmatch(string(raw), -1)
+	if len(bodies) != 3 {
+		t.Fatalf("%d row bodies in %s, want 3", len(bodies), matches[0])
+	}
+	for _, b := range bodies {
+		var data map[string]any
+		if err := json.Unmarshal([]byte(b[1]), &data); err != nil {
+			t.Fatalf("%s: %v", b[1], err)
+		}
+		if err := validateGovernanceRow(GovernanceRow{Type: guardrailType, Name: "baseline", Data: data}); err != nil {
+			t.Errorf("%s: refused: %v", b[1], err)
+		}
+		if got := guardrailEffectiveFailMode(data); got != "open" {
+			t.Errorf("%s: effective fail mode %q, want open (flag only)", b[1], got)
 		}
 	}
 }

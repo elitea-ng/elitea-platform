@@ -76,7 +76,8 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 	signalconfig.SetBootDefaults(&cfg)
 	if !cfg.Enabled && !oneShot {
 		// The store switch is validated and recorded; nothing applies it
-		// before E0.15a (#2561), which raises platform.control_disabled.
+		// before E0.15b (#2641), whose start-up digest raises
+		// platform.control_disabled when it changes.
 		logger.Warn("security signal store switch is off in the chart, which is not applied yet: signals are still recorded",
 			"chart_key", securitysignal.ChartKey(securitysignal.EnabledEnv), "applied_by", securitysignal.StoreSwitchPending)
 	}
