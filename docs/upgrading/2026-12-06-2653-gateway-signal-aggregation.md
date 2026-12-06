@@ -4,8 +4,8 @@
 
 - The gateway folds its rate-limit, budget and sign-in refusal signals
   (`resource.rate_limited`, `resource.budget_exceeded`, `access.authn_*`):
-  equal refusals of one key (type, reason, project, user, route and the rest
-  of what the signal names) within one second are published as **one**
+  equal refusals of one key (type, reason, project, user, actor role and
+  route) within one second are published as **one**
   signal with `signal.count` (and `signal.last_seen`). A flood of 100,000
   refusals of one user in 10 seconds is now 10 messages, not 100,000.
   `content.*` signals are never folded, and elitea-main refuses a count on
@@ -15,7 +15,9 @@
   its count. The exported event carries `signal.count`, `signal.first_seen`
   and `signal.last_seen`.
 - Every refusal folded into one signal shows that signal's support reference
-  and its request-log row carries that signal's event id. A lost folded
+  and its request-log row carries that signal's event id. Past the gateway's
+  key cap (4,096 keys per second per replica) a refusal folds into an
+  overflow signal that names no person, and shows no reference. A lost folded
   signal is rebuilt by reconcile once, with the count of those rows.
 - `gateway_security_signal_dropped_total` and
   `gateway_security_signal_publish_failed_total` count refusals, not

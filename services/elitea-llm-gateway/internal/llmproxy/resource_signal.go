@@ -130,11 +130,18 @@ func (h *Handler) publishRefusal(ctx context.Context, v budgetVerdict) {
 // The refusal's notice reference (key "resource:<eventID>") becomes the
 // bucket's, so the text written after this shows the reference Main
 // resolves; it is pinned before the signal is built where none was minted,
-// and replaced here where it was. The row takes the bucket's event id when
-// row is true (the request's own refusal, not a later realtime episode).
+// and replaced here where it was (with none for a refusal folded into an
+// overflow bucket). A refusal of one event id is folded once per request.
+// The row takes the bucket's event id when row is true (the request's own
+// refusal, not a later realtime episode).
 func (h *Handler) foldRefusal(ctx context.Context, s signalpub.Signal, eventID uuid.UUID, row bool) {
-	f := h.signals.Fold(s)
 	enrichment := requestlog.FromContext(ctx)
+	if enrichment != nil && !enrichment.ClaimRefusalSignal(eventID) {
+		// Already folded for this request: a bucket counts each refusal
+		// once (before folding, the ledger's one row per event id did).
+		return
+	}
+	f := h.signals.Fold(s)
 	if f.NoticeReference != s.NoticeReference {
 		enrichment.ReplaceNoticeReference("resource:"+eventID.String(), f.NoticeReference)
 	}

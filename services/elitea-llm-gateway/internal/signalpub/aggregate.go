@@ -13,10 +13,15 @@ package signalpub
 //
 //   - The reason is everything a refusal says about why: the disposition,
 //     the confidence, the detector and the labels (code, limit, scope, class,
-//     bucket). The key is who and where: the project, the user, the run
-//     (execution id), the stage and the route. A bucket therefore never
-//     crosses users, projects or runs; a signal with no user is keyed by the
-//     rest (an edge identity refusal adds its client key in E2.4c, #2362).
+//     bucket). The key is who and where: the project, the user, the actor
+//     role and the route (a route pattern, a bounded set). A bucket
+//     therefore never crosses users or projects; a signal with no user is
+//     keyed by the rest (an edge identity refusal adds its client key in
+//     E2.4c, #2362). The run (execution id), the application and the stage
+//     are NOT in the key: a caller can vary them per request and would
+//     otherwise fill the key table and push other people's refusals into the
+//     overflow bucket. The bucket keeps the first signal's value of each and
+//     clears it as soon as a folded refusal differs.
 //   - A bucket owns ONE event id and ONE notice reference: the first
 //     signal's. Every refusal folded into it reuses both (Fold returns them):
 //     the refusal text shows the bucket's reference, which resolves at Main to
@@ -29,15 +34,18 @@ package signalpub
 //     the totals per type and reason exact and loses the key (no user, no
 //     project, no run, no route; label aggregation:overflow). An overflowed
 //     refusal reuses the overflow bucket's event id (its row stays covered)
-//     but keeps its own notice reference: a reference is never shared across
-//     users, so past the key cap a refusal's reference does not resolve. The
+//     and is shown NO notice reference (Fold returns none): a reference is
+//     never shared across users, and one that would resolve to nothing is
+//     not shown. The
 //     overflow table has its own cap; past it a type folds into one bucket
 //     per type. A caller that rotates keys cannot grow either table.
-//   - Time is the injectable clock of the aggregator: the second of a fold is
-//     the clock's second when Fold runs, never the signal's own time, and the
-//     flush of a second runs on the next Fold or the flusher's tick
-//     (Publisher), whichever comes first. A refusal is therefore published
-//     up to about one second late, which these types accept.
+//   - Time: the second a refusal folds into is the aggregator's clock when
+//     Fold runs (the injectable clock), and the flush of a second runs on the
+//     next Fold or the flusher's tick (Publisher), whichever comes first. A
+//     refusal is therefore published up to about one second late, which
+//     these types accept. The published times are the refusals' own: the
+//     bucket's time is its first signal's, last_seen the latest signal time
+//     folded into it (the clock only for a signal without a time).
 //   - Crash: the open second lives in memory only. A gateway killed without a
 //     shutdown loses at most the current second of folded counts; the
 //     refused request-log rows are the table backstop (reconcile). There is
@@ -82,7 +90,9 @@ func Foldable(t Type) bool {
 // they are the bucket's; the caller writes them into the refusal text and
 // the request-log row. A refusal that is not folded keeps its own.
 type Folded struct {
-	EventID         EventID
+	EventID EventID
+	// NoticeReference is the reference the refusal shows: its bucket's, or
+	// none for a refusal folded into an overflow bucket.
 	NoticeReference NoticeReference
 	// Bucketed is true when the signal went into a bucket (it is published
 	// at the second boundary, not now).
@@ -159,12 +169,6 @@ func foldKey(s Signal) string {
 	b.WriteString(strconv.FormatInt(s.ProjectID, 10))
 	b.WriteString("#u")
 	b.WriteString(strconv.FormatInt(s.UserID, 10))
-	b.WriteString("#a")
-	b.WriteString(strconv.FormatInt(s.ApplicationID, 10))
-	b.WriteString("#e")
-	b.WriteString(string(s.ExecutionID))
-	b.WriteString("#s")
-	b.WriteString(string(s.Stage))
 	b.WriteString("#r")
 	b.WriteString(string(s.Route))
 	b.WriteString("#o")
@@ -220,18 +224,44 @@ func (a *Aggregator) Fold(s Signal) Folded {
 	return out
 }
 
+// signalTime is a signal's own time, or at when it has none.
+func signalTime(s Signal, at time.Time) time.Time {
+	if s.Time.IsZero() {
+		return at.UTC()
+	}
+	return s.Time.UTC()
+}
+
+// fold adds one signal of time t to b.
+func (b *bucket) fold(t time.Time) {
+	b.count++
+	if t.After(b.last) {
+		b.last = t
+	}
+}
+
 // addLocked folds s into its bucket, opening one when there is room.
 func (a *Aggregator) addLocked(key string, s Signal, at time.Time) Folded {
+	t := signalTime(s, at)
 	if b, ok := a.open[key]; ok {
-		b.count++
-		b.last = at
+		b.fold(t)
+		// Outside the key: kept only while every folded refusal agrees.
+		if b.sig.ExecutionID != s.ExecutionID {
+			b.sig.ExecutionID = ""
+		}
+		if b.sig.ApplicationID != s.ApplicationID {
+			b.sig.ApplicationID = 0
+		}
+		if b.sig.Stage != s.Stage {
+			b.sig.Stage = ""
+		}
 		return Folded{EventID: b.sig.EventID, NoticeReference: b.sig.NoticeReference, Bucketed: true}
 	}
 	if len(a.open) < a.maxKeys {
 		first := s
-		first.Time = at.UTC()
+		first.Time = t
 		first.Count, first.LastSeen = 0, time.Time{}
-		a.open[key] = &bucket{sig: first, count: 1, last: at}
+		a.open[key] = &bucket{sig: first, count: 1, last: t}
 		return Folded{EventID: s.EventID, NoticeReference: s.NoticeReference, Bucketed: true}
 	}
 	// Overflow: the key is lost, the type and reason are kept.
@@ -245,15 +275,15 @@ func (a *Aggregator) addLocked(key string, s Signal, at time.Time) Folded {
 	b, ok := a.overflow[okey]
 	if !ok {
 		first := overflowSignal(s, typeOnly)
-		first.Time = at.UTC()
-		b = &bucket{sig: first}
+		first.Time = t
+		b = &bucket{sig: first, last: t}
 		a.overflow[okey] = b
 	}
-	b.count++
-	b.last = at
-	// The overflow bucket's event id covers the row; the reference stays
-	// the refusal's own, never another user's.
-	return Folded{EventID: b.sig.EventID, NoticeReference: s.NoticeReference, Bucketed: true}
+	b.fold(t)
+	// The overflow bucket's event id covers the row. No reference: the
+	// overflow signal is many people's and carries none, and the refusal's
+	// own would resolve to nothing.
+	return Folded{EventID: b.sig.EventID, Bucketed: true}
 }
 
 // rollLocked closes the open second when sec is later and returns its

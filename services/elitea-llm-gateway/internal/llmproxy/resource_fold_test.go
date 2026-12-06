@@ -125,3 +125,59 @@ func TestRefusalsOfOneBucketPublishOneSignalAndShareItsIDAndReference(t *testing
 		t.Fatalf("refused rows per event id %v, want %d under %s and 3 under %s", perID, n, seven.EventID, nine.EventID)
 	}
 }
+
+// A refusal offered for folding twice in one request (a second pass over
+// the same verdict) is counted once: before folding, Main's one row per
+// event id dropped the duplicate.
+func TestARefusalFoldedTwiceInOneRequestCountsOnce(t *testing.T) {
+	capture := &signalCapture{}
+	pub := signalpub.NewPublisher(signalpub.Config{Signer: testSigner(), Transport: func() signalpub.Transport { return capture }, Clock: roundClock})
+	h := &Handler{signals: pub}
+	v := budgetVerdict{errType: "rate_limit_error"}
+	requestlog.Middleware(requestlog.New(&verdictSink{}, nil))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.publishRefusal(r.Context(), v)
+		h.publishRefusal(r.Context(), v)
+	})).ServeHTTP(httptest.NewRecorder(), memberChatRequest(t, limitedProject, "7"))
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	pub.Stop(ctx)
+	var limited []signalpub.Signal
+	for _, s := range capture.signals(t) {
+		if s.Type == signalRateLimited {
+			limited = append(limited, s)
+		}
+	}
+	if len(limited) != 1 || limited[0].Count > 1 {
+		t.Fatalf("signals %+v, want one refusal counted once", limited)
+	}
+}
+
+// Past the key cap a refusal folds into the overflow bucket: its row takes
+// the overflow bucket's event id and its body shows NO reference, never
+// another user's and never one that resolves to nothing.
+func TestAnOverflowedRefusalShowsNoReference(t *testing.T) {
+	capture := &signalCapture{}
+	pub := signalpub.NewPublisher(signalpub.Config{Signer: testSigner(), Transport: func() signalpub.Transport { return capture }, Clock: roundClock, FoldKeys: 1})
+	srv := newLoggedServer(failureHandler(t, pub))
+	shown := &shownReferences{refs: map[string][]signalpub.NoticeReference{}, bodies: map[string][]string{}}
+	if code := shown.serve(srv, failureRequest(t, "warmup")); code != http.StatusOK {
+		t.Fatalf("warm-up status %d", code)
+	}
+	clear(shown.refs)
+	for _, user := range []string{"7", "8", "9"} {
+		if code := shown.serve(srv, memberChatRequest(t, limitedProject, user)); code != http.StatusTooManyRequests {
+			t.Fatalf("status %d, want 429", code)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	pub.Stop(ctx)
+	if got := shown.bodies["7"]; len(got) != 1 || got[0] == "" {
+		t.Fatalf("the bucketed refusal's body references %v, want its bucket's", got)
+	}
+	for _, user := range []string{"8", "9"} {
+		if got := shown.bodies[user]; len(got) != 1 || got[0] != "" {
+			t.Fatalf("user %s's overflowed refusal body shows reference %v, want none", user, got)
+		}
+	}
+}

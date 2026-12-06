@@ -35,6 +35,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -94,6 +95,9 @@ type Enrichment struct {
 	// providerRefusal latches the request's one content.provider_refusal
 	// signal (ClaimProviderRefusal).
 	providerRefusal atomic.Bool
+	// folded holds the event ids whose refusal signal this request already
+	// folded (ClaimRefusalSignal; under noticeMu), at most maxNoticeReferences.
+	folded []uuid.UUID
 	// notices are the support references of the request's refusals
 	// (ADR-0058 E6.8, NoticeReference), at most maxNoticeReferences. Its own mutex: it is read after the row is
 	// sealed (the deferred signal publish runs after the answer).
@@ -163,10 +167,12 @@ func (e *Enrichment) RowEventID() uuid.UUID {
 // ReplaceNoticeReference sets the support reference of the refusal named by
 // key to ref (ADR-0058 E1.20b: a folded refusal shows its bucket's
 // reference, the one its published signal carries). Call it where the
-// refusal is decided, before its text is written. An empty key or ref
-// changes nothing.
+// refusal is decided, before its text is written. An empty ref means the
+// refusal shows none (a refusal folded into an overflow bucket, whose own
+// reference would resolve to nothing); NoticeReference then answers "" for
+// the key and mints nothing. An empty key changes nothing.
 func (e *Enrichment) ReplaceNoticeReference(key string, ref signalpub.NoticeReference) {
-	if e == nil || key == "" || ref == "" {
+	if e == nil || key == "" {
 		return
 	}
 	e.noticeMu.Lock()
@@ -181,6 +187,27 @@ func (e *Enrichment) ReplaceNoticeReference(key string, ref signalpub.NoticeRefe
 		e.notices = append(e.notices[:0], e.notices[1:]...)
 	}
 	e.notices = append(e.notices, noticeSlot{key: key, ref: ref})
+}
+
+// ClaimRefusalSignal reports true the first time a request's refusal of
+// event id id is offered for folding, false after (ADR-0058 E1.20b): a
+// bucket counts each refusal once, as the ledger kept one row per event id
+// before folding. It holds the last maxNoticeReferences ids. False on a nil
+// handle.
+func (e *Enrichment) ClaimRefusalSignal(id uuid.UUID) bool {
+	if e == nil {
+		return false
+	}
+	e.noticeMu.Lock()
+	defer e.noticeMu.Unlock()
+	if slices.Contains(e.folded, id) {
+		return false
+	}
+	if len(e.folded) == maxNoticeReferences {
+		e.folded = append(e.folded[:0], e.folded[1:]...)
+	}
+	e.folded = append(e.folded, id)
+	return true
 }
 
 // ClaimProviderRefusal reports true exactly once per request: the first
@@ -438,7 +465,12 @@ func (e *Enrichment) seal() snapshot {
 	defer e.mu.Unlock()
 	e.sealed = true
 	if row := e.RowEventID(); row != e.eventID {
-		// The verdict rows name the row by the id it is written with.
+		// The verdict rows name the row by the id it is written with: a
+		// folded refusal's row shares its bucket's event id with the
+		// bucket's other refused rows (reconcile counts them by it), so a
+		// verdict's request_event_id names that group, not one row.
+		// Nothing joins on it today; a reader that needs one row joins on
+		// the id together with the time.
 		for i := range e.guardrails {
 			e.guardrails[i].RequestEventID = row
 		}

@@ -313,8 +313,12 @@ func (p *Publisher) Publish(s Signal) {
 		p.dropN(s.Type, ReasonStopped, weight(s))
 		return
 	}
-	if Foldable(s.Type) && s.Count <= 1 {
-		// Every foldable signal folds, whoever publishes it (aggregate.go).
+	if Foldable(s.Type) && s.Count <= 1 && s.NoticeReference == "" {
+		// A foldable signal folds, whoever publishes it (aggregate.go). One
+		// that carries a notice reference was shown to someone: folding it
+		// through Publish would publish another refusal's reference instead,
+		// so it goes as it is. A caller that wants it folded calls Fold and
+		// shows the reference Fold returns.
 		p.agg.Fold(s)
 		return
 	}

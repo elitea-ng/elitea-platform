@@ -35,14 +35,20 @@ func keyed(s Signal, user int) Signal {
 	return s
 }
 
-// refusal is a rate-limit refusal of user and project with its own event id
-// and notice reference.
+// refusal is a rate-limit refusal of user and project with its own event
+// id, as Publish folds it (no notice reference).
 func refusal(t *testing.T, n int, user, project int64) Signal {
 	t.Helper()
 	s := testSignal(t, n, "resource.rate_limited")
 	s.Disposition = "throttled"
 	s.UserID, s.ProjectID = user, project
 	s.Labels = Labels{"code:rate_limit_exceeded", "limit:rate_limit"}
+	return s
+}
+
+// shown gives a refusal the notice reference its person is shown, as the
+// handler does before it calls Fold.
+func shown(s Signal) Signal {
 	s.NoticeReference = NewNoticeReference()
 	return s
 }
@@ -102,9 +108,9 @@ func TestAllRefusalsOfABucketShareItsEventIDAndReference(t *testing.T) {
 	clock := newFakeClock()
 	var got []Signal
 	a := NewAggregator(clock.Now, 0, func(s []Signal) { got = append(got, s...) })
-	first := refusal(t, 0, 8, 42)
+	first := shown(refusal(t, 0, 8, 42))
 	for n := range 100 {
-		s := refusal(t, n, 8, 42)
+		s := shown(refusal(t, n, 8, 42))
 		if n == 0 {
 			s = first
 		}
@@ -124,7 +130,7 @@ func TestAllRefusalsOfABucketShareItsEventIDAndReference(t *testing.T) {
 }
 
 // Different keys and different seconds never share a bucket, and a bucket
-// never crosses users, projects or runs.
+// never crosses users or projects.
 func TestBucketsNeverCrossKeysOrSeconds(t *testing.T) {
 	clock := newFakeClock()
 	var got []Signal
@@ -135,7 +141,7 @@ func TestBucketsNeverCrossKeysOrSeconds(t *testing.T) {
 		func(s Signal) Signal { s.UserID = 9; return s },
 		func(s Signal) Signal { s.ProjectID = 43; return s },
 		func(s Signal) Signal { s.UserID = 0; return s },
-		func(s Signal) Signal { s.ExecutionID = "exec-2"; return s },
+		func(s Signal) Signal { s.Route = "/llm/v1/embeddings"; return s },
 		func(s Signal) Signal { s.Labels = Labels{"code:rate_limit_exceeded", "limit:loop_breaker"}; return s },
 		func(s Signal) Signal { s.Type = "resource.budget_exceeded"; s.Disposition = "blocked"; return s },
 	}
@@ -287,23 +293,23 @@ func withoutOverflow(ls Labels) Labels {
 	return out
 }
 
-// An overflowed refusal keeps the overflow bucket's event id (its row stays
-// covered) and its OWN notice reference: a reference is never shared across
-// users.
-func TestAnOverflowedRefusalNeverTakesAnotherUsersReference(t *testing.T) {
+// An overflowed refusal takes the overflow bucket's event id (its row stays
+// covered) and is shown NO notice reference: never another user's, and not
+// its own, which would resolve to nothing.
+func TestAnOverflowedRefusalShowsNoReferenceAndNeverAnotherUsers(t *testing.T) {
 	clock := newFakeClock()
 	var got []Signal
 	a := NewAggregator(clock.Now, 2, func(s []Signal) { got = append(got, s...) })
 	for u := range int64(2) {
-		a.Fold(refusal(t, int(u), u+1, 42))
+		a.Fold(shown(refusal(t, int(u), u+1, 42)))
 	}
-	o1, o2 := refusal(t, 10, 3, 42), refusal(t, 11, 4, 43)
+	o1, o2 := shown(refusal(t, 10, 3, 42)), shown(refusal(t, 11, 4, 43))
 	f1, f2 := a.Fold(o1), a.Fold(o2)
 	if f1.EventID != o1.EventID || f2.EventID != o1.EventID {
 		t.Fatalf("overflow event ids %s %s, want both the overflow bucket's %s", f1.EventID, f2.EventID, o1.EventID)
 	}
-	if f1.NoticeReference != o1.NoticeReference || f2.NoticeReference != o2.NoticeReference {
-		t.Fatal("an overflowed refusal took another refusal's reference")
+	if f1.NoticeReference != "" || f2.NoticeReference != "" {
+		t.Fatalf("overflowed refusals show references %q and %q, want none", f1.NoticeReference, f2.NoticeReference)
 	}
 	clock.advance(time.Second)
 	a.Flush()
@@ -401,4 +407,91 @@ func TestADroppedFoldedMessageCountsItsWholeCount(t *testing.T) {
 	clock.advance(time.Second)
 	p.Flush()
 	waitFor(t, func() bool { return countOf(p.Failed(), "resource.rate_limited", ReasonError) == 40 })
+}
+
+// The run, the application and the stage are outside the key: a caller who
+// varies them per request cannot fill the key table (and push other
+// people's refusals into the overflow bucket). The bucket keeps a value only
+// while every refusal folded into it agrees.
+func TestFieldsACallerVariesNeverFillTheKeyTable(t *testing.T) {
+	clock := newFakeClock()
+	var got []Signal
+	a := NewAggregator(clock.Now, 0, func(s []Signal) { got = append(got, s...) })
+	for n := range 5000 {
+		s := refusal(t, n, 8, 42)
+		s.ExecutionID = ExecutionID(fmt.Sprintf("exec-%d", n))
+		s.ApplicationID = int64(n + 1)
+		s.Stage = Stage([]string{"admission", "input"}[n%2])
+		a.Fold(s)
+	}
+	if keys, overflow := a.Open(); keys != 1 || overflow != 0 {
+		t.Fatalf("5000 refusals of one user under varied runs opened %d keys and %d overflow buckets, want 1 and 0", keys, overflow)
+	}
+	// Another user's refusal still gets a bucket of its own.
+	if f := a.Fold(refusal(t, 9000, 9, 42)); f.EventID != refusal(t, 9000, 9, 42).EventID {
+		t.Fatal("another user's refusal did not get its own bucket")
+	}
+	// A bucket whose refusals agree keeps the run.
+	same := refusal(t, 9001, 10, 42)
+	same.ExecutionID = "exec-same"
+	a.Fold(same)
+	same.EventID = refusal(t, 9002, 10, 42).EventID
+	a.Fold(same)
+	clock.advance(time.Second)
+	a.Flush()
+	for _, s := range got {
+		switch s.UserID {
+		case 8:
+			if s.Count != 5000 || s.ExecutionID != "" || s.ApplicationID != 0 || s.Stage != "" {
+				t.Fatalf("the mixed bucket %+v, want count 5000 with no run, application or stage", s)
+			}
+		case 10:
+			if s.Count != 2 || s.ExecutionID != "exec-same" {
+				t.Fatalf("the agreeing bucket %+v, want count 2 that keeps its run", s)
+			}
+		}
+		if err := s.Validate(); err != nil {
+			t.Fatalf("%+v: %v", s, err)
+		}
+	}
+}
+
+// A bucket's times are its refusals' own: time is the first signal's,
+// last_seen the latest folded, whatever the fold clock says.
+func TestABucketCarriesItsRefusalsOwnTimes(t *testing.T) {
+	clock := newFakeClock()
+	var got []Signal
+	a := NewAggregator(clock.Now, 0, func(s []Signal) { got = append(got, s...) })
+	decided := clock.Now().Add(-900 * time.Millisecond)
+	for n, off := range []time.Duration{0, 400 * time.Millisecond, 200 * time.Millisecond} {
+		s := refusal(t, n, 8, 42)
+		s.Time = decided.Add(off)
+		a.Fold(s)
+	}
+	clock.advance(time.Second)
+	a.Flush()
+	if len(got) != 1 || !got[0].Time.Equal(decided) || !got[0].LastSeen.Equal(decided.Add(400*time.Millisecond)) || got[0].Count != 3 {
+		t.Fatalf("bucket %+v, want time %v, last_seen %v, count 3", got, decided, decided.Add(400*time.Millisecond))
+	}
+}
+
+// Publish folds a foldable signal only when it carries no notice reference:
+// one that was shown to someone goes as it is, so no shown reference is
+// ever replaced by another refusal's.
+func TestPublishNeverFoldsASignalThatCarriesAReference(t *testing.T) {
+	tr := &fakeTransport{}
+	clock := newFakeClock()
+	p := newTestPublisher(t, Config{Transport: func() Transport { return tr }, Clock: clock.Now, FlushInterval: -1})
+	for n := range 3 {
+		p.Publish(shown(refusal(t, n, 8, 42)))
+	}
+	waitFor(t, func() bool { return p.Published() == 3 })
+	for _, m := range tr.published() {
+		if s := decoded(t, m.Data); s.Count > 1 || s.NoticeReference == "" {
+			t.Fatalf("a shown refusal was folded through Publish: %+v", s)
+		}
+	}
+	if keys, _ := p.agg.Open(); keys != 0 {
+		t.Fatalf("%d open buckets after publishing shown refusals", keys)
+	}
 }
