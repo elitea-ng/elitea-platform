@@ -150,6 +150,11 @@ type Collector struct {
 	byKey map[string]*Verdict
 }
 
+// Key is the verdict's (stage, row, detector) key: the collector merges
+// verdicts with one key into one, and a refusal names its verdict by it
+// (the support reference of ADR-0058 E6.8 is held under it).
+func (v Verdict) Key() string { return v.Stage + "\x00" + v.Row + "\x00" + v.Detector }
+
 // NewCollector returns an empty collector.
 func NewCollector() *Collector { return &Collector{byKey: map[string]*Verdict{}} }
 
@@ -160,7 +165,7 @@ func (c *Collector) add(v Verdict, latency time.Duration) {
 	v.Labels = withSlotLabel(v)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	key := v.Stage + "\x00" + v.Row + "\x00" + v.Detector
+	key := v.Key()
 	cur, ok := c.byKey[key]
 	if !ok {
 		v.LatencyMS = latency.Milliseconds()

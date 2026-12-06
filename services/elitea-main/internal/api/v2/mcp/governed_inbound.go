@@ -31,6 +31,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -181,6 +182,9 @@ func (g *GovernedInbound) serveOAuth(w http.ResponseWriter, r *http.Request, nex
 		return
 	}
 	ctx := auth.ContextWithAuthenticatedUser(r.Context(), user, auth.AuthenticationSourceToken)
+	// A signed-in caller's traceparent parents the handler's span, as on
+	// every Auth path (ADR-0058 E8.1).
+	ctx = apimw.ContinueClientTrace(ctx)
 	if client := token.ClientID; client != "" && len(client) <= 200 && printableRef(client) {
 		ctx = auth.ContextWithCallingApplication(ctx, CallingApplicationPrefix+client)
 	}

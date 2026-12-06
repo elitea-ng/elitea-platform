@@ -266,6 +266,49 @@ describe('Admin › Audit Trail', () => {
     expect(within(table).getByText('GET /agents')).toBeInTheDocument();
   });
 
+  it('renders a span whose account no longer exists as a deleted user with the id', async () => {
+    // ADR-0058 E11.1a: the server resolves the email from the account when it
+    // reads the row, so a user id with no email is a deleted account. It must
+    // not render as the blank of a row that names nobody.
+    server.use(
+      http.get('*/elitea_core/audit/administration', ({ request }) => {
+        record(request, 'audit');
+        return HttpResponse.json({
+          rows: [
+            { ...SPANS_BODY.rows[0], user_id: 42, user_email: null },
+            { ...SPANS_BODY.rows[1], id: 93, user_id: null, user_email: null },
+          ],
+          total: 2,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('POST /chat');
+    await switchToSpans(user);
+
+    const table = screen.getByRole('table', { name: 'Audit events' });
+    expect(within(table).getByText('Deleted user (ID: 42)')).toBeInTheDocument();
+    // A span with no user id at all is still a dash.
+    const rows = screen.getAllByTestId('audit-span-row');
+    expect(within(rows[1]!).getByText('—')).toBeInTheDocument();
+  });
+
+  it('renders a trace whose account no longer exists as a deleted user with the id', async () => {
+    server.use(
+      http.get('*/elitea_core/audit_traces/administration', ({ request }) => {
+        record(request, 'audit_traces');
+        return HttpResponse.json({
+          rows: [{ ...TRACES_BODY.rows[0], user_id: 42, user_email: null }],
+          total: 1,
+        });
+      }),
+    );
+    renderAdminRoute(<AdminAuditTrail />);
+
+    expect(await screen.findByText('Deleted user (ID: 42)')).toBeInTheDocument();
+  });
+
   it('expands a trace by fetching only that trace’s spans', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAuditTrail />);
@@ -323,7 +366,7 @@ describe('Admin › Audit Trail', () => {
     renderAdminRoute(<AdminAuditTrail />);
     await screen.findByText('POST /chat');
 
-    await user.type(screen.getByPlaceholderText('Search actions, tools, users'), 'completion');
+    await user.type(screen.getByPlaceholderText('Search action, entity, route, email'), 'completion');
 
     // The listing is paginated server-side over millions of rows, so a
     // client-side filter would only ever search the 50 already loaded.

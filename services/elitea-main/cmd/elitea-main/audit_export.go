@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -29,7 +30,10 @@ import (
 // accepted it. closeFn shuts the OTLP exporter down.
 //
 // The export's metrics listener (ELITEA_AUDIT_EXPORT_METRICS_ADDR) is the
-// main metrics listener: it also serves the runtime safety metrics
+// main metrics listener: it also serves the OTel instruments of the whole
+// process (ADR-0058 E8.7: HTTP server, credential broker, security audit,
+// run caps, retention, storage) after every hand-written family, the runtime
+// safety metrics
 // (safetyMetrics: active suspensions, breaker trips) and the break-glass
 // metrics (ADR-0059 R2.10a: active elevations, activations). With no
 // exporter configured, the listener still starts when the address is set,
@@ -107,6 +111,13 @@ func auditExportAtBoot(
 		// so this is a wiring fault: say so rather than serve no series.
 		logger.Error("security signal metrics are not served: the signal ingester was not installed before the metrics listener")
 	}
+	// The OTel instruments (ADR-0058 E8.7) come LAST, after every
+	// hand-written family, in the same scrape. No exported OTel name may
+	// equal a hand-written family (a second # TYPE makes Prometheus reject
+	// the whole scrape): metrics_names_test.go pins both lists.
+	if otelMetrics := meterMetrics(); otelMetrics != nil {
+		extra = append(extra, otelMetrics)
+	}
 	if !cfg.Enabled() {
 		if cfg.MetricsAddr != "" && len(extra) > 0 {
 			return nil, serveSafetyMetrics(ctx, cfg.MetricsAddr, extra, logger), nil
@@ -160,8 +171,15 @@ func (m mainMetrics) WriteTextContext(ctx context.Context, w io.Writer) error {
 func metricsMux(metrics mainMetrics) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Buffered whole: a writer that fails answers 500, never a 200 that
+		// silently lacks the families after it.
+		var body bytes.Buffer
+		if err := metrics.WriteTextContext(r.Context(), &body); err != nil {
+			http.Error(w, "metrics unavailable", http.StatusInternalServerError)
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		_ = metrics.WriteTextContext(r.Context(), w)
+		_, _ = w.Write(body.Bytes())
 	}))
 	return mux
 }

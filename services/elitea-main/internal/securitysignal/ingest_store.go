@@ -644,7 +644,7 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 			return Row{}, Outcome{Withheld: withheld, Capped: d.capped, Dropped: notes.drops}, nil
 		}
 		if !d.first && !d.standalone {
-			err := writeReference(ctx, sp, p.in.NoticeReference, 0, d.windowID, at)
+			err := writeFoldedReference(ctx, sp, p.in, d.windowID, at)
 			return Row{}, Outcome{Withheld: withheld, Coalesced: true, WindowID: d.windowID, Dropped: notes.drops}, err
 		}
 		row, err := i.appender.Append(ctx, sp, e)
@@ -775,7 +775,7 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 			appendOf = append(appendOf, j)
 			continue
 		}
-		if err := writeReference(ctx, sp, freshPrepared[j].in.NoticeReference, 0, d.windowID, at); err != nil {
+		if err := writeFoldedReference(ctx, sp, freshPrepared[j].in, d.windowID, at); err != nil {
 			return fail(err)
 		}
 	}
