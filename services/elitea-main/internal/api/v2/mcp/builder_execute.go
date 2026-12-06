@@ -831,7 +831,7 @@ func (h *Handler) readBuilderState(
 			"name":        skillMap["name"],
 			"description": skillMap["description"],
 		}
-		var resolvedVerID int64 = versionID
+		resolvedVerID := versionID
 		if verMap, ok := skillMap["version"].(map[string]any); ok {
 			for k := range skillVersionLevelFields {
 				if v, present := verMap[k]; present {

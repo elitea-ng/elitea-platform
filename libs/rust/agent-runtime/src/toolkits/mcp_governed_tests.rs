@@ -420,7 +420,12 @@ async fn a_server_uri_off_the_canonical_target_is_refused_before_redemption() {
 async fn an_unsaved_or_self_credentialed_connection_is_not_governable() {
     let (built, servers, redeemer) = build(
         vec![
-            mcp_tool(Some(41), "spoofed_internal", super::mcp::INTERNAL_TOOLS_ORIGIN, &json!({})),
+            mcp_tool(
+                Some(41),
+                "spoofed_internal",
+                super::mcp::INTERNAL_TOOLS_ORIGIN,
+                &json!({}),
+            ),
             mcp_tool(
                 Some(42),
                 "pat",

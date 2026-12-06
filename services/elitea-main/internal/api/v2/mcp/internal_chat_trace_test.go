@@ -16,10 +16,6 @@ import (
 type stubChatTraceReader struct {
 	rows []map[string]any
 	err  error
-	last struct {
-		projectID int64
-		query     chatTraceStepQuery
-	}
 }
 
 func (s stubChatTraceReader) ReadTraceSteps(_ context.Context, projectID int64, query chatTraceStepQuery) ([]map[string]any, error) {

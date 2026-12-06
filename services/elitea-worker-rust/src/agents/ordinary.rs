@@ -957,13 +957,14 @@ impl OrdinaryNativeAgentAssembler {
             Ok(authority) => IndexToolSupport::Lent(authority),
             Err(reason) => IndexToolSupport::Withheld(*reason),
         };
-        let mcp_connector: Arc<dyn crate::toolkits::McpConnector> = match context.internal_run_token() {
-            Some(obo) => Arc::new(crate::toolkits::InternalOboMcpConnector::new(
-                Arc::clone(&self.mcp_connector),
-                obo,
-            )),
-            None => Arc::clone(&self.mcp_connector),
-        };
+        let mcp_connector: Arc<dyn crate::toolkits::McpConnector> =
+            match context.internal_run_token() {
+                Some(obo) => Arc::new(crate::toolkits::InternalOboMcpConnector::new(
+                    Arc::clone(&self.mcp_connector),
+                    obo,
+                )),
+                None => Arc::clone(&self.mcp_connector),
+            };
         let DirectToolsets {
             mut toolsets,
             sensitive: sensitive_tools,

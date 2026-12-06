@@ -244,7 +244,13 @@ impl Tool for InternalMcpTool {
         // the future (the bounded timeout) cancels the call on the platform.
         let outcome = self
             .client
-            .call_tool_with_obo(&self.bearer, self.obo.as_ref(), &self.scope, &self.name, arguments)
+            .call_tool_with_obo(
+                &self.bearer,
+                self.obo.as_ref(),
+                &self.scope,
+                &self.name,
+                arguments,
+            )
             .await
             .map_err(|error| failed(scrub_internal_obo_tokens(&hop_failure(&error))))?
             .outcome()

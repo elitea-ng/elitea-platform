@@ -30,8 +30,7 @@ func (f *fakeContextChecker) CheckContext(_ context.Context, _ mcp.InternalOBOCl
 }
 
 type fakePrincipalValidator struct {
-	user auth.User
-	err  error
+	err error
 }
 
 func (f fakePrincipalValidator) ValidatePrincipal(_ context.Context, user auth.User) (auth.User, error) {

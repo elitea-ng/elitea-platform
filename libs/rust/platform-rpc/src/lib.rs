@@ -118,9 +118,7 @@ pub fn scrub_internal_obo_tokens(text: &str) -> String {
         out.push_str("****");
         let after_prefix = &rest[idx + "eio1.".len()..];
         let token_len = after_prefix
-            .find(|ch: char| {
-                !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.')
-            })
+            .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.'))
             .unwrap_or(after_prefix.len());
         rest = &after_prefix[token_len..];
     }
