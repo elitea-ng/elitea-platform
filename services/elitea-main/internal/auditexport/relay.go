@@ -196,6 +196,9 @@ var adminAuditSpec = streamSpec{
 	legacySQL: selectLegacyRowsSQL,
 	rowsSQL:   selectRowsSQL,
 	scan:      scanAuditRows,
+	// actor.email is the account's current email, not the stored copy
+	// (audit_identity.go).
+	prepare: resolveAuditActorEmails,
 }
 
 // NewAuditEventsRelay validates the configuration and tails
@@ -782,7 +785,7 @@ func (r *AuditEventsRelay) readAfter(ctx context.Context, from position, partiti
 		}
 		events, positions, err := r.spec.scan(rows)
 		if err != nil || len(events) > 0 {
-			return events, positions, err
+			return r.prepared(ctx, events, positions, err)
 		}
 	}
 	args := []any{from.txid, from.id, r.cfg.BatchSize}
@@ -801,6 +804,14 @@ func (r *AuditEventsRelay) readAfter(ctx context.Context, from position, partiti
 		return nil, nil, fmt.Errorf("read rows: %w", err)
 	}
 	events, positions, err := scan(rows)
+	return r.prepared(ctx, events, positions, err)
+}
+
+// prepared completes a scanned batch with the stream's prepare step, on the
+// legacy rows and the ordered rows alike.
+func (r *AuditEventsRelay) prepared(
+	ctx context.Context, events []Event, positions []position, err error,
+) ([]Event, []position, error) {
 	if err != nil || len(events) == 0 || r.spec.prepare == nil {
 		return events, positions, err
 	}
