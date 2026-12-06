@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -130,10 +134,77 @@ func (r *RetentionPolicyRepo) SetPlatformPolicy(
 	if err != nil {
 		return retention.Policy{}, fmt.Errorf("retention: store platform policy: %w", err)
 	}
+	if err := recordDetectionRetentionTx(ctx, tx, stored, saved, actor); err != nil {
+		return retention.Policy{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return retention.Policy{}, fmt.Errorf("retention: commit platform policy: %w", err)
 	}
 	return saved, nil
+}
+
+// changeRetentionShortened is securitysignal.ChangeRetentionShortened, the
+// change kind of platform.control_disabled for a shortened retention
+// (ADR-0058 decision 8). This package cannot import securitysignal (it is
+// reachable from the internal listeners); a test keeps the two equal.
+const changeRetentionShortened = "retention_shortened"
+
+// detectionRetentionClasses are the classes whose retention bounds what the
+// platform detects: the signal ledger, and the request log that the
+// reconcile window rebuilds missing signals from (ADR-0058 decision 8).
+var detectionRetentionClasses = []retention.DataClass{retention.ClassSecuritySignal, retention.ClassGatewayRequestLog}
+
+var (
+	retentionAuditOnce     sync.Once
+	retentionAuditAppender securityaudit.Appender
+	retentionAuditErr      error
+)
+
+// recordDetectionRetentionTx appends the config.changed security audit event
+// of a platform write of a detection class, in the write's transaction, and
+// marks it retention_shortened when the maximum went down (a finite maximum
+// below the stored one, or any finite maximum where data was kept forever);
+// the audit observer raises platform.control_disabled with it. A longer
+// maximum or keep-forever raises nothing. Other classes append nothing here.
+func recordDetectionRetentionTx(ctx context.Context, tx pgx.Tx, stored *retention.Policy, saved retention.Policy, actor int64) error {
+	if !slices.Contains(detectionRetentionClasses, saved.Class) {
+		return nil
+	}
+	retentionAuditOnce.Do(func() {
+		retentionAuditAppender, retentionAuditErr = securityaudit.NewPostgresAppender("elitea-main")
+	})
+	if retentionAuditErr != nil {
+		return fmt.Errorf("retention: the audit appender: %w", retentionAuditErr)
+	}
+	before, after := retention.PlatformChange(stored, saved)
+	event := securityaudit.SecurityEvent{
+		Type:         securityaudit.TypeConfigChanged,
+		Action:       "config.retention.platform.changed",
+		Effect:       securityaudit.EffectAllow,
+		Reasons:      []string{"class:" + string(saved.Class), "max:" + retentionMaxReason(after.MaxAgeDays)},
+		PrincipalRef: auditUserRef(strconv.FormatInt(actor, 10)),
+		ResourceType: "retention_policy",
+		ResourceID:   string(saved.Class),
+	}
+	if retentionShortened(before.MaxAgeDays, after.MaxAgeDays) {
+		securityaudit.MarkControlDisabled(&event, changeRetentionShortened)
+	}
+	if err := retentionAuditAppender.Append(ctx, tx, event); err != nil {
+		return fmt.Errorf("retention: append the audit event: %w", err)
+	}
+	return nil
+}
+
+// retentionShortened reports whether a maximum went down; nil keeps forever.
+func retentionShortened(before, after *int) bool {
+	return after != nil && (before == nil || *after < *before)
+}
+
+func retentionMaxReason(days *int) string {
+	if days == nil {
+		return "forever"
+	}
+	return strconv.Itoa(*days)
 }
 
 // lockedPlatformPolicy reads the platform row of class under a share lock in

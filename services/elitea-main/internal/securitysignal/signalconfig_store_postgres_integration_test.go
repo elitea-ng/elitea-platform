@@ -149,10 +149,12 @@ VALUES ('security_signals', 'severity_overrides', '["access.authz_denied=high"]'
 	wantEvents := []string{
 		"config.security_signals.project_override.set type:access.authz_denied,row:all,severity:high",
 		"config.security_signals.project_override.set type:access.escalation_refused,row:rejected:role_self_escalation,severity:critical",
-		"config.security_signals.project_override.set type:access.authz_denied,row:all,severity:medium",
+		// high to medium lowers the project's effective severity (E0.15a).
+		"config.security_signals.project_override.set type:access.authz_denied,row:all,severity:medium,control_disabled:severity_lowered",
 		"config.security_signals.project_override.set type:access.authz_denied,row:all,severity:high",
 		"config.security_signals.project_override.set type:access.authz_denied,row:rejected,severity:critical",
-		"config.security_signals.project_override.deleted type:access.authz_denied,row:rejected",
+		// Removing the critical row lowers it back to the platform value.
+		"config.security_signals.project_override.deleted type:access.authz_denied,row:rejected,control_disabled:severity_lowered",
 	}
 	if strings.Join(events, "\n") != strings.Join(wantEvents, "\n") {
 		t.Fatalf("events:\n%s\nwant:\n%s", strings.Join(events, "\n"), strings.Join(wantEvents, "\n"))
