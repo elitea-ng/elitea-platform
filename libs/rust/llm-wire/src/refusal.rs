@@ -69,6 +69,60 @@ pub fn is_guardrail_block(body: &[u8]) -> bool {
         && error.get("code").and_then(Value::as_str) == Some("guardrail_blocked")
 }
 
+/// The length of a refusal's support reference: 32 lower-case hex
+/// characters (ADR-0058 decision 10).
+pub const NOTICE_REFERENCE_CHARS: usize = 32;
+
+/// What a gateway refusal lets a client tell the person (ADR-0058
+/// decision 10): the guardrail stage that refused and the support reference
+/// to give an administrator. The gateway sends them as `error.stage` and
+/// `error.reference`; an older gateway sends neither.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RefusalNotice {
+    /// `input` (the request) or `output` (the answer); any other value is
+    /// dropped.
+    pub stage: Option<&'static str>,
+    /// Exactly [`NOTICE_REFERENCE_CHARS`] lower-case hex characters; any
+    /// other value is dropped.
+    pub reference: Option<String>,
+}
+
+/// The stage and reference of a refusal body (see [`RefusalNotice`]). The
+/// body is untrusted and may be a provider's: the two fields are read by
+/// value lookups only, a stage is kept only when it is one of the two known
+/// names and a reference only when it has the reference's exact form, so
+/// nothing else of the body can reach the caller.
+#[must_use]
+pub fn refusal_notice(body: &[u8]) -> RefusalNotice {
+    let Ok(value) = serde_json::from_slice::<Value>(body) else {
+        return RefusalNotice::default();
+    };
+    let Some(error) = value.get("error").filter(|error| error.is_object()) else {
+        return RefusalNotice::default();
+    };
+    let stage = match error.get("stage").and_then(Value::as_str) {
+        Some("input") => Some("input"),
+        Some("output") => Some("output"),
+        _ => None,
+    };
+    let reference = error
+        .get("reference")
+        .and_then(Value::as_str)
+        .filter(|reference| is_notice_reference(reference))
+        .map(str::to_owned);
+    RefusalNotice { stage, reference }
+}
+
+/// Whether `text` is a support reference: exactly
+/// [`NOTICE_REFERENCE_CHARS`] lower-case hex characters.
+#[must_use]
+pub fn is_notice_reference(text: &str) -> bool {
+    text.len() == NOTICE_REFERENCE_CHARS
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
 /// What a non-success status means to a caller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
@@ -325,6 +379,66 @@ mod tests {
             );
             assert_eq!(refusal_code(400, body), "model_gateway.rejected");
         }
+    }
+
+    #[test]
+    fn a_refusal_names_its_stage_and_reference() {
+        let reference = "0123456789abcdef0123456789abcdef";
+        let block = format!(
+            r#"{{"error":{{"type":"guardrail_error","code":"guardrail_blocked","message":"m","stage":"output","reference":"{reference}"}}}}"#
+        );
+        assert_eq!(
+            refusal_notice(block.as_bytes()),
+            RefusalNotice {
+                stage: Some("output"),
+                reference: Some(reference.to_owned()),
+            }
+        );
+        // An older gateway sends neither field.
+        let old =
+            br#"{"error":{"type":"guardrail_error","code":"guardrail_blocked","message":"m"}}"#;
+        assert_eq!(refusal_notice(old), RefusalNotice::default());
+    }
+
+    #[test]
+    fn a_hostile_refusal_body_gives_nothing_of_itself() {
+        let long_stage = "input".repeat(10_000);
+        let bodies = [
+            // A stage that is not one of the two names, however long.
+            format!(r#"{{"error":{{"stage":"{long_stage}"}}}}"#),
+            r#"{"error":{"stage":"INPUT"}}"#.to_owned(),
+            r#"{"error":{"stage":"input\n"}}"#.to_owned(),
+            r#"{"error":{"stage":7}}"#.to_owned(),
+            // References that are not 32 lower-case hex characters.
+            r#"{"error":{"reference":"0123456789abcdef0123456789abcde"}}"#.to_owned(),
+            r#"{"error":{"reference":"0123456789abcdef0123456789abcdef0"}}"#.to_owned(),
+            r#"{"error":{"reference":"0123456789ABCDEF0123456789ABCDEF"}}"#.to_owned(),
+            r#"{"error":{"reference":"0123456789abcdef0123456789abcdeg"}}"#.to_owned(),
+            r#"{"error":{"reference":"<script>alert(1)</script>xxxxxxx"}}"#.to_owned(),
+            r#"{"error":{"reference":["0123456789abcdef0123456789abcdef"]}}"#.to_owned(),
+            // Not the gateway's shape at all.
+            r#"{"stage":"input","reference":"0123456789abcdef0123456789abcdef"}"#.to_owned(),
+            r#"{"error":"0123456789abcdef0123456789abcdef"}"#.to_owned(),
+            "not json".to_owned(),
+            String::new(),
+        ];
+        for body in bodies {
+            let cut: String = body.chars().take(80).collect();
+            assert_eq!(
+                refusal_notice(body.as_bytes()),
+                RefusalNotice::default(),
+                "{cut}"
+            );
+        }
+        // A bad field drops only itself.
+        let mixed = br#"{"error":{"stage":"input","reference":"nope"}}"#;
+        assert_eq!(
+            refusal_notice(mixed),
+            RefusalNotice {
+                stage: Some("input"),
+                reference: None,
+            }
+        );
     }
 
     #[test]

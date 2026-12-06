@@ -11,7 +11,9 @@ use elitea_llm_wire::openai::{
     DoneMatch, StrictChunk, TypeCheck, UsageProfile, is_done, parse_strict_chunk, parse_usage,
     reasoning_text,
 };
-use elitea_llm_wire::refusal::{GUARDRAIL_BLOCKED_CODE, Refusal, refusal_code, retryable_status};
+use elitea_llm_wire::refusal::{
+    GUARDRAIL_BLOCKED_CODE, Refusal, refusal_code, refusal_notice, retryable_status,
+};
 use elitea_llm_wire::route::CHAT_COMPLETIONS_ROUTE;
 use elitea_llm_wire::sse::{SseDialect, SseOptions, SseSplitter};
 use elitea_llm_wire::tool_calls::ToolCallLimits;
@@ -93,6 +95,19 @@ fn every_refusal_has_its_code_and_retry_hint() {
         assert_eq!(
             Some(retryable_status(status)),
             case["retryable"].as_bool(),
+            "{name}"
+        );
+        // The stage and reference a client shows (ADR-0058 decision 10):
+        // exactly what the case's body carries.
+        let notice = refusal_notice(body.as_bytes());
+        assert_eq!(
+            notice.stage,
+            case["body"]["error"]["stage"].as_str(),
+            "{name}"
+        );
+        assert_eq!(
+            notice.reference.as_deref(),
+            case["body"]["error"]["reference"].as_str(),
             "{name}"
         );
     }

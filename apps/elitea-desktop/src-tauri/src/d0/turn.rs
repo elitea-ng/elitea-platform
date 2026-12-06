@@ -81,7 +81,7 @@ use super::framing;
 use super::idle::{AgentKey, IdleBasis, IdleCompactor, IdleSession, ThreadKey};
 use super::memory::PlatformMemoryStore;
 use super::mentions;
-use super::model::{GatewayTransport, RequestCapture, TurnTail};
+use super::model::{GatewayTransport, RefusalDetail, RequestCapture, TurnTail};
 use super::recorder::{self, FileChange, Recorder, ToolCalls};
 use super::remote_tools::{
     MCP_AUTHORIZATION_WAIT, RemoteContext, RemoteToolProvider, RetryPolicy,
@@ -150,6 +150,9 @@ pub struct TurnError {
     pub status: Option<u16>,
     /// The chain limit a `chain_limit_reached` refusal names.
     pub limit: Option<String>,
+    /// A gateway refusal's stage, reference and wait (ADR-0058 E6.5): the
+    /// page builds the blocked notice from the code and these.
+    pub(crate) notice: RefusalDetail,
 }
 
 impl TurnError {
@@ -159,6 +162,7 @@ impl TurnError {
             message: message.into(),
             status: None,
             limit: None,
+            notice: RefusalDetail::default(),
         }
     }
 }
@@ -170,6 +174,7 @@ impl From<ApiError> for TurnError {
             message: error.message,
             status: error.status,
             limit: error.limit,
+            notice: RefusalDetail::default(),
         }
     }
 }
@@ -3834,7 +3839,12 @@ impl AgentHost {
                 "a local turn's run failed: {}",
                 log_reason(&error.code, error.status)
             );
-            events.error(&error.code, &error.message);
+            events.refusal_error(
+                &error.code,
+                &error.message,
+                &error.notice,
+                &started.execution_id,
+            );
         }
         events.tools_done();
         let sandbox_mode = SandboxMode::WorkspaceWrite.min(policy.max_sandbox_mode);
@@ -7842,12 +7852,19 @@ fn model_failure(text: &str) -> TurnError {
         );
     }
     // `model_gateway.<code>: message` from the model adapter keeps its code,
-    // whatever prefix the adk error's display adds.
+    // whatever prefix the adk error's display adds, and a refusal's notice
+    // detail (stage, reference, wait) leaves the message for its own fields.
     text.find("model_gateway.")
         .and_then(|start| text[start..].split_once(": "))
         .map_or_else(
             || TurnError::new("agent_failed", text.to_owned()),
-            |(code, message)| TurnError::new(code, message.to_owned()),
+            |(code, message)| {
+                let (message, notice) = RefusalDetail::split(message);
+                TurnError {
+                    notice,
+                    ..TurnError::new(code, message.to_owned())
+                }
+            },
         )
 }
 
@@ -8442,6 +8459,30 @@ mod tests {
         assert_eq!(error.code, "model_gateway.member_budget_exhausted");
         assert_eq!(error.message, "your budget");
         assert_eq!(model_failure("boom").code, "agent_failed");
+        assert_eq!(
+            model_failure("Model error: model_gateway.member_budget_exhausted: your budget").notice,
+            RefusalDetail::default()
+        );
+        // A refusal's notice detail leaves the message for its own fields.
+        let reference = "0123456789abcdef0123456789abcdef";
+        let blocked = model_failure(&format!(
+            "Model error: model_gateway.guardrail_blocked: refused [notice stage=input reference={reference}]"
+        ));
+        assert_eq!(blocked.code, "model_gateway.guardrail_blocked");
+        assert_eq!(blocked.message, "refused");
+        assert_eq!(blocked.notice.stage, Some("input"));
+        assert_eq!(blocked.notice.reference.as_deref(), Some(reference));
+        let throttled = model_failure(
+            "Model error: model_gateway.rate_limited: gave up [notice retry_after=30]",
+        );
+        assert_eq!(throttled.notice.retry_after, Some(30));
+        assert_eq!(throttled.message, "gave up");
+        // A value that does not fit is dropped, never echoed.
+        let hostile = model_failure(
+            "Model error: model_gateway.guardrail_blocked: refused [notice stage=everything reference=nope retry_after=-1]",
+        );
+        assert_eq!(hostile.notice, RefusalDetail::default());
+        assert_eq!(hostile.message, "refused");
         let overflow = model_failure(
             &elitea_agent_runtime::context_management::context_overflow().to_string(),
         );

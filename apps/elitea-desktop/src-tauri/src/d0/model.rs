@@ -44,7 +44,9 @@ use elitea_agent_runtime::host::{
 };
 use elitea_llm_wire::headers::{EXECUTION_HEADER, PROJECT_HEADER, valid_execution_id};
 use elitea_llm_wire::openai::{self, DoneMatch, TypeCheck, UsageProfile};
-use elitea_llm_wire::refusal::{refusal_code, retryable_status};
+use elitea_llm_wire::refusal::{
+    GUARDRAIL_BLOCKED_CODE, is_notice_reference, refusal_code, refusal_notice, retryable_status,
+};
 use elitea_llm_wire::route::CHAT_COMPLETIONS_ROUTE;
 use elitea_llm_wire::sse::{SseOptions, SseSplitter};
 use elitea_llm_wire::tool_calls::{
@@ -289,6 +291,127 @@ fn model_error(code: &str, message: &str) -> AdkError {
     AdkError::model(format!("{code}: {message}"))
 }
 
+/// What a gateway refusal lets the page tell the person (ADR-0058 decision
+/// 10, E6.5): the guardrail stage, the support reference and the wait of a
+/// throttle. The page builds the one blocked notice from the code and these
+/// (client-core's texts), so the host writes no sentence of its own.
+///
+/// It rides on the adk error's text, after the message, as
+/// ` [notice stage=… reference=… retry_after=…]` ([`RefusalDetail::tail`]),
+/// and the turn reads it back with [`RefusalDetail::split`]. Every value is
+/// checked on both sides: a stage is `input` or `output`, a reference is 32
+/// lower-case hex characters and a wait is whole seconds, so nothing of a
+/// refusal body passes through.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RefusalDetail {
+    pub stage: Option<&'static str>,
+    pub reference: Option<String>,
+    pub retry_after: Option<u32>,
+}
+
+/// The mark the detail follows in an error's text.
+const DETAIL_MARK: &str = " [notice";
+
+impl RefusalDetail {
+    /// The detail of a refusal with `code`: the stage of a guardrail block,
+    /// the reference of any refusal that maps to a notice kind, and the
+    /// wait (`Retry-After`) of a throttle. Other codes have none.
+    fn of(code: &str, body: &[u8], wait: Option<Duration>) -> Self {
+        if !maps_to_notice(code) {
+            return Self::default();
+        }
+        let read = refusal_notice(body);
+        Self {
+            stage: if code == GUARDRAIL_BLOCKED_CODE {
+                read.stage
+            } else {
+                None
+            },
+            reference: read.reference,
+            retry_after: if code == RATE_LIMITED {
+                wait.and_then(|wait| u32::try_from(wait.as_secs()).ok())
+                    .filter(|secs| *secs > 0 && i32::try_from(*secs).is_ok())
+            } else {
+                None
+            },
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.stage.is_none() && self.reference.is_none() && self.retry_after.is_none()
+    }
+
+    /// The text that follows the message (empty when there is nothing).
+    fn tail(&self) -> String {
+        if self.is_empty() {
+            return String::new();
+        }
+        let mut tail = DETAIL_MARK.to_owned();
+        if let Some(stage) = self.stage {
+            tail.push_str(" stage=");
+            tail.push_str(stage);
+        }
+        if let Some(reference) = &self.reference {
+            tail.push_str(" reference=");
+            tail.push_str(reference);
+        }
+        if let Some(secs) = self.retry_after {
+            tail.push_str(" retry_after=");
+            tail.push_str(&secs.to_string());
+        }
+        tail.push(']');
+        tail
+    }
+
+    /// A message and the detail its tail carried. A tail that does not
+    /// read whole is left in the message, and a value that does not fit is
+    /// dropped.
+    pub(crate) fn split(message: &str) -> (&str, Self) {
+        let Some(start) = message.rfind(DETAIL_MARK) else {
+            return (message, Self::default());
+        };
+        let Some(body) = message[start + DETAIL_MARK.len()..].strip_suffix(']') else {
+            return (message, Self::default());
+        };
+        let mut detail = Self::default();
+        for field in body.split_whitespace() {
+            match field.split_once('=') {
+                Some(("stage", "input")) => detail.stage = Some("input"),
+                Some(("stage", "output")) => detail.stage = Some("output"),
+                Some(("reference", value)) if is_notice_reference(value) => {
+                    detail.reference = Some(value.to_owned());
+                }
+                Some(("retry_after", value)) => {
+                    detail.retry_after = value
+                        .parse::<u32>()
+                        .ok()
+                        .filter(|secs| *secs > 0 && i32::try_from(*secs).is_ok());
+                }
+                _ => {}
+            }
+        }
+        (&message[..start], detail)
+    }
+}
+
+/// The throttle's code.
+const RATE_LIMITED: &str = "model_gateway.rate_limited";
+
+/// The refusal codes the page shows as a blocked notice (a guardrail block,
+/// a throttle, a budget, a project the model is not open to): the host
+/// gives them a neutral line and leaves the wording to the page.
+fn maps_to_notice(code: &str) -> bool {
+    matches!(
+        code,
+        GUARDRAIL_BLOCKED_CODE
+            | RATE_LIMITED
+            | "model_gateway.member_budget_exhausted"
+            | "model_gateway.project_budget_exhausted"
+            | "model_gateway.budget_exhausted"
+            | "model_gateway.forbidden"
+    )
+}
+
 #[async_trait]
 impl Llm for GatewayModel {
     fn name(&self) -> &str {
@@ -408,7 +531,9 @@ impl GatewayModel {
                     "model call of execution {} failed ({code}) after {retries} retries",
                     self.execution_id
                 );
-                return Err(model_error(code, &gave_up(retries)));
+                // The last refusal's reference and wait stay with the code.
+                let tail = failure.notice.tail();
+                return Err(model_error(code, &format!("{}{tail}", gave_up(retries))));
             }
             retries += 1;
             // The gateway's `Retry-After` when it names a longer wait.
@@ -511,7 +636,8 @@ impl GatewayModel {
             } else {
                 refusal_code(status, &body)
             };
-            let error = model_error(code, refusal_message(code));
+            let notice = RefusalDetail::of(code, &body, wait);
+            let error = model_error(code, &format!("{}{}", refusal_message(code), notice.tail()));
             // A 409 is about this execution, not the moment: the same call
             // meets it again.
             return Err(
@@ -520,6 +646,7 @@ impl GatewayModel {
                         error: Box::new(error),
                         retry: Some(code),
                         wait,
+                        notice,
                     }
                 } else {
                     CallFailure::fatal(error)
@@ -630,6 +757,9 @@ struct CallFailure {
     retry: Option<&'static str>,
     /// How long the gateway asked to wait (`Retry-After`).
     wait: Option<Duration>,
+    /// What the refusal lets the page show, kept for the last attempt's
+    /// error when the retries run out.
+    notice: RefusalDetail,
 }
 
 impl CallFailure {
@@ -638,6 +768,7 @@ impl CallFailure {
             error: Box::new(error),
             retry: None,
             wait: None,
+            notice: RefusalDetail::default(),
         }
     }
 
@@ -646,6 +777,7 @@ impl CallFailure {
             error: Box::new(model_error(code, message)),
             retry: Some(code),
             wait: None,
+            notice: RefusalDetail::default(),
         }
     }
 }
@@ -714,17 +846,11 @@ fn context_length_exceeded(status: u16, body: &[u8]) -> bool {
 fn refusal_message(code: &str) -> &'static str {
     match code {
         CONTEXT_LENGTH_EXCEEDED => "the conversation is longer than the model's context window",
-        "model_gateway.member_budget_exhausted" => "your budget for this period is used up",
-        "model_gateway.project_budget_exhausted" => {
-            "the project's budget for this period is used up"
-        }
-        "model_gateway.budget_exhausted" => "the model's quota is used up",
-        "model_gateway.guardrail_blocked" => {
-            "a content guardrail of the platform blocked the message"
-        }
+        // A refusal the page shows as a blocked notice: the page words it
+        // from the code (client-core's texts), so this is only the line for
+        // the log and for a page that predates the notice.
+        code if maps_to_notice(code) => "the model gateway refused the request",
         "model_gateway.unauthorized" => "the platform refused the sign-in; sign in again",
-        "model_gateway.forbidden" => "the project may not use this model",
-        "model_gateway.rate_limited" => "the model is rate limited; try again shortly",
         "model_gateway.upstream_timeout" => "the model did not answer in time",
         "model_gateway.unavailable" => "the model gateway is unavailable",
         _ => "the model gateway refused the request",
@@ -1517,6 +1643,35 @@ mod tests {
         assert_eq!(waits, [1, 2, 4, 4, 4]);
         assert_eq!(retry_delay(MODEL_RETRIES), MAX_RETRY_DELAY);
         assert!(gave_up(25).contains("/retry"));
+    }
+
+    #[test]
+    fn a_refusal_detail_rides_on_the_error_text_and_back() {
+        let reference = "0123456789abcdef0123456789abcdef";
+        let block = format!(r#"{{"error":{{"stage":"output","reference":"{reference}"}}}}"#);
+        let detail = RefusalDetail::of(GUARDRAIL_BLOCKED_CODE, block.as_bytes(), None);
+        assert_eq!(detail.stage, Some("output"));
+        let text = format!("refused{}", detail.tail());
+        assert_eq!(RefusalDetail::split(&text), ("refused", detail));
+        // A throttle keeps its wait, and no stage.
+        let throttle = RefusalDetail::of(
+            RATE_LIMITED,
+            block.as_bytes(),
+            Some(Duration::from_secs(30)),
+        );
+        assert_eq!(throttle.stage, None);
+        assert_eq!(throttle.retry_after, Some(30));
+        assert_eq!(throttle.reference.as_deref(), Some(reference));
+        // A code that is no notice carries nothing, and a message without a
+        // tail is left whole.
+        let other = RefusalDetail::of("model_gateway.unavailable", block.as_bytes(), None);
+        assert_eq!(other.tail(), "");
+        assert_eq!(
+            RefusalDetail::split("plain message"),
+            ("plain message", RefusalDetail::default())
+        );
+        // The neutral line names no control.
+        assert!(!refusal_message(GUARDRAIL_BLOCKED_CODE).contains("guardrail"));
     }
 
     #[test]
