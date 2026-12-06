@@ -27,6 +27,9 @@
 //     and ends outside it must not leave its first half in the clear, so the
 //     caller passes the window with a margin (Margin, or the whole part) and
 //     cuts after masking; MaskWindow does both and keeps a token whole.
+//   - Look-alike characters: a value in full-width forms or split by
+//     zero-width characters is read through the fold of lookalike.go and
+//     masked whole, with the gateway's fold.
 //   - Bounded work: an input over MaxInputBytes, an input that is not valid
 //     UTF-8, a rule set that does not load, or a text that still has a
 //     finding after maxPasses passes is not masked piecemeal: the whole text
@@ -244,8 +247,8 @@ func run(text string) result {
 	}
 	res := result{out: text}
 	for range maxPasses {
-		res.scanned += len(res.out)
-		reps := findings(rules, res.out)
+		reps, scanned := findingsOf(rules, res.out)
+		res.scanned += scanned
 		if len(reps) == 0 {
 			return res
 		}
@@ -265,17 +268,56 @@ func run(text string) result {
 // finding widened to the whole tokens it touches, overlapping findings
 // merged, and a range that holds only tokens dropped (it is masked already).
 func findings(rules []secretRule, text string) []replacement {
-	var found []span
+	reps, _ := findingsOf(rules, text)
+	return reps
+}
+
+// findingsOf is findings, and the bytes it read: the text, and the folded
+// copy when the look-alike fold (lookalike.go) changes the text.
+func findingsOf(rules []secretRule, text string) ([]replacement, int) {
+	found := rawFindings(rules, text, nil)
+	scanned := len(text)
+	if ft, ok := foldLookalikes(text); ok {
+		scanned += len(ft.text)
+		for _, f := range rawFindings(rules, ft.text, nil) {
+			if f.end <= f.start || f.start < 0 || f.end > len(ft.text) {
+				continue
+			}
+			atEnd := f.end == len(ft.text)
+			f.start, f.end = ft.original(f.start, f.end)
+			if atEnd {
+				f.end = len(text)
+			}
+			// Unlike the gateway, which reports the finding read as written
+			// when a folded one of the same rule overlaps it, the masker
+			// keeps both and merge joins them: the mask covers the union, so
+			// it never masks less than the gateway reports and never leaves
+			// the tail of a value split by an invisible character in the
+			// clear ("+44 20 7946<U+200B>0958" is masked whole).
+			found = append(found, f)
+		}
+	}
+	return merge(text, found), scanned
+}
+
+// rawFindings appends the secret and personal data findings of text to out;
+// every span is non-empty.
+func rawFindings(rules []secretRule, text string, out []span) []span {
 	for _, r := range rules {
 		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
 			start, end := m[2*r.secretGroup], m[2*r.secretGroup+1]
 			if start < 0 || end <= start || allowed(r.allow, text[start:end]) {
 				continue
 			}
-			found = append(found, span{start: start, end: end, rule: ruleSecret})
+			out = append(out, span{start: start, end: end, rule: ruleSecret})
 		}
 	}
-	found = personalFindings(text, found)
+	return personalFindings(text, out)
+}
+
+// merge widens every finding to the whole tokens it touches, merges
+// overlapping findings and drops a range that holds only tokens.
+func merge(text string, found []span) []replacement {
 	if len(found) == 0 {
 		return nil
 	}
@@ -407,8 +449,9 @@ func apply(text string, reps []replacement) string {
 // the personal data rules are not applied). Signal ingest calls it on every
 // string field it keeps (ADR-0058 section 7, issue 2339), so ingest and the
 // content controls agree on what a credential looks like and a new rule
-// lands in one place. It fails closed: a text over MaxInputBytes, a text
-// that is not valid UTF-8 or a rule set that does not load reports true.
+// lands in one place. It reads the look-alike fold too, as Mask does. It
+// fails closed: a text over MaxInputBytes, a text that is not valid UTF-8
+// or a rule set that does not load reports true.
 func ContainsSecret(text string) bool {
 	if len(text) > MaxInputBytes || !utf8.ValidString(text) {
 		return true
@@ -417,6 +460,17 @@ func ContainsSecret(text string) bool {
 	if err != nil {
 		return true
 	}
+	if secretIn(rules, text) {
+		return true
+	}
+	// A key in full-width forms or split by invisible characters is read
+	// through the look-alike fold, as Mask and the gateway read it.
+	ft, ok := foldLookalikes(text)
+	return ok && secretIn(rules, ft.text)
+}
+
+// secretIn reports whether text holds a finding of rules.
+func secretIn(rules []secretRule, text string) bool {
 	for _, r := range rules {
 		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
 			start, end := m[2*r.secretGroup], m[2*r.secretGroup+1]

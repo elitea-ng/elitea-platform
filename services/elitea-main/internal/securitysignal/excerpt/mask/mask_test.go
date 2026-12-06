@@ -122,8 +122,9 @@ func readSharedCases(t *testing.T) (map[string]int, []sharedCase) {
 
 // TestPersonalDataMatchesTheSharedCases reads the case file the gateway's
 // personal_data detector also reads: every finding there is masked with its
-// token, and a text with none (a digit run, a date, icon@2x.png) is left as
-// it is.
+// token (a look-alike value whole, issue 3295; each of two adjacent IBANs,
+// issue 3296), and a text with none (a digit run, a date, icon@2x.png) is
+// left as it is.
 func TestPersonalDataMatchesTheSharedCases(t *testing.T) {
 	lengths, cases := readSharedCases(t)
 	if !maps.Equal(lengths, ibanLengths) {
@@ -145,7 +146,8 @@ func TestPersonalDataMatchesTheSharedCases(t *testing.T) {
 		}
 		want.WriteString(c.Text[cursor:])
 		if c.Masked != "" {
-			// The repeated pass found a value the single pass hid.
+			// The masker covers the union of a folded finding and the
+			// finding read as written that the gateway reports.
 			want.Reset()
 			want.WriteString(c.Masked)
 		}
@@ -269,13 +271,23 @@ func TestBoundedWork(t *testing.T) {
 		"password": strings.Repeat("password=", MaxInputBytes/9),
 		"dots":     strings.Repeat("a.", MaxInputBytes/2),
 		"cards":    strings.Repeat("4111111111111111 ", MaxInputBytes/17),
+		// Look-alike shapes (issue 3295): the fold reads each pass a second
+		// time, never more.
+		"fullwidth":      strings.Repeat("４", MaxInputBytes/3),
+		"zero-width":     strings.Repeat("4\u200b", MaxInputBytes/4),
+		"fullwidth card": strings.Repeat("４１１１１１１１１１１１１１１１ ", MaxInputBytes/49),
+		"split card":     strings.Repeat("4111\u200b1111\u200b1111\u200b1111 ", MaxInputBytes/26),
+		"fullwidth at":   strings.Repeat("ａ＠", MaxInputBytes/6),
+		"ibans":          strings.Repeat("NL91ABNA0417164300 ", MaxInputBytes/19),
 	}
 	for name, text := range pathological {
 		done := make(chan result, 1)
 		go func() { done <- run(text) }()
 		select {
 		case r := <-done:
-			if r.scanned > maxPasses*MaxInputBytes*8 {
+			// A pass reads its input and at most a folded copy no longer
+			// than it.
+			if r.scanned > 2*maxPasses*MaxInputBytes*8 {
 				t.Errorf("%s: scanned %d bytes", name, r.scanned)
 			}
 			if len(r.passes) > maxPasses {
@@ -290,8 +302,13 @@ func TestBoundedWork(t *testing.T) {
 			t.Fatalf("%s: no result", name)
 		}
 	}
-	if got, _ := Mask(pathological["cards"]); strings.Contains(got, "4111") {
-		t.Error("a card survived the repeated-card input")
+	for _, name := range []string{"cards", "fullwidth card", "split card"} {
+		if got, _ := Mask(pathological[name]); strings.Contains(got, "4111") || strings.Contains(got, "４１１１") {
+			t.Errorf("a card survived the %s input", name)
+		}
+	}
+	if got, _ := Mask(pathological["ibans"]); strings.Contains(got, "NL91") {
+		t.Error("an IBAN survived the adjacent-IBAN input")
 	}
 }
 
@@ -301,8 +318,8 @@ func TestInvalidUTF8FailsClosed(t *testing.T) {
 	}
 }
 
-// TestLookalikesAreDeterministicAndKeepRunes: look-alike characters are not
-// read by the pack (the shared cases pin which), the result is the same on
+// TestLookalikesAreDeterministicAndKeepRunes: look-alike characters are read
+// through the fold (the shared cases pin which), the result is the same on
 // every call, and no multi-byte rune is split.
 func TestLookalikesAreDeterministicAndKeepRunes(t *testing.T) {
 	for _, text := range []string{
@@ -416,7 +433,9 @@ func TestContainsSecret(t *testing.T) {
 	matches := []string{
 		"here is my key " + providerKey + " please use it",
 		"sk-" + "proj-" + strings.Repeat("Ab3dE", 10),
-		"sk-" + strings.Repeat("Ab3dE9", 8), // a key with no vendor prefix
+		"sk-" + strings.Repeat("Ab3dE9", 8),                       // a key with no vendor prefix
+		"key " + asFullWidth(ghToken) + " used",                   // a key in full-width forms
+		"key " + ghToken[:10] + "\u200b" + ghToken[10:] + " used", // a key split by a zero-width space
 		"label:" + ghToken,
 		strings.Repeat("x", MaxInputBytes+1),
 		"\xff\xfe",
@@ -447,4 +466,16 @@ func TestContainsSecret(t *testing.T) {
 			t.Errorf("ContainsSecret(%q) = true, want false", n)
 		}
 	}
+}
+
+// asFullWidth writes the printable ASCII of s in its full-width forms.
+func asFullWidth(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r > ' ' && r <= '~' {
+			r += 0xFEE0
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
