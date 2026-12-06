@@ -1514,11 +1514,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// updated_at as timestamptz read as UTC (issue 2485, ADR-0058 E11.5a).
 	// No table, no index, no permission.
 	//
+	// 318: shared/0318_guardrail_baseline_row.sql, the three baseline
+	// guardrail rows of gateway.governance_config (secrets on input and
+	// output, the heuristic injection detector in the prompt_injection slot,
+	// all flag), inserted only on a fresh install with no guardrail row
+	// (issue 2353, ADR-0058 E1.12). No table, no column, no permission.
+	//
 	// 319: shared/0319_audit_export_sink_identity_mode.sql, the columns
 	// elitea_runtime.audit_export_sinks.identity_mode (identified or
 	// pseudonymous, default identified) and pseudonym_key_id (nullable, a
 	// key id) with their CHECKs (issue 2336, ADR-0058 E0.9a). No table, no
-	// index, no permission. 0317 and 0318 are taken by open pull requests.
+	// index, no permission. 0317 is taken by an open pull request.
 	require.EqualValues(t, 319, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

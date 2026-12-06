@@ -41,6 +41,9 @@
  * `isLoading` both false on the last message, which every terminal frame and
  * every failure path writes) the seed wins again, so a stuck flag cannot
  * freeze the surface on stale data for longer than the turn it belongs to.
+ * One exception (`keepStreamSettledTurn`): a seed that still holds as in
+ * flight the very turn a stream has settled is older than the stream, so that
+ * turn keeps its settled live copy until the persisted row settles too.
  */
 import type { ChatMessage } from '@/features/chat-messages';
 
@@ -84,6 +87,35 @@ export function seedSettlesLiveTurn(
 }
 
 /**
+ * The seed with the live last turn kept, when a stream SETTLED that turn and
+ * the seed still holds it in flight; otherwise `undefined`.
+ *
+ * The seed is then older than what the stream already delivered. Measured on
+ * CI (the blocked-notice journeys of #3308): a reload mid-turn reattached, the
+ * failure frame settled the answer with its refusal notice, and a re-seed that
+ * landed a moment later (the trace-steps query resolving) put back the
+ * persisted row as it stood: streaming, empty, no failure. The notice
+ * unmounted and nothing would ever settle the row again, because the reattach
+ * for that execution had already been spent. Only that one turn is kept; the
+ * rest of the seed still wins, and once the persisted row settles the seed
+ * holds the newer state and wins whole.
+ */
+function keepStreamSettledTurn(
+  live: readonly ChatMessage[],
+  seed: readonly ChatMessage[],
+  wasSeeded: (message: ChatMessage) => boolean,
+): readonly ChatMessage[] | undefined {
+  const last = live[live.length - 1];
+  if (last === undefined || wasSeeded(last) || last.isStreaming === true || last.isLoading === true) return undefined;
+  const index = seed.findIndex((message) => message.id === last.id);
+  const persisted = seed[index];
+  if (persisted === undefined || (persisted.isStreaming !== true && persisted.isLoading !== true)) return undefined;
+  const next = [...seed];
+  next[index] = last;
+  return next;
+}
+
+/**
  * The chat history to keep when the re-seed effect fires.
  *
  * @param live  the transcript on screen now (streamed tokens included)
@@ -101,5 +133,5 @@ export function resolveSeededChatHistory(
   if (live.length === 0) return seed;
   if (seed.length === 0) return live;
   if (hasUnsettledTurn(live) && !seedSettlesLiveTurn(live, seed, wasSeeded)) return live;
-  return seed;
+  return keepStreamSettledTurn(live, seed, wasSeeded) ?? seed;
 }

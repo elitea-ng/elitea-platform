@@ -1,0 +1,15 @@
+{
+  "about": "The declared confidence of each guardrail detector type when it fills the prompt_injection slot (ADR-0058 decision 3; story E1.12, issue 2353). The gateway owns the mapping (typeConfidence in signal.go, the slot rule in slot.go); elitea-main cannot import the gateway, so it keeps the same table (securitysignal.PromptAttackDetectorConfidence) and computes the inspection posture entry no_prompt_attack_detector_medium from it. Both modules' tests read this file. fills_slot false: the type finds data, not instructions, and cannot fill the slot; its confidence is then the one a finding without its own confidence gets.",
+  "cases": [
+    {"type": "regex", "fills_slot": true, "confidence": "low"},
+    {"type": "secrets", "fills_slot": false, "confidence": "low"},
+    {"type": "personal_data", "fills_slot": false, "confidence": "low"},
+    {"type": "presidio", "fills_slot": false, "confidence": "medium"},
+    {"type": "injection_heuristic", "fills_slot": true, "confidence": "low"},
+    {"type": "http", "fills_slot": true, "confidence": "medium"},
+    {"type": "llama_guard", "fills_slot": true, "confidence": "medium"},
+    {"type": "azure_content_safety", "fills_slot": true, "confidence": "medium"},
+    {"type": "bedrock_guardrails", "fills_slot": true, "confidence": "medium"},
+    {"type": "model_armor", "fills_slot": true, "confidence": "medium"}
+  ]
+}

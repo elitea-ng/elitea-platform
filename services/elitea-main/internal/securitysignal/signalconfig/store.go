@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -94,6 +95,10 @@ func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior p
 		ResourceType: securitySignalsConfigResource,
 		ResourceID:   securitySignalsConfigResource + ":" + SectionSecuritySignals,
 	}
+	// ADR-0058 decision 8 (E0.15a, #2561): a save that switches a category
+	// off, lowers a severity or widens the coalescing window raises
+	// platform.control_disabled, one per change kind, with this event.
+	securityaudit.MarkControlDisabled(&event, SectionWeakening(securitysignal.Builtin(), prior, saved)...)
 	if WidensAddressExport(prior, saved) {
 		// ADR-0058 E7.4 (#2432): full addresses in the export widen what
 		// every sink receives, so the event raises platform.sink_changed.
@@ -127,9 +132,63 @@ func WidensAddressExport(prior platformconfig.Values, saved map[string]any) bool
 		SecuritySignalSettingsFromValues(prior).AddressTruncation != AddressFull
 }
 
+// SectionWeakening answers the detection-weakening change kinds of a save
+// of the section, in a fixed order: category_disabled when a category in
+// effect before is not after, severity_lowered when any registry row's
+// platform severity is lower after, coalescing_widened when the window is
+// longer. "In effect" is the stored key, else the chart's boot default, as
+// for WidensAddressExport. A change in the other direction answers nothing.
+func SectionWeakening(reg *securitysignal.Registry, prior platformconfig.Values, saved map[string]any) []string {
+	after := platformconfig.Values{}
+	for k, v := range prior {
+		after[k] = v
+	}
+	for k, v := range saved {
+		after[k] = v
+	}
+	b, a := SecuritySignalSettingsFromValues(prior), SecuritySignalSettingsFromValues(after)
+	var kinds []string
+	for _, c := range b.EnabledCategories {
+		if !slices.Contains(a.EnabledCategories, c) {
+			kinds = append(kinds, securitysignal.ChangeCategoryDisabled)
+			break
+		}
+	}
+	if severityLowered(reg, NewSeverityOverrideSet(reg, b.SeverityOverrides, nil), NewSeverityOverrideSet(reg, a.SeverityOverrides, nil), 0, nil) {
+		kinds = append(kinds, securitysignal.ChangeSeverityLowered)
+	}
+	if a.CoalescingWindow > b.CoalescingWindow {
+		kinds = append(kinds, securitysignal.ChangeCoalescingWidened)
+	}
+	return kinds
+}
+
+// severityLowered reports whether any row's effective severity for
+// projectID (0: the platform value) is lower in after than in before. With
+// only set, just the rows of that override are compared.
+func severityLowered(reg *securitysignal.Registry, before, after *SeverityOverrideSet, projectID int64, only *SeverityOverride) bool {
+	for _, t := range reg.Types() {
+		if only != nil && t.Name != only.Type {
+			continue
+		}
+		for _, row := range t.Severity {
+			if only != nil && only.RowKey != "" && severityRowKey(row) != only.RowKey {
+				continue
+			}
+			was, errB := before.EffectiveSeverity(t.Name, row.Disposition, row.Value, projectID)
+			is, errA := after.EffectiveSeverity(t.Name, row.Disposition, row.Value, projectID)
+			if errB == nil && errA == nil && is.Rank() < was.Rank() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // maxOverrideReasons keeps the event within the audit list bound (32) next
-// to the key reasons (at most 6).
-const maxOverrideReasons = 24
+// to the key reasons (at most 6), the count reason, the detection-weakening
+// reasons (at most 3) and the sink-widened reason (at most 1).
+const maxOverrideReasons = 20
 
 // overrideChangeReasons lists the overrides a save set, changed or removed.
 func overrideChangeReasons(prior, saved platformconfig.Values) []string {
@@ -272,6 +331,8 @@ func SetSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, reg *sec
 	if !set.HasProjectOverride(projectID, o) && len(existing) >= MaxSeverityOverrides {
 		return fmt.Errorf("%w: a project holds at most %d overrides", ErrSecuritySignalProjectOverride, MaxSeverityOverrides)
 	}
+	next := NewSeverityOverrideSet(reg, platform, replaceProjectRow(existing, projectID, o, true))
+	lowered := severityLowered(reg, set, next, projectID, &o)
 	if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by, updated_at)
 VALUES ($1, $2, $3, $4, $5, now())
@@ -280,7 +341,23 @@ DO UPDATE SET severity = EXCLUDED.severity, updated_by = EXCLUDED.updated_by, up
 		projectID, o.Type, o.RowKey, string(o.Severity), authorID); err != nil {
 		return fmt.Errorf("security signal project override: write: %w", err)
 	}
-	return appendProjectOverrideEvent(ctx, tx, ActionSecuritySignalsProjectSet, projectID, o, authorID)
+	return appendProjectOverrideEvent(ctx, tx, ActionSecuritySignalsProjectSet, projectID, o, authorID, lowered)
+}
+
+// replaceProjectRow is rows with o's row of the project replaced (keep) or
+// removed.
+func replaceProjectRow(rows []ProjectSeverityOverride, projectID int64, o SeverityOverride, keep bool) []ProjectSeverityOverride {
+	out := make([]ProjectSeverityOverride, 0, len(rows)+1)
+	for _, r := range rows {
+		if r.ProjectID == projectID && r.Type == o.Type && r.RowKey == o.RowKey {
+			continue
+		}
+		out = append(out, r)
+	}
+	if keep {
+		out = append(out, ProjectSeverityOverride{ProjectID: projectID, SeverityOverride: o})
+	}
+	return out
 }
 
 // DeleteSecuritySignalProjectOverrideTx removes one project override and
@@ -289,6 +366,24 @@ func DeleteSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, proje
 	if projectID <= 0 || authorID <= 0 {
 		return false, fmt.Errorf("%w: a project and an author are required", ErrSecuritySignalProjectOverride)
 	}
+	// The same per-project lock as a set, so the severity in effect before
+	// the delete is the one it removes.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, int32(0x0303_2337), int32(projectID%(1<<31))); err != nil {
+		return false, fmt.Errorf("security signal project override: lock: %w", err)
+	}
+	reg := securitysignal.Builtin()
+	values, err := platformconfig.LoadVia(ctx, txQuery(tx), SectionSecuritySignals)
+	if err != nil {
+		return false, fmt.Errorf("security signal project override: read the platform section: %w", err)
+	}
+	platform := SecuritySignalSettingsFromValues(values).SeverityOverrides
+	existing, err := ListSecuritySignalProjectOverridesTx(ctx, tx, projectID)
+	if err != nil {
+		return false, fmt.Errorf("security signal project override: read the project rows: %w", err)
+	}
+	o := SeverityOverride{Type: signalType, RowKey: rowKey}
+	lowered := severityLowered(reg, NewSeverityOverrideSet(reg, platform, existing),
+		NewSeverityOverrideSet(reg, platform, replaceProjectRow(existing, projectID, o, false)), projectID, &o)
 	tag, err := tx.Exec(ctx, `
 DELETE FROM elitea_runtime.security_signal_project_settings
 WHERE project_id = $1 AND signal_type = $2 AND row_key = $3`, projectID, signalType, rowKey)
@@ -298,11 +393,14 @@ WHERE project_id = $1 AND signal_type = $2 AND row_key = $3`, projectID, signalT
 	if tag.RowsAffected() == 0 {
 		return false, nil
 	}
-	o := SeverityOverride{Type: signalType, RowKey: rowKey}
-	return true, appendProjectOverrideEvent(ctx, tx, ActionSecuritySignalsProjectDeleted, projectID, o, authorID)
+	return true, appendProjectOverrideEvent(ctx, tx, ActionSecuritySignalsProjectDeleted, projectID, o, authorID, lowered)
 }
 
-func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, projectID int64, o SeverityOverride, authorID int64) error {
+// appendProjectOverrideEvent appends the config.changed event of a project
+// override write; lowered marks it with severity_lowered (the project's
+// effective severity of a row went down), which raises
+// platform.control_disabled with it (ADR-0058 decision 8).
+func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, projectID int64, o SeverityOverride, authorID int64, lowered bool) error {
 	reasons := []string{}
 	if auditReasonPart.MatchString(o.Type) {
 		reasons = append(reasons, "type:"+o.Type)
@@ -319,7 +417,7 @@ func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, p
 	if err != nil {
 		return fmt.Errorf("security signal project override: the audit appender: %w", err)
 	}
-	if _, err := appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
+	event := securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeConfigChanged,
 		TenantProjectID: projectID,
 		Action:          action,
@@ -328,7 +426,11 @@ func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, p
 		PrincipalRef:    strconv.FormatInt(authorID, 10),
 		ResourceType:    securitySignalsProjectResource,
 		ResourceID:      strconv.FormatInt(projectID, 10),
-	}); err != nil {
+	}
+	if lowered {
+		securityaudit.MarkControlDisabled(&event, securitysignal.ChangeSeverityLowered)
+	}
+	if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
 		return fmt.Errorf("security signal project override: append the audit event: %w", err)
 	}
 	return nil

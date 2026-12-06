@@ -428,6 +428,24 @@ The mobile app shows the same notice for every kind, with the same words as the 
 
 The mobile app never shows the guardrail entry, the detector, a finding label or a score in a notice. An old `blocked` or `unavailable` notice from a server before client contract 1.72 is shown as the guardrail notice of its stage, without the entry's name. A redaction and a warning keep their line, as before.
 
+### Baseline guardrail rows
+
+A new install starts with content inspection on. The first database migration of a fresh install inserts three guardrail entries that only **flag**: they never block, mask or change content, and they fail open, so a request is never refused because of them.
+
+| Entry | Stage | Detector |
+| --- | --- | --- |
+| `baseline-secrets-input` | `input` | `secrets` (every platform secret rule) |
+| `baseline-secrets-output` | `output` | `secrets` (every platform secret rule) |
+| `baseline-prompt-injection` | `input` | `injection_heuristic` in the `prompt_injection` slot, on all content |
+
+Each finding is a verdict and a [security signal](#security-signal-of-a-verdict). A secret is `content.secret`, severity `high`; a provider key whose checksum is valid (for example a GitHub token) is high confidence, so it reaches the detection rules, the high-severity alert and the default notification route.
+
+The entries are inserted only on a fresh install: the database has no person other than the untouched bootstrap account, that account has never signed in, and no guardrail entry exists. An upgraded install gets nothing, and an install that already has entries keeps them as they are.
+
+**The stated limit.** The heuristic prompt-attack detector is low confidence. Its signals are recorded and exported, but the detection rules, the high-severity alert and the default notification route ignore low-confidence signals. On a baseline-only install, prompt attacks therefore raise no alert, and the security signal posture shows `no_prompt_attack_detector_medium` (logged by elitea-main at start-up). To activate the prompt-attack rules, add a classifier adapter (`http`, `llama_guard`, `azure_content_safety`, `bedrock_guardrails` or `model_armor`) to an input entry with `"slot": "prompt_injection"`.
+
+**To remove the baseline,** disable or delete the entries like any other. Each change raises `platform.control_disabled` (`change:guardrail_row_disabled`), and while no enabled entry holds a detector, Main raises `platform.inspection_disabled` once a day and the posture shows `inspection_disabled` (see [Content inspection disabled](/deployment/security-signals-runbook#content-inspection-disabled)). Replacing the baseline with your own entries clears both.
+
 ### Presets
 
 **Admin › LLM Governance › Credentials / Personal data** is a one-screen preset. Choose whether to check credentials (the `secrets` rules), personal data (the `personal_data` rules) or both, what to do with a match (block, redact or warn) and where to check (what people send to the model, the answer of the model, or both). The preset creates the entries through the ordinary create route, one for each stage, for example `Credentials and personal data - input` and `Credentials and personal data - output`. The defaults block credentials and mask personal data. The entries apply to every project; edit an entry to narrow its scope. They are ordinary entries: change or delete them like any other.
