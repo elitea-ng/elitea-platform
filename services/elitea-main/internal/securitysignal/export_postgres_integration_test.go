@@ -1,9 +1,11 @@
 package securitysignal
 
 import (
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -28,4 +30,43 @@ func AppendNamingForTest(t *testing.T, pool *pgxpool.Pool, projectID int64, n in
 		e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: surrogate}
 	}
 	return appendEntry(t, pool, e, time.Now())
+}
+
+// InstallAuditSignalsForTest installs the audit observer with an ingester on
+// the test keys (and overrides, when given) for the rest of the test.
+func InstallAuditSignalsForTest(t *testing.T, overrides SeverityOverrides) *Ingester {
+	t.Helper()
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), Overrides: overrides})
+	t.Cleanup(InstallAuditSignals(ing))
+	return ing
+}
+
+// ControlDisabledChangesForTest answers the change label of every stored
+// platform.control_disabled signal, in ledger order.
+func ControlDisabledChangesForTest(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	var out []string
+	for _, s := range signalsOf(t, pool, TypeControlDisabled) {
+		for _, l := range s.Labels {
+			if change, ok := strings.CutPrefix(l, LabelChange); ok {
+				out = append(out, change)
+			}
+		}
+	}
+	return out
+}
+
+// SignalTypesForTest answers the type of every stored signal, in ledger
+// order.
+func SignalTypesForTest(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `SELECT signal_type FROM elitea_runtime.security_signals ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

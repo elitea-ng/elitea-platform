@@ -14,10 +14,12 @@ package admin
 // A key the section has never saved reads as the chart's boot default
 // (main.securitySignals, ADR-0058 E0.10b); a saved key wins over it.
 //
-// Only the severity overrides take effect in this release: ingest applies
-// them through a per-replica cache (signalconfig.SeverityOverrideCache)
-// that a save on this replica drops at once and that other replicas read
-// again within 15 seconds. Each other field names the story that applies it.
+// Ingest applies the severity overrides, the enabled categories and the
+// coalescing window through a per-replica cache
+// (signalconfig.SeverityOverrideCache) that a save on this replica drops at
+// once and that other replicas read again within 15 seconds. A save that
+// records less raises platform.control_disabled (ADR-0058 E0.15a). Each
+// other field names the story that applies it.
 
 import (
 	"context"
@@ -76,8 +78,9 @@ func securitySignalsSection() map[string]any {
 		"description": "Severity overrides and the privacy settings of security signals. Until the security " +
 			"signal permissions exist, platform.config.manage saves this section, so its holder can lower the " +
 			"severity of a type that is not a floor type. A floor type never goes below its default. Each save " +
-			"is a config.changed security audit event that names the changed keys. A saved override applies " +
-			"to new signals within 15 seconds.",
+			"is a config.changed security audit event that names the changed keys. A save that switches a " +
+			"category off, lowers a severity or widens the coalescing window also raises a " +
+			"platform.control_disabled signal. A saved value applies to new signals within 15 seconds.",
 		"order": 11,
 		"icon":  "shield",
 		"fields": []map[string]any{
@@ -87,7 +90,8 @@ func securitySignalsSection() map[string]any {
 				"items": map[string]any{"type": "string", "enum": categories},
 				"title": "Enabled Categories",
 				"description": "The signal categories that are recorded. platform cannot be removed: it holds the " +
-					"floor types." + pendingFieldNote(signalconfig.KeySecuritySignalsEnabledCategories),
+					"floor types. A floor type of another category is still recorded when its category is off." +
+					pendingFieldNote(signalconfig.KeySecuritySignalsEnabledCategories),
 				"section":  section,
 				"default":  enabled,
 				"maxItems": len(categories),
