@@ -574,19 +574,42 @@ mod tests {
             .expect("build reqwest client with the selected provider");
     }
 
+    /// Asserts `directive` is exactly one `<crate>=<level>` per owned crate, in
+    /// `OWNED_TARGETS` order, and nothing else. Built from the list so adding
+    /// a target does not need a second hand-written copy here.
+    fn assert_crate_scoped(directive: &str, level: &str) {
+        let parts: Vec<&str> = directive.split(',').collect();
+        assert_eq!(
+            parts.len(),
+            OWNED_TARGETS.len(),
+            "one directive per owned crate: {directive}"
+        );
+        for (part, target) in parts.iter().zip(OWNED_TARGETS) {
+            let (name, lvl) = part
+                .split_once('=')
+                .unwrap_or_else(|| panic!("directive {part:?} is not <crate>=<level>"));
+            assert_eq!(name, target, "directive {part:?} names an unowned crate");
+            assert_eq!(lvl, level, "directive {part:?} has the wrong level");
+        }
+        assert!(
+            parts.contains(&format!("elitea_worker_rust={level}").as_str()),
+            "the worker's own crate is always scoped: {directive}"
+        );
+    }
+
     #[test]
     fn tracing_level_is_crate_scoped_and_rejects_directives() {
-        assert_eq!(
-            tracing_directive(None).expect("default tracing directive"),
-            "elitea_worker_rust=info,elitea_agent_runtime=info,elitea_vector_index=info,elitea_connectors=info,elitea_workspace_store=info,elitea_faults=info"
+        assert_crate_scoped(
+            &tracing_directive(None).expect("default tracing directive"),
+            "info",
         );
-        assert_eq!(
-            tracing_directive(Some(" DEBUG ")).expect("debug tracing directive"),
-            "elitea_worker_rust=debug,elitea_agent_runtime=debug,elitea_vector_index=debug,elitea_connectors=debug,elitea_workspace_store=debug,elitea_faults=debug"
+        assert_crate_scoped(
+            &tracing_directive(Some(" DEBUG ")).expect("debug tracing directive"),
+            "debug",
         );
-        assert_eq!(
-            trace_directive(Some("warn")).expect("warn trace directive"),
-            "elitea_worker_rust=warn,elitea_agent_runtime=warn,elitea_vector_index=warn,elitea_connectors=warn,elitea_workspace_store=warn,elitea_faults=warn"
+        assert_crate_scoped(
+            &trace_directive(Some("warn")).expect("warn trace directive"),
+            "warn",
         );
         assert_eq!(
             tracing_directive(Some("trace,hyper=trace")),
