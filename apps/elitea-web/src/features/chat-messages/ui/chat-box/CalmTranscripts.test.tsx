@@ -897,4 +897,34 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
       'Checking skill options before reading the guide.',
     );
   });
+
+  it('keeps the composer footer mounted with the exact same DOM node across empty centered, active empty, and first-message transitions', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const footerNode = <input data-testid="stable-composer-probe" aria-label="Message" />;
+
+    const { rerender } = renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList chatHistory={[]} projectId="1" steering={{ enabled: true, centered: true, footer: footerNode }} />
+      </QueryClientProvider>,
+    );
+    const initialInput = screen.getByTestId('stable-composer-probe');
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList chatHistory={[]} projectId="1" steering={{ enabled: true, centered: false, footer: footerNode }} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId('stable-composer-probe')).toBe(initialInput);
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList
+          chatHistory={[{ id: 'm1', role: 'user', name: 'User', content: 'Hi', createdAt: '2026-12-04T10:00:00Z' }]}
+          projectId="1"
+          steering={{ enabled: true, centered: false, footer: footerNode }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId('stable-composer-probe')).toBe(initialInput);
+  });
 });

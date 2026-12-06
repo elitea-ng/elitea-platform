@@ -49,7 +49,7 @@ import { ChatBoxWithdrawnNotice } from './ChatBoxWithdrawnNotice';
 import { ChatBoxShareHistoryDialog } from './ChatBoxShareHistoryDialog';
 import { ChatBoxDeleteModal } from './ChatBoxDeleteModal';
 import { ChatEmptyGreeting } from './ChatEmptyGreeting';
-import { chatColumnSx, chatShellSx, resolveChatSteeringAndComposer } from './ChatBox.layout';
+import { chatColumnSx, chatShellSx, resolveChatSteering } from './ChatBox.layout';
 import { useChatBoxUnattended } from './hooks/useChatBoxUnattended';
 import { useChatBoxComposer } from './hooks/useChatBoxComposer';
 import { useChatBoxData } from './hooks/useChatBoxData';
@@ -347,11 +347,11 @@ const ChatBoxInner = memo(function ChatBox({
       </Box>
     </>
   );
-  const { steering: listSteering, centeredComposer } = resolveChatSteeringAndComposer(isEmptyConversation, composerNode);
+  const listSteering = resolveChatSteering(isEmptyConversation, composerNode);
 
   return (
-    <Box sx={chatShellSx(isEmptyConversation)}>
-      <Box sx={chatColumnSx(isEmptyConversation)}>
+    <Box sx={chatShellSx()}>
+      <Box sx={chatColumnSx()}>
         <ChatMessageList
           assistant={{ name: assistantName, conversationUuid, readerName: userName }}
           emptyState={<ChatEmptyGreeting userName={userName} welcomeMessage={welcomeMessage} />}
@@ -372,7 +372,6 @@ const ChatBoxInner = memo(function ChatBox({
           steering={listSteering}
         />
       </Box>
-      {centeredComposer}
       <ChatBoxWithdrawnNotice withdrawn={state.isActiveParticipantWithdrawn} />
       <ChatBoxDeleteModal alert={deleteAlert} />
       <ChatBoxShareHistoryDialog question={entityParticipantActions.shareHistory} />

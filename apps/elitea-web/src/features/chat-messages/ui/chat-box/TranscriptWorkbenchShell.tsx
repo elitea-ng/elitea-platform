@@ -8,10 +8,19 @@ import { ExecutionTreeRail } from './ExecutionTreeRail';
 import { RunsStatusPill } from './RunsStatusPill';
 import { TranscriptViewerPane } from './TranscriptViewerPane';
 
-function WorkbenchBody({ footer, children }: { readonly footer?: ReactNode; readonly children: ReactNode }): ReactNode {
+function WorkbenchBody({
+  footer,
+  centered = false,
+  children,
+}: {
+  readonly footer?: ReactNode;
+  readonly centered?: boolean;
+  readonly children: ReactNode;
+}): ReactNode {
   const viewer = useTranscriptViewer();
   const isOpen = Boolean(viewer && viewer.viewerMode !== 'closed' && viewer.activeRun);
   const isFull = Boolean(viewer && viewer.viewerMode === 'full' && viewer.activeRun);
+  const isCentered = Boolean(centered && !isOpen);
 
   return (
     <Box
@@ -32,14 +41,15 @@ function WorkbenchBody({ footer, children }: { readonly footer?: ReactNode; read
           minWidth: isOpen && !isFull ? { xs: 0, md: 360 } : 0,
           display: isFull ? 'none' : isOpen ? (viewer?.railOpen ? { xs: 'none', xl: 'flex' } : { xs: 'none', md: 'flex' }) : 'flex',
           flexDirection: 'column',
+          ...(isCentered && { justifyContent: 'center' }),
           overflow: 'hidden',
         }}
       >
-        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 2 }}>
+        <Box sx={{ flex: isCentered ? '0 0 auto' : 1, ...(isCentered ? {} : { minHeight: 0 }), display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 2 }}>
           {children}
         </Box>
         <RunsStatusPill />
-        {footer ? <Box sx={{ flexShrink: 0, px: 2 }}>{footer}</Box> : null}
+        {footer ? <Box sx={{ flexShrink: 0, px: isCentered ? 0 : 2 }}>{footer}</Box> : null}
       </Box>
       {isOpen && (
         <>
@@ -55,13 +65,14 @@ export interface TranscriptWorkbenchShellProps {
   readonly runs: readonly ExecutionRunNode[];
   readonly onSteerRun?: ((runId: string, text: string) => Promise<void> | void) | undefined;
   readonly footer?: ReactNode;
+  readonly centered?: boolean;
   readonly children: ReactNode;
 }
 
-export function TranscriptWorkbenchShell({ runs, onSteerRun, footer, children }: TranscriptWorkbenchShellProps): ReactNode {
+export function TranscriptWorkbenchShell({ runs, onSteerRun, footer, centered = false, children }: TranscriptWorkbenchShellProps): ReactNode {
   return (
     <TranscriptViewerProvider runs={runs} onSteerRun={onSteerRun}>
-      <WorkbenchBody footer={footer}>{children}</WorkbenchBody>
+      <WorkbenchBody footer={footer} centered={centered}>{children}</WorkbenchBody>
     </TranscriptViewerProvider>
   );
 }

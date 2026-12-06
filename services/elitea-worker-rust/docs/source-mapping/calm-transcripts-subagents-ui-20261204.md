@@ -153,12 +153,12 @@ All Web checks run inside `apps/elitea-web/` with Node `v24.19.0` (`PATH="/opt/h
 - `npm run typecheck`: **0 errors** (exit `0`).
 - `npm run lint -- --deny-warnings`: **0 warnings, 0 errors** across `7058` files (`212` rules, exit `0`).
 - `node scripts/check-budgets.mjs`: **OK** (`7963` files within §3.5 budgets).
-- `node scripts/check-testid-namespace.mjs`: **OK** (`3518` statically resolved test IDs in one namespace across `7957` files).
+- `node scripts/check-testid-namespace.mjs`: **OK** (`3519` statically resolved test IDs in one namespace across `7957` files).
 - `node scripts/i18n-backfill.mjs --check`: **OK** (`8496` keys in `en.json`, `0` drift / `0` missing literals across `5689` source files).
 - `node scripts/check-stale-disclosure.mjs`: **OK** (`10` claims, `10` probes).
 - `node scripts/check-layer-cycle.mjs`: **OK** (`6382` modules, `28294` dependencies, `0` errors/warnings).
 - `node scripts/check-dead-code.mjs`: **OK** (Knip `0` unused exports/files across `8082` project / `1777` entry files).
-- `npx vitest run src/features/chat-messages src/entities/message src/widgets/chat-box src/shared/ui/sub-agent-lane src/features/workspace src/pages/pipelines/ui/PipelineTestChatCodeDebug.test.tsx`: **215 test files passed (215)**, **2129 passed | 2 expected fail (2131)** (`0` unexpected failures, `0` skipped).
+- `npx vitest run` (full repository Vitest run across all projects, including `EditApplication.test.tsx`, `PipelineTestChatCodeDebug.test.tsx`, `ActionView.test.tsx`, and `CalmTranscripts.test.tsx` single-tree composer persistence): **2313 test files passed (2313)**, **22510 passed | 6 expected fail | 1 skipped (22517)** (`0` unexpected failures).
 - `npm audit --omit=dev`: reported **4 pre-existing high advisories** (`dompurify <=3.4.18` × 2, `ws 8.0.0 - 8.22.2` / `engine.io-client` / `socket.io-client` × 2); `0` new dependencies added (`package.json` and `package-lock.json` unmodified).
 - Secret scan (`git diff | grep -iE ...`): **`SECRET_SCAN_CLEAN`**.
 
