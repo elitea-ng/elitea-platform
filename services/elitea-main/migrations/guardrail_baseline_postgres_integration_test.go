@@ -87,7 +87,7 @@ func TestGuardrailBaselineRowsOnAFreshInstallOnly(t *testing.T) {
 			 '{"guardrail": {"stage": "input", "detectors": [{"type": "secrets", "action": "block"}]}}'::jsonb, true)`,
 			`DELETE FROM gateway.governance_config WHERE name = 'own-row'`, []string{"own-row"}},
 		{"the bootstrap account signed in",
-			`UPDATE public.auth_core__user SET last_login = now() WHERE id = 1`,
+			`UPDATE public.auth_core__user SET last_login = (now() AT TIME ZONE 'UTC') WHERE id = 1`,
 			`UPDATE public.auth_core__user SET last_login = NULL WHERE id = 1`, nil},
 	} {
 		reset()
