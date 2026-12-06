@@ -78,6 +78,12 @@ services/elitea-main/internal/api/generated/api.gen.go
 # Exact path, for the same reason as above.
 apps/elitea-web/src/shared/api/generated/applications/applications.ts
 
+# orval output for the admin tag of the same spec: source text the web
+# generated-client drift gate regenerates and compares. It crossed 1 MiB with
+# getUserActivitySummary (contract 1.76, ~1.05 MB). Listed by exact path so the
+# ceiling still covers every other generated file.
+apps/elitea-web/src/shared/api/generated/admin/admin.ts
+
 # Public, self-signed certificate fixtures verify sandbox peer identity parsing.
 # They contain no private keys. Exact paths exclude other binary files.
 services/elitea-worker-rust/src/sandbox/testdata/peer-cn.der
