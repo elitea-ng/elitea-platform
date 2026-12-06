@@ -322,4 +322,14 @@ func TestStartRoute_SignedInTraceparentContinuesToTheOutboxWithoutTracestate(t *
 	if carrier.Get("tracestate") != "" {
 		t.Fatalf("a public caller's tracestate reached the carrier: %q", carrier.Get("tracestate"))
 	}
+	// The admission itself runs in that trace: the context the use case
+	// receives is the one the command outbox INSERT takes its traceparent
+	// from (ADR-0058 E8.2), so the worker continues the caller's trace.
+	if useCase.startCtx == nil {
+		t.Fatal("the use case never received the request context")
+	}
+	admission := outboxCarrier(useCase.startCtx)
+	if !strings.Contains(admission.Get("traceparent"), forgedTraceHex) || admission.Get("tracestate") != "" {
+		t.Fatalf("the admission context's trace = %v, want the signed-in caller's %s without tracestate", admission, forgedTraceHex)
+	}
 }

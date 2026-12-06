@@ -65,6 +65,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	vectorv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/vector/v1"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -185,6 +186,7 @@ func New(cfg Config, logger *slog.Logger) (*Client, error) {
 	conn, err := grpc.NewClient(cfg.Target,
 		grpc.WithTransportCredentials(creds),
 		mtlsclient.Balanced(),
+		grpctrace.ClientOption(),
 		// A response is a collection count; nothing legitimate is larger. The
 		// calls FAIL FAST: a call made while the connection is down (the
 		// route's best-effort attempt, a sweep during an outage) returns

@@ -93,6 +93,12 @@ jobs:
       - name: Guardrail outcomes agree across SQL, Go, the contract and the signal registry
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-guardrail-outcomes.mjs
+      # Every internal Go gRPC server and client carries the shared trace
+      # option of libs/go/observability/grpctrace (ADR-0058 section 11,
+      # issue 2439).
+      - name: Every Go gRPC server and client carries the trace option
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-grpc-trace.mjs
       # What's new entries are one file per change too: what-is-new.mdx holds
       # no section, each entry is apps/elitea-docs/src/content/whats-new/*.md.
       - name: What's new entries are one file per change
@@ -197,7 +203,9 @@ jobs:
           # together with libs/go/guardrailoutcome; it runs above.
           # check-envelope-vectors.mjs holds the envelope vectors to their
           # lock and grammar version; it runs above.
-          for t in check-retention-classes check-guardrail-outcomes check-envelope-vectors check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          # check-grpc-trace.mjs holds every Go gRPC server and client to the
+          # trace option; it runs above.
+          for t in check-retention-classes check-guardrail-outcomes check-envelope-vectors check-grpc-trace check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

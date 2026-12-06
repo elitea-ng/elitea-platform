@@ -34,6 +34,9 @@ type currentStartUseCaseStub struct {
 	posted              agentexecutionapp.PostedMessage
 	// noRealAudience: the mentioned people are not members (or only the sender).
 	noRealAudience bool
+	// startCtx is the context StartCurrentApplication received: the one the
+	// admission, and so the command outbox INSERT, runs in.
+	startCtx context.Context
 }
 
 func (stub *currentStartUseCaseStub) IsPeopleOnly(_ context.Context, request agentexecutionapp.CurrentApplicationStartRequest) bool {
@@ -80,9 +83,10 @@ func (stub *currentStartUseCaseStub) StartCurrentAdhoc(
 }
 
 func (stub *currentStartUseCaseStub) StartCurrentApplication(
-	_ context.Context,
+	ctx context.Context,
 	request agentexecutionapp.CurrentApplicationStartRequest,
 ) (agentexecutionapp.CurrentApplicationStartOutcome, error) {
+	stub.startCtx = ctx
 	stub.calls++
 	stub.request = request
 	return stub.outcome, stub.err

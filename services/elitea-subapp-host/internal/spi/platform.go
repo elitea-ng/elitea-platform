@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -309,6 +310,9 @@ func newAuthorizedGRPCServer(clients []string, tlsConfig *tls.Config, logger *sl
 	}
 	return grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(tlsConfig)),
+		// Outside the interceptor chain: elitea-main's trace context, and a
+		// span per call (ADR-0058 section 11).
+		grpctrace.ServerOption(),
 		grpc.MaxRecvMsgSize(maxRecv),
 		// elitea-main reaches the host through its Service on one HTTP/2
 		// connection, which stays on the replica it first landed on whatever

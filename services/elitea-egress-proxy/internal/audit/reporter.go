@@ -32,6 +32,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/config"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/proxy"
@@ -103,7 +104,7 @@ func Dial(cfg config.AuditConfig, logger *slog.Logger) (*Reporter, error) {
 			return &pair, nil
 		},
 	}
-	conn, err := grpc.NewClient(cfg.Target, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)))
+	conn, err := grpc.NewClient(cfg.Target, grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)), grpctrace.ClientOption())
 	if err != nil {
 		return nil, fmt.Errorf("audit: build the client: %w", err)
 	}

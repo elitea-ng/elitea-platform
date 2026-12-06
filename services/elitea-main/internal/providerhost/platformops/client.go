@@ -44,6 +44,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/mtlsclient"
 	"google.golang.org/grpc"
@@ -166,6 +167,7 @@ func New(cfg Config, logger *slog.Logger) (*Client, error) {
 	conn, err := grpc.NewClient(cfg.Target,
 		grpc.WithTransportCredentials(creds),
 		mtlsclient.Balanced(),
+		grpctrace.ClientOption(),
 		// A response is counts and ids; nothing legitimate is larger.
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(1<<20)),
 	)
