@@ -284,3 +284,69 @@ func TestEnvelopeConformanceSplitChunksStayApart(t *testing.T) {
 		})
 	}
 }
+
+// The step reference vectors (ADR-0058 E7.5, #2685), written by the Rust
+// writer (libs/rust/untrusted-envelope/tests/step_vectors.rs): the parser
+// reads each wire's step and inner offset, and a finding of the span gets a
+// locator with that step and the neutralised range of the inner text, both
+// in a tool-result part and in an envelope inside other text.
+func TestEnvelopeStepVectorsGiveTheLocator(t *testing.T) {
+	var doc struct {
+		GrammarVersion int `json:"grammar_version"`
+		Cases          []struct {
+			Name             string `json:"name"`
+			Wire             string `json:"wire"`
+			HeaderStep       string `json:"header_step"`
+			InnerStart       int    `json:"inner_start"`
+			Span             string `json:"span"`
+			StoredStart      int    `json:"stored_start"`
+			NeutralizedStart int    `json:"neutralized_start"`
+			NeutralizedEnd   int    `json:"neutralized_end"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(lockedConformanceFile(t, "untrusted_step_vectors.json"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.GrammarVersion != EnvelopeGrammarVersion || len(doc.Cases) == 0 {
+		t.Fatalf("grammar %d, %d cases", doc.GrammarVersion, len(doc.Cases))
+	}
+	shifted := false
+	for _, c := range doc.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			parsed := ParseEnvelopes(c.Wire)
+			if parsed.Envelopes() != 1 {
+				t.Fatalf("want one envelope, got %+v", parsed.Segments)
+			}
+			segment := parsed.Segments[0]
+			if segment.Header.Step != c.HeaderStep || segment.InnerStart != c.InnerStart {
+				t.Fatalf("step %q inner %d, want %q %d", segment.Header.Step, segment.InnerStart, c.HeaderStep, c.InnerStart)
+			}
+			inner := c.Wire[segment.InnerStart:segment.InnerEnd]
+			if inner[c.NeutralizedStart:c.NeutralizedEnd] != c.Span || c.NeutralizedEnd > len(inner) {
+				t.Fatalf("the neutralised range does not hold the span")
+			}
+			shifted = shifted || c.NeutralizedStart != c.StoredStart
+			want := Locator{Part: 0, Start: c.NeutralizedStart, End: c.NeutralizedEnd, Step: c.HeaderStep}
+			// A tool-result part: offsets in the whole tool message.
+			tool := SplitInput([]string{c.Wire}, []bool{true}, true)
+			at := c.InnerStart + c.NeutralizedStart
+			got := firstLocator([]partSpan{{part: 0, span: span{start: at, end: at + len(c.Span)}}}, tool.Parts)
+			if c.HeaderStep == "" {
+				want = Locator{Part: 0, Start: at, End: at + len(c.Span)}
+			}
+			if got == nil || *got != want {
+				t.Fatalf("tool result locator %+v, want %+v", got, want)
+			}
+			// An envelope inside other text: its inner part is part 2.
+			text := SplitInput([]string{"before\n" + c.Wire}, []bool{false}, true)
+			got = firstLocator([]partSpan{{part: 2, span: span{start: c.NeutralizedStart, end: c.NeutralizedEnd}}}, text.Parts)
+			want = Locator{Part: 2, Start: c.NeutralizedStart, End: c.NeutralizedEnd, Step: c.HeaderStep}
+			if got == nil || *got != want || text.Parts[2].Kind != PartEnvelope || text.Parts[2].Marker {
+				t.Fatalf("envelope locator %+v, want %+v (parts %+v)", got, want, text.Parts)
+			}
+		})
+	}
+	if !shifted {
+		t.Fatal("no vector has a neutralised offset that differs from the stored one")
+	}
+}

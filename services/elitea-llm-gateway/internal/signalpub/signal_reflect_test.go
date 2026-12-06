@@ -34,6 +34,7 @@ var checkedTypes = map[reflect.Type]string{
 	reflect.TypeFor[RecordID]():        "decimal row id, 1 to 2147483647, or a canonical lower-case uuid (ParseRecordID)",
 	reflect.TypeFor[Digest]():          "keyed digest: <key id of 32 bytes at most>:<64 lower-case hex> (ParseDigest)",
 	reflect.TypeFor[NoticeReference](): "32 lower-case hex characters from crypto/rand (NewNoticeReference, ParseNoticeReference)",
+	reflect.TypeFor[StepRef]():         "envelope step reference <step id>:<side> of ASCII letters, digits and _.:-, 128 bytes at most (ParseStepRef)",
 }
 
 // boundedSlices are the slice types of this package and their bound.
@@ -84,19 +85,37 @@ func TestSignalHasNoFieldContentCanReach(t *testing.T) {
 	checkField(t.Errorf, "Signal", reflect.TypeFor[Signal](), map[reflect.Type]bool{})
 }
 
-func TestLocatorHoldsIntegersOnly(t *testing.T) {
+// TestLocatorHoldsIntegersAndIDsOnly: a locator holds integers and the
+// checked step reference id (E7.5, #2685), never text.
+func TestLocatorHoldsIntegersAndIDsOnly(t *testing.T) {
 	lt := reflect.TypeFor[Locator]()
 	if lt.NumField() == 0 {
 		t.Fatal("Locator has no fields")
 	}
+	ids := map[reflect.Type]bool{reflect.TypeFor[StepRef](): true}
+	sawStep := false
 	for i := range lt.NumField() {
 		f := lt.Field(i)
 		switch f.Type.Kind() {
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		default:
-			t.Errorf("Locator.%s is %v; a locator holds integers only", f.Name, f.Type)
+			if !ids[f.Type] {
+				t.Errorf("Locator.%s is %v; a locator holds integers and checked ids only", f.Name, f.Type)
+			}
+			sawStep = sawStep || f.Type == reflect.TypeFor[StepRef]()
 		}
+	}
+	if !sawStep {
+		t.Error("Locator lost its step reference")
+	}
+	for _, bad := range []string{"", "a b", "s<1>", "ü", strings.Repeat("a", 129), "x\"y"} {
+		if _, err := ParseStepRef(bad); err == nil {
+			t.Errorf("ParseStepRef(%q) accepted", bad)
+		}
+	}
+	if _, err := ParseStepRef("0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c:outputs"); err != nil {
+		t.Error(err)
 	}
 }
 

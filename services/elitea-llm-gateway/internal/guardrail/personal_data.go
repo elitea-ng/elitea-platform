@@ -17,6 +17,10 @@ package guardrail
 // `icon@2x.png` is not an e-mail address. A person who needs a looser or a
 // country-specific rule adds a regex detector or a Presidio detector beside
 // it. A finding carries the rule id as its label and never the matched text.
+//
+// elitea-main's excerpt masker (internal/securitysignal/excerpt/mask) ports
+// this pack; both suites read testdata/personal_data_cases.json
+// (personal_data_shared_test.go). Change the two together.
 
 import (
 	"context"

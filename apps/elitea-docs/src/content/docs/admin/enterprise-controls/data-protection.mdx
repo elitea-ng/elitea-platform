@@ -1,0 +1,39 @@
+---
+title: "Data protection"
+description: "How security signals limit personal data and stored content: what an excerpt may hold and how it is masked before it leaves Elitea."
+---
+
+A security signal describes an event without its content by default (the `metadata` content level). This page describes the controls that apply when a signal carries more than metadata. It grows with the privacy stories of ADR-0058 section 7.
+
+## Excerpt level
+
+The `excerpt` content level lets a signal carry a short excerpt (at most 256 characters) of the stored step content where the finding was made. It is not available yet: the per-project switch (E7.2a) and the export that builds the excerpt (E7.2c) come in later releases, and `content_level_ceiling` stays at `metadata` until then.
+
+### The risk this control addresses
+
+An excerpt is cut from stored tool results, retrieved documents and attachments. That content can hold exactly what the guardrails look for: a credential, an e-mail address, a card number. An excerpt that left Elitea unmasked would copy those values into a SIEM or an alerting tool, where the run's access controls do not apply.
+
+### What is masked
+
+Every excerpt is masked before it leaves Elitea. The masker replaces each value with a fixed token. The token never holds any part of the value, and it does not say which credential it was:
+
+| Value | Token |
+| --- | --- |
+| A credential found by the platform secret rules: the same rule set the LLM gateway's `secrets` detector and the desktop handoff check use | `[secret]` |
+| An e-mail address | `[email]` |
+| A phone number | `[phone]` |
+| A payment card number of a known issuer that passes its check digit | `[card]` |
+| An IBAN of a registered country, with its registered length and check digits | `[iban]` |
+
+- **Same findings as the gateway.** The personal data rules are those of the gateway's `personal_data` detector, and both read one set of test cases. A value the gateway does not report is not masked, and every value it reports is. The rules trade recall for precision: a run of digits, a date or an image name such as `icon@2x.png` stays as it is.
+- **Masked before it is cut.** The masker reads the whole stored part when it is at most 64 KiB, or else the excerpt window with a 1 KiB margin on each side, and cuts the excerpt only after masking. A value that starts inside the window and ends outside it is masked as a whole and never leaves its first half in the clear.
+- **Nothing is left behind.** The masker repeats its pass until a pass finds nothing. Masked text masked again does not change, and no rule finds anything in it.
+- **It fails closed.** Text that is not valid UTF-8, text longer than 64 KiB, or text that still holds a finding after the last pass becomes a single `[secret]` token, never a partly masked text.
+- **Never logged.** The masker does not log, and its errors never quote the text.
+- **Not on secret and personal data signals.** A `content.secret` or a `content.pii` signal never carries an excerpt, masked or not.
+
+### Limits
+
+- Masking covers the platform secret rules and the four kinds of personal data above. It does not find names, postal addresses or national identity numbers. Add a regex or a Presidio detector to the guardrail if your content holds them, and keep the content level at `metadata` or `reference` for those projects.
+- In a stored part over 64 KiB, a value longer than the margin whose start lies outside the margin (the body of a long private key block, for example) is not recognized from inside the window. Keep the content level at `metadata` or `reference` for projects whose tool results carry such material.
+- Look-alike characters are read as they are written. A number written in full-width digits, or a value split by a zero-width character, is not masked, just as the gateway does not report it.
