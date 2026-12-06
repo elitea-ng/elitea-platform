@@ -34220,6 +34220,11 @@ export type getUserActivitySummaryResponse500 = {
   status: 500;
 };
 
+export type getUserActivitySummaryResponse501 = {
+  data: ErrorResponse;
+  status: 501;
+};
+
 export type getUserActivitySummaryResponseSuccess =
   getUserActivitySummaryResponse200 & {
     headers: Headers;
@@ -34230,6 +34235,7 @@ export type getUserActivitySummaryResponseError = (
   | getUserActivitySummaryResponse403
   | getUserActivitySummaryResponse404
   | getUserActivitySummaryResponse500
+  | getUserActivitySummaryResponse501
 ) & {
   headers: Headers;
 };

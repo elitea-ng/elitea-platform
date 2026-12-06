@@ -16,12 +16,14 @@ package eliteacore
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -61,6 +63,11 @@ func (h *Handler) UserActivitySummary(w http.ResponseWriter, r *http.Request) {
 	}
 
 	days, err := repos.ReadUserActivitySummary(r.Context(), h.pool, userID, from.UTC(), to.UTC())
+	if errors.Is(err, analytics.ErrNoSource) {
+		// A deployment without the request log says so, not "the read failed".
+		httperr.Write(w, r, slog.Default(), http.StatusNotImplemented, faults.New(faults.AuditActivitySourceAbsent, err))
+		return
+	}
 	if err != nil {
 		// A failure, never an empty strip: "no model calls" and "the read
 		// failed" must not render alike.

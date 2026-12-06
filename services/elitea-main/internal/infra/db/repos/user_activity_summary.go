@@ -39,6 +39,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
 // UserActivitySummaryMaxWindow is the widest window the summary reads: the
@@ -93,7 +95,7 @@ func ReadUserActivitySummary(ctx context.Context, pool *pgxpool.Pool, userID int
 
 	rows, err := tx.Query(ctx, userActivitySummarySQL(humanCallFilter(origins)), userID, from, to)
 	if err != nil {
-		return nil, fmt.Errorf("user activity summary: %w", err)
+		return nil, userActivitySummaryError(err)
 	}
 	defer rows.Close()
 
@@ -105,5 +107,18 @@ func ReadUserActivitySummary(ctx context.Context, pool *pgxpool.Pool, userID int
 		}
 		days = append(days, day)
 	}
-	return days, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, userActivitySummaryError(err)
+	}
+	return days, nil
+}
+
+// userActivitySummaryError names an absent request log (pgx reports it from
+// Query or, deferred, from rows.Err) and wraps anything else.
+func userActivitySummaryError(err error) error {
+	if missingRelation(err) {
+		return analytics.NoSourceError("user activity summary",
+			"gateway.llm_request_logs is absent — shared migration 0099 has not run on this database")
+	}
+	return fmt.Errorf("user activity summary: %w", err)
 }

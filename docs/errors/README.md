@@ -63,6 +63,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `audit.activity_source_absent` | This deployment has no gateway request log, so there are no model calls to summarise. | Apply the shared database migrations (the request log is shared migration 0099), then reload. | operator | no | elitea-main |
 | `audit.activity_user_invalid` | The activity summary needs one user, named by a positive whole number. | Open the summary from the user's row on the Users page. | user | no | elitea-main |
 | `audit.activity_user_not_found` | No account exists for this user, so there is no activity summary to show. | Reload the Users page; the account was deleted or erased. | user | no | elitea-main |
 | `audit.activity_window_invalid` | The activity summary needs a window with both dates that spans at most 90 days. | Choose a shorter range in the drawer, then try again. | user | no | elitea-main |

@@ -34,6 +34,8 @@ const (
 	ApiInvalidRequest Code = "api.invalid_request"
 	// The requested resource was not found.
 	ApiNotFound Code = "api.not_found"
+	// This deployment has no gateway request log, so there are no model calls to summarise.
+	AuditActivitySourceAbsent Code = "audit.activity_source_absent"
 	// The activity summary needs one user, named by a positive whole number.
 	AuditActivityUserInvalid Code = "audit.activity_user_invalid"
 	// No account exists for this user, so there is no activity summary to show.

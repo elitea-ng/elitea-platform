@@ -213,4 +213,11 @@ ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email`, id, email)
 	if len(days) != 1 || days[0].Date != day1.Format("2006-01-02") {
 		t.Fatalf("window ending at day 2 = %+v, want day 1 only", days)
 	}
+
+	// A deployment without the request log names the absence, not a failure.
+	summaryExec(t, pool, `DROP TABLE gateway.llm_request_logs CASCADE`)
+	status, _, raw = readSummary(t, pool, ana, from, to)
+	if status != http.StatusNotImplemented || raw["code"] != "audit.activity_source_absent" {
+		t.Fatalf("no request log: status %d, body %v; want 501 audit.activity_source_absent", status, raw)
+	}
 }
