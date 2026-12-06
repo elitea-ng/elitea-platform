@@ -189,7 +189,7 @@ func TestRetentionShortenedRaisesOneSignal(t *testing.T) {
 	write(retention.ClassSecuritySignal, days(300))
 	n = expectStep(t, pool, "security_signal lengthened", retentionAction, n, []string{shortened})
 	write(retention.ClassSecuritySignal, nil)
-	n = expectStep(t, pool, "security_signal kept forever", retentionAction, n, []string{shortened})
+	expectStep(t, pool, "security_signal kept forever", retentionAction, n, []string{shortened})
 	write(retention.ClassGatewayRequestLog, days(30))
 	n = configChanged(t, pool, retentionAction)
 	write(retention.ClassGatewayRequestLog, days(10))
