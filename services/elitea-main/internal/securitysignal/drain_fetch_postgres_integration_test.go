@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,10 +25,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
 )
-
-// shortAckWait is the consumers' ack wait in these tests: a message parked
-// in a dead pull request comes back after it, as a redelivery.
-const shortAckWait = 2 * time.Second
 
 // freshSigned is m with a new event id, signed again with the fixture key.
 func freshSigned(t *testing.T, m failureFixtureMessage) *nats.Msg {
@@ -73,65 +70,94 @@ func publishBurst(t *testing.T, gw jetstream.JetStream, m failureFixtureMessage,
 	}
 }
 
-// requireNoParkedMessage fails when the drain received a message more than
-// once or left anything on its consumer.
+// requireNoParkedMessage waits until the drain received want messages and
+// its consumer holds nothing (pending or unacked), then fails when any
+// message was delivered more than once. A message parked in a pull request
+// nobody reads comes back only after the consumer's ack wait (the
+// production 30 s): the wait covers it, and the consumer's delivered
+// sequence shows it however long the run took. Wall time is never asserted:
+// a slow (loaded) run is still a pass when every message was delivered
+// once.
 func requireNoParkedMessage(t *testing.T, js jetstream.JetStream, d *Drain, want uint64) {
 	t.Helper()
+	cons := drainConsumer(t, js, d)
+	var info *jetstream.ConsumerInfo
+	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(20 * time.Millisecond) {
+		info = consumerInfo(t, cons)
+		if d.Counts()[drainReceived+"/"] >= want && info.NumPending == 0 && info.NumAckPending == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("drain %s did not settle its consumer: counts %v, pending %d, ack pending %d, delivered %d",
+				d.stream.Label, d.Counts(), info.NumPending, info.NumAckPending, info.Delivered.Consumer)
+		}
+	}
 	c := d.Counts()
 	for k, n := range c {
 		if k != drainReceived+"/" && k != drainIngested+"/" && k != drainCoalesced+"/" && n > 0 {
 			t.Errorf("drain %s counted %s = %d: %v", d.stream.Label, k, n, c)
 		}
 	}
-	if c[drainReceived+"/"] != want {
-		t.Errorf("drain %s received %d deliveries of %d messages: a message waited out the ack wait (%v)",
-			d.stream.Label, c[drainReceived+"/"], want, c)
+	// The consumer's delivered sequence counts every delivery, a
+	// redelivery included (NumRedelivered counts only the unacked ones);
+	// the consumer is new, so each message delivered once is want.
+	if info.Delivered.Consumer != want || c[drainReceived+"/"] != want {
+		t.Errorf("drain %s: the consumer made %d deliveries and the drain received %d, of %d published; want each delivered once (%v)",
+			d.stream.Label, info.Delivered.Consumer, c[drainReceived+"/"], want, c)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+}
+
+func drainConsumer(t *testing.T, js jetstream.JetStream, d *Drain) jetstream.Consumer {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cons, err := js.Consumer(ctx, d.stream.Name, d.stream.Consumer)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return cons
+}
+
+func consumerInfo(t *testing.T, cons jetstream.Consumer) *jetstream.ConsumerInfo {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	info, err := cons.Info(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.NumRedelivered != 0 || info.NumAckPending != 0 || info.NumPending != 0 {
-		t.Errorf("consumer %s: redelivered %d, ack pending %d, pending %d; want all 0",
-			d.stream.Consumer, info.NumRedelivered, info.NumAckPending, info.NumPending)
-	}
+	return info
 }
 
-// waitReceived waits until each drain received its share, or fails.
-func waitReceived(t *testing.T, within time.Duration, want uint64, drains ...*Drain) {
+// waitIdle waits until each drain received everything published to it so
+// far (sent[n] for drains[n]), its consumer holds nothing pending or
+// unacked, and the server holds a pull request of the drain: the drain
+// waits in a fetch with nothing to do.
+func waitIdle(t *testing.T, js jetstream.JetStream, sent []uint64, drains ...*Drain) {
 	t.Helper()
-	deadline := time.Now().Add(within)
-	for _, d := range drains {
-		for d.Counts()[drainReceived+"/"] < want {
-			if time.Now().After(deadline) {
-				t.Fatalf("drain %s received %v of %d within %v", d.stream.Label, d.Counts(), want, within)
+	for n, d := range drains {
+		cons := drainConsumer(t, js, d)
+		for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(5 * time.Millisecond) {
+			info := consumerInfo(t, cons)
+			if d.Counts()[drainReceived+"/"] >= sent[n] && info.NumPending == 0 && info.NumAckPending == 0 && info.NumWaiting > 0 {
+				break
 			}
-			time.Sleep(20 * time.Millisecond)
+			if time.Now().After(deadline) {
+				t.Fatalf("drain %s never went idle: counts %v, pending %d, ack pending %d, waiting %d",
+					d.stream.Label, d.Counts(), info.NumPending, info.NumAckPending, info.NumWaiting)
+			}
 		}
 	}
 }
 
-func shortAckWaitServer(t *testing.T) *natstest.Server {
-	t.Helper()
-	s := natstest.Start(t)
-	s.Bootstrap(t, map[string]string{
-		"NATS_SIGNALS_ACK_WAIT":        shortAckWait.String(),
-		"NATS_SIGNALS_VOLUME_ACK_WAIT": shortAckWait.String(),
-	})
-	return s
-}
-
 // A burst published while both drains wait in a fetch reaches them in
-// full: no message is delivered into a pull request nobody reads.
+// full: every message is delivered once, none is delivered into a pull
+// request nobody reads (it would come back after the ack wait, as a
+// redelivery).
 func TestABurstDuringAFetchWaitsOutNoAckWait(t *testing.T) {
 	_, injection, refusal := loadFailureFixture(t)
-	s := shortAckWaitServer(t)
+	s := natstest.Start(t)
+	s.Bootstrap(t, nil)
 	pool := newLedgerPool(t, 8)
 	gw := gatewayJetStream(t, s)
 	js := mainJetStream(t, s)
@@ -143,16 +169,11 @@ func TestABurstDuringAFetchWaitsOutNoAckWait(t *testing.T) {
 	defer func() { cancel(); <-stopped }()
 
 	const rounds, perRound = 3, 400
-	for range rounds {
-		// Let both drains go idle (waiting in a fetch), then burst.
-		time.Sleep(300 * time.Millisecond)
+	for round := range uint64(rounds) {
+		waitIdle(t, js, []uint64{round * perRound / 4, round * perRound}, content, volume)
 		publishBurst(t, gw, refusal, perRound)
 		publishBurst(t, gw, injection, perRound/4)
 	}
-	waitReceived(t, time.Minute, rounds*perRound, volume)
-	waitReceived(t, time.Minute, rounds*perRound/4, content)
-	// A parked message comes back once the ack wait ends: wait it out.
-	time.Sleep(shortAckWait + time.Second)
 	requireNoParkedMessage(t, js, volume, rounds*perRound)
 	requireNoParkedMessage(t, js, content, rounds*perRound/4)
 	s.RequireNoViolations(t, natsconn.IdentityMain)
@@ -181,7 +202,7 @@ func TestAFetchStoppedWhileAMessageArrivesHandsItBack(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			f := jsDrainFetcher{cons: cons}
+			f := &jsDrainFetcher{cons: cons}
 			ackAll := func(msgs []DrainMessage) {
 				for _, m := range msgs {
 					if err := m.Ack(); err != nil {
@@ -200,17 +221,16 @@ func TestAFetchStoppedWhileAMessageArrivesHandsItBack(t *testing.T) {
 					msgs []DrainMessage
 					err  error
 				}
-				waiting := numWaiting(t, cons)
 				done := make(chan result, 1)
 				go func() {
 					msgs, err := f.Fetch(fctx)
 					done <- result{msgs, err}
 				}()
-				// The fetch waits for one message once the server holds its
-				// pull request (stale requests of earlier rounds count too, so
-				// wait for one more than before; one expiring meanwhile can
-				// hide it, so the wait is bounded and the round goes on).
-				for deadline := time.Now().Add(2 * time.Second); numWaiting(t, cons) <= waiting && time.Now().Before(deadline); {
+				// The fetch waits for one message once the server holds a
+				// pull request of its subscription (bounded: a stale request
+				// of an earlier round can stand in for it, and the round
+				// goes on).
+				for deadline := time.Now().Add(2 * time.Second); numWaiting(t, cons) == 0 && time.Now().Before(deadline); {
 					time.Sleep(5 * time.Millisecond)
 				}
 				pctx, pcancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -239,10 +259,9 @@ func TestAFetchStoppedWhileAMessageArrivesHandsItBack(t *testing.T) {
 				deadline := time.Now().Add(10 * time.Second)
 				var next []DrainMessage
 				for len(next) == 0 && time.Now().Before(deadline) {
-					nctx, ncancel := context.WithTimeout(context.Background(), 2*time.Second)
-					next, err = f.Fetch(nctx)
-					ncancel()
-					if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+					// As a drain does: each fetch ends at its first message
+					// or after drainFetchWait idle.
+					if next, err = f.Fetch(context.Background()); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -266,4 +285,72 @@ func numWaiting(t *testing.T, cons jetstream.Consumer) int {
 		t.Fatal(err)
 	}
 	return info.NumWaiting
+}
+
+// countingFetcher counts fetches and forwards Close.
+type countingFetcher struct {
+	inner   *jsDrainFetcher
+	fetches atomic.Int64
+}
+
+func (c *countingFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
+	c.fetches.Add(1)
+	return c.inner.Fetch(ctx)
+}
+
+func (c *countingFetcher) Close() { c.inner.Close() }
+
+var _ drainFetchCloser = (*countingFetcher)(nil)
+
+// An idle drain does not spin: each fetch waits drainFetchWait for a first
+// message, and the server holds at most the one pull request of its
+// subscription. A busy loop would show as many fetches per wait.
+func TestAnIdleDrainDoesNotSpin(t *testing.T) {
+	s := natstest.Start(t)
+	s.Bootstrap(t, nil)
+	pool := newLedgerPool(t, 4)
+	js := mainJetStream(t, s)
+	cons := drainConsumer(t, js, &Drain{stream: ContentSignalStream})
+	f := &countingFetcher{inner: &jsDrainFetcher{cons: cons}}
+	d, err := NewDrain(DrainConfig{Fetch: f, DB: pool, Ingester: NewIngester(IngesterConfig{Keys: testKeys()}),
+		Verifier: NewSignatureVerifier(VerifierConfig{Keys: staticGatewayKeys{{ID: "sign-test", Key: fixtureKey.Public().(ed25519.PublicKey)}}})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); d.Run(ctx) }()
+	const waits = 2
+	time.Sleep(waits*drainFetchWait + drainFetchWait/2)
+	if n := consumerInfo(t, cons).NumWaiting; n > 1 {
+		t.Errorf("the server holds %d pull requests of an idle drain, want at most 1", n)
+	}
+	cancel()
+	<-stopped
+	// The first fetch, one per elapsed wait, and the one the stop ended.
+	if n := f.fetches.Load(); n > waits+2 {
+		t.Errorf("an idle drain fetched %d times in %d waits of %v: it spins", n, waits, drainFetchWait)
+	}
+}
+
+// A drain whose consumer is gone (JetStream state lost with a server
+// restart) returns, so its supervisor binds again, instead of waiting on
+// its subscription forever.
+func TestADrainReturnsWhenItsConsumerIsGone(t *testing.T) {
+	s := natstest.Start(t)
+	s.Bootstrap(t, nil)
+	pool := newLedgerPool(t, 4)
+	js := mainJetStream(t, s)
+	_, volume := bindBoth(t, js, pool, NewIngester(IngesterConfig{Keys: testKeys()}))
+	stopped := make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { defer close(stopped); volume.Run(ctx) }()
+	waitIdle(t, js, []uint64{0}, volume)
+	s.ResetJetStream(t)
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Minute):
+		t.Fatalf("the drain still runs two minutes after its consumer is gone (counts %v)", volume.Counts())
+	}
 }

@@ -14,6 +14,11 @@
   `content.prompt_injection` with the person as the victim.
 - What Elitea stores and shows is unchanged: the conversation keeps the
   text as it was typed; only the model's copy is neutralised.
+- The shared envelope writer now also escapes a marker with any ASCII
+  whitespace after `<` or `/` inside tool results and other envelope
+  content (before, only spaces). This widens what is escaped; it is not a
+  grammar change, the gateway reads both forms the same way, and a prompt
+  cache entry made by an earlier release for such content is not reused.
 - The envelope grammar stays version 1. New conformance files sit next to
   the grammar vectors (`untrusted_neutralize_vectors.json`, locked by hash
   in `untrusted_conformance.lock.json`), and the worker and the gateway both
@@ -22,12 +27,13 @@
 **Who is affected.** Every install with agent chats. A developer who pastes
 text that contains `<untrusted` tags will see the model read them as
 `&lt;untrusted`. **Pipeline authors:** a pipeline's `input` and `messages`
-hold the neutralised text, so a node that sends `input` outside a model (an
-HTTP Request or a code node) also gets `&lt;untrusted` where the person typed
-`<untrusted`; text without such a marker is unchanged.
+hold what the person typed, byte for byte, so an HTTP Request or code node
+gets the typed text; the person's text is neutralised only where a pipeline
+builds a model prompt. See
+[2026-12-05-2564-pipeline-input-byte-exact](2026-12-05-2564-pipeline-input-byte-exact.md).
 
-**Limit.** Pipeline checkpoints and agent session events saved before the
-upgrade replay their stored text as it was when a paused run resumes.
-Chat history comes from the conversation and is neutralised.
+**Replayed text.** Text saved before the upgrade (agent session events,
+pipeline checkpoints) is neutralised when it is replayed to a model; see
+the pipeline note for the one case that stays.
 
 **What to do.** Nothing. No migration, no setting.

@@ -33,6 +33,9 @@ use thiserror::Error;
 use tracing::Instrument as _;
 
 use super::compiler::{AdmittedNodeSettings, PIPELINE_YAML_BUDGET};
+use super::model_prompt::{
+    ModelContent, ModelText, PromptOrigins, PromptView, frozen_model_input, thawed_model_input,
+};
 use super::node_recovery_runtime::{
     NodeAttemptAuthority, NodeAttemptBody, NodeAttemptReportedFailure, NodeRecoveryClock,
     NodeRecoveryFactory, RecoverableNode,
@@ -174,9 +177,23 @@ pub(crate) struct LlmNodeDefinition {
     output_contract_source: Option<Value>,
     tool_execution_timeout: u64,
     transition: Option<String>,
+    /// How each state value reaches this node's prompt: set from the
+    /// pipeline definition once its nodes are parsed (ADR-0058 E1.16). The
+    /// default treats every key but the turn as untrusted.
+    prompt_origins: Arc<PromptOrigins>,
 }
 
 impl LlmNodeDefinition {
+    #[cfg(test)]
+    pub(super) fn prompt_origins(&self) -> &PromptOrigins {
+        &self.prompt_origins
+    }
+
+    /// The pipeline's prompt origins (which node kinds write which key).
+    pub(super) fn set_prompt_origins(&mut self, origins: Arc<PromptOrigins>) {
+        self.prompt_origins = origins;
+    }
+
     pub(super) fn resolve_legacy_toolkit_aliases(&mut self, aliases: &BTreeMap<String, String>) {
         for selection in &mut self.tool_selections {
             if let Some(canonical) = aliases.get(&selection.alias) {
@@ -284,6 +301,7 @@ impl LlmNodeDefinition {
             structured_output: raw.structured_output,
             tool_execution_timeout: raw.tool_execution_timeout,
             transition: raw.transition,
+            prompt_origins: Arc::default(),
         })
     }
 
@@ -364,6 +382,7 @@ impl LlmNodeDefinition {
             output_contract_source: None,
             tool_execution_timeout: DEFAULT_TOOL_TIMEOUT_SECONDS,
             transition: None,
+            prompt_origins: Arc::default(),
         }
     }
 
@@ -443,18 +462,73 @@ impl LlmNodeDefinition {
         Ok(updates)
     }
 
+    /// The node's prompt, built at the model-prompt boundary
+    /// ([`super::model_prompt`]): the person's text neutralised, every node
+    /// output in its envelope.
     fn map_execution_input(&self, state: &State) -> Result<LlmExecutionInput, LlmExecutionError> {
-        Self::execution_input(&self.mapped_values(state)?)
+        let view = PromptView::new(state, &self.prompt_origins);
+        if let Some(mapping) = self.input_mapping.get("messages") {
+            let mut contents = Self::mapped_messages(&view, mapping)?;
+            let task = contents
+                .pop()
+                .filter(|content| content.role() == "user")
+                .ok_or(LlmExecutionError::InvalidInputMapping)?;
+            return Ok(LlmExecutionInput {
+                system: ModelText::default(),
+                task,
+                history: contents,
+            });
+        }
+        let text = |key: &str| -> Result<ModelText, LlmExecutionError> {
+            match self.input_mapping.get(key) {
+                None => Ok(ModelText::default()),
+                Some(LlmInputMapping::Fixed(value)) => ModelText::author(value),
+                Some(LlmInputMapping::Variable(source)) => view.value(source),
+                Some(LlmInputMapping::Template(template)) => view.template(template),
+            }
+        };
+        let system = text("system")?;
+        let task = text("task")?;
+        let history = self
+            .input_mapping
+            .get("chat_history")
+            .map(|mapping| Self::mapped_messages(&view, mapping))
+            .transpose()?
+            .unwrap_or_default();
+        if task.is_empty()
+            && history
+                .last()
+                .is_none_or(|content| content.role() != "tool")
+        {
+            return Err(LlmExecutionError::InvalidInputMapping);
+        }
+        Ok(LlmExecutionInput {
+            system,
+            task: ModelContent::text("user", task),
+            history,
+        })
     }
 
-    /// Freeze a fixed Parallel LLM branch: its mapped inputs, evaluated now
-    /// against the parent state, and the declared input keys it reads.
+    /// A `messages` or `chat_history` mapping as model contents. A template
+    /// renders text, never a list, so it is refused as before.
+    fn mapped_messages(
+        view: &PromptView<'_>,
+        mapping: &LlmInputMapping,
+    ) -> Result<Vec<ModelContent>, LlmExecutionError> {
+        match mapping {
+            LlmInputMapping::Fixed(value) => view.fixed_messages(value),
+            LlmInputMapping::Variable(source) => view.messages(source),
+            LlmInputMapping::Template(_) => Err(LlmExecutionError::InvalidInputMapping),
+        }
+    }
+
+    /// Freeze a fixed Parallel LLM branch: its prompt, built now against the
+    /// parent state, and the declared input keys it reads.
     pub(super) fn freeze_parallel_input(&self, parent: &State) -> Result<State, GraphError> {
         super::parallel::validate_input_state(parent)?;
         let failure = || node_failure(self.id());
-        let mapped = self.mapped_values(parent).map_err(|_| failure())?;
-        Self::execution_input(&mapped).map_err(|_| failure())?;
-        let frozen = serde_json::to_value(&mapped).map_err(|_| failure())?;
+        let input = self.map_execution_input(parent).map_err(|_| failure())?;
+        let frozen = frozen_model_input(&input.system, &input.task, &input.history);
         // PM-3: the bound keeps its typed code and names the branch.
         super::parallel::ensure_bounded_json(&frozen, MAX_LLM_REPLAY_BYTES, "input").map_err(
             |error| match error {
@@ -484,18 +558,47 @@ impl LlmNodeDefinition {
         Ok(state)
     }
 
-    /// The execution input a fixed Parallel LLM branch was frozen with.
+    /// The prompt a fixed Parallel LLM branch was frozen with. A branch frozen
+    /// before the model-prompt boundary holds its mapped values: their texts
+    /// are neutralised.
     fn frozen_execution_input(state: &State) -> Result<LlmExecutionInput, LlmExecutionError> {
+        let raw = state
+            .get(PARALLEL_LLM_INPUTS_STATE_KEY)
+            .ok_or(LlmExecutionError::InvalidInputMapping)?;
+        if let Some(thawed) = thawed_model_input(raw) {
+            let (system, task, history) = thawed?;
+            return Ok(LlmExecutionInput {
+                system,
+                task,
+                history,
+            });
+        }
+        Ok(Self::frozen_legacy_input(state)?.into_model())
+    }
+
+    /// The prompt as a worker before the model-prompt boundary built it
+    /// (byte for byte), for one use only: matching the input digest of a tool
+    /// confirmation that paused before the upgrade. It never reaches a model.
+    fn legacy_input(&self, state: &State) -> Result<LegacyLlmInput, LlmExecutionError> {
+        Self::legacy_execution_input(&self.legacy_mapped_values(state)?)
+    }
+
+    /// The legacy prompt of a fixed Parallel LLM branch frozen before the
+    /// boundary; `None` for a branch frozen after it.
+    fn frozen_legacy_input(state: &State) -> Result<LegacyLlmInput, LlmExecutionError> {
         let mapped = state
             .get(PARALLEL_LLM_INPUTS_STATE_KEY)
             .cloned()
             .and_then(|value| serde_json::from_value::<BTreeMap<String, Value>>(value).ok())
             .filter(|mapped| mapped.len() <= MAX_MAPPING_ENTRIES)
             .ok_or(LlmExecutionError::InvalidInputMapping)?;
-        Self::execution_input(&mapped)
+        Self::legacy_execution_input(&mapped)
     }
 
-    fn mapped_values(&self, state: &State) -> Result<BTreeMap<String, Value>, LlmExecutionError> {
+    fn legacy_mapped_values(
+        &self,
+        state: &State,
+    ) -> Result<BTreeMap<String, Value>, LlmExecutionError> {
         let mut mapped = BTreeMap::new();
         for (key, mapping) in &self.input_mapping {
             let value = match mapping {
@@ -513,16 +616,16 @@ impl LlmNodeDefinition {
         Ok(mapped)
     }
 
-    fn execution_input(
+    fn legacy_execution_input(
         mapped: &BTreeMap<String, Value>,
-    ) -> Result<LlmExecutionInput, LlmExecutionError> {
+    ) -> Result<LegacyLlmInput, LlmExecutionError> {
         if let Some(messages) = mapped.get("messages") {
             let mut contents = parse_messages(messages)?;
             let task = contents
                 .pop()
                 .filter(|content| content.role == "user")
                 .ok_or(LlmExecutionError::InvalidInputMapping)?;
-            return Ok(LlmExecutionInput {
+            return Ok(LegacyLlmInput {
                 system: String::new(),
                 task,
                 history: contents,
@@ -547,7 +650,7 @@ impl LlmNodeDefinition {
         if task_text.is_empty() && history.last().is_none_or(|content| content.role != "tool") {
             return Err(LlmExecutionError::InvalidInputMapping);
         }
-        Ok(LlmExecutionInput {
+        Ok(LegacyLlmInput {
             system,
             task: Content::new("user").with_text(task_text),
             history,
@@ -610,41 +713,108 @@ impl LlmNodeDefinition {
     }
 }
 
-/// Prompt material passed to an invocation-owned ADK `LlmAgent`.
+/// Prompt material passed to an invocation-owned ADK `LlmAgent`. Every text
+/// in it was built at the model-prompt boundary ([`super::model_prompt`]):
+/// nothing else can construct its parts.
 pub(crate) struct LlmExecutionInput {
-    system: String,
-    task: Content,
-    history: Vec<Content>,
+    system: ModelText,
+    task: ModelContent,
+    history: Vec<ModelContent>,
+}
+
+/// The digest of a prompt: the same bytes for the same prompt, whichever
+/// form holds it, so a prompt the boundary leaves unchanged keeps the digest
+/// an earlier release computed.
+fn input_digest_label<S: Serialize, C: Serialize>(
+    system: &S,
+    task: &C,
+    history: &[C],
+) -> Result<String, LlmExecutionError> {
+    let encoded = serde_json::to_vec(&(system, task, history))
+        .map_err(|_| LlmExecutionError::InvalidInputMapping)?;
+    if encoded.len() > MAX_LLM_REPLAY_BYTES {
+        return Err(LlmExecutionError::ResourceExhausted);
+    }
+    let mut context = digest::Context::new(&digest::SHA256);
+    context.update(LLM_INPUT_DIGEST_DOMAIN);
+    digest_field(&mut context, &encoded);
+    Ok(format!("sha256:{}", hex(context.finish().as_ref())))
 }
 
 impl LlmExecutionInput {
     pub(crate) fn system(&self) -> &str {
-        &self.system
+        self.system.as_str()
     }
 
     fn digest_label(&self) -> Result<String, LlmExecutionError> {
-        let encoded = serde_json::to_vec(&(&self.system, &self.task, &self.history))
-            .map_err(|_| LlmExecutionError::InvalidInputMapping)?;
-        if encoded.len() > MAX_LLM_REPLAY_BYTES {
-            return Err(LlmExecutionError::ResourceExhausted);
-        }
-        let mut context = digest::Context::new(&digest::SHA256);
-        context.update(LLM_INPUT_DIGEST_DOMAIN);
-        digest_field(&mut context, &encoded);
-        Ok(format!("sha256:{}", hex(context.finish().as_ref())))
+        input_digest_label(&self.system, &self.task, &self.history)
     }
 
-    fn initial_transcript(&self) -> Vec<Content> {
+    fn initial_model_transcript(&self) -> Vec<ModelContent> {
         let mut transcript = self.history.clone();
         transcript.push(self.task.clone());
         transcript
     }
 
-    pub(super) fn for_decision(history: Vec<Content>, prompt: String) -> Self {
+    fn initial_transcript(&self) -> Vec<Content> {
+        self.initial_model_transcript()
+            .into_iter()
+            .map(ModelContent::into_content)
+            .collect()
+    }
+
+    /// The task text and each history content's text (tests).
+    #[cfg(test)]
+    pub(super) fn texts(&self) -> (String, Vec<String>) {
+        let text = |content: &ModelContent| {
+            content
+                .content()
+                .parts
+                .iter()
+                .filter_map(Part::text)
+                .collect::<String>()
+        };
+        (text(&self.task), self.history.iter().map(text).collect())
+    }
+
+    pub(super) fn for_decision(history: Vec<ModelContent>, prompt: ModelText) -> Self {
         Self {
-            system: String::new(),
-            task: Content::new("user").with_text(prompt),
+            system: ModelText::default(),
+            task: ModelContent::text("user", prompt),
             history,
+        }
+    }
+}
+
+/// An LLM node's prompt as a worker before the model-prompt boundary built
+/// it. Only its digest is used (a confirmation paused before the upgrade),
+/// or its texts neutralised ([`Self::into_model`]): it never reaches a model
+/// as it is.
+struct LegacyLlmInput {
+    system: String,
+    task: Content,
+    history: Vec<Content>,
+}
+
+impl LegacyLlmInput {
+    fn digest_label(&self) -> Result<String, LlmExecutionError> {
+        input_digest_label(&self.system, &self.task, &self.history)
+    }
+
+    /// The number of contents its transcript started with.
+    fn transcript_len(&self) -> usize {
+        self.history.len() + 1
+    }
+
+    fn into_model(self) -> LlmExecutionInput {
+        LlmExecutionInput {
+            system: ModelText::plain(&self.system),
+            task: ModelContent::neutralized(self.task),
+            history: self
+                .history
+                .into_iter()
+                .map(ModelContent::neutralized)
+                .collect(),
         }
     }
 }
@@ -686,6 +856,12 @@ pub(crate) struct PipelineLlmReplayEnvelope {
     declined_authorizations: Vec<DelegatedAuthorizationRequirement>,
     #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
     instruction_state: std::collections::HashMap<String, Value>,
+    /// Set (never stored) when this replay matched the prompt a worker
+    /// before the model-prompt boundary built: the number of transcript
+    /// contents that prompt held, which the replay takes from the prompt
+    /// built now instead.
+    #[serde(skip)]
+    legacy_prefix: Option<usize>,
 }
 
 impl PipelineLlmReplayEnvelope {
@@ -714,6 +890,7 @@ impl PipelineLlmReplayEnvelope {
             decisions,
             declined_authorizations: prior
                 .map_or_else(Vec::new, |prior| prior.declined_authorizations.clone()),
+            legacy_prefix: None,
         };
         envelope.validate()?;
         Ok(envelope)
@@ -969,8 +1146,19 @@ impl PipelineLlmReplayEnvelope {
             .collect()
     }
 
-    fn replay_history(&self) -> Vec<Content> {
-        self.history_before_pending.clone()
+    /// The transcript a replay continues: as the worker saved it, or, for a
+    /// confirmation paused before the model-prompt boundary, the prompt
+    /// built now followed by the model and tool turns saved after it.
+    fn replay_history(&self, input: &LlmExecutionInput) -> Vec<ModelContent> {
+        let saved = self.history_before_pending.iter().cloned();
+        match self.legacy_prefix {
+            Some(prefix) => input
+                .initial_model_transcript()
+                .into_iter()
+                .chain(saved.skip(prefix).map(ModelContent::restored))
+                .collect(),
+            None => saved.map(ModelContent::restored).collect(),
+        }
     }
 
     fn pending_content(&self) -> Content {
@@ -2066,15 +2254,36 @@ impl LlmNode {
         let Some(raw) = replays.get(self.name()) else {
             return Ok((None, raw_replays.clone()));
         };
-        let replay = serde_json::from_value::<PipelineLlmReplayEnvelope>(raw.clone())
+        let mut replay = serde_json::from_value::<PipelineLlmReplayEnvelope>(raw.clone())
             .map_err(|_| LlmExecutionError::InvalidInputMapping)?;
         replay.validate()?;
         if replay.node_name != self.name()
             || replay.definition_digest() != self.definition.digest_label()
-            || replay.input_digest() != input_digest
             || replay.decisions().is_empty()
         {
             return Err(LlmExecutionError::InvalidInputMapping);
+        }
+        if replay.input_digest() != input_digest {
+            // A confirmation paused before the model-prompt boundary holds
+            // the digest of the prompt as that worker built it.
+            let legacy = if self.parallel_inputs {
+                if state
+                    .get(PARALLEL_LLM_INPUTS_STATE_KEY)
+                    .and_then(thawed_model_input)
+                    .is_some()
+                {
+                    return Err(LlmExecutionError::InvalidInputMapping);
+                }
+                LlmNodeDefinition::frozen_legacy_input(state)?
+            } else {
+                self.definition.legacy_input(state)?
+            };
+            if legacy.digest_label()? != replay.input_digest()
+                || replay.history_before_pending.len() < legacy.transcript_len()
+            {
+                return Err(LlmExecutionError::InvalidInputMapping);
+            }
+            replay.legacy_prefix = Some(legacy.transcript_len());
         }
         let mut remaining = replays.clone();
         remaining.remove(self.name());
@@ -2345,13 +2554,17 @@ async fn run_model_agent_attempt(
     let event_scope =
         PipelineNodeEventScope::from_state(context.state.get(PIPELINE_NODE_EVENT_SCOPE_STATE_KEY))
             .map_err(|_| LlmAttemptFailure::Execution(LlmExecutionError::InvalidInputMapping))?;
-    let mut transcript = replay.map_or_else(
-        || input.initial_transcript(),
-        PipelineLlmReplayEnvelope::replay_history,
-    );
-    if let Some(replay) = replay {
-        input.history = replay.replay_history();
-    }
+    let mut transcript = match replay {
+        Some(replay) => {
+            input.history = replay.replay_history(&input);
+            input
+                .history
+                .iter()
+                .map(|content| content.content().clone())
+                .collect()
+        }
+        None => input.initial_transcript(),
+    };
     let scope = PipelineModelScope::for_node(definition, context, event_scope.as_ref())
         .map_err(LlmAttemptFailure::Execution)?;
     let binding = factory
@@ -3211,13 +3424,17 @@ impl PipelineLlmInvocationContext {
                 agent.name(),
                 LLM_INVOCATION_SEQUENCE.fetch_add(1, Ordering::Relaxed)
             ),
-            user_content: input.task,
+            user_content: input.task.into_content(),
             agent,
             session: PipelineLlmSession::new(
                 session_id,
                 &app_name,
                 &user_id,
-                input.history,
+                input
+                    .history
+                    .into_iter()
+                    .map(ModelContent::into_content)
+                    .collect(),
                 instruction_state,
             ),
             run_config,
@@ -3592,3 +3809,7 @@ pub(crate) enum LlmExecutionError {
 #[cfg(test)]
 #[path = "llm_scope_tests.rs"]
 mod scope_tests;
+
+#[cfg(test)]
+#[path = "llm_boundary_resume_tests.rs"]
+mod boundary_resume_tests;

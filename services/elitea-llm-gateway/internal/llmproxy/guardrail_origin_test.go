@@ -294,3 +294,68 @@ func TestDeepWikiGoldenRequestsNameTheDocument(t *testing.T) {
 		})
 	}
 }
+
+// ADR-0058 E1.7a (#2348): the index proposal chunker's golden requests
+// (built by services/elitea-worker-rust/src/indexing/untrusted_golden_tests.rs
+// with the worker's model facade encoder) replayed with the worker
+// assembler. The injection in the fixture document is
+// content.prompt_injection with the reader affected and the document in the
+// provenance, never the run's jailbreak; the document's own envelope markers
+// cannot move it out of its envelope. The same window without the envelope
+// (the request before #2348) is the run's own text: a jailbreak.
+func TestIndexingGoldenRequestsNameTheDocument(t *testing.T) {
+	var golden struct {
+		Injection string `json:"injection"`
+		Cases     []struct {
+			Name       string         `json:"name"`
+			DocumentID string         `json:"document_id"`
+			Source     string         `json:"source"`
+			Body       map[string]any `json:"body"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(lockedFixture(t, "indexing_proposal_golden.json"), &golden); err != nil {
+		t.Fatalf("decode the indexing golden: %v", err)
+	}
+	if golden.Injection == "" || len(golden.Cases) < 2 {
+		t.Fatalf("the indexing golden lost its cases: %+v", golden)
+	}
+	for _, c := range golden.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			// The test router serves the provider-qualified name without a
+			// stream; the input verdict reads the messages only.
+			c.Body["model"] = "openai/gpt-4o"
+			delete(c.Body, "stream")
+			delete(c.Body, "stream_options")
+			raw, err := json.Marshal(c.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := onlySignal(t, serveOriginWith(t, "worker", string(raw), true, originRegexRowFor(golden.Injection)))
+			if string(s.Type) != guardrailoutcome.SignalPromptInjection || s.Origin != signalpub.OriginServer || s.ActorRole != signalpub.ActorAffected {
+				t.Fatalf("signal = %+v", s)
+			}
+			p := s.Provenance
+			if p == nil || p.Kind != "retrieval" || string(p.DocumentID) != c.DocumentID || string(p.Toolkit) != c.Source ||
+				p.SelfSupplied || !strings.HasPrefix(string(p.Digest), "cd1:") {
+				t.Fatalf("provenance = %+v, want document %s from %s", p, c.DocumentID, c.Source)
+			}
+			// Without the envelope the window is the run's own text.
+			messages, _ := c.Body["messages"].([]any)
+			user, _ := messages[len(messages)-1].(map[string]any)
+			text, _ := user["content"].(string)
+			header := strings.Index(text, ">\n")
+			if header < 0 || !strings.HasSuffix(text, "\n</untrusted>") {
+				t.Fatalf("the golden user message is not enveloped: %q", text)
+			}
+			user["content"] = "Content: " + strings.TrimSuffix(text[header+2:], "\n</untrusted>")
+			bare, err := json.Marshal(c.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s = onlySignal(t, serveOriginWith(t, "worker", string(bare), true, originRegexRowFor(golden.Injection)))
+			if string(s.Type) != guardrailoutcome.SignalJailbreak || s.Provenance != nil {
+				t.Fatalf("bare window: signal = %+v", s)
+			}
+		})
+	}
+}

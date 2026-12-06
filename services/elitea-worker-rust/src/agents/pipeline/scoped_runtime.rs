@@ -2,7 +2,7 @@
 
 use super::scope_receipts::{
     GraphCallOutcome, PipelineGraphCallReceipt, finish_graph_call, prepare_graph_call,
-    prepare_graph_call_stamped,
+    prepare_graph_call_stamped, recorded_call_has_arguments,
 };
 use super::scoped_applications::PipelineApplicationScope;
 use crate::agents::application_tools::{ApplicationEventSignal, application_signal_event};
@@ -372,11 +372,23 @@ impl PipelineApplicationNodeRuntime {
         checkpointer: &dyn Checkpointer,
         tool: &Arc<dyn Tool>,
         arguments: Value,
+        legacy: Option<Value>,
     ) -> Result<(Value, String), GraphError> {
         let activation = self
             .scope
             .activate(&context.config.thread_id, &self.node_name, context.step)
             .map_err(|_| failure())?;
+        // ADR-0058 E1.16: a call that started before the model-prompt
+        // boundary continues with the arguments it was started with.
+        let arguments = match legacy {
+            Some(legacy)
+                if recorded_call_has_arguments(checkpointer, context, &activation, &legacy)
+                    .await? =>
+            {
+                legacy
+            }
+            _ => arguments,
+        };
         let parent = context.config.parent_context.as_ref().ok_or_else(failure)?;
         let graph_scope = PipelineNodeEventScope::from_state(
             context.state.get(PIPELINE_NODE_EVENT_SCOPE_STATE_KEY),

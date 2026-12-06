@@ -350,6 +350,49 @@ func RecordID(s string) (int64, bool) {
 	return n, true
 }
 
+// SourceRecord is the source record of an envelope header, in one of its
+// two forms: ID, the decimal row id of a tenant record (a skill version),
+// or UUID, the canonical lower-case uuid of a message group (the record
+// Main marks on an attachment or a participant's message; ADR-0058 E1.18b,
+// #2652). Exactly one is set.
+type SourceRecord struct {
+	ID   int64
+	UUID string
+}
+
+// ParseSourceRecord checks a source record id: a decimal row id (RecordID)
+// or a canonical lower-case uuid (8-4-4-4-12 hex digits, no braces, no urn,
+// no upper case). The gateway's grammar is the same (signalpub.RecordID).
+func ParseSourceRecord(s string) (SourceRecord, bool) {
+	if n, ok := RecordID(s); ok {
+		return SourceRecord{ID: n}, true
+	}
+	if canonicalUUID(s) {
+		return SourceRecord{UUID: s}, true
+	}
+	return SourceRecord{}, false
+}
+
+// canonicalUUID reports the canonical lower-case text form of a uuid.
+func canonicalUUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		switch i {
+		case 8, 13, 18, 23:
+			if s[i] != '-' {
+				return false
+			}
+		default:
+			if c := s[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // AccountIdentifier checks the identifier a sign-in attempt named, before
 // the account lookup: 1 to 320 bytes of valid UTF-8 with no control or
 // format character and no space. Passing the grammar keeps nothing: only an
@@ -486,7 +529,7 @@ func sanitize(in Input) (Input, []FieldDrop) {
 		check(FieldMCPServer, &c.MCPServer, Name)
 		check(FieldDocumentID, &c.DocumentID, Name)
 		if c.SourceRecordID != "" {
-			if _, ok := RecordID(c.SourceRecordID); !ok {
+			if _, ok := ParseSourceRecord(c.SourceRecordID); !ok {
 				c.SourceRecordID = ""
 				drop(FieldSourceRecordID, DropGrammar)
 			}

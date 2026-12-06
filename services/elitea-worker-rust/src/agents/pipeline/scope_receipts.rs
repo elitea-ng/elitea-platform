@@ -425,6 +425,30 @@ pub(crate) async fn prepare_graph_call(
     .await
 }
 
+/// Whether the receipt recorded for this exact activation was started with
+/// `arguments` (ADR-0058 E1.16: a pipeline Agent node's call that started
+/// before the model-prompt boundary is matched by the arguments the earlier
+/// worker built). Read only: [`prepare_graph_call_stamped`] proves it again.
+pub(crate) async fn recorded_call_has_arguments(
+    checkpointer: &dyn Checkpointer,
+    context: &NodeContext,
+    activation: &PipelineApplicationActivation,
+    arguments: &Value,
+) -> Result<bool, GraphError> {
+    let Some(checkpoint) = checkpointer.load(&context.config.thread_id).await? else {
+        return Ok(false);
+    };
+    let receipts = read_receipts(&checkpoint)?;
+    Ok(receipts
+        .calls
+        .get(activation.node_name())
+        .is_some_and(|recorded| {
+            &recorded.activation == activation
+                && arguments_digest(arguments)
+                    .is_ok_and(|digest| digest == recorded.arguments_digest)
+        }))
+}
+
 /// [`prepare_graph_call`], stamping a new receipt's original start with the
 /// digest Main gave of the saved Agent the call runs (FU-323a review (b)), so
 /// a reclaim can prove the Agent it re-enters is the one the step started

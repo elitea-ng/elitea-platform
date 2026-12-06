@@ -1,5 +1,5 @@
 {
-  "comment": "The guardrail verdict -> security signal mapping (ADR-0058 section 3, E1.4b #2646): (detector type, labels, outcome) of one verdict row -> signal type, disposition, detector class and its declared confidence, or null for no signal. Implemented once in libs/go/guardrailoutcome (MapVerdict, DetectorClasses). Read by services/elitea-llm-gateway/internal/guardrail/signal_types_test.go and by services/elitea-main/internal/securitysignal (gateway_verdict_signals_test.go, which also checks every type and disposition against the registry). The reconcile routine (E1.9a #2350) rebuilds signals from stored verdict rows with the same mapping. Prompt-attack verdicts (E1.6b #2647) are typed from the origin:<server|client> and found_in:<kind> labels the gateway writes from the verified assembler and the honoured part kinds; signal.origin and signal.actor_role are given for those cases (absent: server and subject). A prompt-attack row without an origin label (written before E1.6b) gives no signal.",
+  "comment": "The guardrail verdict -> security signal mapping (ADR-0058 section 3, E1.4b #2646): (detector type, labels, outcome) of one verdict row -> signal type, disposition, detector class and its declared confidence, or null for no signal. Implemented once in libs/go/guardrailoutcome (MapVerdict, DetectorClasses). Read by services/elitea-llm-gateway/internal/guardrail/signal_types_test.go and by services/elitea-main/internal/securitysignal (gateway_verdict_signals_test.go, which also checks every type and disposition against the registry). The reconcile routine (E1.9a #2350) rebuilds signals from stored verdict rows with the same mapping. Prompt-attack verdicts (E1.6b #2647) are typed from the origin:<server|client> and found_in:<kind> labels the gateway writes from the verified assembler and the honoured part kinds; signal.origin and signal.actor_role are given for those cases (absent: server and subject). A prompt-attack row without an origin label (written before E1.6b) gives no signal. Author typing (E1.18b #2652): found_in:self_supplied is an envelope whose header says author_is_actor on an attachment, a skill or a message (content the asking person supplied; Main marks it and verifies it at ingest) and types as content.jailbreak with the actor as subject; a mark on a tool result or a retrieved chunk is ignored. A case's optional part (kind, provenance, record, author_is_actor) is the envelope the gateway test types to reach the case's found_in labels.",
   "cases": [
     {
       "name": "secrets flagged, validated",
@@ -1455,6 +1455,228 @@
         "disposition": "error_open",
         "detector": "detector-failure",
         "confidence": "high"
+      }
+    },
+    {
+      "name": "author typing: the asking user's own attachment (author_is_actor) is their own turn: jailbreak, self-supplied",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:self_supplied",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "blocked",
+      "part": {
+        "kind": "envelope",
+        "provenance": "attachment",
+        "record": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+        "author_is_actor": true
+      },
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "author typing: another user's attachment is an injection against the reader",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "blocked",
+      "part": {
+        "kind": "envelope",
+        "provenance": "attachment",
+        "record": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+        "author_is_actor": false
+      },
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "author typing: a skill the asking user wrote in another project is their own turn: jailbreak",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:self_supplied",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "part": {
+        "kind": "envelope",
+        "provenance": "skill",
+        "record": "4021",
+        "author_is_actor": true
+      },
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "author typing: a skill another person wrote is not the reader's turn: injection",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "part": {
+        "kind": "envelope",
+        "provenance": "skill",
+        "record": "4022",
+        "author_is_actor": false
+      },
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "author typing: the asking user's own earlier message is their own turn: jailbreak",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:self_supplied",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "part": {
+        "kind": "envelope",
+        "provenance": "message",
+        "record": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+        "author_is_actor": true
+      },
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "author typing: a tool result has no author; a mark on it is ignored: injection, no author",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:tool_result",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "part": {
+        "kind": "tool_result",
+        "provenance": "tool",
+        "author_is_actor": true
+      },
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "author typing: a retrieved chunk has no author; a mark on it is ignored: injection, no author",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "part": {
+        "kind": "envelope",
+        "provenance": "chunk",
+        "author_is_actor": true
+      },
+      "signal": {
+        "type": "content.prompt_injection",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "affected"
+      }
+    },
+    {
+      "name": "author typing: own content and another person's content in one verdict: the caller's own content wins",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:envelope",
+        "found_in:self_supplied",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "subject"
+      }
+    },
+    {
+      "name": "author typing: own content and typed text in one verdict: jailbreak",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "found_in:self_supplied",
+        "found_in:user_turn",
+        "origin:server",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.jailbreak",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium",
+        "origin": "server",
+        "actor_role": "subject"
       }
     }
   ]

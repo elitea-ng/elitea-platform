@@ -35,6 +35,13 @@ type lostAckMsg struct{ DrainMessage }
 
 func (m lostAckMsg) Ack() error { return m.NakWithDelay(0) }
 
+// Close forwards to the wrapped fetcher (Drain.Run closes its fetcher).
+func (f lostAckFetcher) Close() {
+	if c, ok := f.inner.(drainFetchCloser); ok {
+		c.Close()
+	}
+}
+
 func (f lostAckFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 	msgs, err := f.inner.Fetch(ctx)
 	for n, m := range msgs {
@@ -111,7 +118,7 @@ func TestDrainIngestsSignalsPublishedWhileMainWasDownOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bind as elitea-main: %v\nserver log:\n%s", err, s.Log())
 	}
-	first, err := NewDrain(DrainConfig{Fetch: lostAckFetcher{jsDrainFetcher{cons: cons}}, DB: pool, Ingester: ingester, Verifier: verifier})
+	first, err := NewDrain(DrainConfig{Fetch: lostAckFetcher{&jsDrainFetcher{cons: cons}}, DB: pool, Ingester: ingester, Verifier: verifier})
 	if err != nil {
 		t.Fatal(err)
 	}
