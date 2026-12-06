@@ -142,7 +142,7 @@ export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxCom
     answerFailed: (id) => messages.some((m) => m.id === id && (Boolean(m.exception) || m.failureCode !== undefined)),
   });
   // #6654: a reload mid-turn observes the run again
-  useReattachSeededTurn({ messages, conversationUuid, reattach: send.reattachStreamedExecution, onReattached: steering.onReattached });
+  useReattachSeededTurn({ messages, conversationUuid, reattach: send.reattachStreamedExecution, ready: projectId !== undefined, onReattached: steering.onReattached });
   // ADR-0045: what Main writes after an unattended answer settles (brief, goal check, continuations) shows without a reload.
   const chainFollow = useChatBoxChainFollow({
     enabled: !editorTest,

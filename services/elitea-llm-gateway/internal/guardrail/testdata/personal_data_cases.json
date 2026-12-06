@@ -1,5 +1,5 @@
 {
-  "about": "Personal data cases (ADR-0058 E7.2b, issue 2683). The gateway's personal_data detector (internal/guardrail, personal_data_shared_test.go) and elitea-main's excerpt masker (internal/securitysignal/excerpt/mask) both read this file: each case lists the findings, in text order, that the pack reports, and an empty list means the text holds none. iban_lengths is the IBAN country table both sides must hold. The look-alike cases record what the pack does not read today; a change to that is a change to both sides and to this file. A case may name `masked`: the masker's output when it differs from replacing the findings, because the masker repeats its pass until nothing is found and a value hidden behind an earlier one is then found too (the masker never masks less than the findings).",
+  "about": "Personal data cases (ADR-0058 E7.2b, issue 2683; look-alike fold, issue 3295; adjacent values, issue 3296). The gateway's personal_data detector (internal/guardrail, personal_data_shared_test.go) and elitea-main's excerpt masker (internal/securitysignal/excerpt/mask) both read this file: each case lists the findings, in text order, that the pack reports, and an empty list means the text holds none. The masker's output for a case is the text with each finding replaced by its token. A value is the original text of the finding: a look-alike value (full-width forms, an ideographic space, a zero-width or other format character inside it) is read through the fold and reported with its original bytes. iban_lengths is the IBAN country table both sides must hold. Where a finding read as written and a folded finding of the same rule overlap, the gateway reports the one read as written and the masker masks the union of both. A case may name `masked`: the masker's output when it differs from replacing the findings (it masks more than the findings, never less).",
   "iban_lengths": {
     "AD": 24,
     "AE": 23,
@@ -559,18 +559,137 @@
       "findings": []
     },
     {
-      "name": "fullwidth digits are not read",
+      "name": "fullwidth phone number",
       "text": "ｃａｌｌ ＋４４ ２０ ７９４６ ０９５８",
-      "findings": []
+      "findings": [
+        {
+          "rule": "phone",
+          "value": "＋４４ ２０ ７９４６ ０９５８"
+        }
+      ]
     },
     {
-      "name": "fullwidth at sign is not read",
+      "name": "fullwidth at sign",
       "text": "jane＠corp.io",
-      "findings": []
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane＠corp.io"
+        }
+      ]
     },
     {
       "name": "zero-width space splits a number",
       "text": "4111​1111​1111​1111",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "4111​1111​1111​1111"
+        }
+      ]
+    },
+    {
+      "name": "fullwidth card number",
+      "text": "card ４１１１ １１１１ １１１１ １１１１ ok",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "４１１１ １１１１ １１１１ １１１１"
+        }
+      ]
+    },
+    {
+      "name": "fullwidth address throughout",
+      "text": "mail ｊａｎｅ＠ｃｏｒｐ．ｉｏ today",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "ｊａｎｅ＠ｃｏｒｐ．ｉｏ"
+        }
+      ]
+    },
+    {
+      "name": "ideographic spaces in an IBAN",
+      "text": "口座 DE89　3704　0044　0532　0130　00 です",
+      "findings": [
+        {
+          "rule": "iban",
+          "value": "DE89　3704　0044　0532　0130　00"
+        }
+      ]
+    },
+    {
+      "name": "soft hyphen inside an address",
+      "text": "mail jane­@corp.io now",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane­@corp.io"
+        }
+      ]
+    },
+    {
+      "name": "zero-width joiner before a phone number",
+      "text": "call‍+44 20 7946 0958",
+      "findings": [
+        {
+          "rule": "phone",
+          "value": "+44 20 7946 0958"
+        }
+      ]
+    },
+    {
+      "name": "zero-width characters around a value stay outside it",
+      "text": "​jane@corp.io​",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane@corp.io"
+        }
+      ],
+      "masked": "​[email]"
+    },
+    {
+      "name": "zero-width space between a word and an address",
+      "text": "see​jane@corp.io now",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane@corp.io"
+        }
+      ],
+      "masked": "[email] now"
+    },
+    {
+      "name": "zero-width space between an address and a word",
+      "text": "mail jane@corp.io​xyz",
+      "findings": [
+        {
+          "rule": "email",
+          "value": "jane@corp.io"
+        }
+      ],
+      "masked": "mail [email]"
+    },
+    {
+      "name": "zero-width space inside a phone number",
+      "text": "call +44 20 7946​0958",
+      "findings": [
+        {
+          "rule": "phone",
+          "value": "+44 20 7946"
+        }
+      ],
+      "masked": "call [phone]"
+    },
+    {
+      "name": "fullwidth digits in a date",
+      "text": "released ２０２４-１１-１３",
+      "findings": []
+    },
+    {
+      "name": "fullwidth digit run",
+      "text": "order １２３４５６７８９０１２３",
       "findings": []
     },
     {
@@ -579,15 +698,50 @@
       "findings": []
     },
     {
-      "name": "two compact IBANs separated by a space read as one candidate",
+      "name": "two compact IBANs separated by a space",
       "text": "NL91ABNA0417164300 ES9121000418450200051332",
       "findings": [
         {
           "rule": "iban",
           "value": "NL91ABNA0417164300"
+        },
+        {
+          "rule": "iban",
+          "value": "ES9121000418450200051332"
         }
-      ],
-      "masked": "[iban] [iban]"
+      ]
+    },
+    {
+      "name": "three compact IBANs separated by spaces",
+      "text": "NL91ABNA0417164300 NL91ABNA0417164300 GB82WEST12345698765432",
+      "findings": [
+        {
+          "rule": "iban",
+          "value": "NL91ABNA0417164300"
+        },
+        {
+          "rule": "iban",
+          "value": "NL91ABNA0417164300"
+        },
+        {
+          "rule": "iban",
+          "value": "GB82WEST12345698765432"
+        }
+      ]
+    },
+    {
+      "name": "two cards in one digit run",
+      "text": "4111 1111 1111 1111 5555 5555 5555 4444",
+      "findings": [
+        {
+          "rule": "payment-card",
+          "value": "4111 1111 1111 1111"
+        },
+        {
+          "rule": "payment-card",
+          "value": "5555 5555 5555 4444"
+        }
+      ]
     }
   ]
 }

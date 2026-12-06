@@ -122,7 +122,12 @@ func newSecretsDetector(obj map[string]any) (detectorImpl, error) {
 	return d, nil
 }
 
+// detect reads the text as written and its look-alike fold (lookalike.go).
 func (d *secretsDetector) detect(_ context.Context, _ Env, _ string, content string) ([]Finding, error) {
+	return withLookalikes(content, d.find), nil
+}
+
+func (d *secretsDetector) find(content string) []Finding {
 	var out []Finding
 	for _, r := range d.rules {
 		for _, m := range r.re.FindAllStringSubmatchIndex(content, -1) {
@@ -136,7 +141,7 @@ func (d *secretsDetector) detect(_ context.Context, _ Env, _ string, content str
 			out = append(out, Finding{Start: start, End: end, Label: r.id, Score: 1, Confidence: secretConfidence(r.id, content[start:end])})
 		}
 	}
-	return out, nil
+	return out
 }
 
 func allowed(allow []*regexp.Regexp, secret string) bool {
