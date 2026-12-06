@@ -38,8 +38,11 @@ package llmproxy
 // (a full buffer drops and counts). The route table sends resource.* to
 // the volume stream GATEWAY_SECURITY_SIGNALS_VOLUME (E1.20a, issue 2569), so
 // a flood fills only that stream and never refuses a content signal.
-// Aggregating a flood per key is E1.20b (issue 2653): do not add ad hoc
-// deduplication here.
+// The publisher folds a flood per key and second (E1.20b, issue 2653;
+// signalpub/aggregate.go): foldRefusal pins the bucket's event id on the
+// request-log row and its notice reference on the request, so the refusal
+// text shows the reference of the signal that is published. Do not add ad
+// hoc deduplication here.
 //
 // The signal carries ids and bounded labels only: the refusal code, the
 // limit that refused, the budget scope, the rate-limit class and bucket. No
@@ -119,7 +122,26 @@ func (h *Handler) publishRefusal(ctx context.Context, v budgetVerdict) {
 	src := refusalSourceFromContext(ctx)
 	if s, ok := refusalSignal(v, src); ok {
 		s.NoticeReference = resourceNoticeReference(ctx, src.eventID)
-		h.signals.Publish(s)
+		h.foldRefusal(ctx, s, src.eventID, true)
+	}
+}
+
+// foldRefusal publishes a refusal's signal through the aggregator (E1.20b).
+// The refusal's notice reference (key "resource:<eventID>") becomes the
+// bucket's, so the text written after this shows the reference Main
+// resolves; it is pinned before the signal is built where none was minted,
+// and replaced here where it was. The row takes the bucket's event id when
+// row is true (the request's own refusal, not a later realtime episode).
+func (h *Handler) foldRefusal(ctx context.Context, s signalpub.Signal, eventID uuid.UUID, row bool) {
+	f := h.signals.Fold(s)
+	enrichment := requestlog.FromContext(ctx)
+	if f.NoticeReference != s.NoticeReference {
+		enrichment.ReplaceNoticeReference("resource:"+eventID.String(), f.NoticeReference)
+	}
+	if row && string(f.EventID) != eventID.String() {
+		if id, err := uuid.Parse(string(f.EventID)); err == nil {
+			enrichment.FoldInto(id)
+		}
 	}
 }
 
@@ -131,10 +153,11 @@ func (h *Handler) publishRefusalEpisode(ctx context.Context, v budgetVerdict, n 
 		return
 	}
 	src := refusalSourceFromContext(ctx)
+	row := src.eventID
 	src.eventID = episodeEventID(src.eventID, n)
 	if s, ok := refusalSignal(v, src); ok {
 		s.NoticeReference = resourceNoticeReference(ctx, src.eventID)
-		h.signals.Publish(s)
+		h.foldRefusal(ctx, s, src.eventID, src.eventID == row)
 	}
 }
 

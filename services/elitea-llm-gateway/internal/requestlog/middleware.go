@@ -87,6 +87,10 @@ type Enrichment struct {
 	// published on the context and never written again, so it is read
 	// without the mutex.
 	eventID uuid.UUID
+	// rowEventID is the event id the row is written with when it is not
+	// eventID: the event id of the fold bucket the request's refusal signal
+	// went into (ADR-0058 E1.20b, FoldInto). Set at most once.
+	rowEventID atomic.Pointer[uuid.UUID]
 	// providerRefusal latches the request's one content.provider_refusal
 	// signal (ClaimProviderRefusal).
 	providerRefusal atomic.Bool
@@ -128,6 +132,55 @@ func (e *Enrichment) EventID() uuid.UUID {
 		return uuid.Nil
 	}
 	return e.eventID
+}
+
+// FoldInto makes the row carry the event id of the fold bucket the
+// request's refusal signal was folded into (ADR-0058 E1.20b,
+// signalpub.Aggregator): the refused rows of one bucket share its id, so
+// reconcile (E1.9a) rebuilds a lost folded message as one signal counting
+// its rows. Only the first call counts; EventID keeps returning the id
+// minted at admission (the key of the request's notice references). A nil
+// id or handle does nothing.
+func (e *Enrichment) FoldInto(id uuid.UUID) {
+	if e == nil || id == uuid.Nil || id == e.eventID {
+		return
+	}
+	e.rowEventID.CompareAndSwap(nil, &id)
+}
+
+// RowEventID is the event id the request-log row is written with: the fold
+// bucket's when FoldInto named one, else EventID. uuid.Nil on a nil handle.
+func (e *Enrichment) RowEventID() uuid.UUID {
+	if e == nil {
+		return uuid.Nil
+	}
+	if id := e.rowEventID.Load(); id != nil {
+		return *id
+	}
+	return e.eventID
+}
+
+// ReplaceNoticeReference sets the support reference of the refusal named by
+// key to ref (ADR-0058 E1.20b: a folded refusal shows its bucket's
+// reference, the one its published signal carries). Call it where the
+// refusal is decided, before its text is written. An empty key or ref
+// changes nothing.
+func (e *Enrichment) ReplaceNoticeReference(key string, ref signalpub.NoticeReference) {
+	if e == nil || key == "" || ref == "" {
+		return
+	}
+	e.noticeMu.Lock()
+	defer e.noticeMu.Unlock()
+	for i, n := range e.notices {
+		if n.key == key {
+			e.notices[i].ref = ref
+			return
+		}
+	}
+	if len(e.notices) == maxNoticeReferences {
+		e.notices = append(e.notices[:0], e.notices[1:]...)
+	}
+	e.notices = append(e.notices, noticeSlot{key: key, ref: ref})
 }
 
 // ClaimProviderRefusal reports true exactly once per request: the first
@@ -384,6 +437,12 @@ func (e *Enrichment) seal() snapshot {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.sealed = true
+	if row := e.RowEventID(); row != e.eventID {
+		// The verdict rows name the row by the id it is written with.
+		for i := range e.guardrails {
+			e.guardrails[i].RequestEventID = row
+		}
+	}
 	return snapshot{
 		provider:   e.provider,
 		model:      e.model,
@@ -592,7 +651,7 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 				final := enrichment.seal()
 				elapsed := recorder.now().Sub(started)
 				recorder.Record(Record{
-					EventID:     enrichment.eventID,
+					EventID:     enrichment.RowEventID(),
 					OccurredAt:  started,
 					ProjectID:   r.Header.Get(headerProjectID),
 					UserID:      r.Header.Get(headerUserID),

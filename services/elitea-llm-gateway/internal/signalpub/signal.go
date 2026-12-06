@@ -363,6 +363,13 @@ type Signal struct {
 	// NoticeReference is the support reference of the refusal the person
 	// was shown (E6.8): set only on the signal of a delivered refusal.
 	NoticeReference NoticeReference `json:"notice_reference,omitempty"`
+	// Count is the number of refusals a folded signal stands for
+	// (aggregate.go, ADR-0058 E1.20b #2653): omitted for one, set by the
+	// aggregator only, and only on a foldable type (Foldable).
+	Count int64 `json:"count,omitempty"`
+	// LastSeen is the time of the last refusal a folded signal stands for
+	// (Time is the first): set with Count only.
+	LastSeen time.Time `json:"last_seen,omitzero"`
 }
 
 // NewSignal builds a signal of version 1 with origin server, decided at at (UTC).
@@ -410,6 +417,11 @@ func (s Signal) Validate() error {
 		return invalid("provenance.self_supplied")
 	case s.NoticeReference != "" && !noticeReferencePattern.MatchString(string(s.NoticeReference)):
 		return invalid("notice_reference")
+	case s.Count < 0, s.Count > 1 && !Foldable(s.Type):
+		// Only a folded refusal stands for more than one (E1.20b).
+		return invalid("count")
+	case !s.LastSeen.IsZero() && (s.Count < 2 || s.LastSeen.Before(s.Time)):
+		return invalid("last_seen")
 	}
 	if p := s.Provenance; p != nil {
 		switch {

@@ -29,6 +29,14 @@ package signalpub
 // detection bound for the signal stream. The workers take the signal
 // stream's queue first. Each queue holds BufferSize signals.
 //
+// Folding (ADR-0058 E1.20b, #2653; aggregate.go): a foldable signal
+// (resource.rate_limited, resource.budget_exceeded, access.authn_*) does not
+// go to a queue at once. It folds into its bucket of the current second, and
+// the flusher (every FlushInterval) puts one message per bucket, with its
+// count, on the volume queue when the second ends. The counters below count
+// signals, so a folded message that is dropped or not published counts its
+// whole count. Stop flushes the open second before the workers drain.
+//
 // There is no retry (owner decision 2026-12-04): a full stream does not
 // drain within a retry window, and reconcile (E1.9a, #2350) backfills every
 // signal that has a table row. For the three types with none
@@ -82,6 +90,10 @@ const (
 	// otherType. The taxonomy has fewer than a hundred types.
 	maxTypes  = 256
 	otherType = "other"
+	// FlushInterval is how often the flusher closes a finished second of
+	// folded signals (aggregate.go): a folded refusal is published at most
+	// one second plus this interval after it was decided.
+	FlushInterval = 100 * time.Millisecond
 )
 
 // Metric names on /metrics: the plain dropped counter and the labelled
@@ -131,6 +143,15 @@ type Config struct {
 	Workers    int
 	// PublishTimeout defaults to the constant.
 	PublishTimeout time.Duration
+	// FoldKeys bounds the fold buckets of one second; 0 means
+	// DefaultFoldKeys (aggregate.go).
+	FoldKeys int
+	// Clock is the aggregator's clock; nil means time.Now. Tests set a fake
+	// clock and call Flush.
+	Clock func() time.Time
+	// FlushInterval defaults to the constant; a negative value starts no
+	// flusher (tests that call Flush themselves).
+	FlushInterval time.Duration
 }
 
 // Publisher is the non-blocking front of the signal stream. A nil
@@ -140,6 +161,7 @@ type Publisher struct {
 	queue    chan Signal
 	volume   chan Signal
 	signer   *Signer
+	agg      *Aggregator
 	trans    func() Transport
 	resolver AgentResolver
 	logger   *slog.Logger
@@ -155,6 +177,9 @@ type Publisher struct {
 	stopOnce sync.Once
 	done     chan struct{}
 	wg       sync.WaitGroup
+	// flushStop ends the flusher; flushWG waits for it.
+	flushStop chan struct{}
+	flushWG   sync.WaitGroup
 
 	mu        sync.Mutex
 	dropped   map[string]map[string]int64 // type -> reason -> count
@@ -183,14 +208,97 @@ func NewPublisher(cfg Config) *Publisher {
 	p := &Publisher{
 		queue: make(chan Signal, cfg.BufferSize), volume: make(chan Signal, cfg.BufferSize), signer: cfg.Signer, trans: cfg.Transport,
 		resolver: cfg.Resolver, logger: cfg.Logger, timeout: cfg.PublishTimeout,
-		done:    make(chan struct{}),
+		done: make(chan struct{}), flushStop: make(chan struct{}),
 		dropped: map[string]map[string]int64{}, failed: map[string]map[string]int64{},
 	}
+	p.agg = NewAggregator(cfg.Clock, cfg.FoldKeys, p.enqueueFolded)
 	for range cfg.Workers {
 		p.wg.Add(1)
 		go p.work()
 	}
+	if cfg.FlushInterval == 0 {
+		cfg.FlushInterval = FlushInterval
+	}
+	if cfg.FlushInterval > 0 {
+		p.flushWG.Add(1)
+		go p.flushLoop(cfg.FlushInterval)
+	}
 	return p
+}
+
+// flushLoop closes each finished second of folded signals until Stop.
+func (p *Publisher) flushLoop(every time.Duration) {
+	defer p.flushWG.Done()
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-tick.C:
+			p.agg.Flush()
+		case <-p.flushStop:
+			return
+		}
+	}
+}
+
+// Fold publishes one signal and returns the event id and the notice
+// reference it is published under: a foldable signal goes into its bucket
+// of the current second (aggregate.go) and takes the bucket's, every other
+// signal is queued as Publish queues it and keeps its own. A nil or stopped
+// publisher folds nothing. Never blocks.
+func (p *Publisher) Fold(s Signal) Folded {
+	own := Folded{EventID: s.EventID, NoticeReference: s.NoticeReference}
+	if p == nil {
+		return own
+	}
+	if !Foldable(s.Type) || s.Count > 1 {
+		p.Publish(s)
+		return own
+	}
+	p.gate.RLock()
+	defer p.gate.RUnlock()
+	if p.stopping {
+		p.drop(s.Type, ReasonStopped)
+		return own
+	}
+	return p.agg.Fold(s)
+}
+
+// Flush closes the aggregator's finished second now (tests with a fake
+// clock; the flusher does it in production).
+func (p *Publisher) Flush() {
+	if p != nil {
+		p.agg.Flush()
+	}
+}
+
+// enqueueFolded puts each closed bucket's message on the volume queue; a
+// full queue drops it and counts every signal it stands for.
+func (p *Publisher) enqueueFolded(sigs []Signal) {
+	for _, s := range sigs {
+		p.enqueue(s)
+	}
+}
+
+// enqueue puts one signal on its stream's queue, or drops and counts it.
+func (p *Publisher) enqueue(s Signal) {
+	q := p.queue
+	if s.Type.Stream() == natsconn.SecuritySignalVolumeStreamLabel {
+		q = p.volume
+	}
+	select {
+	case q <- s:
+	default:
+		p.dropN(s.Type, ReasonBufferFull, weight(s))
+	}
+}
+
+// weight is the number of signals a message stands for.
+func weight(s Signal) int64 {
+	if s.Count > 1 {
+		return s.Count
+	}
+	return 1
 }
 
 // Publish queues one signal. It never blocks and never returns an error: a
@@ -202,18 +310,15 @@ func (p *Publisher) Publish(s Signal) {
 	p.gate.RLock()
 	defer p.gate.RUnlock()
 	if p.stopping {
-		p.drop(s.Type, ReasonStopped)
+		p.dropN(s.Type, ReasonStopped, weight(s))
 		return
 	}
-	q := p.queue
-	if s.Type.Stream() == natsconn.SecuritySignalVolumeStreamLabel {
-		q = p.volume
+	if Foldable(s.Type) && s.Count <= 1 {
+		// Every foldable signal folds, whoever publishes it (aggregate.go).
+		p.agg.Fold(s)
+		return
 	}
-	select {
-	case q <- s:
-	default:
-		p.drop(s.Type, ReasonBufferFull)
-	}
+	p.enqueue(s)
 }
 
 // Stop stops taking signals, publishes what is queued until ctx ends, and
@@ -226,7 +331,14 @@ func (p *Publisher) Stop(ctx context.Context) {
 	p.gate.Lock()
 	p.stopping = true
 	p.gate.Unlock()
-	p.stopOnce.Do(func() { close(p.done) })
+	p.stopOnce.Do(func() {
+		// The flusher stops first, then the open second is flushed onto the
+		// queues the workers still drain: a graceful stop loses no count.
+		close(p.flushStop)
+		p.flushWG.Wait()
+		p.agg.FlushAll()
+		close(p.done)
+	})
 	finished := make(chan struct{})
 	go func() {
 		p.wg.Wait()
@@ -294,7 +406,7 @@ func (p *Publisher) work() {
 // handle publishes one signal, or drops it once Stop's context has ended.
 func (p *Publisher) handle(s Signal) {
 	if p.abort.Load() {
-		p.drop(s.Type, ReasonStopped)
+		p.dropN(s.Type, ReasonStopped, weight(s))
 		return
 	}
 	p.publish(s)
@@ -303,14 +415,14 @@ func (p *Publisher) handle(s Signal) {
 // publish handles one signal on a worker.
 func (p *Publisher) publish(s Signal) {
 	if err := s.Validate(); err != nil {
-		p.drop(s.Type, ReasonInvalid)
+		p.dropN(s.Type, ReasonInvalid, weight(s))
 		return
 	}
 	if !p.signer.On() {
 		// Signing is off: elitea-main would refuse the message, so it is
 		// not published, and the agent lookup is not spent on it.
 		p.signer.count(idxKeyMissing)
-		p.fail(s.Type, ReasonSigningOff)
+		p.failN(s.Type, ReasonSigningOff, weight(s))
 		return
 	}
 	if s.ApplicationID == 0 && s.ExecutionID != "" && p.resolver != nil {
@@ -324,7 +436,7 @@ func (p *Publisher) publish(s Signal) {
 	}
 	body, err := json.Marshal(s)
 	if err != nil {
-		p.drop(s.Type, ReasonInvalid)
+		p.dropN(s.Type, ReasonInvalid, weight(s))
 		return
 	}
 	msg := &nats.Msg{Subject: s.Type.Subject(), Data: body, Header: nats.Header{}}
@@ -332,17 +444,17 @@ func (p *Publisher) publish(s Signal) {
 	if err := p.signer.Sign(msg); err != nil {
 		if errors.Is(err, ErrSigningOff) {
 			// The key went away after the check above.
-			p.fail(s.Type, ReasonSigningOff)
+			p.failN(s.Type, ReasonSigningOff, weight(s))
 		} else {
 			// ErrBadMessage: Validate guards the subject and the event id,
 			// so this is a signal that does not fit its format.
-			p.drop(s.Type, ReasonInvalid)
+			p.dropN(s.Type, ReasonInvalid, weight(s))
 		}
 		return
 	}
 	t := p.trans()
 	if t == nil {
-		p.fail(s.Type, ReasonNoNATS)
+		p.failN(s.Type, ReasonNoNATS, weight(s))
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), p.timeout)
@@ -356,7 +468,7 @@ func (p *Publisher) publish(s Signal) {
 			// no stream for the subject, a permission refusal.
 			reason = ReasonRefused
 		}
-		p.fail(s.Type, reason)
+		p.failN(s.Type, reason, weight(s))
 		p.logFailure(s, reason, err)
 		return
 	}
@@ -379,17 +491,21 @@ func (p *Publisher) logFailure(s Signal, reason string, err error) {
 	}
 }
 
-func (p *Publisher) drop(t Type, reason string) {
-	droppedTotal.Add(1)
-	p.count(p.dropped, t, reason)
+func (p *Publisher) drop(t Type, reason string) { p.dropN(t, reason, 1) }
+
+// dropN counts n dropped signals (a folded message stands for its count).
+func (p *Publisher) dropN(t Type, reason string, n int64) {
+	droppedTotal.Add(n)
+	p.count(p.dropped, t, reason, n)
 }
 
-func (p *Publisher) fail(t Type, reason string) {
-	metrics.IncSignalPublishFailed(string(t))
-	p.count(p.failed, t, reason)
+// failN counts n signals not published.
+func (p *Publisher) failN(t Type, reason string, n int64) {
+	metrics.AddSignalPublishFailed(string(t), uint64(n))
+	p.count(p.failed, t, reason, n)
 }
 
-func (p *Publisher) count(table map[string]map[string]int64, t Type, reason string) {
+func (p *Publisher) count(table map[string]map[string]int64, t Type, reason string, n int64) {
 	key := string(t)
 	if !typePattern.MatchString(key) {
 		key = otherType
@@ -407,7 +523,7 @@ func (p *Publisher) count(table map[string]map[string]int64, t Type, reason stri
 			table[key] = byReason
 		}
 	}
-	byReason[reason]++
+	byReason[reason] += n
 }
 
 // Count is one row of the per-type counts.
