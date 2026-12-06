@@ -198,7 +198,21 @@ func TestStartRoute_LogsNarrativeActionContextWithoutLeakingPrompt(t *testing.T)
 	}
 }
 
-func TestStartRoute_UntrustedTraceparentDoesNotParentOutboxTrace(t *testing.T) {
+// The caller-trace rule of ADR-0058 section 11 / E8.1 (owner decision
+// 2026-12-06 on #3276, replacing #3214's rule that no public caller ever
+// parents a trace, signed in or not):
+//
+//   - an anonymous caller, or one whose credential is refused, never parents
+//     the start route or the trace context the outbox carries (its
+//     traceparent is at most a link on a new root);
+//   - a signed-in caller continues its own trace: its trace id reaches the
+//     route and the outbox carrier, so its sampled flag is followed down to
+//     the outbox and the worker;
+//   - tracestate from a public caller is never carried, in either case.
+const forgedTraceHex = "4bf92f3577b34da6a3ce929d0e0e4736"
+
+func startRouteTraceProvider(t *testing.T) {
+	t.Helper()
 	prevTP := otel.GetTracerProvider()
 	tp := sdktrace.NewTracerProvider()
 	otel.SetTracerProvider(tp)
@@ -206,11 +220,77 @@ func TestStartRoute_UntrustedTraceparentDoesNotParentOutboxTrace(t *testing.T) {
 		_ = tp.Shutdown(context.Background())
 		otel.SetTracerProvider(prevTP)
 	})
+}
 
+func withCallerTraceparent(req *http.Request) *http.Request {
+	req.RemoteAddr = "198.51.100.44:54321"
+	req.Header.Set("traceparent", "00-"+forgedTraceHex+"-00f067aa0ba902b7-01")
+	req.Header.Set("tracestate", "attacker=forged")
+	return req
+}
+
+func outboxCarrier(ctx context.Context) propagation.MapCarrier {
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	return carrier
+}
+
+func TestStartRoute_UntrustedTraceparentDoesNotParentOutboxTrace(t *testing.T) {
+	for name, prepare := range map[string]func(*http.Request){
+		"anonymous": func(*http.Request) {},
+		"refused credential": func(req *http.Request) {
+			req.Header.Set("Authorization", "Bearer not-a-valid-token")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			startRouteTraceProvider(t)
+			useCase := &currentStartUseCaseStub{}
+			reachedPermissions := false
+			permissions := currentStartPermissionResolverFunc(func(
+				context.Context, auth.User, string, string,
+			) (auth.PermissionResolution, error) {
+				reachedPermissions = true
+				return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+			})
+			// What the route's own Auth receives: the request span's context.
+			var routeCtx context.Context
+			route := newCurrentStartRoute(t, useCase, permissions)
+			capture := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				routeCtx = r.Context()
+				route.ServeHTTP(w, r)
+			})
+			req := httptest.NewRequest(http.MethodPost,
+				"/api/v2/elitea_core/messages/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentApplicationStartContract,
+				strings.NewReader(validCurrentStartBody()))
+			req.Header.Set("Content-Type", "application/json")
+			prepare(req)
+			rec := httptest.NewRecorder()
+			apimw.OtelMiddleware(apimw.SupportRef(capture)).ServeHTTP(rec, withCallerTraceparent(req))
+
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want 401, body = %s", rec.Code, rec.Body.String())
+			}
+			if useCase.calls != 0 || reachedPermissions {
+				t.Fatal("an unauthenticated start reached the use case or the permission check")
+			}
+			sc := trace.SpanContextFromContext(routeCtx)
+			if !sc.IsValid() || sc.TraceID().String() == forgedTraceHex {
+				t.Fatalf("route trace = %s, want a new root, never the caller's %s", sc.TraceID(), forgedTraceHex)
+			}
+			carrier := outboxCarrier(routeCtx)
+			if strings.Contains(carrier.Get("traceparent"), forgedTraceHex) || carrier.Get("tracestate") != "" {
+				t.Fatalf("the caller's trace context reached the carrier: %v", carrier)
+			}
+		})
+	}
+}
+
+func TestStartRoute_SignedInTraceparentContinuesToTheOutboxWithoutTracestate(t *testing.T) {
+	startRouteTraceProvider(t)
 	useCase := &currentStartUseCaseStub{
 		outcome: agentexecutionapp.CurrentApplicationStartOutcome{
-			ExecutionID:       "exec-http-untrusted-trace",
-			CommandID:         "cmd-http-untrusted-trace",
+			ExecutionID:       "exec-http-signed-in-trace",
+			CommandID:         "cmd-http-signed-in-trace",
 			ResponseMessageID: "10000000-0000-4000-8000-000000000101",
 			Created:           true,
 		},
@@ -223,14 +303,8 @@ func TestStartRoute_UntrustedTraceparentDoesNotParentOutboxTrace(t *testing.T) {
 		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
 	})
 	route := apimw.OtelMiddleware(apimw.SupportRef(newCurrentStartRoute(t, useCase, permissions)))
-
-	const forgedTraceHex = "4bf92f3577b34da6a3ce929d0e0e4736"
-	req := currentStartRequest(validCurrentStartBody())
-	req.RemoteAddr = "198.51.100.44:54321"
-	req.Header.Set("traceparent", "00-"+forgedTraceHex+"-00f067aa0ba902b7-01")
-	req.Header.Set("tracestate", "attacker=forged")
 	rec := httptest.NewRecorder()
-	route.ServeHTTP(rec, req)
+	route.ServeHTTP(rec, withCallerTraceparent(currentStartRequest(validCurrentStartBody())))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200, body = %s", rec.Code, rec.Body.String())
@@ -238,19 +312,14 @@ func TestStartRoute_UntrustedTraceparentDoesNotParentOutboxTrace(t *testing.T) {
 	if seenCtx == nil {
 		t.Fatal("permission check never received request context")
 	}
-	sc := trace.SpanContextFromContext(seenCtx)
-	if !sc.IsValid() {
-		t.Fatal("expected valid root span context on start route")
+	if sc := trace.SpanContextFromContext(seenCtx); sc.TraceID().String() != forgedTraceHex || !sc.IsSampled() {
+		t.Fatalf("start route trace = %s (sampled %v), want the signed-in caller's %s, sampled as it asked", sc.TraceID(), sc.IsSampled(), forgedTraceHex)
 	}
-	if sc.TraceID().String() == forgedTraceHex {
-		t.Fatalf("untrusted caller trace_id %s propagated into start route", forgedTraceHex)
-	}
-	carrier := propagation.MapCarrier{}
-	propagation.TraceContext{}.Inject(seenCtx, carrier)
-	if strings.Contains(carrier.Get("traceparent"), forgedTraceHex) {
-		t.Fatalf("forged traceparent propagated to carrier: %q", carrier.Get("traceparent"))
+	carrier := outboxCarrier(seenCtx)
+	if !strings.Contains(carrier.Get("traceparent"), forgedTraceHex) {
+		t.Fatalf("the outbox carrier lacks the signed-in caller's trace: %q", carrier.Get("traceparent"))
 	}
 	if carrier.Get("tracestate") != "" {
-		t.Fatalf("untrusted tracestate propagated to carrier: %q", carrier.Get("tracestate"))
+		t.Fatalf("a public caller's tracestate reached the carrier: %q", carrier.Get("tracestate"))
 	}
 }

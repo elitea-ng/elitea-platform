@@ -137,8 +137,13 @@ type jsDrainFetcher struct {
 
 // Fetch waits for a first message, up to drainFetchWait or until ctx ends,
 // then adds what the subscription already holds, up to drainBatchSize. A
-// stop (ctx) returns at once and closes the iterator; an iterator error
-// closes it too, and the next fetch opens a new one. A fetch that waited
+// stop (ctx) returns at once and KEEPS the iterator: the server may still
+// deliver into the pull request it holds, and with the subscription open
+// that message is kept for the next fetch (or handed back by Close, which
+// Drain.Run calls when it returns). Closing here raced that delivery: a
+// message the server sent just after the unsubscribe reached no one and
+// waited out the ack wait. An iterator error closes it, and the next fetch
+// opens a new one. A fetch that waited
 // in vain checks that the consumer still exists (one request per wait).
 func (f *jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 	if err := ctx.Err(); err != nil {
@@ -163,7 +168,6 @@ func (f *jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
-		f.Close()
 		return nil, ctx.Err()
 	case errors.Is(err, context.DeadlineExceeded):
 		// Idle. The iterator re-pulls through a lost consumer without an

@@ -128,6 +128,35 @@ func startBrowserSessionLifecycle(
 	return nil
 }
 
+// newSpendCapPass is one pass of the spend cap: enforce cancels the runs at
+// their cap, and each one is counted on elitea.runtime.run_caps.reached
+// (cap=max_spend; the wall cap adds to the same counter in
+// transport/runtimegrpc/control) and logged.
+func newSpendCapPass(
+	enforce func(context.Context) ([]repos.SpendCapCancel, error), logger *slog.Logger,
+) (func(context.Context) (string, error), error) {
+	reached, err := otel.Meter("elitea-main").Int64Counter("elitea.runtime.run_caps.reached",
+		metric.WithDescription("Agent runs cancelled because they reached a run cap, by cap."))
+	if err != nil {
+		return nil, fmt.Errorf("compose the run spend cap metric: %w", err)
+	}
+	spendAttribute := metric.WithAttributes(attribute.String("cap", "max_spend"))
+	return func(ctx context.Context) (string, error) {
+		cancelled, err := enforce(ctx)
+		if err != nil {
+			logger.Error("run spend cap pass failed", "err", err)
+			return routines.OutcomeError, err
+		}
+		for _, run := range cancelled {
+			reached.Add(context.WithoutCancel(ctx), 1, spendAttribute)
+			logger.Warn("run stopped at its spend cap",
+				"cap", "max_spend", "execution_id", run.ExecutionID, "generation", run.Generation,
+				"project_id", run.ProjectID, "spent_usd", run.Spent, "max_spend_usd", run.MaxSpend)
+		}
+		return routines.OutcomeOK, nil
+	}, nil
+}
+
 // RunSpendCapRoutineID is the routine registry row of the spend cap pass.
 const RunSpendCapRoutineID = "main.run_spend_cap"
 
@@ -147,13 +176,10 @@ func startRunSpendCap(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logg
 	if err != nil {
 		return fmt.Errorf("compose the run spend cap: %w", err)
 	}
-	// The same counter the wall cap adds to (transport/runtimegrpc/control).
-	reached, err := otel.Meter("elitea-main").Int64Counter("elitea.runtime.run_caps.reached",
-		metric.WithDescription("Agent runs cancelled because they reached a run cap, by cap."))
+	pass, err := newSpendCapPass(caps.EnforceSpendCaps, logger)
 	if err != nil {
-		return fmt.Errorf("compose the run spend cap metric: %w", err)
+		return err
 	}
-	spendAttribute := metric.WithAttributes(attribute.String("cap", "max_spend"))
 	loop := &routines.Loop{
 		Backend: routines.NewStore(pool),
 		Def: routines.Definition{
@@ -165,19 +191,6 @@ func startRunSpendCap(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logg
 		},
 		Logger: logger,
 	}
-	go loop.Run(ctx, func(ctx context.Context) (string, error) {
-		cancelled, err := caps.EnforceSpendCaps(ctx)
-		if err != nil {
-			logger.Error("run spend cap pass failed", "err", err)
-			return routines.OutcomeError, err
-		}
-		for _, run := range cancelled {
-			reached.Add(context.WithoutCancel(ctx), 1, spendAttribute)
-			logger.Warn("run stopped at its spend cap",
-				"cap", "max_spend", "execution_id", run.ExecutionID, "generation", run.Generation,
-				"project_id", run.ProjectID, "spent_usd", run.Spent, "max_spend_usd", run.MaxSpend)
-		}
-		return routines.OutcomeOK, nil
-	})
+	go loop.Run(ctx, pass)
 	return nil
 }
