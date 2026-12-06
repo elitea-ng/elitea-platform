@@ -101,6 +101,10 @@ type gatewayWireLocator struct {
 	PartIndex *int `json:"part_index"`
 	Start     *int `json:"start"`
 	End       *int `json:"end"`
+	// Step is the step reference of the envelope that holds the finding
+	// (ADR-0058 E7.5, #2685); with it the range is relative to that
+	// envelope's neutralised inner text. A gateway before it sends none.
+	Step string `json:"step,omitempty"`
 }
 
 type gatewayWire struct {
@@ -291,7 +295,10 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		if l.PartIndex == nil || l.Start == nil || l.End == nil || *l.PartIndex < 0 || *l.Start < 0 || *l.End < *l.Start {
 			return bad("locator")
 		}
-		in.Locator = &SignalLocator{PartIndex: l.PartIndex, ByteStart: l.Start, ByteEnd: l.End}
+		if l.Step != "" && !gatewayStepRef(l.Step) {
+			return bad("locator")
+		}
+		in.Locator = &SignalLocator{StepRef: l.Step, PartIndex: l.PartIndex, ByteStart: l.Start, ByteEnd: l.End}
 	}
 	return in, nil
 }
@@ -410,4 +417,20 @@ func ParseGatewaySignalMaxAge(raw string) (time.Duration, error) {
 		return DefaultGatewaySignalMaxAge, fmt.Errorf("the security signal stream max_age %q is not a positive duration; using %s", raw, DefaultGatewaySignalMaxAge)
 	}
 	return d, nil
+}
+
+// gatewayStepRef reports whether s is a step reference the gateway sends:
+// the envelope header rule, 1 to 128 bytes of ASCII letters, digits, _, -,
+// . and : (signalpub.ParseStepRef).
+func gatewayStepRef(s string) bool {
+	if s == "" || len(s) > 128 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && c != '_' && c != '-' && c != '.' && c != ':' {
+			return false
+		}
+	}
+	return true
 }
