@@ -1,0 +1,14 @@
+{
+  "_comment": "Security signal producers outside services/elitea-main whose output the no-content journey (services/elitea-main/internal/securitysignal/nocontent_journey_postgres_integration_test.go, ADR-0058 E0.12 #2339) covers. Each producer story appends its package paths here and registers itself with the journey (internal/securitysignal/signaltest/producers.go). scripts/ci/check-signal-producer-paths.mjs fails when a listed path is not covered by the path filter of the job that runs the journey, so a change to a producer always runs the proof.",
+  "job": "ci-go",
+  "producers": [
+    {
+      "name": "gateway",
+      "note": "The gateway's signal publisher and guardrail verdict producer; the journey replays the shared wire cases they are pinned to (internal/securitysignal/testdata/gateway-signal-wire.json).",
+      "paths": [
+        "services/elitea-llm-gateway/internal/signalpub/**",
+        "services/elitea-llm-gateway/internal/guardrail/signal.go"
+      ]
+    }
+  ]
+}

@@ -104,6 +104,9 @@
         "libs/rust/local-tools/src/handoff/secret_rules.json",
         "services/elitea-llm-gateway/internal/guardrail/testdata/personal_data_cases.json",
         "services/elitea-llm-gateway/internal/guardrail/testdata/rows.json",
+        "services/elitea-llm-gateway/internal/signalpub/**",
+        "services/elitea-llm-gateway/internal/guardrail/signal.go",
+        "scripts/ci/signal-producer-paths.json",
         "blueprints/**",
         "scripts/blueprints/**"
       ]
