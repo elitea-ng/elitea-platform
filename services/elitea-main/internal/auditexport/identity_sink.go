@@ -223,9 +223,8 @@ func usersOf(events []Event) []int64 {
 			if e.Target != nil && e.Target.Type == "user" {
 				add(e.Target.ID)
 			}
-			if d, ok := e.Details.(SecurityAuditDetails); ok && d.Elevation != nil && d.Elevation.UserID > 0 {
-				add(strconv.FormatInt(d.Elevation.UserID, 10))
-			}
+			// Elevation.UserID is dropped, never pseudonymised: it needs
+			// no surrogate, and none is created for it.
 		case SourceAdminAudit, SourceRunStep:
 			if e.Actor.Type == "user" {
 				add(e.Actor.ID)
@@ -326,7 +325,23 @@ func (p pseudonymizer) event(e Event) Event {
 	case SourceSecuritySignal:
 		p.signal(&e)
 	}
+	if e.Source != SourceSecuritySignal {
+		e.Target = withoutName(e.Target)
+	}
 	return e
+}
+
+// withoutName drops an audit target's display name, whatever its type: a
+// device, a token, a group or a project can be named after a person (an
+// administrator types the name), and a pseudonymous sink sends no person's
+// name. The type and id stay, so the record still joins.
+func withoutName(t *Target) *Target {
+	if t == nil || t.Name == "" {
+		return t
+	}
+	out := *t
+	out.Name = ""
+	return &out
 }
 
 // userTarget replaces a target of type user: its id by the pseudonym, and

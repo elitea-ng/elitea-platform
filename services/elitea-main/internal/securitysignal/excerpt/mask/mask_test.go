@@ -416,6 +416,7 @@ func TestContainsSecret(t *testing.T) {
 	matches := []string{
 		"here is my key " + providerKey + " please use it",
 		"sk-" + "proj-" + strings.Repeat("Ab3dE", 10),
+		"sk-" + strings.Repeat("Ab3dE9", 8), // a key with no vendor prefix
 		"label:" + ghToken,
 		strings.Repeat("x", MaxInputBytes+1),
 		"\xff\xfe",
@@ -435,6 +436,7 @@ func TestContainsSecret(t *testing.T) {
 		"00f067aa0ba902b7",                                                 // span id
 		"sharepoint_document_library_synchronisation_toolkit_for_projects", // long lowercase toolkit name
 		"sk-learn-classification-toolkit-for-tabular-data",                 // a name with the prefix
+		"sk-learn-2024-classification-toolkit-for-tabular-data",            // a hyphenated name with a digit
 		"task-0123456789abcdef0123456789abcdef0123",                        // the prefix inside a word
 		"reason:policy_denied",
 		"audit_event:01J9Z3K4M5N6P7Q8R9S0T1V2W3",

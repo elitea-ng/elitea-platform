@@ -52,6 +52,9 @@ const (
 	FieldAccount        = "account"
 	FieldAPI            = "api"
 	FieldSourceService  = "src_endpoint.svc_name"
+	FieldExecutionID    = "correlation.execution_id"
+	FieldActorID        = "actor.id"
+	FieldClientKey      = "client_key"
 )
 
 // Reasons of a dropped value.
@@ -605,6 +608,23 @@ func sanitize(in Input) (Input, []FieldDrop) {
 	if in.SourceService != "" && !slices.Contains(SourceServices, in.SourceService) {
 		in.SourceService = ""
 		drop(FieldSourceService, DropGrammar)
+	}
+	// The strings shape-checked before sanitize (checkInputShape) are kept
+	// as they are unless they hold a credential: dropped whole, a grammar
+	// drop, like every other kept value. A non-person actor without an id
+	// is stored as "unknown".
+	for _, f := range []struct {
+		field string
+		v     *string
+	}{
+		{FieldExecutionID, &in.ExecutionID},
+		{FieldActorID, &in.Actor.ID},
+		{FieldClientKey, &in.ClientKey},
+	} {
+		if *f.v != "" && mask.ContainsSecret(*f.v) {
+			*f.v = ""
+			drop(f.field, DropGrammar)
+		}
 	}
 	if in.AccountIdentifier != "" {
 		if _, ok := keptValue(AccountIdentifier)(in.AccountIdentifier); !ok {

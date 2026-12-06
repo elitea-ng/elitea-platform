@@ -29,6 +29,7 @@ func TestGithubChecksumIsSixBase62Characters(t *testing.T) {
 var (
 	gitlabPrefix = "glpat" + "-"
 	slackPrefix  = "xoxb" + "-"
+	llmKeyPrefix = "sk" + "-"
 )
 
 func TestSecretFindingConfidence(t *testing.T) {
@@ -46,6 +47,9 @@ func TestSecretFindingConfidence(t *testing.T) {
 		{"gitlab token with a random body", gitlabPrefix + "Q7f2Lk9xTq3Vb8Nw1Rz5", "gitlab-token", guardrailoutcome.ConfidenceHigh},
 		{"gitlab token placeholder", gitlabPrefix + "aaaaaaaaaaaaaaaaaaaa", "gitlab-token", guardrailoutcome.ConfidenceLow},
 		{"slack token with a random body", slackPrefix + "2718281828-3141592653-Q7f2Lk9xTq3Vb8Nw", "slack-token", guardrailoutcome.ConfidenceHigh},
+		{"anthropic key with a random body", "key " + llmKeyPrefix + "ant-api03-Q7f2Lk9xTq3Vb8NwR4mZp6Yc1Hd5Jg0Ks", "llm-provider-key", guardrailoutcome.ConfidenceHigh},
+		{"anthropic key placeholder", "key " + llmKeyPrefix + "ant-api03-" + strings.Repeat("x", 40), "llm-provider-key", guardrailoutcome.ConfidenceLow},
+		{"bare sk- key (no vendor prefix)", "key " + llmKeyPrefix + "Q7f2Lk9xTq3Vb8NwR4mZp6Yc1Hd5Jg0Ks9", "llm-provider-key", guardrailoutcome.ConfidenceLow},
 		{"pem private key block", "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----", "private-key", guardrailoutcome.ConfidenceHigh},
 		{"password assignment (bare pattern)", "password=Q7f2Lk9xTq3Vb8Nw", "password-assignment", guardrailoutcome.ConfidenceLow},
 		{"jwt (bare pattern)", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNA", "jwt", guardrailoutcome.ConfidenceLow},

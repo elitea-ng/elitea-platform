@@ -268,7 +268,7 @@ A `security_signal` event holds identifiers, enumerations, keyed digests, counts
 
 ## Pseudonymous identity mode
 
-Each sink record has an identity mode: `identified` (the default, and the mode of every existing sink after an upgrade) or `pseudonymous`. The mode applies to **every source on the sink** (`security_audit`, `admin_audit`, `run_step` and `security_signal`), not only to signals. The sink record is read for every batch, with a cache of a few seconds, so a change applies from the next batch. Only a sink that has no record at all (an environment sink before its first relay pass) reads as `identified`. A failed or timed-out read of the record, or a mode value outside the two above, sends nothing for that batch, as a transient failure; the cache keeps the last mode it read successfully and never falls back to `identified`.
+Each sink record has an identity mode: `identified` (the default, and the mode of every existing sink after an upgrade) or `pseudonymous`. The mode applies to **every source on the sink** (`security_audit`, `admin_audit`, `run_step` and `security_signal`), not only to signals. The sink record is read for every batch, with a cache of a few seconds, so a change applies from the next batch. The record is found by the sink's name, whatever its origin (operator, administrator or project). Only a sink that has no record at all (an environment sink before its first relay pass) reads as `identified`. A failed or timed-out read of the record, or a mode value outside the two above, sends nothing for that batch, as a transient failure; the cache keeps the last mode it read successfully and never falls back to `identified`.
 
 On a pseudonymous sink, each event is sent as a copy in which:
 
@@ -279,12 +279,13 @@ On a pseudonymous sink, each event is sent as a copy in which:
 | `actor.id` of any other `security_audit` principal | as stored | a keyed form of the string |
 | `actor.email` (`admin_audit`) | the email | dropped |
 | `target.id` of type `user` (`security_audit`, `admin_audit`), person target of a signal | the user id, or the surrogate for a signal | the person's pseudonym; `target.name` is dropped |
+| `target.name` of any other type (`security_audit`, `admin_audit`, `run_step`), such as a device, token or group name | the name | dropped (the type and id stay) |
 | `details.elevation.user_id` (`admin.elevation`) | the user id | dropped |
 | `signal.provenance.author` | the surrogate | the person's pseudonym |
 | `signal.dedup_key`, `signal.provenance.digest`, `signal.evidence.digest` | the ledger value | re-keyed for this sink |
 | client address (formats with an address field) | as set by `address_truncation` | not sent |
 
-A pseudonym is `<key id>:<64 hex>`: HMAC-SHA256 under the sink's own pseudonym key over a purpose label and the person's subject surrogate (or the string, or the ledger value). The key id prefix makes a key rotation visible. The same person has the same pseudonym in all four sources of one sink and a different one on every other sink. A surrogate is never sent. A person the export may not name (erased, pending erasure, or a deleted account) is `unknown`.
+A pseudonym is `<key id>:<64 hex>`: HMAC-SHA256 under the sink's own pseudonym key over a purpose label and the person's subject surrogate (or the string, or the ledger value). The key id prefix makes a key rotation visible. The same person has the same pseudonym in all four sources of one sink and a different one on every other sink. A surrogate is never sent. A person the export may not name (erased, pending erasure, or a deleted account) is `unknown`. Surrogates are read for every batch, with no cache, so an erasure applies from the next batch.
 
 **Join keys are not replaced.** `event_id`, `chain.*`, the `correlation.*` ids (`correlation_id`, `conversation_id`, `trace_id`, `span_id`, `parent_span_id`), the run and conversation ids in `signal.folded` and `tenant.project_id` are the same bytes on every sink: a receiver deduplicates on `event_id` and an analyst opens a run from its correlation id. They also let anyone holding an identified source of the same deployment, console access or the conversation id of one case join the pseudonymous stream to the people in it, and let two pseudonymous sinks be joined to each other on `event_id`. **The mode protects only against a receiver that has no identified source of the same deployment.**
 

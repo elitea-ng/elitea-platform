@@ -11,8 +11,8 @@
 - Every sink now reads its record's identity mode for each batch (cached
   for a few seconds). A `pseudonymous` sink receives, for every source on it
   (security audit, admin audit, run steps and signals), a per-sink pseudonym
-  in place of each person, no email, and its own keyed form of each signal
-  digest. Which fields change is listed under "Pseudonymous identity mode"
+  in place of each person, no email, no audit target name, and its own
+  keyed form of each signal digest. Which fields change is listed under "Pseudonymous identity mode"
   in `apps/elitea-docs/src/content/docs/reference/audit-event-schema.mdx`.
 - The export path creates a person's subject surrogate the first time a
   pseudonymous sink needs it (only for an account that still exists).

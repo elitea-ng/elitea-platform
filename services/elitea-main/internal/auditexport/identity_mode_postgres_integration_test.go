@@ -4,7 +4,8 @@ package auditexport
 // corpus (ADR-0058 E0.9a, issue 2336): shared 0319 adds identity_mode with
 // the default identified for existing sink rows, the mode source reads it
 // for the next batch, and the subject resolver gives one surrogate per user
-// and creates none for a deleted account.
+// and creates none for a deleted account, and an erasure applies to the
+// next batch.
 
 import (
 	"context"
@@ -12,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -98,6 +102,16 @@ ON CONFLICT (name) DO NOTHING`); err != nil {
 	if got, err := modes.SinkIdentity(ctx, "no_record"); err != nil || got.Mode != IdentityIdentified {
 		t.Fatalf("a sink with no record: %+v, %v", got, err)
 	}
+	// A record of another origin is the sink's record too: a pseudonymous
+	// administrator sink is never read as "no record" (identified).
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, identity_mode, pseudonym_key_id)
+VALUES ('admin_siem', 'webhook', 'administrator', 'pseudonymous', 'k3')`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := modes.SinkIdentity(ctx, "admin_siem"); err != nil || got.Mode != IdentityPseudonymous || got.KeyID != "k3" {
+		t.Fatalf("an administrator sink: %+v, %v", got, err)
+	}
 }
 
 func TestSubjectResolverGivesOneSurrogateAndNoneForADeletedAccount(t *testing.T) {
@@ -131,5 +145,23 @@ func TestSubjectResolverGivesOneSurrogateAndNoneForADeletedAccount(t *testing.T)
 	again, err := NewPostgresSubjects(pool).Surrogates(ctx, []int64{live})
 	if err != nil || again[live] != first[live] {
 		t.Fatalf("second read %q, %v; want %q", again[live], err, first[live])
+	}
+	// An erasure applies to the next batch of the same resolver: no cache
+	// keeps naming the erased person by their pseudonym.
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := securitysignal.Delete(ctx, tx, live); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, live)
+		return err
+	}); err != nil {
+		t.Fatalf("erase: %v", err)
+	}
+	after, err := subjects.Surrogates(ctx, []int64{live})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := after[live]; ok {
+		t.Fatal("an erased person was still named by a surrogate")
 	}
 }

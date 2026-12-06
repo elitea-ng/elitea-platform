@@ -339,6 +339,7 @@ mod tests {
             "xoxb-short".to_owned(),
             "sk-short-key".to_owned(),
             "sk-learn-classification-toolkit-for-tabular-data".to_owned(),
+            "sk-learn-2024-classification-toolkit-for-tabular-data".to_owned(),
             "task-0123456789abcdef0123456789abcdef0123".to_owned(),
         ];
         for text in &cases {

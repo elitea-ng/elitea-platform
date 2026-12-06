@@ -421,9 +421,11 @@ func (k gatewayKeys) GatewayVerifyKeys() ([]securitysignal.GatewayPublicKey, err
 
 // triggerGatewayWire publishes every shared gateway wire case, signed as the
 // gateway, onto GATEWAY_SECURITY_SIGNALS, and runs Main's drain until each
-// case is stored or refused. The gateway's own tests pin that its producers
-// write these bytes for inputs that hold content; the journey proves what
-// Main makes of them.
+// case is stored or refused. The markers do not reach this leg: the gateway
+// is another module, and its own tests (signalpub/wire_test.go,
+// llmproxy/guardrail_signal_wire_test.go) hold its encoder to these bytes.
+// The journey proves what Main stores, streams and exports from them; a
+// gateway change that adds a wire field changes the shared file.
 func triggerGatewayWire(ctx context.Context, env Env) ([]string, error) {
 	if env.Dial == nil {
 		return nil, errors.New("the gateway producer needs NATS")

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -79,8 +80,8 @@ func fourSources() []Event {
 		{
 			Schema: SchemaVersion, EventID: "11111111-1111-4111-8111-111111111111", Time: "2026-12-06T10:00:00Z",
 			Source: SourceSecurityAudit, EventType: "ai.elitea.security.v1.admin.elevation", Tenant: Tenant{ProjectID: &project},
-			Actor:       Actor{Type: "principal", ID: "user:" + uid, Chain: []string{"user:" + uid, uid, agentPrincipal}},
-			Action:      "elevate", Target: &Target{Type: "user", ID: uid}, Outcome: OutcomeAllow,
+			Actor:  Actor{Type: "principal", ID: "user:" + uid, Chain: []string{"user:" + uid, uid, agentPrincipal}},
+			Action: "elevate", Target: &Target{Type: "user", ID: uid}, Outcome: OutcomeAllow,
 			Correlation: &Correlation{CorrelationID: "corr-sec"},
 			Chain:       &Chain{Partition: "7", Sequence: 1, PrevHash: strings.Repeat("0", 64), Hash: strings.Repeat("1", 64)},
 			Details:     SecurityAuditDetails{Reasons: []string{}, Elevation: &ElevationDetails{Action: "start", Source: "console", UserID: plantedUser}},
@@ -89,7 +90,7 @@ func fourSources() []Event {
 		{
 			Schema: SchemaVersion, EventID: "22222222-2222-4222-8222-222222222222", Time: "2026-12-06T10:00:01Z",
 			Source: SourceAdminAudit, EventType: "api", Tenant: Tenant{ProjectID: &project},
-			Actor:  Actor{Type: "user", ID: uid, Email: plantedEmail}, Action: "user.suspend",
+			Actor: Actor{Type: "user", ID: uid, Email: plantedEmail}, Action: "user.suspend",
 			Target:      &Target{Type: "user", ID: uid, Name: plantedEmail},
 			Outcome:     OutcomeSuccess,
 			Correlation: &Correlation{TraceID: "trace-adm"},
@@ -373,6 +374,53 @@ func TestPseudonymousSharedEventsUnchanged(t *testing.T) {
 	_, raw := receivedEvents(t, h.receivers["ident"])
 	if !bytes.Contains(raw, []byte(plantedEmail)) {
 		t.Fatal("the identified sink lost the email")
+	}
+}
+
+// TestPseudonymousSinkDropsEveryAuditTargetName: an audit target of any
+// type can be named after a person (a device, a token, a group), so a
+// pseudonymous sink drops the name and keeps the type and id.
+func TestPseudonymousSinkDropsEveryAuditTargetName(t *testing.T) {
+	const deviceName = "Planted Person's iPhone"
+	project := int64(7)
+	var events []Event
+	for i, src := range []Source{SourceAdminAudit, SourceSecurityAudit, SourceRunStep} {
+		events = append(events, Event{
+			Schema: SchemaVersion, EventID: fmt.Sprintf("5555555%d-5555-4555-8555-555555555555", i), Time: "2026-12-06T10:00:00Z",
+			Source: src, EventType: "api", Tenant: Tenant{ProjectID: &project},
+			Actor: Actor{Type: "system", ID: "operator"}, Action: "device.revoke",
+			Target:  &Target{Type: "native_device", ID: "dev-1", Name: deviceName},
+			Outcome: OutcomeSuccess,
+			Chain:   &Chain{Partition: "0", Sequence: int64(i + 1), PrevHash: strings.Repeat("0", 64), Hash: strings.Repeat("1", 64)},
+			Details: struct{}{},
+			ref:     fmt.Sprintf("%s:%d", src, i+1),
+		})
+	}
+	h := newIdentityHarness(t, fixedModes{"pseudo": {Mode: IdentityPseudonymous}}, fixedPseudonymKeys{"pseudo": sinkKey("pk1", "p")}, "ident", "pseudo")
+	if err := h.fanout.Send(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+	got, raw := receivedEvents(t, h.receivers["pseudo"])
+	if bytes.Contains(raw, []byte("Planted Person")) {
+		t.Fatal("the pseudonymous payload holds a target name")
+	}
+	for _, e := range events {
+		if dig(got[e.EventID], "target", "id") != "dev-1" || dig(got[e.EventID], "target", "type") != "native_device" {
+			t.Errorf("%s: target lost its type or id: %v", e.Source, got[e.EventID]["target"])
+		}
+	}
+	if _, raw := receivedEvents(t, h.receivers["ident"]); !bytes.Contains(raw, []byte("Planted Person")) {
+		t.Fatal("the identified sink lost the target name")
+	}
+}
+
+// TestElevationUserIsNotResolved: the elevation's user id is dropped, so
+// the export asks for no surrogate for it (none is created).
+func TestElevationUserIsNotResolved(t *testing.T) {
+	e := Event{Source: SourceSecurityAudit, Actor: Actor{Type: "principal", ID: agentPrincipal},
+		Details: SecurityAuditDetails{Elevation: &ElevationDetails{Action: "start", UserID: plantedUser}}}
+	if ids := usersOf([]Event{e}); len(ids) != 0 {
+		t.Fatalf("usersOf = %v, want none", ids)
 	}
 }
 

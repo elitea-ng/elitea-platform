@@ -449,6 +449,9 @@ func TestIngestDropsACredentialInEveryField(t *testing.T) {
 		{FieldEvidenceRef, func(in *Input) { in.Evidence = &InputEvidence{Ref: "ref:" + key} }, func(in Input) bool { return in.Evidence.Ref == "" }},
 		{FieldTargetID, func(in *Input) { in.Target = &Target{Type: "application", ID: key} }, func(in Input) bool { return in.Target == nil }},
 		{FieldAPI, func(in *Input) { in.API = sentence }, func(in Input) bool { return in.API == "" }},
+		{FieldExecutionID, func(in *Input) { in.ExecutionID = "run-" + key }, func(in Input) bool { return in.ExecutionID == "" }},
+		{FieldActorID, func(in *Input) { in.Actor = InputActor{Type: "agent", ID: "agent-" + key, Role: "affected"} }, func(in Input) bool { return in.Actor.ID == "" }},
+		{FieldClientKey, func(in *Input) { in.ClientKey = key }, func(in Input) bool { return in.ClientKey == "" }},
 	}
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
 	for _, bf := range cases {
