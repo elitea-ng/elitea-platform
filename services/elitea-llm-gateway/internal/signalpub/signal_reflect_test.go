@@ -31,7 +31,7 @@ var checkedTypes = map[reflect.Type]string{
 	reflect.TypeFor[ActorRole]():      "closed set: subject, affected",
 	reflect.TypeFor[ProvenanceKind](): "closed set: the ADR-0058 provenance kinds (ParseProvenanceKind)",
 	reflect.TypeFor[ProvenanceName](): "envelope header identifier of ASCII letters, digits and _.:-, 128 bytes at most (ParseProvenanceName)",
-	reflect.TypeFor[RecordID]():       "decimal row id, 1 to 2147483647 (ParseRecordID)",
+	reflect.TypeFor[RecordID]():       "decimal row id, 1 to 2147483647, or a canonical lower-case uuid (ParseRecordID)",
 	reflect.TypeFor[Digest]():         "keyed digest: <key id of 32 bytes at most>:<64 lower-case hex> (ParseDigest)",
 }
 

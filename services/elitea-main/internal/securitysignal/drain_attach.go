@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
@@ -23,9 +24,16 @@ const (
 	// drainBatchSize is the most messages one fetch pulls; one batch is one
 	// ingest transaction, which must finish well inside the ack wait.
 	drainBatchSize = 100
-	// drainFetchWait bounds the wait of a fetch that finds the consumer
-	// empty; it returns as soon as one message arrives.
+	// drainFetchWait bounds the wait of a fetch that finds nothing waiting;
+	// it returns as soon as one message arrives (the drain's idle tick).
 	drainFetchWait = 5 * time.Second
+	// drainHandBackWait bounds Close: the wait for what a drained iterator
+	// still holds, all of it handed back before the drain returns.
+	drainHandBackWait = 5 * time.Second
+	// drainTopUpWait bounds the wait for each further message of a batch
+	// whose first message is in hand: what the subscription already holds
+	// is taken, nothing is waited for.
+	drainTopUpWait = time.Millisecond
 )
 
 // ErrSignalConsumerMissing is wrapped by BindGatewaySignalDrain when the
@@ -105,84 +113,137 @@ type SignalConsumerBinder interface {
 	Consumer(ctx context.Context, stream, consumer string) (jetstream.Consumer, error)
 }
 
-// jsDrainFetcher adapts a jetstream.Consumer to DrainFetcher.
+// jsDrainFetcher adapts a jetstream.Consumer to DrainFetcher. It reads
+// through one pull iterator (one subscription) for as long as its drain
+// runs, opened on the first fetch.
+//
+// A per-fetch pull request ends on the client's own timer (one second after
+// the request's expiry, or after the send for a no-wait request), while the
+// server delivers into it until it sees the request's subscription gone; on
+// a loaded server that gap was wide, and each message delivered into it
+// waited out the consumer's ack wait (30 s) before anyone saw it. The
+// iterator's subscription outlives every request it sends, so a delivery
+// always finds a reader. It is closed by draining (Close): the server
+// processes the unsubscribe in order, every message it delivered before
+// that reaches the client, and handBack returns each one at once.
 type jsDrainFetcher struct {
 	cons jetstream.Consumer
 	// logger reports a message handBack could not return (nil: discard).
 	logger *slog.Logger
+	// it is the open iterator; nil before the first fetch and after Close.
+	// Fetch and Close are called from the drain's one goroutine.
+	it jetstream.MessagesContext
 }
 
-// Fetch takes what is waiting, up to drainBatchSize, without waiting; when
-// nothing is, it waits for one message, up to drainFetchWait or until ctx
-// ends, so a lone signal is not held for the rest of a batch and a stop
-// does not wait out the fetch.
-//
-// The wait is the server's (FetchMaxWait), never ctx's: a pull request the
-// client stops reading while the server can still deliver into it parks
-// what the server delivers until the consumer's ack wait (30 s) ends. When
-// ctx ends first, Fetch returns at once and hands back what still arrives
-// for the request (handBack).
-func (f jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
-	out, err := collect(f.cons.FetchNoWait(drainBatchSize))
-	if len(out) > 0 || err != nil {
-		return out, err
-	}
+// Fetch waits for a first message, up to drainFetchWait or until ctx ends,
+// then adds what the subscription already holds, up to drainBatchSize. A
+// stop (ctx) returns at once and closes the iterator; an iterator error
+// closes it too, and the next fetch opens a new one. A fetch that waited
+// in vain checks that the consumer still exists (one request per wait).
+func (f *jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 	if err := ctx.Err(); err != nil {
+		f.Close()
 		return nil, err
 	}
-	mb, err := f.cons.Fetch(1, jetstream.FetchMaxWait(drainFetchWait))
-	if err != nil {
-		return nil, err
-	}
-	msgs := mb.Messages()
-	for {
-		select {
-		case m, ok := <-msgs:
-			if !ok {
-				return out, batchErr(mb)
-			}
-			out = append(out, m)
-		case <-ctx.Done():
-			// A message already in out is returned and settled by the
-			// caller (Drain.Run processes what a failed fetch delivered).
-			go handBack(msgs, f.logger)
-			return out, ctx.Err()
+	if f.it == nil {
+		// The iterator holds up to one batch beyond the one in hand; their
+		// ack timers run meanwhile. A held message is next batch's and is
+		// reset (InProgress) when that batch starts, so it waits at most one
+		// batch's ingest (drainIngestTimeout, 20 s), inside the ack wait
+		// (30 s). Run closes the fetcher before any longer wait (a pause).
+		it, err := f.cons.Messages(jetstream.PullMaxMessages(drainBatchSize))
+		if err != nil {
+			return nil, err
 		}
+		f.it = it
 	}
+	wctx, cancel := context.WithTimeout(ctx, drainFetchWait)
+	m, err := f.it.Next(jetstream.NextContext(wctx))
+	cancel()
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		f.Close()
+		return nil, ctx.Err()
+	case errors.Is(err, context.DeadlineExceeded):
+		// Idle. The iterator re-pulls through a lost consumer without an
+		// error, so the idle tick asks for the consumer: a gone one ends
+		// the drain (consumerGone) and its supervisor binds again.
+		ictx, icancel := context.WithTimeout(ctx, drainFetchWait)
+		_, err := f.cons.Info(ictx)
+		icancel()
+		if err != nil && consumerGone(err) {
+			f.Close()
+			return nil, err
+		}
+		// Any other failure (a busy server, a short outage) is not a
+		// fetch failure: the iterator keeps its subscription and the next
+		// idle tick asks again.
+		return nil, nil
+	default:
+		f.Close()
+		return nil, err
+	}
+	out := []DrainMessage{m}
+	for len(out) < drainBatchSize {
+		m, err := f.it.Next(jetstream.NextMaxWait(drainTopUpWait))
+		if err != nil {
+			if errors.Is(err, nats.ErrTimeout) {
+				break
+			}
+			// The caller settles what is in hand (Drain.Run processes
+			// what a failed fetch delivered).
+			f.Close()
+			return out, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }
 
-// handBack naks, for immediate redelivery, every message a pull request
-// still yields after its fetch stopped waiting, until the request ends
-// (within drainFetchWait and the client's one second of slack). A nak that
-// fails (the connection closed at shutdown) leaves the message to the ack
-// wait; that is logged.
-func handBack(msgs <-chan jetstream.Msg, logger *slog.Logger) {
-	for m := range msgs {
+var _ drainFetchCloser = (*jsDrainFetcher)(nil)
+
+// Close drains the iterator: no new pull requests, and what the server
+// delivered before it saw the unsubscribe is handed back (handBack).
+func (f *jsDrainFetcher) Close() {
+	if f.it == nil {
+		return
+	}
+	it := f.it
+	f.it = nil
+	it.Drain()
+	handBack(it, f.logger)
+}
+
+// handBack naks, for immediate redelivery, every message a drained
+// iterator still yields, until it is closed or drainHandBackWait passed. It
+// runs before the drain returns, so a shutdown that closes the connection
+// next does not cut it short. A message it could not return (a failed nak,
+// or the wait ran out) waits out the consumer's ack wait; that is logged.
+func handBack(it jetstream.MessagesContext, logger *slog.Logger) {
+	deadline := time.Now().Add(drainHandBackWait)
+	for {
+		left := time.Until(deadline)
+		if left <= 0 {
+			if logger != nil {
+				logger.Warn("security signal drain: stopped handing back prefetched signals; any left are redelivered after the consumer's ack wait",
+					"waited", drainHandBackWait.String())
+			}
+			it.Stop()
+			return
+		}
+		m, err := it.Next(jetstream.NextMaxWait(left))
+		if err != nil {
+			if errors.Is(err, nats.ErrTimeout) {
+				continue
+			}
+			return
+		}
 		if err := m.Nak(); err != nil && logger != nil {
 			logger.Warn("security signal drain: a signal delivered as the drain stopped could not be handed back; it is redelivered after the consumer's ack wait",
 				"subject", m.Subject(), "err", err)
 		}
 	}
-}
-
-func collect(mb jetstream.MessageBatch, err error) ([]DrainMessage, error) {
-	if err != nil {
-		return nil, err
-	}
-	var out []DrainMessage
-	for m := range mb.Messages() {
-		out = append(out, m)
-	}
-	return out, batchErr(mb)
-}
-
-// batchErr is the error that ended mb; an expiry or an empty consumer is
-// none.
-func batchErr(mb jetstream.MessageBatch) error {
-	if berr := mb.Error(); berr != nil && !errors.Is(berr, context.DeadlineExceeded) && !errors.Is(berr, jetstream.ErrNoMessages) {
-		return berr
-	}
-	return nil
 }
 
 // BindGatewaySignalDrain binds the consumer of cfg.Stream (the content
@@ -210,7 +271,7 @@ func BindGatewaySignalDrain(ctx context.Context, js SignalConsumerBinder, cfg Dr
 	if logger == nil {
 		logger = slog.Default()
 	}
-	cfg.Fetch = jsDrainFetcher{cons: cons, logger: logger.With("signal_stream", cfg.Stream.Label)}
+	cfg.Fetch = &jsDrainFetcher{cons: cons, logger: logger.With("signal_stream", cfg.Stream.Label)}
 	return NewDrain(cfg)
 }
 

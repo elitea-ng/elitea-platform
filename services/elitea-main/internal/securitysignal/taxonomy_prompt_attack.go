@@ -21,6 +21,23 @@ const TypeRepeatedPromptAttack = "derived.repeated_prompt_attack"
 // user as subject.
 const TypeInjectionSource = "derived.injection_source"
 
+// TypeInjectionAuthor: content.prompt_injection whose provenance.author is
+// one person, read by 3 distinct other people in 24 hours (ADR-0058
+// decision 5; E1.18b, issue 2652). It names the author in
+// provenance.author, never as the subject, and notifies only.
+const TypeInjectionAuthor = "derived.injection_author"
+
+// injectionAuthorTypesV1 is registered through builtinSets (taxonomy 1.9.0).
+var injectionAuthorTypesV1 = []Type{
+	{
+		Name:         TypeInjectionAuthor,
+		Title:        "One author's content injected into other people's runs",
+		Dispositions: []Disposition{observed},
+		NoCoalesce:   true,
+		Severity:     uniform(SeverityHigh, observed),
+	},
+}
+
 // promptAttackRuleTypesV1 is registered through builtinSets (taxonomy 1.7.0).
 var promptAttackRuleTypesV1 = []Type{
 	{

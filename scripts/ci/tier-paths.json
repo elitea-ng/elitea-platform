@@ -157,6 +157,7 @@
         "libs/rust/local-tools/src/handoff/secret_rules.json",
         "libs/rust/agent-runtime/tests/fixtures/untrusted_*.json",
         "libs/rust/agent-runtime/tests/fixtures/deepwiki_ask_golden.json",
+        "libs/rust/agent-runtime/tests/fixtures/indexing_proposal_golden.json",
         "libs/jsonschema/guardrail/**"
       ]
     },

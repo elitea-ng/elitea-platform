@@ -51,6 +51,9 @@ type Listing struct {
 	Types     []string
 	Default   Settings
 	Effective Settings
+	// NotifyOnly is the rule's flag (Rule.NotifyOnly): no override changes
+	// it.
+	NotifyOnly bool
 }
 
 // Config builds an Evaluator.
@@ -119,7 +122,7 @@ func (ev *Evaluator) Rules() []Listing {
 	for _, r := range ev.rules {
 		out = append(out, Listing{
 			ID: r.ID, Title: r.Title, Types: slices.Clone(r.Types),
-			Default: defaults(r), Effective: ev.effective(r),
+			Default: defaults(r), Effective: ev.effective(r), NotifyOnly: r.NotifyOnly,
 		})
 	}
 	return out

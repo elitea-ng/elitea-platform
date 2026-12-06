@@ -1304,7 +1304,12 @@ impl Runner<'_> {
                     Preparation::Ready(prepared) => prepared,
                     Preparation::Model(mut prepared, chunk_plan) => {
                         match self
-                            .fulfil_model_step(chunk_plan, prepared.plan, prepared.explicit_model)
+                            .fulfil_model_step(
+                                chunk_plan,
+                                &prepared.reference.key,
+                                prepared.plan,
+                                prepared.explicit_model,
+                            )
                             .await
                         {
                             Ok(Some(chunks)) => {
@@ -1502,12 +1507,13 @@ impl Runner<'_> {
     async fn fulfil_model_step(
         &mut self,
         plan: ChunkPlan,
+        document: &str,
         decided: Plan,
         explicit_model: bool,
     ) -> Result<Option<Vec<Chunk>>, Halt> {
         let context = StepContext::new(self.runtime, self.run, self.model);
         let (env, alive) = (context.env(), context.alive());
-        let end = self.steps.fulfil(plan, &env, &alive).await;
+        let end = self.steps.fulfil(plan, document, &env, &alive).await;
         self.settle(end, decided, explicit_model)
     }
 
