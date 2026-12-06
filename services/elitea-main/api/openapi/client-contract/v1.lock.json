@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.74",
+  "client_contract": "1.75",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -20508,6 +20508,13 @@
                       },
                       "project_id": {
                         "type": "integer"
+                      },
+                      "scope": {
+                        "type": "string",
+                        "enum": [
+                          "platform",
+                          "project"
+                        ]
                       },
                       "updated_at": {
                         "type": "string",
@@ -41265,6 +41272,13 @@
                 },
                 "project_id": {
                   "type": "integer"
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "platform",
+                    "project"
+                  ]
                 },
                 "updated_at": {
                   "type": "string",

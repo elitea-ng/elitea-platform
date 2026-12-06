@@ -190,5 +190,5 @@ INSERT INTO centry.notifications (
 ) VALUES (
     sqlc.arg('notification_uuid')::text::uuid, FALSE,
     sqlc.arg('project_id')::integer, sqlc.arg('user_id')::integer,
-    sqlc.arg('meta')::jsonb, 'artifact_bucket_expiring', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+    sqlc.arg('meta')::jsonb, 'artifact_bucket_expiring', now(), now()
 ) ON CONFLICT (uuid) DO NOTHING;

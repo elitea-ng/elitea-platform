@@ -44,6 +44,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -447,6 +448,15 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 	}
 	if _, err := auditexport.DeleteUserDeadLetters(ctx, tx, deadLetterIDs); err != nil {
 		slog.ErrorContext(ctx, "could not delete the deleted users' export dead letters", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
+	// The approval ledger forgets the deleted people in this transaction
+	// (ADR-0058 decision 7, issue 2484): their decisions stay as evidence
+	// of the run and read as actor_kind erased. A failure rolls the delete
+	// back.
+	if _, err := repos.EraseApprovalActors(ctx, tx, deadLetterIDs); err != nil {
+		slog.ErrorContext(ctx, "could not erase the deleted users from the approval ledger", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}

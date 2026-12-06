@@ -40,6 +40,17 @@ describe('notifications stream', () => {
     expect(isNotificationForProject({ id: '4', event: 'notifications_notify', data: '{oops' }, 7)).toBe(false);
   });
 
+  it('accepts a platform notification on any project bell (client contract 1.75, issue 2485)', () => {
+    const platform = (extra: Record<string, unknown>) =>
+      JSON.stringify({ id: 5, uuid: 'n-5', is_seen: false, project_id: 0, user_id: 2, meta: {}, created_at: 'x', updated_at: null, event_type: 'personal_access_token_expiring', ...extra });
+    expect(isNotificationForProject({ id: '5', event: 'notifications_notify', data: platform({ scope: 'platform' }) }, 7)).toBe(true);
+    // A server before 1.75 sends no scope: project_id 0 still reads as platform.
+    expect(isNotificationForProject({ id: '5', event: 'notifications_notify', data: platform({}) }, 7)).toBe(true);
+    // An unknown future scope is read by project_id, not refused.
+    expect(isNotificationForProject({ id: '5', event: 'notifications_notify', data: platform({ scope: 'tenant' }) }, 7)).toBe(true);
+    expect(isNotificationForProject({ id: '4', event: 'notifications_notify', data: JSON.stringify({ ...JSON.parse(frame(8)), scope: 'project' }) }, 7)).toBe(false);
+  });
+
   it('starts at the high-water mark, refreshes on notify, resumes from the cursor and is project-scoped', async () => {
     const { transport, connections } = fakeStreamTransport();
     const onNotification = jest.fn();

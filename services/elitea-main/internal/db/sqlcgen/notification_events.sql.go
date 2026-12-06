@@ -48,15 +48,15 @@ type ListCurrentNotificationEventsAfterParams struct {
 }
 
 type ListCurrentNotificationEventsAfterRow struct {
-	ID        int32            `db:"id" json:"id"`
-	Uuid      string           `db:"uuid" json:"uuid"`
-	IsSeen    bool             `db:"is_seen" json:"is_seen"`
-	ProjectID int32            `db:"project_id" json:"project_id"`
-	UserID    int32            `db:"user_id" json:"user_id"`
-	Meta      []byte           `db:"meta" json:"meta"`
-	EventType string           `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID        int32              `db:"id" json:"id"`
+	Uuid      string             `db:"uuid" json:"uuid"`
+	IsSeen    bool               `db:"is_seen" json:"is_seen"`
+	ProjectID *int32             `db:"project_id" json:"project_id"`
+	UserID    int32              `db:"user_id" json:"user_id"`
+	Meta      []byte             `db:"meta" json:"meta"`
+	EventType string             `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) ListCurrentNotificationEventsAfter(ctx context.Context, arg ListCurrentNotificationEventsAfterParams) ([]ListCurrentNotificationEventsAfterRow, error) {
