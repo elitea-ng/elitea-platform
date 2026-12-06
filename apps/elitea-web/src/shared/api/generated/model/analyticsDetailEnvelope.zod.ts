@@ -43,6 +43,7 @@
 import * as zod from "zod";
 import { AgentAnalytics } from "./agentAnalytics.zod";
 import { AnalyticsKpis } from "./analyticsKpis.zod";
+import { AnalyticsUserDailyPoint } from "./analyticsUserDailyPoint.zod";
 import { ToolAnalytics } from "./toolAnalytics.zod";
 
 export const AnalyticsDetailEnvelope = zod
@@ -78,7 +79,11 @@ export const AnalyticsDetailEnvelope = zod
       .describe(
         "Published when tool_dimension_available is true, and NO key at all when it is false. On the agents detail branch they are the PROJECT's tools, not the requested agent's: elitea_runtime.tool_call_records carries the project and the producing row, not the agent that composed the turn, so a per-agent split would need a correlation that does not exist and is not faked. On the users detail branch they are the tools run for the person (actor_user_id); an agent turn's inner tool call records no person and is not counted there.\n",
       ),
-    daily_usage: zod.array(zod.looseObject({})),
+    daily_usage: zod
+      .array(AnalyticsUserDailyPoint)
+      .describe(
+        "One row per UTC day with activity on the users detail branch (analytics/handler.go usersDetail, domain UserDailyPoint). The agents and tools detail branches answer an empty array.\n",
+      ),
   })
   .describe(
     "NOTE(W2): detail envelope of internal/api/v2/analytics/handler.go: agents (users+tools), tools (users+agents), users (agents+tools, ADR-0058 E10.6). The pair of sibling arrays differs per entity, so the three sibling arrays (users/agents/tools) are declared optional; daily_usage is required — every variant emits it.\n",

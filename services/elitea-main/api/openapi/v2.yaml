@@ -16950,6 +16950,28 @@ components:
         The Users tab's list. Source — internal/api/v2/analytics/handler.go's
         Users.
 
+    AnalyticsUserDailyPoint:
+      type: object
+      required: [date, llm]
+      properties:
+        date:
+          type: string
+          description: The UTC day, YYYY-MM-DD.
+        llm:
+          type: integer
+          description: >
+            The person's completed model calls that day, with the calls of
+            unattended runs left out (the Users tab's filter).
+        tool:
+          type: integer
+          description: >
+            The person's tool calls that day. ABSENT when
+            tool_dimension_available is false, so an unrecorded series is not
+            drawn as zero.
+      description: >
+        One UTC day of one person's activity
+        (internal/domain/analytics/types.go UserDailyPoint, ADR-0058 E10.6).
+
     AnalyticsDetailEnvelope:
       type: object
       # `kpis` is NOT required, and never was emitted: all three detail branches
@@ -17012,16 +17034,11 @@ components:
             and is not counted there.
         daily_usage:
           type: array
-          items:
-            type: object
-            x-elitea-passthrough: >-
-              NOTE(W2): the row shape differs per branch. The agents and tools
-              branches answer an empty array. The users branch
-              (analytics/handler.go usersDetail) answers one row per UTC day
-              with activity: `date` (YYYY-MM-DD), `llm` (the person's
-              completed model calls, unattended runs left out) and `tool` (the
-              person's tool calls, ABSENT when tool_dimension_available is
-              false).
+          items: { $ref: '#/components/schemas/AnalyticsUserDailyPoint' }
+          description: >
+            One row per UTC day with activity on the users detail branch
+            (analytics/handler.go usersDetail, domain UserDailyPoint). The
+            agents and tools detail branches answer an empty array.
       description: >
         NOTE(W2): detail envelope of internal/api/v2/analytics/handler.go:
         agents (users+tools), tools (users+agents), users (agents+tools,
