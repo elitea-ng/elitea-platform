@@ -134,20 +134,36 @@ impl SandboxFailure {
         Self::Other,
     ];
 
+    /// The gRPC status this reason mirrors (a failed submission's status),
+    /// if it is one.
+    const fn status(self) -> Option<tonic::Code> {
+        match self {
+            Self::DeadlineExceeded => Some(tonic::Code::DeadlineExceeded),
+            Self::Unavailable => Some(tonic::Code::Unavailable),
+            Self::ResourceExhausted => Some(tonic::Code::ResourceExhausted),
+            Self::PermissionDenied => Some(tonic::Code::PermissionDenied),
+            Self::FailedPrecondition => Some(tonic::Code::FailedPrecondition),
+            _ => None,
+        }
+    }
+
+    /// The `reason` label value. A reason that mirrors a gRPC status is
+    /// labelled with that status's own name (tonic's `Code`, in snake case:
+    /// `deadline_exceeded`), so the label cannot drift from the status, and
+    /// it is a metric label value, not a fault code.
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
+    pub fn label(self) -> String {
+        if let Some(code) = self.status() {
+            return snake_case(&format!("{code:?}"));
+        }
         match self {
             Self::Invalid => "invalid",
             Self::Authorization => "authorization",
             Self::Rejected => "rejected",
-            Self::DeadlineExceeded => "deadline_exceeded",
-            Self::Unavailable => "unavailable",
-            Self::ResourceExhausted => "resource_exhausted",
-            Self::PermissionDenied => "permission_denied",
-            Self::FailedPrecondition => "failed_precondition",
             Self::InvalidReceipt => "invalid_receipt",
-            Self::Other => "other",
+            _ => "other",
         }
+        .to_owned()
     }
 
     const fn index(self) -> usize {
@@ -236,7 +252,7 @@ impl WorkerMetrics {
                     "elitea_worker_sandbox_failures_total",
                     "Code sandbox submissions that failed, by reason.",
                     REASON_LABEL,
-                    &[reason.as_str()],
+                    &[reason.label().as_str()],
                 )
             })
             .collect();
@@ -459,6 +475,22 @@ fn refused(kind: RuntimeFailureKind) -> bool {
     )
 }
 
+/// `DeadlineExceeded` -> `deadline_exceeded`.
+fn snake_case(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    for (i, ch) in name.chars().enumerate() {
+        if ch.is_ascii_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 /// The reason label of a failed sandbox submission.
 #[must_use]
 pub fn sandbox_failure(error: &SandboxCallError) -> SandboxFailure {
@@ -566,6 +598,26 @@ mod tests {
             OutcomeClass::Ok
         );
         assert_eq!(tool_outcome(&serde_json::json!("text")), OutcomeClass::Ok);
+    }
+
+    #[test]
+    fn sandbox_status_reasons_are_labelled_with_the_status_name() {
+        let labels = SandboxFailure::ALL.map(SandboxFailure::label);
+        assert_eq!(
+            labels,
+            [
+                "invalid",
+                "authorization",
+                "rejected",
+                "deadline_exceeded",
+                "unavailable",
+                "resource_exhausted",
+                "permission_denied",
+                "failed_precondition",
+                "invalid_receipt",
+                "other",
+            ]
+        );
     }
 
     #[test]

@@ -163,7 +163,7 @@ enum Metric {
 
 #[derive(Debug)]
 struct Series {
-    label_values: Vec<&'static str>,
+    label_values: Vec<String>,
     metric: Metric,
 }
 
@@ -279,13 +279,16 @@ impl Registry {
         name: &'static str,
         help: &'static str,
         label_names: &'static [&'static str],
-        label_values: &[&'static str],
+        label_values: &[&str],
     ) -> Counter {
         let counter = Counter::default();
         self.family(name, help, Kind::Counter, label_names)
             .series
             .push(Series {
-                label_values: label_values.to_vec(),
+                label_values: label_values
+                    .iter()
+                    .map(|value| (*value).to_owned())
+                    .collect(),
                 metric: Metric::Counter(counter.clone()),
             });
         counter
@@ -300,13 +303,16 @@ impl Registry {
         help: &'static str,
         bounds: &'static [f64],
         label_names: &'static [&'static str],
-        label_values: &[&'static str],
+        label_values: &[&str],
     ) -> Histogram {
         let histogram = Histogram::new(bounds);
         self.family(name, help, Kind::Histogram, label_names)
             .series
             .push(Series {
-                label_values: label_values.to_vec(),
+                label_values: label_values
+                    .iter()
+                    .map(|value| (*value).to_owned())
+                    .collect(),
                 metric: Metric::Histogram(histogram.clone()),
             });
         histogram
@@ -413,7 +419,7 @@ fn encode_histogram(out: &mut String, family: &Family, series: &Series, histogra
     let _ = writeln!(out, "{}_count{plain} {count}", family.name);
 }
 
-fn render_labels(names: &[&str], values: &[&str], le: Option<&str>) -> String {
+fn render_labels(names: &[&str], values: &[String], le: Option<&str>) -> String {
     if names.is_empty() && le.is_none() {
         return String::new();
     }
