@@ -195,15 +195,32 @@ jobs:
         if: ${{ !cancelled() && steps.reach.outputs.rust == 'true' }}
         run: bash scripts/ci/assert-rust-toolchain.sh
       # The RustSec advisory database, cloned ONCE for every manifest below
-      # (each `cargo deny check` then runs with the global --offline). GitHub
-      # answers the clone with a transient refusal now and then ("could not
-      # read Username"), so the fetch has a bounded retry and fails with a
-      # message that says what failed when the database stays unreachable.
-      - name: Fetch the advisory database (bounded retry)
+      # (each `cargo deny check` then runs with the global --offline).
+      #
+      # The clone is AUTHENTICATED with the job's read-only token. An
+      # anonymous git-over-https clone of github.com from the self-hosted
+      # pool's shared egress address is refused (answered as a credential
+      # prompt, "could not read Username"), and no retry changes that.
+      # cargo-deny clones with the git CLI, which reads extra configuration
+      # from GIT_CONFIG_COUNT/KEY/VALUE, so the header reaches its own clone
+      # into its own directory ($CARGO_HOME/advisory-dbs/advisory-db-<hash>):
+      # nothing has to know that hashed path. The header is scoped to
+      # https://github.com/ and the token is masked in the log.
+      #
+      # The bounded retry stays for a real blip.
+      - name: Fetch the advisory database (authenticated, bounded retry)
         id: advisory-db
         if: ${{ !cancelled() && steps.reach.outputs.rust == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
+          basic="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::${basic}"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${basic}"
+          export GIT_TERMINAL_PROMPT=0
           for attempt in 1 2 3 4; do
             if cargo deny --manifest-path libs/rust/Cargo.toml fetch db; then
               exit 0
@@ -213,7 +230,7 @@ jobs:
               sleep $((attempt * 15))
             fi
           done
-          echo "::error::cargo deny could not fetch the RustSec advisory database after 4 attempts; no manifest was scanned"
+          echo "::error::cargo deny could not fetch the RustSec advisory database after 4 attempts (authenticated with the job token); no manifest was scanned"
           exit 1
       # Only after the database arrived: without it every --offline check
       # would fail, once per workspace, after the fetch step already said why.

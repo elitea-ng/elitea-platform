@@ -300,7 +300,7 @@ fn span_export_reported(env: &[(&str, &str)]) -> String {
     match line {
         Ok(Some(line)) => line,
         Ok(None) => panic!("the extractor exited without its serving line"),
-        Err(_) => panic!("no serving line within {SERVING_LINE_TIMEOUT:?}"),
+        Err(error) => panic!("no serving line within {SERVING_LINE_TIMEOUT:?}: {error}"),
     }
 }
 
