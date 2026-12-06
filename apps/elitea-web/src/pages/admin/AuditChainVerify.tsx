@@ -1,0 +1,84 @@
+/**
+ * "Verify integrity" in the Audit Trail header (ADR-0058 E10.7, issue 2479).
+ *
+ * Rendered only for an operator whose capability document holds
+ * `audit_trail_view` (presentation only: the route is gated server-side on
+ * `models.admin.audit_trail.view`). Click-only and bounded: see
+ * `./useAuditChainVerify`. A walk the bound stopped reads "partially
+ * verified", never "verified"; a break names the first chain position that
+ * does not verify and the row there. No row content is shown.
+ */
+import type { ReactNode } from 'react';
+
+import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import CircularProgress from '@mui/material/CircularProgress';
+
+import { t } from '@/shared/i18n';
+
+import { useAdminConsole } from './api/adminConsoleApi';
+import { useAuditChainVerify, type AuditChainOutcome } from './useAuditChainVerify';
+
+function outcomeText(outcome: AuditChainOutcome): string {
+  switch (outcome.kind) {
+    case 'verified':
+      return t('pages.admin.audit.verify.verified', 'Verified: {{count}} rows hold, through position {{head}}.', {
+        count: outcome.report.checked,
+        head: outcome.report.head_seq,
+      });
+    case 'partial':
+      return t(
+        'pages.admin.audit.verify.partial',
+        'Partially verified: {{count}} rows hold; positions from {{next}} are not checked yet.',
+        { count: outcome.report.checked, next: outcome.report.next_from ?? '' },
+      );
+    case 'broken':
+      return t(
+        'pages.admin.audit.verify.broken',
+        'Chain broken at position {{position}} (row {{row}}, {{reason}}).',
+        {
+          position: outcome.report.break?.partition_seq ?? '',
+          row: outcome.report.break?.row_id ?? '—',
+          reason: outcome.report.break?.reason ?? '',
+        },
+      );
+    case 'failed':
+      return t('pages.admin.audit.verify.failed', 'The integrity check could not run.');
+  }
+}
+
+const SEVERITY = { verified: 'success', partial: 'warning', broken: 'error', failed: 'error' } as const;
+
+export function AuditChainVerify(): ReactNode {
+  const holds = useAdminConsole().holdsAction('audit_trail_view') === true;
+  const { outcome, pending, onVerify, onContinue } = useAuditChainVerify();
+  if (!holds) return null;
+
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Button
+        variant="elitea"
+        color="tertiary"
+        size="small"
+        startIcon={pending ? <CircularProgress size={14} /> : <VerifiedUserOutlinedIcon fontSize="small" />}
+        onClick={onVerify}
+        disabled={pending}
+        data-testid="admin-audit-verify"
+      >
+        {t('pages.admin.audit.verify.action', 'Verify integrity')}
+      </Button>
+      {outcome === null ? null : (
+        <Alert severity={SEVERITY[outcome.kind]} data-testid="admin-audit-verify-result" sx={{ py: 0 }}>
+          {outcomeText(outcome)}
+        </Alert>
+      )}
+      {outcome?.kind === 'partial' ? (
+        <Button size="small" onClick={onContinue} disabled={pending} data-testid="admin-audit-verify-continue">
+          {t('pages.admin.audit.verify.continue', 'Continue')}
+        </Button>
+      ) : null}
+    </Box>
+  );
+}

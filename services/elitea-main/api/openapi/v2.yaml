@@ -48744,6 +48744,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuditChainVerification'
+              examples:
+                holds:
+                  summary: The whole chain after the prune anchor verifies
+                  value: { ok: true, partition: '0', from: 1201, checked: 5310, head_seq: 6510, pruned_through: 1200, truncated: false, next_from: null, unchained: 42, break: null }
+                partial:
+                  summary: The row bound stopped the walk; what it checked holds
+                  value: { ok: true, partition: '0', from: 1, checked: 100000, head_seq: 250000, pruned_through: 0, truncated: true, next_from: 100001, unchained: 0, break: null }
+                broken:
+                  summary: A stored row was changed after it was written
+                  value: { ok: false, partition: '0', from: 1, checked: 811, head_seq: 6510, pruned_through: 0, truncated: false, next_from: null, unchained: 0, break: { partition_seq: 812, row_id: 90412, reason: 'hash does not match the event content' } }
         '400':
           description: A from below 1 or a limit outside 1 to 1000000
           content:
