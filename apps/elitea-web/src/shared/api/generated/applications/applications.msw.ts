@@ -87,6 +87,7 @@ import type {
   ApplicationVersionDetailExpanded,
   AuthorDetail,
   ClearAgentMemory200,
+  ConfirmBuilderChangeset200,
   ConversationRunList,
   CopyAgentMemory200,
   DefaultIcon,
@@ -16378,6 +16379,21 @@ export const getUploadProjectIconResponseMock = (
   ...overrideResponse,
 });
 
+export const getConfirmBuilderChangesetResponseMock = (
+  overrideResponse: Partial<Extract<ConfirmBuilderChangeset200, object>> = {},
+): ConfirmBuilderChangeset200 => ({
+  status: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  changeset_id: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  confirmed_by: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  ...overrideResponse,
+});
+
 export const getGetPipelineInboundTriggerResponseMock =
   (): PipelineInboundTrigger => ({
     configured: true,
@@ -20569,6 +20585,32 @@ export const getDeleteProjectIconMockHandler = (
   );
 };
 
+export const getConfirmBuilderChangesetMockHandler = (
+  overrideResponse?:
+    | ConfirmBuilderChangeset200
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ConfirmBuilderChangeset200> | ConfirmBuilderChangeset200),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/builder/changesets/:projectId/:changesetId/confirm",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getConfirmBuilderChangesetResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetPipelineInboundTriggerMockHandler = (
   overrideResponse?:
     | PipelineInboundTrigger
@@ -20969,6 +21011,7 @@ export const getApplicationsMock = () => [
   getListProjectIconsMockHandler(),
   getUploadProjectIconMockHandler(),
   getDeleteProjectIconMockHandler(),
+  getConfirmBuilderChangesetMockHandler(),
   getGetPipelineInboundTriggerMockHandler(),
   getRotatePipelineInboundTriggerMockHandler(),
   getRevokePipelineInboundTriggerMockHandler(),

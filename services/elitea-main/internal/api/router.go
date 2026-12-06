@@ -861,6 +861,9 @@ type RouterConfig struct {
 	// groups refusing it too, which is the state of a deployment that issues
 	// none.
 	RunTokens apimw.RunTokenValidator
+	// MCPInternalOBO verifies eio1. internal OBO run tokens exclusively on the
+	// internal MCP route group (/app/{projectID}/mcp*).
+	MCPInternalOBO apimw.InternalOBOValidator
 	// ConfigConnectionChecker performs the real, minimal provider round trip
 	// backing /configurations/check_connection(s) (#319). nil leaves those
 	// routes reporting an honest "not available" failure rather than the
@@ -1830,6 +1833,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		config.RunTokens = scope
 		return config
 	}
+	withInternalOBO := func(validator apimw.InternalOBOValidator) apimw.AuthConfig {
+		config := baseAuth
+		if validator != nil {
+			config.InternalOBO = &apimw.InternalOBOScope{
+				Validator: validator,
+				Project:   artifactRouteProject,
+			}
+		}
+		return config
+	}
 
 	// The project-create pipeline, built ONCE and shared by every mount that
 	// needs it: the projects route, the support assistant, and the two readers
@@ -2545,7 +2558,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}
 	}
 	mountMCPServerRoutes(
-		r, cfg.Pool, permissionResolver, authenticate, cfg.MCPAgentStart, cfg.MCPToolkitExecute,
+		r, cfg.Pool, permissionResolver, apimw.Auth(withInternalOBO(cfg.MCPInternalOBO)), cfg.MCPAgentStart, cfg.MCPToolkitExecute,
 		toolkitHandler, configurationsHandler, coreHandler, prebuiltMCPVault, cfg.CurrentNotificationStore,
 		cfg.ToolkitArgumentSchemas, cfg.MCPToolkitRun, personalProjects,
 		cfg.InternalConfigurationTools, draftHandler, cfg.ToolkitDiscovery, convHandler, folderHandler,
@@ -6167,6 +6180,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.Get("/tools_list/default/{projectID}", mcpHandler.ToolsList)
 					r.Post("/tools_call/default/{projectID}", mcpHandler.ToolsCall)
 					r.Get("/internal_mcp_pat_status/prompt_lib/{projectID}/{toolkitType}", mcpHandler.InternalMCPPATStatus)
+					r.Post("/builder/changesets/{projectID}/{changesetID}/confirm", mcpHandler.ConfirmChangeset)
 				})
 
 				// Import wizard

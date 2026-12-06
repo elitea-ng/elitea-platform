@@ -4,6 +4,7 @@ import type { Tag } from '@/entities/tag';
 import { areContextBlocksEqual, contextBlockForSave, readContextBlock, type ContextBlock } from '@/features/agents';
 import { areAgentLlmSettingsEqual, toAgentLlmSettings, type AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 import type { ApplicationVersionDetail, OutputContract } from '@/shared/api/generated/model';
+import { normalizeInternalToolNames } from '@/shared/api/runtimeCapabilities';
 import { areSoulDraftsEqual, soulDraftProblems, soulToDraft, type AgentSoulDraft } from '@/shared/lib/agentSoulDraft';
 import { areOutputContractsEqual, readOutputContract } from '@/shared/ui/OutputContractField';
 
@@ -148,11 +149,6 @@ export interface EditApplicationVersionFieldsState {
   readonly markSaved: () => void;
 }
 
-function toStringArray(value: unknown): readonly string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === 'string');
-}
-
 /**
  * The generated `VersionTag[]` (`{id?, name?, data?}` — the union of the
  * applications read shape and the looser export/fork echoes) -> the
@@ -179,7 +175,7 @@ function fromVersion(version: ApplicationVersionDetail | undefined): EditApplica
       value: variable.value ?? '',
     })),
     stepLimit: typeof metaRecord['step_limit'] === 'number' ? metaRecord['step_limit'] : undefined,
-    internalTools: toStringArray(metaRecord['internal_tools']),
+    internalTools: normalizeInternalToolNames(metaRecord['internal_tools']),
     llmSettings: toAgentLlmSettings(version?.llm_settings),
     tags: toTags(version),
     notes: typeof metaRecord['notes'] === 'string' ? metaRecord['notes'] : '',
@@ -325,7 +321,7 @@ export function useEditApplicationVersionFields(
         setFields((previous) => ({ ...previous, variables: toVariables(value, previous.variables) }));
         return true;
       case 'version_details.meta.internal_tools':
-        setFields((previous) => ({ ...previous, internalTools: toStringArray(value) }));
+        setFields((previous) => ({ ...previous, internalTools: normalizeInternalToolNames(value) }));
         return true;
       case 'version_details.notes':
         setFields((previous) => ({ ...previous, notes: typeof value === 'string' ? value : '' }));

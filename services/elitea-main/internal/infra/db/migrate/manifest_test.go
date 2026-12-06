@@ -1844,7 +1844,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// skill_file_content_refs, and skill_versions.{manifest_sha256,
 	// frontmatter_json, run_settings} for skill package bundles and Agent
 	// Skills Spec frontmatter. No permission.
-	require.EqualValues(t, 256, Head(tenant))
+	//
+	// 257: tenant/0257_builder_changesets.sql, builder_changesets for durable
+	// fingerprint-deduplicated proposals and atomic single-use apply claims
+	// of the unified elitea_core/builder MCP category (#7383, #7214). No permission.
+	require.EqualValues(t, 257, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

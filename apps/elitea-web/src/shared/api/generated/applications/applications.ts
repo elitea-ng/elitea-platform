@@ -118,6 +118,7 @@ import type {
   ClearAgentMemory200,
   ClientUpgradeRequiredResponse,
   CommentAgentWorkforceProposalBody,
+  ConfirmBuilderChangeset200,
   ConversationRunList,
   CopyAgentMemory200,
   CopyAgentMemoryBody,
@@ -42081,6 +42082,262 @@ export function useDeleteProjectIcon<
   const queryOptions = getDeleteProjectIconQueryOptions(
     projectId,
     name,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type confirmBuilderChangesetResponse200 = {
+  data: ConfirmBuilderChangeset200;
+  status: 200;
+};
+
+export type confirmBuilderChangesetResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type confirmBuilderChangesetResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type confirmBuilderChangesetResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type confirmBuilderChangesetResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type confirmBuilderChangesetResponse409 = {
+  data: N409Response;
+  status: 409;
+};
+
+export type confirmBuilderChangesetResponseSuccess =
+  confirmBuilderChangesetResponse200 & {
+    headers: Headers;
+  };
+export type confirmBuilderChangesetResponseError = (
+  | confirmBuilderChangesetResponse400
+  | confirmBuilderChangesetResponse401
+  | confirmBuilderChangesetResponse403
+  | confirmBuilderChangesetResponse404
+  | confirmBuilderChangesetResponse409
+) & {
+  headers: Headers;
+};
+
+export type confirmBuilderChangesetResponse =
+  confirmBuilderChangesetResponseSuccess | confirmBuilderChangesetResponseError;
+
+export const getConfirmBuilderChangesetUrl = (
+  projectId: string,
+  changesetId: string,
+) => {
+  return `/elitea_core/builder/changesets/${projectId}/${changesetId}/confirm`;
+};
+
+/**
+ * NOTE(W3): internal/api/v2/mcp/builder_execute.go (ConfirmChangeset).
+ * Records interactive user confirmation for a staged destructive builder changeset
+ * before builder_apply executes it. Refuses internal run / OBO tokens.
+ * @summary Confirm a destructive builder changeset as the owning user
+ */
+export const confirmBuilderChangeset = async (
+  projectId: string,
+  changesetId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<confirmBuilderChangesetResponse> => {
+  return eliteaFetch<confirmBuilderChangesetResponse>(
+    getConfirmBuilderChangesetUrl(projectId, changesetId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getConfirmBuilderChangesetQueryKey = (
+  projectId: string,
+  changesetId: string,
+) => {
+  return [
+    "POST",
+    `/elitea_core/builder/changesets/${projectId}/${changesetId}/confirm`,
+  ] as const;
+};
+
+export const getConfirmBuilderChangesetQueryOptions = <
+  TData = Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N409Response,
+>(
+  projectId: string,
+  changesetId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getConfirmBuilderChangesetQueryKey(projectId, changesetId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof confirmBuilderChangeset>>
+  > = ({ signal }) =>
+    confirmBuilderChangeset(projectId, changesetId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      changesetId !== null &&
+      changesetId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ConfirmBuilderChangesetQueryResult = NonNullable<
+  Awaited<ReturnType<typeof confirmBuilderChangeset>>
+>;
+export type ConfirmBuilderChangesetQueryError =
+  N400Response | N401Response | N403Response | N404Response | N409Response;
+
+export function useConfirmBuilderChangeset<
+  TData = Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N409Response,
+>(
+  projectId: string,
+  changesetId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+          TError,
+          Awaited<ReturnType<typeof confirmBuilderChangeset>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useConfirmBuilderChangeset<
+  TData = Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N409Response,
+>(
+  projectId: string,
+  changesetId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+          TError,
+          Awaited<ReturnType<typeof confirmBuilderChangeset>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useConfirmBuilderChangeset<
+  TData = Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N409Response,
+>(
+  projectId: string,
+  changesetId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Confirm a destructive builder changeset as the owning user
+ */
+
+export function useConfirmBuilderChangeset<
+  TData = Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N409Response,
+>(
+  projectId: string,
+  changesetId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof confirmBuilderChangeset>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getConfirmBuilderChangesetQueryOptions(
+    projectId,
+    changesetId,
     options,
   );
 

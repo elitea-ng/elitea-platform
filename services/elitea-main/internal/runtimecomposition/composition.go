@@ -184,6 +184,7 @@ type Dependencies struct {
 	ActorTokenIssuer                 storage.ActorTokenIssuer
 	ProjectTokenValidator            storage.ProjectTokenValidator
 	ProjectSystemTokenSource         ProjectSystemTokenSource
+	InternalOBO                      storage.InternalOBOIssuer
 	// RunTokens mints a governed-pinned run's run-scoped
 	// client token (#1461). Built at the composition root with the governed
 	// pins; nil leaves every run's client token the actor's PAT.
@@ -2062,6 +2063,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		runtimeToken.WithBrowserContext(browserContext)
 		if dependencies.RunTokens != nil {
 			runtimeToken.WithRunTokens(dependencies.RunTokens)
+		}
+		if dependencies.InternalOBO != nil {
+			runtimeToken.WithInternalOBO(dependencies.InternalOBO)
 		}
 	}
 	// nestedApplicationVersions is what makes agent-as-tool executable at all:

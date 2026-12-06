@@ -1023,7 +1023,8 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // MANIFEST_ENTRY_COUNT is unchanged.
 // 625 -> 630 (skills package files): listSkillFiles, getSkillFile, putSkillFile, renameSkillFile,
 // deleteSkillFile; MANIFEST_ENTRY_COUNT moved 408 -> 413 alongside them.
-const GENERATED_OPERATION_COUNT = 630;
+// 630 -> 631 (unified builder changeset confirmation): confirmBuilderChangeset.
+const GENERATED_OPERATION_COUNT = 631;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

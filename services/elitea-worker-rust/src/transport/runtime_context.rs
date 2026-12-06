@@ -155,11 +155,12 @@ const MAX_APPLICATION_VERSION_BYTES: usize = 1_024 * 1_024;
 pub(crate) const MAX_ATTACHMENT_OBJECT_BYTES: usize = 6 * 1_024 * 1_024;
 const MAX_TOKEN_BYTES: usize = 16 * 1_024;
 const MAX_RUNTIME_CONTEXT_DEADLINE: Duration = Duration::from_mins(5);
+const INTERNAL_RUN_TOKEN_FIELD: &str = "internal-run-token";
 /// The optional runtime-context fields this worker reads (Main's
-/// `accept_fields`): `workspace` (ADR-0034) and `browser` (ADR-0049). The
-/// `secrets-header-value` field is not read by this worker, so it is not
-/// asked for.
-const ACCEPT_FIELDS: [&str; 2] = [WORKSPACE_FIELD, BROWSER_FIELD];
+/// `accept_fields`): `workspace` (ADR-0034), `browser` (ADR-0049), and
+/// `internal-run-token` (`eio1.` internal OBO). The `secrets-header-value`
+/// field is not read by this worker, so it is not asked for.
+const ACCEPT_FIELDS: [&str; 3] = [WORKSPACE_FIELD, BROWSER_FIELD, INTERNAL_RUN_TOKEN_FIELD];
 
 /// Immutable policy for the dedicated runtime-context channel.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -343,6 +344,8 @@ pub(crate) struct ClaimScopedEliteaContext {
     workspace: Option<WorkspaceRuntimeContext>,
     /// ADR-0049: present only when the project allows the cloud browser.
     browser: Option<BrowserRuntimeContext>,
+    /// Claim-bound `eio1.` internal OBO token, erased on drop.
+    internal_run_token: Option<Zeroizing<String>>,
 }
 
 impl ClaimScopedEliteaContext {
@@ -378,6 +381,14 @@ impl ClaimScopedEliteaContext {
     #[must_use]
     pub(crate) const fn browser(&self) -> Option<&BrowserRuntimeContext> {
         self.browser.as_ref()
+    }
+
+    /// Claim-bound `eio1.` internal OBO token for internal MCP calls, if minted.
+    #[must_use]
+    pub(crate) fn internal_run_token(&self) -> Option<elitea_platform_rpc::InternalRunToken> {
+        self.internal_run_token
+            .as_deref()
+            .and_then(|token| elitea_platform_rpc::InternalRunToken::new(token.as_str()))
     }
 
     #[cfg(test)]
@@ -419,6 +430,7 @@ impl ClaimScopedEliteaContext {
             execution_id: execution_id.to_owned(),
             workspace: None,
             browser: None,
+            internal_run_token: None,
         }
     }
 }
@@ -1887,12 +1899,23 @@ fn redeem_response(
             .validate()
             .map_err(RuntimeContextError::InvalidResponse)?;
     }
+    if let Some(obo) = &decoded.internal_run_token
+        && (obo.0.is_empty()
+            || obo.0.len() > MAX_TOKEN_BYTES
+            || !obo.0.starts_with("eio1.")
+            || obo.0.bytes().any(|byte| matches!(byte, b'\r' | b'\n' | 0)))
+    {
+        return Err(RuntimeContextError::AuthorizationFailed(
+            "the runtime context internal_run_token is malformed",
+        ));
+    }
     Ok(ClaimScopedEliteaContext {
         project_id: decoded.project_id,
         token: decoded.token.0,
         execution_id: binding.execution_id.to_owned(),
         workspace: decoded.workspace,
         browser: decoded.browser,
+        internal_run_token: decoded.internal_run_token.map(|secret| secret.0),
     })
 }
 
@@ -2151,6 +2174,8 @@ struct RuntimeContextResponse {
     /// that allows the cloud browser (ADR-0049).
     #[serde(default)]
     browser: Option<BrowserRuntimeContext>,
+    #[serde(default)]
+    internal_run_token: Option<SecretToken>,
 }
 
 #[derive(Deserialize)]
