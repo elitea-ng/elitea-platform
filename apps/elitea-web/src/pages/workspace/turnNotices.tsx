@@ -18,7 +18,7 @@ import type { TurnTranscript } from '@/features/workspace';
 type TurnView = ComponentProps<typeof TurnTranscript>['view'];
 
 /** `view`, its error's notices replaced by what the notices route said, once the turn has ended. */
-export function useTurnRouteNotices(view: TurnView, projectId: string | undefined): TurnView {
+function useTurnRouteNotices(view: TurnView, projectId: string | undefined): TurnView {
   const error = view.error;
   const frame = error === undefined ? undefined : (error.notices?.[0] ?? gatewayRefusalNotice(error));
   const answer = useAnswerBlockedNotices({
