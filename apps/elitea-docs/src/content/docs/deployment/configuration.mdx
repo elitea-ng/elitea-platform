@@ -271,10 +271,29 @@ The collector runs as non-root on a read-only root filesystem (`otelCollector.se
 The chart sets each component's `OTEL_EXPORTER_OTLP_ENDPOINT` (elitea-main, the scheduler, the LLM gateway, DeepWiki, Inventory, elitea-vector and the worker) where you have not set it or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_SDK_DISABLED`:
 
 1. `global.otelEndpoint`, when set;
-2. else the bundled collector, `http://<collector fullname>:4318`, when `otelCollector.enabled`;
+2. else the bundled collector, `http://<collector fullname>:4318`, when `otelCollector.enabled` (`https://<collector fullname>:4317` with `otelCollector.mtls.enabled`, see below);
 3. else `OTEL_SDK_DISABLED=true`, so no component exports to `localhost`. The gateway does not read that variable; with no endpoint it exports nothing.
 
 The worker has no free-form env block, so it always gets this value.
+
+### Client certificates to the collector
+
+Telemetry from a service to the collector is an internal hop, so the collector can require OTLP over gRPC with a client certificate. `otelCollector.mtls.enabled` turns it on; it is `false` in this release, and stays off until every exporter of the platform speaks OTLP/gRPC with a certificate (a later release turns the default on). With it on:
+
+- The chart issues the collector's server certificate and one client certificate per exporting component (elitea-main, the scheduler, the LLM gateway, the worker, DeepWiki, Inventory, elitea-vector and the egress proxy; the DeepWiki and Inventory host and engine containers share their pod's), all from the internal issuer (`certManager.issuers.internal`, or `otelCollector.mtls.issuerRef`). It needs cert-manager: without the `cert-manager.io/v1` API the render fails and names `certManager.issuers.create`.
+- The collector's gRPC receiver (4317) requires a client certificate that chains to that CA. The collector re-reads its files every `otelCollector.mtls.reloadInterval` (1h).
+- Every component exports to `https://<collector fullname>:4317`, with `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` and `OTEL_EXPORTER_OTLP_CLIENT_KEY` pointing at its Secret, mounted at `otelCollector.mtls.clientMountPath` (`/etc/elitea/otel-client`).
+- The plain HTTP port (4318) stays for elitea-main's browser-trace relay alone, through `ELITEA_TRACING_COLLECTOR_ENDPOINT`. The relay forwards what a signed-in browser posted; it is not a service exporting its own telemetry. The collector's NetworkPolicy admits 4317 from the exporting pods and 4318 from elitea-main only.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `otelCollector.mtls.enabled` | `false` | Require a client certificate on the collector's gRPC receiver, and move every exporter to it. |
+| `otelCollector.mtls.issuerRef` | empty | `{name, kind}` of another issuer. Empty: `certManager.issuers.internal`. |
+| `otelCollector.mtls.duration` / `renewBefore` | `2160h` / `720h` | Lifetime of each certificate, and how long before expiry cert-manager renews it. |
+| `otelCollector.mtls.reloadInterval` | `1h` | How often the collector re-reads its server pair and client CA. |
+| `otelCollector.mtls.clientMountPath` | `/etc/elitea/otel-client` | Where each exporting container mounts its certificate. |
+
+cert-manager renews each Secret in place. The collector reloads its files; an exporting pod picks up its renewed pair at its next restart, so roll the workloads within `renewBefore` of a renewal (any upgrade does).
 
 ### Trace sampling and the caller's trace
 
@@ -318,6 +337,22 @@ elitea-main serves Prometheus text on its metrics listener (`ELITEA_AUDIT_EXPORT
 Each carries the labels `http_method`, `http_route` (the registered route pattern, or `unmatched`) and `http_status_code`. No metric is labelled by user, project, agent or token, so the per-project storage gauge `artifact.storage.project_bytes_used` is not exported. OpenTelemetry names are written the Prometheus way: dots become underscores, a unit becomes a suffix (`_seconds`, `_bytes`) and a counter ends in `_total`. Every histogram in seconds has the fixed buckets 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30 and 60 seconds.
 
 The metrics are read locally from the listener and are never sent anywhere, so `OTEL_SDK_DISABLED` and the OTLP endpoint do not affect them: those two govern trace export only.
+
+### Agent worker metrics
+
+The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `worker.metrics.port` (9464) and declares the container port `metrics`; `worker.metrics.enabled: false` turns it off. The worker's NetworkPolicy admits that port from `networkPolicies.metricsFrom` and nothing else, so with `metricsFrom` empty nothing can scrape it. The listener is plain HTTP like every metrics port, read-only, and caps its connections, request size and time.
+
+| Series | Type | Labels |
+|---|---|---|
+| `elitea_worker_commands_claimed_total` | counter | none |
+| `elitea_worker_command_claim_failures_total` | counter | none |
+| `elitea_worker_command_queue_wait_seconds` | histogram | none (the time from the command's publication on the stream to its claim) |
+| `elitea_worker_run_duration_seconds` | histogram | `outcome` |
+| `elitea_worker_tool_calls_total` | counter | `tool_class`, `outcome` |
+| `elitea_worker_sandbox_starts_total` | counter | none |
+| `elitea_worker_sandbox_failures_total` | counter | `reason` |
+
+Every label is a closed list, and every series exists at zero from the first scrape. `outcome` is `ok`, `failed`, `cancelled`, `timeout`, `refused` (a run refused before any model call: an unsupported capability, invalid input, a limit, a broken composition) or `other` (a run handed to recovery). `tool_class` is `builtin`, `toolkit`, `code`, `mcp` or `other` (today the worker tells its own built-in tools and the code sandbox apart by name; toolkit and MCP tools carry names their owners chose and count as `other`); a tool result with an `error` member counts as `failed`. `reason` is `invalid`, `authorization`, `rejected`, `deadline_exceeded`, `unavailable`, `resource_exhausted`, `permission_denied`, `failed_precondition`, `invalid_receipt` or `other`. No series is labelled by user, project, run, execution, tenant or agent.
 
 ## Export audit evidence to a SIEM
 

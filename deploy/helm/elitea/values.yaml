@@ -7846,6 +7846,16 @@ worker:
   # certificate's SPIFFE ID (runtimeSession.expectedIdentity) are the
   # operator's; the render lists them with every other missing value.
   enabled: true
+  # The worker's Prometheus endpoint (ADR-0058 E8.9): GET /metrics on the pod
+  # address (ELITEA_WORKER_METRICS_ADDR), plain HTTP, counts only: commands
+  # claimed and claim failures, queue wait, run duration by outcome class,
+  # tool calls by tool class and outcome, sandbox starts and failures by
+  # reason. The NetworkPolicy admits networkPolicies.metricsFrom on this port
+  # and nothing else; with metricsFrom empty nothing can scrape it. The
+  # PodMonitor is a later change.
+  metrics:
+    enabled: true
+    port: 9464
   # The rollout: by default a new worker starts before the old one drains
   # (maxSurge 1), so commands keep flowing. maxSurge 0 / maxUnavailable 1
   # stops the old worker first: no surge pod to fit, and commands wait in the
@@ -8615,6 +8625,37 @@ otelCollector:
     type: ClusterIP
     grpcPort: 4317
     httpPort: 4318
+
+  # OTLP over gRPC with mTLS (ADR-0058 §11). Off by default in this release:
+  # turn it on only once every exporter speaks OTLP/gRPC with a client
+  # certificate (the upgrade notes say when). On, the chart:
+  #   * issues the collector's server certificate and one client certificate
+  #     per exporting component (main, scheduler, llmGateway, worker,
+  #     deepwiki, inventory, vector, egressProxy; the DeepWiki and Inventory
+  #     host and engine containers share their pod's) from the INTERNAL
+  #     issuer (certManager.issuers.internal, or issuerRef below). Needs
+  #     cert-manager: the render fails without the cert-manager.io/v1 API;
+  #   * makes the gRPC receiver REQUIRE a client certificate that chains to
+  #     the internal CA (templates/otelCollector/_tls.tpl);
+  #   * points every component at https://<collector>:<grpcPort> and sets
+  #     OTEL_EXPORTER_OTLP_CERTIFICATE, OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE
+  #     and OTEL_EXPORTER_OTLP_CLIENT_KEY to the mounted Secret;
+  #   * keeps the plain HTTP port for elitea-main's browser-trace relay only
+  #     (ELITEA_TRACING_COLLECTOR_ENDPOINT), and the NetworkPolicy admits that
+  #     port from elitea-main alone.
+  # cert-manager renews the Secrets in place; the collector reloads its files,
+  # an exporter picks up a renewed pair at its next restart (renewBefore
+  # leaves a month for one).
+  mtls:
+    enabled: false
+    # Empty: certManager.issuers.internal. {name, kind} to name another issuer.
+    issuerRef: {}
+    duration: 2160h     # 90d
+    renewBefore: 720h   # 30d
+    # How often the collector re-reads its server pair and client CA.
+    reloadInterval: 1h
+    # Where each exporting container mounts its client certificate Secret.
+    clientMountPath: /etc/elitea/otel-client
 
   # The collector's own config (mounted at /etc/otel-collector-config.yaml).
   # Identical in shape to deploy/otel-collector-config.yaml so the compose and

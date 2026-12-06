@@ -203,7 +203,24 @@ spec:
             - /run/elitea/runtime.json
             - --toolkit-security-config
             - /run/elitea/toolkit-security.json
+          {{- if include "elitea-worker.metricsEnabled" . }}
+          # GET /metrics (ADR-0058 E8.9), plain HTTP like every metrics port:
+          # it serves counts only. Bound to the pod address, not every
+          # interface; networkPolicies.metricsFrom is the only peer admitted.
+          ports:
+            - name: metrics
+              containerPort: {{ include "elitea-worker.metricsPort" . }}
+              protocol: TCP
+          {{- end }}
           env:
+            {{- if include "elitea-worker.metricsEnabled" . }}
+            - name: ELITEA_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: ELITEA_WORKER_METRICS_ADDR
+              value: {{ printf "$(ELITEA_POD_IP):%d" (include "elitea-worker.metricsPort" . | int) | quote }}
+            {{- end }}
             # The Rust worker hands the runtime CA to every internal client
             # EXPLICITLY in code, so the process-wide trust store governs
             # exactly one client: the remote-MCP one, which is reqwest/rustls
@@ -271,6 +288,10 @@ spec:
               mountPath: {{ .Values.worker.runtime.spoolRoot }}
             - name: tmp
               mountPath: /tmp
+            {{- if include "elitea.otelMtls" . }}
+            # The OTLP client certificate (templates/otelCollector/certificates.yaml).
+            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "worker") | nindent 12 }}
+            {{- end }}
             {{- with (.Values.worker.runtime.workspaceRuns | default dict).scratch_root }}
             # ADR-0034: the cloud executor's scratch (segments and checkouts
             # of handed-off threads), its own sized disk, not /tmp.
@@ -362,6 +383,9 @@ spec:
               mountPath: /tmp
         {{- end }}
       volumes:
+        {{- if include "elitea.otelMtls" . }}
+        {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "worker") | nindent 8 }}
+        {{- end }}
         - name: runtime-config
           configMap:
             name: {{ include "elitea-worker.fullname" . }}-runtime

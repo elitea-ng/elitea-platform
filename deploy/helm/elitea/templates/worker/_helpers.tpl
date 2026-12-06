@@ -62,3 +62,13 @@ wins when set, which is how an image is pinned by digest or pulled from a mirror
 {{- define "elitea-worker.imageRepository" -}}
 {{- .Values.worker.image.repository | default "ghcr.io/elitea-ng/elitea-worker-rust" -}}
 {{- end }}
+
+{{/* "true" while the worker serves GET /metrics (worker.metrics, ADR-0058 E8.9). */}}
+{{- define "elitea-worker.metricsEnabled" -}}
+{{- if dig "metrics" "enabled" false .Values.worker -}}true{{- end -}}
+{{- end }}
+
+{{/* The worker's metrics port, a TCP port number. */}}
+{{- define "elitea-worker.metricsPort" -}}
+{{- include "elitea.integer" (dict "field" "worker.metrics.port" "value" (dig "metrics" "port" 9464 .Values.worker) "min" 1) -}}
+{{- end }}
