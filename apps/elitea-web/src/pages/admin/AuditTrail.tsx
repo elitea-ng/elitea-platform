@@ -84,7 +84,7 @@ export function AdminAuditTrail() {
           <SimpleSearchBar
             value={state.search}
             onChange={state.onSearchChange}
-            placeholder={t('pages.admin.audit.search', 'Search actions, tools, users')}
+            placeholder={t('pages.admin.audit.searchFields', 'Search action, entity name, route, email')}
             data-testid="admin-audit-search"
             sx={{ width: '18rem' }}
           />
