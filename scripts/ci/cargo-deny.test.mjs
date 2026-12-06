@@ -49,6 +49,8 @@ test("main stops at the first problem and runs cargo deny per workspace otherwis
   assert.equal(main({ root, run, out: () => {}, err: () => {}, today: new Date("2026-11-19T00:00:00Z") }), 0);
   assert.equal(calls.filter((c) => c.startsWith("cargo deny")).length, MINIMUM_LOCKS);
   assert.ok(calls.some((c) => c.includes("-A unlicensed")));
+  // The database is fetched once by the workflow; no check fetches it again.
+  assert.ok(calls.filter((c) => c.startsWith("cargo deny")).every((c) => c.includes("check --disable-fetch")));
   // A failing workspace fails the run but every workspace is still scanned.
   const failing = (cmd, args) => (cmd === "git" ? run(cmd, args) : { status: args.some((a) => a.includes("s1/")) ? 1 : 0 });
   assert.equal(main({ root, run: failing, out: () => {}, err: () => {}, today: new Date("2026-11-19T00:00:00Z") }), 1);

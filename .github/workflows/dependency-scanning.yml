@@ -194,6 +194,26 @@ jobs:
       - name: Assert the pinned toolchain
         if: ${{ !cancelled() && steps.reach.outputs.rust == 'true' }}
         run: bash scripts/ci/assert-rust-toolchain.sh
+      # The RustSec advisory database, cloned ONCE for every manifest below
+      # (each `cargo deny check` then runs with --disable-fetch). GitHub
+      # answers the clone with a transient refusal now and then ("could not
+      # read Username"), so the fetch has a bounded retry and fails with a
+      # message that says what failed when the database stays unreachable.
+      - name: Fetch the advisory database (bounded retry)
+        if: ${{ !cancelled() && steps.reach.outputs.rust == 'true' }}
+        run: |
+          set -uo pipefail
+          for attempt in 1 2 3 4; do
+            if cargo deny --manifest-path libs/rust/Cargo.toml fetch db; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              echo "::warning::cargo deny could not fetch the advisory database (attempt $attempt of 4); retrying"
+              sleep $((attempt * 15))
+            fi
+          done
+          echo "::error::cargo deny could not fetch the RustSec advisory database after 4 attempts; no manifest was scanned"
+          exit 1
       - name: cargo-deny over every Cargo.lock
         if: ${{ !cancelled() && steps.reach.outputs.rust == 'true' }}
         run: node scripts/ci/cargo-deny.mjs

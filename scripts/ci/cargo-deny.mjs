@@ -15,6 +15,10 @@
 // An ignore without one, or past it, fails: an allowlist entry that outlives its
 // reason is how a scanner stops scanning.
 //
+// FETCH. The advisory database is fetched once by the workflow step before
+// this script (with a bounded retry), so each check runs with
+// `--disable-fetch` and no manifest clones it again.
+//
 // Workspace crates carry no `license` field, so `-A unlicensed` is passed; the
 // licence allowlist then holds third-party crates only.
 
@@ -68,7 +72,7 @@ export function main({ root = ROOT, run = spawnSync, out = console.log, err = co
   let failed = 0;
   for (const dir of dirs) {
     out(`::group::cargo deny ${dir}`);
-    const result = run("cargo", ["deny", "--manifest-path", `${dir}/Cargo.toml`, "--all-features", "check", "-A", "unlicensed", "--hide-inclusion-graph"], {
+    const result = run("cargo", ["deny", "--manifest-path", `${dir}/Cargo.toml`, "--all-features", "check", "--disable-fetch", "-A", "unlicensed", "--hide-inclusion-graph"], {
       cwd: root,
       stdio: "inherit",
     });
