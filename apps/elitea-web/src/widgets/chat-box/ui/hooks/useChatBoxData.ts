@@ -151,7 +151,7 @@ function reseedConversation(
   const seedHistory = seed.chat_history ?? [];
   for (const message of seedHistory) seeded.add(message);
   const kept = resolveSeededChatHistory(live, seedHistory, switchedConversation, (message) => seeded.has(message));
-  return kept === live ? { ...seed, chat_history: live } : seed;
+  return kept === seedHistory ? seed : { ...seed, chat_history: kept };
 }
 
 /** The first seed's messages: the live state starts as exactly those objects. */
