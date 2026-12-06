@@ -9,6 +9,7 @@ package observability
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -17,7 +18,6 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -48,6 +48,16 @@ type Config struct {
 	// the conventional path.
 	OTLPTracesEndpoint string
 	Enabled            bool
+	// TracesSampler and TracesSamplerArg are OTEL_TRACES_SAMPLER and
+	// OTEL_TRACES_SAMPLER_ARG as read. New validates them and refuses an
+	// unknown sampler or a ratio outside 0..1 (see buildSampler). Empty keeps
+	// parentbased_always_on.
+	TracesSampler    string
+	TracesSamplerArg string
+	// DroppedInstruments names instruments the Prometheus export leaves out
+	// (see exportView). A service sets it for an instrument whose labels
+	// would break the bounded-cardinality rule of its metrics listener.
+	DroppedInstruments []string
 }
 
 // ConfigFromEnv reads the standard OTel environment variables. OTEL_SDK_DISABLED
@@ -67,6 +77,8 @@ func ConfigFromEnv(serviceName, serviceVersion string) Config {
 		OTLPEndpoint:       os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 		OTLPTracesEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"),
 		Enabled:            os.Getenv("OTEL_SDK_DISABLED") != "true",
+		TracesSampler:      os.Getenv(EnvTracesSampler),
+		TracesSamplerArg:   os.Getenv(EnvTracesSamplerArg),
 	}
 }
 
@@ -109,51 +121,39 @@ func (c Config) tracesEndpoint() string {
 	return parsed.String()
 }
 
-// Provider wraps the OTel SDK tracer provider. The zero-value-ish disabled
-// Provider (returned when Config.Enabled is false) answers Tracer() with the
-// global no-op tracer, so callers never need a nil check.
+// Provider wraps the OTel SDK tracer and meter providers. With trace export
+// off (Config.Enabled false or no endpoint) the tracer provider is the no-op
+// one, so callers never need a nil check; the meter provider is installed
+// either way (see newMetricsPipeline).
 type Provider struct {
-	cfg Config
-	tp  *sdktrace.TracerProvider
+	cfg     Config
+	tp      *sdktrace.TracerProvider
+	metrics *metricsPipeline
 }
 
-// New sets up the OTel SDK and returns a Provider. It also installs the
-// tracer provider as the process-wide default via otel.SetTracerProvider, so
-// otel.Tracer(...) and otelhttp middleware anywhere in the process pick it up
-// without threading the Provider through every call site.
+// New sets up the OTel SDK and returns a Provider. It installs, process-wide:
 //
-// When Enabled is false or no OTLP endpoint is configured, New installs no-op
-// trace and metric providers instead of defaulting to localhost:4318.
+//   - the W3C trace context propagator (traceparent and tracestate only: no
+//     baggage, so a caller cannot attach key-value data that every hop would
+//     carry on), unless the process already set one;
+//   - a meter provider with a Prometheus reader (MetricsHandler,
+//     WriteTextContext), on every install;
+//   - the tracer provider, exporting OTLP/HTTP when Enabled and an endpoint
+//     is set, the no-op one otherwise (never a default of localhost:4318).
+//
+// The sampler variables are validated on every install, with trace export
+// on or off, so a typo fails the boot where it was made rather than on the
+// day a collector is configured.
 //
 // Call Shutdown on process exit to flush telemetry data.
 func New(ctx context.Context, cfg Config) (*Provider, error) {
 	if len(otel.GetTextMapPropagator().Fields()) == 0 {
-		otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
-			propagation.TraceContext{},
-			propagation.Baggage{},
-		))
+		otel.SetTextMapPropagator(propagation.TraceContext{})
 	}
 
-	if !cfg.Enabled {
-		slog.Info("observability: OTel disabled, using no-op providers")
-		otel.SetTracerProvider(tracenoop.NewTracerProvider())
-		otel.SetMeterProvider(metricnoop.NewMeterProvider())
-		return &Provider{cfg: cfg}, nil
-	}
-
-	endpoint := strings.TrimSpace(cfg.tracesEndpoint())
-	if endpoint == "" {
-		slog.Info("observability: OTLP endpoint unset, using no-op trace and metric exporters",
-			"service", cfg.ServiceName,
-		)
-		otel.SetTracerProvider(tracenoop.NewTracerProvider())
-		otel.SetMeterProvider(metricnoop.NewMeterProvider())
-		return &Provider{cfg: cfg}, nil
-	}
-
-	exporter, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(endpoint))
+	sampler, err := buildSampler(cfg.TracesSampler, cfg.TracesSamplerArg)
 	if err != nil {
-		return nil, fmt.Errorf("observability: create OTLP trace exporter: %w", err)
+		return nil, err
 	}
 
 	res, err := resource.Merge(resource.Default(), resource.NewSchemaless(
@@ -164,25 +164,61 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 		return nil, fmt.Errorf("observability: build resource attributes: %w", err)
 	}
 
+	metrics, err := installMetrics(res, cfg.DroppedInstruments)
+	if err != nil {
+		return nil, err
+	}
+	provider := &Provider{cfg: cfg, metrics: metrics}
+
+	if !cfg.Enabled {
+		slog.Info("observability: trace export disabled (OTEL_SDK_DISABLED), using the no-op tracer; metrics stay on the local reader")
+		otel.SetTracerProvider(tracenoop.NewTracerProvider())
+		return provider, nil
+	}
+
+	endpoint := strings.TrimSpace(cfg.tracesEndpoint())
+	if endpoint == "" {
+		slog.Info("observability: OTLP endpoint unset, using the no-op tracer; metrics stay on the local reader",
+			"service", cfg.ServiceName,
+		)
+		otel.SetTracerProvider(tracenoop.NewTracerProvider())
+		return provider, nil
+	}
+
+	exporter, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(endpoint))
+	if err != nil {
+		return nil, fmt.Errorf("observability: create OTLP trace exporter: %w", err)
+	}
+
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithBatcher(exporter),
 		sdktrace.WithResource(res),
+		sdktrace.WithSampler(sampler),
 	)
 	otel.SetTracerProvider(tp)
+	provider.tp = tp
 
 	// The resolved URL, not the base. An operator reading this line is
 	// checking where the spans go, and the base does not say.
 	slog.Info("observability: initialized",
 		"service", cfg.ServiceName,
 		"endpoint", endpoint,
+		"sampler", sampler.Description(),
 	)
-	return &Provider{cfg: cfg, tp: tp}, nil
+	return provider, nil
 }
 
 // Shutdown flushes and stops all telemetry pipelines.
 func (p *Provider) Shutdown(ctx context.Context) error {
-	if p == nil || p.tp == nil {
+	if p == nil {
 		return nil
 	}
-	return p.tp.Shutdown(ctx)
+	var errs []error
+	if p.tp != nil {
+		errs = append(errs, p.tp.Shutdown(ctx))
+	}
+	if p.metrics != nil {
+		errs = append(errs, p.metrics.provider.Shutdown(ctx))
+	}
+	return errors.Join(errs...)
 }
