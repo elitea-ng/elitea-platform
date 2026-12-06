@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -256,12 +257,21 @@ func TestSignalGateAndExpiryGraceFromEnv(t *testing.T) {
 	if err != nil || !cfg.SecuritySignals {
 		t.Fatalf("gate true: %v %v", cfg.SecuritySignals, err)
 	}
+	if cfg.SignalsEnabled != nil {
+		t.Fatalf("the signal switch variable unset read as %v", *cfg.SignalsEnabled)
+	}
+	for _, v := range []string{"true", "false"} {
+		cfg, err = ConfigFromEnv(env(with(EnvSignalsEnabled, v)))
+		if err != nil || cfg.SignalsEnabled == nil || fmt.Sprint(*cfg.SignalsEnabled) != v {
+			t.Fatalf("signal switch %s: %v %v", v, cfg.SignalsEnabled, err)
+		}
+	}
 	cfg, err = ConfigFromEnv(env(with(EnvExpiryGrace, "24h")))
 	if err != nil || cfg.ExpiryGrace != 24*time.Hour {
 		t.Fatalf("grace 24h: %v %v", cfg.ExpiryGrace, err)
 	}
 	for _, bad := range []map[string]string{
-		with(EnvSecuritySignals, "yes please"), with(EnvExpiryGrace, "30m"), with(EnvExpiryGrace, "2400h"), with(EnvExpiryGrace, "soon"),
+		with(EnvSecuritySignals, "yes please"), with(EnvSignalsEnabled, "on"), with(EnvExpiryGrace, "30m"), with(EnvExpiryGrace, "2400h"), with(EnvExpiryGrace, "soon"),
 	} {
 		if _, err := ConfigFromEnv(env(bad)); !errors.Is(err, ErrInvalidConfig) {
 			t.Errorf("%v: %v", bad, err)

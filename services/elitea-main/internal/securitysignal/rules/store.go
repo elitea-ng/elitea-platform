@@ -101,21 +101,30 @@ type groupCount struct {
 // reaches its threshold. Once the fire group fired in the current window,
 // a further signal only records its member.
 func (ev *Evaluator) count(ctx context.Context, tx pgx.Tx, e securitysignal.Entry, w securitysignal.DerivedWriter, j job, now time.Time) error {
-	if _, err := tx.Exec(ctx, upsertCounterSQL, j.rule.ID, j.keyDigest, j.member, e.ProjectID, now, e.EventID,
-		j.settings.Window.Microseconds()); err != nil {
-		return fmt.Errorf("security signal rule counter: %w", err)
+	for _, member := range j.members {
+		if _, err := tx.Exec(ctx, upsertCounterSQL, j.rule.ID, j.keyDigest, member, e.ProjectID, now, e.EventID,
+			j.window.Microseconds()); err != nil {
+			return fmt.Errorf("security signal rule counter: %w", err)
+		}
 	}
-	start := securitysignal.WindowStart(now, j.settings.Window)
+	start := securitysignal.WindowStart(now, j.window)
+	threshold := j.threshold
+	if j.rule.Baseline != nil {
+		var err error
+		if threshold, err = ev.baselineThreshold(ctx, tx, e, j, now, start); err != nil {
+			return err
+		}
+	}
 	var (
 		c           groupCount
 		fired       bool
 		first, last *time.Time
 	)
-	if err := tx.QueryRow(ctx, countGroupSQL, j.rule.ID, j.keyDigest, j.fireID, now.Add(-j.settings.Window), now, start).
+	if err := tx.QueryRow(ctx, countGroupSQL, j.rule.ID, j.keyDigest, j.fireID, now.Add(-j.window), now, start).
 		Scan(&fired, &c.members, &c.projects, &c.projectID, &first, &last, &c.contributing); err != nil {
 		return fmt.Errorf("security signal rule count: %w", err)
 	}
-	if fired || c.members == 0 || c.members < j.settings.Threshold {
+	if fired || c.members == 0 || c.members < threshold {
 		return nil
 	}
 	if first != nil {
@@ -175,6 +184,9 @@ func derivedOf(j job, c groupCount, eventID string, now time.Time) securitysigna
 		Count: int64(c.members), FirstSeen: c.firstSeen, LastSeen: c.lastSeen,
 		Contributing: c.contributing,
 		Labels:       []string{"rule:" + j.rule.ID, "group:" + k.Kinds()},
+	}
+	if j.group.Half != "" {
+		d.Labels = append(d.Labels, "half:"+j.group.Half)
 	}
 	if j.rule.NotifyOnly {
 		// The stored signal says so too: a response binding (E5.14) and a

@@ -35,6 +35,13 @@
       Artifact Registry access through the node or workload identity.
     * the egress proxy's public-key Secret when the chart renders it from
       egressProxy.publicKeys.keys (validate refuses a second owner).
+    * the security signal key Secrets the key bootstrap Job creates
+      (templates/securitySignals/bootstrap-job.yaml, the names its Role may
+      get): the Job writes each once and never again, and a secret manager
+      writing the same Secret would replace the keys under every stored
+      signal. To fill them from a secret manager, set
+      main.securitySignals.keys.<group>.existingSecret: the Job then skips
+      that group and the Secret is listed here.
 */}}
 {{- define "elitea.externalSecrets.inventory" -}}
 {{- $inv := dict -}}
@@ -92,6 +99,20 @@
 {{- if $v.egressProxy.enabled -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $v.egressProxy.signingKey.existingSecret "keys" (list $v.egressProxy.signingKey.key) "consumer" "elitea-main egress run-token signing key") -}}
 {{- end -}}
+{{- /* The security signal keys (templates/securitySignals/_keys.tpl), only
+       when main.securitySignals.keys.main.existingSecret names an operator
+       Secret: then the sink Secrets are the operator's too. */ -}}
+{{- $signalKeys := include "elitea.signalKeys.values" . | fromYaml -}}
+{{- $signalMain := dig "main" "existingSecret" "" $signalKeys -}}
+{{- if $signalMain -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $signalMain "keys" (list "hmac-key.json" "signing-key.json" "gateway-public-keys.json") "consumer" "elitea-main security signal keys") -}}
+{{- $signalSinks := include "elitea.signalKeys.sinkNames" . -}}
+{{- if $signalSinks -}}
+{{- range $sink := splitList "," $signalSinks -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" (printf "%s%s" (include "elitea.signalKeys.sinkPrefix" $) $sink) "keys" (list (printf "%s.json" $sink)) "consumer" "elitea-main security signal sink key") -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{- /* ── elitea-llm-gateway: templates/llmGateway/deployment.yaml ── */ -}}
@@ -107,6 +128,10 @@
 {{- $secrets = omit $secrets "SECRETS_MASTER_KEY" -}}
 {{- end -}}
 {{- include "elitea.externalSecrets.addEnvMap" (dict "inv" $inv "ctx" . "secrets" $secrets "consumer" "elitea-llm-gateway") -}}
+{{- $signalGateway := dig "gateway" "existingSecret" "" (include "elitea.signalKeys.values" . | fromYaml) -}}
+{{- if $signalGateway -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $signalGateway "keys" (list "content-digest-key.json" "signing-key.json") "consumer" "elitea-llm-gateway security signal keys") -}}
+{{- end -}}
 {{- end -}}
 
 {{- /* ── elitea-scheduler: templates/scheduler/deployment.yaml ── */ -}}

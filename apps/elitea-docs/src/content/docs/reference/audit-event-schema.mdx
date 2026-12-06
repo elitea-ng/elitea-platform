@@ -190,7 +190,7 @@ When a run ends, its chain is anchored by a `security_audit` event of type `ai.e
 
 The security signal stream carries one event per row of the security signal ledger (ADR-0058). `source` is `security_signal`, `event_type` is `security_signal.<type>`, and `signal.type` is the dotted name (`category.subtype`) the registry assigns: for example `security_signal.content.prompt_injection` carries `signal.type: content.prompt_injection`. `signal.type` is validated by a pattern, never by an enumeration, so a new type does not break a strict receiver. The `signal` object is never set on another source, and a `security_signal` event with an `event_type` other than `chain.checkpoint` always carries it. `chain.checkpoint` events use `source: security_signal` and carry neither `signal` nor `chain`. A producer keeps `event_type` equal to `security_signal.` plus the signal type, and the first segment of `signal.type` equal to `signal.category`. The registry owns the types and severities, and the OCSF class table owns the class of each type ([OCSF classes](#ocsf-classes)); a signal event may carry `ocsf`, which is optional, never required.
 
-The types, their default severities and the floor types are listed in [Security signal types](/reference/security-signal-types) (taxonomy version 1.9.0); the machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json`, next to this schema.
+The types, their default severities and the floor types are listed in [Security signal types](/reference/security-signal-types) (taxonomy version 1.10.0); the machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json`, next to this schema.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -219,7 +219,9 @@ A signal about untrusted content carries `actor.role` as `affected` (the actor's
 
 ### Signals on the export
 
-The signal stream is off until `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true` (default `false`; see [Configuration](/deployment/configuration#export-audit-evidence-to-a-siem)). While it is off, no signal leaves on any sink and no signal stream position exists. When it is on, the stream goes to the same OTLP and webhook sinks as the other streams:
+The signal stream is off until `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true` (default `false`; see [Configuration](/deployment/configuration#export-audit-evidence-to-a-siem)). While it is off, no signal leaves on any sink and no signal stream position exists. When it is on, the stream goes to the same OTLP and webhook sinks as the other streams, each of which has its own signal switch:
+
+- **Per-sink switch.** For the OTLP and webhook sinks, `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` decides when it is set; otherwise the sink record's `signals_enabled` decides when it is set; otherwise signals are on for a fresh install and **off after an upgrade**, so a receiver that already takes the audit trail gets no new event type until an operator turns it on. A sink with its switch off receives no `security_signal` event and has no signal stream position; switched on, it starts at the newest signal. See [Security signals on the audit export](/deployment/operations#security-signals-on-the-audit-export).
 
 - **Order.** Each chain partition (the platform partition `0` and one per project) has its own position per sink. Inside a partition, events go out in chain order (`chain.sequence`), at least once; a receiver reorders on `chain.sequence` and deduplicates on `event_id`. Partitions are served in turn, one batch each, so a busy project cannot hold back the platform partition.
 - **Chain fields.** `chain.partition`, `chain.sequence`, `chain.prev_hash` and `chain.hash` are those of the ledger row, so a receiver can check the chain it received. The epoch link rows are chain records and are not sent.

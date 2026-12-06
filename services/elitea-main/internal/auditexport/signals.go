@@ -135,9 +135,15 @@ DELETE FROM elitea_runtime.audit_export_cursors AS c
 // NewSignalsRelay is the relay over the security signal ledger: each signal
 // goes to every sink as a security_signal event, with one position per sink
 // and chain partition, partitions served round robin. Service.Run starts it
-// only with ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED set.
+// only with ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED set, and each pass serves
+// only the sinks whose signal switch is on (signals_switch.go).
 func NewSignalsRelay(db DB, cfg AuditEventsConfig) (*AuditEventsRelay, error) {
-	return newTableRelay(db, cfg, signalsSpec)
+	relay, err := newTableRelay(db, cfg, signalsSpec)
+	if err != nil {
+		return nil, err
+	}
+	relay.gate = newSignalGate(cfg.SignalsVariable)
+	return relay, nil
 }
 
 // signalScanner reads the address form once for the batch and scans its

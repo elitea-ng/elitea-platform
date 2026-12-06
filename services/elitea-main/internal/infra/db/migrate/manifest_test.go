@@ -1488,6 +1488,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// on the rows not yet signalled (issue 2396, ADR-0058 E4.9). No
 	// permission.
 	//
+	// 313: shared/0313_audit_export_sink_signal_switch.sql, the nullable
+	// column elitea_runtime.audit_export_sinks.signals_enabled, the
+	// per-sink security signal switch (issue 2633, ADR-0058 E0.8b). No
+	// table, no index, no permission.
+	//
 	// 314: shared/0314_browser_session_identity_provider.sql, the nullable
 	// column elitea_auth.browser_sessions.idp_id (a provider key, checked to
 	// the key form), which the session lifecycle relay names on its audit

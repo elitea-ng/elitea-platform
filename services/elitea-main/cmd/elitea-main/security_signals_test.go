@@ -67,3 +67,18 @@ func TestInstallSecuritySignalsRefusesABadChartValue(t *testing.T) {
 		t.Fatalf("the configuration was not kept: %+v", s.config.RowCaps)
 	}
 }
+
+// The proxy configuration switches the client-keyed rule halves (ADR-0058
+// E2.8): the posture names them until the trusted proxy CIDRs are set; a
+// deployment without installed signals is a no-op.
+func TestTheTrustedProxyCIDRsSwitchTheClientKeyedRules(t *testing.T) {
+	s := mustInstallSecuritySignals(t, func(string) (string, bool) { return "", false }, true)
+	if len(s.rules.Posture()) != 1 {
+		t.Fatalf("posture %+v before the proxy configuration, want the client-keyed rules off", s.rules.Posture())
+	}
+	setSecuritySignalClientKeysTrusted(s, true)
+	if p := s.rules.Posture(); len(p) != 0 {
+		t.Fatalf("posture %+v with trusted proxy CIDRs", p)
+	}
+	setSecuritySignalClientKeysTrusted(nil, true)
+}

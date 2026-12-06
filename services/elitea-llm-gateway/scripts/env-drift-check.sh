@@ -220,14 +220,23 @@ check_target() {
   # is a gate everyone learns to skip.
   local tmpl_dir="$chart/templates${CHART_VALUES_PREFIX:+/$CHART_VALUES_PREFIX}"
   [ -d "$tmpl_dir" ] || tmpl_dir="$chart/templates"
-  chart_tmpl="$({ grep -rhoE 'name: [A-Z][A-Z0-9_]+' "$tmpl_dir" 2>/dev/null || true; } \
+  # CHART_EXTRA_TEMPLATE_DIRS (space separated, relative to templates/) adds
+  # the directories of the component's own hook Jobs that live beside it, such
+  # as elitea-main's security signal key bootstrap (templates/securitySignals,
+  # ADR-0058 E0.14c), whose tool reads its own variables.
+  local tmpl_dirs=("$tmpl_dir") extra
+  for extra in ${CHART_EXTRA_TEMPLATE_DIRS:-}; do
+    [ -d "$chart/templates/$extra" ] || { echo "FAIL: $label CHART_EXTRA_TEMPLATE_DIRS names $extra, which is not a directory under $chart/templates" >&2; exit 1; }
+    tmpl_dirs+=("$chart/templates/$extra")
+  done
+  chart_tmpl="$({ grep -rhoE 'name: [A-Z][A-Z0-9_]+' "${tmpl_dirs[@]}" 2>/dev/null || true; } \
                 | sed -E 's/name: //' | sort -u)"
   # (d) covers a block a template emits into a ConfigMap as `KEY: value` rather
   # than as a container `- name: KEY` entry. elitea-main's runtime plane is
   # written that way, because it is all-or-nothing and one helper owns the whole
   # block (#382). Without this pass the chart set thirty runtime names that the
   # gate still reported as never set.
-  chart_data="$({ grep -rhoE '^[[:space:]]*[A-Z][A-Z0-9_]+:' "$tmpl_dir" 2>/dev/null || true; } \
+  chart_data="$({ grep -rhoE '^[[:space:]]*[A-Z][A-Z0-9_]+:' "${tmpl_dirs[@]}" 2>/dev/null || true; } \
                 | sed -E 's/^[[:space:]]*//; s/:$//' | sort -u)"
   chart_all="$(printf '%s\n%s\n%s\n%s\n' "$chart_env" "$chart_secrets" "$chart_tmpl" "$chart_data" | sort -u | sed '/^$/d')"
 
@@ -311,7 +320,7 @@ else
   # elitea-main reads env in both internal/ and cmd/ (the composition root sets
   # up DB/NATS/runtime wiring there), so both dirs are scanned. Its allowlist
   # lives next to the chart because the chart is the artifact under test.
-  CHART_VALUES_PREFIX=main check_target "elitea-main" \
+  CHART_VALUES_PREFIX=main CHART_EXTRA_TEMPLATE_DIRS=securitySignals check_target "elitea-main" \
     "$REPO/deploy/helm/elitea" \
     "$REPO/deploy/helm/elitea/env-drift-allowlist.txt" \
     "$REPO/services/elitea-main/internal" "$REPO/services/elitea-main/cmd"
