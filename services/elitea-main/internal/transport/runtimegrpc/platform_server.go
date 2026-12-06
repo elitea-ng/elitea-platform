@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/grpcrecover"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 )
 
@@ -152,6 +153,9 @@ func newAuthorizedGRPCServer(tlsConfig *tls.Config, policy GRPCServerPolicy, ser
 		// fault line and an Internal status without its value (FU-299).
 		grpc.ChainUnaryInterceptor(grpcrecover.UnaryServerInterceptor(slog.Default())),
 		grpc.ChainStreamInterceptor(grpcrecover.StreamServerInterceptor(slog.Default())),
+		// Outside the interceptor chain: the caller's trace context, and a
+		// span per call that records a recovered panic as an error.
+		grpctrace.ServerOption(),
 		grpc.Creds(credentials.NewTLS(tlsConfig.Clone())),
 		grpc.MaxRecvMsgSize(PlatformMaxMessageBytes),
 		grpc.MaxSendMsgSize(PlatformMaxSendMessageBytes),

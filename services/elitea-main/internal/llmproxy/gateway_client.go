@@ -34,15 +34,13 @@ import (
 	"sync"
 	"time"
 
-	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 )
 
@@ -133,7 +131,7 @@ func NewGatewayClient(cfg GatewayClientConfig) (*GatewayClient, error) {
 			Timeout:             10 * time.Second,
 			PermitWithoutStream: true,
 		}),
-		grpc.WithStatsHandler(otelgrpc.NewClientHandler(otelgrpc.WithPropagators(gatewayPropagator{}))),
+		grpctrace.ClientOption(),
 		grpc.WithChainUnaryInterceptor(callerContextUnary),
 		grpc.WithChainStreamInterceptor(callerContextStream),
 	)
@@ -306,54 +304,6 @@ func fromWireHeaders(headers []*gatewayv1.HttpHeader) http.Header {
 // log correlation.
 const MetadataSupportRef = "x-elitea-support-ref"
 
-var defaultGatewayPropagator = propagation.NewCompositeTextMapPropagator(
-	propagation.TraceContext{},
-	propagation.Baggage{},
-)
-
-type gatewayPropagator struct{}
-
-func (gatewayPropagator) active() propagation.TextMapPropagator {
-	if global := otel.GetTextMapPropagator(); len(global.Fields()) > 0 {
-		return global
-	}
-	return defaultGatewayPropagator
-}
-
-func (p gatewayPropagator) Inject(ctx context.Context, carrier propagation.TextMapCarrier) {
-	p.active().Inject(ctx, carrier)
-}
-
-func (p gatewayPropagator) Extract(ctx context.Context, carrier propagation.TextMapCarrier) context.Context {
-	return p.active().Extract(ctx, carrier)
-}
-
-func (p gatewayPropagator) Fields() []string {
-	return p.active().Fields()
-}
-
-type metadataCarrier metadata.MD
-
-func (c metadataCarrier) Get(key string) string {
-	vals := metadata.MD(c).Get(strings.ToLower(key))
-	if len(vals) == 0 {
-		return ""
-	}
-	return vals[0]
-}
-
-func (c metadataCarrier) Set(key, val string) {
-	metadata.MD(c).Set(strings.ToLower(key), val)
-}
-
-func (c metadataCarrier) Keys() []string {
-	keys := make([]string, 0, len(c))
-	for k := range c {
-		keys = append(keys, k)
-	}
-	return keys
-}
-
 func safeSupportRefMetadata(ref string) string {
 	if ref == "" || len(ref) > maxExecutionIDLen || strings.ContainsAny(ref, "\r\n\x00") {
 		return ""
@@ -361,8 +311,10 @@ func safeSupportRefMetadata(ref string) string {
 	return ref
 }
 
-// callContext adds the signed identity tuple, server support_ref, and OTel
-// trace context to ctx as outgoing gRPC metadata.
+// callContext adds the signed identity tuple and server support_ref to ctx as
+// outgoing gRPC metadata. The trace context is the client option's
+// (grpctrace.ClientOption): traceparent and tracestate of the client span,
+// never baggage.
 func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Context {
 	var md metadata.MD
 	if existing, ok := metadata.FromOutgoingContext(ctx); ok {
@@ -379,7 +331,6 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Co
 	for name, values := range h {
 		md.Set(strings.ToLower(name), values...)
 	}
-	gatewayPropagator{}.Inject(ctx, metadataCarrier(md))
 	if len(md) == 0 {
 		return ctx
 	}

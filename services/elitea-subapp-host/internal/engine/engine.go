@@ -43,6 +43,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	enginev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/engine/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
 )
@@ -112,6 +113,7 @@ func NewClient(socket, label string) *Client {
 	client := &Client{Socket: socket, Label: label, StopPeriod: 250 * time.Millisecond}
 	conn, err := grpc.NewClient("unix:"+socket,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpctrace.ClientOption(),
 		grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(MaxStreamLineBytes+eventFraming),
 			grpc.MaxCallSendMsgSize(MaxInvokeBytes),

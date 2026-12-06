@@ -28,6 +28,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/modelgrpc"
 )
@@ -54,7 +55,13 @@ func NewRequest(ctx context.Context, method, path string, query url.Values, body
 	if token, err := grpcauth.BearerToken(ctx); err == nil {
 		request.Header.Set("Authorization", "Bearer "+token)
 	}
-	return request, nil
+	// The call came through a listener that verified the peer's certificate,
+	// and ctx holds its server span (grpctrace.ServerOption), which continues
+	// the peer's trace. Marked trusted, OtelMiddleware parents the request
+	// span on it instead of starting a new root, so the route's work stays in
+	// the caller's trace. No trace header is set: nothing of the peer's
+	// metadata reaches the request but the bearer.
+	return request.WithContext(apimw.WithTrustedTraceContext(request.Context())), nil
 }
 
 // Serve runs handler and reports whether it aborted the response (a panic,
