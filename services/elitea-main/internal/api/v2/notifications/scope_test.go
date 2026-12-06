@@ -4,8 +4,8 @@ package notifications
 // 2485) reaches the wire as project_id 0 and scope "platform" on every read:
 // the list, the delta, a single read, a mark-seen and the event stream. A
 // project row keeps its project and reads scope "project". Client contract
-// 1.73 keeps project_id a required integer (owner decision 2026-12-06), so
-// a client before 1.73 still parses the row.
+// 1.75 keeps project_id a required integer (owner decision 2026-12-06), so
+// a client before 1.75 still parses the row.
 
 import (
 	"encoding/json"

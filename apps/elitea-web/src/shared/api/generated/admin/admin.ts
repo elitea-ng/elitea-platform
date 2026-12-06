@@ -78,6 +78,9 @@ import type {
   AgentToolkitPin,
   AgentToolkitPinRequest,
   AuditChainVerification,
+  AuditHeatmap,
+  AuditSpanPage,
+  AuditTracePage,
   BackgroundJobListResponse,
   BrandingAsset,
   BrandingPackageReport,
@@ -144,6 +147,8 @@ import type {
   ExternalAgentIdentityCreate,
   ExternalAgentIdentityDriftResponse,
   ExternalAgentIdentityListResponse,
+  GetAuditSpanHeatmapParams,
+  GetAuditTraceHeatmapParams,
   GetElevationReviewParams,
   GetUserProjectPermissionsParams,
   GlobalUserInviteRefusal,
@@ -165,6 +170,8 @@ import type {
   ListAdministrationAccessTokensParams,
   ListAdministrationRoleHistoryParams,
   ListAgentIdentityBindingsParams,
+  ListAuditSpansParams,
+  ListAuditTracesParams,
   ListBackgroundJobsParams,
   ListBrandingPackageVersions200,
   ListCredentialInventoryParams,
@@ -178,6 +185,7 @@ import type {
   ListLegalHoldsParams,
   ListMandatesParams,
   ListNativeDevicesAdministrationParams,
+  ListProjectUserActivityParams,
   ListWorkerEgressHostsParams,
   Mandate,
   MandateAttachment,
@@ -223,6 +231,7 @@ import type {
   ProjectCloudExecutorSwitch,
   ProjectCloudExecutorSwitchUpdate,
   ProjectRequestCreate,
+  ProjectUserActivity,
   PublishedAgentsListing,
   ReasonInvalidResponse,
   ReasonRefusal,
@@ -33021,6 +33030,1155 @@ export function useListAdminPublishedAgents<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getListAdminPublishedAgentsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listAuditSpansResponse200 = {
+  data: AuditSpanPage;
+  status: 200;
+};
+
+export type listAuditSpansResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listAuditSpansResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listAuditSpansResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listAuditSpansResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listAuditSpansResponseSuccess = listAuditSpansResponse200 & {
+  headers: Headers;
+};
+export type listAuditSpansResponseError = (
+  | listAuditSpansResponse400
+  | listAuditSpansResponse401
+  | listAuditSpansResponse403
+  | listAuditSpansResponse500
+) & {
+  headers: Headers;
+};
+
+export type listAuditSpansResponse =
+  listAuditSpansResponseSuccess | listAuditSpansResponseError;
+
+export const getListAuditSpansUrl = (params?: ListAuditSpansParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/audit/administration?${stringifiedParams}`
+    : `/elitea_core/audit/administration`;
+};
+
+/**
+ * One page of `centry.audit_events` rows (spans), filtered by the server.
+ * `total` counts every row the filters match, and the page is cut from
+ * the same rows, so the two never disagree. Rows sort by `sort_by`
+ * (`timestamp` by default; also `event_type`, `action`, `http_method`,
+ * `status_code`, `duration_ms`, `project_id`, `entity_name` and
+ * `user_email`; an unknown value sorts by `timestamp`), with the row id
+ * as the final key. A missing value sorts last in both directions.
+ *
+ * `user_email` is resolved when the row is read (ADR-0058 E11.1a): the
+ * current email of the account `user_id` names, null when that account
+ * no longer exists (a deleted or erased person: the page shows "Deleted
+ * user" with the id), and for a row with no `user_id` the stored actor
+ * label. A failed read answers 500, never an empty page.
+ * @summary List Audit Trail rows one by one
+ */
+export const listAuditSpans = async (
+  params?: ListAuditSpansParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listAuditSpansResponse> => {
+  return eliteaFetch<listAuditSpansResponse>(getListAuditSpansUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAuditSpansQueryKey = (params?: ListAuditSpansParams) => {
+  return [
+    `/elitea_core/audit/administration`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListAuditSpansQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAuditSpans>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ListAuditSpansParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAuditSpans>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAuditSpansQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listAuditSpans>>> = ({
+    signal,
+  }) => listAuditSpans(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAuditSpans>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListAuditSpansQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAuditSpans>>
+>;
+export type ListAuditSpansQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useListAuditSpans<
+  TData = Awaited<ReturnType<typeof listAuditSpans>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: undefined | ListAuditSpansParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAuditSpans>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditSpans>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditSpans>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditSpans<
+  TData = Awaited<ReturnType<typeof listAuditSpans>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ListAuditSpansParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAuditSpans>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditSpans>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditSpans>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditSpans<
+  TData = Awaited<ReturnType<typeof listAuditSpans>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ListAuditSpansParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAuditSpans>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List Audit Trail rows one by one
+ */
+
+export function useListAuditSpans<
+  TData = Awaited<ReturnType<typeof listAuditSpans>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ListAuditSpansParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listAuditSpans>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListAuditSpansQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listAuditTracesResponse200 = {
+  data: AuditTracePage;
+  status: 200;
+};
+
+export type listAuditTracesResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listAuditTracesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listAuditTracesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listAuditTracesResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listAuditTracesResponseSuccess = listAuditTracesResponse200 & {
+  headers: Headers;
+};
+export type listAuditTracesResponseError = (
+  | listAuditTracesResponse400
+  | listAuditTracesResponse401
+  | listAuditTracesResponse403
+  | listAuditTracesResponse500
+) & {
+  headers: Headers;
+};
+
+export type listAuditTracesResponse =
+  listAuditTracesResponseSuccess | listAuditTracesResponseError;
+
+export const getListAuditTracesUrl = (params?: ListAuditTracesParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/audit_traces/administration?${stringifiedParams}`
+    : `/elitea_core/audit_traces/administration`;
+};
+
+/**
+ * One page of traces: the filtered rows grouped by trace id. A row
+ * stored without a trace id (written before shared 0301) is a trace of
+ * its own, keyed `row-<id>`. `duration_ms` is the trace's wall-clock
+ * span (latest span end minus earliest start), and `duration_min` and
+ * `duration_max` apply to it, not to single spans. The root fields come
+ * from the trace's first span with no parent, else its earliest span.
+ * Traces sort by `sort_by` (`start_time` by default; also
+ * `duration_ms`, `span_count`, `user_email` and `project_id`).
+ *
+ * `user_id` is the user of the trace's first span that names one, and
+ * `user_email` that account's current email, resolved when read: null
+ * when the account no longer exists (the page shows "Deleted user (ID:
+ * n)"), and for a trace no span of which names a user, the first stored
+ * actor label.
+ * @summary List Audit Trail traces
+ */
+export const listAuditTraces = async (
+  params?: ListAuditTracesParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listAuditTracesResponse> => {
+  return eliteaFetch<listAuditTracesResponse>(getListAuditTracesUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAuditTracesQueryKey = (params?: ListAuditTracesParams) => {
+  return [
+    `/elitea_core/audit_traces/administration`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListAuditTracesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAuditTraces>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ListAuditTracesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditTraces>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAuditTracesQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listAuditTraces>>> = ({
+    signal,
+  }) => listAuditTraces(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAuditTraces>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListAuditTracesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAuditTraces>>
+>;
+export type ListAuditTracesQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useListAuditTraces<
+  TData = Awaited<ReturnType<typeof listAuditTraces>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: undefined | ListAuditTracesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditTraces>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditTraces>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditTraces>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditTraces<
+  TData = Awaited<ReturnType<typeof listAuditTraces>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ListAuditTracesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditTraces>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditTraces>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditTraces>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditTraces<
+  TData = Awaited<ReturnType<typeof listAuditTraces>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ListAuditTracesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditTraces>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List Audit Trail traces
+ */
+
+export function useListAuditTraces<
+  TData = Awaited<ReturnType<typeof listAuditTraces>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ListAuditTracesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditTraces>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListAuditTracesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAuditSpanHeatmapResponse200 = {
+  data: AuditHeatmap;
+  status: 200;
+};
+
+export type getAuditSpanHeatmapResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getAuditSpanHeatmapResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAuditSpanHeatmapResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAuditSpanHeatmapResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type getAuditSpanHeatmapResponseSuccess =
+  getAuditSpanHeatmapResponse200 & {
+    headers: Headers;
+  };
+export type getAuditSpanHeatmapResponseError = (
+  | getAuditSpanHeatmapResponse400
+  | getAuditSpanHeatmapResponse401
+  | getAuditSpanHeatmapResponse403
+  | getAuditSpanHeatmapResponse500
+) & {
+  headers: Headers;
+};
+
+export type getAuditSpanHeatmapResponse =
+  getAuditSpanHeatmapResponseSuccess | getAuditSpanHeatmapResponseError;
+
+export const getGetAuditSpanHeatmapUrl = (
+  params?: GetAuditSpanHeatmapParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/audit_heatmap/administration?${stringifiedParams}`
+    : `/elitea_core/audit_heatmap/administration`;
+};
+
+/**
+ * Row counts over the window, bucketed by time and by duration band,
+ * under the same filters as the row listing. A row with no recorded
+ * duration is in no band. The bucket width follows the window (1 minute
+ * up to an hour, 5 minutes up to 6 hours, 15 minutes up to a day, 1 hour
+ * up to 7 days, 4 hours up to 30 days, then 1 day); a window of more than
+ * 5000 buckets answers 400. `metadata.total_events` is the sum of the
+ * counts.
+ * @summary Count Audit Trail rows by time and duration band
+ */
+export const getAuditSpanHeatmap = async (
+  params?: GetAuditSpanHeatmapParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAuditSpanHeatmapResponse> => {
+  return eliteaFetch<getAuditSpanHeatmapResponse>(
+    getGetAuditSpanHeatmapUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAuditSpanHeatmapQueryKey = (
+  params?: GetAuditSpanHeatmapParams,
+) => {
+  return [
+    `/elitea_core/audit_heatmap/administration`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetAuditSpanHeatmapQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: GetAuditSpanHeatmapParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAuditSpanHeatmapQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAuditSpanHeatmap>>
+  > = ({ signal }) =>
+    getAuditSpanHeatmap(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAuditSpanHeatmapQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAuditSpanHeatmap>>
+>;
+export type GetAuditSpanHeatmapQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useGetAuditSpanHeatmap<
+  TData = Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: undefined | GetAuditSpanHeatmapParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+          TError,
+          Awaited<ReturnType<typeof getAuditSpanHeatmap>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAuditSpanHeatmap<
+  TData = Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: GetAuditSpanHeatmapParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+          TError,
+          Awaited<ReturnType<typeof getAuditSpanHeatmap>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAuditSpanHeatmap<
+  TData = Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: GetAuditSpanHeatmapParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Count Audit Trail rows by time and duration band
+ */
+
+export function useGetAuditSpanHeatmap<
+  TData = Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: GetAuditSpanHeatmapParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditSpanHeatmap>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAuditSpanHeatmapQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAuditTraceHeatmapResponse200 = {
+  data: AuditHeatmap;
+  status: 200;
+};
+
+export type getAuditTraceHeatmapResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getAuditTraceHeatmapResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAuditTraceHeatmapResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAuditTraceHeatmapResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type getAuditTraceHeatmapResponseSuccess =
+  getAuditTraceHeatmapResponse200 & {
+    headers: Headers;
+  };
+export type getAuditTraceHeatmapResponseError = (
+  | getAuditTraceHeatmapResponse400
+  | getAuditTraceHeatmapResponse401
+  | getAuditTraceHeatmapResponse403
+  | getAuditTraceHeatmapResponse500
+) & {
+  headers: Headers;
+};
+
+export type getAuditTraceHeatmapResponse =
+  getAuditTraceHeatmapResponseSuccess | getAuditTraceHeatmapResponseError;
+
+export const getGetAuditTraceHeatmapUrl = (
+  params?: GetAuditTraceHeatmapParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/audit_trace_heatmap/administration?${stringifiedParams}`
+    : `/elitea_core/audit_trace_heatmap/administration`;
+};
+
+/**
+ * Trace counts over the window: the filtered rows grouped by trace (a
+ * row with no trace id is a trace of its own), then bucketed by the
+ * trace's start and its whole duration, which `duration_min` and
+ * `duration_max` apply to. The buckets are those of the row heatmap.
+ * `metadata.total_traces` is the sum of the counts.
+ * @summary Count Audit Trail traces by time and duration band
+ */
+export const getAuditTraceHeatmap = async (
+  params?: GetAuditTraceHeatmapParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAuditTraceHeatmapResponse> => {
+  return eliteaFetch<getAuditTraceHeatmapResponse>(
+    getGetAuditTraceHeatmapUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAuditTraceHeatmapQueryKey = (
+  params?: GetAuditTraceHeatmapParams,
+) => {
+  return [
+    `/elitea_core/audit_trace_heatmap/administration`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetAuditTraceHeatmapQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: GetAuditTraceHeatmapParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAuditTraceHeatmapQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAuditTraceHeatmap>>
+  > = ({ signal }) =>
+    getAuditTraceHeatmap(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAuditTraceHeatmapQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAuditTraceHeatmap>>
+>;
+export type GetAuditTraceHeatmapQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useGetAuditTraceHeatmap<
+  TData = Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: undefined | GetAuditTraceHeatmapParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+          TError,
+          Awaited<ReturnType<typeof getAuditTraceHeatmap>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAuditTraceHeatmap<
+  TData = Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: GetAuditTraceHeatmapParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+          TError,
+          Awaited<ReturnType<typeof getAuditTraceHeatmap>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAuditTraceHeatmap<
+  TData = Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: GetAuditTraceHeatmapParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Count Audit Trail traces by time and duration band
+ */
+
+export function useGetAuditTraceHeatmap<
+  TData = Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: GetAuditTraceHeatmapParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAuditTraceHeatmap>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAuditTraceHeatmapQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listProjectUserActivityResponse200 = {
+  data: ProjectUserActivity;
+  status: 200;
+};
+
+export type listProjectUserActivityResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listProjectUserActivityResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listProjectUserActivityResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listProjectUserActivityResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listProjectUserActivityResponseSuccess =
+  listProjectUserActivityResponse200 & {
+    headers: Headers;
+  };
+export type listProjectUserActivityResponseError = (
+  | listProjectUserActivityResponse400
+  | listProjectUserActivityResponse401
+  | listProjectUserActivityResponse403
+  | listProjectUserActivityResponse500
+) & {
+  headers: Headers;
+};
+
+export type listProjectUserActivityResponse =
+  listProjectUserActivityResponseSuccess | listProjectUserActivityResponseError;
+
+export const getListProjectUserActivityUrl = (
+  params: ListProjectUserActivityParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/project_user_activity/administration?${stringifiedParams}`
+    : `/elitea_core/project_user_activity/administration`;
+};
+
+/**
+ * The admin Projects activity drawer: for one project, the number of
+ * Audit Trail rows of each person over an optional window, one row per
+ * user id, most active first (ties by user id). `user_email` is the
+ * account's current email, resolved when read; null when the account no
+ * longer exists.
+ * @summary Count each person's Audit Trail rows in one project
+ */
+export const listProjectUserActivity = async (
+  params: ListProjectUserActivityParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listProjectUserActivityResponse> => {
+  return eliteaFetch<listProjectUserActivityResponse>(
+    getListProjectUserActivityUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListProjectUserActivityQueryKey = (
+  params?: ListProjectUserActivityParams,
+) => {
+  return [
+    `/elitea_core/project_user_activity/administration`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListProjectUserActivityQueryOptions = <
+  TData = Awaited<ReturnType<typeof listProjectUserActivity>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: ListProjectUserActivityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectUserActivity>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListProjectUserActivityQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listProjectUserActivity>>
+  > = ({ signal }) =>
+    listProjectUserActivity(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listProjectUserActivity>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListProjectUserActivityQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listProjectUserActivity>>
+>;
+export type ListProjectUserActivityQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useListProjectUserActivity<
+  TData = Awaited<ReturnType<typeof listProjectUserActivity>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: ListProjectUserActivityParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectUserActivity>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectUserActivity>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectUserActivity>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListProjectUserActivity<
+  TData = Awaited<ReturnType<typeof listProjectUserActivity>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: ListProjectUserActivityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectUserActivity>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectUserActivity>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectUserActivity>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListProjectUserActivity<
+  TData = Awaited<ReturnType<typeof listProjectUserActivity>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: ListProjectUserActivityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectUserActivity>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Count each person's Audit Trail rows in one project
+ */
+
+export function useListProjectUserActivity<
+  TData = Awaited<ReturnType<typeof listProjectUserActivity>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: ListProjectUserActivityParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectUserActivity>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListProjectUserActivityQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

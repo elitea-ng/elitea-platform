@@ -54,7 +54,7 @@ export function MessageAttachmentList({
     () =>
       items.reduce(
         (acc, file) => {
-          if (isImageFile(file)) {
+          if (isImageFile(file) && (getAttachmentImageSource(file) !== null || hasUnresolvedFilepath(file))) {
             acc.imagesItems.push(file);
           } else {
             acc.otherFilesItems.push(file);
@@ -115,7 +115,7 @@ export function MessageAttachmentList({
             <NormalAttachment
               key={getAttachmentKey(file, index)}
               attachment={file}
-              onRemoveAttachment={onRemoveAttachment as (fileName: string, fromStorage: boolean) => void}
+              {...(onRemoveAttachment !== undefined ? { onRemoveAttachment } : {})}
               {...(projectId !== undefined ? { projectId } : {})}
               {...(onError !== undefined ? { onError } : {})}
               {...(onOpenFileInCanvas !== undefined ? { onOpenFileInCanvas } : {})}

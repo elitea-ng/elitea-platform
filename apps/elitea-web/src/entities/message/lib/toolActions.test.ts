@@ -61,10 +61,30 @@ describe('buildToolActions', () => {
     expect(result[0]?.toolMeta).toMatchObject({ toolkit_type: 'external' });
   });
 
-  it('marks isError true when the tool_call step carries an error, falling content back to the (string) error', () => {
+  it('marks isError true and status error when the tool_call step carries an error, falling content back to the (string) error', () => {
     const result = buildToolActions([], [{ tool_run_id: 'r1', error: 'boom' }], '2026-01-01T00:00:00Z', undefined, undefined);
     expect(result[0]?.isError).toBe(true);
+    expect(result[0]?.status).toBe('error');
     expect(result[0]?.content).toBe('boom');
+  });
+
+  it('preserves cancelled and processing statuses rather than hardcoding complete', () => {
+    const result = buildToolActions(
+      [{ text: 'failed thought', is_error: true, timestamp_start: '2026-01-01T00:00:03Z' }],
+      [
+        { tool_run_id: 'r-cancel', tool_name: 'run_a', status: 'cancelled', timestamp_start: '2026-01-01T00:00:01Z' },
+        { tool_run_id: 'r-proc', tool_name: 'run_b', status: 'processing', timestamp_start: '2026-01-01T00:00:02Z' },
+      ],
+      '2026-01-01T00:00:00Z',
+      undefined,
+      undefined,
+    );
+    expect(result.map((a) => [a.id ?? a.name, a.status])).toEqual([
+      ['r-cancel', 'cancelled'],
+      ['r-proc', 'processing'],
+      ['Thinking step', 'error'],
+    ]);
+    expect(result[2]?.isError).toBe(true);
   });
 
   it('falls the first step\'s created_at back to first_tool_timestamp_start, not later steps', () => {

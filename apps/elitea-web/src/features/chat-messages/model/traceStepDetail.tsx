@@ -37,6 +37,8 @@ import { CodeDebugProjectContext } from '@/shared/ui/CodeDebugArtifact';
 export interface TraceStepDetail {
   readonly toolInputs: unknown;
   readonly output: string;
+  readonly thinking?: string | undefined;
+  readonly text?: string | undefined;
 }
 
 /** @public Fetches one persisted step's heavy columns. */
@@ -73,7 +75,12 @@ export function TraceStepDetailProvider({ projectId, children }: TraceStepDetail
       // `tool_output` for a tool call, `text` for a thinking step — a row is
       // one or the other, and `thinking` is the reasoning behind a step with
       // no text of its own.
-      return { toolInputs: detail.tool_inputs, output: detail.tool_output || detail.text || detail.thinking || '' };
+      return {
+        toolInputs: detail.tool_inputs,
+        output: detail.tool_output || detail.text || detail.thinking || '',
+        thinking: detail.thinking ?? undefined,
+        text: detail.text ?? undefined,
+      };
     };
   }, [projectId]);
 

@@ -311,7 +311,7 @@ describe('ApplicationAnswer caption line and reasoning summary', () => {
     // The caption is the participant's mark and name, not the old `<mark> Elitea to Message` line.
     expect(screen.getByTestId('chat-message-author')).toHaveTextContent('Elitea');
     // Thinking, then the text, then the row that ends in the time.
-    const thinking = screen.getByRole('button', { name: /Thought for/ });
+    const thinking = screen.getByRole('button', { name: /Worked for/ });
     const text = screen.getByText('Hello! How can I help you today?');
     expect(thinking.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const time = screen.getByTestId('chat-message-time');
@@ -358,7 +358,7 @@ describe('ApplicationAnswer caption line and reasoning summary', () => {
       />,
     );
 
-    const summary = screen.getByRole('button', { name: /Thought for/ });
+    const summary = screen.getByRole('button', { name: /Worked for/ });
     expect(summary).toBeInTheDocument();
     expect(summary.getAttribute('aria-expanded')).toBe('false');
     // The step text is still in the tree (MUI keeps a collapsed panel
@@ -395,7 +395,7 @@ describe('ApplicationAnswer caption line and reasoning summary', () => {
     );
 
     // Folded while the turn runs: the reader opens it on demand.
-    expect(screen.getByRole('button', { name: /Thought for/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /Worked for/ }).getAttribute('aria-expanded')).toBe('false');
 
     rerender(
       <ApplicationAnswer
@@ -409,11 +409,12 @@ describe('ApplicationAnswer caption line and reasoning summary', () => {
 
     // Still folded once the turn settles; the summary stays live, so the
     // reader can open it.
-    const summary = screen.getByRole('button', { name: /Thought for/ });
+    const summary = screen.getByRole('button', { name: /Worked for/ });
     expect(summary.getAttribute('aria-expanded')).toBe('false');
 
     await user.click(summary);
     expect(summary.getAttribute('aria-expanded')).toBe('true');
+    await user.click(screen.getByRole('button', { name: /Thought for/ }));
     expect(screen.getByText('The user is greeting me.')).toBeVisible();
   });
 });

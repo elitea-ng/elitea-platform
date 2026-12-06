@@ -83,7 +83,7 @@ export interface Notification {
   /**
    * `platform`: no project owns the notification (a token about to expire, a
    * security signal for a central auditor); `project`: it is about `projectId`.
-   * Client contract 1.73, ADR-0058 E11.5a, issue 2485. `normalizeNotification` always sets it.
+   * Client contract 1.75, ADR-0058 E11.5a, issue 2485. `normalizeNotification` always sets it.
    */
   readonly scope?: NotificationScope;
 }

@@ -655,10 +655,13 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	issued, replaced := issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
-		UserID:          numericUserID,
-		Email:           claims.Email,
-		Provider:        browsersession.ProviderOIDC,
-		AuthenticatedAt: authenticatedAt,
+		UserID:   numericUserID,
+		Email:    claims.Email,
+		Provider: browsersession.ProviderOIDC,
+		// The configured provider row the sign-in went through, named on
+		// the session's audit rows (ADR-0058 E10.3).
+		IdentityProvider: sessionIdentityProvider(runtime.binding),
+		AuthenticatedAt:  authenticatedAt,
 		// The statement before any skew reading: a step-up compares it.
 		StatedAuthenticatedAt: statedAuthTime(claims.AuthTime),
 		// No auth_time: the provider did not say when the person last
@@ -1284,4 +1287,15 @@ func refusedEmailReason(ctx context.Context, tx pgx.Tx, email string, adoptSCIMU
 	default:
 		return newIdentityConflict(conflictConcurrentChange)
 	}
+}
+
+// sessionIdentityProvider is the provider key a browser session records
+// (browsersession.NewSession.IdentityProvider): the configured provider row's
+// key, or none for the provider configured by environment variables, which
+// has no row. The key is a configuration slug, never a secret.
+func sessionIdentityProvider(binding identityrepo.ProviderBinding) string {
+	if binding.Environment() {
+		return ""
+	}
+	return binding.Key
 }

@@ -133,7 +133,7 @@ it('at accessibility sizes a row stacks: symbol, age and chevron on top, then th
   expect(within(screen.getByTestId('notification-10-body')).getByText('Agent finished')).toBe(title);
 });
 
-it('renders a platform notification that names no project (client contract 1.73, issue 2485)', async () => {
+it('renders a platform notification that names no project (client contract 1.75, issue 2485)', async () => {
   mockRows = [
     {
       id: 31, uuid: 'n-31', is_seen: false, project_id: 0, scope: 'platform', user_id: 2,

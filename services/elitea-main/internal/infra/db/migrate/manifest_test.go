@@ -1493,6 +1493,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// per-sink security signal switch (issue 2633, ADR-0058 E0.8b). No
 	// table, no index, no permission.
 	//
+	// 314: shared/0314_browser_session_identity_provider.sql, the nullable
+	// column elitea_auth.browser_sessions.idp_id (a provider key, checked to
+	// the key form), which the session lifecycle relay names on its audit
+	// rows as idp=<id> (issue 2475, ADR-0058 E10.3). No table, no
+	// permission.
+	//
 	// 315: shared/0315_approval_ledger_retention_and_erasure.sql, the third
 	// actor_kind 'erased' (actor and grant CHECKs re-created), the
 	// replaced append-only trigger now BEFORE UPDATE OR DELETE that admits

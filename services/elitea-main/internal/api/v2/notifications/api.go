@@ -568,7 +568,7 @@ func (handler *currentNotificationAPIHandler) listChanges(
 	}{Total: total, Rows: rows, Tombstones: page.Tombstones, NextCursor: page.NextCursor, HasMore: page.HasMore})
 }
 
-// Notification scopes (client contract 1.73, ADR-0058 E11.5a, issue 2485).
+// Notification scopes (client contract 1.75, ADR-0058 E11.5a, issue 2485).
 const (
 	NotificationScopePlatform = "platform"
 	NotificationScopeProject  = "project"
@@ -576,7 +576,7 @@ const (
 
 // wireProjectID is the project on the wire: a required integer since
 // contract 1.0, so a platform notification (no project in the database)
-// reads as 0, which no project has. A client before 1.73 keeps parsing it.
+// reads as 0, which no project has. A client before 1.75 keeps parsing it.
 func wireProjectID(projectID *int32) int32 {
 	if projectID == nil || *projectID <= 0 {
 		return 0
@@ -584,7 +584,7 @@ func wireProjectID(projectID *int32) int32 {
 	return *projectID
 }
 
-// notificationScope tells a 1.73 client which kind the row is, so it does
+// notificationScope tells a 1.75 client which kind the row is, so it does
 // not rely on the 0 sentinel.
 func notificationScope(projectID *int32) string {
 	if wireProjectID(projectID) == 0 {

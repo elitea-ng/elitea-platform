@@ -36,6 +36,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/mtlsclient"
@@ -151,6 +152,7 @@ func New(cfg facade.Config, envName string, logger *slog.Logger) (*Proxy, error)
 		// Every call to a host replica in turn (headless Service):
 		// mtlsclient.Balanced says why.
 		mtlsclient.Balanced(),
+		grpctrace.ClientOption(),
 		grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(maxResponseBytes),
 			grpc.MaxCallSendMsgSize(MaxInvokeBytes+64<<10),

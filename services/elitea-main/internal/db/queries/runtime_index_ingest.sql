@@ -742,8 +742,8 @@ INSERT INTO elitea_runtime.command_outbox (
     sqlc.arg(priority)::integer,
     sqlc.arg(deadline)::timestamptz,
     sqlc.arg(limits_revision)::text,
-    '',
-    '',
+    sqlc.arg(traceparent)::text,
+    sqlc.arg(tracestate)::text,
     sqlc.arg(created_at)::timestamptz,
     0
 );

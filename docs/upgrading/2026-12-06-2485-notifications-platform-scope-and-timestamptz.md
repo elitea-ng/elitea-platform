@@ -13,9 +13,9 @@
   and the conversion reads them as UTC, so every row keeps its instant whatever
   the session time zone. `created_at` now defaults to `clock_timestamp()`.
   Every writer stores `now()`.
-- Client contract 1.73 (additive): `project_id` stays a required integer and
+- Client contract 1.75 (additive): `project_id` stays a required integer and
   is 0 for a platform notification; a new `scope` field (`platform` or
-  `project`) says which. A client before 1.73 keeps working. A row an older
+  `project`) says which. A client before 1.75 keeps working. A row an older
   release wrote with project 0 reads as a platform notification.
 
 **Who is affected.** Every install. The type change rewrites

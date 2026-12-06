@@ -49,7 +49,7 @@ import { ChatBoxWithdrawnNotice } from './ChatBoxWithdrawnNotice';
 import { ChatBoxShareHistoryDialog } from './ChatBoxShareHistoryDialog';
 import { ChatBoxDeleteModal } from './ChatBoxDeleteModal';
 import { ChatEmptyGreeting } from './ChatEmptyGreeting';
-import { chatColumnSx, chatShellSx } from './ChatBox.layout';
+import { chatColumnSx, chatShellSx, resolveChatSteering } from './ChatBox.layout';
 import { useChatBoxUnattended } from './hooks/useChatBoxUnattended';
 import { useChatBoxComposer } from './hooks/useChatBoxComposer';
 import { useChatBoxData } from './hooks/useChatBoxData';
@@ -320,10 +320,38 @@ const ChatBoxInner = memo(function ChatBox({
   // as content: when the agent offers them the column is not visually empty,
   // so the normal top-anchored layout stays.
   const isEmptyConversation = messages.length === 0 && !state.shouldShowStarters;
+  const composerNode = (
+    <>
+      {state.shouldShowStarters && (
+        <ChatConversationStarters
+          onSend={handleSendStarter}
+          conversationStarters={resolveConversationStarters(state.hasStarterBeenSent, messages.length, effectiveStarters)}
+        />
+      )}
+      <Box sx={{ ...CONVERSATION_COLUMN, paddingTop: 1, paddingBottom: 2 }}>
+        {readOnlyNotice ?? (
+          <ChatBoxComposer
+            chatInputRef={chatInputRef}
+            refs={{ attachmentButtonRef, voiceButtonRef }}
+            composer={composer}
+            state={state}
+            data={data}
+            conversation={{ projectId, projectIdString, conversationId, pendingConversationId, conversationUuid, conversationMeta, conversationParticipants, isAgentsPage, editorTest, messageCount: messages.length }}
+            participant={{ participantForEditor, agentEditorParticipantDetails, normalisedParticipants, target, onChangeParticipant, onSelectVersion: handleSelectVersion, entityActions: entityParticipantActions }}
+            inputState={{ ...inputState, isStreaming, areAttachmentsDisabled }}
+            media={{ readAloud, voiceFeedback }}
+            tools={{ internal: internalTools, model: modelSelection, llmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
+            extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
+          />
+        )}
+      </Box>
+    </>
+  );
+  const listSteering = resolveChatSteering(isEmptyConversation, composerNode);
 
   return (
-    <Box sx={chatShellSx(isEmptyConversation)}>
-      <Box sx={chatColumnSx(isEmptyConversation)}>
+    <Box sx={chatShellSx()}>
+      <Box sx={chatColumnSx()}>
         <ChatMessageList
           assistant={{ name: assistantName, conversationUuid, readerName: userName }}
           emptyState={<ChatEmptyGreeting userName={userName} welcomeMessage={welcomeMessage} />}
@@ -341,31 +369,8 @@ const ChatBoxInner = memo(function ChatBox({
           continuation={{ ...buildChatBoxContinuationProps({ onHitlResume: handleHitlResume, onContinueMcpExecution: handleContinueMcpExecution, onContinueTokenLimitExecution: handleContinueTokenLimit }, projectIdString), staticPause: composer.staticPause }}
           tts={buildTtsProps(readAloud, state.isSpeakingMode)}
           canvas={buildCanvasProps(editorCallbacks)}
-          steering
+          steering={listSteering}
         />
-        {state.shouldShowStarters && (
-          <ChatConversationStarters
-            onSend={handleSendStarter}
-            conversationStarters={resolveConversationStarters(state.hasStarterBeenSent, messages.length, effectiveStarters)}
-          />
-        )}
-      </Box>
-      <Box sx={{ ...CONVERSATION_COLUMN, paddingTop: 1, paddingBottom: 2 }}>
-        {readOnlyNotice ?? (
-          <ChatBoxComposer
-            chatInputRef={chatInputRef}
-            refs={{ attachmentButtonRef, voiceButtonRef }}
-            composer={composer}
-            state={state}
-            data={data}
-            conversation={{ projectId, projectIdString, conversationId, pendingConversationId, conversationUuid, conversationMeta, conversationParticipants, isAgentsPage, editorTest, messageCount: messages.length }}
-            participant={{ participantForEditor, agentEditorParticipantDetails, normalisedParticipants, target, onChangeParticipant, onSelectVersion: handleSelectVersion, entityActions: entityParticipantActions }}
-            inputState={{ ...inputState, isStreaming, areAttachmentsDisabled }}
-            media={{ readAloud, voiceFeedback }}
-            tools={{ internal: internalTools, model: modelSelection, llmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
-            extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
-          />
-        )}
       </Box>
       <ChatBoxWithdrawnNotice withdrawn={state.isActiveParticipantWithdrawn} />
       <ChatBoxDeleteModal alert={deleteAlert} />

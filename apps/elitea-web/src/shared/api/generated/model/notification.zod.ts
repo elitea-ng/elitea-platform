@@ -50,13 +50,13 @@ export const Notification = zod
     project_id: zod
       .int()
       .describe(
-        "The project the notification is about, or 0 for a platform notification that no project owns, such as a personal access token about to expire or a security signal for a central auditor (ADR-0058 E11.5a, issue 2485). The database stores no project for such a row; the wire keeps a required integer so a client before 1.73 still reads it. Read `scope` to tell the two apart. Notifications belong to the user whatever the project: the project in the route is authorization context, and the list returns the caller's platform notifications with the others.",
+        "The project the notification is about, or 0 for a platform notification that no project owns, such as a personal access token about to expire or a security signal for a central auditor (ADR-0058 E11.5a, issue 2485). The database stores no project for such a row; the wire keeps a required integer so a client before 1.75 still reads it. Read `scope` to tell the two apart. Notifications belong to the user whatever the project: the project in the route is authorization context, and the list returns the caller's platform notifications with the others.",
       ),
     scope: zod
       .enum(["platform", "project"])
       .optional()
       .describe(
-        "Client contract 1.73 (ADR-0058 E11.5a, issue 2485). `project` when the notification names a project (`project_id` > 0), `platform` when it names none (`project_id` 0). The server always sends it. Parse it leniently: a later contract may add a value, and a client treats a value it does not know, or a missing member (a server before 1.73), by `project_id` alone (0 is platform).",
+        "Client contract 1.75 (ADR-0058 E11.5a, issue 2485). `project` when the notification names a project (`project_id` > 0), `platform` when it names none (`project_id` 0). The server always sends it. Parse it leniently: a later contract may add a value, and a client treats a value it does not know, or a missing member (a server before 1.75), by `project_id` alone (0 is platform).",
       ),
     user_id: zod.int(),
     meta: zod

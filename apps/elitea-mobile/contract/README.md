@@ -179,11 +179,17 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
-## Client contract 1.73
+## Client contract 1.75
 
 | Area | What |
 |---|---|
-| Platform notifications (ADR-0058 E11.5a, issue 2485) | `Notification.scope` (`platform` or `project`, regenerated here); `project_id` is `0` for a platform row. `notificationScope` (`src/api/queries/notifications.ts`) trusts a known `scope` and falls back to `project_id` for an unknown one or none. The notifications stream accepts a platform frame on any project's bell; the inbox renders the row like any other. A server before 1.73 never writes one. |
+| Platform notifications (ADR-0058 E11.5a, issue 2485) | `Notification.scope` (`platform` or `project`, regenerated here); `project_id` is `0` for a platform row. `notificationScope` (`src/api/queries/notifications.ts`) trusts a known `scope` and falls back to `project_id` for an unknown one or none. The notifications stream accepts a platform frame on any project's bell; the inbox renders the row like any other. A server before 1.75 never writes one. |
+
+## Client contract 1.74
+
+| Area | What |
+|---|---|
+| Audit Trail reads (ADR-0058 E10.5a, issue 2477) | Five admin reads enter the spec (`listAuditSpans`, `listAuditTraces`, `getAuditSpanHeatmap`, `getAuditTraceHeatmap`, `listProjectUserActivity`). They are not `client` operations: the app uses none, and only the version line of the generated file changes (generated only, no UI). |
 
 ## Client contract 1.72
 

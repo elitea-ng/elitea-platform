@@ -18,8 +18,11 @@
  *    carries no `toolOutputs`, which is how `ActionView` already treats the
  *    two fields for its own preview line.
  */
-import { useContext, useMemo, type ReactNode } from 'react';
+import { useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
+import AttachFileIcon from '@mui/icons-material/AttachFile';
+import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
@@ -29,13 +32,17 @@ import type { Theme } from '@mui/material/styles';
 
 import CloseIcon from '@mui/icons-material/Close';
 
+import { downloadAttachmentFromArtifact } from '@/entities/attachment';
+import { getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
 import { toolPayloadText } from '@/shared/lib/toolPayloadText';
 import { CodeDebugArtifact, CodeDebugProjectContext } from '@/shared/ui/CodeDebugArtifact';
 
+import { extractToolArtifactRefs, type ToolArtifactRef } from '../lib/toolArtifactRefs';
 import { fanoutMemberFallbackInput, fanoutMemberFallbackOutput } from '../lib/fanoutMemberDetails';
 import { useTraceStepDetail } from '../model/traceStepDetail';
 
+import { HtmlPreviewModal, type HtmlPreviewSource } from './attachments/HtmlPreviewModal';
 import { ToolModalPane } from './ToolModalPane';
 
 /** @public Props for `ToolModal`. */
@@ -75,8 +82,9 @@ function toolModalTitle(type: string | undefined, name: string | undefined): str
 
 const styles = {
   paper: (theme: Theme) => ({
-    backgroundColor: theme.vars.palette.background.secondary,
-    border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    backgroundColor: theme.vars.palette.role.surface,
+    backgroundImage: 'none',
+    border: `0.0625rem solid ${theme.vars.palette.role.border}`,
     borderRadius: theme.vars.shape.radiusSm,
     maxWidth: '75rem',
     minHeight: '80vh',
@@ -88,15 +96,15 @@ const styles = {
     alignItems: 'center',
     gap: theme.spacing(3),
     padding: theme.spacing(2, 4),
-    backgroundColor: theme.vars.palette.background.tabPanel,
-    borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    backgroundColor: theme.vars.palette.role.bg,
+    borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
   }),
   content: (theme: Theme) => ({
     padding: 0,
     display: 'grid',
     gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
     columnGap: '0.0625rem',
-    backgroundColor: theme.vars.palette.border.lines,
+    backgroundColor: theme.vars.palette.role.surface,
     overflow: 'hidden',
     minHeight: 0,
     flex: 1,
@@ -109,6 +117,8 @@ const styles = {
  */
 export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactNode {
   const projectId = useContext(CodeDebugProjectContext);
+  const [previewRef, setPreviewRef] = useState<ToolArtifactRef | undefined>(undefined);
+  const [artifactError, setArtifactError] = useState<string | undefined>(undefined);
   const ownInput = useMemo(
     () => (open ? toolPayloadText(toolAction.toolInputs) : ''),
     [open, toolAction.toolInputs],
@@ -117,9 +127,16 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
     () => (open ? toolPayloadText(toolAction.toolOutputs ?? toolAction.content) : ''),
     [open, toolAction.toolOutputs, toolAction.content],
   );
-  // Only a RESTORED pin with nothing of its own asks for anything: a live step
-  // carries its body and no row identity, so this never fires for one.
-  const detail = useTraceStepDetail(toolAction, open && ownInput === '' && ownOutput === '');
+  // Only a RESTORED pin missing input or output fetches its row detail: a live step
+  // carries its body and no traceStepId, so this never fires for one.
+  const hasPlaceholderErrorOnly = ownOutput.trim().toLowerCase() === 'error';
+  const detail = useTraceStepDetail(
+    toolAction,
+    open &&
+      toolAction.traceStepId !== undefined &&
+      ownInput === '' &&
+      (ownOutput === '' || hasPlaceholderErrorOnly),
+  );
   const inputText = useMemo(() => {
     if (!open) return '';
     const resolvedInput = ownInput === '' && detail !== undefined ? toolPayloadText(detail.toolInputs) : ownInput;
@@ -127,48 +144,144 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
   }, [detail, open, ownInput, toolAction.toolMeta]);
   const outputText = useMemo(() => {
     if (!open) return '';
-    const resolvedOutput = ownOutput === '' && detail !== undefined ? detail.output : ownOutput;
+    const resolvedOutput =
+      (ownOutput === '' || hasPlaceholderErrorOnly) && detail !== undefined ? detail.output : ownOutput;
     return (
       resolvedOutput ||
       fanoutMemberFallbackOutput(toolAction.toolMeta, toolAction.status, Boolean(toolAction.isError))
     );
-  }, [detail, open, ownOutput, toolAction.isError, toolAction.status, toolAction.toolMeta]);
+  }, [detail, hasPlaceholderErrorOnly, open, ownOutput, toolAction.isError, toolAction.status, toolAction.toolMeta]);
+  const artifactRefs = useMemo(
+    () => (open ? extractToolArtifactRefs(outputText || toolAction.toolOutputs, toolAction.toolMeta) : []),
+    [open, outputText, toolAction.toolOutputs, toolAction.toolMeta],
+  );
+
+  const downloadArtifactRef = useCallback(
+    (ref: ToolArtifactRef): void => {
+      setArtifactError(undefined);
+      const config = getConfig();
+      if (config.status !== 'ok' || !projectId) {
+        setArtifactError(t('features.chatMessages.toolModal.artifactDownloadUnavailable', 'Artifact download is unavailable without project context.'));
+        return;
+      }
+      void downloadAttachmentFromArtifact(
+        { baseUrl: config.config.vite_server_url, projectId, filepath: ref.filepath },
+        (message) => setArtifactError(message),
+      );
+    },
+    [projectId],
+  );
+
+  const handleArtifactChipClick = useCallback(
+    (ref: ToolArtifactRef): void => {
+      setArtifactError(undefined);
+      if (ref.isHtml && projectId) {
+        setPreviewRef(ref);
+        return;
+      }
+      downloadArtifactRef(ref);
+    },
+    [downloadArtifactRef, projectId],
+  );
+
+  const previewBucket = previewRef?.bucket;
+  const previewFilePath = previewRef?.filePath;
+  const previewSource = useMemo<HtmlPreviewSource | undefined>(
+    () =>
+      projectId && previewBucket !== undefined && previewFilePath !== undefined
+        ? { kind: 'artifact', projectId, bucket: previewBucket, filePath: previewFilePath }
+        : undefined,
+    [projectId, previewBucket, previewFilePath],
+  );
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      maxWidth="xl"
-      fullWidth
-      slotProps={{ paper: { sx: styles.paper } }}
-    >
-      <DialogTitle sx={styles.title}>
-        <Typography variant="headingMedium" component="span">{toolModalTitle(toolAction.type, toolAction.name)}</Typography>
-        <IconButton
-          size="small"
-          aria-label={t('common.closeAriaLabel', 'Close')}
-          onClick={onClose}
-        >
-          <CloseIcon />
-        </IconButton>
-      </DialogTitle>
-      <DialogContent sx={styles.content}>
-        {open && <CodeDebugArtifact
-          value={toolAction.toolMeta?.['code_debug_v1']}
-          projectId={projectId}
-          scopeKey={JSON.stringify([toolAction.traceMessageGroupId, toolAction.traceStepId])}
-        />}
-        <ToolModalPane
-          caption={t('chatMessages.toolModal.inputCaption', 'INPUT')}
-          value={inputText}
-          paneId="input"
+    <>
+      <Dialog
+        open={open}
+        onClose={onClose}
+        maxWidth="xl"
+        fullWidth
+        slotProps={{ paper: { sx: styles.paper } }}
+      >
+        <DialogTitle sx={styles.title}>
+          <Typography variant="headingMedium" component="span">{toolModalTitle(toolAction.type, toolAction.name)}</Typography>
+          <IconButton
+            size="small"
+            aria-label={t('common.closeAriaLabel', 'Close')}
+            onClick={onClose}
+          >
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent sx={styles.content}>
+          {open && <CodeDebugArtifact
+            value={toolAction.toolMeta?.['code_debug_v1']}
+            projectId={projectId}
+            scopeKey={JSON.stringify([toolAction.traceMessageGroupId, toolAction.traceStepId])}
+          />}
+          <ToolModalPane
+            caption={t('chatMessages.toolModal.inputCaption', 'INPUT')}
+            value={inputText}
+            paneId="input"
+          />
+          <ToolModalPane
+            caption={t('chatMessages.toolModal.outputCaption', 'OUTPUT')}
+            value={outputText}
+            paneId="output"
+          />
+          {artifactRefs.length > 0 && (
+            <Box
+              data-testid="tool-modal-artifact-chips"
+              sx={(theme: Theme) => ({
+                gridColumn: '1 / -1',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 1,
+                px: 3,
+                py: 1.5,
+                backgroundColor: theme.vars.palette.role.surface,
+                borderTop: `1px solid ${theme.vars.palette.role.border}`,
+              })}
+            >
+              <Typography variant="labelSmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}>
+                {t('features.chatMessages.toolModal.generatedArtifacts', 'Artifacts')}
+              </Typography>
+              {artifactRefs.map((ref) => (
+                <Chip
+                  key={ref.key}
+                  data-testid="tool-modal-artifact-chip"
+                  icon={<AttachFileIcon fontSize="small" />}
+                  label={ref.label}
+                  size="small"
+                  clickable
+                  onClick={() => handleArtifactChipClick(ref)}
+                  sx={(theme: Theme) => ({
+                    borderRadius: theme.vars.shape.radiusSm,
+                    backgroundColor: theme.vars.palette.role.elevated,
+                    border: `1px solid ${theme.vars.palette.role.border}`,
+                    color: theme.vars.palette.role.text,
+                  })}
+                />
+              ))}
+              {artifactError && (
+                <Typography role="alert" variant="bodySmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.danger })}>
+                  {artifactError}
+                </Typography>
+              )}
+            </Box>
+          )}
+        </DialogContent>
+      </Dialog>
+      {previewRef && previewSource && (
+        <HtmlPreviewModal
+          open
+          onClose={() => setPreviewRef(undefined)}
+          fileName={previewRef.label}
+          source={previewSource}
+          onDownload={() => downloadArtifactRef(previewRef)}
         />
-        <ToolModalPane
-          caption={t('chatMessages.toolModal.outputCaption', 'OUTPUT')}
-          value={outputText}
-          paneId="output"
-        />
-      </DialogContent>
-    </Dialog>
+      )}
+    </>
   );
 }

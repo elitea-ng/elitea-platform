@@ -10,19 +10,26 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { Box, IconButton, Typography } from '@mui/material';
 
 import Tooltip from '@mui/material/Tooltip';
 
 import { downloadAttachmentFromArtifact, downloadAttachmentImage } from '@/entities/attachment';
 import type { Attachment } from '@/entities/attachment/model/types';
-import { getAttachmentName } from '@/entities/attachment/model/selectors';
+import { getAttachmentName, getImageSource } from '@/entities/attachment/model/selectors';
 import { getConfig } from '@/shared/config';
+import { t } from '@/shared/i18n';
 
 import { detectCanvasFileOpenKind } from '../../lib/canvasFileSource';
 
+import { HtmlPreviewModal, type HtmlPreviewSource } from './HtmlPreviewModal';
+import { isHtmlAttachment } from './htmlPreview.helpers';
 import { parseAttachmentFilepath, planAttachmentDownload } from './attachmentDownload.helpers';
+import { isSafeArtifactFilepath } from '../../lib/toolArtifactRefs';
 import type { NormalAttachmentArtifactData } from './types';
+
+const SKILL_OUT_PREFIX_RE = /^skill-out-[0-9a-f]{16}--/i;
 
 const IconButtonAny = IconButton as React.ComponentType<
   React.ComponentProps<typeof IconButton> & { variant?: string }
@@ -65,6 +72,7 @@ export function NormalAttachment({
   onOpenFileInCanvas,
 }: NormalAttachmentProps): React.ReactElement | null {
   const attachmentName = getAttachmentName(attachment ?? {});
+  const displayAttachmentName = attachmentName.replace(SKILL_OUT_PREFIX_RE, '') || attachmentName;
   // For old custom bucket attachments, use filepath (/{bucket}/{filename});
   // for new attachments, use name — baseline: NormalAttachment.jsx:39. Kept
   // separate from `attachmentName` (the display label): this is the RAW
@@ -80,7 +88,52 @@ export function NormalAttachment({
 
   const [isHovering, setIsHovering] = useState(false);
   const [openAlert, setOpenAlert] = useState(false);
+  const [openHtmlPreview, setOpenHtmlPreview] = useState(false);
   const [needToRemoveFromStorage, setNeedToRemoveFromStorage] = useState(false);
+
+  const isHtml = useMemo(() => isHtmlAttachment(attachment), [attachment]);
+  const htmlPreviewSource = useMemo<HtmlPreviewSource | undefined>(() => {
+    if (!isHtml || !attachment) return undefined;
+    if (attachment instanceof File) return { kind: 'file', file: attachment };
+    const plan = planAttachmentDownload(attachment);
+    if (plan.kind === 'artifact-storage' && projectId !== undefined && isSafeArtifactFilepath(plan.filepath)) {
+      const parsed = parseAttachmentFilepath(plan.filepath);
+      if (parsed !== null) {
+        return { kind: 'artifact', projectId, bucket: parsed.bucket, filePath: parsed.filename };
+      }
+    }
+    const sourceUrl = getImageSource(attachment);
+    if (sourceUrl && /^data:text\/html(?:;|,|$)/i.test(sourceUrl)) {
+      return { kind: 'data-url', url: sourceUrl };
+    }
+    const rawContent = (attachment as unknown as Record<string, unknown>)['content'];
+    if (typeof rawContent === 'string' && rawContent.length > 0) {
+      return { kind: 'inline', html: rawContent };
+    }
+    return undefined;
+  }, [attachment, isHtml, projectId]);
+
+  const triggerDownload = useCallback(() => {
+    const plan = planAttachmentDownload(attachment ?? {});
+    const reportError = (message: string): void => onError?.(message);
+
+    if (plan.kind === 'legacy-base64') {
+      downloadAttachmentImage(attachment ?? {}, reportError);
+      return;
+    }
+
+    const config = getConfig();
+    if (config.status !== 'ok' || projectId === undefined || !isSafeArtifactFilepath(plan.filepath)) {
+      /* eslint-disable-next-line i18next/no-literal-string — passed to caller's onError, not rendered directly */
+      reportError('Failed to download file from storage');
+      return;
+    }
+
+    void downloadAttachmentFromArtifact(
+      { baseUrl: config.config.vite_server_url, projectId, filepath: plan.filepath },
+      reportError,
+    );
+  }, [attachment, projectId, onError]);
 
   const onClickRemove = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
@@ -93,28 +146,15 @@ export function NormalAttachment({
   const onClickDownload = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
       event.stopPropagation();
-      const plan = planAttachmentDownload(attachment ?? {});
-      const reportError = (message: string): void => onError?.(message);
-
-      if (plan.kind === 'legacy-base64') {
-        downloadAttachmentImage(attachment ?? {}, reportError);
-        return;
-      }
-
-      const config = getConfig();
-      if (config.status !== 'ok' || projectId === undefined) {
-        /* eslint-disable-next-line i18next/no-literal-string — passed to caller's onError, not rendered directly */
-        reportError('Failed to download file from storage');
-        return;
-      }
-
-      void downloadAttachmentFromArtifact(
-        { baseUrl: config.config.vite_server_url, projectId, filepath: plan.filepath },
-        reportError,
-      );
+      triggerDownload();
     },
-    [attachment, projectId, onError],
+    [triggerDownload],
   );
+
+  const onClickHtmlPreview = useCallback((event: React.MouseEvent<HTMLElement>) => {
+    event.stopPropagation();
+    setOpenHtmlPreview(true);
+  }, []);
 
   /**
    * Where this attachment lives in the artifact store, when it does, and
@@ -126,7 +166,7 @@ export function NormalAttachment({
    */
   const canvasSource = useMemo(() => {
     const plan = planAttachmentDownload(attachment ?? {});
-    if (plan.kind !== 'artifact-storage') return undefined;
+    if (plan.kind !== 'artifact-storage' || !isSafeArtifactFilepath(plan.filepath)) return undefined;
     const parsed = parseAttachmentFilepath(plan.filepath);
     if (parsed === null) return undefined;
     if (detectCanvasFileOpenKind(parsed.filename) === undefined) return undefined;
@@ -171,6 +211,8 @@ export function NormalAttachment({
   // Don't render if no valid attachment name (baseline: `!attachmentName` early return)
   if (!attachmentName) return null;
 
+  const isReadOnly = onRemoveAttachment === undefined;
+
   return (
     <>
       <Box
@@ -178,7 +220,7 @@ export function NormalAttachment({
         onMouseLeave={() => setIsHovering(false)}
         sx={(theme) => ({
           display: 'flex',
-          width: '12.125rem',
+          ...(isReadOnly ? { width: 'auto', minWidth: '12.125rem', maxWidth: '22rem' } : { width: '12.125rem' }),
           height: '2.25rem',
           // eslint-disable-next-line elitea/ad-hoc-radius — file card border radius
           borderRadius: '0.5rem',
@@ -191,7 +233,7 @@ export function NormalAttachment({
           ...sx,
         })}
         data-testid="chat-artifact-file-card"
-        data-name={attachmentName}
+        data-name={displayAttachmentName}
       >
         <Typography
           variant="bodyMedium"
@@ -202,18 +244,34 @@ export function NormalAttachment({
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             lineHeight: 'normal',
+            whiteSpace: 'nowrap',
           }}
         >
-          {attachmentName}
+          {displayAttachmentName}
         </Typography>
         <Box
           sx={{
-            display: isHovering ? 'flex' : 'none',
+            display: isHovering || isReadOnly ? 'flex' : 'none',
             alignItems: 'center',
             justifyContent: 'flex-end',
             gap: '0.15rem',
+            flexShrink: 0,
           }}
         >
+          {htmlPreviewSource && (
+            <Tooltip title={t('features.chatMessages.htmlPreview.open', 'Preview HTML')} placement="top">
+              <IconButtonAny
+                variant="elitea"
+                color="tertiary"
+                size="small"
+                onClick={onClickHtmlPreview}
+                data-testid="attachment-preview-html"
+                aria-label={t('features.chatMessages.htmlPreview.openAria', 'Preview HTML')}
+              >
+                <VisibilityOutlinedIcon fontSize="small" />
+              </IconButtonAny>
+            </Tooltip>
+          )}
           {preview && (
             /* eslint-disable-next-line i18next/no-literal-string */
             <Tooltip title="View/Edit file" placement="top">
@@ -240,11 +298,23 @@ export function NormalAttachment({
           <IconButtonAny variant="elitea" color="tertiary" size="small" onClick={onClickDownload} aria-label="Download attachment">
             ↓
           </IconButtonAny>
-          <IconButtonAny variant="elitea" color="tertiary" size="small" onClick={onClickRemove} aria-label="Remove attachment">
-            ✕
-          </IconButtonAny>
+          {onRemoveAttachment && (
+            <IconButtonAny variant="elitea" color="tertiary" size="small" onClick={onClickRemove} aria-label="Remove attachment">
+              ✕
+            </IconButtonAny>
+          )}
         </Box>
       </Box>
+
+      {openHtmlPreview && htmlPreviewSource && (
+        <HtmlPreviewModal
+          open={openHtmlPreview}
+          onClose={() => setOpenHtmlPreview(false)}
+          fileName={displayAttachmentName}
+          source={htmlPreviewSource}
+          onDownload={triggerDownload}
+        />
+      )}
 
       {/* Confirmation modal — baseline: Modal.DeleteEntityModal */}
       {openAlert && (

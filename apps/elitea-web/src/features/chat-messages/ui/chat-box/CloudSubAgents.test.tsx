@@ -26,7 +26,7 @@ describe('cloud sub-agents under a chat answer (client contract 1.48)', () => {
     renderWithTheme(<ApplicationAnswer answer={answer([lane({})])} messageId="m" />);
     const row = screen.getByTestId('cloud-subagent');
     expect(row).toHaveTextContent('Owl');
-    expect(screen.getByTestId('cloud-subagent-temporary')).toHaveTextContent('Temporary');
+    expect(screen.getByTestId('cloud-subagent-temporary')).toHaveTextContent('Subagent');
     expect(screen.getByTestId('cloud-subagent-status')).toHaveTextContent('Running');
     expect(row).toHaveTextContent('✓ grep run_agent → 2 matches');
     expect(row.querySelector('[data-testid="chat-message-avatar"]')).not.toBeNull();

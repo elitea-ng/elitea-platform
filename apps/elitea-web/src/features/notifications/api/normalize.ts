@@ -149,8 +149,8 @@ function normalizeMeta(meta: NotificationMetaWire | undefined): FullNotification
 }
 
 /**
- * The row's scope (client contract 1.73, issue 2485). A known `scope` wins.
- * An unknown value (a later contract) or none (a server before 1.73) falls
+ * The row's scope (client contract 1.75, issue 2485). A known `scope` wins.
+ * An unknown value (a later contract) or none (a server before 1.75) falls
  * back to `project_id`: 0, which no project has, is a platform notification.
  */
 export function notificationScope(wire: Pick<NotificationWire, 'scope' | 'project_id'>): NotificationScope {
