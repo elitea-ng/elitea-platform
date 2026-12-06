@@ -294,14 +294,14 @@ func currentNotificationFromRow(
 	id int32,
 	uuid string,
 	isSeen bool,
-	projectID,
+	projectID *int32,
 	userID int32,
 	meta []byte,
 	eventType string,
 	createdAt,
-	updatedAt pgtype.Timestamp,
+	updatedAt pgtype.Timestamptz,
 ) (notificationapp.Notification, error) {
-	if id <= 0 || uuid == "" || projectID <= 0 || userID <= 0 || eventType == "" ||
+	if id <= 0 || uuid == "" || userID <= 0 || eventType == "" ||
 		!createdAt.Valid || len(meta) == 0 || !json.Valid(meta) {
 		return notificationapp.Notification{}, ErrInvalidCurrentNotificationOperation
 	}
@@ -314,7 +314,7 @@ func currentNotificationFromRow(
 		ID:        id,
 		UUID:      uuid,
 		IsSeen:    isSeen,
-		ProjectID: projectID,
+		ProjectID: notificationProject(projectID),
 		UserID:    userID,
 		Meta:      append([]byte(nil), meta...),
 		EventType: eventType,
@@ -424,3 +424,16 @@ var (
 	_ notificationapp.Store        = (*CurrentNotificationRepository)(nil)
 	_ notificationapp.ChangesStore = (*CurrentNotificationRepository)(nil)
 )
+
+// notificationProject maps the stored project to the read model: NULL is a
+// platform notification (shared 0316, issue 2485). A row an older release
+// wrote with project 0 (the PAT expiry notice's last resort before 0316)
+// names no project either, so it reads as a platform notification instead
+// of failing the whole page.
+func notificationProject(projectID *int32) *int32 {
+	if projectID == nil || *projectID <= 0 {
+		return nil
+	}
+	value := *projectID
+	return &value
+}

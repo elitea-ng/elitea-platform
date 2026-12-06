@@ -14,10 +14,12 @@ var ErrNotificationNotFound = errors.New("notification not found")
 // Notification preserves the current centry.notifications data contract. It is
 // intentionally generic: producers may use any event type and metadata shape.
 type Notification struct {
-	ID        int32
-	UUID      string
-	IsSeen    bool
-	ProjectID int32
+	ID     int32
+	UUID   string
+	IsSeen bool
+	// ProjectID is nil for a platform notification that no project owns
+	// (shared 0316, issue 2485).
+	ProjectID *int32
 	UserID    int32
 	Meta      json.RawMessage
 	EventType string

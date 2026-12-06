@@ -10,12 +10,15 @@ CREATE TABLE centry.notifications (
     id serial PRIMARY KEY,
     uuid uuid NOT NULL UNIQUE,
     is_seen boolean NOT NULL,
-    project_id integer NOT NULL,
+    -- shared/0316_notifications_platform_scope.sql: NULL is a platform
+    -- notification that no project owns (issue 2485).
+    project_id integer,
     user_id integer NOT NULL,
     meta jsonb NOT NULL,
     event_type varchar NOT NULL,
-    created_at timestamp NOT NULL DEFAULT now(),
-    updated_at timestamp,
+    -- shared/0316: timestamptz (the stored values were UTC).
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    updated_at timestamptz,
     -- shared/0144_notification_sync.sql: the trigger-maintained change stamp
     -- the `changes_since` delta reads (ADR-0025 WP6). Never on the wire.
     sync_at timestamptz NOT NULL DEFAULT clock_timestamp()

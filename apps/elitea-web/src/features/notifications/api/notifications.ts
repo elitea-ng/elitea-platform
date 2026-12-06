@@ -127,6 +127,8 @@ export interface NotificationWire {
   readonly created_at: string;
   readonly is_seen: boolean;
   readonly project_id?: string | number;
+  /** Client contract 1.73 (issue 2485): `platform` or `project`. Read leniently — see `notificationScope`. */
+  readonly scope?: string;
   readonly [key: string]: unknown;
 }
 

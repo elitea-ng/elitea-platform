@@ -132,3 +132,16 @@ it('at accessibility sizes a row stacks: symbol, age and chevron on top, then th
   // The title is a line of its own, not a column beside the age.
   expect(within(screen.getByTestId('notification-10-body')).getByText('Agent finished')).toBe(title);
 });
+
+it('renders a platform notification that names no project (client contract 1.73, issue 2485)', async () => {
+  mockRows = [
+    {
+      id: 31, uuid: 'n-31', is_seen: false, project_id: 0, scope: 'platform', user_id: 2,
+      meta: { message: 'Your token ci-deploy-key expires tomorrow.' }, event_type: 'personal_access_token_expiring',
+      created_at: '2026-12-06T09:00:00Z', updated_at: null,
+    },
+  ];
+  await render(<NotificationsScreen />);
+  const row = within(screen.getByTestId('notification-31')).getByLabelText(/^Personal access token expiring, /);
+  expect(row.props.accessibilityLabel).toContain('Your token ci-deploy-key expires tomorrow.');
+});

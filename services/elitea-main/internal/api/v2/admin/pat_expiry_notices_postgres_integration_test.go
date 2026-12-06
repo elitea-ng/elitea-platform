@@ -204,6 +204,15 @@ func TestPATExpiryNoticeAnnouncesOneTokenToItsOwnerOnly(t *testing.T) {
 		t.Errorf("the second user was told about %q, want their own bystander-key", name)
 	}
 
+	// Issue 2485: the notice is about the person, not a project, so it is a
+	// platform notification (no project), even for an owner with projects.
+	var projectful int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FROM centry.notifications WHERE event_type = $1 AND project_id IS NOT NULL`,
+		repos.PATExpiryNotificationEventType).Scan(&projectful); err != nil || projectful != 0 {
+		t.Fatalf("%d expiry notice(s) name a project (%v), want none", projectful, err)
+	}
+
 	// ELITEA-0750: the message names the token and says what happens.
 	message, _ := owner.Meta["message"].(string)
 	if !strings.Contains(message, "ci-deploy-key") {
