@@ -12,7 +12,7 @@
 //! The mappings are total: the browser and local-tool families are `match`es
 //! over their `ErrorCode` enums with no wildcard, so a new code does not
 //! compile until it is mapped; the computer family's codes are strings, so
-//! they are listed in [`COMPUTER_CODES`] and the table test checks every
+//! they are listed in `COMPUTER_CODES` (test-only) and the table test checks every
 //! `DesktopError` code is in it. No new field holds typed text, a window
 //! title or an element name.
 
@@ -49,8 +49,9 @@ pub enum OutcomeKind {
     Failed,
 }
 
+#[cfg(test)]
 impl OutcomeKind {
-    /// Every kind, in contract order.
+    /// Every kind, in contract order (the table tests iterate it).
     pub const ALL: [Self; 8] = [
         Self::Ok,
         Self::Declined,
@@ -61,7 +62,9 @@ impl OutcomeKind {
         Self::Rejected,
         Self::Failed,
     ];
+}
 
+impl OutcomeKind {
     /// The wire value.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -159,7 +162,9 @@ pub fn local_code(text: &str) -> Option<LocalCode> {
 }
 
 /// Every code a computer call's result may carry: the driver's
-/// `DesktopError` codes and the toolset's own.
+/// `DesktopError` codes and the toolset's own. Test-only: the table test
+/// checks every `DesktopError` code is listed and mapped.
+#[cfg(test)]
 pub const COMPUTER_CODES: [&str; 28] = [
     // DesktopError::code
     "stale_ref",
@@ -194,7 +199,7 @@ pub const COMPUTER_CODES: [&str; 28] = [
 ];
 
 /// The kind of a computer call's error code. A code outside
-/// [`COMPUTER_CODES`] is a failure.
+/// `COMPUTER_CODES` (the test table) is a failure.
 #[must_use]
 pub fn of_computer(code: &str) -> OutcomeKind {
     match code {
