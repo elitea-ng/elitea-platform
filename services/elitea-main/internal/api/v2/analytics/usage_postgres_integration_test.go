@@ -678,7 +678,7 @@ func plantToolCall(t *testing.T, pool *pgxpool.Pool, projectID int, actor any, t
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.tool_call_records
     (project_id, source, source_ref, toolkit_id, tool_name, started_at, finished_at, actor_user_id)
-VALUES ($1, 'explicit_run', $2, 3, $3, $4, $4 + interval '200 milliseconds', $5)`,
+VALUES ($1, 'explicit_run', $2, 3, $3, $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::bigint)`,
 		projectID, ref, tool, at, actor); err != nil {
 		t.Fatalf("plant tool call: %v", err)
 	}
