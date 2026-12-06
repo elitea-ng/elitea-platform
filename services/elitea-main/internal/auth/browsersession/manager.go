@@ -141,6 +141,13 @@ type NewSession struct {
 	Email                string
 	Provider             string
 	ProviderSessionIndex string
+	// IdentityProvider is the provider_key of the configured identity
+	// provider row (elitea_auth.identity_providers) an OIDC or SAML sign-in
+	// went through, named on the lifecycle audit rows as idp=<key> (shared
+	// 0314, ADR-0058 E10.3). Empty for a Form sign-in and for a provider
+	// configured by environment variables. A value that is not in the key
+	// form is not stored.
+	IdentityProvider string
 	// AuthenticatedAt is when the identity provider last authenticated the
 	// person (the OIDC auth_time). Zero means "now": the sign-in itself is the
 	// authentication. A value after the manager's clock is taken as now, so a
@@ -214,12 +221,22 @@ func (m *Manager) CreateCookie(ctx context.Context, request NewSession) (string,
 	case !request.AuthenticatedAt.IsZero() && request.AuthenticatedAt.Before(now):
 		authenticatedAt = request.AuthenticatedAt.UTC()
 	}
+	identityProvider := IdentityProviderKey(request.IdentityProvider)
+	if identityProvider == "" && request.IdentityProvider != "" {
+		// A stored provider key from before keys were normalised, or longer
+		// than the column admits: the session and its audit rows name the
+		// plane only. Said once per sign-in so an operator can find why one
+		// provider's rows carry no idp=; the key itself is not logged.
+		m.logger.WarnContext(ctx, "browser session records no identity provider: the provider key is not in the key form",
+			"provider", request.Provider, "key_length", len(request.IdentityProvider))
+	}
 	session := Session{
 		ID:                   id,
 		UserID:               request.UserID,
 		Email:                request.Email,
 		Provider:             request.Provider,
 		ProviderSessionIndex: request.ProviderSessionIndex,
+		IdentityProvider:     identityProvider,
 		CreatedAt:            now,
 		AuthenticatedAt:      authenticatedAt,
 		AuthenticationProven: request.AuthenticationProven && !authenticatedAt.IsZero(),

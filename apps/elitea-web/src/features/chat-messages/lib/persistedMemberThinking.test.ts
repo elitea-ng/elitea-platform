@@ -66,10 +66,12 @@ describe('a reloaded turn keeps its members\' thinking', () => {
     expect([...ids('ask_llm')].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([574, 575, 576, 577, 578]);
   });
 
-  it('leaves the coordinator\'s own steps exactly as the tool-call listing alone built them', () => {
+  it('preserves coordinator thinking steps on reload alongside member steps without duplicating', () => {
     const coordinator = (actions: readonly SubAgentGroupable[]) => actions.filter((action) => getSubAgentName(action as never) === '');
-    expect(coordinator(answerActions(reference))).toEqual(coordinator(answerActions(undefined)));
-    expect(answerActions(reference).some((action) => (action as { traceStepId?: number }).traceStepId === 579)).toBe(false);
+    const withPersisted = coordinator(answerActions(reference));
+    const withoutPersisted = coordinator(answerActions(undefined));
+    expect(withPersisted.map((action) => (action as { traceStepId?: number }).traceStepId)).toEqual([579]);
+    expect(withoutPersisted).toEqual([]);
   });
 
   it('keeps two concurrent instances of one saved agent in their own tiers', () => {
@@ -89,8 +91,8 @@ describe('a reloaded turn keeps its members\' thinking', () => {
       .toEqual([[570, 573], [970, 973]]);
   });
 
-  it('changes nothing for a turn whose rows hold no member thinking', () => {
+  it('restores coordinator thinking steps even when there is no member thinking', () => {
     const own = { ...reference, steps: traceRows.filter((row) => row.kind === 'tool_call' || !row.parent_agent_name) };
-    expect(answerActions(own)).toEqual(answerActions(undefined));
+    expect(answerActions(own).some((action) => (action as { traceStepId?: number }).traceStepId === 579)).toBe(true);
   });
 });

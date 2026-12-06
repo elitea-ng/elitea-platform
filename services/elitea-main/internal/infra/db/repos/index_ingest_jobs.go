@@ -272,6 +272,8 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 	}); err != nil {
 		return indexingapp.AdmissionOutcome{}, fmt.Errorf("insert index capability job: %w", err)
 	}
+	// The admitting request's trace context (ADR-0058 E8.2).
+	traceparent, tracestate := outboxTraceContext(ctx)
 	if err := txQueries.InsertRuntimeCommandOutbox(ctx, sqlcgen.InsertRuntimeCommandOutboxParams{
 		OutboxID:       admission.Record.Outbox.ID,
 		ExecutionID:    admission.Record.Outbox.ExecutionID,
@@ -282,6 +284,8 @@ func (r *IndexIngestJobsRepository) AdmitIndexIngest(ctx context.Context, admiss
 		Priority:       int32(r.policy.Priority),
 		Deadline:       timestamp(timing.Deadline),
 		LimitsRevision: r.policy.LimitsRevision,
+		Traceparent:    traceparent,
+		Tracestate:     tracestate,
 		CreatedAt:      timestamp(timing.AdmittedAt),
 	}); err != nil {
 		return indexingapp.AdmissionOutcome{}, fmt.Errorf("insert index command outbox: %w", err)

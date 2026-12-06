@@ -26,8 +26,11 @@ import { foldTranscript, renderFolded } from './SideTalk';
 import { UserMessage } from './UserMessage';
 import { useStickToBottom } from './useStickToBottom';
 
+import { STEERING_ERROR } from '@elitea/client-core/stream';
+import { newSteeringKey, queueSteering } from '@/entities/conversation/api/steeringApi';
 import { useChatSessionStore } from '@/entities/conversation';
 import { useAgentAvatarMotion } from '../../model/agentAvatar.store';
+import { useChatSteeringStore } from '../../model/chatSteering.store';
 import { newestAnswerByParticipant } from './answerAvatars';
 import { captionedForReader, isOtherAuthor, isOwnMessage } from './messageAuthorship';
 import { WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
@@ -35,7 +38,9 @@ import { ScrollableContainer } from '@/shared/ui/ScrollableContainer';
 import type { SimpleBarInstance } from '@/shared/ui/ScrollableContainer';
 
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
+import { buildTranscriptRuns } from '../../lib/transcriptRuns';
 import { TraceStepDetailProvider } from '../../model/traceStepDetail';
+import { TranscriptWorkbenchShell } from './TranscriptWorkbenchShell';
 import { t } from '@/shared/i18n';
 import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
 
@@ -100,6 +105,9 @@ export function ChatMessageList({
   assistant: { name: assistantName, conversationUuid, readerName } = {},
   steering,
 }: ChatMessageListProps): ReactNode {
+  const steeringEnabled = typeof steering === 'boolean' ? steering : Boolean(steering?.enabled);
+  const footer = typeof steering === 'object' ? steering.footer : undefined;
+  const centered = typeof steering === 'object' ? Boolean(steering.centered) : false;
   const scrollRef = useRef<SimpleBarInstance | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const messageRowRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -128,6 +136,44 @@ export function ChatMessageList({
     () => chatHistory.reduce((last, msg, i) => (msg.role === 'user' ? i : last), -1),
     [chatHistory],
   );
+  const runs = useMemo(() => buildTranscriptRuns(chatHistory), [chatHistory]);
+  const handleSteerRun = useCallback(async (runId: string, text: string): Promise<void> => {
+    if (!projectId) return;
+    const targetRun = runs.find((run) => run.id === runId);
+    if (!targetRun || !isStreaming || !targetRun.steerable) {
+      throw new Error(t('features.chatMessages.steerTurnEnded', 'The active turn has already ended.'));
+    }
+    const store = useChatSteeringStore.getState();
+    if (store.unsupported[targetRun.messageId]) {
+      throw new Error(t('features.chatMessages.steerNotSupported', 'Live steering is not supported for this run.'));
+    }
+    const safeName = targetRun.name.replace(/[\r\n\t[\]]+/g, ' ').trim() || 'subagent';
+    const content = targetRun.tier > 0 ? `[Guidance for ${safeName}]: ${text}` : text;
+    const result = await queueSteering({ projectId, responseMessageId: targetRun.messageId }, content, newSteeringKey());
+    if (result.ok) {
+      if (result.item) {
+        if (conversationUuid) {
+          store.addOwn(targetRun.messageId, { projectId: String(projectId), conversationKey: conversationUuid }, result.item.id);
+        }
+        store.apply(targetRun.messageId, [result.item]);
+      }
+      return;
+    }
+    if (result.code === STEERING_ERROR.notSupported) {
+      store.markUnsupported(targetRun.messageId);
+      throw new Error(t('features.chatMessages.steerNotSupported', 'Live steering is not supported for this run.'));
+    }
+    if (result.code === STEERING_ERROR.turnNotRunning) {
+      throw new Error(t('features.chatMessages.steerTurnEnded', 'The active turn has already ended.'));
+    }
+    if (result.code === STEERING_ERROR.rateLimited) {
+      throw new Error(t('features.chatMessages.steerRateLimited', 'Too many steering messages at once. Please wait a moment and try again.'));
+    }
+    if (result.code === STEERING_ERROR.queueFull) {
+      throw new Error(t('chatMessages.steering.queueFull', 'This turn has too many waiting messages. Your message is sent after the turn.'));
+    }
+    throw new Error(t('features.chatMessages.steerFailed', 'Failed to send steering message.'));
+  }, [conversationUuid, isStreaming, projectId, runs]);
 
   // Land at the bottom on open/send and follow a streaming reply while the
   // reader stays at the bottom — see `useStickToBottom` for why the message
@@ -159,8 +205,17 @@ export function ChatMessageList({
     }
   }, [messageIdToView, chatHistory, setMessageIdToView]);
 
-  if (!chatHistory?.length) {
-    return (
+  const hasMessages = Boolean(chatHistory?.length);
+
+  return (
+    <TraceStepDetailProvider projectId={projectId}>
+    <TranscriptWorkbenchShell
+      runs={runs}
+      onSteerRun={steeringEnabled && projectId && isStreaming ? handleSteerRun : undefined}
+      footer={footer}
+      centered={centered && !hasMessages}
+    >
+    {!hasMessages ? (
       <Box
         sx={{
           display: 'flex',
@@ -172,11 +227,7 @@ export function ChatMessageList({
       >
         {emptyState ?? t('features.chatMessages.noMessages', 'No messages yet')}
       </Box>
-    );
-  }
-
-  return (
-    <TraceStepDetailProvider projectId={projectId}>
+    ) : (
     <ScrollableContainer ref={scrollRef}>
       {/*
         * A plain `<ul>`, NOT MUI's `<List>`: `shared/brand/mui-overrides/
@@ -297,7 +348,7 @@ export function ChatMessageList({
                         ? () => { onRegenerateAnswer(messageId); }
                         : undefined,
                     shouldDisableRegenerate: messageIsStreaming || Boolean(message.isLoading) || message.id === WELCOME_MESSAGE_ID,
-                    onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection,
+                    onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection, onOpenFileInCanvas,
                   }}
                   continuation={{
                     hideContinueButton,
@@ -324,7 +375,7 @@ export function ChatMessageList({
                   }}
                 />
               )}
-              {!isUser && steering && (
+              {!isUser && steeringEnabled && (
                 <SteeringMessages responseMessageId={messageId} transcriptIds={transcriptIds} isLive={messageIsStreaming || Boolean(message.isLoading)} />
               )}
             </Box>
@@ -332,6 +383,8 @@ export function ChatMessageList({
         }))}
       </Box>
     </ScrollableContainer>
+    )}
+    </TranscriptWorkbenchShell>
     </TraceStepDetailProvider>
   );
 }

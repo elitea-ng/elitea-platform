@@ -13,25 +13,32 @@
  * it over both. Plain data, so they are also directly assertable in a test
  * without mounting the widget.
  */
+import type { ReactNode } from 'react';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-/** The outer column that holds the transcript region and the composer. */
-export function chatShellSx(isEmpty: boolean): SxProps<Theme> {
+/** The outer column that holds the single-tree transcript workbench region. */
+export function chatShellSx(): SxProps<Theme> {
   return {
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
     width: '100%',
-    ...(isEmpty && { justifyContent: 'center' }),
   };
 }
 
-/**
- * The transcript region. In the empty mode it must NOT claim the free height
- * (`flex: 1`), or the greeting is pushed to the top of the column and the
- * composer back down to the bottom — the very layout the empty mode exists
- * to replace.
- */
-export function chatColumnSx(isEmpty: boolean): SxProps<Theme> {
-  return isEmpty ? { flex: '0 0 auto', px: 2 } : { flex: 1, minHeight: 0, px: 2 };
+/** The transcript region that delegates empty centering + split panes cleanly to `TranscriptWorkbenchShell`. */
+export function chatColumnSx(): SxProps<Theme> {
+  return { flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 };
+}
+
+/** Places the composer inside one stable `ChatMessageList` left-column slot across empty and active states. */
+export function resolveChatSteering(
+  isEmpty: boolean,
+  composerNode: ReactNode,
+): {
+  readonly enabled: true;
+  readonly footer: ReactNode;
+  readonly centered: boolean;
+} {
+  return { enabled: true, footer: composerNode, centered: isEmpty };
 }

@@ -109,21 +109,22 @@ export interface ToolModalPaneProps {
 }
 
 const paneStyles = {
-  root: {
+  root: (theme: Theme) => ({
     display: 'flex',
     flexDirection: 'column',
     minWidth: 0,
     minHeight: '9.375rem',
     overflow: 'hidden',
-  },
+    backgroundColor: theme.vars.palette.role.surface,
+  }),
   header: (theme: Theme) => ({
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: theme.spacing(1),
     padding: theme.spacing(1.5, 3),
-    backgroundColor: theme.vars.palette.background.tabPanel,
-    borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    backgroundColor: theme.vars.palette.role.bg,
+    borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
     minHeight: '3.25rem',
   }),
   headerLeft: (theme: Theme) => ({
@@ -132,13 +133,14 @@ const paneStyles = {
     gap: theme.spacing(1),
     minWidth: 0,
   }),
-  body: {
+  body: (theme: Theme) => ({
     flex: 1,
     display: 'flex',
     flexDirection: 'column',
     minHeight: 0,
     overflow: 'auto',
-  },
+    backgroundColor: theme.vars.palette.role.codeBg,
+  }),
 } as const;
 
 /** One INPUT/OUTPUT pane of `ToolModal`. */

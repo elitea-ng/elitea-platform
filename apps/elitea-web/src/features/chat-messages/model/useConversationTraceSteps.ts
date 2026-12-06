@@ -40,7 +40,7 @@ export function useConversationTraceSteps(
   const query = useListMessageTraces(
     project,
     enabled ? conversation : 0,
-    { kind: 'tool_call' },
+    undefined,
     { query: { enabled } },
   );
 

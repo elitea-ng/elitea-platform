@@ -1,0 +1,158 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { SubAgentGroupable } from '@/entities/message/lib/subAgentGrouping';
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { resetConfigForTests } from '@/shared/config/get-config';
+import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { server } from '@/test/setup';
+
+import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
+import { resolveAnswerAttachments } from './AnswerAttachments';
+import { ApplicationAnswer } from './ApplicationAnswer';
+
+const globals = globalThis as unknown as Record<string, unknown>;
+
+afterEach(() => {
+  delete globals['elitea_ui_config'];
+  resetConfigForTests();
+  resetGeneratedClient();
+  vi.restoreAllMocks();
+});
+
+describe('Assistant answer attachments & HTML preview', () => {
+  it('renders persisted skill-output attachments (html preview, storage image, json) without remove buttons', async () => {
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    resetConfigForTests();
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    server.use(
+      http.get('/api/v2/artifacts/objects/1/chat-attachments/*', () =>
+        new HttpResponse('<!doctype html><html><body><h1>Dashboard</h1></body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const message = {
+      id: 'ans-1',
+      role: 'assistant',
+      content: 'Generated all three deliverables.',
+      createdAt: '2026-12-06T09:40:00Z',
+      messageItems: [
+        {
+          id: 128,
+          uuid: 'att-img-1',
+          item_type: 'attachment_message',
+          item_details: {
+            attachment_type: 'image',
+            bucket: 'chat-attachments',
+            name: 'conv-uuid/skill-out-06f6a0ee647810e7--chart.png',
+            filepath: '/chat-attachments/conv-uuid/skill-out-06f6a0ee647810e7--chart.png',
+            content: [{ type: 'text', text: 'Generated chart.png' }],
+          },
+        },
+        {
+          id: 129,
+          uuid: 'att-html-1',
+          item_type: 'attachment_message',
+          item_details: {
+            attachment_type: 'document',
+            bucket: 'chat-attachments',
+            name: 'conv-uuid/skill-out-06f6a0ee647810e7--dashboard.html',
+            filepath: '/chat-attachments/conv-uuid/skill-out-06f6a0ee647810e7--dashboard.html',
+            content: [{ type: 'text', text: 'Generated dashboard.html' }],
+          },
+        },
+        {
+          id: 130,
+          uuid: 'att-json-1',
+          item_type: 'attachment_message',
+          item_details: {
+            attachment_type: 'document',
+            bucket: 'chat-attachments',
+            name: 'conv-uuid/skill-out-06f6a0ee647810e7--metrics.json',
+            filepath: '/chat-attachments/conv-uuid/skill-out-06f6a0ee647810e7--metrics.json',
+            content: [{ type: 'text', text: 'Generated metrics.json' }],
+          },
+        },
+      ],
+    } as unknown as ChatMessage;
+
+    renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ApplicationAnswer
+          answer={message}
+          messageId="ans-1"
+          feedback={{ projectId: '1', enabled: true }}
+          isLastMessage
+        />
+      </QueryClientProvider>,
+    );
+
+    const cards = screen.getAllByTestId('chat-artifact-file-card');
+    expect(cards.map((c) => c.getAttribute('data-name'))).toEqual([
+      'chart.png',
+      'dashboard.html',
+      'metrics.json',
+    ]);
+    expect(screen.queryByLabelText('Remove attachment')).not.toBeInTheDocument();
+
+    const previewBtn = screen.getByTestId('attachment-preview-html');
+    fireEvent.click(previewBtn);
+
+    await waitFor(() => {
+      const iframe = screen.getByTestId('html-preview-iframe');
+      expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
+      expect(iframe.getAttribute('sandbox')).not.toContain('allow-same-origin');
+    });
+  });
+
+  it('falls back to settled run_skill_script tool output refs until persisted attachment_message items arrive', () => {
+    const toolActions = [
+      {
+        id: 't1',
+        type: 'tool',
+        name: 'run_skill_script',
+        status: 'complete',
+        output: JSON.stringify({
+          artifacts: [
+            {
+              artifact_id: 'att-6ffa9ea5',
+              path: 'dashboard.html',
+              bucket: 'chat-attachments',
+              filepath: '/chat-attachments/conv-uuid/skill-out-06f6a0ee647810e7--dashboard.html',
+            },
+          ],
+        }),
+      },
+    ] as unknown as readonly SubAgentGroupable[];
+
+    expect(resolveAnswerAttachments(undefined, toolActions, true)).toEqual([]);
+
+    const fallback = resolveAnswerAttachments(undefined, toolActions, false);
+    expect(fallback).toHaveLength(1);
+    expect((fallback[0] as unknown as Record<string, Record<string, unknown>>)['item_details']?.['name']).toBe('dashboard.html');
+
+    const persisted = [
+      {
+        id: 129,
+        uuid: 'att-html-1',
+        item_type: 'attachment_message',
+        item_details: {
+          name: 'conv-uuid/skill-out-06f6a0ee647810e7--dashboard.html',
+          filepath: '/chat-attachments/conv-uuid/skill-out-06f6a0ee647810e7--dashboard.html',
+          bucket: 'chat-attachments',
+          attachment_type: 'file',
+        },
+      },
+    ] as unknown as ChatMessage['messageItems'];
+
+    const settled = resolveAnswerAttachments(persisted, toolActions, false);
+    expect(settled).toHaveLength(1);
+    expect((settled[0] as unknown as Record<string, unknown>)['uuid']).toBe('att-html-1');
+  });
+});

@@ -34,6 +34,7 @@ import (
 	"strings"
 	"sync"
 
+	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -328,18 +329,15 @@ func newRequest(ctx context.Context, peers llmproxy.AssemblerPeers, path string,
 	if executionID != "" {
 		request.Header.Set(headerExecutionID, executionID)
 	}
+	// The trace context is this call's server span (grpctrace.ServerOption
+	// on the platform listener), which continues the verified peer's trace;
+	// the metadata the peer sent is never copied as it stands.
 	request.Header.Del("traceparent")
 	request.Header.Del("tracestate")
-	if md, ok := metadata.FromIncomingContext(ctx); ok {
-		for _, key := range []string{"traceparent", "tracestate"} {
-			if vals := md.Get(key); len(vals) == 1 && vals[0] != "" && len(vals[0]) <= maxSelectorBytes && HeaderSafe(vals[0]) {
-				request.Header.Set(key, vals[0])
-			}
-		}
-	}
+	propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(request.Header))
 	// Caller identity has passed mTLS policy verification on this listener; mark
-	// the context so OtelMiddleware preserves the Worker's W3C trace context
-	// in full. Public HTTP ingress starts a new root span instead, and only a
+	// the context so OtelMiddleware parents the request span on that server
+	// span in full. Public HTTP ingress starts a new root span instead, and only a
 	// signed-in caller's trace id, span id and sampled flag are continued
 	// (ADR-0058 section 11 / E8.1).
 	request = request.WithContext(apimw.WithTrustedTraceContext(request.Context()))

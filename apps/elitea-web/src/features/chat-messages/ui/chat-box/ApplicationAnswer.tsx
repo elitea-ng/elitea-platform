@@ -33,6 +33,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import { deriveSubAgentTypeByName } from '../../lib/approvalBuckets';
 import { messageNodeRecoveryBinding } from '../../lib/nodeRecoveryBinding';
 import { NodeRecoveryNotice } from './NodeRecoveryNotice';
 import { SkippedCapabilitiesNotice } from './SkippedCapabilitiesNotice';
@@ -58,6 +59,7 @@ import { ContinuationError } from '../error-trace/ContinuationError';
 import { PersistedMessageTrace } from './PersistedMessageTrace';
 import { CloudSubAgents } from './CloudSubAgents';
 import { AnswerContent } from './AnswerContent';
+import { AnswerAttachments, resolveAnswerAttachments } from './AnswerAttachments';
 import { AnswerGuardrails } from './AnswerGuardrails';
 import { readAnswerItems } from './AnswerMessageItems';
 import { delegationRefusalExplainsFailure } from '@/shared/lib/runtimeFailure';
@@ -111,7 +113,7 @@ export function ApplicationAnswer({
   isLastMessage = false,
   author: { participantName, isSwarmChild = false, swarmAgentName = '', motion } = {},
   status: { isLoading = false, isStreaming = false, isRegenerating = false } = {},
-  actions: { onCopy, onDelete, onRegenerate, onFork, shouldDisableRegenerate = false, onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection } = {},
+  actions: { onCopy, onDelete, onRegenerate, onFork, shouldDisableRegenerate = false, onEditCanvas, selectedCodeBlockInfo, onCreateCanvasFromSelection, onOpenFileInCanvas } = {},
   tts: { onAutoSpeak, speakingMessageId, spokenRange } = {},
   continuation: { onContinueMcpExecution, onContinueTokenLimitExecution, renderAuthModal, renderLedgerSignIn, hideContinueButton = false } = {},
   hitl: { hitlInterrupt, hitlInterrupts, onHitlResume, staticPause } = {},
@@ -140,6 +142,10 @@ export function ApplicationAnswer({
     [responseMetadata, persistedSkipped],
   );
   const items = useMemo(() => readAnswerItems(answer.messageItems), [answer.messageItems]);
+  const hasAnswerAttachments = useMemo(
+    () => resolveAnswerAttachments(answer.messageItems, toolActions, isProcessing).length > 0,
+    [answer.messageItems, toolActions, isProcessing],
+  );
   // A canvas counts as content: an answer that is nothing but a canvas would
   // otherwise render as an empty bubble. Which of `content` and the text items
   // actually carries the words is `./AnswerContent`'s subject.
@@ -185,6 +191,8 @@ export function ApplicationAnswer({
     return { swarmChildActions: swarm, nonSwarmChildActions: others };
   }, [toolActions, isProcessing]);
 
+  const subAgentTypeByName = useMemo(() => deriveSubAgentTypeByName(nonSwarmChildActions), [nonSwarmChildActions]);
+
   const authRequiredActions = useMemo(
     () => toolActions.filter((action) => asDraft(action).status === ToolActionStatus.actionRequired),
     [toolActions],
@@ -221,12 +229,7 @@ export function ApplicationAnswer({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire only on the streaming/loading transition, matching baseline
   }, [isStreaming, isLoading]);
 
-  const shouldRenderAnswerBlock =
-    hasTextContent ||
-    !!exception ||
-    (authRequiredActions.length > 0 && !!onContinueMcpExecution) ||
-    (!!requiresConfirmationSignal && !!onContinueTokenLimitExecution) ||
-    visibleHitlInterrupts.length > 0 || approvals.staticCards.cards.length > 0 || !!recovery;
+  const shouldRenderAnswerBlock = hasTextContent || hasAnswerAttachments || !!exception || (authRequiredActions.length > 0 && !!onContinueMcpExecution) || (!!requiresConfirmationSignal && !!onContinueTokenLimitExecution) || visibleHitlInterrupts.length > 0 || approvals.staticCards.cards.length > 0 || !!recovery;
 
   const renderedContent = canRenderContent && hasTextContent ? (
     <AnswerContent
@@ -269,7 +272,14 @@ export function ApplicationAnswer({
 
       {!isProcessing && toolActions.length === 0 && <PersistedMessageTrace value={answer.persistedTrace} />}
 
-      {nonSwarmChildActions.length > 0 && <ApplicationAnswerThinking actions={nonSwarmChildActions} isStreaming={isActivelyProcessing} pendingInstanceKeys={pendingInstanceKeys} />}
+      {nonSwarmChildActions.length > 0 && (
+        <ApplicationAnswerThinking
+          actions={nonSwarmChildActions}
+          isStreaming={isActivelyProcessing}
+          subAgentTypeByName={subAgentTypeByName}
+          pendingInstanceKeys={pendingInstanceKeys}
+        />
+      )}
 
       <CloudSubAgents lanes={answer.subAgents} notices={answer.delegationNotices} />
 
@@ -317,6 +327,8 @@ export function ApplicationAnswer({
           )}
 
           {!!exception && <FailureReference messageId={messageId} code={answer.failureCode} supportRef={answer.taskId ?? answer.threadId} />}
+
+          <AnswerAttachments messageItems={answer.messageItems} toolActions={toolActions} isProcessing={isProcessing} projectId={feedbackProjectId} onOpenFileInCanvas={onOpenFileInCanvas} />
 
           <ApplicationAnswerApprovals
             model={approvals}

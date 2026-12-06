@@ -85,6 +85,7 @@ function toToolCallStep(row: TraceStepRow): ToolCallStepWire {
   if (parentAgentName !== undefined) metadata['parent_agent_name'] = parentAgentName;
   if (parentAgentCallId !== undefined) metadata['parent_agent_call_id'] = parentAgentCallId;
   const toolMeta = record(attrs['tool_meta']);
+  const status = text(attrs['status']) ?? text(metadata['status']);
   return {
     trace_step_id: row.id,
     trace_message_group_id: row.message_group_id,
@@ -94,59 +95,96 @@ function toToolCallStep(row: TraceStepRow): ToolCallStepWire {
     ...(toolMeta === undefined ? {} : { tool_meta: toolMeta }),
     ...(row.started_at ? { timestamp_start: row.started_at } : {}),
     ...(row.finished_at ? { timestamp_finish: row.finished_at } : {}),
-    // The listing does not carry the output, so an errored step is marked
-    // without inventing a body for it — `isError` is what the row draws.
-    ...(row.is_error === true ? { error: 'error' } : {}),
+    ...(status === undefined ? (row.is_error === true ? { status: 'error' } : {}) : { status }),
+    ...(row.is_error === true ? { is_error: true } : {}),
   };
+}
+
+function thinkingMessageEnvelope(
+  rowId: number,
+  attrs: Record<string, unknown> | undefined,
+): NonNullable<ThinkingStepWire['message']> {
+  const responseMeta = record(attrs?.['response_metadata']);
+  const modelName = text(responseMeta?.['model_name']) ?? text(attrs?.['model_name']);
+  const toolName = text(responseMeta?.['tool_name']);
+  return {
+    id: `trace-${String(rowId)}`,
+    response_metadata: {
+      ...(modelName === undefined ? {} : { model_name: modelName }),
+      ...(toolName === undefined ? {} : { tool_name: toolName }),
+    },
+  };
+}
+
+function optionalBoolean(attrs: Record<string, unknown>, key: string): { readonly has_thinking?: boolean } {
+  const value = attrs[key];
+  return typeof value === 'boolean' ? { has_thinking: value } : {};
 }
 
 /** One `thinking_step` row as the wire entry `buildToolActions` consumes. */
 function toThinkingStep(row: TraceStepRow): ThinkingStepWire {
-  const path = record(row.attrs)?.['parent_agent_path'];
+  const attrs = record(row.attrs) ?? {};
+  const path = attrs['parent_agent_path'];
+  const status = text(attrs['status']);
+  const parentName = text(row.parent_agent_name);
+  const parentCallId = text(row.parent_agent_call_id);
   return {
     trace_step_id: row.id,
     trace_message_group_id: row.message_group_id,
-    ...(text(row.parent_agent_name) === undefined ? {} : { parent_agent_name: row.parent_agent_name as string }),
-    ...(text(row.parent_agent_call_id) === undefined ? {} : { parent_agent_call_id: row.parent_agent_call_id as string }),
+    ...optionalBoolean(attrs, 'has_thinking'),
+    ...(parentName ? { parent_agent_name: parentName } : {}),
+    ...(parentCallId ? { parent_agent_call_id: parentCallId } : {}),
     ...(path === undefined ? {} : { parent_agent_path: path }),
     ...(row.started_at ? { timestamp_start: row.started_at } : {}),
     ...(row.finished_at ? { timestamp_finish: row.finished_at } : {}),
-    message: { id: `trace-${String(row.id)}`, response_metadata: {} },
+    ...(row.is_error === true ? { is_error: true } : {}),
+    ...(status === undefined ? {} : { status }),
+    message: thinkingMessageEnvelope(row.id, attrs),
   };
 }
 
-function isMemberThinkingRow(value: unknown): value is TraceStepRow {
+function isThinkingRow(value: unknown): value is TraceStepRow {
   const row = record(value);
   return row?.['kind'] === 'thinking_step'
     && Number.isSafeInteger(row['id'])
-    && Number.isSafeInteger(row['message_group_id'])
-    && text(row['parent_agent_name']) !== undefined;
+    && Number.isSafeInteger(row['message_group_id']);
 }
 
 /**
- * The thinking steps a sub-agent or a Parallel member wrote, out of the light
- * rows the message reader already attaches to each message group
- * (`persisted_trace`, `entities/conversation/api/messageTraces.ts` — paged,
- * every kind). The conversation-wide listing reads `tool_call` rows only, so
- * without these a reload kept a sub-agent's tier but lost its inner steps, and
- * lost a Parallel member that called no tool altogether. Only rows with an
- * owner are taken: the coordinator's own steps stay exactly as before.
+ * All `thinking_step` rows (both coordinator and sub-agent / Parallel members)
+ * out of the light rows the message reader attaches to each message group
+ * (`persisted_trace`). Deduplicated by `trace_step_id` against steps already
+ * hydrated by `useConversationTraceSteps` so neither source duplicates rows.
  */
-function memberThinkingSteps(persistedTrace: unknown): ThinkingStepWire[] {
+function persistedThinkingSteps(persistedTrace: unknown): ThinkingStepWire[] {
   const steps = record(persistedTrace)?.['steps'];
-  return Array.isArray(steps) ? steps.filter(isMemberThinkingRow).map(toThinkingStep) : [];
+  return Array.isArray(steps) ? steps.filter(isThinkingRow).map(toThinkingStep) : [];
 }
 
-/** A message group's listed steps plus its members' thinking steps; unchanged when there are none. */
+/** A message group's listed steps plus any missing persisted thinking steps; unchanged when there are none. */
 export function withMemberThinkingSteps(
   persisted: PersistedTraceSteps | undefined,
   persistedTrace: unknown,
 ): PersistedTraceSteps | undefined {
-  const thinking = memberThinkingSteps(persistedTrace);
+  const thinking = persistedThinkingSteps(persistedTrace);
   if (thinking.length === 0) return persisted;
+  const existingIds = new Set(
+    (persisted?.thinkingSteps ?? [])
+      .map((step) => step.trace_step_id)
+      .filter((id): id is number => id !== undefined),
+  );
+  const missing: ThinkingStepWire[] = [];
+  for (const step of thinking) {
+    if (step.trace_step_id !== undefined) {
+      if (existingIds.has(step.trace_step_id)) continue;
+      existingIds.add(step.trace_step_id);
+    }
+    missing.push(step);
+  }
+  if (missing.length === 0) return persisted;
   return {
     toolCalls: persisted?.toolCalls ?? [],
-    thinkingSteps: [...(persisted?.thinkingSteps ?? []), ...thinking],
+    thinkingSteps: [...(persisted?.thinkingSteps ?? []), ...missing],
   };
 }
 

@@ -52,6 +52,7 @@ var currentAgentToolMetadataKeys = [...]string{
 	"hitl_deferred",
 	"langgraph_node",
 	"original_name",
+	"fanout_v1",
 	"toolkit_name",
 	"toolkit_type",
 	// toolkit_id is the frozen toolkit row id the worker bound the tool from
@@ -801,11 +802,12 @@ func currentAgentThinkingStepToRow(
 	if len(displayMetadata) != 0 {
 		attrs["response_metadata"] = displayMetadata
 	}
+	text := currentAgentStringPointer(entry["text"])
+	thinking := currentAgentStringPointer(entry["thinking"])
+	attrs["has_thinking"] = thinking != nil && strings.TrimSpace(*thinking) != ""
 	if err := validateCurrentAgentAttrs(attrs); err != nil {
 		return currentAgentTraceRow{}, err
 	}
-	text := currentAgentStringPointer(entry["text"])
-	thinking := currentAgentStringPointer(entry["thinking"])
 	runID := currentAgentString(entry["tool_run_id"])
 	if runID == "" {
 		runID = currentAgentString(entry["run_id"])
@@ -1117,6 +1119,28 @@ func currentAgentToolCallAttrs(entry map[string]any) map[string]any {
 			toolMetadata[key] = value
 		}
 	}
+	toolName := currentAgentString(entry["tool_name"])
+	if toolName == "" {
+		toolName = currentAgentString(rawToolMeta["name"])
+	}
+	if displayTarget, derivedSkill, derivedAgentType, semantic := extractCurrentAgentDisplayTarget(toolName, entry); semantic {
+		// Always record display_target (including "") on newly projected semantic
+		// tool rows so listSteps skips TOASTed tool_inputs detoasting via `tool_meta ? 'display_target'`.
+		toolMeta["display_target"] = displayTarget
+		if derivedSkill != "" {
+			if _, exists := toolMeta["loaded_skill"]; !exists {
+				toolMeta["loaded_skill"] = derivedSkill
+			}
+		}
+		if derivedAgentType != "" {
+			if _, exists := toolMeta["agent_type"]; !exists {
+				toolMeta["agent_type"] = derivedAgentType
+			}
+			if _, exists := toolMetadata["agent_type"]; !exists {
+				toolMetadata["agent_type"] = derivedAgentType
+			}
+		}
+	}
 	if len(toolMetadata) != 0 {
 		toolMeta["metadata"] = toolMetadata
 	}
@@ -1177,6 +1201,9 @@ func normalizeCurrentAgentMetadataValue(key string, value any) (any, bool) {
 	if key == currentAgentCodeTraceKey {
 		return normalizedCurrentAgentCodeLifecycle(value)
 	}
+	if key == "fanout_v1" {
+		return normalizeCurrentAgentFanoutV1(value)
+	}
 	if key == "hitl_deferred" {
 		flag, ok := value.(bool)
 		return flag, ok
@@ -1236,6 +1263,195 @@ func validateCurrentAgentAttrs(attrs map[string]any) error {
 		return errors.New("current agent trace attrs exceed their display bound")
 	}
 	return nil
+}
+
+const (
+	currentAgentDisplayTargetMaxRunes = 256
+	currentAgentFanoutStringMaxRunes  = 128
+	currentAgentToolOutputDecodeLimit = 64 * 1024
+)
+
+func sanitizeCurrentAgentDisplayText(value string, maxRunes int) string {
+	var b strings.Builder
+	b.Grow(len(value))
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	cleaned := strings.TrimSpace(b.String())
+	if cleaned == "" {
+		return ""
+	}
+	if maxRunes > 0 && utf8.RuneCountInString(cleaned) > maxRunes {
+		runes := []rune(cleaned)
+		return strings.TrimSpace(string(runes[:maxRunes]))
+	}
+	return cleaned
+}
+
+func firstSanitizedCurrentAgentText(m map[string]any, maxRunes int, keys ...string) string {
+	if m == nil {
+		return ""
+	}
+	for _, key := range keys {
+		raw, ok := m[key].(string)
+		if !ok {
+			continue
+		}
+		if cleaned := sanitizeCurrentAgentDisplayText(raw, maxRunes); cleaned != "" {
+			return cleaned
+		}
+	}
+	return ""
+}
+
+func normalizeCurrentAgentFanoutV1(value any) (any, bool) {
+	m, ok := value.(map[string]any)
+	if !ok || len(m) == 0 {
+		return nil, false
+	}
+	kind := strings.ToLower(firstSanitizedCurrentAgentText(m, 32, "kind"))
+	if kind != "parallel" && kind != "map" {
+		return nil, false
+	}
+	out := map[string]any{"kind": kind}
+	for _, key := range []string{"node", "member", "activation"} {
+		if text := firstSanitizedCurrentAgentText(m, currentAgentFanoutStringMaxRunes, key); text != "" {
+			out[key] = text
+		}
+	}
+	for _, key := range []string{"ordinal", "total"} {
+		if num, ok := currentAgentPositiveInteger(m[key]); ok {
+			out[key] = num
+		}
+	}
+	return out, true
+}
+
+func launchCapabilityPathNameFromOutput(raw any) string {
+	var parsed map[string]any
+	switch v := raw.(type) {
+	case map[string]any:
+		parsed = v
+	case string:
+		trimmed := strings.TrimSpace(v)
+		if len(trimmed) == 0 || len(trimmed) > currentAgentToolOutputDecodeLimit || !strings.HasPrefix(trimmed, "{") {
+			return ""
+		}
+		if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
+			return ""
+		}
+	default:
+		return ""
+	}
+	if parsed == nil {
+		return ""
+	}
+	extractLast := func(container map[string]any) string {
+		items, ok := container["parent_agent_path"].([]any)
+		if !ok {
+			return ""
+		}
+		for i := len(items) - 1; i >= 0; i-- {
+			if s, ok := items[i].(string); ok {
+				if cleaned := sanitizeCurrentAgentDisplayText(s, currentAgentDisplayTargetMaxRunes); cleaned != "" {
+					return cleaned
+				}
+			}
+		}
+		return ""
+	}
+	if name := extractLast(parsed); name != "" {
+		return name
+	}
+	for _, variant := range []string{"Completed", "Failed", "Paused"} {
+		if nested, ok := parsed[variant].(map[string]any); ok {
+			if name := extractLast(nested); name != "" {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (target, loadedSkill, agentType string, isSemantic bool) {
+	normalizedTool := strings.ToLower(strings.TrimSpace(toolName))
+	if normalizedTool == "" {
+		return "", "", "", false
+	}
+	rawToolMeta := currentAgentMap(entry, "tool_meta")
+	inputs := currentAgentMap(entry, "tool_inputs")
+	existingSkill := sanitizeCurrentAgentDisplayText(currentAgentString(rawToolMeta["loaded_skill"]), currentAgentDisplayTargetMaxRunes)
+
+	switch normalizedTool {
+	case "load_skill":
+		isSemantic = true
+		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "skill", "skill_name", "name")
+		if target == "" {
+			target = existingSkill
+		}
+		loadedSkill = target
+	case "read_skill_file", "load_skill_resource":
+		isSemantic = true
+		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "path", "file", "file_path", "resource_path")
+		if target == "" {
+			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "skill", "skill_name")
+		}
+		loadedSkill = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "skill", "skill_name")
+		if loadedSkill == "" {
+			loadedSkill = existingSkill
+		}
+	case "run_skill_script":
+		isSemantic = true
+		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "script_path", "path", "file")
+		if target == "" {
+			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "skill", "skill_name")
+		}
+		loadedSkill = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "skill", "skill_name")
+		if loadedSkill == "" {
+			loadedSkill = existingSkill
+		}
+	case "list_skills":
+		isSemantic = true
+		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "query", "filter")
+	case "read_project_context", "load_project_context":
+		isSemantic = true
+		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "entry_path", "path", "title", "query")
+	case "search_project_context":
+		isSemantic = true
+		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "query")
+	case "list_project_context":
+		isSemantic = true
+		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "prefix", "path")
+	case "spawn_agent":
+		isSemantic = true
+		profile := currentAgentMap(inputs, "profile")
+		target = firstSanitizedCurrentAgentText(profile, currentAgentDisplayTargetMaxRunes, "name")
+		if target == "" {
+			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "display_name", "label")
+		}
+	case "launch_capability":
+		isSemantic = true
+		kind := strings.ToLower(firstSanitizedCurrentAgentText(inputs, 64, "kind"))
+		switch kind {
+		case "pipeline":
+			agentType = "pipeline"
+		case "agent", "application":
+			agentType = "application"
+		}
+		target = launchCapabilityPathNameFromOutput(entry["tool_output"])
+		if target == "" {
+			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "name")
+		}
+		if target == "" && kind != "" && inputs != nil {
+			if id, ok := currentAgentPositiveInteger(inputs["id"]); ok {
+				target = sanitizeCurrentAgentDisplayText(fmt.Sprintf("%s #%d", kind, id), currentAgentDisplayTargetMaxRunes)
+			}
+		}
+	}
+	return target, loadedSkill, agentType, isSemantic
 }
 
 // recordAgentToolCalls writes the durable per-tool-call record for the tools an

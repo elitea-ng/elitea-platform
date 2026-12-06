@@ -61,6 +61,8 @@ export interface ApplicationAnswerActionHandlers {
   readonly selectedCodeBlockInfo?: CodeBlockInfo | undefined;
   /** Carves a canvas out of a range the reader HIGHLIGHTED in this answer — see `./AnswerContent`, which stamps this row's group onto it. */
   readonly onCreateCanvasFromSelection?: ((payload: AnswerCanvasSelection) => void) | undefined;
+  /** Opens a text-like artifact-storage attachment from the assistant message in the canvas editor. */
+  readonly onOpenFileInCanvas?: ((source: { readonly bucket: string; readonly name: string }) => void) | undefined;
 }
 
 /** Read-aloud (TTS) props, grouped to stay under the component-props budget. */

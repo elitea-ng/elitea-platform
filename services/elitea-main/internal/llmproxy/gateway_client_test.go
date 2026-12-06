@@ -10,6 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/baggage"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc/metadata"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/llmproxytest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth/grpcauthtest"
@@ -193,5 +201,61 @@ func TestGatewayClient_DoRoutes(t *testing.T) {
 	}
 	if _, err := client.Do(t.Context(), &Request{Method: http.MethodGet, Path: "/llm/v1/realtime"}); err != ErrNoGatewayRoute {
 		t.Fatalf("Do(realtime) = %v, want ErrNoGatewayRoute", err)
+	}
+}
+
+// TestGatewayClient_InjectsTheClientSpanAndNoBaggage: Main's gateway client
+// carries the caller's trace to the gateway as the traceparent of its own
+// client span (grpctrace.ClientOption), and never writes baggage, whatever
+// propagator the process installed globally (ADR-0058 section 11, E8.6a1).
+func TestGatewayClient_InjectsTheClientSpanAndNoBaggage(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	previousTP, previousPropagator := otel.GetTracerProvider(), otel.GetTextMapPropagator()
+	otel.SetTracerProvider(tp)
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
+	t.Cleanup(func() {
+		_ = tp.Shutdown(context.Background())
+		otel.SetTracerProvider(previousTP)
+		otel.SetTextMapPropagator(previousPropagator)
+	})
+
+	var gotMD metadata.MD
+	backend := llmproxytest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMD, _ = metadata.FromIncomingContext(r.Context())
+		_, _ = io.WriteString(w, `{"status":"ok"}`)
+	}))
+	client := gatewayTo(t, backend, "sekret")
+
+	member, err := baggage.NewMember("tenant", "forged")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bag, err := baggage.New(member)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, caller := tp.Tracer("test").Start(baggage.ContextWithBaggage(t.Context(), bag), "caller")
+	if _, err := client.GovernanceStatus(ctx); err != nil {
+		t.Fatal(err)
+	}
+	caller.End()
+
+	var clientSpan sdktrace.ReadOnlySpan
+	for _, span := range recorder.Ended() {
+		if span.SpanKind() == trace.SpanKindClient {
+			clientSpan = span
+		}
+	}
+	if clientSpan == nil || clientSpan.Parent().SpanID() != caller.SpanContext().SpanID() {
+		t.Fatalf("no client span under the caller's span: %v", clientSpan)
+	}
+	tp0 := gotMD.Get("traceparent")
+	want := "00-" + caller.SpanContext().TraceID().String() + "-" + clientSpan.SpanContext().SpanID().String() + "-01"
+	if len(tp0) != 1 || tp0[0] != want {
+		t.Fatalf("gateway traceparent = %v, want the client span %s", tp0, want)
+	}
+	if got := gotMD.Get("baggage"); len(got) != 0 {
+		t.Fatalf("the gateway client wrote baggage: %v", got)
 	}
 }

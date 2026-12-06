@@ -92,6 +92,7 @@ export interface ThinkingStepWire {
    */
   readonly trace_step_id?: number;
   readonly trace_message_group_id?: number;
+  readonly has_thinking?: boolean;
   readonly thinking?: unknown;
   readonly message?: {
     readonly id?: string;
@@ -107,6 +108,8 @@ export interface ThinkingStepWire {
   readonly parent_agent_path?: unknown;
   readonly timestamp_start?: string;
   readonly timestamp_finish?: string;
+  readonly is_error?: boolean;
+  readonly status?: string;
 }
 
 /** A `tool_calls` entry (lines 192-246). */
@@ -122,6 +125,9 @@ export interface ToolCallStepWire {
     readonly name?: string;
     readonly model_name?: string;
     readonly display_name?: string;
+    readonly display_target?: string;
+    readonly loaded_skill?: string;
+    readonly agent_type?: string;
     readonly icon_meta?: unknown;
     readonly metadata?: {
       /** Main projects this inert proof. The UI parses its exact versioned shape. */
@@ -130,6 +136,7 @@ export interface ToolCallStepWire {
       readonly toolkit_type?: string;
       readonly display_name?: string;
       readonly agent_type?: string;
+      readonly fanout_v1?: unknown;
     };
   };
   readonly metadata?: {
@@ -138,6 +145,8 @@ export interface ToolCallStepWire {
     readonly original_name?: string;
     readonly checkpoint_ns?: string;
     readonly toolkit_type?: string;
+    readonly agent_type?: string;
+    readonly fanout_v1?: unknown;
     readonly parent_agent_name?: string;
     readonly parent_agent_call_id?: string;
     /** The Worker's ancestry overlay (`[{name, call_id, sibling_ordinal?}]`, ≤3 tiers); read defensively. */
@@ -145,6 +154,7 @@ export interface ToolCallStepWire {
     readonly sibling_ordinal?: unknown;
     readonly mcp_server_url?: string;
     readonly langgraph_node?: string;
+    readonly status?: string;
   };
   readonly tool_run_id?: string;
   readonly tool_inputs?: unknown;
@@ -153,6 +163,8 @@ export interface ToolCallStepWire {
   readonly timestamp_finish?: string;
   readonly content?: string;
   readonly error?: unknown;
+  readonly is_error?: boolean;
+  readonly status?: string;
   /** Present on a call that paused for the user (native runtime contract 1.2). */
   readonly pause?: unknown;
 }

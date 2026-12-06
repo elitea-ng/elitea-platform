@@ -182,6 +182,21 @@ func admitPostgresAgentExecution(
 	configure ...func(*agentexecutionapp.SubmitRequest),
 ) executionapp.AdmissionOutcome {
 	t.Helper()
+	return admitPostgresAgentExecutionIn(t.Context(), t, pool, conversationID, responseID, clientGeneration, configure...)
+}
+
+// admitPostgresAgentExecutionIn is admitPostgresAgentExecution with the
+// admitting request's context (its span, for the outbox trace context).
+func admitPostgresAgentExecutionIn(
+	ctx context.Context,
+	t *testing.T,
+	pool *pgxpool.Pool,
+	conversationID,
+	responseID,
+	clientGeneration string,
+	configure ...func(*agentexecutionapp.SubmitRequest),
+) executionapp.AdmissionOutcome {
+	t.Helper()
 	policy := AgentExecutionDispatchPolicy{
 		CredentialProfile: profile.LegacyAdmission(false),
 		StreamName:        "elitea:runtime:agent:commands",
@@ -265,7 +280,7 @@ func admitPostgresAgentExecution(
 	for _, customize := range configure {
 		customize(&request)
 	}
-	outcome, err := service.Submit(t.Context(), request)
+	outcome, err := service.Submit(ctx, request)
 	if err != nil || !outcome.Created {
 		t.Fatalf("admit agent execution: outcome=%+v err=%v", outcome, err)
 	}

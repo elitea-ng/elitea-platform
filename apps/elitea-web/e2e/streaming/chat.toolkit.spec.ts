@@ -344,7 +344,7 @@ test('an openapi toolkit authored in the form is offered to the model and its ca
     .first();
   const thoughtSummaries = page
     .getByTestId('chat-answer-thought-accordion')
-    .getByRole('button', { name: /Thought for/ });
+    .getByRole('button', { name: /(Worked|Thought) for/ });
   await expect(
     thoughtSummaries.last(),
     'the turn ran tools but rendered no thinking panel to hold their rows',

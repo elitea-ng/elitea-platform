@@ -24,7 +24,7 @@ package browsersession
 //	action      session.start | session.expire | session.logout | session.revoke
 //	entity_type browser_session
 //	entity_id   browser_sessions.ref (never the id: that is the cookie value)
-//	entity_name provider=<oidc|saml|form> [reason=<idle|absolute>]
+//	entity_name provider=<oidc|saml|sealed> [idp=<provider key>] [reason=<idle|absolute>]
 //	user_id, user_email
 //	timestamp   created_at for a start, ended_at for an end
 //	duration_ms 0 for a start; the session's age at its end
@@ -37,16 +37,47 @@ package browsersession
 //	 AND e.entity_id = j.browser_session_ref AND e.action = 'session.start'
 //
 // lists the runs each session started.
+//
+// WHAT AN EVENT NEVER HOLDS. The cookie value (browser_sessions.id), a
+// provider's code, state or nonce, a SAML SessionIndex, a token or a query
+// string: nothing replayable. The relay names the session by its ref and
+// the sign-in by its plane and, where the sign-in went through a configured
+// identity provider row, that row's key (idp_id, shared 0314, ADR-0058
+// E10.3; a sealed sign-in and an environment-configured provider have none).
+//
+// WHAT IT DOES NOT SEE. The Form plane keeps its sessions in
+// elitea_auth.form_sessions (shared 0153), not in this table, so a Form
+// sign-in, sign-out or expiry has no event here. The store accepts the
+// provider `form`, and the relay would record such a row, but no Form code
+// path writes one.
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// identityProviderKeyForm is the provider key form identityproviders.NormalizeKey
+// produces, the form the idp_id column's check admits (shared 0314).
+var identityProviderKeyForm = regexp.MustCompile(`^[a-z0-9]+(_[a-z0-9]+)*$`)
+
+// maxIdentityProviderKey is the column check's length bound.
+const maxIdentityProviderKey = 128
+
+// IdentityProviderKey answers key when it is a provider key the session row
+// may store, else "". A value outside the form (a space, an "=", upper case)
+// could forge a field of the audit row's entity name, so it is never stored.
+func IdentityProviderKey(key string) string {
+	if len(key) > maxIdentityProviderKey || !identityProviderKeyForm.MatchString(key) {
+		return ""
+	}
+	return key
+}
 
 // LifecycleRoutineID is the routine registry row of the sweep and relay.
 const LifecycleRoutineID = "main.browser_session_audit"
@@ -182,7 +213,7 @@ func (l *Lifecycle) markExpired(ctx context.Context, bounds Bounds) (int64, erro
 // pass without writing an event twice.
 const relaySQL = `
 WITH picked AS (
-    SELECT id, ref, user_id, email, provider, created_at, ended_at, end_reason,
+    SELECT id, ref, user_id, email, provider, idp_id, created_at, ended_at, end_reason,
            start_audited_at IS NULL AS owes_start,
            ended_at IS NOT NULL AND end_audited_at IS NULL AS owes_end
     FROM elitea_auth.browser_sessions
@@ -193,7 +224,8 @@ WITH picked AS (
     FOR UPDATE SKIP LOCKED
 ), events AS (
     SELECT created_at AS at, ref, user_id, email, 'session.start' AS action,
-           'provider=' || provider AS name, 0::double precision AS duration_ms
+           'provider=' || provider || COALESCE(' idp=' || idp_id, '') AS name,
+           0::double precision AS duration_ms
     FROM picked WHERE owes_start
     UNION ALL
     SELECT ended_at, ref, user_id, email,
@@ -202,7 +234,7 @@ WITH picked AS (
                WHEN 'revoked' THEN 'session.revoke'
                ELSE 'session.expire'
            END,
-           'provider=' || provider
+           'provider=' || provider || COALESCE(' idp=' || idp_id, '')
                || CASE WHEN end_reason IN ('idle', 'absolute') THEN ' reason=' || end_reason ELSE '' END,
            GREATEST(EXTRACT(EPOCH FROM (ended_at - created_at)) * 1000, 0)::double precision
     FROM picked WHERE owes_end

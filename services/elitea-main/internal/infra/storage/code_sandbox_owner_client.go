@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -176,6 +177,7 @@ func NewCodeOwnerClient(requester string, configs []CodeOwnerEndpoint) (*CodeOwn
 			grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)),
 			grpc.WithNoProxy(),
 			grpc.WithDisableRetry(),
+			grpctrace.ClientOption(),
 			grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(codeOwnerMessageBytes), grpc.MaxCallSendMsgSize(codeOwnerMessageBytes)),
 		)
 		if err != nil {
