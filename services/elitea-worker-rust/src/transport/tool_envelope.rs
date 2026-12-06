@@ -6,9 +6,12 @@
 //! tool, retrieval or delegation step, `RunStepRecorder::note_tool_step`)
 //! names that step in the header's `step` field, `<step id>:outputs`, so the
 //! LLM gateway can copy it into the locator of a signal about the result and
-//! a content level can find the stored text. A result with no recorded step
-//! of this command (an earlier turn's result, an earlier generation's, or a
-//! call id two steps share) carries no `step`.
+//! a content level can find the stored text. A step is named only when its
+//! stored outputs are byte for byte the result's JSON text the facade wraps
+//! (`RunStepRecorder::tool_step_ref`): a result with no recorded step of this
+//! command, an earlier turn's or generation's result that reuses a call id
+//! with other content, a call id two steps share, a JSON-string result
+//! (stored without its quotes) and a cut result carry no `step`.
 //!
 //! The facade reads the step from the request's own copy: before it builds
 //! the provider body, [`with_step_refs`] writes each function response's
@@ -27,24 +30,27 @@ pub(super) const STEP_ANNOTATION: &str = "elitea_step_ref";
 /// `request` with each function response's step reference from the
 /// recorder of `execution_id`'s newest command in this process.
 pub(super) fn with_step_refs(request: LlmRequest, execution_id: &str) -> LlmRequest {
-    let recorder = RunStepRegistry::global().find_execution(execution_id);
-    annotate_step_refs(request, |call_id| {
-        recorder
-            .as_ref()
-            .and_then(|recorder| recorder.tool_step_ref(call_id))
+    let Some(recorder) = RunStepRegistry::global().find_execution(execution_id) else {
+        return annotate_step_refs(request, |_, _| None);
+    };
+    annotate_step_refs(request, |call_id, response| {
+        let result = serde_json::to_string(response).ok()?;
+        recorder.tool_step_ref(call_id, &result)
     })
 }
 
 /// `request` with each function response's [`STEP_ANNOTATION`] set from
-/// `step_of(call id)`, or removed when it gives none.
+/// `step_of(call id, response value)`, or removed when it gives none.
 pub(super) fn annotate_step_refs(
     mut request: LlmRequest,
-    step_of: impl Fn(&str) -> Option<String>,
+    step_of: impl Fn(&str, &Value) -> Option<String>,
 ) -> LlmRequest {
     for content in &mut request.contents {
         for part in &mut content.parts {
             let Part::FunctionResponse {
-                id, annotations, ..
+                function_response,
+                id,
+                annotations,
             } = part
             else {
                 continue;
@@ -55,7 +61,10 @@ pub(super) fn annotate_step_refs(
                     *annotations = None;
                 }
             }
-            let Some(step) = id.as_deref().and_then(&step_of) else {
+            let Some(step) = id
+                .as_deref()
+                .and_then(|id| step_of(id, &function_response.response))
+            else {
                 continue;
             };
             match annotations {
@@ -141,7 +150,7 @@ mod tests {
     fn a_result_with_a_recorded_step_carries_step_and_one_without_carries_none() {
         let annotated = annotate_step_refs(
             request(vec![response("call-1", None), response("call-2", None)]),
-            |id| (id == "call-1").then(|| STEP.to_owned()),
+            |id, _| (id == "call-1").then(|| STEP.to_owned()),
         );
         let found = annotations_of(&annotated);
         assert_eq!(found[0], Some(json!({ STEP_ANNOTATION: STEP })));
@@ -167,7 +176,7 @@ mod tests {
                 response("call-2", Some(json!({ STEP_ANNOTATION: "forged:outputs" }))),
                 response("call-3", Some(json!("not an object"))),
             ]),
-            |id| (id != "call-2").then(|| STEP.to_owned()),
+            |id, _| (id != "call-2").then(|| STEP.to_owned()),
         );
         let found = annotations_of(&annotated);
         assert_eq!(found[0], Some(json!({ STEP_ANNOTATION: STEP, "other": 1 })));
@@ -196,18 +205,60 @@ mod tests {
         );
     }
 
-    /// The facade asks this command's recorder: a call it recorded once has
-    /// a reference, an unknown or ambiguous call has none.
+    /// The facade asks this command's recorder: a call it recorded once,
+    /// with the same stored bytes, has a reference; an unknown or ambiguous
+    /// call, or one whose content differs (an earlier turn's result that
+    /// reuses the call id), has none.
     #[test]
-    fn the_recorder_names_a_call_recorded_once() {
-        let recorder = crate::protocol::run_steps::RunStepRecorder::new("exec-tool-envelope");
-        recorder.note_tool_step("call-1", "0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c");
-        recorder.note_tool_step("call-2", "11111111-1111-4111-8111-111111111111");
-        recorder.note_tool_step("call-2", "22222222-2222-4222-8222-222222222222");
-        assert_eq!(recorder.tool_step_ref("call-1").as_deref(), Some(STEP));
-        assert_eq!(recorder.tool_step_ref("call-2"), None);
-        assert_eq!(recorder.tool_step_ref("call-3"), None);
-        recorder.note_tool_step("", "33333333-3333-4333-8333-333333333333");
-        assert_eq!(recorder.tool_step_ref(""), None);
+    fn the_recorder_names_a_call_recorded_once_with_the_same_bytes() {
+        use crate::protocol::run_steps::{RunStepRecorder, StepText, stored_outputs_digest};
+        let recorder = RunStepRecorder::new("exec-tool-envelope");
+        let response = json!({"hits": 1});
+        let text = serde_json::to_string(&response).unwrap();
+        let digest = stored_outputs_digest(&StepText::json(&response)).unwrap();
+        recorder.note_tool_step("call-1", "0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c", digest);
+        recorder.note_tool_step("call-2", "11111111-1111-4111-8111-111111111111", digest);
+        recorder.note_tool_step("call-2", "22222222-2222-4222-8222-222222222222", digest);
+        assert_eq!(
+            recorder.tool_step_ref("call-1", &text).as_deref(),
+            Some(STEP)
+        );
+        assert_eq!(recorder.tool_step_ref("call-1", "{\"hits\":2}"), None);
+        assert_eq!(recorder.tool_step_ref("call-2", &text), None);
+        assert_eq!(recorder.tool_step_ref("call-3", &text), None);
+        recorder.note_tool_step("", "33333333-3333-4333-8333-333333333333", digest);
+        assert_eq!(recorder.tool_step_ref("", &text), None);
+    }
+
+    /// A JSON-string result is stored without its quotes, and a result over
+    /// the content bound is cut: neither stored text is the wrapped text, so
+    /// neither gets a digest.
+    #[test]
+    fn a_string_or_cut_result_has_no_digest() {
+        use crate::protocol::run_steps::{MAX_STEP_CONTENT_BYTES, StepText, stored_outputs_digest};
+        assert_eq!(
+            stored_outputs_digest(&StepText::json(&json!("hello <key>"))),
+            None
+        );
+        let long = json!({ "x": "a".repeat(MAX_STEP_CONTENT_BYTES) });
+        assert_eq!(stored_outputs_digest(&StepText::json(&long)), None);
+        // Every other value is stored as the facade's own JSON text.
+        let recorder = crate::protocol::run_steps::RunStepRecorder::new("exec-tool-digest");
+        for value in [
+            json!({"a": [1, 2]}),
+            json!([1]),
+            json!(3),
+            json!(null),
+            json!(true),
+        ] {
+            let digest = stored_outputs_digest(&StepText::json(&value)).unwrap();
+            recorder.note_tool_step("c", "0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c", digest);
+            let wrapped = serde_json::to_string(&value).unwrap();
+            assert_eq!(
+                recorder.tool_step_ref("c", &wrapped).as_deref(),
+                Some(STEP),
+                "{value}"
+            );
+        }
     }
 }

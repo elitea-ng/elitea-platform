@@ -225,12 +225,15 @@ impl AgentEventProjector {
         step.ended_at_unix_ms = rfc3339_unix_ms(timestamp_finish);
         step.node_id = active.pipeline_node_name.clone().unwrap_or_default();
         step.inputs = Some(StepText::json(&active.public_arguments));
-        step.outputs = Some(StepText::json(response));
+        let outputs = StepText::json(response);
+        // ADR-0058 E7.5 (#2685): the facades name this step in the envelope
+        // of the result they send to the model, only when the stored text is
+        // the bytes they wrap (`stored_outputs_digest`).
+        let digest = crate::protocol::run_steps::stored_outputs_digest(&outputs);
+        step.outputs = Some(outputs);
         step.retrieval = retrieval;
-        // ADR-0058 E7.5 (#2685): the facades name this step in the
-        // envelope of the result they send to the model.
-        if let Some(step_id) = recorder.record(step) {
-            recorder.note_tool_step(call_id, &step_id);
+        if let (Some(step_id), Some(digest)) = (recorder.record(step), digest) {
+            recorder.note_tool_step(call_id, &step_id, digest);
         }
     }
 

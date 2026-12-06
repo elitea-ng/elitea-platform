@@ -59,10 +59,13 @@ const (
 const MaxInputBytes = 64 << 10
 
 // Margin is the margin, in bytes, a caller adds on each side of an excerpt
-// window before masking. It covers every rule whose match has a bounded
-// length; a rule with an open-ended match (a private key block, a long
-// token) is only masked whole when the whole value is inside the padded
-// text, so a caller passes the whole stored part when it fits MaxInputBytes.
+// window before masking when the stored part is over MaxInputBytes; a part
+// that fits is passed whole. It covers every rule whose match has a bounded
+// length. A rule with an open-ended match (a private key block, a long
+// token) is only recognised when the value's start is inside the padded
+// text: from inside the window alone, the body of a long key block is not a
+// finding, so a caller that has to pad must keep the content level of such
+// material at metadata or reference (ADR-0058 E7.2c decides).
 const Margin = 1024
 
 // maxPasses bounds the passes of one Mask call. A pass that finds nothing
