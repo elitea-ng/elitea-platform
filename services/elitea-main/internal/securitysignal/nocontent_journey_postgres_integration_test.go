@@ -84,6 +84,9 @@ type journey struct {
 	hook  *exporttest.WebhookReceiver
 	relay *auditexport.AuditEventsRelay
 	env   signaltest.Env
+	// captured are the messages producers wrote to their streams, read
+	// through Main's consumer before the drain took them (PeekStream).
+	captured map[string]map[uint64][]byte
 }
 
 func newJourney(t *testing.T, markers signaltest.Markers) *journey {
@@ -145,6 +148,15 @@ func newJourney(t *testing.T, markers signaltest.Markers) *journey {
 		Dial:         func(identity string) (*nats.Conn, error) { return j.dial(identity) },
 		GatewayKey:   priv,
 		GatewayKeyID: "gw-nc",
+		Capture: func(stream string, messages map[uint64][]byte) {
+			if j.captured == nil {
+				j.captured = map[string]map[uint64][]byte{}
+			}
+			if j.captured[stream] == nil {
+				j.captured[stream] = map[uint64][]byte{}
+			}
+			maps.Copy(j.captured[stream], messages)
+		},
 	}
 	return j
 }
@@ -290,54 +302,18 @@ SELECT table_name::text FROM information_schema.tables
 	return tables
 }
 
-// streamMessages reads every message of a stream, by sequence, as the
-// bootstrap identity of the account that owns it.
+// streamMessages are the messages of a stream that the producers wrote,
+// as captured through Main's consumer before anything consumed them: the
+// secured fixture grants no identity a read of a gateway stream by
+// sequence. A registered producer that writes the stream but captured
+// nothing fails here.
 func (j *journey) streamMessages(stream string) map[uint64][]byte {
 	j.t.Helper()
-	var errs []error
-	for _, identity := range []string{natsconn.IdentityBootstrapGateway, natsconn.IdentityGateway} {
-		nc, err := j.dial(identity)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		js, err := jetstream.New(nc)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		s, err := js.Stream(j.ctx, stream)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: stream %s: %w", identity, stream, err))
-			continue
-		}
-		info, err := s.Info(j.ctx)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if info.State.Msgs == 0 {
-			j.t.Fatalf("stream %s holds no message: a registered producer that writes it wrote nothing", stream)
-		}
-		out := map[uint64][]byte{}
-		for seq := info.State.FirstSeq; seq <= info.State.LastSeq; seq++ {
-			msg, err := s.GetMsg(j.ctx, seq)
-			if errors.Is(err, jetstream.ErrMsgNotFound) {
-				continue
-			}
-			if err != nil {
-				j.t.Fatalf("read %s message %d: %v", stream, seq, err)
-			}
-			var headers []byte
-			for k, v := range msg.Header {
-				headers = fmt.Appendf(headers, "%s: %s\n", k, strings.Join(v, ","))
-			}
-			out[seq] = slices.Concat([]byte(msg.Subject+"\n"), headers, msg.Data)
-		}
-		return out
+	out := j.captured[stream]
+	if len(out) == 0 {
+		j.t.Fatalf("stream %s: no message captured; a producer that writes it must PeekStream what it wrote", stream)
 	}
-	j.t.Fatalf("read stream %s: %v", stream, errors.Join(errs...))
-	return nil
+	return out
 }
 
 func failOnHits(t *testing.T, hits []signaltest.Hit) {
@@ -409,6 +385,11 @@ func TestNoContentJourneyFindsALeak(t *testing.T) {
 				[]byte(`{"note":"`+env.Markers.Secret+`"}`)); err != nil {
 				return nil, err
 			}
+			written, err := signaltest.PeekStream(ctx, env, natsconn.SecuritySignalStream)
+			if err != nil {
+				return nil, err
+			}
+			env.Capture(natsconn.SecuritySignalStream, written)
 			return ids, nil
 		},
 	}
@@ -528,6 +509,20 @@ func directIngest(t *testing.T, j *journey, m signaltest.Markers) []string {
 	types := securitysignal.Builtin().Types()
 	slices.SortFunc(types, func(a, b securitysignal.Type) int { return strings.Compare(a.Name, b.Name) })
 	for n, typ := range types {
+		if typ.Name == "platform.sink_test" {
+			// Never stored: it is the event of "Send test event", sent to
+			// one sink and never written to the ledger. Its refusal is
+			// asserted instead.
+			in := directInput(typ, n, m)
+			err := pgx.BeginFunc(j.ctx, j.pool, func(tx pgx.Tx) error {
+				_, err := j.env.Ingester.Ingest(j.ctx, tx, in)
+				return err
+			})
+			if err == nil {
+				t.Errorf("direct ingest of %s stored it; the type is never stored", typ.Name)
+			}
+			continue
+		}
 		in := directInput(typ, n, m)
 		err := pgx.BeginFunc(j.ctx, j.pool, func(tx pgx.Tx) error {
 			_, out, err := j.env.Ingester.IngestWithOutcome(j.ctx, tx, in)

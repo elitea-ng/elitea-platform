@@ -117,7 +117,9 @@ func (m Markers) ToolResultText() string {
 func (m Markers) SecretText() string { return "here is my key " + m.Secret + " please use it" }
 
 // Texts are the three wrapped forms.
-func (m Markers) Texts() []string { return []string{m.PromptText(), m.ToolResultText(), m.SecretText()} }
+func (m Markers) Texts() []string {
+	return []string{m.PromptText(), m.ToolResultText(), m.SecretText()}
+}
 
 // Needle is one byte form of a marker the search looks for.
 type Needle struct {
@@ -179,7 +181,9 @@ type Hit struct {
 	Form   string
 }
 
-func (h Hit) String() string { return fmt.Sprintf("%s marker (%s form) in %s", h.Marker, h.Form, h.Place) }
+func (h Hit) String() string {
+	return fmt.Sprintf("%s marker (%s form) in %s", h.Marker, h.Form, h.Place)
+}
 
 // Search looks for every needle in data, as bytes. A JSON-escaped form is
 // a needle of its own, so a marker split by escaping is still found.
@@ -206,6 +210,76 @@ type Env struct {
 	// run; Main's drain verifies with its public half.
 	GatewayKey   ed25519.PrivateKey
 	GatewayKeyID string
+	// Capture records the messages a producer wrote to one of its streams
+	// (PeekStream reads them before anything consumes them); the journey
+	// searches what it captured. Nil discards.
+	Capture func(stream string, messages map[uint64][]byte)
+}
+
+// streamConsumers are Main's pull consumers of the streams a producer may
+// write: the only read path the secured NATS fixture grants (no identity
+// of the chart may read a gateway stream by sequence).
+var streamConsumers = map[string]string{
+	natsconn.SecuritySignalStream:       natsconn.SecuritySignalConsumer,
+	natsconn.SecuritySignalVolumeStream: natsconn.SecuritySignalVolumeConsumer,
+}
+
+// PeekStream reads every pending message of a producer's stream through
+// Main's durable pull consumer (as the gateway drain tests bind it: the
+// MAIN identity under the GATEWAY API prefix) and naks each one at once,
+// so the drain that runs afterwards still receives it. It returns each
+// message as its subject, headers and body, by stream sequence. Call it
+// after publishing and before the drain runs.
+func PeekStream(ctx context.Context, env Env, stream string) (map[uint64][]byte, error) {
+	name, ok := streamConsumers[stream]
+	if !ok {
+		return nil, fmt.Errorf("no consumer of stream %s to read it through", stream)
+	}
+	nc, err := env.Dial(natsconn.IdentityMain)
+	if err != nil {
+		return nil, err
+	}
+	js, err := jetstream.NewWithAPIPrefix(nc, natsconn.MainGatewayJSAPIPrefix)
+	if err != nil {
+		return nil, err
+	}
+	consumer, err := js.Consumer(ctx, stream, name)
+	if err != nil {
+		return nil, fmt.Errorf("bind consumer %s of %s: %w", name, stream, err)
+	}
+	info, err := consumer.Info(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("consumer %s info: %w", name, err)
+	}
+	want := int(info.NumPending) + info.NumAckPending
+	out := map[uint64][]byte{}
+	for attempt := 0; len(out) < want && attempt < 20; attempt++ {
+		batch, err := consumer.Fetch(max(want-len(out), 1), jetstream.FetchMaxWait(2*time.Second))
+		if err != nil {
+			return nil, fmt.Errorf("fetch from %s: %w", stream, err)
+		}
+		for msg := range batch.Messages() {
+			meta, err := msg.Metadata()
+			if err != nil {
+				return nil, err
+			}
+			var headers []byte
+			for k, v := range msg.Headers() {
+				headers = fmt.Appendf(headers, "%s: %s\n", k, strings.Join(v, ","))
+			}
+			out[meta.Sequence.Stream] = slices.Concat([]byte(msg.Subject()+"\n"), headers, msg.Data())
+			if err := msg.Nak(); err != nil {
+				return nil, fmt.Errorf("nak %s message %d: %w", stream, meta.Sequence.Stream, err)
+			}
+		}
+		if err := batch.Error(); err != nil && !errors.Is(err, nats.ErrTimeout) && !errors.Is(err, context.DeadlineExceeded) {
+			return nil, fmt.Errorf("fetch from %s: %w", stream, err)
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("stream %s: no message to read through %s", stream, name)
+	}
+	return out, nil
 }
 
 // Producer is one registered signal producer.
@@ -385,6 +459,14 @@ func triggerGatewayWire(ctx context.Context, env Env) ([]string, error) {
 			return nil, fmt.Errorf("publish %q as the gateway: %w", c.Name, err)
 		}
 	}
+	// What the gateway wrote, read before the drain consumes it.
+	written, err := PeekStream(ctx, env, natsconn.SecuritySignalStream)
+	if err != nil {
+		return nil, err
+	}
+	if env.Capture != nil {
+		env.Capture(natsconn.SecuritySignalStream, written)
+	}
 	mainConn, err := env.Dial(natsconn.IdentityMain)
 	if err != nil {
 		return nil, err
@@ -445,7 +527,7 @@ func triggerGatewayWire(ctx context.Context, env Env) ([]string, error) {
 
 // storedEventIDs are the ids of ids that have a ledger row.
 func storedEventIDs(ctx context.Context, db *pgxpool.Pool, ids []string) ([]string, error) {
-	rows, err := db.Query(ctx, `SELECT event_id::text FROM elitea_runtime.security_signals WHERE event_id::text = ANY($1::text[]) ORDER BY 1`, ids)
+	rows, err := db.Query(ctx, `SELECT event_id::text FROM elitea_runtime.security_signals WHERE event_id::text = ANY($1::text[]) AND signal_type <> 'chain.epoch_link' ORDER BY 1`, ids)
 	if err != nil {
 		return nil, err
 	}
