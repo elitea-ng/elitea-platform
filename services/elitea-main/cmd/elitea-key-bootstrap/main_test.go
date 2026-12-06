@@ -667,6 +667,89 @@ func TestAPIFailureExitsOne(t *testing.T) {
 	}
 }
 
+// The exit classes under ELITEA_KEY_BOOTSTRAP_ON_API_FAILURE (E0.14c,
+// #2639): continue turns only a Kubernetes API failure (exit 1) into 0; a
+// configuration error exits 2 and an existing Secret with a key missing
+// exits 0 (reported by name) in both modes.
+func TestOnAPIFailureChangesOnlyTheAPIFailureExit(t *testing.T) {
+	withMode := func(env map[string]string, mode string) map[string]string {
+		out := map[string]string{}
+		for k, v := range env {
+			out[k] = v
+		}
+		if mode != "" {
+			out[onAPIFailureEnv] = mode
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		mode          string
+		apiFailure    int
+		noAPI         int
+		configuration int
+		incomplete    int
+	}{
+		{"", 1, 1, 2, 0},
+		{"abort", 1, 1, 2, 0},
+		{"continue", 0, 0, 2, 0},
+		{"CONTINUE", 0, 0, 2, 0},
+	} {
+		t.Run("mode="+tc.mode, func(t *testing.T) {
+			// A refusal from the API server.
+			api := newFakeAPI()
+			api.failGet = http.StatusForbidden
+			c := newCluster(t, api)
+			code, out := c.run(t, withMode(defaultEnv, tc.mode))
+			if code != tc.apiFailure {
+				t.Errorf("API refusal: exit %d, want %d\n%s", code, tc.apiFailure, out)
+			}
+			if !strings.Contains(out, "403 Forbidden") {
+				t.Errorf("API refusal: the failure is not logged:\n%s", out)
+			}
+			if tc.apiFailure == 0 && !strings.Contains(out, "stay missing") {
+				t.Errorf("continue does not say the keys stay missing:\n%s", out)
+			}
+			if len(api.created) != 0 {
+				t.Errorf("API refusal: created %v", api.created)
+			}
+
+			// No Kubernetes API at all (no service account token).
+			c = newCluster(t, newFakeAPI())
+			if err := os.Remove(filepath.Join(c.saDir, "token")); err != nil {
+				t.Fatal(err)
+			}
+			if code, out := c.run(t, withMode(defaultEnv, tc.mode)); code != tc.noAPI {
+				t.Errorf("no API: exit %d, want %d\n%s", code, tc.noAPI, out)
+			}
+
+			// A configuration error: a sink name that is not a DNS label.
+			c = newCluster(t, newFakeAPI())
+			bad := withMode(defaultEnv, tc.mode)
+			bad[sinkNamesEnv] = "Bad_Sink"
+			if code, out := c.run(t, bad); code != tc.configuration {
+				t.Errorf("configuration error: exit %d, want %d\n%s", code, tc.configuration, out)
+			}
+			if len(c.api.methods) != 0 {
+				t.Error("a configuration error reached the API")
+			}
+
+			// An existing Secret with a key missing: left alone, named, exit 0.
+			api = newFakeAPI()
+			api.secrets["elitea-signal-keys"] = &secret{APIVersion: "v1", Kind: "Secret",
+				Metadata: secretMeta{Name: "elitea-signal-keys", Namespace: testNamespace},
+				Data:     map[string][]byte{mainHMACKey: []byte("not a key file")}}
+			c = newCluster(t, api)
+			code, out = c.run(t, withMode(map[string]string{mainSecretEnv: "elitea-signal-keys"}, tc.mode))
+			if code != tc.incomplete {
+				t.Errorf("incomplete Secret: exit %d, want %d\n%s", code, tc.incomplete, out)
+			}
+			if !strings.Contains(out, mainSigningKey+": missing") {
+				t.Errorf("incomplete Secret: the missing key is not named:\n%s", out)
+			}
+		})
+	}
+}
+
 func TestConfiguration(t *testing.T) {
 	ns := func() (string, error) { return "from-pod", nil }
 	cases := []struct {
@@ -686,6 +769,10 @@ func TestConfiguration(t *testing.T) {
 		{"bad dry run value", map[string]string{mainSecretEnv: "a", dryRunEnv: "maybe"}, nil, false},
 		{"the dry run flag wins over a bad environment value", map[string]string{mainSecretEnv: "a", dryRunEnv: "maybe"}, []string{"-dry-run=false"}, true},
 		{"stray argument", map[string]string{mainSecretEnv: "a"}, []string{"extra"}, false},
+		{"on API failure continue", map[string]string{mainSecretEnv: "a", onAPIFailureEnv: "continue"}, nil, true},
+		{"on API failure abort", map[string]string{mainSecretEnv: "a", onAPIFailureEnv: "abort"}, nil, true},
+		{"bad on API failure value", map[string]string{mainSecretEnv: "a", onAPIFailureEnv: "ignore"}, nil, false},
+		{"the on API failure flag wins", map[string]string{mainSecretEnv: "a", onAPIFailureEnv: "ignore"}, []string{"-on-api-failure", "continue"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

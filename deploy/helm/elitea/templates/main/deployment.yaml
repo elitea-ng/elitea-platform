@@ -418,6 +418,11 @@ spec:
               mountPath: {{ $.Values.main.auditExport.mountPath }}
               readOnly: true
             {{- end }}
+            # The security signal keys (ADR-0058 E0.14c, main.securitySignals.keys),
+            # optional: the key bootstrap Job creates the Secrets
+            # (templates/securitySignals); until then the loaders report the
+            # keys missing and Main still starts.
+            {{- include "elitea.signalKeys.mainVolumeMounts" . | nindent 12 }}
             {{- with (dig "agentAssertion" "keysSecret" "" .Values.main) }}
             # The Elitea-native agent assertion keys (main.agentAssertion).
             # Read by eliteanative.ReadMountedKey through the kubelet links.
@@ -449,6 +454,7 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- include "elitea.signalKeys.mainVolumes" . | nindent 8 }}
         {{- if .Values.egressProxy.enabled }}
         - name: egress-token-signing-key
           secret:

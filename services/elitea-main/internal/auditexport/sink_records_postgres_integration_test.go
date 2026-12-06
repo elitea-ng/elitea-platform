@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,14 +27,16 @@ import (
 
 const sinkRecordsMigration = "shared/0305_audit_export_sink_records.sql"
 
-// withoutFile is the migration corpus with one file left out.
+// withoutFile is the migration corpus with some files left out: the file
+// under test and the later files that need what it creates (an upgrade from
+// before the file applies them in order).
 type withoutFile struct {
 	fs.FS
-	skip string
+	skip []string
 }
 
 func (w withoutFile) Open(name string) (fs.File, error) {
-	if name == w.skip {
+	if slices.Contains(w.skip, name) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
 	}
 	return w.FS.Open(name)
@@ -46,7 +49,7 @@ func (w withoutFile) ReadDir(name string) ([]fs.DirEntry, error) {
 	}
 	kept := entries[:0:0]
 	for _, entry := range entries {
-		if name+"/"+entry.Name() != w.skip {
+		if !slices.Contains(w.skip, name+"/"+entry.Name()) {
 			kept = append(kept, entry)
 		}
 	}
@@ -82,7 +85,8 @@ func newPreSinkRecordsPool(t *testing.T) *pgxpool.Pool {
 		}
 		defer adminPool.Close()
 		preSinkRecordsTemplate, preSinkRecordsErr = dbtest.EnsureTemplate(ctx, adminPool, dbtest.Spec{
-			Files: withoutFile{FS: platformmigrations.Files, skip: sinkRecordsMigration},
+			// 0313 adds a column to 0305's table, so it waits for 0305.
+			Files: withoutFile{FS: platformmigrations.Files, skip: []string{sinkRecordsMigration, signalSwitchMigration}},
 			Seed:  string(bootstrap),
 		})
 	})
