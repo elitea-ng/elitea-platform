@@ -10,6 +10,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 )
 
 // selectEventSQL reads a stored row by its event id: the idempotency check.
@@ -373,6 +375,20 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			return Entry{}, entryNotes{}, reject(ReasonKeyMissing, err)
 		}
 		e.ClientKeyDigest = d
+		if levels, ok := browserapp.ClientKeyLevelsOf(in.ClientKey); ok {
+			if levels.Prefix == levels.Key {
+				e.ClientKeyPrefixDigest = d
+			} else if prefix, err := ClientKeyDigest(i.keys, levels.Prefix); err == nil {
+				e.ClientKeyPrefixDigest = prefix
+			} else {
+				// The prefix digest is for the rule counters only: the signal
+				// is stored, its prefix-level rule counts are not (said, not
+				// silent). The key digest above used the same key, so this
+				// is not expected.
+				i.logger.WarnContext(ctx, "security signal client prefix digest failed; the prefix-level rules skip this signal",
+					"event_id", in.EventID, "type", in.Type)
+			}
+		}
 		if keepsClearClientKey(in.Type) {
 			// The clear key is a side column of an access.* signal only,
 			// whether or not it names a person (ADR-0058 decision 7,
