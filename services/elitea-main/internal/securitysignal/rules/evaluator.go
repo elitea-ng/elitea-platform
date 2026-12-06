@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,6 +28,9 @@ type Override struct {
 	Window        *time.Duration
 	MinConfidence *securitysignal.Confidence
 	Enabled       *bool
+	// Multiple is the baseline multiple of a rule with a Baseline
+	// (derived.authn_spray); ignored for any other rule.
+	Multiple *float64
 }
 
 // Overrides gives a rule's override. It is read for every signal a rule
@@ -41,6 +46,9 @@ type Settings struct {
 	Window        time.Duration
 	MinConfidence securitysignal.Confidence
 	Enabled       bool
+	// Multiple is the baseline multiple of a rule with a Baseline; 0
+	// otherwise. Threshold is then the floor.
+	Multiple float64
 }
 
 // Listing is one rule as the rules listing shows it: its code defaults and
@@ -69,6 +77,10 @@ type Config struct {
 	// The ingester's clock (IngesterConfig.Now) is the same seam.
 	Now    func() time.Time
 	Logger *slog.Logger
+	// ClientKeysTrusted is the start value of SetClientKeysTrusted: whether
+	// the deployment resolves client addresses through trusted proxy CIDRs.
+	// False switches the client-keyed halves off.
+	ClientKeysTrusted bool
 }
 
 // Evaluator counts raw signals for the registered rules and writes their
@@ -79,6 +91,8 @@ type Evaluator struct {
 	now       func() time.Time
 	logger    *slog.Logger
 	ignored   sync.Map // ignored override fields already logged
+	trusted   atomic.Bool
+	baselines baselineCache
 }
 
 var (
@@ -113,7 +127,57 @@ func New(cfg Config) (*Evaluator, error) {
 			}
 		}
 	}
-	return &Evaluator{rules: rules, overrides: cfg.Overrides, now: cfg.Now, logger: cfg.Logger}, nil
+	ev := &Evaluator{rules: rules, overrides: cfg.Overrides, now: cfg.Now, logger: cfg.Logger}
+	ev.trusted.Store(cfg.ClientKeysTrusted)
+	return ev, nil
+}
+
+// SetClientKeysTrusted records whether the deployment's client keys can be
+// trusted: the trusted proxy CIDRs are configured, so a request's client is
+// its real caller and not the ingress (ADR-0058 decision 5, "Rules keyed by
+// client need the trusted proxy CIDRs"). While false, a client-keyed half
+// (Group.ClientKeyed) counts and writes nothing, and Posture names the
+// rules. The composition root sets it at start-up from the proxy
+// configuration.
+func (ev *Evaluator) SetClientKeysTrusted(trusted bool) { ev.trusted.Store(trusted) }
+
+// ClientKeysTrusted is the value SetClientKeysTrusted set.
+func (ev *Evaluator) ClientKeysTrusted() bool { return ev.trusted.Load() }
+
+// PostureClientKeyedRulesOff is the reason of the posture entry of an
+// evaluator whose client-keyed rule halves are off.
+const PostureClientKeyedRulesOff = "client_keyed_rules_off"
+
+// PostureEntry is one posture entry of the rule evaluator, for the
+// console's posture card (E5.3, #2405), like keys.Set.KeyPosture.
+type PostureEntry struct {
+	Reason string
+	// Rules are the ids of the rules the entry is about.
+	Rules []string
+	// Message is the sentence the posture card shows.
+	Message string
+}
+
+// Posture answers the evaluator's posture entries: client_keyed_rules_off
+// while the client keys are not trusted and an enabled rule has a
+// client-keyed half; none otherwise.
+func (ev *Evaluator) Posture() []PostureEntry {
+	if ev.trusted.Load() {
+		return nil
+	}
+	var off []string
+	for _, r := range ev.rules {
+		if r.ClientKeyed && ev.effective(r).Enabled {
+			off = append(off, r.ID)
+		}
+	}
+	if len(off) == 0 {
+		return nil
+	}
+	return []PostureEntry{{
+		Reason: PostureClientKeyedRulesOff, Rules: off,
+		Message: "client-keyed rules are off: no trusted proxy CIDRs",
+	}}
 }
 
 // Rules lists every rule with its defaults and the values in effect.
@@ -141,7 +205,11 @@ func (ev *Evaluator) LongestWindow() time.Duration {
 }
 
 func defaults(r Rule) Settings {
-	return Settings{Threshold: r.Threshold, Window: r.Window, MinConfidence: r.MinConfidence, Enabled: true}
+	s := Settings{Threshold: r.Threshold, Window: r.Window, MinConfidence: r.MinConfidence, Enabled: true}
+	if r.Baseline != nil {
+		s.Multiple = r.Baseline.Multiple
+	}
+	return s
 }
 
 // effective applies the override, field by field, ignoring a field outside
@@ -178,6 +246,13 @@ func (ev *Evaluator) effective(r Rule) Settings {
 	}
 	if o.Enabled != nil {
 		s.Enabled = *o.Enabled
+	}
+	if o.Multiple != nil && r.Baseline != nil {
+		if multipleInBounds(*o.Multiple) {
+			s.Multiple = *o.Multiple
+		} else {
+			ev.logIgnored(r.ID, "multiple", fmt.Sprint(*o.Multiple))
+		}
 	}
 	return s
 }
@@ -230,12 +305,16 @@ func countable(e securitysignal.Entry) bool {
 	return true
 }
 
-// job is one (rule, group, member) a signal counts in.
+// job is one (rule, group) a signal counts in, with its members (one, or
+// several for an aggregation entry of a group that counts signals) and the
+// threshold and window in effect for the group.
 type job struct {
 	rule              Rule
 	settings          Settings
 	group             Group
-	member            string
+	members           []string
+	threshold         int
+	window            time.Duration
 	keyDigest, fireID string
 }
 
@@ -292,10 +371,11 @@ func lockJobs(ctx context.Context, tx pgx.Tx, jobs []job) error {
 	return nil
 }
 
-// jobs is every (rule, group, member) e counts in.
+// jobs is every (rule, group) e counts in.
 func (ev *Evaluator) jobs(e securitysignal.Entry) []job {
 	var out []job
 	rank := confidenceRank(e)
+	trusted := ev.trusted.Load()
 	for _, r := range ev.rules {
 		if !slices.Contains(r.Types, e.Signal.Type) {
 			continue
@@ -304,21 +384,71 @@ func (ev *Evaluator) jobs(e securitysignal.Entry) []job {
 		if !s.Enabled || rank < 0 || rank < floorRank(s.MinConfidence) {
 			continue
 		}
-		member, ok := r.Member(e)
-		if !ok || member == "" {
-			continue
-		}
-		if len(member) > 128 {
-			sum := sha256.Sum256([]byte(member))
-			member = hex.EncodeToString(sum[:])
-		}
+		member, memberOK := r.Member(e)
 		for _, g := range r.Groups(e) {
-			if g.Key.IsZero() {
+			if g.Key.IsZero() || (g.ClientKeyed && !trusted) {
 				continue
 			}
-			out = append(out, job{rule: r, settings: s, group: g, member: member,
-				keyDigest: g.Key.digest(), fireID: g.fireKey().digest()})
+			j := job{rule: r, settings: s, group: g, threshold: s.Threshold, window: s.Window,
+				keyDigest: g.Key.digest(), fireID: g.fireKey().digest()}
+			if g.Threshold > 0 {
+				j.threshold = g.Threshold
+			}
+			if g.Window > 0 {
+				j.window = g.Window
+			}
+			switch {
+			case g.Signals:
+				j.members = signalMembers(e, j.threshold)
+			case g.Member != "":
+				j.members = []string{memberID(g.Member)}
+			case memberOK && member != "":
+				j.members = []string{memberID(member)}
+			}
+			if len(j.members) == 0 {
+				continue
+			}
+			if g.Half != "" {
+				j.keyDigest = halfDigest(j.keyDigest, g.Half)
+			}
+			out = append(out, j)
 		}
 	}
 	return out
+}
+
+// memberID is a member as the counters store it: at most 128 characters.
+func memberID(member string) string {
+	if len(member) > 128 {
+		sum := sha256.Sum256([]byte(member))
+		return hex.EncodeToString(sum[:])
+	}
+	return member
+}
+
+// signalMembers is the members of a group that counts signals: the event id,
+// and for a pre-authentication aggregation entry (a count with no folded
+// ids) one member per signal it stands for, up to the threshold (more
+// cannot change whether the group fires).
+func signalMembers(e securitysignal.Entry, threshold int) []string {
+	if e.EventID == "" {
+		return nil
+	}
+	n := int64(1)
+	if e.Signal.Count > 1 && len(e.Signal.Folded) == 0 {
+		n = min(e.Signal.Count, int64(max(threshold, 1)))
+	}
+	out := make([]string, 0, n)
+	out = append(out, e.EventID)
+	for k := int64(2); k <= n; k++ {
+		out = append(out, e.EventID+"#"+strconv.FormatInt(k, 10))
+	}
+	return out
+}
+
+// halfDigest is the counter group of one half: the halves of a rule that
+// share a key count apart.
+func halfDigest(keyDigest, half string) string {
+	sum := sha256.Sum256([]byte("elitea.security_signal.rule_half.v1\x00" + keyDigest + "\x00" + half))
+	return hex.EncodeToString(sum[:])
 }

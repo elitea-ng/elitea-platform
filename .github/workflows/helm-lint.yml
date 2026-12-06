@@ -516,6 +516,22 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-security-signals.sh
 
+      # The security signal key bootstrap (ADR-0058 E0.14c, #2639): the
+      # pre-install/pre-upgrade (PreSync) Job, its get/create-only Role,
+      # existingSecret per group, the optional key mounts of Main and the
+      # gateway, no key material and no lookup in the render, two renders
+      # byte-identical, and the schema.
+      - name: Security signal keys — bootstrap Job, RBAC, optional mounts, existingSecret
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-security-signal-keys.sh
+
+      # The signal export switches (ADR-0058 E0.8b, #2633):
+      # main.auditExport.signals.enabled renders nothing when unset and the
+      # string when set; main.securitySignals.exportEnabled defaults to false.
+      - name: Signal export — per-sink switch and the export gate
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-signal-export.sh
+
       # The bootstrap Job's init container against a fake API that behaves
       # like cert-manager (#2911): it waits through a new Certificate's
       # transient Ready=False, and deletes a leftover Certificate before its

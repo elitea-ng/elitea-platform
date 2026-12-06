@@ -169,7 +169,9 @@ jobs:
           # elitea-main is a component of the one platform chart now, so its
           # env and secrets maps live under the `main` key rather than at the
           # values root.
-          CHART_VALUES_PREFIX=main \
+          # templates/securitySignals holds the key bootstrap hook Job, whose
+          # tool (cmd/elitea-key-bootstrap) is part of elitea-main.
+          CHART_VALUES_PREFIX=main CHART_EXTRA_TEMPLATE_DIRS=securitySignals \
           services/elitea-llm-gateway/scripts/env-drift-check.sh \
             elitea-main deploy/helm/elitea deploy/helm/elitea/env-drift-allowlist.txt \
             services/elitea-main/internal services/elitea-main/cmd

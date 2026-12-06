@@ -40,7 +40,10 @@ const (
 	kindProvenance = "provenance"
 	kindDigest     = "digest"
 	kindClientKey  = "client_key"
-	kindDeployment = "deployment"
+	// kindClientPrefix is the level above the client key (the /24, the
+	// /48): a derived signal's group label "client_prefix" names the level.
+	kindClientPrefix = "client_prefix"
+	kindDeployment   = "deployment"
 )
 
 // IsZero reports a key that counts nothing.
@@ -149,6 +152,23 @@ func ByClientKey(e securitysignal.Entry) (GroupKey, bool) {
 		return GroupKey{}, false
 	}
 	return GroupKey{parts: []part{{kindClientKey, e.ClientKeyDigest}}}, true
+}
+
+// ByClientPrefix is the keyed digest of the level above the client key (the
+// /24 of an IPv4 key, the /48 of an IPv6 one): many keys of one allocation
+// are one group (ADR-0058 decision 5, "both levels").
+func ByClientPrefix(e securitysignal.Entry) (GroupKey, bool) {
+	if e.ClientKeyPrefixDigest == "" {
+		return GroupKey{}, false
+	}
+	return GroupKey{parts: []part{{kindClientPrefix, e.ClientKeyPrefixDigest}}}, true
+}
+
+// ClientKeyIsPrefix reports an entry whose client key already is the upper
+// level (a pre-authentication entry folded to its prefix): it has one level
+// only, and a rule keys it at the prefix level alone.
+func ClientKeyIsPrefix(e securitysignal.Entry) bool {
+	return e.ClientKeyDigest != "" && e.ClientKeyDigest == e.ClientKeyPrefixDigest
 }
 
 // Deployment is the one group of the whole deployment (a rule with no key,
