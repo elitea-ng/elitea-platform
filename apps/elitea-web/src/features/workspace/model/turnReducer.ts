@@ -15,11 +15,11 @@
  * ([`MAX_UNCLAIMED_TURNS`]): one of them may be the turn whose start has not
  * returned yet.
  */
-import type { BlockedNotice, DelegationNotice } from '@elitea/client-core/stream';
+import type { DelegationNotice } from '@elitea/client-core/stream';
 import { isPlanEvent, type PlanEvent } from '@/shared/desktop/planEvents';
 import type { PlanProposalPayload, PlanView } from '@/shared/desktop/planIpc';
 import type { TurnModel } from '@/shared/desktop/turnModel';
-import type { AgentEvent, ApprovalRequestPayload, ContextMeter, TurnErrorPayload, TurnPhase } from '@/shared/desktop/workspaceIpc';
+import type { AgentEvent, ApprovalRequestPayload, ContextMeter, TurnPhase } from '@/shared/desktop/workspaceIpc';
 
 import {
   applyChainEvent,
@@ -31,6 +31,7 @@ import {
 } from './chainEvents';
 import { appended, compact, sortedUnique, type StoredEvent } from './storedEvents';
 import { endsRetry, withoutRetry, type RetryingView } from './modelRetry';
+import { withCommitFailed, withoutSaved, type FailureView } from './failureEvents';
 import { NO_RESUMES, resumedHere, watchResumes, withResume, type ResumeState } from './resumeEvents';
 import { applySubAgentEvent, isSubAgentEvent, type SubAgentLane } from './subAgentEvents';
 import type { SteerView } from './steeringEvents';
@@ -50,7 +51,7 @@ interface TurnDone {
   continuing?: true;
 }
 
-export interface TurnView extends SteerView, ChainView {
+export interface TurnView extends SteerView, ChainView, FailureView {
   phase: TurnPhase | null;
   message?: string;
   /** Why an ended turn stopped (`status` `done`'s `note`): `step_limit_reached`, `tool_call_limit_reached`. */
@@ -58,17 +59,9 @@ export interface TurnView extends SteerView, ChainView {
   items: TranscriptItem[];
   /** Approvals still waiting for an answer, oldest first. */
   approvals: ApprovalRequestPayload[];
-  /**
-   * Why the turn failed: the host's `error` event (a local turn) or the cloud answer's failure. `notices`: the blocked
-   * notices shown in its place (ADR-0058 decision 10), when the page already knows them (the cloud frame's notice, or
-   * the notices route's answer); without them a gateway refusal's notice is built from the code (`turnBlockedNotices`).
-   */
-  error?: TurnErrorView;
   done?: TurnDone;
   /** The project instruction files the folder held for this turn and whether it applied them (`status` `running`, issue 3130). */
   projectInstructions?: { files: string[]; applied: boolean };
-  /** The turn's commit (after `done`) did not land: "Retry" sends it again. */
-  commitFailed?: { executionId: string; code: string; message: string; seq: number };
   /** The latest model call's context occupancy (the composer's meter). */
   context?: ContextMeter;
   /** The turn's tokens: its calls so far, then the host's `usage_total` (#1227). */
@@ -87,10 +80,6 @@ export interface TurnView extends SteerView, ChainView {
   delegationNotices?: readonly DelegationNotice[];
   /** A model call is made again (`model_retry`): shown until the model streams again or the turn ends. */
   retrying?: RetryingView;
-}
-
-export interface TurnErrorView extends TurnErrorPayload {
-  notices?: readonly BlockedNotice[];
 }
 
 interface TurnRecord {
@@ -281,22 +270,13 @@ function applyEvent(before: TurnView, event: AgentEvent, resolved: readonly stri
       return withoutProposal({ ...view, error: event.payload, approvals: [] });
     case 'done':
       return onDone(view, event);
-    case 'commit_failed': {
-      const { execution_id: executionId, code, message } = event.payload;
-      return { ...view, commitFailed: { executionId, code, message, seq: event.seq } };
-    }
+    case 'commit_failed':
+      return withCommitFailed(view, event);
   }
 }
 
 function fold(events: readonly AgentEvent[], resolved: readonly string[]): TurnView {
   return events.reduce((view, event) => applyEvent(view, event, resolved), EMPTY_VIEW);
-}
-
-/** `view` without a commit failure a retry has since saved. */
-function withoutSaved(view: TurnView, savedThrough: number | undefined): TurnView {
-  if (view.commitFailed === undefined || savedThrough === undefined || view.commitFailed.seq > savedThrough) return view;
-  const { commitFailed: _saved, ...rest } = view;
-  return rest;
 }
 
 function withoutResolved(view: TurnView, requestId: string): TurnView {

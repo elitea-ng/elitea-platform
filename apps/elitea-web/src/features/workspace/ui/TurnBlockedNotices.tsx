@@ -14,7 +14,7 @@ import { gatewayRefusalNotice, type BlockedNotice as Notice } from '@elitea/clie
 
 import { BlockedNotice } from '@/shared/ui/BlockedNotice';
 
-import type { TurnErrorView } from '../model/turnReducer';
+import type { TurnErrorView } from '../model/failureEvents';
 
 /** The notices a failed turn shows in place of its error: the page's, or the one its gateway refusal code means. */
 export function turnBlockedNotices(error: TurnErrorView): readonly Notice[] {
