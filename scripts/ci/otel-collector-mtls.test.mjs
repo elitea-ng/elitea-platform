@@ -71,6 +71,10 @@ test("certificatePlan: the server pair names the dialled host, the clients are c
   assert.match(client.ext[1], /clientAuth/);
   assert.ok(client.cmd[1].includes("/w/ca.key"));
   assert.ok(foreign.cmd[1].includes("/w/foreign-ca.key"), "the stranger is signed by the foreign CA");
+  // The impostor CA has the chart CA's name, so a Go client presents its certificate.
+  const subjects = plan.filter(Array.isArray).map(([, args]) => [args[args.indexOf("-keyout") + 1], args[args.indexOf("-subj") + 1]]);
+  const subject = (key) => subjects.find(([k]) => k === key)[1];
+  assert.equal(subject("/w/foreign-ca.key"), subject("/w/ca.key"));
   // cert-manager's Secret layout for the collector's mount.
   const files = plan.flatMap((s) => (Array.isArray(s) ? s[1] : s.cmd[1]));
   for (const f of ["/w/tls.crt", "/w/tls.key", "/w/ca.crt"]) assert.ok(files.includes(f), f);
@@ -85,14 +89,29 @@ test("telemetrygenArgs: TLS always, a client pair only when given", () => {
   assert.deepEqual(withPair.slice(-5), ["--mtls", "--client-cert", "/certs/client.crt", "--client-key", "/certs/client.key"]);
 });
 
-test("verdict: accepted only with the trusted certificate", () => {
+test("verdict: accepted only with the trusted certificate, refusals proven by the TLS alert", () => {
   const line = (s) => `     -> service.name: Str(${s})\n`;
-  assert.deepEqual(mtls.verdict(line(mtls.SERVICES.trusted)), []);
-  assert.deepEqual(mtls.verdict(""), ["the export with a trusted client certificate was not accepted"]);
-  assert.deepEqual(mtls.verdict(line(mtls.SERVICES.trusted) + line(mtls.SERVICES.none)),
+  const refused = {
+    none: "traces export: rpc error: code = Unavailable desc = remote error: tls: certificate required",
+    stranger: "traces export: rpc error: code = Unavailable desc = remote error: tls: bad certificate",
+    trusted: "traces generated\nstopping the exporter\n",
+  };
+  const ok = line(mtls.SERVICES.trusted);
+  assert.deepEqual(mtls.verdict(ok, refused), []);
+  assert.deepEqual(mtls.verdict(ok, { ...refused, stranger: "remote error: tls: unknown certificate authority" }), []);
+  assert.deepEqual(mtls.verdict("", refused), ["the export with a trusted client certificate was not accepted"]);
+  assert.deepEqual(mtls.verdict(ok + line(mtls.SERVICES.none), refused),
     ["the export WITHOUT a client certificate was accepted"]);
-  assert.deepEqual(mtls.verdict(line(mtls.SERVICES.trusted) + line(mtls.SERVICES.stranger)),
+  assert.deepEqual(mtls.verdict(ok + line(mtls.SERVICES.stranger), refused),
     ["the export with a certificate from another CA was accepted"]);
+  // A refusal case that printed nothing (exit 0, no alert) proves nothing: it fails.
+  assert.deepEqual(mtls.verdict(ok, { ...refused, none: "" }),
+    ["the export without a client certificate was not refused with \"certificate required\""]);
+  // The foreign certificate must be PRESENTED and refused, not left unsent.
+  assert.deepEqual(mtls.verdict(ok, { ...refused, stranger: refused.none }),
+    ["the export with a certificate from another CA was not refused as an untrusted certificate"]);
+  assert.deepEqual(mtls.verdict(ok, { ...refused, trusted: "traces export: context deadline exceeded" }),
+    ["telemetrygen reported an export failure with the trusted client certificate"]);
 });
 
 test("exported matches the service name exactly, not a prefix", () => {

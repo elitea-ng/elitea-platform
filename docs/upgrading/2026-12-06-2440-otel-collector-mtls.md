@@ -14,7 +14,8 @@
     `otelCollector.mtls.issuerRef`). The DeepWiki and Inventory host and
     engine containers share their pod's certificate;
   - makes the collector's gRPC receiver (4317) require a client certificate
-    that chains to that CA, and reload its files (`reloadInterval`, 1h);
+    that chains to that CA, and re-read its server certificate
+    (`reloadInterval`, 1h; the client CA is read at start);
   - points every component at `https://elitea-otel-collector:4317` and sets
     `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`
     and `OTEL_EXPORTER_OTLP_CLIENT_KEY` to the Secret mounted at

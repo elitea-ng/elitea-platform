@@ -14,12 +14,25 @@
 //
 // The certificates are throwaway ones openssl makes in a temporary directory,
 // laid out the way cert-manager writes the Secret (tls.crt, tls.key, ca.crt).
-// Each export carries its own service.name, and the debug exporter (detailed)
-// logs it, so "accepted" is that name in the collector's log. The two refusals
-// are checked AFTER the accepted export shows up: the pipeline has flushed by
-// then, so a refused export that had in fact got through would be in the log
-// too. No sleep decides anything; telemetrygen's exit code is not trusted
-// (an exporter may log a failure and exit 0).
+// The foreign CA carries the SAME name as the chart's CA with another key: a
+// Go client sends its certificate only when its issuer's name is one the
+// server asks for, so a differently named CA would never be presented and the
+// case would only repeat "no certificate". With the same name the client
+// presents it, and the collector must refuse it on the signature.
+//
+// telemetrygen exits 0 whether or not its export went through, so its exit
+// code proves nothing. Each case is decided on evidence instead:
+//
+//   accepted  its service.name is in the collector's log (the debug exporter,
+//             detailed), and telemetrygen reported no export error
+//   refused   telemetrygen reported the collector's TLS alert: "certificate
+//             required" with no certificate, "bad certificate" or "unknown
+//             certificate authority" with the foreign one; and its
+//             service.name is NOT in the collector's log
+//
+// The absence checks run AFTER the accepted export shows up, so the pipeline
+// has flushed. On any failure the collector's log and every telemetrygen
+// output are printed.
 //
 // Needs docker, openssl and helm (the chart's dependencies built:
 // deploy/helm/elitea/build-deps.sh). Runs with the runner's node; only the
@@ -32,6 +45,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
+// docker on the runner; OTEL_MTLS_CONTAINER_CLI=podman on a workstation.
+const CLI = process.env.OTEL_MTLS_CONTAINER_CLI || "docker";
 const ROOT = path.resolve(path.dirname(SELF), "..", "..");
 
 // The host the exporters dial; the server certificate names it, as the chart's
@@ -114,7 +129,8 @@ export function certificatePlan(dir) {
     sign("tls", "ca", `subjectAltName=DNS:${COLLECTOR_HOST}\nextendedKeyUsage=serverAuth\n`),
     csr("client", "elitea-worker"),
     sign("client", "ca", "extendedKeyUsage=clientAuth\n"),
-    ca("foreign-ca", "not-the-chart-ca"),
+    // The impostor: the chart CA's name, another key (see the header).
+    ca("foreign-ca", "elitea-internal-ca-test"),
     csr("foreign-client", "elitea-worker"),
     sign("foreign-client", "foreign-ca", "extendedKeyUsage=clientAuth\n"),
   ];
@@ -134,12 +150,22 @@ export function exported(logs, service) {
   return new RegExp(`service\\.name: Str\\(${service.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\)`).test(logs);
 }
 
-// The verdict over the collector's log once the trusted export showed up.
-export function verdict(logs) {
+// The TLS alerts the collector sends, as telemetrygen reports them.
+export const NO_CERTIFICATE = /remote error: tls: certificate required/;
+export const UNTRUSTED_CERTIFICATE = /remote error: tls: (bad certificate|unknown certificate authority)/;
+// Any export failure telemetrygen reports.
+export const EXPORT_FAILED = /traces export: |remote error: tls: |authentication handshake failed/;
+
+// The verdict over the collector's log (once the trusted export showed up) and
+// each case's telemetrygen output ({none, stranger, trusted}).
+export function verdict(logs, outputs) {
   const problems = [];
   if (!exported(logs, SERVICES.trusted)) problems.push("the export with a trusted client certificate was not accepted");
+  if (EXPORT_FAILED.test(outputs.trusted ?? "")) problems.push("telemetrygen reported an export failure with the trusted client certificate");
   if (exported(logs, SERVICES.none)) problems.push("the export WITHOUT a client certificate was accepted");
+  if (!NO_CERTIFICATE.test(outputs.none ?? "")) problems.push("the export without a client certificate was not refused with \"certificate required\"");
   if (exported(logs, SERVICES.stranger)) problems.push("the export with a certificate from another CA was accepted");
+  if (!UNTRUSTED_CERTIFICATE.test(outputs.stranger ?? "")) problems.push("the export with a certificate from another CA was not refused as an untrusted certificate");
   return problems;
 }
 
@@ -188,39 +214,56 @@ async function main() {
   const network = `otel-mtls-${suffix}`;
   const collector = `otel-mtls-collector-${suffix}`;
   const cleanup = () => {
-    run("docker", ["rm", "-f", collector]);
-    run("docker", ["network", "rm", network]);
+    run(CLI, ["rm", "-f", collector]);
+    run(CLI, ["network", "rm", network]);
     fs.rmSync(work, { recursive: true, force: true });
   };
+  const outputs = {};
+  let logs = () => "";
+  // Everything the run saw, printed when it fails for any reason (a timeout
+  // included), so the CI log says why.
+  const dump = () => {
+    console.error("---- collector log ----");
+    console.error(logs());
+    for (const [name, out] of Object.entries(outputs)) {
+      console.error(`---- telemetrygen ${SERVICES[name]} ----`);
+      console.error(out);
+    }
+  };
   try {
-    must("docker", ["network", "create", network]);
-    must("docker", ["run", "-d", "--name", collector, "--network", network, "--network-alias", COLLECTOR_HOST,
+    must(CLI, ["network", "create", network]);
+    must(CLI, ["run", "-d", "--name", collector, "--network", network, "--network-alias", COLLECTOR_HOST,
       "-v", `${configFile}:/etc/otel-collector-config.yaml:ro`, "-v", `${certs}:${TLS_DIR}:ro`,
       image, "--config=/etc/otel-collector-config.yaml"]);
-    const logs = () => { const r = run("docker", ["logs", collector]); return `${r.stdout}${r.stderr}`; };
+    logs = () => { const r = run(CLI, ["logs", collector]); return `${r.stdout}${r.stderr}`; };
     await waitFor("the collector to start", () => /Everything is ready/.test(logs()));
 
     const exportOnce = (service, client) => {
       const name = `otel-mtls-gen-${service}-${suffix}`;
-      const r = run("docker", ["run", "--rm", "--name", name, "--network", network, "-v", `${certs}:/certs:ro`,
+      const r = run(CLI, ["run", "--rm", "--name", name, "--network", network, "-v", `${certs}:/certs:ro`,
         generator, ...telemetrygenArgs({ service, client })], { timeout: 90_000 });
-      run("docker", ["rm", "-f", name]);
+      run(CLI, ["rm", "-f", name]);
+      // The exit code is reported, never trusted (see the header).
       console.log(`telemetrygen ${service}: exit ${r.status ?? "timeout"}`);
+      return `${r.stdout ?? ""}${r.stderr ?? ""}`;
     };
-    exportOnce(SERVICES.none);
-    exportOnce(SERVICES.stranger, "foreign-client");
-    exportOnce(SERVICES.trusted, "client");
+    outputs.none = exportOnce(SERVICES.none);
+    outputs.stranger = exportOnce(SERVICES.stranger, "foreign-client");
+    outputs.trusted = exportOnce(SERVICES.trusted, "client");
     await waitFor("the trusted export in the collector log", () => exported(logs(), SERVICES.trusted));
 
-    const problems = verdict(logs());
+    const problems = verdict(logs(), outputs);
     if (problems.length) {
-      console.error(logs());
       for (const p of problems) console.error(`otel-collector-mtls: ${p}`);
       process.exitCode = 1;
       return;
     }
-    console.log("otel-collector-mtls: refused without a client certificate and with a foreign one, accepted with the chart CA's");
+    console.log("otel-collector-mtls: refused without a client certificate (certificate required) and with a foreign one (untrusted), accepted with the chart CA's");
+  } catch (error) {
+    process.exitCode = 1;
+    console.error(`otel-collector-mtls: ${error.message}`);
   } finally {
+    if (process.exitCode) dump();
     cleanup();
   }
 }

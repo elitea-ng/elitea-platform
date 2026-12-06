@@ -8652,7 +8652,8 @@ otelCollector:
     issuerRef: {}
     duration: 2160h     # 90d
     renewBefore: 720h   # 30d
-    # How often the collector re-reads its server pair and client CA.
+    # How often the collector re-reads its server pair (the client CA is read
+    # at start).
     reloadInterval: 1h
     # Where each exporting container mounts its client certificate Secret.
     clientMountPath: /etc/elitea/otel-client

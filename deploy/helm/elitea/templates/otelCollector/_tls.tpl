@@ -132,15 +132,20 @@ spec:
 {{/*
 otel-collector.grpcTls — the receiver's TLS block: the server pair, and the
 CA a client certificate must chain to. client_ca_file makes the certificate
-REQUIRED: the collector refuses a handshake without one. Both files reload,
-so a renewed certificate needs no restart.
+REQUIRED: the collector refuses a handshake without one. reload_interval
+re-reads the server pair, so a renewed server certificate needs no restart.
+
+No client_ca_file_reload: in collector 0.114 it serves the handshake from a
+per-connection TLS config without the gRPC ALPN protocol, and every gRPC
+client then refuses the handshake ("missing selected ALPN property"). The
+client CA (the internal issuer's, 5 years) is read at start; a new CA rolls
+the collector.
 */}}
 {{- define "otel-collector.grpcTls" -}}
 {{- $p := include "otel-collector.tlsMountPath" . -}}
 cert_file: {{ printf "%s/tls.crt" $p }}
 key_file: {{ printf "%s/tls.key" $p }}
 client_ca_file: {{ printf "%s/ca.crt" $p }}
-client_ca_file_reload: true
 reload_interval: {{ dig "mtls" "reloadInterval" "1h" .Values.otelCollector }}
 min_version: "1.3"
 {{- end }}
