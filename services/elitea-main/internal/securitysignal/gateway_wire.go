@@ -129,7 +129,19 @@ type gatewayWire struct {
 	// gateway before it sends none, and ingest mints one for a refusal of a
 	// notice type. It goes to security_signal_references only.
 	NoticeReference string `json:"notice_reference,omitempty"`
+	// Count and LastSeen are a folded refusal's (ADR-0058 E1.20b, #2653):
+	// how many refusals of one type, reason and key in one second the
+	// message stands for, and when the last of them was decided (Time is
+	// the first). A gateway before it, and every message of one, sends
+	// neither. Only a volume-stream type may carry a count above 1.
+	Count    int64     `json:"count,omitempty"`
+	LastSeen time.Time `json:"last_seen,omitzero"`
 }
+
+// maxGatewayFoldCount bounds a folded message's count: far above what one
+// key can be refused in one second, far below an overflow of the window's
+// bigint count.
+const maxGatewayFoldCount = 1 << 40
 
 // gatewayWireProvenance is the provenance of a content.prompt_injection
 // signal: envelope header values of a trusted request and the keyed digest
@@ -204,6 +216,13 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		return bad("labels")
 	case w.Stage != "" && !slices.Contains(gatewayWireStages, w.Stage):
 		return bad("stage")
+	case w.Count < 0 || w.Count > maxGatewayFoldCount:
+		return bad("count")
+	case w.Count > 1 && natsconn.SecuritySignalStreamFor(w.Type) != natsconn.SecuritySignalVolumeStreamLabel:
+		// The gateway folds the volume types only; content.* never.
+		return bad("count")
+	case !w.LastSeen.IsZero() && (w.Count < 2 || w.LastSeen.Before(w.Time)):
+		return bad("last_seen")
 	}
 	in := Input{
 		EventID:     w.EventID,
@@ -258,6 +277,16 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		in.gatewayAPI = true
 	}
 	in.NoticeReference = wireNoticeReference(w)
+	if w.Count > 1 {
+		// A folded refusal stands for Count signals: the window and the
+		// rule counters move by it (weight), and the ledger row says so
+		// (signal.count, first_seen, last_seen).
+		last := w.LastSeen
+		if last.IsZero() {
+			last = w.Time
+		}
+		in.aggregated = &aggregate{count: w.Count, first: w.Time, last: last}
+	}
 	if l := w.Locator; l != nil {
 		if l.PartIndex == nil || l.Start == nil || l.End == nil || *l.PartIndex < 0 || *l.Start < 0 || *l.End < *l.Start {
 			return bad("locator")

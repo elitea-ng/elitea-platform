@@ -280,9 +280,12 @@ type Input struct {
 	// of a dropped episode, whose raise gets an unkeyed dedup marker while
 	// the deployment key is missing.
 	fallback string
-	// aggregated is set by the pre-authentication aggregation table only
-	// (preauth.go): the entry stands for count equal signals, written as
-	// signal.count, first_seen and last_seen when count is above 1.
+	// aggregated is set by the pre-authentication aggregation table
+	// (preauth.go), the gateway decoder for a folded refusal (gateway_wire.go,
+	// ADR-0058 E1.20b) and reconcile for the refused rows of one fold bucket
+	// (reconcile.go): the entry stands for count equal signals, written as
+	// signal.count, first_seen and last_seen when count is above 1. A
+	// producer of Main cannot claim a count.
 	aggregated *aggregate
 	// preAuth is set by the request-path buffer only (Buffer.Offer with
 	// BudgetPreAuth): the ledger row caps apply to it (rowcap.go).

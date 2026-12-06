@@ -39,6 +39,18 @@ package securitysignal
 // ingest. elitea_security_signals_reconciled_total moves once per signal that
 // was new to the ledger (not for a duplicate), after the commit.
 //
+// Folded refusals (ADR-0058 E1.20b, issue 2653). The gateway folds the
+// refusals of one type, reason and key in one second into one message with a
+// count, and every refused row of that fold bucket carries the bucket's
+// event id. A page therefore keeps one input per event id and gives it the
+// number of refused rows that carry the id (refusalGroups: the rows within
+// foldRowMargin of the page's rows) as its count, so a lost folded message
+// is rebuilt as ONE signal whose window and rule counters move by the
+// count: no double count, and the reconciled counter moves once. Rows of
+// an overflow bucket (the gateway's key cap) carry several users or
+// projects under one id: the rebuilt signal names neither, as the
+// gateway's overflow message does not.
+//
 // Not reconciled: rows with a NULL event id (written before 0302 or under the
 // gateway's older column list), rows younger than the grace period (the
 // stream normally wins), rows older than the window (the stream's max_age).
@@ -93,6 +105,103 @@ const (
 	// reads per source; a pass that is not done continues next round.
 	DefaultReconcileMaxRowsPerRound = 2000
 )
+
+// foldRowMargin is how far apart in occurred_at the refused rows of one fold
+// bucket can be. A bucket is one second of refusal decisions, and a row's
+// occurred_at is its request's start: a request is refused at admission,
+// after its body was read, so its rows start within seconds of each other.
+// The margin bounds the count query to the error index's range.
+const foldRowMargin = 30 * time.Second
+
+// reconcileRefusalGroupsSQL counts the refused rows per event id of a page
+// ($3), inside the page's time range widened by the margin ($1, $2), with
+// how many users and projects they name and their time range.
+const reconcileRefusalGroupsSQL = `
+SELECT r.event_id::text, count(*)::bigint, count(DISTINCT COALESCE(r.user_id, 0))::bigint,
+       count(DISTINCT COALESCE(r.project_id, 0))::bigint, min(r.occurred_at), max(r.occurred_at)
+  FROM gateway.llm_request_logs r
+ WHERE r.status >= 400
+   AND r.occurred_at >= $1 AND r.occurred_at <= $2
+   AND r.event_id = ANY ($3::uuid[])
+   AND r.error_code IN ('rate_limit_error', 'budget_exceeded')
+ GROUP BY r.event_id`
+
+// refusalGroup is the refused rows of one event id.
+type refusalGroup struct {
+	count, users, projects int64
+	first, last            time.Time
+}
+
+// refusalGroups counts the refused rows of each event id of a page.
+func refusalGroups(ctx context.Context, tx pgx.Tx, rows []reconcileRow) (map[string]refusalGroup, error) {
+	ids := make([]string, 0, len(rows))
+	seen := map[string]bool{}
+	lo, hi := rows[0].at, rows[0].at
+	for _, row := range rows {
+		if !seen[row.eventID] {
+			seen[row.eventID] = true
+			ids = append(ids, row.eventID)
+		}
+		lo, hi = minTime(lo, row.at), maxTime(hi, row.at)
+	}
+	q, err := tx.Query(ctx, reconcileRefusalGroupsSQL, lo.Add(-foldRowMargin), hi.Add(foldRowMargin), ids)
+	if err != nil {
+		return nil, fmt.Errorf("count fold buckets: %w", err)
+	}
+	out := map[string]refusalGroup{}
+	for q.Next() {
+		var id string
+		var g refusalGroup
+		if err := q.Scan(&id, &g.count, &g.users, &g.projects, &g.first, &g.last); err != nil {
+			q.Close()
+			return nil, fmt.Errorf("count fold buckets: %w", err)
+		}
+		out[id] = g
+	}
+	if err := q.Err(); err != nil {
+		return nil, fmt.Errorf("count fold buckets: %w", err)
+	}
+	return out, nil
+}
+
+func minTime(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// applyRefusalGroups makes each refusal input stand for its bucket's rows:
+// rows of several users or projects (an overflow bucket) name neither, and
+// a bucket of more than one row gives its input that count.
+func applyRefusalGroups(rows []reconcileRow, groups map[string]refusalGroup) {
+	for n := range rows {
+		g := groups[rows[n].eventID]
+		if g.users > 1 {
+			rows[n].userID = 0
+		}
+		if g.projects > 1 {
+			rows[n].projectID = 0
+		}
+	}
+}
+
+// foldInputs sets the count of each input whose bucket has more than one
+// row.
+func foldInputs(inputs []Input, groups map[string]refusalGroup) {
+	for n := range inputs {
+		if g, ok := groups[inputs[n].EventID]; ok && g.count > 1 {
+			inputs[n].aggregated = &aggregate{count: g.count, first: g.first, last: g.last}
+		}
+	}
+}
 
 // reconcileLockKey is the advisory lock of one reconcile page ("E1.9a").
 const reconcileLockKey int64 = 0x0058_e19a
@@ -426,7 +535,15 @@ func (r *Reconciler) page(ctx context.Context, source string, c *reconcileCursor
 	}
 	out.Read = len(rows)
 	last := rows[len(rows)-1]
+	var groups map[string]refusalGroup
+	if source == reconcileSourceRefusals {
+		if groups, err = refusalGroups(ctx, tx, rows); err != nil {
+			return out, reconcileRow{}, 0, err
+		}
+		applyRefusalGroups(rows, groups)
+	}
 	inputs, skipped := reconcileInputs(source, rows)
+	foldInputs(inputs, groups)
 	inputs, folded, err := r.dropFolded(ctx, tx, inputs)
 	if err != nil {
 		return out, reconcileRow{}, 0, err
