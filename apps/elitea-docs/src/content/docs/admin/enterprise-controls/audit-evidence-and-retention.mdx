@@ -583,6 +583,32 @@ The metric `elitea_security_signal_window_sweep_total` counts the windows by `re
 
 Retention of window rows and references follows the `security_signal` class, and they are deleted with a project's signals; both come with later releases.
 
+### The support reference of a refusal
+
+A person who is refused can be shown a **support reference** to give to an administrator (ADR-0058 decision 10). The administrator resolves it to the signal of the refusal, or to the coalescing window that folded it, and from a window to its summary.
+
+- **What it is.** 16 random bytes from the operating system's secure random source, written as 32 lower-case hex characters, for example `3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c`. It is never the event id and never computed from it: an event id is ordered by time, so a value derived from it could be guessed in bulk. A reference is not a secret, but 128 random bits cannot be enumerated.
+- **Who makes it.** The service that refuses the request makes it at the moment it refuses and sends it with the signal: the LLM gateway does so for a guardrail block, a rate limit and a budget refusal. When a signal of a refusal a person can be shown arrives without one (from a producer that does not make references yet), Elitea makes one when it records the signal, so an administrator always has a reference to look up. A signal that did not refuse the person (a masked or flagged finding, an observation), a `platform.*` or derived signal, a summary, and a signal raised before sign-in get none.
+- **Where it is kept.** Only in `elitea_runtime.security_signal_references`, which holds the reference, the signal or window id and a time ([Coalescing](#coalescing-the-first-row-the-window-row-and-the-summary)). It is not part of the ledger row, the chained form or the exported event, so a SIEM never receives it.
+- **What it resolves to.** The reference of the first signal of a window resolves to that signal; the reference of a later signal resolves to the window, and to the window's summary once the sweeper has written it.
+- **A reference that resolves to nothing.** If the signal is lost before it is recorded (the request-path buffer was full, or the message stream was down), the person still sees the reference, but it resolves to nothing. The administrator's lookup answers "not found", in the same way as for a reference that never existed.
+
+The signal types whose refusals a person can be shown, and the notice kind each maps to:
+
+| Notice kind | Signal types |
+| --- | --- |
+| `guardrail` | `content.prompt_injection`, `content.jailbreak`, `content.policy_violation`, `content.secret`, `content.pii`, `content.exfil_url`, `content.guardrail_unavailable` |
+| `tool_denied` | `tool.denied`, `tool.definition_changed` |
+| `approval_rejected` | `tool.approval_rejected` |
+| `rate_limited` | `resource.rate_limited` |
+| `budget_exceeded` | `resource.budget_exceeded` |
+| `suspended` | `resource.suspended`, `resource.breaker_tripped`, `tool.failure_streak` |
+| `cap_reached` | `resource.cap_reached` |
+| `egress_refused` | `egress.host_refused`, `egress.volume_limit` |
+| `access_denied` | `access.authz_denied`, `access.cross_tenant`, `access.credential_denied` |
+
+Only the dispositions that refuse the person count: `blocked`, `rejected`, `throttled`, `suspended` and `error_closed`. The reference follows the retention of the `security_signal` class and is deleted with its signal or window. The chat shows the reference, and administrators look it up, in later releases.
+
 ### Changes to guardrail rows are audited and raise platform.control_disabled
 
 A guardrail row of the LLM gateway (an entry of type `guardrail` under `/gateway/governance` in the admin console) is a control: turning it off, or letting it fail open, makes the platform detect less. Every create, update and delete of a guardrail row writes one `ai.elitea.security.v1.config.changed` security audit event in the same database transaction as the change, with the action `config.guardrail.created`, `config.guardrail.updated` or `config.guardrail.deleted`, the row id as the resource (resource type `guardrail`), and these reason codes:
