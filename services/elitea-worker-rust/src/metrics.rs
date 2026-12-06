@@ -150,7 +150,9 @@ impl SandboxFailure {
     /// The `reason` label value. A reason that mirrors a gRPC status is
     /// labelled with that status's own name (tonic's `Code`, in snake case:
     /// `deadline_exceeded`), so the label cannot drift from the status, and
-    /// it is a metric label value, not a fault code.
+    /// it is a metric label value, not a fault code. Named `label`, not
+    /// `as_str`, because it builds an owned `String` (Rust's `as_` prefix is
+    /// for free borrowed views, like the other enums' `as_str`).
     #[must_use]
     pub fn label(self) -> String {
         if let Some(code) = self.status() {
