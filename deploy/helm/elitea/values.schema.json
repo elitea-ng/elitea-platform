@@ -72,7 +72,10 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "enabled": {"type": ["boolean", "null"]}
+                "enabled": {
+                  "description": "true or false; null or absent is unset. A oneOf, not a type list: the Go schema tests read type as one string.",
+                  "oneOf": [{"type": "boolean"}, {"type": "null"}]
+                }
               }
             }
           }
