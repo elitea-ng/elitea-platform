@@ -162,6 +162,9 @@ func main() {
 			Logger:          logger,
 			PublicProjectID: cfg.PublicProjectIDString(),
 		})
+		// ADR-0058 E8.22: the model label of the provider families is
+		// limited to the configured catalogue; off the request path.
+		go runModelCatalogueSync(ctx, pool, logger)
 	}
 
 	// ISSUE #164: the hop marker, built from its OWN key material.

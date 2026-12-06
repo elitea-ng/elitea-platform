@@ -137,7 +137,9 @@ func SignalPublishFailedValue(signalType string) uint64 {
 // Families lists every labelled family /metrics serves, in order.
 func Families() []*Family {
 	return []*Family{Requests, RequestDuration, Refusals, GuardrailOutcomes, SignalPublishFailed,
-		GuardrailVerdictCacheHits, GuardrailVerdictCacheMisses, GuardrailVerdictCacheEvictions}
+		GuardrailVerdictCacheHits, GuardrailVerdictCacheMisses, GuardrailVerdictCacheEvictions,
+		// ADR-0058 E8.22 (provider.go).
+		ProviderRequests, ProviderRequestDuration, Tokens, ModelRequests, FirstToken, GuardrailDuration}
 }
 
 // Write appends every family.
@@ -182,11 +184,18 @@ type RequestFacts struct {
 	ErrorCode  string
 	Duration   time.Duration
 	Verdicts   []Verdict
+	// Provider and Model are what served the request (the request log's
+	// provider and model; empty when no provider was resolved), and the
+	// token counts the request log records (ADR-0058 E8.22).
+	Provider, Model                string
+	PromptTokens, CompletionTokens int64
 }
 
 // ObserveRequest counts one finished request: requests, latency, a refusal
-// (status 400 or above) and its guardrail outcomes.
+// (status 400 or above), its guardrail outcomes and, when it resolved a
+// provider, the provider, model and token families.
 func ObserveRequest(f RequestFacts) {
+	observeProvider(f)
 	Requests.Inc(f.RouteClass, StatusClass(f.Status))
 	RequestDuration.Observe(f.Duration.Seconds(), f.RouteClass)
 	if f.Status >= 400 {
