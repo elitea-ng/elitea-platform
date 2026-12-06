@@ -557,9 +557,17 @@ const EXPORT_CSV = 'id,timestamp,user_id,user_email\n91,2026-03-04T10:00:00Z,7,a
 
 describe('Admin › Audit Trail › Export', () => {
   let downloads: { blob: Blob; filename: string }[];
+  let exportBody: string;
+  let exportHeaders: Record<string, string>;
 
   beforeEach(() => {
     downloads = [];
+    exportBody = EXPORT_CSV;
+    exportHeaders = {
+      'x-audit-export-rows': '1',
+      'x-audit-export-total': '1',
+      'x-audit-export-truncated': 'false',
+    };
     let pending: Blob | undefined;
     vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
       pending = blob as Blob;
@@ -572,10 +580,11 @@ describe('Admin › Audit Trail › Export', () => {
     server.use(
       http.get('*/elitea_core/audit_export/administration', ({ request }) => {
         record(request, 'audit_export');
-        return new HttpResponse(EXPORT_CSV, {
+        return new HttpResponse(exportBody, {
           headers: {
             'content-type': 'text/csv; charset=utf-8',
             'content-disposition': 'attachment; filename="audit-trail-20260304T100000Z.csv"',
+            ...exportHeaders,
           },
         });
       }),
@@ -611,6 +620,62 @@ describe('Admin › Audit Trail › Export', () => {
     }
     expect(downloads[0]?.filename).toBe('audit-trail-20260304T100000Z.csv');
     expect(await downloads[0]?.blob.text()).toBe(EXPORT_CSV);
+    // The trace view's sort columns are not span columns: none is sent.
+    expect(sent?.get('sort_by')).toBeNull();
+    expect(screen.queryByTestId('admin-audit-export-truncated')).toBeNull();
+  });
+
+  it('follows the table sort in the spans view', async () => {
+    serveConsoleActions(['audit_trail_view']);
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('POST /chat');
+    await switchToSpans(user);
+    await user.click(await screen.findByRole('button', { name: 'Duration' }));
+    await waitFor(() => expect(lastRequestTo('audit')?.url.searchParams.get('sort_by')).toBe('duration_ms'));
+
+    await user.click(await screen.findByTestId('admin-audit-export'));
+    await user.click(await screen.findByTestId('admin-audit-export-csv'));
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const sent = lastRequestTo('audit_export')?.url.searchParams;
+    expect(sent?.get('view')).toBe('spans');
+    expect(sent?.get('sort_by')).toBe('duration_ms');
+    expect(sent?.get('sort_order')).toBe('desc');
+  });
+
+  it('says so when the file was cut at the cap', async () => {
+    serveConsoleActions(['audit_trail_view']);
+    exportHeaders = {
+      'x-audit-export-rows': '1',
+      'x-audit-export-total': '400000',
+      'x-audit-export-truncated': 'true',
+    };
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('POST /chat');
+
+    await user.click(await screen.findByTestId('admin-audit-export'));
+    await user.click(await screen.findByTestId('admin-audit-export-csv'));
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(await screen.findByTestId('admin-audit-export-truncated')).toHaveTextContent('first 1 of 400000');
+  });
+
+  it('never saves a file shorter than the server announced', async () => {
+    serveConsoleActions(['audit_trail_view']);
+    exportHeaders = { ...exportHeaders, 'x-audit-export-rows': '2', 'x-audit-export-total': '2' };
+    // A quoted cell spanning two lines is still one record.
+    exportBody = 'id,entity_name\n91,"line one\nline two"\n';
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('POST /chat');
+
+    await user.click(await screen.findByTestId('admin-audit-export'));
+    await user.click(await screen.findByTestId('admin-audit-export-csv'));
+
+    expect(await screen.findByTestId('admin-audit-export-error')).toBeInTheDocument();
+    expect(downloads).toHaveLength(0);
   });
 
   it('is hidden without the audit trail permission', async () => {

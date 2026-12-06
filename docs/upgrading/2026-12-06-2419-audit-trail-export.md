@@ -13,5 +13,10 @@ Every export writes an audit event (action `audit.export`, entity type
 event cannot be written. A SIEM rule or a report that counts `api` events sees
 these rows.
 
+A client of the API reads `X-Audit-Export-Rows` for the number of rows the
+file holds and `X-Audit-Export-Truncated` / `X-Audit-Export-Total` for a file
+cut at the cap. A read that fails after the first byte resets the connection
+rather than ending the file early.
+
 **What to do.** Nothing to keep working. If your audit process treats a bulk
 download of the trail as an event to review, alert on action `audit.export`.

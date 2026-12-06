@@ -13,11 +13,22 @@ package eliteacore
 //
 // # Bounded
 //
-// At most auditExportDefaultCap rows. The count and the rows come from one
-// REPEATABLE READ, read-only snapshot, so the headers and the file agree; the
-// rows are streamed from the database to the client one at a time, never held
-// in memory. A cut file says so in X-Audit-Export-Truncated and
-// X-Audit-Export-Total.
+// At most auditExportDefaultCap rows. The export first fixes the highest row
+// id it will read; the count and the rows are both drawn below that id, so
+// the headers and the file agree and rows written while it streams (its own
+// audit row among them) stay out. The rows are streamed from the database to
+// the client one at a time, never held in memory, and each window of rows
+// must reach the client within auditExportWriteWindow. A cut file says so in
+// X-Audit-Export-Truncated and X-Audit-Export-Total.
+//
+// The connection is held only while a statement runs: the audit row is
+// written between the count and the stream, never while a read holds one.
+//
+// # Never silently short
+//
+// Once the status is sent, a failed read or write, or fewer rows than
+// X-Audit-Export-Rows announced, aborts the response (http.ErrAbortHandler):
+// the client sees a failed download, never a short file that looks whole.
 //
 // # Audited before the first byte
 //
@@ -70,6 +81,16 @@ const (
 	auditExportEntityType = "audit_trail"
 
 	maxAuditExportSummary = 256
+	// maxAuditExportFilterValue bounds one filter's value in the summary, so
+	// a long list cannot push the others past maxAuditExportSummary.
+	maxAuditExportFilterValue = 64
+
+	// auditExportWriteWindow is how long one window of rows may take to
+	// reach the client before the connection is dropped.
+	auditExportWriteWindow = time.Minute
+	// auditExportFlushRows is the window: the CSV flushes, and the write
+	// deadline moves, every this many rows.
+	auditExportFlushRows = 500
 )
 
 // errAuditExportNotRecorded refuses an export whose audit row was not written.
@@ -89,6 +110,8 @@ type auditExportRequest struct {
 	sortBy    string
 	sortOrder string
 	limit     int
+	// bound is the highest row id the export reads (set by the read).
+	bound int64
 }
 
 // auditExportRecord is the export's own audit row.
@@ -149,7 +172,20 @@ func (h *Handler) AuditExport(w http.ResponseWriter, r *http.Request) {
 		route = routeContext.RoutePattern()
 	}
 
-	var out auditExportWriter
+	controller := http.NewResponseController(w)
+	extendDeadline := func() {
+		if err := controller.SetWriteDeadline(time.Now().Add(auditExportWriteWindow)); err != nil &&
+			!errors.Is(err, http.ErrNotSupported) {
+			slog.WarnContext(r.Context(), "audit export: write deadline", "error", err)
+		}
+	}
+
+	var (
+		out     auditExportWriter
+		sent    bool
+		promise int64
+		emitted int64
+	)
 	err := read(r.Context(), request, func(total int64) error {
 		rows := min(total, int64(request.limit))
 		truncated := total > rows
@@ -173,30 +209,44 @@ func (h *Handler) AuditExport(w http.ResponseWriter, r *http.Request) {
 		} else {
 			header.Set("Content-Type", "application/json")
 		}
+		extendDeadline()
 		w.WriteHeader(http.StatusOK)
+		sent, promise = true, rows
 		var err error
 		out, err = newAuditExportWriter(w, format)
 		return err
 	}, func(span auditSpan) error {
+		emitted++
+		if emitted%auditExportFlushRows == 0 {
+			extendDeadline()
+		}
 		return out.write(span)
 	})
 	switch {
-	case out == nil && errors.Is(err, errAuditExportNotRecorded):
+	case !sent && errors.Is(err, errAuditExportNotRecorded):
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the export could not be recorded in the audit trail")
 		return
-	case out == nil && err != nil:
+	case !sent && err != nil:
 		slog.ErrorContext(r.Context(), "audit export: read", "error", err)
 		auditReadFailed(w, "audit trail export")
 		return
-	case err != nil:
-		// The status is sent. The file is left short of the row count the
-		// header announced (a JSON array is left unclosed), which is how an
-		// importer detects it.
-		slog.ErrorContext(r.Context(), "audit export: cut short", "error", err)
+	case !sent:
+		// read returned without calling before: nothing was counted.
+		slog.ErrorContext(r.Context(), "audit export: the read sent nothing")
+		auditReadFailed(w, "audit trail export")
 		return
 	}
-	if closeErr := out.close(); closeErr != nil {
-		slog.ErrorContext(r.Context(), "audit export: flush", "error", closeErr)
+	if err == nil && emitted != promise {
+		err = fmt.Errorf("audit export: %d rows sent of the %d announced", emitted, promise)
+	}
+	if err == nil {
+		err = out.close()
+	}
+	if err != nil {
+		// The status is sent: abort the response so the client sees a failed
+		// download rather than a short file that looks complete.
+		slog.ErrorContext(r.Context(), "audit export: cut short, aborting", "error", err)
+		panic(http.ErrAbortHandler)
 	}
 }
 
@@ -209,8 +259,11 @@ func (h *Handler) auditExportLimit() int {
 
 /* ── the read ──────────────────────────────────────────────────────────── */
 
-// readAuditExport counts the matching rows, calls before with the count,
-// then streams at most request.limit rows to emit, all in one snapshot.
+// readAuditExport fixes the highest row id it will read, counts the matching
+// rows below it, calls before with the count (which writes the audit row: no
+// connection is held then), then streams at most request.limit rows below the
+// same id to emit. Each statement holds a pooled connection only while it
+// runs; the stream is one statement, so it reads one consistent snapshot.
 func (h *Handler) readAuditExport(
 	ctx context.Context, request auditExportRequest,
 	before func(total int64) error, emit func(auditSpan) error,
@@ -219,22 +272,24 @@ func (h *Handler) readAuditExport(
 	if err != nil {
 		return err
 	}
-	tx, err := h.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return fmt.Errorf("audit export: begin: %w", err)
+	var bound int64
+	if err := h.pool.QueryRow(ctx, `SELECT COALESCE(MAX(id), 0) FROM centry.audit_events`).Scan(&bound); err != nil {
+		return fmt.Errorf("audit export: bound: %w", err)
 	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	request.bound = bound
 
-	args := &argList{}
-	source, where := auditExportScope(request, identity, args)
+	countArgs := &argList{}
+	source, where := auditExportScope(request, identity, countArgs)
 	var total int64
-	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, source, where),
-		args.values...).Scan(&total); err != nil {
+	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, source, where),
+		countArgs.values...).Scan(&total); err != nil {
 		return fmt.Errorf("audit export: count: %w", err)
 	}
 	if err := before(total); err != nil {
 		return err
 	}
+	args := &argList{}
+	source, where = auditExportScope(request, identity, args)
 	order := orderBy(request.sortBy, request.sortOrder, spanSortColumns(identity.email), "timestamp", "e.id")
 	listSQL := fmt.Sprintf(`
 SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_id, e.event_type, e.action,
@@ -243,8 +298,8 @@ SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_id, e.event_typ
 FROM %s
 WHERE %s
 ORDER BY %s
-LIMIT %s`, identity.email, source, where, order, args.add(request.limit))
-	rows, err := tx.Query(ctx, listSQL, args.values...)
+LIMIT %s`, identity.email, source, where, order, args.add(min(total, int64(request.limit))))
+	rows, err := h.pool.Query(ctx, listSQL, args.values...)
 	if err != nil {
 		return fmt.Errorf("audit export: list: %w", err)
 	}
@@ -264,18 +319,21 @@ LIMIT %s`, identity.email, source, where, order, args.add(request.limit))
 	return nil
 }
 
-// auditExportScope is the FROM and WHERE of the export. The account table is
-// always joined: every row needs its email. In the trace view the duration
+// auditExportScope is the FROM and WHERE of the export, below request.bound.
+// The account table is always joined: every row needs its email. In the trace view the duration
 // filters apply to the trace (its wall-clock span over the filtered rows, as
 // traceAggregateSQL computes it), and the export holds the spans of the
 // traces that match.
 func auditExportScope(request auditExportRequest, identity auditIdentity, args *argList) (source, where string) {
 	source = identity.source(true)
 	filters := request.filters
-	if !request.traceView || (filters.durationMin == nil && filters.durationMax == nil) {
-		return source, whereClause(filters.conditions("e", identity.email, args, !request.traceView))
+	bounded := func(conditions []string) string {
+		return whereClause(append(conditions, "e.id <= "+args.add(request.bound)))
 	}
-	base := whereClause(filters.conditions("e", identity.email, args, false))
+	if !request.traceView || (filters.durationMin == nil && filters.durationMax == nil) {
+		return source, bounded(filters.conditions("e", identity.email, args, !request.traceView))
+	}
+	base := bounded(filters.conditions("e", identity.email, args, false))
 	traces := fmt.Sprintf(`%s IN (
     SELECT a.trace_id FROM (
         SELECT %s AS trace_id,
@@ -346,22 +404,32 @@ func auditExportEntityName(record auditExportRecord) string {
 	return name
 }
 
-// auditFilterSummary names every filter the export applied. A filter whose
-// value is free text the caller typed (search, entity_name, action) is named
-// without its value: the text can hold a person's address, and the audit row
-// must not add personal data the export itself does not carry.
+// auditFilterSummary names every filter the export applied, the date window
+// first, each value cut to maxAuditExportFilterValue so no filter can push the
+// others past the summary's bound. A filter whose value is free text the
+// caller typed (search, entity_name, action) is named without its value: the
+// text can hold a person's address, and the audit row must not add personal
+// data the export itself does not carry.
 func auditFilterSummary(request auditExportRequest) string {
 	f := request.filters
 	var parts []string
-	add := func(name, value string) { parts = append(parts, name+"="+value) }
+	add := func(name, value string) {
+		if utf8.RuneCountInString(value) > maxAuditExportFilterValue {
+			value = truncateRunes(value, maxAuditExportFilterValue-1) + "…"
+		}
+		parts = append(parts, name+"="+value)
+	}
+	if f.dateFrom != nil {
+		add("date_from", f.dateFrom.UTC().Format(time.RFC3339))
+	}
+	if f.dateTo != nil {
+		add("date_to", f.dateTo.UTC().Format(time.RFC3339))
+	}
 	if request.traceView {
 		add("view", "traces")
 	}
 	if f.tab != "" {
 		add("tab", string(f.tab))
-	}
-	if len(f.eventTypes) > 0 {
-		add("event_type", strings.Join(f.eventTypes, ","))
 	}
 	if f.httpMethod != "" {
 		add("http_method", f.httpMethod)
@@ -375,20 +443,17 @@ func auditFilterSummary(request auditExportRequest) string {
 	if f.projectID != nil {
 		add("project_id", strconv.FormatInt(*f.projectID, 10))
 	}
-	if f.traceID != "" {
-		add("trace_id", f.traceID)
-	}
-	if f.dateFrom != nil {
-		add("date_from", f.dateFrom.UTC().Format(time.RFC3339))
-	}
-	if f.dateTo != nil {
-		add("date_to", f.dateTo.UTC().Format(time.RFC3339))
-	}
 	if f.durationMin != nil {
 		add("duration_min", strconv.FormatFloat(*f.durationMin, 'f', -1, 64))
 	}
 	if f.durationMax != nil {
 		add("duration_max", strconv.FormatFloat(*f.durationMax, 'f', -1, 64))
+	}
+	if f.traceID != "" {
+		add("trace_id", f.traceID)
+	}
+	if len(f.eventTypes) > 0 {
+		add("event_type", strings.Join(f.eventTypes, ","))
 	}
 	for _, text := range []struct {
 		name string
@@ -466,8 +531,8 @@ func (c *auditCSVWriter) write(span auditSpan) error {
 	if err := c.out.Write(auditCSVRecord(span)); err != nil {
 		return err
 	}
-	// Flush every few hundred rows so a long export streams.
-	if c.rows%500 == 0 {
+	// Flush every window of rows so a long export streams.
+	if c.rows%auditExportFlushRows == 0 {
 		c.out.Flush()
 		return c.out.Error()
 	}

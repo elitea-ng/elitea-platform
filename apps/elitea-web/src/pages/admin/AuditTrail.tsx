@@ -82,7 +82,7 @@ export function AdminAuditTrail() {
           {t('pages.admin.audit.title', 'Audit Trail')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <AuditTrailExportButton filters={state.filters} viewMode={state.viewMode} />
+          <AuditTrailExportButton filters={state.filters} viewMode={state.viewMode} sort={state.exportSort} />
           <SimpleSearchBar
             value={state.search}
             onChange={state.onSearchChange}

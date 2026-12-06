@@ -83,6 +83,8 @@ export interface AdminAuditTrailPageState {
   readonly cellFilter: AuditCellFilter | null;
   /** The applied filters every read is drawn over; the export sends them too. */
   readonly filters: AuditQueryFilters;
+  /** The table's sort as the export sends it. */
+  readonly exportSort: { readonly field: string; readonly direction: 'asc' | 'desc' };
 
   readonly spanRows: readonly AuditSpanRow[];
   readonly traceRows: readonly AuditTraceRow[];
@@ -192,6 +194,8 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
     [appliedFilters, tab, search, traceFilter, cellFilter, refreshToken],
   );
 
+  const exportSort = useMemo(() => ({ field: sortField, direction: sortDirection }), [sortField, sortDirection]);
+
   const listParams = useMemo(
     () => ({
       ...filters,
@@ -271,6 +275,7 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
     traceFilter,
     cellFilter,
     filters,
+    exportSort,
 
     spanRows: spansQuery.data?.rows ?? [],
     traceRows: tracesQuery.data?.rows ?? [],

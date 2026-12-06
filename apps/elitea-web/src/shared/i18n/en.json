@@ -8517,5 +8517,6 @@
   "pages.admin.audit.export.action": "Export",
   "pages.admin.audit.export.csv": "CSV",
   "pages.admin.audit.export.error": "Failed to export the audit trail.",
-  "pages.admin.audit.export.json": "JSON"
+  "pages.admin.audit.export.json": "JSON",
+  "pages.admin.audit.export.truncated": "The file holds the first {{rows}} of {{total}} matching rows. Narrow the filters to export the rest."
 }

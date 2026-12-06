@@ -14,9 +14,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
@@ -44,6 +46,10 @@ type exportFixture struct {
 	requests []auditExportRequest
 	records  []auditExportRecord
 	recErr   error
+	// readErr is returned after the rows are emitted; drop leaves that many
+	// rows out of the stream after the count announced them.
+	readErr error
+	drop    int
 }
 
 func (f *exportFixture) handler(limit int) *Handler {
@@ -53,7 +59,7 @@ func (f *exportFixture) handler(limit int) *Handler {
 		if err := before(int64(len(f.spans))); err != nil {
 			return err
 		}
-		for i, span := range f.spans {
+		for i, span := range f.spans[:len(f.spans)-f.drop] {
 			if i >= request.limit {
 				break
 			}
@@ -61,7 +67,7 @@ func (f *exportFixture) handler(limit int) *Handler {
 				return err
 			}
 		}
-		return nil
+		return f.readErr
 	}
 	h.auditExportRecord = func(_ context.Context, record auditExportRecord) error {
 		f.records = append(f.records, record)
@@ -182,6 +188,62 @@ func TestAuditExportIsRefusedWhenItsAuditRowCannotBeWritten(t *testing.T) {
 	}
 	if recorder.Header().Get("Content-Disposition") != "" || recorder.Header().Get(AuditExportRowsHeader) != "" {
 		t.Fatalf("a refused export sent export headers: %v", recorder.Header())
+	}
+}
+
+// exportAborts runs one export that must abort after its status was sent.
+func exportAborts(t *testing.T, f *exportFixture) {
+	t.Helper()
+	defer func() {
+		if recovered := recover(); recovered != http.ErrAbortHandler { //nolint:errorlint // the sentinel is panicked by value
+			t.Fatalf("recovered %v, want http.ErrAbortHandler", recovered)
+		}
+		if len(f.records) != 1 {
+			t.Fatalf("records = %+v, want the export audited before it was cut", f.records)
+		}
+	}()
+	exportRequest(t, f.handler(0), "format=csv")
+	t.Fatal("the export finished normally, want it aborted")
+}
+
+// A read that fails after the status was sent must not end the body cleanly:
+// a CSV has no end marker, so a clean end would be a short file that looks
+// whole.
+func TestAuditExportAbortsWhenTheReadFailsMidStream(t *testing.T) {
+	exportAborts(t, &exportFixture{spans: exportSpans(), readErr: errors.New("connection reset")})
+}
+
+// Fewer rows than X-Audit-Export-Rows announced (rows removed between the
+// count and the stream) aborts the response too.
+func TestAuditExportAbortsWhenFewerRowsCameThanAnnounced(t *testing.T) {
+	exportAborts(t, &exportFixture{spans: exportSpans(), drop: 1})
+}
+
+// The audit row's summary names the date window first and cuts every value,
+// so a long event type list cannot push the window past the bound.
+func TestAuditExportSummaryKeepsTheDateWindowUnderALongList(t *testing.T) {
+	types := make([]string, 40)
+	for i := range types {
+		types[i] = "event_type_number_" + strconv.Itoa(i)
+	}
+	from := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 3, 31, 0, 0, 0, 0, time.UTC)
+	name := auditExportEntityName(auditExportRecord{
+		Format: "csv", Rows: 100_000, Total: 400_000, Truncated: true,
+		Filters: auditFilterSummary(auditExportRequest{filters: auditFilters{
+			eventTypes: types, dateFrom: &from, dateTo: &to, traceID: strings.Repeat("a", 200),
+		}}),
+	})
+	if utf8.RuneCountInString(name) > maxAuditExportSummary {
+		t.Fatalf("entity name is %d runes, over %d", utf8.RuneCountInString(name), maxAuditExportSummary)
+	}
+	for _, want := range []string{"date_from=2026-03-01T00:00:00Z", "date_to=2026-03-31T00:00:00Z", "event_type=event_type_number_0"} {
+		if !strings.Contains(name, want) {
+			t.Errorf("entity name %q lacks %q", name, want)
+		}
+	}
+	if strings.Contains(name, strings.Repeat("a", maxAuditExportFilterValue+1)) {
+		t.Errorf("entity name %q carries an uncut value", name)
 	}
 }
 
