@@ -67,6 +67,9 @@ type AuditEventsConfig struct {
 	BatchSize     int
 	Timeout       time.Duration
 	Logger        *slog.Logger
+	// Chain is what the chain continuity check raises with and verifies
+	// epoch links with (chaincheck.go).
+	Chain ChainCheck
 	// SignalsVariable is ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED (nil: unset),
 	// the first input of the per-sink signal switch (signals_switch.go).
 	// Read by the signal relay only.
@@ -139,6 +142,9 @@ type AuditEventsRelay struct {
 	spec streamSpec
 	// gate is the per-sink signal switch; nil on the other streams.
 	gate *signalGate
+	// chain checks each batch's links before it is sent; nil on a stream
+	// without chain fields.
+	chain *chainChecker
 
 	// pass serialises Drain within the process; the advisory lock does so
 	// across replicas.
@@ -182,6 +188,12 @@ type streamSpec struct {
 	// prepare, when set, completes a scanned batch with what needs the
 	// database (the signal stream resolves its actors).
 	prepare func(ctx context.Context, db RowQuerier, events []Event) error
+	// chain, when set, is the stream's chain continuity check (E4.8a).
+	chain *chainSource
+	// chainPartition is the one chain partition a position of a stream of
+	// one position covers (admin_audit); a partitioned stream's position
+	// covers its own partition.
+	chainPartition string
 }
 
 // headsSQL selects (partition_key, export_txid, id): the newest row of each
@@ -204,7 +216,9 @@ var adminAuditSpec = streamSpec{
 	scan:      scanAuditRows,
 	// actor.email is the account's current email, not the stored copy
 	// (audit_identity.go).
-	prepare: resolveAuditActorEmails,
+	prepare:        resolveAuditActorEmails,
+	chain:          &adminAuditChainSource,
+	chainPartition: "0",
 }
 
 // NewAuditEventsRelay validates the configuration and tails
@@ -256,7 +270,11 @@ func newTableRelay(db DB, cfg AuditEventsConfig, spec streamSpec) (*AuditEventsR
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &AuditEventsRelay{db: db, cfg: cfg, spec: spec}, nil
+	relay := &AuditEventsRelay{db: db, cfg: cfg, spec: spec}
+	if spec.chain != nil {
+		relay.chain = &chainChecker{db: db, stream: spec.stream, src: *spec.chain, check: cfg.Chain, logger: cfg.Logger}
+	}
+	return relay, nil
 }
 
 // Run relays until ctx ends. A failure is logged and retried on the next tick.
@@ -454,11 +472,11 @@ SELECT c.partition_key
  WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2
  ORDER BY c.partition_key`
 
-// readPositionSQL reads one partition's position, the sink record it
-// belongs to and the sink's delivery_seq counter ($1 stream, $2 sink name,
-// $3 partition).
+// readPositionSQL reads one partition's position, its last chain values,
+// the sink record it belongs to and the sink's delivery_seq counter ($1
+// stream, $2 sink name, $3 partition).
 const readPositionSQL = `
-SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next
+SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next, c.last_chain_sequence, c.last_chain_hash
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
  WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2 AND c.partition_key = $3`
@@ -498,11 +516,15 @@ const lockSinkCounterSQL = `
 SELECT delivery_seq_next FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid FOR UPDATE`
 
 // advanceCursorSQL is the partition's compare-and-set: it moves the position
-// and records the last delivery_seq delivered ($1 stream, $2 sink id, $3
-// partition, $4 txid, $5 id, $6 delivery_seq, $7 old txid, $8 old id).
+// and records the last delivery_seq delivered and the last chain values ($1
+// stream, $2 sink id, $3 partition, $4 txid, $5 id, $6 delivery_seq, $7 old
+// txid, $8 old id, $9 chain sequence, $10 chain hash: NULL keeps the old
+// values, as after a row from before its chain).
 const advanceCursorSQL = `
 UPDATE elitea_runtime.audit_export_cursors
-   SET last_txid = $4, last_id = $5, delivery_seq = $6, updated_at = clock_timestamp()
+   SET last_txid = $4, last_id = $5, delivery_seq = $6, updated_at = clock_timestamp(),
+       last_chain_sequence = coalesce($9::bigint, last_chain_sequence),
+       last_chain_hash = CASE WHEN $9::bigint IS NULL THEN last_chain_hash ELSE $10::bytea END
  WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
    AND last_txid = $7 AND last_id = $8`
 
@@ -752,11 +774,13 @@ func (r *AuditEventsRelay) lockSink(ctx context.Context, sink string) (func(), e
 // sendPartitionBatch is one attempt of exportPartitionBatch.
 func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, partition string) (int, bool, error) {
 	var (
-		sinkID string
-		from   position
-		seq    int64
+		sinkID    string
+		from      position
+		seq       int64
+		chainSeq  *int64
+		chainHash []byte
 	)
-	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name(), partition).Scan(&sinkID, &from.txid, &from.id, &seq); err != nil {
+	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name(), partition).Scan(&sinkID, &from.txid, &from.id, &seq, &chainSeq, &chainHash); err != nil {
 		return 0, false, fmt.Errorf("read position: %w", err)
 	}
 	events, positions, err := r.readAfter(ctx, from, partition)
@@ -765,6 +789,9 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 	}
 	if len(events) == 0 {
 		return 0, false, nil
+	}
+	if err := r.checkChain(ctx, events, positions, partition, from, chainSeq, chainHash); err != nil {
+		return 0, false, err
 	}
 	for i := range events {
 		v := seq + int64(i) + 1
@@ -776,7 +803,7 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 	settled := settledCount(sendErr, len(events))
 	if settled > 0 {
 		to := positions[settled-1]
-		if err := r.record(ctx, sinkID, partition, from, to, seq, seq+int64(settled)); err != nil {
+		if err := r.record(ctx, sinkID, partition, from, to, seq, seq+int64(settled), r.lastChain(events[:settled])); err != nil {
 			if errors.Is(err, errSeqMoved) {
 				return 0, false, err
 			}
@@ -796,7 +823,7 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 // counter from seq to last, in one transaction that locks the sink row. It
 // returns errSeqMoved when the counter is no longer seq and ErrCursorMoved
 // when the position is no longer from; either way nothing is recorded.
-func (r *AuditEventsRelay) record(ctx context.Context, sinkID, partition string, from, to position, seq, last int64) error {
+func (r *AuditEventsRelay) record(ctx context.Context, sinkID, partition string, from, to position, seq, last int64, chain lastChainValues) error {
 	conn, err := r.db.Acquire(ctx)
 	if err != nil {
 		return err
@@ -817,7 +844,7 @@ func (r *AuditEventsRelay) record(ctx context.Context, sinkID, partition string,
 	if current != seq {
 		return errSeqMoved
 	}
-	tag, err := tx.Exec(ctx, advanceCursorSQL, r.spec.stream, sinkID, partition, to.txid, to.id, last, from.txid, from.id)
+	tag, err := tx.Exec(ctx, advanceCursorSQL, r.spec.stream, sinkID, partition, to.txid, to.id, last, from.txid, from.id, chain.seq, chain.hash)
 	if err != nil {
 		return err
 	}

@@ -8513,5 +8513,11 @@
   "features.chatMessages.viewDetailsFor": "View details for {{name}}",
   "features.chatMessages.workedFor": "Worked for {{duration}}",
   "features.chatMessages.closeTranscriptViewer": "Close",
-  "features.chatMessages.htmlPreview.unsupportedType": "Unsupported binary payload for HTML preview."
+  "features.chatMessages.htmlPreview.unsupportedType": "Unsupported binary payload for HTML preview.",
+  "pages.admin.audit.verify.action": "Verify integrity",
+  "pages.admin.audit.verify.broken": "Chain broken at position {{position}} (row {{row}}, {{reason}}).",
+  "pages.admin.audit.verify.continue": "Continue",
+  "pages.admin.audit.verify.failed": "The integrity check could not run.",
+  "pages.admin.audit.verify.partial": "Partially verified: {{count}} rows hold; positions from {{next}} are not checked yet.",
+  "pages.admin.audit.verify.verified": "Verified: {{count}} rows hold, through position {{head}}."
 }

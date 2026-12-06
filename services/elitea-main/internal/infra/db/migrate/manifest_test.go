@@ -1519,7 +1519,16 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// output, the heuristic injection detector in the prompt_injection slot,
 	// all flag), inserted only on a fresh install with no guardrail row
 	// (issue 2353, ADR-0058 E1.12). No table, no column, no permission.
-	require.EqualValues(t, 318, Head(shared))
+	//
+	// 320: shared/0320_audit_export_chain_state.sql, the nullable columns
+	// last_chain_sequence and last_chain_hash on
+	// elitea_runtime.audit_export_cursors (written with the position, where
+	// one position covers one chain) and the table
+	// elitea_runtime.audit_export_chain_state: one row per chain break or
+	// unverifiable position per stream and chain partition, whose first
+	// insert raises platform.chain_broken (issue 2395, ADR-0058 E4.8a). No
+	// permission.
+	require.EqualValues(t, 320, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
