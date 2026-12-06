@@ -36,6 +36,7 @@ import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, clickCreateButton, deleteAgent } f
 import {
   COMPILER_LEGAL_NODE_ID,
   addNodeThroughMenu,
+  awaitPipelineEditorAfterCreate,
   parseStoredGraph,
   readStoredPipelineVersion,
   resolveLatestPipelineVersionId,
@@ -213,7 +214,7 @@ async function createPipelineThroughUi(
 
   // A SERIAL id minted by POST /elitea_core/applications — nothing the
   // frontend can invent, so this URL cannot be satisfied by a stub route.
-  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
+  await awaitPipelineEditorAfterCreate(page);
   const id = /\/app\/pipelines\/latest\/(\d+)/.exec(page.url())?.[1];
   expect(id, 'create must navigate to the backend-assigned pipeline id').toBeTruthy();
   createdIds.push(id as string);
