@@ -20,9 +20,15 @@ import { testTimeout } from '@/test/timeouts';
 // Under CI's coverage shards this file runs ~5x slower than locally (241 s for
 // 36 tests on 2026-11-06, 313 s on 2026-11-11, single tests up to 24 s), and the
 // Persona tab (#1604) made the editor heavier. One file-wide ceiling, as AdminApp
-// has; no test sets a lower one. Element queries wait up to 15 s (below): a 5 s
-// first paint wait missed the toolbar's buttons on 2026-11-11 while the page was
-// still fetching, so the wait, not the page, failed.
+// has; no test sets a lower one. Element queries wait up to the file's
+// `asyncUtilTimeout` (below), and no query passes a literal `{ timeout }`: a
+// literal there replaces that SCALED ceiling with an unscaled one. Every query
+// here used to carry `{ timeout: 15_000 }`, which stayed 15 s under coverage
+// while every other budget tripled, and on 2026-12-05 (PR 3269 CI, shard 5/5)
+// the writer-controls test waited out those 15 s with the detail read still in
+// flight and the toolbar empty. Measured: on a loaded laptop under coverage,
+// render to the export button alone takes ~11 s; CI's 4-vCPU shard runs this
+// file twice as slowly.
 vi.setConfig({ testTimeout: testTimeout(30_000) });
 
 /**
@@ -217,16 +223,10 @@ describe('EditApplication', () => {
       projectId: '9',
     });
 
-    // 5s, not the 1s default: the configuration panel renders the real
-    // `CreateAgentForm` (several MUI accordions), so the first paint is heavy
-    // and the crumb shows the fallback "Agent" until the detail resolves.
-    //
-    // The query's own 5s timeout used to equal vitest's 5s default test
-    // budget — a slow-but-correct mount and an uninformative "Test timed
-    // out" raced for the same clock. Scoped to 15s below, same pattern as
-    // the rename test, so the query still fails with a named element when
-    // one is genuinely missing, well before the test budget would.
-    await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('My Agent'), { timeout: 15_000 });
+    // The configuration panel renders the real `CreateAgentForm` (several MUI
+    // accordions), so the first paint is heavy and the crumb shows the
+    // fallback "Agent" until the detail resolves.
+    await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('My Agent'));
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
   });
@@ -241,12 +241,8 @@ describe('EditApplication', () => {
     // self-closing `<Box data-testid=… />` for so long — an empty div is in the
     // document. Assert it CONTAINS the fields, so a hollow panel fails here
     // rather than waiting for an E2E journey to notice.
-    // Both queries below carry the same 5s timeout as vitest's 5s default
-    // test budget, so a scoped 15s budget (the pattern the rename test
-    // fixed first) is needed here too — see that test's comment for why an
-    // equal timeout/budget pair flakes on a slow-but-correct CI run.
-    const panel = await screen.findByTestId('edit-application-configuration-tab-panel', {}, { timeout: 15_000 });
-    expect(await screen.findByTestId('agent-name-input', {}, { timeout: 15_000 })).toBeInTheDocument();
+    const panel = await screen.findByTestId('edit-application-configuration-tab-panel');
+    expect(await screen.findByTestId('agent-name-input')).toBeInTheDocument();
     expect(panel).toContainElement(screen.getByTestId('agent-name-input'));
     expect(panel).toContainElement(screen.getByTestId('agent-description-input'));
   });
@@ -260,7 +256,7 @@ describe('EditApplication', () => {
     // The not-found state renders only after the detail fetch settles and
     // the version list is resolved; under CI coverage instrumentation that
     // takes longer than Testing Library's 1 s default (shard 2 on 26ad27cc).
-    expect(await screen.findByText('Version not found', {}, { timeout: 15_000 })).toBeInTheDocument();
+    expect(await screen.findByText('Version not found')).toBeInTheDocument();
   });
 
   it('skips the not-found check when isFromCreation=true', async () => {
@@ -273,7 +269,7 @@ describe('EditApplication', () => {
     // string, which this fixture found does NOT reliably populate
     // `location.search` for a cold `initialEntries` string.
     const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42/999', { projectId: '9' });
-    await waitFor(() => expect(screen.getByText('Version not found')).toBeInTheDocument(), { timeout: 15_000 });
+    await waitFor(() => expect(screen.getByText('Version not found')).toBeInTheDocument());
 
     await router.navigate({
       to: '/agents/$tab/$agentId/$version',
@@ -301,7 +297,7 @@ describe('EditApplication', () => {
       replace: true,
     });
 
-    const pane = await screen.findByTestId('edit-application-test-pane', {}, { timeout: 15_000 });
+    const pane = await screen.findByTestId('edit-application-test-pane');
     expect(within(pane).getByTestId('agent-test-chat')).toBeInTheDocument();
     expect(await within(pane).findByTestId('chat-message-input')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('crumbs')).toHaveTextContent('My Agent'));
@@ -312,7 +308,7 @@ describe('EditApplication', () => {
     server.use(getGetApplicationMockHandler(detail()));
     renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
-    await screen.findByTestId('edit-application-configuration-tab-panel', {}, { timeout: 15_000 });
+    await screen.findByTestId('edit-application-configuration-tab-panel');
     expect(screen.queryByTestId('edit-application-test-pane')).not.toBeInTheDocument();
   });
 
@@ -361,11 +357,7 @@ describe('EditApplication', () => {
       projectId: '9',
     });
 
-    // Scoped 15s budget: the trigger's own 5s query timeout used to equal
-    // vitest's 5s default test budget (the same class the rename test's
-    // comment documents), so a slow-but-correct mount could red as "Test
-    // timed out" instead of naming a missing element.
-    await user.click(await screen.findByTestId('version-selector-trigger', {}, { timeout: 15_000 }));
+    await user.click(await screen.findByTestId('version-selector-trigger'));
 
     const items = await screen.findAllByRole('menuitem');
     // #147 put two COMMAND items ("Set as default", "Delete version") in the
@@ -393,19 +385,16 @@ describe('EditApplication', () => {
     const owner = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
       projectId: '9',
     });
-    // Two full mounts in this one test, each carrying a 5s query timeout
-    // that used to equal vitest's 5s default test budget. Scoped 15s budget
-    // below gives both mounts room, same pattern the rename test fixed.
-    expect(await owner.findByRole('button', { name: /save as version/i }, { timeout: 15_000 })).toBeInTheDocument();
+    expect(await owner.findByRole('button', { name: /save as version/i })).toBeInTheDocument();
     owner.unmount();
 
     setPublicProjectId('9');
     const viewer = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', {
       projectId: '9',
     });
-    await viewer.findByTestId('version-selector-trigger', {}, { timeout: 15_000 });
+    await viewer.findByTestId('version-selector-trigger');
     expect(viewer.queryByRole('button', { name: /save as version/i })).not.toBeInTheDocument();
-    // Two mounts of up to 15s each equalled the 30s test budget: under the sharded coverage run it timed out.
+    // Two mounts, each waiting up to the file's query ceiling: twice that is more than the file's test budget.
   }, testTimeout(60_000));
 
   it('clicking Cancel does not throw and keeps the page mounted', async () => {
@@ -510,10 +499,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    // 5s query timeout used to equal vitest's 5s default test budget — see
-    // the rename test's comment for why that pairing flakes on a
-    // slow-but-correct CI run. Scoped 15s budget below fixes it here too.
-    const welcomeInput = await screen.findByTestId('agent-welcome-message-input', {}, { timeout: 15_000 });
+    const welcomeInput = await screen.findByTestId('agent-welcome-message-input');
     // The whole form renders `disabled` while the detail fetch is in flight,
     // and the panel mounts before it settles — typing into it at that point
     // is silently dropped. Wait for a field the response populates, which is
@@ -548,12 +534,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    // 3s, NOT the 5s this used to carry. A query timeout equal to the whole
-    // test budget means one slow first paint consumes 100% of it and the
-    // failure surfaces as "Test timed out" rather than naming the element that
-    // never arrived. Kept well under the scoped budget below so a genuinely
-    // missing input still fails as a query error.
-    const nameInput = await screen.findByTestId('agent-name-input', {}, { timeout: 3_000 });
+    const nameInput = await screen.findByTestId('agent-name-input');
     await waitFor(() => expect(nameInput).toHaveValue('My Agent'));
 
     // paste, not type. `user.type('Renamed Agent')` dispatches 13 keystrokes
@@ -598,10 +579,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    // 5s query timeout used to equal vitest's 5s default test budget — see
-    // the rename test's comment for why that pairing flakes on a
-    // slow-but-correct CI run. Scoped 15s budget below fixes it here too.
-    const starterInput = await screen.findByTestId('agent-conversation-starter-input', {}, { timeout: 15_000 });
+    const starterInput = await screen.findByTestId('agent-conversation-starter-input');
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     // Seeded from the fixture — proof the editor READS the version, before
     // anything is proved about writing it.
@@ -630,10 +608,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    // 5s query timeout used to equal vitest's 5s default test budget — see
-    // the rename test's comment for why that pairing flakes on a
-    // slow-but-correct CI run. Scoped 15s budget below fixes it here too.
-    await screen.findByTestId('agent-conversation-starter-add', {}, { timeout: 15_000 });
+    await screen.findByTestId('agent-conversation-starter-add');
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     await user.click(screen.getByTestId('agent-conversation-starter-add'));
     await user.type(screen.getAllByTestId('agent-conversation-starter-input')[1]!, 'Second');
@@ -655,13 +630,10 @@ describe('EditApplication', () => {
       projectId: '9',
     });
 
-    // 5s query timeout used to equal vitest's 5s default test budget — see
-    // the rename test's comment for why that pairing flakes on a
-    // slow-but-correct CI run. Scoped 15s budget below fixes it here too.
     // A label query, not `findByRole`: role queries walk the whole accessible
     // tree on every poll, and on this page under coverage that alone ran past
     // the 30s test budget (PR 2057 CI). The aria-label names the same button.
-    expect(await screen.findByLabelText(/export agent/i, { selector: 'button' }, { timeout: 15_000 })).toBeVisible();
+    expect(await screen.findByLabelText(/export agent/i, { selector: 'button' })).toBeVisible();
     expect(screen.getByLabelText(/delete entity/i, { selector: 'button' })).toBeVisible();
     // #147 moved version-delete INTO the version menu, where the baseline
     // puts it, so the menu has to be opened to see it. That the page still
@@ -670,10 +642,10 @@ describe('EditApplication', () => {
     await userEvent.click(screen.getByTestId('version-selector-trigger'));
     expect(screen.getByTestId('agent-version-delete')).toBeVisible();
   }, testTimeout(60_000));
-  // ^ A scoped budget (see the rename test): under coverage this page's first
-  // render alone took most of the file's 30s default on a loaded runner (PR 2066
-  // CI, shard 5/5: the whole file ran 306s), so the 15s query plus the menu click
-  // ran past it while correct.
+  // ^ A scoped budget: under coverage this page's first render alone took most
+  // of the file's 30s default on a loaded runner (PR 2066 CI, shard 5/5: the
+  // whole file ran 306s), so the first-paint query plus the menu click ran past
+  // it while correct.
 
   it('hides the export, delete and version-delete controls from a read-only viewer of a public agent', async () => {
     setPublicProjectId('42');
@@ -704,10 +676,7 @@ describe('EditApplication', () => {
       projectId: '9',
     });
 
-    // 5s query timeout used to equal vitest's 5s default test budget — see
-    // the rename test's comment for why that pairing flakes on a
-    // slow-but-correct CI run. Scoped 15s budget below fixes it here too.
-    const card = await screen.findByTestId('agent-toolkit-card', {}, { timeout: 15_000 });
+    const card = await screen.findByTestId('agent-toolkit-card');
     // Visible, not merely present: the panel this page shipped before #307
     // was a self-closing empty Box that satisfied toBeInTheDocument().
     expect(card).toBeVisible();
@@ -733,11 +702,11 @@ describe('EditApplication', () => {
       projectId: '9',
     });
 
-    const panel = await screen.findByTestId('edit-application-configuration-tab-panel', {}, { timeout: 15_000 });
+    const panel = await screen.findByTestId('edit-application-configuration-tab-panel');
     // The label proves the control itself is mounted; the chip proves it is
     // bound to the version's stored tags rather than rendering empty.
-    expect(await screen.findByLabelText('Tags', {}, { timeout: 15_000 })).toBeInTheDocument();
-    const chip = await screen.findByText('finance', {}, { timeout: 15_000 });
+    expect(await screen.findByLabelText('Tags')).toBeInTheDocument();
+    const chip = await screen.findByText('finance');
     expect(chip).toBeVisible();
     expect(panel).toContainElement(chip);
   });
@@ -757,7 +726,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    const tagsInput = await screen.findByLabelText('Tags', {}, { timeout: 15_000 });
+    const tagsInput = await screen.findByLabelText('Tags');
     // Same "wait for a field the response populates" gate the welcome-message
     // test documents: the whole form is `disabled` until the detail settles.
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
@@ -801,8 +770,7 @@ describe('EditApplication', () => {
       projectId: '42',
     });
 
-    // Same scoped-budget fix as the sibling test above.
-    await screen.findByTestId('agent-toolkit-card', {}, { timeout: 15_000 });
+    await screen.findByTestId('agent-toolkit-card');
     expect(screen.queryByTestId('agent-add-toolkit-button')).not.toBeInTheDocument();
     expect(screen.getByTestId('agent-toolkit-delete-button')).toBeDisabled();
   });
@@ -820,7 +788,7 @@ describe('EditApplication', () => {
       projectId: '9',
     });
 
-    expect(await screen.findByText('GPT-4o', {}, { timeout: 15_000 })).toBeVisible();
+    expect(await screen.findByText('GPT-4o')).toBeVisible();
   });
 
   it('reads a stored model back onto the picker instead of the project default', async () => {
@@ -844,7 +812,7 @@ describe('EditApplication', () => {
     });
 
     // Two views of one setting: the form's picker and the test chat's composer both show the stored model.
-    await waitFor(() => expect(screen.getAllByText('Qwen 3.5')).toHaveLength(2), { timeout: 15_000 });
+    await waitFor(() => expect(screen.getAllByText('Qwen 3.5')).toHaveLength(2));
   });
 
   it('sends a newly picked model in the version PUT body, with a NUMERIC model_project_id', async () => {
@@ -856,7 +824,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('GPT-4o', {}, { timeout: 15_000 });
+    await screen.findByText('GPT-4o');
     // The whole form renders `disabled` until the detail fetch settles, so a
     // click before then is dropped — wait for a field the response populates.
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
@@ -879,7 +847,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('GPT-4o', {}, { timeout: 15_000 });
+    await screen.findByText('GPT-4o');
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     // elitea_issues #5107/#5922/#5987 — Save is now gated on `isDirty` too;
     // an UNRELATED edit (never touching the model picker) is what this test
@@ -902,7 +870,7 @@ describe('EditApplication', () => {
     });
     const user = userEvent.setup();
 
-    await screen.findByText('GPT-4o', {}, { timeout: 15_000 });
+    await screen.findByText('GPT-4o');
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     expect(useNavBlockerStore.getState().isBlockNav).toBe(false);
 
@@ -929,8 +897,8 @@ describe('EditApplication', () => {
     server.use(getGetApplicationMockHandler(detail()));
     renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
-    const panel = await screen.findByTestId('edit-application-configuration-tab-panel', {}, { timeout: 15_000 });
-    const information = await screen.findByTestId('agent-information-section', {}, { timeout: 15_000 });
+    const panel = await screen.findByTestId('edit-application-configuration-tab-panel');
+    const information = await screen.findByTestId('agent-information-section');
     // `toContainElement`, not merely "on screen": the defect was a missing
     // mount point in THIS panel, and a section rendered anywhere else in the
     // page would satisfy a bare presence check.
@@ -944,7 +912,7 @@ describe('EditApplication', () => {
     // flight (the agent id comes from the URL, the version id from the
     // server), so a synchronous read here passes on the id the URL already
     // knew and never waits for the one the panel is being tested for.
-    expect(await within(information).findByText('Version ID:', {}, { timeout: 15_000 })).toBeInTheDocument();
+    expect(await within(information).findByText('Version ID:')).toBeInTheDocument();
     expect(within(information).getByText('Agent ID:')).toBeInTheDocument();
     expect(within(information).getByTestId('copy-id')).toHaveTextContent('42');
     expect(within(information).getByText('1')).toBeInTheDocument();
@@ -974,9 +942,9 @@ describe('EditApplication', () => {
     );
     renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
-    const information = await screen.findByTestId('agent-information-section', {}, { timeout: 15_000 });
-    expect(await within(information).findByText('Forked from:', {}, { timeout: 15_000 })).toBeInTheDocument();
-    expect(await within(information).findByText('Origin Agent', {}, { timeout: 15_000 })).toBeInTheDocument();
+    const information = await screen.findByTestId('agent-information-section');
+    expect(await within(information).findByText('Forked from:')).toBeInTheDocument();
+    expect(await within(information).findByText('Origin Agent')).toBeInTheDocument();
   });
 });
 
@@ -992,7 +960,7 @@ describe('leaving the editor', () => {
     const user = userEvent.setup();
     const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
-    const description = await screen.findByTestId('agent-description-input', {}, { timeout: 15_000 });
+    const description = await screen.findByTestId('agent-description-input');
     await user.type(description, ' edited');
     // Text queries, not role: see the next case for why role queries are too slow on this page.
     await user.click(screen.getByText('Cancel', { selector: 'button' }));
@@ -1020,7 +988,7 @@ describe('leaving the editor', () => {
     // By TEXT, not role: a polled `findByRole` recomputes accessible roles over the whole editor
     // on every retry, which under CI coverage ran this file to 400 s and this case past its 30 s
     // budget. The text query is the same assertion at a fraction of the cost.
-    await user.click(await screen.findByText('Cancel', { selector: 'button' }, { timeout: 15_000 }));
+    await user.click(await screen.findByText('Cancel', { selector: 'button' }));
     const question = await screen.findByText('Are you sure you want to discard changes?');
     // Two 'Cancel' buttons exist now — the tab bar's own trigger and the dialog's dismiss; scope
     // to the dialog.
@@ -1062,7 +1030,7 @@ describe('talking to the agent', () => {
     const user = userEvent.setup();
     const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
-    await user.click(await screen.findByTestId('chat-with-agent-button', {}, { timeout: 15_000 }));
+    await user.click(await screen.findByTestId('chat-with-agent-button'));
 
     await waitFor(() => {
       expect(participantBodies).toHaveLength(1);
@@ -1100,7 +1068,7 @@ describe('talking to the agent', () => {
     const user = userEvent.setup();
     const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
-    await user.click(await screen.findByTestId('chat-with-agent-button', {}, { timeout: 15_000 }));
+    await user.click(await screen.findByTestId('chat-with-agent-button'));
 
     expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/agents/all/42');
@@ -1114,7 +1082,7 @@ describe('talking to the agent', () => {
     const user = userEvent.setup();
     const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
-    await user.click(await screen.findByTestId('chat-with-agent-button', {}, { timeout: 15_000 }));
+    await user.click(await screen.findByTestId('chat-with-agent-button'));
 
     expect(await screen.findByText('Failed to open a chat with this agent.')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/agents/all/42');
@@ -1152,12 +1120,12 @@ describe('talking to the agent', () => {
       { projectId: '9' },
     );
 
-    await screen.findByText('GPT-4o', {}, { timeout: 15_000 });
+    await screen.findByText('GPT-4o');
     await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'));
     await chooseModel(user, 'Qwen 3.5');
     await waitFor(() => expect(useNavBlockerStore.getState().isBlockNav).toBe(true));
 
-    await user.click(await screen.findByTestId('chat-with-agent-button', {}, { timeout: 15_000 }));
+    await user.click(await screen.findByTestId('chat-with-agent-button'));
 
     // The conversation + participant IS created — the Chat action's own work
     // completed; only the navigation itself is what the guard intercepts.
@@ -1171,7 +1139,7 @@ describe('talking to the agent', () => {
     // forever. A short window is enough: nothing further is ever scheduled
     // to resolve the old code's stuck state, so if this hasn't flipped by
     // now it never will.
-    await waitFor(() => expect(screen.getByTestId('chat-with-agent-button')).toBeEnabled(), { timeout: 2_000 });
+    await waitFor(() => expect(screen.getByTestId('chat-with-agent-button')).toBeEnabled(), { timeout: testTimeout(2_000) });
     expect(screen.getByTestId('chat-with-agent-button')).toHaveTextContent('Chat');
   });
 });
