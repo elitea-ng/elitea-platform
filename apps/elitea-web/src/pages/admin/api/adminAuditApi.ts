@@ -38,6 +38,7 @@ import type {
   UserActivityDay,
   UserActivitySummary,
 } from '@/shared/api/generated/model';
+import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import auditEventTypes from '../auditEventTypes.json';
@@ -301,30 +302,68 @@ export function useAuditHeatmap(
 
 /** The widest window `getUserActivitySummary` answers; a wider one is a 400. */
 const USER_ACTIVITY_SUMMARY_MAX_MS = 90 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The read scans the request log; a drawer reopened within this reuses it. */
+const USER_ACTIVITY_SUMMARY_STALE_MS = 5 * 60 * 1000;
 
 export interface UserActivitySummaryResult {
   readonly days: readonly UserActivityDay[];
   /** The window is wider than the summary answers: nothing was asked. */
   readonly tooWide: boolean;
+  /** The account no longer exists (404 `audit.activity_user_not_found`). */
+  readonly accountGone: boolean;
+  /** This deployment has no request log (501 `audit.activity_source_absent`). */
+  readonly unavailable: boolean;
   readonly isFetching: boolean;
   readonly isError: boolean;
 }
 
 /**
+ * The window widened to whole UTC days, the unit the server counts in, so no
+ * entry covers part of a day. Clamped to the cap from its end: a 90-day local
+ * range can touch 92 UTC days.
+ */
+function utcDayWindow(dateFrom: Date, dateTo: Date): { readonly from: Date; readonly to: Date } {
+  const to = Math.ceil(dateTo.getTime() / DAY_MS) * DAY_MS;
+  const from = Math.max(Math.floor(dateFrom.getTime() / DAY_MS) * DAY_MS, to - USER_ACTIVITY_SUMMARY_MAX_MS);
+  return { from: new Date(from), to: new Date(to) };
+}
+
+function failedWith(error: unknown, status: number): boolean {
+  return error instanceof EliteaApiError && error.failure.kind === 'http' && error.failure.status === status;
+}
+
+/** 404 (no account) and 501 (no request log) are answers, not faults to retry. */
+function isFinal(error: unknown): boolean {
+  return failedWith(error, 404) || failedWith(error, 501);
+}
+
+/**
  * `getUserActivitySummary`: one person's model calls and the runs that called
- * a model, per UTC day of the window, across projects (ADR-0058 E10.4b). A
- * window wider than the server answers is not sent; the strip says so.
+ * a model, per UTC day, across projects (ADR-0058 E10.4b), over the whole UTC
+ * days that hold the drawer's window. A window wider than the server answers
+ * is not sent; the strip says so.
  */
 export function useUserActivitySummary(userId: number, dateFrom: Date, dateTo: Date): UserActivitySummaryResult {
   const tooWide = dateTo.getTime() - dateFrom.getTime() > USER_ACTIVITY_SUMMARY_MAX_MS;
+  const window = utcDayWindow(dateFrom, dateTo);
   const query = useGetUserActivitySummary(
-    { user_id: userId, date_from: dateFrom.toISOString(), date_to: dateTo.toISOString() },
+    { user_id: userId, date_from: window.from.toISOString(), date_to: window.to.toISOString() },
     {
       query: {
         enabled: !tooWide,
+        staleTime: USER_ACTIVITY_SUMMARY_STALE_MS,
+        retry: (failures, error) => !isFinal(error) && failures < 2,
         select: (response) => (unwrapBody(response) as Partial<UserActivitySummary> | undefined)?.days ?? [],
       },
     },
   );
-  return { days: query.data ?? [], tooWide, isFetching: query.isFetching, isError: query.isError };
+  return {
+    days: query.data ?? [],
+    tooWide,
+    accountGone: failedWith(query.error, 404),
+    unavailable: failedWith(query.error, 501),
+    isFetching: query.isFetching,
+    isError: query.isError,
+  };
 }

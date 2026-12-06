@@ -65,6 +65,8 @@ export interface AnalyticsContainerProps {
    * param; the admin User activity drawer links here, ADR-0058 E10.4b).
    */
   readonly initialUserId?: string | undefined;
+  /** Open on this range as a Custom range (the `date_from`/`date_to` search params). */
+  readonly initialRange?: { readonly from: Date; readonly to: Date } | undefined;
 }
 
 const TAB_LABELS: readonly { readonly key: string; readonly fallback: string }[] = [
@@ -125,10 +127,17 @@ const contentAreaSx: SxProps<Theme> = {
   position: 'relative',
 };
 
-export function AnalyticsContainer({ projectId, projectName, initialUserId }: AnalyticsContainerProps): ReactNode {
-  const [selectedPreset, setSelectedPreset] = useState<string>(DEFAULT_DATE_PRESET.value);
+export function AnalyticsContainer({
+  projectId,
+  projectName,
+  initialUserId,
+  initialRange: linkedRange,
+}: AnalyticsContainerProps): ReactNode {
+  const [selectedPreset, setSelectedPreset] = useState<string>(
+    linkedRange === undefined ? DEFAULT_DATE_PRESET.value : CUSTOM_DATE_PRESET.value,
+  );
   // One `now` for both bounds, so the initial pair cannot straddle midnight.
-  const [initialRange] = useState(() => presetToDateRange(DEFAULT_DATE_PRESET.days, new Date()));
+  const [initialRange] = useState(() => linkedRange ?? presetToDateRange(DEFAULT_DATE_PRESET.days, new Date()));
   const [dateFrom, setDateFrom] = useState<Date>(initialRange.from);
   const [dateTo, setDateTo] = useState<Date>(initialRange.to);
   const [fromOpen, setFromOpen] = useState(false);

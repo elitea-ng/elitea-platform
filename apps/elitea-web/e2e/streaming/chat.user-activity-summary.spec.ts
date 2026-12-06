@@ -80,11 +80,17 @@ test('a chat turn shows up as a model call in the User activity summary', async 
       expect(calls, 'the chat turn is at least one model call today').toBeGreaterThanOrEqual(1);
     }).toPass({ timeout: 60_000 });
 
+    // One link per UTC day, named with the day and both counts, opening
+    // Analytics › Users on this person over that day.
     const strip = adminPage.getByTestId('user-activity-summary');
-    const callsLink = strip.getByRole('link', { name: /^Model calls: [1-9]\d*$/ }).first();
-    await expect(callsLink).toBeVisible({ timeout: 15_000 });
-    await expect(callsLink).toHaveAttribute('href', `/app/settings/analytics?user_id=${personId}`);
-    await expect(strip.getByRole('link', { name: /^Runs that called a model: \d+$/ }).first()).toBeVisible();
+    const dayLink = strip
+      .getByRole('link', { name: /^\d{4}-\d{2}-\d{2}: [1-9]\d* model calls, \d+ runs that called a model$/ })
+      .first();
+    await expect(dayLink).toBeVisible({ timeout: 15_000 });
+    const href = new URL(String(await dayLink.getAttribute('href')), BASE_URL);
+    expect(href.pathname).toBe('/app/settings/analytics');
+    expect(href.searchParams.get('user_id')).toBe(String(personId));
+    expect(href.searchParams.get('date_from')).toMatch(/T00:00:00\.000Z$/);
   } finally {
     await admin.close();
   }

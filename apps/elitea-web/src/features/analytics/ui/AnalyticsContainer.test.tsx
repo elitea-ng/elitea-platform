@@ -325,6 +325,22 @@ describe('AnalyticsContainer', () => {
     await waitFor(() => expect(askedFor).toBe('12'));
   });
 
+  it('opens on a linked range as a Custom range', async () => {
+    const seen: URL[] = [];
+    server.use(
+      http.get(USAGE_URL, ({ request }) => {
+        seen.push(new URL(request.url));
+        return HttpResponse.json(usageResponse());
+      }),
+    );
+    const from = new Date('2026-12-03T00:00:00.000Z');
+    const to = new Date('2026-12-03T23:59:59.999Z');
+    const { getByRole } = renderScreen(<AnalyticsContainer projectId="7" initialRange={{ from, to }} />);
+    expect(getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+    expect(new Date(String(seen[0]?.searchParams.get('date_from'))).getTime()).toBe(from.getTime());
+  });
+
   // #6791: calendar-day presets; Today replaced Last 24h and is the default.
   it('opens on Today and sends today 00:00 .. next midnight', async () => {
     const seen: URL[] = [];

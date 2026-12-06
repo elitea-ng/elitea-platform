@@ -270,6 +270,13 @@ export const paramSchemas = {
    * here, so the page opens on Analytics › Users with that person's detail.
    */
   user_id: text(),
+  /**
+   * `/settings/analytics?date_from=&date_to=` (ISO instants): open on that
+   * range as a Custom range. The User activity summary passes the UTC day a
+   * count belongs to, so the detail covers the same day.
+   */
+  date_from: text(),
+  date_to: text(),
 
   // ── shared/"any" scope (PARAM-062..087) ──────────────────────────────────
   author_id: text(),

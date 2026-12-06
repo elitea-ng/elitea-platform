@@ -10,7 +10,10 @@
  * model call is not counted, and the label says so rather than "runs".
  *
  * Every count links to Analytics › Users for this person in the main app,
- * which opens on their detail (`/settings/analytics?user_id=`).
+ * which opens on their detail over that one UTC day
+ * (`/settings/analytics?user_id=&date_from=&date_to=`). Analytics is
+ * project-scoped: it shows the project selected in the main app, so a day's
+ * calls made in other projects are not all there; the caption says so.
  */
 import Box from '@mui/material/Box';
 import Link from '@mui/material/Link';
@@ -27,8 +30,14 @@ import { useUserActivitySummary, type UserActivitySummaryResult } from './api/ad
  */
 const ANALYTICS_URL = '/app/settings/analytics';
 
-function analyticsUserHref(userId: number): string {
-  return `${ANALYTICS_URL}?user_id=${userId}`;
+/** Analytics › Users for `userId` over the UTC day `date` (YYYY-MM-DD). */
+function analyticsUserHref(userId: number, date: string): string {
+  const query = new URLSearchParams({
+    user_id: String(userId),
+    date_from: `${date}T00:00:00.000Z`,
+    date_to: `${date}T23:59:59.999Z`,
+  });
+  return `${ANALYTICS_URL}?${query.toString()}`;
 }
 
 export interface UserActivitySummaryStripProps {
@@ -60,19 +69,36 @@ export function UserActivitySummaryStrip({ userId, dateFrom, dateTo }: UserActiv
       <Typography variant="bodySmall" color="role.textMuted">
         {t(
           'pages.admin.users.activity.summary.scope',
-          'Model calls and runs that called a model, per UTC day, in any project.',
+          'Model calls and runs that called a model, per UTC day, in any project. Each count opens Analytics for the project selected in the main app.',
         )}
       </Typography>
-      <SummaryBody summary={summary} href={analyticsUserHref(userId)} />
+      <SummaryBody summary={summary} userId={userId} />
     </Box>
   );
 }
 
-function SummaryBody({ summary, href }: { readonly summary: UserActivitySummaryResult; readonly href: string }): ReactNode {
+function SummaryBody({ summary, userId }: { readonly summary: UserActivitySummaryResult; readonly userId: number }): ReactNode {
   if (summary.tooWide) {
     return (
       <Typography variant="bodySmall">
         {t('pages.admin.users.activity.summary.tooWide', 'The summary covers at most 90 days. Choose a shorter range.')}
+      </Typography>
+    );
+  }
+  if (summary.accountGone) {
+    return (
+      <Typography variant="bodySmall" role="alert">
+        {t('pages.admin.users.activity.summary.accountGone', 'This account no longer exists. Reload the Users page.')}
+      </Typography>
+    );
+  }
+  if (summary.unavailable) {
+    return (
+      <Typography variant="bodySmall" color="role.textMuted">
+        {t(
+          'pages.admin.users.activity.summary.unavailable',
+          'The activity summary is not available on this deployment: it has no gateway request log.',
+        )}
       </Typography>
     );
   }
@@ -112,13 +138,25 @@ function SummaryBody({ summary, href }: { readonly summary: UserActivitySummaryR
           <Typography variant="labelSmall" color="role.textMuted">
             {day.date}
           </Typography>
-          <Link href={href} target="_blank" rel="noopener noreferrer" variant="bodySmall">
-            {t('pages.admin.users.activity.summary.modelCalls', 'Model calls: {{count}}', { count: day.model_calls })}
-          </Link>
-          <Link href={href} target="_blank" rel="noopener noreferrer" variant="bodySmall">
-            {t('pages.admin.users.activity.summary.runs', 'Runs that called a model: {{count}}', {
-              count: day.runs_with_model_calls,
+          <Link
+            href={analyticsUserHref(userId, day.date)}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="bodySmall"
+            aria-label={t('pages.admin.users.activity.summary.dayLabel', '{{date}}: {{calls}} model calls, {{runs}} runs that called a model', {
+              date: day.date,
+              calls: day.model_calls,
+              runs: day.runs_with_model_calls,
             })}
+          >
+            <Box component="span" sx={{ display: 'block' }}>
+              {t('pages.admin.users.activity.summary.modelCalls', 'Model calls: {{count}}', { count: day.model_calls })}
+            </Box>
+            <Box component="span" sx={{ display: 'block' }}>
+              {t('pages.admin.users.activity.summary.runs', 'Runs that called a model: {{count}}', {
+                count: day.runs_with_model_calls,
+              })}
+            </Box>
           </Link>
         </Box>
       ))}

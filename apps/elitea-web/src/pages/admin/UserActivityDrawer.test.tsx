@@ -229,11 +229,18 @@ describe('Admin › Users › activity drawer', () => {
 
     const strip = await screen.findByTestId('user-activity-summary');
     const [firstDay] = getGetUserActivitySummaryResponseMock().days;
-    const calls = await within(strip).findByRole('link', { name: `Model calls: ${firstDay!.model_calls}` });
-    expect(calls).toHaveAttribute('href', '/app/settings/analytics?user_id=11');
-    expect(
-      within(strip).getByRole('link', { name: `Runs that called a model: ${firstDay!.runs_with_model_calls}` }),
-    ).toHaveAttribute('href', '/app/settings/analytics?user_id=11');
+    // One link per day, named with its date, opening Analytics › Users on
+    // this person over that UTC day.
+    const link = await within(strip).findByRole('link', {
+      name: `${firstDay!.date}: ${firstDay!.model_calls} model calls, ${firstDay!.runs_with_model_calls} runs that called a model`,
+    });
+    expect(link).toHaveTextContent(`Model calls: ${firstDay!.model_calls}`);
+    expect(link).toHaveTextContent(`Runs that called a model: ${firstDay!.runs_with_model_calls}`);
+    const href = new URL(link.getAttribute('href')!, 'https://elitea.example');
+    expect(href.pathname).toBe('/app/settings/analytics');
+    expect(href.searchParams.get('user_id')).toBe('11');
+    expect(href.searchParams.get('date_from')).toBe(`${firstDay!.date}T00:00:00.000Z`);
+    expect(href.searchParams.get('date_to')).toBe(`${firstDay!.date}T23:59:59.999Z`);
     expect(within(strip).getAllByTestId('user-activity-summary-day')).toHaveLength(
       getGetUserActivitySummaryResponseMock().days.length,
     );
@@ -243,8 +250,9 @@ describe('Admin › Users › activity drawer', () => {
     const summaryUrl = requestedUrls.find((url) => url.includes('/user_activity_summary/'));
     const query = new URL(summaryUrl!).searchParams;
     expect(query.get('user_id')).toBe('11');
-    expect(query.get('date_from')).toBeTruthy();
-    expect(query.get('date_to')).toBeTruthy();
+    // Widened to whole UTC days, the unit the counts are in.
+    expect(query.get('date_from')).toMatch(/T00:00:00\.000Z$/);
+    expect(query.get('date_to')).toMatch(/T00:00:00\.000Z$/);
   });
 
   it('says so when the user made no model calls, and reports a failed summary', async () => {
@@ -258,7 +266,29 @@ describe('Admin › Users › activity drawer', () => {
         HttpResponse.json({ error: 'failed to query user activity summary' }, { status: 500 }),
       ),
     );
-    renderAdminRoute(<UserActivityDrawer user={person(12, 'Bo')} onClose={() => {}} />);
+    const second = renderAdminRoute(<UserActivityDrawer user={person(12, 'Bo')} onClose={() => {}} />);
     expect(await screen.findByText('Failed to load the activity summary.')).toBeInTheDocument();
+    second.unmount();
+
+    // A deleted account is named as such, not as a load failure.
+    server.use(
+      http.get('*/elitea_core/user_activity_summary/administration', () =>
+        HttpResponse.json({ code: 'audit.activity_user_not_found' }, { status: 404 }),
+      ),
+    );
+    const third = renderAdminRoute(<UserActivityDrawer user={person(13, 'Cy')} onClose={() => {}} />);
+    expect(await screen.findByText('This account no longer exists. Reload the Users page.')).toBeInTheDocument();
+    third.unmount();
+
+    // A deployment without the request log says the summary is unavailable.
+    server.use(
+      http.get('*/elitea_core/user_activity_summary/administration', () =>
+        HttpResponse.json({ code: 'audit.activity_source_absent' }, { status: 501 }),
+      ),
+    );
+    renderAdminRoute(<UserActivityDrawer user={person(14, 'Di')} onClose={() => {}} />);
+    expect(
+      await screen.findByText('The activity summary is not available on this deployment: it has no gateway request log.'),
+    ).toBeInTheDocument();
   });
 });
