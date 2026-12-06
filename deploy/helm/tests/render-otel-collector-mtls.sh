@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# render-otel-collector-mtls.sh — the collector can require a client
+# certificate (ADR-0058 §11, E8.6b1, #2440), and the switch is off by default
+# without changing a byte.
+#
+#   1. Defaults: the collector Deployment, ConfigMap, Service and
+#      NetworkPolicy render exactly the goldens in
+#      fixtures/otel-collector-default/ (taken before the switch existed), and
+#      no component carries a client certificate, its variables or its mount.
+#      `--set otelCollector.mtls.enabled=false` renders the same bytes.
+#   2. mtls.enabled=true without the cert-manager API: the render fails and
+#      names certManager.issuers.create.
+#   3. mtls.enabled=true with it: the gRPC receiver has a tls block with
+#      client_ca_file (a client certificate is required), the collector mounts
+#      its server Secret, and every exporting component has its client
+#      Certificate, the Secret mount and the three OTLP certificate variables;
+#      every endpoint is https on the gRPC port; elitea-main's browser relay
+#      keeps the HTTP port, which the NetworkPolicy admits from elitea-main only.
+#   4. Two renders give identical bytes.
+#
+# Regenerate the goldens only for a deliberate change to the collector's
+# default objects: run this script with OTEL_MTLS_UPDATE_GOLDENS=1.
+#
+# Run: deploy/helm/tests/render-otel-collector-mtls.sh   (helm + python3 + PyYAML)
+set -euo pipefail
+
+DIR="$(cd "$(dirname "$0")/../.." && pwd)"   # deploy/
+CHART="$DIR/helm/elitea"
+TESTS="$DIR/helm/tests"
+GOLDEN="$TESTS/fixtures/otel-collector-default"
+HELM="${HELM:-helm}"
+PYTHON="${PYTHON:-python3}"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+PASS=0
+FAIL=0
+ok()  { PASS=$((PASS+1)); echo "  ok: $1"; }
+bad() { FAIL=$((FAIL+1)); echo "  FAIL: $1" >&2; }
+
+# The goldens' render: the pre-S10 switches (features-off.yaml) plus the
+# render-only gateway postures, the same base as the other render tests.
+SMALL=(-f "$TESTS/fixtures/features-off.yaml"
+  --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1
+  --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true)
+# Every exporting component on: the shipped defaults with the operator's
+# values, plus the egress proxy.
+FULL=(-f "$TESTS/fixtures/operator-values.yaml" -f "$TESTS/fixtures/egress-proxy-values.yaml")
+MTLS=(--set otelCollector.mtls.enabled=true --api-versions cert-manager.io/v1)
+
+render() { "$HELM" template elitea "$CHART" -n elitea "$@"; }
+
+echo "== defaults render the goldens"
+for t in deployment configmap service networkpolicy; do
+  render "${SMALL[@]}" --show-only "templates/otelCollector/$t.yaml" > "$TMP/$t.yaml"
+  if [ "${OTEL_MTLS_UPDATE_GOLDENS:-0}" = "1" ]; then cp "$TMP/$t.yaml" "$GOLDEN/$t.yaml"; fi
+  if cmp -s "$TMP/$t.yaml" "$GOLDEN/$t.yaml"; then
+    ok "otelCollector/$t.yaml is byte-identical to its golden"
+  else
+    bad "otelCollector/$t.yaml differs from fixtures/otel-collector-default/$t.yaml:"
+    diff -u "$GOLDEN/$t.yaml" "$TMP/$t.yaml" | head -40 >&2 || true
+  fi
+done
+
+render "${FULL[@]}" > "$TMP/default.yaml"
+render "${FULL[@]}" --set otelCollector.mtls.enabled=false > "$TMP/off.yaml"
+if cmp -s "$TMP/default.yaml" "$TMP/off.yaml"; then ok "mtls.enabled=false renders the default bytes"
+else bad "mtls.enabled=false renders other bytes than the default"; fi
+render "${FULL[@]}" > "$TMP/default2.yaml"
+if cmp -s "$TMP/default.yaml" "$TMP/default2.yaml"; then ok "two default renders are identical"
+else bad "two default renders differ"; fi
+
+echo "== mtls without the cert-manager API is refused"
+if out="$(render "${SMALL[@]}" --set otelCollector.mtls.enabled=true 2>&1)"; then
+  bad "mtls.enabled=true rendered without cert-manager.io/v1"
+elif printf '%s' "$out" | grep -qF "certManager.issuers.create"; then
+  ok "refused, naming certManager.issuers.create"
+else
+  bad "refused without naming certManager.issuers.create: $(printf '%s' "$out" | grep -i error | head -2)"
+fi
+
+echo "== mtls on"
+render "${FULL[@]}" "${MTLS[@]}" > "$TMP/mtls.yaml"
+render "${FULL[@]}" "${MTLS[@]}" > "$TMP/mtls2.yaml"
+if cmp -s "$TMP/mtls.yaml" "$TMP/mtls2.yaml"; then ok "two mtls renders are identical"
+else bad "two mtls renders differ"; fi
+
+if "$PYTHON" - "$TMP/default.yaml" "$TMP/mtls.yaml" <<'PY'
+import sys, yaml
+
+COLLECTOR = "elitea-otel-collector"
+VARS = {
+    "OTEL_EXPORTER_OTLP_CERTIFICATE": "/etc/elitea/otel-client/ca.crt",
+    "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE": "/etc/elitea/otel-client/tls.crt",
+    "OTEL_EXPORTER_OTLP_CLIENT_KEY": "/etc/elitea/otel-client/tls.key",
+}
+# Deployment name -> the client certificate Secret its pod mounts.
+EXPORTERS = {
+    "elitea-main": "main",
+    "elitea-scheduler": "scheduler",
+    "elitea-llm-gateway": "llm-gateway",
+    "elitea-worker": "worker",
+    "elitea-deepwiki": "deepwiki",
+    "elitea-inventory": "inventory",
+    "elitea-vector": "vector",
+    "elitea-egress-proxy": "egress-proxy",
+}
+failures = []
+def check(cond, msg):
+    print(("  ok: " if cond else "  FAIL: ") + msg)
+    if not cond:
+        failures.append(msg)
+
+def load(path):
+    return [d for d in yaml.safe_load_all(open(path)) if d]
+
+def containers(dep):
+    spec = dep["spec"]["template"]["spec"]
+    # Native sidecars (restartPolicy Always) are init containers.
+    return list(spec.get("containers", [])) + [c for c in spec.get("initContainers", []) if c.get("restartPolicy") == "Always"]
+
+def env_of(c, configmaps):
+    env = {e["name"]: e.get("value") for e in c.get("env", [])}
+    for src in c.get("envFrom", []):
+        ref = (src.get("configMapRef") or {}).get("name")
+        if ref in configmaps:
+            for k, v in (configmaps[ref].get("data") or {}).items():
+                env.setdefault(k, v)
+    return env
+
+# ── defaults ───────────────────────────────────────────────────────────────
+default = load(sys.argv[1])
+text = open(sys.argv[1]).read()
+for name in VARS:
+    check(name not in text, f"default: no {name} anywhere")
+check("otel-client-tls" not in text, "default: no otel-client-tls volume anywhere")
+check(not [d for d in default if d["kind"] == "Certificate" and d["metadata"]["name"].startswith(COLLECTOR)],
+      "default: no collector Certificate")
+check("ELITEA_TRACING_COLLECTOR_ENDPOINT" not in text, "default: no relay endpoint override")
+
+# ── mtls on ────────────────────────────────────────────────────────────────
+docs = load(sys.argv[2])
+by = lambda kind: {d["metadata"]["name"]: d for d in docs if d["kind"] == kind}
+deps, cms, certs, nps = by("Deployment"), by("ConfigMap"), by("Certificate"), by("NetworkPolicy")
+
+cfg = yaml.safe_load(cms[f"{COLLECTOR}-config"]["data"]["otel-collector-config.yaml"])
+grpc = cfg["receivers"]["otlp"]["protocols"]["grpc"]
+tls = grpc.get("tls") or {}
+check(bool(tls), "collector: the gRPC receiver has a tls block")
+check(tls.get("client_ca_file") == "/etc/otel-collector-tls/ca.crt", "collector: client_ca_file set (client certificate required)")
+check(tls.get("cert_file") == "/etc/otel-collector-tls/tls.crt" and tls.get("key_file") == "/etc/otel-collector-tls/tls.key",
+      "collector: server pair set")
+check("tls" not in cfg["receivers"]["otlp"]["protocols"].get("http", {}), "collector: the HTTP receiver stays plain (browser relay)")
+
+col = deps[COLLECTOR]["spec"]["template"]["spec"]
+vols = {v["name"]: v for v in col.get("volumes", [])}
+mounts = {m["name"]: m for m in col["containers"][0].get("volumeMounts", [])}
+check(vols.get("tls", {}).get("secret", {}).get("secretName") == f"{COLLECTOR}-server-tls", "collector: server Secret is a volume")
+check(mounts.get("tls", {}).get("mountPath") == "/etc/otel-collector-tls", "collector: server Secret and CA mounted")
+server = certs.get(f"{COLLECTOR}-server-tls")
+check(server is not None and "server auth" in server["spec"]["usages"], "collector: server Certificate rendered")
+check(server is not None and COLLECTOR in server["spec"]["dnsNames"], "collector: server Certificate names the host the exporters dial")
+
+for dep_name, suffix in EXPORTERS.items():
+    secret = f"{COLLECTOR}-client-{suffix}"
+    cert = certs.get(secret)
+    check(cert is not None and cert["spec"]["usages"] == ["client auth"] and cert["spec"]["secretName"] == secret,
+          f"{dep_name}: client Certificate {secret}")
+    if cert is not None:
+        check(cert["spec"]["issuerRef"] == server["spec"]["issuerRef"], f"{dep_name}: same issuer as the collector")
+    dep = deps.get(dep_name)
+    check(dep is not None, f"{dep_name}: renders")
+    if dep is None:
+        continue
+    pvols = {v["name"]: v for v in dep["spec"]["template"]["spec"].get("volumes", [])}
+    check(pvols.get("otel-client-tls", {}).get("secret", {}).get("secretName") == secret, f"{dep_name}: Secret volume {secret}")
+    exporting = [c for c in containers(dep) if env_of(c, cms).get("OTEL_EXPORTER_OTLP_ENDPOINT")]
+    check(bool(exporting), f"{dep_name}: has an exporting container")
+    for c in exporting:
+        env = env_of(c, cms)
+        m = {x["name"]: x for x in c.get("volumeMounts", [])}
+        check(m.get("otel-client-tls", {}).get("mountPath") == "/etc/elitea/otel-client", f"{dep_name}/{c['name']}: Secret mounted")
+        check(all(env.get(k) == v for k, v in VARS.items()), f"{dep_name}/{c['name']}: the three OTLP certificate variables")
+        check(env.get("OTEL_EXPORTER_OTLP_ENDPOINT") == f"https://{COLLECTOR}:4317", f"{dep_name}/{c['name']}: endpoint is https on the gRPC port")
+
+main_env = env_of(deps["elitea-main"]["spec"]["template"]["spec"]["containers"][0], cms)
+check(main_env.get("ELITEA_TRACING_COLLECTOR_ENDPOINT") == f"http://{COLLECTOR}:4318", "elitea-main: browser relay keeps the HTTP port")
+
+np = nps[f"{COLLECTOR}-netpol"]["spec"]
+rules = {r["ports"][0]["port"]: r for r in np.get("ingress", [])}
+check(sorted(rules) == [4317, 4318] and all(len(r["ports"]) == 1 for r in rules.values()), "netpol: one rule per port")
+http_from = rules.get(4318, {}).get("from", [])
+check(len(http_from) == 1 and http_from[0]["podSelector"]["matchLabels"].get("app.kubernetes.io/name") == "elitea-main",
+      "netpol: the HTTP port admits elitea-main only")
+grpc_names = set()
+for peer in rules.get(4317, {}).get("from", []):
+    ps = peer.get("podSelector", {})
+    if ps.get("matchLabels", {}).get("app.kubernetes.io/name"):
+        grpc_names.add(ps["matchLabels"]["app.kubernetes.io/name"])
+    for e in ps.get("matchExpressions", []):
+        grpc_names.update(e.get("values", []))
+pod_names = {deps[d]["spec"]["template"]["metadata"]["labels"]["app.kubernetes.io/name"] for d in EXPORTERS if d in deps}
+check(pod_names <= grpc_names, f"netpol: the gRPC port admits every exporter (missing {sorted(pod_names - grpc_names)})")
+
+sys.exit(1 if failures else 0)
+PY
+then ok "mtls render assertions"; else bad "mtls render assertions"; fi
+
+echo
+echo "render-otel-collector-mtls: $PASS passed, $FAIL failed"
+if [ "$PASS" -lt 9 ]; then echo "render-otel-collector-mtls: fewer assertions than expected ran" >&2; exit 1; fi
+[ "$FAIL" -eq 0 ]

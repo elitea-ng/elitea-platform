@@ -1,0 +1,28 @@
+---
+# Source: elitea/templates/otelCollector/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: elitea-otel-collector
+  labels:
+    helm.sh/chart: otel-collector-0.1.0
+    app.kubernetes.io/name: otel-collector
+    app.kubernetes.io/instance: elitea
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: otlp-grpc
+      protocol: TCP
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: otel-collector
+    app.kubernetes.io/instance: elitea
+
+

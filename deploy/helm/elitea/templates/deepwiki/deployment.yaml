@@ -175,6 +175,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if include "elitea.otelMtls" . }}
+            # The OTLP client certificate (templates/otelCollector/certificates.yaml),
+            # one per pod: the host and the engine container share it.
+            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "deepwiki") | nindent 12 }}
+            {{- end }}
             - name: engine-socket
               mountPath: {{ .Values.deepwiki.engine.socketDir }}
             {{- with (include "elitea.provider.mtlsVolumeMount" (dict "ctx" . "provider" "deepwiki") | trim) }}{{- . | nindent 12 }}{{- end }}
@@ -281,6 +286,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if include "elitea.otelMtls" . }}
+            # The OTLP client certificate (templates/otelCollector/certificates.yaml),
+            # one per pod: the host and the engine container share it.
+            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "deepwiki") | nindent 12 }}
+            {{- end }}
             # Clones and the worker's job directories (mode 0700, removed when
             # the worker ends). Ephemeral by design: an index lives in
             # PostgreSQL, never here.
@@ -300,6 +310,9 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if include "elitea.otelMtls" . }}
+        {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "deepwiki") | nindent 8 }}
+        {{- end }}
         - name: scratch
           emptyDir:
             sizeLimit: {{ .Values.deepwiki.scratch.sizeLimit | quote }}

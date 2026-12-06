@@ -318,6 +318,10 @@ spec:
             # binary has no application-level temp-file writes today.
             - name: tmp
               mountPath: /tmp
+            {{- if include "elitea.otelMtls" . }}
+            # The OTLP client certificate (templates/otelCollector/certificates.yaml).
+            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "main") | nindent 12 }}
+            {{- end }}
             {{- if .Values.main.fileConfig.authConfig.enabled }}
             - name: auth-config
               mountPath: {{ .Values.main.fileConfig.authConfig.mountPath }}
@@ -454,6 +458,9 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if include "elitea.otelMtls" . }}
+        {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "main") | nindent 8 }}
+        {{- end }}
         {{- include "elitea.signalKeys.mainVolumes" . | nindent 8 }}
         {{- if .Values.egressProxy.enabled }}
         - name: egress-token-signing-key

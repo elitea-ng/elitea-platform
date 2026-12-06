@@ -1,0 +1,49 @@
+---
+# Source: elitea/templates/otelCollector/networkpolicy.yaml
+# Ingress to the bundled OTel collector (#2952). The OTLP ports
+# (4317 gRPC, 4318 HTTP) admit the chart's own pods that export
+# traces, each while it runs: elitea-main (which also relays the browser's
+# traces), the scheduler, the LLM gateway, the worker, DeepWiki, Inventory and
+# elitea-vector; and networkPolicies.otelCollector.extraIngressFrom.
+# Egress is not restricted here: the exporter's sink is the operator's.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: elitea-otel-collector-netpol
+  namespace: elitea
+  labels:
+    helm.sh/chart: otel-collector-0.1.0
+    app.kubernetes.io/name: otel-collector
+    app.kubernetes.io/instance: elitea
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: otel-collector
+      app.kubernetes.io/instance: elitea
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 4317
+          protocol: TCP
+        - port: 4318
+          protocol: TCP
+      from:
+        
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: elitea
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: elitea
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - "elitea-main"
+                  - "elitea-scheduler"
+                  - "elitea-llm-gateway"
+
+

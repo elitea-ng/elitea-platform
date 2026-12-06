@@ -41,14 +41,18 @@ kind: {{ $ref.kind | default $shared.kind }}
 {{- end }}
 
 {{/*
-elitea.otelEndpoint — the OTLP/HTTP base URL a component exports to when its
-own env names none: global.otelEndpoint, else the bundled collector while
-otelCollector.enabled, else "" (no collector).
+elitea.otelEndpoint — the OTLP base URL a component exports to when its own
+env names none: global.otelEndpoint, else the bundled collector while
+otelCollector.enabled (OTLP/HTTP on the HTTP port; with
+otelCollector.mtls.enabled, OTLP/gRPC over mTLS on the gRPC port), else ""
+(no collector).
 */}}
 {{- define "elitea.otelEndpoint" -}}
 {{- $g := .Values.global | default dict -}}
 {{- if $g.otelEndpoint -}}
 {{- $g.otelEndpoint -}}
+{{- else if include "elitea.otelMtls" . -}}
+{{- printf "https://%s:%v" (include "otel-collector.fullname" .) .Values.otelCollector.service.grpcPort -}}
 {{- else if (.Values.otelCollector | default dict).enabled -}}
 {{- printf "http://%s:%v" (include "otel-collector.fullname" .) .Values.otelCollector.service.httpPort -}}
 {{- end -}}
@@ -62,6 +66,9 @@ The worker has no free env map, so it takes the derived value only.
 {{- with include "elitea.otelEndpoint" . }}
 - name: OTEL_EXPORTER_OTLP_ENDPOINT
   value: {{ . | quote }}
+{{- if include "elitea.otelMtls" $ }}
+{{- include "elitea.otelClientEnv" $ }}
+{{- end }}
 {{- else }}
 - name: OTEL_SDK_DISABLED
   value: "true"
@@ -171,6 +178,19 @@ the values (it is the first template Helm renders).
 {{- $_ := set $env "OTEL_SDK_DISABLED" "true" -}}
 {{- end -}}
 {{- end -}}
+{{- /* otelCollector.mtls.enabled: the client certificate files (each pod
+       mounts its own Secret at the same path, templates/otelCollector/_tls.tpl). */ -}}
+{{- if include "elitea.otelMtls" $ -}}
+{{- range $k, $val := (include "elitea.otelClientEnvMap" $ | fromYaml) -}}
+{{- if not (hasKey $env $k) -}}{{- $_ := set $env $k $val -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- /* elitea-main's browser-trace relay (internal/api/v2/tracing) posts
+       OTLP/HTTP; with the services on gRPC it keeps the plain HTTP port.
+       It forwards what a signed-in browser posted, not a service hop. */ -}}
+{{- if and (include "elitea.otelMtls" .) (not (get $mainEnv "ELITEA_TRACING_COLLECTOR_ENDPOINT")) -}}
+{{- $_ := set $mainEnv "ELITEA_TRACING_COLLECTOR_ENDPOINT" (printf "http://%s:%v" (include "otel-collector.fullname" .) $v.otelCollector.service.httpPort) -}}
 {{- end -}}
 {{- end }}
 

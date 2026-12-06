@@ -21,7 +21,41 @@ spec:
   policyTypes:
     - Ingress
   {{- /* A rule with an empty `from` admits every source. */}}
-  {{- if or $senders $np.otelCollector.extraIngressFrom }}
+  {{- if include "elitea.otelMtls" . }}
+  {{- /*
+    mTLS (otelCollector.mtls.enabled): the gRPC port admits the exporting
+    pods (the egress proxy too), and the plain HTTP port admits elitea-main
+    alone, for its browser-trace relay. extraIngressFrom keeps both.
+  */}}
+  {{- $grpcFrom := list }}
+  {{- with $senders }}{{- $grpcFrom = concat $grpcFrom (fromYamlArray .) }}{{- end }}
+  {{- if .Values.egressProxy.enabled }}
+  {{- $grpcFrom = concat $grpcFrom (include "elitea.netpol.peer" (dict "ctx" . "labels" (include "elitea-egress-proxy.selectorLabels" .)) | fromYamlArray) }}
+  {{- end }}
+  {{- $grpcFrom = concat $grpcFrom ($np.otelCollector.extraIngressFrom | default list) }}
+  {{- $httpFrom := list }}
+  {{- if .Values.main.enabled }}
+  {{- $httpFrom = append $httpFrom (include "elitea.netpol.mainPeer" . | fromYamlArray | first) }}
+  {{- end }}
+  {{- $httpFrom = concat $httpFrom ($np.otelCollector.extraIngressFrom | default list) }}
+  {{- if or $grpcFrom $httpFrom }}
+  ingress:
+    {{- with $grpcFrom }}
+    - ports:
+        - port: {{ $.Values.otelCollector.service.grpcPort }}
+          protocol: TCP
+      from:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+    {{- with $httpFrom }}
+    - ports:
+        - port: {{ $.Values.otelCollector.service.httpPort }}
+          protocol: TCP
+      from:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+  {{- end }}
+  {{- else if or $senders $np.otelCollector.extraIngressFrom }}
   ingress:
     - ports:
         - port: {{ .Values.otelCollector.service.grpcPort }}

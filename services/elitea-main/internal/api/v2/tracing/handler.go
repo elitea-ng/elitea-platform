@@ -69,9 +69,13 @@ type Config struct {
 	Enabled bool
 	// CollectorHTTPEndpoint is the OTLP/HTTP collector base URL `otlp`
 	// forwards to, e.g. "http://otel-collector:4318". Read from
-	// OTEL_EXPORTER_OTLP_ENDPOINT — the same env var libs/go/observability
-	// reads for elitea-main's own span export, so both paths point at one
-	// collector by construction.
+	// ELITEA_TRACING_COLLECTOR_ENDPOINT, else OTEL_EXPORTER_OTLP_ENDPOINT —
+	// the env var libs/go/observability reads for elitea-main's own span
+	// export, so both paths point at one collector unless the chart splits
+	// them. It does with the collector's mTLS on (ADR-0058 §11): the
+	// services export OTLP/gRPC with a client certificate, and this relay of
+	// what a signed-in browser posted keeps the collector's plain HTTP port,
+	// which the NetworkPolicy opens to elitea-main alone.
 	CollectorHTTPEndpoint string
 	ServiceName           string
 }
@@ -79,17 +83,22 @@ type Config struct {
 // ConfigFromEnv derives Enabled from observability.ConfigFromEnv (the exact
 // function elitea-main's own span export uses) rather than re-reading
 // OTEL_SDK_DISABLED independently, so the two can never disagree about
-// whether tracing is on. CollectorHTTPEndpoint reads OTEL_EXPORTER_OTLP_ENDPOINT
+// whether tracing is on. CollectorHTTPEndpoint reads
+// ELITEA_TRACING_COLLECTOR_ENDPOINT, then OTEL_EXPORTER_OTLP_ENDPOINT,
 // directly because it needs its own default ("http://otel-collector:4318")
 // distinct from observability.Config.OTLPEndpoint's empty-means-defer-to-the-
 // exporter's-own-env-handling default.
 func ConfigFromEnv(serviceName string) Config {
 	return Config{
 		Enabled:               observability.ConfigFromEnv(serviceName, "").Enabled,
-		CollectorHTTPEndpoint: envOr("OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel-collector:4318"),
+		CollectorHTTPEndpoint: envOr(EnvCollectorEndpoint, envOr("OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel-collector:4318")),
 		ServiceName:           serviceName,
 	}
 }
+
+// EnvCollectorEndpoint names the relay's own OTLP/HTTP collector URL; the
+// chart sets it while otelCollector.mtls.enabled moves the services to gRPC.
+const EnvCollectorEndpoint = "ELITEA_TRACING_COLLECTOR_ENDPOINT"
 
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {

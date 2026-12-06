@@ -180,8 +180,11 @@
   ports:
     - protocol: TCP
       port: {{ .Values.otelCollector.service.grpcPort }}
+    {{- /* With mTLS the services export on gRPC only; the HTTP port is elitea-main's browser relay. */}}
+    {{- if not (include "elitea.otelMtls" .) }}
     - protocol: TCP
       port: {{ .Values.otelCollector.service.httpPort }}
+    {{- end }}
 {{- end }}
 {{- end }}
 
