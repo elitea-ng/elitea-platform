@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock, MockInstance } from 'vitest';
@@ -126,7 +126,6 @@ describe('AppErrorBoundary', () => {
     const failed = await createHttpClient({ baseUrl: '/api/v2' }).get('/__support__/boom');
     expect(failed.ok).toBe(false);
 
-    const user = userEvent.setup();
     render(
       <AppErrorBoundary>
         <Bomb />
@@ -135,7 +134,10 @@ describe('AppErrorBoundary', () => {
 
     const reference = screen.getByTestId('error-boundary-support-ref');
     expect(reference.textContent).toContain('sr-0123abcd');
-    await user.click(screen.getByRole('button', { name: 'Copy reference' }));
+    // fireEvent, not userEvent: userEvent.setup() installs its own clipboard
+    // stub on navigator.clipboard, replacing the mock above.
+    fireEvent.click(screen.getByRole('button', { name: 'Copy reference' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
     expect(writeText).toHaveBeenCalledWith('sr-0123abcd');
   });
 });
