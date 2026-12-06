@@ -226,6 +226,31 @@ func TestVerdictSignalCarriesEventIDTypeConfidenceAndLocator(t *testing.T) {
 	if !strings.Contains(raw, `"locator":{"part_index":1,"start":4,"end":44}`) || strings.Contains(raw, guardTestSecret[4:12]) || strings.Contains(raw, "secrets-block") {
 		t.Fatalf("wire body = %s", raw)
 	}
+	// The refusal's support reference, minted when the refusal was decided
+	// (E6.8): random, never the event id.
+	if _, err := signalpub.ParseNoticeReference(string(s.NoticeReference)); err != nil {
+		t.Fatalf("notice reference %q: %v", s.NoticeReference, err)
+	}
+	if string(s.NoticeReference) == strings.ReplaceAll(string(s.EventID), "-", "") {
+		t.Fatal("the notice reference is the event id")
+	}
+}
+
+// TestOnlyTheRefusedVerdictCarriesTheNoticeReference: a verdict that did not
+// refuse the request (a masked secret) carries no reference (E6.8).
+func TestOnlyTheRefusedVerdictCarriesTheNoticeReference(t *testing.T) {
+	c := &signalCapture{}
+	pub := signalPublisher(t, c, 16)
+	router := &trackingRouter{}
+	h := signalGuardHandler(t, router, pub, secretsRow("input", "mask"))
+	resp, verdicts := serveLogged(t, h.Chat, blockedSecretRequest())
+	if resp.Code == http.StatusBadRequest || len(verdicts) != 1 {
+		t.Fatalf("status %d verdicts %+v", resp.Code, verdicts)
+	}
+	got := waitSignals(t, c, 1)
+	if got[0].Disposition == guardrailoutcome.DispositionBlocked || got[0].NoticeReference != "" {
+		t.Fatalf("a request that was not refused: %+v", got[0])
+	}
 }
 
 func TestStreamedOutputVerdictSignalHasNoLocator(t *testing.T) {

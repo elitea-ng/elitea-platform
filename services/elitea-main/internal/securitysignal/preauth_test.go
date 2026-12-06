@@ -358,7 +358,7 @@ func TestPreAuthFoldCountsEachSignalOnce(t *testing.T) {
 func TestPreAuthAggregationPassesThroughWhatMustStayItsOwn(t *testing.T) {
 	base := preAuthFailure("203.0.113.7", preAuthEpoch)
 	for name, mutate := range map[string]func(*Input){
-		"notice reference": func(in *Input) { in.NoticeReference = uuid.NewString() },
+		"notice reference": func(in *Input) { in.NoticeReference = NewReference() },
 		"execution":        func(in *Input) { in.ExecutionID = "exec-1" },
 		"conversation":     func(in *Input) { in.ConversationID = uuid.NewString() },
 		"evidence":         func(in *Input) { in.Evidence = &InputEvidence{Ref: "x"} },

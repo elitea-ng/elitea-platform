@@ -1,5 +1,5 @@
 {
-  "comment": "The gateway's security signal wire type, version 1 (ADR-0058 section 4, #2345 publishes, #2349 decodes). The gateway encodes body exactly (services/elitea-llm-gateway/internal/signalpub, wire_test.go) and publishes it on subject; elitea-main decodes it into the ingest value in input (gateway_wire_test.go). Change both sides together. The producer case is also encoded byte for byte by the gateway's verdict producer (internal/llmproxy/guardrail_signal_wire_test.go) and drained end to end through the real consumer (gateway_verdict_drain_postgres_integration_test.go). The self_supplied case (E1.18b #2652) carries a uuid source record and the claim ingest verifies (input.author_claim).",
+  "comment": "The gateway's security signal wire type, version 1 (ADR-0058 section 4, #2345 publishes, #2349 decodes). The gateway encodes body exactly (services/elitea-llm-gateway/internal/signalpub, wire_test.go) and publishes it on subject; elitea-main decodes it into the ingest value in input (gateway_wire_test.go). Change both sides together. The producer case is also encoded byte for byte by the gateway's verdict producer (internal/llmproxy/guardrail_signal_wire_test.go) and drained end to end through the real consumer (gateway_verdict_drain_postgres_integration_test.go). The self_supplied case (E1.18b #2652) carries a uuid source record and the claim ingest verifies (input.author_claim). The notice_reference case (E6.8 #2680) carries the support reference the gateway minted when it refused; ingest stores it in security_signal_references only.",
   "cases": [
     {
       "name": "a blocked injection with every field",
@@ -172,6 +172,35 @@
           "digest": "cd1:5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
         },
         "author_claim": true
+      }
+    },
+    {
+      "name": "a blocked secret verdict with the notice reference of the refusal (E6.8)",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\"],\"project_id\":42,\"user_id\":7,\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-06T09:00:00Z\",\"origin\":\"server\",\"notice_reference\":\"9f1c2e4a7b3d5f60812a4c6e8b0d2f41\"}",
+      "input": {
+        "event_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a70",
+        "type": "content.secret",
+        "disposition": "blocked",
+        "detector": {
+          "component": "gateway-guardrail",
+          "name": "secret-validated",
+          "type": "secrets"
+        },
+        "labels": [
+          "stage:input",
+          "route:/llm/v1/chat/completions",
+          "confidence:high"
+        ],
+        "project_id": 42,
+        "actor": {
+          "type": "user",
+          "user_id": 7,
+          "role": "subject"
+        },
+        "time": "2026-12-06T09:00:00Z",
+        "origin": "server",
+        "notice_reference": "9f1c2e4a7b3d5f60812a4c6e8b0d2f41"
       }
     }
   ]

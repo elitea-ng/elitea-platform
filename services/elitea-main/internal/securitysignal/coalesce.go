@@ -90,8 +90,9 @@ type RuleCounterLocker interface {
 	LockGroups(ctx context.Context, tx pgx.Tx, entries []Entry) error
 }
 
-// ErrInvalidReference refuses a notice reference that is not a uuid.
-var ErrInvalidReference = errors.New("security signal notice reference is not a 128-bit uuid")
+// ErrInvalidReference refuses a notice reference that is not 32 lower-case
+// hex characters (reference.go).
+var ErrInvalidReference = errors.New("security signal notice reference is not 32 lower-case hex characters")
 
 // errDuplicateReference: the notice reference is already stored, so this
 // signal was handled before (a redelivery). The savepoint is rolled back.
@@ -277,14 +278,18 @@ func writeReference(ctx context.Context, tx pgx.Tx, reference string, signalID, 
 	if reference == "" {
 		return nil
 	}
-	r := referenceRow{Reference: uuid.MustParse(reference), CreatedAt: at.UTC()}
+	ref, err := referenceUUID(reference)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrAppendFailed, err)
+	}
+	r := referenceRow{Reference: ref, CreatedAt: at.UTC()}
 	if signalID != 0 {
 		r.SignalID = &signalID
 	} else {
 		r.WindowID = &windowID
 	}
 	var one int
-	err := tx.QueryRow(ctx, insertReferenceSQL, r.Reference, r.SignalID, r.WindowID, r.CreatedAt).Scan(&one)
+	err = tx.QueryRow(ctx, insertReferenceSQL, r.Reference, r.SignalID, r.WindowID, r.CreatedAt).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errDuplicateReference
 	}
@@ -487,9 +492,9 @@ SELECT COALESCE(r.signal_id, 0), COALESCE(r.window_id, 0), COALESCE(w.summary_si
 // or window holds it. It does no access check: the read API (E5.2) scopes by
 // Reference.Partition.
 func ResolveReference(ctx context.Context, q Querier, reference string) (Reference, bool, error) {
-	ref, err := uuid.Parse(reference)
+	ref, err := referenceUUID(reference)
 	if err != nil {
-		return Reference{}, false, ErrInvalidReference
+		return Reference{}, false, err
 	}
 	var r Reference
 	err = q.QueryRow(ctx, resolveReferenceSQL, ref).Scan(&r.SignalID, &r.WindowID, &r.SummarySignalID, &r.Partition, &r.CreatedAt)

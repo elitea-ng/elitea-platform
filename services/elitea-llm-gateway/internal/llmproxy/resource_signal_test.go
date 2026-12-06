@@ -171,6 +171,10 @@ func TestEachRefusalCodeGivesOneSignalWithTheRequestLogEventID(t *testing.T) {
 			if tc.user == "7" && s.UserID != 7 {
 				t.Fatalf("user id = %d, want 7", s.UserID)
 			}
+			// The delivered refusal's support reference (E6.8).
+			if _, err := signalpub.ParseNoticeReference(string(s.NoticeReference)); err != nil {
+				t.Fatalf("notice reference %q: %v", s.NoticeReference, err)
+			}
 			// The wire body holds no message text.
 			c.mu.Lock()
 			raw := string(c.msgs[len(c.msgs)-1].Data)

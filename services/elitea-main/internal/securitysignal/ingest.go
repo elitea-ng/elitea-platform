@@ -249,10 +249,13 @@ type Input struct {
 	// (signal.src_endpoint.svc_name), one of SourceServices; any other value
 	// is dropped and counted (FieldSourceService), never stored.
 	SourceService string
-	// NoticeReference is the blocked notice's reference (E6.x): a random
-	// 128-bit value written as a uuid, never the event id. It resolves to
-	// the ledger row, or to the window when the signal is folded
-	// (ResolveReference). Empty when the signal has no notice.
+	// NoticeReference is the blocked notice's support reference (E6.8,
+	// reference.go): 16 random bytes as 32 lower-case hex characters
+	// (NewReference), never the event id. It resolves to the ledger row, or
+	// to the window when the signal is folded (ResolveReference). Empty
+	// when the producer minted none: ingest then mints one for a refusal of
+	// a notice type (NoticeKindOf). It is stored only in
+	// security_signal_references, never on the row or in the export.
 	NoticeReference string
 
 	// gatewayAPI is set by DecodeGatewaySignal only (gateway_wire.go): API
@@ -728,8 +731,10 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if in.ConversationID != "" {
 		in.ConversationID = uuid.MustParse(in.ConversationID).String()
 	}
-	if in.NoticeReference != "" {
-		in.NoticeReference = uuid.MustParse(in.NoticeReference).String()
+	if mintsReference(in) {
+		// A refusal a person can be shown always has a reference an
+		// administrator can look up (E6.8), even from a producer before it.
+		in.NoticeReference = NewReference()
 	}
 	origin := in.Origin
 	if origin == "" {
@@ -822,7 +827,7 @@ func checkInputShape(in Input) error {
 		return bad("summary")
 	}
 	if in.NoticeReference != "" {
-		ref, err := uuid.Parse(in.NoticeReference)
+		ref, err := referenceUUID(in.NoticeReference)
 		if err != nil {
 			return reject("entry", fmt.Errorf("%w: notice_reference", ErrInvalidReference))
 		}

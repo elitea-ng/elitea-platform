@@ -25,7 +25,9 @@ package llmproxy
 //     signed project, user and execution ids, the time the verdict reached
 //     its outcome (Verdict.DecidedAt);
 //   - the locator of the first finding (part index and byte range,
-//     integers), none for a streamed output verdict.
+//     integers), none for a streamed output verdict;
+//   - on the verdict that refused the request only, the support reference
+//     minted when the refusal was decided (E6.8, issue 2680).
 //
 // No content, no matched text, no row or detector name reaches a signal or a
 // log line here.
@@ -64,9 +66,13 @@ func (h *Handler) recordGuardrailVerdicts(ctx *schemas.BifrostContext, r *http.R
 	if h.signals == nil {
 		return
 	}
+	enrichment := requestlog.FromContext(ctx)
 	src := verdictSignalSource{identity: identityFromHeaders(r.Header), route: routeTemplate(r), at: time.Now()}
 	for _, v := range verdicts {
 		if s, ok := verdictSignal(v, src); ok {
+			// The verdict that refused carries the reference minted when the
+			// refusal was decided (logGuardrailRefusal); no other does.
+			s.NoticeReference = enrichment.NoticeReferenceOf(guardrailNoticeKey(&v))
 			h.signals.Publish(s)
 		}
 	}
