@@ -260,6 +260,13 @@ mod tests {
             ),
             (
                 join(&[
+                    "ANTHROPIC_API_KEY=sk-ant-api03-",
+                    "Q7f2Lk9xTq3Vb8NwR4mZp6Yc1Hd5Jg0Ks",
+                ]),
+                "llm-provider-key",
+            ),
+            (
+                join(&[
                     "DATABASE_URL=postgres://app:",
                     "s3cr3t-pw@db.internal:5432/app",
                 ]),
@@ -330,6 +337,9 @@ mod tests {
             "fn check_password(input: &str) -> bool".to_owned(),
             "eyJhbGciOi is a prefix only".to_owned(),
             "xoxb-short".to_owned(),
+            "sk-short-key".to_owned(),
+            "sk-learn-classification-toolkit-for-tabular-data".to_owned(),
+            "task-0123456789abcdef0123456789abcdef0123".to_owned(),
         ];
         for text in &cases {
             assert!(

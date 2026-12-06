@@ -16,7 +16,8 @@
   test job.
 
 **Who is affected.** Nobody who runs Elitea. There is no new setting,
-migration, metric or change in behaviour. Contributors who add a signal
+migration or metric. The proof found one gap, closed at ingest; see
+`2026-12-06-2339-signal-ingest-drops-credentials.md`. Contributors who add a signal
 producer register it with the journey
 (`services/elitea-main/internal/securitysignal/signaltest/producers.go`),
 and for a producer outside elitea-main, they add its paths to

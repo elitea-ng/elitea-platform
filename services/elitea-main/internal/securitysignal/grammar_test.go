@@ -426,6 +426,58 @@ func TestIngestDropsABadValueInEveryFieldAndKeepsTheSignal(t *testing.T) {
 	}
 }
 
+// TestIngestDropsACredentialInEveryField: a value every grammar admits (a
+// sentence for a name, a token for an id) is still dropped whole when it
+// holds a finding of the platform secret rules, and the drop is a grammar
+// drop (ADR-0058 section 7, issue 2339). Nothing is partly masked.
+func TestIngestDropsACredentialInEveryField(t *testing.T) {
+	key := "sk-" + "ant-api03-" + "Q7f2Lk9xTq3Vb8NwR4mZp6Yc1Hd5Jg0Ks"
+	sentence := "here is my key " + key + " please use it"
+	prov := func(in *Input) *InputProvenance {
+		if in.Provenance == nil {
+			in.Provenance = &InputProvenance{Kind: "attachment"}
+		}
+		return in.Provenance
+	}
+	cases := []badField{
+		{FieldToolkit, func(in *Input) { prov(in).Toolkit = sentence }, func(in Input) bool { return in.Provenance.Toolkit == "" }},
+		{FieldMCPServer, func(in *Input) { prov(in).MCPServer = sentence }, func(in Input) bool { return in.Provenance.MCPServer == "" }},
+		{FieldDocumentID, func(in *Input) { prov(in).DocumentID = sentence }, func(in Input) bool { return in.Provenance.DocumentID == "" }},
+		{FieldSourceRecordID, func(in *Input) { prov(in).SourceRecordID = key }, func(in Input) bool { return in.Provenance.SourceRecordID == "" }},
+		{FieldLabels, func(in *Input) { in.Labels = []string{"ok", "reason:" + key, sentence} }, func(in Input) bool { return slices.Equal(in.Labels, []string{"ok"}) }},
+		{FieldStepRef, func(in *Input) { in.Locator = &SignalLocator{StepRef: key} }, func(in Input) bool { return in.Locator.StepRef == "" }},
+		{FieldEvidenceRef, func(in *Input) { in.Evidence = &InputEvidence{Ref: "ref:" + key} }, func(in Input) bool { return in.Evidence.Ref == "" }},
+		{FieldTargetID, func(in *Input) { in.Target = &Target{Type: "application", ID: key} }, func(in Input) bool { return in.Target == nil }},
+		{FieldAPI, func(in *Input) { in.API = sentence }, func(in Input) bool { return in.API == "" }},
+	}
+	ing := NewIngester(IngesterConfig{Keys: testKeys()})
+	for _, bf := range cases {
+		t.Run(bf.field, func(t *testing.T) {
+			in := validInput()
+			bf.set(&in)
+			p, err := ing.prepare(context.Background(), &recordingTx{}, in)
+			if err != nil {
+				t.Fatalf("a credential in an optional string rejected the signal: %v", err)
+			}
+			if !bf.empty(p.in) {
+				t.Fatalf("the credential was kept: %s", bf.field)
+			}
+			want := 1
+			if bf.field == FieldLabels {
+				want = 2
+			}
+			if len(p.drops) != want {
+				t.Fatalf("drops %+v, want %d grammar drop(s) of %s", p.drops, want, bf.field)
+			}
+			for _, d := range p.drops {
+				if d != (FieldDrop{Field: bf.field, Reason: DropGrammar}) {
+					t.Fatalf("drop %+v, want a grammar drop of %s", d, bf.field)
+				}
+			}
+		})
+	}
+}
+
 func TestGoodValuesAreKeptInTheirNormalForm(t *testing.T) {
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
 	in := validInput()
