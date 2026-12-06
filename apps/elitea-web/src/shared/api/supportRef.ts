@@ -10,15 +10,18 @@
  * The reference is shown to the person and copied by them, nothing else. It
  * never goes into a URL and never into anything the client sends elsewhere.
  */
-import type { HttpFailure } from './http';
-
 const SUPPORT_REF_HEADER = 'x-elitea-support-ref';
 const MAX_REF_LENGTH = 128;
 const SAFE_REF = /^[A-Za-z0-9_.:-]+$/;
 /** How long the last reference stays "the reference of the error being shown". */
 const RECENT_MS = 10_000;
 
-type HttpStatusFailure = Extract<HttpFailure, { kind: 'http' }>;
+/**
+ * The `http` variant of `HttpFailure`, written out here rather than imported:
+ * http.ts imports this module, so this one depends on nothing of http.ts (no
+ * import cycle). It is structurally the same type.
+ */
+type HttpStatusFailure = { kind: 'http'; status: number; url: string; body: unknown; supportRef?: string };
 
 /** A value that can be shown and copied as a reference, or `undefined`. */
 function safeRef(value: unknown): string | undefined {
