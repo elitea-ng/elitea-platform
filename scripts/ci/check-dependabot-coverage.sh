@@ -79,6 +79,7 @@ libs/rust/local-tools/tests/fixtures/projects/go/go.mod run_tests detection fixt
 libs/rust/local-tools/tests/fixtures/projects/jest/package.json run_tests detection fixture (#1224): a marker the project detector reads; never installed
 libs/rust/local-tools/tests/fixtures/projects/pytest/pyproject.toml run_tests detection fixture (#1224): a marker the project detector reads; never installed
 libs/rust/local-tools/tests/fixtures/projects/vitest/package.json run_tests detection fixture (#1224): a marker the project detector reads; never installed
+libs/rust/untrusted-envelope/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member (ring and serde_json, also in the worker, DeepWiki engine and desktop locks that the cargo entries scan)
 libs/rust/workspace-runner/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/workspace-store/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/model-client/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member

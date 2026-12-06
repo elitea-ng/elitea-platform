@@ -490,6 +490,7 @@ impl Pipeline<'_> {
             &repository,
             &branch,
             self.environment.structure.structured_analysis,
+            Some(&wiki_id),
         )
         .await?;
         drop(discovery);
@@ -533,7 +534,7 @@ impl Pipeline<'_> {
                 plugin_mount: PluginMount::new(Some(root.clone())),
             },
             chat,
-            settings: PageSettings::new(repository.clone()),
+            settings: PageSettings::new(repository.clone()).with_record(wiki_id.clone()),
             stop: context.stop_signal(),
             thinking: Some(Arc::new(move |text: String| thinking.thinking(text))),
         });

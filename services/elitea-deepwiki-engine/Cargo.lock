@@ -652,6 +652,7 @@ dependencies = [
  "elitea-pg-migrate",
  "elitea-platform-rpc",
  "elitea-repo-ingest",
+ "elitea-untrusted-envelope",
  "elitea-vector-index",
  "fancy-regex 0.20.0",
  "globset",
@@ -796,6 +797,14 @@ dependencies = [
  "tonic",
  "tracing",
  "zeroize",
+]
+
+[[package]]
+name = "elitea-untrusted-envelope"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "serde_json",
 ]
 
 [[package]]

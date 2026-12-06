@@ -62,6 +62,8 @@ mod approved_calls_pg_tests;
 #[cfg(test)]
 pub(crate) mod assembly_tests;
 #[cfg(test)]
+mod assembly_user_turn_tests;
+#[cfg(test)]
 mod client_frames_tests;
 #[cfg(test)]
 mod context_management_tests;
