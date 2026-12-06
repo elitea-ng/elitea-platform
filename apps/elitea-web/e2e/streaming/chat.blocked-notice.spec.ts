@@ -33,6 +33,9 @@ const USER_ID = '00000000-0000-4000-8000-000000002423';
 const ANSWER_ID = '00000000-0000-4000-8000-000000002424';
 const EXECUTION_ID = 'e2e0blockednotice000000000000001';
 
+/** The answer's run events, the stream the page reattaches to. */
+const EVENTS_URL = /\/api\/v2\/executions\/.*\/events/;
+
 /** Strings a refusal notice must never show. */
 const MARKERS = { entry: 'entry-marker-q7x2', detector: 'detector-marker-z3k9', label: 'label-marker-w4n8', score: '0.123456789' };
 
@@ -98,7 +101,7 @@ async function serve(page: Page, projectId: string, conversationId: string, noti
   await page.route(/\/elitea_core\/guardrail_notices\/prompt_lib\//, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(noticesAnswer(notice)) }),
   );
-  await page.route(/\/api\/v2\/executions\/.*\/events/, (route) =>
+  await page.route(EVENTS_URL, (route) =>
     route.fulfill({ status: 200, contentType: 'text/event-stream', body: failureEvents(conversationId, notice) }),
   );
 }
@@ -125,7 +128,13 @@ test.describe('blocked notice in the chat (fixture)', () => {
     const notice = BLOCKED_NOTICE_EXAMPLES[example] ?? {};
     test(`${String(notice['kind'])}: the kind's text, the reference and nothing of the detector`, async ({ page }) => {
       await serve(page, projectId, conversationId, notice);
+      // The explicit signal that the page reattached to the answer's stream:
+      // the faked events request. Asserting on the card before it raced the
+      // reattach, which a page whose project resolved after the transcript
+      // used to skip for good (issue 2423 follow-up).
+      const streamAttached = page.waitForRequest(EVENTS_URL);
       await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
+      await streamAttached;
 
       const card = page.getByTestId('blocked-notice').first();
       await expect(card).toContainText(text, { timeout: 20_000 });

@@ -38,4 +38,25 @@ describe('useReattachSeededTurn (#6654)', () => {
     renderHook(() => useReattachSeededTurn({ messages: [question, inFlight], conversationUuid: 'uuid-2', reattach: () => true, onReattached }));
     expect(onReattached).toHaveBeenCalledTimes(1);
   });
+
+  it('tries again when a refused attempt\'s inputs become ready (the transcript before the project)', () => {
+    // Before the project resolves the transport refuses; a new reattach
+    // (built once the project is known) must still open the stream.
+    const refused = vi.fn(() => false);
+    const opened = vi.fn(() => true);
+    const onReattached = vi.fn();
+    const { rerender } = renderHook((props: { reattach: () => boolean }) => useReattachSeededTurn({
+      messages: [question, inFlight], conversationUuid: 'uuid-1', reattach: props.reattach, onReattached,
+    }), { initialProps: { reattach: refused } });
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(onReattached).not.toHaveBeenCalled();
+
+    rerender({ reattach: opened });
+    expect(opened).toHaveBeenCalledExactlyOnceWith({ executionId: 'exec-1', messageId: 'a1', questionId: 'q1' });
+    expect(onReattached).toHaveBeenCalledTimes(1);
+
+    // Opened once: no second attempt.
+    rerender({ reattach: vi.fn(() => true) });
+    expect(onReattached).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,7 +1,14 @@
 /**
  * Reopen the stream of a turn that was in flight when this conversation was
- * loaded (#6654). One attempt per conversation and execution: the transport
- * replays the whole durable log, so a second attempt would only repeat it.
+ * loaded (#6654). One successful attempt per conversation and execution: the
+ * transport replays the whole durable log, so a second one would only repeat
+ * it.
+ *
+ * An attempt the transport refuses (the project is not resolved yet, or the
+ * transport still owns a run) is not counted: the transcript can arrive
+ * before the project does, and counting that refusal left the answer
+ * streaming forever with no stream behind it. The effect runs again when
+ * `reattach` changes, which it does once its inputs are ready.
  */
 import { useEffect, useMemo, useRef } from 'react';
 
@@ -29,7 +36,8 @@ export function useReattachSeededTurn({ messages, conversationUuid, reattach, on
     if (conversationUuid === undefined || executionId === undefined || messageId === undefined) return;
     const key = `${conversationUuid}:${executionId}`;
     if (attempted.current.has(key)) return;
+    if (!reattach({ executionId, messageId, ...(questionId !== undefined ? { questionId } : {}) })) return;
     attempted.current.add(key);
-    if (reattach({ executionId, messageId, ...(questionId !== undefined ? { questionId } : {}) })) onReattachedRef.current?.();
+    onReattachedRef.current?.();
   }, [conversationUuid, executionId, messageId, questionId, reattach]);
 }
