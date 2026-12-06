@@ -300,6 +300,9 @@ func (e Entry) validate() error {
 	if e.ClientKeyDigest != "" && !keyedShaped(e.ClientKeyDigest) {
 		return bad("client_key_digest (a keyed digest)")
 	}
+	if e.ClientKeyPrefixDigest != "" && !keyedShaped(e.ClientKeyPrefixDigest) {
+		return bad("client key prefix digest (a keyed digest)")
+	}
 	if c := e.Correlation; c != nil {
 		if c.ConversationID != "" {
 			if _, err := uuid.Parse(c.ConversationID); err != nil {
