@@ -1,6 +1,6 @@
 /**
  * One sub-agent lane (issue 1924): the row a `spawn_agent` child gets, with
- * its avatar, name, "Temporary" badge, steps and tokens, status, and, opened,
+ * its avatar, name, "Subagent" badge, steps and tokens, status, and, opened,
  * its own items and its report. Open while the child runs; once it settled,
  * the person's choice.
  *

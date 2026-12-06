@@ -194,7 +194,7 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
     const draft = actions[i]!;
     const key = draft.id || `${draft.type}-${i}`;
     if (isReasoningAction(draft)) {
-      if (draft['hasThinking'] === false) {
+      if (draft['hasThinking'] === false && !draft.isError && draft.status !== 'error') {
         continue;
       }
       const content = typeof draft.thinking === 'string' && draft.thinking.trim()

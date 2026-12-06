@@ -133,10 +133,11 @@ function renderTimelineAction(
   return <ActionRow key={key} action={action} inSubAgent={inSubAgent} />;
 }
 
-function isNonThinkingCoordinatorStep(draft: ToolActionDraft): boolean {
+function isNonThinkingStep(draft: ToolActionDraft): boolean {
   if (!isReasoningAction(draft)) return false;
-  if (draft.parent_agent_name || draft.parent_agent_call_id) return false;
+  if (draft.isError || draft.status === 'error') return false;
   if (draft['hasThinking'] === false) return true;
+  if (draft.parent_agent_name || draft.parent_agent_call_id) return false;
   return (
     draft.traceStepId === undefined &&
     typeof draft.thinking === 'string' &&
@@ -308,7 +309,7 @@ export function ApplicationAnswerThinking({
     () =>
       actions.filter((action) => {
         const draft = asDraft(action);
-        return !isOrchestratorPlumbingAction(draft) && !isNonThinkingCoordinatorStep(draft);
+        return !isOrchestratorPlumbingAction(draft) && !isNonThinkingStep(draft);
       }),
     [actions],
   );

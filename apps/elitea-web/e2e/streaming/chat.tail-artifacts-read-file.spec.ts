@@ -349,8 +349,9 @@ async function liveToolPinText(page: Page, toolName: string, minimumLength: numb
             }
           }
           if ((await pin.count()) === 0) return 0;
-          if ((await pin.getAttribute('aria-expanded')) !== 'true') {
-            await pin.click({ timeout: 5_000 }).catch(() => undefined);
+          const toggle = pin.locator('button[aria-expanded]').first();
+          if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+            await toggle.click({ timeout: 5_000 }).catch(() => undefined);
           }
           await pin
             .getByTestId('chat-tool-action-view-details')

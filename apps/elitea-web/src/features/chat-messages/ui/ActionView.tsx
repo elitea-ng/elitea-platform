@@ -16,7 +16,7 @@ import { convertJsonToString } from '@/shared/lib/json';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { fanoutMemberPreview } from '../lib/fanoutMemberDetails';
-import { formatActionsDuration, resolveSemanticStepPresentation } from '../lib/stepCategory';
+import { buildActionMetaLine, resolveSemanticStepPresentation } from '../lib/stepCategory';
 import { useTraceStepDetail } from '../model/traceStepDetail';
 import { BudgetUsageLink, toolResultBudgetCode } from './error-trace/BudgetUsageLink';
 import { PullRequestLink } from './PullRequestLink';
@@ -110,37 +110,6 @@ function errorWashSurface(theme: Theme): string {
   return `color-mix(in srgb, ${theme.vars.palette.role.danger} 10%, ${theme.vars.palette.role.elevated})`;
 }
 
-function formatActionElapsed(action: ActionViewProps['action']): string {
-  const startRaw = action.created_at;
-  const endRaw = action.ended_at ?? action.timestamp;
-  if (typeof startRaw === 'string' && typeof endRaw === 'string') {
-    const startMs = new Date(startRaw).getTime();
-    const endMs = new Date(endRaw).getTime();
-    if (!Number.isNaN(startMs) && !Number.isNaN(endMs)) {
-      const deltaMs = Math.max(0, endMs - startMs);
-      if (deltaMs > 0 && deltaMs < 1000) return `${deltaMs}ms`;
-      if (deltaMs >= 1000) return formatActionsDuration([action], action.status === 'processing');
-    }
-  }
-  return '';
-}
-
-function resolveActionStatusText(status: string | undefined, isError: boolean): string {
-  if (isError) return t('features.chatMessages.stepMetaError', 'Failed');
-  if (status === 'processing' || status === 'running') return t('features.chatMessages.statusRunning', 'Running');
-  if (status === 'cancelled') return t('features.chatMessages.stepMetaCancelled', 'Cancelled');
-  if (status === 'action_required') return t('features.chatMessages.stepMetaActionRequired', 'Action required');
-  return t('features.chatMessages.stepMetaComplete', 'Complete');
-}
-
-function buildActionMetaLine(action: ActionViewProps['action'], stepTitle: string, isError: boolean): string {
-  const elapsed = formatActionElapsed(action);
-  const statusText = resolveActionStatusText(action.status, isError);
-  const rawName = (action.name ?? '').trim();
-  const slug = rawName && rawName.toLowerCase() !== stepTitle.toLowerCase() ? rawName : '';
-  return [elapsed, statusText, slug].filter(Boolean).join(' · ');
-}
-
 function normalizeCandidateOutput(raw: string): string {
   const trimmed = raw.trim();
   return trimmed.toLowerCase() === 'error' ? '' : trimmed;
@@ -197,7 +166,6 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
       <Box
         data-testid="chat-tool-action"
         data-tool-action-name={action.name ?? ''}
-        aria-expanded={expanded}
         onClick={handleToggle}
         sx={(theme: Theme) => ({
           px: 1,
@@ -221,7 +189,27 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
           },
         })}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+        <Box
+          component="button"
+          type="button"
+          aria-expanded={expanded}
+          onClick={(event: MouseEvent<HTMLButtonElement>) => {
+            event.stopPropagation();
+            handleToggle();
+          }}
+          sx={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 0.5,
+            minWidth: 0,
+            border: 'none',
+            background: 'transparent',
+            p: 0,
+            textAlign: 'left',
+            cursor: 'pointer',
+          }}
+        >
           <Box
             component="span"
             aria-hidden="true"

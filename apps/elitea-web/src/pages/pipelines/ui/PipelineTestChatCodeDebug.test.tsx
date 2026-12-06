@@ -116,6 +116,7 @@ async function openGroupedExport(user: ReturnType<typeof userEvent.setup>) {
   // plain pipeline node (`getSubAgentName`, EliteaUI #5389) — no accordion.
   expect(screen.queryByTestId(/^chat-answer-nested-agent-accordion-summary-/)).toBeNull();
   await user.click(screen.getByText('debug_probe / debug export'));
+  await user.click(screen.getByTestId('chat-tool-action-view-details'));
   expect(await screen.findByRole('dialog')).toHaveTextContent('Code debug · debug_probe · attempt 1');
   expect(artifactReads).toBe(0);
 }

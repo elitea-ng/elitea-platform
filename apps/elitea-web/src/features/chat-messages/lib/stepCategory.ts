@@ -1,3 +1,5 @@
+import { t } from '@/shared/i18n';
+
 export type SemanticStepCategory = 'context' | 'skill' | 'mcp' | 'toolkit';
 
 const ORCHESTRATOR_PLUMBING_TOOL_NAMES = new Set([
@@ -326,4 +328,43 @@ export function formatActionsDuration(
   const effectiveEnd = isStreaming && liveNowMs !== undefined ? Math.max(maxEnd === -Infinity ? minStart : maxEnd, liveNowMs) : maxEnd;
   if (effectiveEnd === -Infinity) return '<1s';
   return formatCompactDuration(minStart, effectiveEnd);
+}
+
+interface ActionMetaInput {
+  readonly name?: string | undefined;
+  readonly status?: string | undefined;
+  readonly timestamp?: string | undefined;
+  readonly created_at?: unknown;
+  readonly ended_at?: unknown;
+}
+
+function formatActionElapsed(action: ActionMetaInput): string {
+  const startRaw = action.created_at;
+  const endRaw = action.ended_at ?? action.timestamp;
+  if (typeof startRaw === 'string' && typeof endRaw === 'string') {
+    const startMs = new Date(startRaw).getTime();
+    const endMs = new Date(endRaw).getTime();
+    if (!Number.isNaN(startMs) && !Number.isNaN(endMs)) {
+      const deltaMs = Math.max(0, endMs - startMs);
+      if (deltaMs > 0 && deltaMs < 1000) return `${deltaMs}ms`;
+      if (deltaMs >= 1000) return formatActionsDuration([action], action.status === 'processing');
+    }
+  }
+  return '';
+}
+
+function resolveActionStatusText(status: string | undefined, isError: boolean): string {
+  if (isError) return t('features.chatMessages.stepMetaError', 'Failed');
+  if (status === 'processing' || status === 'running') return t('features.chatMessages.statusRunning', 'Running');
+  if (status === 'cancelled') return t('features.chatMessages.stepMetaCancelled', 'Cancelled');
+  if (status === 'action_required') return t('features.chatMessages.stepMetaActionRequired', 'Action required');
+  return t('features.chatMessages.stepMetaComplete', 'Complete');
+}
+
+export function buildActionMetaLine(action: ActionMetaInput, stepTitle: string, isError: boolean): string {
+  const elapsed = formatActionElapsed(action);
+  const statusText = resolveActionStatusText(action.status, isError);
+  const rawName = (action.name ?? '').trim();
+  const slug = rawName && rawName.toLowerCase() !== stepTitle.toLowerCase() ? rawName : '';
+  return [elapsed, statusText, slug].filter(Boolean).join(' · ');
 }

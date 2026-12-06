@@ -158,7 +158,7 @@ All Web checks run inside `apps/elitea-web/` with Node `v24.19.0` (`PATH="/opt/h
 - `node scripts/check-stale-disclosure.mjs`: **OK** (`10` claims, `10` probes).
 - `node scripts/check-layer-cycle.mjs`: **OK** (`6382` modules, `28294` dependencies, `0` errors/warnings).
 - `node scripts/check-dead-code.mjs`: **OK** (Knip `0` unused exports/files across `8082` project / `1777` entry files).
-- `npx vitest run src/entities/message/ src/features/chat-messages/ src/shared/ui/sub-agent-lane/ src/features/workspace/ui/SubAgentLanes.test.tsx`: **112 test files passed (112)**, **1161 passed | 2 expected fail (1163)** (`0` failed, `0` skipped).
+- `npx vitest run src/features/chat-messages src/entities/message src/widgets/chat-box src/shared/ui/sub-agent-lane src/features/workspace src/pages/pipelines/ui/PipelineTestChatCodeDebug.test.tsx`: **215 test files passed (215)**, **2129 passed | 2 expected fail (2131)** (`0` unexpected failures, `0` skipped).
 - `npm audit --omit=dev`: reported **4 pre-existing high advisories** (`dompurify <=3.4.18` × 2, `ws 8.0.0 - 8.22.2` / `engine.io-client` / `socket.io-client` × 2); `0` new dependencies added (`package.json` and `package-lock.json` unmodified).
 - Secret scan (`git diff | grep -iE ...`): **`SECRET_SCAN_CLEAN`**.
 

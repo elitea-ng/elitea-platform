@@ -1,7 +1,7 @@
 /**
  * A cloud answer's temporary sub-agents (client contract 1.48, ADR-0050
  * decision 4), under the answer's thinking: one row per child with its
- * dashed-ring avatar (the image of its profile's avatar key, else the brand mark), its profile name, a "Temporary" badge, its steps and
+ * dashed-ring avatar (the image of its profile's avatar key, else the brand mark), its profile name, a "Subagent" badge, its steps and
  * tokens and its status; opened, its own tool calls and its final answer.
  * Open while the child runs. The lane is the shared `SubAgentLaneCard`
  * (issue 1924), the one the workspace transcript draws too.
