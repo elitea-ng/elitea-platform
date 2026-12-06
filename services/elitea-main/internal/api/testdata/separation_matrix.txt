@@ -378,6 +378,7 @@ allowed allowed refused refused refused refused allowed    allowed    write   DE
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/elitea_core/register_descriptor/{projectID} -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/elitea_core/register_descriptor/{projectID}/activate -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/elitea_core/register_descriptor/{projectID}/deactivate -
+allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/elitea_core/user_activity_summary/administration -
 allowed allowed allowed refused refused refused allowed    allowed    write   DELETE /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} -
 allowed allowed allowed allowed refused refused allowed    allowed    read    GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} -
 allowed allowed allowed refused refused refused allowed    allowed    write   PUT /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} -

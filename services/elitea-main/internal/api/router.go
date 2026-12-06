@@ -6383,6 +6383,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// no route and no handler at all before this unit.
 				r.With(requireAuditTrail).
 					Get("/project_user_activity/{mode}", coreHandler.ProjectUserActivity)
+				// One person's model calls per day across projects, the
+				// User activity drawer's summary strip (ADR-0058 E10.4b).
+				// Counts only, behind the drawer's own gate.
+				r.With(requireAuditTrail).
+					Get("/user_activity_summary/administration", coreHandler.UserActivitySummary)
 			})
 
 			// === Social plugin ===

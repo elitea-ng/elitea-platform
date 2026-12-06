@@ -2113,6 +2113,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/upload_icon/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/upload_skill_icon/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/usage/prompt_lib/{projectID}/usage",
+		"GET /api/v2/elitea_core/user_activity_summary/administration",
 		"GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}",
 		"GET /api/v2/elitea_core/user_budget/prompt_lib/{projectID}/user_budget/{userID}",
 		"GET /api/v2/elitea_core/user_budgets/administration/{projectID}",

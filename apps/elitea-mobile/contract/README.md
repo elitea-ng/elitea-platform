@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.76
+
+| Area | What |
+|---|---|
+| User activity summary (ADR-0058 E10.4b, issue 2707) | One admin read enters the spec (`getUserActivitySummary`). It is not a `client` operation: the app uses none, and the generated client changes only in its contract header. |
+
 ## Client contract 1.74
 
 | Area | What |

@@ -59,6 +59,14 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `api.invalid_request` | The request is invalid or malformed. | Check the request path, query parameters, headers, and JSON body, then try again. | user | no | elitea-main |
 | `api.not_found` | The requested resource was not found. | Check the identifier and project, then try again. | user | no | elitea-main |
 
+### audit
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `audit.activity_user_invalid` | The activity summary needs one user, named by a positive whole number. | Open the summary from the user's row on the Users page. | user | no | elitea-main |
+| `audit.activity_user_not_found` | No account exists for this user, so there is no activity summary to show. | Reload the Users page; the account was deleted or erased. | user | no | elitea-main |
+| `audit.activity_window_invalid` | The activity summary needs a window with both dates that spans at most 90 days. | Choose a shorter range in the drawer, then try again. | user | no | elitea-main |
+
 ### auth
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

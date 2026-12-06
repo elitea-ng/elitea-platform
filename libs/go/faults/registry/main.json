@@ -520,6 +520,30 @@
       "audience": "both",
       "retryable": "yes",
       "owner": "elitea-main"
+    },
+    {
+      "code": "audit.activity_user_invalid",
+      "sentence": "The activity summary needs one user, named by a positive whole number.",
+      "action": "Open the summary from the user's row on the Users page.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "audit.activity_window_invalid",
+      "sentence": "The activity summary needs a window with both dates that spans at most 90 days.",
+      "action": "Choose a shorter range in the drawer, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "audit.activity_user_not_found",
+      "sentence": "No account exists for this user, so there is no activity summary to show.",
+      "action": "Reload the Users page; the account was deleted or erased.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

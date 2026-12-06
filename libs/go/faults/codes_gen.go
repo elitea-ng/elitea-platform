@@ -34,6 +34,12 @@ const (
 	ApiInvalidRequest Code = "api.invalid_request"
 	// The requested resource was not found.
 	ApiNotFound Code = "api.not_found"
+	// The activity summary needs one user, named by a positive whole number.
+	AuditActivityUserInvalid Code = "audit.activity_user_invalid"
+	// No account exists for this user, so there is no activity summary to show.
+	AuditActivityUserNotFound Code = "audit.activity_user_not_found"
+	// The activity summary needs a window with both dates that spans at most 90 days.
+	AuditActivityWindowInvalid Code = "audit.activity_window_invalid"
 	// The assertion request has a missing or invalid login request cookie.
 	AuthSamlMissingCookie Code = "auth.saml_missing_cookie"
 	// The assertion request is missing SAMLResponse.
