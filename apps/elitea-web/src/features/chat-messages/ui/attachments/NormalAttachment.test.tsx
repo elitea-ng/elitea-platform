@@ -22,11 +22,18 @@ const ATTACHMENT = { name: 'report.pdf' } as unknown as Attachment;
 
 describe('NormalAttachment', () => {
   it('renders only the file name and the icon glyphs, with no source comments', () => {
-    render(<NormalAttachment attachment={ATTACHMENT} preview />);
+    render(<NormalAttachment attachment={ATTACHMENT} preview onRemoveAttachment={vi.fn()} />);
 
     const card = screen.getByTestId('chat-artifact-file-card');
     expect(card.textContent).not.toContain('eslint-disable');
     expect(card.textContent).toBe('report.pdf👁↓✕');
+  });
+
+  it('omits the remove icon in read-only mode when onRemoveAttachment is omitted', () => {
+    render(<NormalAttachment attachment={ATTACHMENT} preview />);
+
+    const card = screen.getByTestId('chat-artifact-file-card');
+    expect(card.textContent).toBe('report.pdf👁↓');
   });
 });
 

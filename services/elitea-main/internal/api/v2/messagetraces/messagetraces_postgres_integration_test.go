@@ -472,3 +472,100 @@ func TestTraceDetailRequiresTheOwningGroup(t *testing.T) {
 		}
 	}
 }
+
+func TestTraceListingLegacyDisplayTargetFallbackAndNoDetoast(t *testing.T) {
+	pool, router := newTracesEnvironment(t)
+	schema := pgx.Identifier{fmt.Sprintf("p_%d", traceProjectID)}.Sanitize()
+
+	_, err := pool.Exec(context.Background(), fmt.Sprintf(`
+INSERT INTO %s.chat_message_trace_step
+    (id, message_group_id, kind, has_visible_content, started_at, tool_name, tool_inputs, attrs)
+VALUES
+    (9201, 11, 'tool_call', TRUE, $1, '  Load_Skill ', '{"skill":"w3a-multi-artifact-skill"}'::jsonb, NULL),
+    (9202, 11, 'tool_call', TRUE, $2, 'LAUNCH_CAPABILITY', '{"kind":"Pipeline","id":"0042"}'::jsonb, '{"tool_meta":{"name":"launch_capability"}}'::jsonb),
+    (9203, 11, 'tool_call', TRUE, $3, 'read_skill_file', '"not-an-object"'::jsonb, '{}'::jsonb),
+    (9204, 11, 'tool_call', TRUE, $4, 'launch_capability', '{"kind":"agent","id":"abc"}'::jsonb, '{}'::jsonb),
+    (9205, 11, 'tool_call', TRUE, $5, 'load_skill', '{"skill":"should-not-detoast"}'::jsonb, '{"tool_meta":{"display_target":""}}'::jsonb)`, schema),
+		at(40*time.Second), at(41*time.Second), at(42*time.Second), at(43*time.Second), at(44*time.Second))
+	if err != nil {
+		t.Fatalf("insert fallback fixtures: %v", err)
+	}
+
+	body := decodeTraces(t, tracesDo(t, router,
+		fmt.Sprintf("/message_traces/prompt_lib/%d/%d?message_group_id=11", traceProjectID, traceConversationID)),
+		http.StatusOK)
+
+	byID := map[string]map[string]any{}
+	for _, raw := range body["rows"].([]any) {
+		row := raw.(map[string]any)
+		byID[fmt.Sprint(row["id"])] = row
+	}
+
+	readMeta := func(id string) map[string]any {
+		row, ok := byID[id]
+		if !ok {
+			t.Fatalf("missing row %s", id)
+		}
+		attrs, _ := row["attrs"].(map[string]any)
+		tm, _ := attrs["tool_meta"].(map[string]any)
+		return tm
+	}
+
+	if got := readMeta("9201")["display_target"]; got != "w3a-multi-artifact-skill" {
+		t.Fatalf("row 9201 display_target = %v, want w3a-multi-artifact-skill", got)
+	}
+	if tm9202 := readMeta("9202"); tm9202["display_target"] != "pipeline #42" || tm9202["agent_type"] != "pipeline" {
+		t.Fatalf("row 9202 tool_meta = %#v, want display_target=pipeline #42 and agent_type=pipeline", tm9202)
+	}
+	if got := readMeta("9203")["display_target"]; got != nil && got != "" {
+		t.Fatalf("row 9203 (non-object tool_inputs) display_target = %v, want empty", got)
+	}
+	if got := readMeta("9204")["display_target"]; got != nil && got != "" {
+		t.Fatalf("row 9204 (non-numeric id) display_target = %v, want empty", got)
+	}
+	if tm9205 := readMeta("9205"); tm9205["display_target"] != "" {
+		t.Fatalf("row 9205 (explicit empty sentinel) display_target = %#v, want empty string", tm9205["display_target"])
+	}
+
+	_, err = pool.Exec(context.Background(), fmt.Sprintf(`
+INSERT INTO %s.chat_message_trace_step
+    (id, message_group_id, kind, has_visible_content, started_at, text, thinking, attrs)
+VALUES
+    (9206, 11, 'thinking_step', TRUE, $1, 'Final answer text', '', NULL),
+    (9207, 11, 'thinking_step', TRUE, $2, '', 'Intermediate reasoning', '{}'::jsonb),
+    (9208, 11, 'thinking_step', TRUE, $3, 'Ignored sentinel', 'should-not-detoast', '{"has_thinking":false}'::jsonb)`, schema),
+		at(45*time.Second), at(46*time.Second), at(47*time.Second))
+	if err != nil {
+		t.Fatalf("insert thinking fallback fixtures: %v", err)
+	}
+
+	body = decodeTraces(t, tracesDo(t, router,
+		fmt.Sprintf("/message_traces/prompt_lib/%d/%d?message_group_id=11", traceProjectID, traceConversationID)),
+		http.StatusOK)
+	byID = map[string]map[string]any{}
+	for _, raw := range body["rows"].([]any) {
+		row := raw.(map[string]any)
+		byID[fmt.Sprint(row["id"])] = row
+	}
+	readHasThinking := func(id string) bool {
+		row, ok := byID[id]
+		if !ok {
+			t.Fatalf("missing thinking row %s", id)
+		}
+		attrs, _ := row["attrs"].(map[string]any)
+		flag, ok := attrs["has_thinking"].(bool)
+		if !ok {
+			t.Fatalf("row %s missing boolean has_thinking in attrs: %#v", id, attrs)
+		}
+		return flag
+	}
+	if readHasThinking("9206") {
+		t.Fatalf("row 9206 (empty thinking) expected has_thinking=false")
+	}
+	if !readHasThinking("9207") {
+		t.Fatalf("row 9207 (non-empty thinking) expected has_thinking=true")
+	}
+	if readHasThinking("9208") {
+		t.Fatalf("row 9208 (explicit sentinel has_thinking=false) expected has_thinking=false")
+	}
+}

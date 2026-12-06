@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
@@ -8,6 +8,9 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { t } from '@/shared/i18n';
 import { CodeDebugTraceArtifact } from '@/shared/ui/CodeDebugArtifact';
+import { calmPlainPreSx } from './CalmActivity.styles';
+
+const LazyToolModal = lazy(() => import('../ToolModal').then((module) => ({ default: module.ToolModal })));
 
 interface TraceReference {
   readonly projectId: string;
@@ -92,7 +95,16 @@ const stepSlotSx = (isError: boolean) => ({
   details: { px: 1.5, pb: 1.5, pt: 0.5 },
 });
 
-function TraceDetail({ detail }: { readonly detail: MessageTraceStepDetail }): ReactNode {
+function TraceDetail({
+  detail,
+  stepName,
+  onOpenModal,
+}: {
+  readonly detail: MessageTraceStepDetail;
+  readonly stepName: string;
+  readonly onOpenModal: () => void;
+}): ReactNode {
+  const hasIo = detail.tool_inputs != null || detail.tool_output != null;
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
       {detail.tool_inputs != null && (
@@ -106,7 +118,7 @@ function TraceDetail({ detail }: { readonly detail: MessageTraceStepDetail }): R
         </Typography>
       )}
       {detail.thinking && (
-        <Typography variant="bodySmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, fontStyle: 'italic' })}>
+        <Typography component="pre" variant="bodySmall" sx={calmPlainPreSx}>
           {detail.thinking}
         </Typography>
       )}
@@ -114,6 +126,18 @@ function TraceDetail({ detail }: { readonly detail: MessageTraceStepDetail }): R
         <Typography variant="bodySmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.text })}>
           {detail.text}
         </Typography>
+      )}
+      {hasIo && (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <BaseBtn
+            size="small"
+            variant="text"
+            aria-label={t('features.chatMessages.viewDetailsFor', 'View details for {{name}}', { name: stepName })}
+            onClick={onOpenModal}
+          >
+            {t('features.chatMessages.viewDetails', 'View details')}
+          </BaseBtn>
+        </Box>
       )}
     </Box>
   );
@@ -128,8 +152,10 @@ function traceStepName(step: MessageTraceStep): string {
 }
 
 function StepDetail({ reference, step }: { readonly reference: TraceReference; readonly step: MessageTraceStep }): ReactNode {
+  const [modalOpen, setModalOpen] = useState(false);
   const detail = useGetMessageTrace(reference.projectId, step.id, { message_group_id: reference.messageGroupId });
   const data = detail.data?.data as MessageTraceStepDetail | undefined;
+  const stepName = traceStepName(step);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       {detail.isFetching && (
@@ -145,7 +171,25 @@ function StepDetail({ reference, step }: { readonly reference: TraceReference; r
           </BaseBtn>
         </Box>
       )}
-      {data && <TraceDetail detail={data} />}
+      {data && <TraceDetail detail={data} stepName={stepName} onOpenModal={() => setModalOpen(true)} />}
+      {modalOpen && data && (
+        <Suspense fallback={null}>
+          <LazyToolModal
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            toolAction={{
+              name: stepName,
+              type: step.kind,
+              status: step.is_error ? 'error' : 'complete',
+              isError: Boolean(step.is_error),
+              toolInputs: data.tool_inputs,
+              toolOutputs: data.tool_output,
+              traceStepId: step.id,
+              traceMessageGroupId: reference.messageGroupId,
+            }}
+          />
+        </Suspense>
+      )}
       {data?.id === step.id && data.message_group_id === reference.messageGroupId && (
         <CodeDebugTraceArtifact
           attrs={data.attrs}
