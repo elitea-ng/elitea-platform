@@ -90,6 +90,22 @@
 {{- $env = merge (deepCopy $env) (dict "ELITEA_AUDIT_EXPORT_EXPIRY_GRACE" $expiryGrace) }}
 {{- end }}
 {{- /*
+  The signal switch of the environment sinks (ADR-0058 E0.8b, #2633):
+  main.auditExport.signals.enabled. Unset renders NOTHING, because elitea-main
+  tells unset (each sink record decides: on for a fresh install, off for an
+  upgrade) from false. true or false renders the string. A main.env entry of
+  the same name is refused: two writers of one switch.
+*/ -}}
+{{- $signalsSwitch := dig "signals" "enabled" nil (.Values.main.auditExport | default dict) }}
+{{- if not (kindIs "invalid" $signalsSwitch) }}
+{{- if hasKey $env "ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED" }}
+{{- fail "main.env.ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED is set by main.auditExport.signals.enabled (ADR-0058 E0.8b): remove it from main.env and set main.auditExport.signals.enabled instead." }}
+{{- end }}
+{{- if not (kindIs "bool" $signalsSwitch) }}
+{{- fail (printf "main.auditExport.signals.enabled must be true, false or unset (null), not %q." (toString $signalsSwitch)) }}
+{{- end }}
+{{- end }}
+{{- /*
   The application engines' platform gRPC targets (#1243, #1244): where
   elitea-main deletes a project's (and a toolkit's) data in DeepWiki and
   Inventory. DERIVED from the engine's own values — <service name>:<platformGrpc
@@ -184,6 +200,11 @@ data:
   # The security signal store (ADR-0058 E0.10b, #2635): one variable per key
   # of main.securitySignals (templates/main/_security-signals.tpl).
   {{- include "elitea-main.securitySignalsEnv" . | nindent 2 }}
+  {{- if kindIs "bool" $signalsSwitch }}
+  # The environment sinks' signal switch (main.auditExport.signals.enabled,
+  # ADR-0058 E0.8b); absent while unset.
+  ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED: {{ ternary "true" "false" $signalsSwitch | quote }}
+  {{- end }}
   {{- if $mainNatsTLS }}
   # The live-update plane's NATS identity (#1076), mounted by deployment.yaml.
   ELITEA_EVENTS_NATS_TLS_CA_FILE: {{ include "elitea.natsClientFile" (dict "file" "ca.crt" "ctx" $) }}

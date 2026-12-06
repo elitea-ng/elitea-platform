@@ -64,6 +64,22 @@
     "main": {
       "type": "object",
       "properties": {
+        "auditExport": {
+          "type": "object",
+          "properties": {
+            "signals": {
+              "description": "The security signal switch of the environment sinks (ADR-0058 E0.8b, ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED). enabled unset (the default) renders nothing: each sink record decides, on for a fresh install and off after an upgrade.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "description": "true or false; null or absent is unset. A oneOf, not a type list: the Go schema tests read type as one string.",
+                  "oneOf": [{"type": "boolean"}, {"type": "null"}]
+                }
+              }
+            }
+          }
+        },
         "breakGlass": {
           "type": "object",
           "properties": {
@@ -269,11 +285,93 @@
                 }
               }
             },
+            "exportEnabled": {
+              "type": "boolean",
+              "description": "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED, the whole-feature gate of the signal stream on the audit export (ADR-0058 E0.8a, E0.8b). false: no signal leaves on any sink, whatever a sink's own switch says. A main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED entry wins over this value (true here beside a main.env value that is not true is refused): remove it before relying on this key."
+            },
             "keys": {
               "type": "object",
               "additionalProperties": false,
-              "description": "Mounted key file paths (absolute) or empty (the key is missing, its feature off). Never a key value.",
+              "description": "The security signal key Secrets (ADR-0058 E0.14c #2639): the Secrets the bootstrap Job creates or existingSecret names, their mounts, and absolute key file path overrides (empty: the file in the mount). Never a key value.",
               "properties": {
+                "main": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "elitea-main's key Secret (hmac-key.json, signing-key.json, gateway-public-keys.json). existingSecret set: the Job creates neither it nor the sink Secrets.",
+                  "properties": {
+                    "existingSecret": {
+                      "type": "string",
+                      "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
+                      "maxLength": 253
+                    },
+                    "mountPath": {
+                      "type": "string",
+                      "pattern": "^/[^,\\s]*$",
+                      "maxLength": 4096
+                    }
+                  }
+                },
+                "gateway": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "The LLM gateway's key Secret (content-digest-key.json, signing-key.json). existingSecret set: the Job does not create it.",
+                  "properties": {
+                    "existingSecret": {
+                      "type": "string",
+                      "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
+                      "maxLength": 253
+                    },
+                    "mountPath": {
+                      "type": "string",
+                      "pattern": "^/[^,\\s]*$",
+                      "maxLength": 4096
+                    }
+                  }
+                },
+                "sinks": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "The operator sinks' pseudonym key Secrets, <secretPrefix><sink name>, projected into one directory.",
+                  "properties": {
+                    "secretPrefix": {
+                      "type": "string",
+                      "pattern": "^([a-z0-9][-a-z0-9.]*)?$",
+                      "maxLength": 189,
+                      "description": "Empty: the default elitea-security-signal-sink-."
+                    },
+                    "mountPath": {
+                      "type": "string",
+                      "pattern": "^/[^,\\s]*$",
+                      "maxLength": 4096
+                    }
+                  }
+                },
+                "bootstrap": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "The key bootstrap hook Job.",
+                  "properties": {
+                    "onFailure": {
+                      "type": "string",
+                      "enum": ["continue", "abort"],
+                      "description": "A Kubernetes API failure: continue (logged; the install or upgrade goes on and the keys stay missing) or abort (the hook fails). A configuration error fails the hook either way."
+                    },
+                    "backoffLimit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6
+                    },
+                    "activeDeadlineSeconds": {
+                      "type": "integer",
+                      "description": "Counts from the Job's start, so it covers scheduling and the image pull too. Running out fails the hook even with onFailure continue.",
+                      "minimum": 120,
+                      "maximum": 3600
+                    },
+                    "resources": {
+                      "description": "The Job container's resources (a Kubernetes ResourceRequirements). Default requests 50m CPU and 64Mi memory, at the GKE Autopilot floor (50m, 52Mi); keep any override at or above it on Autopilot."
+                    }
+                  }
+                },
                 "hmacKeyFile": {
                   "type": "string",
                   "pattern": "^(/[^,\\s]*)?$",
@@ -296,7 +394,8 @@
                 },
                 "sinkNames": {
                   "type": "string",
-                  "pattern": "^([a-z0-9][a-z0-9_-]{0,62}(,[a-z0-9][a-z0-9_-]{0,62})*)?$"
+                  "description": "Comma separated DNS labels: the rule of elitea-main's key loader and of the bootstrap tool.",
+                  "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(,[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*)?$"
                 },
                 "gatewayContentDigestKeyFile": {
                   "type": "string",

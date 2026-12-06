@@ -33,8 +33,9 @@ var stringFields = map[string]struct{ class, reason string }{
 	"Row.Partition": {classID, "the project id or 0"},
 	"Row.EventID":   {classID, "the signal's uuid"},
 
-	"Entry.EventID":         {classID, "the signal's uuid"},
-	"Entry.ClientKeyDigest": {classDigest, "keyed digest of the client key"},
+	"Entry.EventID":               {classID, "the signal's uuid"},
+	"Entry.ClientKeyDigest":       {classDigest, "keyed digest of the client key"},
+	"Entry.ClientKeyPrefixDigest": {classDigest, "keyed digest of the client key's /24 or /48 (rule counters only, not stored)"},
 	"Entry.ClientKey": {classOther, "the limiter's clear client address, a side column outside the chain, " +
 		"only on an access.* signal; nulled on erasure, truncated by the address sweeper"},
 
@@ -187,9 +188,10 @@ func TestEverySurrogateFieldIsEnforced(t *testing.T) {
 // takes the keyed form, so a clear identity cannot be chained there.
 func TestEveryDigestFieldRefusesAClearValue(t *testing.T) {
 	set := map[string]func(*Entry, string){
-		"Entry.ClientKeyDigest":     func(e *Entry, v string) { e.ClientKeyDigest = v },
-		"Canonical.ClientKeyDigest": func(e *Entry, v string) { e.ClientKeyDigest = v },
-		"Signal.DedupKey":           func(e *Entry, v string) { e.Signal.DedupKey = v },
+		"Entry.ClientKeyDigest":       func(e *Entry, v string) { e.ClientKeyDigest = v },
+		"Entry.ClientKeyPrefixDigest": func(e *Entry, v string) { e.ClientKeyPrefixDigest = v },
+		"Canonical.ClientKeyDigest":   func(e *Entry, v string) { e.ClientKeyDigest = v },
+		"Signal.DedupKey":             func(e *Entry, v string) { e.Signal.DedupKey = v },
 		"SignalProvenance.Digest": func(e *Entry, v string) {
 			e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Digest: v}
 		},

@@ -81,9 +81,10 @@ ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_PREFIX=100
 ELITEA_SECURITY_SIGNALS_ROW_CAP_KEYS=16384
 ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL=5s
 ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE=10s
-ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE=
-ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE=
-ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE=
+ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED=false
+ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE=/etc/elitea/security-signal-keys/main/hmac-key.json
+ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE=/etc/elitea/security-signal-keys/main/signing-key.json
+ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE=/etc/elitea/security-signal-keys/main/gateway-public-keys.json
 ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR=
 ELITEA_SECURITY_SIGNALS_SINK_NAMES=
 TABLE
@@ -101,22 +102,25 @@ check_table() {
   echo "$n"
 }
 n="$(check_table "$DEFAULTS" "$TMP/default.yaml")"
-ok "every key renders its documented default ($n variables)"
+ok "every key renders its documented default ($n variables; the key files point into the E0.14c mounts)"
 
 rendered="$(yq 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data | keys | .[]' "$TMP/default.yaml" \
   | grep '^ELITEA_SECURITY_SIGNALS_' | sort)"
 read_by_go="$(grep -hoE '"ELITEA_SECURITY_SIGNALS_[A-Z0-9_]+"' \
     "$REPO/services/elitea-main/internal/securitysignal/config.go" \
-    "$REPO/services/elitea-main/internal/securitysignal/keys/keys.go" | tr -d '"' | sort -u)"
+    "$REPO/services/elitea-main/internal/securitysignal/keys/keys.go" \
+    "$REPO/services/elitea-main/internal/auditexport/config.go" | tr -d '"' | sort -u)"
 [ "$rendered" = "$read_by_go" ] || fail "the rendered names and the names elitea-main reads differ:
 $(diff <(echo "$rendered") <(echo "$read_by_go") || true)"
 ok "the rendered names are exactly the names elitea-main reads"
-for name in ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE; do
-  [ "$(gateway_env "$name" "$TMP/default.yaml")" = "" ] || fail "gateway $name is not empty by default"
+for pair in ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE=/etc/elitea/security-signal-keys/gateway/content-digest-key.json \
+  ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE=/etc/elitea/security-signal-keys/gateway/signing-key.json; do
+  name="${pair%%=*}"
+  [ "$(gateway_env "$name" "$TMP/default.yaml")" = "${pair#*=}" ] || fail "gateway $name is not the file in the key mount by default"
   yq "select(.kind == \"Deployment\" and .metadata.name == \"elitea-llm-gateway\") | .spec.template.spec.containers[0].env[] | select(.name == \"$name\") | .name" "$TMP/default.yaml" | grep -q "$name" \
     || fail "the gateway Deployment does not state $name"
 done
-ok "the gateway states its two key file variables, empty by default"
+ok "the gateway states its two key file variables, the files in the key mount by default (E0.14c)"
 
 # 1b. Each key maps to its variable.
 render \

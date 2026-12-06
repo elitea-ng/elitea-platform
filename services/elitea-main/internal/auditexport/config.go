@@ -90,6 +90,10 @@ type Config struct {
 	// SecuritySignals exports the security signal ledger (the gate
 	// EnvSecuritySignals, default false).
 	SecuritySignals bool
+	// SignalsEnabled is ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED: the signal
+	// switch of the environment sinks when set, nil when unset (the sink
+	// record decides; signals_switch.go). Only consulted with the gate on.
+	SignalsEnabled *bool
 	// ExpiryGrace is how long run step retention waits past expiry for an
 	// enabled sink that has not received a run (EnvExpiryGrace).
 	ExpiryGrace time.Duration
@@ -125,7 +129,7 @@ func (c Config) RunStepsSinks() []string {
 var EnvNames = []string{
 	EnvOTLPEndpoint, EnvOTLPProtocol, EnvOTLPHeadersFile, EnvWebhookURL, EnvWebhookKeysFile,
 	EnvEgressAllowlist, EnvAuditEvents, EnvAuditEventsFrom, EnvRunSteps, EnvRunStepsFrom, EnvBatchSize, EnvInterval,
-	EnvMaxPermanent, EnvMetricsAddr, EnvSecuritySignals, EnvExpiryGrace,
+	EnvMaxPermanent, EnvMetricsAddr, EnvSecuritySignals, EnvSignalsEnabled, EnvExpiryGrace,
 }
 
 // ConfigFromEnv reads and validates the configuration. With neither endpoint
@@ -244,6 +248,11 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		}
 		cfg.SecuritySignals = b
 	}
+	signalsEnabled, err := parseSignalsVariable(get(EnvSignalsEnabled))
+	if err != nil {
+		return fail(EnvSignalsEnabled, "must be true or false, or unset")
+	}
+	cfg.SignalsEnabled = signalsEnabled
 	cfg.BatchSize = DefaultBatchSize
 	if v := get(EnvBatchSize); v != "" {
 		n, err := strconv.Atoi(v)
@@ -532,6 +541,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 		// signal is read, no signal cursor is created and nothing is sent.
 		relay, err := NewSignalsRelay(s.db, AuditEventsConfig{
 			Sinks: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
+			SignalsVariable: s.cfg.SignalsEnabled,
 		})
 		if err != nil {
 			return nil, err

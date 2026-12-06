@@ -123,6 +123,10 @@ func (h *TokenHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if clientID == "" || clientSecret == "" {
+		if clientID != "" || clientSecret != "" {
+			// Half a credential; none at all raises nothing.
+			signalFailed(r, SignalPlaneToken, SignalReasonClientCredentialsIncomplete)
+		}
 		writeOAuthError(w, http.StatusUnauthorized, "invalid_client", "client authentication failed", usedBasic)
 		return
 	}
@@ -147,12 +151,16 @@ func (h *TokenHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := limiterKey(clientID, address, known)
 	if known {
 		if blocked, retry := h.limiter.Blocked(key); blocked {
+			signalThrottled(r)
 			writeTooManyFailures(w, retry)
 			return
 		}
 	}
 	token, principal, err := h.issuer.IssueAccessToken(r.Context(), clientID, clientSecret)
 	if errors.Is(err, scimclient.ErrRejected) {
+		// The failure is the signal, also when it is the one that reaches
+		// the limit and the answer is 429.
+		signalFailed(r, SignalPlaneToken, SignalReasonClientInvalid)
 		h.limiter.Fail(key)
 		if blocked, retry := h.limiter.Blocked(key); blocked {
 			writeTooManyFailures(w, retry)

@@ -1,6 +1,6 @@
 ---
 title: "Day-2 operations"
-description: "Upgrades, changing SECRETS_MASTER_KEY, scaling, backups, the CI/CD publish pipeline, security posture, security signal keys, and administrative roles from the command line."
+description: "Upgrades, changing SECRETS_MASTER_KEY, scaling, backups, the CI/CD publish pipeline, security posture, security signal keys and their bootstrap Job, signals on the audit export, and administrative roles from the command line."
 ---
 
 Running the platform after install: upgrading it safely, changing its master key, scaling its four independently-scaled components, and where to look when something breaks.
@@ -243,6 +243,20 @@ The gateway serves its counters on its `/metrics` (port `http`, `:8083`; see [Ga
 
 All are `warning`, and none has a user, project or agent label. The values are under `llmGateway.metrics.prometheusRule`: `enabled`, `labels` (the labels your Prometheus selects rules by), `runbookUrl` (as `main.securitySignalAlerts.runbookUrl`) and the thresholds above. The stream alert's divisor for each stream is the byte limit the NATS bootstrap Job creates it with (`natsBootstrap.securitySignals.maxBytes`, `natsBootstrap.securitySignalsVolume.maxBytes`), so it follows those values; it renders only where the NATS exporter is scraped: the bundled exporter with `nats.promExporter.podMonitor.enabled: true` (off by default, so by default the stream alert is not rendered), or `streamNearlyFull.exporterScrapedExternally: true` when your own scrape covers the exporter. The first-event alerts have no rollout allowance: a verdict, request-log row or signal dropped while a replica shuts down is lost evidence and fires them. The first-event alerts fire on a series that appears late and not on a scrape gap. Each alert links its section of the [Security signals runbook](/deployment/security-signals-runbook), which also says how to tune the thresholds ([Tune the thresholds](/deployment/security-signals-runbook#tune-the-thresholds)).
 
+## Security signals on the audit export
+
+Two settings decide whether a SIEM sink receives security signals. The first is checked first:
+
+1. **The export gate**, `main.securitySignals.exportEnabled` (`ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED`, default `false`). While it is `false`, no signal leaves on any sink, whatever step 2 says.
+2. **Each sink's switch**, consulted only with the gate on. For the two environment sinks (OTLP and webhook) it is decided in this order:
+   1. `main.auditExport.signals.enabled` (`ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED`), when it is set to `true` or `false`;
+   2. otherwise the sink record's `signals_enabled` column, when it is set;
+   3. otherwise the install: **on** for a fresh install, **off** for an install that was upgraded. That keeps a SIEM that already receives the audit trail from getting a new event type nobody announced to it.
+
+Leave `main.auditExport.signals.enabled` unset unless you mean to override every sink. Unset is not `false`: the chart renders no variable, and the sink record decides. The column and the install fact are read at every export pass, so a changed column needs no restart.
+
+A sink whose switch is off has no position on the signal stream. Elitea drops any position it had, so the sink neither holds signal retention back nor counts as losing the signals it never got. A sink switched on later starts at the newest signal, like a new sink. elitea-main logs a warning (`auditexport: security signals are off for this sink`) when it first sees a sink off after a start, and again each time a sink turns from on to off. The warning carries the sink name, the reason (`upgrade_default`, `variable`, `sink_setting`, or `no_install_fact` for a sink record that the upgrade did not seed) and the setting that turns signals on. The variable takes exactly `true` or `false`; any other value stops elitea-main from starting. See also [Signals on the export](/reference/audit-event-schema#signals-on-the-export).
+
 ## Security-signal ledger retention
 
 The security signal ledger is pruned by whole epochs, not row by row. elitea-main opens a new epoch in a partition on the first signal once the open epoch is a week old (the platform partition) or a calendar month old (a project partition). The elitea-scheduler routine `scheduler.security_signal_retention` deletes, every hour, each closed epoch whose newest signal is older than the `security_signal` maximum (400 days by default, set on the admin **Data retention** page). It never deletes the open epoch. Every elitea-main replica also runs idle rotation hourly: an open epoch past its boundary that holds a signal is closed with its signed link, so an idle partition's signals are deleted on the maximum too (`elitea_security_signal_idle_rotation_total`; every link is counted on `elitea_security_signal_epoch_links_total` by `status`, and `unsigned` means the signing key was missing). Each new epoch starts with that link (see [Signal chain epochs](/admin/enterprise-controls/audit-evidence-and-retention#signal-chain-epochs)). An epoch that an active legal hold pins is never deleted; it goes on the first pass after the release (see [Place and release a legal hold](/admin/enterprise-controls/audit-evidence-and-retention#place-and-release-a-legal-hold)). The routine pauses in a maintenance window, reads no environment variable, and logs one line per pass with the rows and epochs it deleted, the pinned epochs it kept (`pinned`) and whether it drained. A pass stops after 50 batches of 1000 rows and the next pass continues. The same routine deletes a deleted project's whole signal partition (unless a legal hold pins it) and finishes the erasure of a deleted person once no `user` hold names them; neither depends on the retention maximum, and each logs its own line. See [Epochs and retention of the ledger](/admin/enterprise-controls/audit-evidence-and-retention#epochs-and-retention-of-the-ledger).
@@ -274,7 +288,17 @@ Also brought by you — the chart only creates the bucket (optionally, via `obje
 NATS runs inside the `elitea` release (the bundled upstream NATS chart, its JetStream volume `elitea-nats-js-elitea-nats-0`), but its state is rebuildable; back up the JetStream KV buckets and stream through NATS's own tooling if their loss matters to you. Losing the JetStream store resets budget-enforcement counters to zero, but does not lose spend history: the Usage page's accumulators are written independently by elitea-scheduler's write-back consumer from the gateway's billing deltas, not read out of the counter itself.
 </Accordion>
 <Accordion title="Signal key Secrets">
-Back up the key Secrets (see [Security signal keys](#security-signal-keys)) with your other Secrets: they are in neither the database nor the chart, and the bootstrap tool never recreates a key that exists. Losing the deployment HMAC key or a pseudonym key loses the joins between signals, not the signals: stored signals keep their digests and their chain verifies, but new signals cannot be grouped with old ones. Losing a signing key means new signatures carry a new key id.
+Back up the key Secrets (see [Security signal keys](#security-signal-keys)) with your other Secrets: they are in neither the database nor the chart, and the bootstrap Job never recreates a key that exists. With the chart's defaults they are `elitea-security-signal-keys`, `elitea-security-signal-gateway-keys` and one `elitea-security-signal-sink-<sink>` per operator sink (or the Secrets your `existingSecret` values name). The five keys, and what losing each costs:
+
+| Key | Secret, data key | Losing it costs |
+|---|---|---|
+| Deployment HMAC key | `elitea-security-signal-keys`, `hmac-key.json` | The joins, not the data: stored signals keep their digests and their chain verifies, but new signals cannot be grouped or deduplicated with old ones. |
+| Checkpoint, epoch link and reference signing key | `elitea-security-signal-keys`, `signing-key.json` | New checkpoints and epoch links are signed under a new key id; the old signatures can still be checked against the old public key if you kept it. |
+| Gateway signing key pair | `elitea-security-signal-gateway-keys`, `signing-key.json` (public half in `elitea-security-signal-keys`, `gateway-public-keys.json`) | Signals the gateway signs with a new key do not verify in Elitea until its public key is in Elitea's Secret too. |
+| Gateway content digest key | `elitea-security-signal-gateway-keys`, `content-digest-key.json` | The joins of content digests: new digests do not match old ones. |
+| Pseudonym key of an operator sink | `elitea-security-signal-sink-<sink>`, `<sink>.json` | That sink's joins: a person gets a new pseudonym on that sink, so the SIEM cannot link new events to old ones. |
+
+The Secrets the bootstrap Job creates survive `helm uninstall` and an Argo CD prune **on purpose**: neither Helm nor Argo CD owns them (they carry no `app.kubernetes.io/instance` label), so reinstalling into the same namespace keeps every join. Delete them yourself only when you mean to start a new set of keys.
 </Accordion>
 <Accordion title="Restoring from a backup that predates a worker's session row">
 `runtime-session-init` (or the Helm workload-session Job) is what authorizes the agent worker's certificate identity in `elitea_runtime.workload_sessions`; a database restored from a backup that predates it has no such row. Re-run `standalone-stack.sh seed-runtime` (compose) or re-trigger the workload-session hook Job (Helm) to recover, rather than assuming a restore alone brings chat back.
@@ -389,7 +413,7 @@ Elitea and the LLM gateway hold five [security signal keys](/admin/enterprise-co
 
 ### The key bootstrap tool
 
-The elitea-main image ships `/elitea-key-bootstrap`, which creates the key Secrets once. A key rendered by a Helm template would change on every Argo CD sync and with it every pseudonym and every `dedup_key`, so the chart renders no key material and this tool makes each key exactly once. The chart's pre-install and pre-upgrade hook Job that runs it comes with a later release (ADR-0058 E0.14c); until then nothing runs it and every key reports missing.
+The elitea-main image ships `/elitea-key-bootstrap`, which creates the key Secrets once. A key rendered by a Helm template would change on every Argo CD sync and with it every pseudonym and every `dedup_key`, so the chart renders no key material and this tool makes each key exactly once. The chart runs it as a hook Job on every install and upgrade: see [The key bootstrap Job](#the-key-bootstrap-job).
 
 What it does:
 
@@ -414,7 +438,7 @@ The groups, the data keys of their Secrets (each the file name to mount and poin
 | | `signing-key.json` | Ed25519 private | `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE` |
 | Each operator sink (`ELITEA_KEY_BOOTSTRAP_SINK_NAMES`) | `<sink name>.json`, in the Secret `<ELITEA_KEY_BOOTSTRAP_SINK_SECRET_PREFIX><sink name>` | symmetric | `ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR` |
 
-A symmetric key is 32 bytes from the operating system's random source, written in base64; a key pair is Ed25519. Each file holds one key with a key id of the form `<year>-<month>-<8 hex digits>` and its creation time. Each setting is an environment variable or the flag of the same name (`-main-secret`, `-gateway-secret`, `-sink-names`, `-sink-secret-prefix`, `-namespace`, `-dry-run`; a flag wins). A sink name is a DNS label. The namespace defaults to the pod's own.
+A symmetric key is 32 bytes from the operating system's random source, written in base64; a key pair is Ed25519. Each file holds one key with a key id of the form `<year>-<month>-<8 hex digits>` and its creation time. Each setting is an environment variable or the flag of the same name (`-main-secret`, `-gateway-secret`, `-sink-names`, `-sink-secret-prefix`, `-namespace`, `-dry-run`, `-on-api-failure`; a flag wins). A sink name is a DNS label. The namespace defaults to the pod's own.
 
 The created Secrets carry `app.kubernetes.io/managed-by: elitea-key-bootstrap` and `app.kubernetes.io/component: security-signal-keys`, and deliberately no `app.kubernetes.io/instance` label: Argo CD would otherwise count them as part of the application and prune them, since no manifest renders them. Neither Helm nor Argo CD owns them, so a sync, a rollback or `helm uninstall` leaves the keys in place.
 
@@ -428,8 +452,40 @@ The tool talks to the Kubernetes API with its pod's service account and needs `g
 | Exit code | Meaning |
 |---|---|
 | `0` | Done: every group was created or already there (including a Secret reported with a key missing). |
-| `1` | A Kubernetes API call failed (for example `403 Forbidden`). Groups created before the failure stay; a rerun completes the rest. |
-| `2` | Invalid configuration: no group, a name that is not a Kubernetes name, two groups naming one Secret. Nothing was called. |
+| `1` | A Kubernetes API call failed (for example `403 Forbidden`). Groups created before the failure stay; a rerun completes the rest. With `-on-api-failure continue` (`ELITEA_KEY_BOOTSTRAP_ON_API_FAILURE=continue`) the failure is logged as an error and the exit code is `0` instead; nothing else changes. |
+| `2` | Invalid configuration: no group, a name that is not a Kubernetes name, two groups naming one Secret, an `-on-api-failure` other than `abort` or `continue`. Nothing was called. Exits `2` whatever `-on-api-failure` says. |
+
+### The key bootstrap Job
+
+The chart renders a hook Job, `<release>-security-signal-key-bootstrap`, that runs the tool before the services roll: a Helm `pre-install,pre-upgrade` hook, and an Argo CD `PreSync` hook (see [Argo CD](/deployment/argocd#the-security-signal-key-bootstrap)). Its ServiceAccount, Role and RoleBinding are hooks that run first (weight and sync wave `-10`; the Job `-5`). It creates the groups that have no `existingSecret`:
+
+| Value (`main.securitySignals.keys.`) | Default | Meaning |
+|---|---|---|
+| `main.existingSecret` | empty | A Secret you create with `hmac-key.json`, `signing-key.json` and `gateway-public-keys.json`. Set, the Job creates neither the Elitea Secret nor the sink Secrets. Empty, the Job creates `elitea-security-signal-keys`. |
+| `main.mountPath` | `/etc/elitea/security-signal-keys/main` | Where elitea-main mounts it. |
+| `gateway.existingSecret` | empty | A Secret you create with `content-digest-key.json` and `signing-key.json`. Set, the Job does not create the gateway Secret. Empty, it creates `elitea-security-signal-gateway-keys`. |
+| `gateway.mountPath` | `/etc/elitea/security-signal-keys/gateway` | Where the gateway mounts it. |
+| `sinkNames` | empty | Operator sinks that get a pseudonym key, comma separated DNS labels. |
+| `sinks.secretPrefix`, `sinks.mountPath` | `elitea-security-signal-sink-`, `/etc/elitea/security-signal-keys/sinks` | Each sink's Secret is `<secretPrefix><sink>` (data key `<sink>.json`), projected into one directory. |
+| `bootstrap.onFailure` | `continue` | What a failed Kubernetes API call does: `continue` or `abort` (below). |
+| `bootstrap.backoffLimit`, `bootstrap.activeDeadlineSeconds`, `bootstrap.resources` | `1`, `600`, requests `50m` CPU and `64Mi` memory (limit `64Mi`) | The Job's limits. The requests sit at the GKE Autopilot floor (50m CPU, 52Mi memory); keep an override at or above it on Autopilot. The deadline counts from the Job's start, so it covers scheduling and the pull of the elitea-main image (the tool itself gives up after two minutes). A Job that runs out of time fails the hook even with `continue`, because the tool never got to decide. |
+| `hmacKeyFile`, `signingKeyFile`, `gatewayPublicKeysFile`, `sinkKeysDir`, `gatewayContentDigestKeyFile`, `gatewaySigningKeyFile` | empty | Path overrides. Empty: the file in the mount above. |
+
+The Job runs where elitea-main runs: it takes `main.nodeSelector`, `main.affinity` and `main.tolerations`. It creates the gateway Secret also with `llmGateway.enabled: false`, because Elitea's Secret is created once and must already hold the public key of a gateway you enable later. With both `existingSecret` values set, the chart renders no Job, ServiceAccount, Role or RoleBinding. With `externalSecrets.enabled`, the Secrets that `existingSecret` names are listed in the external-secrets inventory like any other operator Secret. The Secrets the Job creates are not: a secret manager writing them would replace the keys under every stored signal. With only one of the two `existingSecret` values set, Elitea's `gateway-public-keys.json` cannot be derived from the gateway Secret by the Job. Put the gateway's public key into Elitea's Secret yourself, or set both.
+
+Elitea and the gateway mount their Secrets with `optional: true`, so they start before the Secrets exist and where hooks are skipped (rendered YAML applied by hand). Until the files appear the keys report missing, and the loaders read them again without a restart.
+
+**When the Job fails.** A configuration error, such as a sink name that is not a DNS label, fails the Job and with it the install, upgrade or sync. With `bootstrap.onFailure: continue` (the default), a Kubernetes API failure (refused permissions, no route to the API server, a timeout) is logged as an error and the Job still completes, so an upgrade that would otherwise serve goes on. The keys it did not create stay missing: the security posture names each missing key, Elitea's key state metric shows it, `gateway_signal_key_state` reads `0` for the gateway's keys, and nothing is signed with a missing key. Strict installs set `bootstrap.onFailure: abort`. Then a Kubernetes API failure fails the hook, Helm aborts the upgrade and Argo CD fails the sync, while the previous pods keep serving. Either way the Job stays until the next run, so you can read it:
+
+```bash
+kubectl -n <namespace> logs job/<release>-security-signal-key-bootstrap
+```
+
+Fix the cause, then run `helm upgrade` again (or sync again). The Job runs again and creates only what is still missing.
+
+**Permissions.** The Role grants `get` on the Job's own Secrets by name, and `create` on `secrets`. Kubernetes cannot limit `create` by name, so this account can create any Secret in the namespace. Only this one tool uses it, and the tool never updates, patches or deletes a Secret.
+
+**Network.** The Job calls the Kubernetes API server. No NetworkPolicy of this chart selects its pod. Where a default-deny egress policy of your own covers the namespace, allow egress to DNS and to the API server's endpoints from pods labelled `app.kubernetes.io/name=elitea-security-signal-key-bootstrap`.
 
 ### The LLM gateway's keys
 
@@ -443,7 +499,7 @@ Without them the gateway behaves the reverse of its vault master key, which it r
 - The gauge `gateway_signal_key_state{key}` on the gateway's `/metrics` reports each key as `1` (present), `0` (missing) or `-1` (invalid: the file exists but does not parse, such as a short secret or a bad PEM block).
 - The files are read again every 30 seconds, so a key mounted later is picked up without a restart. A read that fails after a good one keeps the last good key and logs it.
 
-The gateway has no route to tell Elitea that one of its keys is missing; the gauge and the log line are the signal. Alert on `gateway_signal_key_state < 1` once the key bootstrap release mounts the keys.
+The gateway has no route to tell Elitea that one of its keys is missing; the gauge and the log line are the signal. Alert on `gateway_signal_key_state < 1`.
 
 Signal messages the gateway could not sign for lack of a key are counted in `gateway_security_signal_sign_total{result="key_missing"}`. Gateway messages that Elitea refused before reading them are counted in `elitea_security_signal_signature_refused_total{reason}`. A steady `unknown_key` or `key_missing` there usually means that Elitea's gateway public key file is out of step with the gateway's signing key, for example a rotation that did not add the new public key first. See [Signed security signal messages](/admin/llm-proxy#signed-security-signal-messages).
 
@@ -451,4 +507,4 @@ Signal messages the gateway could not sign for lack of a key are counted in `gat
 
 Operator-facing infrastructure checks (`/healthz`, `/readyz`, the application-level Health tab, common agent/pipeline/toolkit errors) live on one page: see [Troubleshooting](/support/troubleshooting). This page covers the deployment mechanics around those checks; that one covers what each check actually reports.
 
-{/* source: services/elitea-main/cmd/elitea-key-bootstrap (key bootstrap tool), services/elitea-llm-gateway/internal/signalkeys (gateway keys, gateway_signal_key_state); deploy/README.md:920-976 (SECRETS_MASTER_KEY three states, rewrap script), deploy/README.md:163-231 (hook ordering, migration abort behaviour); deploy/helm/elitea/values.yaml:80-136 (connection budget/reservedConnections), 1567-1573, 1702-1712, 2452-2532 (main/web/gateway HPAs), 2896-3070 (worker.implementation, KEDA autoscaling); .github/workflows/publish.yml:1-20, 155-177, 361-431, 718-934 (release pipeline, scan-then-sign, chart packaging); .github/workflows/helm-install-smoke.yml:1-70 (what the smoke job proves); deploy/README.md:632-679 (runtime material init container), deploy/README.md:106-111 (runtime-session-init recovery) */}
+{/* source: services/elitea-main/cmd/elitea-key-bootstrap (key bootstrap tool), deploy/helm/elitea/templates/securitySignals (key bootstrap Job, key mounts), services/elitea-main/internal/auditexport/signals_switch.go (per-sink signal switch), services/elitea-llm-gateway/internal/signalkeys (gateway keys, gateway_signal_key_state); deploy/README.md:920-976 (SECRETS_MASTER_KEY three states, rewrap script), deploy/README.md:163-231 (hook ordering, migration abort behaviour); deploy/helm/elitea/values.yaml:80-136 (connection budget/reservedConnections), 1567-1573, 1702-1712, 2452-2532 (main/web/gateway HPAs), 2896-3070 (worker.implementation, KEDA autoscaling); .github/workflows/publish.yml:1-20, 155-177, 361-431, 718-934 (release pipeline, scan-then-sign, chart packaging); .github/workflows/helm-install-smoke.yml:1-70 (what the smoke job proves); deploy/README.md:632-679 (runtime material init container), deploy/README.md:106-111 (runtime-session-init recovery) */}
