@@ -10,10 +10,11 @@ import (
 // Cursor is transport metadata; the remaining fields preserve the current
 // notifications_notify Socket.IO payload.
 type Event struct {
-	Cursor    int64
-	UUID      string
-	IsSeen    bool
-	ProjectID int32
+	Cursor int64
+	UUID   string
+	IsSeen bool
+	// ProjectID is nil for a platform notification (shared 0316).
+	ProjectID *int32
 	UserID    int32
 	Meta      json.RawMessage
 	EventType string

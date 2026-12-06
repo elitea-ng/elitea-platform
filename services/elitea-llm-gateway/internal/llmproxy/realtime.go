@@ -526,8 +526,10 @@ func (h *Handler) Realtime(w http.ResponseWriter, r *http.Request) {
 			"project_id", projectID, "in_use", inUse, "total", total, "per_project", per,
 			"metric", MetricRealtimeRefusedCapacity)
 		h.publishRefusal(ctx, realtimeCapacityVerdict) // delivered here (resource_signal.go)
-		writeError(w, http.StatusTooManyRequests, realtimeCapacityVerdict.errType,
-			realtimeCapacityVerdict.message, realtimeCapacityVerdict.code)
+		// The body carries the signal's support reference (E6.2), as every
+		// delivered HTTP refusal of resource_signal.go does.
+		setRefusalCode(w, realtimeCapacityVerdict.code)
+		writeBudgetRefusal(w, realtimeCapacityVerdict, deliveredRefusalReference(ctx, realtimeCapacityVerdict))
 		return
 	}
 	acquiredSlot = true

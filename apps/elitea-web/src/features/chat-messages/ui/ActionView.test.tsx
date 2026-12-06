@@ -14,11 +14,24 @@ import userEvent from '@testing-library/user-event';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
+import { parseBlockedNotice } from '@elitea/client-core/stream';
+
+import { blockedNoticeExampleValues } from '@/test/blockedNoticeExamples';
+
 import { ActionView, ToolModalErrorBoundary } from './ActionView';
 
 installCodeMirrorTestPolyfills();
 
 describe('ActionView', () => {
+  it('shows the blocked notice of a refused call (ADR-0058 E6.3)', () => {
+    const notice = parseBlockedNotice(blockedNoticeExampleValues().BlockedNoticeEgressRefused);
+    renderWithTheme(<ActionView action={{ name: 'fetch', status: 'error', isError: true, content: 'refused', blockedNotice: notice }} />);
+    const card = screen.getByTestId('blocked-notice');
+    expect(card).toHaveAttribute('data-kind', 'egress_refused');
+    expect(card).toHaveTextContent('A connection to an outside address was refused.');
+    expect(screen.getByTestId('blocked-notice-copy')).toBeEnabled();
+  });
+
   it('says so when a chunked tool output did not arrive whole', () => {
     renderWithTheme(
       <ActionView

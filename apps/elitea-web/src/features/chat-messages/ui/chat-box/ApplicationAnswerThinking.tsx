@@ -7,6 +7,8 @@
  * see `ApplicationAnswer.tsx`'s module doc).
  */
 import type { ReactNode, SyntheticEvent } from 'react';
+
+import type { BlockedNotice } from '@elitea/client-core/stream';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
@@ -24,6 +26,7 @@ import type { SubAgentTool } from '../sub-agent-section/subAgentIcon.helpers';
 import { convertJsonToString } from '@/shared/lib/json';
 import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 
+import { actionBlockedNotice } from '../../lib/answerBlockedNotices';
 import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from '../../lib/stepCategory';
 import { partitionActionsIntoBlocks } from '../../lib/subAgentGrouping';
 import type { PartitionedBlock, SubAgentGroupable } from '../../lib/subAgentGrouping';
@@ -59,6 +62,10 @@ export function actionKey(action: SubAgentGroupable, index: number): string {
   return draft.id || `${draft.type}-${index}`;
 }
 
+function withBlockedNotice(notice: BlockedNotice | undefined): { blockedNotice?: BlockedNotice } {
+  return notice === undefined ? {} : { blockedNotice: notice };
+}
+
 function toActionViewAction(draft: ToolActionDraft, toolOutputs: string | undefined): ActionViewProps['action'] {
   return {
     type: draft.type,
@@ -70,6 +77,8 @@ function toActionViewAction(draft: ToolActionDraft, toolOutputs: string | undefi
     ...(toolOutputs !== undefined ? { toolOutputs } : {}),
     ...(draft.toolMeta !== undefined ? { toolMeta: draft.toolMeta } : {}),
     ...(draft.isError !== undefined ? { isError: draft.isError } : {}),
+    // A refused call's notice (ADR-0058 E6.3): ActionView shows it at the call.
+    ...withBlockedNotice(actionBlockedNotice(draft)),
     ...(draft.created_at ? { created_at: draft.created_at } : {}),
     ...(draft.ended_at ? { ended_at: draft.ended_at } : {}),
     // A restored pin's row identity: this mapper is an explicit WHITELIST, so

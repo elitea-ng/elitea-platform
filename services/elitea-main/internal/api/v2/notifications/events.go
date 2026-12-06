@@ -296,6 +296,7 @@ type currentNotificationPayload struct {
 	UUID      string          `json:"uuid"`
 	IsSeen    bool            `json:"is_seen"`
 	ProjectID int32           `json:"project_id"`
+	Scope     string          `json:"scope"`
 	UserID    int32           `json:"user_id"`
 	Meta      json.RawMessage `json:"meta"`
 	CreatedAt string          `json:"created_at"`
@@ -322,7 +323,7 @@ func writeCurrentNotificationReady(writer http.ResponseWriter, cursor int64) err
 
 func writeCurrentNotificationEvent(writer http.ResponseWriter, event notificationapp.Event) error {
 	if event.Cursor <= 0 || event.Cursor > math.MaxInt32 || event.UUID == "" ||
-		event.ProjectID <= 0 || event.UserID <= 0 || event.EventType == "" ||
+		event.UserID <= 0 || event.EventType == "" ||
 		event.CreatedAt.IsZero() || len(event.Meta) == 0 || !json.Valid(event.Meta) {
 		return errors.New("invalid current notification event")
 	}
@@ -335,7 +336,8 @@ func writeCurrentNotificationEvent(writer http.ResponseWriter, event notificatio
 		ID:        int32(event.Cursor),
 		UUID:      event.UUID,
 		IsSeen:    event.IsSeen,
-		ProjectID: event.ProjectID,
+		ProjectID: wireProjectID(event.ProjectID),
+		Scope:     notificationScope(event.ProjectID),
 		UserID:    event.UserID,
 		Meta:      event.Meta,
 		CreatedAt: event.CreatedAt.UTC().Format(time.RFC3339),

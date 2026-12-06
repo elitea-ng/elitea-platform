@@ -1353,7 +1353,7 @@ SELECT COALESCE((SELECT id FROM centry.project WHERE owner_id = $1 ORDER BY id L
 	}
 	_, err = pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
 ON CONFLICT (uuid) DO NOTHING`, reviewNotificationUUID(key), int32(projectID), int32(userID), encoded, eventType)
 	return err
 }

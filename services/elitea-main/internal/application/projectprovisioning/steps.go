@@ -305,6 +305,11 @@ func deleteProjectRows(ctx context.Context, transaction pgx.Tx, projectID int64)
 		if !present {
 			continue
 		}
+		if cleanup.admit != "" {
+			if _, err := transaction.Exec(ctx, cleanup.admit, projectID); err != nil {
+				return fmt.Errorf("admit the delete of %s: %w", cleanup.table, err)
+			}
+		}
 		if _, err := transaction.Exec(ctx, cleanup.statement, projectID); err != nil {
 			return fmt.Errorf("delete rows in %s: %w", cleanup.table, err)
 		}
@@ -329,6 +334,11 @@ type referencingDelete struct {
 	table string
 	// statement takes the project id as $1.
 	statement string
+	// admit, when set, runs just before statement in the same transaction,
+	// with the project id as $1. It sets the transaction-local setting a
+	// guarded table's DELETE trigger asks for (the approval ledger, shared
+	// 0315), so the trigger admits this project's rows and nothing else.
+	admit string
 }
 
 // referencingDeletes clears every shared row that would block the project row
@@ -590,6 +600,21 @@ func projectOwnedDeletes() []referencingDelete {
 		{
 			table:     "elitea_runtime.db_action_rules",
 			statement: `DELETE FROM elitea_runtime.db_action_rules WHERE project_id = $1`,
+		},
+		{
+			// The project's approval ledger rows (shared 0211; issue 2484,
+			// ADR-0058 E11.4). The ledger's trigger refuses every other
+			// delete (0315): admit names this project, so it admits this
+			// project's rows only. A row an active legal hold covers STAYS
+			// (owner decision 2026-12-06, as the signal partition keeps
+			// held epochs): the step_record retention pass deletes it once
+			// the hold is released (RunSteps.PurgeDeletedProjectApprovals).
+			// The mirrored security audit events stay in their own chain.
+			table: "elitea_runtime.approval_ledger",
+			admit: `SELECT set_config('elitea.approval_ledger_delete', 'project:' || ($1::bigint)::text, true)`,
+			statement: `DELETE FROM elitea_runtime.approval_ledger AS l
+WHERE l.project_id = $1
+  AND NOT elitea_runtime.approval_ledger_held(l.project_id, l.execution_id, l.actor_user_id)`,
 		},
 		{
 			// The project's export dead letters (shared 0310, issue 2483):

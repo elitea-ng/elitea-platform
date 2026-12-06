@@ -651,8 +651,8 @@ SELECT $1::text::uuid,
            'message', notification.message
        ),
        'index_data_changed',
-       now() AT TIME ZONE 'UTC',
-       now() AT TIME ZONE 'UTC'
+       now(),
+       now()
 FROM notification
 ON CONFLICT (uuid) DO NOTHING
 `

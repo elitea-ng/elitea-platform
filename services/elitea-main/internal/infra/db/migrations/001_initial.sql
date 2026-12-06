@@ -126,12 +126,14 @@ CREATE TABLE IF NOT EXISTS centry.notifications (
     id SERIAL PRIMARY KEY,
     uuid UUID NOT NULL DEFAULT gen_random_uuid(),
     is_seen BOOLEAN NOT NULL DEFAULT FALSE,
-    project_id INTEGER NOT NULL,
+    -- NULL is a platform notification, about the person and not a project
+    -- (shared 0316, issue 2485); both timestamps are timestamptz since 0316.
+    project_id INTEGER,
     user_id INTEGER NOT NULL,
     meta JSONB,
     event_type TEXT NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Both readers are user-scoped and ordered by id: the list endpoint filters

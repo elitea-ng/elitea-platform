@@ -67,6 +67,10 @@ export const getListNotificationsResponseMock = (
       uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
       is_seen: faker.datatype.boolean(),
       project_id: faker.number.int(),
+      scope: faker.helpers.arrayElement([
+        faker.helpers.arrayElement(["platform", "project"] as const),
+        undefined,
+      ]),
       user_id: faker.number.int(),
       meta: {
         sender: faker.helpers.arrayElement([
@@ -130,6 +134,10 @@ export const getMarkNotificationSeenResponseMock = (
   uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   is_seen: faker.datatype.boolean(),
   project_id: faker.number.int(),
+  scope: faker.helpers.arrayElement([
+    faker.helpers.arrayElement(["platform", "project"] as const),
+    undefined,
+  ]),
   user_id: faker.number.int(),
   meta: {
     sender: faker.helpers.arrayElement([

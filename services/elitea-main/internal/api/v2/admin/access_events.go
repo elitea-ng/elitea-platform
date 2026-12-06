@@ -161,7 +161,6 @@ func (h *Handler) appendDirectGrants(
 	})
 }
 
-
 // sortedSet is a sorted copy of names without duplicates or empty names,
 // never nil.
 func sortedSet(names []string) []string {

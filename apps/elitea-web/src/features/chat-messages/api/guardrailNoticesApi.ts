@@ -6,13 +6,27 @@
  *   GET /elitea_core/guardrail_notices/prompt_lib/{projectId}/{runId}
  *
  * The answer is typed (kind, stage, action, guardrail name, labels) and never
- * holds the inspected text or the matched value. The gateway writes its
+ * holds the inspected text or the matched value. Since client contract 1.72 it
+ * also carries `blocked_notices`, the typed notices of the run's refusals with
+ * their support references (ADR-0058 decision 10), read with client-core's
+ * parser. The gateway writes its
  * verdicts up to a second after the request, so the read waits `settleMs`
  * first. A failed read is an empty list: a notice is a courtesy and must never
  * break the answer it sits under.
  */
+import { blockedNoticesOf, type BlockedNotice } from '@elitea/client-core/stream';
+
 import { listRunGuardrailNotices } from '@/shared/api/generated/chat/chat';
 import type { RunGuardrailNotice } from '@/shared/api/generated/model';
+
+/** What the route says about one run: the old notices and the typed refusal notices. */
+export interface GuardrailNoticesAnswer {
+  readonly notices: readonly RunGuardrailNotice[];
+  readonly blockedNotices: readonly BlockedNotice[];
+}
+
+/** An answer with nothing in it. */
+export const NO_GUARDRAIL_NOTICES: GuardrailNoticesAnswer = { notices: [], blockedNotices: [] };
 
 const PROJECT_ID = /^[1-9][0-9]{0,18}$/u;
 const RUN_ID = /^[A-Za-z0-9._-]{1,128}$/u;
@@ -26,20 +40,23 @@ export async function fetchGuardrailNotices(
   runId: string,
   settleMs: number = GUARDRAIL_NOTICE_SETTLE_MS,
   signal?: AbortSignal,
-): Promise<readonly RunGuardrailNotice[]> {
-  if (!PROJECT_ID.test(projectId) || !RUN_ID.test(runId)) return [];
+): Promise<GuardrailNoticesAnswer> {
+  if (!PROJECT_ID.test(projectId) || !RUN_ID.test(runId)) return NO_GUARDRAIL_NOTICES;
   if (settleMs > 0) {
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, settleMs);
       signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
     });
   }
-  if (signal?.aborted) return [];
+  if (signal?.aborted) return NO_GUARDRAIL_NOTICES;
   try {
     const envelope = await listRunGuardrailNotices(projectId, runId, signal ? { signal } : undefined);
     const body = (envelope as unknown as { readonly data?: { readonly notices?: unknown } }).data;
-    return Array.isArray(body?.notices) ? (body.notices as readonly RunGuardrailNotice[]) : [];
+    return {
+      notices: Array.isArray(body?.notices) ? (body.notices as readonly RunGuardrailNotice[]) : [],
+      blockedNotices: blockedNoticesOf(body),
+    };
   } catch {
-    return [];
+    return NO_GUARDRAIL_NOTICES;
   }
 }

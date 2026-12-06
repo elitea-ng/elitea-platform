@@ -6,6 +6,7 @@ import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { BlockedNotice } from '@/shared/ui/BlockedNotice';
 
 import {
   formatActionsDuration,
@@ -199,6 +200,12 @@ export function TranscriptStepRow({
           {rowRightMeta(step)}
         </Typography>
       </Box>
+      {/* A refused call's notice is shown without expanding the row (ADR-0058 E6.3). */}
+      {step.blockedNotice !== undefined && (
+        <Box sx={{ mt: 1, ml: 2 }}>
+          <BlockedNotice notice={step.blockedNotice} />
+        </Box>
+      )}
       <Collapse in={expanded}>
         <Box sx={{ mt: 1, ml: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {step.kind === 'message_out' ? (

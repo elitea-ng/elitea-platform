@@ -212,7 +212,7 @@ INSERT INTO centry.notifications (
 ) VALUES (
     $1::text::uuid, FALSE,
     $2::integer, $3::integer,
-    $4::jsonb, 'artifact_bucket_expiring', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+    $4::jsonb, 'artifact_bucket_expiring', now(), now()
 ) ON CONFLICT (uuid) DO NOTHING
 `
 
