@@ -274,7 +274,7 @@ The chart sets each component's `OTEL_EXPORTER_OTLP_ENDPOINT` (elitea-main, the 
 2. else the bundled collector, `http://<collector fullname>:4318`, when `otelCollector.enabled`;
 3. else `OTEL_SDK_DISABLED=true`, so no component exports to `localhost`. The gateway does not read that variable; with no endpoint it exports nothing.
 
-The worker has no free-form env block, so it always gets this value.
+The worker has no free-form env block, so it always gets this value. The document extractor, the sidecar container in the worker pod, gets the same value as the worker and reaches the collector through the pod's network.
 
 ### Trace sampling and the caller's trace
 
@@ -284,6 +284,8 @@ The Go services (elitea-main, the scheduler, the LLM gateway, the sub-applicatio
 |---|---|---|
 | `OTEL_TRACES_SAMPLER` | `parentbased_always_on` | `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off` or `parentbased_traceidratio`. Any other value stops the service at start with a message that names the variable. |
 | `OTEL_TRACES_SAMPLER_ARG` | `1.0` | The ratio of the two `traceidratio` samplers, from `0` to `1`. A value outside that range, or not a number, stops the service at start. Ignored by the other samplers. |
+
+The Rust services (the worker, elitea-vector, the engines and the document extractor) read the same two variables through the OpenTelemetry SDK. They do not stop at start for a value they cannot use: the SDK logs it and keeps its default.
 
 The recommended production value is `OTEL_TRACES_SAMPLER=parentbased_traceidratio` with `OTEL_TRACES_SAMPLER_ARG=0.1`. It keeps one trace in ten where the trace starts. A parent-based sampler always follows the decision of the span's parent, so a trace that was sampled is sampled at every hop, and one that was not is never half-recorded. The ratio bounds only the traces that start at the platform. A signed-in client that sends a sampled `traceparent` is always recorded, and one that sends a not-sampled `traceparent` is never recorded. That decision is followed down the whole run: the start route, the trace context the command outbox carries, and the worker that runs the agent.
 
@@ -303,9 +305,21 @@ The internal gRPC calls carry the trace on, each as a client span in the caller 
 - the worker to elitea-main: every elitea-main listener continues a trace the worker sends, and the worker sends it on its model calls today;
 - elitea-main to the LLM gateway, the DeepWiki and Inventory hosts, elitea-vector, and the code sandbox and browser view supervisors;
 - the sub-application host and elitea-main, both ways;
-- the egress proxy to elitea-main.
+- the egress proxy to elitea-main;
+- the worker to elitea-main on the artifact store, the internal tools and the run's output stream (the worker's calls to the document extractor are client spans only: the extractor reads no trace context);
+- elitea-vector's listener, and its token introspection calls to elitea-main;
+- the DeepWiki and Inventory hosts to their engines, over the engine socket.
 
 A listener reads trace context only from a caller that presented a client certificate signed by the listener's client CA, and only `traceparent` and `tracestate`. A caller with such a certificate that the listener's allowlist then refuses still has its refused call recorded as a span in the trace it sent; nothing it asked for runs. Baggage is never read or sent. A call names its span after the gRPC method only when the service knows that method; a call to any other method name gets no span. Health checks get no span. These spans add no metrics series, and elitea-main no longer writes the `rpc_client_*` series for its calls to the LLM gateway (bounded gRPC metrics come in a later release). The LLM gateway does not yet record its own span for a call: its work shows under elitea-main's client span.
+
+The Rust services follow the same rules. elitea-vector continues a trace only from a caller whose client certificate the handshake verified, so a caller with a bearer token alone starts its own trace. The engine's listener is a Unix socket in a directory only the pod's own containers reach, and it continues the host's trace. A Rust span carries the gRPC method and the status code, nothing else.
+
+Two services record spans of their own without carrying a caller's trace:
+
+- **The egress proxy**: one span per proxied connection (`egress_proxy.connection`), with the connection's mode class (`connect`, `forward` or `other`), its outcome and its refusal reason. It never names the destination host, a URL, the run token or a run or project id. A sandbox's trace context is never read, so each connection is a new trace. The compose egress proxy overlay sends it to standalone-full's collector. The chart's egress proxy has no collector setting yet and exports nothing.
+- **The document extractor**: one span per `Extract` call (`elitea.extract.v1.DocumentExtractService/Extract`), with the outcome class (`text`, `skip` and the skip reason, or `refused` and the status code). Its log lines, which name files and content types, stay on stderr and are never exported. The OTLP span exporter is the extractor's only network client, and it exists only while a collector endpoint is set. In compose the extractor has no endpoint and no network, so it exports nothing.
+
+These two and the sub-application host export nothing, create no exporter and open no connection when no endpoint is set, or when `OTEL_SDK_DISABLED=true`, and they follow the sampler variables above.
 
 ### Metrics
 

@@ -127,11 +127,33 @@ mode `0770`, so a compose named volume mounted there is seeded writable for
 the extractor and reachable by the worker's group and nobody else's; in the
 chart the directory is an `emptyDir` and the peer check is what holds.
 
-The binary links no HTTP client and no TLS stack at all —
-`elitea-engine-sidecar` is taken with `default-features = false` (socket
-binder and cgroup reader only), and the service has nowhere to send
-anything. Compose runs it with `network_mode: none`; in the chart it shares
-the worker pod's network namespace and listens on nothing.
+## Network
+
+The binary's one network client is the OTLP span exporter (ADR-0058 E8.5):
+`elitea-engine-sidecar` is taken with its `telemetry` feature only (socket
+binder, cgroup reader and span export; not its engine server). The exporter
+exists only while `OTEL_EXPORTER_OTLP_ENDPOINT` (or
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) names a collector and
+`OTEL_SDK_DISABLED` is not `true`. Without an endpoint the process creates no
+exporter, opens no connection and has nowhere to send anything.
+
+This is a deliberate exception to "the extractor links no client": it reads
+untrusted documents, so what it exports is held to the minimum. One span per
+`Extract` call (`elitea.extract.v1.DocumentExtractService/Extract`), always a
+root (it reads no trace context; the worker's own client span stands for the
+hop), with the outcome class (`text`, `skip` and the skip reason's protocol
+name, or `refused` and the status code) and nothing else. The log lines
+inside a call (file names, content types, skip details) stay on stderr: the
+events inside a span are never exported. `tests/trace_export.rs` plants
+markers in a file name, a content type and the document text and checks that
+none reaches the collector.
+
+Compose runs it with `network_mode: none` and no endpoint, so it exports
+nothing there. In the chart it shares the worker pod's network namespace,
+listens on nothing, and gets the same collector endpoint as the worker
+(`global.otelEndpoint`, else the bundled collector while it runs, else
+`OTEL_SDK_DISABLED=true`); the worker's NetworkPolicy already admits that
+collector.
 
 ## Limits
 

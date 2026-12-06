@@ -62,6 +62,7 @@ use elitea_doc_extract::{
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 use tonic::transport::server::UdsConnectInfo;
 use tonic::{Request, Response, Status, Streaming};
+use tracing::Instrument as _;
 
 use crate::pb::document_extract_service_server::DocumentExtractService;
 use crate::pb::{
@@ -848,9 +849,69 @@ fn skip_for(error: &DocumentError) -> ExtractSkip {
     skip(reason, error.to_string())
 }
 
-#[tonic::async_trait]
-impl DocumentExtractService for Extractor {
-    async fn extract(
+/// The name of the span of one `Extract` call (ADR-0058 E8.5).
+pub const EXTRACT_SPAN: &str = "elitea.extract.v1.DocumentExtractService/Extract";
+
+/// The span of one `Extract` call: always a root (the extractor reads no
+/// trace context: the worker's own client span stands for the hop), named
+/// [`EXTRACT_SPAN`], and carrying only the bounded outcome
+/// ([`record_extract_outcome`]): never a file name, a content type, a
+/// detail or a byte of the document.
+#[must_use]
+pub fn extract_span() -> tracing::Span {
+    tracing::info_span!(
+        target: "elitea_doc_extractor::trace",
+        parent: None,
+        "extract",
+        otel.name = EXTRACT_SPAN,
+        otel.kind = "server",
+        extract.outcome = tracing::field::Empty,
+        extract.skip_reason = tracing::field::Empty,
+        rpc.response.status_code = tracing::field::Empty,
+        otel.status_code = tracing::field::Empty,
+    )
+}
+
+/// Record the bounded outcome of an `Extract` call on its span: `text`,
+/// `skip` with the skip reason's protocol name, or `refused` with the
+/// status code.
+pub fn record_extract_outcome(
+    span: &tracing::Span,
+    result: &Result<Response<ExtractResponse>, Status>,
+) {
+    match result
+        .as_ref()
+        .map(|response| response.get_ref().outcome.as_ref())
+    {
+        Ok(Some(extract_response::Outcome::Text(_))) => {
+            span.record("extract.outcome", "text");
+        }
+        Ok(Some(extract_response::Outcome::Skip(skip))) => {
+            span.record("extract.outcome", "skip");
+            span.record(
+                "extract.skip_reason",
+                SkipReason::try_from(skip.reason)
+                    .unwrap_or_default()
+                    .as_str_name(),
+            );
+        }
+        Ok(None) => {
+            span.record("extract.outcome", "empty");
+        }
+        Err(status) => {
+            span.record("extract.outcome", "refused");
+            span.record(
+                "rpc.response.status_code",
+                format!("{:?}", status.code()).as_str(),
+            );
+            span.record("otel.status_code", "error");
+        }
+    }
+}
+
+impl Extractor {
+    /// One `Extract` call, under its span ([`extract_span`]).
+    async fn extract_call(
         &self,
         request: Request<Streaming<ExtractRequest>>,
     ) -> Result<Response<ExtractResponse>, Status> {
@@ -921,6 +982,19 @@ impl DocumentExtractService for Extractor {
             ),
         }
         Ok(Response::new(outcome(result)))
+    }
+}
+
+#[tonic::async_trait]
+impl DocumentExtractService for Extractor {
+    async fn extract(
+        &self,
+        request: Request<Streaming<ExtractRequest>>,
+    ) -> Result<Response<ExtractResponse>, Status> {
+        let span = extract_span();
+        let result = self.extract_call(request).instrument(span.clone()).await;
+        record_extract_outcome(&span, &result);
+        result
     }
 
     async fn capabilities(
