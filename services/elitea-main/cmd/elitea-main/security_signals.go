@@ -153,6 +153,22 @@ func exportLossSignaller(s *securitySignals) auditexport.LossSignaller {
 	return s.ingester.IngestExportLoss
 }
 
+// exportChainCheck is what the export's chain continuity check (ADR-0058
+// E4.8a) raises platform.chain_broken with and verifies epoch links with.
+// Without the ingester a break is still recorded and marked, and logged as
+// not raised; without keys every signed link reads as unverifiable, never
+// as verified.
+func exportChainCheck(s *securitySignals) auditexport.ChainCheck {
+	if s == nil {
+		return auditexport.ChainCheck{}
+	}
+	check := auditexport.ChainCheck{Signal: s.ingester.IngestChainBreak}
+	if s.keys != nil {
+		check.Keys = s.keys
+	}
+	return check
+}
+
 // securitySignalOverridesCache is the cache an admin save drops, or nil.
 func securitySignalOverridesCache(s *securitySignals) admin.SectionInvalidator {
 	if s == nil || s.overrides == nil {

@@ -1498,7 +1498,16 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// the key form), which the session lifecycle relay names on its audit
 	// rows as idp=<id> (issue 2475, ADR-0058 E10.3). No table, no
 	// permission.
-	require.EqualValues(t, 314, Head(shared))
+	//
+	// 317: shared/0317_audit_export_chain_state.sql, the nullable columns
+	// last_chain_sequence and last_chain_hash on
+	// elitea_runtime.audit_export_cursors (written with the position, where
+	// one position covers one chain) and the table
+	// elitea_runtime.audit_export_chain_state: one row per chain break or
+	// unverifiable position per stream and chain partition, whose first
+	// insert raises platform.chain_broken (issue 2395, ADR-0058 E4.8a). No
+	// permission.
+	require.EqualValues(t, 317, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
