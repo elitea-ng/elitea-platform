@@ -67,4 +67,30 @@ describe('useReattachSeededTurn (#6654)', () => {
     expect(refused).toHaveBeenCalledTimes(1);
     expect(later).not.toHaveBeenCalled();
   });
+
+  it('a settled refused turn is not reattached and its notice stays', () => {
+    // A reattach replays into a reset row (no notice, streaming again). A
+    // turn whose stream already ended with a refusal has nothing to replay:
+    // neither the stream that settled it nor a later mount may reattach it.
+    const refusedTurn: ChatMessage = {
+      ...inFlight, content: '', isStreaming: false, isLoading: false, exception: 'refused',
+      blockedNotice: { kind: 'guardrail', stage: 'input' } as ChatMessage['blockedNotice'],
+    };
+    const reattach = vi.fn(() => true);
+    const { rerender } = renderHook((props: { messages: readonly ChatMessage[]; ready: boolean }) => useReattachSeededTurn({
+      messages: props.messages, conversationUuid: 'uuid-1', reattach, ready: props.ready,
+    }), { initialProps: { messages: [question, inFlight], ready: true } });
+    expect(reattach).toHaveBeenCalledTimes(1);
+
+    const settledHistory = [question, refusedTurn];
+    rerender({ messages: settledHistory, ready: false });
+    rerender({ messages: settledHistory, ready: true });
+    expect(reattach).toHaveBeenCalledTimes(1);
+    expect(settledHistory[1]).toBe(refusedTurn);
+    expect(settledHistory[1]?.blockedNotice).toBeDefined();
+
+    const fresh = vi.fn(() => true);
+    renderHook(() => useReattachSeededTurn({ messages: settledHistory, conversationUuid: 'uuid-2', reattach: fresh, ready: true }));
+    expect(fresh).not.toHaveBeenCalled();
+  });
 });
