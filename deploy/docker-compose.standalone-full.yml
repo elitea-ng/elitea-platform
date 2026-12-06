@@ -1433,6 +1433,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
       AUDIT_RETENTION_DAYS: "365"
       SYNC_TOMBSTONE_RETENTION_DAYS: "97"
+      NOTIFICATION_RETENTION_DAYS: "90"
     depends_on:
       postgres:
         condition: service_healthy

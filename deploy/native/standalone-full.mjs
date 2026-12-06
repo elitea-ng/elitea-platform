@@ -643,6 +643,7 @@ export default function table(ctx) {
           OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
           AUDIT_RETENTION_DAYS: "365",
           SYNC_TOMBSTONE_RETENTION_DAYS: "97",
+          NOTIFICATION_RETENTION_DAYS: "90",
         },
         dependsOn: [
           { name: "postgres", condition: "healthy" },

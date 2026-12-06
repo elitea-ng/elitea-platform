@@ -1,0 +1,212 @@
+package syncretention
+
+// Notification retention (issue 2712) against a real PostgreSQL: the sync
+// fixture's centry.notifications brought to 0316's shape (timestamptz,
+// nullable project), the real legal holds (elitea-main shared 0195) and the
+// real hold tests (shared 0321). A test clock moves the age cutoff. Runs
+// when ELITEA_TEST_DATABASE_URL is set; skips otherwise.
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func newNotificationPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := newSyncPool(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `
+		ALTER TABLE centry.notifications ALTER COLUMN project_id DROP NOT NULL;
+		ALTER TABLE centry.notifications ALTER COLUMN created_at TYPE timestamptz USING created_at AT TIME ZONE 'UTC';
+		ALTER TABLE centry.notifications ALTER COLUMN updated_at TYPE timestamptz USING updated_at AT TIME ZONE 'UTC';
+		CREATE TABLE public.auth_core__user (id serial PRIMARY KEY, email text)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, migration := range []string{"0195_retention_policy.sql", "0321_notification_retention_and_erasure.sql"} {
+		sql, err := os.ReadFile("../../../elitea-main/migrations/shared/" + migration)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 2; i++ { // idempotent
+			if _, err := pool.Exec(ctx, string(sql)); err != nil {
+				t.Fatalf("apply %s (pass %d): %v", migration, i+1, err)
+			}
+		}
+	}
+	return pool
+}
+
+type seeded struct {
+	project any
+	user    int
+	seen    bool
+	age     time.Duration
+	meta    string
+}
+
+func seedNotifications(t *testing.T, pool *pgxpool.Pool, now time.Time, rows ...seeded) []int {
+	t.Helper()
+	ids := make([]int, len(rows))
+	for i, row := range rows {
+		meta := row.meta
+		if meta == "" {
+			meta = "{}"
+		}
+		if err := pool.QueryRow(context.Background(), `
+INSERT INTO centry.notifications (project_id, user_id, is_seen, meta, event_type, created_at, updated_at)
+VALUES ($1, $2, $3, $4::jsonb, 'run_finished', $5, $5) RETURNING id`,
+			row.project, row.user, row.seen, meta, now.Add(-row.age)).Scan(&ids[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return ids
+}
+
+func remaining(t *testing.T, pool *pgxpool.Pool, ids ...int) map[int]bool {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT id FROM centry.notifications WHERE id = ANY($1)`, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	left := map[int]bool{}
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		left[id] = true
+	}
+	return left
+}
+
+func person(t *testing.T, pool *pgxpool.Pool, email string) int {
+	t.Helper()
+	var id int
+	if err := pool.QueryRow(context.Background(),
+		`INSERT INTO public.auth_core__user (email) VALUES ($1) RETURNING id`, email).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestNotificationSweepDeletesOldSeenNotificationsOnly(t *testing.T) {
+	pool := newNotificationPool(t)
+	ctx := context.Background()
+	user := person(t, pool, "a@example.test")
+	heldUser := person(t, pool, "held@example.test")
+	clock := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	ids := seedNotifications(t, pool, clock,
+		seeded{project: 1, user: user, seen: true, age: 31 * day},       // 0: old, seen: deleted
+		seeded{project: 1, user: user, seen: false, age: 400 * day},     // 1: old, unseen: kept
+		seeded{project: 1, user: user, seen: true, age: 29 * day},       // 2: young, seen: kept
+		seeded{project: nil, user: user, seen: true, age: 60 * day},     // 3: platform, old, seen: deleted
+		seeded{project: 9, user: user, seen: true, age: 60 * day},       // 4: project hold: kept
+		seeded{project: nil, user: heldUser, seen: true, age: 60 * day}, // 5: user hold: kept
+	)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', 9, 'case', 1);
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1)`, heldUser); err != nil {
+		t.Fatal(err)
+	}
+
+	sweeper, err := NewNotificationSweeper(pool, func(context.Context) bool { return false },
+		NotificationConfig{RetentionDays: 30, BatchSize: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sweeper.now = func() time.Time { return clock }
+	stats, err := sweeper.Sweep(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Aged != 2 || !stats.Drained || stats.Orphaned != 0 {
+		t.Fatalf("stats = %+v, want 2 aged, none orphaned, drained", stats)
+	}
+	left := remaining(t, pool, ids...)
+	for i, want := range []bool{false, true, true, false, true, true} {
+		if left[ids[i]] != want {
+			t.Errorf("notification %d kept = %v, want %v", i, left[ids[i]], want)
+		}
+	}
+	var tombstones int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notification_tombstones WHERE notification_id = ANY($1)`,
+		[]int{ids[0], ids[3]}).Scan(&tombstones); err != nil || tombstones != 2 {
+		t.Fatalf("tombstones = %d (%v), want 2", tombstones, err)
+	}
+
+	// The clock moves on; the young row ages out. 0 days turns the age job off.
+	sweeper.now = func() time.Time { return clock.Add(2 * day) }
+	if stats, err := sweeper.Sweep(ctx); err != nil || stats.Aged != 1 {
+		t.Fatalf("second pass: %+v, %v; want the young row aged", stats, err)
+	}
+	off, err := NewNotificationSweeper(pool, func(context.Context) bool { return false }, NotificationConfig{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	off.now = func() time.Time { return clock.Add(1000 * day) }
+	if stats, err := off.Sweep(ctx); err != nil || stats.Aged != 0 || !stats.Cutoff.IsZero() {
+		t.Fatalf("keep forever: %+v, %v", stats, err)
+	}
+}
+
+// What a hold deferred at an account delete is finished once it is released:
+// the gone person's notifications and their name as a sender.
+func TestNotificationSweepFinishesADeferredErasure(t *testing.T) {
+	pool := newNotificationPool(t)
+	ctx := context.Background()
+	live := person(t, pool, "live@example.test")
+	const gone = 424242 // no account row: deleted while a hold named them
+	clock := time.Now()
+	ids := seedNotifications(t, pool, clock,
+		seeded{project: 1, user: gone, seen: false},
+		seeded{project: 1, user: live, meta: `{"sender_user_id": 424242, "sender": {"id": 424242}, "conversation_id": "c"}`},
+		seeded{project: 1, user: live, meta: `{"sender_user_id": "not-a-number"}`},
+	)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1)`, gone); err != nil {
+		t.Fatal(err)
+	}
+	sweeper, err := NewNotificationSweeper(pool, func(context.Context) bool { return false }, NotificationConfig{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats, err := sweeper.Sweep(ctx); err != nil || stats.Orphaned != 0 || stats.Unnamed != 0 {
+		t.Fatalf("held: %+v, %v; want nothing changed", stats, err)
+	}
+	if _, err := pool.Exec(ctx, `
+UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, release_reason = 'closed' WHERE user_id = $1`, gone); err != nil {
+		t.Fatal(err)
+	}
+	stats, err := sweeper.Sweep(ctx)
+	if err != nil || stats.Orphaned != 1 || stats.Unnamed != 1 {
+		t.Fatalf("released: %+v, %v; want 1 deleted and 1 sender removed", stats, err)
+	}
+	left := remaining(t, pool, ids...)
+	if left[ids[0]] || !left[ids[1]] || !left[ids[2]] {
+		t.Fatalf("left = %v", left)
+	}
+	var naming int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications
+ WHERE user_id = $1 OR meta->>'sender_user_id' = '424242' OR meta #>> '{sender,id}' = '424242'`, gone).Scan(&naming); err != nil || naming != 0 {
+		t.Fatalf("%d row(s) still name the gone person (%v)", naming, err)
+	}
+}
+
+// Before elitea-main has applied 0321 the pass changes nothing.
+func TestNotificationSweepWaitsForTheMigration(t *testing.T) {
+	pool := newSyncPool(t)
+	sweeper, err := NewNotificationSweeper(pool, func(context.Context) bool { return false }, NotificationConfig{RetentionDays: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats, err := sweeper.Sweep(context.Background())
+	if err != nil || !stats.NotReady {
+		t.Fatalf("stats = %+v, %v; want not ready", stats, err)
+	}
+}

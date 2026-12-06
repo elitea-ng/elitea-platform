@@ -254,6 +254,20 @@ func main() {
 			syncretention.DefaultInterval, time.Minute, syncSweeper.Pass)
 	}
 
+	// Notification retention (ADR-0058 decision 7, issue 2712, elitea-main
+	// shared 0321): deletes seen notifications older than
+	// NOTIFICATION_RETENTION_DAYS (0 keeps them), and finishes the erasure of
+	// deleted people that a legal hold deferred. Every job skips a row an
+	// active hold covers. Gated on maintenance like the tombstone sweep.
+	if notificationSweeper, notificationErr := syncretention.NewNotificationSweeper(pool, maintenanceSwitch.Active,
+		syncretention.NotificationConfig{RetentionDays: cfg.NotificationRetentionDays}, logger); notificationErr != nil {
+		slog.Error("notification retention did not start; seen notifications are kept", "err", notificationErr)
+	} else {
+		go runRoutine(ctx, routineStore, logger, "scheduler.notification_retention",
+			"Deletes seen notifications older than the retention window and the notifications of deleted people.",
+			notificationSweeper.Interval(), time.Minute, notificationSweeper.Pass)
+	}
+
 	// Native authorization retention (ADR-0025 WP2, elitea-main shared 0141):
 	// bounded batched deletes of expired access tokens and authorization
 	// requests, consumed refresh tokens past their family's idle TTL, idle

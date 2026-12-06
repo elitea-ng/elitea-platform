@@ -1513,7 +1513,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// project_id nullable (a platform notification) and created_at /
 	// updated_at as timestamptz read as UTC (issue 2485, ADR-0058 E11.5a).
 	// No table, no index, no permission.
-	require.EqualValues(t, 316, Head(shared))
+	//
+	// 321: shared/0321_notification_retention_and_erasure.sql, the hold tests
+	// centry.notification_held and centry.notification_user_held and two
+	// partial indexes on centry.notifications (seen rows by age, rows whose
+	// meta names a sender) for the age retention and the account delete
+	// (issue 2712, ADR-0058 E11.5b). 0317-0320 belong to other open work.
+	// No table, no permission.
+	require.EqualValues(t, 321, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
