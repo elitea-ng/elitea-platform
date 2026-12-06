@@ -264,6 +264,22 @@ func ParseProvenanceName(s string) (ProvenanceName, error) {
 	return ProvenanceName(s), nil
 }
 
+// StepRef is the step reference of an untrusted envelope (the `step` header
+// field the worker writes, ADR-0058 E7.5 #2685): `<step id>:<side>`, the
+// envelope header character set (ASCII letters, digits, _ - . and :), 1 to
+// 128 bytes. It names a stored step, never its content.
+type StepRef string
+
+var stepRefPattern = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)
+
+// ParseStepRef checks a step reference.
+func ParseStepRef(s string) (StepRef, error) {
+	if !stepRefPattern.MatchString(s) {
+		return "", invalid("locator")
+	}
+	return StepRef(s), nil
+}
+
 // RecordID is the source record id of an envelope header: a decimal row id
 // of elitea-main, 1 to 2147483647, no sign and no leading zero (a skill
 // version), or the canonical lower-case uuid of a message group (the record
@@ -328,11 +344,18 @@ type Provenance struct {
 }
 
 // Locator points into the content without quoting it: a part index and a
-// byte range, all integers.
+// byte range, all integers, and the step reference of the envelope that holds
+// the finding when the worker wrote one (E7.5, #2685). With a step, the byte
+// range is relative to the envelope's inner text in the neutralised bytes the
+// gateway scanned (every `<untrusted` or `</untrusted` of the stored content
+// has its `<` written as `&lt;`), so a reader of the stored step applies the
+// same neutralisation before it slices. Without a step it is relative to the
+// part.
 type Locator struct {
-	PartIndex int `json:"part_index"`
-	Start     int `json:"start"`
-	End       int `json:"end"`
+	PartIndex int     `json:"part_index"`
+	Start     int     `json:"start"`
+	End       int     `json:"end"`
+	Step      StepRef `json:"step,omitempty"`
 }
 
 // Signal is one security signal as the gateway publishes it. The field
@@ -438,6 +461,11 @@ func (s Signal) Validate() error {
 	}
 	if l := s.Locator; l != nil && (l.PartIndex < 0 || l.Start < 0 || l.End < l.Start) {
 		return invalid("locator")
+	}
+	if l := s.Locator; l != nil && l.Step != "" {
+		if _, err := ParseStepRef(string(l.Step)); err != nil {
+			return err
+		}
 	}
 	return nil
 }

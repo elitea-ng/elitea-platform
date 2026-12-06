@@ -17,7 +17,7 @@
 //! fence into it, the lifecycle and the projector record into it, and the
 //! settlement path drains and forgets it.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -47,6 +47,8 @@ pub(crate) const MAX_REPORT_BYTES: usize = 1024 * 1024;
 /// Steps one execution may hold unsent. Early flushing keeps the buffer near
 /// 64; only a Main that stays unreachable for a long run fills it.
 const MAX_BUFFERED_STEPS: usize = 4_096;
+/// The most tool calls one command remembers a step reference for.
+const MAX_TOOL_STEP_REFS: usize = 4_096;
 // Main's bounds: every step must fit them, or Main refuses the WHOLE report
 // non-retryably (and the buffered steps are lost). Mirrors
 // services/elitea-main/internal/application/runevidence/service.go
@@ -557,6 +559,10 @@ struct RecorderState {
     /// This process recorded a step for the command (a recorder created by
     /// binding a claim alone has not).
     recorded_any: bool,
+    /// The step id of each tool call's recorded step, by tool call id, for
+    /// the envelope's `step` header (ADR-0058 E7.5 #2685). `None` marks a
+    /// call id seen on two steps: neither gets a reference.
+    tool_steps: HashMap<String, Option<String>>,
 }
 
 /// The step buffer of one command. Shared by every path that runs part of
@@ -622,6 +628,38 @@ impl RunStepRecorder {
             self.count_dropped(1, "buffer_full");
             None
         })
+    }
+
+    /// Remember that the tool call `call_id` was recorded as `step_id`, so
+    /// the model facades can name the step in the result's envelope. A call
+    /// id that comes back on another step is ambiguous and names none; past
+    /// [`MAX_TOOL_STEP_REFS`] calls nothing more is remembered.
+    pub(crate) fn note_tool_step(&self, call_id: &str, step_id: &str) {
+        if call_id.is_empty() {
+            return;
+        }
+        self.with_state(|state| {
+            if let Some(known) = state.tool_steps.get_mut(call_id) {
+                if known.as_deref() != Some(step_id) {
+                    *known = None;
+                }
+                return;
+            }
+            if state.tool_steps.len() < MAX_TOOL_STEP_REFS {
+                state
+                    .tool_steps
+                    .insert(call_id.to_owned(), Some(step_id.to_owned()));
+            }
+        });
+    }
+
+    /// The step reference of the tool call `call_id`'s result
+    /// (`<step id>:outputs`), when this command recorded exactly one step for
+    /// it.
+    #[must_use]
+    pub(crate) fn tool_step_ref(&self, call_id: &str) -> Option<String> {
+        let step_id = self.with_state(|state| state.tool_steps.get(call_id).cloned().flatten())?;
+        elitea_agent_runtime::untrusted::step_ref(&step_id, "outputs")
     }
 
     /// Stop recording until the guard is dropped.

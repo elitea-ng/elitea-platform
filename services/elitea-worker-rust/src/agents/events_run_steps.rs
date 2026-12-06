@@ -227,7 +227,11 @@ impl AgentEventProjector {
         step.inputs = Some(StepText::json(&active.public_arguments));
         step.outputs = Some(StepText::json(response));
         step.retrieval = retrieval;
-        recorder.record(step);
+        // ADR-0058 E7.5 (#2685): the facades name this step in the
+        // envelope of the result they send to the model.
+        if let Some(step_id) = recorder.record(step) {
+            recorder.note_tool_step(call_id, &step_id);
+        }
     }
 
     /// The run's final answer: one output step citing the retrieval steps
