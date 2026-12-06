@@ -1474,7 +1474,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (project_id, dead_lettered_at) and (stream, dead_lettered_at) and an
 	// insert trigger that fills them
 	// for an older replica (issue 2483, ADR-0058 E11.3). No permission.
-	require.EqualValues(t, 310, Head(shared))
+	//
+	// 311: shared/0311_security_signal_address_sweep.sql, the partial index
+	// security_signals_address_pending (recorded_at, including partition and
+	// epoch) over the ledger rows whose clear client key is not yet a /24 or
+	// a /48, which elitea-main's address sweeper reads (issue 2432, ADR-0058
+	// E7.4). No table, no column, no trigger, no permission.
+	require.EqualValues(t, 311, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

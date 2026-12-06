@@ -207,6 +207,10 @@ spec:
             # rendered, so the pod states the mode even when it is off.
             - name: GATEWAY_WORKLOAD_IDENTITY_ENABLED
               value: {{ ternary "true" "false" (dig "workloadIdentity" "enabled" false .Values.llmGateway) | quote }}
+            # The gateway's security signal key files (ADR-0058 E0.14d), from
+            # main.securitySignals.keys; empty: the key is missing and its
+            # feature is off (templates/llmGateway/_security-signal-keys.tpl).
+            {{- include "elitea-llm-gateway.securitySignalKeysEnv" . | nindent 12 }}
             {{- range $name, $ref := $secrets }}
             # Sensitive vars from Kubernetes Secrets (never plaintext in env map).
             - name: {{ $name }}

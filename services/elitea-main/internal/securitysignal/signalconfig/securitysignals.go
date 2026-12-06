@@ -14,13 +14,15 @@ package signalconfig
 // a save see less without a signal.
 //
 // The platform section is the live value; the chart value of E0.10b (#2635)
-// is the boot default.
+// is the boot default (SetBootDefaults): a key never saved reads as the
+// chart value.
 
 import (
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -57,7 +59,9 @@ func SecuritySignalPendingKeys() map[string]string {
 		KeySecuritySignalsCoalescingWindow:    "E0.15a (#2561)",
 		KeySecuritySignalsContentLevelCeiling: "E7.1a (#2429)",
 		KeySecuritySignalsDefaultIdentityMode: "E0.9b (#2634)",
-		KeySecuritySignalsAddressTruncation:   "E7.4 (#2432)",
+		// The export of signals (E0.8a, #2335) reads it through
+		// securitysignal.ExportClientAddress (E7.4, #2432).
+		KeySecuritySignalsAddressTruncation: "E0.8a (#2335)",
 	}
 }
 
@@ -65,8 +69,8 @@ func SecuritySignalPendingKeys() map[string]string {
 const (
 	// The coalescing window applies to types without a window of their own
 	// (the registry's DefaultWindow is the default).
-	MinSecuritySignalWindowSeconds     = 10
-	MaxSecuritySignalWindowSeconds     = 3600
+	MinSecuritySignalWindowSeconds     = securitysignal.MinCoalescingWindowSeconds
+	MaxSecuritySignalWindowSeconds     = securitysignal.MaxCoalescingWindowSeconds
 	DefaultSecuritySignalWindowSeconds = int64(securitysignal.DefaultWindow / time.Second)
 
 	// MaxSeverityOverrides caps the platform list and each project's rows.
@@ -74,46 +78,33 @@ const (
 	// maxSeverityOverrideEntryBytes bounds one entry of the list.
 	maxSeverityOverrideEntryBytes = 256
 
-	ContentLevelMetadata  = "metadata"
-	ContentLevelReference = "reference"
-	ContentLevelExcerpt   = "excerpt"
+	ContentLevelMetadata  = securitysignal.ContentLevelMetadata
+	ContentLevelReference = securitysignal.ContentLevelReference
+	ContentLevelExcerpt   = securitysignal.ContentLevelExcerpt
 
-	IdentityModeIdentified   = "identified"
-	IdentityModePseudonymous = "pseudonymous"
+	IdentityModeIdentified   = securitysignal.IdentityModeIdentified
+	IdentityModePseudonymous = securitysignal.IdentityModePseudonymous
 
 	// AddressTruncated keeps /24 for IPv4 and /48 for IPv6 in exports.
-	AddressTruncated = "truncated"
-	AddressFull      = "full"
+	AddressTruncated = securitysignal.AddressTruncated
+	AddressFull      = securitysignal.AddressFull
 )
 
 // ContentLevels, IdentityModes and AddressTruncations are the enumerations.
-func ContentLevels() []string {
-	return []string{ContentLevelMetadata, ContentLevelReference, ContentLevelExcerpt}
-}
+func ContentLevels() []string { return securitysignal.ContentLevels() }
 
 // IdentityModes is the closed set of default_identity_mode.
-func IdentityModes() []string { return []string{IdentityModeIdentified, IdentityModePseudonymous} }
+func IdentityModes() []string { return securitysignal.IdentityModes() }
 
 // AddressTruncations is the closed set of address_truncation.
-func AddressTruncations() []string { return []string{AddressTruncated, AddressFull} }
+func AddressTruncations() []string { return securitysignal.AddressForms() }
 
 // SignalCategories are the categories of the registry, sorted. The
 // platform category holds the floor types and cannot be switched off.
-func SignalCategories(reg *securitysignal.Registry) []string {
-	seen := map[string]bool{}
-	for _, t := range reg.Types() {
-		seen[t.Category()] = true
-	}
-	out := make([]string, 0, len(seen))
-	for c := range seen {
-		out = append(out, c)
-	}
-	sort.Strings(out)
-	return out
-}
+func SignalCategories(reg *securitysignal.Registry) []string { return securitysignal.Categories(reg) }
 
 // requiredSignalCategory is the category that stays enabled.
-const requiredSignalCategory = "platform"
+const requiredSignalCategory = securitysignal.RequiredCategory
 
 // SecuritySignalSettings is the section, read.
 type SecuritySignalSettings struct {
@@ -125,15 +116,39 @@ type SecuritySignalSettings struct {
 	AddressTruncation   string
 }
 
-// DefaultSecuritySignalSettings is the section before any save.
+// bootDefaults holds the chart's boot defaults (SetBootDefaults), or nil
+// for the code defaults.
+var bootDefaults atomic.Pointer[securitysignal.Config]
+
+// SetBootDefaults makes the chart's values (securitysignal.ConfigFromEnv,
+// ADR-0058 E0.10b) the section's defaults: a key the section has never
+// saved reads as the chart value, and a saved key wins over it. cmd/elitea-main
+// calls it once at start-up, before anything reads the section. A nil cfg
+// restores the code defaults (tests).
+func SetBootDefaults(cfg *securitysignal.Config) {
+	if cfg == nil {
+		bootDefaults.Store(nil)
+		return
+	}
+	c := *cfg
+	c.EnabledCategories = slices.Clone(cfg.EnabledCategories)
+	bootDefaults.Store(&c)
+}
+
+// DefaultSecuritySignalSettings is the section before any save: the chart's
+// boot defaults when SetBootDefaults ran, else the code defaults.
 func DefaultSecuritySignalSettings() SecuritySignalSettings {
+	cfg := securitysignal.DefaultConfig()
+	if boot := bootDefaults.Load(); boot != nil {
+		cfg = *boot
+	}
 	return SecuritySignalSettings{
-		EnabledCategories:   SignalCategories(securitysignal.Builtin()),
+		EnabledCategories:   slices.Clone(cfg.EnabledCategories),
 		SeverityOverrides:   nil,
-		CoalescingWindow:    time.Duration(DefaultSecuritySignalWindowSeconds) * time.Second,
-		ContentLevelCeiling: ContentLevelMetadata,
-		DefaultIdentityMode: IdentityModeIdentified,
-		AddressTruncation:   AddressTruncated,
+		CoalescingWindow:    cfg.CoalescingWindow,
+		ContentLevelCeiling: cfg.ContentLevelCeiling,
+		DefaultIdentityMode: cfg.DefaultIdentityMode,
+		AddressTruncation:   cfg.AddressTruncation,
 	}
 }
 
@@ -143,7 +158,7 @@ func DefaultSecuritySignalSettings() SecuritySignalSettings {
 func SecuritySignalSettingsFromValues(v platformconfig.Values) SecuritySignalSettings {
 	s := DefaultSecuritySignalSettings()
 	if _, ok := v[KeySecuritySignalsEnabledCategories].([]any); ok {
-		known := s.EnabledCategories
+		known := SignalCategories(securitysignal.Builtin())
 		s.EnabledCategories = nil
 		for _, c := range v.Strings(KeySecuritySignalsEnabledCategories) {
 			if slices.Contains(known, c) && !slices.Contains(s.EnabledCategories, c) {

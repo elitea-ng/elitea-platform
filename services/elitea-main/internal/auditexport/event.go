@@ -169,6 +169,15 @@ type Signal struct {
 	// SrcEndpoint is where a refused call came from (OCSF src_endpoint).
 	// Optional and additive (#2366).
 	SrcEndpoint *SignalEndpoint `json:"src_endpoint,omitempty"`
+	// ClientAddress is the caller's address an access.* signal carries to
+	// the formats that have an address field (OCSF src_endpoint.ip, the CEF
+	// src of E4.5): the ledger's clear client key in the form the
+	// security_signals address truncation setting gives
+	// (securitysignal.ExportClientAddress, ADR-0058 E7.4): the /24 or /48 by
+	// default, the full key when the platform administrator switched full
+	// addresses on. Never serialised in the elitea envelope, whose schema
+	// has no address field; empty for every other type.
+	ClientAddress string `json:"-"`
 }
 
 // SignalEndpoint is the source of a refused call: the calling workload of an

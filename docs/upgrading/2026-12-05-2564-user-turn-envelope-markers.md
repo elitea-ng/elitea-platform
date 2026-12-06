@@ -26,10 +26,11 @@
 
 **Who is affected.** Every install with agent chats. A developer who pastes
 text that contains `<untrusted` tags will see the model read them as
-`&lt;untrusted`. Pipelines: see
-[2026-12-05-2564-pipeline-input-byte-exact](2026-12-05-2564-pipeline-input-byte-exact.md)
-(a pipeline's `input` stays as typed; the rule applies where a pipeline
-builds a model prompt).
+`&lt;untrusted`. **Pipeline authors:** a pipeline's `input` and `messages`
+hold what the person typed, byte for byte, so an HTTP Request or code node
+gets the typed text; the person's text is neutralised only where a pipeline
+builds a model prompt. See
+[2026-12-05-2564-pipeline-input-byte-exact](2026-12-05-2564-pipeline-input-byte-exact.md).
 
 **Replayed text.** Text saved before the upgrade (agent session events,
 pipeline checkpoints) is neutralised when it is replayed to a model; see

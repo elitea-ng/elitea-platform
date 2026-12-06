@@ -161,22 +161,18 @@ ELITEA_WEB_UPSTREAM
 ELITEA_ENTRA_AGENT_ID_CLIENT_SECRET
 ELITEA_ENTRA_AGENT_ID_CERTIFICATE_FILE
 
-# --- Security signal key files (ADR-0058 E0.14a, #2560,
-# --- internal/securitysignal/keys): set by the key bootstrap chart story
-# --- E0.14c (#2639), which mounts the key Secrets and sets these names in
-# --- main.env and removes these lines. Each names a mounted file (or, for
-# --- the sink keys, a directory), never a key value; unset means the key is
-# --- missing and its feature is off, never a failed start.
-ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE
-ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE
-ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE
-ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR
-ELITEA_SECURITY_SIGNALS_SINK_NAMES
+# --- The security signal key files (ADR-0058 E0.14a, #2560) left this list
+# --- with E0.10b (#2635): main.securitySignals.keys sets them in the Main
+# --- ConfigMap (templates/main/_security-signals.tpl), empty by default
+# --- (the key is missing and its feature is off).
 
 # --- The security signal key bootstrap tool (ADR-0058 E0.14b, #2638,
 # --- cmd/elitea-key-bootstrap): set by the key bootstrap chart story E0.14c
 # --- (#2639), which renders the pre-install/pre-upgrade hook Job that runs the
 # --- tool and removes these lines. They name Secrets and sinks, never a key.
+# --- They stay here after E0.10b (#2635) on purpose: only that Job's tool
+# --- reads them, never the elitea-main server, so they do not belong in
+# --- main.env or the Main ConfigMap; the Job's own env is #2639's.
 ELITEA_KEY_BOOTSTRAP_NAMESPACE
 ELITEA_KEY_BOOTSTRAP_MAIN_SECRET
 ELITEA_KEY_BOOTSTRAP_GATEWAY_SECRET
