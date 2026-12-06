@@ -64,6 +64,9 @@ import type {
   AgentRegistryList,
   AgentToolkitPin,
   AuditChainVerification,
+  AuditHeatmap,
+  AuditSpanPage,
+  AuditTracePage,
   BackgroundJobListResponse,
   BrandingAsset,
   BrandingPackageReport,
@@ -128,6 +131,7 @@ import type {
   PlatformRoutineListResponse,
   PlatformSettings,
   ProjectCloudExecutorSwitch,
+  ProjectUserActivity,
   PublishedAgentsListing,
   RetentionPolicy,
   RetentionPolicyListResponse,
@@ -5241,6 +5245,305 @@ export const getListAdminPublishedAgentsResponseMock = (
   ...overrideResponse,
 });
 
+export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
+  total: 4,
+  rows: [
+    {
+      id: 48213,
+      timestamp: "2026-12-04T09:04:12.418Z",
+      user_id: 12,
+      user_email: "ana.lopez@example.com",
+      project_id: null,
+      event_type: "session",
+      action: "session.start",
+      http_method: null,
+      http_route: null,
+      status_code: null,
+      duration_ms: 0,
+      is_error: false,
+      entity_name: "provider=oidc idp=corporate_sso",
+      tool_name: null,
+      model_name: null,
+      trace_id: "0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0",
+      span_id: "7d3e2f1a0b9c8d7e",
+      parent_span_id: null,
+    },
+    {
+      id: 48207,
+      timestamp: "2026-12-04T09:02:55.031Z",
+      user_id: 3,
+      user_email: "compliance@example.com",
+      project_id: 42,
+      event_type: "legal_hold",
+      action: "legal_hold.create",
+      http_method: "POST",
+      http_route: "/api/v2/admin/legal_holds",
+      status_code: 201,
+      duration_ms: 18.4,
+      is_error: false,
+      entity_name: "project 42",
+      tool_name: null,
+      model_name: null,
+      trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+      span_id: "00f067aa0ba902b7",
+      parent_span_id: null,
+    },
+    {
+      id: 1204,
+      timestamp: "2026-11-28T16:20:03.000Z",
+      user_id: 3,
+      user_email: "compliance@example.com",
+      project_id: null,
+      event_type: "session",
+      action: "session.logout",
+      http_method: null,
+      http_route: null,
+      status_code: null,
+      duration_ms: 5412000,
+      is_error: false,
+      entity_name: "provider=form",
+      tool_name: null,
+      model_name: null,
+      trace_id: null,
+      span_id: null,
+      parent_span_id: null,
+    },
+    {
+      id: 980,
+      timestamp: "2026-11-20T11:00:41.772Z",
+      user_id: 31,
+      user_email: null,
+      project_id: null,
+      event_type: "legal_hold",
+      action: "legal_hold.release",
+      http_method: "POST",
+      http_route: "/api/v2/admin/legal_holds/{id}/release",
+      status_code: 404,
+      duration_ms: 4.2,
+      is_error: true,
+      entity_name: null,
+      tool_name: null,
+      model_name: null,
+      trace_id: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      span_id: "1a2b3c4d5e6f7081",
+      parent_span_id: null,
+    },
+  ],
+});
+
+export const getListAuditTracesResponseMock = (): AuditTracePage => ({
+  total: 4,
+  rows: [
+    {
+      trace_id: "0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0",
+      start_time: "2026-12-04T09:04:12.418Z",
+      duration_ms: 0,
+      span_count: 1,
+      error_count: 0,
+      has_error: false,
+      user_id: 12,
+      user_email: "ana.lopez@example.com",
+      project_id: null,
+      event_types: ["session"],
+      root_action: "session.start",
+      root_event_type: "session",
+      root_http_method: null,
+      root_status_code: null,
+    },
+    {
+      trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+      start_time: "2026-12-04T09:02:55.031Z",
+      duration_ms: 18.4,
+      span_count: 1,
+      error_count: 0,
+      has_error: false,
+      user_id: 3,
+      user_email: "compliance@example.com",
+      project_id: 42,
+      event_types: ["legal_hold"],
+      root_action: "legal_hold.create",
+      root_event_type: "legal_hold",
+      root_http_method: "POST",
+      root_status_code: 201,
+    },
+    {
+      trace_id: "row-1204",
+      start_time: "2026-11-28T16:20:03.000Z",
+      duration_ms: 5412000,
+      span_count: 1,
+      error_count: 0,
+      has_error: false,
+      user_id: 3,
+      user_email: "compliance@example.com",
+      project_id: null,
+      event_types: ["session"],
+      root_action: "session.logout",
+      root_event_type: "session",
+      root_http_method: null,
+      root_status_code: null,
+    },
+    {
+      trace_id: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      start_time: "2026-11-20T11:00:41.772Z",
+      duration_ms: 4.2,
+      span_count: 1,
+      error_count: 1,
+      has_error: true,
+      user_id: 31,
+      user_email: null,
+      project_id: null,
+      event_types: ["legal_hold"],
+      root_action: "legal_hold.release",
+      root_event_type: "legal_hold",
+      root_http_method: "POST",
+      root_status_code: 404,
+    },
+  ],
+});
+
+export const getGetAuditSpanHeatmapResponseMock = (): AuditHeatmap => ({
+  data: [
+    {
+      id: ">10s",
+      data: [
+        { x: 1796374800, y: null },
+        { x: 1796374860, y: null },
+        { x: 1796374920, y: null },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: null },
+        { x: 1796375100, y: null },
+      ],
+    },
+    {
+      id: "1-10s",
+      data: [
+        { x: 1796374800, y: null },
+        { x: 1796374860, y: null },
+        { x: 1796374920, y: null },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: null },
+        { x: 1796375100, y: null },
+      ],
+    },
+    {
+      id: "100ms-1s",
+      data: [
+        { x: 1796374800, y: null },
+        { x: 1796374860, y: 1 },
+        { x: 1796374920, y: null },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: null },
+        { x: 1796375100, y: null },
+      ],
+    },
+    {
+      id: "10-100ms",
+      data: [
+        { x: 1796374800, y: null },
+        { x: 1796374860, y: null },
+        { x: 1796374920, y: 2 },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: null },
+        { x: 1796375100, y: null },
+      ],
+    },
+    {
+      id: "<10ms",
+      data: [
+        { x: 1796374800, y: 3 },
+        { x: 1796374860, y: null },
+        { x: 1796374920, y: null },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: 1 },
+        { x: 1796375100, y: null },
+      ],
+    },
+  ],
+  metadata: {
+    interval_seconds: 60,
+    interval_label: "1min",
+    total_events: 7,
+    bucket_count: 6,
+    range_seconds: 300,
+  },
+});
+
+export const getGetAuditTraceHeatmapResponseMock = (): AuditHeatmap => ({
+  data: [
+    {
+      id: ">10s",
+      data: [
+        { x: 1796374800, y: null },
+        { x: 1796374860, y: null },
+        { x: 1796374920, y: null },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: null },
+        { x: 1796375100, y: null },
+      ],
+    },
+    {
+      id: "1-10s",
+      data: [
+        { x: 1796374800, y: null },
+        { x: 1796374860, y: null },
+        { x: 1796374920, y: null },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: null },
+        { x: 1796375100, y: null },
+      ],
+    },
+    {
+      id: "100ms-1s",
+      data: [
+        { x: 1796374800, y: null },
+        { x: 1796374860, y: 1 },
+        { x: 1796374920, y: null },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: null },
+        { x: 1796375100, y: null },
+      ],
+    },
+    {
+      id: "10-100ms",
+      data: [
+        { x: 1796374800, y: null },
+        { x: 1796374860, y: null },
+        { x: 1796374920, y: 1 },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: null },
+        { x: 1796375100, y: null },
+      ],
+    },
+    {
+      id: "<10ms",
+      data: [
+        { x: 1796374800, y: 2 },
+        { x: 1796374860, y: null },
+        { x: 1796374920, y: null },
+        { x: 1796374980, y: null },
+        { x: 1796375040, y: null },
+        { x: 1796375100, y: null },
+      ],
+    },
+  ],
+  metadata: {
+    interval_seconds: 60,
+    interval_label: "1min",
+    total_traces: 4,
+    bucket_count: 6,
+    range_seconds: 300,
+  },
+});
+
+export const getListProjectUserActivityResponseMock =
+  (): ProjectUserActivity => ({
+    rows: [
+      { user_id: 12, user_email: "ana.lopez@example.com", event_count: 41 },
+      { user_id: 3, user_email: "compliance@example.com", event_count: 9 },
+      { user_id: 31, user_email: null, event_count: 2 },
+    ],
+  });
+
 export const getVerifyAuditChainResponseMock = (
   overrideResponse: Partial<Extract<AuditChainVerification, object>> = {},
 ): AuditChainVerification => ({
@@ -9078,6 +9381,136 @@ export const getListAdminPublishedAgentsMockHandler = (
   );
 };
 
+export const getListAuditSpansMockHandler = (
+  overrideResponse?:
+    | AuditSpanPage
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditSpanPage> | AuditSpanPage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/audit/administration",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListAuditSpansResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListAuditTracesMockHandler = (
+  overrideResponse?:
+    | AuditTracePage
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditTracePage> | AuditTracePage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/audit_traces/administration",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListAuditTracesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetAuditSpanHeatmapMockHandler = (
+  overrideResponse?:
+    | AuditHeatmap
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditHeatmap> | AuditHeatmap),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/audit_heatmap/administration",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAuditSpanHeatmapResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetAuditTraceHeatmapMockHandler = (
+  overrideResponse?:
+    | AuditHeatmap
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditHeatmap> | AuditHeatmap),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/audit_trace_heatmap/administration",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAuditTraceHeatmapResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListProjectUserActivityMockHandler = (
+  overrideResponse?:
+    | ProjectUserActivity
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ProjectUserActivity> | ProjectUserActivity),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/project_user_activity/administration",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListProjectUserActivityResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getVerifyAuditChainMockHandler = (
   overrideResponse?:
     | AuditChainVerification
@@ -9476,6 +9909,11 @@ export const getAdminMock = () => [
   getGetPlatformSettingsMockHandler(),
   getGetBrandingAssetMockHandler(),
   getListAdminPublishedAgentsMockHandler(),
+  getListAuditSpansMockHandler(),
+  getListAuditTracesMockHandler(),
+  getGetAuditSpanHeatmapMockHandler(),
+  getGetAuditTraceHeatmapMockHandler(),
+  getListProjectUserActivityMockHandler(),
   getVerifyAuditChainMockHandler(),
   getListCredentialUseGrantsMockHandler(),
   getProposeCredentialUseGrantMockHandler(),

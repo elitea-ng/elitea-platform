@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.72"
+  x-elitea-client-contract: "1.74"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -276,6 +276,125 @@ components:
       schema:
         type: string
         format: uuid
+
+    # The filter set of the four Audit Trail reads (ADR-0058 E10.5a, issue
+    # 2477): internal/api/v2/eliteacore/audit_query.go parseAuditFilters. A
+    # value that does not parse is ignored, as the handler ignores it.
+    AuditSearch:
+      name: search
+      in: query
+      required: false
+      schema: { type: string }
+      description: >-
+        Free text matched, case-insensitive, against the action, the entity
+        name, the HTTP route and the email the row resolves to at read time.
+        `%`, `_` and a backslash match themselves.
+    AuditTab:
+      name: tab
+      in: query
+      required: false
+      schema: { type: string }
+      description: >-
+        The Audit Trail tab, `user` or `system`: `system` is the system event types of the
+        vocabulary, `user` every other type, including one no tab names. Any
+        other value is no tab.
+    AuditEventType:
+      name: event_type
+      in: query
+      required: false
+      schema: { type: string }
+      description: One event type, or a comma-separated list, narrowing the rows within the tab.
+    AuditHTTPMethod:
+      name: http_method
+      in: query
+      required: false
+      schema: { type: string }
+      description: The HTTP method of the row, matched upper case.
+    AuditIsError:
+      name: is_error
+      in: query
+      required: false
+      schema: { type: string }
+      description: "`true` keeps the failed rows only; any other value keeps every row."
+    AuditUserID:
+      name: user_id
+      in: query
+      required: false
+      schema: { type: integer, format: int64 }
+      description: The rows of one person.
+    AuditProjectID:
+      name: project_id
+      in: query
+      required: false
+      schema: { type: integer, format: int64 }
+      description: The rows of one project.
+    AuditTraceID:
+      name: trace_id
+      in: query
+      required: false
+      schema: { type: string }
+      description: >-
+        The rows of one trace: a trace id, or `row-<id>` for a row stored
+        without one (a row written before shared migration 0301).
+    AuditEntityName:
+      name: entity_name
+      in: query
+      required: false
+      schema: { type: string }
+      description: Part of the entity name, case-insensitive.
+    AuditAction:
+      name: action
+      in: query
+      required: false
+      schema: { type: string }
+      description: Part of the action, case-insensitive.
+    AuditDateFrom:
+      name: date_from
+      in: query
+      required: false
+      schema: { type: string }
+      description: >-
+        The window start (inclusive): RFC 3339 with or without fractional
+        seconds, `YYYY-MM-DDTHH:MM:SS` (UTC) or `YYYY-MM-DD`. Later than
+        `date_to` answers 400 `invalid_date_range`.
+    AuditDateTo:
+      name: date_to
+      in: query
+      required: false
+      schema: { type: string }
+      description: The window end (inclusive), in the forms of `date_from`.
+    AuditDurationMin:
+      name: duration_min
+      in: query
+      required: false
+      schema: { type: number }
+      description: >-
+        The least duration in milliseconds (inclusive): of the span on the
+        span reads, of the whole trace on the trace reads.
+    AuditDurationMax:
+      name: duration_max
+      in: query
+      required: false
+      schema: { type: number }
+      description: The duration bound in milliseconds (exclusive), applied as `duration_min` is.
+    AuditLimit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, default: 50 }
+      description: The page size. A value above 200 is read as 200; zero, a negative value or one that does not parse is read as 50.
+    AuditOffset:
+      name: offset
+      in: query
+      required: false
+      schema: { type: integer, default: 0 }
+      description: The rows to skip.
+    AuditSortOrder:
+      name: sort_order
+      in: query
+      required: false
+      schema: { type: string, default: desc }
+      description: "The sort direction, `asc` or `desc`; any value other than `asc` sorts descending."
   schemas:
     EditorTestRunsPage:
       type: object
@@ -9724,6 +9843,175 @@ components:
         count: { type: integer, format: int64 }
         executions: { type: integer, format: int64 }
         last_seen: { type: string, format: date-time }
+
+    # The Audit Trail reads (ADR-0058 E10.5a, issue 2477): the Go structs in
+    # internal/api/v2/eliteacore/audit.go (auditSpan, auditTrace, the heatmap
+    # body) and project_activity.go (projectUserActivityRow). Every key is
+    # always sent; a value the row does not have is null.
+    AuditSpan:
+      type: object
+      description: >-
+        One centry.audit_events row. `user_email` is resolved when read: the
+        current email of the account `user_id` names, null when that account
+        no longer exists (a deleted or erased person), and the stored actor
+        label for a row with no `user_id`. A row written before shared 0301
+        may have no `trace_id` and `span_id`. A session lifecycle row (type
+        `session`) has no HTTP fields; its `entity_name` is
+        `provider=<plane>`, then ` idp=<provider key>` when the sign-in went
+        through a configured identity provider, then ` reason=<idle|absolute>`
+        for an expiry. No row carries a session secret or cookie value.
+      required: [id, timestamp, user_id, user_email, project_id, event_type, action, http_method,
+        http_route, status_code, duration_ms, is_error, entity_name, tool_name, model_name,
+        trace_id, span_id, parent_span_id]
+      properties:
+        id: { type: integer, format: int64 }
+        timestamp: { type: string, format: date-time, nullable: true }
+        user_id: { type: integer, format: int64, nullable: true }
+        user_email:
+          type: string
+          nullable: true
+          description: Null for a person whose account no longer exists, shown as "Deleted user" with `user_id`.
+        project_id: { type: integer, format: int64, nullable: true }
+        event_type:
+          type: string
+          description: A type of the audit event vocabulary (internal/audit/event_types.go), or a legacy type an earlier runtime stored.
+        action: { type: string }
+        http_method: { type: string, nullable: true }
+        http_route: { type: string, nullable: true }
+        status_code: { type: integer, format: int32, nullable: true }
+        duration_ms: { type: number, format: double, nullable: true }
+        is_error: { type: boolean }
+        entity_name: { type: string, nullable: true }
+        tool_name: { type: string, nullable: true, description: No current writer fills it. }
+        model_name: { type: string, nullable: true, description: No current writer fills it. }
+        trace_id: { type: string, nullable: true }
+        span_id: { type: string, nullable: true }
+        parent_span_id: { type: string, nullable: true }
+
+    AuditSpanPage:
+      type: object
+      required: [rows, total]
+      properties:
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/AuditSpan' }
+        total: { type: integer, format: int64, description: Every row the filters match. }
+
+    AuditTrace:
+      type: object
+      description: >-
+        One trace: the aggregate of its rows and its root span's identity.
+        `trace_id` is `row-<id>` for a row stored without a trace id.
+      required: [trace_id, start_time, duration_ms, span_count, error_count, has_error, user_id,
+        user_email, project_id, event_types, root_action, root_event_type, root_http_method,
+        root_status_code]
+      properties:
+        trace_id: { type: string }
+        start_time: { type: string, format: date-time, nullable: true }
+        duration_ms:
+          type: number
+          format: double
+          nullable: true
+          description: The wall-clock span of the trace, latest span end minus earliest start.
+        span_count: { type: integer, format: int64 }
+        error_count: { type: integer, format: int64 }
+        has_error: { type: boolean }
+        user_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: The user of the trace's first span that names one.
+        user_email:
+          type: string
+          nullable: true
+          description: >-
+            The current email of the account `user_id` names; null when that
+            account no longer exists (shown as "Deleted user (ID: n)"). For a
+            trace that names no user, the first stored actor label.
+        project_id: { type: integer, format: int64, nullable: true }
+        event_types:
+          type: array
+          items: { type: string }
+          description: The distinct event types of the trace's rows.
+        root_action: { type: string, nullable: true }
+        root_event_type: { type: string, nullable: true }
+        root_http_method: { type: string, nullable: true }
+        root_status_code: { type: integer, format: int32, nullable: true }
+
+    AuditTracePage:
+      type: object
+      required: [rows, total]
+      properties:
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/AuditTrace' }
+        total: { type: integer, format: int64, description: Every trace the filters match. }
+
+    AuditHeatmapPoint:
+      type: object
+      required: [x, y]
+      properties:
+        x: { type: integer, format: int64, description: 'The bucket start, in epoch seconds.' }
+        y:
+          type: integer
+          format: int64
+          nullable: true
+          description: The count; null for a bucket with nothing in it, which a chart draws empty.
+
+    AuditHeatmapSeries:
+      type: object
+      required: [id, data]
+      properties:
+        id:
+          type: string
+          description: >-
+            The duration band, longest first: `>10s`, `1-10s`, `100ms-1s`,
+            `10-100ms`, `<10ms`. A client maps the label back to its
+            millisecond bounds for a drill-down.
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AuditHeatmapPoint' }
+          description: One point per bucket of the window, in time order.
+
+    AuditHeatmapMetadata:
+      type: object
+      required: [interval_seconds, interval_label, bucket_count, range_seconds]
+      properties:
+        interval_seconds: { type: integer, format: int64, description: The bucket width. }
+        interval_label: { type: string, description: 'The bucket width as a label, for example `15min`.' }
+        total_events: { type: integer, format: int64, description: The row heatmap only; the sum of its counts. }
+        total_traces: { type: integer, format: int64, description: The trace heatmap only; the sum of its counts. }
+        bucket_count: { type: integer, description: The buckets of the window. }
+        range_seconds: { type: integer, format: int64, description: The window length. }
+
+    AuditHeatmap:
+      type: object
+      required: [data, metadata]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AuditHeatmapSeries' }
+          description: Five series, one per duration band.
+        metadata: { $ref: '#/components/schemas/AuditHeatmapMetadata' }
+
+    ProjectUserActivityRow:
+      type: object
+      required: [user_id, user_email, event_count]
+      properties:
+        user_id: { type: integer, format: int64 }
+        user_email:
+          type: string
+          nullable: true
+          description: The account's current email; null when the account no longer exists.
+        event_count: { type: integer, format: int64 }
+
+    ProjectUserActivity:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectUserActivityRow' }
 
     AuditChainVerification:
       type: object
@@ -47952,6 +48240,451 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PublishedAgentsListing'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+
+  # ==========================================================================
+  # ADMIN — Audit Trail reads (unit A14; ADR-0058 E10.5a, issue 2477)
+  #
+  # The four reads of centry.audit_events behind the admin Audit Trail, and the
+  # per-member counts of the admin Projects activity drawer. All five are gated
+  # on `models.admin.audit_trail.view` (internal/api/router.go). The router
+  # serves any value in the mode segment; `administration` is the one every
+  # client sends, so it is the path written here.
+  # ==========================================================================
+  /elitea_core/audit/administration:
+    get:
+      operationId: listAuditSpans
+      summary: List Audit Trail rows one by one
+      description: |
+        One page of `centry.audit_events` rows (spans), filtered by the server.
+        `total` counts every row the filters match, and the page is cut from
+        the same rows, so the two never disagree. Rows sort by `sort_by`
+        (`timestamp` by default; also `event_type`, `action`, `http_method`,
+        `status_code`, `duration_ms`, `project_id`, `entity_name` and
+        `user_email`; an unknown value sorts by `timestamp`), with the row id
+        as the final key. A missing value sorts last in both directions.
+
+        `user_email` is resolved when the row is read (ADR-0058 E11.1a): the
+        current email of the account `user_id` names, null when that account
+        no longer exists (a deleted or erased person: the page shows "Deleted
+        user" with the id), and for a row with no `user_id` the stored actor
+        label. A failed read answers 500, never an empty page.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/AuditLimit'
+        - $ref: '#/components/parameters/AuditOffset'
+        - name: sort_by
+          in: query
+          required: false
+          schema: { type: string, default: timestamp }
+          description: The sort column; see the operation description for the accepted names.
+        - $ref: '#/components/parameters/AuditSortOrder'
+        - $ref: '#/components/parameters/AuditSearch'
+        - $ref: '#/components/parameters/AuditTab'
+        - $ref: '#/components/parameters/AuditEventType'
+        - $ref: '#/components/parameters/AuditHTTPMethod'
+        - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditUserID'
+        - $ref: '#/components/parameters/AuditProjectID'
+        - $ref: '#/components/parameters/AuditTraceID'
+        - $ref: '#/components/parameters/AuditEntityName'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditDateFrom'
+        - $ref: '#/components/parameters/AuditDateTo'
+        - $ref: '#/components/parameters/AuditDurationMin'
+        - $ref: '#/components/parameters/AuditDurationMax'
+      responses:
+        '200':
+          description: One page of rows and the count of every matching row
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditSpanPage'
+              examples:
+                writers:
+                  summary: Rows as the Go writers store them
+                  description: >-
+                    A browser sign-in written by the session relay (no HTTP
+                    fields, the plane and identity provider in the entity
+                    name), a legal hold written by the API middleware, a sign-out the
+                    relay stored before shared 0301 gave every row a trace id,
+                    and a refused legal hold release by a person whose account
+                    was deleted since (no email). No writer
+                    fills tool_name or model_name.
+                  value:
+                    total: 4
+                    rows:
+                      - id: 48213
+                        timestamp: '2026-12-04T09:04:12.418Z'
+                        user_id: 12
+                        user_email: ana.lopez@example.com
+                        project_id: null
+                        event_type: session
+                        action: session.start
+                        http_method: null
+                        http_route: null
+                        status_code: null
+                        duration_ms: 0
+                        is_error: false
+                        entity_name: provider=oidc idp=corporate_sso
+                        tool_name: null
+                        model_name: null
+                        trace_id: 0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0
+                        span_id: 7d3e2f1a0b9c8d7e
+                        parent_span_id: null
+                      - id: 48207
+                        timestamp: '2026-12-04T09:02:55.031Z'
+                        user_id: 3
+                        user_email: compliance@example.com
+                        project_id: 42
+                        event_type: legal_hold
+                        action: legal_hold.create
+                        http_method: POST
+                        http_route: /api/v2/admin/legal_holds
+                        status_code: 201
+                        duration_ms: 18.4
+                        is_error: false
+                        entity_name: project 42
+                        tool_name: null
+                        model_name: null
+                        trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+                        span_id: 00f067aa0ba902b7
+                        parent_span_id: null
+                      - id: 1204
+                        timestamp: '2026-11-28T16:20:03.000Z'
+                        user_id: 3
+                        user_email: compliance@example.com
+                        project_id: null
+                        event_type: session
+                        action: session.logout
+                        http_method: null
+                        http_route: null
+                        status_code: null
+                        duration_ms: 5412000
+                        is_error: false
+                        entity_name: provider=form
+                        tool_name: null
+                        model_name: null
+                        trace_id: null
+                        span_id: null
+                        parent_span_id: null
+                      - id: 980
+                        timestamp: '2026-11-20T11:00:41.772Z'
+                        user_id: 31
+                        user_email: null
+                        project_id: null
+                        event_type: legal_hold
+                        action: legal_hold.release
+                        http_method: POST
+                        http_route: /api/v2/admin/legal_holds/{id}/release
+                        status_code: 404
+                        duration_ms: 4.2
+                        is_error: true
+                        entity_name: null
+                        tool_name: null
+                        model_name: null
+                        trace_id: a1b2c3d4e5f60718293a4b5c6d7e8f90
+                        span_id: 1a2b3c4d5e6f7081
+                        parent_span_id: null
+        '400':
+          description: '`invalid_date_range`: date_from is later than date_to'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/audit_traces/administration:
+    get:
+      operationId: listAuditTraces
+      summary: List Audit Trail traces
+      description: |
+        One page of traces: the filtered rows grouped by trace id. A row
+        stored without a trace id (written before shared 0301) is a trace of
+        its own, keyed `row-<id>`. `duration_ms` is the trace's wall-clock
+        span (latest span end minus earliest start), and `duration_min` and
+        `duration_max` apply to it, not to single spans. The root fields come
+        from the trace's first span with no parent, else its earliest span.
+        Traces sort by `sort_by` (`start_time` by default; also
+        `duration_ms`, `span_count`, `user_email` and `project_id`).
+
+        `user_id` is the user of the trace's first span that names one, and
+        `user_email` that account's current email, resolved when read: null
+        when the account no longer exists (the page shows "Deleted user (ID:
+        n)"), and for a trace no span of which names a user, the first stored
+        actor label.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/AuditLimit'
+        - $ref: '#/components/parameters/AuditOffset'
+        - name: sort_by
+          in: query
+          required: false
+          schema: { type: string, default: start_time }
+          description: The sort column; see the operation description for the accepted names.
+        - $ref: '#/components/parameters/AuditSortOrder'
+        - $ref: '#/components/parameters/AuditSearch'
+        - $ref: '#/components/parameters/AuditTab'
+        - $ref: '#/components/parameters/AuditEventType'
+        - $ref: '#/components/parameters/AuditHTTPMethod'
+        - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditUserID'
+        - $ref: '#/components/parameters/AuditProjectID'
+        - $ref: '#/components/parameters/AuditTraceID'
+        - $ref: '#/components/parameters/AuditEntityName'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditDateFrom'
+        - $ref: '#/components/parameters/AuditDateTo'
+        - $ref: '#/components/parameters/AuditDurationMin'
+        - $ref: '#/components/parameters/AuditDurationMax'
+      responses:
+        '200':
+          description: One page of traces and the count of every matching trace
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTracePage'
+              examples:
+                writers:
+                  summary: Traces over rows as the Go writers store them
+                  description: >-
+                    A browser sign-in, a legal hold, a sign-out stored with
+                    no trace id (keyed row-<id>) and the trace of a deleted
+                    person (a user id, no email).
+                  value:
+                    total: 4
+                    rows:
+                      - trace_id: 0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0
+                        start_time: '2026-12-04T09:04:12.418Z'
+                        duration_ms: 0
+                        span_count: 1
+                        error_count: 0
+                        has_error: false
+                        user_id: 12
+                        user_email: ana.lopez@example.com
+                        project_id: null
+                        event_types: [session]
+                        root_action: session.start
+                        root_event_type: session
+                        root_http_method: null
+                        root_status_code: null
+                      - trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+                        start_time: '2026-12-04T09:02:55.031Z'
+                        duration_ms: 18.4
+                        span_count: 1
+                        error_count: 0
+                        has_error: false
+                        user_id: 3
+                        user_email: compliance@example.com
+                        project_id: 42
+                        event_types: [legal_hold]
+                        root_action: legal_hold.create
+                        root_event_type: legal_hold
+                        root_http_method: POST
+                        root_status_code: 201
+                      - trace_id: row-1204
+                        start_time: '2026-11-28T16:20:03.000Z'
+                        duration_ms: 5412000
+                        span_count: 1
+                        error_count: 0
+                        has_error: false
+                        user_id: 3
+                        user_email: compliance@example.com
+                        project_id: null
+                        event_types: [session]
+                        root_action: session.logout
+                        root_event_type: session
+                        root_http_method: null
+                        root_status_code: null
+                      - trace_id: a1b2c3d4e5f60718293a4b5c6d7e8f90
+                        start_time: '2026-11-20T11:00:41.772Z'
+                        duration_ms: 4.2
+                        span_count: 1
+                        error_count: 1
+                        has_error: true
+                        user_id: 31
+                        user_email: null
+                        project_id: null
+                        event_types: [legal_hold]
+                        root_action: legal_hold.release
+                        root_event_type: legal_hold
+                        root_http_method: POST
+                        root_status_code: 404
+        '400':
+          description: '`invalid_date_range`: date_from is later than date_to'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/audit_heatmap/administration:
+    get:
+      operationId: getAuditSpanHeatmap
+      summary: Count Audit Trail rows by time and duration band
+      description: |
+        Row counts over the window, bucketed by time and by duration band,
+        under the same filters as the row listing. A row with no recorded
+        duration is in no band. The bucket width follows the window (1 minute
+        up to an hour, 5 minutes up to 6 hours, 15 minutes up to a day, 1 hour
+        up to 7 days, 4 hours up to 30 days, then 1 day); a window of more than
+        5000 buckets answers 400. `metadata.total_events` is the sum of the
+        counts.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/AuditSearch'
+        - $ref: '#/components/parameters/AuditTab'
+        - $ref: '#/components/parameters/AuditEventType'
+        - $ref: '#/components/parameters/AuditHTTPMethod'
+        - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditUserID'
+        - $ref: '#/components/parameters/AuditProjectID'
+        - $ref: '#/components/parameters/AuditTraceID'
+        - $ref: '#/components/parameters/AuditEntityName'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditDateFrom'
+        - $ref: '#/components/parameters/AuditDateTo'
+        - $ref: '#/components/parameters/AuditDurationMin'
+        - $ref: '#/components/parameters/AuditDurationMax'
+      responses:
+        '200':
+          description: The counts per band and bucket
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHeatmap'
+              examples:
+                five_minutes:
+                  summary: A five-minute window, one-minute buckets
+                  value:
+                    data:
+                      - { id: '>10s', data: [{ x: 1796374800, y: null }, { x: 1796374860, y: null }, { x: 1796374920, y: null }, { x: 1796374980, y: null }, { x: 1796375040, y: null }, { x: 1796375100, y: null }] }
+                      - { id: 1-10s, data: [{ x: 1796374800, y: null }, { x: 1796374860, y: null }, { x: 1796374920, y: null }, { x: 1796374980, y: null }, { x: 1796375040, y: null }, { x: 1796375100, y: null }] }
+                      - { id: 100ms-1s, data: [{ x: 1796374800, y: null }, { x: 1796374860, y: 1 }, { x: 1796374920, y: null }, { x: 1796374980, y: null }, { x: 1796375040, y: null }, { x: 1796375100, y: null }] }
+                      - { id: 10-100ms, data: [{ x: 1796374800, y: null }, { x: 1796374860, y: null }, { x: 1796374920, y: 2 }, { x: 1796374980, y: null }, { x: 1796375040, y: null }, { x: 1796375100, y: null }] }
+                      - { id: <10ms, data: [{ x: 1796374800, y: 3 }, { x: 1796374860, y: null }, { x: 1796374920, y: null }, { x: 1796374980, y: null }, { x: 1796375040, y: 1 }, { x: 1796375100, y: null }] }
+                    metadata:
+                      interval_seconds: 60
+                      interval_label: 1min
+                      total_events: 7
+                      bucket_count: 6
+                      range_seconds: 300
+        '400':
+          description: >-
+            date_from or date_to is missing, date_to is not after date_from
+            (`invalid_date_range` when it is earlier), or the window is too
+            wide to chart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/audit_trace_heatmap/administration:
+    get:
+      operationId: getAuditTraceHeatmap
+      summary: Count Audit Trail traces by time and duration band
+      description: |
+        Trace counts over the window: the filtered rows grouped by trace (a
+        row with no trace id is a trace of its own), then bucketed by the
+        trace's start and its whole duration, which `duration_min` and
+        `duration_max` apply to. The buckets are those of the row heatmap.
+        `metadata.total_traces` is the sum of the counts.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/AuditSearch'
+        - $ref: '#/components/parameters/AuditTab'
+        - $ref: '#/components/parameters/AuditEventType'
+        - $ref: '#/components/parameters/AuditHTTPMethod'
+        - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditUserID'
+        - $ref: '#/components/parameters/AuditProjectID'
+        - $ref: '#/components/parameters/AuditTraceID'
+        - $ref: '#/components/parameters/AuditEntityName'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditDateFrom'
+        - $ref: '#/components/parameters/AuditDateTo'
+        - $ref: '#/components/parameters/AuditDurationMin'
+        - $ref: '#/components/parameters/AuditDurationMax'
+      responses:
+        '200':
+          description: The counts per band and bucket
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHeatmap'
+              examples:
+                five_minutes:
+                  summary: A five-minute window, one-minute buckets
+                  value:
+                    data:
+                      - { id: '>10s', data: [{ x: 1796374800, y: null }, { x: 1796374860, y: null }, { x: 1796374920, y: null }, { x: 1796374980, y: null }, { x: 1796375040, y: null }, { x: 1796375100, y: null }] }
+                      - { id: 1-10s, data: [{ x: 1796374800, y: null }, { x: 1796374860, y: null }, { x: 1796374920, y: null }, { x: 1796374980, y: null }, { x: 1796375040, y: null }, { x: 1796375100, y: null }] }
+                      - { id: 100ms-1s, data: [{ x: 1796374800, y: null }, { x: 1796374860, y: 1 }, { x: 1796374920, y: null }, { x: 1796374980, y: null }, { x: 1796375040, y: null }, { x: 1796375100, y: null }] }
+                      - { id: 10-100ms, data: [{ x: 1796374800, y: null }, { x: 1796374860, y: null }, { x: 1796374920, y: 1 }, { x: 1796374980, y: null }, { x: 1796375040, y: null }, { x: 1796375100, y: null }] }
+                      - { id: <10ms, data: [{ x: 1796374800, y: 2 }, { x: 1796374860, y: null }, { x: 1796374920, y: null }, { x: 1796374980, y: null }, { x: 1796375040, y: null }, { x: 1796375100, y: null }] }
+                    metadata:
+                      interval_seconds: 60
+                      interval_label: 1min
+                      total_traces: 4
+                      bucket_count: 6
+                      range_seconds: 300
+        '400':
+          description: >-
+            date_from or date_to is missing, date_to is not after date_from
+            (`invalid_date_range` when it is earlier), or the window is too
+            wide to chart
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/project_user_activity/administration:
+    get:
+      operationId: listProjectUserActivity
+      summary: Count each person's Audit Trail rows in one project
+      description: |
+        The admin Projects activity drawer: for one project, the number of
+        Audit Trail rows of each person over an optional window, one row per
+        user id, most active first (ties by user id). `user_email` is the
+        account's current email, resolved when read; null when the account no
+        longer exists.
+      tags: [admin]
+      parameters:
+        - name: project_id
+          in: query
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+          description: The project. Missing or not a positive integer answers 400.
+        - $ref: '#/components/parameters/AuditDateFrom'
+        - $ref: '#/components/parameters/AuditDateTo'
+      responses:
+        '200':
+          description: One count per person
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectUserActivity'
+              examples:
+                members:
+                  summary: Two members and a deleted person
+                  value:
+                    rows:
+                      - { user_id: 12, user_email: ana.lopez@example.com, event_count: 41 }
+                      - { user_id: 3, user_email: compliance@example.com, event_count: 9 }
+                      - { user_id: 31, user_email: null, event_count: 2 }
+        '400':
+          description: project_id is missing or invalid, or date_from is later than date_to (`invalid_date_range`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
