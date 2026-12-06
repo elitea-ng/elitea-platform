@@ -2,7 +2,9 @@ import type { components } from '@/api/generated/elitea.gen';
 import { budgetRefusalText, budgetScopeOf } from '@/features/usage/budgetRefusal';
 import { parseServerTime } from '@/lib/time';
 import { classifyMessage, participantKindOf, type MessageClass } from '@elitea/client-core/conversation';
-import type { CloudSubAgentLane, DelegationNotice } from '@elitea/client-core/stream';
+import type { BlockedNotice, CloudSubAgentLane, DelegationNotice } from '@elitea/client-core/stream';
+
+import { CAP_REACHED_CODE, capReachedNotice, kindOfFailureCode } from '@/features/chat/blockedNotice';
 
 import { storedDelegationNotices } from '@/features/chat/delegationNotices';
 import { storedSubAgents } from '@/features/chat/subAgentLanes';
@@ -74,6 +76,19 @@ export interface ChatMessage {
   fullAuto?: true;
   /** Whether a Local work answer applied its folder's AGENTS.md (`meta.local_work.project_instructions`, #3130); absent otherwise. */
   projectInstructions?: ProjectInstructionsRecord;
+  /** The run that wrote a failed answer with `failure` (`task_id`): how it reads its blocked notices again. */
+  runId?: string;
+  /** ADR-0058 E6.6: a failed answer whose code maps to a blocked notice kind; absent for any other answer. */
+  failure?: StoredFailure;
+}
+
+/** The failure of a stored answer that a control may have refused (`meta.error_code` in E6.1b's table). */
+export interface StoredFailure {
+  readonly code: string;
+  /** The run cap a `CAP_REACHED` answer stopped at (`meta.cap`), when the server named it. */
+  readonly cap?: string;
+  /** The notice known without the route: the cap stop. The route's notice of its kind adds the reference. */
+  readonly notice?: BlockedNotice;
 }
 
 /** One file of a message. */
@@ -256,6 +271,19 @@ function groupError(group: Record<string, unknown>): string | null {
   return reason !== '' ? reason.slice(0, 500) : 'This answer failed.';
 }
 
+/** The failure fields of a stored answer that a control may have refused, and its run. */
+function failureFields(role: ChatRole, group: Record<string, unknown>): Pick<ChatMessage, 'runId' | 'failure'> {
+  if (role !== 'assistant') return {};
+  const meta = asRecord(group.meta) ?? asRecord(group.metadata);
+  const code = meta?.is_error === true ? asString(meta.error_code) : null;
+  if (!code || kindOfFailureCode(code) === undefined) return {};
+  const runId = asString(group.task_id);
+  const run = runId ? { runId } : {};
+  if (code !== CAP_REACHED_CODE) return { ...run, failure: { code } };
+  const cap = asString(meta?.cap)?.trim();
+  return { ...run, failure: { code, notice: capReachedNotice(), ...(cap ? { cap } : {}) } };
+}
+
 function subAgentsOf(role: ChatRole, group: Record<string, unknown>): Pick<ChatMessage, 'subAgents'> {
   if (role !== 'assistant') return {};
   const lanes = storedSubAgents(asRecord(group.meta) ?? asRecord(group.metadata), group.is_streaming === true);
@@ -327,6 +355,7 @@ export function toChatMessages(
       ),
       ...subAgentsOf(role, group),
       ...delegationNoticesOf(role, group),
+      ...failureFields(role, group),
       ...(role === 'assistant' && ranOutsideSandbox(asRecord(group.meta) ?? asRecord(group.metadata)) ? { ranOutsideSandbox: true } : {}),
       ...(role === 'assistant' && ranInFullAuto(asRecord(group.meta) ?? asRecord(group.metadata)) ? { fullAuto: true } : {}),
       ...projectInstructionsField(role, asRecord(group.meta) ?? asRecord(group.metadata)),
