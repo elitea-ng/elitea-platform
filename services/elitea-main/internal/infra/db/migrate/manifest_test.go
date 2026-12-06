@@ -1513,7 +1513,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// project_id nullable (a platform notification) and created_at /
 	// updated_at as timestamptz read as UTC (issue 2485, ADR-0058 E11.5a).
 	// No table, no index, no permission.
-	require.EqualValues(t, 316, Head(shared))
+	//
+	// 318: shared/0318_guardrail_baseline_row.sql, the three baseline
+	// guardrail rows of gateway.governance_config (secrets on input and
+	// output, the heuristic injection detector in the prompt_injection slot,
+	// all flag), inserted only on a fresh install with no guardrail row
+	// (issue 2353, ADR-0058 E1.12). No table, no column, no permission.
+	require.EqualValues(t, 318, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
