@@ -1,10 +1,19 @@
 package securitysignal
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"maps"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
 )
 
 // Helpers the external integration tests (package securitysignal_test,
@@ -28,4 +37,71 @@ func AppendNamingForTest(t *testing.T, pool *pgxpool.Pool, projectID int64, n in
 		e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: surrogate}
 	}
 	return appendEntry(t, pool, e, time.Now())
+}
+
+// GatewayFloodForTest is the shared signed fixture's flood pair: the blocked
+// injection (user 9, the signal stream) and the rate-limit refusal of user
+// 8 (the volume stream), signed with the fixture's key.
+type GatewayFloodForTest struct {
+	Injection   *nats.Msg
+	InjectionID string
+	refusal     failureFixtureMessage
+	body        map[string]any
+}
+
+// LoadGatewayFloodForTest reads the flood pair of the shared fixture.
+func LoadGatewayFloodForTest(t *testing.T) *GatewayFloodForTest {
+	t.Helper()
+	_, injection, refusal := loadFailureFixture(t)
+	var body map[string]any
+	if err := json.Unmarshal([]byte(refusal.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	return &GatewayFloodForTest{Injection: injection.msg(), InjectionID: injection.EventID, refusal: refusal, body: body}
+}
+
+// FoldedRefusal is the fixture's refusal as the gateway folds it: a fresh
+// event id, standing for count refusals of the second, signed with the
+// fixture's key.
+func (f *GatewayFloodForTest) FoldedRefusal(t *testing.T, count int64) *nats.Msg {
+	t.Helper()
+	id := uuid.NewString()
+	body := maps.Clone(f.body)
+	body["event_id"] = id
+	if count > 1 {
+		at, err := time.Parse(time.RFC3339Nano, body["time"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body["count"] = count
+		body["last_seen"] = at.Add(900 * time.Millisecond).Format(time.RFC3339Nano)
+	}
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := f.refusal
+	msg := &nats.Msg{Subject: m.Subject, Data: data, Header: nats.Header{}}
+	msg.Header.Set(HeaderEventID, id)
+	msg.Header.Set(HeaderSignatureKeyID, m.KeyID)
+	msg.Header.Set(HeaderSignature, SignatureScheme+":"+base64.StdEncoding.EncodeToString(
+		ed25519.Sign(fixtureKey, FrameSignedBytes(m.KeyID, m.Subject, id, data))))
+	return msg
+}
+
+// GatewayJetStreamForTest is JetStream as the gateway's identity.
+func GatewayJetStreamForTest(t *testing.T, s *natstest.Server) jetstream.JetStream {
+	return gatewayJetStream(t, s)
+}
+
+// MainJetStreamForTest is JetStream as Main's identity, under Main's API
+// prefix.
+func MainJetStreamForTest(t *testing.T, s *natstest.Server) jetstream.JetStream {
+	return mainJetStream(t, s)
+}
+
+// BindGatewayDrainsForTest binds the content and the volume drain over ing,
+// verifying the fixture's signing key.
+func BindGatewayDrainsForTest(t *testing.T, js jetstream.JetStream, pool *pgxpool.Pool, ing DrainIngester) (content, volume *Drain) {
+	return bindBoth(t, js, pool, ing)
 }
