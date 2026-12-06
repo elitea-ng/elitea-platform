@@ -17,7 +17,9 @@
 -- chain verifier does not read it. Changing it never breaks verification.
 --
 -- Nullable, NO default: existing rows are not backfilled (NULL), and adding
--- a nullable column with no default rewrites no row.
+-- a nullable column with no default rewrites no row. Its CHECK is added
+-- NOT VALID, so the migration does not scan the ledger either: the ALTERs
+-- take a brief ACCESS EXCLUSIVE lock and touch no row.
 --
 -- No index: the ledger is not partitioned (0294), so a lookup index would be
 -- one build over the whole table under this transaction; the console lookup
@@ -35,9 +37,23 @@ BEGIN
     END IF;
 
     ALTER TABLE elitea_runtime.security_signals
-        ADD COLUMN IF NOT EXISTS trace_id text
-            CONSTRAINT security_signals_trace_id_form
-            CHECK (trace_id IS NULL OR (trace_id ~ '^[0-9a-f]{32}$' AND trace_id <> repeat('0', 32)));
+        ADD COLUMN IF NOT EXISTS trace_id text;
+
+    -- NOT VALID: a CHECK added with the column would make PostgreSQL scan
+    -- the whole ledger to validate it, under the ACCESS EXCLUSIVE lock of
+    -- this ALTER, stalling every signal append for the scan. Every
+    -- existing row holds NULL, which the CHECK admits, so there is nothing
+    -- to validate; the CHECK is enforced on every insert and update from
+    -- here on.
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conrelid = 'elitea_runtime.security_signals'::regclass
+           AND conname = 'security_signals_trace_id_form'
+    ) THEN
+        ALTER TABLE elitea_runtime.security_signals
+            ADD CONSTRAINT security_signals_trace_id_form
+            CHECK (trace_id IS NULL OR (trace_id ~ '^[0-9a-f]{32}$' AND trace_id <> repeat('0', 32))) NOT VALID;
+    END IF;
 
     COMMENT ON COLUMN elitea_runtime.security_signals.trace_id IS
         'W3C trace id of the request that raised the signal: a queryable copy of correlation.trace_id of the chained form, outside the chain (shared 0323, ADR-0058 E8.24). NULL when the signal was raised with no valid span.';

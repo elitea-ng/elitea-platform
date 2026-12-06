@@ -52,8 +52,18 @@ func TestSecuritySignalTraceIDColumnIsNullableWithNoDefault(t *testing.T) {
 	if strings.Contains(column, "NOT NULL") {
 		t.Errorf("trace_id is NOT NULL: %s", m[1])
 	}
-	if !strings.Contains(column, "TRACE_ID IS NULL OR") {
-		t.Errorf("the CHECK of trace_id does not admit NULL: %s", m[1])
+	// The CHECK admits NULL and is added NOT VALID: validating it would
+	// scan the whole ledger under the ALTER's exclusive lock.
+	check := regexp.MustCompile(`(?is)ADD\s+CONSTRAINT\s+security_signals_trace_id_form\s+CHECK\s*\((.*?)\)\s*NOT\s+VALID\s*;`)
+	c := check.FindStringSubmatch(ddl)
+	if c == nil {
+		t.Fatalf("%s does not add the trace_id CHECK as NOT VALID:\n%s", traceIDMigration, ddl)
+	}
+	if !strings.Contains(strings.ToUpper(c[1]), "TRACE_ID IS NULL OR") {
+		t.Errorf("the CHECK of trace_id does not admit NULL: %s", c[1])
+	}
+	if strings.Contains(strings.ToUpper(ddl), "VALIDATE CONSTRAINT") {
+		t.Error("the migration validates the CHECK, which scans the ledger")
 	}
 
 	upper := strings.ToUpper(ddl)

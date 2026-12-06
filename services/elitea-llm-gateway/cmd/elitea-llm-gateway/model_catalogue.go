@@ -13,8 +13,9 @@ import (
 
 // modelCatalogueSQL reads the model names of the configured catalogue, the
 // set the model label of the gateway's provider families is limited to
-// (ADR-0058 E8.22). The read is bounded: names past four times the label's
-// cap could never be admitted.
+// (ADR-0058 E8.22). The table is global (the scheduler's price sync and
+// platform administrators write it; no project does), and the read is
+// bounded by MaxCatalogueRead.
 const modelCatalogueSQL = `SELECT DISTINCT model_name FROM gateway.gateway_models
  WHERE model_name IS NOT NULL ORDER BY model_name LIMIT $1`
 
@@ -32,7 +33,7 @@ type catalogueQuerier interface {
 // the model label. It answers how many were admitted. On an error the
 // previous set stays.
 func loadModelCatalogue(ctx context.Context, q catalogueQuerier) (int, error) {
-	rows, err := q.Query(ctx, modelCatalogueSQL, 4*gatewaymetrics.MaxCatalogueModels)
+	rows, err := q.Query(ctx, modelCatalogueSQL, gatewaymetrics.MaxCatalogueRead)
 	if err != nil {
 		return 0, err
 	}

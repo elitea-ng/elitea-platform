@@ -5,8 +5,10 @@
 - Shared migration 0323 adds the nullable column
   `elitea_runtime.security_signals.trace_id` (a W3C trace id, 32 lower-case
   hexadecimal digits). It has no default and existing rows are not
-  backfilled, so the migration rewrites no row and holds no long lock. It
-  is skipped when the ledger table does not exist. No index is added.
+  backfilled, and its form CHECK is added `NOT VALID` (every existing row
+  is NULL), so the migration neither rewrites nor scans the ledger and
+  holds its lock only briefly. It is skipped when the ledger table does
+  not exist. No index is added.
 - elitea-main fills the column, and `correlation.trace_id` of the signal,
   with the trace id the producer named or, when it named none, the trace
   of the request's OpenTelemetry span. A signal raised with no valid span

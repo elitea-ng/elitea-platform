@@ -2,8 +2,8 @@ package metrics
 
 import (
 	"context"
-	"slices"
 	"sort"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -38,42 +38,50 @@ var ProviderOutcomes = []string{"success", "client_error", "server_error"}
 // TokenKinds are the kind label values of gateway_tokens_total.
 var TokenKinds = []string{"prompt", "completion"}
 
-// MaxCatalogueModels bounds the model label: at most this many catalogue
-// model names are admitted (the first in name order); every other model is
-// "other". The model set is gateway.gateway_models, configured by an
-// administrator, so the bound is the catalogue size up to this cap.
+// MaxCatalogueModels bounds the model label: a process admits at most this
+// many distinct model names as label values over its whole life, and every
+// later model is "other". A name is admitted on the first request that
+// names it while it is in the catalogue, and stays admitted (its series
+// are never removed, so the bound is on the series, not only on the
+// current catalogue). The catalogue, gateway.gateway_models, is global:
+// written by the scheduler's price sync and by platform administrators,
+// never by a project.
 const MaxCatalogueModels = 500
+
+// MaxCatalogueRead bounds how many catalogue names one load reads.
+const MaxCatalogueRead = 20000
 
 // maxModelLabelBytes bounds one admitted model name.
 const maxModelLabelBytes = 128
 
-// modelCatalogue is the admitted model names; nil until the first load, so
-// every model is "other" before it.
+// modelCatalogue is the catalogue's model names; nil until the first load,
+// so every model is "other" before it.
 var modelCatalogue atomic.Pointer[map[string]struct{}]
 
-// SetModelCatalogue replaces the admitted model names with names (the
-// model_name values of gateway.gateway_models). A name longer than 128 bytes
-// or with a byte outside printable ASCII, a quote or a backslash is left
-// out; at most MaxCatalogueModels names are kept, in name order. It answers
-// how many were kept.
+// admittedModels are the model names admitted as label values so far, at
+// most MaxCatalogueModels; sticky for the life of the process.
+var admittedModels = struct {
+	sync.RWMutex
+	set map[string]struct{}
+}{set: map[string]struct{}{}}
+
+// SetModelCatalogue replaces the catalogue with names (the model_name values
+// of gateway.gateway_models). A name longer than 128 bytes or with a byte
+// outside printable ASCII, a quote or a backslash is left out, and at most
+// MaxCatalogueRead names are kept. It answers how many were kept. Names
+// already admitted stay admitted.
 func SetModelCatalogue(names []string) int {
-	kept := make([]string, 0, len(names))
+	set := make(map[string]struct{}, min(len(names), MaxCatalogueRead))
 	for _, n := range names {
+		if len(set) == MaxCatalogueRead {
+			break
+		}
 		if validModelLabel(n) {
-			kept = append(kept, n)
+			set[n] = struct{}{}
 		}
 	}
-	sort.Strings(kept)
-	kept = slices.Compact(kept)
-	if len(kept) > MaxCatalogueModels {
-		kept = kept[:MaxCatalogueModels]
-	}
-	set := make(map[string]struct{}, len(kept))
-	for _, n := range kept {
-		set[n] = struct{}{}
-	}
 	modelCatalogue.Store(&set)
-	return len(kept)
+	return len(set)
 }
 
 func validModelLabel(n string) bool {
@@ -89,18 +97,41 @@ func validModelLabel(n string) bool {
 	return true
 }
 
-// inCatalogue reports whether model is an admitted catalogue model.
+// inCatalogue reports whether model may be a label value: already
+// admitted, or in the catalogue while fewer than MaxCatalogueModels names
+// are admitted (it is then admitted).
 func inCatalogue(model string) bool {
+	admittedModels.RLock()
+	_, ok := admittedModels.set[model]
+	full := len(admittedModels.set) >= MaxCatalogueModels
+	admittedModels.RUnlock()
+	if ok {
+		return true
+	}
+	if full {
+		return false
+	}
 	set := modelCatalogue.Load()
 	if set == nil {
 		return false
 	}
-	_, ok := (*set)[model]
-	return ok
+	if _, listed := (*set)[model]; !listed {
+		return false
+	}
+	admittedModels.Lock()
+	defer admittedModels.Unlock()
+	if _, ok := admittedModels.set[model]; ok {
+		return true
+	}
+	if len(admittedModels.set) >= MaxCatalogueModels {
+		return false
+	}
+	admittedModels.set[model] = struct{}{}
+	return true
 }
 
 // ModelLabel is the model label value of model: the name itself when it is
-// in the loaded catalogue, "other" otherwise.
+// admitted (inCatalogue), "other" otherwise.
 func ModelLabel(model string) string {
 	if inCatalogue(model) {
 		return model
@@ -150,13 +181,13 @@ var (
 	})
 	Tokens = newFamily(&Family{
 		Name: "gateway_tokens_total", Kind: "counter",
-		Help:   "Tokens of /llm requests as the request log records them, by provider, model (a model of the configured catalogue gateway_models; any other is other) and kind (prompt, completion).",
+		Help:   "Tokens of /llm requests as the request log records them, by provider, model (a model of the catalogue gateway_models, at most 500 distinct names per replica; any other is other) and kind (prompt, completion).",
 		Labels: []Label{providerLabel, modelLabel, {Name: "kind", Values: TokenKinds}},
 		Seeded: providerSeed,
 	})
 	ModelRequests = newFamily(&Family{
 		Name: "gateway_model_requests_total", Kind: "counter",
-		Help:   "Requests on /llm that resolved a provider, by provider, model (a model of the configured catalogue gateway_models; any other is other) and status class (2xx, 3xx, 4xx, 5xx, other).",
+		Help:   "Requests on /llm that resolved a provider, by provider, model (a model of the catalogue gateway_models, at most 500 distinct names per replica; any other is other) and status class (2xx, 3xx, 4xx, 5xx, other).",
 		Labels: []Label{providerLabel, modelLabel, {Name: "status_class", Values: StatusClasses}},
 		Seeded: providerSeed,
 	})
@@ -219,8 +250,10 @@ func ObserveGuardrail(stage string, d time.Duration) {
 type admissionKey struct{}
 
 // WithAdmission records the request's admission time on ctx: the request
-// log middleware sets it where it starts timing the request, so time to
-// first token and the request duration share one start.
+// log middleware sets it where it admits the request, on the wall clock.
+// It is read separately from the request log's own start (which may be a
+// test clock), so time to first token and the request duration start a
+// few microseconds apart, never more.
 func WithAdmission(ctx context.Context, at time.Time) context.Context {
 	return context.WithValue(ctx, admissionKey{}, at)
 }

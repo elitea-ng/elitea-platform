@@ -11,8 +11,9 @@ import (
 // withCatalogue loads names for one test and restores an empty catalogue.
 func withCatalogue(t *testing.T, names ...string) {
 	t.Helper()
+	resetModelLabels()
 	SetModelCatalogue(names)
-	t.Cleanup(func() { modelCatalogue.Store(nil) })
+	t.Cleanup(resetModelLabels)
 }
 
 // ADR-0058 E8.22 (#2694): a model name outside the loaded catalogue is
@@ -55,23 +56,51 @@ func TestUnknownModelIsOther(t *testing.T) {
 	}
 }
 
-func TestModelCatalogueIsBoundedAndClean(t *testing.T) {
-	names := []string{`bad"quote`, `back\slash`, "new\nline", strings.Repeat("x", 129), "ok-model"}
+// resetModelLabels empties the catalogue and the admitted names (tests).
+func resetModelLabels() {
+	modelCatalogue.Store(nil)
+	admittedModels.Lock()
+	admittedModels.set = map[string]struct{}{}
+	admittedModels.Unlock()
+}
+
+// The model label is bounded on the series: at most MaxCatalogueModels
+// distinct names are ever admitted per process, in the order requests name
+// them, and a name stays admitted when the catalogue drops it, so a churned
+// catalogue cannot grow the series past the cap.
+func TestModelLabelIsBoundedOnTheSeriesAndClean(t *testing.T) {
+	names := []string{`bad"quote`, `back\slash`, "new\nline", strings.Repeat("x", 129)}
 	for i := range MaxCatalogueModels + 10 {
 		names = append(names, fmt.Sprintf("m-%04d", i))
 	}
 	withCatalogue(t, names...)
-	if n := len(*modelCatalogue.Load()); n != MaxCatalogueModels {
-		t.Fatalf("kept %d names, want the cap %d", n, MaxCatalogueModels)
-	}
 	for _, n := range names[:4] {
 		if ModelLabel(n) != Other {
 			t.Errorf("the unsafe name %q was admitted", n)
 		}
 	}
-	// Name order: the first names are kept, the last are not.
-	if ModelLabel("m-0000") != "m-0000" || ModelLabel("ok-model") != Other {
-		t.Errorf("the cap did not keep the first names in name order")
+	// Requests name the catalogue in reverse: the first 500 named are
+	// admitted, whatever their name order.
+	admitted := 0
+	for i := MaxCatalogueModels + 9; i >= 0; i-- {
+		if ModelLabel(fmt.Sprintf("m-%04d", i)) != Other {
+			admitted++
+		}
+	}
+	if admitted != MaxCatalogueModels {
+		t.Fatalf("%d names admitted, want the cap %d", admitted, MaxCatalogueModels)
+	}
+	if ModelLabel("m-0509") != "m-0509" || ModelLabel("m-0000") != Other {
+		t.Error("admission did not follow the order requests named the models")
+	}
+	// The catalogue is replaced: an admitted name stays a label (its series
+	// exist), a new catalogue name is other because the cap is reached.
+	SetModelCatalogue([]string{"brand-new-model"})
+	if ModelLabel("m-0509") != "m-0509" {
+		t.Error("an admitted name lost its label when the catalogue dropped it")
+	}
+	if ModelLabel("brand-new-model") != Other {
+		t.Error("a name past the cap was admitted")
 	}
 }
 
