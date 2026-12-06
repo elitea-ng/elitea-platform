@@ -85,12 +85,15 @@ spec:
         # (reason field_*) is not a lost signal and does not alert. Signals
         # offered while a replica shuts down (closed, shutdown_deadline) are
         # expected in small numbers on every rollout: they fire only above
-        # dropped.shutdownAbove in the window.
+        # dropped.shutdownAbove in the window. A category an administrator
+        # switched off (rejected_category_disabled) is not a loss: the
+        # switch-off raised platform.control_disabled, a floor type that the
+        # high-severity alert reports.
         - alert: EliteaSecuritySignalsDropped
           expr: |
-            (sum by (reason) (increase(elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline"}[{{ $dropped.window }}])) > 0)
+            (sum by (reason) (increase(elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline|rejected_category_disabled"}[{{ $dropped.window }}])) > 0)
             or
-            (sum by (reason) (elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline"} unless last_over_time(elitea_security_signals_dropped_total[1h] offset {{ $dropped.window }})) > 0)
+            (sum by (reason) (elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline|rejected_category_disabled"} unless last_over_time(elitea_security_signals_dropped_total[1h] offset {{ $dropped.window }})) > 0)
             or
             (sum by (reason) (increase(elitea_security_signals_dropped_total{reason=~"closed|shutdown_deadline"}[{{ $dropped.window }}])) > {{ $dropped.shutdownAbove }})
           labels:

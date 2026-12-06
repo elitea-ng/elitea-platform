@@ -1514,6 +1514,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// updated_at as timestamptz read as UTC (issue 2485, ADR-0058 E11.5a).
 	// No table, no index, no permission.
 	//
+	// 318: shared/0318_guardrail_baseline_row.sql, the three baseline
+	// guardrail rows of gateway.governance_config (secrets on input and
+	// output, the heuristic injection detector in the prompt_injection slot,
+	// all flag), inserted only on a fresh install with no guardrail row
+	// (issue 2353, ADR-0058 E1.12). No table, no column, no permission.
+	//
 	// 322: shared/0322_security_signal_permissions.sql, the six security
 	// signal permissions: five to the administration super_admin and admin,
 	// security.signals.project.view to the default-mode admin and to the
