@@ -206,8 +206,8 @@ The types, their default severities and the floor types are listed in [Security 
 | `signal.locator` | object, optional | Content-free: `step_ref`, `part_index`, `byte_start` and `byte_end`. Numbers and ids only. |
 | `signal.attribution` | enum | `resolved` (default), `unresolved`, `stale_lease`, `reconciled`. |
 | `signal.labels` | array, at most 16 | Bounded labels: a detector label, a framework tag or a reason code. Never matched text. |
-| `signal.count` | integer | The number of signals a summary replaces. |
-| `signal.first_seen`, `signal.last_seen` | RFC 3339 string | The window of a summary signal. |
+| `signal.count` | integer | The number of signals a summary replaces, or that a folded signal stands for (a gateway refusal folded per key per second, or a pre-authentication entry). Absent for a single signal. |
+| `signal.first_seen`, `signal.last_seen` | RFC 3339 string | The window of a summary or a folded signal. |
 | `signal.folded` | array, at most 20 | The event ids, run ids and conversation ids (uuids) of the signals that a summary replaced. |
 | `signal.dedup_key` | string | A keyed hash of the type, the project, the subject surrogate, the agent, the detector, the disposition and, for a signal with no subject, the client key. |
 | `signal.origin` | enum | `server`, `client` or `client_attested`. A client-reported signal is never treated as verified. |
