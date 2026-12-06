@@ -251,14 +251,38 @@ mod tests {
             json!(null),
             json!(true),
         ] {
+            let call = format!("call-{value}");
             let digest = stored_outputs_digest(&StepText::json(&value)).unwrap();
-            recorder.note_tool_step("c", "0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c", digest);
+            recorder.note_tool_step(&call, "0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c", digest);
             let wrapped = serde_json::to_string(&value).unwrap();
             assert_eq!(
-                recorder.tool_step_ref("c", &wrapped).as_deref(),
+                recorder.tool_step_ref(&call, &wrapped).as_deref(),
                 Some(STEP),
                 "{value}"
             );
         }
+    }
+
+    /// The same call noted again on the same step with other stored outputs
+    /// is ambiguous: neither content gets the reference.
+    #[test]
+    fn a_call_noted_with_other_outputs_names_no_step() {
+        use crate::protocol::run_steps::{RunStepRecorder, StepText, stored_outputs_digest};
+        let recorder = RunStepRecorder::new("exec-tool-redigest");
+        let (first, second) = (json!({"a": 1}), json!({"a": 2}));
+        for value in [&first, &second] {
+            let digest = stored_outputs_digest(&StepText::json(value)).unwrap();
+            recorder.note_tool_step("c", "0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c", digest);
+        }
+        for value in [&first, &second] {
+            let wrapped = serde_json::to_string(value).unwrap();
+            assert_eq!(recorder.tool_step_ref("c", &wrapped), None, "{value}");
+        }
+        // Noting the same call, step and outputs twice keeps the reference.
+        let digest = stored_outputs_digest(&StepText::json(&first)).unwrap();
+        recorder.note_tool_step("d", "0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c", digest);
+        recorder.note_tool_step("d", "0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c", digest);
+        let wrapped = serde_json::to_string(&first).unwrap();
+        assert_eq!(recorder.tool_step_ref("d", &wrapped).as_deref(), Some(STEP));
     }
 }

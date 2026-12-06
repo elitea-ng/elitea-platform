@@ -652,7 +652,8 @@ impl RunStepRecorder {
     /// Remember that the tool call `call_id` was recorded as `step_id`
     /// whose stored outputs have `digest` ([`stored_outputs_digest`]), so
     /// the model facades can name the step in the result's envelope. A call
-    /// id that comes back on another step is ambiguous and names none; past
+    /// id that comes back on another step, or with other stored outputs, is
+    /// ambiguous and names none; past
     /// [`MAX_TOOL_STEP_REFS`] calls nothing more is remembered.
     pub(crate) fn note_tool_step(&self, call_id: &str, step_id: &str, digest: [u8; 32]) {
         if call_id.is_empty() {
@@ -660,7 +661,9 @@ impl RunStepRecorder {
         }
         self.with_state(|state| {
             if let Some(known) = state.tool_steps.get_mut(call_id) {
-                if known.as_ref().is_none_or(|(id, _)| id.as_str() != step_id) {
+                if known.as_ref().is_none_or(|(id, known_digest)| {
+                    id.as_str() != step_id || *known_digest != digest
+                }) {
                     *known = None;
                 }
                 return;
