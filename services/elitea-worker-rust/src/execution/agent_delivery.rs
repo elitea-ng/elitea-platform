@@ -721,7 +721,14 @@ where
         let decision = self
             .control
             .claim_agent_delivery(&verified, now_unix_millis)
-            .await?;
+            .await;
+        // ADR-0058 E8.9: claims, claim failures and the queue wait.
+        crate::metrics::record_claim(
+            decision.is_ok(),
+            &delivery.coordinates().reply,
+            now_unix_millis,
+        );
+        let decision = decision?;
         self.route_claim_decision(delivery, verified, decision)
             .await
     }
@@ -743,11 +750,16 @@ where
                 .await
                 .map(CheckpointDeliveryRoute::Ordinary);
         }
-        match self
+        let decision = self
             .control
             .claim_agent_checkpoint_delivery(&verified, now_unix_millis)
-            .await?
-        {
+            .await;
+        crate::metrics::record_claim(
+            decision.is_ok(),
+            &delivery.coordinates().reply,
+            now_unix_millis,
+        );
+        match decision? {
             CheckpointClaimDecision::Inspect(inspection) => Ok(CheckpointDeliveryRoute::Inspect(
                 Box::new(CheckpointAgentDelivery {
                     delivery,

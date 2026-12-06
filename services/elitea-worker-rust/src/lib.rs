@@ -23,6 +23,7 @@ pub mod diagnostics;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod execution;
 mod indexing;
+pub mod metrics;
 pub mod protocol;
 pub mod sandbox;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -130,6 +131,8 @@ where
                 && config_flag == "--config"
                 && policy_flag == "--toolkit-security-config" =>
         {
+            // ADR-0058 E8.9: GET /metrics on ELITEA_WORKER_METRICS_ADDR, when set.
+            metrics::start_from_env().await;
             Box::pin(execution::production::serve_from_config(
                 Path::new(deployment),
                 Path::new(policy),

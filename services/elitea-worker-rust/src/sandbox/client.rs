@@ -322,7 +322,25 @@ impl SandboxClient {
         self.submit_content_granted_with_intent(grant, job, content, None)
             .await
     }
+    /// Every sandbox submission passes here: ADR-0058 E8.9 counts the
+    /// starts and the failures by reason.
     async fn submit_content_granted_with_intent(
+        &self,
+        grant: SignedSandboxJobGrantV1,
+        job: &PreparedJob,
+        content: Option<(SignedSandboxJobGrantV1, &DependencyBundle)>,
+        intent: Option<&[u8]>,
+    ) -> Result<SandboxOutcome, SandboxCallError> {
+        let metrics = crate::metrics::global();
+        metrics.sandbox_started();
+        let result = self.submit_unmetered(grant, job, content, intent).await;
+        if let Err(error) = &result {
+            metrics.sandbox_failed(crate::metrics::sandbox_failure(error));
+        }
+        result
+    }
+
+    async fn submit_unmetered(
         &self,
         grant: SignedSandboxJobGrantV1,
         job: &PreparedJob,

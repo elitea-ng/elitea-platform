@@ -41,6 +41,9 @@ elitea-llm-wire = { path = "../../libs/rust/llm-wire" }
 # the image copies that directory too), safe cause chains, the fault! macro and
 # the operator JSON-lines stream. serde_json with default features only.
 elitea-faults = { path = "../../libs/rust/faults" }
+# ADR-0058 E8.9: the Prometheus text endpoint (ELITEA_WORKER_METRICS_ADDR),
+# closed-label counters and histograms, and its bounded GET /metrics listener.
+elitea-metrics = { path = "../../libs/rust/metrics" }
 # The model calls themselves: elitea.llm.v1.ModelService on elitea-main's
 # platform listener, over the facade's mTLS channel (#1359 U2).
 elitea-model-rpc = { path = "../../libs/rust/model-rpc" }
