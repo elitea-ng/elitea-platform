@@ -31,7 +31,8 @@ package guardrail
 //
 // Offsets: a finding's byte range is relative to the part that was scanned.
 // For an envelope part that is the inner text, which the worker writes from
-// the stored content unchanged. The part list keeps the order of the texts,
+// the stored content with only its envelope delimiters neutralised (a locator
+// with a step is in those neutralised coordinates; signal.go). The part list keeps the order of the texts,
 // and inside a text the order of its segments (the excerpt story E7.2 relies
 // on it).
 
@@ -78,6 +79,12 @@ type Part struct {
 	// the part of its opening marker), the inner text of the one envelope of
 	// a tool result, else the whole tool result. Empty on a user_turn part.
 	untrusted string
+	// innerStart and innerEnd are the byte range of the envelope's inner
+	// text in Text, set (hasInner) on the inner part of an envelope (the
+	// whole part) and on a tool result wrapped in one envelope: what a
+	// locator's step range is relative to (signal.go).
+	innerStart, innerEnd int
+	hasInner             bool
 }
 
 // InUntrustedScope reports whether a detector with content `untrusted` or
@@ -158,6 +165,7 @@ func toolResultPart(text string) Part {
 		}
 		header := segment.Header
 		part.Header, part.Form = &header, segment.Form
+		part.innerStart, part.innerEnd, part.hasInner = segment.InnerStart, segment.InnerEnd, true
 		if inner := text[segment.InnerStart:segment.InnerEnd]; inner != "" {
 			part.untrusted = inner
 		}
@@ -221,7 +229,7 @@ func (in *InputParts) splitEnvelopes(text int, value string) {
 			in.keep(text, value[segment.InnerStart:segment.End])
 			continue
 		}
-		in.add(text, Part{Text: inner, Kind: PartEnvelope, Header: &header, Form: segment.Form, untrusted: inner})
+		in.add(text, Part{Text: inner, Kind: PartEnvelope, Header: &header, Form: segment.Form, untrusted: inner, innerEnd: len(inner), hasInner: true})
 		in.keep(text, value[segment.InnerEnd:segment.End])
 	}
 }

@@ -201,7 +201,7 @@ func TestLocatorIsTheFirstFindingInScannedPartOrder(t *testing.T) {
 
 func TestWholeFindingLocatorIsTheWholePart(t *testing.T) {
 	spans := (&view{text: "abcdef", segs: []seg{{part: 3, viewEnd: 6}}}).spans(Finding{Whole: true})
-	if l := firstLocator(spans); l == nil || *l != (Locator{Part: 3, Start: 0, End: 6}) {
+	if l := firstLocator(spans, nil); l == nil || *l != (Locator{Part: 3, Start: 0, End: 6}) {
 		t.Fatalf("locator = %+v", l)
 	}
 }
@@ -259,11 +259,11 @@ func TestASplitPartLocatesInThePart(t *testing.T) {
 	needle := strings.Index(part, "needle")
 	for _, v := range views {
 		if i := strings.Index(v.text, "needle"); i >= 0 {
-			l := firstLocator(v.spans(Finding{Start: i, End: i + len("needle")}))
+			l := firstLocator(v.spans(Finding{Start: i, End: i + len("needle")}), nil)
 			if l == nil || l.Part != 0 || l.Start != needle || l.End != needle+len("needle") {
 				t.Fatalf("locator %+v, want part 0 at %d", l, needle)
 			}
-			whole := firstLocator(v.spans(Finding{Whole: true}))
+			whole := firstLocator(v.spans(Finding{Whole: true}), nil)
 			if whole == nil || part[whole.Start:whole.End] != v.text {
 				t.Fatalf("whole-piece locator %+v does not cover the piece in the part", whole)
 			}

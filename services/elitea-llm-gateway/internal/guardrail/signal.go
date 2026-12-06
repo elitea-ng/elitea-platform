@@ -30,6 +30,17 @@ package guardrail
 // (view.spans adds the piece's start). A streamed output
 // verdict is evaluated per window, whose offsets are not offsets in a part,
 // so it carries no locator. Integers only; never the text.
+//
+// The step (E7.5, issue 2685): when the first finding lies in the inner text
+// of an envelope of a trusted request whose header names a valid `step`
+// (the inner part of an envelope, or a tool result wrapped in one envelope),
+// the locator carries that step and its range becomes relative to the inner
+// text, clipped to it: the neutralised bytes the gateway scanned (the
+// worker writes every `<untrusted` of the stored content with its `<` as
+// `&lt;`, and the gateway cannot undo that), so a reader of the stored step
+// neutralises it the same way before it slices. A finding outside every
+// envelope, in an opening marker, or in an envelope without a valid step
+// has no step and keeps its range in the part.
 
 import (
 	"strings"
@@ -40,6 +51,9 @@ import (
 // Locator is the content-free position of a verdict's first finding.
 type Locator struct {
 	Part, Start, End int
+	// Step is the step reference of the envelope that holds the finding;
+	// empty for none (then Start and End are offsets in the part).
+	Step string
 }
 
 // before orders locators: the lowest part, then the lowest start.
@@ -87,8 +101,10 @@ func findingConfidence(t string, f Finding) string {
 	return typeConfidence(t)
 }
 
-// firstLocator is the locator of the first of spans, nil for none.
-func firstLocator(spans []partSpan) *Locator {
+// firstLocator is the locator of the first of spans, nil for none. kinds is
+// the part list of the stage (nil on the output stage), which says whether
+// the first finding lies in an envelope with a step.
+func firstLocator(spans []partSpan, kinds []Part) *Locator {
 	var out *Locator
 	for _, s := range spans {
 		l := Locator{Part: s.part, Start: s.start, End: s.end}
@@ -96,7 +112,46 @@ func firstLocator(spans []partSpan) *Locator {
 			out = &l
 		}
 	}
+	if out != nil && out.Part < len(kinds) {
+		if step, start, end, ok := kinds[out.Part].stepRange(out.Start, out.End); ok {
+			out.Step, out.Start, out.End = step, start, end
+		}
+	}
 	return out
+}
+
+// maxStepRefBytes bounds a step reference: the envelope header value rule.
+const maxStepRefBytes = 128
+
+// validStepRef reports whether s is a step reference the worker writes:
+// 1 to 128 bytes of ASCII letters, digits, _, -, . and :. A header value
+// outside the rule gives no step; it is never rewritten into another one.
+func validStepRef(s string) bool {
+	if s == "" || len(s) > maxStepRefBytes {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !isDigit(c) && !isLetter(c) && c != '_' && c != '-' && c != '.' && c != ':' {
+			return false
+		}
+	}
+	return true
+}
+
+// stepRange returns the step of the envelope that holds [start, end) of
+// the part, and the range relative to the envelope's inner text, clipped to
+// it; ok=false when the part has no envelope with a valid step or the range
+// does not reach the inner text.
+func (p Part) stepRange(start, end int) (string, int, int, bool) {
+	if p.Header == nil || p.Marker || !p.hasInner || !validStepRef(p.Header.Step) {
+		return "", 0, 0, false
+	}
+	s, e := max(start, p.innerStart), min(end, p.innerEnd)
+	if e <= s {
+		return "", 0, 0, false
+	}
+	return p.Header.Step, s - p.innerStart, e - p.innerStart, true
 }
 
 // isReservedLabel reports whether a verdict label must survive the label

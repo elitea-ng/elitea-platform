@@ -119,4 +119,57 @@ mod tests {
         off.record_read();
         assert!(!off.requires_approval(ToolCategory::Delete));
     }
+
+    fn tool_envelope(step: Option<&str>) -> String {
+        write_envelope(
+            &EnvelopeHeader {
+                fields: ProvenanceFields {
+                    step,
+                    ..ProvenanceFields::default()
+                },
+                ..EnvelopeHeader::new("search")
+            },
+            "{}",
+        )
+    }
+
+    /// ADR-0058 E7.5 (#2685): a stored step's reference reaches the header;
+    /// no step, no field.
+    #[test]
+    fn an_envelope_carries_the_step_reference_only_when_there_is_one() {
+        let reference = step_ref("0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c", "outputs").unwrap();
+        assert_eq!(
+            tool_envelope(Some(&reference)),
+            "<untrusted source=\"search\" step=\"0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c:outputs\">\n{}\n</untrusted>"
+        );
+        assert_eq!(
+            tool_envelope(None),
+            "<untrusted source=\"search\">\n{}\n</untrusted>"
+        );
+    }
+
+    /// A step reference outside the header character rule is left out,
+    /// never filtered into another reference.
+    #[test]
+    fn a_step_outside_the_header_rule_is_left_out() {
+        let long = "a".repeat(129);
+        for bad in [
+            "step 1:outputs",
+            "s\"1",
+            "s<1>",
+            "",
+            "ü:outputs",
+            long.as_str(),
+        ] {
+            assert_eq!(
+                tool_envelope(Some(bad)),
+                "<untrusted source=\"search\">\n{}\n</untrusted>",
+                "{bad:?}"
+            );
+            assert!(!valid_step(bad), "{bad:?}");
+        }
+        assert_eq!(step_ref("bad id", "outputs"), None);
+        assert_eq!(step_ref(&"a".repeat(121), "outputs"), None);
+        assert!(step_ref(&"a".repeat(120), "outputs").is_some());
+    }
 }
