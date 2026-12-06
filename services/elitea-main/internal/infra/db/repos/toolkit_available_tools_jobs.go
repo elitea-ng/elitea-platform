@@ -209,6 +209,8 @@ func (r *ToolkitAvailableToolsJobsRepository) AdmitToolkitAvailableTools(
 	if createdID != admission.Record.Job.ID {
 		return executionapp.AdmissionOutcome{}, errors.New("toolkit discovery execution job insert changed identity")
 	}
+	// The admitting request's trace context (ADR-0058 E8.2).
+	traceparent, tracestate := outboxTraceContext(ctx)
 	if err := txQueries.InsertRuntimeCommandOutbox(ctx, sqlcgen.InsertRuntimeCommandOutboxParams{
 		OutboxID:       admission.Record.Outbox.ID,
 		ExecutionID:    admission.Record.Outbox.ExecutionID,
@@ -219,6 +221,8 @@ func (r *ToolkitAvailableToolsJobsRepository) AdmitToolkitAvailableTools(
 		Priority:       int32(r.policy.Priority),
 		Deadline:       timestamp(timing.Deadline),
 		LimitsRevision: r.policy.LimitsRevision,
+		Traceparent:    traceparent,
+		Tracestate:     tracestate,
 		CreatedAt:      timestamp(timing.AdmittedAt),
 	}); err != nil {
 		return executionapp.AdmissionOutcome{}, fmt.Errorf("insert toolkit discovery command outbox: %w", err)

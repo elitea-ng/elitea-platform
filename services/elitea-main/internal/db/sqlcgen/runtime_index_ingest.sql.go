@@ -959,9 +959,9 @@ INSERT INTO elitea_runtime.command_outbox (
     $7::integer,
     $8::timestamptz,
     $9::text,
-    '',
-    '',
-    $10::timestamptz,
+    $10::text,
+    $11::text,
+    $12::timestamptz,
     0
 )
 `
@@ -976,6 +976,8 @@ type InsertRuntimeCommandOutboxParams struct {
 	Priority       int32              `db:"priority" json:"priority"`
 	Deadline       pgtype.Timestamptz `db:"deadline" json:"deadline"`
 	LimitsRevision string             `db:"limits_revision" json:"limits_revision"`
+	Traceparent    string             `db:"traceparent" json:"traceparent"`
+	Tracestate     string             `db:"tracestate" json:"tracestate"`
 	CreatedAt      pgtype.Timestamptz `db:"created_at" json:"created_at"`
 }
 
@@ -990,6 +992,8 @@ func (q *Queries) InsertRuntimeCommandOutbox(ctx context.Context, arg InsertRunt
 		arg.Priority,
 		arg.Deadline,
 		arg.LimitsRevision,
+		arg.Traceparent,
+		arg.Tracestate,
 		arg.CreatedAt,
 	)
 	return err
