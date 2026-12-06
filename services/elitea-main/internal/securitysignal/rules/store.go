@@ -176,6 +176,11 @@ func derivedOf(j job, c groupCount, eventID string, now time.Time) securitysigna
 		Contributing: c.contributing,
 		Labels:       []string{"rule:" + j.rule.ID, "group:" + k.Kinds()},
 	}
+	if j.rule.NotifyOnly {
+		// The stored signal says so too: a response binding (E5.14) and a
+		// sink read it from the row, not from this process's rule set.
+		d.Labels = append(d.Labels, NotifyOnlyLabel)
+	}
 	if c.projects == 1 && c.projectID > 0 {
 		d.ProjectID = c.projectID
 	} else {

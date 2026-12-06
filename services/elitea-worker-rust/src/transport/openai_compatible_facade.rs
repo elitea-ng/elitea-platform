@@ -2504,6 +2504,30 @@ pub(super) fn test_model_facade_invocation() -> ModelFacadeInvocation {
     }
 }
 
+/// The streamed request body this facade sends for one single-turn call with
+/// `system` and one user text (no preamble, no tools, no config): the body
+/// of the index model steps' calls, for the shared conformance goldens
+/// (ADR-0058 E1.7a #2348).
+#[cfg(test)]
+pub(crate) fn test_single_turn_body(model: &str, system: &str, user: &str) -> serde_json::Value {
+    let invocation = ModelFacadeInvocation {
+        model_name: model.to_owned(),
+        system_instruction: system.to_owned(),
+        max_tokens: None,
+        reasoning_effort: None,
+        ..test_model_facade_invocation()
+    };
+    let request = LlmRequest {
+        model: model.to_owned(),
+        contents: vec![Content::new("user").with_text(user)],
+        config: Some(GenerateContentConfig::default()),
+        tools: std::collections::HashMap::new(),
+        previous_response_id: None,
+    };
+    let encoded = encode_request_body(&request, true, &invocation).expect("encode the body");
+    serde_json::from_slice(&encoded).expect("the body is JSON")
+}
+
 #[cfg(test)]
 pub(super) fn test_model_request(user: &str) -> LlmRequest {
     LlmRequest {

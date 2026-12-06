@@ -79,6 +79,9 @@ func TestHostileCorpusIsRefusedByEveryGrammar(t *testing.T) {
 		if _, ok := RecordID(h.Value); ok {
 			t.Errorf("%s: the record id grammar accepted it", h.Name)
 		}
+		if _, ok := ParseSourceRecord(h.Value); ok {
+			t.Errorf("%s: the source record grammar accepted it", h.Name)
+		}
 	}
 }
 
@@ -239,6 +242,27 @@ func TestTraceRecordAndAccountGrammars(t *testing.T) {
 		got, ok := RecordID(c.in)
 		if (c.want == 0) == ok || got != c.want {
 			t.Errorf("RecordID(%q) = %d, %v; want %d", c.in, got, ok, c.want)
+		}
+	}
+	for _, c := range []struct {
+		in   string
+		want SourceRecord
+		ok   bool
+	}{
+		{"812", SourceRecord{ID: 812}, true},
+		{"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", SourceRecord{UUID: "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"}, true},
+		{"0193A1B2-C3D4-7E5F-8A9B-0C1D2E3F4A5B", SourceRecord{}, false},
+		{"{0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b}", SourceRecord{}, false},
+		{"urn:uuid:0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", SourceRecord{}, false},
+		{"0193a1b2c3d47e5f8a9b0c1d2e3f4a5b", SourceRecord{}, false},
+		{"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5", SourceRecord{}, false},
+		{"0193a1b2-c3d4-7e5f-8a9b_0c1d2e3f4a5b", SourceRecord{}, false},
+		{"0812", SourceRecord{}, false},
+		{"", SourceRecord{}, false},
+	} {
+		got, ok := ParseSourceRecord(c.in)
+		if ok != c.ok || got != c.want {
+			t.Errorf("ParseSourceRecord(%q) = %+v, %v; want %+v, %v", c.in, got, ok, c.want, c.ok)
 		}
 	}
 	runGrammar(t, "AccountIdentifier", AccountIdentifier, []grammarCase{
@@ -604,7 +628,7 @@ func (p pgErrorAccounts) ResolveAccount(context.Context, pgx.Tx, string) (int64,
 
 type failingAuthors struct{}
 
-func (failingAuthors) ResolveAuthor(context.Context, pgx.Tx, int64, int64) (int64, bool, error) {
+func (failingAuthors) ResolveAuthor(context.Context, pgx.Tx, int64, SourceRecord) (int64, bool, error) {
 	return 0, false, errors.New("database unavailable")
 }
 

@@ -10,8 +10,10 @@ package securitysignal
 // fit, since a refused message is terminated and counted, never ingested:
 // an unknown version, a subject that is not the type's, an event id that is
 // not the message's, an origin other than server (client only on
-// content.jailbreak, E1.6b), an affected actor or a provenance on any type
-// but content.prompt_injection.
+// content.jailbreak, E1.6b), an affected actor on any type but
+// content.prompt_injection, a provenance on any type but
+// content.prompt_injection and a server content.jailbreak that claims
+// self_supplied (E1.18b, #2652).
 //
 // Mapping to the ingest value: the user id is the subject actor (ingest
 // replaces it by the surrogate), no user is an unknown actor; the
@@ -130,6 +132,9 @@ type gatewayWireProvenance struct {
 	DocumentID     string `json:"document_id,omitempty"`
 	SourceRecordID string `json:"source_record_id,omitempty"`
 	Digest         string `json:"digest,omitempty"`
+	// SelfSupplied is the claim of a server content.jailbreak found only in
+	// content the actor supplied (E1.18b, #2652); ingest verifies it.
+	SelfSupplied bool `json:"self_supplied,omitempty"`
 }
 
 // The two prompt-attack types (E1.6b): the only gateway types that may
@@ -181,7 +186,7 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		return bad("origin")
 	case !gatewayActorRoleFits(w.Type, w.ActorRole):
 		return bad("actor_role")
-	case w.Provenance != nil && (w.Type != gatewayTypePromptInjection || !gatewayProvenanceFits(*w.Provenance)):
+	case w.Provenance != nil && (!gatewayProvenanceTypeFits(w) || !gatewayProvenanceFits(*w.Provenance)):
 		return bad("provenance")
 	case w.Time.IsZero():
 		return bad("time")
@@ -215,6 +220,11 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		in.Provenance = &InputProvenance{Kind: p.Kind, Toolkit: p.Toolkit, DocumentID: p.DocumentID,
 			SourceRecordID: p.SourceRecordID, Digest: p.Digest}
 	}
+	// A server jailbreak whose type rests on the author mark is a claim
+	// ingest verifies against the record (author_claim.go). The reconcile
+	// routine's wire value has the label and no provenance: unverifiable.
+	in.authorClaim = w.Type == gatewayTypeJailbreak && w.Origin == OriginServer &&
+		(selfSuppliedOnly(w.Labels) || w.Provenance != nil && w.Provenance.SelfSupplied)
 	if w.ApplicationID > 0 {
 		in.Target = &Target{Type: "application", ID: formatID(w.ApplicationID)}
 	}
@@ -264,6 +274,26 @@ func gatewayActorRoleFits(signalType, role string) bool {
 // gatewayProvenanceFits checks the shape of a wire provenance: a known
 // kind and, when set, a keyed digest. The header values are checked by
 // ingest's grammars (a value that fails is dropped and counted).
+// gatewayProvenanceTypeFits reports whether a signal may carry a
+// provenance: a content.prompt_injection without the self_supplied claim, or
+// a server content.jailbreak with it (E1.18b, #2652).
+func gatewayProvenanceTypeFits(w gatewayWire) bool {
+	switch w.Type {
+	case gatewayTypePromptInjection:
+		return !w.Provenance.SelfSupplied
+	case gatewayTypeJailbreak:
+		return w.Origin == OriginServer && w.Provenance.SelfSupplied
+	}
+	return false
+}
+
+// selfSuppliedOnly reports whether a prompt-attack verdict's labels say it
+// was found in content the actor supplied and not in the typed turn.
+func selfSuppliedOnly(labels []string) bool {
+	return slices.Contains(labels, guardrailoutcome.FoundInLabel(guardrailoutcome.FoundInSelfSupplied)) &&
+		!slices.Contains(labels, guardrailoutcome.FoundInLabel(guardrailoutcome.FoundInUserTurn))
+}
+
 func gatewayProvenanceFits(p gatewayWireProvenance) bool {
 	return slices.Contains(provenanceKinds, p.Kind) && (p.Digest == "" || keyedShaped(p.Digest))
 }

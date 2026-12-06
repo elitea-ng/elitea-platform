@@ -199,7 +199,10 @@ func (c *Collector) add(v Verdict, latency time.Duration) {
 		l := *v.Locator
 		cur.Locator = &l
 	}
-	if cur.Provenance == nil && v.Provenance != nil {
+	if v.Provenance != nil && (cur.Provenance == nil || v.Provenance.SelfSupplied && !cur.Provenance.SelfSupplied) {
+		// A self-supplied part decides the type of the merged verdict
+		// (found_in:self_supplied is the caller's own turn), so its
+		// provenance, the claim Main verifies, wins over an injection's.
 		p := *v.Provenance
 		cur.Provenance = &p
 	}

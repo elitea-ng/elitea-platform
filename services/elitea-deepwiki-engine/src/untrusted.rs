@@ -23,7 +23,6 @@
 //! whole repository, of the wiki id.
 
 use elitea_untrusted_envelope::{EnvelopeHeader, Provenance, ProvenanceFields, write_envelope};
-use sha2::{Digest, Sha256};
 
 /// What an envelope holds: the closed set of `source` values the engine
 /// writes.
@@ -86,49 +85,10 @@ impl Source {
     }
 }
 
-/// The longest document id, in bytes (the envelope's `record` rule and the
-/// signal's provenance name rule).
-const MAX_DOCUMENT_ID_BYTES: usize = 128;
-
-/// The prefix of a hashed document id.
-const HASHED_PREFIX: &str = "sha256:";
-
-/// The document id of a repository path or a wiki id, injective so that two
-/// documents never count as one injection source:
-///
-/// * an id of 1 to 128 bytes of ASCII letters, digits, `_`, `-`, `.` and
-///   `/`, starting with a letter or a digit and not with `sha256/`, is
-///   written with every `/` as `:` (`src/main.rs` is `src:main.rs`);
-/// * any other id (one with a `:`, another character, a leading `.`, `_`,
-///   `-` or `/`, too long, or empty) is `sha256:` and the first 16 hex
-///   characters of its SHA-256.
-///
-/// A mapped id has no `:` but the mapped `/`, so it maps back to one path,
-/// and it never starts with `sha256:` (a path that would map there is
-/// hashed); a hashed id differs from every other hashed id unless the
-/// SHA-256 prefixes collide. Every result is a valid envelope `record` and a
-/// valid signal document id (`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`).
-#[must_use]
-pub fn document_id(id: &str) -> String {
-    let plain = !id.is_empty()
-        && id.len() <= MAX_DOCUMENT_ID_BYTES
-        && id.as_bytes()[0].is_ascii_alphanumeric()
-        && !id.starts_with("sha256/")
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'/'));
-    if plain {
-        return id.replace('/', ":");
-    }
-    let digest = Sha256::digest(id.as_bytes());
-    let mut out = String::with_capacity(HASHED_PREFIX.len() + 16);
-    out.push_str(HASHED_PREFIX);
-    for byte in &digest[..8] {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
-}
+/// The document id of a repository path or a wiki id: the shared writer's
+/// injective [`elitea_untrusted_envelope::document_id`], which the indexing
+/// model steps use too (E1.7a #2348).
+pub use elitea_untrusted_envelope::document_id;
 
 /// `text` in its envelope: `source`, `provenance="chunk"` and, when
 /// `document` is set, `record` = [`document_id`] of it. The text is

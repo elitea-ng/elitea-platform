@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.8.0",
+  "taxonomy_version": "1.9.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -558,6 +558,23 @@
       "type": "derived.admin_membership_spread",
       "category": "derived",
       "title": "One actor wrote central memberships into many projects",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.injection_author",
+      "category": "derived",
+      "title": "One author's content injected into other people's runs",
       "dispositions": [
         "observed"
       ],
