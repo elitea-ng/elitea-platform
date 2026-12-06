@@ -443,7 +443,17 @@ type CommitRequest struct {
 	// Consults are the consults of thread members the turn ran locally
 	// (ADR-0061 decision 3e, consult.go), in call order.
 	Consults []Consult
+	// SignalContract is what the desktop says its step records can report
+	// (ADR-0058 §3 and §12, client contract 1.79): SignalContractOutcomeKinds
+	// when every computer, browser and refused local step carries an
+	// `outcome_kind`. Nil (absent) is a desktop from before; it commits
+	// exactly as before and yields no device signal (E9.8b).
+	SignalContract *int64
 }
+
+// SignalContractOutcomeKinds is the signal contract of the closed outcome
+// enumeration in the step records (`outcome_kind`, client contract 1.79).
+const SignalContractOutcomeKinds = 1
 
 // CommitRecord is what the store writes for a commit.
 type CommitRecord struct {
@@ -466,6 +476,9 @@ type CommitRecord struct {
 	ChainOutcome string
 	// Consults are written as side messages before the answer.
 	Consults []Consult
+	// SignalContract is the commit's signal contract, 0 when absent (a
+	// desktop from before). Nothing is derived from it yet (E9.8b).
+	SignalContract int64
 }
 
 // CommittedTurn answers a commit.
@@ -703,6 +716,7 @@ func (s *Service) Commit(ctx context.Context, request CommitRequest) (CommittedT
 		QuestionMeta: questionMeta, ResponseMeta: responseMeta,
 		ToolCalls: request.ToolCalls, ThinkingSteps: request.ThinkingSteps, Digest: digest,
 		Exchanges: exchanges, ChainOutcome: request.ChainOutcome, Consults: request.Consults,
+		SignalContract: signalContract(request.SignalContract),
 	})
 	if err != nil {
 		return CommittedTurn{}, err
@@ -779,6 +793,11 @@ func validCommit(request CommitRequest) bool {
 		return false
 	}
 	if request.ChainOutcome != "" && !unattended.ValidEndState(request.ChainOutcome) {
+		return false
+	}
+	// The signal contract is a non-negative integer; absent is a desktop
+	// from before and is accepted as before.
+	if request.SignalContract != nil && *request.SignalContract < 0 {
 		return false
 	}
 	if !validContextSummary(request.ContextSummary) {
@@ -1141,4 +1160,13 @@ func commitDigest(request CommitRequest) ([32]byte, error) {
 		return [32]byte{}, err
 	}
 	return sha256.Sum256(encoded), nil
+}
+
+// signalContract is the stored form of a commit's signal contract: 0 when the
+// desktop sent none.
+func signalContract(contract *int64) int64 {
+	if contract == nil {
+		return 0
+	}
+	return *contract
 }

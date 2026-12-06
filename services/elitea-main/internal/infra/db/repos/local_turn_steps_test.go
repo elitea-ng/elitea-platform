@@ -23,7 +23,7 @@ func TestLocalTurnStepRecordsKeepNoTypedText(t *testing.T) {
 		t.Fatal(err)
 	}
 	scope := localTurnStepScope{executionID: strings.Repeat("a", 32), projectID: 1, actorUserID: 7}
-	records, dropped := localTurnStepRecords(scope, calls, time.Now())
+	records, dropped, _ := localTurnStepRecords(scope, calls, time.Now())
 	if len(dropped) != 0 {
 		t.Fatalf("dropped = %v", dropped)
 	}
@@ -42,7 +42,7 @@ func TestLocalTurnStepRecordsKeepNoTypedText(t *testing.T) {
 		!got.EndedAt.After(got.StartedAt) {
 		t.Fatalf("record = %+v", got)
 	}
-	again, _ := localTurnStepRecords(scope, calls, time.Now())
+	again, _, _ := localTurnStepRecords(scope, calls, time.Now())
 	if again[0].StepID != got.StepID {
 		t.Fatal("a retried commit names another step")
 	}
@@ -64,12 +64,12 @@ func TestLocalTurnStepRecordsDropABadRecordNotTheTurn(t *testing.T) {
 		{key: "good", entry: map[string]any{"computer_step": map[string]any{"v": 1, "tool": "computer_apps"}}},
 	}
 	scope := localTurnStepScope{executionID: strings.Repeat("a", 32), projectID: 1, actorUserID: 7}
-	records, dropped := localTurnStepRecords(scope, calls, time.Now())
+	records, dropped, _ := localTurnStepRecords(scope, calls, time.Now())
 	if len(records) != 1 || records[0].NodeID != "good" || len(dropped) != 1 || dropped[0] != "bad" {
 		t.Fatalf("records = %+v, dropped = %v", records, dropped)
 	}
 	// Bounded strings keep even a record of long values within a summary.
-	records, dropped = localTurnStepRecords(scope, []currentAgentToolCall{{key: "huge", entry: map[string]any{"computer_step": huge}}}, time.Now())
+	records, dropped, _ = localTurnStepRecords(scope, []currentAgentToolCall{{key: "huge", entry: map[string]any{"computer_step": huge}}}, time.Now())
 	if len(dropped) != 0 || len(records) != 1 {
 		t.Fatalf("a long record was dropped: %v", dropped)
 	}
@@ -91,7 +91,7 @@ func TestLocalTurnBrowserStepRecordsKeepNoTypedTextOrQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	scope := localTurnStepScope{executionID: strings.Repeat("b", 32), projectID: 1, actorUserID: 7}
-	records, dropped := localTurnStepRecords(scope, calls, time.Now())
+	records, dropped, _ := localTurnStepRecords(scope, calls, time.Now())
 	if len(dropped) != 0 || len(records) != 2 {
 		t.Fatalf("records = %d, dropped = %v", len(records), dropped)
 	}
@@ -110,5 +110,67 @@ func TestLocalTurnBrowserStepRecordsKeepNoTypedTextOrQuery(t *testing.T) {
 	// One record per step: a computer record wins over a browser one.
 	if records[1].ToolkitID != "computer" {
 		t.Fatalf("second record toolkit = %q", records[1].ToolkitID)
+	}
+}
+
+// TestLocalTurnStepRecordsKeepAKnownOutcomeKind (ADR-0058 E9.8a): a known
+// outcome_kind stays in a computer, browser and local step record; an unknown
+// one, or one of the wrong type, is removed and counted, and the record is
+// still stored. A local step keeps its tool and kind only.
+func TestLocalTurnStepRecordsKeepAKnownOutcomeKind(t *testing.T) {
+	t.Parallel()
+	calls, err := decodeOrderedCurrentAgentToolCalls(json.RawMessage(`{
+		"run-1": {"tool_name": "computer_type",
+			"computer_step": {"v": 1, "tool": "computer_type", "outcome": "secure_field", "outcome_kind": "refused_secure_field"}},
+		"run-2": {"tool_name": "browser_type",
+			"browser_step": {"v": 1, "tool": "browser_type", "outcome": "secure_field", "outcome_kind": "refused_secure_field"}},
+		"run-3": {"tool_name": "write_file",
+			"local_step": {"v": 1, "tool": "write_file", "outcome_kind": "rejected", "path": "/home/me/secret.txt", "content": "x"}},
+		"run-4": {"tool_name": "computer_click",
+			"computer_step": {"v": 1, "tool": "computer_click", "outcome": "ok", "outcome_kind": "exploded"}},
+		"run-5": {"tool_name": "browser_click",
+			"browser_step": {"v": 1, "tool": "browser_click", "outcome": "ok", "outcome_kind": {"nested": true}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := localTurnStepScope{executionID: strings.Repeat("b", 32), projectID: 1, actorUserID: 7}
+	records, dropped, unknown := localTurnStepRecords(scope, calls, time.Now())
+	if len(dropped) != 0 || len(records) != 5 {
+		t.Fatalf("records = %d, dropped = %v; want five records kept", len(records), dropped)
+	}
+	if unknown != 2 {
+		t.Fatalf("unknown outcome kinds = %d, want 2", unknown)
+	}
+	kinds := make([]any, len(records))
+	toolkits := make([]string, len(records))
+	for i, record := range records {
+		var summary map[string]any
+		if err := json.Unmarshal(record.Summary, &summary); err != nil {
+			t.Fatal(err)
+		}
+		kinds[i] = summary["outcome_kind"]
+		toolkits[i] = record.ToolkitID
+		if i == 2 && (len(summary) != 3 || summary["tool"] != "write_file") {
+			t.Fatalf("local step summary = %v, want v, tool and outcome_kind only", summary)
+		}
+	}
+	want := []any{"refused_secure_field", "refused_secure_field", "rejected", nil, nil}
+	for i := range want {
+		if kinds[i] != want[i] {
+			t.Fatalf("outcome kinds = %v, want %v", kinds, want)
+		}
+	}
+	if strings.Join(toolkits, ",") != "computer,browser,local,computer,browser" {
+		t.Fatalf("toolkits = %v", toolkits)
+	}
+}
+
+// TestLocalTurnOutcomeKindsAreTheContract pins the closed enumeration of
+// client contract 1.79: removing a value is a breaking change.
+func TestLocalTurnOutcomeKindsAreTheContract(t *testing.T) {
+	t.Parallel()
+	want := "ok,declined,refused_secure_field,refused_policy,refused_scheme,refused_egress,rejected,failed"
+	if got := strings.Join(LocalTurnOutcomeKinds, ","); got != want {
+		t.Fatalf("outcome kinds = %s, want %s", got, want)
 	}
 }

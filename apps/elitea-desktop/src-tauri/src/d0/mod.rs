@@ -81,6 +81,7 @@ pub mod lsp;
 pub mod memory;
 pub mod mentions;
 pub mod model;
+pub mod outcome_kind;
 pub mod processes;
 pub mod recorder;
 pub mod remote_tools;

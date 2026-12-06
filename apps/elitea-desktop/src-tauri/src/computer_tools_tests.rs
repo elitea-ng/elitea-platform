@@ -1429,10 +1429,15 @@ async fn no_typed_text_reaches_the_step_record_or_the_commit() {
             SECRET.as_bytes()
         ))
     );
-    for (id, outcome) in [
-        ("call-type", "ok"),
-        ("call-set", "ok"),
-        ("call-secure", "secure_field_refused"),
+    for (id, outcome, kind) in [
+        ("call-type", "ok", "ok"),
+        ("call-set", "ok", "ok"),
+        // ADR-0058 E9.8a: the refused secure field's closed outcome kind.
+        (
+            "call-secure",
+            "secure_field_refused",
+            "refused_secure_field",
+        ),
     ] {
         let entry = calls.get(id).unwrap();
         let record = &entry[STEP_RECORD_KEY];
@@ -1447,6 +1452,7 @@ async fn no_typed_text_reaches_the_step_record_or_the_commit() {
             }
         );
         assert_eq!(record["outcome"], outcome, "{record}");
+        assert_eq!(record["outcome_kind"], kind, "{record}");
         assert_eq!(record["text"]["chars"], SECRET.chars().count());
         assert_eq!(record["text"]["digest"], expected_digest);
         assert_eq!(record["window_title"], "Untitled");

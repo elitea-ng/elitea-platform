@@ -1,8 +1,9 @@
 package repos
 
 // The step records of a desktop turn's computer and browser calls (ADR-0047
-// decision 9, #1585; ADR-0048 decision 9, #1591): each tool step of the
-// commit that carries a `computer_step` or `browser_step` object becomes an
+// decision 9, #1585; ADR-0048 decision 9, #1591), and of its refused local
+// tool calls (ADR-0058 E9.8a, `local_step`): each tool step of the commit that
+// carries a `computer_step`, `browser_step` or `local_step` object becomes an
 // ADR-0042 run_steps row (kind tool_call) of the turn's execution, in the
 // commit's transaction. The run_step_anchor sweep anchors the run like
 // any settled run: a local turn has no execution_jobs row that keeps it live.
@@ -12,10 +13,14 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 )
@@ -28,6 +33,57 @@ const LocalTurnStepRecordKey = "computer_step"
 // browser pane call's step record under (client contract 1.42).
 const LocalTurnBrowserStepKey = "browser_step"
 
+// LocalTurnLocalStepKey is the tool step key the desktop host writes a REFUSED
+// local tool call's step record under (files, shell; ADR-0058 E9.8a, client
+// contract 1.79): `{v, tool, outcome_kind}` only. A local call that ran has
+// no step record.
+const LocalTurnLocalStepKey = "local_step"
+
+// LocalTurnOutcomeKinds is the closed outcome enumeration of a step record's
+// `outcome_kind` (ADR-0058 E9.8a, client contract 1.79). Adding a value is an
+// additive contract change, removing one a breaking one. Main derives no
+// signal from it yet (E9.8b).
+var LocalTurnOutcomeKinds = []string{
+	"ok", "declined", "refused_secure_field", "refused_policy", "refused_scheme",
+	"refused_egress", "rejected", "failed",
+}
+
+var localTurnOutcomeKindSet = func() map[string]bool {
+	set := make(map[string]bool, len(LocalTurnOutcomeKinds))
+	for _, kind := range LocalTurnOutcomeKinds {
+		set[kind] = true
+	}
+	return set
+}()
+
+// localTurnOutcomeKindsDropped counts the `outcome_kind` values outside the
+// enumeration that were dropped from a stored record (never the commit). The
+// OTel counter is what operators read; the atomic is for tests.
+var (
+	localTurnOutcomeKindsDropped     atomic.Int64
+	localTurnOutcomeKindDroppedOnce  sync.Once
+	localTurnOutcomeKindDroppedCount metric.Int64Counter
+)
+
+// LocalTurnOutcomeKindsDropped answers how many unknown outcome kinds this
+// process dropped.
+func LocalTurnOutcomeKindsDropped() int64 { return localTurnOutcomeKindsDropped.Load() }
+
+func countDroppedOutcomeKind(ctx context.Context) {
+	localTurnOutcomeKindsDropped.Add(1)
+	localTurnOutcomeKindDroppedOnce.Do(func() {
+		counter, err := otel.Meter("elitea-main").Int64Counter("local_turn.outcome_kind.dropped",
+			metric.WithDescription("Step record outcome_kind values of desktop local turn commits that were not in "+
+				"the closed enumeration and were dropped (the commit was kept)."))
+		if err == nil {
+			localTurnOutcomeKindDroppedCount = counter
+		}
+	})
+	if localTurnOutcomeKindDroppedCount != nil {
+		localTurnOutcomeKindDroppedCount.Add(ctx, 1)
+	}
+}
+
 // localTurnStepKinds is each step record key with the fields it keeps and
 // the toolkit its run step names.
 var localTurnStepKinds = []struct {
@@ -37,6 +93,7 @@ var localTurnStepKinds = []struct {
 }{
 	{key: LocalTurnStepRecordKey, toolkit: "computer", fields: localTurnStepFields},
 	{key: LocalTurnBrowserStepKey, toolkit: "browser", fields: localTurnBrowserStepFields},
+	{key: LocalTurnLocalStepKey, toolkit: "local", fields: localTurnLocalStepFields},
 }
 
 // localTurnStepNamespace names a local turn step's step_id: one per
@@ -49,16 +106,19 @@ var localTurnStepNamespace = uuid.MustParse("6f1c55a2-3c0e-4f43-9a8b-1585a047000
 // typed text or screenshot bytes, whatever a client sends.
 var (
 	localTurnStepFields = map[string]bool{
-		"v": true, "tool": true, "outcome": true, "bundle_id": true, "window_title": true,
+		"v": true, "tool": true, "outcome": true, "outcome_kind": true, "bundle_id": true, "window_title": true,
 		"action": true, "ref": true, "text": true, "screenshot": true,
 	}
 	// A browser call's record: the host and the URL path (no query or
 	// fragment), the ref with its role and name, the outcome; typed text as
 	// its length and digest, a screenshot as its size.
 	localTurnBrowserStepFields = map[string]bool{
-		"v": true, "tool": true, "outcome": true, "host": true, "path": true,
+		"v": true, "tool": true, "outcome": true, "outcome_kind": true, "host": true, "path": true,
 		"ref": true, "role": true, "name": true, "text": true, "screenshot": true,
 	}
+	// A refused local tool call's record: the tool and the outcome kind,
+	// nothing of its arguments.
+	localTurnLocalStepFields      = map[string]bool{"v": true, "tool": true, "outcome_kind": true}
 	localTurnStepTextFields       = map[string]bool{"chars": true, "digest": true}
 	localTurnStepScreenshotFields = map[string]bool{
 		"taken": true, "mime": true, "bytes": true, "width": true, "height": true, "zoom": true,
@@ -70,7 +130,10 @@ var (
 // calls, in tool call order. A step record that is not an object, or is
 // still larger than a step summary may be once its strings are cut, is
 // dropped (and named in dropped): the turn itself is committed.
-func localTurnStepRecords(record localTurnStepScope, toolCalls []currentAgentToolCall, now time.Time) (records []runevidence.Record, dropped []string) {
+//
+// An `outcome_kind` outside LocalTurnOutcomeKinds is removed from its record
+// and counted in unknownKinds; the record and the commit are kept.
+func localTurnStepRecords(record localTurnStepScope, toolCalls []currentAgentToolCall, now time.Time) (records []runevidence.Record, dropped []string, unknownKinds int) {
 	for _, call := range toolCalls {
 		var raw any
 		kind := localTurnStepKinds[0]
@@ -88,7 +151,17 @@ func localTurnStepRecords(record localTurnStepScope, toolCalls []currentAgentToo
 			dropped = append(dropped, call.key)
 			continue
 		}
-		summary, err := json.Marshal(cleanLocalTurnStep(object, kind.fields))
+		cleaned := cleanLocalTurnStep(object, kind.fields)
+		if outcomeKind, present := cleaned["outcome_kind"]; present {
+			if name, ok := outcomeKind.(string); !ok || !localTurnOutcomeKindSet[name] {
+				delete(cleaned, "outcome_kind")
+				unknownKinds++
+			}
+		} else if _, sent := object["outcome_kind"]; sent {
+			// Sent but not a scalar the record keeps (an object, a list).
+			unknownKinds++
+		}
+		summary, err := json.Marshal(cleaned)
 		if err != nil || len(summary) > runevidence.MaxSummaryBytes {
 			dropped = append(dropped, call.key)
 			continue
@@ -120,7 +193,7 @@ func localTurnStepRecords(record localTurnStepScope, toolCalls []currentAgentToo
 			CitedDocumentIDs: []string{},
 		})
 	}
-	return records, dropped
+	return records, dropped, unknownKinds
 }
 
 // cleanLocalTurnStep keeps the step record's allowed keys (and those of its
@@ -188,7 +261,14 @@ type localTurnStepScope struct {
 // into tx. A
 // record it cannot keep is dropped with a warning, never the turn.
 func appendLocalTurnSteps(ctx context.Context, tx pgx.Tx, scope localTurnStepScope, toolCalls []currentAgentToolCall) error {
-	records, dropped := localTurnStepRecords(scope, toolCalls, time.Now().UTC())
+	records, dropped, unknownKinds := localTurnStepRecords(scope, toolCalls, time.Now().UTC())
+	for range unknownKinds {
+		countDroppedOutcomeKind(ctx)
+	}
+	if unknownKinds > 0 {
+		slog.WarnContext(ctx, "local turn: unknown step record outcome_kind dropped",
+			"execution_id", scope.executionID, "count", unknownKinds)
+	}
 	if len(dropped) > 0 {
 		slog.WarnContext(ctx, "local turn: step records dropped (not an object, or too large)",
 			"execution_id", scope.executionID, "tool_calls", dropped)

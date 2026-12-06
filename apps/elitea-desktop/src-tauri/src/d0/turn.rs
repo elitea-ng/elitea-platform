@@ -3869,6 +3869,7 @@ impl AgentHost {
             context_summary: turn_context.take_summary(),
             chain_outcome: None,
             consults: turn_context.take_consults(),
+            signal_contract: super::outcome_kind::SIGNAL_CONTRACT,
         };
         // The workspace stays held by the commit (below) until it settles:
         // a handoff, restore or removal is refused until the last turn is
@@ -7694,6 +7695,11 @@ struct CommitBody {
     /// so a retry sends the same list.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     consults: Vec<Value>,
+    /// What the step records can report (ADR-0058 E9.8a, contract 1.79):
+    /// [`super::outcome_kind::SIGNAL_CONTRACT`], every computer, browser and
+    /// refused local step carries an `outcome_kind`. Main derives device
+    /// signals only from a commit at or above it.
+    signal_contract: u32,
 }
 
 impl CommitBody {

@@ -51,6 +51,29 @@ pub enum ErrorCode {
 }
 
 impl ErrorCode {
+    /// Every code, in declaration order (a host's total mappings iterate it
+    /// in their table tests).
+    pub const ALL: [Self; 18] = [
+        Self::InvalidArgument,
+        Self::OutsideWorkspace,
+        Self::Denied,
+        Self::Rejected,
+        Self::ApprovalPending,
+        Self::NotFound,
+        Self::StaleRead,
+        Self::Conflict,
+        Self::TooLarge,
+        Self::Binary,
+        Self::Timeout,
+        Self::SandboxUnavailable,
+        Self::Unsupported,
+        Self::Git,
+        Self::UnsafeRepository,
+        Self::OutputExpired,
+        Self::TooManyProcesses,
+        Self::Io,
+    ];
+
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
