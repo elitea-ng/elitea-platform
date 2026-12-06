@@ -1327,7 +1327,9 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 		t.Fatalf("events after the second save = %q", events)
 	}
 
-	// Lowering one override and removing the other names both.
+	// Lowering one override and removing the other names both, and the
+	// save is marked severity_lowered once (ADR-0058 E0.15a): the
+	// control_disabled reasons follow the override reasons.
 	recorder = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
 		map[string]any{"values": map[string]any{
 			signalconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=info"},
@@ -1337,7 +1339,7 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 	}
 	if events := securitySignalsConfigEvents(t, pool); len(events) != 3 || events[2] !=
 		"platform_config:security_signals 7 key:severity_overrides,override:info:access.authz_denied,"+
-			"override_removed:access.escalation_refused:rejected:role_self_escalation" {
+			"override_removed:access.escalation_refused:rejected:role_self_escalation,control_disabled:severity_lowered" {
 		t.Fatalf("events after the third save = %q", events)
 	}
 }

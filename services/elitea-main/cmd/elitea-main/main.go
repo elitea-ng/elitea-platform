@@ -389,6 +389,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The severity overrides (ADR-0058 decision 8): read once before the
 	// server serves. A failure is logged; the first signal reads them again.
 	primeSecuritySignalOverrides(ctx, installedSecuritySignals.Load(), pool, logger)
+	// The inspection posture (ADR-0058 E1.12): the posture logged once, and
+	// platform.inspection_disabled once a day while no guardrail detector is
+	// configured. Joined before the pool closes.
+	defer startSecuritySignalInspection(ctx, installedSecuritySignals.Load(), pool, os.LookupEnv, logger)()
 
 	// The credential governance profile (ADR-0039, #1111). Resolved before any
 	// admission path exists, so a refused governed boot admits nothing.
@@ -416,7 +420,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	breakGlassMetrics := newBreakGlassMetrics(pool)
 	auditExport, closeAuditExport, err := auditExportAtBoot(ctx, os.LookupEnv, credentialAdmission, pool,
 		safetyMetrics, breakGlassMetrics, securitySignalMetrics(installedSecuritySignals.Load()),
-		exportLossSignaller(installedSecuritySignals.Load()), logger)
+		exportLossSignaller(installedSecuritySignals.Load()), exportChainCheck(installedSecuritySignals.Load()), logger)
 	if err != nil {
 		return err
 	}

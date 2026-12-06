@@ -21,6 +21,7 @@ import type { Card } from './cloudPrompts';
 import { exchangesOf, turnViewOf } from './cloudTranscriptModel';
 import { useCopyMenu, YourPrompt } from './sessionParts';
 import { TemporaryAvatar } from './subAgentAvatars';
+import { WithRouteNotices } from './turnNotices';
 import type { CloudChat } from './useCloudChat';
 
 function ApprovalPrompt({ chat, card }: { chat: CloudChat; card: Card | undefined }): React.JSX.Element {
@@ -80,7 +81,10 @@ export function CloudTranscript({ chat }: { chat: CloudChat }): React.JSX.Elemen
         <Box key={exchange.key} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {exchange.prompt !== undefined && <YourPrompt text={exchange.prompt.content} />}
           {exchange.answers.map((answer) => (
-            <TurnTranscript key={answer.id} view={turnViewOf(answer)} busy={chat.streaming && answer.isStreaming === true} onTextContextMenu={copyMenu} subAgentAvatar={TemporaryAvatar} />
+            // A refused answer's blocked notice takes the notices route's answer once it settles (ADR-0058 E6.4).
+            <WithRouteNotices key={answer.id} view={turnViewOf(answer)} projectId={chat.projectId}>
+              {(view) => <TurnTranscript view={view} busy={chat.streaming && answer.isStreaming === true} onTextContextMenu={copyMenu} subAgentAvatar={TemporaryAvatar} />}
+            </WithRouteNotices>
           ))}
         </Box>
       ))}

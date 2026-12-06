@@ -411,6 +411,9 @@ type SecurityExporter struct {
 	DeadLetters DeadLetterStore
 	Metrics     *Metrics
 	Logger      *slog.Logger
+	// chain checks each batch's links before it is sent (E4.8a); the
+	// state table is shared with the table relays. Nil: no check.
+	chain *chainChecker
 }
 
 // Name is the exporter's configuration name.
@@ -451,6 +454,11 @@ func (e SecurityExporter) Export(ctx context.Context, records []securityaudit.Re
 	}
 	if len(events) == 0 {
 		return nil
+	}
+	if e.chain != nil {
+		if err := e.chain.Check(ctx, events, nil, chainAnchor{}); err != nil {
+			return err
+		}
 	}
 	return e.Sink.Send(ctx, events)
 }

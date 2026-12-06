@@ -152,8 +152,6 @@ func TestSeverityOverrideCacheFirstReadFailure(t *testing.T) {
 func TestPendingSecuritySignalKeysAreReadByNothing(t *testing.T) {
 	type guard struct{ constant, field string }
 	guards := map[string]guard{
-		KeySecuritySignalsEnabledCategories:   {"KeySecuritySignalsEnabledCategories", "EnabledCategories"},
-		KeySecuritySignalsCoalescingWindow:    {"KeySecuritySignalsCoalescingWindow", "CoalescingWindow"},
 		KeySecuritySignalsContentLevelCeiling: {"KeySecuritySignalsContentLevelCeiling", "ContentLevelCeiling"},
 		KeySecuritySignalsDefaultIdentityMode: {"KeySecuritySignalsDefaultIdentityMode", "DefaultIdentityMode"},
 	}

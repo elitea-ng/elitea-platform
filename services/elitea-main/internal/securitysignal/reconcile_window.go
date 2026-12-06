@@ -40,12 +40,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 )
 
-// ChangeReconcileWindowShortened is the change kind of platform.control_disabled
-// when the reconcile window is shorter than DefaultGatewaySignalMaxAge
-// (ADR-0058 decision 8 table); it is high, as every change kind but
-// break_glass_approval_off.
-const ChangeReconcileWindowShortened = "reconcile_window_shortened"
-
 // LabelWindow carries the reconcile window of a reconcile_window_shortened
 // signal: whole hours as "72h", any other window as its duration
 // ("90m0s"), so two windows never share a label.

@@ -1523,6 +1523,7 @@ mod tests {
             message: "A turn is already running in this workspace.".into(),
             status: None,
             limit: None,
+            notice: Box::default(),
         }
         .into();
         assert_eq!(

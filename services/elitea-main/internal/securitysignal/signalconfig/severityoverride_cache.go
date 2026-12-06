@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -65,6 +66,7 @@ type SeverityOverrideCache struct {
 var (
 	_ securitysignal.SeverityOverrides       = (*SeverityOverrideCache)(nil)
 	_ securitysignal.CachedSeverityOverrides = (*SeverityOverrideCache)(nil)
+	_ securitysignal.SectionSettings         = (*SeverityOverrideCache)(nil)
 )
 
 // overrideRefreshBackoff is the wait after a failed refresh while a good
@@ -324,5 +326,33 @@ func (c *SeverityOverrideCache) load(ctx context.Context, run runner) (*Severity
 			return nil, fmt.Errorf("severity overrides: read the project store: %w", err)
 		}
 	}
-	return NewSeverityOverrideSet(c.registry, SecuritySignalSettingsFromValues(values).SeverityOverrides, projects), nil
+	settings := SecuritySignalSettingsFromValues(values)
+	set := NewSeverityOverrideSet(c.registry, settings.SeverityOverrides, projects)
+	set.recording = RecordingSettingsOf(c.registry, settings)
+	return set, nil
+}
+
+// RecordingSettings is securitysignal.SectionSettings: the categories
+// switched off and the coalescing window of the held set, read with its
+// severity overrides. held false before the first read.
+func (c *SeverityOverrideCache) RecordingSettings() (securitysignal.RecordingSettings, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.set == nil {
+		return securitysignal.RecordingSettings{}, false
+	}
+	return c.set.recording, true
+}
+
+// RecordingSettingsOf is what ingest applies of a read section: the
+// switchable categories the section does not enable, and its window. A
+// section never saved enables every category.
+func RecordingSettingsOf(_ *securitysignal.Registry, s SecuritySignalSettings) securitysignal.RecordingSettings {
+	var off []string
+	for _, c := range securitysignal.SwitchableCategories {
+		if c != requiredSignalCategory && !slices.Contains(s.EnabledCategories, c) {
+			off = append(off, c)
+		}
+	}
+	return securitysignal.RecordingSettings{DisabledCategories: off, Window: s.CoalescingWindow}
 }

@@ -66,6 +66,7 @@ export {
   blockedNoticesOf,
   blockedNoticeText,
   fillBlockedNoticeMessage,
+  gatewayRefusalNotice,
   parseBlockedNotice,
   parseBlockedNotices,
   type BlockedNotice,
@@ -73,6 +74,7 @@ export {
   type BlockedNoticeMessage,
   type BlockedNoticePlaceholder,
   type BlockedNoticeStage,
+  type GatewayRefusal,
 } from './blockedNotice';
 export {
   delegationNoticeOf,
