@@ -5,6 +5,8 @@
  * Port of `apps/elitea-ui/src/components/Chat/ActionView.jsx`.
  */
 import type { ErrorInfo, ReactNode } from 'react';
+
+import type { BlockedNotice as BlockedNoticeValue } from '@elitea/client-core/stream';
 import { PureComponent, lazy, Suspense, useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
@@ -13,6 +15,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { convertJsonToString } from '@/shared/lib/json';
 import { BaseModal } from '@/shared/ui/BaseModal';
+import { BlockedNotice } from '@/shared/ui/BlockedNotice';
 
 import { fanoutMemberPreview } from '../lib/fanoutMemberDetails';
 import { BudgetUsageLink, toolResultBudgetCode } from './error-trace/BudgetUsageLink';
@@ -90,6 +93,8 @@ export interface ActionViewProps {
     readonly isError?: boolean;
     readonly status?: string;
     readonly timestamp?: string;
+    /** A control refused this call (ADR-0058 E6.3): its blocked notice. */
+    readonly blockedNotice?: BlockedNoticeValue | undefined;
     /** A pin rebuilt from a persisted trace row — see `ToolModalProps` (#951). */
     readonly traceStepId?: number;
     readonly traceMessageGroupId?: number;
@@ -240,6 +245,9 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
             {t('chatMessages.actionView.partialOutput', 'Partial output — some of this result did not arrive.')}
           </Typography>
         ) : null}
+        {/* A tool denied by policy, a rejected approval or an egress refusal
+            shows its blocked notice at the call (ADR-0058 E6.3). */}
+        <BlockedNotice notice={action.blockedNotice} />
         {/* A metered tool the budget refused (#1238) links to Usage exactly as
             a refused model call does. */}
         {isError ? <BudgetUsageLink code={toolResultBudgetCode(formattedOutputs)} /> : null}

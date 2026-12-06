@@ -26,6 +26,7 @@ import {
 
 import type { ChatMessage } from './convertMessagesToChatHistory';
 import { SocketMessageType, type ChatStreamFrame } from './chatStreamFrame';
+import { blockedNoticeOf } from '@elitea/client-core/stream';
 
 /** The frame's text, in the baseline's two flavours: fenced for whole responses, raw for chunks. */
 function frameText(frame: ChatStreamFrame, inBlock: boolean): string {
@@ -113,7 +114,7 @@ export function reduceTurnFrame(
         isLoading: true,
         references: continuingOutput ? current.references : [],
         exception: undefined,
-        ...(!continuingOutput ? { failureCode: undefined, failureCap: undefined } : {}),
+        ...(!continuingOutput ? { failureCode: undefined, failureCap: undefined, blockedNotice: undefined } : {}),
         ...(!continuingOutput && !sameGeneration ? { delegationNotices: undefined } : {}),
         requiresConfirmation: undefined,
         ...(frame.execution_generation ? { executionGeneration: frame.execution_generation } : {}),
@@ -380,11 +381,14 @@ export function reduceTurnFrame(
     case SocketMessageType.LlmError:
     case SocketMessageType.AgentException: {
       const exception = frame.content ?? frame['exception'] ?? type;
+      // The typed notice of a control's refusal (ADR-0058 E6.3), when the frame carries one.
+      const blockedNotice = blockedNoticeOf(frame.response_metadata);
+      const failure = { isStreaming: false, isLoading: false, exception, ...(blockedNotice === undefined ? {} : { blockedNotice }) };
       if (index === -1) {
         const created = createAssistantMessage(frame, context);
-        return [...history, { ...created, isStreaming: false, isLoading: false, exception }];
+        return [...history, { ...created, ...failure }];
       }
-      return replaceAt(history, index, { isStreaming: false, isLoading: false, exception });
+      return replaceAt(history, index, failure);
     }
 
     default:

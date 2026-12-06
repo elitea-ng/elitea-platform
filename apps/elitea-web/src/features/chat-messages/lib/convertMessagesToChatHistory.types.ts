@@ -1,5 +1,5 @@
 import type { MessageClass } from '@elitea/client-core/conversation';
-import type { CloudSubAgentLane, DelegationNotice } from '@elitea/client-core/stream';
+import type { BlockedNotice, CloudSubAgentLane, DelegationNotice } from '@elitea/client-core/stream';
 
 import type { GoalCheckView, RunBriefView } from '@/entities/run-brief';
 import type { NodeRecoveryBinding } from '@/shared/lib/nodeRecovery';
@@ -69,6 +69,12 @@ export interface ChatMessage {
   readonly failureCode?: string | undefined;
   /** The run cap a CAP_REACHED answer stopped at (`meta.cap`, or the failure frame's `cap`). */
   readonly failureCap?: string | undefined;
+  /**
+   * The blocked notice of the failure frame (ADR-0058 E6.3,
+   * `response_metadata.blocked_notice`): shown at once, replaced by the
+   * notices route's answer with the reference when the turn settles.
+   */
+  readonly blockedNotice?: BlockedNotice | undefined;
   readonly isStreaming?: boolean | undefined;
   readonly isLoading?: boolean | undefined;
   /**
