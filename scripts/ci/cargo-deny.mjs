@@ -16,8 +16,11 @@
 // reason is how a scanner stops scanning.
 //
 // FETCH. The advisory database is fetched once by the workflow step before
-// this script (with a bounded retry), so each check runs with
-// `--disable-fetch` and no manifest clones it again.
+// this script (with a bounded retry). cargo-deny 0.20 has no check-only
+// `--disable-fetch`: its global `--offline` disables fetching the database AND
+// the crates. So each workspace first runs `cargo deny fetch index` (the crate
+// fetch `check` would have done online anyway), then `--offline check`, which
+// reads the database already on disk and never clones it again.
 //
 // Workspace crates carry no `license` field, so `-A unlicensed` is passed; the
 // licence allowlist then holds third-party crates only.
@@ -72,10 +75,15 @@ export function main({ root = ROOT, run = spawnSync, out = console.log, err = co
   let failed = 0;
   for (const dir of dirs) {
     out(`::group::cargo deny ${dir}`);
-    const result = run("cargo", ["deny", "--manifest-path", `${dir}/Cargo.toml`, "--all-features", "check", "--disable-fetch", "-A", "unlicensed", "--hide-inclusion-graph"], {
-      cwd: root,
-      stdio: "inherit",
-    });
+    // The crates (not the advisory database) are fetched online first; the
+    // check then runs --offline, so it reads the database the workflow fetched.
+    let result = run("cargo", ["deny", "--manifest-path", `${dir}/Cargo.toml`, "fetch", "index"], { cwd: root, stdio: "inherit" });
+    if (result.status === 0) {
+      result = run("cargo", ["deny", "--manifest-path", `${dir}/Cargo.toml`, "--all-features", "--offline", "check", "-A", "unlicensed", "--hide-inclusion-graph"], {
+        cwd: root,
+        stdio: "inherit",
+      });
+    }
     out("::endgroup::");
     if (result.status !== 0) {
       failed += 1;

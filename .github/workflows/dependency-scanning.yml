@@ -195,7 +195,7 @@ jobs:
         if: ${{ !cancelled() && steps.reach.outputs.rust == 'true' }}
         run: bash scripts/ci/assert-rust-toolchain.sh
       # The RustSec advisory database, cloned ONCE for every manifest below
-      # (each `cargo deny check` then runs with --disable-fetch). GitHub
+      # (each `cargo deny check` then runs with the global --offline). GitHub
       # answers the clone with a transient refusal now and then ("could not
       # read Username"), so the fetch has a bounded retry and fails with a
       # message that says what failed when the database stays unreachable.
