@@ -109,8 +109,12 @@ func TestNotificationSweepDeletesOldSeenNotificationsOnly(t *testing.T) {
 		seeded{project: 9, user: user, seen: true, age: 60 * day},       // 4: project hold: kept
 		seeded{project: nil, user: heldUser, seen: true, age: 60 * day}, // 5: user hold: kept
 	)
+	// One statement per Exec: pgx prepares a statement that carries arguments.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', 9, 'case', 1);
+INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', 9, 'case', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1)`, heldUser); err != nil {
 		t.Fatal(err)
 	}
