@@ -80,7 +80,7 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 		events: []notificationapp.Event{{
 			Cursor:    5,
 			UUID:      "81816ebd-64de-4a55-815a-2d37471abf2e",
-			ProjectID: 8,
+			ProjectID: testProjectRef(8),
 			UserID:    42,
 			Meta:      json.RawMessage(`{"message":"Scheduled indexing completed"}`),
 			EventType: "index_data_changed",
@@ -167,7 +167,7 @@ func TestCurrentNotificationEventsAdvancesOversizedRowsThroughDurableResync(t *t
 			{
 				Cursor:    5,
 				UUID:      "81816ebd-64de-4a55-815a-2d37471abf2e",
-				ProjectID: 7,
+				ProjectID: testProjectRef(7),
 				UserID:    42,
 				Meta: json.RawMessage(
 					`{"message":"` + strings.Repeat("x", maxCurrentNotificationEventSize) + `"}`,
@@ -178,7 +178,7 @@ func TestCurrentNotificationEventsAdvancesOversizedRowsThroughDurableResync(t *t
 			{
 				Cursor:    6,
 				UUID:      "81816ebd-64de-4a55-815a-2d37471abf2f",
-				ProjectID: 7,
+				ProjectID: testProjectRef(7),
 				UserID:    42,
 				Meta:      json.RawMessage(`{"message":"next"}`),
 				EventType: "budget_threshold",

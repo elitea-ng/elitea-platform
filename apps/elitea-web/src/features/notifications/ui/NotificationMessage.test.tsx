@@ -37,6 +37,21 @@ describe('NotificationMessage', () => {
     expect(link.getAttribute('href')).toContain('/7/chat?conversation=c1');
   });
 
+  it('renders a platform notification (no project) with a link that names no project (issue 2485)', () => {
+    renderWithTheme(
+      <NotificationMessage
+        notification={notification({
+          eventType: 'personal_access_token_expiring',
+          scope: 'platform',
+          meta: { message: 'Token "ci" expires soon. [Manage Personal Access Tokens]()' },
+        })}
+      />,
+    );
+    const link = screen.getByRole('link', { name: 'Manage Personal Access Tokens' });
+    expect(link.getAttribute('href')).toContain('/settings/tokens');
+    expect(link.getAttribute('href')).not.toMatch(/\/(0|undefined)\//);
+  });
+
   it('renders link text as plain text (no anchor) when the href does not resolve', () => {
     renderWithTheme(
       <NotificationMessage notification={notification({ eventType: 'rates', meta: { message: '[link text]()' } })} />,

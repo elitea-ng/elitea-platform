@@ -42,7 +42,6 @@ type Candidate struct {
 	TokenID   int64
 	Name      string
 	UserID    int64
-	ProjectID int64
 	Expires   time.Time
 }
 

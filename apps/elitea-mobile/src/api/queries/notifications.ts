@@ -170,9 +170,26 @@ export const NotificationFrameSchema = z.looseObject({
   id: z.number().int().positive(),
   uuid: z.string().min(1).max(64),
   is_seen: z.boolean(),
-  project_id: z.number().int().positive(),
+  // 0 is a platform notification that names no project (client contract 1.75, issue 2485).
+  project_id: z.number().int().nonnegative(),
+  // Read leniently: a later contract may add a value (see notificationScope).
+  scope: z.string().max(32).optional(),
   event_type: z.string().min(1).max(200),
 });
+
+export type NotificationScope = 'platform' | 'project';
+
+/**
+ * A notification's scope (client contract 1.75, ADR-0058 E11.5a, issue 2485):
+ * `platform` names no project (a token about to expire, a security signal for
+ * a central auditor), `project` is about `project_id`. A known `scope` wins; an
+ * unknown value or none (a server before 1.75) falls back to `project_id`, where
+ * 0, which no project has, is a platform notification.
+ */
+export function notificationScope(row: { scope?: string | undefined; project_id?: number | undefined }): NotificationScope {
+  if (row.scope === 'platform' || row.scope === 'project') return row.scope;
+  return typeof row.project_id === 'number' && row.project_id > 0 ? 'project' : 'platform';
+}
 
 /** Human label for a notification's `event_type` (`agent_finished` → "Agent finished"). */
 export function notificationTitle(eventType: string): string {

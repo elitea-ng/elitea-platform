@@ -156,6 +156,7 @@ type currentNotificationResponse struct {
 	UUID      string          `json:"uuid"`
 	IsSeen    bool            `json:"is_seen"`
 	ProjectID int32           `json:"project_id"`
+	Scope     string          `json:"scope"`
 	UserID    int32           `json:"user_id"`
 	Meta      json.RawMessage `json:"meta"`
 	CreatedAt string          `json:"created_at"`
@@ -460,7 +461,8 @@ func currentNotificationDTO(
 		ID:        notification.ID,
 		UUID:      notification.UUID,
 		IsSeen:    notification.IsSeen,
-		ProjectID: notification.ProjectID,
+		ProjectID: wireProjectID(notification.ProjectID),
+		Scope:     notificationScope(notification.ProjectID),
 		UserID:    notification.UserID,
 		Meta:      notification.Meta,
 		CreatedAt: createdAt,
@@ -564,4 +566,29 @@ func (handler *currentNotificationAPIHandler) listChanges(
 		NextCursor string                        `json:"next_cursor"`
 		HasMore    bool                          `json:"has_more"`
 	}{Total: total, Rows: rows, Tombstones: page.Tombstones, NextCursor: page.NextCursor, HasMore: page.HasMore})
+}
+
+// Notification scopes (client contract 1.75, ADR-0058 E11.5a, issue 2485).
+const (
+	NotificationScopePlatform = "platform"
+	NotificationScopeProject  = "project"
+)
+
+// wireProjectID is the project on the wire: a required integer since
+// contract 1.0, so a platform notification (no project in the database)
+// reads as 0, which no project has. A client before 1.75 keeps parsing it.
+func wireProjectID(projectID *int32) int32 {
+	if projectID == nil || *projectID <= 0 {
+		return 0
+	}
+	return *projectID
+}
+
+// notificationScope tells a 1.75 client which kind the row is, so it does
+// not rely on the 0 sentinel.
+func notificationScope(projectID *int32) string {
+	if wireProjectID(projectID) == 0 {
+		return NotificationScopePlatform
+	}
+	return NotificationScopeProject
 }
