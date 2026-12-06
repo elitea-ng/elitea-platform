@@ -26,5 +26,9 @@ signal per day and the posture warning in the log.
   in the content controls page under "Baseline guardrail rows").
 - If inspection off is your decision, route the daily signal where you want
   it; its severity cannot be lowered (it is a floor type).
+- To remove the baseline rows from a new install, disable or delete the
+  three entries in **Admin › LLM Governance** like any other entry. Each
+  change raises `platform.control_disabled`, and with no detector left the
+  daily `platform.inspection_disabled` starts.
 - To activate the prompt-attack rules and alerts, add a classifier adapter in
   the `prompt_injection` slot of an input entry.
