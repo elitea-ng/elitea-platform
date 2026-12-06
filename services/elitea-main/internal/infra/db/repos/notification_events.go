@@ -105,7 +105,7 @@ func (repository *CurrentNotificationEventRepository) ListAfter(
 			Cursor:    int64(row.ID),
 			UUID:      row.Uuid,
 			IsSeen:    row.IsSeen,
-			ProjectID: row.ProjectID,
+			ProjectID: notificationProject(row.ProjectID),
 			UserID:    row.UserID,
 			Meta:      append([]byte(nil), row.Meta...),
 			EventType: row.EventType,

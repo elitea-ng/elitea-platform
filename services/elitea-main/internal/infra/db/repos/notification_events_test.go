@@ -40,12 +40,12 @@ func TestCurrentNotificationEventRepositoryProjectsCurrentPayload(t *testing.T) 
 		rows: []sqlcgen.ListCurrentNotificationEventsAfterRow{{
 			ID:        11,
 			Uuid:      "81816ebd-64de-4a55-815a-2d37471abf2e",
-			ProjectID: 8,
+			ProjectID: testProjectRef(8),
 			UserID:    42,
 			Meta:      []byte(`{"message":"Index ready"}`),
 			EventType: "index_data_changed",
-			CreatedAt: pgtype.Timestamp{Time: createdAt, Valid: true},
-			UpdatedAt: pgtype.Timestamp{Time: updatedAt, Valid: true},
+			CreatedAt: pgtype.Timestamptz{Time: createdAt, Valid: true},
+			UpdatedAt: pgtype.Timestamptz{Time: updatedAt, Valid: true},
 		}},
 	}
 	repository, err := newCurrentNotificationEventRepository(queries)
@@ -63,7 +63,7 @@ func TestCurrentNotificationEventRepositoryProjectsCurrentPayload(t *testing.T) 
 		t.Fatalf("sqlc args = %+v", queries.arg)
 	}
 	if len(events) != 1 || events[0].Cursor != 11 || events[0].UserID != 42 ||
-		events[0].ProjectID != 8 || events[0].UpdatedAt == nil ||
+		(events[0].ProjectID == nil || *events[0].ProjectID != 8) || events[0].UpdatedAt == nil ||
 		!events[0].UpdatedAt.Equal(updatedAt) {
 		t.Fatalf("events = %+v", events)
 	}
@@ -101,11 +101,11 @@ func TestCurrentNotificationEventRepositoryRejectsCrossUserRows(t *testing.T) {
 		rows: []sqlcgen.ListCurrentNotificationEventsAfterRow{{
 			ID:        2,
 			Uuid:      "81816ebd-64de-4a55-815a-2d37471abf2e",
-			ProjectID: 8,
+			ProjectID: testProjectRef(8),
 			UserID:    99,
 			Meta:      []byte(`{}`),
 			EventType: "index_data_changed",
-			CreatedAt: pgtype.Timestamp{Time: time.Now(), Valid: true},
+			CreatedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true},
 		}},
 	}
 	repository, err := newCurrentNotificationEventRepository(queries)
@@ -117,3 +117,6 @@ func TestCurrentNotificationEventRepositoryRejectsCrossUserRows(t *testing.T) {
 		t.Fatalf("error = %v, want cross-user rejection", err)
 	}
 }
+
+// testProjectRef is a notification's project in a fixture.
+func testProjectRef(id int32) *int32 { return &id }

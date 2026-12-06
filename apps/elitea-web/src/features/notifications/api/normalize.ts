@@ -18,7 +18,7 @@
  * the extra legacy-only fields off the SAME object with no second fetch or
  * parallel wire type.
  */
-import type { Notification, NotificationEventType } from '@/entities/notification';
+import type { Notification, NotificationEventType, NotificationScope } from '@/entities/notification';
 
 import type { NotificationMetaWire, NotificationWire } from './notifications';
 
@@ -148,16 +148,29 @@ function normalizeMeta(meta: NotificationMetaWire | undefined): FullNotification
   return Object.fromEntries(Object.entries(mapped).filter(([, value]) => value !== undefined));
 }
 
+/**
+ * The row's scope (client contract 1.75, issue 2485). A known `scope` wins.
+ * An unknown value (a later contract) or none (a server before 1.75) falls
+ * back to `project_id`: 0, which no project has, is a platform notification.
+ */
+export function notificationScope(wire: Pick<NotificationWire, 'scope' | 'project_id'>): NotificationScope {
+  if (wire.scope === 'platform' || wire.scope === 'project') return wire.scope;
+  const projectId = Number(wire.project_id);
+  return Number.isFinite(projectId) && projectId > 0 ? 'project' : 'platform';
+}
+
 /** Wire -> domain. `id`/`project_id` are coerced to `string` (E1 types both as `string`; the Go backend uses numeric primary keys). */
 export function normalizeNotification(wire: NotificationWire): NormalizedNotification {
   const meta = normalizeMeta(wire.meta);
+  const scope = notificationScope(wire);
   return {
     id: String(wire.id),
     eventType: toEventType(wire.event_type),
     createdAt: wire.created_at,
     isSeen: wire.is_seen,
+    scope,
     ...(meta !== undefined && { meta }),
-    ...(wire.project_id !== undefined && { projectId: String(wire.project_id) }),
+    ...(scope === 'project' && wire.project_id !== undefined && { projectId: String(wire.project_id) }),
   };
 }
 

@@ -1101,7 +1101,7 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.pool.Query(ctx, `
 		SELECT id, uuid, is_seen, meta, event_type, created_at
 		FROM centry.notifications
-		WHERE project_id = $1 AND user_id = $2
+		WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2
 		ORDER BY created_at DESC
 		LIMIT 50`, projectID, user.ID)
 
@@ -1113,13 +1113,14 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 			var uuid, eventType string
 			var isSeen bool
 			var meta []byte
-			var createdAt interface{}
+			// timestamptz since shared 0316: written in UTC, as before.
+			var createdAt time.Time
 			if rows.Scan(&id, &uuid, &isSeen, &meta, &eventType, &createdAt) == nil {
 				var metaObj any
 				_ = json.Unmarshal(meta, &metaObj) // meta is a DB jsonb column; malformed means nil metaObj
 				items = append(items, map[string]any{
 					"id": fmt.Sprintf("%d", id), "uuid": uuid, "is_seen": isSeen,
-					"meta": metaObj, "event_type": eventType, "created_at": createdAt,
+					"meta": metaObj, "event_type": eventType, "created_at": createdAt.UTC(),
 				})
 			}
 		}
@@ -4911,13 +4912,13 @@ func (h *Handler) UpdateNotification(w http.ResponseWriter, r *http.Request) {
 		if notificationID != "" {
 			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
 		} else {
-			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE project_id = $1 AND user_id = $2`, projectID, user.ID)
+			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, projectID, user.ID)
 		}
 	case http.MethodDelete:
 		if notificationID != "" {
 			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
 		} else {
-			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE project_id = $1 AND user_id = $2`, projectID, user.ID)
+			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, projectID, user.ID)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

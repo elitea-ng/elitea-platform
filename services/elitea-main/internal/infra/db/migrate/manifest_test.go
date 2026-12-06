@@ -1498,7 +1498,22 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// the key form), which the session lifecycle relay names on its audit
 	// rows as idp=<id> (issue 2475, ADR-0058 E10.3). No table, no
 	// permission.
-	require.EqualValues(t, 314, Head(shared))
+	//
+	// 315: shared/0315_approval_ledger_retention_and_erasure.sql, the third
+	// actor_kind 'erased' (actor and grant CHECKs re-created), the
+	// replaced append-only trigger now BEFORE UPDATE OR DELETE that admits
+	// only a named run's delete, an unheld delete of a named project's rows
+	// and the erasure of a named person's actor_user_id (transaction-local
+	// settings), the hold test elitea_runtime.approval_ledger_held, the
+	// deleted-project test elitea_runtime.approval_ledger_project_deleted
+	// and a partial index on actor_user_id (issue 2484, ADR-0058 E11.4). No
+	// table, no permission.
+	//
+	// 316: shared/0316_notifications_platform_scope.sql, centry.notifications
+	// project_id nullable (a platform notification) and created_at /
+	// updated_at as timestamptz read as UTC (issue 2485, ADR-0058 E11.5a).
+	// No table, no index, no permission.
+	require.EqualValues(t, 316, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

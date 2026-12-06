@@ -413,7 +413,7 @@ A sensitive tool, a pipeline review node or a pipeline node with `interrupt_befo
 | `notice` | `unattended_waiting`: an unattended run waits, and the platform notified its owner |
 | `decision` | `approved`, `rejected`, `edited`, `answered`, `other`, `timed_out`, `cancelled`, `superseded`, `unattended_failed`, `unattended_skipped` |
 
-Each row records the actor (a user, or the platform), the tool, the toolkit, the digest of the tool arguments, the decision and the time. The arguments themselves are not recorded. Rows cannot be changed: a database trigger refuses an update.
+Each row records the actor (a user, or the platform), the tool, the toolkit, the digest of the tool arguments, the decision and the time. The arguments themselves are not recorded. Rows cannot be changed: a database trigger refuses an update. The rows follow the run's `step_record` retention and are deleted with the project, except rows a legal hold keeps; a deleted person's rows stay with `actor_kind` `erased` and no user id. See [Approval ledger retention](/admin/enterprise-controls/audit-evidence-and-retention#approval-ledger-retention).
 
 The worker calculates the argument digest before it masks the arguments, and sends it with the pause: in the pause of the agent itself, and in `display.argument_digest` of a card of a parallel or fan-out run. For an agent, the digest is `sha256:` followed by the SHA-256 of the canonical JSON (keys in sorted order, no spaces) of the arguments that the tool runs with. For a pipeline node, the digest is the digest that the pipeline binds to the call. The masked arguments that the chat window shows are not the evidence, and the platform does not calculate a digest from them. Thus `argument_digest` is empty (`NULL`) in two cases:
 
