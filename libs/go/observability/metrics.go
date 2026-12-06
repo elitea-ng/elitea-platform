@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -12,8 +13,8 @@ import (
 	"github.com/prometheus/common/expfmt"
 	"github.com/prometheus/otlptranslator"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/metric"
 	otelprom "go.opentelemetry.io/otel/exporters/prometheus"
+	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 )
@@ -95,17 +96,12 @@ func exportView(dropped []string) sdkmetric.View {
 	}
 }
 
-// installMetrics installs the pipeline as the process-wide meter provider.
-// Instruments created before this call against otel.Meter (package init()
-// functions do that) are delegates that bind to the FIRST provider set, so
-// New calls this before any other work and a process calls New once.
-func installMetrics(res *resource.Resource, dropped []string) (*metricsPipeline, error) {
-	pipeline, err := newMetricsPipeline(res, dropped)
-	if err != nil {
-		return nil, err
-	}
-	otel.SetMeterProvider(pipeline.provider)
-	return pipeline, nil
+// install sets the pipeline as the process-wide meter provider. Instruments
+// created before this call against otel.Meter (package init() functions do
+// that) are delegates that bind to the FIRST provider set, so a process calls
+// New once.
+func (m *metricsPipeline) install() {
+	otel.SetMeterProvider(m.provider)
 }
 
 // MetricsHandler serves the Prometheus text of every instrument the process
@@ -133,13 +129,17 @@ func (p *Provider) WriteTextContext(_ context.Context, w io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("observability: gather metrics: %w", err)
 	}
-	encoder := expfmt.NewEncoder(w, expfmt.NewFormat(expfmt.TypeTextPlain))
+	// Encoded whole before anything is written, so a failure never leaves
+	// half a family in a response that already carries other families.
+	var body bytes.Buffer
+	encoder := expfmt.NewEncoder(&body, expfmt.NewFormat(expfmt.TypeTextPlain))
 	for _, family := range families {
 		if err := encoder.Encode(family); err != nil {
 			return fmt.Errorf("observability: encode metric family %s: %w", family.GetName(), err)
 		}
 	}
-	return nil
+	_, err = w.Write(body.Bytes())
+	return err
 }
 
 // NewLocalMetrics builds the same meter pipeline New installs (naming, fixed

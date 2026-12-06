@@ -17,6 +17,10 @@
   configured, so an install without one served no safety, break-glass or
   security-signal series, although the chart sets the address and its alert
   rules read them.
+- `ELITEA_AUDIT_EXPORT_METRICS_ADDR` is validated whenever it is set: a value
+  that is not `host:port` or `:port` (port 1 to 65535) stops elitea-main at
+  start. A scrape whose families cannot all be written answers `500` instead
+  of a partial `200`.
 - `OTEL_SDK_DISABLED=true`, which the chart sets when no collector is
   configured, and an unset OTLP endpoint now turn off trace export only. The
   metrics stay on the local metrics port, which sends nothing anywhere.
@@ -31,7 +35,7 @@
 grows by the series above. Installs without an audit export now serve the
 port, so their scraper and alert rules start seeing data.
 
-**What to do.** Nothing is required: no environment variable, Helm key or
-schema changes. Expect more series per replica (the HTTP histogram has one
+**What to do.** Check that `ELITEA_AUDIT_EXPORT_METRICS_ADDR`, if you set it,
+is a listen address (the chart's `:9464` is). No Helm key or schema changes. Expect more series per replica (the HTTP histogram has one
 series per route, method and status). See *Metrics* in the configuration
 guide.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -170,8 +171,15 @@ func (m mainMetrics) WriteTextContext(ctx context.Context, w io.Writer) error {
 func metricsMux(metrics mainMetrics) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Buffered whole: a writer that fails answers 500, never a 200 that
+		// silently lacks the families after it.
+		var body bytes.Buffer
+		if err := metrics.WriteTextContext(r.Context(), &body); err != nil {
+			http.Error(w, "metrics unavailable", http.StatusInternalServerError)
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		_ = metrics.WriteTextContext(r.Context(), w)
+		_, _ = w.Write(body.Bytes())
 	}))
 	return mux
 }

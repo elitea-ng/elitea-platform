@@ -218,3 +218,25 @@ func TestMalformedTraceparentStartsANewTraceAndNeverFailsTheRequest(t *testing.T
 		})
 	}
 }
+
+// An authenticator outside Auth (the governed MCP inbound) continues the
+// caller's trace through ContinueClientTrace, once.
+func TestContinueClientTraceServesAnAuthenticatorOutsideAuth(t *testing.T) {
+	spans := recordSpans(t)
+	var seen trace.SpanContext
+	handler := apimw.OtelMiddleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		ctx := apimw.ContinueClientTrace(r.Context())
+		ctx = apimw.ContinueClientTrace(ctx) // a second call starts no third span
+		seen = trace.SpanContextFromContext(ctx)
+	}))
+	request := httptest.NewRequest(http.MethodPost, "/app/1/mcp", nil)
+	request.Header.Set("traceparent", callerHeader)
+	handler.ServeHTTP(httptest.NewRecorder(), request)
+
+	if seen.TraceID().String() != callerTraceHex {
+		t.Fatalf("handler trace = %s, want the caller's", seen.TraceID())
+	}
+	if ended := spans.Ended(); len(ended) != 2 {
+		t.Fatalf("spans = %d, want the request span and one authenticated span", len(ended))
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -224,5 +225,22 @@ func TestEachInstrumentGroupIsExportedAfterItRecords(t *testing.T) {
 				t.Fatalf("%s is not in the scrape after exercising %s:\n%s", group.family, group.name, body.String())
 			}
 		})
+	}
+}
+
+type failingMetrics struct{}
+
+func (failingMetrics) WriteTextContext(context.Context, io.Writer) error {
+	return errors.New("gather failed")
+}
+
+// A failing writer answers 500, never a 200 that lacks the families after
+// the ones already written.
+func TestMetricsMuxAnswers500WhenAWriterFails(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	metricsMux(mainMetrics{breaker.NewMetrics(), failingMetrics{}}).
+		ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if recorder.Code != http.StatusInternalServerError || strings.Contains(recorder.Body.String(), "# TYPE") {
+		t.Fatalf("status %d body %q, want 500 and no partial families", recorder.Code, recorder.Body.String())
 	}
 }

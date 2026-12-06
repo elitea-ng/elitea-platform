@@ -1,12 +1,14 @@
 package auditexport
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -150,11 +152,14 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		// configured, so the listener never started without one.
 		MetricsAddr: get(EnvMetricsAddr),
 	}
-	if !cfg.Enabled() {
-		return cfg, nil
-	}
 	fail := func(name, why string) (Config, error) {
 		return Config{}, fmt.Errorf("%w: %s %s", ErrInvalidConfig, name, why)
+	}
+	if cfg.MetricsAddr != "" && !validListenAddr(cfg.MetricsAddr) {
+		return fail(EnvMetricsAddr, "must be host:port or :port with a port from 1 to 65535")
+	}
+	if !cfg.Enabled() {
+		return cfg, nil
 	}
 
 	if cfg.OTLPEndpoint != "" {
@@ -264,6 +269,17 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 		cfg.MaxPermanentAttempts = n
 	}
 	return cfg, nil
+}
+
+// validListenAddr reports whether addr is a listen address: an optional host
+// and a numeric port from 1 to 65535.
+func validListenAddr(addr string) bool {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n >= 1 && n <= 65535
 }
 
 // ExpiryGraceFromEnv reads EnvExpiryGrace: DefaultExpiryGrace when unset,
@@ -423,9 +439,20 @@ func (s *Service) metricsHandler() http.Handler {
 		return s.metrics.Handler()
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The whole body is written to a buffer first: a writer that fails
+		// answers 500, never a 200 that lacks the families after it.
+		var body bytes.Buffer
+		if err := s.metrics.WriteText(&body); err != nil {
+			http.Error(w, "metrics unavailable", http.StatusInternalServerError)
+			return
+		}
+		if err := s.extra.WriteTextContext(r.Context(), &body); err != nil {
+			s.logger.Error("auditexport: metrics scrape failed", "err", err)
+			http.Error(w, "metrics unavailable", http.StatusInternalServerError)
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		_ = s.metrics.WriteText(w)
-		_ = s.extra.WriteTextContext(r.Context(), w)
+		_, _ = w.Write(body.Bytes())
 	})
 }
 

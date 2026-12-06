@@ -140,12 +140,18 @@ func OtelMiddleware(next http.Handler) http.Handler {
 //     metrics and the route name are recorded on). When the request carries
 //     a valid traceparent, that span context is recorded as a link.
 //  2. At successful authentication (serveAuthenticated, the one place every
-//     credential path admits a request), a request that carried a valid
+//     credential path of Auth admits a request, and ContinueClientTrace for an
+//     authenticator outside Auth such as the governed MCP inbound), a request that carried a valid
 //     traceparent gets a second server span whose remote parent is the
 //     caller's span. The handler runs under it, so everything the handler
 //     does is in the caller's trace; it links back to the request span. A
 //     request that never authenticates (public routes, refused credentials)
 //     stays in the new root and never joins the caller's trace.
+//
+// The sampled flag of a signed-in caller is followed (the parent-based
+// sampler always follows a sampled parent, ADR-0058 section 11), so the
+// sampler's ratio bounds the traces that START here, not those a signed-in
+// client asks to continue; the docs say so.
 //
 // Only the trace id, the span id and the sampled flag are taken from a public
 // caller. tracestate is dropped in both cases: it is free-form vendor data a
@@ -185,6 +191,12 @@ func publicCallerSpanContext(header http.Header) (trace.SpanContext, bool) {
 		Remote:     true,
 	}), true
 }
+
+// ContinueClientTrace is step 2 for an authenticator that does not go
+// through Auth (the governed MCP inbound): call it on the context right after
+// the credential admitted the request, and serve the handler with the
+// returned context.
+func ContinueClientTrace(ctx context.Context) context.Context { return continueClientTrace(ctx) }
 
 // continueClientTrace is step 2: called once a credential admitted the
 // request. It returns ctx unchanged unless this request is a public one that

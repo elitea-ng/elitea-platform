@@ -13,7 +13,9 @@
   request's work continues the caller's trace. For an anonymous caller, or a
   credential that is refused, the request starts a new trace that links to
   the caller's span but never takes it as parent. `tracestate` from a client
-  is never carried on. Server spans now have the kind `server`.
+  is never carried on. Server spans now have the kind `server`. A signed-in
+  caller's sampled flag is followed, so the ratio bounds only the traces that
+  start at the platform.
 
 **Who is affected.** Installs that set either sampler variable, and anyone
 reading traces in a backend: a signed-in client that sends `traceparent` now

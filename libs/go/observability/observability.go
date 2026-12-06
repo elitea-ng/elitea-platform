@@ -121,6 +121,10 @@ func (c Config) tracesEndpoint() string {
 	return parsed.String()
 }
 
+// newTraceExporter is otlptracehttp.New; a test replaces it to make the
+// exporter fail.
+var newTraceExporter = otlptracehttp.New
+
 // Provider wraps the OTel SDK tracer and meter providers. With trace export
 // off (Config.Enabled false or no endpoint) the tracer provider is the no-op
 // one, so callers never need a nil check; the meter provider is installed
@@ -164,7 +168,10 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 		return nil, fmt.Errorf("observability: build resource attributes: %w", err)
 	}
 
-	metrics, err := installMetrics(res, cfg.DroppedInstruments)
+	// Built now, installed only once nothing below can fail: a New that
+	// returns an error leaves no global provider behind (instruments bind to
+	// the FIRST provider set, so a leaked one would capture them).
+	metrics, err := newMetricsPipeline(res, cfg.DroppedInstruments)
 	if err != nil {
 		return nil, err
 	}
@@ -173,6 +180,7 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 	if !cfg.Enabled {
 		slog.Info("observability: trace export disabled (OTEL_SDK_DISABLED), using the no-op tracer; metrics stay on the local reader")
 		otel.SetTracerProvider(tracenoop.NewTracerProvider())
+		metrics.install()
 		return provider, nil
 	}
 
@@ -182,11 +190,13 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 			"service", cfg.ServiceName,
 		)
 		otel.SetTracerProvider(tracenoop.NewTracerProvider())
+		metrics.install()
 		return provider, nil
 	}
 
-	exporter, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(endpoint))
+	exporter, err := newTraceExporter(ctx, otlptracehttp.WithEndpointURL(endpoint))
 	if err != nil {
+		_ = metrics.provider.Shutdown(ctx)
 		return nil, fmt.Errorf("observability: create OTLP trace exporter: %w", err)
 	}
 
@@ -196,6 +206,7 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 		sdktrace.WithSampler(sampler),
 	)
 	otel.SetTracerProvider(tp)
+	metrics.install()
 	provider.tp = tp
 
 	// The resolved URL, not the base. An operator reading this line is

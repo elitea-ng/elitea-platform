@@ -3,6 +3,7 @@ package observability
 import (
 	"bytes"
 	"context"
+	"errors"
 	"math"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,9 @@ import (
 
 	"github.com/prometheus/common/expfmt"
 	"github.com/prometheus/common/model"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 )
@@ -53,7 +57,7 @@ func TestMetricsPipelineNamesBucketsAndDrops(t *testing.T) {
 		"http_server_request_duration_seconds",
 		"http_server_requests_total",
 		"elitea_credential_redeem_total",
-		"artifact_storage_bytes_in_total" /* the unit is already in the name */,
+		"artifact_storage_bytes_in_total", /* the unit is already in the name */
 	} {
 		if _, ok := families[want]; !ok {
 			t.Errorf("family %s missing from:\n%s", want, text)
@@ -120,5 +124,24 @@ func TestZeroProviderServesNoMetrics(t *testing.T) {
 	provider.MetricsHandler().ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
 	if recorder.Body.Len() != 0 {
 		t.Fatalf("nil provider handler wrote %q", recorder.Body.String())
+	}
+}
+
+// A New that fails after building the meter pipeline installs nothing: the
+// global meter provider is the one before the call.
+func TestFailedNewLeavesNoMeterProviderBehind(t *testing.T) {
+	restoreGlobals(t)
+	previous := newTraceExporter
+	newTraceExporter = func(context.Context, ...otlptracehttp.Option) (*otlptrace.Exporter, error) {
+		return nil, errors.New("exporter refused")
+	}
+	t.Cleanup(func() { newTraceExporter = previous })
+	before := otel.GetMeterProvider()
+	_, err := New(context.Background(), Config{ServiceName: "metrics-test", Enabled: true, OTLPEndpoint: "http://collector:4318"})
+	if err == nil {
+		t.Fatal("New succeeded with a failing exporter")
+	}
+	if otel.GetMeterProvider() != before {
+		t.Fatal("a failed New installed its meter provider")
 	}
 }
