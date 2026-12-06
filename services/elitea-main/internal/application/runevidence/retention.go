@@ -138,6 +138,13 @@ type DeletedProjectApprovalPurger interface {
 	PurgeDeletedProjectApprovals(ctx context.Context, limit int) (int, error)
 }
 
+// ReleasedApprovalActorEraser erases from the approval ledger deleted
+// people whose erasure a `user` legal hold deferred, once the last such
+// hold is released (repos.RunSteps, issue 2484).
+type ReleasedApprovalActorEraser interface {
+	EraseReleasedApprovalActors(ctx context.Context, limit int) (int, error)
+}
+
 // HeldRunLister names the runs of a project older than cutoff that an active
 // legal hold covers (repos.RunSteps). The sandbox purge needs it: the
 // AgentState database cannot see holds, so without it the purge does not run.
@@ -205,8 +212,11 @@ type RetentionStats struct {
 	// ApprovalRows is how many approval ledger rows of deleted projects,
 	// kept by a hold that is released now, the pass deleted.
 	ApprovalRows int64
-	Errors      int64
-	Truncated   bool
+	// ApprovalErased is how many approval ledger rows of deleted people,
+	// whose erasure a released user hold deferred, the pass erased.
+	ApprovalErased int64
+	Errors         int64
+	Truncated      bool
 }
 
 // Sweeper enforces step_content (Content) and step_record (Records).
@@ -312,6 +322,13 @@ func (s *Sweeper) sweepDeletedProjectApprovals(ctx context.Context, stats *Reten
 	stats.ApprovalRows += int64(deleted)
 	if err != nil {
 		s.fail(ctx, stats, attribute.String("class", string(retention.ClassStepRecord)), "approval_ledger", 0, err)
+	}
+	if eraser, ok := s.store.(ReleasedApprovalActorEraser); ok {
+		erased, err := eraser.EraseReleasedApprovalActors(ctx, s.cfg.MaxPerPass)
+		stats.ApprovalErased += int64(erased)
+		if err != nil {
+			s.fail(ctx, stats, attribute.String("class", string(retention.ClassStepRecord)), "approval_ledger_erasure", 0, err)
+		}
 	}
 }
 
@@ -436,7 +453,7 @@ func (s *Sweeper) pass(ctx context.Context, class retention.DataClass, sweep fun
 	}
 	s.logger.Info("step retention: pass complete", "class", class, "projects", stats.Projects,
 		"expired", stats.Expired, "purged", stats.Purged, "deleted_runs", stats.DeletedRuns,
-		"skipped_hold", stats.SkippedHold, "anchored", stats.Anchored, "memory_agents", stats.MemoryAgents, "sandbox_runs", stats.SandboxRuns, "approval_rows", stats.ApprovalRows, "errors", stats.Errors, "truncated", stats.Truncated)
+		"skipped_hold", stats.SkippedHold, "anchored", stats.Anchored, "memory_agents", stats.MemoryAgents, "sandbox_runs", stats.SandboxRuns, "approval_rows", stats.ApprovalRows, "approval_erased", stats.ApprovalErased, "errors", stats.Errors, "truncated", stats.Truncated)
 	return routines.OutcomeOK, nil
 }
 

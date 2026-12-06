@@ -15,15 +15,19 @@
   - an account deletion replaces the deleted person on their rows with
     `actor_kind = 'erased'` and no user id. The row stays: approval and
     rejection counts (the agent scorecard, the unattended-run views) still
-    count it.
+    count it. An active `user` legal hold on the person defers this until
+    the hold is released; the retention sweep then erases them.
 - Every other update or delete of a ledger row is refused, as before.
 - An index on `actor_user_id` keeps the account delete fast.
 
-**Who is affected.** Installs that use approvals. Ledger rows no longer
+**Who is affected.** Installs that use approvals. The migration re-creates
+three checks on the ledger, which validates every row under an
+`ACCESS EXCLUSIVE` lock: approval pauses and decisions wait for it. On a
+large ledger (millions of approval events) it takes noticeably longer. Ledger rows no longer
 outlive their run's `step_record` retention or their project. A deleted
 person's decisions show no person.
 
-**What to do.** Nothing. A legal hold placed before a project is deleted keeps
+**What to do.** On a large ledger, run the upgrade in a quiet period. A legal hold placed before a project is deleted keeps
 that project's approval history until the hold is released. A report that
 joins the ledger to accounts on `actor_user_id` should expect `erased` rows
 with no user id.

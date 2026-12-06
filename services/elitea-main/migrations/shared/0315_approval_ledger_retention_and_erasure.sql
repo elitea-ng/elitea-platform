@@ -32,11 +32,19 @@
 --            (projectprovisioning.deleteProjectRows) and by the step_record
 --            retention pass for the rows of a deleted project whose hold
 --            was released since (RunSteps.PurgeDeletedProjectApprovals).
---        elitea.approval_ledger_erasure = 'user:<user id>'
---            an UPDATE of a row whose actor_user_id is that id that sets
---            actor_kind 'user' -> 'erased' and actor_user_id -> NULL and
---            changes no other column. Set by the account delete
---            (internal/api/v2/admin users.go), per deleted person.
+--        elitea.approval_ledger_erasure = 'user:<user id>[,<user id>...]'
+--            an UPDATE of a row whose actor_user_id is one of those ids
+--            that sets actor_kind 'user' -> 'erased' and actor_user_id ->
+--            NULL and changes no other column, for a person no active
+--            `user` legal hold names. Set by the account delete
+--            (internal/api/v2/admin users.go) for the deleted people, and
+--            by the step_record retention pass for a deleted person whose
+--            last user hold was released since
+--            (RunSteps.EraseReleasedApprovalActors). A user hold defers the
+--            erasure, as it defers the signal ledger's (0309): the hold is
+--            on the person, and the ledger matches a hold on a row without
+--            step records by actor_user_id, so erasing it would end the
+--            hold's cover.
 --
 --      Every other UPDATE or DELETE raises, with or without a setting: a
 --      setting that names another run, project or person admits nothing,
@@ -73,6 +81,10 @@
 -- Rolling upgrade: a replica of the previous release never deletes or
 -- updates ledger rows, so the new trigger refuses nothing it does. It writes
 -- only 'user' and 'system', which the new CHECKs keep.
+--
+-- Locks: re-creating the three CHECKs validates every ledger row under an
+-- ACCESS EXCLUSIVE lock (approval pauses and decisions wait). The ledger
+-- has one row per approval event; the upgrade note says so.
 --
 -- Idempotent. No BEGIN/COMMIT: the ledgered runner wraps the file. No table,
 -- no column, no permission; one partial index (actor_user_id).
@@ -158,6 +170,17 @@ BEGIN
 END
 $fn$;
 
+CREATE OR REPLACE FUNCTION elitea_runtime.approval_ledger_user_held(p_user bigint)
+RETURNS boolean LANGUAGE plpgsql STABLE AS $fn$
+BEGIN
+    IF p_user IS NULL OR to_regclass('elitea_runtime.legal_holds') IS NULL THEN
+        RETURN false;
+    END IF;
+    RETURN EXISTS (SELECT 1 FROM elitea_runtime.legal_holds lh
+                    WHERE lh.released_at IS NULL AND lh.scope = 'user' AND lh.user_id = p_user);
+END
+$fn$;
+
 CREATE OR REPLACE FUNCTION elitea_runtime.approval_ledger_project_deleted(p_project bigint)
 RETURNS boolean LANGUAGE plpgsql STABLE AS $fn$
 BEGIN
@@ -192,10 +215,13 @@ BEGIN
             USING ERRCODE = 'insufficient_privilege';
     END IF;
 
-    -- UPDATE: only the erasure of the named person, and nothing else.
+    -- UPDATE: only the erasure of a named person no user hold names, and
+    -- nothing else.
     IF v_erasure IS NOT NULL
        AND OLD.actor_kind = 'user'
-       AND v_erasure = 'user:' || OLD.actor_user_id::text
+       AND v_erasure LIKE 'user:%'
+       AND OLD.actor_user_id::text = ANY (string_to_array(substring(v_erasure FROM 6), ','))
+       AND NOT elitea_runtime.approval_ledger_user_held(OLD.actor_user_id)
        AND NEW.actor_kind = 'erased'
        AND NEW.actor_user_id IS NULL
        AND (to_jsonb(NEW) - 'actor_kind' - 'actor_user_id')
@@ -231,4 +257,4 @@ CREATE INDEX IF NOT EXISTS approval_ledger_actor_user
 COMMENT ON COLUMN elitea_runtime.approval_ledger.actor_kind IS
     'user: a person decided (actor_user_id set); system: Main decided (no person); erased: a person decided whose account was later deleted (actor_user_id cleared by the account delete, ADR-0058 decision 7, issue 2484).';
 COMMENT ON TABLE elitea_runtime.approval_ledger IS
-    'One row per approval event (ADR-0041 decision 5). Append-only: the trigger admits only the delete of an expired run''s rows (step_record retention), the delete of a deleted project''s rows, and the erasure of a deleted person''s actor_user_id (0315, issue 2484).';
+    'One row per approval event (ADR-0041 decision 5). Append-only: the trigger admits only the delete of an expired run''s rows (step_record retention), the delete of a deleted project''s unheld rows, and the erasure of a deleted person''s actor_user_id once no user hold names them (0315, issue 2484).';

@@ -309,3 +309,95 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 		t.Fatalf("no scorecard row for agent %d", application)
 	}
 }
+
+// A deleted project whose every row is still held never takes the place of
+// one whose hold was released: with a bound of one project a pass, the
+// released project is still purged (review of #3288).
+func TestApprovalLedgerPurgeIsNotStarvedByFullyHeldProjects(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	ctx := context.Background()
+	store, err := ComposeRunSteps(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const heldProject, releasedProject = 7801, 7802
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}'::jsonb), ($2, '{}'::jsonb)`, heldProject, releasedProject); err != nil {
+		t.Fatal(err)
+	}
+	seedLedgerRow(t, pool, heldProject, "exec-st-1", "i-1", "approved", 9101)
+	seedLedgerRow(t, pool, releasedProject, "exec-st-2", "i-1", "approved", 9102)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by) VALUES ('project', $1, 'case', 1)`, heldProject); err != nil {
+		t.Fatal(err)
+	}
+	if purged, err := store.PurgeDeletedProjectApprovals(ctx, 1); err != nil || purged != 1 {
+		t.Fatalf("purge with a bound of 1 = %d, %v; want the released project's row", purged, err)
+	}
+	if got := ledgerCount(t, pool, `project_id = $1`, releasedProject); got != 0 {
+		t.Fatalf("the released project kept %d rows behind a fully held one", got)
+	}
+	if got := ledgerCount(t, pool, `project_id = $1`, heldProject); got != 1 {
+		t.Fatalf("the held project lost its row")
+	}
+}
+
+// A user hold on a deleted person defers their erasure (review of #3288):
+// the account delete skips them, the trigger refuses it even under the
+// setting, and the step_record pass erases them once the hold is released.
+// One call erases several people.
+func TestEraseApprovalActorsWaitsForAUserHold(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	ctx := context.Background()
+	store, err := ComposeRunSteps(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const heldPerson, freeA, freeB = 9201, 9202, 9203
+	for i, actor := range []int64{heldPerson, freeA, freeB} {
+		seedLedgerRow(t, pool, 5, "exec-uh", "i-"+string(rune('a'+i)), "approved", actor)
+	}
+	var hold int64
+	if err := pool.QueryRow(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1) RETURNING id`, heldPerson).Scan(&hold); err != nil {
+		t.Fatal(err)
+	}
+	if err := inTx(ctx, pool,
+		`SELECT set_config('elitea.approval_ledger_erasure', 'user:9201', true)`,
+		`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = 9201`); err == nil {
+		t.Fatal("the trigger erased a person a user hold names")
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	erased, err := EraseApprovalActors(ctx, tx, []int64{heldPerson, freeA, freeB})
+	if err != nil || erased != 2 {
+		_ = tx.Rollback(ctx)
+		t.Fatalf("erase = %d, %v; want the 2 people no hold names", erased, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := ledgerCount(t, pool, `actor_user_id = $1`, heldPerson); got != 1 {
+		t.Fatalf("the held person's row was erased")
+	}
+	// The account is gone, the hold still names them: the pass waits. (This
+	// fixture may not carry the accounts table; an empty one stands in.)
+	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS public.auth_core__user (id integer PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := store.EraseReleasedApprovalActors(ctx, 100); err != nil || n != 0 {
+		t.Fatalf("erase under the hold = %d, %v; want 0", n, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE id = $1`, hold); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := store.EraseReleasedApprovalActors(ctx, 100); err != nil || n != 1 {
+		t.Fatalf("erase after the release = %d, %v; want 1", n, err)
+	}
+	if got := ledgerCount(t, pool, `actor_user_id IS NOT NULL`); got != 0 {
+		t.Fatalf("%d rows still hold a deleted person's id", got)
+	}
+}

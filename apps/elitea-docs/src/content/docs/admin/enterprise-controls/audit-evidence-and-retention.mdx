@@ -775,7 +775,7 @@ The approval ledger (`elitea_runtime.approval_ledger`) records each approval a r
 
 - **With its run.** The `step_record` sweep deletes a run's ledger rows in the transaction that deletes the run, after the run's own age, legal hold and export checks. A run with no step records keeps its rows.
 - **With its project.** Deleting a project deletes the project's ledger rows in the deletion's own transaction, except the rows a legal hold covers: a `project` hold on the project, a `user` hold on the person who ran or decided, or an `agent` hold on the agent. The `step_record` sweep deletes the kept rows on its first pass after the last such hold is released, whatever the policy says. A project created again with the same id keeps its rows.
-- **Without the person.** Deleting an account replaces the person on every row they decided with `actor_kind` `erased` and no user id, in the account deletion's transaction. A legal hold does not keep the user id, as for the [security signal ledger](#erasure-of-a-deleted-persons-signals). The row stays, so approval and rejection counts (the agent scorecard, the unattended run views) still count it.
+- **Without the person.** Deleting an account replaces the person on every row they decided with `actor_kind` `erased` and no user id, in the account deletion's transaction. An active `user` legal hold on the person defers this, as it does for the [security signal ledger](#erasure-of-a-deleted-persons-signals): their rows keep the user id while the hold lasts, and the `step_record` sweep erases them on its first pass after the last such hold is released. The row stays, so approval and rejection counts (the agent scorecard, the unattended run views) still count it.
 
 ### Configure retention
 

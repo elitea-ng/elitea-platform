@@ -12,7 +12,9 @@ package repos
 //   - the project deletion's decision transaction
 //     (projectprovisioning.deleteProjectRows);
 //   - the account delete, which replaces a deleted person on their rows
-//     with the tombstone actor_kind 'erased' (EraseApprovalActors).
+//     with the tombstone actor_kind 'erased' (EraseApprovalActors), or the
+//     step_record pass once a user hold that deferred it is released
+//     (EraseReleasedApprovalActors).
 //
 // A derived signal (E3.7a, #2377) lives in the signal ledger with its own
 // retention class: it does not need the ledger row after it is raised, so
@@ -22,6 +24,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -71,10 +74,19 @@ func deleteRunApprovals(ctx context.Context, tx ApprovalLedgerExecer, runID stri
 // the account delete's transaction: each row a person decided becomes
 // actor_kind 'erased' with actor_user_id NULL. The row stays (it is the
 // run's evidence and follows the run's retention); only the person goes.
-// A legal hold does not keep the id, as for the security signal erasure:
-// the id goes with the account. It returns the number of rows erased.
+// A person an active `user` legal hold names is skipped: the hold defers
+// the erasure, as it defers the signal ledger's, and the step_record pass
+// erases them once the last such hold is released
+// (EraseReleasedApprovalActors). One statement covers every person. It
+// returns the number of rows erased.
 func EraseApprovalActors(ctx context.Context, tx ApprovalLedgerExecer, userIDs []int64) (int64, error) {
-	if len(userIDs) == 0 {
+	ids := make([]string, 0, len(userIDs))
+	for _, id := range userIDs {
+		if id > 0 {
+			ids = append(ids, strconv.FormatInt(id, 10))
+		}
+	}
+	if len(ids) == 0 {
 		return 0, nil
 	}
 	present, err := approvalLedgerPresent(ctx, tx)
@@ -84,30 +96,76 @@ func EraseApprovalActors(ctx context.Context, tx ApprovalLedgerExecer, userIDs [
 	if !present {
 		return 0, nil
 	}
-	var erased int64
-	for _, id := range userIDs {
-		if id <= 0 {
-			continue
-		}
-		// One setting per person: the trigger admits the erasure of the
-		// named person's rows only.
-		if _, err := tx.Exec(ctx,
-			`SELECT set_config('elitea.approval_ledger_erasure', $1, true)`, "user:"+strconv.FormatInt(id, 10)); err != nil {
-			return 0, fmt.Errorf("erase approval actors: admit: %w", err)
-		}
-		tag, err := tx.Exec(ctx, `
+	if _, err := tx.Exec(ctx,
+		`SELECT set_config('elitea.approval_ledger_erasure', $1, true)`, "user:"+strings.Join(ids, ",")); err != nil {
+		return 0, fmt.Errorf("erase approval actors: admit: %w", err)
+	}
+	tag, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.approval_ledger
    SET actor_kind = 'erased', actor_user_id = NULL
- WHERE actor_kind = 'user' AND actor_user_id = $1`, id)
-		if err != nil {
-			return 0, fmt.Errorf("erase approval actors: %w", err)
-		}
-		erased += tag.RowsAffected()
+ WHERE actor_kind = 'user'
+   AND actor_user_id::text = ANY ($1::text[])
+   AND NOT elitea_runtime.approval_ledger_user_held(actor_user_id)`, ids)
+	if err != nil {
+		return 0, fmt.Errorf("erase approval actors: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('elitea.approval_ledger_erasure', '', true)`); err != nil {
 		return 0, fmt.Errorf("erase approval actors: close: %w", err)
 	}
-	return erased, nil
+	return tag.RowsAffected(), nil
+}
+
+// EraseReleasedApprovalActors erases, from the approval ledger, people
+// whose account is gone and whom no active `user` legal hold names any
+// more: the people the account delete skipped because a hold named them
+// (owner decision 2026-12-06, issue 2484). It erases at most limit people
+// in one transaction and returns the number of rows erased.
+func (s *RunSteps) EraseReleasedApprovalActors(ctx context.Context, limit int) (int, error) {
+	if limit <= 0 {
+		return 0, nil
+	}
+	present, err := approvalLedgerPresent(ctx, s.pool)
+	if err != nil {
+		return 0, fmt.Errorf("released approval actors: ledger lookup: %w", err)
+	}
+	var accounts bool
+	if err := s.pool.QueryRow(ctx, `SELECT to_regclass('public.auth_core__user') IS NOT NULL`).Scan(&accounts); err != nil {
+		return 0, fmt.Errorf("released approval actors: account lookup: %w", err)
+	}
+	if !present || !accounts {
+		return 0, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+SELECT a.actor_user_id
+  FROM (SELECT DISTINCT actor_user_id FROM elitea_runtime.approval_ledger
+         WHERE actor_kind = 'user' AND actor_user_id IS NOT NULL) AS a
+ WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = a.actor_user_id)
+   AND NOT elitea_runtime.approval_ledger_user_held(a.actor_user_id)
+ ORDER BY 1
+ LIMIT $1`, limit)
+	if err != nil {
+		return 0, fmt.Errorf("released approval actors: people: %w", err)
+	}
+	people, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil || len(people) == 0 {
+		if err != nil {
+			err = fmt.Errorf("released approval actors: people: %w", err)
+		}
+		return 0, err
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("released approval actors: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	erased, err := EraseApprovalActors(ctx, tx, people)
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("released approval actors: commit: %w", err)
+	}
+	return int(erased), nil
 }
 
 // PurgeDeletedProjectApprovals deletes the ledger rows of deleted projects
@@ -129,10 +187,17 @@ func (s *RunSteps) PurgeDeletedProjectApprovals(ctx context.Context, limit int) 
 	if !present {
 		return 0, nil
 	}
+	// The function calls run once per project, not per row; and a project
+	// whose every row is still held is not picked, so it never takes the
+	// place of one whose hold was released.
 	rows, err := s.pool.Query(ctx, `
-SELECT DISTINCT l.project_id
-  FROM elitea_runtime.approval_ledger AS l
- WHERE elitea_runtime.approval_ledger_project_deleted(l.project_id)
+SELECT p.project_id
+  FROM (SELECT DISTINCT project_id FROM elitea_runtime.approval_ledger) AS p
+ WHERE elitea_runtime.approval_ledger_project_deleted(p.project_id)
+   AND EXISTS (
+       SELECT 1 FROM elitea_runtime.approval_ledger AS l
+        WHERE l.project_id = p.project_id
+          AND NOT elitea_runtime.approval_ledger_held(l.project_id, l.execution_id, l.actor_user_id))
  ORDER BY 1
  LIMIT $1`, limit)
 	if err != nil {
