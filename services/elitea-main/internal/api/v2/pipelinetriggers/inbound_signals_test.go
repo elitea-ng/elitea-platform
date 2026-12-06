@@ -151,6 +151,34 @@ func TestInboundTriggerRefusalsAfterTheCredentialGiveOneSignal(t *testing.T) {
 		expectOne(t, sink, pipelinetriggers.SignalReasonKindChanged, home)
 	})
 
+	// The version is deleted between the credential check and the run (a
+	// race a delete cascade otherwise closes): the row is removed with the
+	// foreign keys switched off for the one statement.
+	t.Run("the version is gone", func(t *testing.T) {
+		h := newHarness(t)
+		versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
+		ctx := context.Background()
+		conn, err := h.pool.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Release()
+		if _, err := conn.Exec(ctx, `SET session_replication_role = replica`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Exec(ctx, fmt.Sprintf(
+			`DELETE FROM %s.application_versions WHERE id = $1`, homeSchema), versionID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Exec(ctx, `SET session_replication_role = origin`); err != nil {
+			t.Fatal(err)
+		}
+		if rec := post(h.router, sink, inboundTarget(homeProject, tokenID), bearer(secret)); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status %d %s", rec.Code, rec.Body.String())
+		}
+		expectOne(t, sink, pipelinetriggers.SignalReasonVersionGone, home)
+	})
+
 	t.Run("the creator left the workspace thread", func(t *testing.T) {
 		h, _ := newThreadHarness(t)
 		versionID := seedPipeline(t, h.pool, homeSchema, "Thread anchor", ownerUserID)
