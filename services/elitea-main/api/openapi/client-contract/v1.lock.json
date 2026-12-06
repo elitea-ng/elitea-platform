@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.75",
+  "client_contract": "1.79",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -3611,6 +3611,65 @@
                     },
                     "allow_system_surfaces": {
                       "type": "boolean"
+                    },
+                    "client_telemetry": {
+                      "type": "object",
+                      "required": [
+                        "desktop",
+                        "mobile"
+                      ],
+                      "properties": {
+                        "desktop": {
+                          "type": "object",
+                          "required": [
+                            "level",
+                            "policy"
+                          ],
+                          "properties": {
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "errors",
+                                "errors_and_performance"
+                              ]
+                            },
+                            "policy": {
+                              "type": "string",
+                              "enum": [
+                                "default_off",
+                                "default_on",
+                                "forbidden",
+                                "required"
+                              ]
+                            }
+                          }
+                        },
+                        "mobile": {
+                          "type": "object",
+                          "required": [
+                            "level",
+                            "policy"
+                          ],
+                          "properties": {
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "errors",
+                                "errors_and_performance"
+                              ]
+                            },
+                            "policy": {
+                              "type": "string",
+                              "enum": [
+                                "default_off",
+                                "default_on",
+                                "forbidden",
+                                "required"
+                              ]
+                            }
+                          }
+                        }
+                      }
                     },
                     "local_work_allowed": {
                       "type": "boolean"
@@ -22215,6 +22274,31 @@
                     "allow_system_surfaces": {
                       "type": "boolean"
                     },
+                    "client_telemetry": {
+                      "type": "object",
+                      "required": [
+                        "level",
+                        "policy"
+                      ],
+                      "properties": {
+                        "level": {
+                          "type": "string",
+                          "enum": [
+                            "errors",
+                            "errors_and_performance"
+                          ]
+                        },
+                        "policy": {
+                          "type": "string",
+                          "enum": [
+                            "default_off",
+                            "default_on",
+                            "forbidden",
+                            "required"
+                          ]
+                        }
+                      }
+                    },
                     "idle_lock_seconds": {
                       "type": "integer",
                       "format": "int64"
@@ -27858,6 +27942,10 @@
                     "type": "boolean"
                   }
                 }
+              },
+              "signal_contract": {
+                "type": "integer",
+                "minimum": 0
               },
               "steering_messages": {
                 "type": "array",

@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { ClientTelemetry } from "./clientTelemetry.zod";
 import { LocalWorkPolicy } from "./localWorkPolicy.zod";
 
 export const nativeClientPolicySupportContactMax = 200;
@@ -116,6 +117,9 @@ export const NativeClientPolicy = zod
       .describe(
         "Client contract 1.45 (ADR-0052 decision 7). The IT support line the apps show in About and Settings; empty means none. The same value as the discovery document's `client_policy.support_contact`. A device's managed `support_contact` wins over it.",
       ),
+    client_telemetry: ClientTelemetry.optional().describe(
+      "Client contract 1.79 (ADR-0058 §12). The client telemetry policy of this device's own kind, derived on the server from the platform the device signed in with (macos, windows, linux: desktop; ios, android: mobile), never from a value the app sends. Absent for a device of another platform, and from a server before 1.79.",
+    ),
   })
   .describe(
     "The server-driven native client policy (ADR-0025 decision 5), the `native_client_policy` admin Configuration section. The device-side fields are enforced by the client; the server refuses versions below `min_client_version` with 426. Adding a field is additive; renaming or removing one bumps `client_contract`. NOTE(W2): internal/platformconfig/nativeclientpolicy.go:219 (`NativeClientPolicy`).",
