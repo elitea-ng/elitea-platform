@@ -87,6 +87,9 @@ type journey struct {
 	// captured are the messages producers wrote to their streams, read
 	// through Main's consumer before the drain took them (PeekStream).
 	captured map[string]map[uint64][]byte
+	// legOf names the producer or leg that stored each event id, so a hit
+	// names its producer.
+	legOf map[string]string
 }
 
 func newJourney(t *testing.T, markers signaltest.Markers) *journey {
@@ -195,6 +198,14 @@ func (j *journey) trigger(p signaltest.Producer) []string {
 // reached both receivers.
 func (j *journey) export(want map[string][]string) {
 	j.t.Helper()
+	if j.legOf == nil {
+		j.legOf = map[string]string{}
+	}
+	for leg, ids := range want {
+		for _, id := range ids {
+			j.legOf[id] = leg
+		}
+	}
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		for range 50 {
@@ -245,7 +256,7 @@ func (j *journey) search(needles []signaltest.Needle, streams []string) []signal
 
 	tables := j.signalTables()
 	for _, table := range tables {
-		rows, err := j.pool.Query(j.ctx, `SELECT row_to_json(t)::text FROM elitea_runtime.`+pgx.Identifier{table}.Sanitize()+` AS t`)
+		rows, err := j.pool.Query(j.ctx, j.dumpSQL(table))
 		if err != nil {
 			j.t.Fatalf("dump %s: %v", table, err)
 		}
@@ -254,7 +265,7 @@ func (j *journey) search(needles []signaltest.Needle, streams []string) []signal
 			j.t.Fatalf("dump %s: %v", table, err)
 		}
 		for n, row := range dumps {
-			hits = append(hits, signaltest.Search(fmt.Sprintf("ledger table elitea_runtime.%s row %d", table, n+1), []byte(row), needles)...)
+			hits = append(hits, signaltest.Search(fmt.Sprintf("ledger table elitea_runtime.%s row %d%s", table, n+1, j.describeRow(row)), []byte(row), needles)...)
 		}
 	}
 
@@ -269,13 +280,86 @@ func (j *journey) search(needles []signaltest.Needle, streams []string) []signal
 	}
 	for n, e := range j.otlp.AllEvents(j.t) {
 		attrs, _ := json.Marshal(e.Attributes)
-		hits = append(hits, signaltest.Search(fmt.Sprintf("receiver otlp record %d (%s) body", n+1, e.EventID), []byte(e.Body), needles)...)
-		hits = append(hits, signaltest.Search(fmt.Sprintf("receiver otlp record %d (%s) attributes", n+1, e.EventID), attrs, needles)...)
+		what := j.describeEnvelope(e.EventID, []byte(e.Body))
+		hits = append(hits, signaltest.Search(fmt.Sprintf("receiver otlp record %d %s body", n+1, what), []byte(e.Body), needles)...)
+		hits = append(hits, signaltest.Search(fmt.Sprintf("receiver otlp record %d %s attributes", n+1, what), attrs, needles)...)
 	}
 	for n, body := range j.hook.AllBodies() {
 		hits = append(hits, signaltest.Search(fmt.Sprintf("receiver webhook request %d", n+1), body, needles)...)
+		var batch struct {
+			Events []json.RawMessage `json:"events"`
+		}
+		if err := json.Unmarshal(body, &batch); err != nil {
+			continue // the request-level search above still covers it
+		}
+		for k, e := range batch.Events {
+			hits = append(hits, signaltest.Search(fmt.Sprintf("receiver webhook request %d event %d %s", n+1, k+1, j.describeEnvelope("", e)), e, needles)...)
+		}
 	}
 	return hits
+}
+
+// describeEnvelope names a received event for a failure message: its event
+// id, source, signal type and the producer or leg that stored it.
+func (j *journey) describeEnvelope(eventID string, body []byte) string {
+	var e struct {
+		EventID string `json:"event_id"`
+		Source  string `json:"source"`
+		Signal  struct {
+			Type string `json:"type"`
+		} `json:"signal"`
+	}
+	_ = json.Unmarshal(body, &e)
+	if eventID == "" {
+		eventID = e.EventID
+	}
+	leg := j.legOf[eventID]
+	if leg == "" {
+		leg = "unknown producer"
+	}
+	return fmt.Sprintf("(event %s, source %s, signal_type %s, from %s)", eventID, e.Source, e.Signal.Type, leg)
+}
+
+// describeRow names a ledger family row for a failure message: its signal
+// type and the producer or leg, when the row has them.
+func (j *journey) describeRow(row string) string {
+	var r struct {
+		EventID    string `json:"event_id"`
+		SignalType string `json:"signal_type"`
+	}
+	// The row's JSON comes first; escaped bytea text may follow it.
+	if err := json.NewDecoder(strings.NewReader(row)).Decode(&r); err != nil || (r.EventID == "" && r.SignalType == "") {
+		return ""
+	}
+	leg := j.legOf[r.EventID]
+	if leg == "" {
+		leg = "unknown producer"
+	}
+	return fmt.Sprintf(" (event %s, signal_type %s, from %s)", r.EventID, r.SignalType, leg)
+}
+
+// dumpSQL dumps every row of a signal family table as JSON, with each
+// bytea column (the chained canonical form among them) appended as escaped
+// text: row_to_json writes bytea as hex, which would hide a marker from a
+// byte search.
+func (j *journey) dumpSQL(table string) string {
+	j.t.Helper()
+	rows, err := j.pool.Query(j.ctx, `
+SELECT column_name::text FROM information_schema.columns
+ WHERE table_schema = 'elitea_runtime' AND table_name = $1 AND data_type = 'bytea'
+ ORDER BY ordinal_position`, table)
+	if err != nil {
+		j.t.Fatalf("columns of %s: %v", table, err)
+	}
+	cols, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		j.t.Fatalf("columns of %s: %v", table, err)
+	}
+	sel := `row_to_json(t)::text`
+	for _, c := range cols {
+		sel += ` || ' ' || COALESCE(encode(t.` + pgx.Identifier{c}.Sanitize() + `, 'escape'), '')`
+	}
+	return `SELECT ` + sel + ` FROM elitea_runtime.` + pgx.Identifier{table}.Sanitize() + ` AS t`
 }
 
 // signalTables are every table of the signal family: the ledger, its
