@@ -17,7 +17,7 @@
 //! fence into it, the lifecycle and the projector record into it, and the
 //! settlement path drains and forgets it.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -47,6 +47,8 @@ pub(crate) const MAX_REPORT_BYTES: usize = 1024 * 1024;
 /// Steps one execution may hold unsent. Early flushing keeps the buffer near
 /// 64; only a Main that stays unreachable for a long run fills it.
 const MAX_BUFFERED_STEPS: usize = 4_096;
+/// The most tool calls one command remembers a step reference for.
+const MAX_TOOL_STEP_REFS: usize = 4_096;
 // Main's bounds: every step must fit them, or Main refuses the WHOLE report
 // non-retryably (and the buffered steps are lost). Mirrors
 // services/elitea-main/internal/application/runevidence/service.go
@@ -206,6 +208,24 @@ impl StepDraft {
         }
         self
     }
+}
+
+fn sha256(bytes: &[u8]) -> [u8; 32] {
+    let digest = ring::digest::digest(&ring::digest::SHA256, bytes);
+    let mut out = [0; 32];
+    out.copy_from_slice(digest.as_ref());
+    out
+}
+
+/// The digest of a step's stored outputs when the stored bytes are the JSON
+/// text a model facade wraps for the result (`serde_json::to_string` of the
+/// value): a JSON object, array, number, bool or null kept whole. A JSON
+/// string is stored as its text without quotes or escapes, and a text over
+/// [`MAX_STEP_CONTENT_BYTES`] is cut, so neither has one (ADR-0058 E7.5).
+#[must_use]
+pub(crate) fn stored_outputs_digest(outputs: &StepText) -> Option<[u8; 32]> {
+    (outputs.media_type == "application/json" && outputs.text.len() <= MAX_STEP_CONTENT_BYTES)
+        .then(|| sha256(outputs.text.as_bytes()))
 }
 
 /// The text cut to at most `max` bytes at a UTF-8 boundary, and whether it
@@ -557,6 +577,11 @@ struct RecorderState {
     /// This process recorded a step for the command (a recorder created by
     /// binding a claim alone has not).
     recorded_any: bool,
+    /// The step id and the stored outputs' digest of each tool call's
+    /// recorded step, by tool call id, for the envelope's `step` header
+    /// (ADR-0058 E7.5 #2685). `None` marks a call id seen on two steps:
+    /// neither gets a reference.
+    tool_steps: HashMap<String, Option<(String, [u8; 32])>>,
 }
 
 /// The step buffer of one command. Shared by every path that runs part of
@@ -622,6 +647,50 @@ impl RunStepRecorder {
             self.count_dropped(1, "buffer_full");
             None
         })
+    }
+
+    /// Remember that the tool call `call_id` was recorded as `step_id`
+    /// whose stored outputs have `digest` ([`stored_outputs_digest`]), so
+    /// the model facades can name the step in the result's envelope. A call
+    /// id that comes back on another step, or with other stored outputs, is
+    /// ambiguous and names none; past
+    /// [`MAX_TOOL_STEP_REFS`] calls nothing more is remembered.
+    pub(crate) fn note_tool_step(&self, call_id: &str, step_id: &str, digest: [u8; 32]) {
+        if call_id.is_empty() {
+            return;
+        }
+        self.with_state(|state| {
+            if let Some(known) = state.tool_steps.get_mut(call_id) {
+                if known.as_ref().is_none_or(|(id, known_digest)| {
+                    id.as_str() != step_id || *known_digest != digest
+                }) {
+                    *known = None;
+                }
+                return;
+            }
+            if state.tool_steps.len() < MAX_TOOL_STEP_REFS {
+                state
+                    .tool_steps
+                    .insert(call_id.to_owned(), Some((step_id.to_owned(), digest)));
+            }
+        });
+    }
+
+    /// The step reference of the tool call `call_id`'s result
+    /// (`<step id>:outputs`): only when this command recorded exactly one
+    /// step for the call and `result` (the result's JSON text the facade
+    /// wraps) is byte for byte that step's stored outputs. A result of an
+    /// earlier turn or generation that reuses the call id, a JSON-string
+    /// result (stored without its quotes) and a cut result name none, so a
+    /// locator range always slices the stored text it names.
+    #[must_use]
+    pub(crate) fn tool_step_ref(&self, call_id: &str, result: &str) -> Option<String> {
+        let (step_id, digest) =
+            self.with_state(|state| state.tool_steps.get(call_id).cloned().flatten())?;
+        if digest != sha256(result.as_bytes()) {
+            return None;
+        }
+        elitea_agent_runtime::untrusted::step_ref(&step_id, "outputs")
     }
 
     /// Stop recording until the guard is dropped.

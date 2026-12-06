@@ -51,10 +51,11 @@
 //! | `provenance` | The provenance kind ([`Provenance`]): `tool`, `attachment`, `skill`, `message`, `brief`, `chunk`. |
 //! | `record` | The source record id. |
 //! | `author_is_actor` | The literal `true`, written only when true. |
-//! | `step` | The step reference of a tool result. |
+//! | `step` | The step reference of an enveloped part that is stored as step content: `<step id>:<side>` ([`step_ref`]). The gateway copies it into a signal's locator (ADR-0058 E7.5); the locator's byte range is relative to the neutralized inner text. |
 //!
-//! `source`, `record` and `step` keep ASCII letters, digits, `_`, `-`, `.`
-//! and `:`, at most 128 bytes. An attachment block writes its own
+//! `source` and `record` keep ASCII letters, digits, `_`, `-`, `.` and
+//! `:`, at most 128 bytes. `step` follows the same character rule, but a
+//! value outside it is left out rather than filtered ([`valid_step`]). An attachment block writes its own
 //! attributes (`id`, `name`, the unit range) first, then the optional
 //! fields. A reader ignores a field it does not know.
 //!
@@ -181,7 +182,8 @@ pub struct ProvenanceFields<'a> {
     pub record: Option<&'a str>,
     /// Whether the author of the content is the actor of the run.
     pub author_is_actor: bool,
-    /// The step reference of a tool result: the source-name rule.
+    /// The step reference of a tool result, `<step id>:<side>` ([`step_ref`]):
+    /// written only when it is a [`valid_step`], else left out.
     pub step: Option<&'a str>,
 }
 
@@ -196,8 +198,11 @@ impl ProvenanceFields<'_> {
         if self.author_is_actor {
             push_attribute(out, "author_is_actor", "true");
         }
-        if let Some(step) = self.step.and_then(header_value) {
-            push_attribute(out, "step", &step);
+        // A step reference outside the header rule is left out, never
+        // filtered into another reference (ADR-0058 E7.5 #2685): the
+        // gateway copies it into a signal's locator as it is.
+        if let Some(step) = self.step.filter(|step| valid_step(step)) {
+            push_attribute(out, "step", step);
         }
     }
 }
@@ -272,6 +277,22 @@ pub fn valid_record(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
+}
+
+/// Whether `value` is a `step` value the writer writes: 1 to 128 bytes of
+/// ASCII letters, digits, `_`, `-`, `.` and `:` (checked, not filtered).
+#[must_use]
+pub fn valid_step(value: &str) -> bool {
+    valid_record(value)
+}
+
+/// The step reference of the stored step `step_id` and its `side`
+/// (`inputs` or `outputs`): `<step id>:<side>`, or `None` when the result is
+/// not a [`valid_step`].
+#[must_use]
+pub fn step_ref(step_id: &str, side: &str) -> Option<String> {
+    let value = format!("{step_id}:{side}");
+    valid_step(&value).then_some(value)
 }
 
 /// The header of an envelope (grammar version 1).

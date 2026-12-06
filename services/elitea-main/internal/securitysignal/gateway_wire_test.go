@@ -129,6 +129,8 @@ func TestDecodeGatewaySignalRefusals(t *testing.T) {
 		{"negative user", subject, id, strings.Replace(good, `"origin"`, `"user_id":-1,"origin"`, 1), "id"},
 		{"unknown stage", subject, id, strings.Replace(good, `"origin"`, `"stage":"prompt","origin"`, 1), "stage"},
 		{"bad locator", subject, id, strings.Replace(good, `"origin":"server"`, `"origin":"server","locator":{"part_index":0,"start":9,"end":1}`, 1), "locator"},
+		{"locator step outside the header rule", subject, id, strings.Replace(good, `"origin":"server"`, `"origin":"server","locator":{"part_index":0,"start":1,"end":9,"step":"a b"}`, 1), "locator"},
+		{"locator step too long", subject, id, strings.Replace(good, `"origin":"server"`, `"origin":"server","locator":{"part_index":0,"start":1,"end":9,"step":"`+strings.Repeat("a", 129)+`"}`, 1), "locator"},
 		{"seventeen labels", subject, id, strings.Replace(good, `"origin"`, `"labels":["a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a"],"origin"`, 1), "labels"},
 	} {
 		_, err := DecodeGatewaySignal(c.subject, c.eventID, []byte(c.body))

@@ -311,6 +311,9 @@ impl Llm for EliteaAnthropicModel {
         request: LlmRequest,
         stream: bool,
     ) -> Result<LlmResponseStream, AdkError> {
+        // ADR-0058 E7.5 (#2685): each tool result's recorded step, for its
+        // envelope header.
+        let request = super::tool_envelope::with_step_refs(request, &self.execution_id);
         let turn = self
             .calls
             .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
@@ -762,13 +765,17 @@ fn anthropic_block(part: &Part) -> Result<ContentBlock, AdkError> {
         Part::FunctionResponse {
             function_response,
             id: Some(id),
-            ..
+            annotations,
         } => {
             let result = serde_json::to_string(&function_response.response)
                 .map_err(|_| invalid_anthropic_request())?;
-            // ADR-0043 decision 4: tool content is data.
-            let result =
-                elitea_agent_runtime::untrusted::envelope(&function_response.name, &result);
+            // ADR-0043 decision 4: tool content is data; ADR-0058 E7.5: the
+            // header names the result's recorded step.
+            let result = super::tool_envelope::tool_result_envelope(
+                &function_response.name,
+                &result,
+                annotations.as_ref(),
+            );
             Ok(ContentBlock::ToolResult(ToolResultBlock {
                 tool_use_id: id.clone(),
                 cache_control: None,
