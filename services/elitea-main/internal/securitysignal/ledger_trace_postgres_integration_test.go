@@ -129,3 +129,51 @@ func TestLedgerTraceIDChangeKeepsTheChainVerified(t *testing.T) {
 		t.Fatal("a malformed trace id was stored")
 	}
 }
+
+// A producer cannot put anything but a W3C trace id into the column: ingest
+// drops a value outside 32 hex digits (grammar.go TraceID), even under a
+// valid span, and Append never copies an invalid one. That is why the
+// column is on the no-person-identity list of
+// TestLedgerColumnsHoldNoPersonIdentity.
+func TestLedgerTraceIDRefusesAnythingButATraceID(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ing := newTestIngester()
+	for _, smuggled := range []string{
+		"alice@example.com",
+		"user:42",
+		"4bf92f3577b34da6a3ce929d0e0e473",   // 31 digits
+		"4bf92f3577b34da6a3ce929d0e0e473g",  // not hex
+		"4bf92f3577b34da6a3ce929d0e0e47361", // 33 digits
+		"00000000000000000000000000000000",
+	} {
+		for _, traced := range []bool{false, true} {
+			ctx := context.Background()
+			if traced {
+				ctx = tracedContext(t, "4bf92f3577b34da6a3ce929d0e0e4736")
+			}
+			in := validInput()
+			in.TraceID = smuggled
+			row := ingestUnder(t, ctx, pool, ing, in)
+			if got := storedTraceID(t, pool, row.ID); got != nil {
+				t.Errorf("%q (traced %v) stored trace_id %q, want NULL", smuggled, traced, *got)
+			}
+			if c := canonicalOf(t, row); c.Correlation != nil && c.Correlation.TraceID != "" {
+				t.Errorf("%q (traced %v) reached the chained form as %q", smuggled, traced, c.Correlation.TraceID)
+			}
+		}
+	}
+	// Append given an entry with an invalid id directly copies nothing.
+	e := testEntry(7, 1)
+	e.Correlation.TraceID = "alice@example.com"
+	var row Row
+	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
+		var err error
+		row, err = NewAppender(nil).Append(context.Background(), tx, e)
+		return err
+	}); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	if got := storedTraceID(t, pool, row.ID); got != nil {
+		t.Fatalf("Append copied an invalid trace id %q", *got)
+	}
+}
