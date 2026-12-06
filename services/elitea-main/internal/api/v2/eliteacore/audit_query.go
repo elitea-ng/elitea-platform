@@ -297,11 +297,11 @@ func whereClause(conditions []string) string {
 
 // sortableSpanColumns mirrors audit.py's `_SORT_WHITELIST`. The value is
 // interpolated into the ORDER BY, so this map is also what keeps the query
-// injection-free; an unknown `sort_by` falls back to `timestamp`. `user_email`
-// sorts on the email resolved at read time (spanSortColumns).
+// injection-free; an unknown `sort_by` falls back to `timestamp`. It has no
+// `user_email`: that sorts on the email resolved at read time, which only
+// spanSortColumns can add.
 var sortableSpanColumns = map[string]string{
 	"timestamp":   "e.timestamp",
-	"user_email":  "",
 	"event_type":  "e.event_type",
 	"action":      "e.action",
 	"http_method": "e.http_method",

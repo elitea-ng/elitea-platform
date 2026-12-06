@@ -140,7 +140,7 @@ function UserActivityContent({
 
       <AuditDrawerFilters
         state={state}
-        searchPlaceholder={t('pages.admin.users.activity.searchFields', 'Search action, entity name, route, email')}
+        searchPlaceholder={t('pages.admin.users.activity.searchFields', 'Search action, entity, route, email')}
         searchTestId="user-activity-search"
       />
 

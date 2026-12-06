@@ -123,12 +123,20 @@ func (h *Handler) listProjectUserActivity(
 	// see this file's header. `ORDER BY count DESC` alone is not a total order,
 	// so `user_id` is the tiebreaker: without it, two members with equal counts
 	// swap places between refreshes of an unchanged table.
+	// Counted first, then each counted user joined to its account once.
+	email, accountJoin := `NULL::text`, ``
+	if identity.join != "" {
+		email, accountJoin = `u.email`, ` LEFT JOIN `+auditUserTable+` AS u ON u.id = counted.user_id`
+	}
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-SELECT e.user_id, MIN(%s) AS user_email, COUNT(*) AS event_count
-FROM %s
-WHERE %s
-GROUP BY e.user_id
-ORDER BY event_count DESC, e.user_id`, identity.email, identity.from, where), args.values...)
+SELECT counted.user_id, %s AS user_email, counted.event_count
+FROM (
+    SELECT e.user_id, COUNT(*) AS event_count
+    FROM %s
+    WHERE %s
+    GROUP BY e.user_id
+) AS counted%s
+ORDER BY counted.event_count DESC, counted.user_id`, email, identity.source(false), where, accountJoin), args.values...)
 	if err != nil {
 		return nil, fmt.Errorf("query project user activity: %w", err)
 	}

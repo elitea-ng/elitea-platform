@@ -127,7 +127,7 @@ describe('Admin › Users › activity drawer', () => {
     // Exactly the fields the server's `search` matches (searchCondition in
     // services/elitea-main/internal/api/v2/eliteacore/audit_query.go): no
     // tools, no projects.
-    expect(screen.getByPlaceholderText('Search action, entity name, route, email')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search action, entity, route, email')).toBeInTheDocument();
   });
 
   it('scopes EVERY audit query to that user', async () => {

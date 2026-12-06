@@ -109,9 +109,17 @@ func TestAuditTrailSpansShowTheCurrentEmailAndNoneForADeletedAccount(t *testing.
 func TestAuditTrailTracesShowTheCurrentEmailAndNoneForADeletedAccount(t *testing.T) {
 	pool := newAuditPool(t)
 	router := auditRouter(eliteacore.NewHandler(pool))
-	seedIdentityFixture(t, pool)
+	fixture := seedIdentityFixture(t, pool)
 
 	listing := readTraces(t, router, "limit=50")
+	// The trace names its user, so a deleted person's trace reads "deleted
+	// user" with the id rather than a dash; a label trace names no user.
+	if got := traceByID(t, listing, "t-bo").UserID; got == nil || *got != fixture.boID {
+		t.Errorf("trace t-bo user_id = %v, want %d", got, fixture.boID)
+	}
+	if got := traceByID(t, listing, "t-label").UserID; got != nil {
+		t.Errorf("trace t-label user_id = %d, want none", *got)
+	}
 	for traceID, want := range map[string]string{
 		"t-ada":   "ada.current@autotest.local",
 		"t-bo":    "<none>",

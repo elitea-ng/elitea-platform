@@ -76,6 +76,7 @@ type auditTraceRow struct {
 	SpanCount     int64    `json:"span_count"`
 	ErrorCount    int64    `json:"error_count"`
 	HasError      bool     `json:"has_error"`
+	UserID        *int64   `json:"user_id"`
 	UserEmail     *string  `json:"user_email"`
 	EventTypes    []string `json:"event_types"`
 	RootAction    *string  `json:"root_action"`

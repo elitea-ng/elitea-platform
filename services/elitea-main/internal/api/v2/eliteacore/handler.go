@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -64,6 +65,9 @@ func mustJSON(v any) []byte {
 }
 
 type Handler struct {
+	// auditAccountsPresent remembers that the account table exists, so the
+	// audit reads probe for it once (audit_identity.go).
+	auditAccountsPresent atomic.Bool
 	// listingsOnce and listingsBackfill build the Marketplace listings of
 	// versions published before they existed (marketplace_read.go).
 	listingsOnce     sync.Once

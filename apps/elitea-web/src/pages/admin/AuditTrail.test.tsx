@@ -294,6 +294,21 @@ describe('Admin › Audit Trail', () => {
     expect(within(rows[1]!).getByText('—')).toBeInTheDocument();
   });
 
+  it('renders a trace whose account no longer exists as a deleted user with the id', async () => {
+    server.use(
+      http.get('*/elitea_core/audit_traces/administration', ({ request }) => {
+        record(request, 'audit_traces');
+        return HttpResponse.json({
+          rows: [{ ...TRACES_BODY.rows[0], user_id: 42, user_email: null }],
+          total: 1,
+        });
+      }),
+    );
+    renderAdminRoute(<AdminAuditTrail />);
+
+    expect(await screen.findByText('Deleted user (ID: 42)')).toBeInTheDocument();
+  });
+
   it('expands a trace by fetching only that trace’s spans', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAuditTrail />);
@@ -351,7 +366,7 @@ describe('Admin › Audit Trail', () => {
     renderAdminRoute(<AdminAuditTrail />);
     await screen.findByText('POST /chat');
 
-    await user.type(screen.getByPlaceholderText('Search action, entity name, route, email'), 'completion');
+    await user.type(screen.getByPlaceholderText('Search action, entity, route, email'), 'completion');
 
     // The listing is paginated server-side over millions of rows, so a
     // client-side filter would only ever search the 50 already loaded.

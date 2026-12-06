@@ -31,7 +31,7 @@ A row stored before this release with no trace id is shown as a trace of its own
 
 ## Who an event names
 
-The **User** column shows the account's current email, read from the account when the page loads, not the address the person had when the event was recorded. A person who changed their email shows the new one on all their events. A deleted account shows as **Deleted user** with its id: the email recorded with its events is never shown. A trace shows the email of the first of its events that names a person, and a dash when that account was deleted. An event no person started, such as a scheduled job or a directory sync, shows the name it was recorded with.
+The **User** column shows the account's current email, read from the account when the page loads, not the address the person had when the event was recorded. A person who changed their email shows the new one on all their events. A deleted account shows as **Deleted user** with its id: the email recorded with its events is never shown. A trace shows the person of the first of its events that names one, as **Deleted user** with the id when that account was deleted. An event no person started, such as a scheduled job or a directory sync, shows the name it was recorded with.
 
 The search box matches the action, the entity name, the request route and the current email. It does not match tool or model names. `%`, `_` and `\` in a search match those characters, not any text. Sorting by user sorts by the current email, with deleted accounts last.
 

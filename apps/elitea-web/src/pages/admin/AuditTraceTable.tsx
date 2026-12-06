@@ -210,7 +210,7 @@ function TraceRows({ trace, isExpanded, onToggle, onTraceSelect }: TraceRowsProp
           </Typography>
         </TableCell>
         <TableCell>
-          <TextCell>{trace.user_email ?? '—'}</TextCell>
+          <AuditUserCell userId={trace.user_id ?? null} userEmail={trace.user_email} />
         </TableCell>
         <TableCell>
           <TextCell>{formatDuration(trace.duration_ms)}</TextCell>

@@ -141,25 +141,32 @@ func (h *Handler) listAuditSpans(
 	where := whereClause(filters.conditions("e", identity.email, args, true))
 
 	var total int64
-	countSQL := fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, identity.from, where)
+	countSQL := fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s`, identity.source(filters.search != ""), where)
 	if err := h.pool.QueryRow(ctx, countSQL, args.values...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count audit spans: %w", err)
 	}
 
-	// The only JOIN is the account table on its primary key (auditIdentity):
-	// one audit_events row is still one span, so `total` and the page can
-	// never disagree the way the admin user listing's LEFT JOIN made them.
+	// The page is cut first and the account table joined to its rows only,
+	// unless the search or the sort needs the email before the cut. The only
+	// JOIN is the account table on its primary key (auditIdentity): one
+	// audit_events row is still one span, so `total` and the page can never
+	// disagree the way the admin user listing's LEFT JOIN made them.
+	order := orderBy(listing.sortBy, listing.sortOrder, spanSortColumns(identity.email), "timestamp", "e.id")
 	listSQL := fmt.Sprintf(`
 SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_id, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error, e.entity_name,
        e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id
-FROM %s
-WHERE %s
-ORDER BY %s
-LIMIT %s OFFSET %s`,
-		identity.email, identity.from, where,
-		orderBy(listing.sortBy, listing.sortOrder, spanSortColumns(identity.email), "timestamp", "e.id"),
-		args.add(listing.limit), args.add(listing.offset))
+FROM (
+    SELECT e.* FROM %s
+    WHERE %s
+    ORDER BY %s
+    LIMIT %s OFFSET %s
+) AS e%s
+ORDER BY %s`,
+		identity.email,
+		identity.source(filters.search != "" || listing.sortBy == "user_email"), where, order,
+		args.add(listing.limit), args.add(listing.offset),
+		identity.join, order)
 
 	pgRows, err := h.pool.Query(ctx, listSQL, args.values...)
 	if err != nil {
@@ -197,6 +204,7 @@ type auditTrace struct {
 	SpanCount      int64      `json:"span_count"`
 	ErrorCount     int64      `json:"error_count"`
 	HasError       bool       `json:"has_error"`
+	UserID         *int64     `json:"user_id"`
 	UserEmail      *string    `json:"user_email"`
 	ProjectID      *int64     `json:"project_id"`
 	EventTypes     []string   `json:"event_types"`
@@ -212,10 +220,11 @@ type auditTrace struct {
 // (its timestamp plus its own duration) minus the earliest span START. A trace
 // whose spans are all instantaneous is 0ms, not NULL.
 //
-// `user_email` is not grouped on and not the MIN of a stored copy: it is the
-// email resolved at read time (auditIdentity) of the trace's first span that
-// names a user, or, when no span does, the first span's actor label. A
-// deleted person's trace therefore has no email.
+// `user_id` is the user of the trace's first span that names one, and
+// `user_label` the first stored actor label, for a trace no span of which
+// names a user. The email is not grouped on and not the MIN of a stored
+// copy: traceEmailSQL resolves it from the account of `user_id` at read time
+// (auditIdentity), so a deleted person's trace has the id and no email.
 //
 // The trace key is traceKeySQL: a row stored with no trace id (before shared
 // 0301 gave every row one) is a trace of its own, keyed 'row-<id>', rather
@@ -230,12 +239,25 @@ SELECT ` + traceKeySQL + ` AS trace_id,
        COUNT(*) AS span_count,
        COUNT(*) FILTER (WHERE e.is_error) AS error_count,
        BOOL_OR(e.is_error) AS has_error,
-       (ARRAY_AGG(%[1]s ORDER BY e.user_id IS NULL, e.timestamp, e.id))[1] AS user_email,
+       (ARRAY_AGG(e.user_id ORDER BY e.timestamp, e.id) FILTER (WHERE e.user_id IS NOT NULL))[1] AS user_id,
+       (ARRAY_AGG(e.user_email ORDER BY e.timestamp, e.id) FILTER (WHERE e.user_email IS NOT NULL))[1] AS user_label,
        MIN(e.project_id) AS project_id,
        ARRAY_AGG(DISTINCT e.event_type) AS event_types
-FROM %[2]s
-WHERE %[3]s
+FROM %s
+WHERE %s
 GROUP BY 1`
+
+// traceEmailSQL is a trace's email over the aggregate `a` and the account
+// `ua` of its user: the account's current email, none for a user id with no
+// account, and the stored label for a trace that names no user. Without the
+// account table a user's email is absent.
+func traceEmailSQL(identity auditIdentity) (email, join string) {
+	if identity.join == "" {
+		return `CASE WHEN a.user_id IS NULL THEN a.user_label END`, ""
+	}
+	return `CASE WHEN a.user_id IS NULL THEN a.user_label ELSE ua.email END`,
+		` LEFT JOIN ` + auditUserTable + ` AS ua ON ua.id = a.user_id`
+}
 
 // traceKeySQL is the trace a row belongs to: its trace id, or for a row
 // stored without one, 'row-<id>' (untracedTraceKeyPrefix). Every trace read
@@ -294,7 +316,7 @@ func (h *Handler) listAuditTraces(
 	}
 	args := &argList{}
 	aggregate := fmt.Sprintf(traceAggregateSQL,
-		identity.email, identity.from, whereClause(filters.conditions("e", identity.email, args, false)))
+		identity.source(filters.search != ""), whereClause(filters.conditions("e", identity.email, args, false)))
 	outerWhere := whereClause(traceDurationConditions(filters, args))
 
 	var total int64
@@ -314,19 +336,28 @@ func (h *Handler) listAuditTraces(
 	// filter are aggregates of `a`), so the lookup runs once per row of the
 	// page, not once per trace in the window. Both arms of its WHERE are index
 	// lookups: trace_id, and the primary key for an untraced row's trace.
+	//
+	// The account is joined to the page's rows only, unless the sort is on
+	// the email: then every trace needs it before the cut (`named`).
+	email, accountJoin := traceEmailSQL(identity)
+	named := `SELECT a.*, NULL::text AS user_email FROM a`
+	if listing.sortBy == "user_email" {
+		named = `SELECT a.*, ` + email + ` AS user_email FROM a` + accountJoin
+	}
 	order := orderBy(listing.sortBy, listing.sortOrder, sortableTraceColumns, "start_time", "a.trace_id")
 	listSQL := fmt.Sprintf(`
 WITH a AS (%s),
+named AS (%s),
 page AS (
-    SELECT a.* FROM a
+    SELECT a.* FROM named AS a
     WHERE %s
     ORDER BY %s
     LIMIT %s OFFSET %s
 )
 SELECT a.trace_id, a.start_time, a.duration_ms, a.span_count, a.error_count, a.has_error,
-       a.user_email, a.project_id, a.event_types,
+       a.user_id, %s AS user_email, a.project_id, a.event_types,
        root.action, root.event_type, root.http_method, root.status_code
-FROM page AS a
+FROM page AS a%s
 LEFT JOIN LATERAL (
     SELECT s.action, s.event_type, s.http_method, s.status_code
     FROM %s AS s
@@ -335,7 +366,8 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) AS root ON TRUE
 ORDER BY %s`,
-		aggregate, outerWhere, order, args.add(listing.limit), args.add(listing.offset), auditTable, order)
+		aggregate, named, outerWhere, order, args.add(listing.limit), args.add(listing.offset),
+		email, accountJoin, auditTable, order)
 
 	pgRows, err := h.pool.Query(ctx, listSQL, args.values...)
 	if err != nil {
@@ -356,7 +388,7 @@ func scanAuditTraces(pgRows pgx.Rows) ([]auditTrace, error) {
 		var trace auditTrace
 		if err := pgRows.Scan(
 			&trace.TraceID, &trace.StartTime, &trace.DurationMS, &trace.SpanCount,
-			&trace.ErrorCount, &trace.HasError, &trace.UserEmail, &trace.ProjectID,
+			&trace.ErrorCount, &trace.HasError, &trace.UserID, &trace.UserEmail, &trace.ProjectID,
 			&trace.EventTypes, &trace.RootAction, &trace.RootEventType,
 			&trace.RootHTTPMethod, &trace.RootStatusCode,
 		); err != nil {
@@ -481,7 +513,7 @@ func (h *Handler) countHeatmapCells(
 	// trace listing it is kept out of the span-level WHERE.
 	spanLevelDuration := template == spanHeatmapSQL
 	query := fmt.Sprintf(template,
-		identity.from,
+		identity.source(filters.search != ""),
 		whereClause(filters.conditions("e", identity.email, args, spanLevelDuration)),
 		bucketExpression(columns[0], interval),
 		bandExpression(columns[1]))

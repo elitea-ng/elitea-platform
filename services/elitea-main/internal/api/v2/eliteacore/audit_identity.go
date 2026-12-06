@@ -33,11 +33,11 @@ import (
 // auditUserTable is the account table a row's user id names.
 const auditUserTable = `public.auth_core__user`
 
-// auditIdentity is how one read finds the email of a row: the FROM clause
-// (the audit table as `e`, joined to the account table as `u` when it exists)
-// and the SQL expression of the row's email.
+// auditIdentity is how one read finds the email of a row: the JOIN of the
+// account table as `u` (empty when the table does not exist) and the SQL
+// expression of the row's email over `e` and `u`.
 type auditIdentity struct {
-	from  string
+	join  string
 	email string
 }
 
@@ -51,22 +51,41 @@ const (
 // auditIdentityFor is the identity source with or without the account table.
 func auditIdentityFor(userTablePresent bool) auditIdentity {
 	if !userTablePresent {
-		return auditIdentity{from: auditTable + ` AS e`, email: auditEmailAlone}
+		return auditIdentity{email: auditEmailAlone}
 	}
 	return auditIdentity{
-		from:  auditTable + ` AS e LEFT JOIN ` + auditUserTable + ` AS u ON u.id = e.user_id`,
+		join:  ` LEFT JOIN ` + auditUserTable + ` AS u ON u.id = e.user_id`,
 		email: auditEmailJoined,
 	}
 }
 
-// resolveAuditIdentity probes for the account table. A failed probe is a
+// source is the FROM clause of a span-level statement: the audit table as
+// `e`, joined to the account table only when the statement needs the email
+// (a search, or a sort on it). A count or a heatmap with no search never
+// pays for the join.
+func (i auditIdentity) source(needsEmail bool) string {
+	if needsEmail {
+		return auditTable + ` AS e` + i.join
+	}
+	return auditTable + ` AS e`
+}
+
+// resolveAuditIdentity probes for the account table. A present table is
+// remembered for the handler's life (it does not go away); an absent one is
+// probed again, so a table created later is used. A failed probe is a
 // failure, not an absent table: answering "no table" for a dropped
 // connection would show every person as deleted with nothing reporting it.
 func (h *Handler) resolveAuditIdentity(ctx context.Context) (auditIdentity, error) {
+	if h.auditAccountsPresent.Load() {
+		return auditIdentityFor(true), nil
+	}
 	var present bool
 	if err := h.pool.QueryRow(ctx,
 		`SELECT to_regclass($1) IS NOT NULL`, auditUserTable).Scan(&present); err != nil {
 		return auditIdentity{}, fmt.Errorf("probe the account table: %w", err)
+	}
+	if present {
+		h.auditAccountsPresent.Store(true)
 	}
 	return auditIdentityFor(present), nil
 }
