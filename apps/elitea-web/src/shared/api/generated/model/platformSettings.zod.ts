@@ -56,7 +56,7 @@ export const PlatformSettings = zod
     mcp_enabled: zod.boolean(),
     support_chat_enabled: zod.boolean(),
     client_telemetry: ClientTelemetry.optional().describe(
-      "Client contract 1.79 (ADR-0058 §12). The client telemetry policy of the caller's own kind, from its credential: `web` for a browser session and for a caller with no client kind, the desktop or mobile entry for a native session (the desktop build of the web application runs under the desktop policy). Added after the project overlay, so a project's settings cannot change it. Optional for the same reason as mcp_in_menu_enabled.",
+      "Client contract 1.79 (ADR-0058 §12). The client telemetry policy of the caller's own kind, from its credential: `web` for a browser session and for a caller with no client kind, the desktop or mobile entry for a native session (the desktop build of the web application runs under the desktop policy), and `forbidden` for a native session of another platform or while the setting cannot be read. Added after the project overlay, so a project's settings cannot change it. Optional for the same reason as mcp_in_menu_enabled.",
     ),
     mcp_in_menu_enabled: zod
       .boolean()

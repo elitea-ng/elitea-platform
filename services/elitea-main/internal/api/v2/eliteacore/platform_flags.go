@@ -384,23 +384,18 @@ func (h *Handler) holdsMaintenanceBypass(ctx context.Context) bool {
 }
 
 // clientTelemetryEntry is the caller's client telemetry entry (ADR-0058 §12,
-// E9.1a) for the platform settings response. The kind comes from the
-// credential (clienttelemetry.KindOfCaller): a browser session is web, and so
-// is a caller with no client kind (signed out, a personal access token),
-// because the web application is what reads this response in a browser. A
-// desktop or mobile session gets its own kind's entry, so the desktop build of
-// the web application never runs under the web policy. A store that cannot be
-// read answers the section's defaults.
+// E9.1a) for the platform settings response (clienttelemetry.EntryForCaller):
+// a browser session, and a caller with no client kind, gets the web entry; a
+// desktop or mobile session its own kind's, so the desktop build of the web
+// application never runs under the web policy; a native session of no known
+// kind gets forbidden. A store that cannot be read answers forbidden, never
+// a default that may be more permissive than what the administrator saved.
 func (h *Handler) clientTelemetryEntry(ctx context.Context) platformconfig.ClientTelemetry {
 	policy, err := platformconfig.LoadClientTelemetryPolicy(ctx, h.pool)
 	if err != nil {
-		policy = platformconfig.DefaultClientTelemetryPolicy()
+		slog.ErrorContext(ctx, "platform_settings: client telemetry read failed; reporting forbidden", "err", err)
+		policy = platformconfig.UnreadableClientTelemetryPolicy()
 	}
-	kind := clienttelemetry.KindWeb
-	if user, ok := auth.UserFromContext(ctx); ok {
-		if callerKind, known := clienttelemetry.KindOfCaller(user); known {
-			kind = callerKind
-		}
-	}
-	return clienttelemetry.EntryFor(policy, kind)
+	user, ok := auth.UserFromContext(ctx)
+	return clienttelemetry.EntryForCaller(policy, user, ok)
 }

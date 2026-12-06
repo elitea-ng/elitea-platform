@@ -18,11 +18,16 @@ export const TOKEN_MARKER = '[token]';
 export const HOME_MARKER = '~';
 
 // The home directory in the three platforms' spellings, also inside a
-// `file://` URL and a stack frame. The user name ends at a separator, a space,
-// a quote, a bracket or the `:line:column` of a frame.
+// `file://` URL and a stack frame. A POSIX home counts only where a path
+// starts (the text's start, a space, a bracket, a quote, `@`, `=`, `:` or the
+// slash of `file://`), so a web address's `/home/...` path is kept. The user
+// name ends at a separator, a space, a quote, a bracket or the `:line:column`
+// of a frame.
 const WINDOWS_HOME = /\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s:'"()<>]+/gi;
-const MAC_HOME = /\/Users\/[^/\s:'"()<>]+/g;
-const LINUX_HOME = /\/home\/[^/\s:'"()<>]+/g;
+const MAC_HOME = /(^|[\s('"@=:]|file:\/\/)\/Users\/[^/\s:'"()<>]+/g;
+const LINUX_HOME = /(^|[\s('"@=:]|file:\/\/)\/home\/[^/\s:'"()<>]+/g;
+// The user and password of a URL (`scheme://user:pass@host`).
+const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@"'<>()]+@/gi;
 
 // `Authorization: Bearer x`, `authorization=x`: the whole value, its scheme
 // included.
@@ -44,10 +49,18 @@ const HAS_DIGIT = /[0-9]/;
 
 /** One string of a report with every text rule applied. */
 export function scrubText(text: string): string {
+  return scrubCredentials(
+    text
+      .replace(WINDOWS_HOME, HOME_MARKER)
+      .replace(MAC_HOME, (_match, start: string) => `${start}${HOME_MARKER}`)
+      .replace(LINUX_HOME, (_match, start: string) => `${start}${HOME_MARKER}`),
+  );
+}
+
+/** Every rule but the home directory's (a route is never a file path). */
+function scrubCredentials(text: string): string {
   return text
-    .replace(WINDOWS_HOME, HOME_MARKER)
-    .replace(MAC_HOME, HOME_MARKER)
-    .replace(LINUX_HOME, HOME_MARKER)
+    .replace(URL_USERINFO, (_match, scheme: string) => `${scheme}${REDACTED}@`)
     .replace(AUTHORIZATION, (_match, name: string, separator: string) => `${name}${separator}${REDACTED}`)
     .replace(BEARER, `Bearer ${REDACTED}`)
     .replace(JWT, JWT_MARKER)
@@ -61,11 +74,12 @@ const QUERY_AND_FRAGMENT = /[?#].*$/s;
 
 /**
  * A route as a report may carry it: never a full URL. The origin, the query
- * and the fragment go; what is left goes through {@link scrubText}. The
+ * and the fragment go; what is left goes through the credential rules of
+ * {@link scrubText} (not the home rule: `/home/dashboard` is a route). The
  * server keeps it only if it is one of its route templates (E9.1b).
  */
 export function scrubRoute(route: string): string {
-  return scrubText(route.replace(ORIGIN, '').replace(QUERY_AND_FRAGMENT, ''));
+  return scrubCredentials(route.replace(ORIGIN, '').replace(QUERY_AND_FRAGMENT, ''));
 }
 
 /** The UTF-8 length of `text`, without a TextEncoder (not in every runtime). */

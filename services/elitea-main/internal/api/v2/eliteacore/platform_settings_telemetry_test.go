@@ -11,8 +11,8 @@ import (
 // TestPlatformSettingsCarriesTheCallersClientTelemetry (ADR-0058 §12, E9.1a):
 // a browser, or a caller with no client kind, gets the web entry; a desktop or
 // mobile session gets its own kind's, so the desktop build of the web
-// application never runs under the web policy. With no store the section's
-// defaults apply.
+// application never runs under the web policy; a native session of platform
+// `other` gets forbidden. With no store the section's defaults apply.
 func TestPlatformSettingsCarriesTheCallersClientTelemetry(t *testing.T) {
 	for name, test := range map[string]struct {
 		user   *auth.User
@@ -23,6 +23,8 @@ func TestPlatformSettingsCarriesTheCallersClientTelemetry(t *testing.T) {
 		"personal token":  {&auth.User{UserID: "1", CredentialKind: auth.CredentialKindToken}, "default_on"},
 		"desktop session": {&auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "macos"}, "default_off"},
 		"mobile session":  {&auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "android"}, "default_off"},
+		// A native session of no known kind fails closed, never web.
+		"other session": {&auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "other"}, "forbidden"},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		if test.user != nil {

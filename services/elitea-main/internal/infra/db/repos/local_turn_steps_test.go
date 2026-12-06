@@ -174,3 +174,28 @@ func TestLocalTurnOutcomeKindsAreTheContract(t *testing.T) {
 		t.Fatalf("outcome kinds = %s, want %s", got, want)
 	}
 }
+
+// An unknown outcome_kind on a record dropped whole (over the summary bound)
+// is not counted: the counter counts kinds dropped from STORED records.
+func TestLocalTurnStepRecordsCountUnknownKindsOfStoredRecordsOnly(t *testing.T) {
+	t.Parallel()
+	// json.Marshal escapes '<' as six bytes, so six 512-byte fields of it
+	// exceed runevidence.MaxSummaryBytes after cleaning.
+	big := strings.Repeat("<", 512)
+	step := map[string]any{"v": 1, "tool": big, "outcome": big, "bundle_id": big, "window_title": big,
+		"action": big, "ref": big, "outcome_kind": "exploded"}
+	raw, err := json.Marshal(map[string]any{"run-1": map[string]any{"tool_name": "computer_type", "computer_step": step}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, err := decodeOrderedCurrentAgentToolCalls(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := localTurnStepScope{executionID: strings.Repeat("c", 32), projectID: 1, actorUserID: 7}
+	records, dropped, unknown := localTurnStepRecords(scope, calls, time.Now())
+	if len(records) != 0 || len(dropped) != 1 || unknown != 0 {
+		t.Fatalf("records = %d, dropped = %v, unknown = %d; want the record dropped and nothing counted",
+			len(records), dropped, unknown)
+	}
+}

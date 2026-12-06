@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strconv"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -58,29 +57,30 @@ var localTurnOutcomeKindSet = func() map[string]bool {
 
 // localTurnOutcomeKindsDropped counts the `outcome_kind` values outside the
 // enumeration that were dropped from a stored record (never the commit). The
-// OTel counter is what operators read; the atomic is for tests.
+// OTel counter is what operators read; the atomic is for tests. The counter
+// is created at start (the house pattern: an init()-time delegate of the
+// global MeterProvider) and each stored batch adds its count, zero included,
+// so the series exists from the first desktop commit with step records, not
+// only from the first drop.
 var (
 	localTurnOutcomeKindsDropped     atomic.Int64
-	localTurnOutcomeKindDroppedOnce  sync.Once
 	localTurnOutcomeKindDroppedCount metric.Int64Counter
 )
+
+func init() {
+	localTurnOutcomeKindDroppedCount, _ = otel.Meter("elitea-main").Int64Counter("local_turn.outcome_kind.dropped",
+		metric.WithDescription("Step record outcome_kind values of desktop local turn commits that were not in "+
+			"the closed enumeration and were dropped (the commit was kept)."))
+}
 
 // LocalTurnOutcomeKindsDropped answers how many unknown outcome kinds this
 // process dropped.
 func LocalTurnOutcomeKindsDropped() int64 { return localTurnOutcomeKindsDropped.Load() }
 
-func countDroppedOutcomeKind(ctx context.Context) {
-	localTurnOutcomeKindsDropped.Add(1)
-	localTurnOutcomeKindDroppedOnce.Do(func() {
-		counter, err := otel.Meter("elitea-main").Int64Counter("local_turn.outcome_kind.dropped",
-			metric.WithDescription("Step record outcome_kind values of desktop local turn commits that were not in "+
-				"the closed enumeration and were dropped (the commit was kept)."))
-		if err == nil {
-			localTurnOutcomeKindDroppedCount = counter
-		}
-	})
+func countDroppedOutcomeKinds(ctx context.Context, count int) {
+	localTurnOutcomeKindsDropped.Add(int64(count))
 	if localTurnOutcomeKindDroppedCount != nil {
-		localTurnOutcomeKindDroppedCount.Add(ctx, 1)
+		localTurnOutcomeKindDroppedCount.Add(ctx, int64(count))
 	}
 }
 
@@ -152,19 +152,25 @@ func localTurnStepRecords(record localTurnStepScope, toolCalls []currentAgentToo
 			continue
 		}
 		cleaned := cleanLocalTurnStep(object, kind.fields)
+		unknownKind := false
 		if outcomeKind, present := cleaned["outcome_kind"]; present {
 			if name, ok := outcomeKind.(string); !ok || !localTurnOutcomeKindSet[name] {
 				delete(cleaned, "outcome_kind")
-				unknownKinds++
+				unknownKind = true
 			}
 		} else if _, sent := object["outcome_kind"]; sent {
 			// Sent but not a scalar the record keeps (an object, a list).
-			unknownKinds++
+			unknownKind = true
 		}
 		summary, err := json.Marshal(cleaned)
 		if err != nil || len(summary) > runevidence.MaxSummaryBytes {
 			dropped = append(dropped, call.key)
 			continue
+		}
+		// Counted only for a record that is stored: a record dropped whole
+		// is in dropped, not here.
+		if unknownKind {
+			unknownKinds++
 		}
 		started, ended := now, now
 		if at := parseCurrentAgentTime(call.entry["timestamp_start"]); at != nil {
@@ -262,9 +268,7 @@ type localTurnStepScope struct {
 // record it cannot keep is dropped with a warning, never the turn.
 func appendLocalTurnSteps(ctx context.Context, tx pgx.Tx, scope localTurnStepScope, toolCalls []currentAgentToolCall) error {
 	records, dropped, unknownKinds := localTurnStepRecords(scope, toolCalls, time.Now().UTC())
-	for range unknownKinds {
-		countDroppedOutcomeKind(ctx)
-	}
+	countDroppedOutcomeKinds(ctx, unknownKinds)
 	if unknownKinds > 0 {
 		slog.WarnContext(ctx, "local turn: unknown step record outcome_kind dropped",
 			"execution_id", scope.executionID, "count", unknownKinds)

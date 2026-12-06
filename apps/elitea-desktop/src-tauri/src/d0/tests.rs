@@ -6674,6 +6674,24 @@ async fn a_bypass_turn_asks_nothing_and_keeps_forbidden_rules() {
     assert_eq!(bodies.len(), 3);
     assert!(!bodies[1].to_string().contains("forbidden_by_rule"));
     assert!(bodies[2].to_string().contains("forbidden_by_rule"));
+    // ADR-0058 E9.8a: the rule's refusal is a `local_step` with
+    // `refused_policy`; the command that ran has none.
+    let commit = &seen(
+        &h.server,
+        &format!("/local_turn_commit/prompt_lib/1/{EXECUTION}"),
+    )[0];
+    let body: Value = serde_json::from_str(&commit.body).unwrap();
+    assert_eq!(
+        body["tool_calls"]["call-publish"][super::outcome_kind::LOCAL_STEP_KEY],
+        json!({"v": 1, "tool": "run_command", "outcome_kind": "refused_policy"}),
+        "{body}"
+    );
+    assert!(
+        body["tool_calls"]["call-reset"]
+            .get(super::outcome_kind::LOCAL_STEP_KEY)
+            .is_none(),
+        "{body}"
+    );
     // The folder's session leaves bypass mode with the turn.
     let (session, _) = h.host.process_session(&h.workspace_id).expect("session");
     assert_eq!(

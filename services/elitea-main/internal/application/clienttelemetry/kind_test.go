@@ -78,3 +78,32 @@ func TestPolicyForAnswersEachKind(t *testing.T) {
 		t.Fatalf("default desktop entry = %+v", entry)
 	}
 }
+
+// TestEntryForCallerFailsClosedForANativeSessionOfNoKind: a signed-out
+// caller, a browser and a token get web; a native session gets its kind; a
+// native session of platform `other` gets forbidden at the section's level,
+// never the web entry.
+func TestEntryForCallerFailsClosedForANativeSessionOfNoKind(t *testing.T) {
+	policy := platformconfig.ClientTelemetryPolicy{
+		Web: platformconfig.TelemetryDefaultOn, Desktop: platformconfig.TelemetryRequired,
+		Mobile: platformconfig.TelemetryDefaultOff, Level: platformconfig.TelemetryLevelErrorsAndPerformance,
+	}
+	for name, test := range map[string]struct {
+		user          auth.User
+		authenticated bool
+		want          string
+	}{
+		"signed out":     {auth.User{}, false, platformconfig.TelemetryDefaultOn},
+		"browser":        {auth.User{UserID: "1", CredentialKind: auth.CredentialKindSession}, true, platformconfig.TelemetryDefaultOn},
+		"personal token": {auth.User{UserID: "1", CredentialKind: auth.CredentialKindToken}, true, platformconfig.TelemetryDefaultOn},
+		"desktop":        {auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "linux"}, true, platformconfig.TelemetryRequired},
+		"mobile":         {auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "ios"}, true, platformconfig.TelemetryDefaultOff},
+		"native other":   {auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative, NativePlatform: "other"}, true, platformconfig.TelemetryForbidden},
+		"native none":    {auth.User{UserID: "1", CredentialKind: auth.CredentialKindNative}, true, platformconfig.TelemetryForbidden},
+	} {
+		got := EntryForCaller(policy, test.user, test.authenticated)
+		if got.Policy != test.want || got.Level != platformconfig.TelemetryLevelErrorsAndPerformance {
+			t.Errorf("%s: entry = %+v, want %s at errors_and_performance", name, got, test.want)
+		}
+	}
+}

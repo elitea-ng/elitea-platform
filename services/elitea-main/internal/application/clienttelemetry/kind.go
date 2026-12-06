@@ -3,7 +3,16 @@
 // bundle: the desktop renders the desktop build of the web application, and
 // inside it the desktop policy applies, never the web one. So the kind is
 // derived from the credential the server verified, never from a header, a
-// query parameter or a body field the client sends.
+// query parameter or a body field of the request.
+//
+// For a native app that credential is its device session, and the session's
+// platform is what the device declared when it signed in (a native client is
+// public: nothing the server holds proves which build is on the other end).
+// It is fixed for the session's life, and an honest build declares its own
+// platform. The policy is the consent rule those builds apply. A modified
+// client is outside it whatever kind it claims, and what any report may hold
+// is bounded by the server's own checks on receipt (E9.1b), not by this kind.
+// A native session whose platform maps to no kind (`other`) gets forbidden.
 //
 // The receiving route (E9.1b) and the device signal stories (E9.12) call
 // KindOfCaller and PolicyFor; the token response and the platform settings
@@ -80,4 +89,23 @@ func PolicyFor(policy platformconfig.ClientTelemetryPolicy, kind Kind) string {
 // section's level.
 func EntryFor(policy platformconfig.ClientTelemetryPolicy, kind Kind) platformconfig.ClientTelemetry {
 	return policy.Entry(PolicyFor(policy, kind))
+}
+
+// EntryForCaller answers the entry the platform settings response carries.
+// A caller with no client kind (signed out, a personal access token, a run
+// token) gets the web entry, because the web application is what reads that
+// response in a browser. A native session whose platform maps to no kind
+// gets forbidden at the section's level, never the web entry: the token
+// response gives that device no entry either.
+func EntryForCaller(policy platformconfig.ClientTelemetryPolicy, user auth.User, authenticated bool) platformconfig.ClientTelemetry {
+	if !authenticated {
+		return EntryFor(policy, KindWeb)
+	}
+	if kind, ok := KindOfCaller(user); ok {
+		return EntryFor(policy, kind)
+	}
+	if user.CredentialKind == auth.CredentialKindNative {
+		return platformconfig.ClientTelemetry{Policy: platformconfig.TelemetryForbidden, Level: policy.Level}
+	}
+	return EntryFor(policy, KindWeb)
 }

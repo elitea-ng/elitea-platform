@@ -115,6 +115,18 @@ func DefaultClientTelemetryPolicy() ClientTelemetryPolicy {
 	}
 }
 
+// UnreadableClientTelemetryPolicy is what applies while the section cannot be
+// read: every kind forbidden. A failed read never hands a client a default
+// that may be more permissive than what the administrator saved.
+func UnreadableClientTelemetryPolicy() ClientTelemetryPolicy {
+	return ClientTelemetryPolicy{
+		Web:     TelemetryForbidden,
+		Desktop: TelemetryForbidden,
+		Mobile:  TelemetryForbidden,
+		Level:   TelemetryLevelErrors,
+	}
+}
+
 // Entry answers the object one kind receives.
 func (p ClientTelemetryPolicy) Entry(policy string) ClientTelemetry {
 	return ClientTelemetry{Policy: policy, Level: p.Level}
@@ -126,6 +138,14 @@ func (p ClientTelemetryPolicy) Entry(policy string) ClientTelemetry {
 // the defaults.
 func LoadClientTelemetryPolicy(ctx context.Context, pool *pgxpool.Pool) (ClientTelemetryPolicy, error) {
 	values, err := Load(ctx, pool, SectionClientTelemetry)
+	if err != nil {
+		return DefaultClientTelemetryPolicy(), err
+	}
+	return ClientTelemetryPolicyFromValues(values), nil
+}
+
+func loadClientTelemetryPolicyVia(ctx context.Context, query QueryFunc) (ClientTelemetryPolicy, error) {
+	values, err := LoadVia(ctx, query, SectionClientTelemetry)
 	if err != nil {
 		return DefaultClientTelemetryPolicy(), err
 	}

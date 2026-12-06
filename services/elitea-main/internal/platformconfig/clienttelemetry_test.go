@@ -1,6 +1,8 @@
 package platformconfig
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -73,5 +75,36 @@ func TestClientTelemetryOverlayKeepsDefaultsForInvalidStoredValues(t *testing.T)
 	}
 	if bad := ClientTelemetryPolicyFromValues(Values{KeyTelemetryDefaultLevel: "off"}); bad.Level != TelemetryLevelErrors {
 		t.Fatalf("a stored level outside the enumeration must keep the default, got %q", bad.Level)
+	}
+}
+
+// A failed read of the client_telemetry section keeps the native policy that
+// loaded (review finding: one optional section must not cost the device lock
+// and minimum version) and forbids telemetry for every kind.
+func TestNativePolicyKeepsItsValuesWhenTheTelemetryReadFails(t *testing.T) {
+	policy, err := LoadNativeClientPolicyVia(t.Context(), func(_ context.Context, _ string, args ...any) (Rows, error) {
+		if args[0] == SectionClientTelemetry {
+			return nil, errors.New("connection lost")
+		}
+		return &fakeRows{rows: [][2]string{{KeyNativeMinClientVersion, `"2.1.0"`}}}, nil
+	})
+	if err != nil {
+		t.Fatalf("err = %v, want the native policy kept", err)
+	}
+	if policy.MinClientVersion != "2.1.0" {
+		t.Errorf("min_client_version = %q, want the stored 2.1.0", policy.MinClientVersion)
+	}
+	if policy.Telemetry != UnreadableClientTelemetryPolicy() {
+		t.Errorf("telemetry = %+v, want every kind forbidden", policy.Telemetry)
+	}
+	for _, kind := range []string{policy.Telemetry.Web, policy.Telemetry.Desktop, policy.Telemetry.Mobile} {
+		if kind != TelemetryForbidden {
+			t.Errorf("unreadable policy has %q, want forbidden", kind)
+		}
+	}
+	if _, err := LoadNativeClientPolicyVia(t.Context(), func(context.Context, string, ...any) (Rows, error) {
+		return nil, errors.New("connection lost")
+	}); err == nil {
+		t.Error("a failed read of the native section itself must still answer its error")
 	}
 }

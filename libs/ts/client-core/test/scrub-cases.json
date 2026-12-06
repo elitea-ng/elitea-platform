@@ -89,6 +89,52 @@
       }
     },
     {
+      "name": "URL credentials: the user and password of an address",
+      "input": {
+        "error_class": "Error",
+        "message": "connect failed: postgres://app:Hunter2pw@db.internal:5432/x and https://user:secret@host.example.com/path",
+        "app_version": "1.4.0",
+        "platform": "web"
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "connect failed: postgres://[redacted]@db.internal:5432/x and https://[redacted]@host.example.com/path",
+        "app_version": "1.4.0",
+        "platform": "web"
+      }
+    },
+    {
+      "name": "A web address's /home path and a /home route are not a home directory",
+      "input": {
+        "error_class": "Error",
+        "message": "x",
+        "stack": "    at x (https://app.example.com/home/assets/a.js:1:2)",
+        "app_version": "1",
+        "platform": "web",
+        "route": "/home/dashboard",
+        "breadcrumbs": [
+          {
+            "type": "navigation",
+            "route": "/home/:tab"
+          }
+        ]
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "x",
+        "stack": "    at x (https://app.example.com/home/assets/a.js:1:2)",
+        "app_version": "1",
+        "platform": "web",
+        "route": "/home/dashboard",
+        "breadcrumbs": [
+          {
+            "type": "navigation",
+            "route": "/home/:tab"
+          }
+        ]
+      }
+    },
+    {
       "name": "Conversation content: fields outside the report and breadcrumb shapes are dropped",
       "input": {
         "error_class": "Error",

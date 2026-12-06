@@ -33,7 +33,7 @@ describe('scrubReport: no sensitive value survives', () => {
   it('leaves no home user name, query value or credential of the case inputs', () => {
     for (const testCase of cases) {
       const out = JSON.stringify(scrubReport(testCase.input));
-      for (const leaked of ['alice', 'bob', 'carol', 'dave', 'abc123', 'hunter2', 'sk-live-1', 'eyJhbGci', 'my private plan', 'user typed hello', 's3cr3t']) {
+      for (const leaked of ['alice', 'bob', 'carol', 'dave', 'abc123', 'hunter2', 'sk-live-1', 'Hunter2pw', 'user:secret', 'eyJhbGci', 'my private plan', 'user typed hello', 's3cr3t']) {
         assert.ok(!out.includes(leaked), `${testCase.name}: ${leaked}`);
       }
     }
@@ -89,6 +89,19 @@ describe('scrubText', () => {
     assert.equal(scrubText('C:\\Users\\alice\\x'), '~\\x');
     assert.equal(scrubText('file:///C:/Users/alice/x.js'), 'file:///~/x.js');
     assert.equal(scrubText('at fn (/Users/alice/app.js:1:2)'), 'at fn (~/app.js:1:2)');
+  });
+
+  it('replaces the user and password of an address', () => {
+    assert.equal(scrubText('postgres://app:pw@db:5432/x'), 'postgres://[redacted]@db:5432/x');
+    assert.equal(scrubText('https://token@host/p'), 'https://[redacted]@host/p');
+    assert.equal(scrubText('fn@https://host/a.js:1:2'), 'fn@https://host/a.js:1:2');
+  });
+
+  it('keeps a /home or /Users path inside a web address', () => {
+    assert.equal(scrubText('https://h.example.com/home/a.js:1:2'), 'https://h.example.com/home/a.js:1:2');
+    assert.equal(scrubText('https://h.example.com/Users/list'), 'https://h.example.com/Users/list');
+    assert.equal(scrubText('fn@/home/alice/a.js'), 'fn@~/a.js');
+    assert.equal(scrubText('"/Users/alice/a"'), '"~/a"');
   });
 
   it('keeps a frame position after a removed query', () => {

@@ -16253,7 +16253,9 @@ components:
             of the caller's own kind, from its credential: `web` for a browser
             session and for a caller with no client kind, the desktop or
             mobile entry for a native session (the desktop build of the web
-            application runs under the desktop policy). Added after the
+            application runs under the desktop policy), and `forbidden` for a
+            native session of another platform or while the setting cannot
+            be read. Added after the
             project overlay, so a project's settings cannot change it.
             Optional for the same reason as mcp_in_menu_enabled.
         mcp_in_menu_enabled:
@@ -24870,9 +24872,12 @@ components:
             - $ref: '#/components/schemas/ClientTelemetry'
           description: >-
             Client contract 1.79 (ADR-0058 §12). The client telemetry policy
-            of this device's own kind, derived on the server from the
-            platform the device signed in with (macos, windows, linux:
-            desktop; ios, android: mobile), never from a value the app sends.
+            of this device's own kind, which the server takes from the
+            platform recorded on the device session at sign-in (macos,
+            windows, linux: desktop; ios, android: mobile), not from any
+            per-request value. That platform is what the device declared when
+            it signed in: the policy is the consent rule an honest build
+            applies, and the server's own checks bound what a report holds.
             Absent for a device of another platform, and from a server
             before 1.79.
     LocalWorkPolicy:

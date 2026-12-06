@@ -29,10 +29,13 @@ A managed device (mobile device management, or a desktop configuration profile) 
 
 ### Which policy applies to an app
 
-The policy follows the device, not the app build. The server works out the kind from the credential, never from a value the app sends:
+The policy follows the device, not the app build. The server works out the kind from the session the request signed in with, not from anything the request carries:
 
 - a browser session is the web application;
-- a desktop or mobile app session takes the kind of the platform it signed in with (macOS, Windows and Linux are desktop; iOS and Android are mobile). The desktop app's own web pages run under the desktop policy.
+- a desktop or mobile app session takes the kind of the platform the device declared when it signed in, which is recorded on its session (macOS, Windows and Linux are desktop; iOS and Android are mobile). The desktop app's own web pages run under the desktop policy;
+- an app session of any other platform gets `forbidden`, and so does every app while the setting cannot be read.
+
+The policy is a consent rule that the Elitea apps apply. A modified app is outside it whatever platform it declares, and what any report may hold is limited by the server's own checks when it receives one.
 
 A signed-in app reads its own entry from its sign-in and refresh responses (`client_policy.client_telemetry`), and the web application from the platform settings. Before sign-in, the apps read the desktop and mobile entries from the public discovery document, so they can show the consent screen. That document is anonymous, so it holds only the two values per native kind and nothing else, and it is cached: a saved change reaches a client that has not signed in within the document's existing cache lifetime, and every signed-in app on its next token refresh.
 

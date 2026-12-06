@@ -118,7 +118,7 @@ export const NativeClientPolicy = zod
         "Client contract 1.45 (ADR-0052 decision 7). The IT support line the apps show in About and Settings; empty means none. The same value as the discovery document's `client_policy.support_contact`. A device's managed `support_contact` wins over it.",
       ),
     client_telemetry: ClientTelemetry.optional().describe(
-      "Client contract 1.79 (ADR-0058 §12). The client telemetry policy of this device's own kind, derived on the server from the platform the device signed in with (macos, windows, linux: desktop; ios, android: mobile), never from a value the app sends. Absent for a device of another platform, and from a server before 1.79.",
+      "Client contract 1.79 (ADR-0058 §12). The client telemetry policy of this device's own kind, which the server takes from the platform recorded on the device session at sign-in (macos, windows, linux: desktop; ios, android: mobile), not from any per-request value. That platform is what the device declared when it signed in: the policy is the consent rule an honest build applies, and the server's own checks bound what a report holds. Absent for a device of another platform, and from a server before 1.79.",
     ),
   })
   .describe(
