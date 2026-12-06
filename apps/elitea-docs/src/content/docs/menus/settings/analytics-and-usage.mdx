@@ -33,6 +33,17 @@ The LLM calls, tokens, active users and cost figures count completed model calls
 The Costs tab's **Cost by Agent** and **Cost by Tool** tables answer which agent or tool a call is attributable to (#875), the same estimate the by-model and by-user tables already give — derived from the request log and the price catalogue, not the figure the Usage tab's budget meter accounts. Cost by agent covers calls made from a runtime execution, which most direct `/llm` traffic is not; cost by tool attributes an execution's whole LLM spend to every tool that execution called, so a tool used inside a longer turn is not "what that one tool call cost" in isolation. Both tables are absent — not a zero row — for a deployment or a window that cannot correlate either dimension yet. Setting a spend LIMIT per agent or per tool is not available; see [Budgets and LLM Governance](/admin/budgets-and-governance).
 </Note>
 
+### One person's detail on the Users tab
+
+Select a row on the Users tab to open that person's detail for the selected range and project:
+
+- **Daily Activity** draws the person's completed model calls per UTC day (**LLM**), with the calls of scheduled, webhook and other unattended runs left out, as in the Users list. When tool calls are recorded it also draws their tool calls per day (**Tool**). A series that is not recorded is not drawn, rather than drawn as a line at zero.
+- **Tools Used** lists the tools run for the person (a tool test, an MCP tool call, a toolkit run they started), with the number of calls. A tool called inside an agent's turn records the agent run, not a person, so it is counted on the Tools tab and not here.
+- **Agents Used** lists the agents the person's model calls were made for, with the number of calls.
+- The header shows the person's name, or their email when they have no name.
+
+When a dimension is not recorded for the range, the card says so (**Tool calls are not recorded for this period.**, **Agent runs are not recorded for model calls in this period.**) instead of **No tool usage** or **No agent activity**, which mean the person really had none. Tools are not recorded before the platform began recording tool calls, and agents are not recorded when no model call in the project's range can be traced to an agent run.
+
 ## Usage
 
 Settings › Usage requires the `cost_budgets_enabled` admin flag and shows spend against the current monthly billing period for platform-shared models only — models configured with your own provider credentials are billed by that provider and are not included.

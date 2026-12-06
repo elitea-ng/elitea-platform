@@ -57,6 +57,10 @@ func (s stubRepo) GetUserActivity(_ context.Context, _ domain.QueryParams) ([]do
 	return nil, false, s.err
 }
 
+func (s stubRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, _ int64) (domain.UserDetail, error) {
+	return domain.UserDetail{}, s.err
+}
+
 func (s stubRepo) GetExecutionAnalytics(_ context.Context, _, executionID string) (domain.ExecutionAnalytics, error) {
 	return domain.ExecutionAnalytics{ExecutionID: executionID}, s.err
 }
@@ -436,6 +440,11 @@ func (r recordingRepo) GetToolAnalytics(_ context.Context, params domain.QueryPa
 func (r recordingRepo) GetUserActivity(_ context.Context, params domain.QueryParams) ([]domain.UserActivity, bool, error) {
 	*r.seen = append(*r.seen, params)
 	return nil, false, nil
+}
+
+func (r recordingRepo) GetUserDetail(_ context.Context, params domain.QueryParams, _ int64) (domain.UserDetail, error) {
+	*r.seen = append(*r.seen, params)
+	return domain.UserDetail{}, nil
 }
 
 func (r recordingRepo) GetExecutionAnalytics(context.Context, string, string) (domain.ExecutionAnalytics, error) {

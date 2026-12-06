@@ -532,7 +532,7 @@ func (r *AnalyticsRepo) GetAgentAnalytics(ctx context.Context, params analytics.
 	}
 	breakdown.Available = true
 
-	agents, truncated, err := agentUsage(ctx, tx, id, params)
+	agents, truncated, err := agentUsage(ctx, tx, id, params, 0)
 	if err != nil {
 		return analytics.AgentBreakdown{}, err
 	}
@@ -597,7 +597,10 @@ WHERE l.project_id = $1
 // When the chat projection is absent the breakdown is EMPTY rather than
 // refused: the window's attributed count is still a true measurement, and the
 // caller has already published it.
-func agentUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams) ([]analytics.AgentAnalytics, bool, error) {
+//
+// actor, when not zero, keeps only the calls that person made (the Users tab's
+// detail); zero reads every caller, as the Agents tab does.
+func agentUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, actor int64) ([]analytics.AgentAnalytics, bool, error) {
 	schema := pgx.Identifier{"p_" + strconv.FormatInt(id, 10)}.Sanitize()
 
 	// The chat projection is REQUIRED — without it there is no execution-to-agent
@@ -646,7 +649,7 @@ WITH attributed AS (
       ON m.provider = l.provider AND m.model_name = l.model
     WHERE l.project_id = $1
       AND l.occurred_at >= $2
-      AND l.occurred_at < $3` + inferenceRouteOnLog + `
+      AND l.occurred_at < $3` + inferenceRouteOnLog + actorOnLog(actor) + `
       AND l.execution_id IS NOT NULL
       AND EXISTS (
           SELECT 1 FROM elitea_runtime.execution_jobs AS j
@@ -686,7 +689,7 @@ GROUP BY agent.application_id, coalesce(app.name, '')
 ORDER BY sum(attributed.requests) DESC, agent.application_id ASC
 LIMIT $4`
 
-	rows, err := q.Query(ctx, query, id, params.From, params.To, agentRowsLimit+1)
+	rows, err := q.Query(ctx, query, actorArgs(actor, id, params.From, params.To, agentRowsLimit+1)...)
 	if err != nil {
 		if missingRelation(err) {
 			return nil, false, nil
@@ -797,7 +800,7 @@ func (r *AnalyticsRepo) GetToolAnalytics(ctx context.Context, params analytics.Q
 	}
 	breakdown.Available = true
 
-	tools, truncated, err := toolUsage(ctx, tx, id, params)
+	tools, truncated, err := toolUsage(ctx, tx, id, params, 0)
 	if err != nil {
 		return analytics.ToolBreakdown{}, err
 	}
@@ -849,7 +852,10 @@ WHERE target_kind = 'shared' AND version = $1`, toolCallRecordsMigration).Scan(&
 // duration is derived from the two timestamps and averaged over the calls that
 // FINISHED. A call still running has no duration, and counting it as zero would
 // pull the average toward zero exactly when a tool has started hanging.
-func toolUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams) ([]analytics.ToolAnalytics, bool, error) {
+//
+// actor, when not zero, keeps only the calls run for that person
+// (actor_user_id); zero reads every call, as the Tools tab does.
+func toolUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, actor int64) ([]analytics.ToolAnalytics, bool, error) {
 	rows, err := q.Query(ctx, `
 SELECT coalesce(r.toolkit_id::text, ''),
        coalesce(r.toolkit_name, ''),
@@ -861,10 +867,10 @@ SELECT coalesce(r.toolkit_id::text, ''),
 FROM elitea_runtime.tool_call_records AS r
 WHERE r.project_id = $1
   AND r.started_at >= $2
-  AND r.started_at < $3
+  AND r.started_at < $3`+actorOnTool(actor)+`
 GROUP BY r.toolkit_id, r.toolkit_name, r.tool_name
 ORDER BY count(*) DESC, r.tool_name ASC
-LIMIT $4`, id, params.From, params.To, toolRowsLimit+1)
+LIMIT $4`, actorArgs(actor, id, params.From, params.To, toolRowsLimit+1)...)
 	if err != nil {
 		return nil, false, fmt.Errorf("analytics: tool usage: %w", err)
 	}
