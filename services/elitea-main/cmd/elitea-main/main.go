@@ -130,7 +130,14 @@ func main() {
 	// The security signals derived from admin.access.changed (ADR-0059 R1.6),
 	// before any command runs, so the server and every operator command
 	// (admin-role among them) derive them in the transaction of the change.
-	installedSecuritySignals.Store(installSecuritySignals(os.LookupEnv, len(os.Args) > 1))
+	// A bad main.securitySignals value stops the start here, naming the
+	// variable and the chart key (ADR-0058 E0.10b).
+	signals, err := installSecuritySignals(os.LookupEnv, len(os.Args) > 1)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "elitea-main: "+err.Error())
+		os.Exit(1)
+	}
+	installedSecuritySignals.Store(signals)
 
 	// A one-shot operator command in the same image (legacy_pgvector_orphans.go):
 	// it runs and exits, and never starts the service.
@@ -438,6 +445,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalIdleRotator()
+	// The address sweeper (ADR-0058 E7.4): joined before the pool closes,
+	// like the window sweeper.
+	stopSignalAddressSweeper, err := startSignalAddressSweeper(ctx, installedSecuritySignals.Load(), pool, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSignalAddressSweeper()
 	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
 	// after pool.Close, so its final drain runs after the HTTP servers
 	// stopped and before the pool closes. The request-path producers (E2.x,

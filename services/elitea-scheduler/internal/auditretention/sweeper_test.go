@@ -40,7 +40,7 @@ type recordingStore struct {
 	queryErr    error
 	// chained reports shared migration 0206's chain head table.
 	chained bool
-	// losses reports shared migration 0311's expiry loss table.
+	// losses reports shared migration 0312's expiry loss table.
 	losses bool
 }
 

@@ -58,7 +58,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX } from '../../fixtures/api';
 import { checkA11y } from '../../fixtures/axe';
-import { foldEditorPanes, parseStoredGraph, readStoredPipelineVersion, storedNodeIds } from '../../fixtures/pipelines';
+import { addNodeThroughMenu, awaitPipelineEditorAfterCreate, foldEditorPanes, parseStoredGraph, readStoredPipelineVersion, storedNodeIds } from '../../fixtures/pipelines';
 
 /** The create POST carries the project id; nothing here assumes project 1 (the chat persona owns its own — #290). */
 const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
@@ -117,7 +117,7 @@ async function createPipeline(page: Page, name: string): Promise<CreatedPipeline
   expect(pipeline.versionId, 'the created pipeline must carry a version, or the stored read joins nothing').not.toBe('');
   expect(body.version_details?.agent_type, 'the create page must store a PIPELINE row').toBe('pipeline');
   created.push(pipeline);
-  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
+  await awaitPipelineEditorAfterCreate(page);
   return pipeline;
 }
 
@@ -139,10 +139,15 @@ async function openCanvas(page: Page): Promise<void> {
   await foldEditorPanes(page);
 }
 
-/** Add one node of `label` through the editor's own menu — no store pokes. */
+/**
+ * Add one node of `label` through the editor's own menu — no store pokes.
+ *
+ * Through the shared fixture, which clicks an item only once the menu has grown in and ends only when the menu has
+ * closed with one node more: two bare clicks lost the second item's click on a loaded runner (native run 47578489890),
+ * left the menu open, and its backdrop then swallowed every later click on the canvas.
+ */
 async function addNode(page: Page, label: string): Promise<void> {
-  await page.getByRole('button', { name: 'Add node' }).click();
-  await page.getByRole('menuitem', { name: label, exact: true }).click();
+  await addNodeThroughMenu(page, label);
 }
 
 /**

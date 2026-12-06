@@ -51,12 +51,34 @@ import (
 // every raw signal is counted for the registered rules before coalescing,
 // on the same clock as the coalescing windows. A rule set that does not fit
 // the registry is a release bug and stops the start.
-func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *securitySignals {
+//
+// The boot configuration (ADR-0058 E0.10b, #2635) is the chart's
+// main.securitySignals block (securitysignal.ConfigFromEnv): a value out of
+// its bounds, or a ledger address delay shorter than the longest rule
+// window, is the error, which names the variable and the chart key, and
+// the caller stops the start. Its section keys become the security_signals
+// section's defaults (signalconfig.SetBootDefaults); a saved section key
+// wins over them.
+func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*securitySignals, error) {
 	logger := slog.New(currentDefaultHandler{})
+	cfg, err := securitysignal.ConfigFromEnv(lookup)
+	if err != nil {
+		return nil, err
+	}
 	now := time.Now
 	evaluator, err := rules.New(rules.Config{Now: now, Logger: logger})
 	if err != nil {
 		panic(fmt.Sprintf("security signal rules: %v", err))
+	}
+	if err := securitysignal.ValidateAddressLedgerDelay(cfg.AddressLedgerDelay, evaluator.LongestWindow()); err != nil {
+		return nil, err
+	}
+	signalconfig.SetBootDefaults(&cfg)
+	if !cfg.Enabled && !oneShot {
+		// The store switch is validated and recorded; nothing applies it
+		// before E0.15a (#2561), which raises platform.control_disabled.
+		logger.Warn("security signal store switch is off in the chart, which is not applied yet: signals are still recorded",
+			"chart_key", securitysignal.ChartKey(securitysignal.EnabledEnv), "applied_by", securitysignal.StoreSwitchPending)
 	}
 	// A one-shot operator command logs a missing key at debug: on an install
 	// without keys the server's warning is the one to act on.
@@ -72,6 +94,8 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *s
 		// The signing key signs the epoch link of each rotation (E0.7b);
 		// while it is missing links are written unsigned and counted.
 		Signer: keySet,
+		// The ledger row caps of pre-authentication signals (E0.6b).
+		RowCaps: cfg.RowCaps,
 	})
 	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
 	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
@@ -79,21 +103,25 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *s
 	// transaction that accepts its frame.
 	uninstallDelegation := delegationnotice.InstallRefusalHook(securitysignal.DelegationRefusedSignals(ingester))
 	return &securitySignals{
-		keys: keySet, ingester: ingester, overrides: overrides,
+		keys: keySet, ingester: ingester, overrides: overrides, config: cfg, rules: evaluator,
 		uninstall: func() {
 			uninstallDelegation()
 			uninstallHook()
 			uninstallAudit()
+			signalconfig.SetBootDefaults(nil)
 		},
-	}
+	}, nil
 }
 
 // securitySignals is what installSecuritySignals built: the keys, the one
-// ingester, and the function that removes the producers (tests).
+// ingester, the boot configuration, the rule evaluator, and the function
+// that removes the producers (tests).
 type securitySignals struct {
 	keys      *keys.Set
 	ingester  *securitysignal.Ingester
 	overrides *signalconfig.SeverityOverrideCache
+	config    securitysignal.Config
+	rules     *rules.Evaluator
 	uninstall func()
 }
 
@@ -205,7 +233,13 @@ func startSecuritySignalBuffer(ctx context.Context, s *securitySignals, db secur
 	if s == nil || s.ingester == nil || nilTxBeginner(db) {
 		return nil, func() {}
 	}
-	buffer, err := securitysignal.NewBuffer(securitysignal.BufferConfig{Ingester: s.ingester, DB: db, Logger: logger})
+	buffer, err := securitysignal.NewBuffer(securitysignal.BufferConfig{
+		Ingester: s.ingester, DB: db, Logger: logger,
+		// The chart's budgets and aggregation table (E0.10b); a struct
+		// built without a configuration has the zero values, the defaults.
+		AuthenticatedBudget: s.config.AuthenticatedBudget, PreAuthBudget: s.config.PreAuthBudget,
+		PreAuthAggregation: s.config.PreAuthAggregation,
+	})
 	if err != nil {
 		// Unreachable with an ingester and a database; never stops Main.
 		logger.Error("security signal buffer not started", "err", err)

@@ -1,8 +1,11 @@
 package guardrail
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -151,5 +154,133 @@ func TestEnvelopeUnknownHeaderFieldIsIgnored(t *testing.T) {
 	}
 	if inner := wire[segment.InnerStart:segment.InnerEnd]; inner != "inner" {
 		t.Fatalf("inner = %q", inner)
+	}
+}
+
+// The conformance files beside the grammar vectors (ADR-0058 decision 3):
+// the neutraliser vectors of E1.16 (#2564) and the golden requests such as
+// the DeepWiki ask of E1.7b (#2648). They add coverage of grammar version 1
+// without changing it; untrusted_conformance.lock.json pins each one's bytes
+// (scripts/ci/check-envelope-vectors.mjs), and a missing or changed file
+// fails here as well as in the Rust test.
+const conformanceDir = "../../../../libs/rust/agent-runtime/tests/fixtures"
+
+// lockedConformanceFile reads one conformance file and checks it against its
+// hash in the conformance lock.
+func lockedConformanceFile(t *testing.T, name string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(conformanceDir, name))
+	if err != nil {
+		t.Fatalf("read the shared conformance file %s: %v", name, err)
+	}
+	lockRaw, err := os.ReadFile(filepath.Join(conformanceDir, "untrusted_conformance.lock.json"))
+	if err != nil {
+		t.Fatalf("read the conformance lock: %v", err)
+	}
+	var lock struct {
+		Files map[string]string `json:"files"`
+	}
+	if err := json.Unmarshal(lockRaw, &lock); err != nil {
+		t.Fatalf("decode the conformance lock: %v", err)
+	}
+	sum := sha256.Sum256(raw)
+	if got, want := hex.EncodeToString(sum[:]), lock.Files[name]; got != want {
+		t.Fatalf("%s differs from the conformance lock: sha256 %s, locked %q", name, got, want)
+	}
+	return raw
+}
+
+type neutralizeVectorFile struct {
+	GrammarVersion int `json:"grammar_version"`
+	Cases          []struct {
+		Name         string `json:"name"`
+		Input        string `json:"input"`
+		Neutralized  string `json:"neutralized"`
+		RawEnvelopes int    `json:"raw_envelopes"`
+		Enveloped    string `json:"enveloped"`
+	} `json:"cases"`
+	Splits []struct {
+		Name   string   `json:"name"`
+		Pieces []string `json:"pieces"`
+		Wire   string   `json:"wire"`
+		Inners []string `json:"inners"`
+	} `json:"splits"`
+}
+
+func loadNeutralizeVectors(t *testing.T) neutralizeVectorFile {
+	t.Helper()
+	var vectors neutralizeVectorFile
+	if err := json.Unmarshal(lockedConformanceFile(t, "untrusted_neutralize_vectors.json"), &vectors); err != nil {
+		t.Fatalf("decode the neutraliser vectors: %v", err)
+	}
+	if vectors.GrammarVersion != EnvelopeGrammarVersion {
+		t.Fatalf("neutraliser vectors are grammar %d, the parser implements %d", vectors.GrammarVersion, EnvelopeGrammarVersion)
+	}
+	if len(vectors.Cases) == 0 || len(vectors.Splits) == 0 {
+		t.Fatal("the neutraliser vectors have no cases")
+	}
+	return vectors
+}
+
+// E1.16 (#2564): what the worker's neutraliser writes is plain text to this
+// parser. A marker-shaped string in a person's turn, an attachment, a tool
+// result or a retrieved chunk cannot open an envelope once neutralised, and
+// inside an envelope it cannot close it early.
+func TestEnvelopeConformanceNeutralizedTextIsPlain(t *testing.T) {
+	found := false
+	for _, c := range loadNeutralizeVectors(t).Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			found = found || c.Name == "neutralised_user_text"
+			if got := ParseEnvelopes(c.Input).Envelopes(); got != c.RawEnvelopes {
+				t.Fatalf("the raw input holds %d envelopes, the vector says %d", got, c.RawEnvelopes)
+			}
+			parsed := ParseEnvelopes(c.Neutralized)
+			if parsed.Envelopes() != 0 || len(parsed.Segments) != 1 || parsed.Segments[0].Kind != SegmentText ||
+				parsed.Segments[0].Start != 0 || parsed.Segments[0].End != len(c.Neutralized) {
+				t.Fatalf("neutralised text is not one plain segment: %+v", parsed.Segments)
+			}
+			wrapped := ParseEnvelopes(c.Enveloped)
+			if wrapped.Envelopes() != 1 || len(wrapped.Segments) != 1 {
+				t.Fatalf("the enveloped text is not exactly one envelope: %+v", wrapped.Segments)
+			}
+			s := wrapped.Segments[0]
+			if s.Unterminated || s.End != len(c.Enveloped) || c.Enveloped[s.InnerStart:s.InnerEnd] != c.Neutralized {
+				t.Fatalf("the envelope closed early or holds other content: %+v", s)
+			}
+		})
+	}
+	if !found {
+		t.Fatal("the vector neutralised_user_text is missing")
+	}
+}
+
+// A marker split across two chunks, each in its own envelope, never closes
+// or opens an envelope: one closed envelope per chunk.
+func TestEnvelopeConformanceSplitChunksStayApart(t *testing.T) {
+	for _, c := range loadNeutralizeVectors(t).Splits {
+		t.Run(c.Name, func(t *testing.T) {
+			parsed := ParseEnvelopes(c.Wire)
+			var inners []string
+			for _, s := range parsed.Segments {
+				if s.Kind != SegmentEnvelope {
+					if c.Wire[s.Start:s.End] != "\n" {
+						t.Fatalf("text between the chunk envelopes: %q", c.Wire[s.Start:s.End])
+					}
+					continue
+				}
+				if s.Unterminated {
+					t.Fatalf("an unterminated chunk envelope: %+v", s)
+				}
+				inners = append(inners, c.Wire[s.InnerStart:s.InnerEnd])
+			}
+			if len(inners) != len(c.Pieces) || len(inners) != len(c.Inners) {
+				t.Fatalf("envelopes = %q, want one per piece %q", inners, c.Inners)
+			}
+			for i := range inners {
+				if inners[i] != c.Inners[i] {
+					t.Fatalf("envelope %d holds %q, want %q", i, inners[i], c.Inners[i])
+				}
+			}
+		})
 	}
 }

@@ -1,7 +1,7 @@
 package securitysignalretention
 
 // Expiry before export (ADR-0058 E4.9, issue 2396) against a real
-// PostgreSQL: the export positions (0196, 0305) and the loss table (0311)
+// PostgreSQL: the export positions (0196, 0305) and the loss table (0312)
 // of elitea-main are applied. An enabled sink behind an expired epoch holds
 // it for the export grace only; then the epoch goes and the batch records
 // the exact loss per sink. A disabled sink never holds. The same rule holds
@@ -26,13 +26,13 @@ import (
 var expiryLossesDDLRe = regexp.MustCompile(`(?s)CREATE TABLE IF NOT EXISTS elitea_runtime\.audit_export_expiry_losses \(.*?\n\);|CREATE INDEX IF NOT EXISTS audit_export_expiry_losses_unsignalled.*?;`)
 
 // withExportTables applies the export positions and sink records, and the
-// loss table of 0311 (only its table and index: the rest of the file names
+// loss table of 0312 (only its table and index: the rest of the file names
 // tables this database does not have).
 func withExportTables(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	applyFile(t, pool, "0196_audit_export.sql")
 	applyFile(t, pool, "0305_audit_export_sink_records.sql")
-	raw, err := os.ReadFile(filepath.Join(migrationsDir, "0311_signal_export_and_expiry_losses.sql"))
+	raw, err := os.ReadFile(filepath.Join(migrationsDir, "0312_signal_export_and_expiry_losses.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}

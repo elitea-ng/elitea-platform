@@ -12,6 +12,7 @@ use elitea_deepwiki_engine::structure::cluster::{ClusterPlanner, ClusterSettings
 use elitea_deepwiki_engine::structure::index::{IndexNode, PlannerIndex};
 use elitea_deepwiki_engine::structure::model::ChatModel;
 use elitea_deepwiki_engine::structure::{self, PlannerChoice, StructureSettings};
+use elitea_deepwiki_engine::untrusted;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -23,13 +24,29 @@ fn fixture(name: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture")).expect("json")
 }
 
+/// The messages as `[role, text]` pairs, compared with Python's recorded
+/// prompts. Repository text is in untrusted envelopes since ADR-0058 E1.7b
+/// (#2648): every user message holds at least one, the system prompt none,
+/// and with the envelopes unwrapped the text is Python's byte for byte.
 fn message_pairs(messages: &[ChatMessage]) -> Value {
     Value::Array(
         messages
             .iter()
             .map(|m| match m {
-                ChatMessage::System(text) => serde_json::json!(["system", text]),
-                ChatMessage::User(text) => serde_json::json!(["user", text]),
+                ChatMessage::System(text) => {
+                    assert!(
+                        !text.contains("<untrusted"),
+                        "a system prompt holds an envelope"
+                    );
+                    serde_json::json!(["system", text])
+                }
+                ChatMessage::User(text) => {
+                    assert!(
+                        text.contains("<untrusted source=\"deepwiki:"),
+                        "repository text outside an envelope: {text}"
+                    );
+                    serde_json::json!(["user", untrusted::unwrap_for_comparison(text)])
+                }
                 other => panic!("unexpected message {other:?}"),
             })
             .collect(),
@@ -196,10 +213,17 @@ async fn analysis_and_classic_planner_match_python() {
     let discovery = discover::discover_files(repo.to_str().expect("utf-8"));
     let call = &golden["analysis"];
     let model = ScriptedModel::new(vec![call.clone()]);
-    let repository =
-        analysis::analyze_repository(&model, &repo, &discovery, "acme/notes", "main", false)
-            .await
-            .expect("analysis");
+    let repository = analysis::analyze_repository(
+        &model,
+        &repo,
+        &discovery,
+        "acme/notes",
+        "main",
+        false,
+        Some("acme-notes-main"),
+    )
+    .await
+    .expect("analysis");
     model.finish();
     assert_eq!(
         repository.repository_tree,
@@ -268,11 +292,14 @@ fn an_empty_analysis_uses_the_summary() {
         readme_content: analysis::NO_README.to_owned(),
         summary: AnalysisSummary::new(&["a/b.py".to_owned()], analysis::NO_README),
         files: vec!["a/b.py".to_owned()],
+        record: Some("acme-notes-main".to_owned()),
     };
     let messages = structure::classic_messages(&repository).expect("messages");
     let ChatMessage::User(user) = &messages[1] else {
         panic!("user message");
     };
+    assert!(user.contains("<untrusted source=\"deepwiki:repository_context\" provenance=\"chunk\" record=\"acme-notes-main\">\ntotal_files=1"));
+    let user = untrusted::unwrap_for_comparison(user);
     assert!(user.contains(
         "- Analysis: total_files=1 programming_languages=['Python'] primary_language='Python' has_readme=False"
     ));
@@ -334,9 +361,16 @@ async fn analysis_fallbacks_match_python() {
             vec![serde_json::json!({"messages": case["messages"], "answer": "analysis"})]
         };
         let model = ScriptedModel::new(calls);
-        let result =
-            analysis::analyze_repository(&model, &repo, &discovery, "acme/notes", "main", false)
-                .await;
+        let result = analysis::analyze_repository(
+            &model,
+            &repo,
+            &discovery,
+            "acme/notes",
+            "main",
+            false,
+            Some("acme-notes-main"),
+        )
+        .await;
         model.finish();
         if case["errors"].is_null() {
             let repository = result.expect(name);

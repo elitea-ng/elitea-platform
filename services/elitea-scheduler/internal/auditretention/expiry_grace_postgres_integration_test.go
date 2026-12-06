@@ -20,7 +20,7 @@ import (
 // expiryLossesMigrationPath is elitea-main's migration that adds the loss
 // table. Only its table and index are applied here: the rest of the file
 // names tables this throwaway database does not have.
-const expiryLossesMigrationPath = "../../../elitea-main/migrations/shared/0311_signal_export_and_expiry_losses.sql"
+const expiryLossesMigrationPath = "../../../elitea-main/migrations/shared/0312_signal_export_and_expiry_losses.sql"
 
 var expiryLossesDDLRe = regexp.MustCompile(`(?s)CREATE TABLE IF NOT EXISTS elitea_runtime\.audit_export_expiry_losses \(.*?\n\);|CREATE INDEX IF NOT EXISTS audit_export_expiry_losses_unsignalled.*?;`)
 

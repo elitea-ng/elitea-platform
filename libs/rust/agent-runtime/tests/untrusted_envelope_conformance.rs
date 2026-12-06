@@ -7,7 +7,7 @@
 
 use elitea_agent_runtime::untrusted::{
     EnvelopeHeader, GRAMMAR_VERSION, MessageAuthorKind, Provenance, ProvenanceFields,
-    attachment_block, attachment_tag, envelope, message_envelope, write_envelope,
+    attachment_block, attachment_tag, envelope, message_envelope, neutralize, write_envelope,
 };
 use serde_json::Value;
 
@@ -125,5 +125,74 @@ fn the_vectors_cover_every_class() {
             classes.contains(&class),
             "no written vector of class {class}"
         );
+    }
+}
+
+/// The SHA-256 of `bytes`, lowercase hex.
+fn sha256_hex(bytes: &[u8]) -> String {
+    ring::digest::digest(&ring::digest::SHA256, bytes)
+        .as_ref()
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
+}
+
+/// A conformance file next to the vectors, checked against its hash in
+/// `untrusted_conformance.lock.json` (`scripts/ci/check-envelope-vectors.mjs`
+/// re-locks a deliberate change): a missing or changed file fails here.
+fn locked_conformance_file(name: &str) -> Value {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let raw = std::fs::read(dir.join(name)).unwrap_or_else(|e| panic!("read {name}: {e}"));
+    let lock: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("untrusted_conformance.lock.json"))
+            .expect("read untrusted_conformance.lock.json"),
+    )
+    .expect("the conformance lock is JSON");
+    assert_eq!(
+        lock["files"][name].as_str(),
+        Some(sha256_hex(&raw).as_str()),
+        "{name} differs from untrusted_conformance.lock.json"
+    );
+    serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("{name} is not JSON: {e}"))
+}
+
+/// E1.16 (#2564): every neutraliser vector. The user text goes through
+/// `neutralize` once (the vector's output) and again (no change), and the
+/// envelope writer neutralises its content by the same rule.
+#[test]
+fn the_neutraliser_gives_every_vector() {
+    let vectors = locked_conformance_file("untrusted_neutralize_vectors.json");
+    assert_eq!(vectors["grammar_version"], GRAMMAR_VERSION);
+    let cases = vectors["cases"].as_array().unwrap();
+    assert_ne!(cases.len(), 0, "the neutraliser vectors must not be empty");
+    let mut names = Vec::new();
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let input = case["input"].as_str().unwrap();
+        let want = case["neutralized"].as_str().unwrap();
+        let once = neutralize(input);
+        assert_eq!(once, want, "neutralised vector {name:?}");
+        assert_eq!(neutralize(&once), want, "second pass of {name:?}");
+        assert_eq!(
+            envelope("t", input),
+            case["enveloped"].as_str().unwrap(),
+            "enveloped vector {name:?}"
+        );
+        names.push(name);
+    }
+    assert!(names.contains(&"neutralised_user_text"));
+    let splits = vectors["splits"].as_array().unwrap();
+    assert_ne!(splits.len(), 0, "the split vectors must not be empty");
+    for case in splits {
+        let pieces = case["pieces"].as_array().unwrap();
+        let wire = pieces
+            .iter()
+            .map(|piece| envelope("chunk", piece.as_str().unwrap()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(wire, case["wire"].as_str().unwrap(), "{}", case["name"]);
     }
 }

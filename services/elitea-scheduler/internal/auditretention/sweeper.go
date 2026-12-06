@@ -284,7 +284,7 @@ var (
 // after $5 (the cutoff minus the grace). Past that it is deleted, and the
 // same statement records, per enabled sink whose position is behind a
 // deleted row, the exact number of rows that sink never received
-// (elitea_runtime.audit_export_expiry_losses, shared 0311). Main raises
+// (elitea_runtime.audit_export_expiry_losses, shared 0312). Main raises
 // platform.export_degraded and counts the loss from that row.
 const graceHoldCondition = `
 	       AND ((e.export_txid, e.id) <= ($3::bigint, $4::bigint) OR e.timestamp < $5::timestamptz)`
@@ -338,7 +338,7 @@ var (
 	deleteChainedBatchGraceSQL = countingLosses(chainedDeleteSQL(graceHoldCondition))
 )
 
-// lossTableSQL tells a database with shared 0311 from one without: during a
+// lossTableSQL tells a database with shared 0312 from one without: during a
 // rolling upgrade the scheduler may run before Main has migrated, and then
 // it keeps the unbounded hold it had (nothing would record the loss).
 const lossTableSQL = `SELECT to_regclass('elitea_runtime.audit_export_expiry_losses') IS NOT NULL`

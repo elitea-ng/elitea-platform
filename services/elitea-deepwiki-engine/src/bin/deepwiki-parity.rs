@@ -953,6 +953,9 @@ fn structure_dump(args: &[String]) -> Result<(), String> {
             &repo_name,
             &options.branch,
             settings.structured_analysis,
+            Some(&elitea_deepwiki_engine::wiki::compose::normalize_wiki_id(
+                &repo_identifier,
+            )),
         )
         .await
         .map_err(|e| e.to_string())?;

@@ -1,4 +1,4 @@
--- 0311_signal_export_and_expiry_losses.sql — the signal stream's dead-letter
+-- 0312_signal_export_and_expiry_losses.sql — the signal stream's dead-letter
 -- class and the loss ledger of expiry before export (ADR-0058 decision 6,
 -- issues #2335 E0.8a and #2396 E4.9).
 --
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.audit_export_expiry_losses (
 );
 
 COMMENT ON TABLE elitea_runtime.audit_export_expiry_losses IS
-    'Rows retention deleted before an enabled export sink received them, per sink and delete (migration 0311, issue 2396).';
+    'Rows retention deleted before an enabled export sink received them, per sink and delete (migration 0312, issue 2396).';
 
 CREATE INDEX IF NOT EXISTS audit_export_expiry_losses_unsignalled
     ON elitea_runtime.audit_export_expiry_losses (id)

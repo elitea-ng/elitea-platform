@@ -26,6 +26,7 @@ use elitea_deepwiki_engine::ask::summarize::Msg;
 use elitea_deepwiki_engine::ask::tools::Codebase;
 use elitea_deepwiki_engine::ask::{self, Limits, args, resolve};
 use elitea_deepwiki_engine::runner::StopSignal;
+use elitea_deepwiki_engine::untrusted;
 use serde_json::{Map, Value, json};
 
 fn clock() -> Clock {
@@ -49,12 +50,30 @@ fn payload() -> Map<String, Value> {
     value.as_object().cloned().unwrap_or_default()
 }
 
+/// A request body with the untrusted envelopes of ADR-0058 E1.7b (#2648)
+/// unwrapped in its user and tool messages: Python's prompts had none, and with them
+/// unwrapped the prompt is Python's byte for byte.
+fn unwrapped(body: &Value) -> Value {
+    let mut body = body.clone();
+    if let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) {
+        for message in messages {
+            if message["role"] != "user" && message["role"] != "tool" {
+                continue;
+            }
+            if let Some(text) = message["content"].as_str() {
+                message["content"] = Value::String(untrusted::unwrap_for_comparison(text));
+            }
+        }
+    }
+    body
+}
+
 /// Python's request bodies, and ours without `stream_options`.
 fn compare_bodies(ours: &[Value], tool: &str) {
     let python = common::jsonl(&format!("ask/ref/{tool}/requests.jsonl"));
     assert_eq!(ours.len(), python.len(), "{tool}: number of model calls");
     for (turn, (ours, python)) in ours.iter().zip(&python).enumerate() {
-        let mut ours = ours.clone();
+        let mut ours = unwrapped(ours);
         if let Some(map) = ours.as_object_mut() {
             map.remove("stream_options");
         }
@@ -341,8 +360,15 @@ fn resolve_wiki_sends_the_python_request() {
         .unwrap_or_default();
     let question = script["resolve"]["question"].as_str().unwrap_or_default();
     let prompt = resolve::prompt(question, &wikis).expect("prompt");
+    // Each wiki of the list is in its own envelope (ADR-0058 E1.7b #2648).
+    assert_eq!(
+        prompt
+            .matches("<untrusted source=\"deepwiki:wiki\"")
+            .count(),
+        wikis.len()
+    );
     let body = common::client("http://127.0.0.1:9/v1")
         .body(&resolve::request(prompt, 4000), false)
         .expect("body");
-    assert_eq!(body, recorded["request"]);
+    assert_eq!(unwrapped(&body), recorded["request"]);
 }

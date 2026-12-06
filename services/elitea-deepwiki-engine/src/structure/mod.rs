@@ -31,7 +31,7 @@ pub mod validation;
 
 use crate::errors::{EngineError, ErrorType};
 use crate::llm::{ChatMessage, count_tokens};
-use analysis::RepositoryAnalysis;
+use analysis::{NO_README, RepositoryAnalysis};
 use cluster::{ClusterPlanner, ClusterSettings};
 use index::PlannerIndex;
 use model::{ChatModel, user_request};
@@ -261,7 +261,10 @@ pub fn cap_pages(spec: &mut WikiStructureSpec, max_pages: usize) {
 ///
 /// Only a broken prompt template.
 pub fn classic_messages(analysis: &RepositoryAnalysis) -> Result<Vec<ChatMessage>, EngineError> {
-    // `repo_context or str(repo_analysis)`.
+    use crate::untrusted::{Source, wrap, wrap_unless_marker};
+    // `repo_context or str(repo_analysis)`. The fallback summary is
+    // wrapped too: it lists the repository's paths, directories and
+    // modules.
     let summary;
     let repo_analysis = if analysis.repository_context.is_empty() {
         summary = analysis.summary.to_python_str();
@@ -269,12 +272,24 @@ pub fn classic_messages(analysis: &RepositoryAnalysis) -> Result<Vec<ChatMessage
     } else {
         analysis.repository_context.as_str()
     };
+    // The repository text in its envelopes (ADR-0058 E1.7b #2648), the
+    // wiki id as the document id.
+    let record = analysis.record.as_deref();
     let user = prompts::format(
         prompts::STRUCTURE_USER,
         &[
-            ("repository_tree", &analysis.repository_tree),
-            ("readme_content", &analysis.readme_content),
-            ("repo_analysis", repo_analysis),
+            (
+                "repository_tree",
+                &wrap(Source::RepositoryTree, record, &analysis.repository_tree),
+            ),
+            (
+                "readme_content",
+                &wrap_unless_marker(Source::Readme, record, &analysis.readme_content, NO_README),
+            ),
+            (
+                "repo_analysis",
+                &wrap(Source::RepositoryContext, record, repo_analysis),
+            ),
             ("target_audience", prompts::TARGET_AUDIENCE_MIXED),
             ("wiki_type", "comprehensive"),
         ],

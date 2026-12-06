@@ -321,6 +321,48 @@ To rotate, give your receiver the new key first, then list it beside the old one
 `main.auditExport.metrics` shapes the PodMonitor and the alert rules (`lagSeconds`, default 900; `backlogEvents`, default 10000; `EliteaAuditExportExpiredUnexported` fires on any expiry loss). Where network policies are on, name your Prometheus in `networkPolicies.main.metricsFrom` so it can reach port 9464. The export needs shared migration 0196, applied by the normal migration job.
 </Note>
 
+## Security signal store
+
+`main.securitySignals` sets the boot defaults of the security signal store (ADR-0058). Each key renders one `ELITEA_SECURITY_SIGNALS_*` variable in elitea-main's ConfigMap, always, so the ConfigMap states every value. `values.schema.json` holds the same bounds elitea-main checks at start-up: `helm lint` and `helm template` refuse a value outside them, an unknown key under the block, and a `main.env` or `llmGateway.env` entry of one of these variables, and elitea-main refuses to start on a bad value with an error that names the variable and the chart key. Do not set these variables in `main.env`. The Docker Compose and native stacks set none of them, so they run with the defaults below.
+
+**Precedence.** A key that also exists in the console's **Security Signals** section (`security_signals`, see [Configure security signals](/admin/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)) is only the default the section shows until a platform administrator saves it. Once saved, the section wins and the chart value no longer matters for that key. The other keys have no console setting, so the chart value is the value.
+
+| Key | Variable | Default | Values | Console key |
+| --- | --- | --- | --- | --- |
+| `enabled` | `ELITEA_SECURITY_SIGNALS_ENABLED` | `true` | `true`, `false` | none |
+| `enabledCategories` | `ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES` | `[]` (every category) | categories of [Security signal types](/reference/security-signal-types); a list must include `platform` | `enabled_categories` |
+| `coalescingWindowSeconds` | `ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS` | `60` | 10 to 3600 | `coalescing_window_seconds` |
+| `contentLevelCeiling` | `ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING` | `metadata` | `metadata`, `reference`, `excerpt` | `content_level_ceiling` |
+| `defaultIdentityMode` | `ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE` | `identified` | `identified`, `pseudonymous` | `default_identity_mode` |
+| `addressTruncation.export` | `ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION` | `truncated` | `truncated`, `full` | `address_truncation` |
+| `addressTruncation.ledgerDelayHours` | `ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY` (rendered `<n>h`; `0` renders empty) | `0` (automatic) | `0`, or 24 to 720 | none |
+| `addressTruncation.sweepIntervalSeconds` | `ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL` (rendered `<n>s`) | `300` | 60 to 86400 | none |
+| `addressTruncation.sweepBatch` | `ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_BATCH` | `500` | 1 to 10000 | none |
+| `buffer.authenticatedBudget` | `ELITEA_SECURITY_SIGNALS_AUTHENTICATED_BUDGET` | `4096` | 64 to 65536 | none |
+| `buffer.preAuthBudget` | `ELITEA_SECURITY_SIGNALS_PREAUTH_BUDGET` | `1024` | 64 to 65536 | none |
+| `preAuthAggregation.tableSize` | `ELITEA_SECURITY_SIGNALS_PREAUTH_TABLE_SIZE` | `1024` | 64 to 65536 | none |
+| `preAuthAggregation.prefixKeys` | `ELITEA_SECURITY_SIGNALS_PREAUTH_PREFIX_KEYS` | `16` | 1 to 1024 | none |
+| `rowCaps.perKey` | `ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_KEY` | `10` | 1 to 10000 | none |
+| `rowCaps.perPrefix` | `ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_PREFIX` | `100` | 1 to 100000 | none |
+| `rowCaps.trackedKeys` | `ELITEA_SECURITY_SIGNALS_ROW_CAP_KEYS` | `16384` | 1024 to 1048576 | none |
+| `windowSweeper.intervalSeconds` | `ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL` (rendered `<n>s`) | `5` | 1 to 60 | none |
+| `windowSweeper.graceSeconds` | `ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE` (rendered `<n>s`) | `10` | 0 to 300 | none |
+| `keys.hmacKeyFile` | `ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE` | empty | absolute path | none |
+| `keys.signingKeyFile` | `ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE` | empty | absolute path | none |
+| `keys.gatewayPublicKeysFile` | `ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE` | empty | absolute path | none |
+| `keys.sinkKeysDir` | `ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR` | empty | absolute path | none |
+| `keys.sinkNames` | `ELITEA_SECURITY_SIGNALS_SINK_NAMES` | empty | sink names, comma separated | none |
+| `keys.gatewayContentDigestKeyFile` | `ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE` (on the LLM gateway) | empty | absolute path | none |
+| `keys.gatewaySigningKeyFile` | `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE` (on the LLM gateway) | empty | absolute path | none |
+
+**Not in force yet.** `enabled` and `enabledCategories` are validated and recorded, but nothing turns the store or a category off before a later release (ADR-0058 E0.15a): it applies them together with the signal that reports the change. `enabled: false` only logs a warning at start-up today. `contentLevelCeiling` and `defaultIdentityMode` wait for their own stories, as the console table says. A chart default of `full` raises no signal at boot; the start-up configuration digest of a later release covers it.
+
+**Addresses.** `addressTruncation.ledgerDelayHours` is how long the ledger keeps the clear client address of an `access.*` signal before the address sweeper shortens it to its /24 or /48. `0`, the default, is automatic: the longest registered rule window, at least 24 hours, so a later release with a longer rule window lengthens it. elitea-main never waits less than that, and refuses to start when a value you set is shorter than the longest rule window, so the clear address lives at least that long. Each sweep reads at most 20 slices of `sweepBatch` rows per replica and resumes where the previous one stopped, so raise `sweepBatch` to drain a large backlog faster. See [Client addresses on signals](/admin/enterprise-controls/audit-evidence-and-retention#client-addresses-on-signals).
+
+**Keys.** Each `keys.*` value names a file, or for `sinkKeysDir` a directory, where a key Secret is mounted, never a key value. Empty means the key is missing: elitea-main and the gateway start, the feature that needs the key is off, and posture names the missing key (see [Security signal keys](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-keys)). The chart does not mount the key Secrets yet; the bootstrap Job and the mounts come with a later release (ADR-0058 E0.14c). Until then mount them with your own overlay and point these keys at the mounted paths.
+
+Other security signal settings already had chart keys and keep them: the stream and its retention (`natsBootstrap.securitySignals`), the internal signal clients (`main.runtime.securitySignalService.extraClients`), the signed assembler (`main.runtime.modelService.signAssembler`, see [Signed assembler of model calls](#signed-assembler-of-model-calls)) and the gateway's first-party engines (`llmGateway.env.GATEWAY_FIRST_PARTY_ENGINES`).
+
 ## Enterprise credential governance
 
 Off by default. `main.env.ELITEA_ENTERPRISE_CREDENTIAL_GOVERNANCE_ENABLED` pins every new run to a governed profile and an immutable policy revision, mounts the agent identity admin API, and can require an external Vault/OpenBao store. See [Enterprise credential governance](/deployment/credential-governance) before you turn it on.

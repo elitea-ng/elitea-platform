@@ -11,7 +11,7 @@ the slowest export position".
   not received is held for the **export grace**, then deleted. A disabled or
   deleted sink record never holds. The delete records the exact loss per
   sink in the new table `elitea_runtime.audit_export_expiry_losses` (shared
-  migration 0311) in the same transaction. elitea-main raises one
+  migration 0312) in the same transaction. elitea-main raises one
   `platform.export_degraded` signal per loss row and adds the rows to the new
   counter `elitea_audit_export_expired_unexported_total{stream,sink}`.
 - New chart value `main.auditExport.expiryGrace`, default `72h` (1h to
@@ -44,4 +44,4 @@ records: no change.
    SIEM is missing.
 
 Upgrade order: the scheduler keeps the old unlimited hold until elitea-main
-has applied migration 0311, so either order is safe.
+has applied migration 0312, so either order is safe.

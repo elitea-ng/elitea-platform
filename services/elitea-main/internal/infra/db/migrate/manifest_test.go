@@ -1475,13 +1475,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// insert trigger that fills them
 	// for an older replica (issue 2483, ADR-0058 E11.3). No permission.
 	//
-	// 311: shared/0311_signal_export_and_expiry_losses.sql, the dead-letter
+	// 311: shared/0311_security_signal_address_sweep.sql, the partial index
+	// security_signals_address_pending (recorded_at, including partition and
+	// epoch) over the ledger rows whose clear client key is not yet a /24 or
+	// a /48, which elitea-main's address sweeper reads (issue 2432, ADR-0058
+	// E7.4). No table, no column, no trigger, no permission.
+	//
+	// 312: shared/0312_signal_export_and_expiry_losses.sql, the dead-letter
 	// class row of the security_signal relay stream (issue 2335, ADR-0058
 	// E0.8a) and the table elitea_runtime.audit_export_expiry_losses: one
 	// row per sink and retention delete that outran it, with a partial index
 	// on the rows not yet signalled (issue 2396, ADR-0058 E4.9). No
 	// permission.
-	require.EqualValues(t, 311, Head(shared))
+	require.EqualValues(t, 312, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

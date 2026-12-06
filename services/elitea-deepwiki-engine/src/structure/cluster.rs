@@ -145,6 +145,10 @@ pub struct ClusterPlanner<'a> {
     settings: ClusterSettings,
     graph: CentralGraph,
     wiki_title: String,
+    /// The wiki id (`normalize_wiki_id` of the index's repository
+    /// identifier): the document id of the repository text in the naming
+    /// prompts (ADR-0058 E1.7b #2648).
+    record: Option<String>,
 }
 
 impl<'a> ClusterPlanner<'a> {
@@ -155,6 +159,10 @@ impl<'a> ClusterPlanner<'a> {
             settings,
             graph: CentralGraph::new(index, settings.exclude_tests),
             wiki_title: derive_wiki_title(index.repo_identifier.as_deref()),
+            record: index
+                .repo_identifier
+                .as_deref()
+                .map(crate::wiki::compose::normalize_wiki_id),
         }
     }
 
@@ -438,11 +446,11 @@ impl<'a> ClusterPlanner<'a> {
                 ("file_count", &file_count.to_string()),
                 (
                     "dominant_symbols_json",
-                    &pyjson::dumps_indent2(&self.dominant_symbols(macro_id)),
+                    &self.symbols(&pyjson::dumps_indent2(&self.dominant_symbols(macro_id))),
                 ),
                 (
                     "micro_summaries_json",
-                    &pyjson::dumps_indent2(&self.micro_summaries(pages)),
+                    &self.symbols(&pyjson::dumps_indent2(&self.micro_summaries(pages))),
                 ),
             ],
         )
@@ -481,14 +489,14 @@ impl<'a> ClusterPlanner<'a> {
                         "file_count",
                         &distinct_files(self.index, nodes.iter().take(100).copied()).to_string(),
                     ),
-                    ("section_name", &python_str(section_name)),
+                    ("section_name", &self.symbols(&python_str(section_name))),
                     (
                         "page_symbols_json",
-                        &pyjson::dumps_indent2(&self.page_symbols(nodes)),
+                        &self.symbols(&pyjson::dumps_indent2(&self.page_symbols(nodes))),
                     ),
                     (
                         "directories_json",
-                        &pyjson::dumps(&json!(folders(self.index, nodes))),
+                        &self.symbols(&pyjson::dumps(&json!(folders(self.index, nodes)))),
                     ),
                 ],
             )
@@ -544,7 +552,10 @@ impl<'a> ClusterPlanner<'a> {
             &[
                 ("page_count", &payload.len().to_string()),
                 ("node_count", &node_count.to_string()),
-                ("pages_json", &pyjson::dumps_indent2(&Value::Array(payload))),
+                (
+                    "pages_json",
+                    &self.symbols(&pyjson::dumps_indent2(&Value::Array(payload))),
+                ),
             ],
         )
         .map_err(|e| SectionFailure::Cancelled(super::template_error(&e)))?;
@@ -595,7 +606,10 @@ impl<'a> ClusterPlanner<'a> {
             &[
                 ("node_count", &node_count.to_string()),
                 ("file_count", &file_count.to_string()),
-                ("pages_json", &pyjson::dumps_indent2(&Value::Array(payload))),
+                (
+                    "pages_json",
+                    &self.symbols(&pyjson::dumps_indent2(&Value::Array(payload))),
+                ),
             ],
         )
         .map_err(|e| SectionFailure::Cancelled(super::template_error(&e)))?;
@@ -824,6 +838,17 @@ impl<'a> ClusterPlanner<'a> {
             }],
             total_pages: 1,
         }
+    }
+
+    /// Repository-derived text of a naming prompt (symbol names, paths,
+    /// docstrings, the names an earlier call gave) in its untrusted
+    /// envelope (ADR-0058 E1.7b #2648).
+    fn symbols(&self, text: &str) -> String {
+        crate::untrusted::wrap(
+            crate::untrusted::Source::Symbols,
+            self.record.as_deref(),
+            text,
+        )
     }
 
     async fn ask(

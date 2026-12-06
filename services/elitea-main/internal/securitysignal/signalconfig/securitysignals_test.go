@@ -255,3 +255,74 @@ func TestValidateSecuritySignalsValues(t *testing.T) {
 		t.Errorf("a valid section is refused: %s", reason)
 	}
 }
+
+// The chart's boot defaults (ADR-0058 E0.10b) are the section's defaults
+// for a key never saved; a saved key wins over them.
+func TestBootDefaultsAreTheSectionDefaultsUntilAKeyIsSaved(t *testing.T) {
+	t.Cleanup(func() { SetBootDefaults(nil) })
+	cfg, err := securitysignal.ConfigFromEnv(func(k string) (string, bool) {
+		v, ok := map[string]string{
+			securitysignal.DefaultIdentityModeEnv: "pseudonymous",
+			securitysignal.AddressTruncationEnv:   "full",
+			securitysignal.CoalescingWindowEnv:    "300",
+			securitysignal.ContentLevelCeilingEnv: "reference",
+			securitysignal.EnabledCategoriesEnv:   "access,platform",
+		}[k]
+		return v, ok
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetBootDefaults(&cfg)
+	got := SecuritySignalSettingsFromValues(platformconfig.Values{})
+	if got.DefaultIdentityMode != IdentityModePseudonymous || got.AddressTruncation != AddressFull ||
+		got.CoalescingWindow != 5*time.Minute || got.ContentLevelCeiling != ContentLevelReference ||
+		strings.Join(got.EnabledCategories, ",") != "access,platform" {
+		t.Fatalf("the chart values are not the defaults: %+v", got)
+	}
+	saved := SecuritySignalSettingsFromValues(platformconfig.Values{
+		KeySecuritySignalsDefaultIdentityMode: IdentityModeIdentified,
+		KeySecuritySignalsAddressTruncation:   AddressTruncated,
+	})
+	if saved.DefaultIdentityMode != IdentityModeIdentified || saved.AddressTruncation != AddressTruncated ||
+		saved.CoalescingWindow != 5*time.Minute {
+		t.Fatalf("a saved key does not win: %+v", saved)
+	}
+	SetBootDefaults(nil)
+	if d := DefaultSecuritySignalSettings(); d.DefaultIdentityMode != IdentityModeIdentified || d.AddressTruncation != AddressTruncated {
+		t.Fatalf("the code defaults are not restored: %+v", d)
+	}
+}
+
+// AC (E7.4): only a switch to full widens the export; staying full or going
+// back to truncated does not. The value before a save is the stored key,
+// else the boot default.
+func TestWidensAddressExport(t *testing.T) {
+	t.Cleanup(func() { SetBootDefaults(nil) })
+	full := map[string]any{KeySecuritySignalsAddressTruncation: AddressFull}
+	truncated := map[string]any{KeySecuritySignalsAddressTruncation: AddressTruncated}
+	if !WidensAddressExport(platformconfig.Values{}, full) {
+		t.Fatal("truncated (default) -> full does not widen")
+	}
+	if WidensAddressExport(platformconfig.Values{KeySecuritySignalsAddressTruncation: AddressFull}, full) {
+		t.Fatal("full -> full widens")
+	}
+	if WidensAddressExport(platformconfig.Values{KeySecuritySignalsAddressTruncation: AddressFull}, truncated) {
+		t.Fatal("full -> truncated widens")
+	}
+	if WidensAddressExport(platformconfig.Values{}, map[string]any{KeySecuritySignalsDefaultIdentityMode: "identified"}) {
+		t.Fatal("a save without the key widens")
+	}
+	cfg := securitysignal.DefaultConfig()
+	cfg.AddressTruncation = AddressFull
+	SetBootDefaults(&cfg)
+	if WidensAddressExport(platformconfig.Values{}, full) {
+		t.Fatal("saving full over a chart default of full widens")
+	}
+	// Review finding: a save that leaves the key without a readable value
+	// over a chart default of full brings full back, so it widens.
+	if !WidensAddressExport(platformconfig.Values{KeySecuritySignalsAddressTruncation: AddressTruncated},
+		map[string]any{KeySecuritySignalsAddressTruncation: nil}) {
+		t.Fatal("clearing a saved truncated over a chart default of full does not widen")
+	}
+}

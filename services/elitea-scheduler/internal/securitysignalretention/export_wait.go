@@ -9,7 +9,7 @@ package securitysignalretention
 // but only until the epoch has been expired for the export grace: after
 // that it is deleted, and the batch that deletes it records, per sink
 // behind a deleted signal, the exact number of signals that sink never
-// received (elitea_runtime.audit_export_expiry_losses, shared 0311), in
+// received (elitea_runtime.audit_export_expiry_losses, shared 0312), in
 // the same statement. Main raises platform.export_degraded and counts the
 // loss from that row; the scheduler never calls Main.
 //
@@ -39,7 +39,7 @@ const (
 )
 
 // exportWaitPresentSQL tells a database with the export positions, the sink
-// records (0305) and the loss table (0311) from one without.
+// records (0305) and the loss table (0312) from one without.
 const exportWaitPresentSQL = `SELECT to_regclass('elitea_runtime.audit_export_cursors') IS NOT NULL
 	AND to_regclass('elitea_runtime.audit_export_sinks') IS NOT NULL
 	AND to_regclass('elitea_runtime.audit_export_expiry_losses') IS NOT NULL`

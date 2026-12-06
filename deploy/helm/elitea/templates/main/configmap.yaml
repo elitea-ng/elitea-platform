@@ -181,6 +181,9 @@ data:
   # (ADR-0058 section 4, #2343): min(7 days, natsBootstrap.securitySignals.
   # retentionDays), the same value the bootstrap gives the stream.
   ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE: {{ include "elitea.securitySignalStreamMaxAge" . | quote }}
+  # The security signal store (ADR-0058 E0.10b, #2635): one variable per key
+  # of main.securitySignals (templates/main/_security-signals.tpl).
+  {{- include "elitea-main.securitySignalsEnv" . | nindent 2 }}
   {{- if $mainNatsTLS }}
   # The live-update plane's NATS identity (#1076), mounted by deployment.yaml.
   ELITEA_EVENTS_NATS_TLS_CA_FILE: {{ include "elitea.natsClientFile" (dict "file" "ca.crt" "ctx" $) }}
