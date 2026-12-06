@@ -179,6 +179,9 @@ type SeverityOverrideSet struct {
 	registry *securitysignal.Registry
 	platform map[overrideKey]securitysignal.Severity
 	projects map[int64]map[overrideKey]securitysignal.Severity
+	// recording is what ingest applies of the section besides the
+	// severities (the cache sets it from the same read).
+	recording securitysignal.RecordingSettings
 }
 
 // NewSeverityOverrideSet builds the set. Entries the registry does not know

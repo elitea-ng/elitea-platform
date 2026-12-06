@@ -23,14 +23,14 @@ func TestOverrideChangeReasonsAreBounded(t *testing.T) {
 		t.Fatalf("reasons = %q", reasons)
 	}
 	// 30 distinct removed targets (hand-written rows the reader still
-	// parses) give 24 reasons and one count of the other 6.
+	// parses) give 20 reasons and one count of the other 10.
 	var prior []any
 	for i := range 30 {
 		prior = append(prior, fmt.Sprintf("access.fixture_%02d=high", i))
 	}
 	reasons = overrideChangeReasons(platformconfig.Values{KeySecuritySignalsSeverityOverrides: prior},
 		platformconfig.Values{KeySecuritySignalsSeverityOverrides: []any{}})
-	if len(reasons) != maxOverrideReasons+1 || reasons[len(reasons)-1] != "override_changes_more:6" {
+	if len(reasons) != maxOverrideReasons+1 || reasons[len(reasons)-1] != "override_changes_more:10" {
 		t.Fatalf("reasons = %d %q", len(reasons), reasons[len(reasons)-1])
 	}
 }

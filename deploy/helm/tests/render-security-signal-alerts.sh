@@ -28,7 +28,10 @@
 #     series that appears late is still caught;
 #   - EliteaSecuritySignalsDropped fires on the first dropped signal, not on
 #     a value removed from a stored signal (field_*), and on shutdown drops
-#     (closed, shutdown_deadline) only above dropped.shutdownAbove;
+#     (closed, shutdown_deadline) only above dropped.shutdownAbove, and
+#     never on a switched-off category (rejected_category_disabled);
+#   - a baseline-only install's high-confidence content.secret fires
+#     EliteaSecuritySignalHighSeverity (E1.12, #2353);
 #   - a series that only went stale (a scrape gap longer than the window)
 #     does not fire on its old total;
 #   - EliteaSecuritySignalIngestLag fires above its threshold only;
@@ -147,7 +150,7 @@ def flat(expr):
 
 RUNBOOK = "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/"
 SIGNAL = 'elitea_security_signals_total{severity=~"high|critical",confidence=~"medium|high"}'
-DROPPED = 'elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline"}'
+DROPPED = 'elitea_security_signals_dropped_total{reason!~"field_.*|closed|shutdown_deadline|rejected_category_disabled"}'
 SHUTDOWN = 'elitea_security_signals_dropped_total{reason=~"closed|shutdown_deadline"}'
 want = {
     "EliteaSecuritySignalHighSeverity": (

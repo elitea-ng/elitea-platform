@@ -44,21 +44,6 @@ const (
 	observed         = DispositionObserved
 )
 
-// ChangeBreakGlassApprovalOff is the change kind of platform.control_disabled
-// that switches break-glass approval off (ADR-0059 R2.4); it is critical.
-const ChangeBreakGlassApprovalOff = "break_glass_approval_off"
-
-// The change kinds of platform.control_disabled for a guardrail row
-// (ADR-0058 decision 8, issue 2636); both are high.
-const (
-	// ChangeGuardrailRowDisabled: an enabled guardrail row was disabled,
-	// deleted, or changed into another kind of governance entry.
-	ChangeGuardrailRowDisabled = "guardrail_row_disabled"
-	// ChangeFailModeOpen: the effective fail mode of a guardrail row went
-	// from closed to open.
-	ChangeFailModeOpen = "fail_mode_open"
-)
-
 // taxonomyV1 is decision 2 of ADR-0058.
 var taxonomyV1 = []Type{
 	// content.*: guardrail detections on input or output.
