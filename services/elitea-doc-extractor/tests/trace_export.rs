@@ -117,10 +117,13 @@ async fn extract(channel: Channel, header: ExtractHeader, bytes: Vec<u8>) {
     assert!(answer.is_ok(), "Extract failed: {answer:?}");
 }
 
+/// The requests a [`Collector`] received: `(path, body)`, in order.
+type Received = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
+
 /// A minimal OTLP/HTTP receiver: every request body it receives, by path.
 struct Collector {
     address: String,
-    received: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
+    received: Received,
 }
 
 impl Collector {
@@ -145,10 +148,7 @@ impl Collector {
 
 /// Read HTTP/1.1 requests with a Content-Length body off `stream` and answer
 /// each 200 with an empty body.
-async fn serve_connection(
-    mut stream: tokio::net::TcpStream,
-    sink: Arc<Mutex<Vec<(String, Vec<u8>)>>>,
-) {
+async fn serve_connection(mut stream: tokio::net::TcpStream, sink: Received) {
     let mut buffer = Vec::new();
     loop {
         let head_end = loop {

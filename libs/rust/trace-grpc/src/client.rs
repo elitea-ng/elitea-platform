@@ -119,9 +119,11 @@ mod tests {
     use std::convert::Infallible;
     use std::sync::{Arc, Mutex};
 
+    type Headers = Arc<Mutex<Vec<http::HeaderMap>>>;
+
     /// A service that records the headers of each request.
     #[derive(Clone, Default)]
-    struct Recorder(Arc<Mutex<Vec<http::HeaderMap>>>);
+    struct Recorder(Headers);
 
     impl Service<http::Request<()>> for Recorder {
         type Response = http::Response<()>;

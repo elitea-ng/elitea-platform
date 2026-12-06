@@ -151,10 +151,14 @@ mod tests {
     const PARENT: &str = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
     const METHODS: &[&str] = &["/pkg.Svc/Call"];
 
+    type Headers = Arc<Mutex<Vec<http::HeaderMap>>>;
+    /// The response, and the headers the handler saw.
+    type Served = (http::Response<TracedBody<()>>, http::HeaderMap);
+
     /// A handler that records the headers it saw and answers `status`.
     #[derive(Clone)]
     struct Handler {
-        seen: Arc<Mutex<Vec<http::HeaderMap>>>,
+        seen: Headers,
         status: &'static str,
     }
 
@@ -182,7 +186,7 @@ mod tests {
         path: &str,
         headers: &[(&'static str, &str)],
         status: &'static str,
-    ) -> (http::Response<TracedBody<()>>, http::HeaderMap) {
+    ) -> Served {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let mut server = TraceServerLayer::new(METHODS, trust).layer(Handler {
             seen: Arc::clone(&seen),

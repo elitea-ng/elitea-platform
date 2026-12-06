@@ -23,14 +23,21 @@ const SERVICE: &str = "elitea.trace.test.Echo";
 const METHOD: &str = "/elitea.trace.test.Echo/Call";
 const METHODS: &[&str] = &[METHOD];
 
+/// The span context the handler last ran under.
+type Seen = Arc<Mutex<Option<SpanContext>>>;
+
+/// The response future of [`Echo`].
+type EchoFuture =
+    Pin<Box<dyn Future<Output = Result<http::Response<tonic::body::Body>, Infallible>> + Send>>;
+
 /// A unary `Call(Empty) -> Empty` service that records the span context its
 /// handler runs under.
 #[derive(Clone, Default)]
 struct Echo {
-    seen: Arc<Mutex<Option<SpanContext>>>,
+    seen: Seen,
 }
 
-struct Call(Arc<Mutex<Option<SpanContext>>>);
+struct Call(Seen);
 
 impl tonic::server::UnaryService<()> for Call {
     type Response = ();
@@ -46,7 +53,7 @@ impl tonic::server::UnaryService<()> for Call {
 impl tower::Service<http::Request<tonic::body::Body>> for Echo {
     type Response = http::Response<tonic::body::Body>;
     type Error = Infallible;
-    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Infallible>> + Send>>;
+    type Future = EchoFuture;
 
     fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
         Poll::Ready(Ok(()))
