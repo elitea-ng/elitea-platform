@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.71",
+  "client_contract": "1.72",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -41912,6 +41912,74 @@
     }
   },
   "frames": {
+    "agent_exception": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "content": {
+          "nullable": true
+        },
+        "response_metadata": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+            "blocked_notice": {
+              "type": "object",
+              "required": [
+                "kind",
+                "reported"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "access_denied",
+                    "approval_rejected",
+                    "budget_exceeded",
+                    "cap_reached",
+                    "egress_refused",
+                    "guardrail",
+                    "rate_limited",
+                    "suspended",
+                    "tool_denied"
+                  ]
+                },
+                "policy": {
+                  "type": "string",
+                  "max_length": 120
+                },
+                "reference": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                "reported": {
+                  "type": "boolean"
+                },
+                "retry_after": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 1
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                }
+              }
+            }
+          },
+          "open": true
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "open": true
+    },
     "agent_hitl_interrupt": {
       "type": "object",
       "required": [
@@ -42417,6 +42485,52 @@
             "tool_run_id"
           ],
           "properties": {
+            "blocked_notice": {
+              "type": "object",
+              "required": [
+                "kind",
+                "reported"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "access_denied",
+                    "approval_rejected",
+                    "budget_exceeded",
+                    "cap_reached",
+                    "egress_refused",
+                    "guardrail",
+                    "rate_limited",
+                    "suspended",
+                    "tool_denied"
+                  ]
+                },
+                "policy": {
+                  "type": "string",
+                  "max_length": 120
+                },
+                "reference": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                "reported": {
+                  "type": "boolean"
+                },
+                "retry_after": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 1
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                }
+              }
+            },
             "error": {
               "type": "string",
               "nullable": true
@@ -42564,6 +42678,52 @@
             "tool_run_id"
           ],
           "properties": {
+            "blocked_notice": {
+              "type": "object",
+              "required": [
+                "kind",
+                "reported"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "access_denied",
+                    "approval_rejected",
+                    "budget_exceeded",
+                    "cap_reached",
+                    "egress_refused",
+                    "guardrail",
+                    "rate_limited",
+                    "suspended",
+                    "tool_denied"
+                  ]
+                },
+                "policy": {
+                  "type": "string",
+                  "max_length": 120
+                },
+                "reference": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                "reported": {
+                  "type": "boolean"
+                },
+                "retry_after": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 1
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                }
+              }
+            },
             "error": {
               "type": "string",
               "nullable": true
@@ -42780,6 +42940,52 @@
             "tool_run_id"
           ],
           "properties": {
+            "blocked_notice": {
+              "type": "object",
+              "required": [
+                "kind",
+                "reported"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "access_denied",
+                    "approval_rejected",
+                    "budget_exceeded",
+                    "cap_reached",
+                    "egress_refused",
+                    "guardrail",
+                    "rate_limited",
+                    "suspended",
+                    "tool_denied"
+                  ]
+                },
+                "policy": {
+                  "type": "string",
+                  "max_length": 120
+                },
+                "reference": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                "reported": {
+                  "type": "boolean"
+                },
+                "retry_after": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 1
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                }
+              }
+            },
             "error": {
               "type": "string",
               "nullable": true
@@ -42927,6 +43133,52 @@
             "tool_run_id"
           ],
           "properties": {
+            "blocked_notice": {
+              "type": "object",
+              "required": [
+                "kind",
+                "reported"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "access_denied",
+                    "approval_rejected",
+                    "budget_exceeded",
+                    "cap_reached",
+                    "egress_refused",
+                    "guardrail",
+                    "rate_limited",
+                    "suspended",
+                    "tool_denied"
+                  ]
+                },
+                "policy": {
+                  "type": "string",
+                  "max_length": 120
+                },
+                "reference": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                "reported": {
+                  "type": "boolean"
+                },
+                "retry_after": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 1
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                }
+              }
+            },
             "error": {
               "type": "string",
               "nullable": true
@@ -43369,6 +43621,142 @@
         "stream_id": {
           "type": "string",
           "nullable": true
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "open": true
+    },
+    "error": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "content": {
+          "nullable": true
+        },
+        "response_metadata": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+            "blocked_notice": {
+              "type": "object",
+              "required": [
+                "kind",
+                "reported"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "access_denied",
+                    "approval_rejected",
+                    "budget_exceeded",
+                    "cap_reached",
+                    "egress_refused",
+                    "guardrail",
+                    "rate_limited",
+                    "suspended",
+                    "tool_denied"
+                  ]
+                },
+                "policy": {
+                  "type": "string",
+                  "max_length": 120
+                },
+                "reference": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                "reported": {
+                  "type": "boolean"
+                },
+                "retry_after": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 1
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                }
+              }
+            }
+          },
+          "open": true
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "open": true
+    },
+    "llm_error": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "content": {
+          "nullable": true
+        },
+        "response_metadata": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+            "blocked_notice": {
+              "type": "object",
+              "required": [
+                "kind",
+                "reported"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "access_denied",
+                    "approval_rejected",
+                    "budget_exceeded",
+                    "cap_reached",
+                    "egress_refused",
+                    "guardrail",
+                    "rate_limited",
+                    "suspended",
+                    "tool_denied"
+                  ]
+                },
+                "policy": {
+                  "type": "string",
+                  "max_length": 120
+                },
+                "reference": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                "reported": {
+                  "type": "boolean"
+                },
+                "retry_after": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 1
+                },
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "input",
+                    "output"
+                  ]
+                }
+              }
+            }
+          },
+          "open": true
         },
         "type": {
           "type": "string"
