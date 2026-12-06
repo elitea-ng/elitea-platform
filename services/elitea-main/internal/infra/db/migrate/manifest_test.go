@@ -1487,7 +1487,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// row per sink and retention delete that outran it, with a partial index
 	// on the rows not yet signalled (issue 2396, ADR-0058 E4.9). No
 	// permission.
-	require.EqualValues(t, 312, Head(shared))
+	//
+	// 313: shared/0313_audit_export_sink_signal_switch.sql, the nullable
+	// column elitea_runtime.audit_export_sinks.signals_enabled, the
+	// per-sink security signal switch (issue 2633, ADR-0058 E0.8b). No
+	// table, no index, no permission.
+	require.EqualValues(t, 313, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

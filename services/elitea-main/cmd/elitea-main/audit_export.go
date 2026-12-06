@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -138,8 +139,20 @@ func auditExportAtBoot(
 		// The signal stream is behind ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED
 		// (default false, ADR-0058 E0.8a).
 		"security_signals", cfg.SecuritySignals,
+		// The environment sinks' own signal switch (E0.8b): unset leaves
+		// each sink to its record; the relay logs a notice per sink that is off.
+		"signals_switch", signalsSwitchLabel(cfg.SignalsEnabled),
 		"governed", admission.Governed())
 	return service, service.Close, nil
+}
+
+// signalsSwitchLabel is ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED for the start-up
+// line: unset, true or false.
+func signalsSwitchLabel(v *bool) string {
+	if v == nil {
+		return "unset"
+	}
+	return strconv.FormatBool(*v)
 }
 
 // mainMetrics are the figures the main metrics listener serves after the
