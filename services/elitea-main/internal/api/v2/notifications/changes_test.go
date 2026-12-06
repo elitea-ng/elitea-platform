@@ -32,7 +32,7 @@ func TestCurrentNotificationDeltaKeepsTheRowShapeAndAddsTheCursor(t *testing.T) 
 		currentNotificationStoreStub: currentNotificationStoreStub{count: 4},
 		page: notificationapp.Changes{
 			Rows: []notificationapp.Notification{{
-				ID: 15, UUID: uuid, ProjectID: 2, UserID: 42, Meta: json.RawMessage(`{}`),
+				ID: 15, UUID: uuid, ProjectID: testProjectRef(2), UserID: 42, Meta: json.RawMessage(`{}`),
 				EventType: "x", CreatedAt: time.Date(2026, 7, 31, 17, 50, 0, 0, time.UTC),
 			}},
 			Tombstones: []changesync.Tombstone{{ID: 9, UUID: &uuid, Reason: "deleted", DeletedAt: "2026-07-31T17:51:00Z"}},
@@ -86,3 +86,6 @@ func TestCurrentNotificationDeltaRefusals(t *testing.T) {
 		t.Fatalf("store without ListChanges: status=%d operation=%q", response.Code, plain.operation)
 	}
 }
+
+// testProjectRef is a notification's project in a fixture.
+func testProjectRef(id int32) *int32 { return &id }

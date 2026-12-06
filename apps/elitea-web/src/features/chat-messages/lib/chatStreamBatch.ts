@@ -51,6 +51,7 @@ export function applyQueuedChatFrame(
                 delegationNotices: undefined,
                 failureCode: undefined,
                 failureCap: undefined,
+                blockedNotice: undefined,
                 exception: undefined,
               }
             : message,

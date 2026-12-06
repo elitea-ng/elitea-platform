@@ -26,8 +26,8 @@ INSERT INTO centry.notifications (
     $3::integer,
     $4::jsonb,
     'index_data_changed',
-    now() AT TIME ZONE 'UTC',
-    now() AT TIME ZONE 'UTC'
+    now(),
+    now()
 )
 ON CONFLICT (uuid) DO NOTHING
 `

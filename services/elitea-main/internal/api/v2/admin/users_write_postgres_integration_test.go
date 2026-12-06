@@ -351,7 +351,7 @@ func TestAuthUsersDeleteRemovesTheDeadLettersThatNameTheUser(t *testing.T) {
 	seedDeadLetter(t, pool, "security_audit:3", map[string]any{"source": "security_audit",
 		"actor": map[string]any{"type": "principal", "id": "user:" + uid}})
 	seedDeadLetter(t, pool, "security_audit:4", map[string]any{"source": "security_audit",
-		"actor": map[string]any{"type": "unknown", "id": "unknown"},
+		"actor":   map[string]any{"type": "unknown", "id": "unknown"},
 		"details": map[string]any{"undecodable": true, "stored_event": map[string]any{"mail": "Owner " + strings.ToUpper(victim)}}})
 	// Kept: another person, and an id that only contains the victim's id.
 	seedDeadLetter(t, pool, "admin_audit:5", map[string]any{"source": "admin_audit",
@@ -960,4 +960,58 @@ func newAdminUsersPool(t *testing.T) *pgxpool.Pool {
 	}
 	applySecurityAuditOutbox(t, ctx, pool)
 	return pool
+}
+
+// Deleting an account removes the person from the approval ledger in the
+// same transaction (issue 2484, shared 0315): every row they decided reads
+// actor_kind 'erased' with no user id, the row itself stays, another
+// person's rows are untouched, and a delete that rolls back erases nothing.
+func TestAuthUsersDeleteErasesTheUserFromTheApprovalLedger(t *testing.T) {
+	// The whole migration history: the ledger's guard (0211, 0315) is the
+	// thing under test, and a hand-made table would not have it.
+	pool := newPATExpiryCorpusPool(t)
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO public.auth_core__user (email, name) VALUES ('a14-editor@autotest.local', 'A14 Editor')`); err != nil {
+		t.Fatal(err)
+	}
+	id := userID(t, pool, "a14-editor@autotest.local")
+	other := id + 100000
+	for i, actor := range []int{id, id, other} {
+		if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
+VALUES (3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_random_uuid())`, "i-"+strconv.Itoa(i), actor); err != nil {
+			t.Fatalf("seed ledger row: %v", err)
+		}
+	}
+	count := func(where string, args ...any) int {
+		var n int
+		if err := pool.QueryRow(context.Background(),
+			`SELECT count(*) FROM elitea_runtime.approval_ledger WHERE `+where, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}}
+	failing := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{fail: errors.New("erasure failed")})), &auth.User{ID: "1", UserID: "1"})
+	if recorder := adminDo(t, failing, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("failing delete: status %d (body %s)", recorder.Code, recorder.Body.String())
+	}
+	if got := count(`actor_user_id = $1`, id); got != 2 {
+		t.Fatalf("a rolled-back delete erased ledger rows: %d left, want 2", got)
+	}
+
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{})), &auth.User{ID: "1", UserID: "1"})
+	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
+		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
+	}
+	if got := count(`actor_user_id = $1`, id); got != 0 {
+		t.Fatalf("%d ledger row(s) still hold the deleted user's id", got)
+	}
+	if got := count(`actor_kind = 'erased' AND actor_user_id IS NULL AND outcome = 'rejected'`); got != 2 {
+		t.Fatalf("erased rows = %d, want the 2 the person decided, kept", got)
+	}
+	if got := count(`actor_kind = 'user' AND actor_user_id = $1`, other); got != 1 {
+		t.Fatalf("another person's ledger row changed")
+	}
 }

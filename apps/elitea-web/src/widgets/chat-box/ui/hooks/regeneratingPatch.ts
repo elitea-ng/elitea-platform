@@ -22,6 +22,7 @@ export const regeneratingPatch = (item: ChatMessage): ChatMessage => ({
   exception: undefined,
   failureCode: undefined,
   failureCap: undefined,
+  blockedNotice: undefined,
   delegationNotices: undefined,
   references: [],
   isLoading: true,

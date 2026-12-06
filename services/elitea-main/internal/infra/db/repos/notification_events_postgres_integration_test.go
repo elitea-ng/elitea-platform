@@ -37,7 +37,7 @@ INSERT INTO centry.notifications (
 		t.Fatal(err)
 	}
 	if len(events) != 1 || events[0].Cursor != 3 || events[0].UserID != 42 ||
-		events[0].ProjectID != 8 || events[0].EventType != "budget_threshold" {
+		(events[0].ProjectID == nil || *events[0].ProjectID != 8) || events[0].EventType != "budget_threshold" {
 		t.Fatalf("creator events after cursor = %+v", events)
 	}
 	otherEvents, err := repository.ListAfter(ctx, 99, 0, 100)

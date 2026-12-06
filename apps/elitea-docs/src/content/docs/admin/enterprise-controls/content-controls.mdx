@@ -47,7 +47,14 @@ A refusal uses the OpenAI error shape on all `/llm` routes:
 | A detector with `action: block` found a match | 400 | `guardrail_error` | `guardrail_blocked` |
 | A detector failed or timed out, and the fail mode is `closed` | 503 | `guardrail_error` | `guardrail_unavailable` |
 
-The error message names the entry, the detector and the labels. It never contains the matched text.
+The error message names the kind, the stage and the refusal's [support reference](/admin/enterprise-controls/audit-evidence-and-retention#the-support-reference-of-a-refusal), and nothing else:
+
+```text
+content guardrail blocked the request (stage input, reference 3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c)
+content guardrail unavailable, the request was stopped (stage output, reference 0e5c2b9d4a8f1e6c3f2a9c4e8b1d6a7f)
+```
+
+The error object also carries the stage and the reference as `error.stage` and `error.reference`, so a caller can read them without parsing the message. **The message never names the entry, the detector, a label or a score, and never contains the matched text.** Those details would show a caller how to get past the control. An administrator finds them in the verdict and in its security signal, which carries the same reference. The HTTP status, `error.type` and `error.code` are the same as before. Every refusal has its own reference, also when the gateway publishes no security signals; such a reference resolves to nothing.
 
 #### Detectors
 
@@ -351,22 +358,22 @@ A person who sends a message learns what a guardrail did to it. In the web chat,
 
 | Kind | When | What the person sees |
 | --- | --- | --- |
-| `blocked` | A `block` detector found a match | A message that names the entry. A blocked message used to show a generic runtime error. |
+| `blocked` | A `block` detector found a match | A [blocked notice](#the-blocked-notice-on-the-web): the message or the answer was blocked by a content guardrail, with a support reference. It does not name the entry. |
 | `redacted` | A `mask` detector replaced a match | A message that part of the message or the answer was redacted. |
 | `warned` | A `warn` detector found a match | A message that names the entry and the kinds of data found, for example `email, iban`. The content is not changed. |
-| `unavailable` | A detector failed and the fail mode is `closed` | A message that the guardrail could not run, so the request was stopped. |
+| `unavailable` | A detector failed and the fail mode is `closed` | A blocked notice, as for `blocked`. |
 
 A `flag` detector shows no notice: it is an audit record. A detector that failed under the fail mode `open` shows none either, because it changed nothing.
 
 A notice carries the stage, the action, the name of the entry, the detector and the labels. **It never carries the inspected text or the matched value.** The clients read it from `GET /api/v2/elitea_core/guardrail_notices/prompt_lib/{project_id}/{run_id}`, a summary of the verdicts of the run. The route needs the permission that sends a chat message (`models.chat.messages.create`), not `runs.evidence.read`, because a person who chats must learn why a message was refused. The gateway writes verdicts up to one second after the request, so the clients ask once, about a second and a half after the turn ends.
 
-A block reaches the worker as the gateway error `guardrail_blocked`. The run fails with the code `MODEL_REQUEST_REJECTED`, and the chat replaces its generic text with the notice. On a Local work turn of the desktop app, the same block has the refusal code `model_gateway.guardrail_blocked`.
+A block reaches the worker as the gateway error `guardrail_blocked`. The run fails with the code `MODEL_REQUEST_REJECTED`, and the chat replaces its generic text with the blocked notice. On a Local work turn of the desktop app, the same block has the refusal code `model_gateway.guardrail_blocked`.
 
 **What the notices do not cover.** The web chat shows a notice under an answer that streamed in the open window, and under a stored answer that failed with a guardrail block. After a reload, a redaction or a warning on an answer that did not fail is not shown again. The mobile app shows the notices of the turn that the person has just watched, until the next turn starts. The conversation still keeps the text that the person wrote, as sent: the gateway masks only what goes to the model. Inspecting a message before it is stored needs an amendment of ADR-0043, and this release does not do it.
 
 #### The blocked notice object
 
-Every refusal a person can be shown is getting one typed object, `blocked_notice` (client contract 1.72, ADR-0058 decision 10), parsed and worded once in the shared client package and shown the same way on the web, the desktop app and the mobile app. This release defines the object in the API contract and in the clients' shared parser; Elitea starts to send it, and the clients start to show it, in later releases.
+Every refusal a person can be shown is getting one typed object, `blocked_notice` (client contract 1.72, ADR-0058 decision 10), parsed and worded once in the shared client package and shown the same way on the web, the desktop app and the mobile app. The web chat shows it (see [The blocked notice on the web](#the-blocked-notice-on-the-web)); Elitea starts to send it from the failure frames and the notices route, and the desktop and mobile apps start to show it, in later releases.
 
 | Field | What it holds |
 | --- | --- |
@@ -385,7 +392,25 @@ The object travels in three places, each optional, so a client that does not kno
 - `response_metadata.blocked_notice` on an `agent_tool_error` frame that a control refused;
 - `blocked_notices`, at most 16, on the guardrail notices route above.
 
-A client that receives a notice of a kind it does not know shows its generic failure text. The existing guardrail notices (`blocked`, `redacted`, `warned`, `unavailable`) stay as they are; a redaction and a warning are not refusals and get no `blocked_notice`.
+A client that receives a notice of a kind it does not know shows its generic failure text. The existing guardrail notices (`blocked`, `redacted`, `warned`, `unavailable`) stay in the route for older clients; a redaction and a warning are not refusals and get no `blocked_notice`.
+
+#### The blocked notice on the web
+
+**In this release** Elitea does not send `blocked_notice` yet: a guardrail block in the web chat shows the notice built from the old `blocked` or `unavailable` notice, without a reference, and the other kinds keep their generic error text. The rest of this section describes the web chat once Elitea sends the typed notice (planned: the failure frames and the notices route, issues 2679 and 2681).
+
+In the web chat, every refusal shows one notice under the answer, the same for every kind: a guardrail block, a refused or unapproved tool call, a rate limit, a used-up budget, a suspended agent, a run cap, a refused outside connection and a refused access. The notice says:
+
+- **what refused**, in a sentence for the kind, for example "Your message was blocked by a content guardrail." or "Too many requests right now.";
+- **the control's name**, as "Control: …", only when the tenant allows it to be shown;
+- **when to try again**, for a rate limit that gives a wait, for example "Try again in 30 seconds." Such a notice is shown as information, every other notice as an error;
+- **whether refusals are reported** to the administrators, when the tenant says so;
+- **the support reference**, as "Reference for your administrator: …", with a **Copy reference** button.
+
+The notice of a failed turn appears as soon as the run ends, from the failure frame. When the turn has settled, the chat asks the notices route once, and the route's notice, which adds the support reference, replaces it. A reloaded failed answer asks the route again. When a notice explains the failure, the generic error text is left out. For a run cap and a used-up budget, the action to pass the cap once and the link to the usage page stay beside the notice. A tool call that a policy refused, that a person did not approve, or whose outside connection was refused shows its notice at the call in the run's steps. The older "Details for support" box of a failed answer (an error code and the message id) stays as it is; it is not the support reference.
+
+**The notice never names the detector, a finding label or a score**, and never the guardrail entry. A server before client contract 1.72 still sends the old `blocked` and `unavailable` notices: the web shows them as a guardrail notice of their stage, without the entry, the detector or the labels they carry. **The desktop and mobile apps** do not show the blocked notice yet: they still read the old notices and show the guardrail entry's name, until they adopt the blocked notice in a later release. The "never names the entry" rule holds today for the web chat and for API callers.
+
+**What to tell an administrator.** Give them the reference, or copy it into a support ticket. The administrator resolves it to the security signal of the refusal, or to the coalescing window that folded it, which holds the detail the notice leaves out ([The support reference of a refusal](/admin/enterprise-controls/audit-evidence-and-retention#the-support-reference-of-a-refusal)). A notice without a reference (for example a person rejected the call, or the signal could not be recorded) cannot be looked up; then give the time and the conversation.
 
 ### Baseline guardrail rows
 
