@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use adk_rust::Event;
 use adk_rust::session::{Events, GetRequest, Session, SessionService, State};
+use adk_rust::{Event, Part};
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 
@@ -58,7 +58,61 @@ pub(super) fn project_events(
         project_snapshot(events, definition, agent_name)?;
         project_compaction(events, compaction_record, definition, agent_name)?;
     }
+    neutralize_person_turns(events);
     Ok(())
+}
+
+/// The invocation id of a seeded conversation-history event
+/// (`session.rs` `append_history_event`).
+pub(super) const SEEDED_HISTORY_INVOCATION: &str = "frozen-current-history";
+
+/// ADR-0058 E1.16 (#2564): the person's text in the stored history reaches
+/// the model neutralised, whenever it was stored. A session saved before the
+/// worker neutralised typed text (a paused run, or any later turn of a
+/// conversation started then) holds it as typed; this read-time view writes
+/// its markers as `&lt;untrusted`, as a fresh turn's text is. The neutraliser
+/// is idempotent, so text stored neutralised is unchanged. Stored events are
+/// never rewritten.
+///
+/// * A turn's own event (author `user`): its first text part is the typed
+///   text; the parts after it are the attachment blocks the worker wrote and
+///   are kept.
+/// * A seeded history message: another participant's message is one
+///   envelope the worker wrote and is kept when it is exactly in the
+///   writer's form; the asker's and the reader's own messages are
+///   neutralised part by part.
+pub(super) fn neutralize_person_turns(events: &mut [Event]) {
+    for event in events.iter_mut().filter(|event| event.author == "user") {
+        let seeded = event.invocation_id == SEEDED_HISTORY_INVOCATION;
+        let Some(content) = event.llm_response.content.as_mut() else {
+            continue;
+        };
+        if content.role != "user" {
+            continue;
+        }
+        if seeded
+            && let [Part::Text { text }] = content.parts.as_slice()
+            && super::graph::model_prompt::peer_message_envelope(text)
+        {
+            continue;
+        }
+        for (index, part) in content
+            .parts
+            .iter_mut()
+            .filter_map(|part| match part {
+                Part::Text { text } => Some(text),
+                _ => None,
+            })
+            .enumerate()
+        {
+            if (seeded || index == 0)
+                && let std::borrow::Cow::Owned(neutral) =
+                    elitea_agent_runtime::untrusted::neutralize(part)
+            {
+                *part = neutral;
+            }
+        }
+    }
 }
 
 fn project_snapshot(

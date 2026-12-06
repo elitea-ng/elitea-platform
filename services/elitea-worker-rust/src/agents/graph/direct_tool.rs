@@ -2046,6 +2046,33 @@ fn blocked_messages(call_id: &str, tool_name: &str, result: &Value, message: &st
     ])
 }
 
+/// [`pipeline_tool_context`] for a saved Agent child whose arguments a worker
+/// before the model-prompt boundary would have built differently: `legacy`
+/// goes with the call (in process only) so a call that paused before the
+/// upgrade can resume (`application_tools.rs` `pre_boundary_arguments`).
+pub(super) fn pipeline_tool_context_with_legacy(
+    context: &NodeContext,
+    node_name: &str,
+    tool_name: &str,
+    legacy: Option<Value>,
+) -> Arc<dyn ToolContext> {
+    let call_id = format!("pipeline:{node_name}:{}", context.step);
+    match (context.config.parent_context.clone(), legacy) {
+        (Some(parent), Some(legacy)) => {
+            let mut ctx = PipelineToolContext::new(parent, call_id, tool_name);
+            if let Ok(actions) = ctx.actions.get_mut() {
+                actions.state_delta.insert(
+                    crate::agents::application_tools::PIPELINE_APPLICATION_LEGACY_ARGUMENTS_KEY
+                        .to_owned(),
+                    legacy,
+                );
+            }
+            Arc::new(ctx)
+        }
+        _ => pipeline_tool_context(context, node_name, tool_name),
+    }
+}
+
 pub(super) fn pipeline_tool_context(
     context: &NodeContext,
     node_name: &str,

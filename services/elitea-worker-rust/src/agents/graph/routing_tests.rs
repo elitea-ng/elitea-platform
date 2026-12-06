@@ -343,9 +343,11 @@ async fn decision_reuses_claim_bound_model_without_tools_and_selects_exact_route
     assert!(
         captured
             .prompt
-            .contains("Explanation: Route request for Alice")
+            .contains("Explanation: Route request for <untrusted source=\"pipeline:state\" provenance=\"tool\" record=\"state:customer\">\nAlice\n</untrusted>")
     );
-    assert!(captured.prompt.contains("facts: {\"priority\":\"high\"}"));
+    assert!(captured.prompt.contains(
+        "facts: <untrusted source=\"pipeline:state\" provenance=\"tool\" record=\"state:facts\">\n{\"priority\":\"high\"}\n</untrusted>"
+    ));
     assert_eq!(
         captured.history,
         [

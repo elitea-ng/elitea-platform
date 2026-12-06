@@ -81,6 +81,9 @@ mod llm_tests;
 mod map_fanout_tests;
 pub(crate) mod map_reduce;
 mod map_yaml;
+pub(crate) mod model_prompt;
+#[cfg(test)]
+mod model_prompt_boundary_tests;
 mod node_events;
 pub(crate) use elitea_agent_runtime::graph::node_recovery;
 #[cfg(test)]

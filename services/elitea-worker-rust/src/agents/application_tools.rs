@@ -49,6 +49,8 @@ use super::graph::pipeline_node_event_channel;
 use super::internal_tools::{ASK_USER_TOOL_NAME, ASK_USER_TOOLSET_NAME, InternalToolCatalog};
 use super::model_scope::{ModelScopeSessions, ScopedModelCheckpoint};
 use super::pipeline::{NestedPipelineCapabilities, materialize_saved_pipeline_tool};
+#[cfg(test)]
+mod boundary_tests;
 mod materialization;
 #[cfg(test)]
 mod materialization_tests;
@@ -287,6 +289,11 @@ fn valid_retained_pipeline_identity(value: &str) -> bool {
     !value.is_empty() && value.len() <= 1024 && !value.chars().any(char::is_control)
 }
 
+/// In-process only (a pipeline Agent node's tool context, never stored): the
+/// arguments a worker before the model-prompt boundary would have built for
+/// this call, matched against a call that paused before the upgrade.
+pub(crate) const PIPELINE_APPLICATION_LEGACY_ARGUMENTS_KEY: &str =
+    "__elitea_pipeline_application_legacy_arguments_v1";
 pub(crate) const PIPELINE_APPLICATION_NODE_METADATA_KEY: &str =
     "elitea.pipeline.application_node.v1";
 
@@ -735,6 +742,18 @@ impl ApplicationResumeCoordinator {
         calls
             .and_then(|calls| calls.get(call_id))
             .is_some_and(|resume| resume.action.approves_sensitive_call())
+    }
+
+    /// The arguments a pending resume of `call_id` was started with, without
+    /// taking it.
+    async fn resume_arguments(&self, parent_invocation_id: &str, call_id: &str) -> Option<Value> {
+        let stored = self.inner.lock().await;
+        stored
+            .by_parent_invocation
+            .get(parent_invocation_id)
+            .or(stored.root.as_ref())
+            .and_then(|calls| calls.get(call_id))
+            .map(|resume| resume.arguments.clone())
     }
 
     pub(super) async fn take(
@@ -1643,6 +1662,37 @@ pub(super) fn application_task(arguments: &Value) -> Result<&str, NativeAgentAss
             !task.is_empty() && task.len() <= MAX_APPLICATION_TASK_BYTES && !task.contains('\0')
         })
         .ok_or_else(invalid_configuration)
+}
+
+/// The saved transcript of a resumed call (ADR-0058 E1.16): neutralised when
+/// a pipeline Agent node started the call before the model-prompt boundary.
+fn resumed_history(history: Vec<Content>, pre_boundary: bool) -> Vec<Content> {
+    if pre_boundary {
+        neutralized_user_turns(history)
+    } else {
+        history
+    }
+}
+
+/// The text of every user turn of `history` neutralised: the person's text
+/// and node output reach the child model as plain text.
+fn neutralized_user_turns(history: Vec<Content>) -> Vec<Content> {
+    history
+        .into_iter()
+        .map(|mut content| {
+            if content.role == "user" {
+                for part in &mut content.parts {
+                    if let Part::Text { text } = part
+                        && let std::borrow::Cow::Owned(neutral) =
+                            elitea_agent_runtime::untrusted::neutralize(text)
+                    {
+                        *text = neutral;
+                    }
+                }
+            }
+            content
+        })
+        .collect()
 }
 
 fn application_task_with_variables(arguments: &Value) -> Result<&str, NativeAgentAssemblyError> {
@@ -5347,11 +5397,46 @@ impl Tool for ApplicationAgentTool {
 }
 
 impl ApplicationAgentTool {
+    /// ADR-0058 E1.16 (option B): a pipeline Agent node builds its child's
+    /// arguments at the model-prompt boundary. A call that paused before
+    /// the upgrade was started with the arguments the earlier worker built
+    /// (the node hands them over in
+    /// [`PIPELINE_APPLICATION_LEGACY_ARGUMENTS_KEY`]); only when its pending
+    /// resume holds exactly those does it continue with them. A new call
+    /// always gets `arguments`.
+    ///
+    /// Answers the arguments, and whether they are the earlier worker's.
+    async fn pre_boundary_arguments(
+        &self,
+        ctx: &dyn ToolContext,
+        arguments: Value,
+    ) -> (Value, bool) {
+        let Some(coordinator) = &self.resume else {
+            return (arguments, false);
+        };
+        let legacy = ctx
+            .actions()
+            .state_delta
+            .get(PIPELINE_APPLICATION_LEGACY_ARGUMENTS_KEY)
+            .cloned();
+        let Some(legacy) = legacy.filter(|legacy| legacy != &arguments) else {
+            return (arguments, false);
+        };
+        match coordinator
+            .resume_arguments(ctx.invocation_id(), ctx.function_call_id())
+            .await
+        {
+            Some(resumed) if resumed == legacy => (legacy, true),
+            _ => (arguments, false),
+        }
+    }
+
     async fn invoke_child(
         &self,
         ctx: Arc<dyn ToolContext>,
         arguments: Value,
     ) -> adk_rust::Result<Value> {
+        let (arguments, pre_boundary) = self.pre_boundary_arguments(ctx.as_ref(), arguments).await;
         let task = application_task_with_variables(&arguments).map_err(|_| tool_input_error())?;
         let local_agent = if arguments.as_object().is_some_and(|args| args.len() == 1) {
             self.application.agent.clone()
@@ -5400,11 +5485,14 @@ impl ApplicationAgentTool {
             Some(resume) if resume.tool_name == self.name() && resume.arguments == arguments => {
                 let prepared =
                     local_agent.prepare_resume(resume.action, &self.application.sensitive_tools)?;
+                // A call started before the model-prompt boundary saved its
+                // task as the earlier worker built it.
+                let history = resumed_history(resume.history, pre_boundary);
                 (
                     prepared.agent,
                     prepared.user_content,
                     prepared.run_config,
-                    resume.history,
+                    history,
                     prepared.children,
                 )
             }

@@ -596,7 +596,13 @@ async fn a_map_llm_worker_runs_once_per_item_on_its_frozen_input() {
         let answer = mapped[index]["outputs"]["answer"]
             .as_str()
             .unwrap_or_default();
-        assert!(answer.contains(&format!("Draft {entity}")), "{mapped:?}");
+        // The item is data in its envelope (ADR-0058 E1.16).
+        assert!(
+            answer.contains(&format!(
+                "Draft <untrusted source=\"pipeline:state\" provenance=\"tool\" record=\"state:entity\">\n{entity}\n</untrusted>"
+            )),
+            "{mapped:?}"
+        );
     }
 }
 
