@@ -124,6 +124,11 @@ const (
 // the two never share a family name in one scrape.
 const metricDropped = "elitea.security_signal.buffer_dropped"
 
+// InstrumentDropped is metricDropped, for tests outside the package that
+// read the counter through their own meter (a literal there went stale when
+// the instrument was renamed).
+const InstrumentDropped = metricDropped
+
 // droppedCounter is the dropped counter with its label sets prepared, so
 // counting allocates nothing.
 type droppedCounter struct {
