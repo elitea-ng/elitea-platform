@@ -5,13 +5,15 @@ package signalconfig
 // window, the content level ceiling, the default identity mode and the
 // address truncation.
 //
-// Only the severity overrides take effect in this release: ingest applies
-// them (severityoverrides.go, SeverityOverrideCache). The other keys are
+// Ingest applies the severity overrides, the enabled categories and the
+// coalescing window (severityoverrides.go, SeverityOverrideCache): a
+// switched-off category drops its signals except the floor types, and the
+// window applies to every type without a window of its own. A save that
+// lowers what is recorded raises platform.control_disabled in its
+// transaction (SectionWeakening, ADR-0058 E0.15a #2561). The other keys are
 // stored, validated and read by SecuritySignalSettingsFromValues; the story
 // that applies each one is named on its field (the admin section) and in
-// securitySignalPendingKeys below. Applying the category switch or a wider
-// window before E0.15 (#2561, #2641) adds platform.control_disabled would let
-// a save see less without a signal.
+// securitySignalPendingKeys below.
 //
 // The platform section is the live value; the chart value of E0.10b (#2635)
 // is the boot default (SetBootDefaults): a key never saved reads as the
@@ -55,8 +57,6 @@ func SecuritySignalKeys() []string {
 // yet, the story that applies it. The section's field descriptions say it.
 func SecuritySignalPendingKeys() map[string]string {
 	return map[string]string{
-		KeySecuritySignalsEnabledCategories:   "E0.15a (#2561)",
-		KeySecuritySignalsCoalescingWindow:    "E0.15a (#2561)",
 		KeySecuritySignalsContentLevelCeiling: "E7.1a (#2429)",
 		KeySecuritySignalsDefaultIdentityMode: "E0.9b (#2634)",
 	}
@@ -96,9 +96,10 @@ func IdentityModes() []string { return securitysignal.IdentityModes() }
 // AddressTruncations is the closed set of address_truncation.
 func AddressTruncations() []string { return securitysignal.AddressForms() }
 
-// SignalCategories are the categories of the registry, sorted. The
-// platform category holds the floor types and cannot be switched off.
-func SignalCategories(reg *securitysignal.Registry) []string { return securitysignal.Categories(reg) }
+// SignalCategories are the categories a save may list, sorted: the
+// switchable categories and every category of the registry. The platform
+// category holds the floor types and cannot be switched off.
+func SignalCategories(reg *securitysignal.Registry) []string { return securitysignal.KnownCategories(reg) }
 
 // requiredSignalCategory is the category that stays enabled.
 const requiredSignalCategory = securitysignal.RequiredCategory
