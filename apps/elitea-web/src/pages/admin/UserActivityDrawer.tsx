@@ -162,7 +162,7 @@ function UserActivityContent({
 /** The drawer's scope, with a link to what it does and does not cover. */
 function ActivityScope() {
   return (
-    <Typography variant="bodySmall" color="text.secondary" data-testid="user-activity-scope">
+    <Typography variant="bodySmall" color="role.textMuted" data-testid="user-activity-scope">
       {t('pages.admin.users.activity.scope', 'Administrative and security-relevant actions by this user.')}{' '}
       <Link href={docsLink(USER_ACTIVITY_DOCS_PATH)} target="_blank" rel="noopener noreferrer">
         {t('pages.admin.users.activity.scopeLink', 'What this covers')}

@@ -81,6 +81,14 @@ func TestActivatingAProviderWritesAnAuditRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("register: %v", err)
 	}
+	// The trail names a person by their account's current email, resolved
+	// when it is read (ADR-0058 E11.1a). The acting operator is user 1, whose
+	// seeded account (001_initial.sql) has another address; give the account
+	// the operator's address, so the row names the operator exactly.
+	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET email = $1 WHERE id = 1`,
+		privilegedAuditTestUser().Email); err != nil {
+		t.Fatalf("name the operator's account: %v", err)
+	}
 
 	router := asConsoleSession(NewRouter(RouterConfig{
 		Pool:               pool,
