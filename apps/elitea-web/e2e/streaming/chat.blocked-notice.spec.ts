@@ -132,9 +132,7 @@ test.describe('blocked notice in the chat (fixture)', () => {
       // the faked events request. Asserting on the card before it raced the
       // reattach, which a page whose project resolved after the transcript
       // used to skip for good (issue 2423 follow-up).
-      const streamAttached = page.waitForRequest(EVENTS_URL);
-      await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
-      await streamAttached;
+      await Promise.all([page.waitForRequest(EVENTS_URL), page.goto(`${BASE_URL}/app/chat/${conversationId}`)]);
 
       const card = page.getByTestId('blocked-notice').first();
       await expect(card).toContainText(text, { timeout: 20_000 });
