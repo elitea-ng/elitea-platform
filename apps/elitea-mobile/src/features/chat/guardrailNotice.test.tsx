@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react-native';
 
 import type { GuardrailNotice } from '@/api/queries/guardrailNotices';
-import { explainsFailure, GUARDRAIL_STOPPED, noticeText } from '@/features/chat/guardrailNotice';
+import { BLOCKED_STOPPED, explainsFailure, noticeText } from '@/features/chat/guardrailNotice';
 import { GuardrailNoticeRows, LiveReply } from '@/features/chat/ThreadRows';
 import { sampleLive } from '@/features/designGallery/chatFixtures';
 
@@ -17,13 +17,17 @@ describe('noticeText (issue 2012)', () => {
     expect(noticeText(notice({ kind: 'warned', action: 'warn', labels: ['email', 'iban'] }))).toBe(
       'The guardrail "pii" warns that your message holds sensitive content (email, iban). It was sent unchanged.',
     );
-    expect(noticeText(notice({ kind: 'blocked', guardrail: 'keys' }))).toBe(
-      'Your message was blocked by the guardrail "keys". Remove the flagged content and send it again.',
-    );
-    expect(noticeText(notice({ kind: 'blocked', stage: 'output', guardrail: 'keys' }))).toBe('The answer was blocked by the guardrail "keys".');
-    expect(noticeText(notice({ kind: 'unavailable', guardrail: 'cloud', labels: [] }))).toBe(
-      'The guardrail "cloud" could not run, so the request was stopped. Try again, or ask an administrator.',
-    );
+  });
+
+  it('a refusal names the stage only, never the guardrail entry, the detector or the labels (ADR-0058 E6.6)', () => {
+    const blocked = noticeText(notice({ kind: 'blocked', guardrail: 'keys', labels: ['github-token'] }));
+    expect(blocked).toBe('Your message was blocked by a content guardrail.');
+    expect(noticeText(notice({ kind: 'blocked', stage: 'output', guardrail: 'keys' }))).toBe('The answer was blocked by a content guardrail.');
+    const unavailable = noticeText(notice({ kind: 'unavailable', guardrail: 'cloud', labels: [] }));
+    expect(unavailable).toBe('Your message was blocked by a content guardrail.');
+    for (const text of [blocked, unavailable]) {
+      for (const leak of ['keys', 'cloud', 'personal_data', 'github-token']) expect(text).not.toContain(leak);
+    }
   });
 
   it('names no data when there are no labels, with no empty parentheses', () => {
@@ -45,13 +49,13 @@ describe('the thread rows', () => {
     expect(screen.getByText(/redacted by the guardrail "pii"/)).toBeTruthy();
   });
 
-  it('a failed live turn that a guardrail stopped says so instead of the generic failure', async () => {
+  it('a failed live turn whose notice says why shows a short line instead of the failure text', async () => {
     const base = sampleLive('thinking');
     const failed = { ...base, failure: 'turn' as const, turn: { ...base.turn, phase: 'failed' as const, error: { message: 'The agent could not finish this reply.', retryable: false } } };
     const props = { live: failed, author: 'Research', onRetry: jest.fn(), onReconnect: jest.fn(), onDismiss: jest.fn(), onOpenTool: jest.fn(), usageAvailable: true } as const;
     const view = await render(<LiveReply {...props} />);
-    expect(screen.queryByText(GUARDRAIL_STOPPED)).toBeNull();
-    await view.rerender(<LiveReply {...props} guardrailStopped />);
-    expect(screen.getByText(GUARDRAIL_STOPPED)).toBeTruthy();
+    expect(screen.queryByText(BLOCKED_STOPPED)).toBeNull();
+    await view.rerender(<LiveReply {...props} noticeExplains />);
+    expect(screen.getByText(BLOCKED_STOPPED)).toBeTruthy();
   });
 });

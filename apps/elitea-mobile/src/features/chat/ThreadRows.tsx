@@ -9,7 +9,10 @@ import { MessageBubble, OWN_LABEL } from '@/features/chat/MessageBubble';
 import type { ChatAttachment, ChatMessage } from '@/features/chat/messageModel';
 import { MESSAGE_CLASS, sideTalkLabel, type MessageClass } from '@elitea/client-core/conversation';
 import { useDesign } from '@/design/DesignProvider';
-import { explainsFailure, GUARDRAIL_STOPPED, noticeText } from '@/features/chat/guardrailNotice';
+import type { BlockedNotice } from '@elitea/client-core/stream';
+
+import { BlockedNoticeList } from '@/features/chat/BlockedNoticeRows';
+import { BLOCKED_STOPPED, noticeText } from '@/features/chat/guardrailNotice';
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { TEAM_COPY } from '@/features/localWork/teamCopy';
 import { ThinkingDots } from '@/features/chat/ThinkingDots';
@@ -74,6 +77,7 @@ export function PersistedMessage({
   onActions,
   avatar,
   actions,
+  notices,
 }: {
   message: ChatMessage;
   onActions: () => void;
@@ -86,6 +90,8 @@ export function PersistedMessage({
   avatar?: ReactNode;
   /** The answer's action row (finished answers only). */
   actions?: ReactNode;
+  /** A stored failed answer's blocked notices (ADR-0058 E6.6, `StoredBlockedNotices`). */
+  notices?: ReactNode;
 }) {
   const status = message.isStreaming
     ? 'Still generating…'
@@ -101,13 +107,14 @@ export function PersistedMessage({
       meta={messageMeta(answer ? answerAuthorLine(message.author, message.authorRole, message.messageClass) : (message.author ?? OWN_LABEL), message.createdAt)}
       avatar={answer ? avatar : undefined}
       status={status}
-      error={message.error}
+      error={message.error !== null && message.failure?.notice !== undefined ? BLOCKED_STOPPED : message.error}
       highlight={message.role === 'user' ? highlight : null}
       onActions={message.text.trim() !== '' || answer ? onActions : null}
       actions={answer && !message.isStreaming ? actions : undefined}
       footer={
-        message.attachments.length > 0 || tools.length > 0 || (message.delegationNotices?.length ?? 0) > 0 || message.ranOutsideSandbox || message.fullAuto || message.projectInstructions ? (
+        message.attachments.length > 0 || tools.length > 0 || (message.delegationNotices?.length ?? 0) > 0 || message.ranOutsideSandbox || message.fullAuto || message.projectInstructions || notices ? (
           <>
+            {notices}
             {message.ranOutsideSandbox ? <OutsideSandboxMarker /> : null}
             {message.fullAuto ? <FullAutoMarker /> : null}
             {message.projectInstructions ? <ProjectInstructionsMarker {...message.projectInstructions} /> : null}
@@ -193,15 +200,27 @@ export function SystemLine({ message }: { message: ChatMessage }) {
 }
 
 /**
- * What the content guardrails did to the turn just watched (issue 2012): one muted line per
- * notice, under the answer. A block is in the danger tone, a warning in the warning tone.
+ * What the controls did to the turn just watched, under the answer: the blocked notices
+ * (ADR-0058 decision 10: the kind, the stage, the reference; never the entry, the detector or
+ * the labels), then one muted line per redaction or warning (issue 2012).
  */
-export function GuardrailNoticeRows({ notices }: { notices: readonly GuardrailNotice[] }) {
+export function GuardrailNoticeRows({
+  notices,
+  blocked = [],
+  cap = null,
+}: {
+  /** Redactions and warnings (`nonRefusalNotices`): a refusal is a blocked notice. */
+  notices: readonly GuardrailNotice[];
+  blocked?: readonly BlockedNotice[];
+  /** The run cap of a CAP_REACHED failure, named on the cap stop notice. */
+  cap?: string | null;
+}) {
   return (
     <View style={styles.notices} testID="guardrail-notices">
+      <BlockedNoticeList notices={blocked} cap={cap} />
       {notices.map((notice) => (
         <View key={`${notice.stage}:${notice.guardrail}:${notice.detector}:${notice.kind}`} style={styles.notice} accessible accessibilityRole="alert" testID={`guardrail-notice-${notice.kind}`}>
-          <Text variant="footnote" tone={explainsFailure(notice) ? 'danger' : 'secondary'}>
+          <Text variant="footnote" tone="secondary">
             {noticeText(notice)}
           </Text>
         </View>
@@ -296,7 +315,7 @@ export function LiveReply({
   onDismiss,
   onOpenTool,
   usageAvailable,
-  guardrailStopped = false,
+  noticeExplains = false,
   activity = null,
 }: {
   live: LiveTurn;
@@ -309,8 +328,8 @@ export function LiveReply({
   onOpenTool: (step: ToolStep) => void;
   /** Settings has a usage card (client contract 1.3). Older servers refuse on budget too, but have no usage to show. */
   usageAvailable: boolean;
-  /** A content guardrail stopped the turn: its notice row says which, so the failure line is short. */
-  guardrailStopped?: boolean;
+  /** A control refused the turn and its blocked notice (under the answer) says why, so the failure line is short. */
+  noticeExplains?: boolean;
   /**
    * What the answering agent does now (ADR-0061 decision 4c, client-core `activityLabel` from
    * the stream's `agent_state.activity`): "Running jira_get_issue", "Waiting for you". Text, so
@@ -349,7 +368,7 @@ export function LiveReply({
       meta={activity ? (author ? `${author} · ${activity}` : activity) : author}
       avatar={avatar}
       status={status}
-      error={turn.phase === 'failed' ? (guardrailStopped ? GUARDRAIL_STOPPED : (turn.error?.message ?? null)) : null}
+      error={turn.phase === 'failed' ? (noticeExplains ? BLOCKED_STOPPED : (turn.error?.message ?? null)) : null}
       actions={<RowActions actions={actions} />}
       footer={
         <>

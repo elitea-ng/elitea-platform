@@ -48,6 +48,8 @@ export const ExecutionFailedSchema = z.looseObject({
   code: z.string().nullish(),
   safe_message: z.string().nullish(),
   retryable: z.boolean().nullish(),
+  /** The run cap of a `CAP_REACHED` failure (`cap_reached_presentation.go`), when the server named one. */
+  cap: z.string().max(64).nullish(),
 });
 export type ExecutionFailed = z.infer<typeof ExecutionFailedSchema>;
 

@@ -118,9 +118,9 @@ import { useSteeringWaitText } from '@/features/chat/useSteeringWaitText';
 import { CloudExecutorNotice } from '@/features/localWork/CloudExecutorNotice';
 import { lastAnswerRanOnDesktop } from '@/features/localWork/model';
 import { useLocalWork } from '@/features/localWork/useLocalWork';
-import { explainsFailure } from '@/features/chat/guardrailNotice';
-import { useGuardrailNotices } from '@/features/chat/useGuardrailNotices';
-import type { GuardrailNotice } from '@/api/queries/guardrailNotices';
+import { useGuardrailNotices, type TurnGuardrailNotices } from '@/features/chat/useGuardrailNotices';
+import { StoredBlockedNotices } from '@/features/chat/BlockedNoticeRows';
+import { storedNoticeRun } from '@/features/chat/useStoredBlockedNotices';
 import { useSelfUserId } from '@/state/selfIdentity';
 import { useSession } from '@/state/session';
 import { useOutboxItems } from '@/sync/appOutbox';
@@ -134,8 +134,8 @@ type Row =
   | { kind: 'outbox'; key: string; item: OutboxItem }
   | { kind: 'live_user'; key: string; text: string; files: string[] }
   | { kind: 'live_reply'; key: string; live: LiveTurn }
-  /** What the content guardrails did to the turn just watched (issue 2012). */
-  | { kind: 'guardrail'; key: string; notices: readonly GuardrailNotice[] }
+  /** What the controls did to the turn just watched (issue 2012; ADR-0058 E6.6 blocked notices). */
+  | { kind: 'guardrail'; key: string; found: TurnGuardrailNotices }
   /** A message sent while the live answer runs (client contract 1.27). */
   | { kind: 'steer'; key: string; item: SteeringItem; own: boolean };
 
@@ -827,7 +827,7 @@ export function ThreadView({
   // Inverted list: the first rows are the newest, at the bottom.
   for (const item of [...outbox].reverse()) rows.push({ kind: 'outbox', key: `outbox-${item.questionId}`, item });
   // Under the answer it is about (the list is inverted: pushed before the live rows is drawn below them).
-  if (guardrail !== null) rows.push({ kind: 'guardrail', key: `guardrail-${guardrail.runId}`, notices: guardrail.notices });
+  if (guardrail !== null) rows.push({ kind: 'guardrail', key: `guardrail-${guardrail.runId}`, found: guardrail });
   if (live && !live.settled) {
     // Steering messages go under the live answer (the list is inverted: pushed first is drawn lowest).
     const transcriptIds = new Set(messages.map((m) => m.uuid).filter((id): id is string => id !== null));
@@ -1014,6 +1014,12 @@ export function ThreadView({
                               : subAgentSteps(message.subAgents ?? [], !message.isStreaming)
                           }
                           onOpenTool={setOpenStep}
+                          notices={
+                            // The turn just watched shows its notices in its own row, under the answer.
+                            storedNoticeRun(message) !== null && storedNoticeRun(message) !== (live?.execution?.executionId ?? null) ? (
+                              <StoredBlockedNotices projectId={projectId} message={message} />
+                            ) : undefined
+                          }
                           onActions={() => setActionsFor({ message, dislike: false })}
                           avatar={message.role === 'assistant' ? avatarFor(message.authorParticipantId, message.author) : undefined}
                           actions={
@@ -1065,12 +1071,12 @@ export function ThreadView({
                           onDismiss={turn.dismiss}
                           onOpenTool={setOpenStep}
                           usageAvailable={contract13}
-                          guardrailStopped={guardrail?.notices.some(explainsFailure) ?? false}
+                          noticeExplains={guardrail?.explainsFailure ?? false}
                           activity={liveActivity}
                         />
                       );
                     case 'guardrail':
-                      return <GuardrailNoticeRows notices={item.notices} />;
+                      return <GuardrailNoticeRows notices={item.found.notices} blocked={item.found.blocked} cap={item.found.cap ?? null} />;
                   }
                 }}
               />

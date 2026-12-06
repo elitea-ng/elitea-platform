@@ -1,5 +1,6 @@
 import { EventStreamParser } from '@elitea/client-core/stream';
 import { loadFixtureBytes, type FixtureName } from '@/features/chat/__fixtures__/loadFixture';
+import { CAP_ASK_ADMIN, blockedNoticeLines } from '@/features/chat/blockedNotice';
 import { parseFrame, type Frame } from '@/features/chat/frames';
 import {
   GENERIC_FAILURE,
@@ -72,6 +73,39 @@ describe('turnReducer over fixtures', () => {
   ])('maps %s to the %s budget', (code, budget, text) => {
     const state = reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code, safe_message: 'raw', retryable: true } });
     expect(state.error).toEqual({ message: expect.stringMatching(text), retryable: false, budget });
+  });
+
+  it('shows the cap stop notice with the cap name for a CAP_REACHED failure (ADR-0058 E6.6)', () => {
+    const state = reduceTurn(INITIAL_TURN, {
+      kind: 'failed',
+      failure: { code: 'CAP_REACHED', cap: 'max_tool_calls', safe_message: 'The run stopped because it reached the maximum number of tool calls an administrator set.', retryable: true },
+    });
+    expect(state.phase).toBe('failed');
+    expect(state.error).toMatchObject({ code: 'CAP_REACHED', cap: 'max_tool_calls', retryable: false, notice: { kind: 'cap_reached', reported: false } });
+    expect(blockedNoticeLines(state.error!.notice!, state.error!.cap)).toEqual(['The run stopped at its limit.', 'Limit: maximum number of tool calls', CAP_ASK_ADMIN]);
+    // Without a cap name the notice still shows, without the limit line.
+    const unnamed = reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'CAP_REACHED' } });
+    expect(unnamed.error).toMatchObject({ code: 'CAP_REACHED', notice: { kind: 'cap_reached' } });
+    expect(unnamed.error?.cap).toBeUndefined();
+  });
+
+  it('parses the cap of an execution.failed frame', () => {
+    const frame = parseFrame({ id: '9', event: 'execution.failed', data: '{"code":"CAP_REACHED","cap":"max_wall_seconds","safe_message":"x","retryable":false}' });
+    expect(frame).toEqual({ kind: 'failed', failure: { code: 'CAP_REACHED', cap: 'max_wall_seconds', safe_message: 'x', retryable: false } });
+    expect(reduceTurn(INITIAL_TURN, frame).error?.cap).toBe('max_wall_seconds');
+  });
+
+  it('keeps the blocked notice of a failure frame (client contract 1.72) and the code of a mapped failure', () => {
+    const node = (type: string, extra: Record<string, unknown> = {}): Frame => ({ kind: 'node', node: { type, ...extra } });
+    const framed = reduceTurn(INITIAL_TURN, node('error', {
+      content: 'refused',
+      response_metadata: { blocked_notice: { kind: 'guardrail', stage: 'input', reported: true, detector: 'never-kept' } },
+    }));
+    expect(framed.error).toEqual({ message: 'refused', retryable: true, notice: { kind: 'guardrail', stage: 'input', reported: true } });
+    expect(reduceTurn(INITIAL_TURN, node('error', { content: 'x', response_metadata: { blocked_notice: { kind: 'unknown_kind' } } })).error?.notice).toBeUndefined();
+    expect(reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'MODEL_RATE_LIMITED', safe_message: 'slow down', retryable: true } }).error)
+      .toEqual({ message: 'slow down', retryable: true, code: 'MODEL_RATE_LIMITED' });
+    expect(reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'MODEL_TIMEOUT', safe_message: 'late' } }).error).toEqual({ message: 'late', retryable: false });
   });
 
   it('ends on llm_error', () => {
