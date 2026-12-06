@@ -93,7 +93,7 @@ func TestVolumeDrainIngestsARateLimitOnceAlsoWhenRedelivered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bind the volume consumer as elitea-main: %v\nserver log:\n%s", err, s.Log())
 	}
-	first, err := NewDrain(DrainConfig{Stream: VolumeSignalStream, Fetch: lostAckFetcher{jsDrainFetcher{cons: cons}},
+	first, err := NewDrain(DrainConfig{Stream: VolumeSignalStream, Fetch: lostAckFetcher{&jsDrainFetcher{cons: cons}},
 		DB: pool, Ingester: ingester, Verifier: verifier})
 	if err != nil {
 		t.Fatal(err)
