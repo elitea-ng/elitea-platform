@@ -60,17 +60,31 @@ var personalRules = []personalRule{
 
 // personalFindings appends the personal data findings of content to out, the
 // way the gateway detector finds them: per rule, a candidate that overlaps an
-// earlier finding of the same rule is dropped.
+// earlier finding of the same rule is dropped, and after a candidate verifies
+// the scan resumes at the end of the finding, not of the candidate (a
+// greedy candidate can hold a second value: two IBANs separated by one
+// space). The re-read is at most one candidate long per finding.
 func personalFindings(content string, out []span) []span {
 	for _, r := range personalRules {
 		first := len(out)
 		for _, re := range r.res {
-			for _, m := range re.FindAllStringIndex(content, -1) {
-				start, end, ok := r.verify(content, m[0], m[1])
-				if !ok || overlapsAny(out[first:], start, end) {
+			for pos := 0; pos < len(content); {
+				m := re.FindStringIndex(content[pos:])
+				if m == nil {
+					break
+				}
+				mStart, mEnd := pos+m[0], pos+m[1]
+				pos = mEnd
+				start, end, ok := r.verify(content, mStart, mEnd)
+				if !ok {
 					continue
 				}
-				out = append(out, span{start: start, end: end, rule: r.id})
+				if end < mEnd {
+					pos = end
+				}
+				if !overlapsAny(out[first:], start, end) {
+					out = append(out, span{start: start, end: end, rule: r.id})
+				}
 			}
 		}
 	}
