@@ -20,7 +20,7 @@ function optionalInteger(value: string | undefined): number | undefined {
 }
 
 /** The page's filters as the export's query, the same set the reads send. */
-export function auditExportParams(
+function auditExportParams(
   filters: AuditQueryFilters,
   format: AuditExportFormat,
   view: AuditViewMode,
