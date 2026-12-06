@@ -824,6 +824,8 @@ Notifications (`centry.notifications`, the bell and Settings › Notifications) 
 
 Each deletion writes a sync tombstone, so the web, desktop and mobile apps remove the notification too. The tombstones themselves hold only the user id and the notification id, and are kept for `SYNC_TOMBSTONE_RETENTION_DAYS` (97 days by default).
 
+**Why 90 days.** Neither the security signal design nor its story names a number. 90 days matches the platform's other 90-day windows: the audit retention boundary and revoked native sign-in token families. It is also inside the 97-day tombstone window. A value above 97 is fine as well, because the age sweep writes each tombstone when it deletes the notification, not when the notification was created. A client that syncs within 97 days of a deletion learns of it, whatever the notification window is.
+
 ### Configure retention
 
 <Steps>
