@@ -318,11 +318,11 @@ func TestTheModesRouteAddsARoleBesideTheOthers(t *testing.T) {
 /* ── helpers ──────────────────────────────────────────────────────────── */
 
 type listedAdminUser struct {
-	ID         int      `json:"id"`
+	ID int `json:"id"`
 	// AdminRole catches the single field R0.8c removed: it must be absent.
 	AdminRole  json.RawMessage `json:"admin_role"`
 	AdminRoles []string        `json:"admin_roles"`
-	IsAdmin    bool     `json:"is_admin"`
+	IsAdmin    bool            `json:"is_admin"`
 }
 
 func listedUser(t *testing.T, router chi.Router, id int) listedAdminUser {

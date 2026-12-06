@@ -1,5 +1,5 @@
 import { originOf } from '@/api/paths';
-import { NotificationFrameSchema } from '@/api/queries/notifications';
+import { NotificationFrameSchema, notificationScope } from '@/api/queries/notifications';
 import type { SseEvent } from '@elitea/client-core/stream';
 import { ResumableStream, type ResumableStreamOptions } from '@/api/sse/stream';
 import { projectScope } from '@/lib/abortRegistry';
@@ -17,7 +17,8 @@ export function notificationsStreamUrl(origin: string, projectId: number): strin
 
 /**
  * Handles one notifications frame. Returns true when it announces a
- * notification for `projectId` (the caller refreshes the bell).
+ * notification for `projectId`, or a platform notification, which belongs to
+ * no project and so to every project's bell (the caller refreshes the bell).
  */
 export function isNotificationForProject(event: SseEvent, projectId: number): boolean {
   if (event.event !== NOTIFICATION_EVENTS.notify) return false;
@@ -28,7 +29,7 @@ export function isNotificationForProject(event: SseEvent, projectId: number): bo
     return false;
   }
   const parsed = NotificationFrameSchema.safeParse(data);
-  return parsed.success && parsed.data.project_id === projectId;
+  return parsed.success && (parsed.data.project_id === projectId || notificationScope(parsed.data) === 'platform');
 }
 
 /**

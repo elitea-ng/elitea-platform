@@ -153,7 +153,7 @@ Example verdict of a blocked request:
 }
 ```
 
-The refusal is HTTP 400 with the code `guardrail_blocked`. The message names the entry, the detector and the labels. It never contains the tool result. For an agent run, the run evidence keeps the verdict. See [Reconstruct an agent run](/admin/enterprise-controls/reconstruct-a-run).
+The refusal is HTTP 400 with the code `guardrail_blocked`. The message names the kind, the stage and a support reference, never the entry, the detector or the labels, and it never contains the tool result (see [Guardrail pipeline](/admin/enterprise-controls/content-controls#guardrail-pipeline)). The verdict and its security signal keep the detail for administrators. For an agent run, the run evidence keeps the verdict. See [Reconstruct an agent run](/admin/enterprise-controls/reconstruct-a-run).
 
 ## Latency
 

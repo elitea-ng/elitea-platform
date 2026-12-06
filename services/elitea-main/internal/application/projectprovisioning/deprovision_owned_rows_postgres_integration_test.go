@@ -152,6 +152,7 @@ var ownedRowTables = map[string]string{
 	"elitea_runtime.http_action_rule_audit": `SELECT count(*) FROM elitea_runtime.http_action_rule_audit WHERE project_id = $1`,
 	"elitea_runtime.db_action_rules":        `SELECT count(*) FROM elitea_runtime.db_action_rules WHERE project_id = $1`,
 	"elitea_runtime.db_action_rule_audit":   `SELECT count(*) FROM elitea_runtime.db_action_rule_audit WHERE project_id = $1`,
+	"elitea_runtime.approval_ledger":         `SELECT count(*) FROM elitea_runtime.approval_ledger WHERE project_id = $1`,
 	"elitea_runtime.audit_export_dead_letters": `SELECT count(*) FROM elitea_runtime.audit_export_dead_letters WHERE project_id = $1
 	    OR (event #>> '{tenant,project_id}') = ($1::bigint)::text`,
 }
@@ -183,6 +184,10 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		 VALUES ($1::bigint, 'warehouse.read', 1, 'postgres', 'analytics', 'read', 1, 1)`,
 		`INSERT INTO elitea_runtime.db_action_rule_audit (rule_id, revision, project_id, actor_id, action, rule_json)
 		 SELECT id, 1, project_id, 1, 'create', '{}'::jsonb FROM elitea_runtime.db_action_rules WHERE project_id = $1::bigint`,
+		// An approval decision of the project (shared 0315: deleted in the
+		// decision transaction, issue 2484).
+		`INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
+		 VALUES ($1::bigint, 'exec-al-' || ($1::bigint)::text, 'i-1', 'root', 'decision', 'approved', 'user', 1, gen_random_uuid())`,
 		// Two export dead letters of the project (shared 0310): the insert
 		// names no project, as a replica of the previous release writes
 		// it, so the trigger derives it from the envelope.
@@ -362,5 +367,67 @@ func TestDeprovisionWithoutAnObjectStoreKeepsLiveBuckets(t *testing.T) {
 	}
 	if got := countRows(ctx, t, pool, `SELECT count(*) FROM elitea_storage.buckets WHERE project_id = $1 AND deleted_at IS NULL`, projectID); got != 1 {
 		t.Errorf("live bucket rows = %d, want the 1 kept", got)
+	}
+}
+
+// A legal hold wins over the project deletion (owner decision 2026-12-06,
+// issue 2484): the approval rows a hold covers stay at Deprovision, the rest
+// go in the decision transaction, and the retention sweep deletes the kept
+// rows once the hold is released.
+func TestDeprovisionKeepsHeldApprovalRowsUntilTheHoldIsReleased(t *testing.T) {
+	pool := newProvisioningPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
+	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
+		Name: "Held Approvals", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+	})
+	if err != nil {
+		t.Fatalf("provision: %v", err)
+	}
+	projectID := created.ProjectID
+	for _, row := range []struct {
+		execution string
+		actor     int64
+	}{{"exec-held-1", 4242}, {"exec-held-2", 4242}, {"exec-free", 4343}} {
+		if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
+VALUES ($1, $2, 'i-1', 'root', 'decision', 'approved', 'user', $3, gen_random_uuid())`, projectID, row.execution, row.actor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var hold int64
+	if err := pool.QueryRow(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 4242, 'case', 1) RETURNING id`).Scan(&hold); err != nil {
+		t.Fatal(err)
+	}
+
+	if result, err := provisioner.Deprovision(ctx, projectID); err != nil {
+		t.Fatalf("deprovision: %v (steps=%+v)", err, result.RollbackSteps)
+	}
+	const ledger = `SELECT count(*) FROM elitea_runtime.approval_ledger WHERE project_id = $1`
+	if got := countRows(ctx, t, pool, ledger, projectID); got != 2 {
+		t.Fatalf("approval rows after the delete = %d, want the 2 the hold covers", got)
+	}
+	if got := countRows(ctx, t, pool, ledger+` AND execution_id = 'exec-free'`, projectID); got != 0 {
+		t.Fatalf("an unheld approval row outlived the project delete")
+	}
+
+	steps, err := repos.ComposeRunSteps(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if purged, err := steps.PurgeDeletedProjectApprovals(ctx, 100); err != nil || purged != 0 {
+		t.Fatalf("purge under the hold = %d, %v; want 0", purged, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE id = $1`, hold); err != nil {
+		t.Fatal(err)
+	}
+	if purged, err := steps.PurgeDeletedProjectApprovals(ctx, 100); err != nil || purged != 2 {
+		t.Fatalf("purge after the release = %d, %v; want 2", purged, err)
+	}
+	if got := countRows(ctx, t, pool, ledger, projectID); got != 0 {
+		t.Fatalf("approval rows after the release = %d, want 0", got)
 	}
 }

@@ -354,7 +354,7 @@ func notifyApprovalOwner(ctx context.Context, tx sqlExecutor, entry approvalEntr
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
 ON CONFLICT (uuid) DO NOTHING`,
 		reviewNotificationUUID(approvalNotificationKeyPrefix+entry.ExecutionID+"\x00"+entry.InterruptID),
 		int32(entry.ProjectID), int32(policy.OwnerUserID), string(meta), ApprovalNotificationEventType); err != nil {

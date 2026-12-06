@@ -1,8 +1,9 @@
-import type { CloudSubAgentLane, SubAgentLaneStatus } from '@elitea/client-core/stream';
+import type { BlockedNotice, CloudSubAgentLane, SubAgentLaneStatus } from '@elitea/client-core/stream';
 
 import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 import { convertJsonToString } from '@/shared/lib/json';
 
+import { actionBlockedNotice } from './answerBlockedNotices';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import { getActionOwnerPath, getSubAgentInstanceKey, getSubAgentName } from './executionHierarchy';
 import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from './stepCategory';
@@ -24,6 +25,8 @@ export interface ExecutionRunStep {
   readonly traceStepId?: number | undefined;
   readonly traceMessageGroupId?: number | undefined;
   readonly durationLabel?: string | undefined;
+  /** A refused tool call's notice (ADR-0058 E6.3), shown on its row. */
+  readonly blockedNotice?: BlockedNotice | undefined;
 }
 
 export interface ExecutionRunNode {
@@ -234,6 +237,7 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
       toolMeta: draft.toolMeta,
       traceStepId: draft.traceStepId,
       traceMessageGroupId: draft.traceMessageGroupId,
+      blockedNotice: actionBlockedNotice(draft),
     });
   }
   return steps;

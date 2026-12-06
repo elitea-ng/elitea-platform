@@ -28,8 +28,10 @@ func injectionSlotRow(action string) policy.Row {
 
 func assertSlotBlock(t *testing.T, code int, body string, verdicts []guardrail.Verdict, called bool) {
 	t.Helper()
+	// The refusal names the kind, never the slot's label (ADR-0058 E6.2):
+	// the label stays on the verdict and its signal.
 	if code != http.StatusBadRequest || !strings.Contains(body, guardrailCodeBlocked) ||
-		!strings.Contains(body, "prompt_injection") {
+		strings.Contains(body, "prompt_injection") {
 		t.Fatalf("status %d %s", code, body)
 	}
 	if called {

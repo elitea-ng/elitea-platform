@@ -24,6 +24,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
@@ -252,13 +253,16 @@ func (h *Handler) writeBudgetVerdictRefusal(w http.ResponseWriter, ctx context.C
 		w.Header().Set("Retry-After", strconv.FormatInt(int64(v.retryAfter/time.Second)+1, 10))
 	}
 	setRefusalCode(w, errCode)
-	writeBudgetRefusal(w, v)
+	writeBudgetRefusal(w, v, deliveredRefusalReference(ctx, v))
 }
 
 // writeBudgetRefusal writes a refusal verdict. A gate-decided budget refusal
-// adds error.scope; every other refusal is the plain writeError body.
-func writeBudgetRefusal(w http.ResponseWriter, v budgetVerdict) {
-	if v.scope == "" {
+// adds error.scope; a refusal that gives a security signal adds its support
+// reference ref as error.reference (ADR-0058 E6.2, the same value the signal
+// carries); every other refusal is the plain writeError body. The message
+// does not change.
+func writeBudgetRefusal(w http.ResponseWriter, v budgetVerdict, ref signalpub.NoticeReference) {
+	if v.scope == "" && ref == "" {
 		writeError(w, v.status, v.errType, v.message, v.code)
 		return
 	}
@@ -266,7 +270,7 @@ func writeBudgetRefusal(w http.ResponseWriter, v budgetVerdict) {
 		sink.SetErrorCode(v.errType)
 	}
 	writeJSON(w, v.status, openAIError{Error: openAIErrorFields{
-		Message: v.message, Type: v.errType, Code: v.code, Scope: v.scope,
+		Message: v.message, Type: v.errType, Code: v.code, Scope: v.scope, Reference: string(ref),
 	}})
 }
 

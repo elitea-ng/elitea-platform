@@ -33,6 +33,7 @@ import {
 
 import type { ChatMessage } from './convertMessagesToChatHistory';
 import { SocketMessageType, type ChatStreamFrame } from './chatStreamFrame';
+import { toolBlockedNotice } from './answerBlockedNotices';
 
 /**
  * Recover a toolkit name the metadata omitted from the tool's description.
@@ -245,6 +246,7 @@ export function reduceToolFrame(
       const metadata = toolMetadata(frame);
       const isError = type === SocketMessageType.AgentToolError;
       if (isError && frame.response_metadata?.tool_output_chunk_v1 === undefined) {
+        const blockedNotice = toolBlockedNotice(frame.response_metadata);
         return replaceAt(history, index, {
           toolActions: replaceToolAction(current, runId, (action) => {
             const hierarchy = normalizeExecutionHierarchy(metadata, action, action.toolMeta);
@@ -253,6 +255,7 @@ export function reduceToolFrame(
               content: convertJsonToString(frame.content ?? ''),
               status: ToolActionStatus.error, ended_at: frame.created_at, isError: true,
               toolMeta: { ...action.toolMeta, ...metadata, ...hierarchy },
+              ...(blockedNotice === undefined ? {} : { blockedNotice }),
             };
           }),
         });

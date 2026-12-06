@@ -33,7 +33,7 @@ func (q *Queries) BulkDeleteCurrentNotifications(ctx context.Context, arg BulkDe
 const bulkSetCurrentNotificationsSeen = `-- name: BulkSetCurrentNotificationsSeen :execrows
 UPDATE centry.notifications
 SET is_seen = $1,
-    updated_at = (NOW() AT TIME ZONE 'UTC')
+    updated_at = now()
 WHERE user_id = $2
   AND is_seen <> $1
   AND (
@@ -149,15 +149,15 @@ type GetCurrentNotificationParams struct {
 }
 
 type GetCurrentNotificationRow struct {
-	ID        int32            `db:"id" json:"id"`
-	Uuid      string           `db:"uuid" json:"uuid"`
-	IsSeen    bool             `db:"is_seen" json:"is_seen"`
-	ProjectID int32            `db:"project_id" json:"project_id"`
-	UserID    int32            `db:"user_id" json:"user_id"`
-	Meta      []byte           `db:"meta" json:"meta"`
-	EventType string           `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID        int32              `db:"id" json:"id"`
+	Uuid      string             `db:"uuid" json:"uuid"`
+	IsSeen    bool               `db:"is_seen" json:"is_seen"`
+	ProjectID *int32             `db:"project_id" json:"project_id"`
+	UserID    int32              `db:"user_id" json:"user_id"`
+	Meta      []byte             `db:"meta" json:"meta"`
+	EventType string             `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) GetCurrentNotification(ctx context.Context, arg GetCurrentNotificationParams) (GetCurrentNotificationRow, error) {
@@ -206,12 +206,12 @@ type ListCurrentNotificationChangesRow struct {
 	ID        int32              `db:"id" json:"id"`
 	Uuid      string             `db:"uuid" json:"uuid"`
 	IsSeen    bool               `db:"is_seen" json:"is_seen"`
-	ProjectID int32              `db:"project_id" json:"project_id"`
+	ProjectID *int32             `db:"project_id" json:"project_id"`
 	UserID    int32              `db:"user_id" json:"user_id"`
 	Meta      []byte             `db:"meta" json:"meta"`
 	EventType string             `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamp   `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamp   `db:"updated_at" json:"updated_at"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 	SyncAt    pgtype.Timestamptz `db:"sync_at" json:"sync_at"`
 }
 
@@ -366,15 +366,15 @@ type ListCurrentNotificationsParams struct {
 }
 
 type ListCurrentNotificationsRow struct {
-	ID        int32            `db:"id" json:"id"`
-	Uuid      string           `db:"uuid" json:"uuid"`
-	IsSeen    bool             `db:"is_seen" json:"is_seen"`
-	ProjectID int32            `db:"project_id" json:"project_id"`
-	UserID    int32            `db:"user_id" json:"user_id"`
-	Meta      []byte           `db:"meta" json:"meta"`
-	EventType string           `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID        int32              `db:"id" json:"id"`
+	Uuid      string             `db:"uuid" json:"uuid"`
+	IsSeen    bool               `db:"is_seen" json:"is_seen"`
+	ProjectID *int32             `db:"project_id" json:"project_id"`
+	UserID    int32              `db:"user_id" json:"user_id"`
+	Meta      []byte             `db:"meta" json:"meta"`
+	EventType string             `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) ListCurrentNotifications(ctx context.Context, arg ListCurrentNotificationsParams) ([]ListCurrentNotificationsRow, error) {
@@ -420,7 +420,7 @@ const markCurrentNotificationSeen = `-- name: MarkCurrentNotificationSeen :one
 WITH changed AS (
     UPDATE centry.notifications AS notification
     SET is_seen = TRUE,
-        updated_at = (NOW() AT TIME ZONE 'UTC')
+        updated_at = now()
     WHERE notification.id = $1
       AND notification.user_id = $2
       AND NOT notification.is_seen
@@ -458,15 +458,15 @@ type MarkCurrentNotificationSeenParams struct {
 }
 
 type MarkCurrentNotificationSeenRow struct {
-	ID        int32            `db:"id" json:"id"`
-	Uuid      string           `db:"uuid" json:"uuid"`
-	IsSeen    bool             `db:"is_seen" json:"is_seen"`
-	ProjectID int32            `db:"project_id" json:"project_id"`
-	UserID    int32            `db:"user_id" json:"user_id"`
-	Meta      []byte           `db:"meta" json:"meta"`
-	EventType string           `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamp `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+	ID        int32              `db:"id" json:"id"`
+	Uuid      string             `db:"uuid" json:"uuid"`
+	IsSeen    bool               `db:"is_seen" json:"is_seen"`
+	ProjectID *int32             `db:"project_id" json:"project_id"`
+	UserID    int32              `db:"user_id" json:"user_id"`
+	Meta      []byte             `db:"meta" json:"meta"`
+	EventType string             `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) MarkCurrentNotificationSeen(ctx context.Context, arg MarkCurrentNotificationSeenParams) (MarkCurrentNotificationSeenRow, error) {

@@ -55,7 +55,7 @@ INSERT INTO centry.notifications (
     sqlc.arg('user_id')::integer,
     sqlc.arg('meta')::jsonb,
     'index_data_changed',
-    now() AT TIME ZONE 'UTC',
-    now() AT TIME ZONE 'UTC'
+    now(),
+    now()
 )
 ON CONFLICT (uuid) DO NOTHING;

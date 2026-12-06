@@ -1312,8 +1312,8 @@ func (h *Handler) streamOpenAI(
 		// The output guardrails filter the content deltas in place. A block
 		// ends the stream with the refusal as the error event.
 		if v := gs.chatChunk(ctx, chunk.BifrostChatResponse); v != nil {
-			h.logGuardrailRefusal(ctx, provider, model, v)
-			_ = sw.Data(guardrailErrorJSON(v))
+			ref := h.logGuardrailRefusal(ctx, provider, model, v)
+			_ = sw.Data(guardrailErrorJSON(v, ref))
 			s.settleEarly(lossReasonGuardrail)
 			return
 		}
@@ -1331,8 +1331,8 @@ func (h *Handler) streamOpenAI(
 	// Release the text the guardrails still hold.
 	extra, blocked := gs.finishChat(ctx)
 	if blocked != nil {
-		h.logGuardrailRefusal(ctx, provider, model, blocked)
-		_ = sw.Data(guardrailErrorJSON(blocked))
+		ref := h.logGuardrailRefusal(ctx, provider, model, blocked)
+		_ = sw.Data(guardrailErrorJSON(blocked, ref))
 		s.settleClean()
 		return
 	}
@@ -1426,8 +1426,8 @@ func (h *Handler) streamResponses(
 		h.noteAnswerRefusal(ctx, provider, model, sr.Response)
 		before, drop, blocked := gs.responsesEvent(ctx, sr)
 		if blocked != nil {
-			h.logGuardrailRefusal(ctx, provider, model, blocked)
-			_ = sw.Event("error", guardrailErrorJSON(blocked))
+			ref := h.logGuardrailRefusal(ctx, provider, model, blocked)
+			_ = sw.Event("error", guardrailErrorJSON(blocked, ref))
 			s.settleEarly(lossReasonGuardrail)
 			return
 		}
@@ -1454,8 +1454,8 @@ func (h *Handler) streamResponses(
 	}
 	leftover, blocked := gs.finishResponses(ctx)
 	if blocked != nil {
-		h.logGuardrailRefusal(ctx, provider, model, blocked)
-		_ = sw.Event("error", guardrailErrorJSON(blocked))
+		ref := h.logGuardrailRefusal(ctx, provider, model, blocked)
+		_ = sw.Event("error", guardrailErrorJSON(blocked, ref))
 		s.settleClean()
 		return
 	}
@@ -1548,8 +1548,8 @@ func (h *Handler) streamAnthropic(
 		h.noteAnswerRefusal(ctx, provider, model, sr.Response)
 		before, drop, blocked := gs.responsesEvent(ctx, sr)
 		if blocked != nil {
-			h.logGuardrailRefusal(ctx, provider, model, blocked)
-			_ = sw.Event("error", anthropicGuardrailErrorJSON(blocked))
+			ref := h.logGuardrailRefusal(ctx, provider, model, blocked)
+			_ = sw.Event("error", anthropicGuardrailErrorJSON(blocked, ref))
 			s.settleEarly(lossReasonGuardrail)
 			return
 		}
@@ -1567,8 +1567,8 @@ func (h *Handler) streamAnthropic(
 	}
 	leftover, blocked := gs.finishResponses(ctx)
 	if blocked != nil {
-		h.logGuardrailRefusal(ctx, provider, model, blocked)
-		_ = sw.Event("error", anthropicGuardrailErrorJSON(blocked))
+		ref := h.logGuardrailRefusal(ctx, provider, model, blocked)
+		_ = sw.Event("error", anthropicGuardrailErrorJSON(blocked, ref))
 		s.settleClean()
 		return
 	}
