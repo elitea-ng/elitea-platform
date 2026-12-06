@@ -295,6 +295,7 @@ func configSections() []map[string]any {
 		authSection(),
 		nativeClientsSection(),
 		nativeClientPolicySection(),
+		clientTelemetrySection(),
 		cloudExecutorSection(),
 		workerEgressSection(),
 		browserSection(),

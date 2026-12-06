@@ -266,7 +266,7 @@ func (h *Handler) writeGrant(w http.ResponseWriter, r *http.Request, grant domai
 		"device_id":                grant.DeviceID,
 	}
 	if h.cfg.Decorate != nil {
-		if err := h.cfg.Decorate(r.Context(), grant.ClientID, body); err != nil {
+		if err := h.cfg.Decorate(r.Context(), grant.ClientID, grant.Platform, body); err != nil {
 			slog.ErrorContext(r.Context(), "native token: response decoration failed", "err", err)
 		}
 	}

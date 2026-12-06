@@ -71,6 +71,7 @@ import (
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/clienttelemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -380,4 +381,26 @@ func (h *Handler) holdsMaintenanceBypass(ctx context.Context) bool {
 	// a narrow administration permission reaches only its own routes during a
 	// window, so its holder does not bypass the window.
 	return adminaccess.AdmitsDuringMaintenance(resolution.Permissions)
+}
+
+// clientTelemetryEntry is the caller's client telemetry entry (ADR-0058 §12,
+// E9.1a) for the platform settings response. The kind comes from the
+// credential (clienttelemetry.KindOfCaller): a browser session is web, and so
+// is a caller with no client kind (signed out, a personal access token),
+// because the web application is what reads this response in a browser. A
+// desktop or mobile session gets its own kind's entry, so the desktop build of
+// the web application never runs under the web policy. A store that cannot be
+// read answers the section's defaults.
+func (h *Handler) clientTelemetryEntry(ctx context.Context) platformconfig.ClientTelemetry {
+	policy, err := platformconfig.LoadClientTelemetryPolicy(ctx, h.pool)
+	if err != nil {
+		policy = platformconfig.DefaultClientTelemetryPolicy()
+	}
+	kind := clienttelemetry.KindWeb
+	if user, ok := auth.UserFromContext(ctx); ok {
+		if callerKind, known := clienttelemetry.KindOfCaller(user); known {
+			kind = callerKind
+		}
+	}
+	return clienttelemetry.EntryFor(policy, kind)
 }

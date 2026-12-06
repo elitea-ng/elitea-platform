@@ -88,6 +88,13 @@ type User struct {
 	// cookie caller is exempt. Never serialised: no forwarded or cached
 	// principal can claim it.
 	NativeClientID string `json:"-"`
+	// NativePlatform is the platform of the native device session that
+	// authenticated this request (elitea_auth.native_sessions.platform: ios,
+	// android, macos, windows, linux, other), "" for every other credential.
+	// Only the native access-token validator sets it, from the session row;
+	// the client telemetry policy follows it (ADR-0058 §12,
+	// application/clienttelemetry). Never serialised.
+	NativePlatform string `json:"-"`
 	// BrowserSessionRef is the NON-SECRET reference (browser_sessions.ref,
 	// shared 0200) of the server-side browser session that authenticated
 	// this request, 0 for every other credential. Only the browser session

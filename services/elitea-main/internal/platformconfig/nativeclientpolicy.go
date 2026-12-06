@@ -570,6 +570,18 @@ type NativeClientPolicy struct {
 	// text, an email address, a phone number or an https address; empty
 	// means none. The apps show it in About and Settings.
 	SupportContact string `json:"support_contact"`
+
+	// ClientTelemetry is the client telemetry entry for the kind of the
+	// device the tokens were issued to (client contract 1.79, ADR-0058 §12):
+	// nativepolicy.Service.Decorate fills it from the device session's
+	// platform, never from anything the client claims. Nil (absent) for a
+	// device whose platform maps to no kind.
+	ClientTelemetry *ClientTelemetry `json:"client_telemetry,omitempty"`
+
+	// Telemetry is the whole client_telemetry section, loaded beside this
+	// policy so the one nativepolicy cache serves both and a save of either
+	// section reaches the next token response. Never serialised.
+	Telemetry ClientTelemetryPolicy `json:"-"`
 }
 
 // DefaultNativeClientPolicy is the policy of a deployment that never saved the
@@ -594,6 +606,7 @@ func DefaultNativeClientPolicy() NativeClientPolicy {
 
 		LocalWork:      DefaultLocalWorkPolicy(),
 		SupportContact: "",
+		Telemetry:      DefaultClientTelemetryPolicy(),
 	}
 }
 
@@ -621,7 +634,13 @@ func LoadNativeClientPolicy(ctx context.Context, pool *pgxpool.Pool) (NativeClie
 	if err != nil {
 		return DefaultNativeClientPolicy(), err
 	}
-	return NativeClientPolicyFromValues(values), nil
+	policy := NativeClientPolicyFromValues(values)
+	telemetry, err := LoadClientTelemetryPolicy(ctx, pool)
+	if err != nil {
+		return DefaultNativeClientPolicy(), err
+	}
+	policy.Telemetry = telemetry
+	return policy, nil
 }
 
 // NativeClientPolicyFromValues is the overlay, separated for tests.

@@ -45,7 +45,8 @@ func TestDocumentKeySetIsPinned(t *testing.T) {
 	_ = json.Unmarshal(policy, &pm)
 	publicKeys := []string{"require_device_lock", "offline_enabled", "min_client_version",
 		"allow_share_out", "allow_share_in", "allow_cloud_stt", "notification_preview",
-		"allow_notification_actions", "allow_system_surfaces", "local_work_allowed", "support_contact"}
+		"allow_notification_actions", "allow_system_surfaces", "local_work_allowed", "support_contact",
+		"client_telemetry"}
 	for _, k := range publicKeys {
 		if _, ok := pm[k]; !ok || len(pm) != len(publicKeys) {
 			t.Fatalf("client_policy keys = %v", pm)
@@ -95,5 +96,46 @@ func TestMajorMinor(t *testing.T) {
 		if got := MajorMinor(in); got != want {
 			t.Errorf("MajorMinor(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestPublicClientTelemetryCarriesOnlyTheTwoEnums pins the anonymous
+// discovery document's client_telemetry to the two native kinds and, for each,
+// the policy and level enums: no collector endpoint, key, project or tenant
+// identifier, or any other field a policy object might grow later. A new field
+// fails here and must be argued for, because the document is public.
+func TestPublicClientTelemetryCarriesOnlyTheTwoEnums(t *testing.T) {
+	body, err := json.Marshal(DefaultPublicPolicy().ClientTelemetry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds map[string]map[string]any
+	if err := json.Unmarshal(body, &kinds); err != nil {
+		t.Fatal(err)
+	}
+	if len(kinds) != 2 || kinds["desktop"] == nil || kinds["mobile"] == nil {
+		t.Fatalf("client_telemetry kinds = %v, want exactly desktop and mobile", kinds)
+	}
+	for kind, fields := range kinds {
+		if len(fields) != 2 {
+			t.Fatalf("client_telemetry.%s = %v, want exactly policy and level", kind, fields)
+		}
+		for _, name := range []string{"policy", "level"} {
+			if _, ok := fields[name].(string); !ok {
+				t.Fatalf("client_telemetry.%s.%s missing or not a string: %v", kind, name, fields)
+			}
+		}
+	}
+	// The Go types too, so a field with omitempty cannot hide from the JSON
+	// check above.
+	if n := reflect.TypeOf(PublicClientTelemetry{}).NumField(); n != 2 {
+		t.Fatalf("PublicClientTelemetry has %d fields, want 2", n)
+	}
+	if n := reflect.TypeOf(TelemetrySetting{}).NumField(); n != 2 {
+		t.Fatalf("TelemetrySetting has %d fields, want 2", n)
+	}
+	if got := DefaultPublicPolicy().ClientTelemetry; got.Desktop.Policy != "default_off" ||
+		got.Mobile.Policy != "default_off" || got.Desktop.Level != "errors" || got.Mobile.Level != "errors" {
+		t.Fatalf("default client_telemetry = %+v, want default_off at errors for both kinds", got)
 	}
 }
