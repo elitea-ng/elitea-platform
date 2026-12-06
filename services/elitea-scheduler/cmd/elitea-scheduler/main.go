@@ -261,7 +261,7 @@ func main() {
 	// active hold covers. Gated on maintenance like the tombstone sweep.
 	if notificationSweeper, notificationErr := syncretention.NewNotificationSweeper(pool, maintenanceSwitch.Active,
 		syncretention.NotificationConfig{RetentionDays: cfg.NotificationRetentionDays}, logger); notificationErr != nil {
-		slog.Error("notification retention did not start; seen notifications are kept", "err", notificationErr)
+		slog.Error("notification retention did not start; no notification job runs (age retention, deferred erasure, sender removal)", "err", notificationErr)
 	} else {
 		go runRoutine(ctx, routineStore, logger, "scheduler.notification_retention",
 			"Deletes seen notifications older than the retention window and the notifications of deleted people.",

@@ -89,7 +89,7 @@ describe('erasure and standing exceptions page', () => {
 
   it('gives notifications and their tombstones the scheduler defaults', () => {
     const config = read('../../../services/elitea-scheduler/internal/config/config.go');
-    const notifications = config.match(/intEnv\("NOTIFICATION_RETENTION_DAYS", (\d+)\)/);
+    const notifications = config.match(/[iI]ntEnv\("NOTIFICATION_RETENTION_DAYS", (\d+)\)/);
     const tombstones = config.match(/intEnv\("SYNC_TOMBSTONE_RETENTION_DAYS", (\d+)\)/);
     assert.ok(notifications && tombstones, 'the scheduler defaults were not found');
     assert.deepEqual(daysIn(rowOf('`centry.notifications`')), [Number(notifications[1])]);

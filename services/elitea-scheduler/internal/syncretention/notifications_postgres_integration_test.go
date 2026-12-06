@@ -9,6 +9,7 @@ package syncretention
 import (
 	"context"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -187,6 +188,14 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, release_reason = 'closed' WHERE user_id = $1`, gone); err != nil {
 		t.Fatal(err)
 	}
+	syncedAt := func(id int) (at time.Time) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT sync_at FROM centry.notifications WHERE id = $1`, id).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	before := syncedAt(ids[1])
 	stats, err := sweeper.Sweep(ctx)
 	if err != nil || stats.Orphaned != 1 || stats.Unnamed != 1 {
 		t.Fatalf("released: %+v, %v; want 1 deleted and 1 sender removed", stats, err)
@@ -199,6 +208,11 @@ UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, rele
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications
  WHERE user_id = $1 OR meta->>'sender_user_id' = '424242' OR meta #>> '{sender,id}' = '424242'`, gone).Scan(&naming); err != nil || naming != 0 {
 		t.Fatalf("%d row(s) still name the gone person (%v)", naming, err)
+	}
+	// Clients sync on sync_at, which 0144's trigger stamps on every UPDATE:
+	// a client holding the mention is served the copy without the sender.
+	if after := syncedAt(ids[1]); !after.After(before) {
+		t.Fatalf("removing the sender left sync_at at %v (was %v)", after, before)
 	}
 }
 
@@ -256,5 +270,57 @@ func TestNotificationSweepWaitsForTheMigration(t *testing.T) {
 	stats, err := sweeper.Sweep(context.Background())
 	if err != nil || !stats.NotReady {
 		t.Fatalf("stats = %+v, %v; want not ready", stats, err)
+	}
+}
+
+// The orphan and sender jobs step through the distinct addressee and sender
+// values rather than reading every row: every gone person is found whatever
+// sits between them in index order (live people, a non-numeric sender, "10"
+// sorting before "9" as text), batch after batch, and a held sender is
+// stepped over without stopping the walk.
+func TestNotificationSweepFindsEveryGonePersonAcrossBatches(t *testing.T) {
+	pool := newNotificationPool(t)
+	ctx := context.Background()
+	live := person(t, pool, "live@example.test")
+	const goneA, goneB, heldGone = 9, 10, 11 // ids no account row has (live is 1)
+	clock := time.Now()
+	ids := seedNotifications(t, pool, clock,
+		seeded{project: 1, user: goneA},                                                        // 0: deleted
+		seeded{project: 1, user: live},                                                         // 1: kept
+		seeded{project: nil, user: goneB},                                                      // 2: deleted
+		seeded{project: 1, user: goneB},                                                        // 3: deleted
+		seeded{project: 1, user: live, meta: `{"sender_user_id": 10}`},                         // 4: unnamed
+		seeded{project: 1, user: live, meta: `{"sender_user_id": "abc"}`},                      // 5: kept as is
+		seeded{project: 1, user: live, meta: `{"sender_user_id": 11}`},                         // 6: held sender: kept
+		seeded{project: 1, user: live, meta: `{"sender_user_id": "9"}`},                        // 7: unnamed
+		seeded{project: 1, user: live, meta: `{"sender_user_id": ` + strconv.Itoa(live) + `}`}, // 8: live sender: kept
+	)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1)`, heldGone); err != nil {
+		t.Fatal(err)
+	}
+	sweeper, err := NewNotificationSweeper(pool, func(context.Context) bool { return false },
+		NotificationConfig{BatchSize: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats, err := sweeper.Sweep(ctx)
+	if err != nil || stats.Orphaned != 3 || stats.Unnamed != 2 || !stats.Drained {
+		t.Fatalf("stats = %+v, %v; want 3 deleted, 2 senders removed, drained", stats, err)
+	}
+	left := remaining(t, pool, ids...)
+	for i, want := range []bool{false, true, false, false, true, true, true, true, true} {
+		if left[ids[i]] != want {
+			t.Errorf("notification %d kept = %v, want %v", i, left[ids[i]], want)
+		}
+	}
+	var named int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE meta ? 'sender_user_id' AND id = ANY($1)`,
+		[]int{ids[5], ids[6], ids[8]}).Scan(&named); err != nil || named != 3 {
+		t.Fatalf("%d of the 3 rows that must keep their sender kept it (%v)", named, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE meta ? 'sender_user_id' AND id = ANY($1)`,
+		[]int{ids[4], ids[7]}).Scan(&named); err != nil || named != 0 {
+		t.Fatalf("%d row(s) still name a gone sender (%v)", named, err)
 	}
 }

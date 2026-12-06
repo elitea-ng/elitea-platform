@@ -33,9 +33,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
 
 // WorkspaceHandoffsRepository implements workspacehandoff.Repository.

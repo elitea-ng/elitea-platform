@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -29,6 +30,15 @@ VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, 'chat_user_mentioned', now(), 
 		t.Fatalf("seed notification: %v", err)
 	}
 	return id
+}
+
+func notificationSyncAt(t *testing.T, pool *pgxpool.Pool, id int) time.Time {
+	t.Helper()
+	var at time.Time
+	if err := pool.QueryRow(context.Background(), `SELECT sync_at FROM centry.notifications WHERE id = $1`, id).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	return at
 }
 
 func notificationCount(t *testing.T, pool *pgxpool.Pool, where string, args ...any) int {
@@ -72,6 +82,8 @@ func TestAuthUsersDeleteRemovesTheUsersNotifications(t *testing.T) {
 	unrelated := seedNotification(t, pool, 3, other, false,
 		`{"sender_user_id": `+strconv.Itoa(third)+`, "sender": {"id": `+strconv.Itoa(third)+`, "name": "Third"}}`)
 
+	mentionSyncedAt := notificationSyncAt(t, pool, mention)
+
 	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": victim}}}
 	failing := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{fail: errors.New("erasure failed")})),
 		&auth.User{ID: "1", UserID: "1"})
@@ -98,6 +110,11 @@ func TestAuthUsersDeleteRemovesTheUsersNotifications(t *testing.T) {
 	}
 	if got := notificationCount(t, pool, `id = $1 AND meta->>'conversation_id' = 'c-1' AND NOT meta ? 'sender'`, mention); got != 1 {
 		t.Fatal("the other person's mention was not kept with its sender removed")
+	}
+	// Clients sync on sync_at (0144's trigger stamps it on every UPDATE), so
+	// a client holding the mention is served the copy without the sender.
+	if after := notificationSyncAt(t, pool, mention); !after.After(mentionSyncedAt) {
+		t.Fatalf("removing the sender left sync_at at %v (was %v): clients would keep the old copy", after, mentionSyncedAt)
 	}
 	if got := notificationCount(t, pool, `id = $1 AND meta->>'sender_user_id' = $2`, unrelated, strconv.Itoa(third)); got != 1 {
 		t.Fatal("a notification naming another sender changed")

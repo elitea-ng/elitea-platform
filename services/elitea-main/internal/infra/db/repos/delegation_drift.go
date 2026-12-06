@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
 
 // Drift detection of delegation grants (ADR-0044 amendment 1, A1.2 rule 3;

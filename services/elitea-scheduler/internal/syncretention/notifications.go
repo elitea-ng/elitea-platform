@@ -38,19 +38,30 @@ import (
 // not set.
 const DefaultNotificationRetentionDays = 90
 
-// notificationAgeSQL deletes at most $2 seen, unheld notifications created
-// before $1, the oldest first.
+// notificationAgeSQL deletes at most $4 seen, unheld notifications created
+// before $1 and after the keyset cursor ($2, $3), the oldest first, and
+// returns how many it deleted and the last (created_at, id) it deleted. The
+// sweeper carries the cursor from batch to batch, so held rows the first
+// batch stepped over are not read again by every later batch of the pass.
 const notificationAgeSQL = `
 	WITH doomed AS (
 	    SELECT n.id FROM centry.notifications AS n
 	     WHERE n.is_seen
 	       AND n.created_at < $1
+	       AND (n.created_at, n.id) > ($2::timestamptz, $3::bigint)
 	       AND NOT centry.notification_held(n.project_id, n.user_id)
 	     ORDER BY n.created_at, n.id
-	     LIMIT $2
+	     LIMIT $4
 	       FOR UPDATE SKIP LOCKED
+	), gone AS (
+	    DELETE FROM centry.notifications AS victim USING doomed
+	     WHERE victim.id = doomed.id
+	    RETURNING victim.created_at, victim.id
 	)
-	DELETE FROM centry.notifications AS victim USING doomed WHERE victim.id = doomed.id`
+	SELECT count(*),
+	       (array_agg(created_at ORDER BY created_at DESC, id DESC))[1],
+	       (array_agg(id::bigint ORDER BY created_at DESC, id DESC))[1]
+	  FROM gone`
 
 // notificationOrphanSQL deletes at most $1 unheld notifications of people
 // whose account is gone. Only a row addressed to a real person id (> 0) can
@@ -58,38 +69,63 @@ const notificationAgeSQL = `
 // names nobody who was deleted and is never touched. A platform row
 // (project NULL, or 0 from an older release) is deleted only on that same
 // test: when its positive user id has no account any more.
+//
+// The gone ids are found first, by stepping through the distinct user ids
+// on 0144's (user_id, sync_at, id) index (one index probe per person, not a
+// read of every row), and only their rows meet the per-row hold test.
 const notificationOrphanSQL = `
-	WITH doomed AS (
+	WITH RECURSIVE addressed(uid) AS (
+	    SELECT (SELECT min(n.user_id) FROM centry.notifications AS n WHERE n.user_id > 0)
+	    UNION ALL
+	    SELECT (SELECT min(n.user_id) FROM centry.notifications AS n WHERE n.user_id > a.uid)
+	      FROM addressed AS a WHERE a.uid IS NOT NULL
+	), gone AS (
+	    SELECT a.uid FROM addressed AS a
+	     WHERE a.uid IS NOT NULL
+	       AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS u WHERE u.id = a.uid)
+	), doomed AS (
 	    SELECT n.id FROM centry.notifications AS n
-	     WHERE n.user_id IS NOT NULL
-	       AND n.user_id > 0
-	       AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS u WHERE u.id = n.user_id)
-	       AND NOT centry.notification_held(n.project_id, n.user_id)
+	      JOIN gone ON n.user_id = gone.uid
+	     WHERE NOT centry.notification_held(n.project_id, n.user_id)
 	     LIMIT $1
-	       FOR UPDATE SKIP LOCKED
+	       FOR UPDATE OF n SKIP LOCKED
 	)
 	DELETE FROM centry.notifications AS victim USING doomed WHERE victim.id = doomed.id`
 
 // notificationSenderSQL removes, from at most $1 notifications, a sender
-// whose account is gone and whom no user hold names.
+// whose account is gone and whom no user hold names. Like the orphan job it
+// finds the gone senders first, stepping through the distinct sender values
+// on 0321's notifications_sender_idx, and tests each sender's hold once.
+//
+// The UPDATE fires 0144's stamp trigger, which moves sync_at: clients sync
+// on sync_at, so one that holds the notification is served the copy
+// without the sender.
 const notificationSenderSQL = `
-	WITH named AS (
-	    SELECT n.id
-	      FROM centry.notifications AS n
+	WITH RECURSIVE named(sender) AS (
+	    SELECT (SELECT min(n.meta->>'sender_user_id') FROM centry.notifications AS n
+	             WHERE n.meta ? 'sender_user_id')
+	    UNION ALL
+	    SELECT (SELECT min(n.meta->>'sender_user_id') FROM centry.notifications AS n
+	             WHERE n.meta ? 'sender_user_id' AND n.meta->>'sender_user_id' > s.sender)
+	      FROM named AS s WHERE s.sender IS NOT NULL
+	), gone AS (
+	    SELECT s.sender
+	      FROM named AS s
 	     CROSS JOIN LATERAL (
-	           SELECT CASE WHEN n.meta->>'sender_user_id' ~ '^[0-9]{1,18}$'
-	                       THEN (n.meta->>'sender_user_id')::bigint END AS sender) AS s
-	     WHERE n.meta ? 'sender_user_id'
-	       AND s.sender IS NOT NULL
-	       AND s.sender > 0
-	       AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS u WHERE u.id = s.sender)
-	       AND NOT centry.notification_user_held(s.sender)
+	           SELECT CASE WHEN s.sender ~ '^[0-9]{1,18}$' THEN s.sender::bigint END AS id) AS person
+	     WHERE person.id IS NOT NULL
+	       AND person.id > 0
+	       AND NOT EXISTS (SELECT 1 FROM public.auth_core__user AS u WHERE u.id = person.id)
+	       AND NOT centry.notification_user_held(person.id)
+	), doomed AS (
+	    SELECT n.id FROM centry.notifications AS n
+	      JOIN gone ON n.meta ? 'sender_user_id' AND n.meta->>'sender_user_id' = gone.sender
 	     LIMIT $1
 	       FOR UPDATE OF n SKIP LOCKED
 	)
 	UPDATE centry.notifications AS target
 	   SET meta = target.meta - 'sender_user_id' - 'sender'
-	  FROM named WHERE target.id = named.id`
+	  FROM doomed WHERE target.id = doomed.id`
 
 // notificationReadySQL probes the table, the hold tests of 0321 and the
 // account table.
@@ -177,7 +213,7 @@ func (s *NotificationSweeper) Sweep(ctx context.Context) (NotificationStats, err
 	}
 	if s.cfg.RetentionDays > 0 {
 		stats.Cutoff = s.now().UTC().Add(-time.Duration(s.cfg.RetentionDays) * 24 * time.Hour)
-		n, drained, err := s.batches(ctx, "age", notificationAgeSQL, stats.Cutoff)
+		n, drained, err := s.ageBatches(ctx, stats.Cutoff)
 		stats.Aged, stats.Drained = n, stats.Drained && drained
 		if err != nil {
 			return stats, err
@@ -213,6 +249,33 @@ func (s *NotificationSweeper) batches(ctx context.Context, job, statement string
 		if tag.RowsAffected() < int64(s.cfg.BatchSize) {
 			return total, true, nil
 		}
+	}
+	return total, false, nil
+}
+
+// ageBatches runs notificationAgeSQL like batches, carrying the keyset
+// cursor from one batch to the next.
+func (s *NotificationSweeper) ageBatches(ctx context.Context, cutoff time.Time) (int64, bool, error) {
+	var total int64
+	afterAt, afterID := time.Time{}, int64(0)
+	for batch := 0; batch < s.cfg.MaxBatchesPerPass; batch++ {
+		if err := ctx.Err(); err != nil {
+			return total, false, err
+		}
+		var (
+			deleted int64
+			lastAt  *time.Time
+			lastID  *int64
+		)
+		if err := s.store.QueryRow(ctx, notificationAgeSQL, cutoff, afterAt, afterID, s.cfg.BatchSize).
+			Scan(&deleted, &lastAt, &lastID); err != nil {
+			return total, false, errors.Join(errors.New("syncretention: notifications (age)"), err)
+		}
+		total += deleted
+		if deleted < int64(s.cfg.BatchSize) || lastAt == nil || lastID == nil {
+			return total, true, nil
+		}
+		afterAt, afterID = *lastAt, *lastID
 	}
 	return total, false, nil
 }

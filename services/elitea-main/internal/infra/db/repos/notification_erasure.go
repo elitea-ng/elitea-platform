@@ -77,6 +77,8 @@ DELETE FROM centry.notifications
 		return out, fmt.Errorf("erase user notifications: delete: %w", err)
 	}
 	out.Deleted = tag.RowsAffected()
+	// The UPDATE fires 0144's stamp trigger, which moves sync_at: clients
+	// sync on sync_at, so one holding the notification gets the unnamed copy.
 	tag, err = tx.Exec(ctx, `
 UPDATE centry.notifications
    SET meta = meta - 'sender_user_id' - 'sender'
