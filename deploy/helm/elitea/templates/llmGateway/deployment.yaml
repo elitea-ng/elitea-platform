@@ -261,9 +261,13 @@ spec:
             # The gateway's NATS client certificate (templates/natsClient.yaml).
             {{- include "elitea.natsClientVolumeMount" . | nindent 12 }}
             {{- end }}
+            # The gateway's security signal keys (ADR-0058 E0.14c), optional:
+            # the key bootstrap Job creates the Secret (templates/securitySignals).
+            {{- include "elitea.signalKeys.gatewayVolumeMounts" . | nindent 12 }}
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- include "elitea.signalKeys.gatewayVolumes" . | nindent 8 }}
         {{- if .Values.llmGateway.mtls.enabled }}
         - name: mtls
           secret:

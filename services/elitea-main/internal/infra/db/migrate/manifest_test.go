@@ -1488,6 +1488,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// on the rows not yet signalled (issue 2396, ADR-0058 E4.9). No
 	// permission.
 	//
+	// 313: shared/0313_audit_export_sink_signal_switch.sql, the nullable
+	// column elitea_runtime.audit_export_sinks.signals_enabled, the
+	// per-sink security signal switch (issue 2633, ADR-0058 E0.8b). No
+	// table, no index, no permission.
+	//
 	// 315: shared/0315_approval_ledger_retention_and_erasure.sql, the third
 	// actor_kind 'erased' (actor and grant CHECKs re-created), the
 	// replaced append-only trigger now BEFORE UPDATE OR DELETE that admits

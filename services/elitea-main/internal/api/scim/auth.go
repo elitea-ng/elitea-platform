@@ -57,11 +57,17 @@ func Authenticate(credentials Credentials) func(http.Handler) http.Handler {
 			}
 			token, ok := bearerToken(r)
 			if !ok {
+				if r.Header.Get("Authorization") != "" {
+					// A header that is no usable bearer; a request with
+					// no header presented no credential and raises nothing.
+					signalFailed(r, SignalPlaneBearer, SignalReasonBearerMalformed)
+				}
 				refuse(w)
 				return
 			}
 			principal, err := credentials.Authenticate(r.Context(), token)
 			if errors.Is(err, scimclient.ErrRejected) {
+				signalFailed(r, SignalPlaneBearer, SignalReasonBearerInvalid)
 				refuse(w)
 				return
 			}

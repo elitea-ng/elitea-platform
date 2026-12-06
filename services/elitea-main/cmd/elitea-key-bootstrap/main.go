@@ -44,9 +44,17 @@
 //	-sink-names          ELITEA_KEY_BOOTSTRAP_SINK_NAMES          operator sinks, separated by commas
 //	-sink-secret-prefix  ELITEA_KEY_BOOTSTRAP_SINK_SECRET_PREFIX  a sink's Secret is <prefix><sink name>
 //	-dry-run             ELITEA_KEY_BOOTSTRAP_DRY_RUN             "true": report, create nothing
+//	-on-api-failure      ELITEA_KEY_BOOTSTRAP_ON_API_FAILURE      abort (default) or continue
 //
 // Exit codes: 0 done (every group created or already there, including one
 // reported incomplete), 1 a Kubernetes API failure, 2 a configuration error.
+//
+// With -on-api-failure continue a Kubernetes API failure is logged as an
+// error and the tool exits 0, so a hook that runs it does not abort an
+// upgrade that would otherwise serve (E0.14c, #2639): the services start
+// without the keys that were not created, and the loaders report them
+// missing (posture, the key state metric). Only exit 1 changes; a
+// configuration error still exits 2.
 package main
 
 import (
@@ -72,6 +80,13 @@ const (
 	sinkNamesEnv        = "ELITEA_KEY_BOOTSTRAP_SINK_NAMES"
 	sinkSecretPrefixEnv = "ELITEA_KEY_BOOTSTRAP_SINK_SECRET_PREFIX"
 	dryRunEnv           = "ELITEA_KEY_BOOTSTRAP_DRY_RUN"
+	onAPIFailureEnv     = "ELITEA_KEY_BOOTSTRAP_ON_API_FAILURE"
+)
+
+// The values of -on-api-failure.
+const (
+	onAPIFailureAbort    = "abort"
+	onAPIFailureContinue = "continue"
 )
 
 func main() {
@@ -89,15 +104,27 @@ func runMain(ctx context.Context, args []string, lookup func(string) (string, bo
 	api, err := inCluster(lookup, saDir)
 	if err != nil {
 		logger.Error("elitea-key-bootstrap: the Kubernetes API", "error", err)
-		return 1
+		return cfg.apiFailureExit(logger)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	b := &bootstrapper{api: api, cfg: cfg, logger: logger, keys: newGenerator(nil, nil)}
 	if _, err := b.run(ctx); err != nil {
 		logger.Error("elitea-key-bootstrap failed", "error", err)
+		return cfg.apiFailureExit(logger)
+	}
+	return 0
+}
+
+// apiFailureExit is the exit code of a Kubernetes API failure: 1, or 0 with
+// -on-api-failure continue (after a line that says the keys not created
+// stay missing).
+func (c config) apiFailureExit(logger *slog.Logger) int {
+	if !c.continueOnAPIFailure {
 		return 1
 	}
+	logger.Error("elitea-key-bootstrap: continuing after a Kubernetes API failure (" + onAPIFailureEnv + "=continue); " +
+		"the keys it did not create stay missing and the services report them missing until a later run creates them")
 	return 0
 }
 
@@ -108,6 +135,8 @@ type config struct {
 	sinkNames        []string
 	sinkSecretPrefix string
 	dryRun           bool
+	// continueOnAPIFailure exits 0 on a Kubernetes API failure.
+	continueOnAPIFailure bool
 }
 
 // parseConfig reads the flags, falling back to the environment, and checks
@@ -125,6 +154,7 @@ func parseConfig(args []string, lookup func(string) (string, bool), namespace fu
 	sinkNames := fs.String("sink-names", env(sinkNamesEnv), "operator sinks, separated by commas")
 	sinkPrefix := fs.String("sink-secret-prefix", env(sinkSecretPrefixEnv), "a sink's Secret is <prefix><sink name>")
 	dryRun := fs.Bool("dry-run", false, "report what would be created; create nothing")
+	onAPIFailure := fs.String("on-api-failure", env(onAPIFailureEnv), "abort (exit 1) or continue (exit 0) on a Kubernetes API failure")
 	if err := fs.Parse(args); err != nil {
 		return config{}, err
 	}
@@ -141,6 +171,12 @@ func parseConfig(args []string, lookup func(string) (string, bool), namespace fu
 			return config{}, fmt.Errorf("%s must be true or false", dryRunEnv)
 		}
 	}
+	switch strings.ToLower(strings.TrimSpace(*onAPIFailure)) {
+	case "", onAPIFailureAbort:
+	case onAPIFailureContinue:
+	default:
+		return config{}, fmt.Errorf("%s must be abort or continue", onAPIFailureEnv)
+	}
 	if fs.NArg() > 0 {
 		return config{}, fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
@@ -150,6 +186,8 @@ func parseConfig(args []string, lookup func(string) (string, bool), namespace fu
 		gatewaySecret:    strings.TrimSpace(*gatewaySecret),
 		sinkSecretPrefix: strings.TrimSpace(*sinkPrefix),
 		dryRun:           *dryRun,
+
+		continueOnAPIFailure: strings.EqualFold(strings.TrimSpace(*onAPIFailure), onAPIFailureContinue),
 	}
 	if cfg.namespace == "" {
 		n, err := namespace()

@@ -74,6 +74,7 @@ func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 	keys := []string{clientAddressKey(clientID, address, known), "token|" + addressKey(address, known)}
 	if known {
 		if blocked, retry := h.tokenBlocked(keys); blocked {
+			signalThrottled(r, SignalStageToken)
 			writeTooManyFailures(w, retry)
 			return
 		}
@@ -81,7 +82,10 @@ func (h *Handler) token(w http.ResponseWriter, r *http.Request) {
 	// Failures are counted and judged only for a KNOWN address: an unknown
 	// one is the same key for every caller, so counting it would turn ordinary
 	// invalid_grant answers into a deployment-wide 429.
-	fail := func(status int, code, description string) {
+	fail := func(status int, code, description, reason string) {
+		// The refusal is the signal, also when it is the failure that
+		// reaches the limit and the answer is 429.
+		signalFailed(r, reason)
 		if known {
 			h.tokenFailures.Fail(keys[0])
 			h.tokenAddressFailures.Fail(keys[1])
@@ -150,7 +154,7 @@ func (h *Handler) tokenBlocked(keys []string) (bool, time.Duration) {
 
 func (h *Handler) exchangeCode(
 	w http.ResponseWriter, r *http.Request, form url.Values, clientID string,
-	fail func(int, string, string),
+	fail func(int, string, string, string),
 ) {
 	code, redirectURI, verifier := form.Get("code"), form.Get("redirect_uri"), form.Get("code_verifier")
 	if code == "" || redirectURI == "" || verifier == "" {
@@ -166,7 +170,7 @@ func (h *Handler) exchangeCode(
 		h.unavailable(w, r, err)
 		return
 	} else if !active {
-		fail(http.StatusUnauthorized, "invalid_client", "the client is not registered or is disabled")
+		fail(http.StatusUnauthorized, "invalid_client", "the client is not registered or is disabled", SignalReasonInvalidClient)
 		return
 	}
 	grant, replay, err := h.cfg.Store.ExchangeCode(r.Context(), domain.ExchangeRequest{
@@ -182,13 +186,14 @@ func (h *Handler) exchangeCode(
 				EntityName: replay.DeviceName,
 			})
 		}
-		fail(http.StatusBadRequest, "invalid_grant", "the authorization code is invalid or was already used")
+		fail(http.StatusBadRequest, "invalid_grant", "the authorization code is invalid or was already used", SignalReasonCodeReplay)
 		return
 	case errors.Is(err, domain.ErrInvalidGrant):
-		fail(http.StatusBadRequest, "invalid_grant", "the authorization code is invalid, expired or already used")
+		fail(http.StatusBadRequest, "invalid_grant", "the authorization code is invalid, expired or already used",
+			SignalReasonInvalidGrant)
 		return
 	case errors.Is(err, domain.ErrClientInactive):
-		fail(http.StatusUnauthorized, "invalid_client", "the client is not registered or is disabled")
+		fail(http.StatusUnauthorized, "invalid_client", "the client is not registered or is disabled", SignalReasonInvalidClient)
 		return
 	case err != nil:
 		h.unavailable(w, r, err)
@@ -204,7 +209,7 @@ func (h *Handler) exchangeCode(
 
 func (h *Handler) refresh(
 	w http.ResponseWriter, r *http.Request, form url.Values, clientID string,
-	fail func(int, string, string),
+	fail func(int, string, string, string),
 ) {
 	refreshToken := form.Get("refresh_token")
 	if refreshToken == "" {
@@ -226,7 +231,9 @@ func (h *Handler) refresh(
 	})
 	switch {
 	case errors.Is(err, domain.ErrFamilyRevoked):
+		reason := SignalReasonDeviceRevoked
 		if errors.Is(err, domain.ErrRefreshReuse) {
+			reason = SignalReasonRefreshReuse
 			h.record(r.Context(), audit.Event{
 				UserID: int64Ptr(outcome.UserID), UserEmail: outcome.UserEmail,
 				Action:    "Native device revoked: refresh token reused",
@@ -234,12 +241,13 @@ func (h *Handler) refresh(
 				EntityName: outcome.DeviceName,
 			})
 		}
+		signalFailed(r, reason)
 		// A revoked, expired, deactivated or reused family: the client wipes
 		// (ADR-0025 decision 4). The same body the API answers.
 		apimw.WriteDeviceRevoked(w)
 		return
 	case errors.Is(err, domain.ErrInvalidGrant):
-		fail(http.StatusBadRequest, "invalid_grant", "the refresh token is invalid")
+		fail(http.StatusBadRequest, "invalid_grant", "the refresh token is invalid", SignalReasonRefreshInvalid)
 		return
 	case err != nil:
 		h.unavailable(w, r, err)
@@ -293,6 +301,7 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
 	key := "revoke|" + addressKey(address, known)
 	if known {
 		if blocked, retry := h.revocations.Blocked(key); blocked {
+			signalThrottled(r, SignalStageRevoke)
 			writeTooManyFailures(w, retry)
 			return
 		}

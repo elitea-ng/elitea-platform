@@ -95,6 +95,10 @@ problems = []
 
 issued = {d["spec"]["secretName"] for d in docs if d.get("kind") == "Certificate"}
 rendered = {d["metadata"]["name"] for d in docs if d.get("kind") == "Secret"}
+# The security signal key Secrets the bootstrap Job creates (the names its
+# Role may get): the Job owns them, as cert-manager owns its Secrets.
+bootstrapped = {n for d in docs if d.get("kind") == "Role" and d["metadata"]["name"].endswith("-security-signal-key-bootstrap")
+                for r in d.get("rules") or [] for n in r.get("resourceNames") or []}
 ext = {d["spec"]["target"]["name"]: d for d in docs if d.get("kind") == "ExternalSecret"}
 
 def pod_specs():
@@ -162,7 +166,7 @@ for d in docs:
                 problems.append("main runtime material: no ConfigMap path under " + mount)
             required.setdefault(src, set()).update(files)
 
-operator = {n: k for n, k in required.items() if n not in issued and n not in rendered}
+operator = {n: k for n, k in required.items() if n not in issued and n not in rendered and n not in bootstrapped}
 for name, keys in sorted(operator.items()):
     if name not in ext:
         problems.append(f"pods read Secret {name} but no ExternalSecret fills it")
@@ -171,8 +175,8 @@ for name, keys in sorted(operator.items()):
     if not keys <= have:
         problems.append(f"{name}: pods read {sorted(keys - have)} that the ExternalSecret does not fill")
 for name in sorted(ext):
-    if name in issued or name in rendered:
-        problems.append(f"ExternalSecret {name} targets a Secret the chart or cert-manager already owns")
+    if name in issued or name in rendered or name in bootstrapped:
+        problems.append(f"ExternalSecret {name} targets a Secret the chart, cert-manager or the key bootstrap Job already owns")
     if name not in required and name not in optional:
         problems.append(f"ExternalSecret {name} fills a Secret no rendered workload reads")
 for name, d in ext.items():
@@ -215,6 +219,10 @@ else
   note "no ExternalSecret"
 fi
 
+# The ExternalSecret target names in a manifest, one per line: a grep for the
+# name alone would also match the pods' (optional) references to it.
+es_names() { yq eval-all 'select(.kind == "ExternalSecret") | .spec.target.name' - <<<"$1"; }
+
 echo "== on, one remote key for the whole install"
 helm template t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all > "$work/single.yaml"
 if parity "$work/single.yaml" single; then note "parity holds"; else fail "one-remote-key parity"; fi
@@ -228,15 +236,30 @@ helm template t "$chart" "${full[@]}" "${es[@]}" "${per[@]}" \
   > "$work/per.yaml"
 if parity "$work/per.yaml" per-secret; then note "parity holds"; else fail "per-secret parity"; fi
 
+echo "== the security signal keys: Job-created Secrets exempt, existingSecret Secrets filled (E0.14c #2639)"
+helm template t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
+  --set-string main.securitySignals.keys.sinkNames=siem-a > "$work/keys-job.yaml"
+if parity "$work/keys-job.yaml" single; then note "parity holds with the Job-created key Secrets"; else fail "key Secrets created by the Job"; fi
+if [ -n "$(es_names "$(cat "$work/keys-job.yaml")" | grep -E '^elitea-security-signal-' || true)" ]; then
+  fail "an ExternalSecret targets a key Secret the bootstrap Job creates"
+fi
+helm template t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
+  --set-string main.securitySignals.keys.sinkNames=siem-a \
+  --set-string main.securitySignals.keys.main.existingSecret=ops-signal-keys \
+  --set-string main.securitySignals.keys.gateway.existingSecret=ops-gateway-signal-keys > "$work/keys-existing.yaml"
+if parity "$work/keys-existing.yaml" single; then note "parity holds with existingSecret key Secrets"; else fail "existingSecret key Secrets"; fi
+existing_names="$(es_names "$(cat "$work/keys-existing.yaml")")"
+for want in ops-signal-keys ops-gateway-signal-keys elitea-security-signal-sink-siem-a; do
+  grep -qx "$want" <<<"$existing_names" || fail "no ExternalSecret fills the operator key Secret $want"
+done
+note "existingSecret key Secrets have ExternalSecrets; Job-created ones have none"
+
 echo "== the default values, runtime plane off"
 min=(--set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true)
 helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all > "$work/min.yaml"
 if parity "$work/min.yaml" single; then note "parity holds"; else fail "default-values parity"; fi
 
-# The ExternalSecret target names in a manifest, one per line: a grep for the
-# name alone would also match the pods' (optional) references to it.
-es_names() { yq eval-all 'select(.kind == "ExternalSecret") | .spec.target.name' - <<<"$1"; }
 
 echo "== optional references follow the deployment"
 gcs="$(helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
