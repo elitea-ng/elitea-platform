@@ -129,6 +129,12 @@ func IncSignalPublishFailed(signalType string) {
 	SignalPublishFailed.Inc(signalType, natsconn.SecuritySignalStreamFor(signalType))
 }
 
+// AddSignalPublishFailed counts n signals of one type not published (a
+// folded message stands for its count; ADR-0058 E1.20b).
+func AddSignalPublishFailed(signalType string, n uint64) {
+	SignalPublishFailed.Add(n, signalType, natsconn.SecuritySignalStreamFor(signalType))
+}
+
 // SignalPublishFailedValue is the count of one type (tests).
 func SignalPublishFailedValue(signalType string) uint64 {
 	return SignalPublishFailed.Value(signalType, natsconn.SecuritySignalStreamFor(signalType))

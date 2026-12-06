@@ -162,8 +162,25 @@ func (s *loggedServer) rows(t *testing.T) []requestlog.Record {
 // admitted request, each twice. Four of them give a signal.
 var failureRound = []string{"warmup", "rate_limited", "blocked", "admitted", "rate_limited", "blocked", "admitted"}
 
-// signalsOfRound is the number of signals failureRound gives.
-const signalsOfRound = 4
+// signalsOfRound is the number of signals failureRound gives;
+// messagesOfRound the messages they are published as: the two rate-limited
+// refusals of one user fold into one message of count 2 (E1.20b #2653).
+const (
+	signalsOfRound  = 4
+	messagesOfRound = 3
+)
+
+// roundClock is the publisher's fold clock in a round: it never moves, so
+// both refusals of the round fold into one bucket, flushed by Stop.
+func roundClock() time.Time { return fixtureBase }
+
+// signalWeight is the number of signals a published message stands for.
+func signalWeight(s signalpub.Signal) int64 {
+	if s.Count > 1 {
+		return s.Count
+	}
+	return 1
+}
 
 // roundResult is what one round observed.
 type roundResult struct {
@@ -209,20 +226,30 @@ func sumCounts(cs []signalpub.Count) int64 {
 }
 
 // requireBackstopRows checks the table backstop: one verdict row per
-// blocked request and one refused request-log row per rate-limited one,
-// each with its own event id.
+// blocked request and one refused request-log row per rate-limited one.
+// Each row has its own event id, except the refused rows of one fold
+// bucket, which share the bucket's (E1.20b #2653: reconcile rebuilds them as
+// one signal with their count).
 func requireBackstopRows(t *testing.T, rows []requestlog.Record) {
 	t.Helper()
 	seen := map[uuid.UUID]bool{}
 	verdicts, refusals := 0, 0
+	var refusedID uuid.UUID
 	for _, r := range rows {
-		if r.EventID == uuid.Nil || seen[r.EventID] {
-			t.Fatalf("a request-log row without its own event id: %+v", r)
-		}
-		seen[r.EventID] = true
 		if r.Status == http.StatusTooManyRequests {
 			refusals++
+			if refusedID == uuid.Nil {
+				refusedID = r.EventID
+			}
+			if r.EventID == uuid.Nil || r.EventID != refusedID {
+				t.Fatalf("a refused row outside its fold bucket's event id %s: %+v", refusedID, r)
+			}
+		} else {
+			if r.EventID == uuid.Nil || seen[r.EventID] {
+				t.Fatalf("a request-log row without its own event id: %+v", r)
+			}
 		}
+		seen[r.EventID] = true
 		for _, v := range r.Guardrails {
 			if v.Outcome != guardrail.OutcomeBlocked {
 				continue
@@ -303,15 +330,20 @@ func fillStream(t *testing.T, js jetstream.JetStream, subject string) int {
 func TestSignalFailureModesKeepStatusLatencyAndCountEveryLostPublish(t *testing.T) {
 	// The reference: with a stream that accepts everything.
 	healthy := &signalCapture{}
-	pub := signalpub.NewPublisher(signalpub.Config{Signer: testSigner(), Transport: func() signalpub.Transport { return healthy }})
+	pub := signalpub.NewPublisher(signalpub.Config{Signer: testSigner(), Transport: func() signalpub.Transport { return healthy }, Clock: roundClock})
 	want := runRound(t, pub)
 	stopPublisher(t, pub)
 	if want.status["blocked"] != http.StatusBadRequest || want.status["rate_limited"] != http.StatusTooManyRequests ||
 		want.status["admitted"] != http.StatusOK {
 		t.Fatalf("reference statuses %v", want.status)
 	}
-	if got := len(healthy.signals(t)); got != signalsOfRound || pub.Published() != signalsOfRound {
-		t.Fatalf("reference published %d signals (counted %d), want %d", got, pub.Published(), signalsOfRound)
+	var weight int64
+	for _, s := range healthy.signals(t) {
+		weight += signalWeight(s)
+	}
+	if got := len(healthy.signals(t)); got != messagesOfRound || pub.Published() != messagesOfRound || weight != signalsOfRound {
+		t.Fatalf("reference published %d messages (counted %d) standing for %d signals, want %d for %d",
+			got, pub.Published(), weight, messagesOfRound, signalsOfRound)
 	}
 	requireBackstopRows(t, want.rows)
 	// Each published signal carries the event id of its row.
@@ -392,7 +424,7 @@ func TestSignalFailureModesKeepStatusLatencyAndCountEveryLostPublish(t *testing.
 	for _, m := range modes {
 		t.Run(m.name, func(t *testing.T) {
 			failedBefore, droppedBefore := failedMetric(), droppedMetric()
-			pub := signalpub.NewPublisher(signalpub.Config{Signer: testSigner(), Transport: m.transport(t)})
+			pub := signalpub.NewPublisher(signalpub.Config{Signer: testSigner(), Transport: m.transport(t), Clock: roundClock})
 			got := runRound(t, pub)
 			// The requests are answered before any publish ends: the
 			// statuses and the latencies above are the request path's own.
@@ -432,6 +464,9 @@ type ackRecorder struct {
 	next  signalpub.Transport
 	mu    sync.Mutex
 	acked map[string]ackedPublish
+	// refusals is the acknowledged rate-limit messages and the signals
+	// they stand for (their counts).
+	refusalMsgs, refusalSignals int64
 }
 
 type ackedPublish struct {
@@ -442,8 +477,14 @@ type ackedPublish struct {
 func (a *ackRecorder) PublishSignal(ctx context.Context, msg *nats.Msg) error {
 	err := a.next.PublishSignal(ctx, msg)
 	if err == nil {
+		var s signalpub.Signal
+		_ = json.Unmarshal(msg.Data, &s)
 		a.mu.Lock()
 		a.acked[msg.Header.Get(signalpub.HeaderEventID)] = ackedPublish{at: time.Now(), subject: msg.Subject}
+		if s.Type == signalRateLimited {
+			a.refusalMsgs++
+			a.refusalSignals += signalWeight(s)
+		}
 		a.mu.Unlock()
 	}
 	return err
@@ -473,13 +514,19 @@ const floodRefusals = 100_000
 // to the volume stream, the detection to the signal stream (E1.20a #2569),
 // on a nats-server started from the chart's own configuration.
 //
-// To be tightened by E1.20b (#2653, AC 2): with the gateway aggregating the
-// refusals per key and second, against the test SIEM.
+// The gateway folds the refusals per key and second (E1.20b, #2653, AC 1
+// through the real handler): the fold clock moves one second per 10 000
+// refusals, so the 100 000 of one user are published as at most 10
+// messages whose counts add up to 100 000. The SIEM half of the Flood row
+// is elitea-main's flood_postgres_integration_test.go.
 func TestRateLimitFloodDoesNotBuryABlockedInjection(t *testing.T) {
 	s := natstest.Start(t)
 	s.Bootstrap(t, nil)
 	rec := &ackRecorder{next: gatewayClient(t, s), acked: map[string]ackedPublish{}}
-	pub := signalpub.NewPublisher(signalpub.Config{Signer: testSigner(), Transport: func() signalpub.Transport { return rec }})
+	var clockNS atomic.Int64
+	clockNS.Store(fixtureBase.UnixNano())
+	foldClock := func() time.Time { return time.Unix(0, clockNS.Load()) }
+	pub := signalpub.NewPublisher(signalpub.Config{Signer: testSigner(), Transport: func() signalpub.Transport { return rec }, Clock: foldClock})
 	srv := newLoggedServer(failureHandler(t, pub))
 	if code, _ := srv.serve(failureRequest(t, "warmup")); code != http.StatusOK {
 		t.Fatalf("warm-up status %d", code)
@@ -507,6 +554,9 @@ func TestRateLimitFloodDoesNotBuryABlockedInjection(t *testing.T) {
 				}
 				if n == floodRefusals/2 {
 					once.Do(func() { close(halfway) })
+				}
+				if n%(floodRefusals/10) == 0 && n < floodRefusals {
+					clockNS.Add(int64(time.Second))
 				}
 			}
 		}()
@@ -557,7 +607,24 @@ func TestRateLimitFloodDoesNotBuryABlockedInjection(t *testing.T) {
 	if rec.subject(injection.String()) != natsconn.SecuritySignalSubjectFor(secret) {
 		t.Fatalf("the detection went to %s", rec.subject(injection.String()))
 	}
-	t.Logf("flood: %d refusals; published %d, dropped %+v, failed %+v", floodRefusals, pub.Published(), pub.Dropped(), pub.Failed())
+	// Folded: at most one message per second of the fold clock (10), and
+	// every refusal is in a count, published or counted lost.
+	rec.mu.Lock()
+	msgs, folded := rec.refusalMsgs, rec.refusalSignals
+	rec.mu.Unlock()
+	var lost int64
+	for _, set := range [][]signalpub.Count{pub.Dropped(), pub.Failed()} {
+		for _, n := range set {
+			if n.Type == signalRateLimited {
+				lost += n.N
+			}
+		}
+	}
+	if msgs > 10 || folded+lost != floodRefusals {
+		t.Fatalf("the flood was published as %d messages standing for %d refusals (%d lost); want at most 10 adding up to %d",
+			msgs, folded, lost, floodRefusals)
+	}
+	t.Logf("flood: %d refusals as %d messages; published %d, dropped %+v, failed %+v", floodRefusals, msgs, pub.Published(), pub.Dropped(), pub.Failed())
 }
 
 // dialAs is a plain connection as identity.
