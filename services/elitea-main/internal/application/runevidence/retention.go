@@ -129,6 +129,15 @@ type SandboxStateStore interface {
 	PurgeSettledRuns(ctx context.Context, projectID int64, cutoff time.Time, held []string, limit int) (int, error)
 }
 
+// DeletedProjectApprovalPurger is the approval-ledger side of the
+// step_record sweep (repos.RunSteps, issue 2484): a project deletion keeps
+// the ledger rows a legal hold covers, and this deletes them once no active
+// hold covers them any more. The store implements it; a store that does not
+// leaves it off.
+type DeletedProjectApprovalPurger interface {
+	PurgeDeletedProjectApprovals(ctx context.Context, limit int) (int, error)
+}
+
 // HeldRunLister names the runs of a project older than cutoff that an active
 // legal hold covers (repos.RunSteps). The sandbox purge needs it: the
 // AgentState database cannot see holds, so without it the purge does not run.
@@ -193,6 +202,9 @@ type RetentionStats struct {
 	MemoryAgents int64
 	// SandboxRuns is how many runs' sandbox rows the pass cleared.
 	SandboxRuns int64
+	// ApprovalRows is how many approval ledger rows of deleted projects,
+	// kept by a hold that is released now, the pass deleted.
+	ApprovalRows int64
 	Errors      int64
 	Truncated   bool
 }
@@ -285,6 +297,22 @@ func (s *Sweeper) WithAgentMemory(store AgentMemoryStore) *Sweeper {
 func (s *Sweeper) WithSandboxState(store SandboxStateStore) *Sweeper {
 	s.sandbox = store
 	return s
+}
+
+// sweepDeletedProjectApprovals deletes the released approval ledger rows of
+// deleted projects, within its own bound (MaxPerPass) like the memory purge.
+// It does not depend on the project's step_record maximum: the project is
+// gone, and only the hold kept the rows.
+func (s *Sweeper) sweepDeletedProjectApprovals(ctx context.Context, stats *RetentionStats) {
+	purger, ok := s.store.(DeletedProjectApprovalPurger)
+	if !ok {
+		return
+	}
+	deleted, err := purger.PurgeDeletedProjectApprovals(ctx, s.cfg.MaxPerPass)
+	stats.ApprovalRows += int64(deleted)
+	if err != nil {
+		s.fail(ctx, stats, attribute.String("class", string(retention.ClassStepRecord)), "approval_ledger", 0, err)
+	}
 }
 
 // sweepSandboxState clears, per project, the sandbox rows of runs past the
@@ -408,7 +436,7 @@ func (s *Sweeper) pass(ctx context.Context, class retention.DataClass, sweep fun
 	}
 	s.logger.Info("step retention: pass complete", "class", class, "projects", stats.Projects,
 		"expired", stats.Expired, "purged", stats.Purged, "deleted_runs", stats.DeletedRuns,
-		"skipped_hold", stats.SkippedHold, "anchored", stats.Anchored, "memory_agents", stats.MemoryAgents, "sandbox_runs", stats.SandboxRuns, "errors", stats.Errors, "truncated", stats.Truncated)
+		"skipped_hold", stats.SkippedHold, "anchored", stats.Anchored, "memory_agents", stats.MemoryAgents, "sandbox_runs", stats.SandboxRuns, "approval_rows", stats.ApprovalRows, "errors", stats.Errors, "truncated", stats.Truncated)
 	return routines.OutcomeOK, nil
 }
 
@@ -558,6 +586,7 @@ func (s *Sweeper) SweepRecords(ctx context.Context) (RetentionStats, error) {
 	// it; the stats it counted are returned either way.
 	s.sweepAgentMemory(ctx, maxima, &stats)
 	s.sweepSandboxState(ctx, maxima, &stats)
+	s.sweepDeletedProjectApprovals(ctx, &stats)
 	now := s.now().UTC()
 	budget := s.cfg.MaxPerPass
 	for _, projectID := range sortedKeys(maxima) {
