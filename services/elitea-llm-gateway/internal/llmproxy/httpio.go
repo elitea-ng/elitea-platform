@@ -84,6 +84,12 @@ type openAIErrorFields struct {
 	// Scope is set only by writeBudgetRefusal on a gate-decided budget
 	// refusal. See budgetScopeFieldProject.
 	Scope string `json:"scope,omitempty"`
+	// Stage and Reference are set only on a refusal a person is shown
+	// (ADR-0058 E6.2): the guardrail stage (input, output) and the
+	// refusal's support reference, 32 lower-case hex characters. They let
+	// a caller read both without parsing the message.
+	Stage     string `json:"stage,omitempty"`
+	Reference string `json:"reference,omitempty"`
 }
 
 // writeError writes an OpenAI-shaped error body at the given status.

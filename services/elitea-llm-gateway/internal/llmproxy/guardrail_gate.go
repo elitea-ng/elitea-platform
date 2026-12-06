@@ -44,9 +44,14 @@ package llmproxy
 //
 // A block is 400 `guardrail_error` / `guardrail_blocked`. A detector failure
 // on a closed row is 503 `guardrail_error` / `guardrail_unavailable`. The
-// message names the row, the detector and the labels, never the content. A
-// block on a streamed answer ends the stream with the same body as an error
-// event. A blocked answer is still billed: the provider produced it.
+// message names the kind, the stage and the refusal's support reference
+// (ADR-0058 decision 10, E6.2): never the row, the detector, a label, a
+// score or the content, which would teach a caller how to get past the
+// control. The same stage and reference travel as `error.stage` and
+// `error.reference`. An administrator resolves the reference to the verdict's
+// signal, which holds the detail. A block on a streamed answer ends the
+// stream with the same body as an error event. A blocked answer is still
+// billed: the provider produced it.
 //
 // # Verdicts
 //
@@ -71,6 +76,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
 
 // Refusal codes.
@@ -222,50 +228,106 @@ func (h *Handler) guardrailEnv() guardrail.Env {
 	return env
 }
 
-// guardrailRefusal is the status, code and message of a verdict that refuses.
-func guardrailRefusal(v *guardrail.Verdict) (int, string, string) {
-	status, code := http.StatusBadRequest, guardrailCodeBlocked
-	what := "blocked the content"
+// guardrailRefusalBody is what a refusing verdict tells its caller: the
+// status, the code, the message and the two fields beside it. It holds the
+// kind, the stage and the support reference only (ADR-0058 E6.2).
+type guardrailRefusalBody struct {
+	status    int
+	code      string
+	message   string
+	stage     string
+	reference string
+}
+
+// guardrailRefusal is the refusal of a verdict that refuses, with the
+// support reference ref of that refusal. The message is
+//
+//	content guardrail blocked the request (stage input, reference <ref>)
+//	content guardrail unavailable, the request was stopped (stage input, reference <ref>)
+//
+// and never names the row, the detector or a label: those stay in the
+// verdict row and its signal, for administrators.
+func guardrailRefusal(v *guardrail.Verdict, ref signalpub.NoticeReference) guardrailRefusalBody {
+	b := guardrailRefusalBody{status: http.StatusBadRequest, code: guardrailCodeBlocked, stage: refusalStage(v.Stage), reference: string(ref)}
+	what := "content guardrail blocked the request"
 	if v.Outcome == guardrail.OutcomeErrorClosed {
-		status, code = http.StatusServiceUnavailable, guardrailCodeUnavailable
-		what = "failed and its fail mode is closed"
+		b.status, b.code = http.StatusServiceUnavailable, guardrailCodeUnavailable
+		what = "content guardrail unavailable, the request was stopped"
 	}
-	msg := "content guardrail " + strconv.Quote(v.Row) + " detector " + strconv.Quote(v.Detector) + " " + what +
-		" (stage " + v.Stage
-	if len(v.Labels) > 0 {
-		msg += ", labels " + strings.Join(v.Labels, ",")
+	parts := make([]string, 0, 2)
+	if b.stage != "" {
+		parts = append(parts, "stage "+b.stage)
 	}
-	return status, code, msg + ")"
+	if b.reference != "" {
+		parts = append(parts, "reference "+b.reference)
+	}
+	b.message = what
+	if len(parts) > 0 {
+		b.message += " (" + strings.Join(parts, ", ") + ")"
+	}
+	return b
+}
+
+// refusalStage is the stage a refusal names: input or output, "" for any
+// other value (the stage is a closed set; nothing else reaches a caller).
+func refusalStage(stage string) string {
+	switch stage {
+	case guardrail.StageInput, guardrail.StageOutput:
+		return stage
+	}
+	return ""
 }
 
 // guardrailNoticeKey names a guardrail refusal's verdict for its support
 // reference (requestlog.Enrichment.NoticeReference).
 func guardrailNoticeKey(v *guardrail.Verdict) string { return "guardrail:" + v.Key() }
 
-func writeGuardrailRefusal(w http.ResponseWriter, v *guardrail.Verdict) {
-	status, code, msg := guardrailRefusal(v)
-	writeError(w, status, guardrailErrorType, msg, code)
+// guardrailNoticeReference is the support reference of the refusal of v:
+// the request's (requestlog.Enrichment.NoticeReference), so the verdict's
+// signal carries the same value (guardrail_signal.go). A request without a
+// request log still gets a fresh reference; it resolves to nothing.
+func guardrailNoticeReference(ctx context.Context, v *guardrail.Verdict) signalpub.NoticeReference {
+	if ref := requestlog.FromContext(ctx).NoticeReference(guardrailNoticeKey(v)); ref != "" {
+		return ref
+	}
+	return signalpub.NewNoticeReference()
 }
 
-func (h *Handler) logGuardrailRefusal(ctx context.Context, provider, model string, v *guardrail.Verdict) {
+func writeGuardrailRefusal(w http.ResponseWriter, v *guardrail.Verdict, ref signalpub.NoticeReference) {
+	b := guardrailRefusal(v, ref)
+	if sink, ok := w.(requestlog.ErrorCodeSetter); ok {
+		sink.SetErrorCode(guardrailErrorType)
+	}
+	setRefusalCode(w, b.code)
+	writeJSON(w, b.status, openAIError{Error: b.fields()})
+}
+
+// fields is the OpenAI-shaped error object of the refusal.
+func (b guardrailRefusalBody) fields() openAIErrorFields {
+	return openAIErrorFields{Message: b.message, Type: guardrailErrorType, Code: b.code, Stage: b.stage, Reference: b.reference}
+}
+
+// logGuardrailRefusal records the refusal of v and returns its support
+// reference, which the caller writes into the refusal body.
+func (h *Handler) logGuardrailRefusal(ctx context.Context, provider, model string, v *guardrail.Verdict) signalpub.NoticeReference {
 	if v == nil {
-		return
+		return ""
 	}
 	// The refusal is decided here: its support reference is minted now and
 	// held for the request, so the verdict's signal carries it (E6.8).
-	requestlog.FromContext(ctx).NoticeReference(guardrailNoticeKey(v))
-	status, code, _ := guardrailRefusal(v)
+	ref := guardrailNoticeReference(ctx, v)
+	b := guardrailRefusal(v, ref)
 	reason := gatewaycodes.ReasonGuardrailBlocked
 	grpcCode := codes.InvalidArgument
-	if code == guardrailCodeUnavailable {
+	if b.code == guardrailCodeUnavailable {
 		reason = gatewaycodes.ReasonGuardrailUnavailable
 		grpcCode = codes.Unavailable
 	}
 	providerStr := gatewaycodes.NormalizeProvider(provider)
 	gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
-		HTTPStatus: status,
+		HTTPStatus: b.status,
 		ErrorType:  guardrailErrorType,
-		ErrorCode:  code,
+		ErrorCode:  b.code,
 		Reason:     reason,
 		Provider:   providerStr,
 		GRPCCode:   grpcCode,
@@ -273,31 +335,36 @@ func (h *Handler) logGuardrailRefusal(ctx context.Context, provider, model strin
 	if h != nil && h.logger != nil {
 		h.logger.WarnContext(ctx, "governance: content guardrail refused the request",
 			"provider", providerStr, "model", model,
-			"reason", reason, "error_code", code,
-			"row", v.Row, "detector", v.Detector, "stage", v.Stage, "outcome", string(v.Outcome))
+			"reason", reason, "error_code", b.code,
+			"row", v.Row, "detector", v.Detector, "stage", v.Stage, "outcome", string(v.Outcome),
+			"reference", string(ref))
 	}
+	return ref
 }
 
 func (h *Handler) writeGuardrailRefusalContext(ctx context.Context, w http.ResponseWriter, provider, model string, v *guardrail.Verdict) {
-	h.logGuardrailRefusal(ctx, provider, model, v)
-	writeGuardrailRefusal(w, v)
+	ref := h.logGuardrailRefusal(ctx, provider, model, v)
+	writeGuardrailRefusal(w, v, ref)
 }
 
 // guardrailErrorJSON is the OpenAI-shaped refusal body for a stream event.
-func guardrailErrorJSON(v *guardrail.Verdict) string {
-	_, code, msg := guardrailRefusal(v)
-	data, _ := json.Marshal(openAIError{Error: openAIErrorFields{Message: msg, Type: guardrailErrorType, Code: code}})
+func guardrailErrorJSON(v *guardrail.Verdict, ref signalpub.NoticeReference) string {
+	data, _ := json.Marshal(openAIError{Error: guardrailRefusal(v, ref).fields()})
 	return string(data)
 }
 
 // anthropicGuardrailErrorJSON is the refusal in the Anthropic stream error
 // frame, the frame the Messages stream already uses for a provider error.
-func anthropicGuardrailErrorJSON(v *guardrail.Verdict) string {
-	_, code, msg := guardrailRefusal(v)
-	data, _ := json.Marshal(map[string]any{
-		"type":  "error",
-		"error": map[string]any{"type": guardrailErrorType, "code": code, "message": msg},
-	})
+func anthropicGuardrailErrorJSON(v *guardrail.Verdict, ref signalpub.NoticeReference) string {
+	b := guardrailRefusal(v, ref)
+	errObj := map[string]any{"type": guardrailErrorType, "code": b.code, "message": b.message}
+	if b.stage != "" {
+		errObj["stage"] = b.stage
+	}
+	if b.reference != "" {
+		errObj["reference"] = b.reference
+	}
+	data, _ := json.Marshal(map[string]any{"type": "error", "error": errObj})
 	return string(data)
 }
 
