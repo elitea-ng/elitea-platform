@@ -169,7 +169,7 @@ fn assert_all_landed(state: &adk_rust::graph::State, count: usize) {
 async fn real_pg_a_map_of_8_code_items_survives_worker_replacement() {
     let h = harness_with(
         QUIET,
-        Duration::from_millis(400),
+        Duration::ZERO,
         Some(2),
         tokio::time::Instant::now() + Duration::from_secs(3600),
     )
@@ -179,6 +179,8 @@ async fn real_pg_a_map_of_8_code_items_survives_worker_replacement() {
         .lock()
         .unwrap()
         .extend((0..32).map(|_| completed()));
+    // Four items complete; the fifth and sixth stay in flight until the kill.
+    h.hold(|ordinal, _| ordinal > 4);
     let definition = PipelineDefinition::from_yaml(&map_yaml(2, false)).unwrap();
     let graph = compiled(&h, 1, "fanout-root", &definition).await;
     let killed = run_until(&graph, items(8), "fanout-root", || {
@@ -189,6 +191,7 @@ async fn real_pg_a_map_of_8_code_items_survives_worker_replacement() {
     drop(graph);
     let before = identities(&h);
     assert_eq!(before.len(), 6, "six items reached their intent");
+    h.release();
     let graph = compiled(&h, 2, "fanout-root", &definition).await;
     let state = graph
         .invoke(HashMap::new(), ExecutionConfig::new("fanout-root"))

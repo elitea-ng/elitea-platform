@@ -284,7 +284,7 @@ fn assert_saved_scopes(h: &Harness, agents: &[&str], fanout: Option<(&str, &str)
 async fn real_pg_a_saved_child_code_at_the_root_survives_worker_replacement() {
     let h = harness_with(
         QUIET,
-        Duration::from_millis(400),
+        Duration::ZERO,
         Some(2),
         tokio::time::Instant::now() + Duration::from_secs(3600),
     )
@@ -294,6 +294,8 @@ async fn real_pg_a_saved_child_code_at_the_root_survives_worker_replacement() {
         .lock()
         .unwrap()
         .extend((0..16).map(|_| completed()));
+    // `validate` (the only Code reading `input`) stays in flight until the kill.
+    h.hold(|_, input| input.get("input").is_some());
     let root = PipelineDefinition::from_yaml(ROOT_YAML).unwrap();
     let graph = compiled(&h, 1, "saved-root", &root, &["run_saved"], false).await;
     let killed = run_until(&graph, HashMap::new(), "saved-root", || {
@@ -307,6 +309,7 @@ async fn real_pg_a_saved_child_code_at_the_root_survives_worker_replacement() {
     drop(graph);
     let before = identities(&h);
     assert_eq!(before.len(), 1, "validate reached its intent");
+    h.release();
     let graph = compiled(&h, 2, "saved-root", &root, &["run_saved"], false).await;
     let state = graph
         .invoke(HashMap::new(), ExecutionConfig::new("saved-root"))
@@ -575,12 +578,17 @@ async fn real_pg_a_saved_child_platform_client_code_in_a_map_is_reconciled_never
 /// occurrence: the completed attempts replay and are never dispatched again,
 /// the in-flight ones re-attach to their own identity, and each branch lands
 /// one answer under its own member scope.
+///
+/// Both `normalize` attempts (the only Code reading `count`) are held
+/// unanswered until the kill: with a fixed answer delay instead, a branch
+/// trailing the other by more than that delay let the leading `normalize`
+/// complete first and the replacement replayed it (5 submissions, not 6).
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
 async fn real_pg_a_parallel_of_saved_children_with_code_survives_worker_replacement() {
     let h = harness_with(
         QUIET,
-        Duration::from_millis(400),
+        Duration::ZERO,
         Some(2),
         tokio::time::Instant::now() + Duration::from_secs(3600),
     )
@@ -590,6 +598,7 @@ async fn real_pg_a_parallel_of_saved_children_with_code_survives_worker_replacem
         .lock()
         .unwrap()
         .extend((0..16).map(|_| completed()));
+    h.hold(|_, input| input.get("count").is_some());
     let root = PipelineDefinition::from_yaml(PARALLEL_YAML).unwrap();
     let paths = ["left_saved", "right_saved"];
     let graph = compiled(&h, 1, "saved-parallel", &root, &paths, false).await;
@@ -601,6 +610,7 @@ async fn real_pg_a_parallel_of_saved_children_with_code_survives_worker_replacem
     drop(graph);
     let before = identities(&h);
     assert_eq!(before.len(), 4, "both branches reached normalize");
+    h.release();
     let graph = compiled(&h, 2, "saved-parallel", &root, &paths, false).await;
     let state = graph
         .invoke(HashMap::new(), ExecutionConfig::new("saved-parallel"))

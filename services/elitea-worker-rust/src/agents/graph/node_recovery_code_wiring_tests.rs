@@ -416,26 +416,38 @@ struct FakeSupervisor {
     answers: Arc<StdMutex<std::collections::VecDeque<pb::SubmitSandboxJobResponseV1>>>,
     /// Submissions answered Busy (`RESOURCE_EXHAUSTED`) before any answer.
     busy: Arc<StdMutex<usize>>,
+    /// While set, a submission the rule matches is counted and then left
+    /// unanswered until it is cleared (`Harness::hold`).
+    held: tokio::sync::watch::Receiver<Option<HoldRule>>,
     calls: Arc<StdMutex<SupervisorCalls>>,
     pool: sqlx::PgPool,
 }
+/// Which submissions the fake Supervisor leaves unanswered: given the
+/// submission's ordinal (from 1) and its prepared job's `input` object.
+type HoldRule = Arc<dyn Fn(usize, &serde_json::Value) -> bool + Send + Sync>;
 #[tonic::async_trait]
 impl SandboxSupervisorService for FakeSupervisor {
     async fn submit_sandbox_job(
         &self,
-        _: Request<pb::SubmitSandboxJobRequestV1>,
+        request: Request<pb::SubmitSandboxJobRequestV1>,
     ) -> Result<Response<pb::SubmitSandboxJobResponseV1>, Status> {
+        let input =
+            serde_json::from_slice::<serde_json::Value>(&request.get_ref().prepared_job_json)
+                .ok()
+                .and_then(|job| job.get("input").cloned())
+                .unwrap_or_default();
         let pending: Option<bool> = sqlx::query_scalar(
             "SELECT submission_pending FROM elitea_runtime.sandbox_dispatches LIMIT 1",
         )
         .fetch_optional(&self.pool)
         .await
         .unwrap();
-        {
+        let ordinal = {
             let mut calls = self.calls.lock().unwrap();
             calls.submits += 1;
             calls.pending_at_submit.push(pending);
-        }
+            calls.submits
+        };
         {
             let mut busy = self.busy.lock().unwrap();
             if *busy > 0 {
@@ -443,6 +455,12 @@ impl SandboxSupervisorService for FakeSupervisor {
                 return Err(Status::resource_exhausted("the supervisor is at capacity"));
             }
         }
+        // A closed sender (the harness dropped) releases the hold.
+        let _ = self
+            .held
+            .clone()
+            .wait_for(|held| held.as_ref().is_none_or(|rule| !rule(ordinal, &input)))
+            .await;
         tokio::time::sleep(self.fail_after).await;
         if let Some(answer) = self.answers.lock().unwrap().pop_front() {
             return Ok(Response::new(answer));
@@ -589,6 +607,22 @@ struct Harness {
     supervisor: Arc<StdMutex<SupervisorCalls>>,
     answers: Arc<StdMutex<std::collections::VecDeque<pb::SubmitSandboxJobResponseV1>>>,
     busy: Arc<StdMutex<usize>>,
+    held: tokio::sync::watch::Sender<Option<HoldRule>>,
+}
+
+impl Harness {
+    /// Leave every submission `rule` matches unanswered until `release`: a
+    /// Worker the test kills on a submission count then dies with exactly
+    /// those attempts in flight, however a loaded runner schedules the rest
+    /// (a fixed answer delay let one complete first).
+    fn hold(&self, rule: impl Fn(usize, &serde_json::Value) -> bool + Send + Sync + 'static) {
+        self.held.send_replace(Some(Arc::new(rule)));
+    }
+
+    /// Answer the held submissions and every later one.
+    fn release(&self) {
+        self.held.send_replace(None);
+    }
 }
 
 async fn harness(script: MainScript, fail_after: Duration) -> Harness {
@@ -650,6 +684,7 @@ async fn harness_with(
     let effects = Arc::new(StdMutex::new(script.effects));
     let answers = Arc::new(StdMutex::new(std::collections::VecDeque::new()));
     let busy = Arc::new(StdMutex::new(0));
+    let (held, held_receiver) = tokio::sync::watch::channel(None);
     let content = Arc::new(
         crate::transport::InputContentClient::with_original_code_visit_fixture_rpc_deadline(
             FakeMain {
@@ -678,6 +713,7 @@ async fn harness_with(
                 fail_after,
                 answers: answers.clone(),
                 busy: busy.clone(),
+                held: held_receiver,
                 calls: supervisor.clone(),
                 pool: database.pool.clone(),
             }))
@@ -739,6 +775,7 @@ async fn harness_with(
         supervisor,
         answers,
         busy,
+        held,
     }
 }
 
