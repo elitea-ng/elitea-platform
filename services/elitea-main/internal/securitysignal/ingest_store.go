@@ -376,7 +376,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		}
 		e.ClientKeyDigest = d
 		if levels, ok := browserapp.ClientKeyLevelsOf(in.ClientKey); ok {
-			if levels.Prefix == in.ClientKey {
+			if levels.Prefix == levels.Key {
 				e.ClientKeyPrefixDigest = d
 			} else if p, err := ClientKeyDigest(i.keys, levels.Prefix); err == nil {
 				e.ClientKeyPrefixDigest = p
