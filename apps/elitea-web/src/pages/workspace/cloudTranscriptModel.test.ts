@@ -77,3 +77,21 @@ describe('the cloud sub-agent lanes (client contract 1.48)', () => {
     expect(turnViewOf(answer([])).subAgents).toBeUndefined();
   });
 });
+
+describe('a refused cloud answer (ADR-0058 E6.4)', () => {
+  const failed = (extra: Partial<ChatMessage>): ChatMessage =>
+    ({ id: 'a1', role: 'assistant', content: '', exception: 'refused by entry-x', failureCode: 'MODEL_REQUEST_REJECTED', ...extra }) as unknown as ChatMessage;
+
+  it("carries the failure frame's notice and the run the notices route is asked for", () => {
+    const blockedNotice = { kind: 'guardrail' as const, stage: 'input' as const, reported: true };
+    const error = turnViewOf(failed({ blockedNotice, executionId: 'exec-1' })).error;
+    expect(error).toMatchObject({ code: 'MODEL_REQUEST_REJECTED', execution_id: 'exec-1', notices: [blockedNotice] });
+  });
+
+  it('a failure without a notice keeps its error alone, and a reloaded answer is asked by its task id', () => {
+    const error = turnViewOf(failed({ taskId: 'task-9' })).error;
+    expect(error?.notices).toBeUndefined();
+    expect(error?.execution_id).toBe('task-9');
+    expect(error?.message).toBe('refused by entry-x');
+  });
+});

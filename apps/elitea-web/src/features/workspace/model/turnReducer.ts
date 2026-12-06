@@ -15,11 +15,11 @@
  * ([`MAX_UNCLAIMED_TURNS`]): one of them may be the turn whose start has not
  * returned yet.
  */
-import type { DelegationNotice } from '@elitea/client-core/stream';
+import type { BlockedNotice, DelegationNotice } from '@elitea/client-core/stream';
 import { isPlanEvent, type PlanEvent } from '@/shared/desktop/planEvents';
 import type { PlanProposalPayload, PlanView } from '@/shared/desktop/planIpc';
 import type { TurnModel } from '@/shared/desktop/turnModel';
-import type { AgentEvent, ApprovalRequestPayload, ContextMeter, TurnPhase } from '@/shared/desktop/workspaceIpc';
+import type { AgentEvent, ApprovalRequestPayload, ContextMeter, TurnErrorPayload, TurnPhase } from '@/shared/desktop/workspaceIpc';
 
 import {
   applyChainEvent,
@@ -58,7 +58,12 @@ export interface TurnView extends SteerView, ChainView {
   items: TranscriptItem[];
   /** Approvals still waiting for an answer, oldest first. */
   approvals: ApprovalRequestPayload[];
-  error?: { code: string; message: string };
+  /**
+   * Why the turn failed: the host's `error` event (a local turn) or the cloud answer's failure. `notices`: the blocked
+   * notices shown in its place (ADR-0058 decision 10), when the page already knows them (the cloud frame's notice, or
+   * the notices route's answer); without them a gateway refusal's notice is built from the code (`turnBlockedNotices`).
+   */
+  error?: TurnErrorView;
   done?: TurnDone;
   /** The project instruction files the folder held for this turn and whether it applied them (`status` `running`, issue 3130). */
   projectInstructions?: { files: string[]; applied: boolean };
@@ -82,6 +87,10 @@ export interface TurnView extends SteerView, ChainView {
   delegationNotices?: readonly DelegationNotice[];
   /** A model call is made again (`model_retry`): shown until the model streams again or the turn ends. */
   retrying?: RetryingView;
+}
+
+export interface TurnErrorView extends TurnErrorPayload {
+  notices?: readonly BlockedNotice[];
 }
 
 interface TurnRecord {
