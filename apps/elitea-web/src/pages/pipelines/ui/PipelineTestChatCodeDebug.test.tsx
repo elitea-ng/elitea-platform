@@ -14,12 +14,7 @@ import { ChatBox } from '@/widgets/chat-box';
 import { toParticipant } from '@/widgets/chat-box/ui/ChatBox.helpers';
 import { PersistedMessageTrace } from '@/features/chat-messages/ui/chat-box/PersistedMessageTrace';
 import { server } from '@/test/setup';
-
-// Each case renders a whole chat (router, CodeMirror, SSE replay, dialog and a
-// download) and takes ~1.2 s under coverage on an idle machine; a loaded CI
-// coverage shard ran one past the 5 s default (CI — Web run 37502767313).
-// Same budget as the other integration-sized suites here.
-const INTEGRATION_TIMEOUT_MS = 20_000;
+import { INTEGRATION_TIMEOUT_MS } from '@/test/timeouts';
 
 import replay from '../__tests__/fixtures/code-debug-live-replay.jsonl?raw';
 import snapshot from '../__tests__/fixtures/code-debug-live-snapshot.json?raw';

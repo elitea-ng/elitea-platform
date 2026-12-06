@@ -30,3 +30,11 @@ export function parseTimeoutScale(raw: unknown): number {
 export function testTimeout(ms: number): number {
   return Math.round(ms * parseTimeoutScale(import.meta.env.VITEST_TIMEOUT_SCALE));
 }
+
+/**
+ * The budget of a full ChatBox/MSW integration journey (a whole chat with
+ * router, stream replay and dialogs). One takes about 2 s locally and up to
+ * about 25 s under coverage on a busy 5-way shard, so this budget is already
+ * sized for coverage and is used as is, not through {@link testTimeout}.
+ */
+export const INTEGRATION_TIMEOUT_MS = 60_000;
