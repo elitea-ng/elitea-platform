@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -26,7 +27,7 @@ import (
 )
 
 // WorkforceNotificationEventType is the bell notice of a workforce change.
-const WorkforceNotificationEventType = "agent_workforce_changed"
+const WorkforceNotificationEventType = notifications.EventTypeAgentWorkforceChanged
 
 // AgentWorkforce is the workforce store.
 type AgentWorkforce struct {

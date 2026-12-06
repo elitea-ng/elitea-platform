@@ -86,7 +86,7 @@ ORDER BY user_id`, projectID)
 			t.Fatalf("scan: %v", err)
 		}
 		seen++
-		if eventType != agentexecutionapp.ChatMentionNotificationEventType {
+		if eventType != string(agentexecutionapp.ChatMentionNotificationEventType) {
 			t.Fatalf("event_type = %q, want the one the web resolves (%q)",
 				eventType, agentexecutionapp.ChatMentionNotificationEventType)
 		}

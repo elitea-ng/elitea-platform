@@ -15,6 +15,7 @@ import (
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
 
 // The migration of existing compositions to delegation grants, and the sync
@@ -57,7 +58,7 @@ const DelegationEdgesMigrationName = "0254_delegation_legacy_grants"
 
 // NotifyLegacyPending is the event type of the one notification per calling
 // agent that lists its pending legacy delegations.
-const NotifyLegacyPending = dg.NotifyLegacyPending
+const NotifyLegacyPending = notifications.EventTypeDelegationLegacyPending
 
 // DelegationEdgeOptions says how one run behaves.
 type DelegationEdgeOptions struct {

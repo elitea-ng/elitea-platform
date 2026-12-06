@@ -35,6 +35,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacestore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
 
 // WorkspaceHandoffsRepository implements workspacehandoff.Repository.
@@ -895,9 +896,9 @@ func (r *WorkspaceHandoffsRepository) NotifyReclaimRequest(ctx context.Context, 
 	})
 	if _, err := r.pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, 'workspace_reclaim_requested',
-        now(), now())
-ON CONFLICT (uuid) DO NOTHING`, id, handoff.ProjectID, handoff.OwnerUserID, string(meta)); err != nil {
+VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
+ON CONFLICT (uuid) DO NOTHING`, id, handoff.ProjectID, handoff.OwnerUserID, string(meta),
+		string(notifications.EventTypeWorkspaceReclaimRequested)); err != nil {
 		return fmt.Errorf("workspace handoff: notify reclaim request: %w", err)
 	}
 	return nil
@@ -1042,9 +1043,9 @@ func (r *WorkspaceHandoffsRepository) NotifyIdleExpiring(
 	})
 	tag, err := r.pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
-VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, 'workspace_idle_expiring',
-        now(), now())
-ON CONFLICT (uuid) DO NOTHING`, id, handoff.ProjectID, handoff.OwnerUserID, string(meta))
+VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
+ON CONFLICT (uuid) DO NOTHING`, id, handoff.ProjectID, handoff.OwnerUserID, string(meta),
+		string(notifications.EventTypeWorkspaceIdleExpiring))
 	if err != nil {
 		return false, fmt.Errorf("workspace handoff: notify idle expiry: %w", err)
 	}

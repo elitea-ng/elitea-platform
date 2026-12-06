@@ -25,11 +25,12 @@ package runfinished
 import (
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 )
 
 // EventType is centry.notifications.event_type of the row.
-const EventType = "run_finished"
+const EventType = notifications.EventTypeRunFinished
 
 // The outcomes of a chain (unattended.End*). A cancelled chain gets no row.
 const (
