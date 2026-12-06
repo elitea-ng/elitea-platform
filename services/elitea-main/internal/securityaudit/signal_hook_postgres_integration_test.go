@@ -153,7 +153,7 @@ func droppedIngestErrors(t *testing.T, reader *sdkmetric.ManualReader) int64 {
 	var n int64
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
-			if m.Name != "elitea.security_signals.dropped" {
+			if m.Name != securitysignal.InstrumentDropped {
 				continue
 			}
 			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {

@@ -123,10 +123,15 @@ func TestWindowKeys(t *testing.T) {
 func TestNoticeReferenceShape(t *testing.T) {
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
 	for name, mutate := range map[string]func(*Input){
-		"not a uuid":       func(in *Input) { in.NoticeReference = "ref-1" },
-		"the event id":     func(in *Input) { in.NoticeReference = in.EventID },
-		"on a summary":     func(in *Input) { in.NoticeReference, in.Summary = uuid.NewString(), &Summary{Count: 2} },
-		"the event id urn": func(in *Input) { in.NoticeReference = "urn:uuid:" + in.EventID },
+		"not hex":                 func(in *Input) { in.NoticeReference = "ref-1" },
+		"a uuid with dashes":      func(in *Input) { in.NoticeReference = uuid.NewString() },
+		"upper-case hex":          func(in *Input) { in.NoticeReference = strings.ToUpper(NewReference()) },
+		"31 characters":           func(in *Input) { in.NoticeReference = NewReference()[:31] },
+		"the event id":            func(in *Input) { in.NoticeReference = in.EventID },
+		"the event id as hex":     func(in *Input) { in.NoticeReference = strings.ReplaceAll(in.EventID, "-", "") },
+		"on a summary":            func(in *Input) { in.NoticeReference, in.Summary = NewReference(), &Summary{Count: 2} },
+		"the event id urn":        func(in *Input) { in.NoticeReference = "urn:uuid:" + in.EventID },
+		"a braced uuid reference": func(in *Input) { in.NoticeReference = "{" + NewReference() + "}" },
 	} {
 		in := validInput()
 		mutate(&in)
@@ -135,12 +140,12 @@ func TestNoticeReferenceShape(t *testing.T) {
 		}
 	}
 	in := validInput()
-	in.NoticeReference = "{" + strings.ToUpper(uuid.NewString()) + "}"
+	in.NoticeReference = NewReference()
 	p, err := ing.prepare(t.Context(), &recordingTx{}, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := uuid.Parse(p.in.NoticeReference); err != nil || p.in.NoticeReference != strings.ToLower(strings.Trim(in.NoticeReference, "{}")) {
-		t.Fatalf("reference not stored in canonical form: %q", p.in.NoticeReference)
+	if p.in.NoticeReference != in.NoticeReference {
+		t.Fatalf("reference changed: %q, want %q", p.in.NoticeReference, in.NoticeReference)
 	}
 }

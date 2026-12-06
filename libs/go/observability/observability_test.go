@@ -21,10 +21,12 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 func TestTracesEndpointAppendsTheSignalPathToTheGenericEndpoint(t *testing.T) {
@@ -117,7 +119,10 @@ func TestExporterPostsToTheTracesPath(t *testing.T) {
 	}
 }
 
-func TestUnsetOTLPEndpointUsesNoOpExportersWithoutDialingLocalhost(t *testing.T) {
+// restoreGlobals puts the process-wide providers and propagator back after a
+// test that calls New.
+func restoreGlobals(t *testing.T) {
+	t.Helper()
 	prevTP := otel.GetTracerProvider()
 	prevMP := otel.GetMeterProvider()
 	prevProp := otel.GetTextMapPropagator()
@@ -126,6 +131,26 @@ func TestUnsetOTLPEndpointUsesNoOpExportersWithoutDialingLocalhost(t *testing.T)
 		otel.SetMeterProvider(prevMP)
 		otel.SetTextMapPropagator(prevProp)
 	})
+}
+
+// New installs the W3C trace context propagator and nothing else: no
+// baggage, so a caller's key-value baggage is never carried to another hop.
+func TestNewInstallsTheTraceContextPropagatorWithoutBaggage(t *testing.T) {
+	restoreGlobals(t)
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator())
+	provider, err := New(context.Background(), Config{ServiceName: "propagator-test"})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	fields := otel.GetTextMapPropagator().Fields()
+	if !slices.Equal(fields, []string{"traceparent", "tracestate"}) {
+		t.Fatalf("propagator fields = %v, want traceparent and tracestate only", fields)
+	}
+}
+
+func TestUnsetOTLPEndpointUsesNoOpExportersWithoutDialingLocalhost(t *testing.T) {
+	restoreGlobals(t)
 
 	t.Setenv("OTEL_SDK_DISABLED", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")

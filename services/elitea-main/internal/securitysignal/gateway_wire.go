@@ -23,7 +23,10 @@ package securitysignal
 // drops). The confidence on the wire is not used: the registry declares
 // the confidence of each detector (ADR-0058 decision 1). A resource.*
 // signal whose route is one of the gateway's routes also names it as
-// signal.api.
+// signal.api. notice_reference (E6.8, #2680), the support reference of the
+// refusal the person was shown, is kept when it is one (32 lower-case hex
+// characters, not the event id) and left out otherwise; ingest mints one for
+// a refusal that arrives without it (reference.go).
 
 import (
 	"bytes"
@@ -121,6 +124,11 @@ type gatewayWire struct {
 	// E1.6b (#2647); a gateway before it sends neither.
 	ActorRole  string                 `json:"actor_role,omitempty"`
 	Provenance *gatewayWireProvenance `json:"provenance,omitempty"`
+	// NoticeReference is the support reference of the refusal the person
+	// was shown (ADR-0058 E6.8, #2680): 32 lower-case hex characters. A
+	// gateway before it sends none, and ingest mints one for a refusal of a
+	// notice type. It goes to security_signal_references only.
+	NoticeReference string `json:"notice_reference,omitempty"`
 }
 
 // gatewayWireProvenance is the provenance of a content.prompt_injection
@@ -249,6 +257,7 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		in.API = w.Route
 		in.gatewayAPI = true
 	}
+	in.NoticeReference = wireNoticeReference(w)
 	if l := w.Locator; l != nil {
 		if l.PartIndex == nil || l.Start == nil || l.End == nil || *l.PartIndex < 0 || *l.Start < 0 || *l.End < *l.Start {
 			return bad("locator")
@@ -256,6 +265,17 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		in.Locator = &SignalLocator{PartIndex: l.PartIndex, ByteStart: l.Start, ByteEnd: l.End}
 	}
 	return in, nil
+}
+
+// wireNoticeReference is the wire's notice reference, or "" when it is not
+// one (not 32 lower-case hex characters, or the event id written as hex):
+// the reference is left out, never the signal, and ingest mints another.
+func wireNoticeReference(w gatewayWire) string {
+	ref := w.NoticeReference
+	if ref == "" || !ValidReference(ref) || ref == strings.ReplaceAll(strings.ToLower(w.EventID), "-", "") {
+		return ""
+	}
+	return ref
 }
 
 // gatewayActorRoleFits reports whether a gateway signal of signalType may

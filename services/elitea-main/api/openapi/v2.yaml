@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.71"
+  x-elitea-client-contract: "1.72"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -3432,6 +3432,76 @@ components:
             When `can_review` is false: the people to ask (the caller's
             registry owners, else its owner), by display name.
 
+    BlockedNotice:
+      type: object
+      description: >-
+        Client contract 1.72 (ADR-0058 decision 10, issue 2421). One typed
+        notice for a refusal the person was shown, the same on web, desktop
+        and mobile: the kind of control that refused, the stage for a
+        guardrail, a support reference to give to an administrator and, for
+        a throttle, when to try again. It names the kind only, never the
+        detector, a finding label or a score. Parse it with client-core's
+        `parseBlockedNotice` and word it with `blockedNoticeText`; a notice
+        whose `kind` the client does not know is shown as the generic
+        failure. `components/examples/BlockedNotice*` holds one example for
+        every kind and stage: they are the fixtures of every client.
+      required: [kind, reported]
+      properties:
+        kind:
+          type: string
+          enum: [guardrail, tool_denied, approval_rejected, rate_limited, budget_exceeded, suspended, cap_reached, egress_refused, access_denied]
+          description: >-
+            `guardrail`: a content guardrail refused the request or the
+            answer. `tool_denied`: a policy refused a tool call.
+            `approval_rejected`: a person rejected a tool call.
+            `rate_limited`: a rate limit or throttle refused the call.
+            `budget_exceeded`: a budget refused the call. `suspended`: the
+            agent or the run is suspended (a breaker tripped).
+            `cap_reached`: a run cap stopped the run. `egress_refused`: an
+            outbound host or volume limit refused a request.
+            `access_denied`: authorization refused the request. More kinds
+            may be added: a client treats an unknown kind as no notice, so
+            it reads this object with `parseBlockedNotice` and never
+            validates it strictly against this enum (an unknown kind must
+            not cost the rest of the frame or response).
+        stage:
+          type: string
+          enum: [input, output]
+          description: >-
+            Only with `guardrail`: `input` (the request to the model) or
+            `output` (the answer).
+        policy:
+          type: string
+          maxLength: 120
+          description: >-
+            The administrator's display name of the control, present only
+            when the tenant allows it to be shown. Untrusted text: render it
+            as plain text.
+        reference:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: >-
+            The support reference: a random 128-bit value as 32 lower-case
+            hex characters that the person can give to an administrator, who
+            resolves it to the security signal (or the window that folded
+            it). It is never the event id. Absent when the server has none.
+        retry_after:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Seconds until a throttled call may be tried again; only with `rate_limited`.
+        reported:
+          type: boolean
+          description: >-
+            True when the tenant's disclosure policy says that refusals are
+            reported. It does not depend on this refusal, so it says nothing
+            about what escalates.
+      example:
+        kind: guardrail
+        stage: input
+        reference: 3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c
+        reported: true
+
     ClientFrameDelegationRefused:
       description: >-
         Client contract 1.60 (ADR-0044 Amendment 1, A1.2 rule 5). The run
@@ -3477,6 +3547,40 @@ components:
               properties:
                 delegation_v1:
                   $ref: '#/components/schemas/DelegationNotice'
+
+    ClientFrameTurnFailure:
+      type: object
+      additionalProperties: true
+      x-elitea-passthrough: >-
+        NOTE(W2): the failure frame both workers send as the last node event
+        of a failed run (`error`, `llm_error`, `agent_exception`);
+        elitea-main replays it verbatim
+        (internal/api/v2/executions/participant_frames.go).
+      description: >-
+        The run failed (`error`, `llm_error` or `agent_exception`): `content`
+        is the failure text. Terminal: the worker sends no more node events.
+        Client contract 1.72 (ADR-0058 decision 10): when a control refused
+        the person, `response_metadata.blocked_notice` is the typed notice; a
+        client shows it instead of the failure text and falls back to the
+        text when it is absent or of a kind it does not know.
+      required: [type]
+      properties:
+        type: { type: string }
+        content:
+          nullable: true
+          x-elitea-passthrough: >-
+            NOTE(W2): the failure text, a string in practice; older workers
+            sent other JSON values.
+        response_metadata:
+          type: object
+          nullable: true
+          additionalProperties: true
+          x-elitea-passthrough: >-
+            NOTE(W2): the failure frame's metadata; only `blocked_notice` is
+            typed.
+          properties:
+            blocked_notice:
+              $ref: '#/components/schemas/BlockedNotice'
 
     ClientFrameAgentState:
       description: >-
@@ -3590,6 +3694,11 @@ components:
         (services/elitea-worker-python/src/elitea_worker/handlers/agent_events.py:618,
         `entry`), identical in `agent_tool_start`, `agent_tool_end`,
         `agent_tool_error` and `agent_tool_paused`; keyed by `tool_run_id`.
+      description: >-
+        One tool call. Client contract 1.72 (ADR-0058 decision 10): an
+        `agent_tool_error` that a control refused (a tool denied by policy, an
+        approval rejected, an egress refusal) may carry `blocked_notice`, the
+        typed notice; `error` stays the failure text.
       required: [tool_name, tool_run_id]
       properties:
         tool_name: { type: string }
@@ -3634,6 +3743,11 @@ components:
           type: string
           nullable: true
           description: The failure text of an `agent_tool_error`.
+        blocked_notice:
+          # Client contract 1.72 (ADR-0058 decision 10): only on an
+          # `agent_tool_error` that a control refused (see the schema's
+          # description). Absent otherwise; the call's `error` stays.
+          $ref: '#/components/schemas/BlockedNotice'
         pause:
           type: object
           nullable: true
@@ -12310,6 +12424,14 @@ components:
         notices:
           type: array
           items: { $ref: '#/components/schemas/RunGuardrailNotice' }
+        blocked_notices:
+          type: array
+          maxItems: 16
+          items: { $ref: '#/components/schemas/BlockedNotice' }
+          description: >-
+            Client contract 1.72 (ADR-0058 decision 10). The typed notices of
+            the run's refusals, at most 16. Absent from a server before it; a
+            client then shows `notices` as before.
 
     RunGuardrailNotice:
       type: object
@@ -26975,6 +27097,41 @@ components:
       schema:
         type: string
         enum: ['1']
+  examples:
+    # The blocked notice of every kind and stage (ADR-0058 decision 10,
+    # client contract 1.72): the fixtures of every client.
+    # libs/ts/client-core/src/stream/blockedNotice.test.ts parses each one
+    # and fails when a kind or a guardrail stage has none.
+    BlockedNoticeGuardrailInput:
+      summary: A guardrail refused the request
+      value: { kind: guardrail, stage: input, reference: 3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c, reported: true }
+    BlockedNoticeGuardrailOutput:
+      summary: A guardrail refused the answer, with the control's name
+      value: { kind: guardrail, stage: output, policy: Customer data, reference: 9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e, reported: false }
+    BlockedNoticeToolDenied:
+      summary: A policy refused a tool call
+      value: { kind: tool_denied, reference: 0a1b2c3d4e5f60718293a4b5c6d7e8f9, reported: true }
+    BlockedNoticeApprovalRejected:
+      summary: A person rejected a tool call
+      value: { kind: approval_rejected, reported: false }
+    BlockedNoticeRateLimited:
+      summary: A rate limit refused the call
+      value: { kind: rate_limited, reference: 5e6f708192a3b4c5d6e7f8091a2b3c4d, retry_after: 30, reported: false }
+    BlockedNoticeBudgetExceeded:
+      summary: A budget refused the call
+      value: { kind: budget_exceeded, policy: Monthly team budget, reference: 6f708192a3b4c5d6e7f8091a2b3c4d5e, reported: false }
+    BlockedNoticeSuspended:
+      summary: The agent is suspended
+      value: { kind: suspended, reference: 708192a3b4c5d6e7f8091a2b3c4d5e6f, reported: true }
+    BlockedNoticeCapReached:
+      summary: A run cap stopped the run
+      value: { kind: cap_reached, reference: 8192a3b4c5d6e7f8091a2b3c4d5e6f70, reported: false }
+    BlockedNoticeEgressRefused:
+      summary: An outbound request was refused
+      value: { kind: egress_refused, reference: 92a3b4c5d6e7f8091a2b3c4d5e6f7081, reported: true }
+    BlockedNoticeAccessDenied:
+      summary: Authorization refused the request
+      value: { kind: access_denied, reference: a3b4c5d6e7f8091a2b3c4d5e6f708192, reported: true }
   responses:
     ElevationAnswerRefused:
       description: >-
@@ -27236,6 +27393,9 @@ x-elitea-client-frames:
   agent_subagent: '#/components/schemas/ClientFrameAgentSubAgent'
   delegation_refused: '#/components/schemas/ClientFrameDelegationRefused'
   delegation_narrowed: '#/components/schemas/ClientFrameDelegationNarrowed'
+  error: '#/components/schemas/ClientFrameTurnFailure'
+  llm_error: '#/components/schemas/ClientFrameTurnFailure'
+  agent_exception: '#/components/schemas/ClientFrameTurnFailure'
 
 paths:
   /.well-known/elitea-client:

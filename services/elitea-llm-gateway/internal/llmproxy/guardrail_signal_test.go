@@ -226,6 +226,31 @@ func TestVerdictSignalCarriesEventIDTypeConfidenceAndLocator(t *testing.T) {
 	if !strings.Contains(raw, `"locator":{"part_index":1,"start":4,"end":44}`) || strings.Contains(raw, guardTestSecret[4:12]) || strings.Contains(raw, "secrets-block") {
 		t.Fatalf("wire body = %s", raw)
 	}
+	// The refusal's support reference, minted when the refusal was decided
+	// (E6.8): random, never the event id.
+	if _, err := signalpub.ParseNoticeReference(string(s.NoticeReference)); err != nil {
+		t.Fatalf("notice reference %q: %v", s.NoticeReference, err)
+	}
+	if string(s.NoticeReference) == strings.ReplaceAll(string(s.EventID), "-", "") {
+		t.Fatal("the notice reference is the event id")
+	}
+}
+
+// TestOnlyTheRefusedVerdictCarriesTheNoticeReference: a verdict that did not
+// refuse the request (a masked secret) carries no reference (E6.8).
+func TestOnlyTheRefusedVerdictCarriesTheNoticeReference(t *testing.T) {
+	c := &signalCapture{}
+	pub := signalPublisher(t, c, 16)
+	router := &trackingRouter{}
+	h := signalGuardHandler(t, router, pub, secretsRow("input", "mask"))
+	resp, verdicts := serveLogged(t, h.Chat, blockedSecretRequest())
+	if resp.Code == http.StatusBadRequest || len(verdicts) != 1 {
+		t.Fatalf("status %d verdicts %+v", resp.Code, verdicts)
+	}
+	got := waitSignals(t, c, 1)
+	if got[0].Disposition == guardrailoutcome.DispositionBlocked || got[0].NoticeReference != "" {
+		t.Fatalf("a request that was not refused: %+v", got[0])
+	}
 }
 
 func TestStreamedOutputVerdictSignalHasNoLocator(t *testing.T) {
@@ -245,6 +270,41 @@ func TestStreamedOutputVerdictSignalHasNoLocator(t *testing.T) {
 	}
 	if s.Locator != nil {
 		t.Fatalf("a streamed output signal has a locator: %+v", s.Locator)
+	}
+}
+
+// TestStreamedOutputBlockSignalCarriesANoticeReference: a block written on
+// the stream (not through logGuardrailRefusal) still gives its signal a
+// support reference (E6.8, review of PR 3277).
+func TestStreamedOutputBlockSignalCarriesANoticeReference(t *testing.T) {
+	c := &signalCapture{}
+	pub := signalPublisher(t, c, 16)
+	router := &trackingRouter{}
+	parts := splitAnswer()
+	router.streamChan = newChunkChan(guardChatDelta(parts[0], false), guardChatDelta(parts[1], false), guardChatDelta(parts[2], true))
+	h := signalGuardHandler(t, router, pub, secretsRow("output", "block"))
+	_, verdicts := serveLogged(t, h.Chat, chatReqWithProject(t, "42", true))
+	if len(verdicts) != 1 || verdicts[0].Outcome != guardrail.OutcomeBlocked {
+		t.Fatalf("verdicts = %+v", verdicts)
+	}
+	s := waitSignals(t, c, 1)[0]
+	if s.Disposition != guardrailoutcome.DispositionBlocked || s.Stage != signalpub.StageOutput {
+		t.Fatalf("signal = %+v", s)
+	}
+	if _, err := signalpub.ParseNoticeReference(string(s.NoticeReference)); err != nil {
+		t.Fatalf("notice reference %q: %v", s.NoticeReference, err)
+	}
+}
+
+func TestOnlyRefusingDispositionsMintAReference(t *testing.T) {
+	for d, want := range map[string]bool{
+		guardrailoutcome.DispositionBlocked: true, guardrailoutcome.DispositionErrorClosed: true,
+		guardrailoutcome.DispositionMasked: false, guardrailoutcome.DispositionFlagged: false,
+		guardrailoutcome.DispositionWarned: false, guardrailoutcome.DispositionErrorOpen: false,
+	} {
+		if got := refusingDisposition(signalpub.Disposition(d)); got != want {
+			t.Errorf("%s: %v, want %v", d, got, want)
+		}
 	}
 }
 

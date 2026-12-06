@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -285,5 +289,53 @@ func TestSignalGateAndExpiryGraceFromEnv(t *testing.T) {
 		if _, err := ConfigFromEnv(env(map[string]string{EnvExpiryGrace: bad})); !errors.Is(err, ErrInvalidConfig) {
 			t.Errorf("export off, grace %q accepted: %v", bad, err)
 		}
+	}
+}
+
+// The metrics address is Main's metrics listener, which serves on every
+// install: it is read with export off too (ADR-0058 E8.7).
+func TestMetricsAddrIsReadWithExportOff(t *testing.T) {
+	cfg, err := ConfigFromEnv(env(map[string]string{EnvMetricsAddr: ":9464"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Enabled() || cfg.MetricsAddr != ":9464" {
+		t.Fatalf("enabled=%v MetricsAddr=%q, want export off and the address read", cfg.Enabled(), cfg.MetricsAddr)
+	}
+}
+
+func TestMetricsAddrMustBeAListenAddress(t *testing.T) {
+	for _, addr := range []string{"9464", ":0", ":70000", "host:port", "http://x:9464"} {
+		for _, exporter := range []map[string]string{{}, {EnvOTLPEndpoint: "http://collector:4318"}} {
+			values := map[string]string{EnvMetricsAddr: addr}
+			for k, v := range exporter {
+				values[k] = v
+			}
+			_, err := ConfigFromEnv(env(values))
+			if !errors.Is(err, ErrInvalidConfig) || !strings.Contains(err.Error(), EnvMetricsAddr) {
+				t.Errorf("%s=%q (exporter %v): err %v, want a refusal naming the variable", EnvMetricsAddr, addr, len(exporter) > 0, err)
+			}
+		}
+	}
+	for _, addr := range []string{":9464", "0.0.0.0:9464", "[::]:9464", "127.0.0.1:1"} {
+		if _, err := ConfigFromEnv(env(map[string]string{EnvMetricsAddr: addr})); err != nil {
+			t.Errorf("%q refused: %v", addr, err)
+		}
+	}
+}
+
+type failingExtra struct{}
+
+func (failingExtra) WriteTextContext(context.Context, io.Writer) error {
+	return errors.New("gather failed")
+}
+
+// A failing writer answers 500, never a 200 that silently lacks families.
+func TestMetricsHandlerAnswers500WhenAWriterFails(t *testing.T) {
+	s := &Service{metrics: NewMetrics(), extra: failingExtra{}, logger: slog.New(slog.DiscardHandler)}
+	recorder := httptest.NewRecorder()
+	s.metricsHandler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if recorder.Code != http.StatusInternalServerError || strings.Contains(recorder.Body.String(), "# TYPE") {
+		t.Fatalf("status %d body %q, want 500 and no partial families", recorder.Code, recorder.Body.String())
 	}
 }

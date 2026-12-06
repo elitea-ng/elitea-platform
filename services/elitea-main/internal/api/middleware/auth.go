@@ -420,6 +420,9 @@ func bearerCredentialKind(user auth.User) auth.CredentialKind {
 
 func serveAuthenticated(next http.Handler, w http.ResponseWriter, r *http.Request, user auth.User, source auth.AuthenticationSource) {
 	ctx := auth.ContextWithAuthenticatedUser(r.Context(), user, source)
+	// A signed-in caller's traceparent now parents the handler's span
+	// (ADR-0058 E8.1; the rule is at OtelMiddlewareWithTrust).
+	ctx = continueClientTrace(ctx)
 	ctx, next = withScheduledGates(ctx, next)
 	next.ServeHTTP(w, r.WithContext(ctx))
 }

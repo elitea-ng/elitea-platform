@@ -324,6 +324,15 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
   expect(userId, 'the listing must be scoped to the clicked user').toBe(String(expectedId));
   await expect(page.getByText(`(ID: ${userId})`)).toBeVisible({ timeout: 15_000 });
 
+  // The seeded member is an ordinary user, whose drawer is usually empty: it
+  // records administrative and security actions, not chats or model calls. The
+  // drawer must say what it covers, so an empty table does not read as "did
+  // nothing" (ADR-0058 E10.4a).
+  await expect(page.getByTestId('user-activity-scope')).toContainText(
+    'Administrative and security-relevant actions by this user.',
+  );
+  await expect(page.getByRole('link', { name: 'What this covers' })).toBeVisible();
+
   // The heatmap is drawn over the same window as the table beneath it, so it
   // must carry the same pin; a chart filtered differently from its table is a
   // lie about the same data.

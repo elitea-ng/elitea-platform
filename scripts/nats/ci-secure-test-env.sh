@@ -40,8 +40,14 @@ bash "${root}/scripts/nats/render-secure-conf.sh" "$ha_conf" "${root}/deploy/hel
 zip="${RUNNER_TEMP}/natscli.zip"
 # Through the API (gh, the job's GH_TOKEN), not the github.com release
 # download link, which answers 504 for long stretches.
-gh release download "v${NATSCLI_VERSION}" --repo nats-io/natscli \
-  --pattern "nats-${NATSCLI_VERSION}-linux-amd64.zip" --output "$zip" --clobber
+# Bounded retry: the release API answers 5xx now and then.
+for attempt in 1 2 3 4; do
+  gh release download "v${NATSCLI_VERSION}" --repo nats-io/natscli \
+    --pattern "nats-${NATSCLI_VERSION}-linux-amd64.zip" --output "$zip" --clobber && break
+  [ "$attempt" -lt 4 ] || exit 1
+  echo "::warning::release download failed (attempt $attempt of 4); retrying"
+  sleep $((attempt * 15))
+done
 echo "${NATSCLI_SHA256}  ${zip}" | sha256sum -c -
 unzip -o -q "$zip" -d "${RUNNER_TEMP}/natscli"
 cli="${RUNNER_TEMP}/natscli/nats-${NATSCLI_VERSION}-linux-amd64/nats"

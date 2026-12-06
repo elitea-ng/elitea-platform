@@ -339,7 +339,9 @@ func newRequest(ctx context.Context, peers llmproxy.AssemblerPeers, path string,
 	}
 	// Caller identity has passed mTLS policy verification on this listener; mark
 	// the context so OtelMiddleware preserves the Worker's W3C trace context
-	// while untrusted public HTTP ingress continues starting fresh root spans.
+	// in full. Public HTTP ingress starts a new root span instead, and only a
+	// signed-in caller's trace id, span id and sampled flag are continued
+	// (ADR-0058 section 11 / E8.1).
 	request = request.WithContext(apimw.WithTrustedTraceContext(request.Context()))
 	// The assembler class of the verified peer (ADR-0058 E1.19), marked after
 	// every header is set and before the handler runs, under a context key

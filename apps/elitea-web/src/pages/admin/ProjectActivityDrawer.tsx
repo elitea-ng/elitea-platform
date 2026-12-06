@@ -123,7 +123,7 @@ function ProjectActivityContent({
 
       <AuditDrawerFilters
         state={state}
-        searchPlaceholder={t('pages.admin.projects.activity.search', 'Search actions, tools, users')}
+        searchPlaceholder={t('pages.admin.projects.activity.searchFields', 'Search action, entity, route, email')}
         searchTestId="project-activity-search"
       />
 
