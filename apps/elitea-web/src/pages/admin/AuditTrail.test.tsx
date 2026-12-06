@@ -463,6 +463,17 @@ describe('Admin › Audit Trail', () => {
     );
   });
 
+  it("sends the viewer's time zone to the heatmap read, so day buckets match their local labels", async () => {
+    renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('POST /chat');
+    await waitFor(() => expect(lastRequestTo('audit_trace_heatmap')).toBeDefined());
+
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    expect(lastRequestTo('audit_trace_heatmap')?.url.searchParams.get('tz')).toBe(zone);
+    // The listing has no buckets and takes no zone.
+    expect(lastRequestTo('audit_traces')?.url.searchParams.has('tz')).toBe(false);
+  });
+
   it('refetches when Refresh is pressed, rather than re-rendering the cached answer', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAuditTrail />);

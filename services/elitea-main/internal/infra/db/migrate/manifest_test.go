@@ -1520,12 +1520,21 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// all flag), inserted only on a fresh install with no guardrail row
 	// (issue 2353, ADR-0058 E1.12). No table, no column, no permission.
 	//
-	// 319: shared/0319_audit_export_sink_identity_mode.sql, the columns
+	// 320: shared/0320_audit_export_chain_state.sql, the nullable columns
+	// last_chain_sequence and last_chain_hash on
+	// elitea_runtime.audit_export_cursors (written with the position, where
+	// one position covers one chain) and the table
+	// elitea_runtime.audit_export_chain_state: one row per chain break or
+	// unverifiable position per stream and chain partition, whose first
+	// insert raises platform.chain_broken (issue 2395, ADR-0058 E4.8a). No
+	// permission.
+	//
+	// 324: shared/0324_audit_export_sink_identity_mode.sql, the columns
 	// elitea_runtime.audit_export_sinks.identity_mode (identified or
 	// pseudonymous, default identified) and pseudonym_key_id (nullable, a
 	// key id) with their CHECKs (issue 2336, ADR-0058 E0.9a). No table, no
-	// index, no permission. 0317 is taken by an open pull request.
-	require.EqualValues(t, 319, Head(shared))
+	// index, no permission.
+	require.EqualValues(t, 324, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

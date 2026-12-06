@@ -44,6 +44,10 @@ import (
 // ingest lag and the reconciled counter), so the listener starts whenever
 // its address is set.
 //
+// chain is what the export's chain continuity check (ADR-0058 E4.8a)
+// raises platform.chain_broken with and verifies the ledger's epoch links
+// with: the signal ingester and the mounted signing keys.
+//
 // The expiry loss monitor (ADR-0058 E4.9) runs on every install with a
 // database and the signal ingester, export or not: the retention sweepers
 // record a loss whenever an enabled sink record was behind, and the monitor
@@ -59,6 +63,7 @@ func auditExportAtBoot(
 	signalMetrics *securitysignal.SignalMetrics,
 	lossSignal auditexport.LossSignaller,
 	pseudonymKeys auditexport.PseudonymKeySource,
+	chain auditexport.ChainCheck,
 	logger *slog.Logger,
 ) (service *auditexport.Service, closeFn func(context.Context) error, err error) {
 	cfg, err := auditexport.ConfigFromEnv(lookup)
@@ -129,7 +134,7 @@ func auditExportAtBoot(
 	if pool == nil {
 		return nil, nil, fmt.Errorf("audit export needs the platform database")
 	}
-	deps := auditexport.Deps{DB: pool, Logger: logger, PseudonymKeys: pseudonymKeys}
+	deps := auditexport.Deps{DB: pool, Logger: logger, PseudonymKeys: pseudonymKeys, Chain: chain}
 	if len(extra) > 0 {
 		deps.ExtraMetrics = extra
 	}

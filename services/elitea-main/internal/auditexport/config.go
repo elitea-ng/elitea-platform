@@ -326,6 +326,7 @@ type Service struct {
 	logger      *slog.Logger
 	closers     []func(context.Context) error
 	extra       ExtraMetrics
+	chain       ChainCheck
 }
 
 // ExtraMetrics are more figures served on the same /metrics listener after
@@ -345,6 +346,10 @@ type Deps struct {
 	// PseudonymKeys are the per-sink pseudonym keys of the operator sinks
 	// (keys.Set). Nil: a sink set to pseudonymous sends nothing (E0.9a).
 	PseudonymKeys PseudonymKeySource
+	// Chain is what the chain continuity check (E4.8a) raises
+	// platform.chain_broken with and verifies the ledger's epoch links
+	// with.
+	Chain ChainCheck
 }
 
 // Build constructs the sinks. It reads the key and header files once, so a
@@ -367,7 +372,7 @@ func Build(ctx context.Context, cfg Config, deps Deps) (*Service, error) {
 		Logger:               deps.Logger,
 	}
 	metrics.RegisterDecodeFailures()
-	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics}
+	svc := &Service{cfg: cfg, metrics: metrics, db: deps.DB, logger: deps.Logger, deadLetters: pipeline.DeadLetters, extra: deps.ExtraMetrics, chain: deps.Chain}
 	var sinks Fanout
 	// Every sink applies its record's identity mode inside the pipeline, in
 	// front of the receiver, for every stream (identity_sink.go).
@@ -480,7 +485,10 @@ func (s *Service) metricsHandler() http.Handler {
 
 // SecurityExporter is the exporter to give securityaudit.RelayConfig.
 func (s *Service) SecurityExporter() securityaudit.Exporter {
-	return SecurityExporter{Sink: s.sinks, DeadLetters: s.deadLetters, Metrics: s.metrics, Logger: s.logger}
+	return SecurityExporter{
+		Sink: s.sinks, DeadLetters: s.deadLetters, Metrics: s.metrics, Logger: s.logger,
+		chain: &chainChecker{db: s.db, stream: StreamSecurityAudit, src: securityAuditChainSource, check: s.chain, logger: s.logger},
+	}
 }
 
 // Run starts the audit_events and run_steps relays (and, behind
@@ -532,7 +540,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 	if s.cfg.AuditEvents {
 		relay, err := NewAuditEventsRelay(s.db, AuditEventsConfig{
 			Sinks: s.sinks, FromBeginning: s.cfg.AuditEventsFromBeginning,
-			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
+			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger, Chain: s.chain,
 		})
 		if err != nil {
 			return nil, err
@@ -542,7 +550,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 	if s.cfg.RunSteps {
 		relay, err := NewRunStepsRelay(s.db, AuditEventsConfig{
 			Sinks: s.sinks, FromBeginning: s.cfg.RunStepsFromBeginning,
-			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
+			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger, Chain: s.chain,
 		})
 		if err != nil {
 			return nil, err
@@ -554,7 +562,7 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 		// signal is read, no signal cursor is created and nothing is sent.
 		relay, err := NewSignalsRelay(s.db, AuditEventsConfig{
 			Sinks: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger,
-			SignalsVariable: s.cfg.SignalsEnabled,
+			SignalsVariable: s.cfg.SignalsEnabled, Chain: s.chain,
 		})
 		if err != nil {
 			return nil, err

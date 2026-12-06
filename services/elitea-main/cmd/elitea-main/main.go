@@ -421,7 +421,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	auditExport, closeAuditExport, err := auditExportAtBoot(ctx, os.LookupEnv, credentialAdmission, pool,
 		safetyMetrics, breakGlassMetrics, securitySignalMetrics(installedSecuritySignals.Load()),
 		exportLossSignaller(installedSecuritySignals.Load()),
-		securitySignalPseudonymKeys(installedSecuritySignals.Load()), logger)
+		securitySignalPseudonymKeys(installedSecuritySignals.Load()),
+		exportChainCheck(installedSecuritySignals.Load()), logger)
 	if err != nil {
 		return err
 	}

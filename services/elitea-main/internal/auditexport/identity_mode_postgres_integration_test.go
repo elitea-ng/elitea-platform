@@ -1,7 +1,7 @@
 package auditexport
 
 // The sink identity mode against a real PostgreSQL built from the migration
-// corpus (ADR-0058 E0.9a, issue 2336): shared 0319 adds identity_mode with
+// corpus (ADR-0058 E0.9a, issue 2336): shared 0324 adds identity_mode with
 // the default identified for existing sink rows, the mode source reads it
 // for the next batch, and the subject resolver gives one surrogate per user
 // and creates none for a deleted account, and an erasure applies to the
@@ -19,18 +19,18 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const identityMigration = "shared/0319_audit_export_sink_identity_mode.sql"
+const identityMigration = "shared/0324_audit_export_sink_identity_mode.sql"
 
 func TestIdentityModeMigrationDefaultsExistingSinksToIdentified(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
-	// Back to the shape before 0319, with sink rows that already exist.
+	// Back to the shape before 0324, with sink rows that already exist.
 	if _, err := pool.Exec(ctx, `
 ALTER TABLE elitea_runtime.audit_export_sinks DROP COLUMN identity_mode, DROP COLUMN pseudonym_key_id;
 INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, enabled, seeded_fresh)
 VALUES ('otlp', 'otlp', 'operator', true, false), ('webhook', 'webhook', 'operator', true, true)
 ON CONFLICT (name) DO NOTHING`); err != nil {
-		t.Fatalf("undo 0319: %v", err)
+		t.Fatalf("undo 0324: %v", err)
 	}
 	body, err := fs.ReadFile(platformmigrations.Files, identityMigration)
 	if err != nil {
@@ -38,7 +38,7 @@ ON CONFLICT (name) DO NOTHING`); err != nil {
 	}
 	for range 2 { // idempotent
 		if _, err := pool.Exec(ctx, string(body)); err != nil {
-			t.Fatalf("apply 0319: %v", err)
+			t.Fatalf("apply 0324: %v", err)
 		}
 	}
 	rows, err := pool.Query(ctx, `SELECT name, identity_mode, pseudonym_key_id FROM elitea_runtime.audit_export_sinks ORDER BY name`)

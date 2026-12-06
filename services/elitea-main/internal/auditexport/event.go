@@ -144,6 +144,12 @@ type Chain struct {
 	Sequence  int64  `json:"sequence"`
 	PrevHash  string `json:"prev_hash"`
 	Hash      string `json:"hash"`
+	// Status is set by the export's chain check (E4.8a, chaincheck.go) on
+	// every event of a partition from a break on ("broken_since=<sequence>")
+	// or from a position the relay cannot vouch for
+	// ("unverifiable_since=<sequence>"). Absent when the links check. It is
+	// not part of any hash.
+	Status string `json:"status,omitempty"`
 }
 
 // Signal is one security signal (ADR-0058 decision 1). The fields are

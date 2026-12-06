@@ -68,6 +68,11 @@ func (s *OTLPSink) Send(ctx context.Context, events []Event) error {
 		if e.OCSF != nil {
 			attrs["elitea.audit.ocsf.class_uid"] = strconv.Itoa(e.OCSF.ClassUID)
 		}
+		if e.Chain != nil && e.Chain.Status != "" {
+			// A receiver filters on it: the event is outside a verified chain
+			// (E4.8a).
+			attrs["elitea.audit.chain.status"] = e.Chain.Status
+		}
 		if e.Signal != nil {
 			attrs["elitea.signal.type"] = e.Signal.Type
 			attrs["elitea.signal.severity"] = e.Signal.Severity

@@ -99,6 +99,7 @@ SELECT s.epoch, s.partition_seq, s.id, s.canonical, s.prev_hash, s.hash, s.clien
  LIMIT $3`,
 	scanWith: signalScanner,
 	prepare:  resolveSignalActors,
+	chain:    &signalChainSource,
 }
 
 // ensureChainCursorsSQL gives a sink its start positions on a chain-ordered

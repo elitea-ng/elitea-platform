@@ -28,6 +28,7 @@ import { CompactNotices } from './CompactNotices';
 import type { ForkMode, ForkPoint } from './useForkThread';
 import type { ComposerSkill } from './useAgentSkills';
 import type { SessionCommands } from './useSessionCommands';
+import { WithRouteNotices } from './turnNotices';
 
 /** One thumbnail of a sent prompt, as the composer's image strip takes it. */
 type StripImage = NonNullable<React.ComponentProps<typeof composer.ImageStrip>['images']>[number];
@@ -232,7 +233,7 @@ export function ThreadIntro({
 }
 
 /** Each turn started here, under the prompt that started it; the last one is live. ("Open in chat" is in the header.) `toolOffer`: a failed tool call's offer by error code ("Trust this folder…" on `sandbox_unavailable`). */
-export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer, from = 0 }: {
+export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer, projectId, from = 0 }: {
   turn: WorkspaceTurn;
   prompts: readonly string[];
   /** The thumbnails of each prompt's images, by the same index. */
@@ -242,6 +243,8 @@ export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer
   /** The live turn's "Retry" (its error) and "Continue" (its tool-call stop). */
   live?: { onRetryTurn: () => void; onContinue: () => void };
   toolOffer?: (code: string) => React.ReactNode;
+  /** The thread's project: a refused turn's blocked notice asks its notices route (ADR-0058 E6.5). */
+  projectId?: string | undefined;
   /** The first of these turns that is mounted (`ThreadTurns`). */
   from?: number;
 }): React.JSX.Element {
@@ -265,15 +268,19 @@ export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer
         return (
         <Box key={exchange.key} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           {exchange.prompt !== undefined && <YourPrompt text={exchange.prompt} fork={fork} images={exchange.images} />}
-          <TurnTranscript
-            view={exchange.view}
-            busy={exchange.live && turn.busy}
-            continuation={exchange.continuation}
-            onRetryCommit={(executionId) => turn.retryCommit(exchange.key, executionId)}
-            onTextContextMenu={(text, event) => copyMenu(text, event, fork)}
-            subAgentAvatar={ProfileAvatar} toolOffer={toolOffer} sideTalk={TurnSideTalk}
-            {...(exchange.live ? live : {})}
-          />
+          <WithRouteNotices view={exchange.view} projectId={projectId}>
+            {(view) => (
+              <TurnTranscript
+                view={view}
+                busy={exchange.live && turn.busy}
+                continuation={exchange.continuation}
+                onRetryCommit={(executionId) => turn.retryCommit(exchange.key, executionId)}
+                onTextContextMenu={(text, event) => copyMenu(text, event, fork)}
+                subAgentAvatar={ProfileAvatar} toolOffer={toolOffer} sideTalk={TurnSideTalk}
+                {...(exchange.live ? live : {})}
+              />
+            )}
+          </WithRouteNotices>
         </Box>
         );
       })}

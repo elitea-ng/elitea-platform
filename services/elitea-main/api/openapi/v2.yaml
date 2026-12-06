@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.75"
+  x-elitea-client-contract: "1.77"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -377,6 +377,17 @@ components:
       required: false
       schema: { type: number }
       description: The duration bound in milliseconds (exclusive), applied as `duration_min` is.
+    AuditHeatmapZone:
+      name: tz
+      in: query
+      required: false
+      schema: { type: string, maxLength: 64, example: America/New_York }
+      description: >-
+        The viewer's IANA time zone. When the bucket is one day (a window of
+        more than 30 days), each bucket is a local day in this zone and its
+        `x` is that day's local midnight; shorter buckets stay on the UTC grid.
+        Without it day buckets start at UTC midnight. A name that is not an
+        IANA zone answers 400.
     AuditLimit:
       name: limit
       in: query
@@ -48572,6 +48583,7 @@ paths:
         - $ref: '#/components/parameters/AuditDateTo'
         - $ref: '#/components/parameters/AuditDurationMin'
         - $ref: '#/components/parameters/AuditDurationMax'
+        - $ref: '#/components/parameters/AuditHeatmapZone'
       responses:
         '200':
           description: The counts per band and bucket
@@ -48598,8 +48610,8 @@ paths:
         '400':
           description: >-
             date_from or date_to is missing, date_to is not after date_from
-            (`invalid_date_range` when it is earlier), or the window is too
-            wide to chart
+            (`invalid_date_range` when it is earlier), the window is too
+            wide to chart, or `tz` is not an IANA time zone
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -48633,6 +48645,7 @@ paths:
         - $ref: '#/components/parameters/AuditDateTo'
         - $ref: '#/components/parameters/AuditDurationMin'
         - $ref: '#/components/parameters/AuditDurationMax'
+        - $ref: '#/components/parameters/AuditHeatmapZone'
       responses:
         '200':
           description: The counts per band and bucket
@@ -48659,8 +48672,8 @@ paths:
         '400':
           description: >-
             date_from or date_to is missing, date_to is not after date_from
-            (`invalid_date_range` when it is earlier), or the window is too
-            wide to chart
+            (`invalid_date_range` when it is earlier), the window is too
+            wide to chart, or `tz` is not an IANA time zone
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -48753,6 +48766,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuditChainVerification'
+              examples:
+                holds:
+                  summary: The whole chain after the prune anchor verifies
+                  value: { ok: true, partition: '0', from: 1201, checked: 5310, head_seq: 6510, pruned_through: 1200, truncated: false, next_from: null, unchained: 42, break: null }
+                partial:
+                  summary: The row bound stopped the walk; what it checked holds
+                  value: { ok: true, partition: '0', from: 1, checked: 100000, head_seq: 250000, pruned_through: 0, truncated: true, next_from: 100001, unchained: 0, break: null }
+                broken:
+                  summary: A stored row was changed after it was written
+                  value: { ok: false, partition: '0', from: 1, checked: 811, head_seq: 6510, pruned_through: 0, truncated: false, next_from: null, unchained: 0, break: { partition_seq: 812, row_id: 90412, reason: 'hash does not match the event content' } }
         '400':
           description: A from below 1 or a limit outside 1 to 1000000
           content:
