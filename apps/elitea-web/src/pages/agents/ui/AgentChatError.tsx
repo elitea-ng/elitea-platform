@@ -1,23 +1,15 @@
 import type { ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
-/** Why a Chat from an Agents card did not start (issue 3133). */
+/** Why a Chat from an Agents card did not start (issue 3133), with the failed request's support reference. */
 export function AgentChatError({ message, onClose }: { readonly message: string | undefined; readonly onClose: () => void }): ReactNode {
   return (
-    <Snackbar
-      open={message !== undefined}
-      autoHideDuration={8000}
+    <ErrorToast
+      message={message}
       onClose={onClose}
-    >
-      <Alert
-        severity="error"
-        data-testid="agent-card-chat-error"
-        onClose={onClose}
-      >
-        {message ?? ''}
-      </Alert>
-    </Snackbar>
+      autoHideDuration={8000}
+      testId="agent-card-chat-error"
+    />
   );
 }

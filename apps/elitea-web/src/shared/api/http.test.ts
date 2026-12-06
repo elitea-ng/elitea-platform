@@ -3,6 +3,7 @@
  * 9 (traceparent), §3.6 Result discipline, and request assembly.
  * Re-auth behaviours 2/3 + replay live in http.reauth.test.ts.
  */
+import { http as mswHttp, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { server } from '../../test/setup';
@@ -19,6 +20,7 @@ import {
 import type { CapturedRequest } from '../../test/msw/handlers/transport';
 
 import { createHttpClient, generateTraceparent, resolveCredentialsMode } from './http';
+import { recentSupportRef, resetSupportRefForTests, supportRefOf } from './supportRef';
 
 const ORIGIN = window.location.origin; // http://localhost:3000 under jsdom
 const CROSS_ORIGIN_BASE = 'https://api.cross-origin.example/api/v2';
@@ -265,5 +267,76 @@ describe('request assembly', () => {
 
   it('throws (programmer error) for a missing baseUrl', () => {
     expect(() => createHttpClient({ baseUrl: '' })).toThrow(/baseUrl is required/);
+  });
+});
+
+describe('support reference on a failed response (ADR-0058 E8.13a)', () => {
+  const path = '/__transport__/probe';
+
+  afterEach(() => {
+    resetSupportRefForTests();
+  });
+
+  it('keeps the X-Elitea-Support-Ref header on an http failure', async () => {
+    server.use(
+      mswHttp.get(`*${TRANSPORT_PROBE_PATH}`, () =>
+        HttpResponse.json({ error: 'failed' }, { status: 500, headers: { 'X-Elitea-Support-Ref': 'sr-feedbeef12345678' } }),
+      ),
+    );
+    const result = await createHttpClient({ baseUrl: '/api/v2' }).get(path);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatchObject({ kind: 'http', status: 500, supportRef: 'sr-feedbeef12345678' });
+    expect(supportRefOf(result.error)).toBe('sr-feedbeef12345678');
+    expect(recentSupportRef()).toBe('sr-feedbeef12345678');
+  });
+
+  it('keeps the header on a response with no JSON body (a proxy 5xx)', async () => {
+    server.use(
+      mswHttp.get(`*${TRANSPORT_PROBE_PATH}`, () =>
+        new HttpResponse('Bad gateway', {
+          status: 502,
+          headers: { 'Content-Type': 'text/plain', 'X-Elitea-Support-Ref': 'sr-proxy0001' },
+        }),
+      ),
+    );
+    const result = await createHttpClient({ baseUrl: '/api/v2' }).get(path);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatchObject({ kind: 'http', status: 502, body: 'Bad gateway', supportRef: 'sr-proxy0001' });
+  });
+
+  it("falls back to the body's support_ref when the header is absent", async () => {
+    server.use(
+      mswHttp.get(`*${TRANSPORT_PROBE_PATH}`, () =>
+        HttpResponse.json({ error: 'failed', support_ref: 'sr-body0002' }, { status: 503 }),
+      ),
+    );
+    const result = await createHttpClient({ baseUrl: '/api/v2' }).get(path);
+    if (result.ok) throw new Error('expected a failure');
+    expect(result.error).toMatchObject({ supportRef: 'sr-body0002' });
+  });
+
+  it('keeps no reference that is not a plain identifier, and adds no key when there is none', async () => {
+    server.use(
+      mswHttp.get(`*${TRANSPORT_PROBE_PATH}`, () =>
+        HttpResponse.json({ error: 'failed' }, { status: 500, headers: { 'X-Elitea-Support-Ref': '<script>' } }),
+      ),
+    );
+    const result = await createHttpClient({ baseUrl: '/api/v2' }).get(path);
+    if (result.ok) throw new Error('expected a failure');
+    expect('supportRef' in result.error).toBe(false);
+    expect(recentSupportRef()).toBeUndefined();
+  });
+
+  it('offers the last reference only while it is recent', async () => {
+    server.use(
+      mswHttp.get(`*${TRANSPORT_PROBE_PATH}`, () =>
+        HttpResponse.json({}, { status: 500, headers: { 'X-Elitea-Support-Ref': 'sr-recent03' } }),
+      ),
+    );
+    await createHttpClient({ baseUrl: '/api/v2' }).get(path);
+    expect(recentSupportRef(Date.now())).toBe('sr-recent03');
+    expect(recentSupportRef(Date.now() + 60_000)).toBeUndefined();
   });
 });

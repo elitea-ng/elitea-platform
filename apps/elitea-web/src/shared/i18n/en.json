@@ -8513,5 +8513,13 @@
   "features.chatMessages.viewDetailsFor": "View details for {{name}}",
   "features.chatMessages.workedFor": "Worked for {{duration}}",
   "features.chatMessages.closeTranscriptViewer": "Close",
-  "features.chatMessages.htmlPreview.unsupportedType": "Unsupported binary payload for HTML preview."
+  "features.chatMessages.htmlPreview.unsupportedType": "Unsupported binary payload for HTML preview.",
+  "analytics.userDetail.agentsNotRecorded": "Agent runs are not recorded for model calls in this period.",
+  "analytics.userDetail.toolsNotRecorded": "Tool calls are not recorded for this period.",
+  "app.errorBoundary.copySupportRef": "Copy reference",
+  "app.errorBoundary.supportDetails": "Details for support",
+  "app.errorBoundary.supportHint": "If this keeps happening, send this reference to your administrator.",
+  "app.errorBoundary.supportRef": "Support reference: {{ref}}",
+  "shared.errorToast.copySupportRef": "Copy",
+  "shared.errorToast.supportRef": "Support ref: {{ref}}"
 }

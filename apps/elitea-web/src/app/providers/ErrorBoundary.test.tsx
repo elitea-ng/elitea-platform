@@ -3,6 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock, MockInstance } from 'vitest';
 
+import { http as mswHttp, HttpResponse } from 'msw';
+
+import { createHttpClient } from '@/shared/api/http';
+import { resetSupportRefForTests } from '@/shared/api/supportRef';
+import { server } from '@/test/setup';
+
 import { AppErrorBoundary } from './ErrorBoundary';
 
 function Bomb(): never {
@@ -21,6 +27,7 @@ describe('AppErrorBoundary', () => {
     // specific log line below.
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
+    resetSupportRefForTests();
     originalLocation = window.location;
     reloadSpy = vi.fn();
     // jsdom's window.location.reload is not implemented; replace the whole
@@ -95,5 +102,40 @@ describe('AppErrorBoundary', () => {
 
     await user.click(screen.getByRole('button', { name: 'Reload' }));
     expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no support reference when no request has failed', () => {
+    render(
+      <AppErrorBoundary>
+        <Bomb />
+      </AppErrorBoundary>,
+    );
+    expect(screen.queryByTestId('error-boundary-support-ref')).toBeNull();
+  });
+
+  it('shows the reference of the last failed request and copies it (ADR-0058 E8.13a)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    server.use(
+      mswHttp.get('*/api/v2/__support__/boom', () =>
+        new HttpResponse('upstream failed', { status: 502, headers: { 'X-Elitea-Support-Ref': 'sr-0123abcd' } }),
+      ),
+    );
+    // The real location for the request (the beforeEach stub has no origin).
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    const failed = await createHttpClient({ baseUrl: '/api/v2' }).get('/__support__/boom');
+    expect(failed.ok).toBe(false);
+
+    const user = userEvent.setup();
+    render(
+      <AppErrorBoundary>
+        <Bomb />
+      </AppErrorBoundary>,
+    );
+
+    const reference = screen.getByTestId('error-boundary-support-ref');
+    expect(reference.textContent).toContain('sr-0123abcd');
+    await user.click(screen.getByRole('button', { name: 'Copy reference' }));
+    expect(writeText).toHaveBeenCalledWith('sr-0123abcd');
   });
 });
