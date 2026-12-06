@@ -8,6 +8,7 @@ package browsersession
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -122,5 +123,133 @@ FROM centry.audit_events WHERE event_type = 'session' ORDER BY id`)
 	}
 	if idleEnd != "provider=oidc reason=idle" {
 		t.Fatalf("idle expiry entity_name = %q", idleEnd)
+	}
+}
+
+// ADR-0058 E10.3 (issue 2475): each plane's sign-in gives exactly one
+// session.start naming the person and the plane, a logout, a revocation and
+// an expiry each exactly one end event, and the event names the configured
+// identity provider when the sign-in went through one (idp=<key>, shared
+// 0314) and nothing else when it did not. No column of any event holds the
+// cookie value, the session id or a provider's session index.
+func TestPostgresLifecycleEventsNameThePlaneAndTheIdentityProvider(t *testing.T) {
+	pool := newBrowserSessionPool(t)
+	store, err := NewPostgresStore(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dial := &clock{now: time.Date(2026, time.December, 6, 9, 0, 0, 0, time.UTC)}
+	manager, err := NewManager(store, Policy{IdleTimeout: 30 * time.Minute, AbsoluteLifetime: 24 * time.Hour},
+		WithClock(dial.Now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	const samlIndex = "_be9967abd904ddcae3c0eb4189adbe3f71e327cf93"
+	sessions := []struct {
+		user    int64
+		request NewSession
+		end     func(cookie string) error
+		start   string
+		ended   string
+		action  string
+	}{
+		{user: 11, request: NewSession{Email: "form@example.test", Provider: ProviderForm},
+			end:   func(cookie string) error { return manager.Revoke(ctx, cookie) },
+			start: "provider=form", ended: "provider=form", action: AuditLogout},
+		{user: 12, request: NewSession{Email: "oidc@example.test", Provider: ProviderOIDC, IdentityProvider: "corporate_sso"},
+			end: func(string) error {
+				_, err := manager.RevokeUser(ctx, 12)
+				return err
+			},
+			start: "provider=oidc idp=corporate_sso", ended: "provider=oidc idp=corporate_sso", action: AuditRevoke},
+		{user: 13, request: NewSession{Email: "saml@example.test", Provider: ProviderSAML, IdentityProvider: "partner_saml",
+			ProviderSessionIndex: samlIndex},
+			start: "provider=saml idp=partner_saml", ended: "provider=saml idp=partner_saml reason=idle", action: AuditExpire},
+		// The environment-configured OIDC provider has no row: no idp.
+		{user: 14, request: NewSession{Email: "env@example.test", Provider: ProviderOIDC},
+			start: "provider=oidc"},
+		// A value outside the key form is never stored, so it cannot forge
+		// a field of the entity name.
+		{user: 15, request: NewSession{Email: "forged@example.test", Provider: ProviderOIDC, IdentityProvider: "x reason=absolute"},
+			start: "provider=oidc"},
+	}
+	secrets := []string{samlIndex}
+	for i := range sessions {
+		sessions[i].request.UserID = sessions[i].user
+		cookie, err := manager.Create(ctx, sessions[i].request)
+		if err != nil {
+			t.Fatalf("create session of user %d: %v", sessions[i].user, err)
+		}
+		id, _ := ParseCookieValue(cookie)
+		secrets = append(secrets, cookie, id)
+		if sessions[i].end != nil {
+			if err := sessions[i].end(cookie); err != nil {
+				t.Fatalf("end session of user %d: %v", sessions[i].user, err)
+			}
+		}
+	}
+
+	lifecycle, err := NewLifecycle(pool, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Forty minutes on: the SAML session passed its 30-minute idle window;
+	// the two live OIDC sessions were touched by nothing either, so they
+	// expire too, but they are not what this case asserts on.
+	sessions[3].ended, sessions[3].action = "provider=oidc reason=idle", AuditExpire
+	sessions[4].ended, sessions[4].action = "provider=oidc reason=idle", AuditExpire
+	lifecycle.now = func() time.Time { return dial.Now().Add(40 * time.Minute) }
+	if _, err := lifecycle.Pass(ctx); err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+
+	for _, session := range sessions {
+		rows, err := pool.Query(ctx, `
+SELECT action, entity_name, row_to_json(e)::text
+FROM centry.audit_events AS e
+WHERE event_type = 'session' AND user_id = $1
+ORDER BY id`, session.user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for rows.Next() {
+			var action, name, whole string
+			if err := rows.Scan(&action, &name, &whole); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, action+" "+name)
+			for _, secret := range secrets {
+				if strings.Contains(whole, secret) {
+					t.Errorf("user %d: an audit event column holds a session secret or the provider's session index", session.user)
+				}
+			}
+			for _, marker := range []string{"?", "code=", "state=", "nonce=", "token"} {
+				if strings.Contains(name, marker) {
+					t.Errorf("user %d: entity_name %q holds %q", session.user, name, marker)
+				}
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{AuditStart + " " + session.start, session.action + " " + session.ended}
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("user %d events = %q, want %q", session.user, got, want)
+		}
+	}
+
+	var stored int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.browser_sessions WHERE idp_id IS NOT NULL`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != 2 {
+		t.Fatalf("sessions with an identity provider = %d, want 2 (the forged key is not stored)", stored)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE elitea_auth.browser_sessions SET idp_id = 'x reason=absolute' WHERE user_id = 14`); err == nil {
+		t.Fatal("the column accepted a value outside the provider key form")
 	}
 }

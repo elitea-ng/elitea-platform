@@ -141,6 +141,13 @@ type NewSession struct {
 	Email                string
 	Provider             string
 	ProviderSessionIndex string
+	// IdentityProvider is the provider_key of the configured identity
+	// provider row (elitea_auth.identity_providers) an OIDC or SAML sign-in
+	// went through, named on the lifecycle audit rows as idp=<key> (shared
+	// 0314, ADR-0058 E10.3). Empty for a Form sign-in and for a provider
+	// configured by environment variables. A value that is not in the key
+	// form is not stored.
+	IdentityProvider string
 	// AuthenticatedAt is when the identity provider last authenticated the
 	// person (the OIDC auth_time). Zero means "now": the sign-in itself is the
 	// authentication. A value after the manager's clock is taken as now, so a
@@ -220,6 +227,7 @@ func (m *Manager) CreateCookie(ctx context.Context, request NewSession) (string,
 		Email:                request.Email,
 		Provider:             request.Provider,
 		ProviderSessionIndex: request.ProviderSessionIndex,
+		IdentityProvider:     IdentityProviderKey(request.IdentityProvider),
 		CreatedAt:            now,
 		AuthenticatedAt:      authenticatedAt,
 		AuthenticationProven: request.AuthenticationProven && !authenticatedAt.IsZero(),

@@ -1487,7 +1487,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// row per sink and retention delete that outran it, with a partial index
 	// on the rows not yet signalled (issue 2396, ADR-0058 E4.9). No
 	// permission.
-	require.EqualValues(t, 312, Head(shared))
+	//
+	// 314: shared/0314_browser_session_identity_provider.sql, the nullable
+	// column elitea_auth.browser_sessions.idp_id (a provider key, checked to
+	// the key form), which the session lifecycle relay names on its audit
+	// rows as idp=<id> (issue 2475, ADR-0058 E10.3). No table, no
+	// permission.
+	require.EqualValues(t, 314, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
