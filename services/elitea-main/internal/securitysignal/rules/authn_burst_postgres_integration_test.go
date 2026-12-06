@@ -93,3 +93,32 @@ func TestTenFailuresThatCoalesceStillFireTheBurst(t *testing.T) {
 		t.Fatalf("bursts %+v over %d ledger rows, want one listing the 10 failures", got, rows)
 	}
 }
+
+// A fast spray from one client inside one second names a different account
+// in each signal. The aggregation folds only equal signals, so each account
+// stays its own entry and the spray counts every one of them.
+func TestAFastSprayFromOneClientInOneSecondCountsEveryAccount(t *testing.T) {
+	pool := newPool(t, 4)
+	seedAccounts(t, pool, 25)
+	c := newClock(identityStart)
+	r := identityReplica(t, c, nil)
+	buffer, err := securitysignal.NewBuffer(securitysignal.BufferConfig{Ingester: r.ing, DB: pool, Now: c.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go buffer.Run(ctx)
+	for k := 1; k <= 25; k++ {
+		if !buffer.Offer(securitysignal.BudgetPreAuth, failedSignIn(c, k, "198.51.100.7")) {
+			t.Fatal("offer refused")
+		}
+	}
+	if err := buffer.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// It fires on the 20th distinct account (the first-week floor).
+	if got := derivedSignals(t, pool, securitysignal.TypeAuthnSpray); len(got) != 1 || got[0].Canonical.Signal.Count != 20 {
+		t.Fatalf("sprays %+v, want one at the 20th account", got)
+	}
+}

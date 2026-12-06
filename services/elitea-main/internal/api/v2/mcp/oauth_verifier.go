@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,22 @@ import (
 // ErrInboundToken refuses an inbound MCP access token. The cause is never
 // put in the response: it is one 401 with the challenge.
 var ErrInboundToken = errors.New("mcp: the access token is not valid for this resource")
+
+// ErrInboundKeysUnavailable is an ErrInboundToken whose cause is the
+// issuer's key set, not the token: the keys could not be fetched (the
+// issuer unreachable, an error answer, a timeout). The answer is the same
+// 401, but it says nothing about the caller, so it raises no security
+// signal (ADR-0058: a dependency fault is not an authentication failure).
+var ErrInboundKeysUnavailable = fmt.Errorf("%w: the issuer's keys are unavailable", ErrInboundToken)
+
+// keysUnavailable reports a signature check that failed because the key set
+// could not be fetched. go-oidc's RemoteKeySet wraps every fetch failure as
+// "fetching keys ..." (jwks.go); the context errors cover a caller that
+// gave up while the fetch was in flight.
+func keysUnavailable(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
+		strings.HasPrefix(err.Error(), "fetching keys")
+}
 
 const (
 	maxInboundTokenBytes = 16 << 10
@@ -136,6 +153,9 @@ func (v *OAuthVerifier) Verify(ctx context.Context, raw, resource string) (Inbou
 	}
 	payload, err := keys.VerifySignature(ctx, raw)
 	if err != nil {
+		if keysUnavailable(err) {
+			return InboundToken{}, ErrInboundKeysUnavailable
+		}
 		return InboundToken{}, ErrInboundToken
 	}
 	var claims inboundClaims

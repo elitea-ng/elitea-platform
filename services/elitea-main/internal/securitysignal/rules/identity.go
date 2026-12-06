@@ -105,12 +105,20 @@ func authnBurstGroups(e securitysignal.Entry) []Group {
 			return Group{Key: k, Half: HalfThrottled, Member: minute, ClientKeyed: true,
 				Threshold: AuthnBurstThrottledMinutes, Window: AuthnBurstThrottledWindow}
 		}
+		// Both levels fire on the prefix: one incident is one derived
+		// signal per window, whichever level reached 3 minutes first (the
+		// label group: says which).
+		prefix, hasPrefix := ByClientPrefix(e)
 		var out []Group
 		if k, ok := ByClientKey(e); ok && !ClientKeyIsPrefix(e) {
-			out = append(out, half(k))
+			g := half(k)
+			if hasPrefix {
+				g.Fire = prefix
+			}
+			out = append(out, g)
 		}
-		if k, ok := ByClientPrefix(e); ok {
-			out = append(out, half(k))
+		if hasPrefix {
+			out = append(out, half(prefix))
 		}
 		return out
 	}

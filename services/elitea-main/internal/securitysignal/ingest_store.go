@@ -378,8 +378,15 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		if levels, ok := browserapp.ClientKeyLevelsOf(in.ClientKey); ok {
 			if levels.Prefix == levels.Key {
 				e.ClientKeyPrefixDigest = d
-			} else if p, err := ClientKeyDigest(i.keys, levels.Prefix); err == nil {
-				e.ClientKeyPrefixDigest = p
+			} else if prefix, err := ClientKeyDigest(i.keys, levels.Prefix); err == nil {
+				e.ClientKeyPrefixDigest = prefix
+			} else {
+				// The prefix digest is for the rule counters only: the signal
+				// is stored, its prefix-level rule counts are not (said, not
+				// silent). The key digest above used the same key, so this
+				// is not expected.
+				i.logger.WarnContext(ctx, "security signal client prefix digest failed; the prefix-level rules skip this signal",
+					"event_id", in.EventID, "type", in.Type)
 			}
 		}
 		if keepsClearClientKey(in.Type) {

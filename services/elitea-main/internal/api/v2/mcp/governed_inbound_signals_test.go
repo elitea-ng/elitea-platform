@@ -7,12 +7,15 @@ package mcp
 // signal holds the token or its claims.
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+
+	coreoidc "github.com/coreos/go-oidc/v3/oidc"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
@@ -128,5 +131,36 @@ func TestAGovernedMCPDependencyFaultGivesNoSignal(t *testing.T) {
 	}
 	if got := sink.Refusals(); len(got) != 0 {
 		t.Fatalf("signals = %+v, want none for a dependency fault", got)
+	}
+}
+
+// An issuer whose key set cannot be fetched is a dependency fault: the
+// answer is the same 401, and no signal is raised (go-oidc's own remote key
+// set against an issuer that answers 503).
+func TestAnUnreachableKeySetGivesNoSignal(t *testing.T) {
+	jwks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer jwks.Close()
+	h := newInboundHarness(t, true)
+	verifier, err := NewOAuthVerifier(OAuthVerifierConfig{
+		Issuers:        map[string]coreoidc.KeySet{tIssuer: coreoidc.NewRemoteKeySet(context.Background(), jwks.URL)},
+		RequiredScopes: []string{"mcp"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.guard.verifier = verifier
+	sink := &accesssignaltest.Recorder{}
+	recorder := callWithSink(h.router(true), sink, "/app/7/mcp", "Bearer "+h.token(t, nil))
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("status %d, want the same 401", recorder.Code)
+	}
+	if got := sink.Refusals(); len(got) != 0 {
+		t.Fatalf("signals = %+v, want none for an unreachable key set", got)
+	}
+	if _, err := verifier.Verify(context.Background(), h.token(t, nil), tResource); !errors.Is(err, ErrInboundKeysUnavailable) ||
+		!errors.Is(err, ErrInboundToken) {
+		t.Fatalf("Verify = %v, want the key-set fault, still an ErrInboundToken", err)
 	}
 }

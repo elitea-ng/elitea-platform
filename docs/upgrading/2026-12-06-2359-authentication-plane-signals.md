@@ -21,8 +21,10 @@
 
 **Who is affected.** Installs that record security signals and export them
 to a SIEM: `access.authn_failed` and `access.authn_throttled` now have new
-`plane`, `reason` and `stage` values. The taxonomy version does not change
-for these.
+`plane`, `reason` and `stage` values. These labels need no taxonomy version
+of their own; the same release raises the taxonomy to 1.10.0 for the
+identity and access rules (see the #2367 note), so a receiver that validates
+`signal.taxonomy_version` should accept 1.10.0.
 
 **What to do.** Nothing is required. A SIEM rule or dashboard that lists
 `plane` values should accept the new ones. The full reason table is on the

@@ -138,7 +138,7 @@ func TestTenFailuresSpreadOverMoreThanFiveMinutesGiveNoBurst(t *testing.T) {
 // A flood from one client inside one second reaches the evaluator as one
 // pre-authentication aggregation entry; the rule counts every signal it
 
-func TestThrottledInThreeConsecutiveMinutesGivesOneBurstAtEachLevel(t *testing.T) {
+func TestThrottledInThreeConsecutiveMinutesGivesOneBurstForBothLevels(t *testing.T) {
 	pool := newPool(t, 4)
 	c := newClock(identityStart)
 	r := identityReplica(t, c, nil)
@@ -155,24 +155,21 @@ func TestThrottledInThreeConsecutiveMinutesGivesOneBurstAtEachLevel(t *testing.T
 	c.Set(identityStart.Add(2*time.Minute + 5*time.Second))
 	ingest(t, pool, r, throttled(c, "198.51.100.7"))
 	got := derivedSignals(t, pool, securitysignal.TypeAuthnBurst)
-	// The key and its /24 are two groups: one burst each.
-	if len(got) != 2 {
-		t.Fatalf("%d bursts after three minutes, want 2 (key and prefix)", len(got))
+	// The key and its /24 both reach 3 minutes, and fire together on the
+	// prefix: one incident is one burst.
+	if len(got) != 1 {
+		t.Fatalf("%d bursts after three minutes, want 1", len(got))
 	}
-	var kinds []string
-	for _, d := range got {
-		if !hasLabel(d, "half:"+rules.HalfThrottled) || d.Canonical.Target != nil {
-			t.Fatalf("burst %+v", d.Canonical)
-		}
-		for _, l := range d.Canonical.Signal.Labels {
-			if strings.HasPrefix(l, "group:") {
-				kinds = append(kinds, l)
-			}
-		}
+	d := got[0]
+	if !hasLabel(d, "half:"+rules.HalfThrottled) || d.Canonical.Target != nil ||
+		!slices.ContainsFunc(d.Canonical.Signal.Labels, func(l string) bool { return strings.HasPrefix(l, "group:client_") }) {
+		t.Fatalf("burst %+v", d.Canonical)
 	}
-	slices.Sort(kinds)
-	if !slices.Equal(kinds, []string{"group:client_key", "group:client_prefix"}) {
-		t.Fatalf("groups %v", kinds)
+	// More throttling in the same window adds none.
+	c.Set(identityStart.Add(2*time.Minute + 30*time.Second))
+	ingest(t, pool, r, throttled(c, "198.51.100.7"))
+	if n := len(derivedSignals(t, pool, securitysignal.TypeAuthnBurst)); n != 1 {
+		t.Fatalf("%d bursts in one window", n)
 	}
 }
 
