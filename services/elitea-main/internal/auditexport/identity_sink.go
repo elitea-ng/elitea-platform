@@ -127,11 +127,11 @@ func (s *identitySink) Send(ctx context.Context, events []Event) error {
 		return fmt.Errorf("sink %s: read the identity mode: %w", s.sink, err)
 	}
 	switch identity.Mode {
-	case IdentityIdentified, "":
+	case IdentityIdentified:
 		return s.inner.Send(ctx, events)
 	case IdentityPseudonymous:
 	default:
-		// A mode this release does not know is not identified.
+		// A mode this release does not know (or none) is not identified.
 		return fmt.Errorf("sink %s: unknown identity mode", s.sink)
 	}
 	key, err := s.key(identity.KeyID)

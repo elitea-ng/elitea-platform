@@ -26,10 +26,14 @@ SELECT identity_mode, COALESCE(pseudonym_key_id, '')
  WHERE origin = 'operator' AND name = $1`
 
 // PostgresModeSource reads the identity mode from the sink record, cached
-// per sink for TTL. A sink with no record yet is identified: the column's
-// default, and a record is the only place a pseudonymous mode can be set.
-// A database failure is an error, so a pseudonymous sink never reads as
-// identified by accident.
+// per sink for TTL. Only a sink that truly has no record (a configuration
+// sink before the relay seeded it) is identified: the column's default, and
+// a record is the only place a pseudonymous mode can be set. A failed or
+// timed-out read, and a mode value outside the closed set, are errors: the
+// batch sends nothing (a transient failure), never identified. Such a
+// refresh leaves the cache as it was: the last good mode is kept and read
+// again on the next batch, and nothing is ever cached as identified for a
+// failure.
 type PostgresModeSource struct {
 	DB  RowQuerier
 	TTL time.Duration
@@ -69,6 +73,8 @@ func (m *PostgresModeSource) SinkIdentity(ctx context.Context, sink string) (Sin
 		identity = SinkIdentity{Mode: IdentityIdentified}
 	case err != nil:
 		return SinkIdentity{}, fmt.Errorf("read the identity mode of sink %s: %w", sink, err)
+	case identity.Mode != IdentityIdentified && identity.Mode != IdentityPseudonymous:
+		return SinkIdentity{}, fmt.Errorf("sink %s: %w", sink, ErrUnreadableIdentityMode)
 	}
 	m.mu.Lock()
 	if m.cache == nil {
@@ -78,6 +84,10 @@ func (m *PostgresModeSource) SinkIdentity(ctx context.Context, sink string) (Sin
 	m.mu.Unlock()
 	return identity, nil
 }
+
+// ErrUnreadableIdentityMode: the sink record holds a mode this release does
+// not know; the batch sends nothing.
+var ErrUnreadableIdentityMode = errors.New("the sink record's identity mode is not readable")
 
 // TxBeginner starts a transaction (a pool).
 type TxBeginner interface {

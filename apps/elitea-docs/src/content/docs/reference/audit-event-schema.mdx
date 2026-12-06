@@ -268,7 +268,7 @@ A `security_signal` event holds identifiers, enumerations, keyed digests, counts
 
 ## Pseudonymous identity mode
 
-Each sink record has an identity mode: `identified` (the default, and the mode of every existing sink after an upgrade) or `pseudonymous`. The mode applies to **every source on the sink** (`security_audit`, `admin_audit`, `run_step` and `security_signal`), not only to signals. The sink record is read for every batch, with a cache of a few seconds, so a change applies from the next batch.
+Each sink record has an identity mode: `identified` (the default, and the mode of every existing sink after an upgrade) or `pseudonymous`. The mode applies to **every source on the sink** (`security_audit`, `admin_audit`, `run_step` and `security_signal`), not only to signals. The sink record is read for every batch, with a cache of a few seconds, so a change applies from the next batch. Only a sink that has no record at all (an environment sink before its first relay pass) reads as `identified`. A failed or timed-out read of the record, or a mode value outside the two above, sends nothing for that batch, as a transient failure; the cache keeps the last mode it read successfully and never falls back to `identified`.
 
 On a pseudonymous sink, each event is sent as a copy in which:
 
