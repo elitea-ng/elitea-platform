@@ -199,10 +199,25 @@ export type AgentEvent =
    * streamed (UTF-16 code units): they come off the end of the transcript.
    */
   | (EventBase & { kind: 'model_retry'; payload: ModelRetryPayload })
-  | (EventBase & { kind: 'error'; payload: { code: string; message: string } })
+  | (EventBase & { kind: 'error'; payload: TurnErrorPayload })
   | (EventBase & { kind: 'done'; payload: TurnDonePayload })
   /** After `done`: the turn's commit did not land after its retries; `turn_commit_retry` sends it again. */
   | (EventBase & { kind: 'commit_failed'; payload: { execution_id: string; code: string; message: string } });
+
+/**
+ * A turn's failure (IPC.md `error`). A gateway refusal that maps to a blocked notice kind (ADR-0058 E6.5) has a neutral
+ * `message` and, when the gateway sent them, the guardrail `stage` and the support `reference` (32 lower-case hex
+ * characters); a throttle has its `retry_after` in seconds. `execution_id` is the turn's, for the guardrail notices
+ * route. All of them are optional: an older host sends `{code, message}` only.
+ */
+export interface TurnErrorPayload {
+  code: string;
+  message: string;
+  stage?: string;
+  reference?: string;
+  retry_after?: number;
+  execution_id?: string;
+}
 
 export type AgentEventHandler = (event: AgentEvent) => void;
 

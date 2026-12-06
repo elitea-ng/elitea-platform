@@ -32,6 +32,7 @@ import { BROWSER_PLATFORM } from '@/shared/desktop/appEvents';
 import { installTestEventSource } from '@/shared/api/sse/testing';
 import { createFakeAppIpc, MACOS_PLATFORM } from '@/shared/desktop/appEvents.fake';
 import { createFakeWorkspaceIpc } from '@/shared/desktop/workspaceIpc.fake';
+import type { TurnErrorPayload } from '@/shared/desktop/workspaceIpc';
 import { createFakeHandoffIpc } from '@/shared/desktop/handoffIpc.fake';
 import { createFakeIndexIpc } from '@/shared/desktop/indexIpc.fake';
 import { installCompactionIpc } from '@/shared/desktop/compactionSettings';
@@ -39,7 +40,7 @@ import { createFakeCompactionIpc } from '@/shared/desktop/compactionSettings.fak
 import { PERMISSION_GROUPS, PERMISSIONS } from '@/shared/lib/permissions';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 import { AppIpcProvider, DesktopFrame, useActivityFeed, useDesktopLayout } from '@/widgets/desktop-shell';
-import { FOLDERS, HarnessChat, installApiStub, Placeholder } from './devHarnessData';
+import { FOLDERS, guardrailNoticeReads, HarnessChat, installApiStub, Placeholder, setGuardrailNotices } from './devHarnessData';
 import { floorHarness } from './devHarnessFloor';
 import { harnessSettingsRoutes } from './devHarnessSettings';
 import { harnessAdditionalFoldersIpc, harnessTrustIpc, teamTalkHarness } from './devHarnessTeamTalk';
@@ -192,6 +193,24 @@ export function mountDesktopHarness(container: HTMLElement): void {
       const frame = (payload: Record<string, unknown>): string => JSON.stringify({ message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44', question_id: null, ...payload });
       streams.emit('execution.node_event', frame({ type: 'agent_start' }));
       streams.emit('execution.node_event', frame({ type: 'agent_hitl_interrupt', content: 'Deleting a file requires approval.', response_metadata: meta }));
+    },
+    /** The guardrail notices route's answer, and the runs it was asked for (ADR-0058 E6.4, E6.5). */
+    setGuardrailNotices,
+    guardrailNoticeReads,
+    /** The cloud copy's turn fails with a control's refusal: the failure frame, carrying `notice` without its reference. */
+    playCloudRefusal(notice: Record<string, unknown>, content = 'refused') {
+      const { reference: _reference, ...frameNotice } = notice;
+      const frame = (payload: Record<string, unknown>): string => JSON.stringify({ message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44', question_id: null, ...payload });
+      streams.emit('execution.node_event', frame({ type: 'agent_start' }));
+      streams.emit('execution.node_event', frame({ type: 'error', content, response_metadata: { blocked_notice: frameNotice } }));
+    },
+    /** A local turn the gateway refused: the host's `error` event (`payload`: code, message, stage, reference, …). */
+    playLocalRefusal(payload: TurnErrorPayload) {
+      const id = turnId();
+      ipc.emit({ turn_id: id, seq: 1, kind: 'status', payload: { phase: 'running' } });
+      ipc.emit({ turn_id: id, seq: 2, kind: 'error', payload });
+      ipc.emit({ turn_id: id, seq: 3, kind: 'status', payload: { phase: 'error' } });
+      ipc.emit({ turn_id: id, seq: 4, kind: 'done', payload: { committed: false, conversation_id: '77', message_ids: [], changed_files: 0 } });
     },
     /** A reply streaming from the cloud copy of a thread (`&cloud`): `stage` 'running' stops mid-answer, 'done' finishes it. */
     playCloudReply(stage: 'running' | 'done' = 'done') {
