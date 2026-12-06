@@ -190,10 +190,15 @@ func TestRetentionShortenedRaisesOneSignal(t *testing.T) {
 	n = expectStep(t, pool, "security_signal lengthened", retentionAction, n, []string{shortened})
 	write(retention.ClassSecuritySignal, nil)
 	expectStep(t, pool, "security_signal kept forever", retentionAction, n, []string{shortened})
+	// The first write may itself shorten the class's seeded maximum: the
+	// step below counts from the changes stored after it.
 	write(retention.ClassGatewayRequestLog, days(30))
 	n = configChanged(t, pool, retentionAction)
+	before := securitysignal.ControlDisabledChangesForTest(t, pool)
 	write(retention.ClassGatewayRequestLog, days(10))
-	n = expectStep(t, pool, "gateway_request_log shortened", retentionAction, n, []string{shortened, shortened})
+	n = expectStep(t, pool, "gateway_request_log shortened", retentionAction, n, append(before, shortened))
+	write(retention.ClassGatewayRequestLog, days(20))
+	n = expectStep(t, pool, "gateway_request_log lengthened", retentionAction, n, append(before, shortened))
 	write(retention.ClassConversation, days(30))
 	if got := configChanged(t, pool, retentionAction); got != n {
 		t.Fatalf("a conversation write appended %d security events", got-n)
