@@ -7,6 +7,7 @@ package llmproxy
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -175,6 +176,12 @@ func TestEachRefusalCodeGivesOneSignalWithTheRequestLogEventID(t *testing.T) {
 			if _, err := signalpub.ParseNoticeReference(string(s.NoticeReference)); err != nil {
 				t.Fatalf("notice reference %q: %v", s.NoticeReference, err)
 			}
+			// The refusal body carries the same reference as error.reference
+			// (E6.2), next to an unchanged message.
+			var body openAIError
+			if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || body.Error.Reference != string(s.NoticeReference) || body.Error.Message == "" {
+				t.Fatalf("refusal body %s, signal notice_reference %q", resp.Body.String(), s.NoticeReference)
+			}
 			// The wire body holds no message text.
 			c.mu.Lock()
 			raw := string(c.msgs[len(c.msgs)-1].Data)
@@ -209,8 +216,10 @@ func TestAdmittedOutageAndGuardrailBlockGiveNoResourceSignal(t *testing.T) {
 		pub := signalPublisher(t, c, 16)
 		outage := failmode.Decision{Verdict: failmode.Block503, State: failmode.StateNATSHealthy}
 		h := newTestHandler(&trackingRouter{}, nil, nil, WithBudgetGate(newScopedChecker(outage, allow()), &fakeCostEstimator{}), WithSignalPublisher(pub))
-		if resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "42", false)); resp.Code != http.StatusServiceUnavailable {
-			t.Fatalf("status %d, want the outage 503", resp.Code)
+		// An outage gives no signal, so its body names no reference (E6.2).
+		if resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "42", false)); resp.Code != http.StatusServiceUnavailable ||
+			strings.Contains(resp.Body.String(), `"reference"`) {
+			t.Fatalf("status %d (want the outage 503): %s", resp.Code, resp.Body.String())
 		}
 		time.Sleep(50 * time.Millisecond)
 		if got := c.signals(t); len(got) != 0 {
@@ -356,7 +365,14 @@ func TestRealtimeSessionPoolRefusalGivesOneSignal(t *testing.T) {
 	if resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("status = %d, want 429", resp.StatusCode)
 	}
+	body := decodeError(t, resp)
 	got := waitSignals(t, c, 1)
+	// The 429 body carries the signal's support reference (E6.2); its
+	// message and code do not change.
+	if body.Error.Reference == "" || body.Error.Reference != string(got[0].NoticeReference) ||
+		body.Error.Code != "rate_limit_exceeded" || body.Error.Message != realtimeCapacityVerdict.message {
+		t.Fatalf("refusal body %+v, signal notice_reference %q", body, got[0].NoticeReference)
+	}
 	_ = first.CloseNow()
 	records := stopRecorder(t, rec, sink, inflight)
 	if len(got) != 1 || got[0].Type != signalRateLimited || labelSet(got[0]) != "code:rate_limit_exceeded,limit:realtime_capacity" {
@@ -413,5 +429,20 @@ func TestBudgetCloseIsPublishedOnce(t *testing.T) {
 				t.Fatalf("close code %v", client.code())
 			}
 		})
+	}
+}
+
+// TestResourceRefusalWithoutAPublisherStillHasAReference: with the signal
+// publisher off a delivered rate-limit refusal still names a reference in
+// error.reference (it resolves to nothing), and the message is unchanged.
+func TestResourceRefusalWithoutAPublisherStillHasAReference(t *testing.T) {
+	h := newTestHandler(&trackingRouter{}, nil, nil, WithBudgetGate(newScopedChecker(block402(), allow()), &fakeCostEstimator{}))
+	resp, _ := serveRecorded(t, h.Chat, chatReqWithProject(t, "42", false))
+	var body openAIError
+	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil || resp.Code != http.StatusPaymentRequired {
+		t.Fatalf("%d %s", resp.Code, resp.Body.String())
+	}
+	if _, err := signalpub.ParseNoticeReference(body.Error.Reference); err != nil || body.Error.Message != "project budget exhausted for this billing period" {
+		t.Fatalf("refusal body %s", resp.Body.String())
 	}
 }

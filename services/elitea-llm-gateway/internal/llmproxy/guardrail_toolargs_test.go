@@ -468,8 +468,9 @@ func TestGuardrailAgentScopeUnresolvedAppliesTheFailMode(t *testing.T) {
 		before := GuardrailAgentUnresolved()
 		closed := agentHandler(t, resolver, agentGuardRow(guardrail.FailClosed))
 		resp, verdicts := serveLogged(t, closed.Chat, agentReq(t, "run-a"))
+		// The label stays on the verdict, never in the refusal (ADR-0058 E6.2).
 		if resp.Code != http.StatusServiceUnavailable || !strings.Contains(resp.Body.String(), guardrailCodeUnavailable) ||
-			!strings.Contains(resp.Body.String(), guardrail.LabelAgentUnresolved) {
+			strings.Contains(resp.Body.String(), guardrail.LabelAgentUnresolved) {
 			t.Fatalf("%s: closed row = %d %s", name, resp.Code, resp.Body.String())
 		}
 		if len(verdicts) != 1 || verdicts[0].Outcome != guardrail.OutcomeErrorClosed || verdicts[0].Detector != guardrail.DetectorAgentScope {

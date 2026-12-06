@@ -1,7 +1,10 @@
 /**
- * Issue 2012: a message the gateway blocked, redacted or warned about says so
- * in the chat, with the guardrail's name and what it found, never the value.
- * A block replaces the generic runtime error.
+ * Issue 2012: a message the gateway redacted or warned about says so in the
+ * chat, with the guardrail's name and what it found, never the value.
+ * ADR-0058 E6.3: a refusal is a blocked notice that names the kind and the
+ * reference, never the entry, the detector or the labels; the frame's notice
+ * shows at once and the route's notice, with the reference, replaces it. A
+ * blocked notice replaces the generic runtime error.
  */
 import { screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
@@ -10,6 +13,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+
+import { parseBlockedNotice } from '@elitea/client-core/stream';
+
+import { blockedNoticeExampleValues } from '@/test/blockedNoticeExamples';
 
 import { resetGuardrailNoticeCache, mayHaveGuardrailNotice } from '../../model/useGuardrailNotices';
 import { AnswerGuardrails } from './AnswerGuardrails';
@@ -25,11 +32,20 @@ const notice = (over: Record<string, unknown>) => ({
 });
 
 let asked = 0;
-function serve(notices: unknown[]): void {
+function serve(notices: unknown[], blockedNotices?: unknown[]): void {
   server.use(http.get(URL, () => {
     asked += 1;
-    return HttpResponse.json({ run_id: 'run-1', notices });
+    return HttpResponse.json({ run_id: 'run-1', notices, ...(blockedNotices === undefined ? {} : { blocked_notices: blockedNotices }) });
   }));
+}
+
+const examples = blockedNoticeExampleValues();
+/** Unique strings a refusal notice must never show: an entry, a detector, a label. */
+const MARKERS = ['entry-marker-q7', 'detector-marker-z3', 'label-marker-w4'];
+const marked = (over: Record<string, unknown>) => notice({ guardrail: MARKERS[0], detector: MARKERS[1], labels: [MARKERS[2]], ...over });
+
+function expectNoMarker(): void {
+  for (const marker of MARKERS) expect(document.body.textContent).not.toContain(marker);
 }
 
 const live = { executionId: 'run-1' } as const;
@@ -93,27 +109,56 @@ describe('AnswerGuardrails', () => {
     expect(asked).toBe(2);
   }, testTimeout(12000));
 
-  it('replaces the generic runtime error of a blocked message', async () => {
-    serve([notice({ kind: 'blocked', action: 'block', guardrail: 'keys', labels: ['github-token'] })]);
+  it('replaces the generic runtime error of a blocked message, naming no entry, detector or label', async () => {
+    serve([marked({ kind: 'blocked', action: 'block' })]);
     renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId="3" settled><p>generic runtime error</p></AnswerGuardrails>);
     expect(screen.getByText('generic runtime error')).toBeInTheDocument();
-    expect(await screen.findByTestId('guardrail-notice-blocked', {}, SETTLE)).toHaveTextContent(
-      'Your message was blocked by the guardrail "keys". Remove the flagged content and send it again.');
+    const card = await screen.findByTestId('blocked-notice', {}, SETTLE);
+    expect(card).toHaveTextContent('Your message was blocked by a content guardrail.');
     await waitFor(() => { expect(screen.queryByText('generic runtime error')).not.toBeInTheDocument(); });
+    expectNoMarker();
   });
 
-  it('names a blocked answer', async () => {
-    serve([notice({ kind: 'blocked', stage: 'output', action: 'block', guardrail: 'no-secrets' })]);
+  it('words a blocked answer by its stage', async () => {
+    serve([marked({ kind: 'blocked', stage: 'output', action: 'block' })]);
     renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId="3" settled />);
-    expect(await screen.findByTestId('guardrail-notice-blocked', {}, SETTLE)).toHaveTextContent('The answer was blocked by the guardrail "no-secrets".');
+    expect(await screen.findByTestId('blocked-notice', {}, SETTLE)).toHaveTextContent('The answer was blocked by a content guardrail.');
+    expectNoMarker();
   });
 
-  it('says a closed guardrail that could not run stopped the request', async () => {
-    serve([notice({ kind: 'unavailable', action: 'block', guardrail: 'cloud', labels: [] })]);
+  it('shows a closed guardrail that could not run as a guardrail refusal', async () => {
+    serve([marked({ kind: 'unavailable', action: 'block', labels: [] })]);
     renderWithTheme(<AnswerGuardrails answer={{ ...failedBlock, failureCode: 'MODEL_UNAVAILABLE' }} projectId="3" settled><p>generic runtime error</p></AnswerGuardrails>);
-    expect(await screen.findByTestId('guardrail-notice-unavailable', {}, SETTLE)).toHaveTextContent(
-      'The guardrail "cloud" could not run, so the request was stopped. Try again, or ask an administrator.');
+    expect(await screen.findByTestId('blocked-notice', {}, SETTLE)).toHaveTextContent('Your message was blocked by a content guardrail.');
     expect(screen.queryByText('generic runtime error')).not.toBeInTheDocument();
+    expectNoMarker();
+  });
+
+  it('shows the route notice with its reference, and never the old notice beside it', async () => {
+    serve([marked({ kind: 'blocked', action: 'block' })], [examples.BlockedNoticeGuardrailInput]);
+    renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId="3" settled />);
+    const card = await screen.findByTestId('blocked-notice', {}, SETTLE);
+    expect(card).toHaveTextContent(`Reference for your administrator: ${String(examples.BlockedNoticeGuardrailInput?.reference)}`);
+    expect(screen.getAllByTestId('blocked-notice')).toHaveLength(1);
+    expectNoMarker();
+  });
+
+  it('shows the frame notice at once and replaces it with the route notice that adds the reference', async () => {
+    const { reference, ...withoutReference } = examples.BlockedNoticeRateLimited ?? {};
+    serve([], [examples.BlockedNoticeRateLimited]);
+    const frameNotice = parseBlockedNotice(withoutReference);
+    const answer = { ...failedBlock, failureCode: 'MODEL_RATE_LIMITED', blockedNotice: frameNotice };
+    renderWithTheme(<AnswerGuardrails answer={answer} projectId="3" settled><p>generic runtime error</p></AnswerGuardrails>);
+    // At once: the frame's notice, with the wait and no reference yet; the generic error is gone.
+    const first = screen.getByTestId('blocked-notice');
+    expect(first).toHaveTextContent('Too many requests right now.');
+    expect(first).toHaveTextContent('Try again in 30 seconds.');
+    expect(screen.queryByTestId('blocked-notice-reference')).toBeNull();
+    expect(screen.queryByText('generic runtime error')).not.toBeInTheDocument();
+    // Then: the route's notice replaces it, with the reference.
+    expect(await screen.findByTestId('blocked-notice-reference', {}, SETTLE)).toHaveTextContent(String(reference));
+    expect(screen.getAllByTestId('blocked-notice')).toHaveLength(1);
+    expect(asked).toBe(1);
   });
 
   it('keeps the generic error when the failure was not a guardrail', async () => {

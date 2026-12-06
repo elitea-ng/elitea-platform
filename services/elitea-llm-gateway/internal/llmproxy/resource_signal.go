@@ -170,6 +170,29 @@ func resourceNoticeReference(ctx context.Context, eventID uuid.UUID) signalpub.N
 	return requestlog.FromContext(ctx).NoticeReference("resource:" + eventID.String())
 }
 
+// deliveredRefusalReference is the support reference the HTTP body of a
+// delivered refusal carries as error.reference (E6.2): the same value as its
+// signal's notice_reference (publishRefusal), for a refusal that gives a
+// resource.* signal and has a request-log row; "" otherwise (the refusal
+// gives no signal, so a reference would resolve to nothing). It is minted
+// even when the signal publisher is off.
+//
+// It is keyed on the row's own event id, as publishRefusal is: an HTTP
+// request delivers one refusal body. The later episodes of a realtime
+// session (publishRefusalEpisode, a derived event id each) are refused on
+// the socket after the upgrade and write no HTTP body, so they never reach
+// here.
+func deliveredRefusalReference(ctx context.Context, v budgetVerdict) signalpub.NoticeReference {
+	if _, _, _, ok := refusalKind(v); !ok || ctx == nil {
+		return ""
+	}
+	eventID := requestlog.FromContext(ctx).EventID()
+	if eventID == uuid.Nil {
+		return ""
+	}
+	return resourceNoticeReference(ctx, eventID)
+}
+
 // episodeEventID is the event id of the n-th refusal of one request: the
 // row's id for the first, uuid v5(row id, "resource-refusal:<n>") after it.
 func episodeEventID(row uuid.UUID, n int64) uuid.UUID {
