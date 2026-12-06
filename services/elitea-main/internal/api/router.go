@@ -6375,6 +6375,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// 1499; shared 0206). A read of the same table, so the same
 				// gate; no new permission, no grant migration.
 				r.With(requireAuditTrail).Get("/audit_chain_verify/administration", coreHandler.AuditChainVerify)
+				// The export of the filtered rows (ADR-0058 E5.17, issue 2419):
+				// the same table and filters, so the same gate. It writes its own
+				// audit row before the body and answers 503 when it cannot.
+				r.With(requireAuditTrail).Get("/audit_export/administration", coreHandler.AuditExport)
 
 				// Per-user event counts for ONE project — the admin Projects
 				// page's activity drawer (unit A14). Same table and therefore

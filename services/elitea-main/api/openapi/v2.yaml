@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.75"
+  x-elitea-client-contract: "1.78"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -48763,6 +48763,118 @@ paths:
         '500': { $ref: '#/components/responses/500' }
         '503':
           description: This deployment has no database, or migration 0206 has not run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /elitea_core/audit_export/administration:
+    get:
+      operationId: exportAuditTrail
+      summary: Export the filtered Audit Trail rows
+      description: |
+        The rows `listAuditSpans` returns for the same filters, as one file
+        (ADR-0058 E5.17): a CSV with a header row, or a JSON array of
+        `AuditSpan`. The filters, the sort and the e-mail resolution are the
+        listing's; `view=traces` applies `duration_min` and `duration_max` to
+        the whole trace, as `listAuditTraces` does, and exports the spans of
+        the traces that match. At most 100 000 rows, from one read-only
+        snapshot, streamed; `X-Audit-Export-Truncated` is `true` when the
+        filters match more, and `X-Audit-Export-Total` says how many.
+
+        Every export first writes an Audit Trail row of its own (action
+        `audit.export`, entity type `audit_trail`; the entity name holds the
+        format, the row count and the filters, naming the free-text filters
+        without their text). When that row cannot be written the route
+        answers 503 and sends nothing. A CSV text cell that starts with `=`,
+        `+`, `-`, `@`, a tab or a carriage return gets a leading `'`. Gated on
+        `models.admin.audit_trail.view`, the permission of the reads.
+      tags: [admin]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [csv, json], default: csv }
+          description: The file format.
+        - name: view
+          in: query
+          required: false
+          schema: { type: string, enum: [spans, traces], default: spans }
+          description: "`traces`: the duration filters apply to the whole trace."
+        - name: sort_by
+          in: query
+          required: false
+          schema: { type: string, default: timestamp }
+          description: The sort column, as `listAuditSpans` accepts it.
+        - $ref: '#/components/parameters/AuditSortOrder'
+        - $ref: '#/components/parameters/AuditSearch'
+        - $ref: '#/components/parameters/AuditTab'
+        - $ref: '#/components/parameters/AuditEventType'
+        - $ref: '#/components/parameters/AuditHTTPMethod'
+        - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditUserID'
+        - $ref: '#/components/parameters/AuditProjectID'
+        - $ref: '#/components/parameters/AuditTraceID'
+        - $ref: '#/components/parameters/AuditEntityName'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditDateFrom'
+        - $ref: '#/components/parameters/AuditDateTo'
+        - $ref: '#/components/parameters/AuditDurationMin'
+        - $ref: '#/components/parameters/AuditDurationMax'
+      responses:
+        '200':
+          description: The filtered rows as an attachment
+          headers:
+            X-Audit-Export-Rows:
+              description: The number of rows the file holds.
+              schema: { type: integer, format: int64 }
+            X-Audit-Export-Total:
+              description: The number of rows the filters match.
+              schema: { type: integer, format: int64 }
+            X-Audit-Export-Truncated:
+              description: "`true` when the file was cut at 100 000 rows."
+              schema: { type: string, enum: ['true', 'false'] }
+            Content-Disposition:
+              description: '`attachment; filename="audit-trail-<UTC time>.<format>"`'
+              schema: { type: string }
+          content:
+            text/csv:
+              schema: { type: string }
+              example: |
+                id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id
+                48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AuditSpan' }
+              example:
+                - id: 48207
+                  timestamp: '2026-12-04T09:02:55.031Z'
+                  user_id: 3
+                  user_email: compliance@example.com
+                  project_id: 42
+                  event_type: legal_hold
+                  action: legal_hold.create
+                  http_method: POST
+                  http_route: /api/v2/admin/legal_holds
+                  status_code: 201
+                  duration_ms: 18.4
+                  is_error: false
+                  entity_name: project 42
+                  tool_name: null
+                  model_name: null
+                  trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+                  span_id: 00f067aa0ba902b7
+                  parent_span_id: null
+        '400':
+          description: A format or view that is not valid, or `invalid_date_range`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: The export's audit row could not be written, or the deployment has no database; nothing was sent
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

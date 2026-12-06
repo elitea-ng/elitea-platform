@@ -548,6 +548,7 @@ export * from "./executionSuspensionList.zod";
 export * from "./executionSuspensionResume.zod";
 export * from "./exportAccessReviewParams.zod";
 export * from "./exportApplicationParams.zod";
+export * from "./exportAuditTrailParams.zod";
 export * from "./exportConversationHeaders.zod";
 export * from "./exportConversationParams.zod";
 export * from "./exportConverterRequest.zod";

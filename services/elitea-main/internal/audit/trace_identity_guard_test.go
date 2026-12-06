@@ -90,9 +90,10 @@ var reviewedRawInserts = map[string]string{
 	// Once per cluster, guarded by NOT EXISTS in the same statement.
 	"internal/infra/db/repos/cloud_executor_attestation.go": EventTypeAdminTask,
 	// Synchronous: an export or read the trail cannot record is refused.
-	"internal/infra/db/repos/entitlements.go":  EventTypeAPI,
-	"internal/infra/db/repos/run_steps.go":     EventTypeAPI,
-	"internal/infra/db/repos/access_review.go": EventTypeAPI,
+	"internal/infra/db/repos/entitlements.go":    EventTypeAPI,
+	"internal/infra/db/repos/run_steps.go":       EventTypeAPI,
+	"internal/infra/db/repos/access_review.go":   EventTypeAPI,
+	"internal/api/v2/eliteacore/audit_export.go": EventTypeAPI,
 	// The legacy-shaped fixture of the database tests.
 	"internal/infra/db/dbtest/legacyshape/legacyshape.go": EventTypeAPI,
 }

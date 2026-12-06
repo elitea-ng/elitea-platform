@@ -176,14 +176,9 @@ ORDER BY %s`,
 
 	spans := []auditSpan{}
 	for pgRows.Next() {
-		var span auditSpan
-		if err := pgRows.Scan(
-			&span.ID, &span.Timestamp, &span.UserID, &span.UserEmail, &span.ProjectID,
-			&span.EventType, &span.Action, &span.HTTPMethod, &span.HTTPRoute, &span.StatusCode,
-			&span.DurationMS, &span.IsError, &span.EntityName, &span.ToolName, &span.ModelName,
-			&span.TraceID, &span.SpanID, &span.ParentSpanID,
-		); err != nil {
-			return nil, 0, fmt.Errorf("scan audit span: %w", err)
+		span, err := scanAuditSpan(pgRows)
+		if err != nil {
+			return nil, 0, err
 		}
 		spans = append(spans, span)
 	}

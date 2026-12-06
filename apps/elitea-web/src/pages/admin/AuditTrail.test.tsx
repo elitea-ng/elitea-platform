@@ -14,7 +14,7 @@
  *
  * No fixture here carries a real user's data; the emails are autotest ones.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -25,6 +25,7 @@ import { server } from '@/test/setup';
 import { AUDIT_EVENT_TYPES, eventTypesOfTab } from './api/adminAuditApi';
 import auditPalette from './auditPalette.json';
 import { AdminAuditTrail } from './AuditTrail';
+import { serveConsoleActions } from './__tests__/consoleActions';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 /** Measured against the Go handler: `{rows,total}`, one row per trace. */
@@ -547,5 +548,76 @@ describe('Admin › Audit Trail', () => {
 
     await waitFor(() => expect(lastRequestTo('audit_traces')?.url.searchParams.get('limit')).toBe('20'));
     expect(lastRequestTo('audit_traces')?.url.searchParams.get('offset')).toBe('0');
+  });
+});
+
+/* ── Export (ADR-0058 E5.17, #2419) ─────────────────────────────────────── */
+
+const EXPORT_CSV = 'id,timestamp,user_id,user_email\n91,2026-03-04T10:00:00Z,7,ada@autotest.local\n';
+
+describe('Admin › Audit Trail › Export', () => {
+  let downloads: { blob: Blob; filename: string }[];
+
+  beforeEach(() => {
+    downloads = [];
+    let pending: Blob | undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      pending = blob as Blob;
+      return 'blob:audit';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      if (pending !== undefined) downloads.push({ blob: pending, filename: this.download });
+    });
+    server.use(
+      http.get('*/elitea_core/audit_export/administration', ({ request }) => {
+        record(request, 'audit_export');
+        return new HttpResponse(EXPORT_CSV, {
+          headers: {
+            'content-type': 'text/csv; charset=utf-8',
+            'content-disposition': 'attachment; filename="audit-trail-20260304T100000Z.csv"',
+          },
+        });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('downloads the rows of the current filters', async () => {
+    serveConsoleActions(['audit_trail_view']);
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('POST /chat');
+    await user.type(screen.getByPlaceholderText('Search action, entity, route, email'), 'completion');
+    await waitFor(
+      () => expect(lastRequestTo('audit_traces')?.url.searchParams.get('search')).toBe('completion'),
+      { timeout: 3000 },
+    );
+
+    await user.click(await screen.findByTestId('admin-audit-export'));
+    await user.click(await screen.findByTestId('admin-audit-export-csv'));
+
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    const sent = lastRequestTo('audit_export')?.url.searchParams;
+    const listed = lastRequestTo('audit_traces')?.url.searchParams;
+    expect(sent?.get('format')).toBe('csv');
+    expect(sent?.get('view')).toBe('traces');
+    // The same filters the table was drawn over.
+    for (const name of ['search', 'tab', 'date_from', 'date_to']) {
+      expect(sent?.get(name)).toBe(listed?.get(name));
+    }
+    expect(downloads[0]?.filename).toBe('audit-trail-20260304T100000Z.csv');
+    expect(await downloads[0]?.blob.text()).toBe(EXPORT_CSV);
+  });
+
+  it('is hidden without the audit trail permission', async () => {
+    serveConsoleActions(['users_manage']);
+    const { queryClient } = renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('POST /chat');
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.queryByTestId('admin-audit-export')).toBeNull();
   });
 });

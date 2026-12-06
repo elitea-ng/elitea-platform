@@ -81,6 +81,8 @@ export interface AdminAuditTrailPageState {
   readonly activePreset: string | null;
   readonly traceFilter: string | null;
   readonly cellFilter: AuditCellFilter | null;
+  /** The applied filters every read is drawn over; the export sends them too. */
+  readonly filters: AuditQueryFilters;
 
   readonly spanRows: readonly AuditSpanRow[];
   readonly traceRows: readonly AuditTraceRow[];
@@ -268,6 +270,7 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
     activePreset,
     traceFilter,
     cellFilter,
+    filters,
 
     spanRows: spansQuery.data?.rows ?? [],
     traceRows: tracesQuery.data?.rows ?? [],

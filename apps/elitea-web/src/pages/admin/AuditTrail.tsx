@@ -51,6 +51,7 @@ import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 import { AuditHeatmap } from './AuditHeatmap';
 import { AuditSpanTable } from './AuditSpanTable';
 import { AuditTraceTable } from './AuditTraceTable';
+import { AuditTrailExportButton } from './AuditTrailExportButton';
 import { AuditTrailFilters } from './AuditTrailFilters';
 import { AUDIT_PAGE_SIZE_OPTIONS, useAdminAuditTrailPage } from './useAdminAuditTrailPage';
 
@@ -81,6 +82,7 @@ export function AdminAuditTrail() {
           {t('pages.admin.audit.title', 'Audit Trail')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <AuditTrailExportButton filters={state.filters} viewMode={state.viewMode} />
           <SimpleSearchBar
             value={state.search}
             onChange={state.onSearchChange}

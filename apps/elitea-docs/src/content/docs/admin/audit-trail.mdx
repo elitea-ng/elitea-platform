@@ -39,6 +39,16 @@ The search box matches the action, the entity name, the request route and the cu
 
 From the Users page's row menu, the activity drawer filters this same audit data to one account — useful when investigating a specific person's actions rather than browsing the whole trail. See [Users and roles](/admin/users-and-roles).
 
+## Download the filtered rows
+
+**Export** in the page header downloads the rows of the current filters as a **CSV** or **JSON** file: the tab, the search, the type, the errors-only switch, the date range, a trace you drilled into and a heatmap cell. The file holds the rows the **Spans** view lists for those filters, one per event, with the same columns, including the e-mail resolved when the file is made (a deleted person has the id and no e-mail). In the **Traces** view a duration filter applies to the whole trace, as the table does, and the file holds the spans of the traces that match.
+
+- **At most 100 000 rows.** When the filters match more, the file holds the first 100 000 in the table's order, and the response says so in `X-Audit-Export-Truncated` and `X-Audit-Export-Total`. Narrow the date range to export the rest.
+- **The export is audited.** Before the file is sent, the trail records an event with action `audit.export`: who exported, the format, the row count, whether it was cut, and which filters were applied. The text typed into the search, entity or action filters is named but not recorded. If that event cannot be written, the export is refused with `503` and nothing is sent.
+- **Spreadsheet safety.** In a CSV, a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so a spreadsheet does not run it as a formula.
+
+The button needs the same permission as the page, `models.admin.audit_trail.view`. The API is `GET /api/v2/elitea_core/audit_export/administration?format=csv|json` with the filters of the Audit Trail reads. Elitea does not keep the file: store it as your audit process requires.
+
 ## Access history
 
 **Security › Access history** answers one question: who changed who can do what? Its address is `/admin/app/security/access-history`. The page changes nothing.
