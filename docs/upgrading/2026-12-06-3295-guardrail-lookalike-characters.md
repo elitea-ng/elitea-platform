@@ -14,8 +14,10 @@
 - A finding read through look-alike characters has the same confidence as
   the plain value (`high` for a card or an IBAN, `low` for an e-mail address
   or a phone number).
-- elitea-main's excerpt masker for security signals masks the same values,
-  as the gateway reports them.
+- elitea-main's excerpt masker for security signals masks the same values.
+  Where a value read through look-alike characters overlaps the value as
+  written, the gateway reports the value as written and the masker masks
+  both (more than the gateway reports, never less).
 
 **What to check.** Guardrail entries with a `block` action on `secrets` or
 `personal_data` can block requests they let through before, and entries with

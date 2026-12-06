@@ -30,7 +30,7 @@ func TestLookalikeValuesAreMaskedWhole(t *testing.T) {
 		{"card 4111\u200b1111\u200b1111\u200b1111.", "card [card]."},
 		{"口座 DE89\u30003704\u30000044\u30000532\u30000130\u300000 です", "口座 [iban] です"},
 		{"mail jane\u00ad@corp.io", "mail [email]"},
-		{"\u200bjane@corp.io\u200b", "\u200b[email]\u200b"},
+		{"\u200bjane@corp.io\u200b", "\u200b[email]"},
 		{"token " + fullWidth(ghToken) + " used", "token [secret] used"},
 		{"id " + awsKeyID[:8] + "\u200b" + awsKeyID[8:] + " end", "id [secret] end"},
 	} {
@@ -169,13 +169,15 @@ func TestFoldSetMatchesTheGateway(t *testing.T) {
 	}
 }
 
-// TestLookalikeReadingAsWrittenWins: an invisible character between a word
-// and a value does not widen the mask over the word, and a value that runs
-// to the end of the text takes the trailing invisible characters with it.
-func TestLookalikeReadingAsWrittenWins(t *testing.T) {
+// TestLookalikeMaskCoversTheUnion: where a folded finding and a finding read
+// as written overlap, the mask covers both, so no tail of a value split by
+// an invisible character is left in the clear; a value that runs to the end
+// of the text takes the trailing invisible characters with it.
+func TestLookalikeMaskCoversTheUnion(t *testing.T) {
 	for _, tc := range []struct{ text, want string }{
-		{"see​jane@corp.io now", "see​[email] now"},
-		{"card 4111​1111​1111​1111​", "card [card]"},
+		{"call +44 20 7946\u200b0958", "call [phone]"},
+		{"see\u200bjane@corp.io now", "[email] now"},
+		{"card 4111\u200b1111\u200b1111\u200b1111\u200b", "card [card]"},
 	} {
 		if got, _ := Mask(tc.text); got != tc.want {
 			t.Errorf("Mask(%q) = %q, want %q", tc.text, got, tc.want)

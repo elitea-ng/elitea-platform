@@ -92,6 +92,7 @@ func assertNoPieceOf(t *testing.T, out, value string) {
 type sharedCase struct {
 	Name     string `json:"name"`
 	Text     string `json:"text"`
+	Masked   string `json:"masked"`
 	Findings []struct {
 		Rule  string `json:"rule"`
 		Value string `json:"value"`
@@ -142,6 +143,12 @@ func TestPersonalDataMatchesTheSharedCases(t *testing.T) {
 			cursor += at + len(f.Value)
 		}
 		want.WriteString(c.Text[cursor:])
+		if c.Masked != "" {
+			// The masker covers the union of a folded finding and the
+			// finding read as written that the gateway reports.
+			want.Reset()
+			want.WriteString(c.Masked)
+		}
 		got, found := Mask(c.Text)
 		if got != want.String() || found != (len(c.Findings) > 0) {
 			t.Errorf("%s: Mask = %q, %v; want %q", c.Name, got, found, want.String())

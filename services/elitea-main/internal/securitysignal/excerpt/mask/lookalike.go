@@ -16,10 +16,10 @@ package mask
 // Nothing else changes (no case folding). Each pass reads the text as
 // written and, when the fold changes it, the folded copy too; a finding of
 // the folded copy is mapped back to the original bytes, so the whole value,
-// its look-alike characters included, becomes the token, unless it overlaps
-// a finding of the same rule read as written (that one wins, as in the
-// gateway, so an invisible character never widens a value over the word
-// next to it). A mapped range starts and ends on a rune boundary; one that runs
+// its look-alike characters included, becomes the token. Where it overlaps
+// a finding read as written, the mask covers both (the gateway reports the
+// one read as written; the masker may mask more, never less, and the shared
+// case file records the difference with `masked`). A mapped range starts and ends on a rune boundary; one that runs
 // to the end of the folded copy runs to the end of the text. The set of
 // characters the fold changes is pinned against the gateway's by
 // services/elitea-llm-gateway/internal/guardrail/testdata/lookalike_fold_set.json.

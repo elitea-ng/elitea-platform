@@ -245,7 +245,7 @@ func TestFoldedFindingAtTheEndStaysOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
-	text := "token " + token[:10] + "​" + token[10:] + "​​"
+	text := "token " + token[:10] + "\u200b" + token[10:] + "\u200b\u200b"
 	found, _ := d.detect(context.Background(), Env{}, StageOutput, text)
 	open := false
 	for _, f := range found {
@@ -262,7 +262,7 @@ func TestFoldedFindingAtTheEndStaysOpen(t *testing.T) {
 // a word and a value does not widen the value over the word, and the result
 // is in text order.
 func TestWithLookalikesKeepsTheReadingAsWritten(t *testing.T) {
-	got := personalLabels(t, nil, "see​jane@corp.io and ＋４４ ２０ ７９４６ ０９５８ then bob@acme.io")
+	got := personalLabels(t, nil, "see\u200bjane@corp.io and ＋４４ ２０ ７９４６ ０９５８ then bob@acme.io")
 	want := []string{"email=jane@corp.io", "phone=＋４４ ２０ ７９４６ ０９５８", "email=bob@acme.io"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
