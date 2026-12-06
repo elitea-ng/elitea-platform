@@ -10,7 +10,9 @@
   byte-identical and an Argo CD sync never rolls a key.
 
   Groups: main (unless main.securitySignals.keys.main.existingSecret), gateway
-  (unless gateway.existingSecret) and one per operator sink in sinkNames (with
+  (unless gateway.existingSecret; also with llmGateway.enabled false, since
+  the main Secret, created once, must already hold the public key of a
+  gateway enabled later) and one per operator sink in sinkNames (with
   the main group: they are Main's keys). With both existingSecret values set
   nothing here renders.
 
@@ -123,7 +125,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "-5"
 spec:
   backoffLimit: {{ ternary 1 $b.backoffLimit (kindIs "invalid" $b.backoffLimit) }}
-  activeDeadlineSeconds: {{ ternary 180 $b.activeDeadlineSeconds (kindIs "invalid" $b.activeDeadlineSeconds) }}
+  activeDeadlineSeconds: {{ ternary 600 $b.activeDeadlineSeconds (kindIs "invalid" $b.activeDeadlineSeconds) }}
   template:
     metadata:
       labels:
@@ -172,5 +174,20 @@ spec:
               drop: ["ALL"]
           resources:
             {{- toYaml ($b.resources | default (dict "requests" (dict "cpu" "20m" "memory" "32Mi") "limits" (dict "memory" "64Mi"))) | nindent 12 }}
+      {{- /* Where elitea-main runs: a cluster whose pools are tainted or
+             arch-pinned schedules the hook there too, or it stays Pending
+             until its deadline and fails the upgrade. */}}
+      {{- with .Values.main.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.main.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.main.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}
 {{- end }}

@@ -216,7 +216,8 @@ func TestSignalSwitchOnAFreshInstall(t *testing.T) {
 	t.Run("switched off later: positions released", func(t *testing.T) {
 		h := newSignalHarness(t)
 		setInstallFresh(t, h.pool, true)
-		relay := h.switchRelay(t, nil, &lockedBuffer{})
+		logs := &lockedBuffer{}
+		relay := h.switchRelay(t, nil, logs)
 		drainOnce(t, relay)
 		if n := h.signalPositions(t); n == 0 {
 			t.Fatal("no signal position with signals on")
@@ -240,6 +241,43 @@ SELECT count(*) FROM elitea_runtime.audit_export_cursors c
 		}
 		if webhookPositions != 0 {
 			t.Fatalf("%d signal positions kept for a sink with signals off", webhookPositions)
+		}
+		drainOnce(t, relay) // stays off: no second notice
+		if n := offNotices(logs.String()); n["webhook"] != 1 || n["otlp"] != 0 {
+			t.Fatalf("off notices %v after one on-to-off change, want webhook 1; log:\n%s", n, logs.String())
+		}
+		// On, then off again in the same process: noticed again.
+		for _, on := range []bool{true, false} {
+			if _, err := h.pool.Exec(context.Background(),
+				`UPDATE elitea_runtime.audit_export_sinks SET signals_enabled = $1 WHERE name = 'webhook'`, on); err != nil {
+				t.Fatal(err)
+			}
+			drainOnce(t, relay)
+		}
+		if n := offNotices(logs.String()); n["webhook"] != 2 {
+			t.Fatalf("off notices %v after off, on, off, want webhook 2; log:\n%s", n, logs.String())
+		}
+		if !strings.Contains(logs.String(), `"reason":"sink_setting"`) {
+			t.Fatalf("the notice does not name the sink setting; log:\n%s", logs.String())
+		}
+	})
+	t.Run("record without an install fact: off, named as such", func(t *testing.T) {
+		h := newSignalHarness(t)
+		setInstallFresh(t, h.pool, true)
+		logs := &lockedBuffer{}
+		relay := h.switchRelay(t, nil, logs)
+		drainOnce(t, relay)
+		if _, err := h.pool.Exec(context.Background(),
+			`UPDATE elitea_runtime.audit_export_sinks SET seeded_fresh = NULL WHERE name = 'otlp'`); err != nil {
+			t.Fatal(err)
+		}
+		appendSignals(t, h.pool, 7, 1)
+		drainOnce(t, relay)
+		if o, _ := h.signalsReceived(t); o != 0 {
+			t.Fatalf("otlp received %d signals with no install fact", o)
+		}
+		if !strings.Contains(logs.String(), `"reason":"no_install_fact"`) {
+			t.Fatalf("the notice does not say no_install_fact; log:\n%s", logs.String())
 		}
 	})
 }

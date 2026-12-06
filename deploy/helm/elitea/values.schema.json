@@ -284,7 +284,7 @@
             },
             "exportEnabled": {
               "type": "boolean",
-              "description": "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED, the whole-feature gate of the signal stream on the audit export (ADR-0058 E0.8a, E0.8b). false: no signal leaves on any sink, whatever a sink's own switch says."
+              "description": "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED, the whole-feature gate of the signal stream on the audit export (ADR-0058 E0.8a, E0.8b). false: no signal leaves on any sink, whatever a sink's own switch says. A main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED entry wins over this value (true here beside a main.env value that is not true is refused): remove it before relying on this key."
             },
             "keys": {
               "type": "object",
@@ -332,8 +332,9 @@
                   "properties": {
                     "secretPrefix": {
                       "type": "string",
-                      "pattern": "^[a-z0-9][-a-z0-9.]*$",
-                      "maxLength": 189
+                      "pattern": "^([a-z0-9][-a-z0-9.]*)?$",
+                      "maxLength": 189,
+                      "description": "Empty: the default elitea-security-signal-sink-."
                     },
                     "mountPath": {
                       "type": "string",
@@ -359,7 +360,8 @@
                     },
                     "activeDeadlineSeconds": {
                       "type": "integer",
-                      "minimum": 30,
+                      "description": "Counts from the Job's start, so it covers scheduling and the image pull too. Running out fails the hook even with onFailure continue.",
+                      "minimum": 120,
                       "maximum": 3600
                     },
                     "resources": {

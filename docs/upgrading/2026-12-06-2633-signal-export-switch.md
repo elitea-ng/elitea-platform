@@ -16,13 +16,14 @@
 - A sink whose switch is off gets no signal and has no signal stream
   position. Any position it had is dropped, so it neither holds retention
   back nor counts as losing signals. elitea-main logs
-  `auditexport: security signals are off for this sink` once per start for
-  each such sink, with the reason and the setting that turns it on.
+  `auditexport: security signals are off for this sink` when it first sees
+  a sink off after a start, and again when a sink turns from on to off,
+  with the reason and the setting that turns it on.
 - `main.securitySignals.exportEnabled` now exists in the chart (the #2335
   note said to use `main.env` until it did). A
   `main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` you already set still
-  wins. Setting `exportEnabled: true` beside a `main.env` value that is not
-  `true` is refused at render.
+  wins, also over `exportEnabled: false`. Setting `exportEnabled: true`
+  beside a `main.env` value that is not `true` is refused at render.
 - `main.auditExport.signals.enabled` is unset by default and then renders no
   variable at all. Unset is not `false`. A `main.env` entry of that name is
   refused.
@@ -39,6 +40,9 @@ without notice. A fresh install is unaffected.
   `main.auditExport.signals.enabled: true`.
 - To keep them off on a fresh install, set `main.auditExport.signals.enabled: false`.
 - Move a `main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` to
-  `main.securitySignals.exportEnabled` when convenient.
+  `main.securitySignals.exportEnabled`. Until you do, the `main.env` entry
+  decides, and setting `exportEnabled: false` does not turn the export off.
+- `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` takes exactly `true` or `false`
+  (any case); another value stops elitea-main from starting.
 - The full order of precedence is in "Security signals on the audit export" in
   `apps/elitea-docs/src/content/docs/deployment/operations.mdx`.

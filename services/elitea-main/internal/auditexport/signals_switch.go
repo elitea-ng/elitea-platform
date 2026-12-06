@@ -18,16 +18,20 @@ package auditexport
 //     a new event type without an operator deciding so.
 //
 // The column and seeded_fresh are read at every relay pass. A sink whose
-// switch is off has no signal stream position: the pass deletes any it had,
-// so it neither holds signal retention back nor reports the rows it never
-// received as lost, and a sink switched on later starts at the newest
-// signal, as a new sink does. Each process logs one notice per sink that is
-// off, naming the sink, the reason and the setting that turns it on.
+// switch is off has no signal stream position: when the process first sees
+// it off (at start, or when it turns from on to off) the pass deletes any it
+// had, so it neither holds signal retention back nor reports the rows it
+// never received as lost, and a sink switched on later starts at the newest
+// signal, as a new sink does. While it stays off nothing recreates them (only
+// sinks that are on get positions), so later passes do not delete again. The
+// same transition logs the off notice, naming the sink, the reason and the
+// setting that turns it on: once at start, and again after every on-to-off
+// change.
 
 import (
 	"context"
 	"fmt"
-	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -52,35 +56,50 @@ const (
 	SignalSwitchSinkSetting SignalSwitchReason = "sink_setting"
 	// SignalSwitchFreshInstall: unset, and the install was fresh.
 	SignalSwitchFreshInstall SignalSwitchReason = "fresh_install_default"
-	// SignalSwitchUpgrade: unset, and the install was an upgrade (or the
-	// record has no install fact).
+	// SignalSwitchUpgrade: unset, and the install was an upgrade.
 	SignalSwitchUpgrade SignalSwitchReason = "upgrade_default"
+	// SignalSwitchNoInstallFact: unset, and the record holds no install fact
+	// (seeded_fresh NULL: a record not seeded by the upgrade). Off until set.
+	SignalSwitchNoInstallFact SignalSwitchReason = "no_install_fact"
+	// SignalSwitchNoRecord: the configured sink has no record on this pass
+	// (only a concurrent prune; the relay makes the record first). Off for
+	// the pass, with no notice and no change of the remembered state.
+	SignalSwitchNoRecord SignalSwitchReason = "no_record"
 )
 
 // SignalSwitch is the effective per-sink switch: variable when set, else
 // column when not NULL, else seededFresh. A NULL seeded_fresh (a record an
-// administrator or a project made) reads as an upgrade: off until set.
+// administrator or a project made) is off until set, like an upgrade.
 func SignalSwitch(variable, column, seededFresh *bool) (bool, SignalSwitchReason) {
 	switch {
 	case variable != nil:
 		return *variable, SignalSwitchVariable
 	case column != nil:
 		return *column, SignalSwitchSinkSetting
-	case seededFresh != nil && *seededFresh:
+	case seededFresh == nil:
+		return false, SignalSwitchNoInstallFact
+	case *seededFresh:
 		return true, SignalSwitchFreshInstall
 	default:
 		return false, SignalSwitchUpgrade
 	}
 }
 
-// parseSignalsVariable reads EnvSignalsEnabled: nil when unset or empty.
+// parseSignalsVariable reads EnvSignalsEnabled: nil when unset or empty,
+// else exactly true or false (any case), the values the chart, the schema
+// and the docs name. 1, t and the other strconv.ParseBool spellings are
+// refused, so the variable means the same set by the chart or by hand.
 func parseSignalsVariable(raw string) (*bool, error) {
-	if raw == "" {
+	var b bool
+	switch strings.ToLower(raw) {
+	case "":
 		return nil, nil
-	}
-	b, err := strconv.ParseBool(raw)
-	if err != nil {
-		return nil, err
+	case "true":
+		b = true
+	case "false":
+		b = false
+	default:
+		return nil, fmt.Errorf("%q is not true or false", raw)
 	}
 	return &b, nil
 }
@@ -104,11 +123,13 @@ DELETE FROM elitea_runtime.audit_export_cursors AS c
 type signalGate struct {
 	variable *bool
 	mu       sync.Mutex
-	noticed  map[string]bool
+	// off is the switch state this process last saw per sink; absent means
+	// not seen yet (treated as on, so the first off is a transition).
+	off map[string]bool
 }
 
 func newSignalGate(variable *bool) *signalGate {
-	return &signalGate{variable: variable, noticed: map[string]bool{}}
+	return &signalGate{variable: variable, off: map[string]bool{}}
 }
 
 // sinksOff returns the configured sinks whose switch is off, with the
@@ -143,22 +164,34 @@ func (g *signalGate) sinksOff(ctx context.Context, db DB, names []string) (map[s
 	// only a concurrent prune) is treated as off for this pass.
 	for _, name := range names {
 		if !found[name] {
-			off[name] = SignalSwitchUpgrade
+			off[name] = SignalSwitchNoRecord
 		}
 	}
 	return off, nil
 }
 
-// firstNotice reports whether the sink's off notice has not been logged by
-// this process yet, and marks it logged.
-func (g *signalGate) firstNotice(sink string) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.noticed[sink] {
+// observe records this pass's switch of one sink and reports whether it is
+// a transition to off: the first time this process sees the sink off, or
+// off after on. A no_record pass changes nothing and is no transition.
+func (g *signalGate) observe(sink string, why SignalSwitchReason, isOff bool) bool {
+	if why == SignalSwitchNoRecord {
 		return false
 	}
-	g.noticed[sink] = true
-	return true
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	was, seen := g.off[sink]
+	g.off[sink] = isOff
+	return isOff && (!seen || !was)
+}
+
+// forget drops the remembered state of sinks, so their next off pass is a
+// transition again (after a failed release).
+func (g *signalGate) forget(sinks []string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, sink := range sinks {
+		delete(g.off, sink)
+	}
 }
 
 // signalSwitchHelp is the notice's explanation of a reason.
@@ -168,6 +201,8 @@ func signalSwitchHelp(why SignalSwitchReason) string {
 		return EnvSignalsEnabled + " is false"
 	case SignalSwitchSinkSetting:
 		return "the sink record's signals_enabled is false"
+	case SignalSwitchNoInstallFact:
+		return "the sink record holds no install fact, and signals stay off on it until an operator turns them on"
 	default:
 		return "this install was upgraded, and signals stay off on an existing sink until an operator turns them on"
 	}

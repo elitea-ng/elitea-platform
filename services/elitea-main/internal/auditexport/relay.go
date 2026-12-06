@@ -574,8 +574,10 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 
 // switchedOn returns the sinks this pass serves and their names: every
 // configured sink, or on the signal stream those whose signal switch is on.
-// It deletes the stream positions of the sinks whose switch is off, and logs
-// the off notice once per sink and process.
+// On a sink's transition to off (the first pass that sees it off, or off
+// after on) it deletes the sink's stream positions and logs the off notice;
+// a sink that stays off gets neither again, since nothing recreates its
+// positions while it is off.
 func (r *AuditEventsRelay) switchedOn(ctx context.Context, names []string) ([]Sink, []string, error) {
 	if r.gate == nil {
 		return r.cfg.Sinks, names, nil
@@ -584,28 +586,33 @@ func (r *AuditEventsRelay) switchedOn(ctx context.Context, names []string) ([]Si
 	if err != nil {
 		return nil, nil, fmt.Errorf("audit events export: %w", err)
 	}
-	if len(off) == 0 {
-		return r.cfg.Sinks, names, nil
-	}
-	offNames := make([]string, 0, len(off))
+	turnedOff := make([]string, 0, len(off))
+	reasons := map[string]SignalSwitchReason{}
 	sinks := make([]Sink, 0, len(r.cfg.Sinks))
 	onNames := make([]string, 0, len(names))
 	for _, sink := range r.cfg.Sinks {
 		name := sink.Name()
 		why, isOff := off[name]
+		if r.gate.observe(name, why, isOff) {
+			turnedOff, reasons[name] = append(turnedOff, name), why
+		}
 		if !isOff {
 			sinks, onNames = append(sinks, sink), append(onNames, name)
-			continue
-		}
-		offNames = append(offNames, name)
-		if r.gate.firstNotice(name) {
-			r.cfg.Logger.Warn("auditexport: security signals are off for this sink",
-				"sink", name, "signals", "off", "reason", string(why),
-				"why", signalSwitchHelp(why), "turn_on_with", SignalsSettingName)
 		}
 	}
-	if _, err := r.db.Exec(ctx, releaseSignalPositionsSQL, r.spec.stream, offNames); err != nil {
+	if len(turnedOff) == 0 {
+		return sinks, onNames, nil
+	}
+	if _, err := r.db.Exec(ctx, releaseSignalPositionsSQL, r.spec.stream, turnedOff); err != nil {
+		// Forget the transitions, so the next pass deletes and notices again.
+		r.gate.forget(turnedOff)
 		return nil, nil, fmt.Errorf("audit events export: release the positions of sinks with signals off: %w", err)
+	}
+	for _, name := range turnedOff {
+		why := reasons[name]
+		r.cfg.Logger.Warn("auditexport: security signals are off for this sink",
+			"sink", name, "signals", "off", "reason", string(why),
+			"why", signalSwitchHelp(why), "turn_on_with", SignalsSettingName)
 	}
 	return sinks, onNames, nil
 }

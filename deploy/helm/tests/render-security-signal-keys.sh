@@ -22,7 +22,11 @@
 #      those mounts;
 #   8. helm lint with values.schema.json accepts the keys and refuses an
 #      unknown one; a bad sink name and a bad onFailure are refused;
-#   9. onFailure reaches the tool (continue by default, abort when set).
+#   9. onFailure reaches the tool (continue by default, abort when set);
+#  10. the Job schedules where elitea-main does (main.nodeSelector,
+#      affinity, tolerations), its deadline (600 s by default) leaves room
+#      for scheduling and the image pull, an empty sink prefix means the
+#      default, and the gateway group is created also with the gateway off.
 #
 # Usage: deploy/helm/tests/render-security-signal-keys.sh
 # Needs: helm, yq. Run deploy/helm/elitea/build-deps.sh first.
@@ -134,7 +138,7 @@ ok "the Role grants get (on the Job's Secrets by name) and create on secrets, no
 [ "$(sel Job "$JOB" '.spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem' "$TMP/default.yaml")" = true ] || fail "the Job's root filesystem is writable"
 [ "$(sel Job "$JOB" '.spec.template.spec.securityContext.runAsNonRoot' "$TMP/default.yaml")" = true ] || fail "the Job may run as root"
 [ "$(sel Job "$JOB" '.spec.backoffLimit' "$TMP/default.yaml")" -le 2 ] || fail "the Job's backoffLimit is not small"
-[ "$(sel Job "$JOB" '.spec.activeDeadlineSeconds' "$TMP/default.yaml")" != null ] || fail "the Job has no activeDeadlineSeconds"
+[ "$(sel Job "$JOB" '.spec.activeDeadlineSeconds' "$TMP/default.yaml")" -ge 600 ] || fail "the Job's activeDeadlineSeconds leaves no room for the image pull"
 ok "the Job runs the tool for every group, non-root, read-only, bounded"
 
 # 6. existingSecret per group.
@@ -196,6 +200,7 @@ refuses "an unknown key under keys.main" "secretName" --set-string main.security
 refuses "a bad onFailure" "onFailure" --set-string main.securitySignals.keys.bootstrap.onFailure=ignore
 refuses "a sink name that is not a DNS label" "sinkNames" --set-string main.securitySignals.keys.sinkNames=Bad_Sink
 refuses "a relative mount path" "mountPath" --set-string main.securitySignals.keys.main.mountPath=keys
+refuses "a deadline too short for the image pull" "activeDeadlineSeconds" --set main.securitySignals.keys.bootstrap.activeDeadlineSeconds=60
 if "$HELM_BIN" lint "$CHART" "${BASE[@]}" --set main.securitySignals.keys.bogus=1 >"$TMP/lint.out" 2>&1; then
   fail "helm lint accepts an unknown key"
 fi
@@ -206,5 +211,25 @@ ok "helm lint accepts the keys; an unknown key, a bad onFailure, a bad sink name
 render --set-string main.securitySignals.keys.bootstrap.onFailure=abort >"$TMP/abort.yaml"
 [ "$(job_env ELITEA_KEY_BOOTSTRAP_ON_API_FAILURE "$TMP/abort.yaml")" = abort ] || fail "onFailure abort does not reach the tool"
 ok "bootstrap.onFailure reaches the tool (continue by default, abort when set)"
+
+# 10. Scheduling, deadline, empty prefix, gateway off.
+render --set-string main.nodeSelector.pool=platform \
+  --set 'main.tolerations[0].key=dedicated' --set 'main.tolerations[0].operator=Exists' --set 'main.tolerations[0].effect=NoSchedule' \
+  --set-string 'main.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key=kubernetes.io/arch' \
+  --set-string 'main.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].operator=In' \
+  --set-string 'main.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]=arm64' \
+  >"$TMP/sched.yaml"
+[ "$(sel Job "$JOB" '.spec.template.spec.nodeSelector.pool' "$TMP/sched.yaml")" = platform ] || fail "the Job ignores main.nodeSelector"
+[ "$(sel Job "$JOB" '.spec.template.spec.tolerations[0].key' "$TMP/sched.yaml")" = dedicated ] || fail "the Job ignores main.tolerations"
+[ "$(sel Job "$JOB" '.spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]' "$TMP/sched.yaml")" = arm64 ] \
+  || fail "the Job ignores main.affinity"
+[ "$(sel Job "$JOB" '.spec.template.spec.nodeSelector' "$TMP/default.yaml")" = null ] || fail "the default Job has a nodeSelector"
+render --set-string main.securitySignals.keys.sinks.secretPrefix= "${SINKS[@]}" >"$TMP/prefix.yaml" 2>"$TMP/prefix.err" \
+  || { cat "$TMP/prefix.err" >&2; fail "an empty sinks.secretPrefix is refused"; }
+[ "$(job_env ELITEA_KEY_BOOTSTRAP_SINK_SECRET_PREFIX "$TMP/prefix.yaml")" = elitea-security-signal-sink- ] || fail "an empty sinks.secretPrefix is not the default"
+render --set llmGateway.enabled=false >"$TMP/no-gateway.yaml"
+[ "$(job_env ELITEA_KEY_BOOTSTRAP_GATEWAY_SECRET "$TMP/no-gateway.yaml")" = elitea-security-signal-gateway-keys ] \
+  || fail "with the gateway off the Job no longer creates the gateway keys a later gateway needs in the main Secret"
+ok "the Job schedules where elitea-main does, an empty prefix is the default, and the gateway keys exist also with the gateway off"
 
 echo "render-security-signal-keys: $passed checks passed"

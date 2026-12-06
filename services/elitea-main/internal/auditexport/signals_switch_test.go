@@ -29,7 +29,9 @@ func TestSignalSwitchCombinations(t *testing.T) {
 						want, why = *variable.v, SignalSwitchVariable
 					case column.v != nil:
 						want, why = *column.v, SignalSwitchSinkSetting
-					case fresh != nil && *fresh:
+					case fresh == nil:
+						want, why = false, SignalSwitchNoInstallFact
+					case *fresh:
 						want, why = true, SignalSwitchFreshInstall
 					default:
 						want, why = false, SignalSwitchUpgrade
@@ -63,7 +65,7 @@ func TestSignalSwitchCombinations(t *testing.T) {
 }
 
 func TestSignalsVariableParsing(t *testing.T) {
-	for raw, want := range map[string]string{"": "unset", "true": "true", "false": "false", "1": "true", "0": "false"} {
+	for raw, want := range map[string]string{"": "unset", "true": "true", "false": "false", "TRUE": "true", "False": "false"} {
 		got, err := parseSignalsVariable(raw)
 		if err != nil {
 			t.Fatalf("%q: %v", raw, err)
@@ -76,7 +78,48 @@ func TestSignalsVariableParsing(t *testing.T) {
 			t.Errorf("%q read as %s, want %s", raw, label, want)
 		}
 	}
-	if _, err := parseSignalsVariable("maybe"); err == nil {
-		t.Fatal("a value that is not a boolean was accepted")
+	// Only true and false: the chart, the schema and the docs name no other
+	// spelling, so strconv.ParseBool's 1, t, 0 and f are refused too.
+	for _, raw := range []string{"maybe", "1", "0", "t", "f", "T", "yes", " true"} {
+		if _, err := parseSignalsVariable(raw); err == nil {
+			t.Errorf("%q was accepted", raw)
+		}
+	}
+}
+
+// The gate reports a transition to off on the first off pass and after
+// every on-to-off change, never while a sink stays off, and a no_record
+// pass neither counts as a transition nor changes the remembered state.
+func TestSignalGateTransitions(t *testing.T) {
+	g := newSignalGate(nil)
+	steps := []struct {
+		why   SignalSwitchReason
+		off   bool
+		want  bool
+		label string
+	}{
+		{SignalSwitchUpgrade, true, true, "first pass, off"},
+		{SignalSwitchUpgrade, true, false, "stays off"},
+		{SignalSwitchNoRecord, true, false, "no record while off"},
+		{SignalSwitchUpgrade, true, false, "off again after no record"},
+		{SignalSwitchSinkSetting, false, false, "turned on"},
+		{SignalSwitchNoRecord, true, false, "no record while on"},
+		{SignalSwitchSinkSetting, true, true, "turned off again"},
+		{SignalSwitchSinkSetting, true, false, "stays off again"},
+	}
+	for _, s := range steps {
+		if got := g.observe("otlp", s.why, s.off); got != s.want {
+			t.Fatalf("%s: transition %v, want %v", s.label, got, s.want)
+		}
+	}
+	if g.observe("webhook", SignalSwitchNoRecord, true) {
+		t.Fatal("a first no_record pass is a transition")
+	}
+	if !g.observe("webhook", SignalSwitchUpgrade, true) {
+		t.Fatal("the first real off pass after a no_record pass is not a transition")
+	}
+	g.forget([]string{"webhook"})
+	if !g.observe("webhook", SignalSwitchUpgrade, true) {
+		t.Fatal("after forget, an off pass is not a transition again")
 	}
 }

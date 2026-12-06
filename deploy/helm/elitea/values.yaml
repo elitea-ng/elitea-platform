@@ -4964,8 +4964,9 @@ main:
     # (main.auditExport.signals.enabled for the environment sinks). true:
     # each sink's switch decides. Default false until E0.9b (#2634). A
     # main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED from before this key
-    # existed still wins; true here beside a main.env value that is not
-    # "true" is refused.
+    # existed still wins over this key, also over false here (true here
+    # beside a main.env value that is not "true" is refused): remove such an
+    # entry before relying on this key to turn the export off.
     exportEnabled: false
     # The security signal keys (ADR-0058 decision 7, E0.14). The chart never
     # renders key material. A pre-install/pre-upgrade hook Job
@@ -4997,7 +4998,10 @@ main:
       # Main's gateway-public-keys.json is derived from this Secret when the
       # Job creates the main Secret; with only one of the two existingSecret
       # values set, put the matching gateway-public-keys.json into the main
-      # Secret yourself.
+      # Secret yourself. The Job creates this Secret also with
+      # llmGateway.enabled false: the main Secret is created once and never
+      # changed, so a gateway enabled later must find its public key there
+      # already, or the signals it signs would never verify.
       gateway:
         # Set: the Job creates no gateway Secret. Empty: the Job creates
         # elitea-security-signal-gateway-keys.
@@ -5010,6 +5014,7 @@ main:
       # the Job unless main.existingSecret is set (then you create them).
       sinkNames: ""
       sinks:
+        # Empty: this default.
         secretPrefix: elitea-security-signal-sink-
         mountPath: /etc/elitea/security-signal-keys/sinks
       # The bootstrap Job.
@@ -5023,7 +5028,11 @@ main:
         # both modes.
         onFailure: continue
         backoffLimit: 1
-        activeDeadlineSeconds: 180
+        # Counts from the Job's start, so it covers scheduling and the pull
+        # of the elitea-main image; the tool itself gives up after 2
+        # minutes. Running out (DeadlineExceeded) fails the hook even with
+        # continue, because the tool never got to decide.
+        activeDeadlineSeconds: 600
         resources:
           requests:
             cpu: 20m

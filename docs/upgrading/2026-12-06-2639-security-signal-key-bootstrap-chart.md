@@ -22,8 +22,10 @@
 - New Helm keys under `main.securitySignals.keys`: `main.existingSecret`,
   `main.mountPath`, `gateway.existingSecret`, `gateway.mountPath`,
   `sinks.secretPrefix`, `sinks.mountPath` and `bootstrap.onFailure`,
-  `bootstrap.backoffLimit`, `bootstrap.activeDeadlineSeconds` and
-  `bootstrap.resources`. The existing path keys (`hmacKeyFile` and the rest)
+  `bootstrap.backoffLimit`, `bootstrap.activeDeadlineSeconds`
+  (default 600, which covers scheduling and the image pull) and
+  `bootstrap.resources`. The Job takes `main.nodeSelector`, `main.affinity`
+  and `main.tolerations`. The existing path keys (`hmacKeyFile` and the rest)
   are now overrides: empty means the file in the mount. `sinkNames` now
   accepts DNS labels only (no `_`), the rule elitea-main's loader already
   applied.
