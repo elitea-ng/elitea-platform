@@ -11,6 +11,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
+import { parseBlockedNotice } from '@elitea/client-core/stream';
+
+import { blockedNoticeExampleValues } from '@/test/blockedNoticeExamples';
+
+import { AnswerGuardrails } from '../chat-box/AnswerGuardrails';
 import { CapOverrideAction } from './CapOverrideAction';
 
 const BASE = '/api/v2';
@@ -53,6 +58,22 @@ afterEach(() => {
 });
 
 describe('CapOverrideAction', () => {
+  it('stays beside the cap_reached blocked notice (ADR-0058 E6.3)', async () => {
+    serve(['safety.override_cap']);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const notice = parseBlockedNotice(blockedNoticeExampleValues().BlockedNoticeCapReached);
+    const answer = { taskId: 'run-1', exception: 'The run stopped at its cap.', failureCode: 'CAP_REACHED', blockedNotice: notice };
+    render(
+      <QueryClientProvider client={client}>
+        <AnswerGuardrails answer={answer} projectId={undefined} settled><p>generic runtime error</p></AnswerGuardrails>
+        <CapOverrideAction projectId="7" messageId={MESSAGE} code="CAP_REACHED" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId('blocked-notice')).toHaveTextContent('The run stopped at its limit.');
+    expect(screen.queryByText('generic runtime error')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('cap-override-button')).toBeInTheDocument();
+  });
+
   it('renders nothing for another failure', () => {
     serve(['safety.override_cap']);
     const { container } = renderAction('MODEL_TIMEOUT');
