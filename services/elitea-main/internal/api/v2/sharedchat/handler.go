@@ -491,7 +491,13 @@ func (h *Handler) Unlock(w http.ResponseWriter, r *http.Request) {
 	// A token of the wrong shape cannot name a link. Its shape is public, so
 	// skipping the KDF leaks nothing; the answer is the one a well-formed
 	// unknown token gets.
+	// A password is the credential an unlock presents; without one the
+	// request raises no signal (unlock_signals.go).
+	presented := body.Password != ""
 	if !validToken(token) {
+		if presented {
+			signalUnlockFailed(r, "", SignalReasonTokenMalformed)
+		}
 		apierr.Write(w, apierr.Forbidden("incorrect password"))
 		return
 	}
@@ -504,6 +510,9 @@ func (h *Handler) Unlock(w http.ResponseWriter, r *http.Request) {
 	tokenHash := hashToken(token)
 	key := clientKey(r, h.clients) + "|" + hex.EncodeToString(tokenHash[:budgetLinkKeyBytes])
 	if ok, retry := h.attempts.take(key); !ok {
+		if presented {
+			signalUnlockThrottled(r)
+		}
 		writeTooMany(w, retry, tooManyAttemptsMessage)
 		return
 	}
@@ -542,6 +551,13 @@ func (h *Handler) Unlock(w http.ResponseWriter, r *http.Request) {
 	// Runs on every well-formed token, including the ones that cannot succeed.
 	verified := h.verify(body.Password, hash, salt)
 	if !verified || !resolvedOK || len(resolved.PasswordHash) == 0 {
+		switch {
+		case !presented:
+		case resolvedOK:
+			signalUnlockFailed(r, resolved.ProjectID, SignalReasonPasswordInvalid)
+		default:
+			signalUnlockFailed(r, "", SignalReasonLinkUnknown)
+		}
 		apierr.Write(w, apierr.Forbidden("incorrect password"))
 		return
 	}

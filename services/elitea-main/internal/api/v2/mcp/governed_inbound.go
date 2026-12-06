@@ -146,6 +146,11 @@ func (g *GovernedInbound) Wrap(authenticate func(http.Handler) http.Handler) fun
 				return
 			}
 			if g.oauthOnly {
+				if r.Header.Get("Authorization") != "" {
+					// A credential this endpoint does not accept; none
+					// at all raises nothing.
+					signalRefused(r, SignalReasonTokenNotAccepted)
+				}
 				refuse(w, challenge)
 				return
 			}
@@ -157,12 +162,14 @@ func (g *GovernedInbound) Wrap(authenticate func(http.Handler) http.Handler) fun
 func (g *GovernedInbound) serveOAuth(w http.ResponseWriter, r *http.Request, next http.Handler, raw, resource, challenge string) {
 	token, err := g.verifier.Verify(r.Context(), raw, resource)
 	if err != nil {
+		signalRefused(r, SignalReasonTokenInvalid)
 		refuse(w, challenge+`, error="invalid_token"`)
 		return
 	}
 	user, err := g.users.ResolveInboundUser(r, token)
 	switch {
 	case errors.Is(err, auth.ErrPrincipalInactive):
+		signalRefused(r, SignalReasonPrincipalInactive)
 		refuse(w, challenge+`, error="invalid_token"`)
 		return
 	case err != nil:

@@ -155,12 +155,14 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	schema, err := tenantschema.Quote(projectIDText)
 	if err != nil {
 		record(http.StatusUnauthorized, 0, 0, 0, "malformed project id")
+		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	}
 	projectID, err := strconv.ParseInt(projectIDText, 10, 64)
 	if err != nil || projectID <= 0 {
 		record(http.StatusUnauthorized, 0, 0, 0, "malformed project id")
+		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	}
@@ -196,6 +198,8 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		// only for whether a 32-hex token id exists at all, which an attacker
 		// would have to guess 128 bits to reach.
 		record(http.StatusUnauthorized, projectID, 0, 0, "no such trigger")
+		// The platform partition: no row resolved the project.
+		signalRefusalPresented(r, SignalReasonTriggerUnknown)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	case err != nil:
@@ -215,6 +219,9 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	if provider := chi.URLParam(r, "provider"); provider != "" && provider != trigger.Provider {
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the URL does not match this trigger's provider")
+		if credentialPresented(r, trigger) {
+			signalRefusal(r, projectID, SignalReasonProviderMismatch)
+		}
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	}
@@ -248,11 +255,15 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	}
 	if !authorized {
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID, "wrong secret")
+		if credentialPresented(r, trigger) {
+			signalRefusal(r, projectID, SignalReasonSecretInvalid)
+		}
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	}
 	if trigger.RevokedAt != nil {
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID, "trigger is revoked")
+		signalRefusal(r, projectID, SignalReasonTriggerRevoked)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	}
@@ -413,16 +424,19 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		// The refusal for a missing permission; the audit row names why.
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the trigger creator is no longer a participant of the workspace thread")
+		signalRefusal(r, projectID, SignalReasonCreatorNotParticipant)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	case errors.Is(err, ErrRunForbidden):
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the trigger creator no longer holds "+RunPermission)
+		signalRefusal(r, projectID, SignalReasonCreatorPermissionRevoked)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	case errors.Is(err, ErrVersionNotRunnable):
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the version is gone")
+		signalRefusal(r, projectID, SignalReasonVersionGone)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	case errors.Is(err, ErrTriggerKindChanged):
@@ -430,6 +444,7 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		// version is now. The audit row names the cause and the repair.
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the version is no longer the kind this trigger was issued for; rotate the trigger to re-issue it")
+		signalRefusal(r, projectID, SignalReasonKindChanged)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	case errors.Is(err, ErrRunLimited):
@@ -476,6 +491,7 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		// The missing result: the thread is gone, or no longer handed off.
 		record(http.StatusUnauthorized, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the workspace thread is gone, or it is no longer handed off")
+		signalRefusal(r, projectID, SignalReasonThreadGone)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	case errors.Is(err, handoffcontinue.ErrThreadVersion):

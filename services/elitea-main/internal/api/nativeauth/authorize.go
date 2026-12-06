@@ -128,6 +128,7 @@ func (h *Handler) authorize(w http.ResponseWriter, r *http.Request) {
 		limiter = h.unknownAuthorizations
 	}
 	if blocked, _ := limiter.Blocked(key); blocked {
+		signalThrottled(r, SignalStageAuthorize)
 		redirectError("temporarily_unavailable", "too many sign-in requests; retry later")
 		return
 	}
