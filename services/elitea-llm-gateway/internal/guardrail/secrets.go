@@ -6,7 +6,8 @@ package guardrail
 // libs/rust/local-tools/src/handoff/secret_rules.json. Go cannot embed a file
 // from outside its module, so secret_rules.json here is a byte copy of that
 // file, and secrets_pin_test.go fails when the two differ. Edit the Rust file
-// and copy it here; do not edit this copy alone.
+// and copy it here (and to elitea-main's internal/securitysignal/excerpt/mask,
+// pinned the same way); do not edit a copy alone.
 
 import (
 	"context"
@@ -121,7 +122,12 @@ func newSecretsDetector(obj map[string]any) (detectorImpl, error) {
 	return d, nil
 }
 
+// detect reads the text as written and its look-alike fold (lookalike.go).
 func (d *secretsDetector) detect(_ context.Context, _ Env, _ string, content string) ([]Finding, error) {
+	return withLookalikes(content, d.find), nil
+}
+
+func (d *secretsDetector) find(content string) []Finding {
 	var out []Finding
 	for _, r := range d.rules {
 		for _, m := range r.re.FindAllStringSubmatchIndex(content, -1) {
@@ -135,7 +141,7 @@ func (d *secretsDetector) detect(_ context.Context, _ Env, _ string, content str
 			out = append(out, Finding{Start: start, End: end, Label: r.id, Score: 1, Confidence: secretConfidence(r.id, content[start:end])})
 		}
 	}
-	return out, nil
+	return out
 }
 
 func allowed(allow []*regexp.Regexp, secret string) bool {

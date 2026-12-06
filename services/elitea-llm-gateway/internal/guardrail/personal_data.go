@@ -17,6 +17,10 @@ package guardrail
 // `icon@2x.png` is not an e-mail address. A person who needs a looser or a
 // country-specific rule adds a regex detector or a Presidio detector beside
 // it. A finding carries the rule id as its label and never the matched text.
+//
+// elitea-main's excerpt masker (internal/securitysignal/excerpt/mask) ports
+// this pack; both suites read testdata/personal_data_cases.json
+// (personal_data_shared_test.go). Change the two together.
 
 import (
 	"context"
@@ -104,22 +108,44 @@ func newPersonalDataDetector(obj map[string]any) (detectorImpl, error) {
 // a message boundary.
 func (*personalDataDetector) segmentLocal() {}
 
+// detect reads the text as written and its look-alike fold (lookalike.go).
 func (d *personalDataDetector) detect(_ context.Context, _ Env, _ string, content string) ([]Finding, error) {
+	return withLookalikes(content, d.find), nil
+}
+
+// find runs every rule over content. After a candidate verifies, the scan
+// resumes at the end of the finding, not of the candidate: a greedy
+// candidate can hold a second value ("NL91… ES91…", two IBANs separated by
+// one space, read as one candidate), and the rest of it is read again. The
+// re-read is at most one candidate long per finding, so the work stays
+// linear in the text.
+func (d *personalDataDetector) find(content string) []Finding {
 	var out []Finding
 	for _, r := range d.rules {
 		var own []Finding
 		for _, re := range r.res {
-			for _, m := range re.FindAllStringIndex(content, -1) {
-				start, end, ok := r.verify(content, m[0], m[1])
-				if !ok || overlaps(own, start, end) {
+			for pos := 0; pos < len(content); {
+				m := re.FindStringIndex(content[pos:])
+				if m == nil {
+					break
+				}
+				mStart, mEnd := pos+m[0], pos+m[1]
+				pos = mEnd
+				start, end, ok := r.verify(content, mStart, mEnd)
+				if !ok {
 					continue
 				}
-				own = append(own, Finding{Start: start, End: end, Label: r.id, Score: 1, Confidence: personalDataConfidence(r.id)})
+				if end < mEnd {
+					pos = end
+				}
+				if !overlaps(own, start, end) {
+					own = append(own, Finding{Start: start, End: end, Label: r.id, Score: 1, Confidence: personalDataConfidence(r.id)})
+				}
 			}
 		}
 		out = append(out, own...)
 	}
-	return out, nil
+	return out
 }
 
 // ---------------------------------------------------------------------------

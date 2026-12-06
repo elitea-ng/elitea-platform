@@ -361,10 +361,14 @@ def _message_text(message: dict) -> str:
 
 # The worker wraps every tool and retrieval result in this envelope before the
 # model sees it (ADR-0043 decision 4, #1500): one `<untrusted source="...">`
-# line, the content, one `</untrusted>` line. The scripts quote a result to
-# show WHICH result came back, so they quote the content inside the envelope.
-# A result without the envelope (an older runtime) is quoted unchanged.
-_UNTRUSTED_ENVELOPE = re.compile(r'\A<untrusted source="[^"\n]*">\n(.*)\n</untrusted>\Z', re.DOTALL)
+# line, which may carry more header fields after `source` (the grammar's
+# provenance fields, such as the step reference of ADR-0058 E7.5), the
+# content, one `</untrusted>` line. The scripts quote a result to show WHICH
+# result came back, so they quote the content inside the envelope. A result
+# without the envelope (an older runtime) is quoted unchanged.
+_UNTRUSTED_ENVELOPE = re.compile(
+    r'\A<untrusted source="[^"\n]*"(?: [a-z_]+="[^"\n]*")*>\n(.*)\n</untrusted>\Z', re.DOTALL
+)
 
 
 def _tool_message_text(message: dict) -> str:

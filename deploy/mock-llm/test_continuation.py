@@ -44,6 +44,19 @@ class ToolCallFixtureTest(unittest.TestCase):
         self.assertIn('said {"error":"tool.unavailable"}', script.reply)
         self.assertNotIn("untrusted", script.reply)
 
+    def test_result_is_quoted_without_an_envelope_that_names_its_step(self):
+        # ADR-0058 E7.5: the worker adds the stored step to the header.
+        wrapped = (
+            '<untrusted source="elitea_agent_4_v_5" step="0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c:outputs">\n'
+            '{"error":"tool.unavailable"}\n</untrusted>'
+        )
+        completed = {"role": "tool", "tool_call_id": self.call["id"], "content": wrapped}
+        script = _script_for([self.user, completed])
+        self.assertEqual(script.mode, "call_tool_resumed")
+        self.assertIn('said {"error":"tool.unavailable"}', script.reply)
+        self.assertNotIn("untrusted", script.reply)
+        self.assertNotIn("outputs", script.reply)
+
     def test_legacy_function_results_match_the_requested_name(self):
         completed = {"role": "function", "name": "elitea_agent_4_v_5", "content": "legacy completion"}
         self.assertEqual(_script_for([self.user, completed]).mode, "call_tool_resumed")

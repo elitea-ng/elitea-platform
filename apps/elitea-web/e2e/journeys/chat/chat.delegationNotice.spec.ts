@@ -147,7 +147,11 @@ test.describe('delegation notice in the chat (fixture)', () => {
   test('the live stream draws the same notice as the stored answer', async ({ page }) => {
     const events = sse(conversationId, [{ type: 'delegation_refused', notice: noGrant({ can_review: true }) }]);
     await serve(page, conversationId, [], true, events);
-    await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
+    // The explicit signal that the page reattached to the answer's stream.
+    await Promise.all([
+      page.waitForRequest(/\/api\/v2\/executions\/.*\/events/),
+      page.goto(`${BASE_URL}/app/chat/${conversationId}`),
+    ]);
 
     const card = page.getByTestId('delegation-notice').first();
     await expect(card).toContainText('Agent1 could not use git from Agent2. This delegation is not approved.', { timeout: 20_000 });
