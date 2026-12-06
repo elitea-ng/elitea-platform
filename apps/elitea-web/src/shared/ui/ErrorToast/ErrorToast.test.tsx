@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { http as mswHttp, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,5 +46,29 @@ describe('ErrorToast', () => {
     );
     expect(screen.getByText('Something is not right')).toBeInTheDocument();
     expect(screen.queryByTestId('error-toast-support-ref')).not.toBeInTheDocument();
+  });
+
+  it('shows the second failure\'s reference when the open toast keeps the same message', async () => {
+    let ref = 'sr-first0001';
+    server.use(
+      mswHttp.post('*/api/v2/__support__/send', () =>
+        HttpResponse.json({ error: 'failed' }, { status: 500, headers: { 'X-Elitea-Support-Ref': ref } }),
+      ),
+    );
+    const client = createHttpClient({ baseUrl: '/api/v2' });
+    await client.post('/__support__/send', {});
+    renderWithTheme(
+      <ErrorToast
+        message="Request failed"
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('error-toast-support-ref')).toHaveTextContent('sr-first0001');
+
+    ref = 'sr-second002';
+    await act(async () => {
+      await client.post('/__support__/send', {});
+    });
+    expect(screen.getByTestId('error-toast-support-ref')).toHaveTextContent('sr-second002');
   });
 });

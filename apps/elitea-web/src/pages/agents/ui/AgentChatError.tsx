@@ -10,6 +10,8 @@ export function AgentChatError({ message, onClose }: { readonly message: string 
       onClose={onClose}
       autoHideDuration={8000}
       testId="agent-card-chat-error"
+      variant="standard"
+      horizontal="center"
     />
   );
 }

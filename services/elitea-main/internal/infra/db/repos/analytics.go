@@ -532,7 +532,7 @@ func (r *AnalyticsRepo) GetAgentAnalytics(ctx context.Context, params analytics.
 	}
 	breakdown.Available = true
 
-	agents, truncated, err := agentUsage(ctx, tx, id, params, 0)
+	agents, truncated, err := agentUsage(ctx, tx, id, params, 0, "")
 	if err != nil {
 		return analytics.AgentBreakdown{}, err
 	}
@@ -599,8 +599,9 @@ WHERE l.project_id = $1
 // caller has already published it.
 //
 // actor, when not zero, keeps only the calls that person made (the Users tab's
-// detail); zero reads every caller, as the Agents tab does.
-func agentUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, actor int64) ([]analytics.AgentAnalytics, bool, error) {
+// detail); zero reads every caller, as the Agents tab does. human is
+// humanCallFilter's fragment for the detail, "" for the Agents tab.
+func agentUsage(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, actor int64, human string) ([]analytics.AgentAnalytics, bool, error) {
 	schema := pgx.Identifier{"p_" + strconv.FormatInt(id, 10)}.Sanitize()
 
 	// The chat projection is REQUIRED — without it there is no execution-to-agent
@@ -649,7 +650,7 @@ WITH attributed AS (
       ON m.provider = l.provider AND m.model_name = l.model
     WHERE l.project_id = $1
       AND l.occurred_at >= $2
-      AND l.occurred_at < $3` + inferenceRouteOnLog + actorOnLog(actor) + `
+      AND l.occurred_at < $3` + inferenceRouteOnLog + actorOnLog(actor) + human + `
       AND l.execution_id IS NOT NULL
       AND EXISTS (
           SELECT 1 FROM elitea_runtime.execution_jobs AS j

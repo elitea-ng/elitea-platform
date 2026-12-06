@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
-import { lastSupportRef, supportRefOf } from '@/shared/api/supportRef';
+import { recentSupportRef, supportRefOf } from '@/shared/api/supportRef';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
 
@@ -10,6 +10,8 @@ export interface AppErrorBoundaryProps {
 
 interface AppErrorBoundaryState {
   error: Error | null;
+  /** Taken when the error is caught, so a later re-render keeps showing it. */
+  supportRef?: string | undefined;
 }
 
 /**
@@ -42,7 +44,11 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   state: AppErrorBoundaryState = { error: null };
 
   static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
-    return { error };
+    // The crash's own reference, else that of a request that failed just
+    // before it: a render that throws on a failed response no longer holds
+    // that response (ADR-0058 E8.13a). An older failure is not offered, so a
+    // crash unrelated to any request never points at an unrelated one.
+    return { error, supportRef: supportRefOf(error) ?? recentSupportRef() };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
@@ -56,12 +62,8 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   };
 
   override render(): ReactNode {
-    const { error } = this.state;
+    const { error, supportRef } = this.state;
     if (error !== null) {
-      // The crash's own reference, else the last failed request's: a render
-      // that throws on a failed response no longer holds that response, but
-      // its reference is still what support can look up (ADR-0058 E8.13a).
-      const supportRef = supportRefOf(error) ?? lastSupportRef();
       return (
         <main>
           <div role="alert">

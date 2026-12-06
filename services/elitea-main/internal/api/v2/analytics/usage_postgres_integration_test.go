@@ -728,6 +728,77 @@ func TestUserDetailListsThePersonsToolCalls(t *testing.T) {
 	wantNumber(t, days["2026-08-19"], "tool", "1")
 }
 
+// The detail names only a person the project knows. An account with no
+// activity here and no membership gets no entity_name, so the route cannot be
+// walked id by id to read every account's name or email. A member with no
+// activity in the window is still named.
+func TestUserDetailNamesOnlyAPersonTheProjectKnows(t *testing.T) {
+	pool, router := newUsageEnvironment(t)
+
+	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"viewer"}})
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES (9, 'stranger@example.com', 'Stranger')`); err != nil {
+		t.Fatalf("plant stranger: %v", err)
+	}
+	// The stranger is active, but in ANOTHER project.
+	plantRequest(t, pool, usageOtherID, 9, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
+
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=9", usageProjectID))
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %v", status, body)
+	}
+	if body["entity_name"] != "" {
+		t.Fatalf("entity_name = %v for an account this project does not know", body["entity_name"])
+	}
+
+	_, member := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	if member["entity_name"] != "User 7" {
+		t.Fatalf("entity_name = %v for a member with no activity, want User 7", member["entity_name"])
+	}
+}
+
+// Attributed traffic but no chat projection: no execution maps to an agent,
+// so the agent dimension is NOT RECORDED, never "this person used no agent".
+func TestUserDetailAgentsUnrecordedWithoutTheChatProjection(t *testing.T) {
+	pool, router := newUsageEnvironment(t)
+	ctx := context.Background()
+	for _, ddl := range []string{
+		`ALTER TABLE gateway.llm_request_logs ADD COLUMN IF NOT EXISTS execution_id TEXT`,
+		`CREATE SCHEMA IF NOT EXISTS elitea_runtime`,
+		`CREATE TABLE IF NOT EXISTS elitea_runtime.execution_jobs (
+			execution_id TEXT NOT NULL, generation INTEGER NOT NULL DEFAULT 1,
+			capability_id TEXT NOT NULL, resource_project_id BIGINT, projection_project_id BIGINT)`,
+	} {
+		if _, err := pool.Exec(ctx, ddl); err != nil {
+			t.Fatalf("schema: %v", err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.execution_jobs (execution_id, capability_id, resource_project_id, projection_project_id)
+VALUES ('exec-1', 'agent.execute.application.v1', $1, $1)`, usageProjectID); err != nil {
+		t.Fatalf("plant execution: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO gateway.llm_request_logs
+    (project_id, user_id, occurred_at, route, method, status,
+     duration_ms, provider, model, streaming, prompt_tokens, completion_tokens, execution_id)
+VALUES ($1, 7, $2, '/llm/v1/chat/completions', 'POST', 200, 120, 'openai', 'gpt-4o', false, 1, 1, 'exec-1')`,
+		usageProjectID, usageNow.Add(-time.Hour)); err != nil {
+		t.Fatalf("plant attributed call: %v", err)
+	}
+
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %v", status, body)
+	}
+	if body["agent_dimension_available"] != false {
+		t.Fatalf("agent_dimension_available = %v with no chat projection", body["agent_dimension_available"])
+	}
+	if _, present := body["agents"]; present {
+		t.Fatalf("agents is present for an unrecorded dimension: %v", body["agents"])
+	}
+}
+
 /* ── what is still refused ─────────────────────────────────────────────── */
 
 // Agents and tools have no producer, and that must arrive as a FINAL answer.

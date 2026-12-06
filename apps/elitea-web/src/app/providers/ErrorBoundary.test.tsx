@@ -140,4 +140,26 @@ describe('AppErrorBoundary', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     expect(writeText).toHaveBeenCalledWith('sr-0123abcd');
   });
+
+  it('does not point a crash at a request that failed long before it', async () => {
+    server.use(
+      mswHttp.get('*/api/v2/__support__/old', () =>
+        new HttpResponse(null, { status: 404, headers: { 'X-Elitea-Support-Ref': 'sr-stale0001' } }),
+      ),
+    );
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    const realNow = Date.now();
+    await createHttpClient({ baseUrl: '/api/v2' }).get('/__support__/old');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(realNow + 5 * 60_000);
+    try {
+      render(
+        <AppErrorBoundary>
+          <Bomb />
+        </AppErrorBoundary>,
+      );
+      expect(screen.queryByTestId('error-boundary-support-ref')).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });

@@ -103,19 +103,49 @@ func (r *AnalyticsRepo) GetUserDetail(ctx context.Context, params analytics.Quer
 	}
 
 	detail := analytics.UserDetail{}
-	if detail.EntityName, err = userEntityName(ctx, tx, userID); err != nil {
-		return analytics.UserDetail{}, err
-	}
-
 	toolDays, err := userTools(ctx, tx, id, params, userID, &detail)
 	if err != nil {
 		return analytics.UserDetail{}, err
 	}
-	if detail.Agents, err = userAgents(ctx, tx, id, params, userID); err != nil {
+	if detail.Agents, err = userAgents(ctx, tx, id, params, userID, humanCallFilter(origins)); err != nil {
 		return analytics.UserDetail{}, err
 	}
 	detail.Daily = mergeUserDays(llm, toolDays, detail.Tools.Available)
+
+	// The name is published only for a person this project knows: one with
+	// activity here in the window, or a member. Any other id would turn the
+	// route into a lookup of every account's name or email.
+	known := len(llm) > 0 || len(toolDays) > 0 || len(detail.Agents.Agents) > 0
+	if !known {
+		if known, err = projectMember(ctx, tx, id, userID); err != nil {
+			return analytics.UserDetail{}, err
+		}
+	}
+	if known {
+		if detail.EntityName, err = userEntityName(ctx, tx, userID); err != nil {
+			return analytics.UserDetail{}, err
+		}
+	}
 	return detail, nil
+}
+
+// projectMember reports whether userID holds a role in the project
+// (public.auth_core__project_user_role, the table projectAdoption reads).
+// Probed first like userIdentities: the table belongs to another corpus.
+func projectMember(ctx context.Context, q analyticsQuerier, id, userID int64) (bool, error) {
+	present, err := checkRelations(ctx, q, "public.auth_core__project_user_role")
+	if err != nil || !present {
+		return false, err
+	}
+	var member bool
+	if err := q.QueryRow(ctx, `
+SELECT EXISTS (
+    SELECT 1 FROM public.auth_core__project_user_role
+    WHERE project_id = $1 AND user_id = $2
+)`, id, userID).Scan(&member); err != nil {
+		return false, fmt.Errorf("analytics: project member probe: %w", err)
+	}
+	return member, nil
 }
 
 // userDailyCalls counts the person's completed model calls per UTC day.
@@ -211,7 +241,11 @@ GROUP BY 1`, id, params.From, params.To, userID)
 // dimension is available on the Agents tab's rule: the request log carries the
 // execution id (0100) and the project's window has attributable traffic. Once
 // it does, an empty list for this person is a measurement.
-func userAgents(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, userID int64) (analytics.AgentBreakdown, error) {
+//
+// The rows are the person's model-call attempts (failed ones included, as on
+// the Agents tab, so the error rate means something), with the calls of
+// unattended runs left out (human), as in daily_usage.
+func userAgents(ctx context.Context, q analyticsQuerier, id int64, params analytics.QueryParams, userID int64, human string) (analytics.AgentBreakdown, error) {
 	var hasColumn bool
 	if err := q.QueryRow(ctx, agentExecutionColumn).Scan(&hasColumn); err != nil {
 		return analytics.AgentBreakdown{}, fmt.Errorf("analytics: agent column probe: %w", err)
@@ -232,7 +266,15 @@ func userAgents(ctx context.Context, q analyticsQuerier, id int64, params analyt
 	if attributed == 0 {
 		return analytics.AgentBreakdown{}, nil
 	}
-	agents, truncated, err := agentUsage(ctx, q, id, params, userID)
+	// Without the chat projection no execution maps to an agent, so the
+	// dimension is not recorded here; agentUsage would answer an empty list,
+	// which the Agents tab may show but this detail must not.
+	schema := pgx.Identifier{"p_" + strconv.FormatInt(id, 10)}.Sanitize()
+	projection, err := checkRelations(ctx, q, schema+".chat_message_group", schema+".chat_participants")
+	if err != nil || !projection {
+		return analytics.AgentBreakdown{}, err
+	}
+	agents, truncated, err := agentUsage(ctx, q, id, params, userID, human)
 	if err != nil {
 		return analytics.AgentBreakdown{}, err
 	}

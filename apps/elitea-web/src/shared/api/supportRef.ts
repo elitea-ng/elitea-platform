@@ -37,6 +37,7 @@ function bodyRef(body: unknown): string | undefined {
 }
 
 let last: { readonly ref: string; readonly at: number } | undefined;
+const listeners = new Set<(ref: string) => void>();
 
 /**
  * The `http` failure of a response, carrying its reference: the header first,
@@ -45,7 +46,10 @@ let last: { readonly ref: string; readonly at: number } | undefined;
  */
 export function httpFailure(response: Response, body: unknown): HttpStatusFailure {
   const supportRef = safeRef(response.headers.get(SUPPORT_REF_HEADER)) ?? bodyRef(body);
-  if (supportRef !== undefined) last = { ref: supportRef, at: Date.now() };
+  if (supportRef !== undefined) {
+    last = { ref: supportRef, at: Date.now() };
+    for (const listener of listeners) listener(supportRef);
+  }
   // The key only when there is a reference, so a failure without one keeps its old shape.
   return { kind: 'http', status: response.status, url: response.url, body, ...(supportRef !== undefined ? { supportRef } : {}) };
 }
@@ -68,9 +72,16 @@ export function recentSupportRef(now: number = Date.now()): string | undefined {
   return last !== undefined && now - last.at <= RECENT_MS ? last.ref : undefined;
 }
 
-/** The reference of the last failed request this page made, however old (the crash screen). */
-export function lastSupportRef(): string | undefined {
-  return last?.ref;
+/**
+ * Calls `listener` with each new reference as its request fails; answers the
+ * unsubscribe. An open error toast uses it so a second failure with the same
+ * message shows that failure's reference, not the first one's.
+ */
+export function onSupportRef(listener: (ref: string) => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /** Test-only reset. */
