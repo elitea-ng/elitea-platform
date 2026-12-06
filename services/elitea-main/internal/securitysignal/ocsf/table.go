@@ -128,19 +128,21 @@ var TypeSources = map[TypeAttribute]string{
 	{"access.credential_denied", "api"}:           "signal.api (operation)",
 	{"access.credential_denied", "src_endpoint"}:  "signal.src_endpoint.svc_name (svc_name)",
 	{"access.delegation_refused", "api"}:          "signal.api (operation)",
-	{"access.delegation_refused", "src_endpoint"}: "signal.src_endpoint.svc_name (svc_name), internal calls only",
+	{"access.delegation_refused", "src_endpoint"}: "signal.src_endpoint.svc_name (svc_name) of an internal call; the exported client address (ip) of a call from outside",
 	{"access.authz_denied", "api"}:                "signal.api (operation: the route template of the refused request)",
+	{"access.authz_denied", "src_endpoint"}:       "the exported client address (ip): /24 or /48 unless full addresses are on (ADR-0058 E7.4)",
 	{"resource.rate_limited", "api"}:              "signal.api (operation: the gateway route template of the refused call)",
 	{"resource.budget_exceeded", "api"}:           "signal.api (operation: the gateway route template of the refused call)",
 }
 
 // Partial are the type attributes that TypeSources fills for some
-// producers of the type only, each with the story that fills the rest: an
-// access.delegation_refused of a call from outside (a refused remote agent
-// assertion) has no src_endpoint until the exported form of a client
-// address is rendered at export (E7.4, #2432: the ledger keeps the clear
-// client key of an access.* signal, but nothing renders it before E7.4), so
-// it stays a Detection Finding.
+// producers or paths of the type only, each with the story that fills the
+// rest. The exported client address of an access.* signal (the ip of
+// src_endpoint) is rendered by securitysignal.ExportClientAddress (E7.4,
+// #2432) into auditexport.Signal.ClientAddress, which the export relay of
+// the signal stream sets from the ledger row (E0.8a, #2335). A signal with
+// neither a calling workload nor an address (a refusal whose client
+// address could not be resolved) stays a Detection Finding.
 //
 // The class's actor is a person: a signal whose actor is an agent (a
 // delegation the worker refused names the calling agent) or the system (an
@@ -149,7 +151,8 @@ var TypeSources = map[TypeAttribute]string{
 // access.credential_denied of a credential.use decision with a person
 // principal is the one producer that fills API Activity.
 var Partial = map[TypeAttribute]int{
-	{"access.delegation_refused", "src_endpoint"}: 2432,
+	{"access.delegation_refused", "src_endpoint"}: 2335,
+	{"access.authz_denied", "src_endpoint"}:       2335,
 }
 
 // TypeAttribute is one required attribute of one type.
@@ -162,8 +165,8 @@ type TypeAttribute struct {
 // src_endpoint: elitea-main is the only caller of the gateway, so the
 // gateway cannot name where a refused call came from. The caller identity
 // of a worker or engine call is the assembler field of the signed identity
-// tuple (E1.19, #2567); the exported form of an outside caller's address is
-// E7.4 (#2432). Until then they are Detection Findings.
+// tuple (E1.19, #2567). Only access.* signals carry an address (E7.4,
+// #2432). Until then they are Detection Findings.
 //
 // Pending are the required attributes the envelope cannot carry yet, each
 // with the producer story that adds the envelope field together with its
@@ -172,7 +175,6 @@ type TypeAttribute struct {
 // can only shrink: table_test.go fails on an entry whose attribute has a
 // source, and on a missing attribute with no entry.
 var Pending = map[TypeAttribute]int{
-	{"access.authz_denied", "src_endpoint"}:      2432,
 	{"resource.rate_limited", "src_endpoint"}:    2567,
 	{"resource.budget_exceeded", "src_endpoint"}: 2567,
 	{"resource.cap_reached", "api"}:              2377,

@@ -79,6 +79,7 @@ libs/rust/local-tools/tests/fixtures/projects/go/go.mod run_tests detection fixt
 libs/rust/local-tools/tests/fixtures/projects/jest/package.json run_tests detection fixture (#1224): a marker the project detector reads; never installed
 libs/rust/local-tools/tests/fixtures/projects/pytest/pyproject.toml run_tests detection fixture (#1224): a marker the project detector reads; never installed
 libs/rust/local-tools/tests/fixtures/projects/vitest/package.json run_tests detection fixture (#1224): a marker the project detector reads; never installed
+libs/rust/untrusted-envelope/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member (ring and serde_json, also in the worker, DeepWiki engine and desktop locks that the cargo entries scan)
 libs/rust/workspace-runner/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/workspace-store/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/model-client/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
@@ -88,7 +89,6 @@ libs/rust/desktop-control/Cargo.toml member of the libs/rust workspace: the /lib
 libs/rust/conversation/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/doc-extract/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/doc-chunk/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
-libs/rust/untrusted-envelope/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member
 libs/rust/office-core/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member; the zavora pins are exact on purpose (ADR-0032 decision 5) and move only by a reviewed PR that reruns the hostile corpus
 libs/rust/office-core/fuzz/Cargo.toml cargo-fuzz harness of office-core, not a workspace member and never built by CI (needs nightly and libFuzzer); it has no dependencies beyond libfuzzer-sys and office-core itself
 libs/rust/pg-migrate/Cargo.toml member of the libs/rust workspace: the /libs/rust entry updates the workspace root, whose Cargo.lock holds the dependencies of every member

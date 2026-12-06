@@ -128,6 +128,18 @@ func (ev *Evaluator) Rules() []Listing {
 	return out
 }
 
+// LongestWindow is the longest window of the registered rules, default or
+// in effect, whichever is longer, and 0 with no rule. The address sweeper
+// (ADR-0058 E7.4) waits at least this long before it truncates a clear
+// client key, so a rule that counts per client key still sees it.
+func (ev *Evaluator) LongestWindow() time.Duration {
+	var longest time.Duration
+	for _, r := range ev.rules {
+		longest = max(longest, r.Window, ev.effective(r).Window)
+	}
+	return longest
+}
+
 func defaults(r Rule) Settings {
 	return Settings{Threshold: r.Threshold, Window: r.Window, MinConfidence: r.MinConfidence, Enabled: true}
 }
