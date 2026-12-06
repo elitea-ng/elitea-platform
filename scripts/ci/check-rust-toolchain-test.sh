@@ -86,7 +86,10 @@ expect "(b) an image without the digest" fail "services/elitea-vector/Containerf
 fresh; edit services/elitea-worker-rust/Containerfile 's/^FROM rust:1\.99\.1-trixie@/FROM rust:1.96.0-trixie@/'
 expect "(b) an image on another version" fail "rust:1.96.0-trixie@"
 fresh; edit services/elitea-doc-extractor/Containerfile 's/@sha256:767c7159[0-9a-f]+ AS runtime-libraries/@sha256:0000000000000000000000000000000000000000000000000000000000000000 AS runtime-libraries/'
-expect "(b) a runtime-libraries stage with another digest" fail "services/elitea-doc-extractor/Containerfile:24"
+# The stage's line comes from the file's content, not a fixed number: a comment
+# edit above it must not break this case.
+runtime_libraries_line="$(grep -n ' AS runtime-libraries$' "$WORK/tree/services/elitea-doc-extractor/Containerfile" | cut -d: -f1)"
+expect "(b) a runtime-libraries stage with another digest" fail "services/elitea-doc-extractor/Containerfile:${runtime_libraries_line}:"
 fresh; edit services/elitea-code-runner/Containerfile 's/^FROM rust:[^ ]+ AS builder/FROM rust:1.99.1-bookworm AS builder/'
 expect "(b) another Debian variant" fail "rust:1.99.1-bookworm"
 fresh; edit services/elitea-vector/Containerfile 's/^FROM rust:[^ ]+ AS toolchain/FROM docker.io\/library\/rust:1.96-trixie AS toolchain/'
