@@ -9,11 +9,14 @@ import {
   subAgentEntryOf,
   type CloudSubAgentLane,
   type DelegationNotice,
+  blockedNoticeOf,
+  type BlockedNotice,
   type SteeringItem,
 } from '@elitea/client-core/stream';
 
-import type { Frame, NodeEvent } from '@/features/chat/frames';
+import type { ExecutionFailed, Frame, NodeEvent } from '@/features/chat/frames';
 import { budgetRefusalText, budgetScopeOf, type BudgetScope } from '@/features/usage/budgetRefusal';
+import { CAP_REACHED_CODE, capReachedNotice } from '@/features/chat/blockedNotice';
 import {
   isToolFrame,
   mergeFanout,
@@ -51,6 +54,21 @@ export interface TurnError {
   retryable: boolean;
   /** Set when a model budget refused the turn (the thread offers the usage card). */
   budget?: BudgetScope;
+  /**
+   * The public failure code of an `execution.failed` frame, when it carried
+   * one (a budget refusal is marked by `budget` instead). ADR-0058 E6.6: the
+   * thread asks the notices route for a failure whose code maps to a notice
+   * kind, or that has no code (a failure node frame); not for another code.
+   */
+  code?: string;
+  /** The run cap a `CAP_REACHED` failure stopped at, when the server named it. */
+  cap?: string;
+  /**
+   * The blocked notice of the failure (client contract 1.72), shown at once:
+   * the failure frame's `response_metadata.blocked_notice`, or the cap stop.
+   * It has no reference yet; the route's notice of its kind adds it.
+   */
+  notice?: BlockedNotice;
 }
 
 export interface TurnState {
@@ -165,6 +183,27 @@ function failureText(content: unknown): string {
   return text.length > MAX_ERROR_TEXT ? `${text.slice(0, MAX_ERROR_TEXT)}…` : text;
 }
 
+/** The public code of a failure, when the frame carried one. */
+function noticeCode(code: string | null | undefined): Pick<TurnError, 'code'> {
+  return typeof code === 'string' && code !== '' ? { code } : {};
+}
+
+/** The error of an `execution.failed` frame (not a stop). */
+function executionFailure(failure: ExecutionFailed): TurnError {
+  const budget = budgetScopeOf(failure.code);
+  if (budget !== null) {
+    // A policy outcome, not a fault: a plain message, and retrying cannot help. `budget` marks it for the notices route.
+    return { message: budgetRefusalText(budget), retryable: false, budget };
+  }
+  const message = failure.safe_message?.trim() || GENERIC_FAILURE;
+  if (failure.code === CAP_REACHED_CODE) {
+    // A cap an administrator set: retrying cannot help; the notice names the cap.
+    const cap = failure.cap?.trim();
+    return { message, retryable: false, code: CAP_REACHED_CODE, notice: capReachedNotice(), ...(cap ? { cap } : {}) };
+  }
+  return { message, retryable: failure.retryable === true, ...noticeCode(failure.code) };
+}
+
 export function reduceTurn(state: TurnState, frame: Frame): TurnState {
   if (frame.kind === 'steer') return withSteering(state, [frame.item]);
   // A settled turn ignores late frames.
@@ -175,22 +214,7 @@ export function reduceTurn(state: TurnState, frame: Frame): TurnState {
       if (frame.failure.code === CANCELLED_CODE) {
         return { ...state, phase: 'done', status: null, error: null, stopped: true };
       }
-      {
-        const budget = budgetScopeOf(frame.failure.code);
-        if (budget !== null) {
-          // A policy outcome, not a fault: a plain message, and retrying cannot help.
-          return { ...state, phase: 'failed', status: null, error: { message: budgetRefusalText(budget), retryable: false, budget } };
-        }
-      }
-      return {
-        ...state,
-        phase: 'failed',
-        status: null,
-        error: {
-          message: frame.failure.safe_message?.trim() || GENERIC_FAILURE,
-          retryable: frame.failure.retryable === true,
-        },
-      };
+      return { ...state, phase: 'failed', status: null, error: executionFailure(frame.failure) };
     case 'replay_reset':
       return { ...state, refreshRequests: state.refreshRequests + 1 };
     case 'other':
@@ -262,11 +286,13 @@ function reduceNode(streaming: TurnState, node: NodeEvent): TurnState {
     return { ...streaming, tools, status: running ? streaming.status : null };
   }
   if (TURN_FAILURE_TYPES.has(node.type)) {
+    // Client contract 1.72: a control that refused the person sends its typed notice, shown at once.
+    const notice = blockedNoticeOf(node.response_metadata);
     return {
       ...streaming,
       phase: 'failed',
       status: null,
-      error: { message: failureText(node.content), retryable: true },
+      error: { message: failureText(node.content), retryable: true, ...(notice === undefined ? {} : { notice }) },
     };
   }
   if (node.type === FRAME_TYPE.AgentHitlInterrupt || node.type === FRAME_TYPE.McpAuthorizationRequired) {
