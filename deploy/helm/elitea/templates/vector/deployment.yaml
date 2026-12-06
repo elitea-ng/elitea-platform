@@ -150,7 +150,7 @@ spec:
             - name: qdrant-api-key
               mountPath: /etc/elitea-vector/qdrant
               readOnly: true
-            {{- if include "elitea.otelMtls" . }}
+            {{- if include "elitea.otelMtlsClients" . }}
             # The OTLP client certificate (templates/otelCollector/certificates.yaml).
             {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "vector") | nindent 12 }}
             {{- end }}
@@ -164,7 +164,7 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
       volumes:
-        {{- if include "elitea.otelMtls" . }}
+        {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "vector") | nindent 8 }}
         {{- end }}
         - name: server-tls

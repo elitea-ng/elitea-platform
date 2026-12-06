@@ -15,6 +15,18 @@ a change to the pipelines (values.yaml otelCollector.config) never touches it.
 {{- end }}
 
 {{/*
+"true" while the components export to that collector with a client
+certificate: elitea.otelMtls, and global.otelEndpoint is not set. With
+global.otelEndpoint the components export to that external collector
+instead (elitea.otelEndpoint), so they get no internal-CA client
+certificate, no client-certificate variables and no relay override: those
+would make the external TLS handshake trust only the internal CA.
+*/}}
+{{- define "elitea.otelMtlsClients" -}}
+{{- if and (include "elitea.otelMtls" .) (not (.Values.global | default dict).otelEndpoint) -}}true{{- end -}}
+{{- end }}
+
+{{/*
 elitea.otelClientComponents — the exporting components that run, as a JSON
 object {valuesKey: secretSuffix}. The DeepWiki and Inventory pods (their
 sub-application host container and their engine container) share one
@@ -86,12 +98,19 @@ Pass (dict "ctx" $ "component" "<valuesKey>").
   readOnly: true
 {{- end }}
 
+{{/* The file mode of the mounted certificate Secrets (otelCollector.mtls.defaultMode). */}}
+{{- define "otel-collector.secretMode" -}}
+{{- $mode := dig "mtls" "defaultMode" 292 .Values.otelCollector -}}
+{{- include "elitea.integer" (dict "field" "otelCollector.mtls.defaultMode" "value" $mode "min" 256 "max" 292) -}}
+{{- end }}
+
 {{- define "elitea.otelClientVolume" -}}
 - name: otel-client-tls
   secret:
     secretName: {{ include "elitea.otelClientSecretName" . }}
-    # Readable by each image's non-root user: the pods set no fsGroup.
-    defaultMode: 0444
+    # otelCollector.mtls.defaultMode: 0444 by default, because the pods set no
+    # fsGroup and each image's non-root user must read the root-owned files.
+    defaultMode: {{ include "otel-collector.secretMode" .ctx }}
 {{- end }}
 
 {{/*

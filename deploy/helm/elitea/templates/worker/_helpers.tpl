@@ -70,5 +70,5 @@ wins when set, which is how an image is pinned by digest or pulled from a mirror
 
 {{/* The worker's metrics port, a TCP port number. */}}
 {{- define "elitea-worker.metricsPort" -}}
-{{- include "elitea.integer" (dict "field" "worker.metrics.port" "value" (dig "metrics" "port" 9464 .Values.worker) "min" 1) -}}
+{{- include "elitea.integer" (dict "field" "worker.metrics.port" "value" (dig "metrics" "port" 9464 .Values.worker) "min" 1 "max" 65535) -}}
 {{- end }}

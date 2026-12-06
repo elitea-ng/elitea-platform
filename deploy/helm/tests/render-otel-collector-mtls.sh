@@ -206,7 +206,65 @@ sys.exit(1 if failures else 0)
 PY
 then ok "mtls render assertions"; else bad "mtls render assertions"; fi
 
+echo "== mtls with global.otelEndpoint: the components export to that collector, with no internal client certificate"
+render "${FULL[@]}" "${MTLS[@]}" --set-string global.otelEndpoint=https://tempo.example.invalid:4317 > "$TMP/external.yaml"
+if grep -q "https://tempo.example.invalid:4317" "$TMP/external.yaml" \
+  && ! grep -qE "OTEL_EXPORTER_OTLP_(CERTIFICATE|CLIENT_CERTIFICATE|CLIENT_KEY)|ELITEA_TRACING_COLLECTOR_ENDPOINT|otel-collector-client-|otel-client-tls" "$TMP/external.yaml"; then
+  ok "external endpoint kept; no client certificate, variable, mount or relay override"
+else
+  bad "global.otelEndpoint with mtls still renders client certificate material or the relay override: $(grep -nE 'OTEL_EXPORTER_OTLP_(CERTIFICATE|CLIENT_)|ELITEA_TRACING_COLLECTOR_ENDPOINT|otel-collector-client-|otel-client-tls' "$TMP/external.yaml" | head -3)"
+fi
+
+echo "== mtls keeps the operator's numbers (the config is re-serialised to add the tls block)"
+cat > "$TMP/numbers.yaml" <<'YAML'
+otelCollector:
+  config: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+    processors:
+      batch:
+        send_batch_size: 1000000
+        send_batch_max_size: 123456789012
+    exporters:
+      debug: {}
+    service:
+      pipelines:
+        traces: {receivers: [otlp], processors: [batch], exporters: [debug]}
+YAML
+render "${SMALL[@]}" "${MTLS[@]}" -f "$TMP/numbers.yaml" --show-only templates/otelCollector/configmap.yaml > "$TMP/numbers-out.yaml"
+if grep -q "send_batch_size: 1000000$" "$TMP/numbers-out.yaml" && grep -q "send_batch_max_size: 123456789012$" "$TMP/numbers-out.yaml" \
+  && ! grep -qE "[0-9]e\+[0-9]" "$TMP/numbers-out.yaml"; then
+  ok "large integers survive the re-serialisation"
+else
+  bad "a number changed form: $(grep -n "send_batch" "$TMP/numbers-out.yaml")"
+fi
+
+echo "== otelCollector.mtls.defaultMode sets every certificate volume's mode (288 = 0440; --set reads 0440 as a string)"
+render "${FULL[@]}" "${MTLS[@]}" --set otelCollector.mtls.defaultMode=288 > "$TMP/mode.yaml"
+if "$PYTHON" - "$TMP/mtls.yaml" "$TMP/mode.yaml" <<'PY'
+import sys, yaml
+def modes(path):
+    out = []
+    for d in yaml.safe_load_all(open(path)):
+        if not d or d.get("kind") != "Deployment":
+            continue
+        for v in d["spec"]["template"]["spec"].get("volumes", []):
+            secret = v.get("secret") or {}
+            name = secret.get("secretName", "")
+            if "otel-collector-client-" in name or name.endswith("otel-collector-server-tls"):
+                out.append(secret.get("defaultMode"))
+    return out
+default, tightened = modes(sys.argv[1]), modes(sys.argv[2])
+assert len(default) >= 8 and set(default) == {0o444}, default
+assert len(tightened) == len(default) and set(tightened) == {0o440}, tightened
+PY
+then ok "0444 by default, 0440 when set, on the collector and every exporter"
+else bad "certificate volume modes do not follow otelCollector.mtls.defaultMode"; fi
+
 echo
 echo "render-otel-collector-mtls: $PASS passed, $FAIL failed"
-if [ "$PASS" -lt 9 ]; then echo "render-otel-collector-mtls: fewer assertions than expected ran" >&2; exit 1; fi
+if [ "$PASS" -lt 12 ]; then echo "render-otel-collector-mtls: fewer assertions than expected ran" >&2; exit 1; fi
 [ "$FAIL" -eq 0 ]

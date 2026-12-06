@@ -288,7 +288,7 @@ spec:
               mountPath: {{ .Values.worker.runtime.spoolRoot }}
             - name: tmp
               mountPath: /tmp
-            {{- if include "elitea.otelMtls" . }}
+            {{- if include "elitea.otelMtlsClients" . }}
             # The OTLP client certificate (templates/otelCollector/certificates.yaml).
             {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "worker") | nindent 12 }}
             {{- end }}
@@ -383,7 +383,7 @@ spec:
               mountPath: /tmp
         {{- end }}
       volumes:
-        {{- if include "elitea.otelMtls" . }}
+        {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "worker") | nindent 8 }}
         {{- end }}
         - name: runtime-config

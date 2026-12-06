@@ -12,8 +12,10 @@
 //!   (`execution::native_agent_lifecycle`), which decides the terminal;
 //! - tool calls by tool class and outcome class — every tool result the
 //!   native agent stream yields (`agents::runtime`);
-//! - sandbox starts and failures by reason — the one sandbox submission
-//!   path (`sandbox::client`).
+//! - sandbox starts and failures by reason — metered once at each public
+//!   submission entry point of `sandbox::client` (plain, with dependencies,
+//!   whole code, compiled snapshot), so an authorization refusal or an
+//!   invalid job counts as a failure too.
 //!
 //! No series carries a user, project, run, execution, tenant or agent: the
 //! registry refuses those label names (`elitea_metrics::FORBIDDEN_LABELS`).
@@ -201,7 +203,7 @@ impl WorkerMetrics {
         let mut registry = Registry::new();
         let commands_claimed = registry.counter(
             "elitea_worker_commands_claimed_total",
-            "Verified agent commands this worker claimed.",
+            "Verified agent commands this worker claimed (accepted claims; a redelivery routed to retry or recovery is not a claim).",
             &[],
             &[],
         );
@@ -235,7 +237,7 @@ impl WorkerMetrics {
             for outcome in OutcomeClass::ALL {
                 tool_calls.push(registry.counter(
                     "elitea_worker_tool_calls_total",
-                    "Tool calls of native runs, by tool class and outcome class.",
+                    "Tool calls of native runs, by tool class and outcome class. Toolkit and MCP tools are not told apart yet and count as tool_class=\"other\"; a tool result is ok or failed.",
                     TOOL_LABELS,
                     &[tool.as_str(), outcome.as_str()],
                 ));
@@ -392,13 +394,73 @@ pub fn queue_wait_from_reply(reply: &str, now_unix_millis: i64) -> Option<Durati
     ))
 }
 
-/// Record one claim attempt of the delivery whose ack subject is `reply`.
-pub(crate) fn record_claim(claimed: bool, reply: &str, now_unix_millis: i64) {
-    if claimed {
-        global().command_claimed(queue_wait_from_reply(reply, now_unix_millis));
-    } else {
-        global().claim_failed();
+/// What one claim RPC means for the claim series.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ClaimRecord {
+    /// Main accepted the claim: this worker now runs the command.
+    Accepted,
+    /// Main answered with another decision (retry later, an active lease,
+    /// recovery, a terminal ack): a redelivery, not a claim. Not counted.
+    NotAClaim,
+    /// The claim RPC failed; the delivery is retried.
+    Failed,
+}
+
+/// Classify a claim RPC's result: `accepted` says whether its decision is the
+/// accepting one.
+pub(crate) fn claim_record<T, E>(result: &Result<T, E>, accepted: fn(&T) -> bool) -> ClaimRecord {
+    match result {
+        Ok(decision) if accepted(decision) => ClaimRecord::Accepted,
+        Ok(_) => ClaimRecord::NotAClaim,
+        Err(_) => ClaimRecord::Failed,
     }
+}
+
+impl WorkerMetrics {
+    /// Record one claim RPC of the delivery whose ack subject is `reply`.
+    /// Only an accepted claim counts and observes the queue wait, so a
+    /// redelivered command is neither a second claim nor a second wait.
+    pub(crate) fn record_claim(&self, record: ClaimRecord, reply: &str, now_unix_millis: i64) {
+        match record {
+            ClaimRecord::Accepted => {
+                self.command_claimed(queue_wait_from_reply(reply, now_unix_millis));
+            }
+            ClaimRecord::NotAClaim => {}
+            ClaimRecord::Failed => self.claim_failed(),
+        }
+    }
+}
+
+/// Record one claim RPC on the process-wide metrics.
+pub(crate) fn record_claim(record: ClaimRecord, reply: &str, now_unix_millis: i64) {
+    global().record_claim(record, reply, now_unix_millis);
+}
+
+/// Meter one sandbox submission: a start, and a failure by reason when it
+/// fails (ADR-0058 E8.9). Each public submission entry point wraps itself in
+/// this exactly once.
+pub(crate) async fn meter_sandbox<T, F>(submission: F) -> Result<T, SandboxCallError>
+where
+    F: Future<Output = Result<T, SandboxCallError>>,
+{
+    meter_sandbox_on(global(), submission).await
+}
+
+async fn meter_sandbox_on<T, F>(
+    metrics: &WorkerMetrics,
+    submission: F,
+) -> Result<T, SandboxCallError>
+where
+    F: Future<Output = Result<T, SandboxCallError>>,
+{
+    metrics.sandbox_started();
+    // Boxed: the compiled-snapshot submission is a large future, and its
+    // callers already box it to keep it off the stack.
+    let result = Box::pin(submission).await;
+    if let Err(error) = &result {
+        metrics.sandbox_failed(sandbox_failure(error));
+    }
+    result
 }
 
 /// The class of a tool, by the names the worker itself serves. Toolkit and
@@ -525,18 +587,46 @@ pub(crate) fn note_run_outcome(outcome: OutcomeClass) {
 
 /// Await one native run and record its duration under the outcome class the
 /// lifecycle noted (`other` when it noted none: a run closed for recovery).
+/// A run whose future is dropped before it ends (worker shutdown, an aborted
+/// task) is recorded too, as `other`, so every timed run is counted once.
 pub(crate) async fn time_run<F: Future>(run: F) -> F::Output {
-    let started = Instant::now();
-    RUN_OUTCOME
+    time_run_on(global(), run).await
+}
+
+async fn time_run_on<F: Future>(metrics: &WorkerMetrics, run: F) -> F::Output {
+    let mut guard = RunTimer {
+        metrics,
+        started: Instant::now(),
+        outcome: None,
+    };
+    let (output, outcome) = RUN_OUTCOME
         .scope(Cell::new(OutcomeClass::Other), async move {
             let output = run.await;
             let outcome = RUN_OUTCOME
                 .try_with(Cell::get)
                 .unwrap_or(OutcomeClass::Other);
-            global().run_finished(outcome, started.elapsed());
-            output
+            (output, outcome)
         })
-        .await
+        .await;
+    guard.outcome = Some(outcome);
+    output
+}
+
+/// Records the timed run when it is dropped: under the noted outcome when the
+/// run ended, as `other` when its future was dropped first.
+struct RunTimer<'a> {
+    metrics: &'a WorkerMetrics,
+    started: Instant,
+    outcome: Option<OutcomeClass>,
+}
+
+impl Drop for RunTimer<'_> {
+    fn drop(&mut self) {
+        self.metrics.run_finished(
+            self.outcome.unwrap_or(OutcomeClass::Other),
+            self.started.elapsed(),
+        );
+    }
 }
 
 #[cfg(test)]
@@ -635,6 +725,82 @@ mod tests {
         assert_eq!(
             sandbox_failure(&SandboxCallError::coded(tonic::Code::Internal)),
             SandboxFailure::Other
+        );
+    }
+
+    #[test]
+    fn only_an_accepted_claim_counts() {
+        let accepted = |decision: &bool| *decision;
+        assert_eq!(
+            claim_record::<bool, ()>(&Ok(true), accepted),
+            ClaimRecord::Accepted
+        );
+        assert_eq!(
+            claim_record::<bool, ()>(&Ok(false), accepted),
+            ClaimRecord::NotAClaim
+        );
+        assert_eq!(
+            claim_record::<bool, ()>(&Err(()), accepted),
+            ClaimRecord::Failed
+        );
+
+        let metrics = WorkerMetrics::new();
+        let reply = "$JS.ACK.ELITEA_RT.worker-d.1.42.7.1700000000000000000.0";
+        // Five redeliveries while another worker holds the lease, then the claim.
+        for _ in 0..5 {
+            metrics.record_claim(ClaimRecord::NotAClaim, reply, 1_700_000_009_000);
+        }
+        metrics.record_claim(ClaimRecord::Accepted, reply, 1_700_000_009_000);
+        metrics.record_claim(ClaimRecord::Failed, reply, 1_700_000_009_000);
+        assert_eq!(metrics.commands_claimed.get(), 1);
+        assert_eq!(metrics.queue_wait.count(), 1);
+        assert_eq!(metrics.claim_failures.get(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_sandbox_submission_is_metered_once_whatever_fails() {
+        let metrics = WorkerMetrics::new();
+        let ok: Result<u8, SandboxCallError> = meter_sandbox_on(&metrics, async { Ok(1) }).await;
+        assert!(ok.is_ok());
+        // An authorization refusal before any supervisor call is still a failure.
+        let refused: Result<u8, SandboxCallError> =
+            meter_sandbox_on(&metrics, async { Err(SandboxCallError::Rejected) }).await;
+        assert!(refused.is_err());
+        let invalid: Result<u8, SandboxCallError> =
+            meter_sandbox_on(&metrics, async { Err(SandboxCallError::Invalid) }).await;
+        assert!(invalid.is_err());
+        assert_eq!(metrics.sandbox_starts.get(), 3);
+        assert_eq!(
+            metrics.sandbox_failures[SandboxFailure::Rejected.index()].get(),
+            1
+        );
+        assert_eq!(
+            metrics.sandbox_failures[SandboxFailure::Invalid.index()].get(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_dropped_run_is_recorded_as_other() {
+        let metrics = WorkerMetrics::new();
+        let other = OutcomeClass::Other.index();
+        {
+            let run = time_run_on(&metrics, std::future::pending::<()>());
+            let mut run = std::pin::pin!(run);
+            // Poll once so the run has started, then drop it unfinished.
+            let pending = std::future::poll_fn(|cx| {
+                std::task::Poll::Ready(run.as_mut().poll(cx).is_pending())
+            })
+            .await;
+            assert!(pending);
+        }
+        assert_eq!(metrics.run_duration[other].count(), 1);
+        time_run_on(&metrics, async { note_run_outcome(OutcomeClass::Ok) }).await;
+        assert_eq!(metrics.run_duration[OutcomeClass::Ok.index()].count(), 1);
+        assert_eq!(
+            metrics.run_duration[other].count(),
+            1,
+            "an ended run is recorded once"
         );
     }
 

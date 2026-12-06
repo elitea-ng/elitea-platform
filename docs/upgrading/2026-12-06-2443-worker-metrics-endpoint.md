@@ -16,7 +16,7 @@
   `networkPolicies.metricsFrom` and nothing else. With `metricsFrom` empty
   (the default) the worker still admits no inbound connection.
 - New keys: `worker.metrics.enabled` (default `true`) and
-  `worker.metrics.port`.
+  `worker.metrics.port` (1 to 65535).
 
 **Who is affected.** Every install with the worker on: one rollout of the
 worker on upgrade. Nothing scrapes the port until you allow a scraper.

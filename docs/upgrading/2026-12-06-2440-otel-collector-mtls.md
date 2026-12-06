@@ -29,8 +29,13 @@
   - fails the render without the cert-manager API (`cert-manager.io/v1`),
     naming `certManager.issuers.create`. Rendering offline: pass
     `--api-versions cert-manager.io/v1`.
+- With `global.otelEndpoint` set, the components keep exporting to it: no
+  client certificate, client-certificate variables or relay override.
+- With the switch on, `otelCollector.config` is re-serialised to add the TLS
+  block: its comments and key order are not kept (values are).
 - New keys under `otelCollector.mtls`: `enabled`, `issuerRef`, `duration`
-  (2160h), `renewBefore` (720h), `reloadInterval`, `clientMountPath`.
+  (2160h), `renewBefore` (720h), `reloadInterval`, `clientMountPath`,
+  `defaultMode` (0444; 0440 with an `fsGroup`).
 
 **Who is affected.** Nobody by default. Do not turn the switch on yet: the
 platform's own exporters still speak OTLP/HTTP and learn OTLP/gRPC with a

@@ -116,23 +116,23 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.scheduler.resources | nindent 12 }}
-          {{- if or .Values.natsClient.tls.enabled (include "elitea.otelMtls" .) }}
+          {{- if or .Values.natsClient.tls.enabled (include "elitea.otelMtlsClients" .) }}
           volumeMounts:
             {{- if .Values.natsClient.tls.enabled }}
             # The scheduler's NATS client certificate (templates/natsClient.yaml).
             {{- include "elitea.natsClientVolumeMount" . | nindent 12 }}
             {{- end }}
-            {{- if include "elitea.otelMtls" . }}
+            {{- if include "elitea.otelMtlsClients" . }}
             # The OTLP client certificate (templates/otelCollector/certificates.yaml).
             {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "scheduler") | nindent 12 }}
             {{- end }}
           {{- end }}
-      {{- if or .Values.natsClient.tls.enabled (include "elitea.otelMtls" .) }}
+      {{- if or .Values.natsClient.tls.enabled (include "elitea.otelMtlsClients" .) }}
       volumes:
         {{- if .Values.natsClient.tls.enabled }}
         {{- include "elitea.natsClientVolume" (dict "secretName" (printf "%s-nats-client-tls" (include "elitea-scheduler.fullname" .))) | nindent 8 }}
         {{- end }}
-        {{- if include "elitea.otelMtls" . }}
+        {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "scheduler") | nindent 8 }}
         {{- end }}
       {{- end }}

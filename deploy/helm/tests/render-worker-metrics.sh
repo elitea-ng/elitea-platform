@@ -123,6 +123,15 @@ else
   bad "refused without naming worker.metrics.port: $(tail -1 "$TMP/badport.err")"
 fi
 
+echo "== a port above 65535 is refused"
+if render bigport --set worker.metrics.port=90000; then
+  bad "worker.metrics.port=90000 rendered"
+elif grep -qF "worker.metrics.port must be at most 65535" "$TMP/bigport.err"; then
+  ok "refused, naming worker.metrics.port and its limit"
+else
+  bad "refused for another reason: $(tail -1 "$TMP/bigport.err")"
+fi
+
 echo
 echo "render-worker-metrics: $PASS passed, $FAIL failed (floor $EXPECTED_ASSERTIONS)"
 if [ $((PASS + FAIL)) -lt "$EXPECTED_ASSERTIONS" ]; then

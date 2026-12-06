@@ -30,8 +30,11 @@ spec:
   issuerRef:
     {{- include "elitea.issuerRef" (dict "ctx" $ "ref" $m.issuerRef "ca" "internal") | nindent 4 }}
     group: cert-manager.io
+{{- /* With global.otelEndpoint the components export elsewhere: no client certificates. */}}
+{{- if include "elitea.otelMtlsClients" . }}
 {{- range $component, $_ := (include "elitea.otelClientComponents" . | fromJson) }}
 ---
 {{ include "elitea.otelClientCertificate" (dict "ctx" $ "component" $component) }}
+{{- end }}
 {{- end }}
 {{- end }}

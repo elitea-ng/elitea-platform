@@ -8657,6 +8657,14 @@ otelCollector:
     reloadInterval: 1h
     # Where each exporting container mounts its client certificate Secret.
     clientMountPath: /etc/elitea/otel-client
+    # File mode of the mounted certificate Secrets (the keys included), in the
+    # collector and in every exporting pod. 0444, like the chart's other
+    # mounted client material: the kubelet owns the files as root, these pods
+    # run as non-root without an fsGroup, so the other-read bit is what
+    # reaches the process. Set podSecurityContext.fsGroup on each pod and
+    # lower this to 0440 to tighten it. A file mode cannot separate code that
+    # runs inside the same process (the worker's in-process toolkits).
+    defaultMode: 0444
 
   # The collector's own config (mounted at /etc/otel-collector-config.yaml).
   # Identical in shape to deploy/otel-collector-config.yaml so the compose and

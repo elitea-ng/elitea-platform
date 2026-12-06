@@ -151,7 +151,7 @@ spec:
                 fieldRef:
                   fieldPath: metadata.name
             {{- end }}
-            {{- if include "elitea.otelMtls" . }}
+            {{- if include "elitea.otelMtlsClients" . }}
             # Traces to the bundled collector over mTLS (otelCollector.mtls.enabled).
             {{- include "elitea.otelEnv" . | trim | nindent 12 }}
             {{- end }}
@@ -171,7 +171,7 @@ spec:
             - name: public-keys
               mountPath: /etc/elitea-egress-proxy/keys
               readOnly: true
-            {{- if include "elitea.otelMtls" . }}
+            {{- if include "elitea.otelMtlsClients" . }}
             # The OTLP client certificate (templates/otelCollector/certificates.yaml).
             {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "egressProxy") | nindent 12 }}
             {{- end }}
@@ -185,7 +185,7 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
       volumes:
-        {{- if include "elitea.otelMtls" . }}
+        {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "egressProxy") | nindent 8 }}
         {{- end }}
         - name: public-keys

@@ -66,7 +66,7 @@ The worker has no free env map, so it takes the derived value only.
 {{- with include "elitea.otelEndpoint" . }}
 - name: OTEL_EXPORTER_OTLP_ENDPOINT
   value: {{ . | quote }}
-{{- if include "elitea.otelMtls" $ }}
+{{- if include "elitea.otelMtlsClients" $ }}
 {{- include "elitea.otelClientEnv" $ }}
 {{- end }}
 {{- else }}
@@ -180,7 +180,7 @@ the values (it is the first template Helm renders).
 {{- end -}}
 {{- /* otelCollector.mtls.enabled: the client certificate files (each pod
        mounts its own Secret at the same path, templates/otelCollector/_tls.tpl). */ -}}
-{{- if include "elitea.otelMtls" $ -}}
+{{- if include "elitea.otelMtlsClients" $ -}}
 {{- range $k, $val := (include "elitea.otelClientEnvMap" $ | fromYaml) -}}
 {{- if not (hasKey $env $k) -}}{{- $_ := set $env $k $val -}}{{- end -}}
 {{- end -}}
@@ -189,7 +189,7 @@ the values (it is the first template Helm renders).
 {{- /* elitea-main's browser-trace relay (internal/api/v2/tracing) posts
        OTLP/HTTP; with the services on gRPC it keeps the plain HTTP port.
        It forwards what a signed-in browser posted, not a service hop. */ -}}
-{{- if and (include "elitea.otelMtls" .) (not (get $mainEnv "ELITEA_TRACING_COLLECTOR_ENDPOINT")) -}}
+{{- if and (include "elitea.otelMtlsClients" .) (not (get $mainEnv "ELITEA_TRACING_COLLECTOR_ENDPOINT")) -}}
 {{- $_ := set $mainEnv "ELITEA_TRACING_COLLECTOR_ENDPOINT" (printf "http://%s:%v" (include "otel-collector.fullname" .) $v.otelCollector.service.httpPort) -}}
 {{- end -}}
 {{- end }}

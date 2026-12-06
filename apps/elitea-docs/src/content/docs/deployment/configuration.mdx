@@ -292,6 +292,11 @@ Telemetry from a service to the collector is an internal hop, so the collector c
 | `otelCollector.mtls.duration` / `renewBefore` | `2160h` / `720h` | Lifetime of each certificate, and how long before expiry cert-manager renews it. |
 | `otelCollector.mtls.reloadInterval` | `1h` | How often the collector re-reads its server certificate and key. |
 | `otelCollector.mtls.clientMountPath` | `/etc/elitea/otel-client` | Where each exporting container mounts its certificate. |
+| `otelCollector.mtls.defaultMode` | `0444` | File mode of the mounted certificate Secrets. The pods run as non-root without an `fsGroup`, so the read bit for other users is the one that reaches them. Set `podSecurityContext.fsGroup` and lower this to `0440` to tighten it. |
+
+With `global.otelEndpoint` set, the components export to that collector instead, so the chart gives them no client certificate, none of the three variables and no relay override; the bundled collector still requires a certificate from anything that reaches it.
+
+With the switch on, the chart reads `otelCollector.config` and writes it back with the TLS block added, so its comments and key order are not kept in the rendered ConfigMap (values are).
 
 cert-manager renews each Secret in place. The collector reloads its files; an exporting pod picks up its renewed pair at its next restart, so roll the workloads within `renewBefore` of a renewal (any upgrade does).
 
@@ -344,15 +349,15 @@ The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METR
 
 | Series | Type | Labels |
 |---|---|---|
-| `elitea_worker_commands_claimed_total` | counter | none |
+| `elitea_worker_commands_claimed_total` | counter | none (claims elitea-main accepted; a redelivery it routes to retry or recovery is not counted) |
 | `elitea_worker_command_claim_failures_total` | counter | none |
-| `elitea_worker_command_queue_wait_seconds` | histogram | none (the time from the command's publication on the stream to its claim) |
+| `elitea_worker_command_queue_wait_seconds` | histogram | none (the time from the command's publication on the stream to its accepted claim) |
 | `elitea_worker_run_duration_seconds` | histogram | `outcome` |
 | `elitea_worker_tool_calls_total` | counter | `tool_class`, `outcome` |
 | `elitea_worker_sandbox_starts_total` | counter | none |
 | `elitea_worker_sandbox_failures_total` | counter | `reason` |
 
-Every label is a closed list, and every series exists at zero from the first scrape. `outcome` is `ok`, `failed`, `cancelled`, `timeout`, `refused` (a run refused before any model call: an unsupported capability, invalid input, a limit, a broken composition) or `other` (a run handed to recovery). `tool_class` is `builtin`, `toolkit`, `code`, `mcp` or `other` (today the worker tells its own built-in tools and the code sandbox apart by name; toolkit and MCP tools carry names their owners chose and count as `other`); a tool result with an `error` member counts as `failed`. `reason` is `invalid`, `authorization`, `rejected`, `deadline_exceeded`, `unavailable`, `resource_exhausted`, `permission_denied`, `failed_precondition`, `invalid_receipt` or `other`. No series is labelled by user, project, run, execution, tenant or agent.
+Every label is a closed list, and every series exists at zero from the first scrape. `outcome` is `ok`, `failed`, `cancelled`, `timeout`, `refused` (a run refused before any model call: an unsupported capability, invalid input, a limit, a broken composition) or `other` (a run handed to recovery, or one the worker stopped before it ended, at shutdown for example). A sandbox start is counted once per submission, and a submission that elitea-main refuses to authorize or that is invalid counts as a failure too. `tool_class` is `builtin`, `toolkit`, `code`, `mcp` or `other` (today the worker tells its own built-in tools and the code sandbox apart by name; toolkit and MCP tools carry names their owners chose and count as `other`, so the `toolkit` and `mcp` series stay at zero for now: watch `other` for them); a tool result with an `error` member counts as `failed`, any other as `ok`, so a tool series is never `cancelled`, `timeout` or `refused` (those classes are the run's). `reason` is `invalid`, `authorization`, `rejected`, `deadline_exceeded`, `unavailable`, `resource_exhausted`, `permission_denied`, `failed_precondition`, `invalid_receipt` or `other`. No series is labelled by user, project, run, execution, tenant or agent.
 
 ## Export audit evidence to a SIEM
 

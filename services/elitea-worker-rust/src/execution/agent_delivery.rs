@@ -723,8 +723,12 @@ where
             .claim_agent_delivery(&verified, now_unix_millis)
             .await;
         // ADR-0058 E8.9: claims, claim failures and the queue wait.
+        // Only an accepted claim counts: a redelivery Main routes to retry or
+        // recovery is not a second claim of the command.
         crate::metrics::record_claim(
-            decision.is_ok(),
+            crate::metrics::claim_record(&decision, |decision| {
+                matches!(decision, AgentClaimDecision::Accepted(_))
+            }),
             &delivery.coordinates().reply,
             now_unix_millis,
         );
@@ -755,7 +759,13 @@ where
             .claim_agent_checkpoint_delivery(&verified, now_unix_millis)
             .await;
         crate::metrics::record_claim(
-            decision.is_ok(),
+            crate::metrics::claim_record(&decision, |decision| {
+                matches!(
+                    decision,
+                    CheckpointClaimDecision::Ordinary(ordinary)
+                        if matches!(**ordinary, AgentClaimDecision::Accepted(_))
+                )
+            }),
             &delivery.coordinates().reply,
             now_unix_millis,
         );

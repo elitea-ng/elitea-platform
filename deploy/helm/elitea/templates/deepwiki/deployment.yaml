@@ -175,7 +175,7 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            {{- if include "elitea.otelMtls" . }}
+            {{- if include "elitea.otelMtlsClients" . }}
             # The OTLP client certificate (templates/otelCollector/certificates.yaml),
             # one per pod: the host and the engine container share it.
             {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "deepwiki") | nindent 12 }}
@@ -286,7 +286,7 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            {{- if include "elitea.otelMtls" . }}
+            {{- if include "elitea.otelMtlsClients" . }}
             # The OTLP client certificate (templates/otelCollector/certificates.yaml),
             # one per pod: the host and the engine container share it.
             {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "deepwiki") | nindent 12 }}
@@ -310,7 +310,7 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        {{- if include "elitea.otelMtls" . }}
+        {{- if include "elitea.otelMtlsClients" . }}
         {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "deepwiki") | nindent 8 }}
         {{- end }}
         - name: scratch

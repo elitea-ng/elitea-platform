@@ -87,8 +87,9 @@ spec:
         - name: tls
           secret:
             secretName: {{ include "otel-collector.serverSecretName" . }}
-            # The contrib image runs as uid 10001 and the pod sets no fsGroup.
-            defaultMode: 0444
+            # otelCollector.mtls.defaultMode (0444: the contrib image runs as
+            # uid 10001 and the pod sets no fsGroup).
+            defaultMode: {{ include "otel-collector.secretMode" . }}
         {{- end }}
         {{- with .Values.otelCollector.extraVolumes }}
         {{- toYaml . | nindent 8 }}
