@@ -72,7 +72,7 @@ const OTEL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 /// Elitea-owned crates whose events are reviewed for field safety. The Worker
 /// and the libraries it hosts (ADR-0027) share one level; every other crate
 /// stays off.
-pub(crate) const OWNED_TARGETS: [&str; 6] = [
+pub(crate) const OWNED_TARGETS: [&str; 7] = [
     "elitea_worker_rust",
     "elitea_agent_runtime",
     "elitea_vector_index",
@@ -82,6 +82,11 @@ pub(crate) const OWNED_TARGETS: [&str; 6] = [
     // FU-299: fault lines take the caller's target; listed because it links
     // `tracing` (every hosted crate that does is owned).
     "elitea_faults",
+    // ADR-0058 E8.6a2: the gRPC hop spans of the worker's clients (artifact
+    // store, internal tools, output stream, extractor). Field-safe: a span
+    // carries the method and the status code name only. Unlisted, the filter
+    // would drop them and the worker's hops would never reach a collector.
+    "elitea_trace_grpc",
 ];
 
 /// The Worker's safe cause renderers for `elitea_faults::fault!` (FU-299).
