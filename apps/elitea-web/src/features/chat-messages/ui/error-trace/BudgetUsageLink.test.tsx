@@ -5,6 +5,11 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { parseBlockedNotice } from '@elitea/client-core/stream';
+
+import { blockedNoticeExampleValues } from '@/test/blockedNoticeExamples';
+
+import { AnswerGuardrails } from '../chat-box/AnswerGuardrails';
 import {
   BudgetUsageLink,
   budgetUsageHref,
@@ -14,6 +19,19 @@ import {
 } from './BudgetUsageLink';
 
 describe('BudgetUsageLink (#6732)', () => {
+  it('stays beside the budget_exceeded blocked notice (ADR-0058 E6.3)', () => {
+    const notice = parseBlockedNotice(blockedNoticeExampleValues().BlockedNoticeBudgetExceeded);
+    const answer = { taskId: 'run-1', exception: 'Budget used up.', failureCode: 'PROJECT_BUDGET_EXHAUSTED', blockedNotice: notice };
+    render(
+      <>
+        <AnswerGuardrails answer={answer} projectId={undefined} settled><p>generic runtime error</p></AnswerGuardrails>
+        <BudgetUsageLink code="PROJECT_BUDGET_EXHAUSTED" />
+      </>,
+    );
+    expect(screen.getByTestId('blocked-notice')).toHaveTextContent('The usage budget for this work is used up.');
+    expect(screen.getByTestId('budget-usage-link')).toHaveTextContent('View project usage');
+  });
+
   it('names the member scope', () => {
     render(<BudgetUsageLink code="MEMBER_BUDGET_EXHAUSTED" />);
     const link = screen.getByTestId('budget-usage-link');

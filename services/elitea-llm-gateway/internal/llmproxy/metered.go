@@ -311,7 +311,7 @@ func (h *Handler) MeteredAdmit(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Retry-After", strconv.FormatInt(int64(v.retryAfter/time.Second)+1, 10))
 		}
 		h.publishRefusal(ctx, v) // delivered here (resource_signal.go)
-		writeBudgetRefusal(w, v)
+		writeBudgetRefusal(w, v, deliveredRefusalReference(ctx, v))
 		return
 	}
 
@@ -395,7 +395,7 @@ func (h *Handler) MeteredSettle(w http.ResponseWriter, r *http.Request) {
 	case billRefused:
 		// The gateway is draining: nothing was billed, and the worker's retry
 		// with the same event id lands on a replica that is not.
-		writeBudgetRefusal(w, budgetEnforcementPendingVerdict)
+		writeBudgetRefusal(w, budgetEnforcementPendingVerdict, "")
 		return
 	case billNotBillable:
 		// No budget gate on this deployment: the operation was admitted
