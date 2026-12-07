@@ -232,6 +232,8 @@ The types, their default severities and the floor types are listed in [Security 
 
 **Floor types are always exported.** A `security_signal` event of a floor type (every `platform.*` type except `platform.sink_test`, and `access.break_glass_activated`, `access.break_glass_refused` and `access.break_glass_review_overdue`) and every `chain.checkpoint` event pass any sink filter of minimum severity, categories or projects.
 
+A signal raised inside a traced request carries the request's W3C trace id as `correlation.trace_id`: the id the producer named or, when it named none, the trace of the request's span. A signal raised with no valid span has no `correlation.trace_id`; no id is made up for it (unlike an `admin_audit` event, which gets a random one). The ledger also stores the id in a searchable column for joins with the trace and the gateway request log (see [Security signal ledger](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-ledger)).
+
 A signal about untrusted content carries `actor.role` as `affected` (the actor's run met the thing) or `subject` (the actor did the thing). The ledger names a person by a surrogate, never by a clear user id or email. On the export the surrogate is resolved for the sink (see [Signals on the export](#signals-on-the-export)).
 
 ### Signals on the export

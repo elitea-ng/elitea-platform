@@ -319,6 +319,8 @@ Each carries the labels `http_method`, `http_route` (the registered route patter
 
 The metrics are read locally from the listener and are never sent anywhere, so `OTEL_SDK_DISABLED` and the OTLP endpoint do not affect them: those two govern trace export only.
 
+The LLM gateway serves its own Prometheus text on `GET /metrics` of its listener: requests, latency and refusals by route class and reason, guardrail outcomes, and requests, errors and latency by provider and by model, prompt and completion tokens, time to first token of streamed responses and guardrail latency by stage. The `model` label is limited to the global model catalogue (`gateway.gateway_models`) and to 500 distinct names per replica; any other model is `other`. No gateway series is labelled by user, project, agent, key or prompt. The families, their labels and buckets are listed in [Gateway metrics](/admin/llm-proxy#gateway-metrics).
+
 ## Export audit evidence to a SIEM
 
 Set any of these as `main.env` keys. Both endpoints empty (the default) means export is off: no relay starts and nothing dials out. The metrics listener still opens when its address is set (see [Metrics](#metrics)). A bad value refuses the boot. What the export does and does not guarantee is in [Audit trail](/admin/audit-trail#export-to-your-siem); the event format is in the [audit event schema reference](/reference/audit-event-schema).
