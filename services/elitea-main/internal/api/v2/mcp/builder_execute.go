@@ -114,6 +114,15 @@ func WithBuilderChangesetStore(store BuilderChangesetStore) Option {
 	}
 }
 
+// WithPipelineDraftStore configures a custom PipelineDraftStore (used by tests).
+func WithPipelineDraftStore(store PipelineDraftStore) Option {
+	return func(h *Handler) {
+		if store != nil {
+			h.pipelineDrafts = store
+		}
+	}
+}
+
 // WithBuilderAuditRecorder configures the audit event recorder for builder_apply.
 func WithBuilderAuditRecorder(rec audit.Recorder) Option {
 	return func(h *Handler) {
@@ -263,6 +272,20 @@ func (h *Handler) executeBuilderOperation(
 			return jsonExecution(http.StatusForbidden, map[string]any{"error": "insufficient project permissions for builder_ref"})
 		}
 		return h.executeBuilderRef(args)
+	case internalBuilderGetPipelineDocs:
+		return h.executeGetPipelineDocs(actorPermissions, args)
+	case internalBuilderDraftPipelineInit:
+		return h.executeDraftPipelineInit(ctx, projectID, actorID, actorPermissions, args)
+	case internalBuilderAddOrUpdateNodes:
+		return h.executeAddOrUpdateNodes(ctx, projectID, actorID, actorPermissions, args)
+	case internalBuilderConnectEdges:
+		return h.executeConnectEdges(ctx, projectID, actorID, actorPermissions, args)
+	case internalBuilderValidatePipelineYAML:
+		return h.executeValidatePipelineYAML(ctx, projectID, actorID, actorPermissions, args)
+	case internalBuilderSavePipeline:
+		return h.executeSavePipeline(ctx, projectID, actorID, actorPermissions, args)
+	case internalBuilderRunPipeline:
+		return h.executeRunPipeline(r, projectID, actorID, actorPermissions, args)
 	default:
 		return internalNotificationBadRequest("unknown builder operation")
 	}
@@ -585,6 +608,27 @@ func (h *Handler) findToolkits(ctx context.Context, projectID, actorID int64, qu
 				q.Set("query", query)
 			}
 			res, err := invokeInternalHandler(listCtx, http.MethodGet, q, nil, map[string]string{"projectID": strconv.FormatInt(projectID, 10)}, pgExec.handler.List)
+			if err == nil && res.status < http.StatusBadRequest {
+				rows := extractRowList(res.body)
+				out := make([]map[string]any, 0, len(rows))
+				for _, row := range rows {
+					out = append(out, map[string]any{
+						"id":          row["id"],
+						"entity_type": "toolkit",
+						"name":        row["name"],
+						"type":        row["type"],
+					})
+				}
+				return out, nil
+			}
+		} else {
+			execArgs := map[string]any{
+				"limit": limit,
+			}
+			if query != "" {
+				execArgs["query"] = query
+			}
+			res, err := h.internalToolkits.Execute(ctx, projectID, actorID, internalListToolkits, execArgs)
 			if err == nil && res.status < http.StatusBadRequest {
 				rows := extractRowList(res.body)
 				out := make([]map[string]any, 0, len(rows))

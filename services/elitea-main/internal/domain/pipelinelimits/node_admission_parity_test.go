@@ -56,4 +56,9 @@ func TestSaveAdmissionMatchesTheSharedNodeTypeContract(t *testing.T) {
 			t.Errorf("type %s: code = %s, want %s", nodeType, api.Code, pipelinelimits.CodeNodeTypeUnsupported)
 		}
 	}
+	wantRefused := append([]string{}, contract.Refused...)
+	sort.Strings(wantRefused)
+	if got := pipelinelimits.RefusedNodeTypes(); !reflect.DeepEqual(got, wantRefused) {
+		t.Fatalf("refused node types = %v, contract refused = %v", got, wantRefused)
+	}
 }

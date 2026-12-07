@@ -600,6 +600,15 @@ var endpointOperations = map[string]EndpointOperationPolicy{
 	"builder_propose": {Class: OBOOpBuild},
 	"builder_apply":   {Class: OBOOpBuild},
 
+	// Multi-step pipeline authoring & on-demand docs (RFC §4 / PR 3-D)
+	"get_pipeline_docs":      {Class: OBOOpRead},
+	"validate_pipeline_yaml": {Class: OBOOpRead},
+	"draft_pipeline_init":    {Class: OBOOpBuild},
+	"add_or_update_nodes":    {Class: OBOOpBuild},
+	"connect_edges":          {Class: OBOOpBuild},
+	"save_pipeline":          {Class: OBOOpBuild},
+	"run_pipeline":           {Class: OBOOpRun},
+
 	// Internal discovery
 	"get_prompt_lib_tags":           {Class: OBOOpRead},
 	"get_prompt_lib_search_options": {Class: OBOOpRead},

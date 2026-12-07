@@ -126,12 +126,14 @@ func TestUnifiedBuilderSchemasAndCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builder tools: %v", err)
 	}
-	if len(tools) != 5 {
-		t.Fatalf("expected 5 builder tools, got %d", len(tools))
+	if len(tools) != 12 {
+		t.Fatalf("expected 12 builder tools, got %d", len(tools))
 	}
 	propNamePattern := regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
 	wantNames := map[string]bool{
 		"builder_find": true, "builder_read": true, "builder_propose": true, "builder_apply": true, "builder_ref": true,
+		"get_pipeline_docs": true, "draft_pipeline_init": true, "add_or_update_nodes": true,
+		"connect_edges": true, "validate_pipeline_yaml": true, "save_pipeline": true, "run_pipeline": true,
 	}
 	for _, tool := range tools {
 		if !wantNames[tool.Name] {

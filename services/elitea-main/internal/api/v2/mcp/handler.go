@@ -242,6 +242,7 @@ type Handler struct {
 	// same encrypted-vault handler instance as the current REST surface.
 	internalSecrets   internalSecretExecutor
 	builderChangesets BuilderChangesetStore
+	pipelineDrafts    PipelineDraftStore
 	builderAudit      audit.Recorder
 	builderSessions   builderSessionTracker
 }
@@ -398,6 +399,7 @@ func NewHandler(
 		handler.internalApplications = newPostgresInternalApplicationExecutor(pool)
 		handler.internalSkills = newPostgresInternalSkillExecutor(pool)
 		handler.builderChangesets = NewPostgresBuilderChangesetStore(pool)
+		handler.pipelineDrafts = NewPostgresPipelineDraftStore(pool)
 		handler.builderAudit = audit.NewPostgresRecorder(pool, nil)
 	}
 	for _, opt := range opts {
