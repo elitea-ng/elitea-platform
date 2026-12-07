@@ -45,6 +45,7 @@ import (
 	v2apps "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	v2applicationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
 	v2artifacts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
+	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	v2budgets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/budgets"
@@ -960,6 +961,10 @@ type RouterConfig struct {
 	// composition root builds it over the same gate the runtime admission
 	// checks. The routes are always mounted; nil answers 503 on each.
 	ExecutionSuspensions *v2safety.Handler
+	// AuditChain serves the audit export chain state and the re-anchor
+	// (ADR-0058 E4.15a, issue 2571). The routes are always mounted; nil
+	// answers 503 on each.
+	AuditChain *v2auditchain.Handler
 	// SecuritySignalStore is the store behind the security signal read API
 	// (ADR-0058 E5.2a, issue 2404). nil reads the ledger through Pool (the
 	// production composition); tests set a fake. With neither, the routes
@@ -3836,6 +3841,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					view := central(v2security.PermissionView)
 					r.With(view).Get(v2security.AdminListPath, signals.AdminList)
 					r.With(view).Get(v2security.AdminDetailPath, signals.AdminDetail)
+				}
+
+				// The audit export chains (ADR-0058 section 6, E4.15a, issue
+				// 2571): the breaks, and the re-anchor that acknowledges one.
+				// Behind security.signals.manage in the administration mode;
+				// a re-anchor is a detection-weakening change and has an
+				// elevation action entry that denies it to an elevation.
+				// Mounted unconditionally: a nil handler answers 503.
+				{
+					manage := central(adminaccess.SecuritySignalsManage)
+					r.With(manage).Get(v2auditchain.StatePath, cfg.AuditChain.State)
+					r.With(manage).Post(v2auditchain.ReanchorPath, cfg.AuditChain.Reanchor)
 				}
 
 				// The cross-project agent registry (ADR-0040 decision 1),

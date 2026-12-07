@@ -3340,6 +3340,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		CredentialConsent:             credentialConsentHandler,
 		ExternalAgentIdentityAdmin:    agentIdentity.ExternalAdmin,
 		ExecutionSuspensions:          executionSuspensions.handler,
+		AuditChain:                    auditChainHandler(pool, installedSecuritySignals.Load(), auditRecorder),
 		SuspensionService:             executionSuspensions.service,
 		MandateAttachments:            governedTriggers.Attachments,
 		AgentHeartbeatMandates:        governedTriggers.Runs,

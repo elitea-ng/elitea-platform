@@ -405,6 +405,10 @@ func actionRows() []Action {
 		put(admin("/platform_routines/administration/{id}"), ConfigurationSchedulingSchedulesEdit),
 		put(admin("/native_clients/administration/{clientID}"), ConfigurationNativeClients),
 		del(admin("/native_clients/administration/{clientID}"), ConfigurationNativeClients),
+		// The chain re-anchor (ADR-0058 E4.15a): a detection-weakening
+		// change of security.signals.manage, so `deny` under an elevation
+		// (decision 8 rule 7).
+		post(admin("/audit_export/chain_reanchor"), SecuritySignalsManage).elevation(deny),
 		post(admin("/microsoft_oauth_apps"), ConfigurationMicrosoftApps),
 		put(admin("/microsoft_oauth_apps/settings"), ConfigurationMicrosoftApps),
 		put(admin("/microsoft_oauth_apps/{id}"), ConfigurationMicrosoftApps),
