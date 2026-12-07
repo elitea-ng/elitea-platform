@@ -206,10 +206,14 @@ fn main() {
         }
         match skill_script_exec::run_from_request(&request) {
             Ok(receipt) => {
-                let encoded = serde_json::to_vec(&receipt).unwrap_or_else(|_| std::process::exit(2));
+                let encoded =
+                    serde_json::to_vec(&receipt).unwrap_or_else(|_| std::process::exit(2));
                 use std::io::Write as _;
                 let mut out = std::io::stdout().lock();
-                if out.write_all(&encoded).is_err() || out.write_all(b"\n").is_err() || out.flush().is_err() {
+                if out.write_all(&encoded).is_err()
+                    || out.write_all(b"\n").is_err()
+                    || out.flush().is_err()
+                {
                     std::process::exit(2);
                 }
                 return;

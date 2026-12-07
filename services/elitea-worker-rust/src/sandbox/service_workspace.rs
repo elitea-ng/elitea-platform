@@ -149,9 +149,10 @@ impl<R: Ed25519PublicKeyResolver + 'static> SupervisorService<R> {
                 "Preparation-only supervisors do not accept skill execution inputs.",
             ));
         }
-        let spec_proto = input.skill_script.as_ref().ok_or_else(|| {
-            Status::invalid_argument("Skill-script specification is required.")
-        })?;
+        let spec_proto = input
+            .skill_script
+            .as_ref()
+            .ok_or_else(|| Status::invalid_argument("Skill-script specification is required."))?;
         let Some(spec) = job.skill_script() else {
             return Err(Status::invalid_argument(
                 "Skill-script specification presence does not match PreparedJob.",

@@ -499,15 +499,18 @@ impl OrdinaryNativeAgentAssembler {
             profile.recalled_memory_tag(),
         ));
         // W3-1: Code runs admitted against the run's deadline.
-        let skill_executor = self.sandbox.as_ref().zip(sandbox_authority.as_ref()).map(
-            |(factory, authority)| {
-                factory.skill_script_executor(
-                    Arc::clone(authority),
-                    plan.execution_deadline()
-                        .unwrap_or_else(|_| tokio::time::Instant::now() + std::time::Duration::from_secs(3600)),
-                )
-            },
-        );
+        let skill_executor =
+            self.sandbox
+                .as_ref()
+                .zip(sandbox_authority.as_ref())
+                .map(|(factory, authority)| {
+                    factory.skill_script_executor(
+                        Arc::clone(authority),
+                        plan.execution_deadline().unwrap_or_else(|_| {
+                            tokio::time::Instant::now() + std::time::Duration::from_secs(3600)
+                        }),
+                    )
+                });
         let code_runtime = match self.sandbox.as_ref().zip(sandbox_authority) {
             Some((factory, authority)) => {
                 Some(factory.bind(authority, plan.code_admission_deadline()?))
@@ -1059,16 +1062,20 @@ impl OrdinaryNativeAgentAssembler {
             let channel = self.model_facade.platform_channel();
             let reader: Arc<dyn super::skills_runtime::SkillFileReader> =
                 match (channel.as_ref(), bearer.as_ref()) {
-                    (Some(ch), Some(b)) => Arc::new(super::skills_runtime::RpcSkillFileReader::new(
-                        elitea_platform_rpc::internal_tools::InternalToolClient::new(ch.clone()),
-                        b.clone(),
-                    )),
+                    (Some(ch), Some(b)) => {
+                        Arc::new(super::skills_runtime::RpcSkillFileReader::new(
+                            elitea_platform_rpc::internal_tools::InternalToolClient::new(
+                                ch.clone(),
+                            ),
+                            b.clone(),
+                        ))
+                    }
                     _ => Arc::new(super::skills_runtime::UnavailableSkillFileReader),
                 };
             let artifact_store: Option<Arc<dyn super::skills_runtime::SkillArtifactStore>> =
                 match (channel, bearer) {
-                    (Some(ch), Some(b)) => Some(Arc::new(
-                        super::skills_runtime::ClaimArtifactStore::new(
+                    (Some(ch), Some(b)) => {
+                        Some(Arc::new(super::skills_runtime::ClaimArtifactStore::new(
                             elitea_platform_rpc::artifacts::ArtifactClient::new(ch),
                             b,
                             i64::try_from(context.resource_project_id()).unwrap_or(0),
@@ -1077,8 +1084,8 @@ impl OrdinaryNativeAgentAssembler {
                                 Arc::clone(&self.platform),
                                 Arc::clone(runtime_context),
                             )),
-                        ),
-                    )),
+                        )))
+                    }
                     _ => None,
                 };
             let skill_attachment_library = if attachment_library
@@ -1092,8 +1099,10 @@ impl OrdinaryNativeAgentAssembler {
             {
                 nested_attachment_library.clone()
             } else {
-                let lib =
-                    Arc::new(super::attachment_tools::AttachmentLibrary::new(Vec::new(), 4096));
+                let lib = Arc::new(super::attachment_tools::AttachmentLibrary::new(
+                    Vec::new(),
+                    4096,
+                ));
                 lib.attach_source(
                     Arc::new(super::attachments::ClaimAttachmentSource::new(
                         Arc::clone(&self.platform),

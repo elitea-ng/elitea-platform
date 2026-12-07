@@ -321,10 +321,9 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
         crate::agents::skills_runtime::SkillScriptExecError,
     > {
         use crate::agents::skills_runtime::SkillScriptExecError;
-        let mut matching = self
-            .profiles
-            .iter()
-            .filter(|profile| profile.language == CodeLanguage::Python && profile.platform_client.is_none());
+        let mut matching = self.profiles.iter().filter(|profile| {
+            profile.language == CodeLanguage::Python && profile.platform_client.is_none()
+        });
         let Some(profile) = matching.next() else {
             return Err(SkillScriptExecError::Unavailable(
                 "No Python sandbox runtime is configured.".to_owned(),
@@ -340,7 +339,11 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
             .slots
             .acquire_until(self.execution_deadline)
             .await
-            .map_err(|_| SkillScriptExecError::Rejected("Insufficient remaining run deadline for skill script slot.".to_owned()))?;
+            .map_err(|_| {
+                SkillScriptExecError::Rejected(
+                    "Insufficient remaining run deadline for skill script slot.".to_owned(),
+                )
+            })?;
         let now = tokio::time::Instant::now();
         let effective_timeout = effective_skill_script_timeout_seconds(
             invocation.spec.timeout_seconds,
@@ -348,7 +351,10 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
         );
         let required = Duration::from_secs(u64::from(effective_timeout))
             .saturating_add(Duration::from_secs(10));
-        if now.checked_add(required).is_none_or(|end| end > self.execution_deadline) {
+        if now
+            .checked_add(required)
+            .is_none_or(|end| end > self.execution_deadline)
+        {
             return Err(SkillScriptExecError::Rejected(
                 "Insufficient remaining run deadline for skill script execution.".to_owned(),
             ));
@@ -387,10 +393,7 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
     }
 }
 
-pub(super) fn effective_skill_script_timeout_seconds(
-    requested: u32,
-    profile_limit: u32,
-) -> u32 {
+pub(super) fn effective_skill_script_timeout_seconds(requested: u32, profile_limit: u32) -> u32 {
     requested.min(profile_limit).clamp(
         crate::sandbox::skill_script::SKILL_SCRIPT_MIN_TIMEOUT_SECONDS,
         crate::sandbox::skill_script::SKILL_SCRIPT_MAX_TIMEOUT_SECONDS,
@@ -401,17 +404,14 @@ pub(super) fn build_skill_script_job(
     invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
     profile: &CodeRuntimeProfile,
 ) -> Result<(PreparedJob, bool), crate::agents::skills_runtime::SkillScriptExecError> {
-    use base64::Engine as _;
     use crate::agents::skills_runtime::SkillScriptExecError;
+    use base64::Engine as _;
     let mut effective_spec = invocation.spec.clone();
     effective_spec.timeout_seconds = effective_skill_script_timeout_seconds(
         invocation.spec.timeout_seconds,
         profile.timeout_seconds,
     );
-    let launcher = format!(
-        "# elitea-skill-script:{}\n",
-        effective_spec.script_path
-    );
+    let launcher = format!("# elitea-skill-script:{}\n", effective_spec.script_path);
     let mut input = BTreeMap::new();
     input.insert(
         "skill_script_spec".to_owned(),
@@ -522,14 +522,25 @@ async fn poll_skill_script_execution(
     let deadline = observation_deadline(job.skill_script().map_or(30, |s| s.timeout_seconds));
     loop {
         if let Some(invocation) = pending_hydration {
-            if hydrate_pending_skill_inputs(control, authority, profile, activation_key, job, invocation, deadline).await? {
+            if hydrate_pending_skill_inputs(
+                control,
+                authority,
+                profile,
+                activation_key,
+                job,
+                invocation,
+                deadline,
+            )
+            .await?
+            {
                 pending_hydration = None;
             } else {
                 continue;
             }
         }
 
-        let attempt = control.submit_skill_script_job(&profile.client, authority, activation_key, job);
+        let attempt =
+            control.submit_skill_script_job(&profile.client, authority, activation_key, job);
         let outcome = tokio::time::timeout_at(deadline, attempt)
             .await
             .map_err(|_| SkillScriptExecError::Uncertain("deadline_exceeded".to_owned()))?;
@@ -581,7 +592,9 @@ async fn poll_skill_script_execution(
             Err(err) => return Err(SkillScriptExecError::Rejected(err.to_string())),
         }
         if tokio::time::Instant::now() >= deadline {
-            return Err(SkillScriptExecError::Uncertain("observation_timeout".to_owned()));
+            return Err(SkillScriptExecError::Uncertain(
+                "observation_timeout".to_owned(),
+            ));
         }
         tokio::time::sleep_until(
             (tokio::time::Instant::now() + code_timing::CODE_RECONCILE_INTERVAL).min(deadline),
@@ -647,7 +660,9 @@ async fn hydrate_pending_skill_inputs(
             },
         )) => {
             if tokio::time::Instant::now() >= deadline {
-                return Err(SkillScriptExecError::Uncertain("hydration_timeout".to_owned()));
+                return Err(SkillScriptExecError::Uncertain(
+                    "hydration_timeout".to_owned(),
+                ));
             }
             tokio::time::sleep_until(
                 (tokio::time::Instant::now() + code_timing::CODE_RECONCILE_INTERVAL).min(deadline),
@@ -656,7 +671,9 @@ async fn hydrate_pending_skill_inputs(
             Ok(false)
         }
         Ok(Err(err)) => Err(SkillScriptExecError::Rejected(err.to_string())),
-        Err(_) => Err(SkillScriptExecError::Uncertain("hydration_timeout".to_owned())),
+        Err(_) => Err(SkillScriptExecError::Uncertain(
+            "hydration_timeout".to_owned(),
+        )),
     }
 }
 
@@ -675,8 +692,9 @@ async fn handle_completed_skill_outcome(
     use crate::agents::skills_runtime::{
         RawOutputFile, SkillScriptExecError, SkillScriptExecutorOutcome,
     };
-    if let Some(skill_receipt) = crate::sandbox::skill_script::parse_skill_receipt_value(receipt_bytes)
-        .map_err(|_| SkillScriptExecError::Uncertain("invalid_skill_receipt".to_owned()))?
+    if let Some(skill_receipt) =
+        crate::sandbox::skill_script::parse_skill_receipt_value(receipt_bytes)
+            .map_err(|_| SkillScriptExecError::Uncertain("invalid_skill_receipt".to_owned()))?
     {
         let mut raw_output_files = Vec::new();
         if skill_receipt.status == "completed" && !skill_receipt.artifacts.is_empty() {
@@ -715,15 +733,22 @@ async fn handle_completed_skill_outcome(
     let exit_code = i32::try_from(parsed["exit_code"].as_i64().unwrap_or(0)).unwrap_or(0);
     let duration_ms = parsed["duration_ms"].as_u64().unwrap_or(0);
     let mut raw_output_files = Vec::new();
-    if let Some(files) = parsed.get("output_files").and_then(serde_json::Value::as_array) {
+    if let Some(files) = parsed
+        .get("output_files")
+        .and_then(serde_json::Value::as_array)
+    {
         for item in files {
             let Some(rel_path) = item.get("path").and_then(serde_json::Value::as_str) else {
                 continue;
             };
-            let Some(b64) = item.get("content_base64").and_then(serde_json::Value::as_str) else {
+            let Some(b64) = item
+                .get("content_base64")
+                .and_then(serde_json::Value::as_str)
+            else {
                 continue;
             };
-            if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64)
+            if let Ok(bytes) =
+                base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64)
             {
                 raw_output_files.push(RawOutputFile {
                     rel_path: rel_path.to_owned(),
@@ -1049,20 +1074,25 @@ impl RemoteCodeRuntime {
             self.prepare_execution_job(&invocation, profile),
         )
         .await?;
-        let selected = Box::pin(self
-            .select_compiled_snapshot_typed(&invocation, profile, &job, bundle.as_ref(), None))
-            .await
-            .map_err(|failure| {
-                // The compiler failed the program (#2228): its diagnostic is
-                // the cause the caller reads, as for an execution failure.
-                if let Some((code, detail)) = failure.compile_failure() {
-                    note(super::code_runtime::ToolCodeError::Sandbox {
-                        code: code.to_owned(),
-                        detail: detail.map(str::to_owned),
-                    });
-                }
-                failure.into_graph_error()
-            })?;
+        let selected = Box::pin(self.select_compiled_snapshot_typed(
+            &invocation,
+            profile,
+            &job,
+            bundle.as_ref(),
+            None,
+        ))
+        .await
+        .map_err(|failure| {
+            // The compiler failed the program (#2228): its diagnostic is
+            // the cause the caller reads, as for an execution failure.
+            if let Some((code, detail)) = failure.compile_failure() {
+                note(super::code_runtime::ToolCodeError::Sandbox {
+                    code: code.to_owned(),
+                    detail: detail.map(str::to_owned),
+                });
+            }
+            failure.into_graph_error()
+        })?;
         let scope = self
             .authority
             .dispatch_scope()

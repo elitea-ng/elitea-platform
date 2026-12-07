@@ -7122,10 +7122,23 @@ mod nested_code_frontier_tests {
         });
 
         let gate = bindings.tool_call_confirmation_for_test().unwrap();
-        assert!(gate.requires_confirmation("run_skill_script", &Value::Null).await);
-        assert!(gate.requires_confirmation("run_command", &Value::Null).await);
-        assert!(gate.requires_confirmation("browser_navigate", &Value::Null).await);
-        assert!(!gate.requires_confirmation("read_skill_file", &Value::Null).await);
+        assert!(
+            gate.requires_confirmation("run_skill_script", &Value::Null)
+                .await
+        );
+        assert!(
+            gate.requires_confirmation("run_command", &Value::Null)
+                .await
+        );
+        assert!(
+            gate.requires_confirmation("browser_navigate", &Value::Null)
+                .await
+        );
+        assert!(
+            !gate
+                .requires_confirmation("read_skill_file", &Value::Null)
+                .await
+        );
     }
 }
 

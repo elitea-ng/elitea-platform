@@ -154,7 +154,9 @@ impl SandboxSupervisorService for SupervisorFixture {
         &self,
         _: Request<crate::protocol::elitea::runtime::v1::FetchSkillScriptOutputsRequestV1>,
     ) -> Result<Response<Self::FetchSkillScriptOutputsStream>, Status> {
-        Err(Status::unimplemented("skill script outputs outside this fixture"))
+        Err(Status::unimplemented(
+            "skill script outputs outside this fixture",
+        ))
     }
     async fn lookup_sandbox_dependencies(
         &self,

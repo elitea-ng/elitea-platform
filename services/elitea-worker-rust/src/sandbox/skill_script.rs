@@ -87,8 +87,8 @@ const ALLOWED_OUTPUT_EXTENSIONS: &[(&str, &str, &str)] = &[
 
 const BLOCKED_EXECUTABLE_EXTENSIONS: &[&str] = &[
     "exe", "sh", "bash", "zsh", "bat", "cmd", "ps1", "dmg", "so", "dylib", "dll", "jar", "war",
-    "ear", "elf", "bin", "com", "msi", "apk", "ipa", "py", "pyc", "pyo", "js", "mjs", "cjs",
-    "vbs", "vbe", "wsf", "wsh", "scr", "pif", "xlsm", "pptm", "docm",
+    "ear", "elf", "bin", "com", "msi", "apk", "ipa", "py", "pyc", "pyo", "js", "mjs", "cjs", "vbs",
+    "vbe", "wsf", "wsh", "scr", "pif", "xlsm", "pptm", "docm",
 ];
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -181,7 +181,10 @@ impl SkillScriptSpec {
         for item in &self.input_artifacts {
             if item.artifact_id.is_empty()
                 || item.artifact_id.len() > 256
-                || item.artifact_id.bytes().any(|b| matches!(b, b'\r' | b'\n' | 0))
+                || item
+                    .artifact_id
+                    .bytes()
+                    .any(|b| matches!(b, b'\r' | b'\n' | 0))
                 || !valid_clean_rel_path(&item.path, 256, 8)
                 || !is_lower_hex_sha256(&item.sha256)
                 || !seen_paths.insert(item.path.to_lowercase())
@@ -321,7 +324,10 @@ pub fn valid_clean_rel_path(path: &str, max_bytes: usize, max_depth: usize) -> b
 
 #[must_use]
 pub fn is_lower_hex_sha256(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Docker mount specification for one air-gapped `run_skill_script` container.
@@ -631,7 +637,8 @@ pub fn inspect_single_output_bytes(
     }
     verify_magic_and_structure(rel_path, &ext, &bytes)?;
 
-    let size_bytes = u64::try_from(bytes.len()).map_err(|_| OutputInspectionError::QuotaExceeded)?;
+    let size_bytes =
+        u64::try_from(bytes.len()).map_err(|_| OutputInspectionError::QuotaExceeded)?;
     if size_bytes > SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES {
         return Err(OutputInspectionError::QuotaExceeded);
     }
@@ -706,8 +713,9 @@ fn verify_magic_and_structure(
             verify_zip_or_ooxml(rel_path, ext, bytes)?;
         }
         "json" => {
-            let text = std::str::from_utf8(bytes)
-                .map_err(|_| OutputInspectionError::ForbiddenExecutableOrType(rel_path.to_owned()))?;
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                OutputInspectionError::ForbiddenExecutableOrType(rel_path.to_owned())
+            })?;
             if text.contains('\0') || serde_json::from_str::<serde_json::Value>(text).is_err() {
                 return Err(OutputInspectionError::ForbiddenExecutableOrType(
                     rel_path.to_owned(),
@@ -715,8 +723,9 @@ fn verify_magic_and_structure(
             }
         }
         "yaml" => {
-            let text = std::str::from_utf8(bytes)
-                .map_err(|_| OutputInspectionError::ForbiddenExecutableOrType(rel_path.to_owned()))?;
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                OutputInspectionError::ForbiddenExecutableOrType(rel_path.to_owned())
+            })?;
             if text.contains('\0') || text.contains("!!python") {
                 return Err(OutputInspectionError::ForbiddenExecutableOrType(
                     rel_path.to_owned(),
@@ -724,8 +733,9 @@ fn verify_magic_and_structure(
             }
         }
         "csv" | "md" | "txt" | "html" => {
-            let text = std::str::from_utf8(bytes)
-                .map_err(|_| OutputInspectionError::ForbiddenExecutableOrType(rel_path.to_owned()))?;
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                OutputInspectionError::ForbiddenExecutableOrType(rel_path.to_owned())
+            })?;
             if text.contains('\0') {
                 return Err(OutputInspectionError::ForbiddenExecutableOrType(
                     rel_path.to_owned(),
@@ -733,8 +743,9 @@ fn verify_magic_and_structure(
             }
         }
         "svg" => {
-            let text = std::str::from_utf8(bytes)
-                .map_err(|_| OutputInspectionError::ForbiddenExecutableOrType(rel_path.to_owned()))?;
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                OutputInspectionError::ForbiddenExecutableOrType(rel_path.to_owned())
+            })?;
             if text.contains('\0') || !text.to_ascii_lowercase().contains("<svg") {
                 return Err(OutputInspectionError::ForbiddenExecutableOrType(
                     rel_path.to_owned(),
@@ -851,10 +862,8 @@ fn valid_ooxml_or_zip_entry_path(path: &str, is_ooxml: bool) -> bool {
             return false;
         }
         if seg.starts_with('.') {
-            let is_rels_file = idx + 1 == segs.len()
-                && *seg == ".rels"
-                && idx > 0
-                && segs[idx - 1] == "_rels";
+            let is_rels_file =
+                idx + 1 == segs.len() && *seg == ".rels" && idx > 0 && segs[idx - 1] == "_rels";
             if !is_rels_file {
                 return false;
             }
@@ -907,7 +916,8 @@ fn verify_zip_entry<R: std::io::Read>(
     declared_total_unpacked: &mut u64,
     actual_total_unpacked: &mut u64,
 ) -> Result<(), OutputInspectionError> {
-    let bad = |reason: &'static str| OutputInspectionError::UnsafeArchive(rel_path.to_owned(), reason);
+    let bad =
+        |reason: &'static str| OutputInspectionError::UnsafeArchive(rel_path.to_owned(), reason);
     if entry.encrypted() {
         return Err(bad("encrypted_entry"));
     }
@@ -1000,12 +1010,15 @@ pub fn inspect_skill_output_tar(
     let mut lower_paths = BTreeSet::new();
 
     for next in entries.by_ref() {
-        let mut entry = next
-            .map_err(|_| OutputInspectionError::UnsafeArchive("out.tar".to_owned(), "corrupt_tar_entry"))?;
+        let mut entry = next.map_err(|_| {
+            OutputInspectionError::UnsafeArchive("out.tar".to_owned(), "corrupt_tar_entry")
+        })?;
         let entry_type = entry.header().entry_type();
         let raw_path = entry
             .path()
-            .map_err(|_| OutputInspectionError::UnsafeArchive("out.tar".to_owned(), "invalid_tar_path"))?
+            .map_err(|_| {
+                OutputInspectionError::UnsafeArchive("out.tar".to_owned(), "invalid_tar_path")
+            })?
             .to_string_lossy()
             .replace('\\', "/");
         let stripped = raw_path
@@ -1054,7 +1067,8 @@ pub fn inspect_skill_output_tar(
             .checked_add(declared_size)
             .filter(|&sum| sum <= SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES)
             .ok_or(OutputInspectionError::QuotaExceeded)?;
-        let mut buf = Vec::with_capacity(usize::try_from(declared_size.min(64 * 1024)).unwrap_or(0));
+        let mut buf =
+            Vec::with_capacity(usize::try_from(declared_size.min(64 * 1024)).unwrap_or(0));
         let n = (&mut entry)
             .take(SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES + 1)
             .read_to_end(&mut buf)
@@ -1375,18 +1389,24 @@ mod tests {
         assert_eq!(plan.user, "65534:65534");
         assert_eq!(plan.env, Vec::<String>::new());
         assert_eq!(plan.cap_drop, vec!["ALL"]);
-        assert!(plan.mounts.iter().any(|m| {
-            m.destination == "/workspace/skill" && m.read_only && !m.noexec
-        }));
+        assert!(
+            plan.mounts
+                .iter()
+                .any(|m| { m.destination == "/workspace/skill" && m.read_only && !m.noexec })
+        );
         assert!(plan.mounts.iter().any(|m| {
             m.destination == "/workspace/skill/references" && m.read_only && m.noexec
         }));
-        assert!(plan.mounts.iter().any(|m| {
-            m.destination == "/workspace/skill/assets" && m.read_only && m.noexec
-        }));
-        assert!(plan.mounts.iter().any(|m| {
-            m.destination == "/workspace/in" && m.read_only && m.noexec
-        }));
+        assert!(
+            plan.mounts
+                .iter()
+                .any(|m| { m.destination == "/workspace/skill/assets" && m.read_only && m.noexec })
+        );
+        assert!(
+            plan.mounts
+                .iter()
+                .any(|m| { m.destination == "/workspace/in" && m.read_only && m.noexec })
+        );
         assert!(plan.mounts.iter().any(|m| {
             m.destination == "/workspace/out"
                 && !m.read_only
@@ -1481,7 +1501,10 @@ mod tests {
         }
         assert!(matches!(
             inspect_single_output_bytes("report.xlsx", cursor.into_inner()),
-            Err(OutputInspectionError::UnsafeArchive(_, "vba_macro_forbidden"))
+            Err(OutputInspectionError::UnsafeArchive(
+                _,
+                "vba_macro_forbidden"
+            ))
         ));
 
         // 2. Zip bomb (>200:1 ratio) is refused.
@@ -1519,8 +1542,10 @@ mod tests {
         // 4. Valid small PNG passes.
         let mut valid_png = Cursor::new(Vec::new());
         let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([255, 0, 0, 255]));
-        img.write_to(&mut valid_png, image::ImageFormat::Png).unwrap();
-        let entry = inspect_single_output_bytes("chart.png", valid_png.clone().into_inner()).unwrap();
+        img.write_to(&mut valid_png, image::ImageFormat::Png)
+            .unwrap();
+        let entry =
+            inspect_single_output_bytes("chart.png", valid_png.clone().into_inner()).unwrap();
         assert_eq!(entry.file.kind, "image");
         assert_eq!(entry.file.mime_type, "image/png");
 
@@ -1534,7 +1559,10 @@ mod tests {
             zw.start_file("word/_rels/document.xml.rels", opts).unwrap();
             zw.write_all(b"<Relationships/>").unwrap();
             zw.start_file("[Content_Types].xml", opts).unwrap();
-            zw.write_all(b"<Types><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>").unwrap();
+            zw.write_all(
+                b"<Types><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>",
+            )
+            .unwrap();
             zw.start_file("word/document.xml", opts).unwrap();
             zw.write_all(b"<w:document/>").unwrap();
             zw.finish().unwrap();
@@ -1551,7 +1579,10 @@ mod tests {
         }
         assert!(matches!(
             inspect_single_output_bytes("sneaky.xlsx", ct_macro.into_inner()),
-            Err(OutputInspectionError::UnsafeArchive(_, "vba_macro_forbidden"))
+            Err(OutputInspectionError::UnsafeArchive(
+                _,
+                "vba_macro_forbidden"
+            ))
         ));
     }
 
@@ -1559,7 +1590,8 @@ mod tests {
     fn output_inspection_rejects_animated_images_and_tar_symlinks() {
         let mut valid_png = Cursor::new(Vec::new());
         let img = image::RgbaImage::new(2, 2);
-        img.write_to(&mut valid_png, image::ImageFormat::Png).unwrap();
+        img.write_to(&mut valid_png, image::ImageFormat::Png)
+            .unwrap();
         let raw_png = valid_png.into_inner();
         let mut apng = Vec::new();
         apng.extend_from_slice(&raw_png[..33]);
@@ -1592,7 +1624,9 @@ mod tests {
             header.set_entry_type(tar::EntryType::Symlink);
             header.set_size(0);
             header.set_mode(0o777);
-            builder.append_link(&mut header, "./leak.txt", "/etc/passwd").unwrap();
+            builder
+                .append_link(&mut header, "./leak.txt", "/etc/passwd")
+                .unwrap();
             builder.finish().unwrap();
         }
         assert!(matches!(

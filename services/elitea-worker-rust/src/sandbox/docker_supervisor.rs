@@ -158,8 +158,9 @@ impl DockerSupervisor {
             return Err(SupervisorError::Invalid);
         }
         let staging_root = super::skill_script_runtime::default_skill_staging_root(&owner);
-        let skill_inputs = super::skill_script_runtime::SkillInputStaging::new(staging_root.join("in"))
-            .map_err(|_| SupervisorError::Invalid)?;
+        let skill_inputs =
+            super::skill_script_runtime::SkillInputStaging::new(staging_root.join("in"))
+                .map_err(|_| SupervisorError::Invalid)?;
         let skill_outputs =
             super::skill_script_runtime::SkillOutputStaging::new(staging_root.join("out"))
                 .map_err(|_| SupervisorError::Invalid)?;
@@ -918,7 +919,9 @@ impl DockerSupervisor {
             None
         };
         if phase == Phase::Completed
-            && let Some(terminal) = self.reconcile_skill_script_receipt(scope, lease, bytes).await?
+            && let Some(terminal) = self
+                .reconcile_skill_script_receipt(scope, lease, bytes)
+                .await?
         {
             return Ok(terminal);
         }
@@ -1042,7 +1045,9 @@ impl DockerSupervisor {
             &self.skill_outputs,
         )? {
             Ok(envelope) => envelope,
-            Err((code, detail)) => return self.fail_skill_receipt(scope, lease, code, &detail).await,
+            Err((code, detail)) => {
+                return self.fail_skill_receipt(scope, lease, code, &detail).await;
+            }
         };
         self.ledger
             .finish_with_detail(lease, Phase::Completed, Some(&envelope), None, None)
@@ -1160,7 +1165,8 @@ fn build_canonical_runner_envelope(
             artifacts: entries.into_iter().map(|e| e.file).collect(),
         }
     } else {
-        let empty_sha = compute_output_manifest_sha256(&[]).map_err(|_| SupervisorError::Receipt)?;
+        let empty_sha =
+            compute_output_manifest_sha256(&[]).map_err(|_| SupervisorError::Receipt)?;
         SkillScriptExecutionReceipt {
             status: runner.status,
             exit_code: runner.exit_code,
@@ -1203,7 +1209,13 @@ fn runner_manifest_matches_entries(
     left.sort_unstable();
     let mut right: Vec<(&str, u64, &str)> = inspected
         .iter()
-        .map(|e| (e.file.path.as_str(), e.file.size_bytes, e.file.sha256.as_str()))
+        .map(|e| {
+            (
+                e.file.path.as_str(),
+                e.file.size_bytes,
+                e.file.sha256.as_str(),
+            )
+        })
         .collect();
     right.sort_unstable();
     left == right
@@ -1571,7 +1583,10 @@ mod tests {
             .read_manifest(&job_key, &req_digest)
             .unwrap()
             .unwrap();
-        assert_eq!(loaded.output_manifest_sha256, decoded.output_manifest_sha256);
+        assert_eq!(
+            loaded.output_manifest_sha256,
+            decoded.output_manifest_sha256
+        );
         assert_eq!(
             staging
                 .read_file_verified(&job_key, &req_digest, 0, &loaded.files[0])
@@ -1631,13 +1646,15 @@ mod tests {
                 "stderr": ""
             }))
             .unwrap();
-            let ParsedSkillReceipt::Runner(parsed) = parse_any_skill_receipt(&pid1).unwrap().unwrap()
+            let ParsedSkillReceipt::Runner(parsed) =
+                parse_any_skill_receipt(&pid1).unwrap().unwrap()
             else {
                 panic!("expected runner receipt for {status}");
             };
-            let env = build_canonical_runner_envelope(parsed, None, &job_key, &req_digest, &staging)
-                .unwrap()
-                .expect("failed/timeout runner receipt should normalize without tar harvest");
+            let env =
+                build_canonical_runner_envelope(parsed, None, &job_key, &req_digest, &staging)
+                    .unwrap()
+                    .expect("failed/timeout runner receipt should normalize without tar harvest");
             let canonical = parse_skill_receipt_value(env.as_bytes()).unwrap().unwrap();
             assert_eq!(canonical.status, status);
             assert_eq!(canonical.exit_code, exit_code);

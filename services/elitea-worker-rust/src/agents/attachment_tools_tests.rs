@@ -875,14 +875,23 @@ async fn resolve_reference_matches_skill_output_logical_name_across_turns() {
     let key = "conv-uuid/skill-out-06f6a0ee647810e7--metrics.json";
     let ref_obj = AttachmentReference::stored(BUCKET, key);
     let expected_id = attachment_id(&ref_obj);
-    let source = Arc::new(FakeSource::in_bucket(BUCKET, vec![(key, "{\"avg_score\":96}".into())]));
+    let source = Arc::new(FakeSource::in_bucket(
+        BUCKET,
+        vec![(key, "{\"avg_score\":96}".into())],
+    ));
     let library = sourced(source, &[]);
 
-    let by_id = library.resolve_reference(&expected_id).await.expect("resolve by id");
+    let by_id = library
+        .resolve_reference(&expected_id)
+        .await
+        .expect("resolve by id");
     assert_eq!(by_id.0, expected_id);
     assert_eq!(by_id.1.name(), key);
 
-    let by_logical = library.resolve_reference("metrics.json").await.expect("resolve by logical name");
+    let by_logical = library
+        .resolve_reference("metrics.json")
+        .await
+        .expect("resolve by logical name");
     assert_eq!(by_logical.0, expected_id);
     assert_eq!(by_logical.1.name(), key);
 }

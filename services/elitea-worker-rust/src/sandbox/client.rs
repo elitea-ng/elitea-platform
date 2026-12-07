@@ -271,8 +271,8 @@ impl SandboxClient {
         sha256: &str,
         bytes: &[u8],
     ) -> Result<(), SandboxCallError> {
-        use base64::Engine as _;
         use super::skill_script::{SKILL_HYDRATION_MAX_CHUNK_BYTES, SkillHydrationChunk};
+        use base64::Engine as _;
 
         let spec_proto = job
             .skill_script()
@@ -310,7 +310,8 @@ impl SandboxClient {
                 total_size,
                 chunk_base64: base64::engine::general_purpose::STANDARD.encode(piece),
             };
-            let chunk_json = serde_json::to_vec(&chunk_msg).map_err(|_| SandboxCallError::Invalid)?;
+            let chunk_json =
+                serde_json::to_vec(&chunk_msg).map_err(|_| SandboxCallError::Invalid)?;
             let file_index = u32::try_from(idx).unwrap_or(u32::MAX);
             let mut req = Request::new(HydrateSandboxWorkspaceRequestV1 {
                 grant: Some(grant),

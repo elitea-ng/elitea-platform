@@ -106,10 +106,16 @@ fn valid_output_attachment(item: &AgentExecutionOutputAttachmentV1) -> bool {
         && !item.name.is_empty()
         && item.name.len() <= MAX_RESULT_METADATA_BYTES
         && !item.name.contains("..")
-        && !item.name.bytes().any(|b| matches!(b, b'\0' | b'\r' | b'\n'))
+        && !item
+            .name
+            .bytes()
+            .any(|b| matches!(b, b'\0' | b'\r' | b'\n'))
         && !item.bucket.is_empty()
         && item.bucket.len() <= MAX_RESULT_METADATA_BYTES
-        && !item.bucket.bytes().any(|b| matches!(b, b'\0' | b'\r' | b'\n'))
+        && !item
+            .bucket
+            .bytes()
+            .any(|b| matches!(b, b'\0' | b'\r' | b'\n'))
         && matches!(item.attachment_type.as_str(), "file" | "image")
         && !item.content.is_empty()
         && item.content.len() <= MAX_OUTPUT_ATTACHMENT_CONTENT_TOTAL_BYTES
@@ -146,10 +152,7 @@ impl AgentResultBinding {
     }
 
     #[must_use]
-    pub(crate) fn with_output_attachments(
-        mut self,
-        collector: OutputAttachmentCollector,
-    ) -> Self {
+    pub(crate) fn with_output_attachments(mut self, collector: OutputAttachmentCollector) -> Self {
         self.output_attachments = Some(collector);
         self
     }

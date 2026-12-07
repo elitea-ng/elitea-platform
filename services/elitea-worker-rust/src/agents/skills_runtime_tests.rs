@@ -246,19 +246,28 @@ async fn read_skill_file_enforces_paths_text_only_drift_cap_and_untrusted_framin
 
     // 2. Traversal and scripts/ access via read_skill_file are rejected.
     let trav = tool
-        .execute(tool_ctx("c2"), json!({"skill": "ExtSkill", "path": "../secret.txt"}))
+        .execute(
+            tool_ctx("c2"),
+            json!({"skill": "ExtSkill", "path": "../secret.txt"}),
+        )
         .await
         .unwrap();
     assert_eq!(trav["error"], "invalid_path");
     let script_read = tool
-        .execute(tool_ctx("c3"), json!({"skill": "ExtSkill", "path": "scripts/run.py"}))
+        .execute(
+            tool_ctx("c3"),
+            json!({"skill": "ExtSkill", "path": "scripts/run.py"}),
+        )
         .await
         .unwrap();
     assert_eq!(script_read["error"], "invalid_path");
 
     // 3. Binary asset read is refused.
     let bin = tool
-        .execute(tool_ctx("c4"), json!({"skill": "ExtSkill", "path": "assets/logo.png"}))
+        .execute(
+            tool_ctx("c4"),
+            json!({"skill": "ExtSkill", "path": "assets/logo.png"}),
+        )
         .await
         .unwrap();
     assert_eq!(bin["error"], "non_text_file");
@@ -470,18 +479,7 @@ fn build_script_pipeline_fixture() -> ScriptPipelineFixture {
     }
 }
 
-#[tokio::test]
-async fn run_skill_script_uploads_links_reuses_and_reconciles_without_reexecution() {
-    let conv_id = "22222222-2222-2222-2222-222222222222";
-    let ScriptPipelineFixture {
-        tool,
-        raw_att_id,
-        store,
-        executor,
-        collector,
-    } = build_script_pipeline_fixture();
-
-    // Limit+1 checks refuse before execution.
+async fn assert_script_limit_rejections(tool: &RunSkillScriptTool, executor: &RecordingExecutor) {
     let bad_path = tool
         .execute(
             tool_ctx("bad1"),
@@ -499,6 +497,21 @@ async fn run_skill_script_uploads_links_reuses_and_reconciles_without_reexecutio
         .unwrap();
     assert_eq!(too_many_args["error"], "too_many_args");
     assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn run_skill_script_uploads_links_reuses_and_reconciles_without_reexecution() {
+    let conv_id = "22222222-2222-2222-2222-222222222222";
+    let ScriptPipelineFixture {
+        tool,
+        raw_att_id,
+        store,
+        executor,
+        collector,
+    } = build_script_pipeline_fixture();
+
+    // Limit+1 checks refuse before execution.
+    assert_script_limit_rejections(&tool, &executor).await;
 
     // Valid execution inspects, redacts stdout, uploads 2 outputs, links 2 attachments.
     let first = tool
@@ -515,8 +528,18 @@ async fn run_skill_script_uploads_links_reuses_and_reconciles_without_reexecutio
         .unwrap();
     assert_eq!(first["status"], "completed");
     assert_eq!(first["reconciled"], false);
-    assert!(first["stdout_summary"].as_str().unwrap().contains("[REDACTED]"));
-    assert!(!first["stdout_summary"].as_str().unwrap().contains("sk-secret-token"));
+    assert!(
+        first["stdout_summary"]
+            .as_str()
+            .unwrap()
+            .contains("[REDACTED]")
+    );
+    assert!(
+        !first["stdout_summary"]
+            .as_str()
+            .unwrap()
+            .contains("sk-secret-token")
+    );
     let artifacts = first["artifacts"].as_array().unwrap();
     assert_eq!(artifacts.len(), 2);
     assert_eq!(artifacts[0]["reusable_as_input"], true);
@@ -545,7 +568,10 @@ async fn run_skill_script_uploads_links_reuses_and_reconciles_without_reexecutio
         .await
         .unwrap();
     assert_eq!(replayed["reconciled"], true);
-    assert_eq!(replayed["output_manifest_sha256"], first["output_manifest_sha256"]);
+    assert_eq!(
+        replayed["output_manifest_sha256"],
+        first["output_manifest_sha256"]
+    );
     assert_eq!(
         replayed["artifacts"][1]["artifact_id"],
         first["artifacts"][1]["artifact_id"]
@@ -602,8 +628,11 @@ async fn run_skill_script_blocks_malicious_outputs_before_upload() {
     let mut macro_zip = std::io::Cursor::new(Vec::new());
     {
         let mut zw = zip::ZipWriter::new(&mut macro_zip);
-        zw.start_file("xl/vbaProject.bin", zip::write::SimpleFileOptions::default())
-            .unwrap();
+        zw.start_file(
+            "xl/vbaProject.bin",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
         zw.write_all(b"evil macro").unwrap();
         zw.finish().unwrap();
     }
@@ -655,8 +684,10 @@ struct NoopAttachmentSource;
 impl crate::agents::attachment_tools::AttachmentSource for NoopAttachmentSource {
     async fn list(
         &self,
-    ) -> Result<crate::agents::attachment_tools::Listing, crate::agents::attachment_tools::SourceError>
-    {
+    ) -> Result<
+        crate::agents::attachment_tools::Listing,
+        crate::agents::attachment_tools::SourceError,
+    > {
         Ok(crate::agents::attachment_tools::Listing::default())
     }
 
@@ -707,7 +738,12 @@ async fn cross_turn_input_artifacts_resolve_by_id_and_name_and_stage_clean_filen
         modified_at: "2026-12-06T09:00:00Z".into(),
     };
     let library = Arc::new(AttachmentLibrary::new(Vec::new(), 4096));
-    library.attach_source(Arc::new(StaticListedSource { listing: listing_entry }), &[]);
+    library.attach_source(
+        Arc::new(StaticListedSource {
+            listing: listing_entry,
+        }),
+        &[],
+    );
 
     let executor = Arc::new(RecordingExecutor::completing("summary ok", Vec::new()));
     let skill = build_skill(
@@ -715,7 +751,11 @@ async fn cross_turn_input_artifacts_resolve_by_id_and_name_and_stage_clean_filen
         false,
         Some(10),
         &manifest_sha,
-        vec![manifest_entry("scripts/summarize_inputs.py", script_bytes, true)],
+        vec![manifest_entry(
+            "scripts/summarize_inputs.py",
+            script_bytes,
+            true,
+        )],
     );
     let tool = RunSkillScriptTool::new(SkillRuntimeContext {
         project_id: 10,
@@ -774,8 +814,10 @@ struct StaticListedSource {
 impl crate::agents::attachment_tools::AttachmentSource for StaticListedSource {
     async fn list(
         &self,
-    ) -> Result<crate::agents::attachment_tools::Listing, crate::agents::attachment_tools::SourceError>
-    {
+    ) -> Result<
+        crate::agents::attachment_tools::Listing,
+        crate::agents::attachment_tools::SourceError,
+    > {
         Ok(crate::agents::attachment_tools::Listing {
             attachments: vec![self.listing.clone()],
             truncated: false,

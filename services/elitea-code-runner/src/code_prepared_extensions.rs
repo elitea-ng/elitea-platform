@@ -130,7 +130,10 @@ fn clean_rel_path(path: &str) -> bool {
         && !path.contains('\\')
         && !path.contains('\0')
         && !path.split('/').any(|seg| {
-            seg.is_empty() || matches!(seg, "." | "..") || seg.starts_with('.') || seg.ends_with('.')
+            seg.is_empty()
+                || matches!(seg, "." | "..")
+                || seg.starts_with('.')
+                || seg.ends_with('.')
         })
 }
 
@@ -281,7 +284,12 @@ mod tests {
 
         assert!(base_revision(&serde_json::json!({"revision": 6})).is_err());
         assert!(base_revision(&serde_json::json!({"revision": 6, "platform_client": broker(), "skill_script": spec})).is_err());
-        assert!(base_revision(&serde_json::json!({"revision": 6, "workspace": workspace(), "skill_script": spec})).is_err());
+        assert!(
+            base_revision(
+                &serde_json::json!({"revision": 6, "workspace": workspace(), "skill_script": spec})
+            )
+            .is_err()
+        );
         assert!(base_revision(&serde_json::json!({"revision": 1, "skill_script": spec})).is_err());
     }
     #[test]

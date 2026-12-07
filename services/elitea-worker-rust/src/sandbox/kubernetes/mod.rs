@@ -431,7 +431,10 @@ mod tests {
             container["securityContext"]["allowPrivilegeEscalation"],
             false
         );
-        assert_eq!(container["securityContext"]["capabilities"]["drop"], json!(["ALL"]));
+        assert_eq!(
+            container["securityContext"]["capabilities"]["drop"],
+            json!(["ALL"])
+        );
         let mounts = container["volumeMounts"].as_array().unwrap();
         for (path, expected_ro) in [
             ("/workspace", false),

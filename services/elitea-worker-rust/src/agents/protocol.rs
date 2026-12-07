@@ -564,7 +564,11 @@ pub fn request_from(
         "the agent attached skills must be a list",
     )?;
     let mut invoked_skills = invoked_skills;
-    merge_skill_execution_items(&message.skill_items, &mut attached_skills, &mut invoked_skills)?;
+    merge_skill_execution_items(
+        &message.skill_items,
+        &mut attached_skills,
+        &mut invoked_skills,
+    )?;
     let input_attachments = json_list(
         &message.input_attachments,
         "the agent input attachments must be a list",
@@ -1612,8 +1616,7 @@ fn new_skill_snapshot_from_item(
     item: &crate::protocol::elitea::runtime::v1::SkillExecutionItemV1,
 ) -> Value {
     let mut obj = Map::new();
-    let revision =
-        elitea_agent_runtime::instruction_authority::content_digest(&item.instructions);
+    let revision = elitea_agent_runtime::instruction_authority::content_digest(&item.instructions);
     let id = if item.skill_id > 0 && item.skill_version_id > 0 {
         format!("skill:{}:version:{}", item.skill_id, item.skill_version_id)
     } else {
@@ -1742,5 +1745,8 @@ fn enrich_skill_object_from_item(
 }
 
 fn is_lower_hex_sha256(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }

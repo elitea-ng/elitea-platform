@@ -269,11 +269,10 @@ impl KubernetesClient {
                 .map_err(|_| ControlError::Api)?;
             let mut out = Vec::new();
             let mut err = Vec::new();
-            let max_cap = u64::try_from(max_stdout).unwrap_or(u64::MAX).saturating_add(1);
-            let mut stdout = process
-                .stdout()
-                .ok_or(ControlError::Helper)?
-                .take(max_cap);
+            let max_cap = u64::try_from(max_stdout)
+                .unwrap_or(u64::MAX)
+                .saturating_add(1);
+            let mut stdout = process.stdout().ok_or(ControlError::Helper)?.take(max_cap);
             let mut stderr = process.stderr().ok_or(ControlError::Helper)?.take(8193);
             let status = process.take_status().ok_or(ControlError::Helper)?;
             if let Some(input) = stdin_bytes {

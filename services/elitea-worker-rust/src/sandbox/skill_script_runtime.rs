@@ -155,13 +155,7 @@ impl SkillInputStaging {
             0
         };
         if chunk.offset == current_len {
-            prune_staging_dirs_with_limits(
-                &self.root,
-                Some(&dir),
-                max_age,
-                None,
-                false,
-            )?;
+            prune_staging_dirs_with_limits(&self.root, Some(&dir), max_age, None, false)?;
             let total_root = tree_regular_bytes(&self.root)?;
             if total_root.saturating_add(chunk_len) > global_max_bytes {
                 return Err("global_staging_quota_exceeded");
@@ -239,7 +233,10 @@ impl SkillInputStaging {
     ) -> Result<(Vec<u8>, Vec<u8>), &'static str> {
         spec.validate().map_err(|_| "invalid_skill_script_spec")?;
         let pkg_manifest = parse_package_manifest(job)?;
-        if !pkg_manifest.iter().any(|item| item.path == spec.script_path) {
+        if !pkg_manifest
+            .iter()
+            .any(|item| item.path == spec.script_path)
+        {
             return Err("missing_target_script");
         }
         let inline_skill = parse_inline_b64_map(job.input_field("skill_files_b64"))?;
@@ -755,7 +752,10 @@ fn prune_staging_dirs_with_limits(
         active.push((mtime, bytes, path));
     }
 
-    if allow_lru && let Some(limit) = max_bytes_after_prune && total_bytes > limit {
+    if allow_lru
+        && let Some(limit) = max_bytes_after_prune
+        && total_bytes > limit
+    {
         active.sort_by_key(|(mtime, _, _)| *mtime);
         for (_, bytes, path) in active {
             if total_bytes <= limit {
@@ -795,9 +795,7 @@ fn sha256_lower_hex_bytes(digest: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sandbox::skill_script::{
-        SkillScriptExecutionReceipt, inspect_skill_output_tar,
-    };
+    use crate::sandbox::skill_script::{SkillScriptExecutionReceipt, inspect_skill_output_tar};
 
     #[test]
     fn normalized_tar_strips_exec_on_non_scripts_and_passes_output_staging_roundtrip() {
@@ -1084,11 +1082,15 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let out_stage = SkillOutputStaging::new(temp.path().join("out")).unwrap();
         let req_digest = "b".repeat(64);
-        let stale_tmp = temp.path().join("out").join(format!("{}_{}.tmp.999", "0".repeat(64), req_digest));
+        let stale_tmp =
+            temp.path()
+                .join("out")
+                .join(format!("{}_{}.tmp.999", "0".repeat(64), req_digest));
         fs::create_dir_all(&stale_tmp).unwrap();
 
         let make_entry = |name: &str, bytes: Vec<u8>| {
-            let entry = crate::sandbox::skill_script::inspect_single_output_bytes(name, bytes).unwrap();
+            let entry =
+                crate::sandbox::skill_script::inspect_single_output_bytes(name, bytes).unwrap();
             let sha = compute_output_manifest_sha256(std::slice::from_ref(&entry.file)).unwrap();
             (entry, sha)
         };
@@ -1118,7 +1120,17 @@ mod tests {
             )
             .unwrap();
 
-        assert!(out_stage.read_manifest(&"1".repeat(64), &req_digest).unwrap().is_none());
-        assert!(out_stage.read_manifest(&"2".repeat(64), &req_digest).unwrap().is_some());
+        assert!(
+            out_stage
+                .read_manifest(&"1".repeat(64), &req_digest)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            out_stage
+                .read_manifest(&"2".repeat(64), &req_digest)
+                .unwrap()
+                .is_some()
+        );
     }
 }

@@ -214,7 +214,10 @@ fn stage1_hides_disable_model_invocation_and_renders_package_hints() {
     let rendered = plan.render_for_test(None, "scope".into()).unwrap();
     assert!(!rendered.contains("HiddenHelper"));
     assert!(!rendered.contains("Should stay hidden"));
-    assert!(rendered.contains("ChartMaker [argument_hint=\"--csv path\", file_count=2, has_scripts=true]"));
+    assert!(
+        rendered
+            .contains("ChartMaker [argument_hint=\"--csv path\", file_count=2, has_scripts=true]")
+    );
     assert!(rendered.contains("ForeignSkill"));
     assert!(!rendered.contains("Secret publisher hint"));
     assert!(!rendered.contains("ignored untrusted hint"));

@@ -255,7 +255,9 @@ impl InstructionPlan {
                         existing.publisher_project_id = snapshot.publisher_project_id;
                     }
                     if existing.manifest_sha256.is_none() {
-                        existing.manifest_sha256.clone_from(&snapshot.manifest_sha256);
+                        existing
+                            .manifest_sha256
+                            .clone_from(&snapshot.manifest_sha256);
                     }
                     if existing.files_manifest.is_empty() && !snapshot.files_manifest.is_empty() {
                         existing.files_manifest.clone_from(&snapshot.files_manifest);
@@ -526,9 +528,9 @@ impl Snapshot {
         }
     }
     fn has_scripts(&self) -> bool {
-        self.files_manifest
-            .iter()
-            .any(|entry| entry.path.starts_with("scripts/") && entry.path.as_bytes().ends_with(b".py"))
+        self.files_manifest.iter().any(|entry| {
+            entry.path.starts_with("scripts/") && entry.path.as_bytes().ends_with(b".py")
+        })
     }
     fn validate(&self) -> adk_core::Result<()> {
         if self.id.is_empty()
@@ -556,10 +558,7 @@ impl Snapshot {
                 .argument_hint
                 .as_deref()
                 .is_some_and(|hint| hint.len() > 256 || hint.contains('\0'))
-            || !self
-                .files_manifest
-                .iter()
-                .all(valid_skill_manifest_entry)
+            || !self.files_manifest.iter().all(valid_skill_manifest_entry)
         {
             return Err(corrupt());
         }
@@ -651,9 +650,7 @@ impl InstructionState {
                 let _ = write!(
                     text,
                     "\nAvailable {}: {}. {} Use read_project_context to read its instructions.\n",
-                    source.kind,
-                    source.name,
-                    source.description,
+                    source.kind, source.name, source.description,
                 );
             }
         }
@@ -814,7 +811,11 @@ impl Tool for InstructionTool {
             if let Some(manifest) = &source.manifest_sha256 {
                 obj.insert("manifest_sha256".to_owned(), json!(manifest));
             }
-            if let Some(hint) = source.argument_hint.as_deref().filter(|_| !source.untrusted) {
+            if let Some(hint) = source
+                .argument_hint
+                .as_deref()
+                .filter(|_| !source.untrusted)
+            {
                 obj.insert("argument_hint".to_owned(), json!(hint));
             }
             if !source.files_manifest.is_empty() {
@@ -1070,12 +1071,18 @@ fn valid_skill_manifest_entry(entry: &SkillFileManifestEntry) -> bool {
         && !entry.path.starts_with('/')
         && !entry.path.contains('\\')
         && !entry.path.contains('\0')
-        && !entry.path.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..")
+        && !entry
+            .path
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
         && is_lower_hex_sha256(&entry.sha256)
 }
 
 fn is_lower_hex_sha256(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Whether `skill` is a frozen skill snapshot the runtime would admit

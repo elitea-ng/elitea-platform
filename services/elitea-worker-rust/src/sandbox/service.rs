@@ -679,14 +679,8 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
             Status::invalid_argument("Skill-script specification is required to fetch outputs.")
         })?;
         let now = chrono::Utc::now().timestamp_millis();
-        let authorization = authorize_submit_grant(
-            &self.verifier,
-            &grant,
-            &peer,
-            &prepared,
-            Some(&spec),
-            now,
-        )?;
+        let authorization =
+            authorize_submit_grant(&self.verifier, &grant, &peer, &prepared, Some(&spec), now)?;
         let Some((output_manifest_sha256, files)) = self
             .supervisor
             .read_staged_skill_outputs(authorization.scope())
@@ -735,7 +729,9 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
             }
         });
 
-        Ok(Response::new(tokio_stream::wrappers::ReceiverStream::new(rx)))
+        Ok(Response::new(tokio_stream::wrappers::ReceiverStream::new(
+            rx,
+        )))
     }
 }
 

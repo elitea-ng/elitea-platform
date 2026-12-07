@@ -1022,9 +1022,15 @@ impl InternalToolService for FakeInternalTools {
                 *sid == req.skill_id && *vid == req.skill_version_id && *p == req.path
             });
             let (status_code, body) = if drift {
-                (409_u16, Bytes::from_static(br#"{"error":"manifest_drift"}"#))
+                (
+                    409_u16,
+                    Bytes::from_static(br#"{"error":"manifest_drift"}"#),
+                )
             } else {
-                (404_u16, Bytes::from_static(br#"{"error":"file_not_found"}"#))
+                (
+                    404_u16,
+                    Bytes::from_static(br#"{"error":"file_not_found"}"#),
+                )
             };
             return Err(refused(
                 crate::internal_tools::REFUSAL_TRAILER,

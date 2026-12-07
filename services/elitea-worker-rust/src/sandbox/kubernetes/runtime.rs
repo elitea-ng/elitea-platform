@@ -1075,14 +1075,8 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn skill_script_pods_enforce_runtime_class_and_deny_network_policy() {
-        use http_body_util::BodyExt as _;
-        use std::sync::{
-            Arc,
-            atomic::{AtomicUsize, Ordering},
-        };
-        let spec = crate::sandbox::skill_script::SkillScriptSpec {
+    fn test_skill_script_spec() -> crate::sandbox::skill_script::SkillScriptSpec {
+        crate::sandbox::skill_script::SkillScriptSpec {
             skill_version_id: 42,
             manifest_sha256: "c".repeat(64),
             script_path: "scripts/plot.py".into(),
@@ -1093,7 +1087,17 @@ mod tests {
             dependency_bundle_sha256: None,
             timeout_seconds: 30,
             stdin_sha256: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn skill_script_pods_enforce_runtime_class_and_deny_network_policy() {
+        use http_body_util::BodyExt as _;
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
         };
+        let spec = test_skill_script_spec();
         let job = CodeJobIdentity::new("a".repeat(64), "b".repeat(64)).unwrap();
 
         // Non-sandbox RuntimeClass refuses before any NetworkPolicy or Pod API call.
@@ -1103,7 +1107,10 @@ mod tests {
             .prepare_skill_script(&job, &code_manifest(), &spec, &[], &[])
             .await
             .unwrap_err();
-        assert!(err.to_string().contains(&ControlError::Isolation.to_string()));
+        assert!(
+            err.to_string()
+                .contains(&ControlError::Isolation.to_string())
+        );
         assert_eq!(bad_creates.load(Ordering::SeqCst), 0);
 
         // With gVisor RuntimeClass, NetworkPolicy is applied BEFORE Pod creation.
@@ -1117,21 +1124,24 @@ mod tests {
                 let pod_seen = Arc::clone(&pod_seen);
                 async move {
                     let path = request.uri().path().to_owned();
-                    let (status, body) = if path == "/apis/node.k8s.io/v1/runtimeclasses/sandbox"
-                    {
+                    let (status, body) = if path == "/apis/node.k8s.io/v1/runtimeclasses/sandbox" {
                         (
                             200,
                             json!({"apiVersion":"node.k8s.io/v1","kind":"RuntimeClass",
                                    "metadata":{"name":"sandbox"},"handler":"gvisor"}),
                         )
-                    } else if path == "/apis/networking.k8s.io/v1/namespaces/execution/networkpolicies/elitea-code-deny-network" {
+                    } else if path
+                        == "/apis/networking.k8s.io/v1/namespaces/execution/networkpolicies/elitea-code-deny-network"
+                    {
                         assert_eq!(request.method(), http::Method::GET);
                         (
                             404,
                             json!({"kind":"Status","apiVersion":"v1","status":"Failure",
                                    "reason":"NotFound","message":"not found","code":404}),
                         )
-                    } else if path == "/apis/networking.k8s.io/v1/namespaces/execution/networkpolicies" {
+                    } else if path
+                        == "/apis/networking.k8s.io/v1/namespaces/execution/networkpolicies"
+                    {
                         assert_eq!(request.method(), http::Method::POST);
                         let raw = request.into_body().collect().await.unwrap().to_bytes();
                         let np: serde_json::Value = serde_json::from_slice(&raw).unwrap();
@@ -1150,7 +1160,10 @@ mod tests {
                         assert_eq!(pod["spec"]["containers"][0]["env"], json!([]));
                         pod["metadata"]["uid"] = json!("skill-uid-created");
                         pod_seen.fetch_add(1, Ordering::SeqCst);
-                        (500, json!({"kind":"Status","apiVersion":"v1","status":"Failure","reason":"StopAfterVerify","code":500}))
+                        (
+                            500,
+                            json!({"kind":"Status","apiVersion":"v1","status":"Failure","reason":"StopAfterVerify","code":500}),
+                        )
                     } else {
                         panic!("unexpected K8s call: {path}");
                     };
@@ -1171,7 +1184,10 @@ mod tests {
             .prepare_skill_script(&job, &code_manifest(), &spec, &[], &[])
             .await
             .unwrap_err();
-        assert!(!err.to_string().contains(&ControlError::Isolation.to_string()));
+        assert!(
+            !err.to_string()
+                .contains(&ControlError::Isolation.to_string())
+        );
         assert_eq!(np_creates.load(Ordering::SeqCst), 1);
         assert_eq!(pod_creates.load(Ordering::SeqCst), 1);
     }

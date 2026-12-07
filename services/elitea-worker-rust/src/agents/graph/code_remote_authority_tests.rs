@@ -520,10 +520,7 @@ async fn build_skill_script_job_clamps_timeout_to_profile_ceiling() {
     let clamped_value: serde_json::Value =
         serde_json::from_slice(&clamped.to_transport().unwrap()).unwrap();
     assert_eq!(clamped_value["timeout_seconds"].as_u64(), Some(60));
-    assert_eq!(
-        clamped.skill_script().map(|s| s.timeout_seconds),
-        Some(60)
-    );
+    assert_eq!(clamped.skill_script().map(|s| s.timeout_seconds), Some(60));
     assert_eq!(
         clamped_value["input"]["skill_script_spec"]["timeout_seconds"].as_u64(),
         Some(60)
@@ -533,10 +530,7 @@ async fn build_skill_script_job_clamps_timeout_to_profile_ceiling() {
     let within_value: serde_json::Value =
         serde_json::from_slice(&within.to_transport().unwrap()).unwrap();
     assert_eq!(within_value["timeout_seconds"].as_u64(), Some(30));
-    assert_eq!(
-        within.skill_script().map(|s| s.timeout_seconds),
-        Some(30)
-    );
+    assert_eq!(within.skill_script().map(|s| s.timeout_seconds), Some(30));
     assert_eq!(
         within_value["input"]["skill_script_spec"]["timeout_seconds"].as_u64(),
         Some(30)

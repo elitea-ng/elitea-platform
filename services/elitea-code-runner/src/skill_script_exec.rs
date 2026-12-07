@@ -91,9 +91,15 @@ pub(crate) fn execute_in_dirs(
         .and_then(serde_json::Value::as_object)
         .ok_or_else(|| "missing input map".to_owned())?;
     let expected_script_sha = expected_skill_file_sha(input_obj, &spec.script_path)?;
-    let script_path = open_and_verify_rel(skill_dir, &spec.script_path, &expected_script_sha, None)?;
+    let script_path =
+        open_and_verify_rel(skill_dir, &spec.script_path, &expected_script_sha, None)?;
     for artifact in &spec.input_artifacts {
-        open_and_verify_rel(in_dir, &artifact.path, &artifact.sha256, Some(artifact.size_bytes))?;
+        open_and_verify_rel(
+            in_dir,
+            &artifact.path,
+            &artifact.sha256,
+            Some(artifact.size_bytes),
+        )?;
     }
 
     let stdin_bytes = input_obj
@@ -465,12 +471,23 @@ mod tests {
         assert_eq!(args, ["/workspace/skill/scripts/run.py", "--mode", "fast"]);
         let envs: std::collections::BTreeMap<_, _> = cmd
             .get_envs()
-            .map(|(k, v)| (k.to_str().unwrap().to_owned(), v.and_then(|s| s.to_str()).unwrap_or("").to_owned()))
+            .map(|(k, v)| {
+                (
+                    k.to_str().unwrap().to_owned(),
+                    v.and_then(|s| s.to_str()).unwrap_or("").to_owned(),
+                )
+            })
             .collect();
-        assert_eq!(envs.get("PYTHONDONTWRITEBYTECODE").map(String::as_str), Some("1"));
+        assert_eq!(
+            envs.get("PYTHONDONTWRITEBYTECODE").map(String::as_str),
+            Some("1")
+        );
         assert_eq!(envs.get("PYTHONNOUSERSITE").map(String::as_str), Some("1"));
         assert_eq!(envs.get("HOME").map(String::as_str), Some("/workspace/tmp"));
-        assert_eq!(envs.get("ELITEA_OUTPUT_DIR").map(String::as_str), Some("/workspace/out"));
+        assert_eq!(
+            envs.get("ELITEA_OUTPUT_DIR").map(String::as_str),
+            Some("/workspace/out")
+        );
         assert!(!envs.contains_key("PYTHONPATH"));
 
         let with_wheels = build_python_command(
@@ -485,9 +502,17 @@ mod tests {
         );
         let envs2: std::collections::BTreeMap<_, _> = with_wheels
             .get_envs()
-            .map(|(k, v)| (k.to_str().unwrap().to_owned(), v.and_then(|s| s.to_str()).unwrap_or("").to_owned()))
+            .map(|(k, v)| {
+                (
+                    k.to_str().unwrap().to_owned(),
+                    v.and_then(|s| s.to_str()).unwrap_or("").to_owned(),
+                )
+            })
             .collect();
-        assert_eq!(envs2.get("PYTHONPATH").map(String::as_str), Some("/workspace/wheels"));
+        assert_eq!(
+            envs2.get("PYTHONPATH").map(String::as_str),
+            Some("/workspace/wheels")
+        );
     }
 
     #[test]
@@ -532,14 +557,7 @@ mod tests {
             "python3"
         };
         let receipt = execute_in_dirs(
-            python,
-            &request,
-            &spec,
-            &skill_dir,
-            &in_dir,
-            &out_dir,
-            &tmp_dir,
-            None,
+            python, &request, &spec, &skill_dir, &in_dir, &out_dir, &tmp_dir, None,
         )
         .unwrap();
         assert_eq!(receipt.status, "completed");
@@ -547,15 +565,24 @@ mod tests {
         assert!(receipt.stdout.contains("ok-stdout"));
         assert_eq!(receipt.output_manifest.len(), 1);
         assert_eq!(receipt.output_manifest[0].path, "result.txt");
-        assert_eq!(std::fs::read_to_string(out_dir.join("result.txt")).unwrap(), "HELLO:arg1");
+        assert_eq!(
+            std::fs::read_to_string(out_dir.join("result.txt")).unwrap(),
+            "HELLO:arg1"
+        );
 
         // Symlinked script is rejected with O_NOFOLLOW before spawning python3.
         std::fs::remove_file(skill_dir.join("scripts/upper.py")).unwrap();
         std::fs::write(dir.path().join("outside.py"), script).unwrap();
-        symlink(dir.path().join("outside.py"), skill_dir.join("scripts/upper.py")).unwrap();
+        symlink(
+            dir.path().join("outside.py"),
+            skill_dir.join("scripts/upper.py"),
+        )
+        .unwrap();
         assert!(
-            execute_in_dirs(python, &request, &spec, &skill_dir, &in_dir, &out_dir, &tmp_dir, None)
-                .is_err()
+            execute_in_dirs(
+                python, &request, &spec, &skill_dir, &in_dir, &out_dir, &tmp_dir, None
+            )
+            .is_err()
         );
     }
 }

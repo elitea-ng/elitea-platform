@@ -280,7 +280,10 @@ pub(crate) enum SkillScriptExecError {
     Rejected(String),
     Cancelled,
     Uncertain(String),
-    Failed { code: String, detail: Option<String> },
+    Failed {
+        code: String,
+        detail: Option<String>,
+    },
 }
 
 #[async_trait]
@@ -356,11 +359,7 @@ impl SkillScriptReceiptCache {
             .and_then(|guard| guard.get(activation_key).cloned())
     }
 
-    pub(crate) fn record(
-        &self,
-        activation_key: [u8; 32],
-        receipt: CachedSkillScriptReceipt,
-    ) {
+    pub(crate) fn record(&self, activation_key: [u8; 32], receipt: CachedSkillScriptReceipt) {
         if let Ok(mut guard) = self.receipts.lock() {
             guard.insert(activation_key, receipt);
         }
@@ -541,9 +540,11 @@ impl SkillRuntimeContext {
     }
 
     pub(crate) fn has_scripts(&self) -> bool {
-        self.skills
-            .iter()
-            .any(|s| s.files_manifest.iter().any(|f| valid_skill_script_path(&f.path)))
+        self.skills.iter().any(|s| {
+            s.files_manifest
+                .iter()
+                .any(|f| valid_skill_script_path(&f.path))
+        })
     }
 }
 
@@ -586,7 +587,11 @@ impl Tool for ReadSkillFileTool {
         }))
     }
 
-    async fn execute(&self, _tool_ctx: Arc<dyn ToolContext>, args: Value) -> adk_rust::Result<Value> {
+    async fn execute(
+        &self,
+        _tool_ctx: Arc<dyn ToolContext>,
+        args: Value,
+    ) -> adk_rust::Result<Value> {
         let Some(skill_name) = args.get("skill").and_then(Value::as_str) else {
             return Ok(json!({"error": "invalid_arguments", "message": "skill is required"}));
         };
@@ -607,7 +612,8 @@ impl Tool for ReadSkillFileTool {
         let Some(manifest_sha256) = skill.manifest_sha256.as_deref() else {
             return Ok(json!({"error": "skill_has_no_manifest"}));
         };
-        let (Some(skill_id), Some(skill_version_id)) = (skill.skill_id, skill.skill_version_id) else {
+        let (Some(skill_id), Some(skill_version_id)) = (skill.skill_id, skill.skill_version_id)
+        else {
             return Ok(json!({"error": "skill_identity_unavailable"}));
         };
         let Some(entry) = skill.files_manifest.iter().find(|f| f.path == raw_path) else {
@@ -631,7 +637,8 @@ impl Tool for ReadSkillFileTool {
         if requested_max == 0 {
             return Ok(json!({"error": "invalid_max_bytes"}));
         }
-        let max_bytes = u32::try_from(requested_max.min(MAX_READ_SKILL_FILE_BYTES)).unwrap_or(65_536);
+        let max_bytes =
+            u32::try_from(requested_max.min(MAX_READ_SKILL_FILE_BYTES)).unwrap_or(65_536);
         let req = ReadSkillFileRequest {
             project_id: self.ctx.project_id,
             skill_id,
@@ -712,7 +719,8 @@ impl RunSkillScriptTool {
         let Some(manifest_sha256) = skill.manifest_sha256.as_deref() else {
             return Err(json!({"error": "skill_has_no_manifest"}));
         };
-        let (Some(skill_id), Some(skill_version_id)) = (skill.skill_id, skill.skill_version_id) else {
+        let (Some(skill_id), Some(skill_version_id)) = (skill.skill_id, skill.skill_version_id)
+        else {
             return Err(json!({"error": "skill_identity_unavailable"}));
         };
         let mut out = Vec::with_capacity(skill.files_manifest.len());
@@ -757,15 +765,20 @@ impl RunSkillScriptTool {
                 max_bytes: u32::try_from(MAX_READ_SKILL_FILE_BYTES).unwrap_or(65_536),
                 allow_binary: !entry.is_text,
             };
-            let resp = self.ctx.reader.read_file(req).await.map_err(|err| match err {
-                SkillFileReadError::ManifestDrift => json!({"error": "manifest_drift"}),
-                SkillFileReadError::Forbidden => json!({"error": "forbidden"}),
-                SkillFileReadError::NotFound => json!({"error": "file_not_found"}),
-                SkillFileReadError::NonText => json!({"error": "non_text_file"}),
-                SkillFileReadError::Unavailable(reason) => {
-                    json!({"error": "unavailable", "detail": reason})
-                }
-            })?;
+            let resp = self
+                .ctx
+                .reader
+                .read_file(req)
+                .await
+                .map_err(|err| match err {
+                    SkillFileReadError::ManifestDrift => json!({"error": "manifest_drift"}),
+                    SkillFileReadError::Forbidden => json!({"error": "forbidden"}),
+                    SkillFileReadError::NotFound => json!({"error": "file_not_found"}),
+                    SkillFileReadError::NonText => json!({"error": "non_text_file"}),
+                    SkillFileReadError::Unavailable(reason) => {
+                        json!({"error": "unavailable", "detail": reason})
+                    }
+                })?;
             if resp.manifest_sha256 != manifest_sha256 {
                 return Err(json!({"error": "manifest_drift"}));
             }
@@ -893,15 +906,14 @@ impl RunSkillScriptTool {
                     "path": raw.rel_path
                 }));
             }
-            let inspected = inspect_single_output_bytes(&raw.rel_path, raw.bytes.clone()).map_err(
-                |err| {
+            let inspected =
+                inspect_single_output_bytes(&raw.rel_path, raw.bytes.clone()).map_err(|err| {
                     json!({
                         "error": "output_inspection_failed",
                         "path": raw.rel_path,
                         "reason": err.to_string()
                     })
-                },
-            )?;
+                })?;
             total_bytes = total_bytes
                 .checked_add(inspected.file.size_bytes)
                 .filter(|&sum| sum <= SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES)
@@ -918,8 +930,9 @@ impl RunSkillScriptTool {
         let output_manifest_sha256 = compute_output_manifest_sha256(&manifest_files)
             .map_err(|err| json!({"error": "output_inspection_failed", "reason": err}))?;
 
-        let (uploaded_artifacts, artifact_summaries) =
-            self.upload_validated_outputs(activation_key, &entries).await?;
+        let (uploaded_artifacts, artifact_summaries) = self
+            .upload_validated_outputs(activation_key, &entries)
+            .await?;
         Ok((
             SkillOutputInspection {
                 files: entries,
@@ -1168,7 +1181,11 @@ impl Tool for RunSkillScriptTool {
         }))
     }
 
-    async fn execute(&self, tool_ctx: Arc<dyn ToolContext>, args: Value) -> adk_rust::Result<Value> {
+    async fn execute(
+        &self,
+        tool_ctx: Arc<dyn ToolContext>,
+        args: Value,
+    ) -> adk_rust::Result<Value> {
         let parsed = match parse_skill_script_args(&args) {
             Ok(parsed) => parsed,
             Err(resp) => return Ok(resp),
@@ -1179,8 +1196,14 @@ impl Tool for RunSkillScriptTool {
         let Some(manifest_sha256) = skill.manifest_sha256.as_deref() else {
             return Ok(json!({"error": "skill_has_no_manifest"}));
         };
-        let Some(script_entry) = skill.files_manifest.iter().find(|f| f.path == parsed.script_path) else {
-            return Ok(json!({"error": "script_not_in_manifest", "script_path": parsed.script_path}));
+        let Some(script_entry) = skill
+            .files_manifest
+            .iter()
+            .find(|f| f.path == parsed.script_path)
+        else {
+            return Ok(
+                json!({"error": "script_not_in_manifest", "script_path": parsed.script_path}),
+            );
         };
         let Some(skill_version_id) = skill.skill_version_id else {
             return Ok(json!({"error": "skill_identity_unavailable"}));
@@ -1205,7 +1228,9 @@ impl Tool for RunSkillScriptTool {
         let stdin_sha256 = if parsed.stdin_str.is_empty() {
             None
         } else {
-            Some(hex_lower(digest::digest(&digest::SHA256, parsed.stdin_str.as_bytes()).as_ref()))
+            Some(hex_lower(
+                digest::digest(&digest::SHA256, parsed.stdin_str.as_bytes()).as_ref(),
+            ))
         };
         let spec = SkillScriptSpec {
             skill_version_id,
@@ -1223,11 +1248,8 @@ impl Tool for RunSkillScriptTool {
             return Ok(json!({"error": "invalid_skill_script_spec", "detail": err.to_string()}));
         }
 
-        let activation_key = derive_activation_key(
-            &self.ctx.execution_id,
-            tool_ctx.function_call_id(),
-            &spec,
-        );
+        let activation_key =
+            derive_activation_key(&self.ctx.execution_id, tool_ctx.function_call_id(), &spec);
         if let Some(cached) = self.ctx.receipt_cache.get(&activation_key) {
             return Ok(self.compact_receipt_response(&cached));
         }
@@ -1281,7 +1303,9 @@ fn parse_skill_script_args(args: &Value) -> Result<ParsedSkillScriptArgs, Value>
         None | Some(Value::Null) => String::new(),
         Some(Value::String(s)) if s.len() <= SKILL_SCRIPT_MAX_STDIN_BYTES => s.clone(),
         Some(Value::String(_)) => {
-            return Err(json!({"error": "stdin_too_large", "max_bytes": SKILL_SCRIPT_MAX_STDIN_BYTES}));
+            return Err(
+                json!({"error": "stdin_too_large", "max_bytes": SKILL_SCRIPT_MAX_STDIN_BYTES}),
+            );
         }
         _ => return Err(json!({"error": "invalid_stdin"})),
     };
@@ -1317,8 +1341,12 @@ fn map_exec_error(err: SkillScriptExecError) -> Value {
     match err {
         SkillScriptExecError::Cancelled => json!({"status": "cancelled"}),
         SkillScriptExecError::Rejected(msg) => json!({"error": "sandbox_rejected", "message": msg}),
-        SkillScriptExecError::Unavailable(msg) => json!({"error": "sandbox_unavailable", "message": msg}),
-        SkillScriptExecError::Uncertain(msg) => json!({"error": "sandbox_uncertain", "message": msg}),
+        SkillScriptExecError::Unavailable(msg) => {
+            json!({"error": "sandbox_unavailable", "message": msg})
+        }
+        SkillScriptExecError::Uncertain(msg) => {
+            json!({"error": "sandbox_uncertain", "message": msg})
+        }
         SkillScriptExecError::Failed { code, detail } => {
             let bounded_stderr = detail
                 .as_deref()
@@ -1446,7 +1474,9 @@ fn parse_args_field(args: &Value) -> Result<Vec<String>, Value> {
         total_bytes = total_bytes
             .checked_add(s.len())
             .filter(|&n| n <= SKILL_SCRIPT_MAX_ARG_BYTES)
-            .ok_or_else(|| json!({"error": "args_too_large", "max_bytes": SKILL_SCRIPT_MAX_ARG_BYTES}))?;
+            .ok_or_else(
+                || json!({"error": "args_too_large", "max_bytes": SKILL_SCRIPT_MAX_ARG_BYTES}),
+            )?;
         out.push(s.to_owned());
     }
     Ok(out)
