@@ -62,6 +62,66 @@
       }
     },
     {
+      "name": "exfil_url flagged: a URL carrying data out of an answer, medium",
+      "detector_type": "exfil_url",
+      "labels": [
+        "confidence:medium",
+        "exfil_url"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.exfil_url",
+        "disposition": "flagged",
+        "detector": "exfil-url",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "exfil_url masked: a URL carrying data out of an answer, medium",
+      "detector_type": "exfil_url",
+      "labels": [
+        "confidence:medium",
+        "exfil_url"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.exfil_url",
+        "disposition": "masked",
+        "detector": "exfil-url",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "exfil_url blocked: a URL carrying data out of an answer, medium",
+      "detector_type": "exfil_url",
+      "labels": [
+        "confidence:medium",
+        "exfil_url"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.exfil_url",
+        "disposition": "blocked",
+        "detector": "exfil-url",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "exfil_url warned: a URL carrying data out of an answer, medium",
+      "detector_type": "exfil_url",
+      "labels": [
+        "confidence:medium",
+        "exfil_url"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.exfil_url",
+        "disposition": "warned",
+        "detector": "exfil-url",
+        "confidence": "medium"
+      }
+    },
+    {
       "name": "regex flagged",
       "detector_type": "regex",
       "labels": [

@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.88
+
+| Area | What |
+|---|---|
+| Guardrail verdicts (issue 2383) | The run view's verdict `detector_type` enum gains `exfil_url`, the gateway's output detector for URLs that carry data to a host outside a list. The app reads no verdict list, so nothing changes in the app; a client that parses verdicts must accept the new value. |
+
 ## Client contract 1.87
 
 | Area | What |

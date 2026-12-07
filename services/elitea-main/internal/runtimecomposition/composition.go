@@ -216,6 +216,10 @@ type Dependencies struct {
 	// buffer of the security signals (securitysignal.RuntimeRefusalSignals),
 	// set by cmd/elitea-main. Nil sends nothing; it never changes an answer.
 	RuntimeRefusals runtimesignal.Sink
+	// WorkerSignals stores the worker's security signal frames on the output
+	// plane (ADR-0058 E3.1, #2369): securitysignal.WorkerSignals, set by
+	// cmd/elitea-main. Nil refuses every signal frame.
+	WorkerSignals runtimesignal.WorkerSignalStore
 	// Outages is the readiness monitor's per-dependency outage tracker. A
 	// runner's failure that belongs to a dependency it reports lost is logged
 	// at DEBUG; nil means no outage is ever reported, so failures stay ERROR
@@ -2005,6 +2009,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		return nil, outputServerErr
 	}
 	outputServer.WithRefusalSignals(dependencies.RuntimeRefusals)
+	outputServer.WithSecuritySignals(dependencies.WorkerSignals)
 
 	contentRepository, err := storage.NewPostgresContentRepository(dependencies.ContentPool)
 	if err != nil {

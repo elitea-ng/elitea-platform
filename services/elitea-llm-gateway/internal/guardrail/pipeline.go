@@ -55,6 +55,10 @@ func (p *Pipeline) Holds() bool {
 type span struct {
 	start, end int
 	label      string
+	// hold marks the span of a pending match (Finding.Pending): the stream
+	// holds it back and masks it only when it releases it unresolved. Check
+	// never sees one.
+	hold bool
 }
 
 // segmentLocal marks a detector whose matches must not cross the boundary of
@@ -213,9 +217,16 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 			// failure.
 			partial = true
 		}
-		var found, attack []partSpan
+		var found, attack, held []partSpan
 		for i := range views {
 			for _, f := range slotFindings(d, views[i].crossing(perView[i])) {
+				if f.Pending {
+					for _, ps := range views[i].spans(f) {
+						ps.hold = true
+						held = append(held, ps)
+					}
+					continue
+				}
 				v.Findings++
 				// A finding label of a system form (slot:, confidence:,
 				// claimed_part:, origin:, found_in:, ...) is dropped: only the
@@ -274,6 +285,9 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 			// served (a block returned above): error_open, as for any
 			// failure, with the cached findings and their masks applied.
 			v.Outcome = OutcomeErrorOpen
+		}
+		for _, s := range held {
+			spans[s.part] = append(spans[s.part], s.span)
 		}
 		p.Collector.add(v, latency)
 	}

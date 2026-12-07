@@ -22,6 +22,65 @@ enum ExecutionOutputEventTypeV1 {
   EXECUTION_OUTPUT_EVENT_TYPE_V1_AGENT_EXECUTION_RESULT = 6;
   EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_CALL_TOOL_RESULT = 7;
   EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_EXECUTE_READ_RESULT = 8;
+  // A security signal of the worker (ADR-0058 section 4, E3.1). See
+  // SecuritySignalV1 for the stream, sequence and lease rules.
+  EXECUTION_OUTPUT_EVENT_TYPE_V1_SECURITY_SIGNAL = 9;
+}
+
+// SecuritySignalV1 is one security signal the worker reports on the output
+// plane (ADR-0058 section 4, "The worker path"; story E3.1). It is a durable
+// message: it holds identifiers, registry enumerations, bounded names and
+// counts only. It never holds a prompt, a tool argument or result, matched
+// text, a URL path or query, or a credential, and a field of free text is
+// never added to it (a reflection test in elitea-main fails when one is).
+//
+// The frame that carries it:
+//   - uses its own logical stream, stream_id "{execution_id}:{generation}:signals",
+//     with its own sequence (1, 2, ... per stream, chosen by the worker). A
+//     signal never consumes a sequence of the run's output stream and never
+//     needs the run's fence to be current. Main keeps no cursor of this
+//     stream: the event id makes a redelivery harmless, and the ack's
+//     committed_contiguous_sequence is the sequence of the signal frame it
+//     settles;
+//   - is non-terminal and has no settlement_proposal;
+//   - carries the identity and fence of the lease under which the worker saw
+//     the event. Main accepts it from the workload identity that held that
+//     lease, also after the lease was released or expired: such a signal is
+//     stored with attribution stale_lease. A lease that was never issued to
+//     the authenticated workload for that execution is refused and nothing
+//     is written.
+message SecuritySignalV1 {
+  // event_id is minted by the worker (a UUID). Main stores the signal under
+  // an id derived from the execution and this id, so a redelivery adds no
+  // row and one execution's ids cannot touch another's.
+  string event_id = 1;
+  // signal_type is a registry type name the worker may report
+  // ("egress.host_refused"); Main refuses any other.
+  string signal_type = 2;
+  // disposition is a registry disposition ("blocked").
+  string disposition = 3;
+  // confidence is the worker's confidence word ("high", "medium", "low").
+  // The registry declares the confidence Main stores; this one is advisory.
+  string confidence = 4;
+  // labels are at most 16 bounded labels of the registry's label grammar
+  // ("reason:host-not-allowed", "kind:memory").
+  repeated string labels = 5;
+  // host and port are the outbound destination of an egress signal: a
+  // hostname or an IP literal, never a URL.
+  string host = 6;
+  uint32 port = 7;
+  // tool_name and toolkit_type are bounded names of the tool and its toolkit
+  // type for a tool signal.
+  string tool_name = 8;
+  string toolkit_type = 9;
+  // count is how many equal events this signal stands for (0 and 1 mean one).
+  uint64 count = 10;
+  int64 occurred_at_unix_millis = 11;
+  // dropped_before counts the signals the worker dropped (its queue was
+  // full) since the last signal frame it sent. Main raises one
+  // platform.signal_dropped with the count when it is above zero.
+  uint64 dropped_before = 12;
+  reserved 13 to 15;
 }
 
 message SettlementProposalV1 {
@@ -66,6 +125,9 @@ message ExecutionOutputFrameV1 {
     // NodeEventV1 bytes. The exact UI JSON is projected by elitea-main and
     // replayed over SSE; it never traverses the command bus.
     NodeEventV1 node_event = 32;
+    // A worker security signal (event_type SECURITY_SIGNAL). Its own logical
+    // stream "{execution_id}:{generation}:signals"; see SecuritySignalV1.
+    SecuritySignalV1 security_signal = 34;
   }
 
   reserved 14 to 19;

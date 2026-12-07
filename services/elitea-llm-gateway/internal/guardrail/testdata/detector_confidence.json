@@ -6,6 +6,7 @@
     {"type": "personal_data", "fills_slot": false, "confidence": "low"},
     {"type": "presidio", "fills_slot": false, "confidence": "medium"},
     {"type": "injection_heuristic", "fills_slot": true, "confidence": "low"},
+    {"type": "exfil_url", "fills_slot": false, "confidence": "medium"},
     {"type": "http", "fills_slot": true, "confidence": "medium"},
     {"type": "llama_guard", "fills_slot": true, "confidence": "medium"},
     {"type": "azure_content_safety", "fills_slot": true, "confidence": "medium"},

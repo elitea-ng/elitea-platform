@@ -21,7 +21,7 @@ An entry has these settings:
 | --- | --- | --- |
 | Scope | Projects, providers and models, as in the other governance entries. Agents of one project (`scope.agent_ids`), with exactly one project in `scope.project_ids`. Users are not permitted. | Every request |
 | `stage` | `input`: the request, before the provider call. `output`: the answer, streamed or not. | — (required) |
-| `detectors` | An ordered list of 1 to 16 detectors. Each detector has a `type` (`regex`, `secrets`, `personal_data`, `injection_heuristic`, `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` or `presidio`) and an `action` (`block`, `mask`, `flag` or `warn`). On an input entry, `content: untrusted` (or `content: tool_results`) makes a detector read the untrusted parts only: see [Untrusted content at the gateway](#untrusted-content-at-the-gateway). | — (required) |
+| `detectors` | An ordered list of 1 to 16 detectors. Each detector has a `type` (`regex`, `secrets`, `personal_data`, `injection_heuristic`, `exfil_url` (output entries only), `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` or `presidio`) and an `action` (`block`, `mask`, `flag` or `warn`). On an input entry, `content: untrusted` (or `content: tool_results`) makes a detector read the untrusted parts only: see [Untrusted content at the gateway](#untrusted-content-at-the-gateway). | — (required) |
 | `timeout_ms` | 50 to 30000. The time limit for all detectors of the entry on one check. All the calls of the entry share this one limit. | 2000 |
 | `fail_mode` | `closed`: a detector failure or a timeout refuses the request. `open`: the request continues and the verdict records the failure. | `closed` when a detector blocks or masks; `open` when all detectors flag or warn |
 | `apply_to_embeddings` | `true` applies an input entry to embedding requests too. | `false` |
@@ -70,6 +70,7 @@ The error object also carries the stage and the reference as `error.stage` and `
 
   The pack finds the common formats and trades recall for precision on purpose. Use [Presidio](/admin/enterprise-controls/guardrail-adapters/presidio) when you need names, addresses and national identifiers. A `personal_data` detector cannot fill the prompt-injection slot.
 - **`injection_heuristic`** finds prompt attacks with a built-in, reviewed pattern pack in seven languages, with no service to run and no options. It normalises look-alike characters, invisible characters and leetspeak, decodes base64, percent-encoded and hex text, and labels every finding `prompt_injection`. It declares `low` confidence, so with the default rule settings its signals move no detection rule counter: a classifier adapter is the real control. Its measured recall, false-positive rate and what it does not catch are on [The built-in heuristic](/admin/enterprise-controls/guardrail-adapters/prompt-injection#the-built-in-heuristic).
+- **`exfil_url`** (output entries only) finds a URL in an answer that would send data to a host outside the entry's `allowed_hosts`, for example an image an injected instruction asked the model to write. See [URLs that carry data out of an answer](#urls-that-carry-data-out-of-an-answer).
 - **`http`** sends the content to a classifier that you operate, with the [HTTP adapter contract](#http-adapter-contract).
 - **Cloud classifiers** send the content to a classifier service of your cloud account. Each one has a setup guide:
   - [`azure_content_safety`](/admin/enterprise-controls/guardrail-adapters/azure-content-safety): Azure AI Content Safety harm categories, blocklists and Prompt Shields.
@@ -185,6 +186,23 @@ The call to the adapter is outbound traffic. The gateway applies its egress rule
 
 **Latency of a mask entry.** The client gets the text `stream_window_bytes` later than without the entry, at the default of 256 bytes about 60 tokens. The last part comes when the stream ends. A larger window masks longer matches across chunks but makes the delay longer.
 
+#### URLs that carry data out of an answer
+
+A prompt injection in a document or a tool result can tell the model to write a link or an image whose address holds data from the conversation. When a browser or a chat client renders the answer, it can fetch that address, and the data reaches a host the injection chose, without anyone clicking. The `exfil_url` detector finds such URLs in the answer before the client gets them.
+
+```json
+{ "type": "exfil_url", "action": "mask", "allowed_hosts": ["docs.example.com", "*.cdn.example.com"] }
+```
+
+- **What is a finding.** Every `http` or `https` URL in the answer text and in tool call arguments, also in a markdown image or link, a markdown reference, an HTML `src` or `href` value, or a bare URL. A URL is a finding when it carries data (a non-empty query string, or a user name or password before the host) and its host is not in `allowed_hosts`. A URL with a user name or password is a finding also when its host is listed. A URL without a query, such as a link to a documentation page, is not a finding. The finding's label is `exfil_url`. The verdict and the signal never hold the URL.
+- **The URL a browser uses.** The detector reads the URL as a browser does: HTML character references decoded (`&#63;` is a `?`), tabs and line breaks dropped, any run of `/` and `\` after `https:` accepted, the host after the last `@`, percent-encoded characters decoded, upper case folded, trailing dots removed and an internationalised name in its `xn--` form. In a quoted HTML attribute the URL runs to the closing quote. A URL that names a listed host only in its user name, or that hides an unlisted host behind encoded characters, is a finding. A `*.domain` entry never matches an IP address.
+- **`allowed_hosts`.** At most 64 entries and 64 KiB in total. An entry is an exact host (`docs.example.com`), an exact host with a port (`img.example.com:8443`), or `*.domain`, which matches every host under the domain but not the domain itself. A port in an entry matches only that port; without a port, any port matches. Write an internationalised name in its `xn--` form. A CIDR block is refused, so is a scheme or a path. An empty or absent list means every host is outside the list.
+- **Actions.** `mask` replaces each URL with `[REDACTED:exfil_url]`. `block` refuses the answer. `flag` and `warn` change nothing and record a verdict. The detector applies to output entries only: the admin API refuses it on an input entry (HTTP 400), and it cannot fill the prompt-injection slot.
+- **Streamed answers.** A `mask` or `block` entry holds a URL back from its first byte until the URL is complete, because a query can arrive in a later chunk. A complete URL that carries no data, or whose host is listed, is then released as written. A URL that is still incomplete when the hold limit is reached (16 times the window) is released masked, also when it would not have been a finding: a very long URL in a streamed answer can be masked where the same answer in one piece is not. A `flag` or `warn` entry runs once on the whole answer at the end.
+- **Signal.** A verdict that is not `pass` becomes a `content.exfil_url` signal with the detector class `exfil-url` and `medium` confidence; `blocked` is severity `high`, the other dispositions `medium`.
+
+**What it does not catch.** Text the client already got cannot be taken back. The detector reads URLs that start with `http:` or `https:` (in any case). It does not read a URL without a scheme, a scheme written with character references, data in the path of a URL (`https://host.example/<data>.png`), or a host on the list that itself forwards data. It reads the answer, not the calls a tool makes. Keep `allowed_hosts` to hosts you control.
+
 #### Embeddings and indexing
 
 Embedding requests have no text output, so output entries do not apply to them. Input entries apply to embedding requests only when they set `apply_to_embeddings: true`. The gateway cannot tell an indexing model call from a chat model call, so input and output entries apply to the chat calls that indexing makes. The document text in those calls is in an envelope, so an input entry with `content: untrusted` reads it (see **Index model steps** in [Untrusted content at the gateway](#untrusted-content-at-the-gateway)).
@@ -252,6 +270,7 @@ When the gateway publishes [security signals](/admin/llm-proxy#gateway-security-
 | `personal_data` | `content.pii` | `personal-data-validated` or `personal-data-pattern` |
 | `regex` | `content.policy_violation` | `custom-pattern` |
 | `injection_heuristic` | A prompt attack (below): every finding is labelled `prompt_injection` | `injection-heuristic` |
+| `exfil_url` | `content.exfil_url` | `exfil-url` |
 | `presidio` | `content.pii` | `classifier` |
 | `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` | `content.pii` when every label it reported is `pii` or `pii:<entity>`; otherwise `content.policy_violation` | `classifier` |
 | A prompt-injection verdict (label `prompt_injection`, or a slot verdict) that is not an error | `content.prompt_injection` or `content.jailbreak`, by where the finding is (see [Prompt attacks: type follows origin](#prompt-attacks-type-follows-origin)) | `classifier`, `custom-pattern` for a `regex` entry, or `injection-heuristic` for the built-in heuristic |
@@ -266,6 +285,7 @@ When the gateway publishes [security signals](/admin/llm-proxy#gateway-security-
 | `personal-data-pattern` | `low` | Any other personal data pattern (an email address, a phone number) |
 | `custom-pattern` | `low` | A regular expression entry |
 | `injection-heuristic` | `low` | The built-in prompt-attack heuristic, a reviewed pattern pack (taxonomy 1.8.0) |
+| `exfil-url` | `medium` | The output URL detector: the URL's form is certain, whether the data it carries is sensitive is not (taxonomy 1.12.0) |
 | `classifier` | `medium` | A model or a hosted service decided |
 | `detector-failure` | `high` | The detector failed: it is certain that the content was not inspected |
 
