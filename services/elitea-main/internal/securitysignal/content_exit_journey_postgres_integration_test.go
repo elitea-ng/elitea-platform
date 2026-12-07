@@ -101,6 +101,25 @@ type contentJourney struct {
 	ing      *securitysignal.Ingester
 	gw       jetstream.JetStream
 	messages map[string]journeyMessage
+
+	// clock is the ingest clock. Signals of one type and person inside one
+	// coalescing window fold into one ledger row (E0.5a), as they do in
+	// production; the journey moves the clock an hour before each publish so
+	// every case is its own row with its own event id.
+	mu    sync.Mutex
+	clock time.Time
+}
+
+func (j *contentJourney) now() time.Time {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.clock
+}
+
+func (j *contentJourney) advance() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.clock = j.clock.Add(time.Hour)
 }
 
 func newContentJourney(t *testing.T, cfg siemConfig) *contentJourney {
@@ -115,7 +134,7 @@ func newContentJourney(t *testing.T, cfg siemConfig) *contentJourney {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	j := &contentJourney{messages: map[string]journeyMessage{}}
+	j := &contentJourney{messages: map[string]journeyMessage{}, clock: time.Now().UTC()}
 	for _, m := range doc.Messages {
 		j.messages[m.Name] = m
 	}
@@ -128,7 +147,7 @@ func newContentJourney(t *testing.T, cfg siemConfig) *contentJourney {
 	if err != nil {
 		t.Fatal(err)
 	}
-	j.ing = securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: securitysignal.KeysForTest(), Counters: ev})
+	j.ing = securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: securitysignal.KeysForTest(), Counters: ev, Now: j.now})
 	content, volume := securitysignal.BindGatewayDrainsForTest(t, securitysignal.MainJetStreamForTest(t, s), j.pool, j.ing)
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
@@ -192,16 +211,23 @@ func (j *contentJourney) publish(t *testing.T, names ...string) (time.Time, []st
 	return since, ids
 }
 
-// deliver publishes and waits for both receivers within the 30 second
-// bound, measured from the publish.
+// deliver publishes each message in turn, in its own coalescing window,
+// and waits for both receivers within the 30 second bound, measured from
+// its publish.
 func (j *contentJourney) deliver(t *testing.T, names ...string) []string {
 	t.Helper()
-	since, ids := j.publish(t, names...)
-	j.siem.requireDelivered(t, since, ids...)
-	if took := time.Since(since); took > siemBound {
-		t.Fatalf("delivery took %v, over the %v bound", took, siemBound)
+	ids := make([]string, 0, len(names))
+	for _, name := range names {
+		j.advance()
+		since, published := j.publish(t, name)
+		j.siem.requireDelivered(t, since, published...)
+		took := time.Since(since)
+		if took > siemBound {
+			t.Fatalf("delivery took %v, over the %v bound", took, siemBound)
+		}
+		t.Logf("event %s reached both sinks %v after the publish", published[0], took)
+		ids = append(ids, published...)
 	}
-	t.Logf("events %v reached both sinks %v after the publish", ids, time.Since(since))
 	return ids
 }
 

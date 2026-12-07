@@ -19,8 +19,9 @@ package llmproxy
 //     signal relay and both environment sinks into the in-process
 //     receivers of E0.19, within the 30 second bound.
 //
-// Only the event id and the decision time are replaced before signing (a
-// fixture must be stable); everything else is what the handler published.
+// Only the event id, the decision time and the support reference (random
+// per refusal) are replaced before signing (a fixture must be stable);
+// everything else is what the handler published.
 // ELITEA_UPDATE_SIGNAL_FIXTURE=1 rewrites the file.
 
 import (
@@ -305,8 +306,11 @@ func journeyLegs(t *testing.T) []journeyLeg {
 	}
 }
 
-// contentJourneyBase is the decision time of the first message.
-var contentJourneyBase = time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+// contentJourneyBase is the decision time of the first message. It must be
+// in the past and inside the age window Main's journey binds its drains
+// with (fixtureMaxAge: everything since 2026-12-01): the drain terminates a
+// signal from the future.
+var contentJourneyBase = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
 func buildContentJourneyFixture(t *testing.T) fixtureDoc {
 	t.Helper()
@@ -314,7 +318,7 @@ func buildContentJourneyFixture(t *testing.T) fixtureDoc {
 	doc := fixtureDoc{
 		Comment: "Signed gateway signals of the content P0 exit journey of ADR-0058 E1.22 (#2655). Published by the real chat handler " +
 			"(services/elitea-llm-gateway/internal/llmproxy/content_exit_journey_test.go, which fails when this file differs; " +
-			"ELITEA_UPDATE_SIGNAL_FIXTURE=1 rewrites it), with only the event id and the time made stable, and read by elitea-main's " +
+			"ELITEA_UPDATE_SIGNAL_FIXTURE=1 rewrites it), with only the event id, the time and the support reference made stable, and read by elitea-main's " +
 			"content_exit_journey_postgres_integration_test.go. The row field is unused here.",
 		SignerSeed: "ed25519 seed of 32 zero bytes",
 	}
@@ -323,6 +327,13 @@ func buildContentJourneyFixture(t *testing.T) fixtureDoc {
 		for _, s := range serveJourneyLeg(t, leg, classifier.URL) {
 			s.EventID = signalpub.EventID(fmt.Sprintf("0193a1b2-c3d4-7e5f-8a9b-%012x", 0xe000+n))
 			s.Time = contentJourneyBase.Add(time.Duration(n) * time.Second)
+			// The support reference of a refusal is minted from crypto/rand
+			// per request (signalpub.NewNoticeReference): a fixed one per
+			// message keeps the fixture stable. A signal without one keeps
+			// none.
+			if s.NoticeReference != "" {
+				s.NoticeReference = signalpub.NoticeReference(fmt.Sprintf("%032x", 0xe000+n))
+			}
 			doc.Messages = append(doc.Messages, signFixture(t, fmt.Sprintf("%s %s", leg.name, s.Type), s, fixtureRow{}))
 			n++
 		}
