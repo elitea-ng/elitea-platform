@@ -568,9 +568,10 @@ func findJinjaClose(s string, start int, marker string) int {
 			continue
 		}
 		if quote != 0 {
-			if ch == '\\' {
+			switch ch {
+			case '\\':
 				escaped = true
-			} else if ch == quote {
+			case quote:
 				quote = 0
 			}
 			continue

@@ -344,7 +344,8 @@ func (h *Handler) executeAddOrUpdateNodes(
 			id, _ := n["id"].(string)
 			allNodesMap[id] = n
 			nt, _ := n["type"].(string)
-			if nt == "map" {
+			switch nt {
+			case "map":
 				if w, _ := n["worker"].(string); w != "" {
 					fanoutOwned[w] = true
 					if mapWorkerLocals[w] == nil {
@@ -357,7 +358,7 @@ func (h *Handler) executeAddOrUpdateNodes(
 						mapWorkerLocals[w][idxK] = true
 					}
 				}
-			} else if nt == "parallel" {
+			case "parallel":
 				if branches, ok := n["branches"].([]any); ok {
 					for _, b := range branches {
 						if bm, ok := b.(map[string]any); ok {
@@ -828,7 +829,8 @@ func computeFanoutOwnedMap(nodes []map[string]any) map[string]bool {
 	owned := map[string]bool{}
 	for _, n := range nodes {
 		nt, _ := n["type"].(string)
-		if nt == "parallel" {
+		switch nt {
+		case "parallel":
 			if branches, ok := n["branches"].([]any); ok {
 				for _, b := range branches {
 					if bm, ok := b.(map[string]any); ok {
@@ -838,7 +840,7 @@ func computeFanoutOwnedMap(nodes []map[string]any) map[string]bool {
 					}
 				}
 			}
-		} else if nt == "map" {
+		case "map":
 			if w, _ := n["worker"].(string); w != "" {
 				owned[w] = true
 			}
