@@ -471,7 +471,10 @@ scraped="$(render $COMPLETE \
 [ "$(health_rules "$scraped")" = "monitoring " ] \
   && note "metricsFrom: the scraper is admitted to the health port (its /metrics route)" \
   || fail "with metricsFrom the health port admits '$(health_rules "$scraped")', want 'monitoring '"
-[ "$(select_one "$scraped" NetworkPolicy elitea-vector-netpol '.spec.ingress[] | select(.ports[0].port == 9470) | .from[] | select(.namespaceSelector.matchLabels."kubernetes.io/metadata.name" == "monitoring") | "x"')" = "" ] \
+# The peers' namespaces of every rule on the gRPC port (a constant after an
+# empty select would still print in yq, so the names are listed instead).
+grpc_namespaces="$(select_one "$scraped" NetworkPolicy elitea-vector-netpol '.spec.ingress[] | select(.ports[].port == 9470) | .from[] | .namespaceSelector.matchLabels."kubernetes.io/metadata.name"' | tr '\n' ' ')"
+case " $grpc_namespaces " in *" monitoring "*) false ;; *) true ;; esac \
   && note "the scraper is not admitted to the gRPC port" \
   || fail "the scraper is admitted to elitea-vector's gRPC port"
 both="$(render $COMPLETE \
