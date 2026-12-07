@@ -14,7 +14,12 @@ package output
 //     refused, and then nothing is written;
 //   - a signal that ingest refuses (it does not fit the registry or the
 //     worker's types) is counted by ingest and the frame is acknowledged
-//     all the same, so one bad signal never ends the worker's stream.
+//     all the same; a malformed frame, or one that names a lease never
+//     issued to this workload, gets a non-retryable rejection ack and
+//     nothing is written. Neither ends the stream: a signal is advisory and
+//     must never cost the run its output channel. Only a retryable failure
+//     (the store is unavailable) ends the stream, so the worker reconnects
+//     and resends.
 //
 // The store (runtimesignal.WorkerSignalStore) is set by the composition
 // root; this package never imports internal/securitysignal. Without a store
@@ -42,14 +47,23 @@ import (
 // string field of SecuritySignalV1 is one of these grammars, never free
 // text (securitySignalStringGrammar, checked by reflection in the tests).
 const (
-	maxSignalLabels      = 16
-	maxSignalLabelBytes  = 128
-	maxSignalTypeBytes   = 128
-	maxSignalWordBytes   = 32
-	maxSignalHostBytes   = 253
-	maxSignalNameBytes   = 128
-	signalStreamSuffix   = ":signals"
-	maxSignalFutureClock = 5 * time.Minute
+	maxSignalLabels     = 16
+	maxSignalLabelBytes = 128
+	maxSignalTypeBytes  = 128
+	maxSignalWordBytes  = 32
+	// A host and a name become the labels host:<host>, tool:<name> and
+	// toolkit:<name> (securitysignal.DeriveWorkerSignal), which must fit the
+	// ledger's 128-byte label: each bound leaves room for its prefix.
+	maxSignalHostBytes    = maxSignalLabelBytes - len("host:")
+	maxSignalToolBytes    = maxSignalLabelBytes - len("tool:")
+	maxSignalToolkitBytes = maxSignalLabelBytes - len("toolkit:")
+	signalStreamSuffix    = ":signals"
+	maxSignalFutureClock  = 5 * time.Minute
+	// maxSignalAge bounds how far back a signal may be dated. A frame that
+	// is older (also one sent long after its lease ended) is kept at Main's
+	// receipt time, so it cannot be backdated out of the coalescing window,
+	// a rule's window or the retention horizon.
+	maxSignalAge = 24 * time.Hour
 )
 
 // errInvalidSecuritySignal is a malformed signal frame.
@@ -72,7 +86,8 @@ func isSecuritySignalFrame(message *runtimev1.ExecutionOutputFrameV1) bool {
 }
 
 // publishSecuritySignal stores one signal frame and acknowledges it. done
-// is true when the stream ends (a refusal was sent).
+// is true when the stream ends: only after a retryable failure. A
+// non-retryable refusal is acknowledged and the stream goes on.
 func (s *Server) publishSecuritySignal(
 	ctx context.Context,
 	stream grpc.BidiStreamingServer[runtimev1.ExecutionOutputFrameV1, runtimev1.ExecutionOutputAckV1],
@@ -101,7 +116,7 @@ func (s *Server) publishSecuritySignal(
 				slog.Bool("retryable", retryable),
 			)...,
 		))
-		return true, stream.Send(rejectionAck(message, code, safeMessage, retryable))
+		return retryable, stream.Send(rejectionAck(message, code, safeMessage, retryable))
 	}
 	if outcome.Refused {
 		slog.Default().LogAttrs(ctx, slog.LevelWarn, "A worker security signal was refused by ingest and counted; the frame is acknowledged",
@@ -190,8 +205,9 @@ func (s *Server) securitySignalFrame(message *runtimev1.ExecutionOutputFrameV1, 
 		return bad, errInvalidSecuritySignal
 	}
 	signal.OccurredAt = time.UnixMilli(millis).UTC()
-	if now := time.Now().UTC(); signal.OccurredAt.After(now.Add(maxSignalFutureClock)) {
-		// A worker clock ahead of Main's: the signal is kept at Main's time.
+	if now := time.Now().UTC(); signal.OccurredAt.After(now.Add(maxSignalFutureClock)) || signal.OccurredAt.Before(now.Add(-maxSignalAge)) {
+		// A worker clock ahead of Main's, or a signal dated further back
+		// than maxSignalAge: the signal is kept at Main's time.
 		signal.OccurredAt = now
 	}
 	if !validWorkerSignal(signal) {
@@ -232,7 +248,10 @@ func validWorkerSignal(s runtimesignal.WorkerSignal) bool {
 	if s.Confidence != "" && !signalWordGrammar(s.Confidence) {
 		return false
 	}
-	if len(s.Labels) > maxSignalLabels {
+	// The structured fields become labels too (DeriveWorkerSignal), and the
+	// ledger keeps at most maxSignalLabels: the frame's own labels fit in
+	// what the structured ones leave.
+	if len(s.Labels) > maxSignalLabels-structuredSignalLabels(s) {
 		return false
 	}
 	for _, label := range s.Labels {
@@ -246,12 +265,25 @@ func validWorkerSignal(s runtimesignal.WorkerSignal) bool {
 	if s.Port > 65535 || s.Port != 0 && s.Host == "" {
 		return false
 	}
-	for _, name := range []string{s.ToolName, s.ToolkitType} {
-		if name != "" && !signalNameGrammar(name) {
-			return false
-		}
+	if s.ToolName != "" && !signalNameGrammar(s.ToolName, maxSignalToolBytes) {
+		return false
+	}
+	if s.ToolkitType != "" && !signalNameGrammar(s.ToolkitType, maxSignalToolkitBytes) {
+		return false
 	}
 	return true
+}
+
+// structuredSignalLabels is the number of labels DeriveWorkerSignal writes
+// from the frame's structured fields (host, port, tool, toolkit, count).
+func structuredSignalLabels(s runtimesignal.WorkerSignal) int {
+	n := 0
+	for _, set := range []bool{s.Host != "", s.Port != 0, s.ToolName != "", s.ToolkitType != "", s.Count > 1} {
+		if set {
+			n++
+		}
+	}
+	return n
 }
 
 // securitySignalStringGrammar names the grammar of each string field of
@@ -262,7 +294,7 @@ var securitySignalStringGrammar = map[string]string{
 	"signal_type":  "registry type name",
 	"disposition":  "registry word",
 	"confidence":   "registry word",
-	"labels":       "label grammar, at most 16",
+	"labels":       "label grammar, at most 16 with the structured labels",
 	"host":         "hostname or IP literal",
 	"tool_name":    "bounded name",
 	"toolkit_type": "bounded name",
@@ -308,9 +340,9 @@ func signalHostGrammar(v string) bool {
 }
 
 // signalNameGrammar is a bounded tool or toolkit name: ASCII letters,
-// digits and _ - . :, at most 128 bytes.
-func signalNameGrammar(v string) bool {
-	if v == "" || len(v) > maxSignalNameBytes {
+// digits and _ - . :, at most limit bytes.
+func signalNameGrammar(v string, limit int) bool {
+	if v == "" || len(v) > limit {
 		return false
 	}
 	return !strings.ContainsFunc(v, func(c rune) bool { return !asciiAlnum(c) && !strings.ContainsRune("_-.:", c) })

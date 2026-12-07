@@ -160,7 +160,7 @@ func (w *WorkerSignals) StoreWorkerSignal(ctx context.Context, s runtimesignal.W
 	default:
 		return runtimesignal.WorkerSignalOutcome{}, err
 	}
-	if dropped, ok := DeriveWorkerDroppedSignal(s); ok {
+	if dropped, ok := DeriveWorkerDroppedSignal(s, projectID, attribution); ok {
 		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
 			_, err := w.ingester.Ingest(ctx, sp, dropped)
 			return err
@@ -242,8 +242,10 @@ func DeriveWorkerSignal(s runtimesignal.WorkerSignal, projectID int64, attributi
 // DeriveWorkerDroppedSignal is the platform.signal_dropped of a frame that
 // reports dropped signals: one per frame, the count as a label and as the
 // summary count, the run as its correlation. Its event id is derived from
-// the frame's signal, so a redelivered frame raises it once.
-func DeriveWorkerDroppedSignal(s runtimesignal.WorkerSignal) (Input, bool) {
+// the frame's signal, so a redelivered frame raises it once. projectID and
+// attribution are the frame signal's (DeriveWorkerSignal): the drop belongs
+// to the same project and lease as the signal that reports it.
+func DeriveWorkerDroppedSignal(s runtimesignal.WorkerSignal, projectID int64, attribution string) (Input, bool) {
 	if s.DroppedBefore == 0 {
 		return Input{}, false
 	}
@@ -255,8 +257,10 @@ func DeriveWorkerDroppedSignal(s runtimesignal.WorkerSignal) (Input, bool) {
 	return Input{
 		EventID:       uuid.NewSHA1(workerSignalNamespace, []byte("dropped\x00"+WorkerSignalEventID(s.ExecutionID, s.Generation, s.EventID))).String(),
 		Time:          at,
+		ProjectID:     max(projectID, 0),
 		Actor:         InputActor{Type: "system", ID: WorkerSourceService, Role: "subject"},
 		ExecutionID:   s.ExecutionID,
+		Attribution:   attribution,
 		Type:          TypeSignalDropped,
 		Disposition:   DispositionObserved,
 		Labels:        []string{LabelCount + strconv.FormatUint(n, 10), "producer:" + WorkerSourceService},

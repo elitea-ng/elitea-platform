@@ -39,7 +39,7 @@ func triggerWorkerSignalFrame(ctx context.Context, env Env) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	dropped, ok := securitysignal.DeriveWorkerDroppedSignal(s)
+	dropped, ok := securitysignal.DeriveWorkerDroppedSignal(s, 7, securitysignal.AttributionStaleLease)
 	if !ok {
 		return nil, errors.New("the worker signal frame derived no platform.signal_dropped")
 	}

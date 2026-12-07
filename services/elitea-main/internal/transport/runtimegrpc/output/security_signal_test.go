@@ -55,7 +55,7 @@ func (d *deriveStore) StoreWorkerSignal(_ context.Context, s runtimesignal.Worke
 	}
 	d.inputs = append(d.inputs, in)
 	var out runtimesignal.WorkerSignalOutcome
-	if dropped, ok := securitysignal.DeriveWorkerDroppedSignal(s); ok {
+	if dropped, ok := securitysignal.DeriveWorkerDroppedSignal(s, 7, ""); ok {
 		d.inputs = append(d.inputs, dropped)
 		out.DroppedRaised = true
 	}
@@ -173,7 +173,9 @@ func TestARefusedSignalIsStillAcknowledged(t *testing.T) {
 }
 
 // A lease that was never issued to this workload is refused with a bounded
-// protocol error and ends the stream; a store failure is retryable.
+// protocol error and the stream goes on (a signal never costs the run its
+// output channel); a store failure is retryable and ends the stream, so the
+// worker reconnects and resends.
 func TestASignalFrameOfALeaseNeverIssuedIsRefused(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -192,8 +194,12 @@ func TestASignalFrameOfALeaseNeverIssuedIsRefused(t *testing.T) {
 			if err := server.Publish(stream); err != nil {
 				t.Fatal(err)
 			}
-			if len(stream.acks) != 2 {
-				t.Fatalf("the stream went on after a refusal: %v", stream.acks)
+			wantAcks := 3
+			if tc.retryable {
+				wantAcks = 2
+			}
+			if len(stream.acks) != wantAcks {
+				t.Fatalf("%d acks, want %d: %v", len(stream.acks), wantAcks, stream.acks)
 			}
 			r := stream.acks[1].GetRejection()
 			if r == nil || r.GetCode() != tc.code || r.GetRetryable() != tc.retryable {
@@ -245,7 +251,11 @@ func TestAMalformedSignalFrameIsRefused(t *testing.T) {
 		"port without a host": func(p *runtimev1.SecuritySignalV1) { p.Host = "" },
 		"port out of range":   func(p *runtimev1.SecuritySignalV1) { p.Port = 70000 },
 		"tool name":           func(p *runtimev1.SecuritySignalV1) { p.ToolName = "rm -rf /" },
-		"no time":             func(p *runtimev1.SecuritySignalV1) { p.OccurredAtUnixMillis = -1 },
+		// host, port, tool and toolkit take four of the 16 labels.
+		"thirteen labels with four structured": func(p *runtimev1.SecuritySignalV1) { p.Labels = slices.Repeat([]string{"a:b"}, 13) },
+		"host longer than its label":           func(p *runtimev1.SecuritySignalV1) { p.Host = strings.Repeat("a", 124) },
+		"toolkit longer than its label":        func(p *runtimev1.SecuritySignalV1) { p.ToolkitType = strings.Repeat("a", 121) },
+		"no time":                              func(p *runtimev1.SecuritySignalV1) { p.OccurredAtUnixMillis = -1 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := &signalStoreStub{}
@@ -262,6 +272,61 @@ func TestAMalformedSignalFrameIsRefused(t *testing.T) {
 			}
 			if len(store.got) != 0 || len(stream.acks) != 2 || stream.acks[1].GetRejection() == nil {
 				t.Fatalf("stored %d, acks %v", len(store.got), stream.acks)
+			}
+		})
+	}
+}
+
+// A malformed signal frame is refused and the stream goes on: the next
+// valid frame is stored and acknowledged.
+func TestAMalformedSignalFrameDoesNotEndTheStream(t *testing.T) {
+	store := &signalStoreStub{}
+	server, _, _ := testSignalServer(t, store)
+	bad := testSignalPayload()
+	bad.Labels = []string{"reason: free text"}
+	stream := &outputStreamStub{context: context.Background(), frames: []*runtimev1.ExecutionOutputFrameV1{
+		testSignalFrame(t, 1, bad), testSignalFrame(t, 2, testSignalPayload()),
+	}}
+	if err := server.Publish(stream); err != nil {
+		t.Fatal(err)
+	}
+	if len(stream.acks) != 3 || stream.acks[1].GetRejection().GetRetryable() || stream.acks[2].GetRejection() != nil ||
+		stream.acks[2].GetCommittedContiguousSequence() != 2 || len(store.got) != 1 {
+		t.Fatalf("stored %d, acks %v", len(store.got), stream.acks)
+	}
+}
+
+// A signal dated further back than maxSignalAge (or ahead of Main's clock)
+// is kept at Main's receipt time; a recent one keeps its own time.
+func TestASignalTimeIsBounded(t *testing.T) {
+	for name, tc := range map[string]struct {
+		at   time.Time
+		kept bool
+	}{
+		"recent":     {time.Now().Add(-time.Hour), true},
+		"backdated":  {time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), false},
+		"in future":  {time.Now().Add(time.Hour), false},
+		"just ahead": {time.Now().Add(time.Minute), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &signalStoreStub{}
+			server, _, _ := testSignalServer(t, store)
+			payload := testSignalPayload()
+			payload.OccurredAtUnixMillis = tc.at.UnixMilli()
+			before := time.Now().UTC().Add(-time.Second)
+			stream := &outputStreamStub{context: context.Background(), frames: []*runtimev1.ExecutionOutputFrameV1{testSignalFrame(t, 1, payload)}}
+			if err := server.Publish(stream); err != nil {
+				t.Fatal(err)
+			}
+			if len(store.got) != 1 {
+				t.Fatalf("stored %d", len(store.got))
+			}
+			got := store.got[0].OccurredAt
+			if tc.kept != got.Equal(time.UnixMilli(tc.at.UnixMilli()).UTC()) {
+				t.Fatalf("occurred_at %v for %v", got, tc.at)
+			}
+			if !tc.kept && (got.Before(before) || got.After(time.Now().UTC().Add(time.Second))) {
+				t.Fatalf("occurred_at %v is not the receipt time", got)
 			}
 		})
 	}
@@ -307,13 +372,13 @@ func TestDroppedBeforeRaisesOneSignalDropped(t *testing.T) {
 			continue
 		}
 		d := dropped[0]
-		if !slices.Contains(d.Labels, securitysignal.LabelCount+"5") || d.Summary == nil || d.Summary.Count != 5 || d.ExecutionID != testSignalExecution {
+		if !slices.Contains(d.Labels, securitysignal.LabelCount+"5") || d.Summary == nil || d.Summary.Count != 5 || d.ExecutionID != testSignalExecution || d.ProjectID != 7 {
 			t.Fatalf("platform.signal_dropped = %+v", d)
 		}
 		// A redelivered frame raises it under the same event id.
 		again, _ := securitysignal.DeriveWorkerDroppedSignal(runtimesignal.WorkerSignal{
 			ExecutionID: testSignalExecution, Generation: 1, EventID: payload.GetEventId(), DroppedBefore: 5, OccurredAt: time.Now(),
-		})
+		}, 7, "")
 		if again.EventID != d.EventID {
 			t.Fatal("a redelivery would raise a second platform.signal_dropped")
 		}
