@@ -19,7 +19,11 @@ export interface SafeRendererOptions {
  * react-native-marked renderer with the app's safety rules:
  *  - remote images are NEVER fetched (an image URL in model output is an
  *    exfiltration channel): an image renders as a text chip, which opens like
- *    a link when its URL is a safe one;
+ *    a link when its URL is a safe one. This is the app's side of the image
+ *    host list (ADR-0058 E3.11c): stricter than the web client's allowlist,
+ *    it allows no host at all, so the platform's `markdown_image_hosts` is
+ *    not read here. noImages.test.ts fails if this folder imports an image
+ *    component;
  *  - links open only through `openLink` (confirm + system browser) and only
  *    for https (http in development); anything else renders as plain text;
  *  - raw HTML renders as text (the base renderer's behaviour, kept).

@@ -2,7 +2,7 @@
 
 **What changes.**
 
-- Shared migration 0349 adds the table
+- Shared migration 0353 adds the table
   `elitea_runtime.security_signal_notification_cursor` (one row) and the
   BRIN index `security_signals_recorded_brin` on the signal ledger.
   Building it reads the whole ledger once; the index itself is small.

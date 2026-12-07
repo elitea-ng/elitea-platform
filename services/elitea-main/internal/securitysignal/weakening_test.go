@@ -21,6 +21,9 @@ var adrDecision8Kinds = []string{
 	"hmac_key_rotated",
 	"helm_value_changed",
 	"break_glass_approval_off",
+	// Added to the class by ADR-0058 E3.13 (issue 2658): the clients' image
+	// host list widened.
+	"markdown_images_widened",
 }
 
 func TestWeakeningCatalogIsTheDecision8Table(t *testing.T) {

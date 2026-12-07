@@ -243,6 +243,7 @@ allowed allowed allowed refused refused refused allowed    allowed    read    GE
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section guardrails
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section llm_proxy
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section maintenance
+allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section markdown_images
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section mcp_configuration
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section mcp_servers
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section microsoft_apps
@@ -287,6 +288,7 @@ allowed allowed allowed refused refused refused allowed    allowed    write   PU
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section guardrails
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section llm_proxy
 allowed allowed refused refused refused refused flagged    flagged    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section maintenance
+allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section markdown_images
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section mcp_configuration
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section mcp_servers
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section microsoft_apps

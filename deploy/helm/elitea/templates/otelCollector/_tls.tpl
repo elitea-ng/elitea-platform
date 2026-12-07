@@ -1,17 +1,89 @@
 {{/*
 OTLP over gRPC with mTLS to the bundled collector (ADR-0058 §11, E8.6b1).
 
-otelCollector.mtls.enabled turns it on. Every helper here renders NOTHING
-while it is off, so the default chart renders exactly what it rendered before
+otelCollector.mtls.enabled takes three values (E8.6b3):
+
+  true    on, as before E8.6b3: the certificates come from
+          otelCollector.mtls.issuerRef, else certManager.issuers.internal
+          (the chart's internal CA with certManager.issuers.create, or the
+          issuer of that name brought by the operator). The render fails
+          without the cert-manager.io/v1 API or without any issuer name; it
+          never falls back to plaintext.
+  "auto"  the default: on where mTLS is known to work (the cluster serves
+          the cert-manager.io/v1 API and the issuer is known to exist: the
+          chart creates it with certManager.issuers.create, or
+          otelCollector.mtls.issuerRef.name names one), else off, and
+          NOTES.txt says why. The default certManager.issuers.internal.name
+          alone does not count: nothing says that issuer exists, and a
+          Certificate against a missing issuer never becomes ready. An
+          operator who brings that issuer sets true.
+  false   off.
+
+Every helper here renders NOTHING while it is off, so such a render is
+exactly what the chart rendered before
 (deploy/helm/tests/render-otel-collector-mtls.sh holds that with goldens).
 The TLS fragment lives in this file, not in the collector's config string, so
 a change to the pipelines (values.yaml otelCollector.config) never touches it.
 */}}
 
+{{/*
+elitea.otelMtlsMode — "on", "auto" or "off" from otelCollector.mtls.enabled
+(a boolean, or the string "auto"; "true"/"false" strings from --set-string
+read as booleans). Anything else fails the render.
+*/}}
+{{- define "elitea.otelMtlsMode" -}}
+{{- $c := .Values.otelCollector | default dict -}}
+{{- $v := dig "mtls" "enabled" "auto" $c -}}
+{{- $s := toString $v | lower -}}
+{{- if eq $s "true" -}}on
+{{- else if or (eq $s "false") (eq $s "") (eq $s "<nil>") -}}off
+{{- else if eq $s "auto" -}}auto
+{{- else -}}
+{{- fail (printf "otelCollector.mtls.enabled is %q; it must be true, false or \"auto\" (the default)." $s) -}}
+{{- end -}}
+{{- end }}
+
+{{/* The name of the issuer the collector's certificates would come from, "" when none is named. */}}
+{{- define "elitea.otelMtlsIssuerName" -}}
+{{- $c := .Values.otelCollector | default dict -}}
+{{- $issuers := dig "issuers" dict (.Values.certManager | default dict) -}}
+{{- dig "mtls" "issuerRef" "name" "" $c | default (dig "internal" "name" "" $issuers) -}}
+{{- end }}
+
 {{/* "true" while the bundled collector runs and requires a client certificate. */}}
 {{- define "elitea.otelMtls" -}}
 {{- $c := .Values.otelCollector | default dict -}}
-{{- if and $c.enabled (dig "mtls" "enabled" false $c) -}}true{{- end -}}
+{{- if $c.enabled -}}
+{{- $mode := include "elitea.otelMtlsMode" . -}}
+{{- if eq $mode "on" -}}
+{{- if not (include "elitea.otelMtlsIssuerName" .) -}}
+{{- fail "otelCollector.mtls.enabled is true, but no issuer is named for the collector's certificates: otelCollector.mtls.issuerRef.name and certManager.issuers.internal.name are both empty. Name the issuer (or set certManager.issuers.create=true with an internal name), or set otelCollector.mtls.enabled to \"auto\" or false. The chart does not fall back to plaintext telemetry when mTLS was asked for." -}}
+{{- end -}}
+true
+{{- else if and (eq $mode "auto") (include "elitea.otelMtlsAutoReady" .) -}}
+true
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+"true" while the "auto" default can turn mTLS on: the cluster serves the
+cert-manager.io/v1 API, and the chart creates the issuer
+(certManager.issuers.create) or otelCollector.mtls.issuerRef.name names one.
+Otherwise mTLS is not known to work, so "auto" stays plaintext.
+`helm template` without a cluster passes --api-versions cert-manager.io/v1.
+*/}}
+{{- define "elitea.otelMtlsAutoReady" -}}
+{{- $c := .Values.otelCollector | default dict -}}
+{{- $created := dig "issuers" "create" false (.Values.certManager | default dict) -}}
+{{- $named := dig "mtls" "issuerRef" "name" "" $c -}}
+{{- if and (.Capabilities.APIVersions.Has "cert-manager.io/v1") (or $created $named) -}}true{{- end -}}
+{{- end }}
+
+{{/* "true" while the "auto" default is held off (no cert-manager API, or no issuer known to exist): NOTES.txt explains. */}}
+{{- define "elitea.otelMtlsHeld" -}}
+{{- $c := .Values.otelCollector | default dict -}}
+{{- if and $c.enabled (eq (include "elitea.otelMtlsMode" .) "auto") (not (include "elitea.otelMtlsAutoReady" .)) -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -207,10 +279,12 @@ admits that port from elitea-main alone.
 {{/*
 otel-collector.requireCertManager — fails the render while mTLS is on and
 the cluster serves no cert-manager API: every Certificate here would be an
-object nothing acts on, and the collector would never start.
+object nothing acts on, and the collector would never start. It fires for
+an explicit otelCollector.mtls.enabled=true only: the "auto" default stays
+off without the API (elitea.otelMtlsAutoReady).
 */}}
 {{- define "otel-collector.requireCertManager" -}}
 {{- if not (.Capabilities.APIVersions.Has "cert-manager.io/v1") -}}
-{{- fail "otelCollector.mtls.enabled needs cert-manager: the cluster serves no cert-manager.io/v1 API. Install cert-manager, then set certManager.issuers.create=true so the chart creates the internal CA issuer (or create the issuer certManager.issuers.internal.name yourself, or name one in otelCollector.mtls.issuerRef). Rendering without a cluster (helm template): pass --api-versions cert-manager.io/v1." -}}
+{{- fail "otelCollector.mtls.enabled needs cert-manager: the cluster serves no cert-manager.io/v1 API. Install cert-manager, then set certManager.issuers.create=true so the chart creates the internal CA issuer (or create the issuer certManager.issuers.internal.name yourself, or name one in otelCollector.mtls.issuerRef), or set otelCollector.mtls.enabled to \"auto\" (plaintext while cert-manager is missing) or false. Rendering without a cluster (helm template): pass --api-versions cert-manager.io/v1." -}}
 {{- end -}}
 {{- end }}

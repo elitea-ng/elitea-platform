@@ -864,6 +864,11 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// ADR-0058 decision 8 (#2337): every security signal ingest applies
 		// the severity overrides (signalconfig.SeverityOverrideCache).
 		"security_signals": true,
+		// ADR-0058 E3.13 (#2658): the platform settings read route
+		// (GET /elitea_core/platform_settings/prompt_lib) answers the
+		// effective image host list to the web and desktop clients
+		// (platformconfig.LoadMarkdownImageSettings).
+		"markdown_images": true,
 	}
 	for id := range want {
 		if !available[id] {

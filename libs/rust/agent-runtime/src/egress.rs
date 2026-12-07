@@ -251,6 +251,8 @@ pub struct RunEgress {
     /// The `not_public` refusals already logged, so each is logged once.
     logged: Mutex<HashSet<(String, u16)>>,
     assertions: RwLock<Option<Arc<crate::remote_assertion::DelegationAssertions>>>,
+    /// The security signal sink of the current claim (ADR-0058 E3.14).
+    signals: RwLock<Arc<dyn crate::security_signals::SecuritySignalSink>>,
 }
 
 impl fmt::Debug for RunEgress {
@@ -303,6 +305,7 @@ impl RunEgress {
             ledger: Mutex::new(Ledger::default()),
             logged: Mutex::new(HashSet::new()),
             assertions: RwLock::new(None),
+            signals: RwLock::new(crate::security_signals::noop()),
         })
     }
 
@@ -332,6 +335,29 @@ impl RunEgress {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
+    }
+
+    /// Bind the security signal sink of the current claim (ADR-0058
+    /// E3.14). A later bind replaces an earlier one, as
+    /// [`Self::bind_assertions`] does: a `RunEgress` reused for a new claim
+    /// of the same command reports under the new claim's lease.
+    pub fn bind_signals(&self, sink: Arc<dyn crate::security_signals::SecuritySignalSink>) {
+        *self
+            .signals
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = sink;
+    }
+
+    /// The security signal sink of the current claim; discards everything
+    /// when the host bound none.
+    #[must_use]
+    pub fn signals(&self) -> Arc<dyn crate::security_signals::SecuritySignalSink> {
+        Arc::clone(
+            &self
+                .signals
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
     }
 
     /// An open run: every public host, today's behaviour.

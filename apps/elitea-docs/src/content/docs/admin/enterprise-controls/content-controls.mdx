@@ -1,6 +1,6 @@
 ---
 title: "Content controls"
-description: "Controls on the content that agents read and write: the guardrail pipeline at the LLM gateway, output contracts, the AI disclosure marker, the platform preamble and the untrusted content envelope."
+description: "Controls on the content that agents read and write: the guardrail pipeline at the LLM gateway, output contracts, the AI disclosure marker, the platform preamble, the markdown image host list and the untrusted content envelope."
 ---
 
 Content controls act on the text that goes to a model and the text that comes back. This page describes the controls of ADR-0043.
@@ -201,7 +201,7 @@ A prompt injection in a document or a tool result can tell the model to write a 
 - **Streamed answers.** A `mask` or `block` entry holds a URL back from its first byte until the URL is complete, because a query can arrive in a later chunk. A complete URL that carries no data, or whose host is listed, is then released as written. A URL that is still incomplete when the hold limit is reached (16 times the window) is released masked, also when it would not have been a finding: a very long URL in a streamed answer can be masked where the same answer in one piece is not. A `flag` or `warn` entry runs once on the whole answer at the end.
 - **Signal.** A verdict that is not `pass` becomes a `content.exfil_url` signal with the detector class `exfil-url` and `medium` confidence; `blocked` is severity `high`, the other dispositions `medium`.
 
-**What it does not catch.** Text the client already got cannot be taken back. The detector reads URLs that start with `http:` or `https:` (in any case). It does not read a URL without a scheme, a scheme written with character references, data in the path of a URL (`https://host.example/<data>.png`), or a host on the list that itself forwards data. It reads the answer, not the calls a tool makes. Keep `allowed_hosts` to hosts you control.
+**What it does not catch.** Text the client already got cannot be taken back; the [markdown image host list](#markdown-image-hosts) of the clients stops an image fetch that the detector cannot. The detector reads URLs that start with `http:` or `https:` (in any case). It does not read a URL without a scheme, a scheme written with character references, data in the path of a URL (`https://host.example/<data>.png`), or a host on the list that itself forwards data. It reads the answer, not the calls a tool makes. Keep `allowed_hosts` to hosts you control.
 
 #### Embeddings and indexing
 
@@ -766,6 +766,41 @@ Under **Configuration › Platform Preamble**, a platform administrator (permiss
 
 - Write the preamble, and review it as you review other policy text.
 - Do not put secrets or personal data in the preamble. Each model call sends it to the model provider.
+
+## Markdown image hosts
+
+### The risk
+
+An answer, a message or a tool result can contain a markdown image. A client that renders the image fetches its address at once, with no click. If an injected instruction made the model write an image whose address holds data from the conversation, the fetch sends that data to a host the injection chose. The [`exfil_url` detector](#urls-that-carry-data-out-of-an-answer) can find such a URL in the answer, but it cannot take back text that a stream already sent, and it does not read data in the path of a URL. The image host list is the control in the clients that stops the fetch itself.
+
+### What is enforced
+
+The platform setting **Markdown Image Hosts** (`markdown_images`) has two keys:
+
+| Key | Values | Default |
+| --- | --- | --- |
+| `mode` | `allowlist`: a client loads a markdown image only from this deployment's own address, the hosts in `hosts` and the artifact hosts below; any other image shows as a link. `open`: images load from any host. | `allowlist` on a new install, `open` on an upgraded one (see below) |
+| `hosts` | At most 64 entries. An entry is an exact host (`images.example.com`), a host with a port (`images.example.com:8443`, that port only; without a port any port matches), or `*.example.com`, which matches every host name under `example.com` but not `example.com` itself, and never an IP address. Write an internationalised name in its `xn--` form; a trailing dot is dropped. A scheme, a path or a CIDR block is refused. | empty |
+
+- **The deployment's own address** is always allowed and needs no entry.
+- **Artifact hosts.** When artifacts are served from the object store's own public address (presigned links), the server adds that host to the list in `allowlist` mode: the bucket's host on Amazon S3 (`<bucket>.s3.<region>.amazonaws.com`, or `.amazonaws.com.cn` in a China region), the account's host on Azure Blob Storage (`<account>.blob.core.windows.net`), or the host of the configured S3, Azure or GCS endpoint (with its port, unless it is 443 for `https` or 80 for `http`; an IPv6 endpoint is added only with another port). A host that every customer of a cloud shares is never added, because allowing it would allow any other bucket on it too: Google Cloud Storage without an endpoint (`storage.googleapis.com`) adds nothing, nor does an Amazon S3 bucket whose name has a dot, because the S3 wildcard certificate does not cover a dotted name and no client could load the image over HTTPS, nor a bucket in an isolated AWS partition: a presigned image link to such a host shows as a link. Images served through this deployment's own address are not affected. With `S3_PRESIGN=false` the artifacts are served by the main service, so nothing is added.
+- **The read.** The clients read the setting on the platform settings route (`GET /api/v2/elitea_core/platform_settings/prompt_lib`) as `markdown_image_mode` and `markdown_image_hosts`, the effective list: the configured hosts, then the artifact hosts. In `open` mode the list is empty. A project's settings cannot change either key. While the setting cannot be read, the route answers `allowlist` with the artifact hosts only, so a database fault never opens the control.
+- **Which clients apply it.** The web application applies the list to rendered markdown (story E3.11b); the desktop app renders the web application, so it follows the web. The **mobile app never loads a remote image from an answer**, whatever the setting says: every markdown image, from any host, a relative path or a `data:` address, and a markdown reference image, shows as a text chip with the image's host, which opens in the system browser after you confirm, like a link. An HTML `<img>` in markdown shows as text. That is stricter than the list, so the mobile app does not read it.
+- **New installs and upgrades.** A new install starts with `mode: allowlist` and no hosts (shared migration 0351 writes the two values only when the database has no real account and no row of the setting). An upgraded deployment gets no row, and the default `open` applies: images keep loading from every host until an administrator switches the setting to `allowlist`.
+
+### Configure
+
+Under **Configuration › Markdown Image Hosts**, an administrator with `platform.config.manage` (or `runtime.plugins`) sets **Mode** and **Allowed Hosts**; `platform.config.view` shows them. A save applies to the next platform settings read of each client. Before you switch an upgraded deployment to `allowlist`, list the hosts your users' answers show images from (an internal wiki, a diagram service), or those images become links.
+
+### Evidence
+
+- Each save writes the security audit event `ai.elitea.security.v1.config.changed` with the action `config.markdown_images.changed`, the resource `platform_config:markdown_images`, and the reasons `key:mode` and `key:hosts` for the keys whose value changed (or `no_change`) and `mode:<mode>`, the mode in effect after the save. The event does not contain a host.
+- A save that switches the setting to `open`, or adds a host in `allowlist` mode, also raises the security signal `platform.control_disabled` with the label `change:markdown_images_widened`, in the same transaction (see [Detection-weakening changes and floor types](/admin/enterprise-controls/audit-evidence-and-retention#detection-weakening-changes-and-floor-types)). An added entry counts when no entry before covered it: replacing `*.example.com` with `images.example.com`, or adding a port to a host, narrows the list; removing a host or switching to `allowlist` raises nothing.
+
+### Customer responsibility
+
+- Keep the list to hosts you control. A listed host that itself forwards requests, or that serves content anyone can upload, lets an image carry data out through it.
+- Decide whether an upgraded deployment switches to `allowlist`, and when.
 
 ## Untrusted content
 

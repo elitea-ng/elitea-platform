@@ -425,6 +425,14 @@ impl ProductionAgentRuntime {
             .with_mcp_connector(Arc::clone(&mcp_connector)),
         );
         let clock = Arc::new(SystemUnixMillisClock);
+        // ADR-0058 E3.14: every agent run's security signals go to Main on
+        // the output listener (gRPC over mutual TLS), on their own stream.
+        super::signal_publisher::install_sender(Arc::new(
+            super::signal_publisher::GrpcSignalSender::new(
+                output.clone(),
+                Duration::from_millis(limits.output_ack_timeout_millis),
+            ),
+        ));
         let agent: ProductionAgentProcessor = native_agent_delivery_processor(
             Arc::clone(&command_authenticator),
             output_preflight.clone(),

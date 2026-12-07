@@ -472,6 +472,9 @@ func actionRows() []Action {
 		section("llm_proxy", RuntimePlugins),
 		maintenance.outcome(ClassifyMaintenance, OutcomeOn).dangerous().elevation(flag),
 		maintenance.outcome(ClassifyMaintenance, OutcomeOther).elevation(flag),
+		// The clients' image host list (ADR-0058 E3.13): a platform section
+		// with no narrower permission, like client_telemetry.
+		section("markdown_images", RuntimePlugins),
 		section("mcp_configuration", RuntimePlugins),
 		section("mcp_servers", RuntimePlugins),
 		section("microsoft_apps", ConfigurationMicrosoftApps),

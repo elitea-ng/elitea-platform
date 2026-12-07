@@ -5518,6 +5518,8 @@ export const getGetPlatformSettingsResponseMock = (
     ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
     undefined,
   ]),
+  markdown_image_mode: "allowlist",
+  markdown_image_hosts: ["images.example.com", "*.cdn.example.com"],
   ...overrideResponse,
 });
 

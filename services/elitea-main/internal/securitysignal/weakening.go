@@ -77,6 +77,12 @@ const (
 	// ChangeBreakGlassApprovalOff: break-glass approval switched off
 	// (ADR-0059 R2.4); the one critical kind.
 	ChangeBreakGlassApprovalOff = "break_glass_approval_off"
+	// ChangeMarkdownImagesWidened: the clients' image host list was switched
+	// to open, or a host was added to it in allowlist mode (ADR-0058 E3.13,
+	// issue 2658). The list is the control the ADR names against an image
+	// address carrying data out of an answer (section 3), and the story adds
+	// its weakening to this class.
+	ChangeMarkdownImagesWidened = "markdown_images_widened"
 )
 
 // WeakeningKind is one entry of the catalog.
@@ -94,7 +100,8 @@ type WeakeningKind struct {
 	Administration bool
 }
 
-// weakeningCatalog is the decision 8 table.
+// weakeningCatalog is the decision 8 table, then the kinds a story of the
+// ADR adds to the class.
 var weakeningCatalog = []WeakeningKind{
 	{Kind: ChangeGuardrailRowDisabled, Owner: "E0.10c (#2636)"},
 	{Kind: ChangeFailModeOpen, Owner: "E0.10c (#2636)"},
@@ -117,6 +124,9 @@ var weakeningCatalog = []WeakeningKind{
 	{Kind: ChangeHMACKeyRotated, Owner: "E0.15b (#2641)"},
 	{Kind: ChangeHelmValueChanged, Owner: "E0.15b (#2641)"},
 	{Kind: ChangeBreakGlassApprovalOff, Owner: "ADR-0059 R2.4 (#2518)", Administration: true},
+	// Not a row of the decision 8 table: story E3.13 adds it (see the
+	// constant).
+	{Kind: ChangeMarkdownImagesWidened, Owner: "E3.13 (#2658)"},
 }
 
 var weakeningMu sync.RWMutex

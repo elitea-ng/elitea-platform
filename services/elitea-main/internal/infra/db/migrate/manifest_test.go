@@ -1636,15 +1636,22 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 2415, ADR-0058 E5.13a). 0346 belongs to other open work. No
 	// permission.
 	//
-	// 349: shared/0349_security_signal_notification_cursor.sql, the table
+	// 351: shared/0351_markdown_images_default.sql, the two rows of the
+	// markdown_images section of centry.platform_config (mode allowlist,
+	// hosts empty) on a fresh install only (elitea_runtime.is_fresh_install()
+	// and no row of the section); an upgrade gets nothing (issue 2658,
+	// ADR-0058 E3.13). 0346, 0349 and 0350 belong to other open work. No
+	// table, no permission.
+	//
+	// 353: shared/0353_security_signal_notification_cursor.sql, the table
 	// elitea_runtime.security_signal_notification_cursor (one row, the
 	// high-water mark of the notification dispatcher, seeded at migration
 	// time) and the BRIN index security_signals_recorded_brin on
 	// recorded_at that the dispatcher's poll reads (not a btree, which
 	// would take the address sweep's plan from its partial index), skipped
-	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). No
-	// permission.
-	require.EqualValues(t, 349, Head(shared))
+	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). 0352
+	// belongs to other open work. No permission.
+	require.EqualValues(t, 353, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

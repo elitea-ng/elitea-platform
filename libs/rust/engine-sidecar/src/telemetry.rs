@@ -5,7 +5,9 @@
 //! reads them (`services/elitea-worker-rust/src/diagnostics.rs`), so one
 //! collector setting covers both: export is on when
 //! `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` is
-//! set and `OTEL_SDK_DISABLED` is not `true`; the protocol is HTTP/protobuf.
+//! set and `OTEL_SDK_DISABLED` is not `true`; the protocol is HTTP/protobuf
+//! unless `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` asks for OTLP/gRPC with mutual
+//! TLS ([`crate::otlp`], ADR-0058 E8.6b3).
 //! The model client's `engine.model.request` span is the one a collector
 //! reads per model call.
 //!
@@ -22,7 +24,6 @@
 //! the Go services read (ADR-0058 E8.1).
 
 use opentelemetry::trace::TracerProvider as _;
-use opentelemetry_otlp::{Protocol, WithExportConfig as _, WithHttpConfig as _};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::runtime;
 use opentelemetry_sdk::trace::SdkTracerProvider;
@@ -177,25 +178,25 @@ fn provider(service_name: &'static str) -> Option<SdkTracerProvider> {
     }
     // An explicit client: the exporter's implicit one falls back to
     // `Client::new()`, which panics when the trust store is unreadable.
-    let client = match reqwest::Client::builder().build() {
-        Ok(client) => client,
+    let http_client = || match reqwest::Client::builder().build() {
+        Ok(client) => Some(client),
         Err(error) => {
-            eprintln!("telemetry: no HTTP client for the span exporter, export off: {error}");
-            return None;
+            eprintln!("telemetry: no HTTP client for the span exporter: {error}");
+            None
         }
     };
-    let exporter = match opentelemetry_otlp::SpanExporter::builder()
-        .with_http()
-        .with_http_client(client)
-        .with_protocol(Protocol::HttpBinary)
-        .build()
-    {
-        Ok(exporter) => exporter,
-        Err(error) => {
-            eprintln!("telemetry: the span exporter cannot start, export off: {error}");
-            return None;
-        }
-    };
+    // A refused configuration (half-set client pair, certificates beside a
+    // plaintext endpoint, an unknown protocol) is reported and export stays
+    // off: telemetry never fails an engine's start, and never falls back to
+    // plaintext.
+    let exporter =
+        match crate::otlp::span_exporter(&crate::otlp::OtlpSettings::from_process(), http_client) {
+            Ok(exporter) => exporter,
+            Err(error) => {
+                eprintln!("telemetry: the span exporter cannot start, export off: {error}");
+                return None;
+            }
+        };
     let resource = Resource::builder().with_service_name(service_name).build();
     Some(
         SdkTracerProvider::builder()

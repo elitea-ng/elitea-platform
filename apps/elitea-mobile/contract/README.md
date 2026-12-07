@@ -179,11 +179,17 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
-## Client contract 1.97
+## Client contract 1.99
 
 | Area | What |
 |---|---|
 | Security signal aggregates and references (ADR-0058 E5.2b, issue 2668) | Four admin and project reads enter the spec (the overview's counts and the blocked notice reference lookup). None is a `client` operation: the app uses none, and the generated client changes only in its contract header. The `security_signal` notification type (E5.6b, issue 2671) renders in the list like any type the app does not know: its type title and `meta.message`. |
+
+## Client contract 1.98
+
+| Area | What |
+|---|---|
+| Image host list (ADR-0058 E3.13, issue 2658) | `PlatformSettings` gains `markdown_image_mode` (`allowlist` or `open`) and `markdown_image_hosts`, the hosts the web and desktop clients load a markdown image from. The app does not read the platform settings route and never loads a remote image from an answer, whatever the list says (E3.11c, issue 2385), so nothing changes in the app. |
 
 ## Client contract 1.96
 

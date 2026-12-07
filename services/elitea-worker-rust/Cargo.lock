@@ -1944,11 +1944,13 @@ dependencies = [
  "minijinja",
  "opentelemetry",
  "opentelemetry-otlp",
+ "opentelemetry-proto",
  "opentelemetry_sdk",
  "percent-encoding",
  "prost",
  "protoc-bin-vendored",
  "rcgen",
+ "regex",
  "reqwest 0.12.28",
  "reqwest 0.13.4",
  "ring",
@@ -4229,6 +4231,8 @@ dependencies = [
  "reqwest 0.13.4",
  "thiserror 2.0.21",
  "tokio",
+ "tonic",
+ "tonic-types",
 ]
 
 [[package]]
@@ -4240,6 +4244,8 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "prost",
+ "tonic",
+ "tonic-prost",
 ]
 
 [[package]]
@@ -6724,6 +6730,7 @@ dependencies = [
  "hyper-util",
  "percent-encoding",
  "pin-project",
+ "rustls-native-certs",
  "socket2",
  "sync_wrapper",
  "tokio",
@@ -6773,6 +6780,17 @@ dependencies = [
  "syn 2.0.119",
  "tempfile",
  "tonic-build",
+]
+
+[[package]]
+name = "tonic-types"
+version = "0.14.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c7673cdf53817d382bad8ecb56507b4595a2adb07ef16bf0dd965ef48c1fced"
+dependencies = [
+ "prost",
+ "prost-types",
+ "tonic",
 ]
 
 [[package]]

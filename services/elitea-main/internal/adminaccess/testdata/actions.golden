@@ -144,6 +144,7 @@ PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	guardrails	none	f
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	llm_proxy	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	maintenance:on	dangerous	true	flag	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	maintenance:other	none	false	flag	allowed
+PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	markdown_images	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	mcp_configuration	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	mcp_servers	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	microsoft_apps	none	false	allow	allowed

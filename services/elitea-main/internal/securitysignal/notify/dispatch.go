@@ -12,7 +12,7 @@ package notify
 // again); a crash after it repeats nothing.
 //
 //   - The high-water mark is the recorded_at of the newest row a pass has
-//     seen (shared 0349, security_signal_notification_cursor). A pass reads
+//     seen (shared 0353, security_signal_notification_cursor). A pass reads
 //     from the mark minus an overlap (DefaultOverlap), because recorded_at is
 //     the time of the INSERT, not of the commit: a transaction that commits
 //     late can make a row visible below the mark. A row read twice is
@@ -215,7 +215,7 @@ UPDATE elitea_runtime.security_signal_notification_cursor
  WHERE id = 1`
 	// The committed rows after a position, in recorded order. Epoch link
 	// rows are chain records, never signals: they are never notified. The
-	// plain recorded_at bound is for the BRIN index of shared 0349, which
+	// plain recorded_at bound is for the BRIN index of shared 0353, which
 	// a row comparison cannot use; the ledger is append-only, so a poll of
 	// the newest minutes reads a few block ranges and sorts one page.
 	pageSQL = `
@@ -301,7 +301,7 @@ func readCursor(ctx context.Context, tx pgx.Tx) (time.Time, error) {
 	var at time.Time
 	err := tx.QueryRow(ctx, readCursorSQL).Scan(&at)
 	if errors.Is(err, pgx.ErrNoRows) {
-		// Shared 0349 seeds the row; a database that lost it starts from
+		// Shared 0353 seeds the row; a database that lost it starts from
 		// now rather than notify the whole ledger again.
 		if _, err := tx.Exec(ctx, seedCursorSQL); err != nil {
 			return time.Time{}, fmt.Errorf("seed the high-water mark: %w", err)
