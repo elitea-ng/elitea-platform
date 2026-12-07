@@ -2,6 +2,7 @@ package notify
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -124,22 +125,27 @@ func TestValidateRefusesARouteThatDoesNotFitTheTable(t *testing.T) {
 		t.Fatalf("the default route is invalid: %v", err)
 	}
 	mutate := map[string]func(*Route){
-		"empty name":           func(r *Route) { r.Name = " " },
-		"unknown severity":     func(r *Route) { r.MinSeverity = "severe" },
-		"unknown confidence":   func(r *Route) { r.MinConfidence = "sure" },
-		"no channel":           func(r *Route) { r.Channels = nil },
-		"unknown channel":      func(r *Route) { r.Channels = []Channel{"sms"} },
-		"repeated channel":     func(r *Route) { r.Channels = []Channel{ChannelBell, ChannelBell} },
-		"zero cap":             func(r *Route) { r.RateCapPerHour = 0 },
-		"cap above the bound":  func(r *Route) { r.RateCapPerHour = MaxRateCapPerHour + 1 },
-		"negative project":     func(r *Route) { r.ProjectIDs = []int64{-1} },
-		"category with a dot":  func(r *Route) { r.Categories = []string{"prompt.injection"} },
-		"permission and users": func(r *Route) { r.Recipients.UserIDs = []int64{4} },
-		"users with a zero id": func(r *Route) { r.Recipients = Recipients{Kind: RecipientUsers, UserIDs: []int64{0}} },
+		"empty name":            func(r *Route) { r.Name = " " },
+		"unknown severity":      func(r *Route) { r.MinSeverity = "severe" },
+		"unknown confidence":    func(r *Route) { r.MinConfidence = "sure" },
+		"no channel":            func(r *Route) { r.Channels = nil },
+		"unknown channel":       func(r *Route) { r.Channels = []Channel{"sms"} },
+		"repeated channel":      func(r *Route) { r.Channels = []Channel{ChannelBell, ChannelBell} },
+		"reserved mobile_push":  func(r *Route) { r.Channels = []Channel{ChannelMobilePush} },
+		"mobile_push with bell": func(r *Route) { r.Channels = []Channel{ChannelBell, ChannelMobilePush} },
+		"zero cap":              func(r *Route) { r.RateCapPerHour = 0 },
+		"cap above the bound":   func(r *Route) { r.RateCapPerHour = MaxRateCapPerHour + 1 },
+		"negative project":      func(r *Route) { r.ProjectIDs = []int64{-1} },
+		"category with a dot":   func(r *Route) { r.Categories = []string{"prompt.injection"} },
+		"permission and users":  func(r *Route) { r.Recipients.UserIDs = []int64{4} },
+		"users with a zero id":  func(r *Route) { r.Recipients = Recipients{Kind: RecipientUsers, UserIDs: []int64{0}} },
 		"roles with a permission": func(r *Route) {
 			r.Recipients = Recipients{Kind: RecipientRoles, Roles: []string{"admin"}, Permission: "x"}
 		},
 		"unknown recipient kind": func(r *Route) { r.Recipients = Recipients{Kind: "team"} },
+	}
+	if slices.Contains(defaultRoute().Channels, ChannelMobilePush) {
+		t.Error("the default route names the reserved mobile_push channel")
 	}
 	for name, change := range mutate {
 		r := defaultRoute()

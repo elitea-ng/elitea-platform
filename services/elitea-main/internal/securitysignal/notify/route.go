@@ -29,8 +29,9 @@ import (
 // Channel is a delivery channel of a route.
 type Channel string
 
-// The channels of decision 9. Mobile push exists only where the push
-// delivery of ADR-0046 exists (E5.9); a route may name it before then.
+// The channels of decision 9. mobile_push is reserved for ADR-0046 delivery
+// (E5.9): the table's CHECK knows it, but Validate refuses it until that
+// delivery exists, so a route never matches a channel that delivers nothing.
 const (
 	ChannelBell        Channel = "bell"
 	ChannelEmail       Channel = "email"
@@ -41,6 +42,10 @@ const (
 
 // Channels are every channel, in the order of the migration's CHECK.
 var Channels = []Channel{ChannelBell, ChannelEmail, ChannelEmailDigest, ChannelWebPush, ChannelMobilePush}
+
+// ReservedChannels are channels a route may not name yet: they have a
+// value but no delivery. Validate refuses them.
+var ReservedChannels = []Channel{ChannelMobilePush}
 
 // RecipientKind says which kind of recipients a route has.
 type RecipientKind string
@@ -162,7 +167,7 @@ func (r Route) Validate() error {
 		return bad("channels")
 	}
 	for i, c := range r.Channels {
-		if !slices.Contains(Channels, c) || slices.Contains(r.Channels[:i], c) {
+		if !slices.Contains(Channels, c) || slices.Contains(ReservedChannels, c) || slices.Contains(r.Channels[:i], c) {
 			return bad("channels")
 		}
 	}

@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_notification_routes (
     recipient_permission  text CHECK (recipient_permission IS NULL OR length(recipient_permission) BETWEEN 1 AND 128),
     recipient_roles       text[] NOT NULL DEFAULT '{}' CHECK (cardinality(recipient_roles) <= 32),
     recipient_user_ids    bigint[] NOT NULL DEFAULT '{}' CHECK (cardinality(recipient_user_ids) <= 256),
+    -- mobile_push is reserved for ADR-0046 delivery: the store refuses it until then.
     channels              text[] NOT NULL
                           CHECK (cardinality(channels) BETWEEN 1 AND 5
                                  AND channels <@ ARRAY['bell', 'email', 'email_digest', 'web_push', 'mobile_push']::text[]),

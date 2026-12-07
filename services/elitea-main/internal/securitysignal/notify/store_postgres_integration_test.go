@@ -155,6 +155,52 @@ VALUES ('second', 'low', 'low', 'permission', 'security.signals.view', '{bell}',
 	}
 }
 
+// mobile_push is reserved for ADR-0046 delivery: the store refuses a route
+// that names it, on create and on update, and the seeded default route does
+// not name it.
+func TestRouteStoreRefusesTheReservedMobilePushChannel(t *testing.T) {
+	pool := newCorpusPool(t)
+	ctx := context.Background()
+	store := notify.NewStore(pool)
+
+	def, err := store.DefaultRoute(ctx)
+	if err != nil {
+		t.Fatalf("DefaultRoute: %v", err)
+	}
+	if slices.Contains(def.Channels, notify.ChannelMobilePush) {
+		t.Fatalf("the default route names mobile_push: %v", def.Channels)
+	}
+
+	route := notify.Route{
+		Name:           "push to the on-call phone",
+		Enabled:        true,
+		MinSeverity:    "high",
+		MinConfidence:  "medium",
+		Recipients:     notify.Recipients{Kind: notify.RecipientPermission, Permission: "security.signals.view"},
+		Channels:       []notify.Channel{notify.ChannelBell, notify.ChannelMobilePush},
+		RateCapPerHour: 5,
+	}
+	if _, err := store.CreateRoute(ctx, route); !errors.Is(err, notify.ErrInvalidRoute) {
+		t.Fatalf("CreateRoute with mobile_push = %v, want ErrInvalidRoute", err)
+	}
+	route.Channels = []notify.Channel{notify.ChannelBell}
+	created, err := store.CreateRoute(ctx, route)
+	if err != nil {
+		t.Fatalf("CreateRoute: %v", err)
+	}
+	created.Channels = []notify.Channel{notify.ChannelMobilePush}
+	if _, err := store.UpdateRoute(ctx, created); !errors.Is(err, notify.ErrInvalidRoute) {
+		t.Fatalf("UpdateRoute to mobile_push = %v, want ErrInvalidRoute", err)
+	}
+	got, err := store.GetRoute(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetRoute: %v", err)
+	}
+	if !slices.Equal(got.Channels, []notify.Channel{notify.ChannelBell}) {
+		t.Fatalf("channels after the refused update = %v, want [bell]", got.Channels)
+	}
+}
+
 func createUser(t *testing.T, pool *pgxpool.Pool, email string, suspended bool) int64 {
 	t.Helper()
 	var id int64
