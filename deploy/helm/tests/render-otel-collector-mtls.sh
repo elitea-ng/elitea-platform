@@ -90,11 +90,12 @@ PY
 then ok "explicit true: every collector Certificate names certManager.issuers.internal (elitea-internal-ca, ClusterIssuer)"
 else bad "explicit true: a collector Certificate names another issuer"; fi
 # b. explicit true with no issuer of any kind: refused, not plaintext. The
-# other mTLS hops are off so the collector's own guard is the one that speaks.
+# values schema already refuses an empty certManager.issuers.internal.name
+# (minLength 1), before the collector's own guard (elitea.otelMtls) would.
 if out="$(render "${SMALL[@]}" "${MTLS[@]}" --set llmGateway.mtls.enabled=false --set-string certManager.issuers.internal.name= 2>&1)"; then
   bad "explicit true with no issuer rendered"
-elif printf '%s' "$out" | grep -qF "otelCollector.mtls.issuerRef"; then
-  ok "explicit true with no issuer fails, naming otelCollector.mtls.issuerRef"
+elif printf '%s' "$out" | grep -qE "otelCollector.mtls.issuerRef|/certManager/issuers/internal/name"; then
+  ok "explicit true with no issuer fails (the schema or the collector guard names the missing issuer)"
 else
   bad "explicit true with no issuer failed for another reason: $(printf '%s' "$out" | grep -i error | head -2)"
 fi

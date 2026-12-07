@@ -67,18 +67,17 @@ impl OtlpSettings {
     }
 
     fn files(&self) -> (Option<&str>, Option<&str>, Option<&str>) {
-        let set = |value: &Option<String>| {
-            value
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-        };
         (
-            set(&self.certificate),
-            set(&self.client_certificate),
-            set(&self.client_key),
+            set_value(self.certificate.as_deref()),
+            set_value(self.client_certificate.as_deref()),
+            set_value(self.client_key.as_deref()),
         )
     }
+}
+
+/// A variable's value trimmed, `None` when unset or blank.
+fn set_value(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
 }
 
 /// The OTLP protocol the exporter speaks.

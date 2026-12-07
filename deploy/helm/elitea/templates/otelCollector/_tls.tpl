@@ -277,6 +277,6 @@ off without the API (elitea.otelMtlsAutoReady).
 */}}
 {{- define "otel-collector.requireCertManager" -}}
 {{- if not (.Capabilities.APIVersions.Has "cert-manager.io/v1") -}}
-{{- fail "otelCollector.mtls.enabled needs cert-manager: the cluster serves no cert-manager.io/v1 API. Install cert-manager, then set certManager.issuers.create=true so the chart creates the internal CA issuer (or create the issuer certManager.issuers.internal.name yourself, or name one in otelCollector.mtls.issuerRef), or set otelCollector.mtls.enabled to "auto" (plaintext while cert-manager is missing) or false. Rendering without a cluster (helm template): pass --api-versions cert-manager.io/v1." -}}
+{{- fail "otelCollector.mtls.enabled needs cert-manager: the cluster serves no cert-manager.io/v1 API. Install cert-manager, then set certManager.issuers.create=true so the chart creates the internal CA issuer (or create the issuer certManager.issuers.internal.name yourself, or name one in otelCollector.mtls.issuerRef), or set otelCollector.mtls.enabled to \"auto\" (plaintext while cert-manager is missing) or false. Rendering without a cluster (helm template): pass --api-versions cert-manager.io/v1." -}}
 {{- end -}}
 {{- end }}
