@@ -1,4 +1,4 @@
--- 0342_security_signal_rules.sql — the administrator overrides of the
+-- 0348_security_signal_rules.sql — the administrator overrides of the
 -- security signal correlation rules (ADR-0058 decisions 4, 5 and 8, story
 -- E5.13a, issue 2415).
 --
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_rules (
 DO $$
 BEGIN
     IF to_regclass('elitea_runtime.security_signal_notification_routes') IS NULL THEN
-        RAISE NOTICE '0342: security_signal_notification_routes absent, no route foreign key to add';
+        RAISE NOTICE '0348: security_signal_notification_routes absent, no route foreign key to add';
         RETURN;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint

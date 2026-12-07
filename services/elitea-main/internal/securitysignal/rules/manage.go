@@ -179,7 +179,7 @@ const deleteOverrideSQL = `DELETE FROM elitea_runtime.security_signal_rules WHER
 
 // routeExistsSQL checks the named route in the change's transaction and
 // holds it against a concurrent delete until commit, so the check stands
-// on a database where 0342 found no routes table to reference.
+// on a database where 0348 found no routes table to reference.
 const routeExistsSQL = `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_notification_routes
                 WHERE id = $1 FOR KEY SHARE)`

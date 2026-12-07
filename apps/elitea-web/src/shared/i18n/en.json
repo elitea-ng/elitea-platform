@@ -8544,5 +8544,6 @@
   "pages.admin.users.activity.summary.tooWide": "The summary covers at most 90 days. Choose a shorter range.",
   "pages.admin.users.activity.summary.accountGone": "This account no longer exists. Reload the Users page.",
   "pages.admin.users.activity.summary.dayLabel": "{{date}}: {{calls}} model calls, {{runs}} runs that called a model",
-  "pages.admin.users.activity.summary.unavailable": "The activity summary is not available on this deployment: it has no gateway request log."
+  "pages.admin.users.activity.summary.unavailable": "The activity summary is not available on this deployment: it has no gateway request log.",
+  "pages.admin.audit.verify.erased": "{{count}} rows of deleted users had their email erased: their link holds, their content is not checked."
 }

@@ -1605,14 +1605,29 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// lifecycle relay's Form arm (issue 3290, ADR-0058 E10.3b). No table, no
 	// permission.
 	//
-	// 342: shared/0342_security_signal_rules.sql, the table
+	// 345: shared/0345_audit_events_erasure_and_indexes.sql, the recorded
+	// chain exception for a deleted person's email: the tables
+	// elitea_runtime.audit_events_chain_erasures (one row per chained audit
+	// row whose hashed user_email or entity_name was erased, with the residual
+	// hash of the row after it, ON DELETE CASCADE with its link) and
+	// audit_events_erasure_pending (people deleted under an active user legal
+	// hold), the append-only trigger that admits that erasure under
+	// elitea.audit_erasure, and the functions centry.audit_events_erase_person,
+	// audit_events_erase_people, audit_events_finish_erasure and
+	// audit_events_erase_orphans, the catch-up (issue 2710, ADR-0058 E11.1c); and the indexes ix_audit_events_project_ts and
+	// ix_audit_events_user_ts in place of ix_audit_events_project_id,
+	// ix_audit_events_user_id and ix_audit_events_model_name (issue 2486,
+	// ADR-0058 E11.6a). 0341 to 0344 belong to other open work. No
+	// permission.
+	//
+	// 348: shared/0348_security_signal_rules.sql, the table
 	// elitea_runtime.security_signal_rules: one row per tuned correlation
 	// rule (enabled, threshold, window, minimum confidence, params, the
 	// reserved responses, the notification route, the author); a rule with
 	// no row runs with its code defaults and a reset deletes the row (issue
-	// 2415, ADR-0058 E5.13a). 0341 belongs to other open work. No
+	// 2415, ADR-0058 E5.13a). 0346 and 0347 belong to other open work. No
 	// permission.
-	require.EqualValues(t, 342, Head(shared))
+	require.EqualValues(t, 348, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

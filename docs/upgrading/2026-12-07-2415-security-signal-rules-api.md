@@ -2,10 +2,10 @@
 
 **What changes.**
 
-- Shared migration 0342 creates `elitea_runtime.security_signal_rules`, one
+- Shared migration 0348 creates `elitea_runtime.security_signal_rules`, one
   optional override row per detection rule. It starts empty: every rule keeps
   its defaults.
-- Three new admin routes (client contract 1.90):
+- Three new admin routes (client contract 1.96):
   `GET /api/v2/admin/security_signal_rules` (`security.signals.view`),
   `PUT /api/v2/admin/security_signal_rules/{rule_id}` and
   `POST /api/v2/admin/security_signal_rules/{rule_id}/reset`

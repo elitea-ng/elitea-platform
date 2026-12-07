@@ -67,7 +67,7 @@ rustix = { version = "=1.1.6", default-features = false, features = ["std", "pro
 # the tree through sqlx-postgres.
 sha2 = "=0.11.1"
 serde = { version = "1.0.228", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["preserve_order", "float_roundtrip"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundtrip"] }
 # The index storage (ADR-0026 decision 5): PostgreSQL only, no macros (no
 # compile-time database), no migrate feature (the ledger is `migrate.py`'s,
 # ported in `storage::migrate`). TLS through rustls with aws-lc-rs, the

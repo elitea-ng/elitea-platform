@@ -21,7 +21,21 @@ import { t } from '@/shared/i18n';
 import { useAdminConsole } from './api/adminConsoleApi';
 import { useAuditChainVerify, type AuditChainOutcome } from './useAuditChainVerify';
 
+/** The erased rows, when there are any: their link held, their content cannot be checked. */
+function erasedText(outcome: AuditChainOutcome): string {
+  if (outcome.kind === 'failed' || outcome.erased === 0) return '';
+  return ` ${t(
+    'pages.admin.audit.verify.erased',
+    '{{count}} rows of deleted users had their email erased: their link holds, their content is not checked.',
+    { count: outcome.erased },
+  )}`;
+}
+
 function outcomeText(outcome: AuditChainOutcome): string {
+  return statusText(outcome) + erasedText(outcome);
+}
+
+function statusText(outcome: AuditChainOutcome): string {
   switch (outcome.kind) {
     case 'verified':
       return t('pages.admin.audit.verify.verified', 'Verified: {{count}} rows hold, through position {{head}}.', {

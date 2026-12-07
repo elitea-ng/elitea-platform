@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.90"
+  x-elitea-client-contract: "1.96"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -10048,6 +10048,25 @@ components:
           type: array
           items: { $ref: '#/components/schemas/AuditSpan' }
         total: { type: integer, format: int64, description: Every row the filters match. }
+        date_from:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            The window start the read applied (ADR-0058 E11.6a): the request's
+            `date_from`, or 30 days before `date_to` when the request named
+            neither date. Null when the request left the start open. Absent
+            from a server before client contract 1.91.
+        date_to:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            The window end the read applied: the request's `date_to`, or the
+            next UTC midnight after the read when the request named neither
+            date (so the window is the same for every page read that UTC
+            day; a caller paging across midnight sends the stated window
+            back). Null when the request left the end open.
 
     AuditTrace:
       type: object
@@ -10098,6 +10117,25 @@ components:
           type: array
           items: { $ref: '#/components/schemas/AuditTrace' }
         total: { type: integer, format: int64, description: Every trace the filters match. }
+        date_from:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            The window start the read applied (ADR-0058 E11.6a): the request's
+            `date_from`, or 30 days before `date_to` when the request named
+            neither date. Null when the request left the start open. Absent
+            from a server before client contract 1.91.
+        date_to:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            The window end the read applied: the request's `date_to`, or the
+            next UTC midnight after the read when the request named neither
+            date (so the window is the same for every page read that UTC
+            day; a caller paging across midnight sends the stated window
+            back). Null when the request left the end open.
 
     AuditHeatmapPoint:
       type: object
@@ -10164,6 +10202,25 @@ components:
         rows:
           type: array
           items: { $ref: '#/components/schemas/ProjectUserActivityRow' }
+        date_from:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            The window start the read applied (ADR-0058 E11.6a): the request's
+            `date_from`, or 30 days before `date_to` when the request named
+            neither date. Null when the request left the start open. Absent
+            from a server before client contract 1.91.
+        date_to:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            The window end the read applied: the request's `date_to`, or the
+            next UTC midnight after the read when the request named neither
+            date (so the window is the same for every page read that UTC
+            day; a caller paging across midnight sends the stated window
+            back). Null when the request left the end open.
 
     UserActivityDay:
       type: object
@@ -10231,6 +10288,15 @@ components:
           type: integer
           format: int64
           description: Rows written before the chain existed. They are not checked.
+        erased:
+          type: integer
+          format: int64
+          description: >-
+            Rows whose hashed email was erased with the person's account
+            (ADR-0058 E11.1c). Their link and their content after the
+            erasure are checked, their original content cannot be; not
+            counted in `checked`. Absent from a server before client
+            contract 1.91.
         break:
           allOf:
             - $ref: '#/components/schemas/AuditChainBreak'
@@ -49638,6 +49704,11 @@ paths:
         no longer exists (a deleted or erased person: the page shows "Deleted
         user" with the id), and for a row with no `user_id` the stored actor
         label. A failed read answers 500, never an empty page.
+
+        With neither `date_from` nor `date_to` the read covers the last 30
+        days (ADR-0058 E11.6a); `date_from` and `date_to` in the response
+        state the window applied. Either date given is taken as it is, and
+        a one-sided window stays open on the other side.
       tags: [admin]
       parameters:
         - $ref: '#/components/parameters/AuditLimit'
@@ -49682,6 +49753,8 @@ paths:
                     fills tool_name or model_name.
                   value:
                     total: 4
+                    date_from: '2026-11-04T09:10:00.000Z'
+                    date_to: '2026-12-04T09:10:00.000Z'
                     rows:
                       - id: 48213
                         timestamp: '2026-12-04T09:04:12.418Z'
@@ -49777,6 +49850,8 @@ paths:
         from the trace's first span with no parent, else its earliest span.
         Traces sort by `sort_by` (`start_time` by default; also
         `duration_ms`, `span_count`, `user_email` and `project_id`).
+        With neither `date_from` nor `date_to` the read covers the last 30
+        days, as `listAuditSpans` does, and the response states the window.
 
         `user_id` is the user of the trace's first span that names one, and
         `user_email` that account's current email, resolved when read: null
@@ -49823,6 +49898,8 @@ paths:
                     person (a user id, no email).
                   value:
                     total: 4
+                    date_from: '2026-11-04T09:10:00.000Z'
+                    date_to: '2026-12-04T09:10:00.000Z'
                     rows:
                       - trace_id: 0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0
                         start_time: '2026-12-04T09:04:12.418Z'
@@ -50024,7 +50101,9 @@ paths:
         Audit Trail rows of each person over an optional window, one row per
         user id, most active first (ties by user id). `user_email` is the
         account's current email, resolved when read; null when the account no
-        longer exists.
+        longer exists. With neither `date_from` nor `date_to` the window is
+        the last 30 days (ADR-0058 E11.6a); the response states the window
+        applied.
       tags: [admin]
       parameters:
         - name: project_id
@@ -50045,6 +50124,8 @@ paths:
                 members:
                   summary: Two members and a deleted person
                   value:
+                    date_from: '2026-11-04T09:10:00.000Z'
+                    date_to: '2026-12-04T09:10:00.000Z'
                     rows:
                       - { user_id: 12, user_email: ana.lopez@example.com, event_count: 41 }
                       - { user_id: 3, user_email: compliance@example.com, event_count: 9 }
@@ -50152,6 +50233,15 @@ paths:
         rows written before the chain existed; they are not checked. No row
         content is returned. Gated on `models.admin.audit_trail.view`, the
         permission of the audit trail reads.
+
+        `erased` counts the rows whose hashed email was removed when the
+        person's account was deleted (ADR-0058 E11.1c, shared migration
+        0345: the recorded chain exception). Their original content hash
+        cannot be recomputed, so the walk checks that their link continues
+        the chain, that the next row links to their stored hash, and that
+        their content now matches the residual hash their erasure record
+        stored; they are not counted in `checked`. A later change of another
+        column of an erased row is therefore still a break.
       tags: [admin]
       parameters:
         - name: from
@@ -50174,13 +50264,16 @@ paths:
               examples:
                 holds:
                   summary: The whole chain after the prune anchor verifies
-                  value: { ok: true, partition: '0', from: 1201, checked: 5310, head_seq: 6510, pruned_through: 1200, truncated: false, next_from: null, unchained: 42, break: null }
+                  value: { ok: true, partition: '0', from: 1201, checked: 5310, head_seq: 6510, pruned_through: 1200, truncated: false, next_from: null, unchained: 42, erased: 0, break: null }
+                erased:
+                  summary: The chain holds; three rows of deleted people had their email erased
+                  value: { ok: true, partition: '0', from: 1, checked: 6507, head_seq: 6510, pruned_through: 0, truncated: false, next_from: null, unchained: 0, erased: 3, break: null }
                 partial:
                   summary: The row bound stopped the walk; what it checked holds
-                  value: { ok: true, partition: '0', from: 1, checked: 100000, head_seq: 250000, pruned_through: 0, truncated: true, next_from: 100001, unchained: 0, break: null }
+                  value: { ok: true, partition: '0', from: 1, checked: 100000, head_seq: 250000, pruned_through: 0, truncated: true, next_from: 100001, unchained: 0, erased: 0, break: null }
                 broken:
                   summary: A stored row was changed after it was written
-                  value: { ok: false, partition: '0', from: 1, checked: 811, head_seq: 6510, pruned_through: 0, truncated: false, next_from: null, unchained: 0, break: { partition_seq: 812, row_id: 90412, reason: 'hash does not match the event content' } }
+                  value: { ok: false, partition: '0', from: 1, checked: 811, head_seq: 6510, pruned_through: 0, truncated: false, next_from: null, unchained: 0, erased: 0, break: { partition_seq: 812, row_id: 90412, reason: 'hash does not match the event content' } }
         '400':
           description: A from below 1 or a limit outside 1 to 1000000
           content:
@@ -50207,7 +50300,10 @@ paths:
         the whole trace, as `listAuditTraces` does, and exports the spans of
         the traces that match. At most 100 000 rows, from one read-only
         snapshot, streamed; `X-Audit-Export-Truncated` is `true` when the
-        filters match more, and `X-Audit-Export-Total` says how many.
+        filters match more, and `X-Audit-Export-Total` says how many. The
+        export applies no default window: without dates it reads the whole
+        retained history up to that cap (the listings' 30-day default is a
+        page default, not a filter the page sends).
 
         Every export first writes an Audit Trail row of its own (action
         `audit.export`, entity type `audit_trail`; the entity name holds the

@@ -408,7 +408,7 @@ CREATE TABLE elitea_runtime.security_signal_reviews (
 }
 
 // The account delete clears the deleted person as the author of a detection
-// rule override (shared 0342), and leaves another author's row alone: no
+// rule override (shared 0348), and leaves another author's row alone: no
 // row of the table names a deleted person.
 func TestDeletingAUserClearsThemAsRuleOverrideAuthor(t *testing.T) {
 	pool := securitysignal.LedgerPoolForTest(t)

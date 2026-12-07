@@ -2,7 +2,7 @@ package rules
 
 // The administrator overrides of the rules (ADR-0058 decisions 4, 5 and 8,
 // story E5.13a, issue 2415): the rows of elitea_runtime.security_signal_rules
-// (shared 0342), the bounds an override is checked against, and the
+// (shared 0348), the bounds an override is checked against, and the
 // detection-weakening change kinds a change of a rule makes.
 //
 // A rule with no row runs with its code defaults. A row is the whole
@@ -118,7 +118,7 @@ SELECT rule_id, enabled, threshold, window_seconds, min_confidence, params, noti
   FROM elitea_runtime.security_signal_rules`
 
 // LoadOverrides reads every override row. A database without the table
-// (shared 0342 not applied yet) reads as no override.
+// (shared 0348 not applied yet) reads as no override.
 func LoadOverrides(ctx context.Context, q Querier) (map[string]StoredOverride, error) {
 	rows, err := q.Query(ctx, selectOverridesSQL+` ORDER BY rule_id`)
 	if err != nil {

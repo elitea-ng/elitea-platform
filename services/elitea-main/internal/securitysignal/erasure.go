@@ -20,7 +20,7 @@ package securitysignal
 //     author are cleared. Both happen hold or not: the user id goes with the
 //     account, and a note must hold no personal data.
 //  3. The detection rule overrides (elitea_runtime.security_signal_rules,
-//     shared 0342, when the table exists): the author id is cleared, hold
+//     shared 0348, when the table exists): the author id is cleared, hold
 //     or not. The change stays in the audit trail.
 //  4. The client telemetry window (decision 12, epic E9) clears the user's
 //     entries through TelemetryWindowCleaner; nothing implements it yet.
@@ -171,7 +171,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_subjects WHERE user_
 const tablePresentSQL = `SELECT to_regclass($1::text) IS NOT NULL`
 
 // ruleOverridesTable and clearRuleAuthorsSQL: the deleted users stop being
-// the author of a rule override (shared 0342).
+// the author of a rule override (shared 0348).
 const (
 	ruleOverridesTable  = "elitea_runtime.security_signal_rules"
 	clearRuleAuthorsSQL = `
@@ -324,7 +324,7 @@ func (e *Eraser) eraseReviews(ctx context.Context, tx pgx.Tx, userID int64, out 
 }
 
 // clearRuleAuthors clears the deleted users as authors of rule overrides.
-// Before shared 0342 there is no table and nothing to clear.
+// Before shared 0348 there is no table and nothing to clear.
 func clearRuleAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Erasure) error {
 	var present bool
 	if err := tx.QueryRow(ctx, tablePresentSQL, ruleOverridesTable).Scan(&present); err != nil {

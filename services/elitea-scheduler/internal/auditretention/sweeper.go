@@ -613,6 +613,12 @@ func (s *Sweeper) runOnce(ctx context.Context) (string, error) {
 			"window_days", s.cfg.RetentionDays)
 		return routines.OutcomeMaintenance, nil
 	}
+	// The erasure catch-up runs after the sweep's own lines are logged
+	// (deferred), under its own timeout, and whatever the retention window
+	// says: a policy that keeps rows forever keeps a deleted person's
+	// address forever too. A failed catch-up is logged, not the pass's
+	// outcome: the sweep it follows did its work.
+	defer s.catchUpErasure(ctx)
 	if stats.KeptForever {
 		s.logger.Info("auditretention: the retention policy keeps audit events forever; not sweeping")
 		return routines.OutcomeOK, nil
