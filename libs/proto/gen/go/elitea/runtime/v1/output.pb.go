@@ -101,7 +101,7 @@ func (ExecutionOutputEventTypeV1) EnumDescriptor() ([]byte, []int) {
 // never added to it (a reflection test in elitea-main fails when one is).
 //
 // The frame that carries it:
-//   - uses its own logical stream, stream_id "<execution_id>:<generation>:signals",
+//   - uses its own logical stream, stream_id "{execution_id}:{generation}:signals",
 //     with its own sequence (1, 2, ... per stream, chosen by the worker). A
 //     signal never consumes a sequence of the run's output stream and never
 //     needs the run's fence to be current. Main keeps no cursor of this
@@ -642,7 +642,7 @@ type ExecutionOutputFrameV1_NodeEvent struct {
 
 type ExecutionOutputFrameV1_SecuritySignal struct {
 	// A worker security signal (event_type SECURITY_SIGNAL). Its own logical
-	// stream "<execution_id>:<generation>:signals"; see SecuritySignalV1.
+	// stream "{execution_id}:{generation}:signals"; see SecuritySignalV1.
 	SecuritySignal *SecuritySignalV1 `protobuf:"bytes,34,opt,name=security_signal,json=securitySignal,proto3,oneof"`
 }
 

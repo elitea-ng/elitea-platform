@@ -35,7 +35,7 @@ enum ExecutionOutputEventTypeV1 {
 // never added to it (a reflection test in elitea-main fails when one is).
 //
 // The frame that carries it:
-//   - uses its own logical stream, stream_id "<execution_id>:<generation>:signals",
+//   - uses its own logical stream, stream_id "{execution_id}:{generation}:signals",
 //     with its own sequence (1, 2, ... per stream, chosen by the worker). A
 //     signal never consumes a sequence of the run's output stream and never
 //     needs the run's fence to be current. Main keeps no cursor of this
@@ -126,7 +126,7 @@ message ExecutionOutputFrameV1 {
     // replayed over SSE; it never traverses the command bus.
     NodeEventV1 node_event = 32;
     // A worker security signal (event_type SECURITY_SIGNAL). Its own logical
-    // stream "<execution_id>:<generation>:signals"; see SecuritySignalV1.
+    // stream "{execution_id}:{generation}:signals"; see SecuritySignalV1.
     SecuritySignalV1 security_signal = 34;
   }
 
