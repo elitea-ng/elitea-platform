@@ -2779,9 +2779,12 @@ dependencies = [
  "elitea-engine-core",
  "elitea-llm-wire",
  "elitea-model-rpc",
+ "elitea-trace-grpc",
  "futures-util",
  "hyper",
  "hyper-util",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "rcgen",
  "reqwest 0.13.5",
  "serde_json",
@@ -2791,6 +2794,7 @@ dependencies = [
  "tokio-stream",
  "tonic",
  "tracing",
+ "tracing-opentelemetry",
  "tracing-subscriber",
 ]
 
