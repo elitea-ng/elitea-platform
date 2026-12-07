@@ -1033,11 +1033,13 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 636 -> 639 (issues 2697 and 2556, ADR-0058 E9.1b and E9.10a, 2026-12-07): reportClientError,
 // registerNativeAssemblerKey and getNativeAssemblerKey. The web reporter is E9.3 (issue 2460)
 // and only the desktop host registers a key, so MANIFEST_ENTRY_COUNT is unchanged.
-// 639 -> 643 (issue 2404, ADR-0058 E5.2a, 2026-12-07): listSecuritySignals, getSecuritySignal,
+// 639 -> 640 (issue 2707, ADR-0058 E10.4b, 2026-12-07): getUserActivitySummary, the User
+// activity drawer's summary strip. An admin route, so MANIFEST_ENTRY_COUNT is unchanged.
+// 640 -> 644 (issue 2404, ADR-0058 E5.2a, 2026-12-07): listSecuritySignals, getSecuritySignal,
 // listProjectSecuritySignals and getProjectSecuritySignal, the security signal read API. No
 // page calls them yet (the console is E5.3/E5.4a, issues 2405 and 2406; the project view E5.11,
 // issue 2413), so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 643;
+const GENERATED_OPERATION_COUNT = 644;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

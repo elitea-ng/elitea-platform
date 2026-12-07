@@ -94,5 +94,6 @@ func modeClass(method string) string {
 // finish writes the connection's log line and ends its span.
 func (s *Server) finish(rec *record, span trace.Span) {
 	s.log(rec)
+	s.opts.Metrics.finished(rec.outcome, s.opts.Now().Sub(rec.start))
 	endConnectionSpan(span, rec)
 }

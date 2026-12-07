@@ -118,6 +118,7 @@ GET /api/v2/elitea_core/audit_traces/{mode}
 GET /api/v2/elitea_core/project_budget/administration/{projectID}/budget
 GET /api/v2/elitea_core/project_budgets/administration
 GET /api/v2/elitea_core/project_user_activity/{mode}
+GET /api/v2/elitea_core/user_activity_summary/administration
 GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}
 GET /api/v2/elitea_core/user_budgets/administration/{projectID}
 GET /api/v2/secrets/secret/{mode}/{projectID}/{name}

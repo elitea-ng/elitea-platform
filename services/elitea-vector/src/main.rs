@@ -7,6 +7,7 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use elitea_metrics::grpc::ServerMetricsLayer;
 use elitea_trace_grpc::TraceServerLayer;
 use elitea_vector::auth::{
     Authenticator, CachePolicy, CachingIntrospector, GrpcIntrospector, unix_now,
@@ -178,6 +179,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .layer(TraceServerLayer::new(
             elitea_vector::service::TRACED_METHODS,
             tls::verified_client_certificate,
+        ))
+        // The server series per RPC (ADR-0058 E8.10), served on the probe
+        // listener's GET /metrics.
+        .layer(ServerMetricsLayer::new(
+            elitea_vector::metrics::global().server(),
         ))
         .add_service(
             VectorServiceServer::new(service)

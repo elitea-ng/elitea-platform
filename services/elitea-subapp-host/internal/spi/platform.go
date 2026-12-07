@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
 	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -252,9 +253,11 @@ func NewGRPCServer(server *Server, clients []string, tlsConfig *tls.Config, logg
 	if logger == nil {
 		logger = server.logger
 	}
+	// The server series (ADR-0058 E8.8) come from the trace stats handler.
+	rpcMetrics := servermetrics.NewRPC(server.metrics.MeterProvider())
 	grpcServer, err := newAuthorizedGRPCServer(clients, tlsConfig, logger,
 		// An invoke body (MaxInvokeBytes) plus the message's own framing.
-		MaxInvokeBytes+64<<10, server.refusals)
+		MaxInvokeBytes+64<<10, server.refusals, rpcMetrics)
 	if err != nil {
 		return nil, err
 	}
@@ -262,6 +265,8 @@ func NewGRPCServer(server *Server, clients []string, tlsConfig *tls.Config, logg
 	if ops, ok := server.PlatformOps(); ok {
 		registerPlatform(grpcServer, ops, logger)
 	}
+	// Every method's error series exists at zero from the first scrape.
+	rpcMetrics.Precreate(grpcServer.GetServiceInfo())
 	return grpcServer, nil
 }
 
@@ -276,7 +281,7 @@ func NewPlatformGRPCServer(ops PlatformOps, clients []string, tlsConfig *tls.Con
 		logger = slog.Default()
 	}
 	// A request is a project id and a toolkit id; nothing legitimate is larger.
-	server, err := newAuthorizedGRPCServer(clients, tlsConfig, logger, 4096, nil)
+	server, err := newAuthorizedGRPCServer(clients, tlsConfig, logger, 4096, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -296,8 +301,9 @@ func registerPlatform(server *grpc.Server, ops PlatformOps, logger *slog.Logger)
 // newAuthorizedGRPCServer is a gRPC server over tlsConfig whose every call,
 // unary or streaming, is authorised by the verified client certificate
 // against clients before any handler runs. A refused call is offered to
-// refusals when it is set (refusal_signal.go).
-func newAuthorizedGRPCServer(clients []string, tlsConfig *tls.Config, logger *slog.Logger, maxRecv int, refusals RefusalReporter) (*grpc.Server, error) {
+// refusals when it is set (refusal_signal.go). Calls are recorded on
+// metrics when it is set.
+func newAuthorizedGRPCServer(clients []string, tlsConfig *tls.Config, logger *slog.Logger, maxRecv int, refusals RefusalReporter, metrics *servermetrics.RPC) (*grpc.Server, error) {
 	switch {
 	case len(clients) == 0:
 		return nil, fmt.Errorf("%w: the gRPC listener needs an allowlist of client certificate identities (PLATFORM_CLIENTS)", ErrConfig)
@@ -310,9 +316,9 @@ func newAuthorizedGRPCServer(clients []string, tlsConfig *tls.Config, logger *sl
 	}
 	return grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(tlsConfig)),
-		// Outside the interceptor chain: elitea-main's trace context, and a
-		// span per call (ADR-0058 section 11).
-		grpctrace.ServerOption(),
+		// Outside the interceptor chain: elitea-main's trace context, a span
+		// per call and the server series (ADR-0058 section 11, E8.8).
+		grpctrace.ServerOption(grpctrace.WithServerMetrics(metrics)),
 		grpc.MaxRecvMsgSize(maxRecv),
 		// elitea-main reaches the host through its Service on one HTTP/2
 		// connection, which stays on the replica it first landed on whatever

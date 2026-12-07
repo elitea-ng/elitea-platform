@@ -47,6 +47,55 @@ type SelfTestResult struct {
 	StopLatency time.Duration
 	Duration    time.Duration
 	Err         error
+	// Failure is why the pass failed, one of the SelfTestFailure* codes;
+	// "" when it passed.
+	Failure string
+	// LeftActive: the synthetic suspension could not be resumed, not even
+	// by the cleanup, so it outlives the pass.
+	LeftActive bool
+	// StaleRow: the pass found a synthetic suspension an earlier pass left
+	// active (it outlived that pass) and resumed it first.
+	StaleRow bool
+}
+
+// The closed set of self-test failures (the reason label of the signal
+// platform.kill_switch_selftest_failed, ADR-0058 E3.7c). Each says the kill
+// switch did not behave, so each is raised at high.
+const (
+	SelfTestFailureSuspend      = "suspend_failed"
+	SelfTestFailureNotRefused   = "not_refused"
+	SelfTestFailureSLO          = "slo_exceeded"
+	SelfTestFailureResume       = "resume_failed"
+	SelfTestFailureStillRefused = "still_refused"
+	SelfTestFailureLeftActive   = "left_active"
+	SelfTestFailureStaleRow     = "stale_row"
+)
+
+// ValidSelfTestFailure reports whether code is one of the SelfTestFailure*
+// codes.
+func ValidSelfTestFailure(code string) bool {
+	switch code {
+	case SelfTestFailureSuspend, SelfTestFailureNotRefused, SelfTestFailureSLO, SelfTestFailureResume,
+		SelfTestFailureStillRefused, SelfTestFailureLeftActive, SelfTestFailureStaleRow:
+		return true
+	}
+	return false
+}
+
+// Failures are the failure codes of the pass: its Failure, then
+// left_active and stale_row when they hold. Empty for a clean pass.
+func (r SelfTestResult) Failures() []string {
+	var out []string
+	if r.Failure != "" {
+		out = append(out, r.Failure)
+	}
+	if r.LeftActive {
+		out = append(out, SelfTestFailureLeftActive)
+	}
+	if r.StaleRow {
+		out = append(out, SelfTestFailureStaleRow)
+	}
+	return out
 }
 
 // SelfTestRecorder writes a result to the audit trail.
@@ -138,9 +187,11 @@ func (t *SelfTest) run(ctx context.Context) (result SelfTestResult) {
 	started := t.now()
 	defer func() { result.Duration = t.now().Sub(started) }()
 
-	created, err := t.suspend(ctx)
+	created, stale, err := t.suspend(ctx)
+	result.StaleRow = stale
 	if err != nil {
 		result.Err = fmt.Errorf("suspend the synthetic agent: %w", err)
+		result.Failure = SelfTestFailureSuspend
 		return result
 	}
 	result.SuspensionID = created.ID
@@ -149,7 +200,8 @@ func (t *SelfTest) run(ctx context.Context) (result SelfTestResult) {
 	resumed := false
 	defer func() {
 		if !resumed {
-			_, _ = t.service.Resume(context.WithoutCancel(ctx), selfTestActor, ResumeRequest{ID: created.ID, Reason: "self-test cleanup"})
+			_, cleanupErr := t.service.Resume(context.WithoutCancel(ctx), selfTestActor, ResumeRequest{ID: created.ID, Reason: "self-test cleanup"})
+			result.LeftActive = cleanupErr != nil && !errors.Is(cleanupErr, ErrNotActive)
 		}
 	}()
 
@@ -160,23 +212,28 @@ func (t *SelfTest) run(ctx context.Context) (result SelfTestResult) {
 	switch {
 	case !ok:
 		result.Err = fmt.Errorf("admission admitted the suspended synthetic agent (%v)", err)
+		result.Failure = SelfTestFailureNotRefused
 		return result
 	case refusal.SuspensionID != created.ID:
 		result.Err = fmt.Errorf("admission refused the synthetic agent for suspension %d, not %d", refusal.SuspensionID, created.ID)
+		result.Failure = SelfTestFailureNotRefused
 		return result
 	case result.StopLatency > t.slo:
 		result.Err = fmt.Errorf("the refusal took %s, over the %s SLO", result.StopLatency, t.slo)
+		result.Failure = SelfTestFailureSLO
 		return result
 	}
 	result.Refused = true
 
 	if _, err := t.service.Resume(ctx, selfTestActor, ResumeRequest{ID: created.ID, Reason: "self-test resume"}); err != nil {
 		result.Err = fmt.Errorf("resume the synthetic agent: %w", err)
+		result.Failure = SelfTestFailureResume
 		return result
 	}
 	resumed = true
 	if refusal, ok := AsSuspended(t.gate.Check(ctx, subject)); ok && refusal.SuspensionID == created.ID {
 		result.Err = errors.New("admission still refuses the synthetic agent after the resume")
+		result.Failure = SelfTestFailureStillRefused
 		return result
 	}
 	result.Resumed = true
@@ -184,16 +241,17 @@ func (t *SelfTest) run(ctx context.Context) (result SelfTestResult) {
 }
 
 // suspend writes the synthetic suspension. A row left active by a pass that
-// crashed is resumed first.
-func (t *SelfTest) suspend(ctx context.Context) (Suspension, error) {
-	request := CreateRequest{Target: selfTestTarget, Reason: SelfTestReason, Source: SourceSelfTest}
-	created, err := t.service.Create(ctx, selfTestActor, request)
+// crashed is resumed first, and reported (stale): it outlived its pass.
+func (t *SelfTest) suspend(ctx context.Context) (created Suspension, stale bool, err error) {
+	request := CreateRequest{Target: selfTestTarget, Reason: SelfTestReason, source: SourceSelfTest}
+	created, err = t.service.Create(ctx, selfTestActor, request)
 	var already *AlreadySuspendedError
 	if !errors.As(err, &already) {
-		return created, err
+		return created, false, err
 	}
 	if _, err := t.service.Resume(ctx, selfTestActor, ResumeRequest{ID: already.Existing.ID, Reason: "self-test cleanup"}); err != nil {
-		return Suspension{}, err
+		return Suspension{}, true, err
 	}
-	return t.service.Create(ctx, selfTestActor, request)
+	created, err = t.service.Create(ctx, selfTestActor, request)
+	return created, true, err
 }

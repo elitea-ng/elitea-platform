@@ -1,0 +1,11 @@
+# elitea-vector's metric families (ADR-0058 E8.10): name, type, label names
+# ("-" for none). tests/metrics.rs compares a live scrape to this list.
+# A change here is a change to what dashboards and alerts read: update the
+# observability docs (deployment/configuration.mdx) with it.
+rpc_server_requests_total counter rpc_method,rpc_grpc_status_code
+rpc_server_errors_total counter rpc_method,rpc_grpc_status_code
+rpc_server_duration_seconds histogram rpc_method
+rpc_server_in_flight_requests gauge -
+elitea_vector_qdrant_request_duration_seconds histogram operation
+elitea_vector_qdrant_request_errors_total counter operation
+elitea_vector_ready gauge -

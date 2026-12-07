@@ -115,7 +115,7 @@ func (s *Store) GetRoute(ctx context.Context, id int64) (Route, error) {
 	return r, nil
 }
 
-// DefaultRoute returns the default route (shared 0334 seeds it).
+// DefaultRoute returns the default route (shared 0338 seeds it).
 func (s *Store) DefaultRoute(ctx context.Context) (Route, error) {
 	r, err := scanRoute(s.db.QueryRow(ctx, `SELECT `+routeColumns+` FROM `+routesTable+` WHERE is_default`))
 	if errors.Is(err, pgx.ErrNoRows) {

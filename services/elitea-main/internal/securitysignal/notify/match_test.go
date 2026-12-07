@@ -8,7 +8,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
-// defaultRoute is the route shared 0334 seeds, as the store reads it.
+// defaultRoute is the route shared 0338 seeds, as the store reads it.
 func defaultRoute() Route {
 	return Route{
 		ID: 1, Name: "Default security route", Enabled: true,

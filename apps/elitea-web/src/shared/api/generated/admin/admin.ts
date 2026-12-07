@@ -153,6 +153,7 @@ import type {
   GetAuditSpanHeatmapParams,
   GetAuditTraceHeatmapParams,
   GetElevationReviewParams,
+  GetUserActivitySummaryParams,
   GetUserProjectPermissionsParams,
   GlobalUserInviteRefusal,
   GlobalUserInviteRequest,
@@ -255,6 +256,7 @@ import type {
   UnpinAgentToolkitParams,
   UpdateUserProjectPermissionsParams,
   UploadBrandingAssetBody,
+  UserActivitySummary,
   UserDeleteParams,
   UserInviteRequest,
   UserInviteResult,
@@ -34677,6 +34679,257 @@ export function useListProjectUserActivity<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getListProjectUserActivityQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getUserActivitySummaryResponse200 = {
+  data: UserActivitySummary;
+  status: 200;
+};
+
+export type getUserActivitySummaryResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getUserActivitySummaryResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getUserActivitySummaryResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getUserActivitySummaryResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getUserActivitySummaryResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type getUserActivitySummaryResponse501 = {
+  data: ErrorResponse;
+  status: 501;
+};
+
+export type getUserActivitySummaryResponseSuccess =
+  getUserActivitySummaryResponse200 & {
+    headers: Headers;
+  };
+export type getUserActivitySummaryResponseError = (
+  | getUserActivitySummaryResponse400
+  | getUserActivitySummaryResponse401
+  | getUserActivitySummaryResponse403
+  | getUserActivitySummaryResponse404
+  | getUserActivitySummaryResponse500
+  | getUserActivitySummaryResponse501
+) & {
+  headers: Headers;
+};
+
+export type getUserActivitySummaryResponse =
+  getUserActivitySummaryResponseSuccess | getUserActivitySummaryResponseError;
+
+export const getGetUserActivitySummaryUrl = (
+  params: GetUserActivitySummaryParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/user_activity_summary/administration?${stringifiedParams}`
+    : `/elitea_core/user_activity_summary/administration`;
+};
+
+/**
+ * The admin User activity drawer's summary strip (ADR-0058 E10.4b): for
+ * one person, per UTC day in the window, the completed model calls they
+ * made in any project and the runs that called a model (the distinct
+ * runs those calls were made for; a run that made no model call is not
+ * counted). Read from the gateway request log with the day bucketing of
+ * the Analytics Overview; calls made by runs no person started
+ * (schedule, webhook and index triggers, idle compaction) are left out.
+ * Only days with at least one call are listed; a person with none gets
+ * an empty list. Counts only: no project, model or content. Gated on
+ * `models.admin.audit_trail.view`, the drawer's permission.
+ * @summary Count one person's model calls per day across projects
+ */
+export const getUserActivitySummary = async (
+  params: GetUserActivitySummaryParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getUserActivitySummaryResponse> => {
+  return eliteaFetch<getUserActivitySummaryResponse>(
+    getGetUserActivitySummaryUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetUserActivitySummaryQueryKey = (
+  params?: GetUserActivitySummaryParams,
+) => {
+  return [
+    `/elitea_core/user_activity_summary/administration`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetUserActivitySummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getUserActivitySummary>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: GetUserActivitySummaryParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getUserActivitySummary>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetUserActivitySummaryQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getUserActivitySummary>>
+  > = ({ signal }) =>
+    getUserActivitySummary(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getUserActivitySummary>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetUserActivitySummaryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getUserActivitySummary>>
+>;
+export type GetUserActivitySummaryQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useGetUserActivitySummary<
+  TData = Awaited<ReturnType<typeof getUserActivitySummary>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: GetUserActivitySummaryParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getUserActivitySummary>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserActivitySummary>>,
+          TError,
+          Awaited<ReturnType<typeof getUserActivitySummary>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetUserActivitySummary<
+  TData = Awaited<ReturnType<typeof getUserActivitySummary>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: GetUserActivitySummaryParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getUserActivitySummary>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUserActivitySummary>>,
+          TError,
+          Awaited<ReturnType<typeof getUserActivitySummary>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetUserActivitySummary<
+  TData = Awaited<ReturnType<typeof getUserActivitySummary>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: GetUserActivitySummaryParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getUserActivitySummary>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Count one person's model calls per day across projects
+ */
+
+export function useGetUserActivitySummary<
+  TData = Awaited<ReturnType<typeof getUserActivitySummary>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: GetUserActivitySummaryParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getUserActivitySummary>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetUserActivitySummaryQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

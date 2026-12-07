@@ -2,7 +2,7 @@ package admin_test
 
 // Deleting an account removes the person from every security signal
 // notification route's named recipients, in the account delete's
-// transaction (ADR-0058 E5.6a, issue 2408, shared 0334); a failing step
+// transaction (ADR-0058 E5.6a, issue 2408, shared 0338); a failing step
 // rolls the delete back. Built from the whole migration history.
 
 import (

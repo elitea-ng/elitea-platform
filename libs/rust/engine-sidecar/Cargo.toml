@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-default = ["server", "telemetry"]
+default = ["server", "telemetry", "metrics"]
 # The engine protocol (`server`, `Engine`: elitea.engine.v1 over the socket,
 # #1359), its client (`client`) and the container probe (`healthcheck`):
 # tonic, without TLS. Off, the crate is the socket binder and the cgroup
@@ -19,7 +19,15 @@ server = ["dep:elitea-engine-core", "dep:elitea-trace-grpc", "dep:hyper-util", "
 # open a network connection.
 telemetry = ["dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentelemetry_sdk", "dep:reqwest", "dep:tracing-opentelemetry", "dep:tracing-subscriber", "tokio/rt"]
 
+# The engine's Prometheus series (`metrics`, ADR-0058 E8.10): an optional
+# TCP listener (ELITEA_ENGINE_METRICS_ADDR, off when unset) that answers
+# GET /metrics, the gRPC server series and the model-call counters. Off, the
+# crate links no TCP listener (the document extractor).
+metrics = ["server", "dep:elitea-metrics", "dep:tracing-subscriber", "tokio/rt"]
+
 [dependencies]
+# The metrics listener, the registry and the gRPC server series (`metrics`).
+elitea-metrics = { path = "../metrics", features = ["grpc"], optional = true }
 elitea-engine-core = { path = "../engine-core", optional = true }
 # The server's and the client's trace-context layer (`server`, ADR-0058 E8.6a2):
 # the OpenTelemetry API only, no exporter.
@@ -49,7 +57,7 @@ protoc-bin-vendored = { version = "3.3.0", optional = true }
 tonic-prost-build = { version = "0.14.6", optional = true }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time", "test-util"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time", "test-util"] }
 
 [lints]
 workspace = true

@@ -371,7 +371,7 @@ func TestCreateValidation(t *testing.T) {
 		{"project admin: platform", projectAdmin, CreateRequest{Target: Target{Scope: ScopePlatform}, Reason: "x", Confirmation: "STOP"}, ErrScopeForbidden},
 		{"project admin: toolkit type", projectAdmin, CreateRequest{Target: Target{Scope: ScopeToolkitType, ToolkitType: "github"}, Reason: "x"}, ErrScopeForbidden},
 		{"project admin: another project", projectAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: 8}, Reason: "x"}, ErrScopeForbidden},
-		{"a breaker row is not written here", platformAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: 1}, Reason: "x", Source: SourceBreaker}, ErrInvalidTarget},
+		{"a breaker row is not written here", platformAdmin, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: 1}, Reason: "x", source: SourceBreaker}, ErrInvalidTarget},
 		{"no user, no self-test", Actor{PlatformAdmin: true}, CreateRequest{Target: Target{Scope: ScopeProject, ProjectID: 1}, Reason: "x"}, ErrScopeForbidden},
 	}
 	for _, tc := range cases {
@@ -478,7 +478,7 @@ func TestSelfTestPassesAndLeavesNothingActive(t *testing.T) {
 	}
 	// A synthetic row left active by a crashed pass is cleaned up.
 	if _, err := service.Create(context.Background(), selfTestActor, CreateRequest{
-		Target: selfTestTarget, Reason: SelfTestReason, Source: SourceSelfTest,
+		Target: selfTestTarget, Reason: SelfTestReason, source: SourceSelfTest,
 	}); err != nil {
 		t.Fatal(err)
 	}

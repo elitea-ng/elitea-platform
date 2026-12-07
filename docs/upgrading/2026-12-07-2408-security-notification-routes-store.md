@@ -1,6 +1,6 @@
 # Database: security signal notification routes and the default route (#2408, ADR-0058)
 
-**What changed.** Shared migration `0334_security_signal_notification_routes.sql`
+**What changed.** Shared migration `0338_security_signal_notification_routes.sql`
 adds three tables in `elitea_runtime`: `security_signal_notification_routes`,
 `security_signal_notification_deliveries` and
 `security_signal_notification_counters`. It also seeds one default route: floor

@@ -64,18 +64,21 @@ certificate per pod: the two containers are one workload.
 {{- end }}
 
 {{/*
-elitea.otelClientEnvMap — the three standard OTLP exporter variables, as a
-dict (for the components whose env is a map). Every OTel SDK reads them:
-the CA that signed the collector's certificate, and the client pair.
+elitea.otelClientEnvMap — the standard OTLP exporter variables, as a dict
+(for the components whose env is a map). Every OTel SDK reads them: the
+protocol (OTLP/gRPC: the endpoint is the collector's gRPC port; the Go
+exporter, libs/go/observability exporter.go, E8.6b2), the CA that signed the
+collector's certificate, and the client pair.
 */}}
 {{- define "elitea.otelClientEnvMap" -}}
 {{- $p := include "elitea.otelClientMountPath" . -}}
+OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
 OTEL_EXPORTER_OTLP_CERTIFICATE: {{ printf "%s/ca.crt" $p | quote }}
 OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE: {{ printf "%s/tls.crt" $p | quote }}
 OTEL_EXPORTER_OTLP_CLIENT_KEY: {{ printf "%s/tls.key" $p | quote }}
 {{- end }}
 
-{{/* The same three variables as env list items (worker, egress proxy). */}}
+{{/* The same variables as env list items (worker, egress proxy). */}}
 {{- define "elitea.otelClientEnv" -}}
 {{- range $k, $val := (include "elitea.otelClientEnvMap" . | fromYaml) }}
 - name: {{ $k }}
@@ -86,8 +89,10 @@ OTEL_EXPORTER_OTLP_CLIENT_KEY: {{ printf "%s/tls.key" $p | quote }}
 {{/*
 elitea.otelClientVolumeMount / elitea.otelClientVolume — one component's
 client certificate Secret, a whole-directory mount: cert-manager renews the
-Secret in place and the kubelet swaps the files. An exporter that reads the
-files once at start keeps the old pair until the pod restarts, so a renewal
+Secret in place and the kubelet swaps the files. The Go exporters read the
+pair on every new connection (libs/go/observability exporter.go); an
+exporter that reads the files once at start (the Rust services) keeps the
+old pair until the pod restarts, so a renewal
 (renewBefore ahead of expiry) leaves ample time for the next rollout; the
 pods do not restart on renewal by themselves.
 Pass (dict "ctx" $ "component" "<valuesKey>").
@@ -171,15 +176,17 @@ min_version: "1.3"
 
 {{/*
 otel-collector.config — the collector config the ConfigMap carries. Off: the
-operator's otelCollector.config string, byte for byte. On: the same document
-with the TLS block set on receivers.otlp.protocols.grpc. The HTTP receiver
+source config (otel-collector.sourceConfig, _pipelines.tpl: the operator's
+otelCollector.config string byte for byte when set, else the config generated
+from otelCollector.exporters). On: the same document with the TLS block set
+on receivers.otlp.protocols.grpc. The HTTP receiver
 stays plain: only elitea-main's browser-trace relay uses it (it forwards what
 a signed-in browser posted; no service exports there), and the NetworkPolicy
 admits that port from elitea-main alone.
 */}}
 {{- define "otel-collector.config" -}}
 {{- if include "elitea.otelMtls" . -}}
-{{- $cfg := .Values.otelCollector.config | fromYaml -}}
+{{- $cfg := include "otel-collector.sourceConfig" . | fromYaml -}}
 {{- if hasKey $cfg "Error" -}}
 {{- fail (printf "otelCollector.config is not valid YAML: %s" (get $cfg "Error")) -}}
 {{- end -}}
@@ -193,7 +200,7 @@ admits that port from elitea-main alone.
 {{- $_ := set $grpc "tls" (include "otel-collector.grpcTls" . | fromYaml) -}}
 {{- toYaml $cfg -}}
 {{- else -}}
-{{- .Values.otelCollector.config -}}
+{{- include "otel-collector.sourceConfig" . -}}
 {{- end -}}
 {{- end }}
 

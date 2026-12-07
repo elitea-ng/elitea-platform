@@ -148,6 +148,12 @@ func main() {
 		os.Exit(code)
 	}
 
+	// The checkpoint public key file for audit export receivers
+	// (checkpoint_public_keys.go, ADR-0058 E4.8b): it prints and exits.
+	if len(os.Args) > 1 && os.Args[1] == checkpointPublicKeysCommand {
+		os.Exit(runCheckpointPublicKeys(os.LookupEnv, os.Stdout, os.Stderr))
+	}
+
 	// The security audit chain verifier (#1114): it runs and exits.
 	if len(os.Args) > 2 && os.Args[1] == "security-audit" && os.Args[2] == "verify" {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -514,7 +520,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
-	if err := startKillSwitchSelfTest(ctx, pool, executionSuspensions, auditRecorder, logger); err != nil {
+	if err := startKillSwitchSelfTest(ctx, pool, executionSuspensions, auditRecorder,
+		selfTestFailureSignaller(installedSecuritySignals.Load(), pool), logger); err != nil {
 		return err
 	}
 	safetyMetrics.SetActiveSource(executionSuspensions.gate.Active)

@@ -125,7 +125,9 @@ func run(logger *slog.Logger) (runErr error) {
 	if len(settings.PlatformClients) == 0 {
 		return fmt.Errorf("%w: %sPLATFORM_CLIENTS must name the certificate identities allowed to call this host (elitea-main)", spi.ErrConfig, settings.Prefix)
 	}
-	var options []spi.Option
+	// The server series of the admin port and the gRPC listener (ADR-0058
+	// E8.8) are recorded on the process's meter pipeline.
+	options := []spi.Option{spi.WithMetrics(obsProvider)}
 	var store *spi.PostgresStore
 	if settings.DatabaseURL != "" {
 		// The durable store (ADR-0023 H2b): the rows the engine's migrations

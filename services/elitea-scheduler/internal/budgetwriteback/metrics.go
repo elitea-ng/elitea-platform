@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
 	"strings"
@@ -32,6 +33,15 @@ import (
 //     growing ack-pending count is a deferral burst approaching
 //     MaxAckPending; num_redelivered is how many are waiting on a redelivery.
 var metrics = newWriteBackMetrics()
+
+// MetricFamilies are the families render writes, name to type: the names
+// alerts read, pinned by the scheduler's metrics golden test (ADR-0058
+// E8.8). The two gauges are written once the consumer was seen.
+var MetricFamilies = map[string]string{
+	"budget_writeback_dropped_total":   "counter",
+	"budget_writeback_num_ack_pending": "gauge",
+	"budget_writeback_num_redelivered": "gauge",
+}
 
 type writeBackMetrics struct {
 	mu      sync.Mutex
@@ -106,6 +116,12 @@ func MetricsHandler() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		_, _ = w.Write([]byte(metrics.render()))
 	})
+}
+
+// WriteMetricsText writes the same families as MetricsHandler to w, for a
+// /metrics handler that serves other families after them.
+func WriteMetricsText(w io.Writer) {
+	_, _ = io.WriteString(w, metrics.render())
 }
 
 func (m *writeBackMetrics) render() string {

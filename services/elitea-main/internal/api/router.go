@@ -1981,7 +1981,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	//
 	// The routes are under `/auth/`; see auth_paths.go.
 	if cfg.SessionHandler != nil {
-		chooser := newSSOChooser(cfg.OIDCHandler, cfg.SAMLHandler, brandingResolver)
+		// The security notice under the form (ADR-0058 E0.13) is read from
+		// the security_signals section; without a pool it is the default.
+		chooser := newSSOChooser(cfg.OIDCHandler, cfg.SAMLHandler, brandingResolver,
+			platformconfig.NewSecurityDisclosureReader(cfg.Pool))
 		mountSSOBrowserRoutes(r, ssoPaths, cfg.SessionHandler, cfg.OIDCHandler, cfg.SAMLHandler, chooser)
 	}
 
@@ -2943,7 +2946,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithMemoryUserJournal(memoryUserJournal),
 					admin.WithSignalEraser(cfg.SecuritySignalEraser),
 					// A deleted person leaves every security signal
-					// notification route (ADR-0058 E5.6a, shared 0334).
+					// notification route (ADR-0058 E5.6a, shared 0338).
 					admin.WithRouteRecipientEraser(notify.RecipientEraser{}),
 					admin.WithPermissionResolver(permissionResolver),
 					admin.WithMaintenanceState(cfg.MaintenanceState),
@@ -6461,6 +6464,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// no route and no handler at all before this unit.
 				r.With(requireAuditTrail).
 					Get("/project_user_activity/{mode}", coreHandler.ProjectUserActivity)
+				// One person's model calls per day across projects, the
+				// User activity drawer's summary strip (ADR-0058 E10.4b).
+				// Counts only, behind the drawer's own gate.
+				r.With(requireAuditTrail).
+					Get("/user_activity_summary/administration", coreHandler.UserActivitySummary)
 			})
 
 			// === Social plugin ===

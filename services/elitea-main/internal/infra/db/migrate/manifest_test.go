@@ -1567,7 +1567,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// registered_at) (issue 2556, ADR-0058 E9.10a). No index beyond the
 	// primary key, no permission (0329 to 0332 belong to other open work).
 	//
-	// 334: shared/0334_security_signal_notification_routes.sql, the tables
+	// 336: shared/0336_audit_events_chain_form_v3.sql, chain form v3 of
+	// centry.audit_events (no user_email, no unwritten column, actor_label
+	// hashed) recorded after the head and every earlier cut-over, the new
+	// column centry.audit_events.actor_label, id, entity_id and the id
+	// sequence widened to bigint (a table rewrite), and a refresh of the
+	// cached plans of the routines that read the table (issue 2709, ADR-0058
+	// E11.1b). 0334 and 0335 belong to other open work. No permission.
+	//
+	// 337: shared/0337_audit_export_checkpoints.sql, the table
+	// elitea_runtime.audit_export_checkpoints: what each sink's last signed
+	// chain checkpoint of a partition vouched for (issue 2663, ADR-0058
+	// E4.8b). No index beyond its key, no permission.
+	//
+	// 338: shared/0338_security_signal_notification_routes.sql, the tables
 	// elitea_runtime.security_signal_notification_routes,
 	// security_signal_notification_deliveries (primary key route, signal,
 	// recipient, channel: the idempotency key of a delivery) and
@@ -1576,7 +1589,7 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// confidence or above, floor-type and derived signals, to the holders of
 	// security.signals.view, bell and email, cap 20) seeded once (issue 2408,
 	// ADR-0058 E5.6a). No permission.
-	require.EqualValues(t, 334, Head(shared))
+	require.EqualValues(t, 338, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
