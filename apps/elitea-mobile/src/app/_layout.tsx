@@ -38,7 +38,12 @@ import '@/features/chat/attachments/tempWipe';
 import '@/features/intents/agentCatalog';
 import { useDiscardIntentsWhileSignedOut } from '@/features/intents/discardIntentsWhileSignedOut';
 import { startTurnActivities } from '@/features/surfaces/turnActivities';
+import { startErrorReporting } from '@/telemetry/appReporter';
+import { TelemetryErrorBoundary } from '@/telemetry/ErrorBoundary';
 
+// Error reports (ADR-0058 E9.5): the global error hooks, first, so a failure in any start-up step below
+// reaches them. Nothing is sent before a signed-in workspace's policy and the person allow it.
+startErrorReporting();
 // MDM AppConfig first: its lock floor must be in place before the launch lock decision.
 startManagedConfig();
 // MDM lock_server: only the managed workspace stays (applied once hydrated, and on every change).
@@ -80,7 +85,10 @@ export default function RootLayout() {
       <DesignProvider>
         <KeyboardProvider>
           <NavigationTheme>
-            <RootStack />
+            {/* A render crash reaches the reporter and shows a plain "Try again" screen. */}
+            <TelemetryErrorBoundary>
+              <RootStack />
+            </TelemetryErrorBoundary>
             <PrivacyCover />
           </NavigationTheme>
         </KeyboardProvider>
