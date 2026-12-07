@@ -227,33 +227,54 @@ func defaults(r Rule) Settings {
 // effective applies the override, field by field, ignoring a field outside
 // the bounds.
 func (ev *Evaluator) effective(r Rule) Settings {
-	s := defaults(r)
 	if ev.overrides == nil {
-		return s
+		return defaults(r)
 	}
 	o, ok := ev.overrides.RuleOverride(r.ID)
 	if !ok {
-		return s
+		return defaults(r)
 	}
+	return EffectiveSettings(r, o, func(field, value string) { ev.logIgnored(r.ID, field, value) })
+}
+
+// Rule answers the registered rule that writes the derived type id.
+func (ev *Evaluator) Rule(id string) (Rule, bool) {
+	for _, r := range ev.rules {
+		if r.ID == id {
+			r.Types = slices.Clone(r.Types)
+			return r, true
+		}
+	}
+	return Rule{}, false
+}
+
+// EffectiveSettings applies o to r's code defaults, field by field. A field
+// outside its bounds (CheckOverride) keeps the default and is reported to
+// ignored (which may be nil).
+func EffectiveSettings(r Rule, o Override, ignored func(field, value string)) Settings {
+	if ignored == nil {
+		ignored = func(string, string) {}
+	}
+	s := defaults(r)
 	if o.Threshold != nil {
 		if thresholdInBounds(*o.Threshold) {
 			s.Threshold = *o.Threshold
 		} else {
-			ev.logIgnored(r.ID, "threshold", fmt.Sprint(*o.Threshold))
+			ignored("threshold", fmt.Sprint(*o.Threshold))
 		}
 	}
 	if o.Window != nil {
-		if windowInBounds(*o.Window) {
+		if windowFits(r, *o.Window) {
 			s.Window = *o.Window
 		} else {
-			ev.logIgnored(r.ID, "window", o.Window.String())
+			ignored("window", o.Window.String())
 		}
 	}
 	if o.MinConfidence != nil {
 		if confidenceInBounds(*o.MinConfidence) {
 			s.MinConfidence = *o.MinConfidence
 		} else {
-			ev.logIgnored(r.ID, "min_confidence", string(*o.MinConfidence))
+			ignored("min_confidence", string(*o.MinConfidence))
 		}
 	}
 	if o.Enabled != nil {
@@ -263,7 +284,7 @@ func (ev *Evaluator) effective(r Rule) Settings {
 		if multipleInBounds(*o.Multiple) {
 			s.Multiple = *o.Multiple
 		} else {
-			ev.logIgnored(r.ID, "multiple", fmt.Sprint(*o.Multiple))
+			ignored("multiple", fmt.Sprint(*o.Multiple))
 		}
 	}
 	return s

@@ -26,7 +26,7 @@ import (
 //   - elitea_breaker_trips_total{rule}: suspensions this replica's breaker
 //     pass wrote.
 //   - elitea_breaker_storms_total: passes in which more agents would have
-//     tripped on error_rate or tool_failure_streak than the storm limit, so
+//     tripped on error_rate, tool_failure_streak or guardrail_block_rate than the storm limit, so
 //     none was tripped.
 //   - elitea_breaker_pass_failures_total: breaker passes that ended in an
 //     error.
