@@ -428,6 +428,8 @@ export * from "./credentialSearchOptionPage.zod";
 export * from "./credentialUseGrant.zod";
 export * from "./credentialUseGrantCreate.zod";
 export * from "./credentialUseGrantListResponse.zod";
+export * from "./cspReportLegacy.zod";
+export * from "./cspReportList.zod";
 export * from "./currentAvatarResponse.zod";
 export * from "./dbActionRule.zod";
 export * from "./dbActionRuleName.zod";

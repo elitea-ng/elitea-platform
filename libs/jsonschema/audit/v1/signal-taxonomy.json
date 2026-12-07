@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.12.0",
+  "taxonomy_version": "1.13.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -747,7 +747,8 @@
       ],
       "floor": false,
       "window_seconds": 60,
-      "window_key": "dedup_key"
+      "window_key": "dedup_key",
+      "uncounted": true
     },
     {
       "type": "device.local_tool_rejected",

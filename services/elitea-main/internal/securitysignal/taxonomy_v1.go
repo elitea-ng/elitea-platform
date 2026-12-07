@@ -30,6 +30,12 @@ func one(name, title string, severity Severity, ds ...Disposition) Type {
 	return Type{Name: name, Title: title, Dispositions: ds, Severity: uniform(severity, ds...)}
 }
 
+// uncounted is t in no rule count (Type.Uncounted).
+func uncounted(t Type) Type {
+	t.Uncounted = true
+	return t
+}
+
 const (
 	blocked          = DispositionBlocked
 	masked           = DispositionMasked
@@ -158,7 +164,9 @@ var taxonomyV1 = []Type{
 	one("device.secure_field_refused", "Action on a secure field refused", SeverityMedium, blocked, rejected),
 	one("device.browser_action_rejected", "Browser action rejected", SeverityLow, blocked, rejected),
 	one("device.local_tool_rejected", "Local tool call rejected", SeverityLow, blocked, rejected),
-	one("device.csp_violation", "Browser content security policy report", SeverityLow, blocked, observed),
+	// A browser's content security policy report (E9.9a): anyone can post
+	// one, so the type is in no rule count (taxonomy 1.13.0).
+	uncounted(one("device.csp_violation", "Browser content security policy report", SeverityLow, blocked, observed)),
 
 	// platform.*: changes and health of the platform itself.
 	{

@@ -44,7 +44,7 @@ import (
 // new severity row, a retired type, a new detector) raises the minor
 // version; the listing test refuses a changed listing under an unchanged
 // version. A type is never renamed, so the major version does not move.
-const TaxonomyVersion = "1.12.0"
+const TaxonomyVersion = "1.13.0"
 
 // DefaultWindow is the coalescing window of a type that sets none (ADR-0058
 // decision 4).
@@ -194,6 +194,12 @@ type Type struct {
 	// Retired marks a type no producer emits any more. It stays registered
 	// so stored signals keep their meaning.
 	Retired bool
+	// Uncounted: the type is in no rule count (ADR-0058 decision 12, the
+	// browser policy reports of story E9.9a). Its signals come from a route
+	// anyone can post to, so no rule may name the type (rules.New refuses
+	// one) and the evaluator never counts a signal of it, whatever its
+	// origin. It still coalesces, notifies and exports.
+	Uncounted bool
 }
 
 // Category is the first segment of the name (signal.category).

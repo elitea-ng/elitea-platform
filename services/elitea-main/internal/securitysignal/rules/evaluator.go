@@ -93,6 +93,9 @@ type Evaluator struct {
 	ignored   sync.Map // ignored override fields already logged
 	trusted   atomic.Bool
 	baselines baselineCache
+	// uncounted are the registry's types in no rule count
+	// (securitysignal.Type.Uncounted).
+	uncounted map[string]bool
 }
 
 var (
@@ -116,6 +119,12 @@ func New(cfg Config) (*Evaluator, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	uncounted := map[string]bool{}
+	for _, t := range cfg.Registry.Types() {
+		if t.Uncounted {
+			uncounted[t.Name] = true
+		}
+	}
 	rules := cfg.Rules.Rules()
 	for _, r := range rules {
 		if !cfg.Registry.Known(r.ID) {
@@ -125,9 +134,12 @@ func New(cfg Config) (*Evaluator, error) {
 			if !cfg.Registry.Known(t) {
 				return nil, fmt.Errorf("%w: %s: counted type %s is not registered", ErrInvalidRule, r.ID, t)
 			}
+			if uncounted[t] {
+				return nil, fmt.Errorf("%w: %s: type %s is in no rule count", ErrInvalidRule, r.ID, t)
+			}
 		}
 	}
-	ev := &Evaluator{rules: rules, overrides: cfg.Overrides, now: cfg.Now, logger: cfg.Logger}
+	ev := &Evaluator{rules: rules, overrides: cfg.Overrides, now: cfg.Now, logger: cfg.Logger, uncounted: uncounted}
 	ev.trusted.Store(cfg.ClientKeysTrusted)
 	return ev, nil
 }
@@ -288,14 +300,18 @@ func floorRank(c securitysignal.Confidence) int {
 	return confidenceRank(securitysignal.Entry{Signal: securitysignal.Signal{Confidence: c}})
 }
 
-// countable is the rule for every rule that needs no rule: a signal a
+// countable is the rule for every rule that needs no rule: a signal of a
+// type in no rule count (securitysignal.Type.Uncounted), and a signal a
 // client sent from an unauthenticated route (origin client, no person
-// actor) is in no count, and neither is a derived or a summary signal. A
+// actor), are in no count, and neither is a derived or a summary signal. A
 // summary carries its count with the folded event ids; a pre-authentication
 // aggregation entry carries a count with no folded ids and is a raw signal
 // that counts (it stands for equal signals of one client, one member of any
 // group).
-func countable(e securitysignal.Entry) bool {
+func (ev *Evaluator) countable(e securitysignal.Entry) bool {
+	if ev.uncounted[e.Signal.Type] {
+		return false
+	}
 	if e.Signal.Category == securitysignal.DerivedCategory || (e.Signal.Count > 0 && len(e.Signal.Folded) > 0) {
 		return false
 	}
@@ -322,7 +338,7 @@ type job struct {
 // every rule it matches and writes a derived signal through w for a rule
 // that reaches its threshold, all inside tx.
 func (ev *Evaluator) ObserveSignal(ctx context.Context, tx pgx.Tx, e securitysignal.Entry, w securitysignal.DerivedWriter) error {
-	if !countable(e) {
+	if !ev.countable(e) {
 		return nil
 	}
 	jobs := ev.jobs(e)
@@ -346,7 +362,7 @@ func (ev *Evaluator) ObserveSignal(ctx context.Context, tx pgx.Tx, e securitysig
 func (ev *Evaluator) LockGroups(ctx context.Context, tx pgx.Tx, entries []securitysignal.Entry) error {
 	var jobs []job
 	for _, e := range entries {
-		if countable(e) {
+		if ev.countable(e) {
 			jobs = append(jobs, ev.jobs(e)...)
 		}
 	}

@@ -3325,6 +3325,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// The client key those signals record: the limiters' trusted-proxy
 		// resolver; no trusted proxy list, no address.
 		AccessRefusalClientKey: accessRefusalClientKey(scimClientAddresses),
+		// The CSP report route's signals (ADR-0058 E9.9a): the same buffer,
+		// pre-authentication budget.
+		CSPSignals: cspSignals(signalBuffer),
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins: firstLoginPolicy.InitialGlobalAdmins,
 		// The break-glass posture checks (ADR-0059 R2.14b): the start-time
