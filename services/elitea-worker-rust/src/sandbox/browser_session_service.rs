@@ -175,9 +175,24 @@ fn refusal_status(refusal: Refusal) -> Status {
     }
 }
 
+/// The start-failure reason of a refused start: an isolation refusal (the
+/// runtime, or the engine sandbox on it) by its error code, else by the
+/// status code.
+fn start_failure(status: &Status) -> crate::supervisor_metrics::StartFailure {
+    let isolation = status
+        .metadata()
+        .get(ERROR_METADATA)
+        .is_some_and(|value| value.as_bytes() == b"browser_isolation_refused");
+    if isolation {
+        crate::supervisor_metrics::StartFailure::Isolation
+    } else {
+        crate::supervisor_metrics::StartFailure::from_code(status.code())
+    }
+}
+
 fn backend_status(error: BackendError) -> Status {
     match error {
-        BackendError::Refused => coded(
+        BackendError::Refused | BackendError::Isolation => coded(
             Code::FailedPrecondition,
             "browser_isolation_refused",
             "The browser session's runtime is refused.",
@@ -410,6 +425,10 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> BrowserSessionSupervis
                 reason = reason.code()
             );
         }
+        crate::supervisor_metrics::global().set_active(
+            crate::supervisor_metrics::ProfileKind::Browser,
+            self.live().len(),
+        );
         self.freed.notify_waiters();
     }
 
@@ -475,11 +494,16 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> BrowserSessionSupervis
     ) -> Result<StartBrowserSessionResponseV1, Status> {
         let name = container.name.clone();
         let wall = Duration::from_secs(container.wall_seconds);
+        let metrics = crate::supervisor_metrics::global();
+        let profile = crate::supervisor_metrics::ProfileKind::Browser;
+        let started = std::time::Instant::now();
         match self
             .admit(&name, &claim, wall)
             .await
-            .map_err(refusal_status)?
-        {
+            .map_err(refusal_status)
+            .inspect_err(|status| {
+                metrics.start_failed(profile, start_failure(status));
+            })? {
             Admission::Existing => {
                 let engine_version = self
                     .live()
@@ -494,8 +518,13 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> BrowserSessionSupervis
             Admission::New => {}
         }
         match self.launch(&claim, &container, proxy, attended).await {
-            Ok(response) => Ok(response),
+            Ok(response) => {
+                metrics.sandbox_started(profile, started.elapsed());
+                metrics.set_active(profile, self.live().len());
+                Ok(response)
+            }
             Err(status) => {
+                metrics.start_failed(profile, start_failure(&status));
                 self.table().abandon(&name);
                 self.freed.notify_waiters();
                 Err(status)

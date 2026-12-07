@@ -65,6 +65,13 @@ func run() (code int) {
 	metrics.Gauge("egress_proxy_token_keys", "Run-token public keys in the current key set.",
 		func() int64 { return int64(len(keys.Current().KeyIDs())) })
 
+	// Every refusal is also a security signal while the run is live
+	// (ADR-0058 E3.6): aggregated per reason per run per window, sent to
+	// elitea-main's EgressAuditService.ReportSignals with the summaries.
+	signals := proxy.NewSignals(proxy.SignalWindow, time.Now)
+	metrics.Gauge("egress_proxy_signal_overflow", "Refusals not aggregated into a signal because the aggregation table was full.", signals.Overflow)
+	metrics.Gauge("egress_proxy_signal_unkeyed", "Refusals that raised no signal: neither a valid run nor a parsable client address.", signals.Unkeyed)
+
 	srv, err := proxy.New(proxy.Options{
 		Keys:                  keys,
 		DenyCIDRs:             cfg.DenyCIDRs,
@@ -78,6 +85,7 @@ func run() (code int) {
 		MaxConnectionLifetime: cfg.MaxConnectionLifetime,
 		Logger:                logger,
 		Metrics:               metrics,
+		Signals:               signals,
 	})
 	if err != nil {
 		logger.Error("egress_proxy.config_invalid", "error", err.Error())
@@ -94,6 +102,9 @@ func run() (code int) {
 			return 1
 		}
 		srv.Runs().SetSink(reporter.Submit)
+		signals.SetSink(reporter.SubmitSignals)
+		metrics.Gauge("egress_proxy_signals_delivered", "Refusal signals elitea-main stored since start.", reporter.SignalsDelivered)
+		metrics.Gauge("egress_proxy_signals_dropped", "Refusal signals that could not be delivered or that elitea-main refused since start.", reporter.SignalsDropped)
 		metrics.Gauge("egress_proxy_audit_reports_delivered", "Run summaries delivered to elitea-main since start.", reporter.Delivered)
 		metrics.Gauge("egress_proxy_audit_reports_dropped", "Run summaries that could not be delivered to elitea-main since start (they stay in this log).", reporter.Dropped)
 		reporter.Start()
@@ -121,6 +132,7 @@ func run() (code int) {
 	defer stopLoops()
 	go keys.Run(loops, cfg.KeysReloadInterval)
 	go srv.Runs().Run(loops, cfg.SummaryInterval, time.Now)
+	go signals.Run(loops)
 
 	serveErr := make(chan error, 2)
 	go func() { serveErr <- srv.Serve(ln) }()
@@ -155,6 +167,7 @@ func run() (code int) {
 	}
 	stopLoops()
 	srv.Runs().Sweep(time.Now(), cfg.SummaryInterval, true)
+	signals.Flush(true)
 	if reporter != nil {
 		auditCtx, auditCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		reporter.Close(auditCtx)

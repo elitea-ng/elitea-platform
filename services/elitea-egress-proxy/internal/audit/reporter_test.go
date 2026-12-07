@@ -33,6 +33,7 @@ type fakeClient struct {
 	mu       sync.Mutex
 	fail     int
 	requests []*runtimev1.ReportRunSummaryRequestV1
+	signals  []*runtimev1.ReportSignalsRequestV1
 }
 
 func (f *fakeClient) ReportRunSummary(_ context.Context, in *runtimev1.ReportRunSummaryRequestV1, _ ...grpc.CallOption) (*runtimev1.ReportRunSummaryResponseV1, error) {
@@ -44,6 +45,17 @@ func (f *fakeClient) ReportRunSummary(_ context.Context, in *runtimev1.ReportRun
 	}
 	f.requests = append(f.requests, in)
 	return &runtimev1.ReportRunSummaryResponseV1{}, nil
+}
+
+func (f *fakeClient) ReportSignals(_ context.Context, in *runtimev1.ReportSignalsRequestV1, _ ...grpc.CallOption) (*runtimev1.ReportSignalsResponseV1, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail > 0 {
+		f.fail--
+		return nil, errors.New("unavailable")
+	}
+	f.signals = append(f.signals, in)
+	return &runtimev1.ReportSignalsResponseV1{Accepted: int32(len(in.GetSignals()))}, nil //nolint:gosec // a test batch is small
 }
 
 func (f *fakeClient) count() int {

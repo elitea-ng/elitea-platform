@@ -296,7 +296,9 @@ runtime = pod['containers'][0]
 assert len(runtime['args']) == 2*count
 assert runtime['args'][::2] == ['--config']*count
 assert len(set(runtime['args'][1::2])) == count
-assert [p['containerPort'] for p in runtime['ports']] == list(range(9446, 9446+count))
+assert [p['containerPort'] for p in runtime['ports'] if p['name'].startswith('profile-')] == list(range(9446, 9446+count))
+# The metrics port (ADR-0058 E8.19, on by default) is the only other port.
+assert [p['name'] for p in runtime['ports'] if not p['name'].startswith('profile-')] == ['metrics']
 staging = runtime['volumeMounts'][1:]
 assert len(staging) == count
 assert len(set(m['name'] for m in staging)) == count

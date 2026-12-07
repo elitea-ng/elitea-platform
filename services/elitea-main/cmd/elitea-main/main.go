@@ -2503,7 +2503,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			AuditRecorder: auditRecorder,
 			// ...and their per-turn summaries live in the database, so every
 			// Main replica merges the same rows and one writes the event.
-			EgressAuditStore:     dbrepos.NewEgressRunSummaries(pool),
+			EgressAuditStore: dbrepos.NewEgressRunSummaries(pool),
+			// ...and its refusal signals go to the security signal ledger
+			// (ADR-0058 E3.6).
+			EgressSignals:        egressSignalSink(installedSecuritySignals.Load(), pool),
 			ConversationActivity: conversationActivity,
 			RunBriefs:            runBriefs,
 		})

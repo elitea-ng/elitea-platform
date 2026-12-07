@@ -8,6 +8,7 @@
 //! (`workspace_run_docker.rs`) or Kubernetes (`kubernetes/workspace_run.rs`).
 //! Tests fake the backend.
 
+use crate::supervisor_metrics::{ProfileKind, StartFailure};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -69,6 +70,10 @@ pub enum BackendError {
     Unavailable,
     #[error("the container backend refused the run")]
     Refused,
+    /// The runtime does not isolate the run (a `RuntimeClass` that is not
+    /// `gVisor` or Kata, or none): refused before any container exists.
+    #[error("the runtime does not isolate the run")]
+    Isolation,
     #[error("the exec timed out")]
     Timeout,
 }
@@ -148,8 +153,22 @@ fn backend_status(error: BackendError) -> Status {
             Status::permission_denied("The workspace run belongs to another claim.")
         }
         BackendError::Refused => Status::failed_precondition("The workspace run was refused."),
+        BackendError::Isolation => {
+            Status::failed_precondition("The workspace run's runtime does not isolate it.")
+        }
         BackendError::Timeout => Status::deadline_exceeded("The workspace run did not answer."),
         BackendError::Unavailable => Status::unavailable("The container backend is unavailable."),
+    }
+}
+
+/// The start-failure reason of a backend error.
+const fn start_failure(error: BackendError) -> StartFailure {
+    match error {
+        BackendError::Isolation => StartFailure::Isolation,
+        BackendError::Unavailable | BackendError::Timeout => StartFailure::Runtime,
+        BackendError::NotFound | BackendError::Conflict | BackendError::Refused => {
+            StartFailure::Invalid
+        }
     }
 }
 
@@ -261,6 +280,7 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunSupervisor
         }
         if let Ok(mut live) = self.live.lock() {
             *live = alive;
+            crate::supervisor_metrics::global().set_active(ProfileKind::Workspace, live.len());
         }
         Ok(removed)
     }
@@ -307,6 +327,10 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunService
         let request = request.into_inner();
         let (authorized, container) =
             this.authorize(&peer, request.grant.as_ref(), request.spec.as_ref())?;
+        // ADR-0058 E8.19: the start of a workspace run's container.
+        let metrics = crate::supervisor_metrics::global();
+        let profile = ProfileKind::Workspace;
+        let started = std::time::Instant::now();
         let now = u64::try_from(now_millis() / 1_000).unwrap_or(0);
         let binding = RunBinding {
             request: authorized.request.clone(),
@@ -319,6 +343,7 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunService
                 .lock()
                 .map_err(|_| Status::internal("The run table is unavailable."))?;
             if !live.contains_key(&container.name) && live.len() >= this.ceilings.concurrency {
+                metrics.start_failed(profile, StartFailure::Capacity);
                 return Err(Status::resource_exhausted(
                     "The workspace-run profile is at its concurrency.",
                 ));
@@ -332,13 +357,19 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunService
                 binding: binding.clone(),
             })
             .await
-            .map_err(backend_status)?;
-        if !created {
+            .map_err(|error| {
+                metrics.start_failed(profile, start_failure(error));
+                backend_status(error)
+            })?;
+        if created {
+            metrics.sandbox_started(profile, started.elapsed());
+        } else {
             // A retried start: the existing run must be this claim's.
             this.owned(&name, &authorized).await?;
         }
         if let Ok(mut live) = this.live.lock() {
             live.insert(name.clone(), binding);
+            metrics.set_active(profile, live.len());
         }
         tracing::info!(
             event = "workspace_run_started",
@@ -485,6 +516,7 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunService
         };
         if let Ok(mut live) = this.live.lock() {
             live.remove(&container.name);
+            crate::supervisor_metrics::global().set_active(ProfileKind::Workspace, live.len());
         }
         tracing::info!(
             event = "workspace_run_destroyed",
@@ -703,5 +735,25 @@ mod tests {
             ""
         );
         assert_eq!(failure_code(b""), "");
+    }
+}
+
+#[cfg(test)]
+mod start_failure_tests {
+    use super::{BackendError, StartFailure, start_failure};
+
+    /// A `RuntimeClass` that does not isolate is its own reason, never a
+    /// malformed request.
+    #[test]
+    fn an_isolation_refusal_is_counted_as_isolation() {
+        assert_eq!(
+            start_failure(BackendError::Isolation),
+            StartFailure::Isolation
+        );
+        assert_eq!(start_failure(BackendError::Refused), StartFailure::Invalid);
+        assert_eq!(
+            start_failure(BackendError::Unavailable),
+            StartFailure::Runtime
+        );
     }
 }

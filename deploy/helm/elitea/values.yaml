@@ -7385,6 +7385,19 @@ egressProxy:
   summaryInterval: 1m
   logLevel: info
 
+  # The Prometheus Operator PodMonitor of the proxy's GET /metrics on the
+  # admin port (templates/egressProxy/monitoring.yaml), rendered only when
+  # the cluster serves monitoring.coreos.com/v1 and the scrape can pass: the
+  # NetworkPolicy admits the admin port only from networkPolicy.adminFrom
+  # (and networkPolicies.probeFrom), so with the policy on, name the
+  # Prometheus pods there; with no peer named, no PodMonitor renders.
+  metrics:
+    podMonitor:
+      enabled: true
+      interval: 30s
+      # Extra labels, e.g. the release label your Prometheus selects on.
+      labels: {}
+
   # Drain on SIGTERM: readiness fails, the proxy keeps accepting for
   # drainDelaySeconds, then waits up to shutdownTimeoutSeconds for open
   # tunnels, then delivers its last run summaries to elitea-main (up to 10 s).
@@ -7434,6 +7447,7 @@ egressProxy:
     # NetworkPolicyPeer entries admitted on the admin port, e.g. Prometheus:
     #   - namespaceSelector:
     #       matchLabels: {kubernetes.io/metadata.name: monitoring}
+    # With metrics.podMonitor on, this must admit the Prometheus pods.
     adminFrom: []
     # REQUIRED with the policy on: the cluster's pod and service ranges. The
     # policy excepts them from the proxy's egress, and the proxy refuses them
@@ -9050,6 +9064,18 @@ sandboxKubernetes:
     # Example: [{name: deno, sizeMiB: 256}, {name: preparation, sizeMiB: 256}]
     # Required with contentStaging. Use a pinned image with /bin/sh, mkdir, and chmod.
     contentStagingInitImage: ""
+    # The supervisor's Prometheus endpoint (ADR-0058 E8.19): GET /metrics on
+    # the pod address (ELITEA_SUPERVISOR_METRICS_ADDR), plain HTTP, counts
+    # only: profile requests by profile kind and gRPC code, active sandboxes,
+    # sandbox start duration, start failures by reason, the process start
+    # time. A listener of its own; the profile ports stay mutual TLS. The
+    # NetworkPolicy admits networkPolicies.metricsFrom on this port and
+    # nothing else; with metricsFrom empty nothing can scrape it. The
+    # PodMonitor is a later change. The port must differ from every profile
+    # port. On by default: off would look like a healthy, quiet supervisor.
+    metrics:
+      enabled: true
+      port: 9465
     resources:
       requests:
         cpu: 100m

@@ -21,6 +21,64 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// The type of an egress proxy signal (the security signal types
+// egress.host_refused, egress.volume_limit and egress.token_invalid).
+type EgressSignalTypeV1 int32
+
+const (
+	EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED EgressSignalTypeV1 = 0
+	// Any other policy refusal: a host, port, address or SNI. The proxy
+	// shutting down (draining) or at its connection capacity raises no signal.
+	EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED EgressSignalTypeV1 = 1
+	// run-byte-limit or run-connection-limit.
+	EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT EgressSignalTypeV1 = 2
+	// token-missing, token-invalid or token-expired: the run is unknown.
+	EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID EgressSignalTypeV1 = 3
+)
+
+// Enum value maps for EgressSignalTypeV1.
+var (
+	EgressSignalTypeV1_name = map[int32]string{
+		0: "EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED",
+		1: "EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED",
+		2: "EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT",
+		3: "EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID",
+	}
+	EgressSignalTypeV1_value = map[string]int32{
+		"EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED":   0,
+		"EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED":  1,
+		"EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT":  2,
+		"EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID": 3,
+	}
+)
+
+func (x EgressSignalTypeV1) Enum() *EgressSignalTypeV1 {
+	p := new(EgressSignalTypeV1)
+	*p = x
+	return p
+}
+
+func (x EgressSignalTypeV1) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EgressSignalTypeV1) Descriptor() protoreflect.EnumDescriptor {
+	return file_elitea_runtime_v1_egress_audit_proto_enumTypes[0].Descriptor()
+}
+
+func (EgressSignalTypeV1) Type() protoreflect.EnumType {
+	return &file_elitea_runtime_v1_egress_audit_proto_enumTypes[0]
+}
+
+func (x EgressSignalTypeV1) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EgressSignalTypeV1.Descriptor instead.
+func (EgressSignalTypeV1) EnumDescriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP(), []int{0}
+}
+
 type EgressHostReachedV1 struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Host          string                 `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
@@ -340,6 +398,249 @@ func (*ReportRunSummaryResponseV1) Descriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP(), []int{3}
 }
 
+type EgressSignalV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A UUID the proxy minted for this signal; stable across retries.
+	EventId string             `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	Type    EgressSignalTypeV1 `protobuf:"varint,2,opt,name=type,proto3,enum=elitea.runtime.v1.EgressSignalTypeV1" json:"type,omitempty"`
+	// One of the proxy's fixed refusal reasons (README, "Refusals").
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The host the client asked for (at most 253 bytes, or a bracketed IPv6
+	// literal) and its port; empty and 0 when the refusal came before both
+	// were known. The first refused host of the window.
+	Host string `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
+	Port uint32 `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
+	// From the verified run token; empty and 0 when the run is unknown.
+	ExecutionId string `protobuf:"bytes,6,opt,name=execution_id,json=executionId,proto3" json:"execution_id,omitempty"`
+	ProjectId   int64  `protobuf:"varint,7,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// The client key of a refusal whose run is unknown: the peer address (an
+	// IPv4 address, or the /64 of an IPv6 address). Empty when the run is
+	// known.
+	ClientKey string `protobuf:"bytes,8,opt,name=client_key,json=clientKey,proto3" json:"client_key,omitempty"`
+	// The refusals of this reason in the window (at least 1), and the window.
+	Count           int64 `protobuf:"varint,9,opt,name=count,proto3" json:"count,omitempty"`
+	FirstSeenUnixMs int64 `protobuf:"varint,10,opt,name=first_seen_unix_ms,json=firstSeenUnixMs,proto3" json:"first_seen_unix_ms,omitempty"`
+	LastSeenUnixMs  int64 `protobuf:"varint,11,opt,name=last_seen_unix_ms,json=lastSeenUnixMs,proto3" json:"last_seen_unix_ms,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *EgressSignalV1) Reset() {
+	*x = EgressSignalV1{}
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EgressSignalV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EgressSignalV1) ProtoMessage() {}
+
+func (x *EgressSignalV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EgressSignalV1.ProtoReflect.Descriptor instead.
+func (*EgressSignalV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *EgressSignalV1) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *EgressSignalV1) GetType() EgressSignalTypeV1 {
+	if x != nil {
+		return x.Type
+	}
+	return EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED
+}
+
+func (x *EgressSignalV1) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *EgressSignalV1) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *EgressSignalV1) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *EgressSignalV1) GetExecutionId() string {
+	if x != nil {
+		return x.ExecutionId
+	}
+	return ""
+}
+
+func (x *EgressSignalV1) GetProjectId() int64 {
+	if x != nil {
+		return x.ProjectId
+	}
+	return 0
+}
+
+func (x *EgressSignalV1) GetClientKey() string {
+	if x != nil {
+		return x.ClientKey
+	}
+	return ""
+}
+
+func (x *EgressSignalV1) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *EgressSignalV1) GetFirstSeenUnixMs() int64 {
+	if x != nil {
+		return x.FirstSeenUnixMs
+	}
+	return 0
+}
+
+func (x *EgressSignalV1) GetLastSeenUnixMs() int64 {
+	if x != nil {
+		return x.LastSeenUnixMs
+	}
+	return 0
+}
+
+type ReportSignalsRequestV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The reporting replica (its pod name).
+	ReplicaId string `protobuf:"bytes,1,opt,name=replica_id,json=replicaId,proto3" json:"replica_id,omitempty"`
+	// At most 256 signals; the proxy sends more in further requests.
+	Signals       []*EgressSignalV1 `protobuf:"bytes,2,rep,name=signals,proto3" json:"signals,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportSignalsRequestV1) Reset() {
+	*x = ReportSignalsRequestV1{}
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportSignalsRequestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportSignalsRequestV1) ProtoMessage() {}
+
+func (x *ReportSignalsRequestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportSignalsRequestV1.ProtoReflect.Descriptor instead.
+func (*ReportSignalsRequestV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ReportSignalsRequestV1) GetReplicaId() string {
+	if x != nil {
+		return x.ReplicaId
+	}
+	return ""
+}
+
+func (x *ReportSignalsRequestV1) GetSignals() []*EgressSignalV1 {
+	if x != nil {
+		return x.Signals
+	}
+	return nil
+}
+
+type ReportSignalsResponseV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Signals stored (written, folded into a window, or already stored), and
+	// signals refused one by one (malformed, or refused by ingest). A refused
+	// signal is not retried.
+	Accepted      int32 `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	Refused       int32 `protobuf:"varint,2,opt,name=refused,proto3" json:"refused,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportSignalsResponseV1) Reset() {
+	*x = ReportSignalsResponseV1{}
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportSignalsResponseV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportSignalsResponseV1) ProtoMessage() {}
+
+func (x *ReportSignalsResponseV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportSignalsResponseV1.ProtoReflect.Descriptor instead.
+func (*ReportSignalsResponseV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ReportSignalsResponseV1) GetAccepted() int32 {
+	if x != nil {
+		return x.Accepted
+	}
+	return 0
+}
+
+func (x *ReportSignalsResponseV1) GetRefused() int32 {
+	if x != nil {
+		return x.Refused
+	}
+	return 0
+}
+
 var File_elitea_runtime_v1_egress_audit_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_egress_audit_proto_rawDesc = "" +
@@ -375,9 +676,37 @@ const file_elitea_runtime_v1_egress_audit_proto_rawDesc = "" +
 	"\rhosts_refused\x18\v \x03(\v2&.elitea.runtime.v1.EgressHostRefusedV1R\fhostsRefused\x12\x1f\n" +
 	"\vother_hosts\x18\f \x01(\x03R\n" +
 	"otherHostsJ\x04\b\r\x10\x15\"\"\n" +
-	"\x1aReportRunSummaryResponseV1J\x04\b\x01\x10\x062\x85\x01\n" +
+	"\x1aReportRunSummaryResponseV1J\x04\b\x01\x10\x06\"\xfb\x02\n" +
+	"\x0eEgressSignalV1\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x129\n" +
+	"\x04type\x18\x02 \x01(\x0e2%.elitea.runtime.v1.EgressSignalTypeV1R\x04type\x12\x16\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x12\n" +
+	"\x04host\x18\x04 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x05 \x01(\rR\x04port\x12!\n" +
+	"\fexecution_id\x18\x06 \x01(\tR\vexecutionId\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\a \x01(\x03R\tprojectId\x12\x1d\n" +
+	"\n" +
+	"client_key\x18\b \x01(\tR\tclientKey\x12\x14\n" +
+	"\x05count\x18\t \x01(\x03R\x05count\x12+\n" +
+	"\x12first_seen_unix_ms\x18\n" +
+	" \x01(\x03R\x0ffirstSeenUnixMs\x12)\n" +
+	"\x11last_seen_unix_ms\x18\v \x01(\x03R\x0elastSeenUnixMsJ\x04\b\f\x10\x15\"z\n" +
+	"\x16ReportSignalsRequestV1\x12\x1d\n" +
+	"\n" +
+	"replica_id\x18\x01 \x01(\tR\treplicaId\x12;\n" +
+	"\asignals\x18\x02 \x03(\v2!.elitea.runtime.v1.EgressSignalV1R\asignalsJ\x04\b\x03\x10\v\"U\n" +
+	"\x17ReportSignalsResponseV1\x12\x1a\n" +
+	"\baccepted\x18\x01 \x01(\x05R\baccepted\x12\x18\n" +
+	"\arefused\x18\x02 \x01(\x05R\arefusedJ\x04\b\x03\x10\v*\xb4\x01\n" +
+	"\x12EgressSignalTypeV1\x12%\n" +
+	"!EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED\x10\x01\x12&\n" +
+	"\"EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT\x10\x02\x12'\n" +
+	"#EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID\x10\x032\xed\x01\n" +
 	"\x12EgressAuditService\x12o\n" +
-	"\x10ReportRunSummary\x12,.elitea.runtime.v1.ReportRunSummaryRequestV1\x1a-.elitea.runtime.v1.ReportRunSummaryResponseV1BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
+	"\x10ReportRunSummary\x12,.elitea.runtime.v1.ReportRunSummaryRequestV1\x1a-.elitea.runtime.v1.ReportRunSummaryResponseV1\x12f\n" +
+	"\rReportSignals\x12).elitea.runtime.v1.ReportSignalsRequestV1\x1a*.elitea.runtime.v1.ReportSignalsResponseV1BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_elitea_runtime_v1_egress_audit_proto_rawDescOnce sync.Once
@@ -391,23 +720,32 @@ func file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP() []byte {
 	return file_elitea_runtime_v1_egress_audit_proto_rawDescData
 }
 
-var file_elitea_runtime_v1_egress_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_elitea_runtime_v1_egress_audit_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_elitea_runtime_v1_egress_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_elitea_runtime_v1_egress_audit_proto_goTypes = []any{
-	(*EgressHostReachedV1)(nil),        // 0: elitea.runtime.v1.EgressHostReachedV1
-	(*EgressHostRefusedV1)(nil),        // 1: elitea.runtime.v1.EgressHostRefusedV1
-	(*ReportRunSummaryRequestV1)(nil),  // 2: elitea.runtime.v1.ReportRunSummaryRequestV1
-	(*ReportRunSummaryResponseV1)(nil), // 3: elitea.runtime.v1.ReportRunSummaryResponseV1
+	(EgressSignalTypeV1)(0),            // 0: elitea.runtime.v1.EgressSignalTypeV1
+	(*EgressHostReachedV1)(nil),        // 1: elitea.runtime.v1.EgressHostReachedV1
+	(*EgressHostRefusedV1)(nil),        // 2: elitea.runtime.v1.EgressHostRefusedV1
+	(*ReportRunSummaryRequestV1)(nil),  // 3: elitea.runtime.v1.ReportRunSummaryRequestV1
+	(*ReportRunSummaryResponseV1)(nil), // 4: elitea.runtime.v1.ReportRunSummaryResponseV1
+	(*EgressSignalV1)(nil),             // 5: elitea.runtime.v1.EgressSignalV1
+	(*ReportSignalsRequestV1)(nil),     // 6: elitea.runtime.v1.ReportSignalsRequestV1
+	(*ReportSignalsResponseV1)(nil),    // 7: elitea.runtime.v1.ReportSignalsResponseV1
 }
 var file_elitea_runtime_v1_egress_audit_proto_depIdxs = []int32{
-	0, // 0: elitea.runtime.v1.ReportRunSummaryRequestV1.hosts_reached:type_name -> elitea.runtime.v1.EgressHostReachedV1
-	1, // 1: elitea.runtime.v1.ReportRunSummaryRequestV1.hosts_refused:type_name -> elitea.runtime.v1.EgressHostRefusedV1
-	2, // 2: elitea.runtime.v1.EgressAuditService.ReportRunSummary:input_type -> elitea.runtime.v1.ReportRunSummaryRequestV1
-	3, // 3: elitea.runtime.v1.EgressAuditService.ReportRunSummary:output_type -> elitea.runtime.v1.ReportRunSummaryResponseV1
-	3, // [3:4] is the sub-list for method output_type
-	2, // [2:3] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1, // 0: elitea.runtime.v1.ReportRunSummaryRequestV1.hosts_reached:type_name -> elitea.runtime.v1.EgressHostReachedV1
+	2, // 1: elitea.runtime.v1.ReportRunSummaryRequestV1.hosts_refused:type_name -> elitea.runtime.v1.EgressHostRefusedV1
+	0, // 2: elitea.runtime.v1.EgressSignalV1.type:type_name -> elitea.runtime.v1.EgressSignalTypeV1
+	5, // 3: elitea.runtime.v1.ReportSignalsRequestV1.signals:type_name -> elitea.runtime.v1.EgressSignalV1
+	3, // 4: elitea.runtime.v1.EgressAuditService.ReportRunSummary:input_type -> elitea.runtime.v1.ReportRunSummaryRequestV1
+	6, // 5: elitea.runtime.v1.EgressAuditService.ReportSignals:input_type -> elitea.runtime.v1.ReportSignalsRequestV1
+	4, // 6: elitea.runtime.v1.EgressAuditService.ReportRunSummary:output_type -> elitea.runtime.v1.ReportRunSummaryResponseV1
+	7, // 7: elitea.runtime.v1.EgressAuditService.ReportSignals:output_type -> elitea.runtime.v1.ReportSignalsResponseV1
+	6, // [6:8] is the sub-list for method output_type
+	4, // [4:6] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_egress_audit_proto_init() }
@@ -420,13 +758,14 @@ func file_elitea_runtime_v1_egress_audit_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_egress_audit_proto_rawDesc), len(file_elitea_runtime_v1_egress_audit_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   4,
+			NumEnums:      1,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_elitea_runtime_v1_egress_audit_proto_goTypes,
 		DependencyIndexes: file_elitea_runtime_v1_egress_audit_proto_depIdxs,
+		EnumInfos:         file_elitea_runtime_v1_egress_audit_proto_enumTypes,
 		MessageInfos:      file_elitea_runtime_v1_egress_audit_proto_msgTypes,
 	}.Build()
 	File_elitea_runtime_v1_egress_audit_proto = out.File

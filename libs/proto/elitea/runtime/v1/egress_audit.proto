@@ -19,6 +19,13 @@ option go_package = "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elit
 // when the merge window closes.
 service EgressAuditService {
   rpc ReportRunSummary(ReportRunSummaryRequestV1) returns (ReportRunSummaryResponseV1);
+  // ReportSignals reports the proxy's refusals while a run is live (ADR-0058
+  // section 3, story E3.6): one signal per refusal reason per run per
+  // window, aggregated by the proxy. Same listener, same client identity
+  // allowlist as ReportRunSummary. Each signal carries an event id the proxy
+  // minted when the window closed, so a retried request stores nothing
+  // twice.
+  rpc ReportSignals(ReportSignalsRequestV1) returns (ReportSignalsResponseV1);
 }
 
 message EgressHostReachedV1 {
@@ -63,4 +70,59 @@ message ReportRunSummaryRequestV1 {
 
 message ReportRunSummaryResponseV1 {
   reserved 1 to 5;
+}
+
+// The type of an egress proxy signal (the security signal types
+// egress.host_refused, egress.volume_limit and egress.token_invalid).
+enum EgressSignalTypeV1 {
+  EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED = 0;
+  // Any other policy refusal: a host, port, address or SNI. The proxy
+  // shutting down (draining) or at its connection capacity raises no signal.
+  EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED = 1;
+  // run-byte-limit or run-connection-limit.
+  EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT = 2;
+  // token-missing, token-invalid or token-expired: the run is unknown.
+  EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID = 3;
+}
+
+message EgressSignalV1 {
+  // A UUID the proxy minted for this signal; stable across retries.
+  string event_id = 1;
+  EgressSignalTypeV1 type = 2;
+  // One of the proxy's fixed refusal reasons (README, "Refusals").
+  string reason = 3;
+  // The host the client asked for (at most 253 bytes, or a bracketed IPv6
+  // literal) and its port; empty and 0 when the refusal came before both
+  // were known. The first refused host of the window.
+  string host = 4;
+  uint32 port = 5;
+  // From the verified run token; empty and 0 when the run is unknown.
+  string execution_id = 6;
+  int64 project_id = 7;
+  // The client key of a refusal whose run is unknown: the peer address (an
+  // IPv4 address, or the /64 of an IPv6 address). Empty when the run is
+  // known.
+  string client_key = 8;
+  // The refusals of this reason in the window (at least 1), and the window.
+  int64 count = 9;
+  int64 first_seen_unix_ms = 10;
+  int64 last_seen_unix_ms = 11;
+  reserved 12 to 20;
+}
+
+message ReportSignalsRequestV1 {
+  // The reporting replica (its pod name).
+  string replica_id = 1;
+  // At most 256 signals; the proxy sends more in further requests.
+  repeated EgressSignalV1 signals = 2;
+  reserved 3 to 10;
+}
+
+message ReportSignalsResponseV1 {
+  // Signals stored (written, folded into a window, or already stored), and
+  // signals refused one by one (malformed, or refused by ingest). A refused
+  // signal is not retried.
+  int32 accepted = 1;
+  int32 refused = 2;
+  reserved 3 to 10;
 }

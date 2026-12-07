@@ -1,0 +1,10 @@
+# The sandbox supervisor's metric families (ADR-0058 E8.19): name, type,
+# label names ("-" for none). tests/supervisor_metrics.rs compares a live
+# scrape to this list. A change here is a change to what dashboards and
+# alerts read: update the observability docs (deployment/configuration.mdx)
+# with it.
+elitea_sandbox_supervisor_requests_total counter profile,code
+elitea_sandbox_supervisor_active_sandboxes gauge profile
+elitea_sandbox_supervisor_start_duration_seconds histogram profile
+elitea_sandbox_supervisor_start_failures_total counter profile,reason
+elitea_sandbox_supervisor_start_time_seconds gauge -

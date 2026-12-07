@@ -49,6 +49,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
@@ -275,6 +276,11 @@ type Dependencies struct {
 	// Config.EgressAuditClients is set: the summaries are never held in a
 	// replica's memory.
 	EgressAuditStore egressaudit.Store
+	// EgressSignals stores the proxy's refusal signals
+	// (EgressAuditService.ReportSignals, ADR-0058 E3.6; the composition
+	// root's securitysignal/egresssink). nil leaves ReportSignals
+	// unimplemented: the proxy drops and counts its signals.
+	EgressSignals egresssignal.Store
 	// ConversationActivity publishes the conversation activity frames
 	// (client contract 1.12) when a turn is admitted, its result projects,
 	// it settles or it is stopped (conversation_activity.go). nil (no

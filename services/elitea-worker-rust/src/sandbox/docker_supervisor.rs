@@ -24,7 +24,8 @@ use crate::protocol::{
     elitea::runtime::v1::SignedSandboxJobGrantV1,
     sandbox_grant::{AuthorizedCancellation, AuthorizedContent, AuthorizedJob},
 };
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use crate::supervisor_metrics::{self, ProfileKind, StartFailure};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::runtime::CodeJobRuntime;
 use tokio::sync::Semaphore;
@@ -250,24 +251,62 @@ impl DockerSupervisor {
         request: &PreparedJob,
         delivery: Option<DependencyDelivery<'_>>,
     ) -> Result<Reconciliation, SupervisorError> {
+        let admitted = self
+            .admit_execution(authorization, request, delivery)
+            .await
+            .inspect_err(|error| self.start_failed(error))?;
+        let scope = authorization.scope();
+        let (_permit, lease) = match admitted {
+            // The permit is held while the terminal receipt is read, as
+            // before admission moved out (the capacity bounds that work too).
+            Admitted::Terminal(_permit, record) => return self.terminal(scope, record).await,
+            Admitted::OwnedElsewhere => return Ok(Reconciliation::OwnedElsewhere),
+            Admitted::Owned(permit, lease) => (permit, lease),
+        };
+        self.run_owned(scope, &lease, Some(request), delivery).await
+    }
+
+    /// Validate, take a capacity permit, reserve and claim the job.
+    async fn admit_execution(
+        &self,
+        authorization: &AuthorizedJob,
+        request: &PreparedJob,
+        delivery: Option<DependencyDelivery<'_>>,
+    ) -> Result<Admitted<'_>, SupervisorError> {
         self.validate_execution(authorization, request, delivery)?;
-        let _permit = self
+        let permit = self
             .capacity
             .try_acquire()
             .map_err(|_| SupervisorError::Busy)?;
         let scope = authorization.scope();
         let record = self.ledger.reserve(scope).await?;
         if !matches!(record.phase, Phase::Reserved | Phase::Dispatched) {
-            return self.terminal(scope, record).await;
+            return Ok(Admitted::Terminal(permit, record));
         }
-        let Some(lease) = self
-            .ledger
-            .claim(scope, self.owner.clone(), LEASE_SECONDS)
-            .await?
-        else {
-            return Ok(Reconciliation::OwnedElsewhere);
-        };
-        self.run_owned(scope, &lease, Some(request), delivery).await
+        Ok(
+            match self
+                .ledger
+                .claim(scope, self.owner.clone(), LEASE_SECONDS)
+                .await?
+            {
+                Some(lease) => Admitted::Owned(permit, lease),
+                None => Admitted::OwnedElsewhere,
+            },
+        )
+    }
+
+    /// The profile kind of this supervisor's series (ADR-0058 E8.19).
+    pub(crate) fn profile_kind(&self) -> ProfileKind {
+        if self.preparation_policy.is_some() {
+            ProfileKind::Preparation
+        } else {
+            ProfileKind::Execution
+        }
+    }
+
+    /// Count a sandbox start that failed with `error`.
+    pub(crate) fn start_failed(&self, error: &SupervisorError) {
+        supervisor_metrics::global().start_failed(self.profile_kind(), start_failure(error));
     }
 
     fn validate_execution(
@@ -477,48 +516,23 @@ impl DockerSupervisor {
         request: Option<&PreparedJob>,
         delivery: Option<DependencyDelivery<'_>>,
     ) -> Result<Reconciliation, SupervisorError> {
+        // ADR-0058 E8.19: a job this process owns is an active sandbox.
+        let _active = supervisor_metrics::global().hold_active(self.profile_kind());
         let observe = async {
             if let Some(stopped) = self.stop_if_requested(scope, lease).await? {
                 return Ok(stopped);
             }
             if lease.observed_phase == Phase::Reserved {
-                let request = request.ok_or(SupervisorError::Invalid)?;
-                if request.workspace().is_some() {
-                    self.require_workspace_ready(scope, request).await?;
-                }
-                if let Some(expired) = self.expire_hydration_if_needed(scope, lease).await? {
-                    return Ok(expired);
-                }
-                let manifest = request.manifest().map_err(|_| SupervisorError::Invalid)?;
-                let identity = match self.provision_inert(scope, lease, &manifest).await? {
-                    InertJob::Ready(identity) => identity,
-                    InertJob::Stopped(stopped) => return Ok(stopped),
-                };
-                self.hydrate_dependencies(scope, &identity, request, delivery)
-                    .await?;
-                if let Some(stopped) = self.stop_if_requested(scope, lease).await? {
+                let started = Instant::now();
+                let start = self
+                    .start_reserved(scope, lease, request, delivery)
+                    .await
+                    .inspect_err(|error| self.start_failed(error))?;
+                if let Some(stopped) = start {
                     return Ok(stopped);
                 }
-                if let Some(expired) = self.expire_hydration_if_needed(scope, lease).await? {
-                    return Ok(expired);
-                }
-                self.ledger.mark_dispatched(lease).await?;
-                log_sandbox_container_dispatch(identity.runtime_id().unwrap_or(""));
-                // Uncertain acknowledgement leaves the durable dispatched row;
-                // recovery reads the existing runtime, never creates another one.
-                self.runtime
-                    .dispatch(&identity)
-                    .await
-                    .inspect_err(|_| {
-                        elitea_faults::fault!(
-                            tracing::Level::ERROR,
-                            code = elitea_faults::codes::SANDBOX_JOB_DISPATCH_FAILED,
-                            event = "sandbox_job_dispatch_failed",
-                            stage = "initial_dispatch",
-                            runtime_id = identity.runtime_id().unwrap_or("")
-                        );
-                    })
-                    .map_err(SupervisorError::Runtime)?;
+                supervisor_metrics::global()
+                    .sandbox_started(self.profile_kind(), started.elapsed());
             }
             let identity = self.bound_identity(scope).await?;
             let mut recover_signal = lease.observed_phase == Phase::Dispatched;
@@ -578,6 +592,55 @@ impl DockerSupervisor {
                 }
             }
         }
+    }
+
+    /// Start a reserved job: provision, hydrate, mark it dispatched and
+    /// dispatch it. `Some` is a job that stopped or expired before dispatch.
+    async fn start_reserved(
+        &self,
+        scope: &JobScope,
+        lease: &JobLease,
+        request: Option<&PreparedJob>,
+        delivery: Option<DependencyDelivery<'_>>,
+    ) -> Result<Option<Reconciliation>, SupervisorError> {
+        let request = request.ok_or(SupervisorError::Invalid)?;
+        if request.workspace().is_some() {
+            self.require_workspace_ready(scope, request).await?;
+        }
+        if let Some(expired) = self.expire_hydration_if_needed(scope, lease).await? {
+            return Ok(Some(expired));
+        }
+        let manifest = request.manifest().map_err(|_| SupervisorError::Invalid)?;
+        let identity = match self.provision_inert(scope, lease, &manifest).await? {
+            InertJob::Ready(identity) => identity,
+            InertJob::Stopped(stopped) => return Ok(Some(stopped)),
+        };
+        self.hydrate_dependencies(scope, &identity, request, delivery)
+            .await?;
+        if let Some(stopped) = self.stop_if_requested(scope, lease).await? {
+            return Ok(Some(stopped));
+        }
+        if let Some(expired) = self.expire_hydration_if_needed(scope, lease).await? {
+            return Ok(Some(expired));
+        }
+        self.ledger.mark_dispatched(lease).await?;
+        log_sandbox_container_dispatch(identity.runtime_id().unwrap_or(""));
+        // Uncertain acknowledgement leaves the durable dispatched row;
+        // recovery reads the existing runtime, never creates another one.
+        self.runtime
+            .dispatch(&identity)
+            .await
+            .inspect_err(|_| {
+                elitea_faults::fault!(
+                    tracing::Level::ERROR,
+                    code = elitea_faults::codes::SANDBOX_JOB_DISPATCH_FAILED,
+                    event = "sandbox_job_dispatch_failed",
+                    stage = "initial_dispatch",
+                    runtime_id = identity.runtime_id().unwrap_or("")
+                );
+            })
+            .map_err(SupervisorError::Runtime)?;
+        Ok(None)
     }
 
     async fn fail_expired_job(
@@ -899,6 +962,29 @@ fn classify_receipt(bytes: &[u8]) -> Result<(Phase, Option<&'static str>), Super
         "invalid_request" => (Phase::Failed, Some("sandbox.invalid_request")),
         _ => return Err(SupervisorError::Receipt),
     })
+}
+
+/// The start failure reason of a supervisor error (ADR-0058 E8.19).
+pub(crate) const fn start_failure(error: &SupervisorError) -> StartFailure {
+    match error {
+        SupervisorError::Invalid => StartFailure::Invalid,
+        SupervisorError::Busy => StartFailure::Capacity,
+        SupervisorError::Ledger(_) => StartFailure::Ledger,
+        SupervisorError::Runtime(_) => StartFailure::Runtime,
+        SupervisorError::Receipt => StartFailure::Other,
+        SupervisorError::Content(_) => StartFailure::Content,
+    }
+}
+
+/// An execution request's admission.
+enum Admitted<'a> {
+    /// The job already has a terminal receipt; the permit is held while it
+    /// is answered.
+    Terminal(tokio::sync::SemaphorePermit<'a>, JobRecord),
+    /// Another supervisor holds the job's lease.
+    OwnedElsewhere,
+    /// This process owns the job, holding a capacity permit.
+    Owned(tokio::sync::SemaphorePermit<'a>, JobLease),
 }
 
 #[cfg(test)]

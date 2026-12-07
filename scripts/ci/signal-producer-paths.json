@@ -11,6 +11,16 @@
       ]
     },
     {
+      "name": "egress-proxy",
+      "note": "The egress proxy's refusal signals (ADR-0058 E3.6): the aggregation, the reporter that sends them over EgressAuditService.ReportSignals and the reason-to-type table it shares with Main; the journey decodes a ReportSignals request with marker texts in every field the proxy sends (internal/egresssignal, the decoding Main's service uses) and stores it through the production sink.",
+      "paths": [
+        "services/elitea-egress-proxy/internal/proxy/signals.go",
+        "services/elitea-egress-proxy/internal/audit/**",
+        "libs/go/egresslib/refusalsignal/**",
+        "services/elitea-main/internal/egresssignal/**"
+      ]
+    },
+    {
       "name": "gateway-edge-and-egress-refusals",
       "note": "The gateway's edge identity refusals (ADR-0058 E2.4c #2362: the /llm identity writers and the gRPC client allowlist) and its provider egress refusals (E3.5b #2374). Both publish through signalpub; the journey's gateway producer replays their wire cases (the egress case in gateway-signal-wire.json).",
       "paths": [

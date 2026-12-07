@@ -19,7 +19,10 @@
 #   * the Service exposes the proxy port only;
 #   * the chart-made key Secret holds the PEM keys, and existingSecret
 #     replaces it;
-#   * the half-configured shapes are refused.
+#   * the half-configured shapes are refused;
+#   * with the Prometheus Operator API, one PodMonitor scrapes the admin port
+#     /metrics (egressProxy.metrics.podMonitor), and renders the same bytes
+#     twice; nothing without the API, with the proxy off, or switched off.
 #
 # Usage: deploy/helm/tests/render-egress-proxy.sh
 # Needs: helm, yq, python3 with PyYAML. No cluster, no network.
@@ -458,6 +461,54 @@ if grep -q 'kubernetes.io/metadata.name: workspaces' "$work/ns.yaml"; then
 else
   fail "egressProxy.networkPolicy.clientNamespace is not used"
 fi
+
+echo "== the PodMonitor scrapes the admin port (ADR-0058 E3.6)"
+api=(--api-versions monitoring.coreos.com/v1)
+helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" \
+  --set egressProxy.metrics.podMonitor.labels.release=prom --set egressProxy.metrics.podMonitor.interval=15s > "$work/monitor.yaml"
+helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" \
+  --set egressProxy.metrics.podMonitor.labels.release=prom --set egressProxy.metrics.podMonitor.interval=15s > "$work/monitor-again.yaml"
+if python3 - "$work/monitor.yaml" <<'PY'
+import sys
+import yaml
+
+found = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == "PodMonitor" and d["metadata"]["name"] == "elitea-egress-proxy"]
+assert len(found) == 1, found
+m = found[0]
+assert m["metadata"]["labels"]["release"] == "prom"
+assert m["spec"]["selector"] == {"matchLabels": {"app.kubernetes.io/name": "elitea-egress-proxy", "app.kubernetes.io/instance": "t"}}, m["spec"]["selector"]
+assert m["spec"]["podMetricsEndpoints"] == [{"port": "admin", "path": "/metrics", "interval": "15s"}], m["spec"]["podMetricsEndpoints"]
+dep = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "elitea-egress-proxy"][0]
+ports = {p["name"] for p in dep["spec"]["template"]["spec"]["containers"][0]["ports"]}
+assert "admin" in ports, ports
+PY
+then
+  note "one PodMonitor: the proxy pods, the admin port, /metrics, the interval and labels from values"
+else
+  fail "the proxy PodMonitor is wrong (assertion above)"
+fi
+if cmp -s "$work/monitor.yaml" "$work/monitor-again.yaml"; then
+  note "two renders are the same bytes"
+else
+  fail "two renders of the PodMonitor differ"
+fi
+monitors() { grep -c '^kind: PodMonitor' "$1" || true; }
+egress_monitor() { grep -A3 '^kind: PodMonitor' "$1" | grep -c 'name: elitea-egress-proxy$' || true; }
+helm template t "$chart" "${base[@]}" -f "$fixture" > "$work/no-api.yaml"
+helm template t "$chart" "${base[@]}" "${api[@]}" > "$work/proxy-off.yaml"
+helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" --set egressProxy.metrics.podMonitor.enabled=false > "$work/monitor-off.yaml"
+# The policy on and no admin peer: every scrape would be refused, so no
+# PodMonitor (a target that is always down would page for nothing).
+helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" --set-json 'egressProxy.networkPolicy.adminFrom=[]' \
+  --set-json 'networkPolicies.probeFrom=[]' > "$work/no-peer.yaml"
+for case in no-api proxy-off monitor-off no-peer; do
+  if [ "$(egress_monitor "$work/$case.yaml")" = 0 ]; then
+    note "$case: no proxy PodMonitor"
+  else
+    fail "$case: a proxy PodMonitor rendered"
+  fi
+done
+[ "$(monitors "$work/no-api.yaml")" = 0 ] || fail "without the operator API a PodMonitor rendered"
 
 if [ "$failures" -ne 0 ]; then
   printf '%d failure(s)\n' "$failures" >&2
