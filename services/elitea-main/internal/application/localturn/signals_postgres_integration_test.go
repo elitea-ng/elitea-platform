@@ -363,20 +363,112 @@ WHERE table_schema = 'elitea_runtime' AND table_name LIKE 'security_signal%'`)
 
 func contractAt(v int64) *int64 { return &v }
 
+// derivedDeviceSignals answers the device signals the commit's tool calls
+// give, read the way the store reads them (localturn.DeviceStepOf in tool
+// call order) and derived by the production producer.
+func derivedDeviceSignals(t *testing.T, executionID, toolCalls string) []securitysignal.Input {
+	t.Helper()
+	var calls map[string]map[string]any
+	if err := json.Unmarshal([]byte(toolCalls), &calls); err != nil {
+		t.Fatal(err)
+	}
+	keys := make([]string, 0, len(calls))
+	for key := range calls {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	commit := localturn.DeviceCommit{
+		ProjectID: 1, ActorUserID: deviceUser, ExecutionID: executionID,
+		SignalContract: localturn.SignalContractOutcomeKinds,
+	}
+	for _, key := range keys {
+		if step, ok := localturn.DeviceStepOf(key, calls[key]); ok {
+			commit.Steps = append(commit.Steps, step)
+		}
+	}
+	return securitysignal.DeriveDeviceSignals(commit)
+}
+
+// ingestedEventIDs answers every signal event id ingest took: the ledger
+// rows and the ids its coalescing windows folded. Signals of one type, one
+// project and one person fold into the window of the first (ADR-0058
+// decision 4): only the first writes a ledger row.
+func ingestedEventIDs(t *testing.T, pool *pgxpool.Pool) map[string]bool {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `
+SELECT event_id::text FROM elitea_runtime.security_signals
+UNION SELECT first_event_id::text FROM elitea_runtime.security_signal_windows
+UNION SELECT unnest(folded_event_ids)::text FROM elitea_runtime.security_signal_windows`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out
+}
+
+// assertAllIngested fails unless every derived signal was ingested (as a
+// ledger row or folded into a window) and every stored device row is one of
+// them.
+func assertAllIngested(t *testing.T, pool *pgxpool.Pool, derived []securitysignal.Input) {
+	t.Helper()
+	ingested := ingestedEventIDs(t, pool)
+	want := map[string]bool{}
+	for _, in := range derived {
+		want[in.EventID] = true
+		if !ingested[in.EventID] {
+			t.Errorf("%s of %v was not ingested", in.Type, in.Labels)
+		}
+	}
+	for _, s := range storedDeviceSignals(t, pool, deviceTypes...) {
+		if !want[s.EventID] {
+			t.Errorf("stored %s %v was not derived from the commit", s.Signal.Type, s.Signal.Labels)
+		}
+	}
+}
+
 // A refused secure field in a computer step and in a browser step each give
 // one device.secure_field_refused, severity medium, origin client, after
-// the commit; with the person, the run and the labels.
+// the commit; with the person, the run and the labels. The two are the same
+// type for the same person, so the second folds into the first's window.
 func TestPostgresDeviceSecureFieldRefusedAfterTheCommit(t *testing.T) {
 	h := newDeviceHarness(t)
 	installDeviceSignals(t, keyedIngester())
-	_, committed := h.commitTurn(contractAt(1), deviceToolCalls([]deviceStep{
+	calls := deviceToolCalls([]deviceStep{
 		{"computer", "refused_secure_field", "computer_type"},
 		{"browser", "refused_secure_field", "browser_type"},
 		{"computer", "ok", "computer_click"},
-	}), nil)
+	})
+	_, committed := h.commitTurn(contractAt(1), calls, nil)
+	derived := derivedDeviceSignals(t, committed.ExecutionID, calls)
+	toolkits := map[string]string{}
+	for _, in := range derived {
+		if in.Type != securitysignal.TypeDeviceSecureFieldRefused {
+			t.Fatalf("derived %s, want only device.secure_field_refused", in.Type)
+		}
+		for _, l := range in.Labels {
+			if v, ok := strings.CutPrefix(l, securitysignal.LabelToolkit); ok {
+				toolkits[v] = strings.Join(in.Labels, ",")
+			}
+		}
+	}
+	if len(derived) != 2 || toolkits["computer"] == "" || toolkits["browser"] == "" {
+		t.Fatalf("derived %d signals over toolkits %v, want one per refused step (computer and browser)", len(derived), toolkits)
+	}
+	if !strings.Contains(toolkits["computer"], securitysignal.LabelBundle+"com.example.notes") ||
+		strings.Contains(toolkits["browser"], securitysignal.LabelBundle) {
+		t.Fatalf("bundle labels %v: want the computer step's only", toolkits)
+	}
+	assertAllIngested(t, h.pool, derived)
 	signals := storedDeviceSignals(t, h.pool, deviceTypes...)
-	if len(signals) != 2 {
-		t.Fatalf("signals = %+v, want two device.secure_field_refused", signals)
+	if len(signals) == 0 {
+		t.Fatal("no ledger row")
 	}
 	for _, s := range signals {
 		if s.Signal.Type != securitysignal.TypeDeviceSecureFieldRefused || s.Signal.Severity != securitysignal.SeverityMedium ||
@@ -394,26 +486,11 @@ func TestPostgresDeviceSecureFieldRefusedAfterTheCommit(t *testing.T) {
 			t.Fatalf("labels %v", s.Signal.Labels)
 		}
 	}
-	if signalLabel(signals[0], securitysignal.LabelToolkit) == signalLabel(signals[1], securitysignal.LabelToolkit) {
-		t.Fatalf("toolkits %v / %v: want one computer and one browser step", signals[0].Signal.Labels, signals[1].Signal.Labels)
-	}
-	for _, s := range signals {
-		bundle := signalLabel(s, securitysignal.LabelBundle)
-		switch signalLabel(s, securitysignal.LabelToolkit) {
-		case "computer":
-			if bundle != "com.example.notes" {
-				t.Fatalf("computer step bundle = %q", bundle)
-			}
-		case "browser":
-			if bundle != "" {
-				t.Fatalf("browser step bundle = %q, want none", bundle)
-			}
-		}
-	}
 }
 
 // Each device type is derived from its outcome kind and step kind; every
-// other pair gives none.
+// other pair gives none. Same-type signals fold into one window, so the
+// table reads the derived signals and checks each was ingested.
 func TestPostgresDeviceSignalTypeTable(t *testing.T) {
 	h := newDeviceHarness(t)
 	installDeviceSignals(t, keyedIngester())
@@ -444,13 +521,20 @@ func TestPostgresDeviceSignalTypeTable(t *testing.T) {
 	for _, c := range cases {
 		steps = append(steps, c.step)
 	}
-	h.commitTurn(contractAt(1), deviceToolCalls(steps), nil)
+	calls := deviceToolCalls(steps)
+	_, committed := h.commitTurn(contractAt(1), calls, nil)
+	derived := derivedDeviceSignals(t, committed.ExecutionID, calls)
 	byTool := map[string][]string{}
-	for _, s := range storedDeviceSignals(t, h.pool, deviceTypes...) {
-		tool := signalLabel(s, securitysignal.LabelTool)
-		byTool[tool] = append(byTool[tool], s.Signal.Type)
-		if s.Signal.Origin != securitysignal.OriginClient {
-			t.Errorf("%s: origin %q, want client", tool, s.Signal.Origin)
+	for _, in := range derived {
+		var tool string
+		for _, l := range in.Labels {
+			if v, ok := strings.CutPrefix(l, securitysignal.LabelTool); ok {
+				tool = v
+			}
+		}
+		byTool[tool] = append(byTool[tool], in.Type)
+		if in.Origin != securitysignal.OriginClient {
+			t.Errorf("%s: origin %q, want client", tool, in.Origin)
 		}
 	}
 	for _, c := range cases {
@@ -460,6 +544,20 @@ func TestPostgresDeviceSignalTypeTable(t *testing.T) {
 			t.Errorf("%s/%s gave %v, want none", c.step.toolkit, c.step.outcomeKind, got)
 		case c.want != "" && (len(got) != 1 || got[0] != c.want):
 			t.Errorf("%s/%s gave %v, want one %s", c.step.toolkit, c.step.outcomeKind, got, c.want)
+		}
+	}
+	assertAllIngested(t, h.pool, derived)
+	// One ledger row per type: the first of each folds the rest.
+	stored := map[string]int{}
+	for _, s := range storedDeviceSignals(t, h.pool, deviceTypes...) {
+		stored[s.Signal.Type]++
+		if s.Signal.Origin != securitysignal.OriginClient {
+			t.Errorf("stored %s: origin %q, want client", s.Signal.Type, s.Signal.Origin)
+		}
+	}
+	for _, typ := range deviceTypes {
+		if stored[typ] != 1 {
+			t.Errorf("ledger rows of %s = %d, want 1", typ, stored[typ])
 		}
 	}
 }
