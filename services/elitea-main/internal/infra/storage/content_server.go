@@ -36,6 +36,9 @@ const (
 	// (GetEliteaClientTokenRequestV1.accept_fields) for the project's
 	// `X-SECRET` value (#408).
 	runtimeContextFieldSecretsHeader = "secrets-header-value"
+	// runtimeContextFieldInternalRunToken is the accept-list name for the
+	// claim-bound eio1. internal OBO run token.
+	runtimeContextFieldInternalRunToken = "internal-run-token"
 )
 
 var (
@@ -592,6 +595,7 @@ func (s *ContentServer) GetEliteaClientToken(ctx context.Context, request *runti
 		Workspace:          acceptsField(request.GetAcceptFields(), workspaceruntime.RuntimeContextField),
 		Browser:            acceptsField(request.GetAcceptFields(), browserruntime.RuntimeContextField),
 		GovernedRun:        governed,
+		InternalRunToken:   acceptsField(request.GetAcceptFields(), runtimeContextFieldInternalRunToken),
 	})
 	if err != nil {
 		code := codes.Unavailable

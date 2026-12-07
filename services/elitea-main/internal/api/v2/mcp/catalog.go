@@ -102,6 +102,7 @@ type Tool struct {
 	internalDraftOperation          internalDraftOperation
 	internalChatOperation           internalChatOperation
 	internalDiscoveryOperation      internalDiscoveryOperation
+	internalBuilderOperation        internalBuilderOperation
 	// internalSecretOperation is populated only for the fixed secrets category.
 	// It is never serialized.
 	internalSecretOperation internalSecretOperation
@@ -187,6 +188,9 @@ func (p postgresToolSource) tools(ctx context.Context, schema string, s scope) (
 		}
 		if s.category == internalSecretsCategory {
 			return internalSecretTools(), nil
+		}
+		if s.category == internalBuilderCategory {
+			return internalBuilderTools(), nil
 		}
 	}
 

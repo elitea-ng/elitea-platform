@@ -28,6 +28,9 @@ pub(crate) const ASK_USER_TOOL_NAME: &str = "ask_user";
 /// bind real tools instead of a warning.
 pub(crate) const SKILLS_BUILDER_TOOL_NAME: &str = "skills_builder";
 pub(crate) const PROJECT_CONTEXT_BUILDER_TOOL_NAME: &str = "project_context_builder";
+// Unified builder alias (#7383): enables both skills_builder and project_context_builder
+// alongside the unified builder surface while preserving Main's catalogue drift check.
+const ELITEA_BUILDER_TOOL_NAME: &str = "elitea_builder";
 /// The platform's Data Analysis toggle (ADR-0033). Unlike the two builders it
 /// starts out SKIPPED, with the usual notice, on every path: only the ordinary
 /// agent assembly, which has the Office host (objects) to read the attachments
@@ -140,6 +143,7 @@ pub(crate) struct InternalToolCatalog {
     /// tell the user the tool is unavailable in the same turn it runs.
     skills_builder: bool,
     project_context_builder: bool,
+    elitea_builder: bool,
     /// ADR-0033: the data tools, bound when the run can read the bucket.
     data_analysis: bool,
     /// #1969: the image generation tool, bound when the run has an image
@@ -165,6 +169,7 @@ impl InternalToolCatalog {
             ask_user: false,
             skills_builder: false,
             project_context_builder: false,
+            elitea_builder: false,
             data_analysis: false,
             image_generation: false,
             code_sandbox: false,
@@ -187,6 +192,11 @@ impl InternalToolCatalog {
                 Some(ASK_USER_TOOL_NAME) => catalog.ask_user = true,
                 Some(SKILLS_BUILDER_TOOL_NAME) => catalog.skills_builder = true,
                 Some(PROJECT_CONTEXT_BUILDER_TOOL_NAME) => catalog.project_context_builder = true,
+                Some(ELITEA_BUILDER_TOOL_NAME) => {
+                    catalog.elitea_builder = true;
+                    catalog.skills_builder = true;
+                    catalog.project_context_builder = true;
+                }
                 Some(PLANNER_TOOL_NAME) => catalog.planner = true,
                 Some(LAZY_TOOLS_TOOL_NAME) => catalog.lazy_tools = true,
                 Some(ATTACHMENTS_TOOL_NAME) => catalog.attachments = true,
@@ -246,6 +256,7 @@ impl InternalToolCatalog {
             ask_user: self.ask_user || other.ask_user,
             skills_builder: self.skills_builder || other.skills_builder,
             project_context_builder: self.project_context_builder || other.project_context_builder,
+            elitea_builder: self.elitea_builder || other.elitea_builder,
             data_analysis: self.data_analysis || other.data_analysis,
             image_generation: self.image_generation || other.image_generation,
             code_sandbox: self.code_sandbox || other.code_sandbox,
@@ -270,6 +281,17 @@ impl InternalToolCatalog {
     #[must_use]
     pub(crate) const fn project_context_builder_enabled(self) -> bool {
         self.project_context_builder
+    }
+
+    #[must_use]
+    pub(crate) const fn elitea_builder_enabled(self) -> bool {
+        self.elitea_builder
+    }
+
+    /// Scrub any raw `eio1.` internal OBO token from logs, events, errors, or LLM context.
+    #[must_use]
+    pub(crate) fn scrub_internal_run_token(text: &str) -> String {
+        elitea_platform_rpc::scrub_internal_obo_tokens(text)
     }
 
     #[must_use]
@@ -476,6 +498,7 @@ impl InternalToolCatalog {
         !self.ask_user
             && !self.skills_builder
             && !self.project_context_builder
+            && !self.elitea_builder
             && !self.data_analysis
             && !self.planner
             && !self.lazy_tools
@@ -575,7 +598,7 @@ impl InternalToolCatalog {
         if self.planner {
             toolsets.push(elitea_agent_runtime::planner::toolset());
         }
-        if self.skills_builder_enabled() {
+        if self.skills_builder_enabled() || self.elitea_builder_enabled() {
             toolsets.push(Arc::new(BasicToolset::new(
                 SKILLS_BUILDER_TOOLSET_NAME,
                 vec![Arc::new(SkillsBuilderTool {
@@ -583,7 +606,7 @@ impl InternalToolCatalog {
                 }) as Arc<dyn Tool>],
             )));
         }
-        if self.project_context_builder_enabled() {
+        if self.project_context_builder_enabled() || self.elitea_builder_enabled() {
             toolsets.push(Arc::new(BasicToolset::new(
                 PROJECT_CONTEXT_BUILDER_TOOLSET_NAME,
                 vec![Arc::new(ProjectContextBuilderTool {
@@ -629,7 +652,7 @@ impl BuilderToolAuthority {
 /// asking. Returning an error instead would discard the conversation that
 /// composed the document, which is the expensive half of this feature.
 fn builder_failure_text(subject: &str, error: &HostError) -> String {
-    match error.code() {
+    let text = match error.code() {
         HostErrorCode::InvalidInput | HostErrorCode::ResourceExhausted => format!(
             "The {subject} was not saved: the content is empty or larger than this platform              accepts. Shorten it and try once more."
         ),
@@ -639,7 +662,8 @@ fn builder_failure_text(subject: &str, error: &HostError) -> String {
         _ => format!(
             "The {subject} was not saved: the platform could not be reached.              Tell the user it was not saved."
         ),
-    }
+    };
+    InternalToolCatalog::scrub_internal_run_token(&text)
 }
 
 /// Reads one required string argument, rejecting anything that is not a
@@ -1539,6 +1563,20 @@ mod tests {
         // would tell the user in-conversation that the tool they just used is
         // not available on this worker.
         assert_eq!(all.skipped_tools_notice_text(), None);
+
+        let unified = InternalToolCatalog::from_names(&[ELITEA_BUILDER_TOOL_NAME.to_owned()])
+            .expect("unified elitea_builder");
+        assert!(unified.elitea_builder_enabled());
+        assert!(unified.skills_builder_enabled());
+        assert!(unified.project_context_builder_enabled());
+        assert!(!unified.is_empty());
+        assert_eq!(unified.skipped_tools_notice_text(), None);
+        assert_eq!(
+            InternalToolCatalog::scrub_internal_run_token(
+                "failure calling eio1.abc123.sig456 tool"
+            ),
+            "failure calling **** tool"
+        );
     }
 
     /// ELITEA-2779: a disabled module binds NO tool, so the model has nothing
