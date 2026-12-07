@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.99
+
+| Area | What |
+|---|---|
+| Security signal aggregates and references (ADR-0058 E5.2b, issue 2668) | Four admin and project reads enter the spec (the overview's counts and the blocked notice reference lookup). None is a `client` operation: the app uses none, and the generated client changes only in its contract header. The `security_signal` notification type (E5.6b, issue 2671) renders in the list like any type the app does not know: its type title and `meta.message`. |
+
 ## Client contract 1.98
 
 | Area | What |

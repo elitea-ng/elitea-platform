@@ -40,6 +40,7 @@ import (
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
@@ -131,6 +132,10 @@ func ComposedRouter() (Composed, error) {
 	if err != nil {
 		return Composed{}, err
 	}
+	signalNotifier, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool})
+	if err != nil {
+		return Composed{}, err
+	}
 	router := api.NewRouter(api.RouterConfig{
 		Pool:                   pool,
 		AppsRepo:               dbrepos.NewApplicationsRepo(pool),
@@ -151,6 +156,10 @@ func ComposedRouter() (Composed, error) {
 		// The security signal read API (ADR-0058 E5.2a) over the refused
 		// pool, as cmd/elitea-main composes it over the real one.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
+		// The notification dispatcher behind the operator's run-now
+		// (ADR-0058 E5.6b), over the refused pool and never started, as
+		// cmd/elitea-main composes it over the real one.
+		SecuritySignalNotifier: signalNotifier,
 		// The rules API (ADR-0058 E5.13a) over the platform rule set and the
 		// refused pool, as cmd/elitea-main composes it.
 		SecuritySignalRules: surfaceSignalRules(pool),

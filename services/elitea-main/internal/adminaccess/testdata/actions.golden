@@ -28,6 +28,7 @@ POST	/api/v2/admin/audit_export/chain_reanchor	-	none	false	deny	allowed
 POST	/api/v2/admin/auth_users/{mode}	delete	dangerous	true	flag	allowed
 POST	/api/v2/admin/auth_users/{mode}	set_admin_role	critical	true	flag	never
 POST	/api/v2/admin/background_jobs/administration/pat_expiry_notices:run	-	none	false	allow	allowed
+POST	/api/v2/admin/background_jobs/administration/security_signal_notifications:run	-	none	false	allow	allowed
 POST	/api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel	-	none	false	allow	allowed
 DELETE	/api/v2/admin/branding/administration	-	dangerous	true	allow	allowed
 PUT	/api/v2/admin/branding/administration	-	none	false	allow	allowed

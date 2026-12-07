@@ -45,6 +45,7 @@ var knownWriterFiles = []string{
 	"internal/infra/db/repos/run_finished.go",
 	"internal/infra/db/repos/workspace_handoffs.go",
 	"internal/marketplace/notify.go",
+	"internal/securitysignal/notify/bell.go",
 }
 
 var knownQueryFiles = []string{

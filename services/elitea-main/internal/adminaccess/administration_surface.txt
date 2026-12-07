@@ -97,6 +97,8 @@ GET /api/v2/admin/scim_group_bindings/administration/administration_roles
 GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID}
 GET /api/v2/admin/security_signal_rules
 GET /api/v2/admin/security_signals
+GET /api/v2/admin/security_signals/aggregates
+GET /api/v2/admin/security_signals/references/{reference}
 GET /api/v2/admin/security_signals/{signal_id}
 GET /api/v2/admin/system_info/{mode}
 GET /api/v2/admin/toolkit_types/administration
@@ -135,6 +137,7 @@ POST /api/v2/admin/agent_identities/{id}:suspend
 POST /api/v2/admin/audit_export/chain_reanchor
 POST /api/v2/admin/auth_users/{mode}
 POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run
+POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run
 POST /api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel
 POST /api/v2/admin/branding/assets/{kind}
 POST /api/v2/admin/branding/package/administration
