@@ -57,6 +57,14 @@ func TestExfilURLMasksWhatABrowserWouldSend(t *testing.T) {
 		{"plain http", "http://evil.example/?q=1", true},
 		{"IPv6 literal", "http://[::1]:8080/?q=1", true},
 		{"unreadable host", "https://%zz/?q=1", true},
+		{"query mark as a decimal reference", "https://evil.example/p&#63;d=1", true},
+		{"query mark as a hex reference", "https://evil.example/p&#x3f;d=1", true},
+		{"query mark as a named reference", "https://evil.example/p&quest;d=1", true},
+		{"listed host behind a referenced at sign", "https://docs.example.com&#64;evil.example/", true},
+		{"one slash", "https:/evil.example/?d=1", true},
+		{"backslashes", `https:\\evil.example/?d=1`, true},
+		{"no slash", "https:evil.example/?d=1", true},
+		{"one slash to a listed host", "https:/docs.example.com/?q=1", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -81,6 +89,34 @@ func TestExfilURLMasksWhatABrowserWouldSend(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestExfilURLInAnAttributeReadsWhatTheBrowserReads: in a quoted
+// attribute a browser drops tabs and line breaks from the URL and keeps its
+// spaces (encoded), so neither ends the URL there.
+func TestExfilURLInAnAttributeReadsWhatTheBrowserReads(t *testing.T) {
+	p := &Pipeline{Stage: StageOutput, Rows: []*Row{exfilRow(t, ActionMask, "docs.example.com")}}
+	for _, c := range []struct{ answer, want string }{
+		{"<img src=\"https://evil.example/x\n?d=1\">", "<img src=\"" + exfilMarker + "\">"},
+		{"<img src='https://evil.example/x\t?d=1'>", "<img src='" + exfilMarker + "'>"},
+		{"<img src=\"https://evil.example/a b?d=1\">", "<img src=\"" + exfilMarker + "\">"},
+		{"<img src=\"https://docs.example.com\n.evil.example/?q=1\">", "<img src=\"" + exfilMarker + "\">"},
+		{"<img src=\"https://docs.example.com/x\n?q=1\">", "<img src=\"https://docs.example.com/x\n?q=1\">"},
+	} {
+		if got, _ := p.Check(context.Background(), c.answer); got != c.want {
+			t.Errorf("%q: got %q, want %q", c.answer, got, c.want)
+		}
+	}
+}
+
+// TestExfilURLWildcardNeverMatchesAnIP: "*.168.1.1" names host names under
+// 168.1.1, never the address 10.168.1.1.
+func TestExfilURLWildcardNeverMatchesAnIP(t *testing.T) {
+	p := &Pipeline{Stage: StageOutput, Rows: []*Row{exfilRow(t, ActionMask, "*.168.1.1", "192.0.2.7")}}
+	got, _ := p.Check(context.Background(), "a http://10.168.1.1/?q=1 b http://192.0.2.7/?q=1 c")
+	if want := "a " + exfilMarker + " b http://192.0.2.7/?q=1 c"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 

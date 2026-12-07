@@ -47,6 +47,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"net"
 	"net/url"
 	"strconv"
@@ -176,6 +177,11 @@ func (d *exfilURLDetector) allows(u exfilURL) bool {
 			continue
 		}
 		if h.wildcard {
+			// A wildcard names host names: an IP literal matches only an
+			// exact entry, also when its digits end like "*.2.3.4".
+			if u.ip {
+				continue
+			}
 			if strings.HasSuffix(u.host, h.host) && len(u.host) > len(h.host) {
 				return true
 			}
@@ -190,44 +196,48 @@ func (d *exfilURLDetector) allows(u exfilURL) bool {
 
 type urlCandidate struct{ start, end int }
 
-// urlCandidates finds every http:// and https:// URL in content (scheme
-// matched without regard to case) and where it ends: at white space, a
-// quote, "<", ">", "`", a ")" that closes no "(" of the URL, or the bound.
-// Trailing sentence punctuation (".", ",", ";", ":", "!", "?") is not part
-// of a URL that the text continues after, as a linkifier reads it.
+// urlCandidates finds every http and https URL in content and where it
+// ends. The scheme is "http" or "https" and ":" in any case, followed by any
+// run of "/" and "\" (a browser reads "https:/host", "https:\\host" and
+// "https:host" as "https://host"). A URL that follows a quote (an HTML
+// attribute value) ends at the matching quote, "<" or ">": a browser drops
+// tabs and line breaks from such a URL and encodes its spaces, so they do
+// not end it. Any other URL ends at white space, a quote, "<", ">", "`", a
+// ")" that closes no "(" of the URL, or the bound; trailing sentence
+// punctuation (".", ",", ";", ":", "!", "?") is not part of a URL that the
+// text continues after, as a linkifier reads it.
 func urlCandidates(content string) []urlCandidate {
 	var out []urlCandidate
-	// The scheme is matched in ASCII case only: strings.ToLower of the whole
-	// text could change its byte length and move every offset.
-	hasPrefixFold := func(s, prefix string) bool {
-		return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
-	}
 	for i := 0; i < len(content); {
 		j := strings.IndexAny(content[i:], "hH")
 		if j < 0 {
 			break
 		}
 		start := i + j
-		rest := content[start:]
-		var schemeLen int
-		switch {
-		case hasPrefixFold(rest, "https://"):
-			schemeLen = len("https://")
-		case hasPrefixFold(rest, "http://"):
-			schemeLen = len("http://")
-		default:
+		schemeLen := schemeLength(content[start:])
+		if schemeLen == 0 {
 			i = start + 1
 			continue
+		}
+		var quote byte
+		if start > 0 && (content[start-1] == '"' || content[start-1] == '\'') {
+			quote = content[start-1]
 		}
 		end, depth := start+schemeLen, 0
 	scan:
 		for end < len(content) && end-start < maxExfilURLBytes {
-			switch content[end] {
-			case ' ', '\t', '\n', '\r', '\f', '\v', '"', '\'', '<', '>', '`':
+			c := content[end]
+			switch {
+			case quote != 0:
+				if c == quote || c == '<' || c == '>' {
+					break scan
+				}
+			case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v' ||
+				c == '"' || c == '\'' || c == '<' || c == '>' || c == '`':
 				break scan
-			case '(':
+			case c == '(':
 				depth++
-			case ')':
+			case c == ')':
 				if depth == 0 {
 					break scan
 				}
@@ -235,7 +245,7 @@ func urlCandidates(content string) []urlCandidate {
 			}
 			end++
 		}
-		if end < len(content) {
+		if end < len(content) && quote == 0 {
 			for end > start+schemeLen && strings.ContainsRune(".,;:!?", rune(content[end-1])) {
 				end--
 			}
@@ -248,19 +258,53 @@ func urlCandidates(content string) []urlCandidate {
 	return out
 }
 
+// schemeLength is the length of an http or https scheme at the start of s
+// ("http:" or "https:" in any case and the run of "/" and "\\" after it), 0
+// for none. The case is folded in ASCII only: lower-casing the whole text
+// could change its byte length and move every offset.
+func schemeLength(s string) int {
+	n := 0
+	switch {
+	case len(s) >= 6 && strings.EqualFold(s[:6], "https:"):
+		n = 6
+	case len(s) >= 5 && strings.EqualFold(s[:5], "http:"):
+		n = 5
+	default:
+		return 0
+	}
+	for n < len(s) && (s[n] == '/' || s[n] == '\\') {
+		n++
+	}
+	return n
+}
+
 type exfilURL struct {
 	host        string
 	port        string
 	carriesData bool
 	// userinfo: the authority holds user information (text before an "@").
 	userinfo bool
+	// ip: the host is an IP literal.
+	ip bool
 }
 
 // parseExfilURL reads a candidate's authority and query the way a browser
 // does (see the file comment). An unreadable host is "".
 func parseExfilURL(raw string) exfilURL {
 	var u exfilURL
-	scheme, rest, _ := strings.Cut(raw, "://")
+	if len(raw) >= maxExfilURLBytes {
+		u.carriesData = true
+	}
+	// What the renderer reads: a browser drops tabs and line breaks from a
+	// URL, and HTML (and a markdown link destination) decodes character
+	// references, so "&#63;" is a "?" and "&#47;" a "/".
+	raw = html.UnescapeString(strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' {
+			return -1
+		}
+		return r
+	}, raw))
+	scheme, rest, _ := strings.Cut(raw, ":")
 	scheme = strings.ToLower(scheme)
 	// A browser skips extra slashes and backslashes after a special scheme.
 	rest = strings.TrimLeft(rest, `/\`)
@@ -281,9 +325,6 @@ func parseExfilURL(raw string) exfilURL {
 	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
 		u.carriesData, u.userinfo = true, true
 		authority = authority[at+1:]
-	}
-	if len(raw) >= maxExfilURLBytes {
-		u.carriesData = true
 	}
 	decoded, err := url.PathUnescape(authority)
 	if err != nil {
@@ -319,6 +360,7 @@ func parseExfilURL(raw string) exfilURL {
 		}
 	}
 	u.host, u.port = canonicalHost(host), port
+	u.ip = net.ParseIP(u.host) != nil
 	return u
 }
 
