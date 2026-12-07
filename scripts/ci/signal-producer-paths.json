@@ -7,7 +7,9 @@
       "note": "The gateway's signal publisher and guardrail verdict producer; the journey replays the shared wire cases they are pinned to (internal/securitysignal/testdata/gateway-signal-wire.json).",
       "paths": [
         "services/elitea-llm-gateway/internal/signalpub/**",
-        "services/elitea-llm-gateway/internal/guardrail/signal.go"
+        "services/elitea-llm-gateway/internal/guardrail/signal.go",
+        "services/elitea-llm-gateway/internal/guardrail/exfil_url.go",
+        "services/elitea-llm-gateway/internal/guardrail/testdata/signal_types.json"
       ]
     },
     {

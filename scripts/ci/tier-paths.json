@@ -111,6 +111,8 @@
         "services/elitea-llm-gateway/internal/guardrail/testdata/rows.json",
         "services/elitea-llm-gateway/internal/signalpub/**",
         "services/elitea-llm-gateway/internal/guardrail/signal.go",
+        "services/elitea-llm-gateway/internal/guardrail/exfil_url.go",
+        "services/elitea-llm-gateway/internal/guardrail/testdata/signal_types.json",
         "scripts/ci/signal-producer-paths.json",
         "blueprints/**",
         "scripts/blueprints/**"
