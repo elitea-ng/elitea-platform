@@ -84,7 +84,7 @@ func grpcListenerTestEnv(t *testing.T) []string {
 
 func TestNewGatewayGRPCRefusesWithoutMutualTLS(t *testing.T) {
 	cfg := config.Config{GRPCAddr: "127.0.0.1:0", GRPCClients: config.DefaultGRPCClients}
-	_, err := newGatewayGRPC(cfg, http.NotFoundHandler(), http.NotFoundHandler(), testLogger())
+	_, err := newGatewayGRPC(cfg, http.NotFoundHandler(), http.NotFoundHandler(), nil, testLogger())
 	if err == nil || !strings.Contains(err.Error(), "GATEWAY_TLS_CA_FILE") {
 		t.Fatalf("newGatewayGRPC without TLS material = %v; the listener must never serve without mutual TLS", err)
 	}
@@ -103,7 +103,7 @@ func TestNewGatewayGRPCRefusesAnEmptyAllowlist(t *testing.T) {
 			cfg.TLSKeyFile = value
 		}
 	}
-	if _, err := newGatewayGRPC(cfg, http.NotFoundHandler(), http.NotFoundHandler(), testLogger()); err == nil || !strings.Contains(err.Error(), "GATEWAY_GRPC_CLIENTS") {
+	if _, err := newGatewayGRPC(cfg, http.NotFoundHandler(), http.NotFoundHandler(), nil, testLogger()); err == nil || !strings.Contains(err.Error(), "GATEWAY_GRPC_CLIENTS") {
 		t.Fatalf("newGatewayGRPC with no client identity = %v, want a GATEWAY_GRPC_CLIENTS error", err)
 	}
 }

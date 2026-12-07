@@ -9,6 +9,15 @@
         "services/elitea-llm-gateway/internal/signalpub/**",
         "services/elitea-llm-gateway/internal/guardrail/signal.go"
       ]
+    },
+    {
+      "name": "gateway-edge-and-egress-refusals",
+      "note": "The gateway's edge identity refusals (ADR-0058 E2.4c #2362: the /llm identity writers and the gRPC client allowlist) and its provider egress refusals (E3.5b #2374). Both publish through signalpub; the journey's gateway producer replays their wire cases (the egress case in gateway-signal-wire.json).",
+      "paths": [
+        "services/elitea-llm-gateway/internal/llmproxy/identity_refusal_signal.go",
+        "services/elitea-llm-gateway/internal/grpcapi/auth.go",
+        "services/elitea-llm-gateway/internal/account/egress_signal.go"
+      ]
     }
   ]
 }
