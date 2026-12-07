@@ -58,8 +58,22 @@ interface RunFinishedMeta {
   readonly continuations?: number;
 }
 
+/** `security_signal` meta (ADR-0058 E5.6b): one signal, or the hour's "more signals" notice. */
+interface SecuritySignalMeta {
+  readonly kind?: string;
+  readonly signalId?: string;
+  readonly signalType?: string;
+  readonly severity?: string;
+  readonly confidence?: string | null;
+  readonly category?: string;
+  /** `central`, `project` or `none`: which signals view the recipient may open. */
+  readonly linkScope?: string;
+  readonly link?: string | null;
+  readonly subject?: string;
+}
+
 /** Structural superset of `entities/notification`'s `NotificationMeta` — see module doc comment. */
-export interface FullNotificationMeta extends LegacyNotificationMeta, RunFinishedMeta {
+export interface FullNotificationMeta extends LegacyNotificationMeta, RunFinishedMeta, SecuritySignalMeta {
   readonly message?: string;
   readonly conversationId?: string;
   readonly messageId?: string;
@@ -144,6 +158,15 @@ function normalizeMeta(meta: NotificationMetaWire | undefined): FullNotification
     threadId: meta.thread_id,
     origin: meta.origin,
     continuations: meta.continuations,
+    kind: meta.kind,
+    signalId: meta.signal_id,
+    signalType: meta.signal_type,
+    severity: meta.severity,
+    confidence: meta.confidence,
+    category: meta.category,
+    linkScope: meta.scope,
+    link: meta.link,
+    subject: meta.subject,
   };
   return Object.fromEntries(Object.entries(mapped).filter(([, value]) => value !== undefined));
 }

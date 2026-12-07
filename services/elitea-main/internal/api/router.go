@@ -982,6 +982,10 @@ type RouterConfig struct {
 	// production composition); tests set a fake. With neither, the routes
 	// answer 503.
 	SecuritySignalStore v2security.Store
+	// SecuritySignalNotifier is the notification delivery engine of the
+	// security signal routes (ADR-0058 E5.6b, issue 2671), for the
+	// operator's run-now. nil answers 503 there.
+	SecuritySignalNotifier v2security.NotificationRunner
 	// SecuritySignalRules is the service of the security signal rules API
 	// (ADR-0058 E5.13a): the evaluator's rules and their overrides. Nil
 	// answers 503.
@@ -3711,6 +3715,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					"/background_jobs/administration/pat_expiry_notices:run",
 					adminHandler.RunPATExpiryNotices,
 				)
+				// Run the security signal notification pass now (ADR-0058
+				// E5.6b, issue 2671): the same gate and surface, and the same
+				// RunOnce the dispatcher's loop runs.
+				r.With(requireOperationsManage).Post(
+					v2security.RunNotificationsPath,
+					v2security.NewNotificationsRunHandler(cfg.SecuritySignalNotifier).Run,
+				)
 
 				// Admin › Schedules — the recurring routines the platform runs
 				// (#1369). Gated on the permission pair the screen has always
@@ -3877,6 +3888,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					view := central(v2security.PermissionView)
 					r.With(view).Get(v2security.AdminListPath, signals.AdminList)
 					r.With(view).Get(v2security.AdminDetailPath, signals.AdminDetail)
+					// The overview's counts and the notice reference lookup
+					// (E5.2b, issue 2668), on the same gate.
+					r.With(view).Get(v2security.AdminAggregatePath, signals.AdminAggregate)
+					r.With(view).Get(v2security.AdminReferencePath, signals.AdminReference)
 					// The rules API (ADR-0058 E5.13a, issue 2415): the list
 					// behind security.signals.view, the update and the reset
 					// behind security.signals.manage (`deny` under an
@@ -6178,6 +6193,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					view := projectPermission(v2security.PermissionProjectView)
 					r.With(view).Get(v2security.ProjectListPath, signals.ProjectList)
 					r.With(view).Get(v2security.ProjectDetailPath, signals.ProjectDetail)
+					r.With(view).Get(v2security.ProjectAggregatePath, signals.ProjectAggregate)
+					r.With(view).Get(v2security.ProjectReferencePath, signals.ProjectReference)
 				}
 				r.With(requireProjectContextView).Get(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Get)
 				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).

@@ -1047,10 +1047,14 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 648 -> 650 (issue 2571, ADR-0058 E4.15a, 2026-12-07): listAuditChainState and
 // reanchorAuditChain, the audit export chain re-anchor. Admin routes with no page yet, so
 // MANIFEST_ENTRY_COUNT is unchanged.
-// 650 -> 651 (issue 2466, ADR-0058 E9.9a, 2026-12-07): reportCspViolation, the public route a
+// 650 -> 654 (issue 2668, ADR-0058 E5.2b, 2026-12-07): getSecuritySignalAggregates,
+// getProjectSecuritySignalAggregates, resolveSecuritySignalReference and
+// resolveProjectSecuritySignalReference, the overview's counts and the notice reference lookup.
+// No page calls them yet (the overview is E5.3, issue 2405), so MANIFEST_ENTRY_COUNT is unchanged.
+// 654 -> 655 (issue 2466, ADR-0058 E9.9a, 2026-12-07): reportCspViolation, the public route a
 // browser posts its content security policy reports to. The app never calls it (the browser
 // does), so it adds no manifest entry.
-const GENERATED_OPERATION_COUNT = 651;
+const GENERATED_OPERATION_COUNT = 655;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

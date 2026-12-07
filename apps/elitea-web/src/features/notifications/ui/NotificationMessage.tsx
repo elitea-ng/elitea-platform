@@ -18,6 +18,7 @@ import { eventTypeLabel, hasLegacyText } from '../lib/legacyText';
 import { parseNotificationMessage, resolveNotificationHref } from '../lib/routes';
 import { LegacyNotificationMessage } from './LegacyNotificationMessage';
 import { RunFinishedMessage } from './RunFinishedMessage';
+import { SecuritySignalMessage } from './SecuritySignalMessage';
 
 export interface NotificationMessageProps {
   readonly notification: Omit<Notification, 'meta'> & { readonly meta?: FullNotificationMeta };
@@ -46,6 +47,18 @@ export function NotificationMessage(props: NotificationMessageProps): ReactEleme
       <RunFinishedMessage
         meta={notification.meta}
         projectId={notification.projectId}
+        textVariant={textVariant}
+        textColor={textColor}
+        linkColor={linkColor}
+        onCloseNotificationList={onCloseNotificationList}
+      />
+    );
+  }
+
+  if (notification.eventType === 'security_signal') {
+    return (
+      <SecuritySignalMessage
+        meta={notification.meta}
         textVariant={textVariant}
         textColor={textColor}
         linkColor={linkColor}

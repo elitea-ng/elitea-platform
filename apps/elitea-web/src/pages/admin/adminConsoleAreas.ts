@@ -61,6 +61,7 @@ import type { ComponentType } from 'react';
 
 import type { SvgIconProps } from '@mui/material/SvgIcon';
 
+import { SECURITY_SIGNALS_CONSOLE } from '@/shared/config/securitySignalsConsole';
 import { t } from '@/shared/i18n';
 
 /** The six areas, in console order (the server's `adminaccess.Areas()`). */
@@ -216,10 +217,10 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     item(
       'security-signals',
       'security',
-      '/security/signals',
+      SECURITY_SIGNALS_CONSOLE.path,
       t('pages.admin.console.item.security-signals', 'Security signals'),
       SensorsOutlinedIcon,
-      { available: false },
+      { available: SECURITY_SIGNALS_CONSOLE.available },
     ),
     item('audit-trail', 'security', '/audit', t('pages.admin.nav.audit', 'Audit Trail'), HistoryOutlinedIcon),
     item(

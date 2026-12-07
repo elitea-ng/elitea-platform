@@ -51,7 +51,9 @@ export type NotificationEventType =
   /** ADR-0045 decision 5: a chain of runs ended. The meta is content-free (outcome and ids only). */
   | 'run_finished'
   /** ADR-0050 decision 2: a proactive agent wrote to its owner. `meta.message` links to the conversation. */
-  | 'agent_heartbeat';
+  | 'agent_heartbeat'
+  /** ADR-0058 E5.6b: a security signal notification route matched a signal (or the hour's "more signals" notice). Ids and enumerations only, never content. */
+  | 'security_signal';
 
 /**
  * Freeform per-event-type payload (`notification.helpers.js:10-54`,
