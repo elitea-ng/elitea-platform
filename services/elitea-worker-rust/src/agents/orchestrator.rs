@@ -898,11 +898,11 @@ async fn execute_launch_tool(
             capability_id = args.id,
             refusal_code = %admission.refusal_code,
         );
-        return Ok(json!({
-            "admitted": false,
-            "refusal_code": admission.refusal_code,
-            "refusal_message": admission.refusal_message,
-        }));
+        return Ok(launch_refusal_value(
+            &admission.name,
+            &admission.refusal_code,
+            &admission.refusal_message,
+        ));
     }
     let launch_delegation_scope = match check_launch_delegation(runtime, &admission) {
         Ok(scope) => scope,
@@ -913,11 +913,11 @@ async fn execute_launch_tool(
                 capability_id = admission.application_id,
                 refusal_code = %refusal.code,
             );
-            return Ok(json!({
-                "admitted": false,
-                "refusal_code": refusal.code,
-                "refusal_message": refusal.message,
-            }));
+            return Ok(launch_refusal_value(
+                &admission.name,
+                &refusal.code,
+                &refusal.message,
+            ));
         }
     };
 
@@ -929,6 +929,23 @@ async fn execute_launch_tool(
         launch_delegation_scope,
     )
     .await
+}
+
+fn launch_refusal_value(admission_name: &str, refusal_code: &str, refusal_message: &str) -> Value {
+    let mut payload = Map::new();
+    payload.insert("admitted".to_owned(), Value::Bool(false));
+    payload.insert(
+        "refusal_code".to_owned(),
+        Value::String(refusal_code.to_owned()),
+    );
+    payload.insert(
+        "refusal_message".to_owned(),
+        Value::String(refusal_message.to_owned()),
+    );
+    if !admission_name.is_empty() {
+        payload.insert("name".to_owned(), Value::String(admission_name.to_owned()));
+    }
+    Value::Object(payload)
 }
 
 struct AncestorGuard<'a> {

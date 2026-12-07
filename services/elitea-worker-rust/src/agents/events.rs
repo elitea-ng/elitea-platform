@@ -8135,7 +8135,7 @@ fn redact_token_prefixes(input: &str) -> String {
     out
 }
 
-fn redact_tool_error_text(raw: &str, max_bytes: usize) -> String {
+pub(crate) fn redact_tool_error_text(raw: &str, max_bytes: usize) -> String {
     let no_nul = raw.replace('\0', "");
     let step1 = redact_pem_blocks(&no_nul);
     let step2 = redact_dsn_uris(&step1);

@@ -880,6 +880,7 @@ fn resumed_child_identity(retained: &RetainedSubagentPause) -> ChildIdentity {
         record,
         depth: 1,
         parent_agent_id: None,
+        brief: None,
     }
 }
 

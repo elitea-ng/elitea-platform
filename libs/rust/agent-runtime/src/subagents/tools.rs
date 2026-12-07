@@ -378,6 +378,7 @@ impl SubAgentTool {
         &self,
         ctx: &dyn ToolContext,
         label: Option<String>,
+        brief: Option<String>,
         record: SpawnRecord,
     ) -> Result<ChildIdentity, Value> {
         let limits = self.registry.limits;
@@ -422,6 +423,7 @@ impl SubAgentTool {
                 .as_ref()
                 .map(|owner| owner.agent_id.clone()),
             record,
+            brief,
         })
     }
 
@@ -442,10 +444,12 @@ impl SubAgentTool {
             Ok(steps) => steps,
             Err(refusal) => return refusal,
         };
-        let identity = match self.identity(ctx, label, SpawnRecord::new(&profile, &brief)) {
-            Ok(identity) => identity,
-            Err(refusal) => return refusal,
-        };
+        let task_preview = bounded_task_brief(&task);
+        let identity =
+            match self.identity(ctx, label, task_preview, SpawnRecord::new(&profile, &brief)) {
+                Ok(identity) => identity,
+                Err(refusal) => return refusal,
+            };
         let ordinal = identity.ordinal;
         let (value, child) = self
             .start(Spawn {
@@ -787,4 +791,28 @@ impl Tool for SubAgentTool {
             Action::Close => self.close(&args),
         })
     }
+}
+
+const MAX_TASK_BRIEF_CHARS: usize = 600;
+
+fn bounded_task_brief(task: &str) -> Option<String> {
+    let trimmed = task.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut out = String::new();
+    for (count, ch) in trimmed
+        .chars()
+        .filter(|ch| !ch.is_control() || *ch == '\n' || *ch == '\t')
+        .enumerate()
+    {
+        if count == MAX_TASK_BRIEF_CHARS {
+            out.pop();
+            out.push('…');
+            break;
+        }
+        out.push(ch);
+    }
+    let cleaned = out.trim();
+    (!cleaned.is_empty()).then(|| cleaned.to_owned())
 }

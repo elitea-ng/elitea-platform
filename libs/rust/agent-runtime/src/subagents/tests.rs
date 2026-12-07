@@ -1515,3 +1515,40 @@ async fn pause_bubbles_in_interactive_mode_and_fails_closed_when_host_refuses() 
     assert_eq!(calls[0].1, "write_file");
     assert_eq!(calls[0].2, "wait-call-1");
 }
+
+#[tokio::test]
+async fn spawn_records_bounded_task_brief_on_child_identity() {
+    let host = TestHost::new();
+    let subs = SubAgents::new(
+        Arc::clone(&host) as Arc<dyn SubAgentHost>,
+        SubAgentConfig::new("brief test"),
+    );
+    let long_task = format!("Audit webhook payload\u{0007}\n{}", "x".repeat(700));
+    let _res = run_parent(
+        "p-brief",
+        &subs,
+        Box::new(move |step, request| match step {
+            0 => vec![call(
+                "spawn-brief",
+                SPAWN_AGENT,
+                json!({
+                    "task": long_task.clone(),
+                    "label": "auditor",
+                    "profile": {"display_name": "Webhook Auditor"}
+                }),
+            )],
+            1 => vec![call("wait-brief", WAIT_AGENT, json!({}))],
+            _ => vec![text(
+                &serde_json::to_string(&last_response(request).unwrap().1).unwrap(),
+            )],
+        }),
+    )
+    .await;
+    let started = host.started.lock().unwrap();
+    assert_eq!(started.len(), 1);
+    let brief = started[0].brief.as_deref().expect("brief captured");
+    assert!(brief.starts_with("Audit webhook payload\n"));
+    assert!(!brief.contains('\u{0007}'));
+    assert_eq!(brief.chars().count(), 600);
+    assert!(brief.ends_with('…'));
+}

@@ -782,6 +782,26 @@ func TestCurrentAgentTraceDisplayTargetAndFanoutPersistence(t *testing.T) {
 				wantTarget:  "agent #7",
 				wantAgentTp: "application",
 			},
+			{
+				name: "launch_capability_refusal_name_fallback",
+				entry: map[string]any{
+					"tool_name":   "launch_capability",
+					"tool_inputs": map[string]any{"kind": "agent", "id": 1, "task": "run"},
+					"tool_output": `{"admitted":false,"name":"w3a-saved-analyst","refusal_code":"DELEGATION_REFUSED"}`,
+				},
+				wantTarget:  "w3a-saved-analyst",
+				wantAgentTp: "application",
+			},
+			{
+				name: "launch_capability_refusal_entity_name_fallback",
+				entry: map[string]any{
+					"tool_name":   "launch_capability",
+					"tool_inputs": map[string]any{"kind": "pipeline", "id": 3, "task": "run"},
+					"tool_output": `{"admitted":false,"entity_name":"release-gate","refusal_code":"DELEGATION_REFUSED"}`,
+				},
+				wantTarget:  "release-gate",
+				wantAgentTp: "pipeline",
+			},
 		}
 
 		for _, tc := range cases {

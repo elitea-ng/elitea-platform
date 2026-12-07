@@ -1393,7 +1393,7 @@ func launchCapabilityPathNameFromOutput(raw any) string {
 			}
 		}
 	}
-	return ""
+	return firstSanitizedCurrentAgentText(parsed, currentAgentDisplayTargetMaxRunes, "name", "entity_name")
 }
 
 func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (target, loadedSkill, agentType string, isSemantic bool) {

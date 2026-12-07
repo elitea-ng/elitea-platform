@@ -25,7 +25,7 @@ func TestMergeSubAgentLanesFoldsTheChildLifecycle(t *testing.T) {
 	var lanes []subAgentLane
 	var changed bool
 	for _, entry := range []map[string]any{
-		{"kind": "started", "agent_id": "a_1", "parent_call_id": "call-spawn", "ordinal": 1, "label": "callers", "display_name": "Owl", "avatar": "default:owl"},
+		{"kind": "started", "agent_id": "a_1", "parent_call_id": "call-spawn", "ordinal": 1, "label": "callers", "display_name": "Owl", "avatar": "default:owl", "brief": "Audit\x00 webhook " + strings.Repeat("x", 700)},
 		{"kind": "tool_start", "agent_id": "a_1", "call_id": "c1", "tool": "read_file", "args_summary": "src/main.rs"},
 		{"kind": "tool_end", "agent_id": "a_1", "call_id": "c1", "ok": true, "summary": "fn main() {}"},
 		{"kind": "text", "agent_id": "a_1", "text": "Two callers."},
@@ -42,6 +42,9 @@ func TestMergeSubAgentLanesFoldsTheChildLifecycle(t *testing.T) {
 	lane := lanes[0]
 	if lane.DisplayName != "Owl" || lane.Avatar != "default:owl" || lane.ParentCallID != "call-spawn" || lane.Status != "completed" {
 		t.Fatalf("lane = %+v", lane)
+	}
+	if !strings.HasPrefix(lane.Brief, "Audit webhook ") || strings.Contains(lane.Brief, "\x00") || len([]rune(lane.Brief)) != maxSubAgentTextRunes {
+		t.Fatalf("brief = %q (runes=%d)", lane.Brief, len([]rune(lane.Brief)))
 	}
 	if len(lane.Items) != 2 || lane.Items[0].OK == nil || !*lane.Items[0].OK || lane.Items[1].Text != "Two callers." {
 		t.Fatalf("items = %+v", lane.Items)

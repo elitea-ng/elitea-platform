@@ -70,6 +70,7 @@ fn ledger() -> Arc<EphemeralAgentLedger> {
             depth: 1,
             parent_agent_id: None,
             record: SpawnRecord::new(&profile, &Brief::default()),
+            brief: None,
         },
         1,
     );

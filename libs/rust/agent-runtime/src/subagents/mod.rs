@@ -357,6 +357,9 @@ pub struct ChildIdentity {
     /// What the spawn's record keeps (#1614): the profile's display name
     /// and avatar, its digest, and the brief's digest and references.
     pub record: SpawnRecord,
+    /// Bounded preview of the delegated task (`<= 600` chars), carried onto
+    /// `subagent_v1` `started` for Transcript Viewer `Task brief` display.
+    pub brief: Option<String>,
 }
 
 impl ChildIdentity {
