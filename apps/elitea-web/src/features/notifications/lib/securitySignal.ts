@@ -58,6 +58,17 @@ function severityTitle(severity: string | undefined): string {
   }
 }
 
+/**
+ * The person's name, when the server named one (a holder of the central
+ * view, for a person who can still be named); null for "a person" or none.
+ * It is shown in the bell row only, never in a system notification.
+ */
+export function securitySignalPerson(meta: FullNotificationMeta | undefined): string | null {
+  const subject = meta?.subject;
+  if (subject === undefined || subject === '' || subject === 'a person') return null;
+  return subject;
+}
+
 /** The row's title and body. The body is the server's plain sentence. */
 export function securitySignalText(meta: FullNotificationMeta | undefined): { readonly title: string; readonly body: string } {
   if (meta?.kind === 'more_signals') {

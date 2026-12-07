@@ -95,4 +95,20 @@ describe('the bell row of a security_signal notification', () => {
     );
     expect(screen.getByTestId('security-signal-message')).toHaveTextContent('More security signals More security signals arrived this hour.');
   });
+
+  it('shows a named person beside the sentence, and nothing for "a person"', () => {
+    const { unmount } = renderWithTheme(
+      <NotificationMessage
+        notification={row({ kind: 'signal', signal_id: SIGNAL, severity: 'high', scope: 'central', subject: 'Jane Doe', subject_ref: 'ref', message: 'High security signal x in project 7, involving a person.' })}
+      />,
+    );
+    expect(screen.getByTestId('security-signal-message')).toHaveTextContent('involving a person. (Jane Doe)');
+    unmount();
+    renderWithTheme(
+      <NotificationMessage
+        notification={row({ kind: 'signal', signal_id: SIGNAL, severity: 'high', scope: 'project', subject: 'a person', subject_ref: 'ref', message: 'High security signal x in project 7, involving a person.' })}
+      />,
+    );
+    expect(screen.getByTestId('security-signal-message')).not.toHaveTextContent('(');
+  });
 });

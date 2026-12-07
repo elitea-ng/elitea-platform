@@ -287,8 +287,8 @@ func TestTheRateCapSendsTwentyOneNoticeAndCountsTheRest(t *testing.T) {
 			signals++
 		case notify.MetaKindMoreSignals:
 			notices++
-			if r.meta["link"] != "/security/signals?scope=central" {
-				t.Fatalf("the notice links to %v", r.meta["link"])
+			if r.meta["link"] != "/security/signals?scope=central" || r.projectID != nil {
+				t.Fatalf("the notice links to %v with project_id %v; want the central list on a platform row", r.meta["link"], r.projectID)
 			}
 		}
 	}
@@ -329,6 +329,15 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 	ctx := context.Background()
 	auditor := createUser(t, pool, "bell-reader@autotest.local", false)
 	assignRole(t, pool, auditor, "security_auditor", "administration")
+	// A project user named on a route: never shown a name.
+	member := createUser(t, pool, "bell-member-reader@autotest.local", false)
+	if _, err := notify.NewStore(pool).CreateRoute(ctx, notify.Route{
+		Name: "named member", Enabled: true, MinSeverity: "high", MinConfidence: "medium",
+		IncludeFloorTypes: true, Recipients: notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []int64{member}},
+		Channels: []notify.Channel{notify.ChannelBell}, RateCapPerHour: 20,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	people := map[string]int64{}
 	for _, name := range []string{"live", "pending", "erased"} {
@@ -356,9 +365,16 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 		email := fmt.Sprintf("bell-subject-%s@autotest.local", name)
 		switch name {
 		case "live":
-			// createUser sets the name to the e-mail: the live person is named.
+			// createUser sets the name to the e-mail: the live person is
+			// named to the central viewer, in meta.subject only.
 			if r.meta["subject"] != email {
 				t.Fatalf("live subject %v, want %q", r.meta["subject"], email)
+			}
+			if msg := r.meta["message"].(string); strings.Contains(msg, email) || !strings.Contains(msg, notify.APerson) {
+				t.Fatalf("live message %q names the person or does not say %q", msg, notify.APerson)
+			}
+			if ref, _ := r.meta["subject_ref"].(string); ref == "" {
+				t.Fatalf("live row has no subject_ref: %s", r.raw)
 			}
 		default:
 			if r.meta["subject"] != notify.APerson || strings.Contains(r.raw, email) {
@@ -368,6 +384,31 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 				t.Fatalf("%s message %q does not say %q", name, r.meta["message"], notify.APerson)
 			}
 		}
+	}
+	// The project user is never shown the name, live or not.
+	for name, eventID := range signals {
+		rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, eventID, member)
+		if len(rows) != 1 || rows[0].meta["subject"] != notify.APerson || strings.Contains(rows[0].raw, "bell-subject-") {
+			t.Fatalf("%s: the project user's row %+v", name, rows)
+		}
+	}
+
+	// The account delete erases the live person: their stored name becomes
+	// "a person" in the same transaction.
+	var erasure securitysignal.Erasure
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var err error
+		erasure, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []int64{people["live"]})
+		return err
+	}); err != nil {
+		t.Fatalf("erase the live person: %v", err)
+	}
+	if erasure.NotificationsUnnamed != 1 {
+		t.Fatalf("%d bell rows unnamed, want the auditor's 1", erasure.NotificationsUnnamed)
+	}
+	rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, signals["live"], auditor)
+	if len(rows) != 1 || rows[0].meta["subject"] != notify.APerson || strings.Contains(rows[0].raw, "bell-subject-live") {
+		t.Fatalf("after the erasure the auditor's row is %+v", rows)
 	}
 }
 

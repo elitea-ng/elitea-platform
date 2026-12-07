@@ -24,6 +24,11 @@
 --       security_signals_address_pending, filtering the whole ledger. A
 --       BRIN index gives no order, so the sweep keeps its index. A corpus
 --       without the ledger (0294) skips it, as 0338 skips its index.
+--       The build holds a lock that blocks ledger writes until it ends;
+--       a BRIN build reads the table once and is quick. An operator with a
+--       very large ledger can create the index CONCURRENTLY under the same
+--       name before the upgrade (the upgrade note has the statement), and
+--       this file then finds it.
 --
 -- No permission, no grant. Idempotent. No BEGIN/COMMIT: the ledgered runner
 -- wraps the file.

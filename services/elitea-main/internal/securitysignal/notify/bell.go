@@ -18,7 +18,13 @@ package notify
 //
 // A person is named only through securitysignal.Resolve with
 // PurposeNotification (E0.7d1): an erased or erasure-pending subject
-// resolves to nobody, and the text says "a person".
+// resolves to nobody, and the row says "a person". Only a holder of the
+// central view sees the name (meta.subject); a project-scope recipient
+// sees "a person", as the project reads name nobody. The name is never in
+// meta.message. The row keeps the subject's surrogate (meta.subject_ref,
+// never a user id), so the account delete's erasure
+// (securitysignal.UnnameInNotifications) replaces the stored name with
+// "a person" in the same transaction that erases the person.
 
 import (
 	"context"
@@ -111,9 +117,14 @@ type SignalMeta struct {
 	Channels  []string `json:"channels"`
 	Scope     string   `json:"scope"`
 	Link      *string  `json:"link"`
-	// Subject names the person of the signal, or "a person"; absent when
-	// the signal is about no person.
+	// Subject names the person of the signal for a central viewer, else
+	// "a person"; absent when the signal is about no person.
 	Subject string `json:"subject,omitempty"`
+	// SubjectRef is the subject's surrogate (the ledger's pseudonym, never
+	// a user id), for the erasure that unnames the row; absent with no
+	// person.
+	SubjectRef string `json:"subject_ref,omitempty"`
+	// Message is a plain sentence that names nobody.
 	Message string `json:"message"`
 }
 
@@ -151,12 +162,13 @@ func projectOrNull(projectID int64) *int64 {
 	return &projectID
 }
 
-func writeSignalNotification(ctx context.Context, tx pgx.Tx, user int64, route Route, row committed, scope linkScope, subject string) error {
+func writeSignalNotification(ctx context.Context, tx pgx.Tx, user int64, route Route, row committed, scope linkScope, subject subjectOf) error {
 	sig := row.canonical.Signal
 	meta := SignalMeta{
 		Kind: MetaKindSignal, SignalID: row.eventID, SignalType: sig.Type, Severity: string(sig.Severity),
 		Category: sig.Category, ProjectID: projectOrNull(row.projectID), Channels: channelStrings(route.Channels),
-		Scope: scope.kind, Link: scope.link(row.eventID), Subject: subject,
+		Scope: scope.kind, Link: scope.link(row.eventID), Subject: subject.shownTo(scope.kind == ScopeCentral),
+		SubjectRef: subject.ref,
 	}
 	if sig.Confidence != "" {
 		c := string(sig.Confidence)
@@ -166,17 +178,26 @@ func writeSignalNotification(ctx context.Context, tx pgx.Tx, user int64, route R
 	return insertBell(ctx, tx, user, meta.ProjectID, meta)
 }
 
-func writeMoreNotice(ctx context.Context, tx pgx.Tx, user int64, row committed, scope linkScope, hour time.Time) error {
+// writeMoreNotice writes the hour's one notice. It is about the route and
+// the recipient, not about the signal that crossed the cap (a route can
+// span projects), so it is a platform row (no project) in the recipient's
+// own scope: the central signal list for a holder of the central view, no
+// link for anyone else.
+func writeMoreNotice(ctx context.Context, tx pgx.Tx, user int64, centralViewer bool, hour time.Time) error {
+	scope := linkScope{kind: ScopeNone}
+	if centralViewer {
+		scope = linkScope{kind: ScopeCentral}
+	}
 	meta := MoreSignalsMeta{
 		Kind: MetaKindMoreSignals, HourStart: hour, Scope: scope.kind, Link: scope.link(""),
-		Message: "More security signals arrived this hour than this route sends. Open the console to see them all.",
+		Message: "More security signals arrived this hour than this route sends. They are all in the signal list.",
 	}
-	return insertBell(ctx, tx, user, projectOrNull(row.projectID), meta)
+	return insertBell(ctx, tx, user, nil, meta)
 }
 
 // signalMessage is the row's one plain sentence (a client that does not
 // know the type shows meta.message): the severity, the type, where, and
-// the person. No content.
+// whether a person is involved. No content and no name.
 func signalMessage(m SignalMeta) string {
 	var b strings.Builder
 	b.WriteString(capitalize(m.Severity))
@@ -188,9 +209,8 @@ func signalMessage(m SignalMeta) string {
 	} else {
 		b.WriteString(" on the platform")
 	}
-	if m.Subject != "" {
-		b.WriteString(", involving ")
-		b.WriteString(m.Subject)
+	if m.SubjectRef != "" {
+		b.WriteString(", involving a person")
 	}
 	b.WriteString(".")
 	return b.String()
@@ -206,28 +226,48 @@ func capitalize(s string) string {
 const userNameSQL = `
 SELECT coalesce(nullif(btrim(u.name), ''), 'a user') FROM public.auth_core__user AS u WHERE u.id = $1`
 
-// subjectName is how a notification names the signal's actor: the person's
-// display name when the surrogate resolves for a notification, "a person"
-// when it does not (erased, erasure-pending), and "" when the actor is not
-// a person (the system, an agent).
-func subjectName(ctx context.Context, tx pgx.Tx, actor securitysignal.Actor) (string, error) {
-	if actor.Type != "user" && actor.Type != "principal" {
-		return "", nil
+// subjectOf is the person a signal is about, as a notification may show
+// them: ref is the surrogate ("" when the actor is not a person: the
+// system, an agent), name the display name when the surrogate resolves for
+// a notification, else "a person" (erased, erasure-pending).
+type subjectOf struct {
+	ref  string
+	name string
+}
+
+// shownTo is what one recipient's row shows: the name for a central
+// viewer, "a person" for anyone else, nothing with no person.
+func (s subjectOf) shownTo(centralViewer bool) string {
+	switch {
+	case s.ref == "":
+		return ""
+	case centralViewer:
+		return s.name
+	default:
+		return APerson
 	}
+}
+
+func resolveSubject(ctx context.Context, tx pgx.Tx, actor securitysignal.Actor) (subjectOf, error) {
+	if (actor.Type != "user" && actor.Type != "principal") || actor.ID == "" {
+		return subjectOf{}, nil
+	}
+	out := subjectOf{ref: actor.ID, name: APerson}
 	userID, err := securitysignal.Resolve(ctx, tx, actor.ID, securitysignal.PurposeNotification)
 	if errors.Is(err, securitysignal.ErrSubjectNotFound) {
-		return APerson, nil
+		return out, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("resolve the subject: %w", err)
+		return subjectOf{}, fmt.Errorf("resolve the subject: %w", err)
 	}
 	var name string
 	err = tx.QueryRow(ctx, userNameSQL, userID).Scan(&name)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return APerson, nil
+		return out, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("read the subject's name: %w", err)
+		return subjectOf{}, fmt.Errorf("read the subject's name: %w", err)
 	}
-	return name, nil
+	out.name = name
+	return out, nil
 }

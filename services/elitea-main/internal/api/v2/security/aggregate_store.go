@@ -23,9 +23,14 @@ const aggregateScope = `
    AND ($1::bigint IS NULL OR s.project_id = $1)
    AND s.occurred_at >= $2 AND s.occurred_at < $3`
 
-// $4 the bucket width; buckets are aligned on the range start.
+// $4 the bucket width. Buckets are aligned on a fixed origin (UTC
+// midnight of 2001-01-01, a Monday), not on the range start: a refresh a
+// minute later moves the range but not the bucket edges, so the same hour
+// of signals always lands in the same bucket, and a 1d bucket starts at
+// UTC midnight.
 const aggregateSeriesSQL = `
-SELECT date_bin($4::interval, s.occurred_at, $2::timestamptz) AS bucket_start, s.category, s.severity, count(*)
+SELECT date_bin($4::interval, s.occurred_at, TIMESTAMPTZ '2001-01-01 00:00:00+00') AS bucket_start,
+       s.category, s.severity, count(*)
 ` + aggregateScope + `
  GROUP BY 1, 2, 3
  ORDER BY 1, 2, 3`
@@ -55,24 +60,46 @@ SELECT count(*)
 
 // The source is the detector's component, else the origin (a fact Main
 // recorded itself has neither and reads as server). Only this query reads
-// the chained form.
+// the chained form, and decoding it is the expensive part of an overview:
+// it decodes at most the newest SourceSampleRows signals of the range
+// (the 0338 index on occurred_at DESC, id DESC walks them in order), so a
+// 90-day range over a large ledger costs a bounded scan, not one JSON
+// parse per row of the range. $5 is the sample size.
 const aggregateTopSourcesSQL = `
+WITH sample AS (
+    SELECT s.canonical
+      FROM elitea_runtime.security_signals AS s
+     WHERE s.signal_type <> 'chain.epoch_link'
+       AND ($1::bigint IS NULL OR s.project_id = $1)
+       AND s.occurred_at >= $2 AND s.occurred_at < $3
+     ORDER BY s.occurred_at DESC, s.id DESC
+     LIMIT $5
+)
 SELECT coalesce(nullif(c.d #>> '{signal,detector,component}', ''),
                 nullif(c.d #>> '{signal,origin}', ''), 'server') AS source, count(*)
-  FROM elitea_runtime.security_signals AS s
- CROSS JOIN LATERAL (SELECT convert_from(s.canonical, 'UTF8')::jsonb AS d) AS c
- WHERE s.signal_type <> 'chain.epoch_link'
-   AND ($1::bigint IS NULL OR s.project_id = $1)
-   AND s.occurred_at >= $2 AND s.occurred_at < $3
+  FROM sample
+ CROSS JOIN LATERAL (SELECT convert_from(sample.canonical, 'UTF8')::jsonb AS d) AS c
  GROUP BY 1
  ORDER BY 2 DESC, 1
  LIMIT $4`
+
+// SourceSampleRows bounds the signals the top sources decode: the newest
+// this many of the range.
+const SourceSampleRows = 100_000
+
+// aggregateTimeoutSQL bounds every statement of one overview read.
+const aggregateTimeoutSQL = `SET LOCAL statement_timeout = '15s'`
 
 // Aggregate counts one range in one read-only, repeatable-read transaction,
 // so the series, the top lists and the open count agree.
 func (s *PostgresStore) Aggregate(ctx context.Context, q AggregateQuery) (AggregateCounts, error) {
 	var out AggregateCounts
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		// One overview may not hold a pool connection for long: past the
+		// limit it fails (500) and frees the connection.
+		if _, err := tx.Exec(ctx, aggregateTimeoutSQL); err != nil {
+			return fmt.Errorf("statement timeout: %w", err)
+		}
 		var err error
 		if out.Series, err = collect(ctx, tx, aggregateSeriesSQL, func(row pgx.CollectableRow) (SeriesPoint, error) {
 			var p SeriesPoint
@@ -97,7 +124,7 @@ func (s *PostgresStore) Aggregate(ctx context.Context, q AggregateQuery) (Aggreg
 		if out.TopSources, err = collect(ctx, tx, aggregateTopSourcesSQL, func(row pgx.CollectableRow) (SourceCount, error) {
 			var c SourceCount
 			return c, row.Scan(&c.Source, &c.Count)
-		}, q.ProjectID, q.Since, q.Until, q.TopN); err != nil {
+		}, q.ProjectID, q.Since, q.Until, q.TopN, SourceSampleRows); err != nil {
 			return fmt.Errorf("top sources: %w", err)
 		}
 		if err := tx.QueryRow(ctx, aggregateOpenHighSQL, q.ProjectID, q.Since, q.Until).Scan(&out.OpenHighSeverity); err != nil {

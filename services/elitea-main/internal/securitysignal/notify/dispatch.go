@@ -262,7 +262,7 @@ func (d *Dispatcher) page(ctx context.Context, from *position) (DispatchResult, 
 		if from != nil {
 			start = *from
 		}
-		rows, err := readPage(ctx, tx, start, d.batch)
+		rows, err := readPage(ctx, tx, start, highWater, d.batch)
 		if err != nil {
 			return err
 		}
@@ -314,7 +314,9 @@ func readCursor(ctx context.Context, tx pgx.Tx) (time.Time, error) {
 	return at, nil
 }
 
-func readPage(ctx context.Context, tx pgx.Tx, from position, limit int) ([]committed, error) {
+// readPage reads one page after from. highWater is the mark before this
+// pass: a row at or below it was seen by an earlier pass (the overlap).
+func readPage(ctx context.Context, tx pgx.Tx, from position, highWater time.Time, limit int) ([]committed, error) {
 	rows, err := tx.Query(ctx, pageSQL, from.at, from.id, limit)
 	if err != nil {
 		return nil, fmt.Errorf("read the ledger: %w", err)
@@ -336,7 +338,11 @@ func readPage(ctx context.Context, tx pgx.Tx, from position, limit int) ([]commi
 		if err := json.Unmarshal(r.body, &r.canonical); err != nil {
 			// A row that does not decode cannot be matched; it stays in the
 			// ledger and the console. It must not stop every later signal.
-			slog.ErrorContext(ctx, "security signal row does not decode; not notified", "ledger_id", r.id, "err", err)
+			// It is logged once, by the pass that first reads it: the
+			// overlap reads it again for a minute, and that is no news.
+			if r.recordedAt.After(highWater) {
+				slog.ErrorContext(ctx, "security signal row does not decode; not notified", "ledger_id", r.id, "err", err)
+			}
 			r.canonical = securitysignal.Canonical{}
 		}
 		out = append(out, r.committed)
@@ -400,7 +406,7 @@ func (w *pageWriter) deliver(ctx context.Context, row committed) (DispatchResult
 	if len(matched) == 0 {
 		return res, nil
 	}
-	var subject *string
+	var subject *subjectOf
 	for _, route := range matched {
 		if !slices.Contains(route.Channels, ChannelBell) {
 			continue
@@ -411,7 +417,7 @@ func (w *pageWriter) deliver(ctx context.Context, row committed) (DispatchResult
 		}
 		for _, user := range users {
 			if subject == nil {
-				name, err := subjectName(ctx, w.tx, row.canonical.Actor)
+				name, err := resolveSubject(ctx, w.tx, row.canonical.Actor)
 				if err != nil {
 					return res, err
 				}
@@ -465,7 +471,7 @@ UPDATE elitea_runtime.security_signal_notification_deliveries
 // whole UTC hour of the pass; the counter row is stored, so a pass after a
 // restart in the same hour counts on from it. Floor-type signals count in
 // their own class.
-func (w *pageWriter) deliverOne(ctx context.Context, route Route, row committed, view SignalView, user int64, subject string) (DispatchResult, error) {
+func (w *pageWriter) deliverOne(ctx context.Context, route Route, row committed, view SignalView, user int64, subject subjectOf) (DispatchResult, error) {
 	var res DispatchResult
 	tag, err := w.tx.Exec(ctx, claimDeliverySQL, route.ID, row.eventID, user)
 	if err != nil {
@@ -494,7 +500,7 @@ func (w *pageWriter) deliverOne(ctx context.Context, route Route, row committed,
 		}
 		res.Notified++
 	case !noticeSent:
-		if err := writeMoreNotice(ctx, w.tx, user, row, scope, hour); err != nil {
+		if err := writeMoreNotice(ctx, w.tx, user, w.central[user], hour); err != nil {
 			return res, err
 		}
 		if _, err := w.tx.Exec(ctx, countNoticeSQL, route.ID, user, hour, class); err != nil {

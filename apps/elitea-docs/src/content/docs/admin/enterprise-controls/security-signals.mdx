@@ -40,10 +40,10 @@ A signal's `signal_id` is the event id of its audit envelope. The detail respons
 `GET /api/v2/admin/security_signals/aggregates` (central, `security.signals.view`) and `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}/aggregates` (that project only, for its admins) return counts for a time range:
 
 - a series of counts per time bucket, by category and severity
-- the projects, agents and sources with the most signals (the top 10 of each)
+- the projects, agents and sources with the most signals (the top 10 of each; the sources are counted over the newest 100 000 signals of the range)
 - the number of `high` and `critical` signals in the range
 
-The range is `since` to `until` (RFC 3339). By default it is the 24 hours before now, and it can be at most 90 days. The `bucket` is one of `15m`, `1h` (the default), `6h` or `1d`; any other value falls back to `1h`. On the central route, `project_id` narrows the counts to one project (`0` is the platform's own signals). The project route takes no `project_id`: it counts its own project only.
+The range is `since` to `until` (RFC 3339). By default it is the 24 hours before now, and it can be at most 90 days. The `bucket` is one of `15m`, `1h` (the default), `6h` or `1d`; any other value falls back to `1h`. Buckets have fixed edges in UTC (a `1d` bucket starts at midnight UTC), so refreshing does not move them. One request may run for at most 15 seconds. On the central route, `project_id` narrows the counts to one project (`0` is the platform's own signals). The project route takes no `project_id`: it counts its own project only.
 
 ### Look up a notice reference
 
@@ -114,9 +114,9 @@ A route can narrow itself to certain categories or projects. Its recipients are 
 
 Every replica of elitea-main checks the ledger every 5 seconds for new signals, and one replica at a time does the work. Each new signal is matched against the routes. For a route that lists the `bell` channel, each recipient gets one notification in the in-app bell (see [Notifications](/menus/settings/notifications)). A signal is never notified twice to the same recipient by the same route, even after a restart or when two replicas run at once. Signals that were already in the ledger when you upgraded are not notified.
 
-The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only when that person can still be named. If the person's account was erased, or is waiting to be erased, the notification says "a person". For a recipient who holds `security.signals.view`, the notification links to the signal in the admin console once the console has its signals page (a later release); until then it has no link. Anyone else named on a route gets the signal's project and never a link to the central view.
+The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only to a recipient who holds `security.signals.view`, and only when that person can still be named. Anyone else, and anyone reading a notification about a person whose account was erased or is waiting to be erased, sees "a person". When an account is deleted, the name already stored in notifications becomes "a person" in the same step. The sentence itself never names anyone. For a recipient who holds `security.signals.view`, the notification links to the signal in the admin console once the console has its signals page (a later release); until then it has no link. Anyone else named on a route gets the signal's project and never a link to the central view.
 
-The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour, which links to the signal list. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
+The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour. It belongs to no project, and for a holder of `security.signals.view` it links to the signal list. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
 
 To run a delivery pass at once, for example while you investigate a missed notification, call `POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run` (needs `platform.operations.manage`). It runs the same pass as the background loop and returns counts only: the signals examined, the notifications and notices written, and the deliveries suppressed.
 

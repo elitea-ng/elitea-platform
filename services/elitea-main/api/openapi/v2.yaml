@@ -13963,7 +13963,7 @@ components:
             type: object
             required: [bucket_start, category, severity, count]
             properties:
-              bucket_start: { type: string, format: date-time }
+              bucket_start: { type: string, format: date-time, description: 'The start of the bucket. Buckets are aligned on UTC midnight of 2001-01-01, so the same signals always fall in the same bucket and a 1d bucket starts at UTC midnight.' }
               category: { type: string }
               severity: { type: string }
               count: { type: integer, format: int64 }
@@ -13990,7 +13990,8 @@ components:
           description: >
             At most 10 sources by signal count: the component of the detector
             that raised the signal, or the origin (server, client,
-            client_attested) of a signal with no detector.
+            client_attested) of a signal with no detector. Counted over the
+            newest 100 000 signals of the range.
           items:
             type: object
             required: [source, count]

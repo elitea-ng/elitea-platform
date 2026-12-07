@@ -8,7 +8,7 @@
   `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}/aggregates`,
   `GET /api/v2/admin/security_signals/references/{reference}` and
   `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}/references/{reference}`.
-- The client contract moves to 1.89. No client operation changes.
+- The client contract moves to 1.97. No client operation changes.
 
 **Who is affected.** Nobody needs to act. Nothing is migrated for these
 routes, and no existing route changes.
