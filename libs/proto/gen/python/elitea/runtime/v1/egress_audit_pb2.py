@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n$elitea/runtime/v1/egress_audit.proto\x12\x11\x65litea.runtime.v1\"r\n\x13\x45gressHostReachedV1\x12\x0c\n\x04host\x18\x01 \x01(\t\x12\x0c\n\x04port\x18\x02 \x01(\r\x12\x13\n\x0b\x63onnections\x18\x03 \x01(\x03\x12\x10\n\x08\x62ytes_up\x18\x04 \x01(\x03\x12\x12\n\nbytes_down\x18\x05 \x01(\x03J\x04\x08\x06\x10\x0b\"V\n\x13\x45gressHostRefusedV1\x12\x0c\n\x04host\x18\x01 \x01(\t\x12\x0c\n\x04port\x18\x02 \x01(\r\x12\x0e\n\x06reason\x18\x03 \x01(\t\x12\r\n\x05\x63ount\x18\x04 \x01(\x03J\x04\x08\x05\x10\x0b\"\xf5\x02\n\x19ReportRunSummaryRequestV1\x12\x12\n\nreplica_id\x18\x01 \x01(\t\x12\x14\n\x0c\x65xecution_id\x18\x02 \x01(\t\x12\x12\n\nproject_id\x18\x03 \x01(\x03\x12\r\n\x05\x66inal\x18\x04 \x01(\x08\x12\x18\n\x10replica_shutdown\x18\x05 \x01(\x08\x12\x1d\n\x15token_expires_at_unix\x18\x06 \x01(\x03\x12\x13\n\x0b\x63onnections\x18\x07 \x01(\x03\x12\x10\n\x08\x62ytes_up\x18\x08 \x01(\x03\x12\x12\n\nbytes_down\x18\t \x01(\x03\x12=\n\rhosts_reached\x18\n \x03(\x0b\x32&.elitea.runtime.v1.EgressHostReachedV1\x12=\n\rhosts_refused\x18\x0b \x03(\x0b\x32&.elitea.runtime.v1.EgressHostRefusedV1\x12\x13\n\x0bother_hosts\x18\x0c \x01(\x03J\x04\x08\r\x10\x15\"\"\n\x1aReportRunSummaryResponseV1J\x04\x08\x01\x10\x06\x32\x85\x01\n\x12\x45gressAuditService\x12o\n\x10ReportRunSummary\x12,.elitea.runtime.v1.ReportRunSummaryRequestV1\x1a-.elitea.runtime.v1.ReportRunSummaryResponseV1BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n$elitea/runtime/v1/egress_audit.proto\x12\x11\x65litea.runtime.v1\"r\n\x13\x45gressHostReachedV1\x12\x0c\n\x04host\x18\x01 \x01(\t\x12\x0c\n\x04port\x18\x02 \x01(\r\x12\x13\n\x0b\x63onnections\x18\x03 \x01(\x03\x12\x10\n\x08\x62ytes_up\x18\x04 \x01(\x03\x12\x12\n\nbytes_down\x18\x05 \x01(\x03J\x04\x08\x06\x10\x0b\"V\n\x13\x45gressHostRefusedV1\x12\x0c\n\x04host\x18\x01 \x01(\t\x12\x0c\n\x04port\x18\x02 \x01(\r\x12\x0e\n\x06reason\x18\x03 \x01(\t\x12\r\n\x05\x63ount\x18\x04 \x01(\x03J\x04\x08\x05\x10\x0b\"\xf5\x02\n\x19ReportRunSummaryRequestV1\x12\x12\n\nreplica_id\x18\x01 \x01(\t\x12\x14\n\x0c\x65xecution_id\x18\x02 \x01(\t\x12\x12\n\nproject_id\x18\x03 \x01(\x03\x12\r\n\x05\x66inal\x18\x04 \x01(\x08\x12\x18\n\x10replica_shutdown\x18\x05 \x01(\x08\x12\x1d\n\x15token_expires_at_unix\x18\x06 \x01(\x03\x12\x13\n\x0b\x63onnections\x18\x07 \x01(\x03\x12\x10\n\x08\x62ytes_up\x18\x08 \x01(\x03\x12\x12\n\nbytes_down\x18\t \x01(\x03\x12=\n\rhosts_reached\x18\n \x03(\x0b\x32&.elitea.runtime.v1.EgressHostReachedV1\x12=\n\rhosts_refused\x18\x0b \x03(\x0b\x32&.elitea.runtime.v1.EgressHostRefusedV1\x12\x13\n\x0bother_hosts\x18\x0c \x01(\x03J\x04\x08\r\x10\x15\"\"\n\x1aReportRunSummaryResponseV1J\x04\x08\x01\x10\x06\"\x8d\x02\n\x0e\x45gressSignalV1\x12\x10\n\x08\x65vent_id\x18\x01 \x01(\t\x12\x33\n\x04type\x18\x02 \x01(\x0e\x32%.elitea.runtime.v1.EgressSignalTypeV1\x12\x0e\n\x06reason\x18\x03 \x01(\t\x12\x0c\n\x04host\x18\x04 \x01(\t\x12\x0c\n\x04port\x18\x05 \x01(\r\x12\x14\n\x0c\x65xecution_id\x18\x06 \x01(\t\x12\x12\n\nproject_id\x18\x07 \x01(\x03\x12\x12\n\nclient_key\x18\x08 \x01(\t\x12\r\n\x05\x63ount\x18\t \x01(\x03\x12\x1a\n\x12\x66irst_seen_unix_ms\x18\n \x01(\x03\x12\x19\n\x11last_seen_unix_ms\x18\x0b \x01(\x03J\x04\x08\x0c\x10\x15\"f\n\x16ReportSignalsRequestV1\x12\x12\n\nreplica_id\x18\x01 \x01(\t\x12\x32\n\x07signals\x18\x02 \x03(\x0b\x32!.elitea.runtime.v1.EgressSignalV1J\x04\x08\x03\x10\x0b\"B\n\x17ReportSignalsResponseV1\x12\x10\n\x08\x61\x63\x63\x65pted\x18\x01 \x01(\x05\x12\x0f\n\x07refused\x18\x02 \x01(\x05J\x04\x08\x03\x10\x0b*\xb4\x01\n\x12\x45gressSignalTypeV1\x12%\n!EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED\x10\x00\x12&\n\"EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED\x10\x01\x12&\n\"EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT\x10\x02\x12\'\n#EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID\x10\x03\x32\xed\x01\n\x12\x45gressAuditService\x12o\n\x10ReportRunSummary\x12,.elitea.runtime.v1.ReportRunSummaryRequestV1\x1a-.elitea.runtime.v1.ReportRunSummaryResponseV1\x12\x66\n\rReportSignals\x12).elitea.runtime.v1.ReportSignalsRequestV1\x1a*.elitea.runtime.v1.ReportSignalsResponseV1BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -32,6 +32,8 @@ _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'elitea.runtime.v1.egress_au
 if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._loaded_options = None
   _globals['DESCRIPTOR']._serialized_options = b'ZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1'
+  _globals['_EGRESSSIGNALTYPEV1']._serialized_start=1120
+  _globals['_EGRESSSIGNALTYPEV1']._serialized_end=1300
   _globals['_EGRESSHOSTREACHEDV1']._serialized_start=59
   _globals['_EGRESSHOSTREACHEDV1']._serialized_end=173
   _globals['_EGRESSHOSTREFUSEDV1']._serialized_start=175
@@ -40,6 +42,12 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_REPORTRUNSUMMARYREQUESTV1']._serialized_end=637
   _globals['_REPORTRUNSUMMARYRESPONSEV1']._serialized_start=639
   _globals['_REPORTRUNSUMMARYRESPONSEV1']._serialized_end=673
-  _globals['_EGRESSAUDITSERVICE']._serialized_start=676
-  _globals['_EGRESSAUDITSERVICE']._serialized_end=809
+  _globals['_EGRESSSIGNALV1']._serialized_start=676
+  _globals['_EGRESSSIGNALV1']._serialized_end=945
+  _globals['_REPORTSIGNALSREQUESTV1']._serialized_start=947
+  _globals['_REPORTSIGNALSREQUESTV1']._serialized_end=1049
+  _globals['_REPORTSIGNALSRESPONSEV1']._serialized_start=1051
+  _globals['_REPORTSIGNALSRESPONSEV1']._serialized_end=1117
+  _globals['_EGRESSAUDITSERVICE']._serialized_start=1303
+  _globals['_EGRESSAUDITSERVICE']._serialized_end=1540
 # @@protoc_insertion_point(module_scope)

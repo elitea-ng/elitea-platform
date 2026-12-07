@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	EgressAuditService_ReportRunSummary_FullMethodName = "/elitea.runtime.v1.EgressAuditService/ReportRunSummary"
+	EgressAuditService_ReportSignals_FullMethodName    = "/elitea.runtime.v1.EgressAuditService/ReportSignals"
 )
 
 // EgressAuditServiceClient is the client API for EgressAuditService service.
@@ -41,6 +42,13 @@ const (
 // when the merge window closes.
 type EgressAuditServiceClient interface {
 	ReportRunSummary(ctx context.Context, in *ReportRunSummaryRequestV1, opts ...grpc.CallOption) (*ReportRunSummaryResponseV1, error)
+	// ReportSignals reports the proxy's refusals while a run is live (ADR-0058
+	// section 3, story E3.6): one signal per refusal reason per run per
+	// window, aggregated by the proxy. Same listener, same client identity
+	// allowlist as ReportRunSummary. Each signal carries an event id the proxy
+	// minted when the window closed, so a retried request stores nothing
+	// twice.
+	ReportSignals(ctx context.Context, in *ReportSignalsRequestV1, opts ...grpc.CallOption) (*ReportSignalsResponseV1, error)
 }
 
 type egressAuditServiceClient struct {
@@ -55,6 +63,16 @@ func (c *egressAuditServiceClient) ReportRunSummary(ctx context.Context, in *Rep
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ReportRunSummaryResponseV1)
 	err := c.cc.Invoke(ctx, EgressAuditService_ReportRunSummary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *egressAuditServiceClient) ReportSignals(ctx context.Context, in *ReportSignalsRequestV1, opts ...grpc.CallOption) (*ReportSignalsResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportSignalsResponseV1)
+	err := c.cc.Invoke(ctx, EgressAuditService_ReportSignals_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -80,6 +98,13 @@ func (c *egressAuditServiceClient) ReportRunSummary(ctx context.Context, in *Rep
 // when the merge window closes.
 type EgressAuditServiceServer interface {
 	ReportRunSummary(context.Context, *ReportRunSummaryRequestV1) (*ReportRunSummaryResponseV1, error)
+	// ReportSignals reports the proxy's refusals while a run is live (ADR-0058
+	// section 3, story E3.6): one signal per refusal reason per run per
+	// window, aggregated by the proxy. Same listener, same client identity
+	// allowlist as ReportRunSummary. Each signal carries an event id the proxy
+	// minted when the window closed, so a retried request stores nothing
+	// twice.
+	ReportSignals(context.Context, *ReportSignalsRequestV1) (*ReportSignalsResponseV1, error)
 	mustEmbedUnimplementedEgressAuditServiceServer()
 }
 
@@ -92,6 +117,9 @@ type UnimplementedEgressAuditServiceServer struct{}
 
 func (UnimplementedEgressAuditServiceServer) ReportRunSummary(context.Context, *ReportRunSummaryRequestV1) (*ReportRunSummaryResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReportRunSummary not implemented")
+}
+func (UnimplementedEgressAuditServiceServer) ReportSignals(context.Context, *ReportSignalsRequestV1) (*ReportSignalsResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportSignals not implemented")
 }
 func (UnimplementedEgressAuditServiceServer) mustEmbedUnimplementedEgressAuditServiceServer() {}
 func (UnimplementedEgressAuditServiceServer) testEmbeddedByValue()                            {}
@@ -132,6 +160,24 @@ func _EgressAuditService_ReportRunSummary_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _EgressAuditService_ReportSignals_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportSignalsRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(EgressAuditServiceServer).ReportSignals(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: EgressAuditService_ReportSignals_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(EgressAuditServiceServer).ReportSignals(ctx, req.(*ReportSignalsRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // EgressAuditService_ServiceDesc is the grpc.ServiceDesc for EgressAuditService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -142,6 +188,10 @@ var EgressAuditService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportRunSummary",
 			Handler:    _EgressAuditService_ReportRunSummary_Handler,
+		},
+		{
+			MethodName: "ReportSignals",
+			Handler:    _EgressAuditService_ReportSignals_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
