@@ -287,5 +287,6 @@ func TestClientApplicationVersionAddressesPlatformMCPThroughARef(t *testing.T) {
 			require.EqualValues(t, 7, tool["toolkit_ref"].(map[string]any)["toolkit_id"])
 		}
 	}
-	require.Greater(t, platforms, 1, "internal_mcp selects every implemented builder")
+	require.Equal(t, 1, platforms, "internal_mcp selects the unified Elitea Builder server")
+	require.True(t, refs[ClientToolkitRef(identity, 0, "mcp_elitea_internal_builder")])
 }

@@ -297,6 +297,11 @@ func (h *Handler) callToolWithObservers(r *http.Request, schema string, s scope,
 			return newResult(message.ID, refused)
 		}
 	}
+	if claims, ok := InternalOBOClaimsFromContext(r.Context()); ok {
+		if refusal := AuthorizeOBOOperation(claims, projectID, s.category, target); refusal != nil {
+			return newResult(message.ID, oboRefusalResult(refusal))
+		}
+	}
 	if result, internal := h.callInternalTarget(r, projectID, target, params.Arguments); internal {
 		return newResult(message.ID, result)
 	}
@@ -352,6 +357,11 @@ func (h *Handler) callToolWithObservers(r *http.Request, schema string, s scope,
 // executeRemoteToolkitTool, in process) go through, so the two cannot disagree
 // about which executor, permission or project clamp an operation gets.
 func (h *Handler) callInternalTarget(r *http.Request, projectID int64, target Tool, arguments map[string]any) (map[string]any, bool) {
+	if claims, ok := InternalOBOClaimsFromContext(r.Context()); ok {
+		if refusal := AuthorizeOBOOperation(claims, projectID, "", target); refusal != nil {
+			return oboRefusalResult(refusal), true
+		}
+	}
 	switch {
 	case target.internalDiscoveryOperation != "":
 		return h.callInternalDiscoveryTool(r, projectID, target, arguments), true
@@ -373,6 +383,8 @@ func (h *Handler) callInternalTarget(r *http.Request, projectID int64, target To
 		return h.callInternalProjectContextTool(r, projectID, target, arguments), true
 	case target.internalSecretOperation != "":
 		return h.callInternalSecretTool(r, projectID, target, arguments), true
+	case target.internalBuilderOperation != "":
+		return h.callInternalBuilderTool(r, projectID, target, arguments), true
 	default:
 		return nil, false
 	}

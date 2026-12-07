@@ -44,7 +44,7 @@ func (p *chatHandlerProbe) UpdateEntitySettings(w http.ResponseWriter, r *http.R
 
 func TestInternalChatCatalogAndEveryHandlerOperation(t *testing.T) {
 	tools, err := (postgresToolSource{}).tools(context.Background(), `"p_7"`, scope{kind: scopeCategory, category: internalChatCategory})
-	if err != nil || len(tools) != 12 {
+	if err != nil || len(tools) != 13 {
 		t.Fatalf("catalog: %d %v", len(tools), err)
 	}
 	fixtures := map[internalChatOperation]struct {
@@ -62,6 +62,7 @@ func TestInternalChatCatalogAndEveryHandlerOperation(t *testing.T) {
 		internalChatFoldersList:          {"GET", map[string]any{"grouped": true}},
 		internalChatFolderCreate:         {"POST", map[string]any{"name": "Folder"}},
 		internalChatFolderUpdate:         {"PUT", map[string]any{"folder_id": 15, "name": "Rename", "position": 10}},
+		internalChatTraceSteps:           {"GET", map[string]any{"conversation_id": 12, "limit": 5}},
 	}
 	for _, tool := range tools {
 		if tool.internalChatOperation == internalChatSend {
@@ -73,7 +74,11 @@ func TestInternalChatCatalogAndEveryHandlerOperation(t *testing.T) {
 				t.Fatal("unreviewed operation")
 			}
 			probe := &chatHandlerProbe{}
-			executor := &handlerInternalChatExecutor{probe, probe}
+			executor := &handlerInternalChatExecutor{
+				conversations: probe,
+				folders:       probe,
+				traces:        stubChatTraceReader{},
+			}
 			ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "99", TokenID: "99", UserID: "41", AuthType: "token"})
 			result, err := executor.Execute(ctx, 7, 41, tool.internalChatOperation, f.args)
 			if err != nil || result.status != 200 || probe.calls != 1 {
@@ -107,7 +112,7 @@ func TestInternalChatSchemaRejectsForgedAuthorityAndMalformedArguments(t *testin
 		{"name": "New chat", "author_id": 8}, {"name": "New chat", "owner_id": 8}, {"name": "New chat", "is_private": "false"}, {"name": "New chat", "participants": map[string]any{}}, {"name": "No", "participants": []any{}},
 	} {
 		probe := &chatHandlerProbe{}
-		executor := &handlerInternalChatExecutor{probe, probe}
+		executor := &handlerInternalChatExecutor{conversations: probe, folders: probe}
 		result, err := executor.Execute(context.Background(), 7, 41, internalChatCreate, args)
 		if err != nil || result.status != 400 || probe.calls != 0 {
 			t.Fatalf("unsafe arguments reached handler: %+v %v", result, err)
@@ -122,7 +127,7 @@ func TestInternalChatProtocolUsesExactPermissionAndEndpointAuthority(t *testing.
 			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{tool.permission}}}
 			h := NewHandler(nil, nil, nil, permissions)
 			h.source = staticSource(tool)
-			h.internalChat = &handlerInternalChatExecutor{probe, probe}
+			h.internalChat = &handlerInternalChatExecutor{conversations: probe, folders: probe}
 			router := chi.NewRouter()
 			router.Use(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -153,7 +158,7 @@ func TestInternalChatProtocolSuccessfulMutationUsesSharedHandler(t *testing.T) {
 	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{tool.permission}}}
 	h := NewHandler(nil, nil, nil, permissions)
 	h.source = staticSource(tool)
-	h.internalChat = &handlerInternalChatExecutor{probe, probe}
+	h.internalChat = &handlerInternalChatExecutor{conversations: probe, folders: probe}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

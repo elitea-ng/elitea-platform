@@ -49,6 +49,15 @@ describe('useEditPipelineVersionFields', () => {
     });
   });
 
+  it('normalizes legacy builder aliases into internal_mcp when hydrating internalTools', () => {
+    const legacy = {
+      ...VERSION,
+      meta: { step_limit: 40, internal_tools: ['skills_builder', 'project_context_builder', 'planner'] },
+    } as unknown as ApplicationVersionDetail;
+    const { result } = renderHook(() => useEditPipelineVersionFields(legacy));
+    expect(result.current.fields.internalTools).toEqual(['internal_mcp', 'planner']);
+  });
+
   /** `tags.name` is NOT NULL, so a nameless entry cannot be stored and has no label to show. */
   it('drops a nameless tag and fills a missing tag id with 0', () => {
     const odd = { ...VERSION, tags: [{ name: null }, { name: 'ops' }] } as unknown as ApplicationVersionDetail;
