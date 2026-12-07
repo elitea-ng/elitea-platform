@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Un proprio modello (cloud)",
   "workspace.settings.modelPinned": "{{model}} (fissato)",
   "workspace.settings.context": "Contesto",
-  "workspace.model.own": "Modello proprio dell’agente ({{model}})"
+  "workspace.model.own": "Modello proprio dell’agente ({{model}})",
+  "workspace.turnError.noSupportRef": "Non è disponibile alcun riferimento per l’assistenza per questo errore. Comunica all’amministratore il codice di errore, l’ID di esecuzione se visualizzato e l’ora in cui si è verificato."
 }

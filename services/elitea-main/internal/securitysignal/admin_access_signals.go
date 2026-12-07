@@ -361,7 +361,10 @@ func InstallAuditSignals(ingester *Ingester) (uninstall func()) {
 	}
 	return securityaudit.InstallFilteredAppendObserver(ingester.observeAppend, observes,
 		securityaudit.TypeAdminAccessChanged, securityaudit.TypeAdminElevation, securityaudit.TypeDecision,
-		securityaudit.TypeConfigChanged, securityaudit.TypeAgentSession)
+		securityaudit.TypeConfigChanged, securityaudit.TypeAgentSession,
+		// The rejected approval and the breaker trip (ADR-0058 E3.7a, E3.7b,
+		// runtime_safety_signals.go).
+		securityaudit.TypeAgentApproval, securityaudit.TypeAgentBreaker)
 }
 
 // observes narrows the decision events to the refused sealed sign-in and the
@@ -377,6 +380,8 @@ func observes(e securityaudit.SecurityEvent) bool {
 		return isCredentialDenial(e)
 	case securityaudit.TypeConfigChanged:
 		return len(securityaudit.ControlDisabledChanges(e)) > 0 || len(securityaudit.SinkWidenedChanges(e)) > 0
+	case securityaudit.TypeAgentApproval, securityaudit.TypeAgentBreaker:
+		return observesRuntimeSafety(e)
 	}
 	return true
 }
@@ -401,6 +406,9 @@ func DeriveSignal(e securityaudit.SecurityEvent) (Input, bool) {
 func DeriveSignals(e securityaudit.SecurityEvent) []Input {
 	if in, ok := DeriveSignal(e); ok {
 		return []Input{in}
+	}
+	if out := DeriveRuntimeSafetySignals(e); len(out) > 0 {
+		return out
 	}
 	return append(DeriveControlDisabledSignals(e), DeriveSinkChangedSignals(e)...)
 }

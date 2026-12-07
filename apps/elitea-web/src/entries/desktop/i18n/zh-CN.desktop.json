@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "自有模型（云端）",
   "workspace.settings.modelPinned": "{{model}}（已固定）",
   "workspace.settings.context": "上下文",
-  "workspace.model.own": "智能体自有模型（{{model}}）"
+  "workspace.model.own": "智能体自有模型（{{model}}）",
+  "workspace.turnError.noSupportRef": "此故障没有可用的支持参考编号。请将错误代码、显示的执行 ID 以及发生时间告知管理员。"
 }

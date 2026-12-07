@@ -379,6 +379,7 @@ export function LiveReply({
       avatar={avatar}
       status={status}
       error={turn.phase === 'failed' ? (noticeExplains ? BLOCKED_STOPPED : (turn.error?.message ?? null)) : null}
+      supportRef={turn.phase === 'failed' ? (turn.error?.supportRef ?? null) : null}
       actions={<RowActions actions={actions} />}
       footer={
         <>
