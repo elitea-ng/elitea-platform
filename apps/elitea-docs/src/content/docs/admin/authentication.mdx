@@ -227,14 +227,14 @@ Each replica of the main service reads the policy again after at most 15 seconds
 
 ### Evidence
 
-Each session has a reference number that is not secret (`browser_sessions.ref`). The platform writes one audit event for each step of a session's life:
+Each session has a reference number that is not secret (`browser_sessions.ref`, or `form_sessions.ref` for a Form sign-in, from the same sequence). The platform writes one audit event for each step of a session's life, for single sign-on, Form and sealed sessions alike (`entity_name` starts with `provider=oidc`, `saml`, `form` or `sealed`):
 
 | Action | When |
 | --- | --- |
 | `session.start` | A browser signed in. |
 | `session.expire` | The session passed its idle timeout or its absolute lifetime. `entity_name` gives the reason, `idle` or `absolute`. |
 | `session.logout` | The user signed out. |
-| `session.revoke` | The server ended the session: for example, an administrator deactivated the user, or SCIM deprovisioned them. |
+| `session.revoke` | The server ended the session: for example, an administrator deactivated the user, or SCIM deprovisioned them. Single sign-on and sealed sessions only: a Form session of a deactivated person stops authenticating at its next request, and its end is recorded as an expiry or a sign-out. |
 
 ```json
 {

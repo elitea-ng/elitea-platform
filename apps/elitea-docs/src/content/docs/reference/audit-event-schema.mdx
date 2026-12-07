@@ -171,7 +171,7 @@ The `event_type` of an `admin_audit` event is one of these. The list is one voca
 | `agent` | User | An agent or desktop action: a local turn, a remote toolkit call, a workspace handoff, a metered web tool call. |
 | `tool` | User | The egress decisions of a tool call. |
 | `chat` | User | A steering message into a running conversation. |
-| `session` | User | A browser session starting, signing out, being revoked or expiring (`session.start`, `session.logout`, `session.revoke`, `session.expire`). |
+| `session` | User | A browser session starting, signing out, being revoked or expiring (`session.start`, `session.logout`, `session.revoke`, `session.expire`), for single sign-on, Form and sealed sign-ins (`entity_name` `provider=oidc`, `saml`, `form` or `sealed`). |
 | `retention` | User | A retention policy change or override. |
 | `legal_hold` | User | A legal hold placed or released. |
 | `schedule` | System | Work the platform started on a schedule: a scheduled pipeline run, a kill switch self-test, a scheduled handoff. |
