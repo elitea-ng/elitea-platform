@@ -1,9 +1,9 @@
 ---
 title: "Client telemetry"
-description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, the forward to the collector and the recent window, and the outcome kinds the desktop app records."
+description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, the forward to the collector and the recent window, how the mobile app reports, and the outcome kinds the desktop app records."
 ---
 
-The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the forward to the deployment's telemetry collector and the recent window are in place, and the reporters in each app come in later releases, so no app sends a report yet.
+The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the forward to the deployment's telemetry collector and the recent window are in place, the mobile app has its reporter (see [The mobile app](#the-mobile-app)), and the web and desktop reporters come in later releases.
 
 ## The policy
 
@@ -135,6 +135,39 @@ Main's metrics listener serves six counters. Their only label is `reason`, from 
 | `client_telemetry_fields_dropped_total` | `too_long`, `not_route_template`, `breadcrumb_type`, `breadcrumb_excess`, `invalid`, `secret` |
 | `client_telemetry_reports_forwarded_total` | none: records the collector accepted |
 | `client_telemetry_reports_dropped_total` | `forward_queue_full`, `forward_failed`, `forward_stopped`, `window_queue_full`, `window_failed`, `window_stopped` |
+
+## The mobile app
+
+The mobile app reports a screen that fails to draw, an uncaught error and an unhandled promise rejection. It sends each report to the workspace it is signed in to and to nobody else.
+
+**When it sends.** The app works out its level with the order above. Its inputs are the **Mobile App** policy from the workspace's sign-in and refresh responses, and the person's own choice for that workspace. The default policy is `default_off`, so with no choice made the app builds and sends nothing. The Settings control and the managed configuration key come in a later release. Until then the person cannot opt in, and a report goes out only when the policy is `default_on` or `required`.
+
+The app sends nothing in these cases:
+
+- no workspace is signed in;
+- the workspace signed in with a personal access token, which the route refuses;
+- the sign-in or refresh response that carries the policy has not arrived yet;
+- the session is ending or switching to another workspace.
+
+When the policy is `forbidden`, or when the server answers `telemetry_forbidden`, the app stops reporting until that workspace session ends. A later change of the policy applies from the next session (sign in again, or restart the app), or for another workspace. A response with no policy at all (a server before this feature) sends nothing, but does not stop the app: the next sign-in or refresh response that carries a policy applies at once.
+
+An error that ends the app waits up to two seconds for its report before the app closes. A promise rejection counts as unhandled only when nothing handled it within two seconds.
+
+**What it sends.** The error's class, message and stack, the app version, `ios` or `android`, the OS version, the support reference of a failed request when the error carries one, and one `error` breadcrumb. That breadcrumb's code says where the error came from: `mobile.render`, `mobile.global` or `mobile.rejection`. Every report goes through the shared scrubber first. When a rejection's value is not an error object, the report holds only its type, never the value.
+
+**Limits on the device.**
+
+| Limit | Value |
+| --- | --- |
+| The same error (class, message and top of the stack) | Once a minute |
+| Reports in any minute | 5 |
+| Reports while the app runs | 20 |
+
+A report that fails to send is dropped. The app does not retry it, keeps no offline queue for reports, and never reports the failure itself. While the app is locked, a report would need the session's token, so the app keeps at most one report in memory and sends it after unlock if the level still allows it. A sign-out drops that report.
+
+**What the person sees.** When a screen fails to draw, the app shows **Something went wrong** with **Try again**, whether or not a report is sent.
+
+**What a wipe removes.** The person's choice is stored in the device's secure storage under the workspace. **Log out & wipe** deletes it, and so does removing the workspace from the app.
 
 ## Desktop outcome kinds
 

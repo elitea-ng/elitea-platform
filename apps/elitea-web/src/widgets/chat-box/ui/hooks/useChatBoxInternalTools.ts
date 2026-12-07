@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { normalizeInternalToolNames } from '@/shared/api/runtimeCapabilities';
 import { conversationApi } from '@/entities/conversation';
 import { agentEditorHooks } from '@/features/agents';
 
@@ -47,7 +48,7 @@ export function useChatBoxInternalTools({
   const handleInternalToolChange = useCallback((key: string, enabled: boolean) => {
     const current = state.current;
     const previous = current.meta;
-    const tools = Array.isArray(previous['internal_tools']) ? previous['internal_tools'] as string[] : [];
+    const tools = normalizeInternalToolNames(previous['internal_tools']);
     const next = { ...previous, internal_tools: enabled ? [...new Set([...tools, key])] : tools.filter((tool) => tool !== key) };
     current.meta = next;
     const revision = ++current.revision;
@@ -78,18 +79,19 @@ export function useChatBoxInternalTools({
       await pending;
     } while (pending !== current.pending);
     if (state.current !== current) throw new Error('Conversation changed before sending');
-    return Array.isArray(current.meta['internal_tools']) ? current.meta['internal_tools'] as string[] : [];
+    return normalizeInternalToolNames(current.meta['internal_tools']);
   }, []);
 
   const availableInternalTools = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: !!isAgentsPage });
+  const normalizedTools = useMemo(() => new Set(normalizeInternalToolNames(meta['internal_tools'])), [meta]);
   const internalToolsButtonTools = useMemo(
     () =>
       availableInternalTools.map((tool) => ({
         key: tool.name,
         label: tool.title,
-        enabled: (Array.isArray(meta['internal_tools']) ? meta['internal_tools'] : []).includes(tool.name),
+        enabled: normalizedTools.has(tool.name),
       })),
-    [availableInternalTools, meta],
+    [availableInternalTools, normalizedTools],
   );
 
   return { internalToolsButtonTools, handleInternalToolChange, isUpdatingInternalToolsConfig: pendingCount > 0, getInternalToolsForSend };
