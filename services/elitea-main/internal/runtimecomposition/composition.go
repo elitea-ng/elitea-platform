@@ -49,6 +49,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
@@ -58,7 +59,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/commandbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/control"
-	egressauditgrpc "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/vectorintrospection"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/workloadauth"
@@ -280,7 +280,7 @@ type Dependencies struct {
 	// (EgressAuditService.ReportSignals, ADR-0058 E3.6; the composition
 	// root's securitysignal/egresssink). nil leaves ReportSignals
 	// unimplemented: the proxy drops and counts its signals.
-	EgressSignals egressauditgrpc.SignalIngester
+	EgressSignals egresssignal.Store
 	// ConversationActivity publishes the conversation activity frames
 	// (client contract 1.12) when a turn is admitted, its result projects,
 	// it settles or it is stopped (conversation_activity.go). nil (no

@@ -21,6 +21,7 @@ import (
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/egresssink"
@@ -28,7 +29,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/reportsink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/egressaudit"
 	signalreport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/securitysignal"
 )
 
@@ -433,7 +433,7 @@ func securitySignalReportSink(s *securitySignals, db securitysignal.TxBeginner) 
 // egressSignalSink is the store of the egress proxy's ReportSignals
 // (ADR-0058 E3.6): the one ingester, in its own transaction per batch. Nil
 // (ReportSignals unimplemented) without an ingester or a database.
-func egressSignalSink(s *securitySignals, db securitysignal.TxBeginner) egressaudit.SignalIngester {
+func egressSignalSink(s *securitySignals, db securitysignal.TxBeginner) egresssignal.Store {
 	if s == nil || s.ingester == nil || nilTxBeginner(db) {
 		return nil
 	}

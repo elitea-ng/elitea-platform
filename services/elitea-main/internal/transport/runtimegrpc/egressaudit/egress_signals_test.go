@@ -12,15 +12,16 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 )
 
 type capturedSignals struct {
-	batches [][]Signal
+	batches [][]egresssignal.Signal
 	refuse  int
 	err     error
 }
 
-func (c *capturedSignals) IngestEgressSignals(_ context.Context, signals []Signal) (int, error) {
+func (c *capturedSignals) IngestEgressSignals(_ context.Context, signals []egresssignal.Signal) (int, error) {
 	if c.err != nil {
 		return 0, c.err
 	}
@@ -28,7 +29,7 @@ func (c *capturedSignals) IngestEgressSignals(_ context.Context, signals []Signa
 	return c.refuse, nil
 }
 
-func signalServer(t *testing.T, sink SignalIngester) *Server {
+func signalServer(t *testing.T, sink egresssignal.Store) *Server {
 	t.Helper()
 	server, err := NewServer(&captured{}, []string{"dns:elitea-egress-proxy"})
 	if err != nil {
@@ -152,7 +153,7 @@ func TestReportSignalsRequestBounds(t *testing.T) {
 		t.Fatalf("no replica: %v", err)
 	}
 	var many []*runtimev1.EgressSignalV1
-	for range maxSignals + 1 {
+	for range egresssignal.MaxSignals + 1 {
 		many = append(many, hostRefused())
 	}
 	if _, err := server.ReportSignals(ctx, signalRequest(many...)); status.Code(err) != codes.InvalidArgument {
@@ -164,21 +165,5 @@ func TestReportSignalsRequestBounds(t *testing.T) {
 	failing := signalServer(t, &capturedSignals{err: errors.New("database down")})
 	if _, err := failing.ReportSignals(ctx, signalRequest(hostRefused())); status.Code(err) != codes.Unavailable {
 		t.Fatalf("a store failure: %v", err)
-	}
-}
-
-func TestClientKeyForms(t *testing.T) {
-	for text, ok := range map[string]bool{
-		"203.0.113.9":       true,
-		"2001:db8:1:2::/64": true,
-		"2001:db8::1":       false,
-		"2001:db8::1/64":    false,
-		"203.0.113.0/24":    false,
-		"":                  false,
-		"unknown":           false,
-	} {
-		if _, got := clientKey(text); got != ok {
-			t.Errorf("%q: %v", text, got)
-		}
 	}
 }

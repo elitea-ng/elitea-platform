@@ -25,8 +25,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -47,16 +45,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/peer"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
-	egressauditapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/egresssink"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/egressaudit"
 )
 
 // Markers are the three strings of one journey run. Each is a random token
@@ -394,8 +389,11 @@ func triggerRemoteAgentRefusal(ctx context.Context, env Env) ([]string, error) {
 }
 
 // triggerEgressProxy runs the egress proxy's ReportSignals (ADR-0058 E3.6)
-// through Main's service and its production sink, as the proxy's
-// certificate identity. The fields a sandbox controls (the host it asked
+// through the decoding Main's service uses (internal/egresssignal) and its
+// production sink. The service itself is not called here: it sits on the
+// gRPC transport, which this package must not import (it would close an
+// import cycle through every package whose tests run the journey); its
+// caller check is covered by its own tests. The fields a sandbox controls (the host it asked
 // for) and every other text field of the request carry marker texts; the
 // stored signals must hold none of them. Two clean signals (one with a run,
 // one with a client key) make sure something is stored.
@@ -405,11 +403,6 @@ func triggerEgressProxy(ctx context.Context, env Env) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	server, err := egressaudit.NewServer(noEgressSummaries{}, []string{"dns:elitea-egress-proxy"})
-	if err != nil {
-		return nil, err
-	}
-	server.WithSignals(sink)
 	now := time.Now().Add(-time.Minute).UnixMilli()
 	entry := func(typ runtimev1.EgressSignalTypeV1, reason, host string) *runtimev1.EgressSignalV1 {
 		e := &runtimev1.EgressSignalV1{
@@ -437,26 +430,18 @@ func triggerEgressProxy(ctx context.Context, env Env) ([]string, error) {
 	planted[0].ExecutionId = m.SecretText()
 	planted[2].ClientKey = m.Secret
 	request := &runtimev1.ReportSignalsRequestV1{ReplicaId: "elitea-egress-proxy-a", Signals: append(clean, planted...)}
-	if _, err := server.ReportSignals(egressProxyPeer(ctx), request); err != nil {
-		return nil, fmt.Errorf("report the egress signals: %w", err)
+	signals, _, err := egresssignal.Decode(request)
+	if err != nil {
+		return nil, fmt.Errorf("decode the egress signals: %w", err)
+	}
+	if _, err := sink.IngestEgressSignals(ctx, signals); err != nil {
+		return nil, fmt.Errorf("store the egress signals: %w", err)
 	}
 	var ids []string
 	for _, e := range request.Signals {
 		ids = append(ids, e.EventId)
 	}
 	return storedEventIDs(ctx, env.DB, ids)
-}
-
-type noEgressSummaries struct{}
-
-func (noEgressSummaries) Report(context.Context, egressauditapp.Report) error { return nil }
-
-// egressProxyPeer is ctx as the egress proxy's verified client certificate.
-func egressProxyPeer(ctx context.Context) context.Context {
-	certificate := &x509.Certificate{DNSNames: []string{"elitea-egress-proxy"}}
-	return peer.NewContext(ctx, &peer.Peer{AuthInfo: credentials.TLSInfo{
-		State: tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{{certificate}}},
-	}})
 }
 
 // wireCases are the shared gateway wire cases: the bytes the gateway's

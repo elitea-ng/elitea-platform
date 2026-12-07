@@ -4,7 +4,7 @@
 // service sits on an internal listener and must not import
 // internal/securitysignal (internal/transport
 // TestInternalHandlersNeverResolveTheAdministrationMode), so only
-// cmd/elitea-main imports this package and hands the service the sink.
+// cmd/elitea-main and the no-content journey import this package.
 package egresssink
 
 import (
@@ -14,8 +14,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/egressaudit"
 )
 
 // Ingester is the part of *securitysignal.Ingester the sink uses.
@@ -31,7 +31,7 @@ type Sink struct {
 	db       securitysignal.TxBeginner
 }
 
-var _ egressaudit.SignalIngester = (*Sink)(nil)
+var _ egresssignal.Store = (*Sink)(nil)
 
 // New builds the sink.
 func New(ingester Ingester, db securitysignal.TxBeginner) (*Sink, error) {
@@ -41,14 +41,14 @@ func New(ingester Ingester, db securitysignal.TxBeginner) (*Sink, error) {
 	return &Sink{ingester: ingester, db: db}, nil
 }
 
-// IngestEgressSignals implements egressaudit.SignalIngester. Redelivery of
+// IngestEgressSignals implements egresssignal.Store. Redelivery of
 // a stored event id stores nothing twice (ingest's duplicate rule).
-func (s *Sink) IngestEgressSignals(ctx context.Context, signals []egressaudit.Signal) (int, error) {
+func (s *Sink) IngestEgressSignals(ctx context.Context, signals []egresssignal.Signal) (int, error) {
 	// Without the deployment key every signal would be refused before any
 	// write: answer unavailable, so the proxy retries within its bound and
 	// counts its own drop.
 	if !s.ingester.DigestKeyReady() {
-		return 0, egressaudit.ErrSignalsUnavailable
+		return 0, egresssignal.ErrUnavailable
 	}
 	inputs := make([]securitysignal.Input, 0, len(signals))
 	refused := 0
@@ -65,13 +65,13 @@ func (s *Sink) IngestEgressSignals(ctx context.Context, signals []egressaudit.Si
 	}
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", egressaudit.ErrSignalsUnavailable, err)
+		return 0, fmt.Errorf("%w: %w", egresssignal.ErrUnavailable, err)
 	}
 	// A rollback after a commit is a no-op.
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	results, err := s.ingester.IngestBatch(ctx, tx, inputs)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", egressaudit.ErrSignalsUnavailable, err)
+		return 0, fmt.Errorf("%w: %w", egresssignal.ErrUnavailable, err)
 	}
 	for _, r := range results {
 		if r.Err == nil {
@@ -81,18 +81,18 @@ func (s *Sink) IngestEgressSignals(ctx context.Context, signals []egressaudit.Si
 		if errors.As(r.Err, &rejected) &&
 			(rejected.Reason == securitysignal.ReasonKeyMissing || rejected.Reason == securitysignal.ReasonSeverityOverrides) {
 			// Not the signal's fault: the whole batch waits for a retry.
-			return 0, fmt.Errorf("%w: %s", egressaudit.ErrSignalsUnavailable, rejected.Reason)
+			return 0, fmt.Errorf("%w: %s", egresssignal.ErrUnavailable, rejected.Reason)
 		}
 		refused++
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("%w: %w", egressaudit.ErrSignalsUnavailable, err)
+		return 0, fmt.Errorf("%w: %w", egresssignal.ErrUnavailable, err)
 	}
 	return refused, nil
 }
 
 // Input is the ingest value of one proxy signal.
-func Input(signal egressaudit.Signal) (securitysignal.Input, bool) {
+func Input(signal egresssignal.Signal) (securitysignal.Input, bool) {
 	return securitysignal.DeriveEgressProxySignal(securitysignal.EgressProxySignal{
 		EventID: signal.EventID, Type: string(signal.Type), Reason: signal.Reason,
 		Host: signal.Host, Port: signal.Port, ExecutionID: signal.ExecutionID, ProjectID: signal.ProjectID,
