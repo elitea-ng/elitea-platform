@@ -64,6 +64,20 @@ const MaxCSPBodyBytes = 8 * 1024
 // refused (route_cap) and answered 204.
 const DefaultCSPReportsPerSecond = 50
 
+// DefaultCSPReportsPerKeyPerSecond is one client key's share of the global
+// cap: the reports of one key one replica admits in one second. Every
+// further report of that key is refused (key_cap) before it can spend the
+// global cap, so one source cannot crowd out every other browser.
+const DefaultCSPReportsPerKeyPerSecond = 5
+
+// maxCSPKeysPerSecond bounds the per-key table of one second. Keys past it
+// share one bucket, so a spray of addresses cannot grow the table.
+const maxCSPKeysPerSecond = 4096
+
+// cspOverflowKey is the shared bucket of the keys past maxCSPKeysPerSecond
+// (and of a report with no known client key).
+const cspOverflowKey = "\x00overflow"
+
 // maxCSPEntries bounds the entries of one Reporting API list.
 const maxCSPEntries = 16
 
@@ -110,6 +124,8 @@ type CSPConfig struct {
 	ClientKey func(*http.Request) (string, bool)
 	// ReportsPerSecond is the global cap; zero is the default.
 	ReportsPerSecond int
+	// ReportsPerKeyPerSecond is one client key's share; zero is the default.
+	ReportsPerKeyPerSecond int
 	// Now is the clock; nil is time.Now. Tests only.
 	Now func() time.Time
 }
@@ -123,12 +139,16 @@ type CSPHandler struct {
 	mu     sync.Mutex
 	second int64
 	used   int
+	perKey map[string]int
 }
 
 // NewCSP builds the handler.
 func NewCSP(cfg CSPConfig) *CSPHandler {
 	if cfg.ReportsPerSecond <= 0 {
 		cfg.ReportsPerSecond = DefaultCSPReportsPerSecond
+	}
+	if cfg.ReportsPerKeyPerSecond <= 0 {
+		cfg.ReportsPerKeyPerSecond = DefaultCSPReportsPerKeyPerSecond
 	}
 	now := cfg.Now
 	if now == nil {
@@ -288,18 +308,26 @@ func CSPSignal(v CSPViolation, clientKey string, at time.Time) (securitysignal.I
 	return in, dropped
 }
 
-// takeCap charges n reports to the global cap of the current second and
-// answers how many may go on.
-func (h *CSPHandler) takeCap(n int) int {
+// takeCap charges n reports of clientKey to that key's share of the current
+// second, then to the global cap, and answers how many the key's share and
+// the global cap admit. The key's share is spent first, so one key cannot
+// spend the global cap.
+func (h *CSPHandler) takeCap(clientKey string, n int) (allowed, keyCapped int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	sec := h.now().Unix()
-	if sec != h.second {
-		h.second, h.used = sec, 0
+	if sec != h.second || h.perKey == nil {
+		h.second, h.used, h.perKey = sec, 0, map[string]int{}
 	}
-	allowed := min(n, max(h.cfg.ReportsPerSecond-h.used, 0))
+	key := clientKey
+	if _, seen := h.perKey[key]; key == "" || (!seen && len(h.perKey) >= maxCSPKeysPerSecond) {
+		key = cspOverflowKey
+	}
+	byKey := min(n, max(h.cfg.ReportsPerKeyPerSecond-h.perKey[key], 0))
+	h.perKey[key] += byKey
+	allowed = min(byKey, max(h.cfg.ReportsPerSecond-h.used, 0))
 	h.used += allowed
-	return allowed
+	return allowed, n - byKey
 }
 
 func noContent(w http.ResponseWriter) {
@@ -333,15 +361,18 @@ func (h *CSPHandler) Report(w http.ResponseWriter, r *http.Request) {
 		h.stats.refuse(r.Context(), CSPRefuseMalformed)
 		return
 	}
-	allowed := h.takeCap(len(reports))
-	for range len(reports) - allowed {
-		h.stats.refuse(r.Context(), CSPRefuseRouteCap)
-	}
 	clientKey := ""
 	if h.cfg.ClientKey != nil {
 		if key, known := h.cfg.ClientKey(r); known {
 			clientKey = key
 		}
+	}
+	allowed, keyCapped := h.takeCap(clientKey, len(reports))
+	for range keyCapped {
+		h.stats.refuse(r.Context(), CSPRefuseKeyCap)
+	}
+	for range len(reports) - keyCapped - allowed {
+		h.stats.refuse(r.Context(), CSPRefuseRouteCap)
 	}
 	at := h.now()
 	for _, report := range reports[:allowed] {

@@ -329,7 +329,7 @@ pub struct Resolved {
 /// (`managed::telemetry_level`) and the person's saved choice, in the order
 /// of the client-core resolver: `forbidden` first (nothing turns it on, a
 /// managed level included), then `required`, then the managed level (it
-/// beats the person's choice), then the choice capped at the policy's level,
+/// beats the person's choice, capped at the policy's level), then the choice capped at the policy's level,
 /// then the policy's default. An unknown policy reads as `forbidden`, an
 /// unknown level as `errors`, an unknown managed value as unset.
 #[must_use]
@@ -357,7 +357,8 @@ pub fn resolve(
         "required" => locked(level, Locked::Required),
         "default_on" | "default_off" => {
             if let Some(managed) = managed.and_then(Level::parse) {
-                return locked(managed, Locked::Managed);
+                // Capped at the policy's level, like the person's choice.
+                return locked(managed.min(level), Locked::Managed);
             }
             let level = match choice.and_then(Level::parse) {
                 Some(chosen) => chosen.min(level),
@@ -411,10 +412,13 @@ fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
         .map(|s| (*s).to_owned())
         .or_else(|| info.payload().downcast_ref::<String>().cloned())
         .unwrap_or_default();
-    let mut message = payload;
+    // The location first: the message is cut to 1 KiB, and a long payload
+    // must not push the panic site off its end.
+    let mut message = String::new();
     if let Some(location) = info.location() {
-        let _ = write!(message, " at {}:{}", location.file(), location.line());
+        let _ = write!(message, "{}:{}: ", location.file(), location.line());
     }
+    message.push_str(&payload);
     message
 }
 
@@ -550,7 +554,8 @@ pub fn install_panic_hook() {
 
 /// Send each unsent dump in `dir` once, at `level` (nothing at `off`), and
 /// mark each one the server answered sent. Returns how many were sent.
-/// A 403 stops the run: the policy refused this device.
+/// Any other refusal (401, 403, 429, 5xx) stops the run and keeps the
+/// remaining dumps for the next start.
 pub async fn upload_pending(
     client: &reqwest::Client,
     dir: &Path,
@@ -584,12 +589,17 @@ pub async fn upload_pending(
         let Ok(answer) = answer else { break };
         let status = answer.status().as_u16();
         if (200..300).contains(&status) || status == 400 || status == 413 {
+            // Sent, or refused for its content (it would be refused again):
+            // never posted a second time.
             let marked = path.with_extension("sent.json");
             let _ = fs::rename(&path, marked);
             if (200..300).contains(&status) {
                 sent += 1;
             }
-        } else if status == 403 {
+        } else {
+            // A refusal of the session or the device (401, 403), a rate
+            // limit (429) or a server failure: the next dump would meet the
+            // same answer. Stop; the dumps stay for the next start.
             break;
         }
     }

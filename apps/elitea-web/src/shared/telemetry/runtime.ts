@@ -91,12 +91,16 @@ interface ClientTelemetryOptions {
 }
 
 /**
- * Build the reporter and start reading the level. Called once the API client
- * is configured (App.tsx); a second call re-reads the level.
+ * Build the page's one reporter (first call only) and read the level. Called
+ * once a session exists (`useClientTelemetry`); a later call, after another
+ * sign-in, only re-reads the level: the per-minute and per-page-load caps and
+ * a 403's stop hold for the whole page load. Until the new level is known it
+ * is `off`.
  */
 export function configureClientTelemetry(options: ClientTelemetryOptions = {}): void {
   const { invoke } = options;
-  reporter = createReporter({
+  level = 'off';
+  reporter ??= createReporter({
     level: () => level,
     send,
     appVersion: appVersion(),
@@ -112,6 +116,11 @@ export function configureClientTelemetry(options: ClientTelemetryOptions = {}): 
     .catch(() => {
       level = 'off';
     });
+}
+
+/** The session ended: send nothing until a new session has read its level. */
+export function pauseClientTelemetry(): void {
+  level = 'off';
 }
 
 /** Report one caught error. Does nothing before `configureClientTelemetry`, and never throws. */

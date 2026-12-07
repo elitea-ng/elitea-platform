@@ -180,8 +180,9 @@ func TestAFloodOfReportsFromOneClientKeyStaysInsideTheRowCap(t *testing.T) {
 		t.Fatalf("%d ledger rows for one client key, want 1..%d", rows, capN)
 	}
 	s := rig.route.Stats()
-	if s.Accepted+s.Refused[telemetry.CSPRefuseRouteCap] != n {
-		t.Fatalf("accepted %d and capped %d of %d reports", s.Accepted, s.Refused[telemetry.CSPRefuseRouteCap], n)
+	capped := s.Refused[telemetry.CSPRefuseRouteCap] + s.Refused[telemetry.CSPRefuseKeyCap]
+	if s.Accepted+capped != n {
+		t.Fatalf("accepted %d and capped %d of %d reports", s.Accepted, capped, n)
 	}
 }
 

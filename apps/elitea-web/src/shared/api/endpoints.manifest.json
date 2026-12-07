@@ -4974,7 +4974,7 @@
       "responseSchema": "ClientErrorReportAccepted",
       "fixture": null,
       "usedBy": [
-        "shared/telemetry/reporter.ts"
+        "shared/telemetry/runtime.ts"
       ]
     }
   ]

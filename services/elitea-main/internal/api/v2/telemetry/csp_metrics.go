@@ -39,11 +39,12 @@ const (
 	CSPRefuseTooLarge  = "too_large"
 	CSPRefuseMalformed = "malformed"
 	CSPRefuseRouteCap  = "route_cap"
+	CSPRefuseKeyCap    = "key_cap"
 )
 
 // CSPRefuseReasons lists every refusal reason.
 func CSPRefuseReasons() []string {
-	return []string{CSPRefuseMediaType, CSPRefuseTooLarge, CSPRefuseMalformed, CSPRefuseRouteCap}
+	return []string{CSPRefuseMediaType, CSPRefuseTooLarge, CSPRefuseMalformed, CSPRefuseKeyCap, CSPRefuseRouteCap}
 }
 
 // The fields a CSP report can drop.

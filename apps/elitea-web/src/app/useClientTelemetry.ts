@@ -9,13 +9,19 @@ import type { AnyRouter } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
 import { tauriInvoke } from '@/shared/desktop/hostBridge';
-import { configureClientTelemetry, installGlobalErrorReporting, setRouteTemplate } from '@/shared/telemetry';
+import { configureClientTelemetry, installGlobalErrorReporting, pauseClientTelemetry, setRouteTemplate } from '@/shared/telemetry';
 
 export function useClientTelemetry(router: AnyRouter, sessionUserId: number | string | undefined): void {
+  // The window handlers, once per page load; they report nothing while the level is off.
+  useEffect(() => installGlobalErrorReporting(), []);
+
+  // Each session reads its own level; with no session the level is off.
   useEffect(() => {
-    if (sessionUserId === undefined) return undefined;
+    if (sessionUserId === undefined) {
+      pauseClientTelemetry();
+      return;
+    }
     configureClientTelemetry({ invoke: import.meta.env.MODE === 'desktop' ? tauriInvoke() : undefined });
-    return installGlobalErrorReporting();
   }, [sessionUserId]);
 
   useEffect(() => {

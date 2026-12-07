@@ -111,6 +111,8 @@ The web application reports an error when its level allows it: the `web` policy,
 
 - Each report goes through the scrubber described above before it leaves the browser. It names the route template (`/chat/:conversationId`), never the address the person was on.
 - One report per distinct error (its class, message and first stack frame) per minute, at most 5 a minute and 20 per page load. A `403` answer stops reporting until the page is loaded again.
+- Routine browser noise is not reported: a cancelled request or stream, the ResizeObserver loop notice, and a cross-origin script's opaque "Script error.".
+- The limits and a `403`'s stop hold for the whole page load, across a sign-out and a new sign-in; after a sign-out nothing is sent until the new session's policy has been read.
 - The reporter never shows anything and never raises an error of its own.
 
 In the desktop app, the same code reports the webview's errors under the **desktop** policy, never the web one: the desktop app answers the level, and it keeps a copy of the latest report without sending it a second time.
@@ -136,10 +138,10 @@ A browser that enforces the deployment's content security policy can post a repo
 
 - It always answers `204` with no body, reads at most 8 KiB, and accepts the legacy `application/csp-report` object and the Reporting API list (`application/reports+json`).
 - It reads only the effective directive (kept only when it is a known directive name), the blocked host (a host name or address, or one of `inline`, `eval`, `data`, `blob`, `self`) and the disposition. It never reads or stores the page address, the referrer, the code sample or the policy text.
-- Each valid report becomes one `device.csp_violation` [security signal](/reference/security-signal-types) with the directive and the blocked host as labels. Reports are aggregated per client address per second, capped per address, per network and per replica, and repeats are coalesced, so a flood from one address writes a handful of rows.
+- Each valid report becomes one `device.csp_violation` [security signal](/reference/security-signal-types) with the directive and the blocked host as labels. Each replica admits at most 5 reports a second from one client address and 50 in all, the address's share counted first, so one source cannot crowd out the others. Reports are then aggregated per client address per second, capped per address and per network, and repeats are coalesced, so a flood from one address writes a handful of rows; a coalesced window keeps how many reports it merged.
 - The type is in no detection rule count: a report proves nothing about who sent it. It informs a review, and a notification route can still deliver it.
 
-Counters on Main's metrics listener: `client_telemetry_csp_reports_accepted_total`, `client_telemetry_csp_reports_refused_total` (`reason`: `media_type`, `too_large`, `malformed`, `route_cap`) and `client_telemetry_csp_reports_fields_dropped_total` (`reason`: `directive`, `blocked_host`).
+Counters on Main's metrics listener: `client_telemetry_csp_reports_accepted_total`, `client_telemetry_csp_reports_refused_total` (`reason`: `media_type`, `too_large`, `malformed`, `key_cap`, `route_cap`) and `client_telemetry_csp_reports_fields_dropped_total` (`reason`: `directive`, `blocked_host`).
 
 ## The mobile app
 

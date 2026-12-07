@@ -13,7 +13,7 @@
   `uncounted`); a rule that names it is refused at start.
 - Three new counters on Main's metrics listener:
   `client_telemetry_csp_reports_accepted_total`,
-  `client_telemetry_csp_reports_refused_total{reason}` and
+  `client_telemetry_csp_reports_refused_total{reason}` (`key_cap` is new: 5 reports a second per client address on each replica, before the 50-a-second route cap) and
   `client_telemetry_csp_reports_fields_dropped_total{reason}`.
 - The response header that points browsers at the route comes in a later
   release (#2701), so no browser posts to it yet. No migration.

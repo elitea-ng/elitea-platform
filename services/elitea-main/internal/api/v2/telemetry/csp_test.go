@@ -6,6 +6,7 @@ package telemetry_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -279,22 +280,68 @@ func TestTheRouteAnswers204ForAMalformedAnOversizeAndAValidBody(t *testing.T) {
 	}
 }
 
+// postCSPAs posts one legacy report as the client key `key` (the test's
+// ClientKey resolver reads it from X-Test-Client-Key).
+func postCSPAs(t *testing.T, h *telemetry.CSPHandler, key string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/telemetry/csp",
+		strings.NewReader(legacyBody("script-src", "inline", "enforce")))
+	req.Header.Set("Content-Type", "application/csp-report")
+	req.Header.Set("X-Test-Client-Key", key)
+	h.Report(httptest.NewRecorder(), req)
+}
+
+func testClientKey(r *http.Request) (string, bool) {
+	key := r.Header.Get("X-Test-Client-Key")
+	return key, key != ""
+}
+
 func TestTheGlobalCapBoundsTheSignalsOfOneSecond(t *testing.T) {
 	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 	buf := &recordingBuffer{}
-	h := telemetry.NewCSP(telemetry.CSPConfig{Signals: buf, ReportsPerSecond: 5, Now: func() time.Time { return now }})
-	for range 20 {
-		postCSP(t, h, "application/csp-report", strings.NewReader(legacyBody("script-src", "inline", "enforce")))
+	h := telemetry.NewCSP(telemetry.CSPConfig{
+		Signals: buf, ReportsPerSecond: 5, ReportsPerKeyPerSecond: 2, ClientKey: testClientKey,
+		Now: func() time.Time { return now },
+	})
+	// Ten keys, two reports each: the keys' shares admit 20, the global cap 5.
+	for i := range 10 {
+		for range 2 {
+			postCSPAs(t, h, fmt.Sprintf("203.0.113.%d", i))
+		}
 	}
 	if got := len(buf.offered()); got != 5 {
 		t.Fatalf("%d signals in one second, want the cap of 5", got)
 	}
 	now = now.Add(time.Second)
-	postCSP(t, h, "application/csp-report", strings.NewReader(legacyBody("script-src", "inline", "enforce")))
+	postCSPAs(t, h, "203.0.113.1")
 	if got := len(buf.offered()); got != 6 {
 		t.Fatalf("%d signals after the next second began, want 6", got)
 	}
-	if s := h.Stats(); s.Refused[telemetry.CSPRefuseRouteCap] != 15 {
-		t.Fatalf("refused %v, want 15 over the cap", s.Refused)
+	if s := h.Stats(); s.Refused[telemetry.CSPRefuseRouteCap] != 15 || s.Refused[telemetry.CSPRefuseKeyCap] != 0 {
+		t.Fatalf("refused %v, want 15 over the global cap and none over a key's share", s.Refused)
+	}
+}
+
+// One key that floods spends only its own share: the global cap still
+// admits the other browsers' reports in the same second.
+func TestOneKeyCannotSpendTheGlobalCap(t *testing.T) {
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	buf := &recordingBuffer{}
+	h := telemetry.NewCSP(telemetry.CSPConfig{
+		Signals: buf, ReportsPerSecond: 10, ReportsPerKeyPerSecond: 3, ClientKey: testClientKey,
+		Now: func() time.Time { return now },
+	})
+	for range 100 {
+		postCSPAs(t, h, "198.51.100.66")
+	}
+	for i := range 5 {
+		postCSPAs(t, h, fmt.Sprintf("203.0.113.%d", i))
+	}
+	if got := len(buf.offered()); got != 3+5 {
+		t.Fatalf("%d signals, want the flooding key's 3 and the other five browsers' 5", got)
+	}
+	s := h.Stats()
+	if s.Refused[telemetry.CSPRefuseKeyCap] != 97 || s.Refused[telemetry.CSPRefuseRouteCap] != 0 {
+		t.Fatalf("refused %v, want 97 over the key's share and none over the global cap", s.Refused)
 	}
 }

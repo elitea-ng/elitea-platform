@@ -25751,7 +25751,7 @@ components:
         Only the three members below are read; the others a browser sends
         (the page address, the referrer, the sample, the original policy)
         are ignored and never stored. NOTE(W2):
-        internal/api/v2/telemetry/csp.go:151.
+        internal/api/v2/telemetry/csp.go:171.
       required: [csp-report]
       properties:
         csp-report:
@@ -25774,7 +25774,7 @@ components:
       description: >-
         The Reporting API list a browser posts as `application/reports+json`;
         entries of another type are ignored, at most 16 entries are read.
-        NOTE(W2): internal/api/v2/telemetry/csp.go:160.
+        NOTE(W2): internal/api/v2/telemetry/csp.go:180.
       items:
         type: object
         required: [type]
@@ -57823,7 +57823,7 @@ paths:
         Reports are aggregated per client key per second, capped per key
         and per network prefix and per replica, and coalesced; the type is
         in no detection rule count. NOTE(W2):
-        internal/api/v2/telemetry/csp.go:311.
+        internal/api/v2/telemetry/csp.go:339.
       tags: [tracing]
       security: []
       requestBody:
@@ -57848,7 +57848,9 @@ paths:
                   disposition: report
           application/json:
             schema:
-              $ref: '#/components/schemas/CspReportLegacy'
+              oneOf:
+                - $ref: '#/components/schemas/CspReportLegacy'
+                - $ref: '#/components/schemas/CspReportList'
       responses:
         '204':
           description: Always, whatever the body held.

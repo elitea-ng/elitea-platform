@@ -209,3 +209,54 @@ fn every_level_name_round_trips_and_matches_serde() {
     }
     assert_eq!(Level::parse("verbose"), None);
 }
+
+#[test]
+fn a_managed_level_above_the_policy_level_is_capped() {
+    let policy =
+        serde_json::json!({"client_telemetry": {"policy": "default_on", "level": "errors"}});
+    let got = resolve(Some(&policy), Some("errors_and_performance"), None);
+    assert_eq!(got.level, Level::Errors);
+    assert_eq!(got.locked, Some(Locked::Managed));
+}
+
+#[tokio::test]
+async fn an_expired_session_stops_the_upload_and_keeps_the_dumps() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for i in 0..3 {
+        write_dump(dir.path(), &panic_report(&format!("p{i}"), "")).expect("write");
+    }
+    let server = serve(|_req| Res::json(401, &serde_json::json!({"error": "unauthorized"}))).await;
+    let client = reqwest::Client::new();
+    let sent = upload_pending(
+        &client,
+        dir.path(),
+        Level::Errors,
+        &server.origin,
+        "old",
+        "1.0.0",
+    )
+    .await;
+    assert_eq!(sent, 0);
+    assert_eq!(server.seen().len(), 1, "one refused request, then stop");
+    assert!(
+        dumps(dir.path()).iter().all(|p| !is_sent(p)),
+        "kept for the next start"
+    );
+}
+
+#[test]
+fn a_long_panic_payload_keeps_the_panic_site() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let payload: &'static str =
+        Box::leak(format!("boom-long {}", "x".repeat(4096)).into_boxed_str());
+    panic_into(dir.path(), payload);
+    let files = dumps_with(dir.path(), "boom-long");
+    assert_eq!(files.len(), 1);
+    let report: Value =
+        serde_json::from_str(&std::fs::read_to_string(&files[0]).expect("dump")).expect("json");
+    let message = report["message"].as_str().expect("message");
+    assert!(
+        message.contains("telemetry_tests.rs:"),
+        "the site comes first: {message:.80}"
+    );
+}
