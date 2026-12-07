@@ -676,6 +676,32 @@ impl Process {
         }
     }
 
+    /// Wait until it ends and its output reader has reached the end of the
+    /// stream, so the buffer holds everything it wrote; whether it did.
+    ///
+    /// [`Self::wait_exit`] returns when the child is gone, which can be
+    /// before the reader thread has appended its last lines: an answer read
+    /// then says "exited" with the tail missing. The exit is waited for at
+    /// most `timeout`; the reader, at most [`DRAIN_AFTER_EXIT`] after it (a
+    /// grandchild that left the group can hold the pipe open).
+    pub async fn wait_drained(&self, timeout: Duration) -> bool {
+        if !self.wait_exit(timeout).await {
+            return false;
+        }
+        let deadline = tokio::time::Instant::now() + DRAIN_AFTER_EXIT;
+        loop {
+            // Created before the check: `notify_waiters` (sent when the
+            // reader finishes) reaches a `Notified` from its creation on.
+            let notified = self.changed.notified();
+            if lock(&self.status).reader_done {
+                return true;
+            }
+            if tokio::time::timeout_at(deadline, notified).await.is_err() {
+                return lock(&self.status).reader_done;
+            }
+        }
+    }
+
     /// Wait until it ends or writes past `offset`, at most `timeout`.
     pub async fn wait_output(&self, offset: u64, timeout: Duration) {
         let deadline = tokio::time::Instant::now() + timeout;
@@ -705,9 +731,11 @@ impl Process {
         }
     }
 
-    /// Wait `timeout` (or until it ends): what `yield_ms` asks for.
+    /// Wait `timeout` (or until it ends): what `yield_ms` asks for. A
+    /// process that ended is also drained, so the answer that follows holds
+    /// its last output.
     pub async fn settle(&self, timeout: Duration) {
-        let _ = self.wait_exit(timeout).await;
+        let _ = self.wait_drained(timeout).await;
     }
 }
 
@@ -1470,6 +1498,28 @@ mod tests {
         assert_eq!(process.info().exit_code, Some(3));
         // Writing to an ended process is refused.
         assert!(process.write(b"x").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn the_last_output_is_there_once_the_wait_reports_the_drained_exit() {
+        // The output written just before the exit must be in the buffer once
+        // `wait_drained` returns: `wait_exit` alone can answer before the
+        // reader appended it. Looped so the race would show.
+        let registry = ProcessRegistry::new();
+        for round in 0..50 {
+            let process = registry
+                .spawn(spec(
+                    "i=0; while [ $i -lt 50 ]; do printf a; printf b; i=$((i+1)); done",
+                    KeepAlive::Turn,
+                ))
+                .expect("spawn");
+            assert!(
+                process.wait_drained(Duration::from_secs(10)).await,
+                "round {round}: the exit and the reader's end must be reached"
+            );
+            let output = process.read(0, 1024).data;
+            assert_eq!(output, b"ab".repeat(50), "round {round}");
+        }
     }
 
     #[tokio::test]
