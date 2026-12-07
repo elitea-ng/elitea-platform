@@ -116,7 +116,7 @@ Four types make break-glass access visible in the signal ledger (ADR-0059 decisi
 |---|---|---|---|---|
 | `resource.breaker_tripped` | Breaker tripped: one per trip, in the suspension's transaction, with the labels `rule:`, `unit:`, `observed:` and `threshold:`, on the agent in its project; never coalesces | `suspended` | `high` | no |
 | `resource.budget_exceeded` | Budget refused a call | `blocked` | `low` | no |
-| `resource.cap_reached` | Run cap stopped a run: one per stop, with the cap (`cap:`) and where it stopped (`stop:` `worker`, `wall_cap` or `spend_cap`), on the run | `blocked` | `low` | no |
+| `resource.cap_reached` | Run cap stopped a run: one per stop, with the cap (`cap:`) and where it stopped (`stop:` `worker`, `wall_cap` or `spend_cap`), on the run. Exported in OCSF as a Detection Finding (2004): the stop is Elitea's own decision, not a refused call ([OCSF classes](/reference/audit-event-schema#ocsf-classes)) | `blocked` | `low` | no |
 | `resource.rate_limited` | Rate limit or throttle refused or delayed a call | `throttled`, `rejected` | `info` | no |
 | `resource.suspended` | Suspension started (`suspended`) or ended (`observed`), with the labels `phase:`, `scope:`, `source:` and `resume_requires:`; never coalesces. Severity attribute `source`: a start of the scheduled kill switch self-test (source `self_test`, which only the self-test writes, on its synthetic agent) and every end never page | `suspended`, `observed` | `high` (start; row `suspended`); `info` (start, source `self_test`, row `suspended:self_test`; any end, row `observed`) | no |
 
