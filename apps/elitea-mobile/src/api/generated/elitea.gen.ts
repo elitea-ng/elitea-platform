@@ -5,7 +5,7 @@
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
  * client contract:    1.92
- * operations sha256:  566c23a0b332722f1e0bd2ee0cff2e1ff852be8760ed12abb64ad30d4ce78a03
+ * operations sha256:  3b16d463604c39d25805f34d22ddeb65bc46eb4214b85a3795bf38ed7bc981b6
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -2577,6 +2577,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/telemetry/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report a client error
+         * @description One error report from the web application, the desktop or the
+         *     mobile app (ADR-0058 section 12). The client scrubs the report first
+         *     (libs/ts/client-core); the server validates it, rate-limits the
+         *     sender and scrubs every free-text field again: home-directory paths
+         *     become `~`, URL queries and fragments are removed, bearer tokens,
+         *     JWTs, long opaque tokens and credential parameters are replaced, and
+         *     a field that still holds a credential of the platform secret rules
+         *     is dropped. A field over its bound, a route that is not a route
+         *     template and a breadcrumb outside the allowlist are dropped and
+         *     counted; the report is kept (`dropped_fields`).
+         *
+         *     WHO MAY SEND. A browser session (web) or a native device session (the
+         *     kind of its platform). A personal access token and every other
+         *     credential, and a kind whose `client_telemetry` policy is
+         *     `forbidden`, are refused with 403 `telemetry_forbidden`; the kind
+         *     comes from the credential, never from the body. `level` (absent reads
+         *     as `errors`) above the policy's level is 403
+         *     `telemetry_level_not_allowed`.
+         *
+         *     BOUNDS. Body 16 KiB (413), message 1 KiB, stack 8 KiB, error class
+         *     128 bytes, versions 64 bytes, route 256 bytes, 20 breadcrumbs (the
+         *     newest kept). Rate limit per user and per client address (429 with
+         *     `Retry-After`). The report is never echoed and never a security
+         *     signal. NOTE(W2): internal/api/v2/telemetry/handler.go:204.
+         */
+        post: operations["reportClientError"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3717,6 +3760,48 @@ export interface components {
              */
             max_total_bytes: number;
         };
+        /** @description What happened before the error, never what was said. A breadcrumb of another type is dropped. NOTE(W2): internal/api/v2/telemetry/report.go:68. */
+        ClientErrorBreadcrumb: {
+            /** @description When, as an ISO 8601 time. */
+            at?: string;
+            /** @description A stable error code. */
+            code?: string;
+            /** @description GET, HEAD, POST, PUT, PATCH, DELETE or OPTIONS. */
+            method?: string;
+            /** @description A navigation's page route template, or a request's API route template (kept only when it is one of the server's routes). */
+            route?: string;
+            status?: number;
+            /** @description navigation, request, lifecycle or error. */
+            type: string;
+        };
+        /** @description A client error report (ADR-0058 decision 12): no conversation content, no path below the home directory, no screenshot. Members outside this shape are ignored. Every bound is in UTF-8 bytes, not characters (the client cuts to it at a character boundary); a field over its bound is dropped, and a dropped required field is kept as `[redacted]`. JSON null is not a string. NOTE(W2): internal/api/v2/telemetry/report.go:52. */
+        ClientErrorReport: {
+            /** @description At most 64 bytes; may be empty. */
+            app_version: string;
+            breadcrumbs?: components["schemas"]["ClientErrorBreadcrumb"][];
+            /** @description At most 128 bytes. */
+            error_class: string;
+            /** @description The level the client reports at, errors or errors_and_performance; absent reads as errors. Another value is 400, a level above the policy's is 403. */
+            level?: string;
+            /** @description The error message after the client's scrubbing, at most 1 KiB (1024 bytes); may be empty. */
+            message: string;
+            /** @description At most 64 bytes. */
+            os_version?: string;
+            /** @description The client platform (web, macos, windows, linux, ios, android), lower case. */
+            platform: string;
+            /** @description The route template of the page (`/chat/:conversationId`), never a full URL, at most 256 bytes; a value that is not template-shaped is dropped. */
+            route?: string;
+            /** @description The stack, symbolicated where possible, at most 8 KiB (8192 bytes). */
+            stack?: string;
+            /** @description The support reference of the failed call, 32 lower-case hex characters. */
+            support_reference?: string;
+        };
+        /** @description NOTE(W2) internal/api/v2/telemetry/handler.go:150. */
+        ClientErrorReportAccepted: {
+            accepted: boolean;
+            /** @description How many fields the server's checks dropped. */
+            dropped_fields: number;
+        };
         /** @description The public subset of the native client policy (ADR-0025 decision 5); the full policy travels with every token response. NOTE(W2): internal/api/v2/discovery/document.go:100 (`PublicPolicy`). */
         ClientPublicPolicy: {
             /** @description Client contract 1.3. Dictation may use a recogniser that sends audio off the device (the platform's server recogniser or the workspace's transcription model). False means on-device recognition only. Default false. */
@@ -3754,6 +3839,12 @@ export interface components {
             level: "errors" | "errors_and_performance";
             /** @enum {string} */
             policy: "forbidden" | "default_off" | "default_on" | "required";
+        };
+        /** @description A refusal of the client telemetry route. NOTE(W2): internal/api/v2/telemetry/handler.go:163. */
+        ClientTelemetryError: {
+            /** @description telemetry_forbidden, telemetry_level_not_allowed, telemetry_invalid_report, telemetry_report_too_large, telemetry_rate_limited or invalid_client_version. */
+            error: string;
+            error_description?: string;
         };
         /** @description The 426 answer to a native client whose `X-Client-Version` is below the minimum (ADR-0025 decision 5). Only callers authenticated by a native access token, and the native token endpoint, are judged. NOTE(W2): internal/api/middleware/client_version.go:176 (`WriteClientUpgradeRequired`). */
         ClientUpgradeRequiredError: {
@@ -11266,6 +11357,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reportClientError: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "error_class": "TypeError",
+                 *       "message": "Cannot read properties of undefined (reading 'id')",
+                 *       "stack": "TypeError: Cannot read properties of undefined (reading 'id')\n    at ChatBox (https://app.example.com/assets/index-3f2a9c4e.js:120:15)",
+                 *       "app_version": "1.4.0",
+                 *       "platform": "web",
+                 *       "os_version": "18.2",
+                 *       "route": "/chat/:conversationId",
+                 *       "support_reference": "0123456789abcdef0123456789abcdef",
+                 *       "level": "errors",
+                 *       "breadcrumbs": [
+                 *         {
+                 *           "type": "navigation",
+                 *           "at": "2026-12-07T10:00:00Z",
+                 *           "route": "/chat/:conversationId"
+                 *         },
+                 *         {
+                 *           "type": "request",
+                 *           "at": "2026-12-07T10:00:01Z",
+                 *           "method": "POST",
+                 *           "route": "/api/v2/chat/:id",
+                 *           "status": 500,
+                 *           "code": "rate_limited"
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["ClientErrorReport"];
+            };
+        };
+        responses: {
+            /** @description Accepted; `dropped_fields` fields failed the server's checks. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "accepted": true,
+                     *       "dropped_fields": 0
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ClientErrorReportAccepted"];
+                };
+            };
+            /** @description `telemetry_invalid_report`: not one report object, a required field absent or not a string, or an unknown `level`; or, for a native client, `X-Client-Version` does not parse. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTelemetryError"];
+                };
+            };
+            401: components["responses"]["401"];
+            /** @description `telemetry_forbidden` (no client kind, or the kind's policy is forbidden) or `telemetry_level_not_allowed`. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTelemetryError"];
+                };
+            };
+            /** @description `telemetry_report_too_large`: the body is over 16 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTelemetryError"];
+                };
+            };
+            426: components["responses"]["ClientUpgradeRequired"];
+            /** @description `telemetry_rate_limited`: too many reports this minute. */
+            429: {
+                headers: {
+                    /** @description Seconds until a report is accepted again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTelemetryError"];
                 };
             };
         };

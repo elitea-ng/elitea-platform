@@ -9,6 +9,9 @@ import { useAppIntentHandler } from '@/features/intents/useAppIntentHandler';
 import { workspaceHeaderOptions } from '@/features/workspaces/workspaceHeader';
 import { useSelfIdentityRefresh } from '@/state/selfIdentity';
 
+// A render error in a signed-in screen: reported (ADR-0058 E9.5), with expo-router's retry.
+export { RouteErrorBoundary as ErrorBoundary } from '@/telemetry/ErrorBoundary';
+
 // A screen opened straight from outside the app (a widget, a Live Activity, a link) keeps the
 // tabs (the conversation list) beneath it, so Back works.
 export const unstable_settings = { anchor: '(tabs)' };
