@@ -320,6 +320,9 @@ func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
 		h.unavailable(w, r, err)
 		return
 	} else if !registered {
+		// The same refusal as the token endpoint's unknown client, and the
+		// same signal (found by the refusal coverage check, #2364).
+		signalFailed(r, SignalReasonInvalidClient)
 		writeOAuthError(w, http.StatusUnauthorized, "invalid_client", "the client is not registered")
 		return
 	}

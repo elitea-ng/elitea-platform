@@ -224,9 +224,10 @@ func missing(t *testing.T) []missingCase {
 	// 3004: a role change whose role name failed the label grammar.
 	role := build(securitysignal.TypeAdminRoleChanged, 8003)
 	role.Signal.Labels = slices.DeleteFunc(role.Signal.Labels, func(l string) bool { return strings.HasPrefix(l, securitysignal.LabelRole) })
-	// 6003: a scheduler-reported cap stop has no actor (and no api yet).
-	capStop := build("resource.cap_reached", 8004)
-	capStop.Actor = auditexport.Actor{Type: "system", ID: "scheduler", Role: "subject"}
+	// 6003: a gateway rate limit names its route but no person and, until
+	// the signed identity names the caller, no src_endpoint.
+	rateLimited := build("resource.rate_limited", 8004)
+	rateLimited.Actor = auditexport.Actor{Type: "system", ID: "llm-gateway", Role: "subject"}
 	// 4001: an invalid run token with no destination.
 	token := build("egress.token_invalid", 8005)
 	// 6003: a refused remote agent assertion is a call from outside: it
@@ -253,7 +254,7 @@ func missing(t *testing.T) []missingCase {
 		{"3002 without user", authn, []string{"user"}},
 		{"3005 without user", membership, []string{"user", "privileges"}},
 		{"3004 without entity", role, []string{"entity"}},
-		{"6003 without actor and api", capStop, []string{"actor", "api", "src_endpoint"}},
+		{"6003 without a person actor and src_endpoint", rateLimited, []string{"actor", "api", "src_endpoint"}},
 		{"4001 without dst_endpoint", token, []string{"dst_endpoint", "src_endpoint"}},
 		{"6003 from outside without src_endpoint", inbound, []string{"actor", "api", "src_endpoint"}},
 		{"6003 without a person actor", session, []string{"actor", "api", "src_endpoint"}},
