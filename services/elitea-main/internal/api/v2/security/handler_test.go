@@ -363,3 +363,42 @@ func TestNoResponseFieldCanHoldAUserID(t *testing.T) {
 		}
 	}
 }
+
+// A stored target with no field reads as no target (null), as v2.yaml
+// declares, never as an empty object.
+func TestAnEmptyStoredTargetReadsAsNull(t *testing.T) {
+	empty := record(t, 1, 7, securitysignal.Canonical{
+		Signal: signal("prompt.injection", "high"), Target: &securitysignal.Target{},
+	})
+	r := router(NewHandler(&fakeStore{records: []Record{empty}}))
+	var raw map[string]any
+	if err := json.Unmarshal(get(t, r, "/admin/security_signals/"+empty.EventID).Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if target, ok := raw["target"]; !ok || target != nil {
+		t.Fatalf("target = %#v, want null", raw["target"])
+	}
+}
+
+// One row that does not decode is left out of its page; the rest of the page
+// and the cursor past it still come back.
+func TestAnUndecodableRowIsLeftOutOfTheList(t *testing.T) {
+	good := record(t, 1, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "high")})
+	bad := Record{ID: 2, EventID: uuid.NewString(), ProjectID: 7, OccurredAt: fixtureTime.Add(-2 * time.Minute),
+		RecordedAt: fixtureTime, Canonical: []byte("not json")}
+	older := record(t, 3, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "low")})
+	r := router(NewHandler(&fakeStore{records: []Record{good, bad, older}}))
+
+	rec := get(t, r, "/admin/security_signals?limit=2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, want 200", rec.Code)
+	}
+	page := decodeBody[SignalList](t, rec)
+	if len(page.Signals) != 1 || page.Signals[0].SignalID != good.EventID || page.NextCursor == nil {
+		t.Fatalf("page = %+v, want the good row and a cursor past the bad one", page)
+	}
+	c, ok := decodeCursor(*page.NextCursor)
+	if !ok || c.ID != bad.ID {
+		t.Fatalf("cursor = %+v, want one past ledger row %d", c, bad.ID)
+	}
+}

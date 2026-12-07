@@ -152,25 +152,36 @@ RETURNING `+routeColumns,
 }
 
 // UpdateRoute replaces every field of route r.ID but is_default, and returns
-// the stored route. The default route stays the default.
+// the stored route. The default route stays the default, and stays the route
+// of the floor types: an update of it that disables it, or drops the floor
+// types or the derived signals, is refused with ErrDefaultRoute (decision 8:
+// those signals always reach someone).
 func (s *Store) UpdateRoute(ctx context.Context, r Route) (Route, error) {
 	if err := r.Validate(); err != nil {
 		return Route{}, err
 	}
+	keepsDefault := r.Enabled && r.IncludeFloorTypes && r.IncludeDerived
 	updated, err := scanRoute(s.db.QueryRow(ctx, `
 UPDATE `+routesTable+` SET
     name = $2, enabled = $3, min_severity = $4, min_confidence = $5, categories = $6,
     project_ids = $7, include_floor_types = $8, include_derived = $9, recipient_kind = $10,
     recipient_permission = NULLIF($11, ''), recipient_roles = $12, recipient_user_ids = $13,
     channels = $14, rate_cap_per_hour = $15, updated_at = clock_timestamp()
-WHERE id = $1
+WHERE id = $1 AND (NOT is_default OR $16::boolean)
 RETURNING `+routeColumns,
 		r.ID, r.Name, r.Enabled, string(r.MinSeverity), string(r.MinConfidence), orEmpty(r.Categories),
 		orEmpty(r.ProjectIDs), r.IncludeFloorTypes, r.IncludeDerived, string(r.Recipients.Kind),
 		r.Recipients.Permission, orEmpty(r.Recipients.Roles), orEmpty(r.Recipients.UserIDs),
-		channelStrings(r.Channels), r.RateCapPerHour))
+		channelStrings(r.Channels), r.RateCapPerHour, keepsDefault))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Route{}, ErrRouteNotFound
+		if keepsDefault {
+			return Route{}, ErrRouteNotFound
+		}
+		// Nothing updated: no such route, or the default route refused.
+		if _, getErr := s.GetRoute(ctx, r.ID); getErr != nil {
+			return Route{}, getErr
+		}
+		return Route{}, ErrDefaultRoute
 	}
 	if err != nil {
 		return Route{}, fmt.Errorf("%w: update: %w", ErrStore, err)
@@ -241,7 +252,10 @@ func (s *Store) Resolve(ctx context.Context, signal SignalView) ([]Resolved, err
 // auth_core__role to auth_core__role_permission); a suspended user is never
 // a recipient. A deployment with no Security auditor therefore resolves the
 // super_admin and admin holders, who hold security.signals.view by rule 2
-// of decision 8 (shared 0327).
+// of decision 8 (shared 0327). A role the built-in record marks
+// unassignable (the administration `system` role of a legacy-backed
+// database) is never a way in: its holders are platform principals, not
+// people to tell (the same rule as adminaccess's notice holders).
 const (
 	permissionHoldersSQL = `
 SELECT DISTINCT u.id::bigint
@@ -250,6 +264,8 @@ SELECT DISTINCT u.id::bigint
   JOIN public.auth_core__role AS r ON r.id = ur.role_id AND r.mode = 'administration'
   JOIN public.auth_core__role_permission AS rp ON rp.role_id = r.id AND rp.permission = $1
  WHERE NOT u.suspended
+   AND NOT EXISTS (SELECT 1 FROM elitea_auth.admin_role_seeds AS seed
+                    WHERE seed.role_id = r.id AND seed.marker = 'unassignable')
  ORDER BY 1`
 	roleHoldersSQL = `
 SELECT DISTINCT u.id::bigint
@@ -257,6 +273,8 @@ SELECT DISTINCT u.id::bigint
   JOIN public.auth_core__user_role AS ur ON ur.user_id = u.id
   JOIN public.auth_core__role AS r ON r.id = ur.role_id AND r.mode = 'administration'
  WHERE r.name = ANY($1::text[]) AND NOT u.suspended
+   AND NOT EXISTS (SELECT 1 FROM elitea_auth.admin_role_seeds AS seed
+                    WHERE seed.role_id = r.id AND seed.marker = 'unassignable')
  ORDER BY 1`
 	namedUsersSQL = `
 SELECT u.id::bigint

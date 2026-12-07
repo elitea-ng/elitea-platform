@@ -157,3 +157,10 @@ SELECT 'Default security route', true, 'high', 'medium', '{}', '{}',
 WHERE NOT EXISTS (
     SELECT 1 FROM elitea_runtime.security_signal_notification_routes WHERE is_default
 );
+
+-- The security signal read API (E5.2a, issue 2404) lists the whole ledger
+-- newest first with a keyset cursor on (occurred_at, id) when no project is
+-- named. The ledger's indexes all lead with a filter column, so without this
+-- one every unfiltered page would sort the whole ledger.
+CREATE INDEX IF NOT EXISTS security_signals_time_id
+    ON elitea_runtime.security_signals (occurred_at DESC, id DESC);

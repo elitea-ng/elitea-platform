@@ -155,6 +155,44 @@ VALUES ('second', 'low', 'low', 'permission', 'security.signals.view', '{bell}',
 	}
 }
 
+// The default route stays the floor types' route: an update that disables
+// it or drops the floor types or the derived signals is refused, and an
+// update that keeps them goes through.
+func TestUpdateRouteKeepsTheDefaultRouteDelivering(t *testing.T) {
+	pool := newCorpusPool(t)
+	ctx := context.Background()
+	store := notify.NewStore(pool)
+	def, err := store.DefaultRoute(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*notify.Route){
+		"disabled":         func(r *notify.Route) { r.Enabled = false },
+		"no floor types":   func(r *notify.Route) { r.IncludeFloorTypes = false },
+		"no derived types": func(r *notify.Route) { r.IncludeDerived = false },
+	} {
+		r := def
+		change(&r)
+		if _, err := store.UpdateRoute(ctx, r); !errors.Is(err, notify.ErrDefaultRoute) {
+			t.Errorf("%s: UpdateRoute = %v, want ErrDefaultRoute", name, err)
+		}
+	}
+	stored, err := store.DefaultRoute(ctx)
+	if err != nil || !stored.Enabled || !stored.IncludeFloorTypes || !stored.IncludeDerived {
+		t.Fatalf("the default route after refused updates = %+v (err %v)", stored, err)
+	}
+	r := def
+	r.RateCapPerHour = 40
+	if updated, err := store.UpdateRoute(ctx, r); err != nil || updated.RateCapPerHour != 40 || !updated.IsDefault {
+		t.Fatalf("UpdateRoute of the cap = %+v (err %v)", updated, err)
+	}
+	missing := def
+	missing.ID, missing.Enabled = 999999, false
+	if _, err := store.UpdateRoute(ctx, missing); !errors.Is(err, notify.ErrRouteNotFound) {
+		t.Fatalf("UpdateRoute of a missing route = %v, want ErrRouteNotFound", err)
+	}
+}
+
 // mobile_push is reserved for ADR-0046 delivery: the store refuses a route
 // that names it, on create and on update, and the seeded default route does
 // not name it.
@@ -316,6 +354,29 @@ WHERE r.mode = 'administration' AND r.name = 'security_auditor'`) != 0 {
 	})
 	if err != nil || len(resolved) != 0 {
 		t.Fatalf("a high signal of low confidence resolved %+v (err %v)", resolved, err)
+	}
+
+	// A holder only through a role the built-in record marks unassignable
+	// (the legacy administration `system` role) is a platform principal,
+	// never a recipient, by permission or by role name.
+	if _, err := pool.Exec(ctx, `
+WITH system_role AS (
+    INSERT INTO public.auth_core__role (name, mode) VALUES ('system', 'administration') RETURNING id
+), granted AS (
+    INSERT INTO public.auth_core__role_permission (role_id, permission)
+    SELECT id, 'security.signals.view' FROM system_role
+)
+INSERT INTO elitea_auth.admin_role_seeds (role_id, name, mode, marker, seeded_by)
+SELECT id, 'system', 'administration', 'unassignable', 'notify-test' FROM system_role`); err != nil {
+		t.Fatalf("seed the legacy system role: %v", err)
+	}
+	principal := createUser(t, pool, "route-system-principal@autotest.local", false)
+	assignRole(t, pool, principal, "system", "administration")
+	if again, err := store.Recipients(ctx, route.Recipients); err != nil || slices.Contains(again, principal) {
+		t.Fatalf("the default route reaches the system principal: %v (err %v)", again, err)
+	}
+	if bySystem, err := store.Recipients(ctx, notify.Recipients{Kind: notify.RecipientRoles, Roles: []string{"system"}}); err != nil || len(bySystem) != 0 {
+		t.Fatalf("named role system resolved %v (err %v), want nobody", bySystem, err)
 	}
 
 	// Named roles and named users resolve the same way, suspended excluded.

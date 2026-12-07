@@ -52,6 +52,6 @@ A notification route decides who hears about a signal, and through which channel
 
 A route's channels are `bell`, `email`, `email_digest` and `web_push`. `mobile_push` is reserved for mobile push delivery (ADR-0046): until that delivery exists, a route that names it is refused, so no route matches a channel that would deliver nothing.
 
-A route can narrow itself to certain categories or projects. Its recipients are one of three kinds: the holders of a permission, the holders of named administration roles, or named users. A suspended user never receives notifications. When a user account is deleted, that user is removed from every route that names them, along with their delivery records.
+A route can narrow itself to certain categories or projects. Its recipients are one of three kinds: the holders of a permission, the holders of named administration roles, or named users. A suspended user never receives notifications, and neither does a platform principal (a role the built-in record marks unassignable, such as the legacy `system` role). The default route can be edited but not disabled, and it always keeps the floor types and the derived signals. When a user account is deleted, that user is removed from every route that names them, along with their delivery records.
 
 The route editor in the admin console and the delivery itself (the bell, the e-mail and the hourly cap) arrive in later releases. In this release the route store and its matching are in place, and nothing is sent yet.

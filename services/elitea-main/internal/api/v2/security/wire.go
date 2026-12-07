@@ -117,7 +117,7 @@ func (d decoded) summary() SignalSummary {
 		Floor:       securitysignal.IsFloorType(s.Type),
 		Derived:     s.Category == securitysignal.DerivedCategory,
 	}
-	if t := c.Target; t != nil {
+	if t := c.Target; t != nil && (t.Type != "" || t.ID != "" || t.ReleaseID != "") {
 		out.Target = &Target{Type: t.Type, ID: t.ID, ReleaseID: t.ReleaseID}
 	}
 	if corr := c.Correlation; corr != nil {

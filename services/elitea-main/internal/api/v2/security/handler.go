@@ -163,9 +163,12 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, q Query) {
 		}
 		view, err := decode(record)
 		if err != nil {
-			slog.ErrorContext(r.Context(), "security signal row does not decode", "err", err)
-			apierr.WriteStatus(w, http.StatusInternalServerError, "could not read the security signals")
-			return
+			// One row that does not decode must not make every page
+			// unreadable: it is logged by its ledger id and left out. The
+			// cursor still moves past it (it is built from the stored row).
+			slog.ErrorContext(r.Context(), "security signal row does not decode; left out of the list",
+				"ledger_id", record.ID, "err", err)
+			continue
 		}
 		out.Signals = append(out.Signals, view.summary())
 	}
