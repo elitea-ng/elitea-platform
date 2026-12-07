@@ -20,9 +20,12 @@ package gateway
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 )
 
 // guardrailType is the governance entry type of a guardrail.
@@ -42,6 +45,10 @@ const (
 	guardrailMinStreamWindow  = 64
 	guardrailMaxStreamWindow  = 8192
 	guardrailMaxSecretNameLen = 128
+	// The allowed_hosts bounds of the exfil_url detector (the gateway's
+	// MaxExfilAllowedHosts and MaxExfilAllowedHostsBytes, exfil_url.go).
+	guardrailMaxExfilHosts      = 64
+	guardrailMaxExfilHostsBytes = 64 << 10
 )
 
 var (
@@ -178,6 +185,8 @@ func validateGuardrailDetector(obj map[string]any) (string, error) {
 		return name, nil
 	case "personal_data":
 		return name, validateGuardrailPersonalData(obj)
+	case "exfil_url":
+		return name, validateGuardrailExfilURL(obj)
 	case "injection_heuristic":
 		// The built-in prompt-attack heuristic (ADR-0058 E1.11): the pack is
 		// its whole configuration, so it takes no option.
@@ -192,7 +201,7 @@ func validateGuardrailDetector(obj map[string]any) (string, error) {
 	if handled, err := validateGuardrailCloudDetector(typ, obj); handled {
 		return name, err
 	}
-	return "", errors.New(`type must be one of regex, secrets, personal_data, injection_heuristic, http, azure_content_safety, bedrock_guardrails, model_armor, llama_guard, presidio`)
+	return "", errors.New(`type must be one of regex, secrets, personal_data, injection_heuristic, exfil_url, http, azure_content_safety, bedrock_guardrails, model_armor, llama_guard, presidio`)
 }
 
 // guardrailPersonalDataRuleIDs are the rule ids of the gateway's personal_data
@@ -264,6 +273,66 @@ func validateGuardrailRegex(obj map[string]any) error {
 		return fmt.Errorf("terms total %d bytes; the limit is %d", total, guardrailMaxTermsTotal)
 	}
 	return nil
+}
+
+// validateGuardrailExfilURL checks the allowed_hosts of an exfil_url
+// detector as the gateway does (internal/guardrail/exfil_url.go,
+// ParseExfilAllowedHosts): at most 64 entries and 64 KiB, each an exact
+// host or "*.domain" in the egresslib grammar (no CIDR block) whose host is
+// ASCII letters, digits, "-" and "." or an IP address. An output row only
+// (validateGuardrailScope).
+func validateGuardrailExfilURL(obj map[string]any) error {
+	hosts, err := guardrailStrings(obj, "allowed_hosts")
+	if err != nil {
+		return err
+	}
+	if len(hosts) > guardrailMaxExfilHosts {
+		return fmt.Errorf("allowed_hosts lists %d entries; the limit is %d", len(hosts), guardrailMaxExfilHosts)
+	}
+	total := 0
+	for i, raw := range hosts {
+		total += len(raw)
+		if total > guardrailMaxExfilHostsBytes {
+			return fmt.Errorf("allowed_hosts totals more than %d bytes", guardrailMaxExfilHostsBytes)
+		}
+		entry, err := egresslib.ParseEntry(raw)
+		if err != nil {
+			return fmt.Errorf("allowed_hosts[%d]: %w", i, err)
+		}
+		text := entry.String()
+		switch entry.Kind() {
+		case egresslib.KindExact:
+		case egresslib.KindWildcard:
+			text = strings.TrimPrefix(text, "*")
+		default:
+			return fmt.Errorf("allowed_hosts[%d]: want an exact host or *.domain, not a CIDR block", i)
+		}
+		host := text
+		if h, _, err := net.SplitHostPort(text); err == nil {
+			host = h
+		}
+		if !guardrailExfilHostName(host) {
+			return fmt.Errorf(`allowed_hosts[%d]: a host is ASCII letters, digits, "-" and "." (an internationalised name in its xn-- form) or an IP address`, i)
+		}
+	}
+	return nil
+}
+
+// guardrailExfilHostName is the gateway's ExfilHostEntryName.
+func guardrailExfilHostName(host string) bool {
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	if strings.Trim(host, ".") == "" {
+		return false
+	}
+	for i := 0; i < len(host); i++ {
+		c := host[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.') {
+			return false
+		}
+	}
+	return true
 }
 
 func validateGuardrailHTTP(obj map[string]any) error {

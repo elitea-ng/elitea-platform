@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.80"
+  x-elitea-client-contract: "1.86"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -12751,7 +12751,7 @@ components:
         stage: { type: string, enum: [input, output] }
         row: { type: string, description: The name of the guardrail governance entry. }
         detector: { type: string }
-        detector_type: { type: string, enum: [regex, secrets, personal_data, injection_heuristic, http, azure_content_safety, bedrock_guardrails, model_armor, llama_guard, presidio] }
+        detector_type: { type: string, enum: [regex, secrets, personal_data, injection_heuristic, exfil_url, http, azure_content_safety, bedrock_guardrails, model_armor, llama_guard, presidio] }
         action: { type: string, enum: [block, mask, flag, warn] }
         outcome: { type: string, enum: [pass, flagged, warned, masked, blocked, error_open, error_closed] }
         fail_mode: { type: string, enum: [open, closed] }
