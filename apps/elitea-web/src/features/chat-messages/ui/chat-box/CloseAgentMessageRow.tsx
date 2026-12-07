@@ -36,11 +36,11 @@ function statusDotColor(theme: Theme, status: SubAgentLaneStatus): string {
 const pillContainerSx = (theme: Theme) => ({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 0.75,
+  gap: 1,
   minHeight: '1.5rem',
   maxWidth: '100%',
   px: 1,
-  py: 0.25,
+  py: 0.5,
   borderRadius: theme.vars.shape.radiusSm,
   border: `1px solid ${theme.vars.palette.role.border}`,
   backgroundColor: theme.vars.palette.role.selected,
@@ -187,7 +187,7 @@ export function CloseAgentMessageRow({ action, subAgents }: CloseAgentMessageRow
                 sx={(theme: Theme) => ({
                   border: 'none',
                   background: 'transparent',
-                  px: 0.25,
+                  px: 0.5,
                   py: 0,
                   cursor: 'pointer',
                   color: theme.vars.palette.role.signal,
@@ -212,14 +212,14 @@ export function CloseAgentMessageRow({ action, subAgents }: CloseAgentMessageRow
           <Box
             data-testid="chat-close-agent-body"
             sx={(theme: Theme) => ({
-              mt: 0.75,
+              mt: 1,
               ml: 1,
               pl: 1.5,
               py: 0.5,
               borderLeft: `1px solid ${isError ? theme.vars.palette.role.danger : theme.vars.palette.role.border}`,
               display: 'flex',
               flexDirection: 'column',
-              gap: 0.75,
+              gap: 1,
             })}
           >
             {excerpt && (

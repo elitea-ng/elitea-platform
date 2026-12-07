@@ -143,7 +143,7 @@ const answerPillGroupSx = (theme: Theme) => ({
   maxWidth: '100%',
   minWidth: 0,
   px: 1,
-  py: 0.25,
+  py: 0.5,
   borderRadius: theme.vars.shape.radiusSm,
   border: `1px solid ${theme.vars.palette.role.border}`,
   backgroundColor: theme.vars.palette.role.selected,
@@ -158,7 +158,7 @@ const answerPillGroupSx = (theme: Theme) => ({
 const answerChipSx = {
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 0.75,
+  gap: 1,
   minWidth: 0,
   maxWidth: '100%',
   p: 0,
@@ -181,7 +181,7 @@ const answerDotSx = (status: SubAgentLaneStatus) => (theme: Theme) => ({
 const openTranscriptPillSx = (theme: Theme) => ({
   border: 'none',
   backgroundColor: 'transparent',
-  px: 0.25,
+  px: 0.5,
   py: 0,
   color: theme.vars.palette.role.signal,
   cursor: 'pointer',

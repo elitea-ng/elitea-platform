@@ -138,7 +138,7 @@ export function collectCloudLanes(
       toolActions?.find((action) => asDraft(action).id === lane.parentCallId);
     const delegatedBrief =
       extractSpawnTaskBrief(spawnAction) ||
-      (lane as { readonly brief?: string }).brief ||
+      lane.brief ||
       lane.label ||
       lane.displayName ||
       'Subagent task.';
