@@ -97,7 +97,9 @@ func TestMainWiring(t *testing.T) {
 		{"srv.Close(", "the NATS client is never closed — and it MUST close after the billing drain, not inside the HTTP shutdown, or in-flight increments hit a dead connection"},
 		{"observability.New(", "OpenTelemetry TracerProvider is never initialized — incoming traceparent contexts from elitea-main are dropped and gateway spans are never exported"},
 		{"logx.Wrap(", "structured logs lose faults support_ref/cause/code/action enrichment and PII/secret redaction"},
-		{"otel.SetTextMapPropagator(", "W3C TraceContext/Baggage propagation is never installed — gRPC metadata traceparent extraction becomes a no-op"},
+		{"otel.SetTextMapPropagator(", "the W3C TraceContext propagator is never installed — the gateway's outbound calls carry no traceparent"},
+		{"poolMetrics(", "the gateway's database pool statistics never reach /metrics — the connection budget dashboard has no gateway series (ADR-0058 E8.23, #2695)"},
+		{"llmproxy.NewTracedRouter(", "the provider calls record no span — no trace reaches the provider call and an operator cannot see where a slow or failed model call spent its time (ADR-0058 E8.4, #2437)"},
 	}
 
 	// Parse each non-test .go file in this package dir individually. (Avoids
@@ -166,6 +168,7 @@ func TestMainWiring(t *testing.T) {
 		why  string
 	}{
 		{`mux.Handle("/llm/"`, "the /llm surface is served over gRPC only (#1359). Mounting it on the HTTP mux re-opens a second, HTTP way in that the client allowlist of the gRPC listener does not cover"},
+		{"propagation.NewCompositeTextMapPropagator(", "ADR-0058 section 11 propagates W3C traceparent and tracestate only. A composite propagator is how baggage came in: a caller could attach key-value data that every later hop carries on (#2437)"},
 		{"expvar.Handler(", "expvar.Handler() publishes EVERY variable this process holds, including the process arguments and the memory statistics. /metrics serves a named allowlist instead (issue #465). Add the variable to gatewayMetrics rather than publishing the whole surface"},
 	}
 	for _, f := range forbidden {

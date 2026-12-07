@@ -43,7 +43,7 @@ spec:
       from:
         {{- toYaml . | nindent 8 }}
     {{- end }}
-    {{- with $np.metricsFrom }}
+    {{- with (include "elitea.monitoring.peers" (dict "ctx" $ "from" $np.metricsFrom) | fromJsonArray) }}
     - ports:
         - port: {{ $.Values.vector.healthPort }}
           protocol: TCP

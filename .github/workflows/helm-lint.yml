@@ -321,6 +321,18 @@ jobs:
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-egress-proxy.sh
 
+      # ADR-0058 E8.14 (#2452): one monitoring switch for every PodMonitor,
+      # the per-component override in both directions, the new monitors
+      # (worker, elitea-vector, egress proxy, sandbox supervisor, NATS), the
+      # goldens of the existing monitors, and the guard that refuses a
+      # monitor no scraper can reach.
+      - name: Every component's PodMonitor follows the monitoring switch
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -c "import yaml" 2>/dev/null \
+            || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          bash deploy/helm/tests/render-monitoring.sh
+
       # The Elitea-native agent assertion keys (#1153): a whole-directory
       # Secret volume on Main only, defaultMode 0444, nothing when unset.
       - name: The agent assertion key Secret mounts on Main only

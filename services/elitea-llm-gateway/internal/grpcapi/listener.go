@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/grpcrecover"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 )
 
@@ -101,6 +102,10 @@ func NewServer(addr string, tlsConfig *tls.Config, allow Allowlist, service *Ser
 	}
 	server := grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(tlsConfig)),
+		// ADR-0058 E8.4: the call's server span, a child of the caller's
+		// span. Only W3C traceparent and tracestate are read, from a
+		// verified internal peer only; baggage never crosses (grpctrace).
+		grpctrace.ServerOption(),
 		grpc.ChainUnaryInterceptor(
 			grpcrecover.UnaryServerInterceptor(service.logger),
 			allow.UnaryInterceptor(),

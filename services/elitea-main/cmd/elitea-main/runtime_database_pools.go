@@ -9,6 +9,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
 )
 
 type runtimeDatabasePools struct {
@@ -133,7 +134,9 @@ func openRuntimePostgresPool(ctx context.Context, dsn string, spec runtimePoolSp
 		pool.Close()
 		return runtimePoolResource{}, fmt.Errorf("ping PostgreSQL: %w", err)
 	}
-	return runtimePoolResource{pool: pool, close: pool.Close}, nil
+	// ADR-0058 E8.23: the pool's statistics on the metrics listener, under
+	// pool="runtime_<role>"; the export stops before the pool closes.
+	return withPoolMetrics(otel.GetMeterProvider(), spec.role, runtimePoolResource{pool: pool, close: pool.Close}), nil
 }
 
 func (p *runtimeDatabasePools) Close() {

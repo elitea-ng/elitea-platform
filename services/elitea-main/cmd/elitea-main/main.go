@@ -389,6 +389,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer pool.Close()
+	// ADR-0058 E8.23: the pool's statistics on the metrics listener; stopped
+	// before the pool closes (defers run in reverse order).
+	defer registerMainPoolMetrics(pool)()
 	enableProvisionalGrants(ctx, pool, logger)
 	// The security signal keys (ADR-0058 E0.14a): read again on a timer, and
 	// a dropped episode raised while the deployment key is missing. Deferred

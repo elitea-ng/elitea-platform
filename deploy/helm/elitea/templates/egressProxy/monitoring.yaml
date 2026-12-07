@@ -1,11 +1,11 @@
 {{- if and .Values.egressProxy.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") }}
 {{- $metrics := .Values.egressProxy.metrics | default dict }}
 {{- $n := .Values.egressProxy.networkPolicy }}
-{{- $adminPeers := concat ($n.adminFrom | default list) (.Values.networkPolicies.probeFrom | default list) }}
+{{- $adminPeers := include "elitea.monitoring.peers" (dict "ctx" . "from" (concat ($n.adminFrom | default list) (.Values.networkPolicies.probeFrom | default list))) | fromJsonArray }}
 {{- /* With the proxy's NetworkPolicy on and no admin peer, every scrape is
        refused: no PodMonitor, rather than a target that is always down. */}}
 {{- $scrapable := or (not $n.enabled) $adminPeers }}
-{{- if and (dig "podMonitor" "enabled" true $metrics) $scrapable }}
+{{- if and (include "elitea.monitoring.on" (dict "ctx" . "pm" (dig "podMonitor" dict $metrics))) $scrapable }}
 # Scrapes the proxy's GET /metrics (refusals by reason, connections, bytes,
 # signal and audit delivery) on its admin port (ADR-0058 E3.6). The
 # NetworkPolicy admits the admin port only from

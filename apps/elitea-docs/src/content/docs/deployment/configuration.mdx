@@ -272,7 +272,7 @@ The chart sets each component's `OTEL_EXPORTER_OTLP_ENDPOINT` (elitea-main, the 
 
 1. `global.otelEndpoint`, when set;
 2. else the bundled collector, `http://<collector fullname>:4318`, when `otelCollector.enabled` (`https://<collector fullname>:4317` with `otelCollector.mtls.enabled`, see below);
-3. else `OTEL_SDK_DISABLED=true`, so no component exports to `localhost`. The gateway does not read that variable; with no endpoint it exports nothing.
+3. else `OTEL_SDK_DISABLED=true`, so no component exports to `localhost`. The LLM gateway gets no `OTEL_SDK_DISABLED` from the chart: with no endpoint it installs no exporter and exports nothing. It reads `OTEL_SDK_DISABLED=true` when you set it, and then exports nothing either.
 
 The worker has no free-form env block, so it always gets this value. The document extractor, the sidecar container in the worker pod, gets the same value as the worker and reaches the collector through the pod's network.
 
@@ -405,7 +405,15 @@ The internal gRPC calls carry the trace on, each as a client span in the caller 
 - elitea-vector's listener, and its token introspection calls to elitea-main;
 - the DeepWiki and Inventory hosts to their engines, over the engine socket.
 
-A listener reads trace context only from a caller that presented a client certificate signed by the listener's client CA, and only `traceparent` and `tracestate`. A caller with such a certificate that the listener's allowlist then refuses still has its refused call recorded as a span in the trace it sent; nothing it asked for runs. Baggage is never read or sent. A call names its span after the gRPC method only when the service knows that method; a call to any other method name gets no span. Health checks get no span. These spans add no metrics series, and elitea-main no longer writes the `rpc_client_*` series for its calls to the LLM gateway (bounded gRPC metrics come in a later release). The LLM gateway does not yet record its own span for a call: its work shows under elitea-main's client span.
+A listener reads trace context only from a caller that presented a client certificate signed by the listener's client CA, and only `traceparent` and `tracestate`. A caller with such a certificate that the listener's allowlist then refuses still has its refused call recorded as a span in the trace it sent; nothing it asked for runs. Baggage is never read or sent. A call names its span after the gRPC method only when the service knows that method; a call to any other method name gets no span. Health checks get no span. These spans add no metrics series, and elitea-main no longer writes the `rpc_client_*` series for its calls to the LLM gateway (bounded gRPC metrics come in a later release).
+
+### The LLM gateway's spans and support reference
+
+The LLM gateway exports its own spans (ADR-0058 E8.4) to the endpoint the chart sets, with the same sampler variables as the other Go services. With no endpoint, or with `OTEL_SDK_DISABLED=true`, it creates no exporter, opens no connection and records nothing; the trace id from elitea-main still passes through.
+
+- **The server span.** The gateway's gRPC listener records one server span per call, a child of elitea-main's client span. It reads only `traceparent` and `tracestate`, only from a caller whose client certificate it verified. Baggage is never read or sent.
+- **The provider span.** Under a recorded server span, each call to a model provider is a client span `llm.provider_call`, a child of the server span. A streamed response ends its span when the stream ends. The span carries only these attributes: `elitea.provider` (the provider class, or `other`), `elitea.model` (the catalogue model name, or `other`), `elitea.outcome`, `elitea.streaming`, `elitea.status_class` and `elitea.retry_count`. It never carries a prompt, a completion, a tool argument or result, a credential or a key name. A call under a span that is not recorded gets no provider span and costs nothing.
+- **The support reference.** Every response of the gateway's `/llm` routes carries a support reference (`sr-` and 16 hex characters) in the `X-Elitea-Support-Ref` header. An error body carries the same value in `error.support_ref`, and every log line of the request carries it as `support_ref`. The server span carries it as `elitea.support_ref`. The gateway makes the reference itself, or keeps the one elitea-main sent on the gRPC call; it never takes the value from a client header. Give the reference to support to find the request in the logs.
 
 The Rust services follow the same rules, and the worker installs the W3C trace context propagator (no baggage) as its process-wide one. elitea-vector continues a trace only from a caller whose client certificate the handshake verified, so a caller with a bearer token alone starts its own trace. The engine's listener is a Unix socket in a directory only the pod's own containers reach, and it continues the host's trace. A Rust span carries the gRPC method and the status code (none when the connection itself failed) and no other attribute taken from the request: no peer address, no metadata, no message. The tracing library adds where in the service's own code the span was opened (`code.*`, `thread.*`, `target`, `level`, `busy_ns`, `idle_ns`). The gRPC hop spans are exported whatever `RUST_LOG` says, so quieting the log lines does not stop them; an engine's other spans follow `RUST_LOG`.
 
@@ -432,7 +440,7 @@ The LLM gateway serves its own Prometheus text on `GET /metrics` of its listener
 
 ### Agent worker metrics
 
-The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `worker.metrics.port` (9464) and declares the container port `metrics`; `worker.metrics.enabled: false` turns it off. The worker's NetworkPolicy admits that port from `networkPolicies.metricsFrom` and nothing else, so with `metricsFrom` empty nothing can scrape it. The listener is plain HTTP like every metrics port, read-only, and caps its connections, request size and time.
+The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `worker.metrics.port` (9464) and declares the container port `metrics`; `worker.metrics.enabled: false` turns it off. The worker's NetworkPolicy admits that port from `networkPolicies.metricsFrom` and `monitoring.scraper` and nothing else, so with both empty nothing can scrape it. Its PodMonitor follows the monitoring switch (see [PodMonitors and the monitoring switch](#podmonitors-and-the-monitoring-switch)). The listener is plain HTTP like every metrics port, read-only, and caps its connections, request size and time.
 
 | Series | Type | Labels |
 |---|---|---|
@@ -448,7 +456,7 @@ Every label is a closed list, and every series exists at zero from the first scr
 
 ### Sandbox supervisor metrics
 
-The sandbox supervisor serves Prometheus text on `GET /metrics` at `ELITEA_SUPERVISOR_METRICS_ADDR` (unset: no listener, nothing bound). It is a plain-HTTP listener of its own, read-only, bounded like the worker's, and it serves nothing but `/metrics`; the profile ports stay mutual TLS and are unchanged. The chart turns it on by default (`sandboxKubernetes.supervisor.metrics.enabled: true`; set `false` to keep no listener), sets the address to the pod address on `sandboxKubernetes.supervisor.metrics.port` (9465, refused when it equals a profile port) and declares the container port `metrics`. The supervisor's NetworkPolicy admits that port from `networkPolicies.metricsFrom` and nothing else, so with `metricsFrom` empty nothing can scrape it. The chart PodMonitor for it is a later change.
+The sandbox supervisor serves Prometheus text on `GET /metrics` at `ELITEA_SUPERVISOR_METRICS_ADDR` (unset: no listener, nothing bound). It is a plain-HTTP listener of its own, read-only, bounded like the worker's, and it serves nothing but `/metrics`; the profile ports stay mutual TLS and are unchanged. The chart turns it on by default (`sandboxKubernetes.supervisor.metrics.enabled: true`; set `false` to keep no listener), sets the address to the pod address on `sandboxKubernetes.supervisor.metrics.port` (9465, refused when it equals a profile port) and declares the container port `metrics`. The supervisor's NetworkPolicy admits that port from `networkPolicies.metricsFrom` and `monitoring.scraper` and nothing else, so with both empty nothing can scrape it. Its PodMonitor follows the monitoring switch (see [PodMonitors and the monitoring switch](#podmonitors-and-the-monitoring-switch)).
 
 | Series | Type | Labels |
 |---|---|---|
@@ -474,9 +482,9 @@ The scheduler, the sub-application host (DeepWiki, Inventory) and the egress pro
 
 ### Vector service and engine metrics
 
-elitea-vector serves `GET /metrics` on its health port (`vector.healthPort`, 9471, `ELITEA_VECTOR_HEALTH_ADDR`), beside `/healthz` and `/readyz`: no new port and no setting. It adds the gRPC server series above per `VectorService` method, `rpc_server_in_flight_requests`, `elitea_vector_qdrant_request_duration_seconds{operation}` and `elitea_vector_qdrant_request_errors_total{operation}` (`operation` is the Qdrant call: `query`, `scroll`, `upsert_points`, `count` and the others the service makes, or `other`), and `elitea_vector_ready` (1 when the readiness check, made at each scrape, passes, else 0). The NetworkPolicy admits `networkPolicies.metricsFrom` to the health port, beside `networkPolicies.probeFrom`.
+elitea-vector serves `GET /metrics` on its health port (`vector.healthPort`, 9471, `ELITEA_VECTOR_HEALTH_ADDR`), beside `/healthz` and `/readyz`: no new port and no setting. It adds the gRPC server series above per `VectorService` method, `rpc_server_in_flight_requests`, `elitea_vector_qdrant_request_duration_seconds{operation}` and `elitea_vector_qdrant_request_errors_total{operation}` (`operation` is the Qdrant call: `query`, `scroll`, `upsert_points`, `count` and the others the service makes, or `other`), and `elitea_vector_ready` (1 when the readiness check, made at each scrape, passes, else 0). The NetworkPolicy admits `networkPolicies.metricsFrom` and `monitoring.scraper` to the health port, beside `networkPolicies.probeFrom`.
 
-The DeepWiki and Inventory engine sidecars serve `GET /metrics` at `ELITEA_ENGINE_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `deepwiki.engine.metrics.port` and `inventory.engine.metrics.port` (9464; it must differ from the host's `admin.port` and `platformGrpc.port`, and the render refuses a collision) and declares the engine container port `engine-metrics`; `<provider>.engine.metrics.enabled: false` turns it off. The provider NetworkPolicy admits that port from `networkPolicies.metricsFrom` only, so with `metricsFrom` empty nothing can scrape it.
+The DeepWiki and Inventory engine sidecars serve `GET /metrics` at `ELITEA_ENGINE_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `deepwiki.engine.metrics.port` and `inventory.engine.metrics.port` (9464; it must differ from the host's `admin.port` and `platformGrpc.port`, and the render refuses a collision) and declares the engine container port `engine-metrics`; `<provider>.engine.metrics.enabled: false` turns it off. The provider NetworkPolicy admits that port from `networkPolicies.metricsFrom` and `monitoring.scraper` only, so with both empty nothing can scrape it.
 
 | Series | Type | Labels |
 |---|---|---|
@@ -488,6 +496,57 @@ The DeepWiki and Inventory engine sidecars serve `GET /metrics` at `ELITEA_ENGIN
 | `elitea_engine_oom_kills_total` | counter | none (cgroup `memory.events`) |
 
 The model series count the calls the engine process makes itself. DeepWiki generates a wiki in a worker child process, whose model calls are not in these counters. No vector or engine series is labelled by space, collection, project, repository, document, model or user. The document extractor has no metrics endpoint.
+
+### Database pool metrics
+
+elitea-main, the scheduler, the LLM gateway and the worker export the statistics of their PostgreSQL connection pools (ADR-0058 E8.23), so a dashboard can compare the open connections with the connection budget. The series are on the `GET /metrics` each service already serves: elitea-main on its metrics listener, the scheduler on its health port, the gateway on its listener and the worker on its metrics port. They are read when Prometheus scrapes, so the request path pays nothing.
+
+| Series | Type | Meaning |
+|---|---|---|
+| `db_pool_acquired_connections` | gauge | Connections in use. |
+| `db_pool_idle_connections` | gauge | Idle connections. |
+| `db_pool_total_connections` | gauge | Open connections: in use, idle and being opened. |
+| `db_pool_max_connections` | gauge | The configured maximum of the pool. |
+| `db_pool_acquire_waits_total` | counter | Acquires that waited because no connection was idle. |
+| `db_pool_acquire_wait_seconds_total` | counter | The total time acquires waited. |
+| `db_pool_canceled_acquires_total` | counter | Acquires canceled while they waited. |
+
+The only label is `pool`, a fixed name: `main` and `runtime_<role>` (one per runtime pool, for example `runtime_sse_replay`) in elitea-main, `scheduler`, `gateway`, and `agentstate` in the worker. The worker exports only `db_pool_total_connections` and `db_pool_idle_connections`; its pool does not count waits. No series names the connection string, the database role, the database or the host.
+
+### PodMonitors and the monitoring switch
+
+Where the Prometheus Operator's `monitoring.coreos.com/v1` API is served, the chart renders a PodMonitor for the metrics port of each component (ADR-0058 E8.14). On a cluster without that API it renders none.
+
+```yaml
+monitoring:
+  enabled: true        # every PodMonitor of the chart
+  scraper:             # the Prometheus pods, as NetworkPolicyPeer entries
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: prometheus
+```
+
+| PodMonitor | Port (path `/metrics`) | Override | Rendered when |
+|---|---|---|---|
+| `elitea-main-safety` or the audit export's | `audit-metrics` | `main.safetyAlerts.podMonitor.enabled`, `main.auditExport.metrics.podMonitor.enabled` | the metrics listener is on; one PodMonitor for the port |
+| `elitea-scheduler` | `health` | `scheduler.metrics.podMonitor.enabled` | the scheduler is on |
+| `elitea-llm-gateway` | `http` | `llmGateway.metrics.podMonitor.enabled` | the gateway is on |
+| `elitea-deepwiki`, `elitea-inventory` | `admin` | `deepwiki.metrics.podMonitor.enabled`, `inventory.metrics.podMonitor.enabled` | the host is on |
+| `elitea-worker` | `metrics` | `worker.metrics.podMonitor.enabled` | `worker.metrics.enabled` |
+| `elitea-vector` | `health` | `vector.metrics.podMonitor.enabled` | elitea-vector is on |
+| `elitea-egress-proxy` | `admin` | `egressProxy.metrics.podMonitor.enabled` | the proxy is on and its admin port admits a peer |
+| `elitea-sandbox-supervisor` | `metrics` | `sandboxKubernetes.supervisor.metrics.podMonitor.enabled` | `sandboxKubernetes.supervisor.metrics.enabled` |
+| `elitea-nats` | `prom-metrics` | `nats.metrics.podMonitor.enabled` | the bundled NATS and its exporter are on |
+
+- `monitoring.enabled` (default `true`) turns all of them on or off. A component's override wins over it when it is `true` or `false`; `null` (the default) follows the switch.
+- `monitoring.scraper` is added to the peers of every metrics port's NetworkPolicy rule (the ports in the table, and the engine sidecars' `engine-metrics` ports), after the component's own list (`networkPolicies.metricsFrom`, `networkPolicies.main.metricsFrom`, `nats.networkPolicy.metricsFrom`, `egressProxy.networkPolicy.adminFrom`), which keeps working. It reaches no other port.
+- With `monitoring.enabled` true, `networkPolicies.enabled` true, the Operator served and at least one PodMonitor on, the render stops when no scraper is named: each PodMonitor would be a target that is always down. A scraper is named by `monitoring.scraper`, `networkPolicies.metricsFrom`, `networkPolicies.main.metricsFrom` or (while the egress proxy runs) `egressProxy.networkPolicy.adminFrom`. Name your Prometheus pods, or set `monitoring.enabled: false`.
+- The switch also decides whether the chart counts a component as scraped, which the alert rules and a `keda-prometheus` autoscaling source need: a component whose PodMonitor is off is scraped only with `metrics.scrapeAnnotations` or `metrics.scrapedExternally`. So `monitoring.enabled: false` also removes the scheduler's, the gateway's and Main's alert rules, and refuses a `keda-prometheus` source, unless the component's own `podMonitor.enabled: true`, `scrapeAnnotations` or `scrapedExternally` says how it is scraped.
+- The upstream NATS chart has its own PodMonitor, `nats.promExporter.podMonitor.enabled` (off). It renders without a check for the Operator's API. When you turn it on, the chart's `elitea-nats` PodMonitor does not render, so the port is never scraped twice.
+- With the NATS exporter scraped, the gateway's `EliteaSecuritySignalStreamNearlyFull` alert renders too (it reads the exporter's stream series).
 
 ## Export audit evidence to a SIEM
 

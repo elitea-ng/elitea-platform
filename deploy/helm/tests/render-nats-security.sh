@@ -57,7 +57,7 @@ cp "$TMP/elitea.yaml" "$TMP/bootstrap.yaml"
   --api-versions policy.cert-manager.io/v1alpha1/CertificateRequestPolicy > "$TMP/nats-ha-ap.yaml"
 # The command-bus alerts (#1081 review G3): with the Prometheus Operator
 # served, the rule renders together with the exporter whose series it reads.
-"$HELM" template "${EL[@]}" --api-versions monitoring.coreos.com/v1 > "$TMP/nats-base-prom.yaml"
+"$HELM" template "${EL[@]}" --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' > "$TMP/nats-base-prom.yaml"
 # The sub-application hosts on (#1359): their cancellation fan-out identities.
 # On the standalone profile's runtime plane: their engines make model calls
 # over ModelService on elitea-main's platform listener (#1359 U2), so the
@@ -273,14 +273,14 @@ refuse "bootstrap: a fractional maxMsgs (YAML float)" "deltas.maxMsgs must be a 
 refuse "bootstrap: a fractional maxMsgs (--set)" "deltas.maxMsgs must be an integer" "${EL[@]}" --set natsBootstrap.deltas.maxMsgs=1.5
 refuse "bootstrap: a runtime maxMsgs typo"     "runtime.agent.maxMsgs must be an integer" "${EL[@]}" --set natsBootstrap.runtime.agent.maxMsgs=1o24
 # The scheduler's write-back rule: never without a scrape path.
-refuse "elitea: a non-integer maxAckPending in the rule" "scheduler.metrics.prometheusRule.maxAckPending must be a whole number" "${EL[@]}" --api-versions monitoring.coreos.com/v1 --set scheduler.metrics.prometheusRule.maxAckPending=40k
+refuse "elitea: a non-integer maxAckPending in the rule" "scheduler.metrics.prometheusRule.maxAckPending must be a whole number" "${EL[@]}" --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set scheduler.metrics.prometheusRule.maxAckPending=40k
 # With the Prometheus Operator served, a rendered budget-writeback rule ALWAYS
 # comes with a scrape path (the PodMonitor, or the scrape annotations): a rule
 # over a metric nothing scrapes is an alert that cannot fire.
 monitoring_case() {
   local name="$1" want_rule="$2" want_scrape="$3"; shift 3
   local out
-  if ! out="$("$HELM" template "${EL[@]}" --api-versions monitoring.coreos.com/v1 "$@" 2>&1)"; then
+  if ! out="$("$HELM" template "${EL[@]}" --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' "$@" 2>&1)"; then
     echo "RENDER-FAILED	$name	$(echo "$out" | tail -1)" >> "$TMP/refusals"; return
   fi
   local rule=no scrape=no
@@ -303,7 +303,9 @@ OTHER_MONITORS=(--set llmGateway.metrics.podMonitor.enabled=false
                 --set deepwiki.metrics.podMonitor.enabled=false
                 --set inventory.metrics.podMonitor.enabled=false
                 --set main.safetyAlerts.podMonitor.enabled=false)
-monitoring_case "elitea: no scrape path, no rule" no no --set scheduler.metrics.podMonitor.enabled=false "${OTHER_MONITORS[@]}"
+# monitoring.enabled=false also keeps out the PodMonitors of the worker,
+# elitea-vector and the NATS exporter (ADR-0058 E8.14).
+monitoring_case "elitea: no scrape path, no rule" no no --set scheduler.metrics.podMonitor.enabled=false "${OTHER_MONITORS[@]}" --set monitoring.enabled=false
 monitoring_case "elitea: annotations alone carry the rule" yes yes --set scheduler.metrics.podMonitor.enabled=false --set scheduler.metrics.scrapeAnnotations=true
 refuse "elitea: plaintext unacknowledged"     "allowPlaintext"               "${EL[@]}" --set nats.enabled=false --set natsClient.tls.enabled=false
 refuse "elitea: plaintext with the bundled server" "plaintext is only for a NATS you run yourself" "${EL[@]}" --set natsClient.tls.enabled=false --set natsClient.tls.allowPlaintext=true
