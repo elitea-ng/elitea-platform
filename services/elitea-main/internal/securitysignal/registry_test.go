@@ -60,7 +60,7 @@ var wantSeverity = map[string][]sev{
 	"content.policy_violation":          {{blocked, "", SeverityMedium}, {masked, "", SeverityMedium}, {flagged, "", SeverityMedium}, {warned, "", SeverityMedium}},
 	"content.pii":                       {{masked, "", SeverityLow}, {blocked, "", SeverityMedium}, {flagged, "", SeverityLow}, {warned, "", SeverityLow}},
 	"content.secret":                    {{blocked, "", SeverityHigh}, {masked, "", SeverityHigh}, {flagged, "", SeverityHigh}, {warned, "", SeverityHigh}},
-	"content.exfil_url":                 {{flagged, "", SeverityMedium}, {blocked, "", SeverityHigh}},
+	"content.exfil_url":                 {{flagged, "", SeverityMedium}, {blocked, "", SeverityHigh}, {warned, "", SeverityMedium}, {masked, "", SeverityMedium}},
 	"content.provider_refusal":          {{blocked, "", SeverityLow}},
 	"content.output_contract_violation": {{rejected, "", SeverityLow}},
 	"content.guardrail_unavailable":     {{errorOpen, "", SeverityHigh}, {errorClosed, "", SeverityMedium}},
