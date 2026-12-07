@@ -16,11 +16,13 @@ func TestCurrentInternalMCPSelectionBecomesExecutableReferences(t *testing.T) {
 		want                        int
 	}{
 		{"off", `{}`, `[]`, 0},
-		{"application flag", `{"meta":{"internal_tools":["internal_mcp","ask_user"]}}`, `[]`, 9},
-		{"conversation flag", `{}`, `["internal_mcp"]`, 9},
+		{"application flag", `{"meta":{"internal_tools":["internal_mcp","ask_user"]}}`, `[]`, 1},
+		{"conversation flag", `{}`, `["internal_mcp"]`, 1},
 		{"skill builder", `{}`, `["skill_builder"]`, 1},
 		{"context builder", `{"meta":{"internal_tools":["project_context_builder"]}}`, `[]`, 1},
-		{"deduplicated flags", `{"meta":{"internal_tools":["internal_mcp","skill_builder"]}}`, `["internal_mcp","project_context_builder"]`, 9},
+		{"elitea builder", `{}`, `["elitea_builder"]`, 1},
+		{"elitea builder deduplicates legacy skill and context builders", `{"meta":{"internal_tools":["skill_builder"]}}`, `["elitea_builder","project_context_builder"]`, 1},
+		{"deduplicated flags", `{"meta":{"internal_tools":["internal_mcp","skill_builder"]}}`, `["internal_mcp","project_context_builder"]`, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := &currentProjectContextStub{}
@@ -53,9 +55,14 @@ func TestCurrentInternalMCPSelectionBecomesExecutableReferences(t *testing.T) {
 			require.NotContains(t, string(frozen), "Authorization")
 			require.NotContains(t, string(frozen), "personal_token")
 			require.NotContains(t, string(frozen), "https://")
-			if tc.want == 9 {
+			switch tc.name {
+			case "off":
+			case "skill builder":
 				require.True(t, seen["mcp_elitea_internal_skills"])
+			case "context builder":
 				require.True(t, seen["mcp_elitea_internal_project_context"])
+			default:
+				require.True(t, seen["mcp_elitea_internal_builder"])
 			}
 		})
 	}
@@ -69,7 +76,8 @@ func TestCurrentAdhocInternalMCPSelectionSurvivesSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	tools, err := freezeCurrentInternalMCP(version, nil, []any{}, guardrails.Policy{})
 	require.NoError(t, err)
-	require.Len(t, tools, 9)
+	require.Len(t, tools, 1)
+	require.Equal(t, "mcp_elitea_internal_builder", tools[0].(map[string]any)["type"])
 	runtimeFlags, err := currentAdhocRuntimeInternalTools(target.ConversationMeta)
 	require.NoError(t, err)
 	require.Equal(t, `[]`, string(runtimeFlags))

@@ -78,6 +78,15 @@ func (v sigRunTokens) ValidateRunToken(context.Context, string, string) (auth.Us
 	return v.user, v.binding, v.err
 }
 
+type sigInternalOBOTokens struct {
+	user auth.User
+	err  error
+}
+
+func (v sigInternalOBOTokens) ValidateOBO(ctx context.Context, _ string, _ int64) (auth.User, context.Context, error) {
+	return v.user, ctx, v.err
+}
+
 var acceptPrincipal = sigPrincipals(func(_ context.Context, user auth.User) (auth.User, error) { return user, nil })
 
 func sigCookie(t *testing.T, secret string, claims map[string]any) string {
@@ -159,6 +168,11 @@ func authnCases() map[string]authnCase {
 	}
 	runUser := auth.User{ID: "9", UserID: "9", AuthType: "token"}
 	runBearer := bearer("Bearer " + runtoken.Prefix + sigTokenSuffix)
+	internalOBO := func(cfg AuthConfig, project string, validator sigInternalOBOTokens) AuthConfig {
+		cfg.InternalOBO = &InternalOBOScope{Validator: validator, Project: func(*http.Request) string { return project }}
+		return cfg
+	}
+	oboBearer := bearer("Bearer " + internalOBOPrefix + sigTokenSuffix)
 	return map[string]authnCase{
 		"no credential":          {cfg: base, status: 401},
 		"session secret absent":  {cfg: func() AuthConfig { return AuthConfig{PrincipalValidator: acceptPrincipal} }, request: cookie(func(*testing.T) string { return "a.b" }), want: reasonSessionSecretAbsent, status: 401},
@@ -207,6 +221,16 @@ func authnCases() map[string]authnCase {
 			c.PrincipalValidator = inactive
 			return c
 		}, request: runBearer, want: reasonPrincipalInactive, wantUser: 9, status: 401},
+		"internal OBO off its audience": {cfg: base, request: oboBearer, want: reasonInternalOBOAudience, status: 403},
+		"internal OBO invalid project scope": {cfg: func() AuthConfig {
+			return internalOBO(base(), "bad", sigInternalOBOTokens{})
+		}, request: oboBearer, want: reasonInternalOBOScope, status: 403},
+		"internal OBO rejected": {cfg: func() AuthConfig {
+			return internalOBO(base(), "42", sigInternalOBOTokens{err: fmt.Errorf("%w: invalid signature", auth.ErrCredentialRejected)})
+		}, request: oboBearer, want: reasonInternalOBORejected, status: 401},
+		"internal OBO store down": {cfg: func() AuthConfig {
+			return internalOBO(base(), "42", sigInternalOBOTokens{err: auth.ErrCredentialValidationUnavailable})
+		}, request: oboBearer, status: 503},
 	}
 }
 

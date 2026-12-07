@@ -57,7 +57,7 @@ def main():
         # Use stable Cargo. No custom parser or nightly embedded-manifest format.
         (workspace / 'Cargo.toml').write_text(
             '[package]\nname = "elitea-code-package-probe"\nversion = "0.0.0"\n'
-            'edition = "2021"\n[dependencies]\nserde_json = "=1.0.151"\n'
+            'edition = "2021"\n[dependencies]\nserde_json = "=1.0.157"\n'
             '[[bin]]\nname = "probe"\npath = "code.rs"\n'
         )
         (workspace / 'code.rs').write_text('''

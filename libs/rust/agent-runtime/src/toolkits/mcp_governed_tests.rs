@@ -414,27 +414,18 @@ async fn a_server_uri_off_the_canonical_target_is_refused_before_redemption() {
     assert_eq!(servers.sessions().len(), 0, "nothing was dialled");
 }
 
-/// A connection with no saved toolkit id (Main binds every grant to one; in
-/// a frozen snapshot only Main's internal builder servers have none), or
-/// whose own headers carry a credential, is not governable: left out, never
-/// redeemed, never dialled.
+/// An external MCP connection with no saved toolkit id, or whose own headers
+/// carry a credential, is not governable: left out, never redeemed, never dialled.
 #[tokio::test]
 async fn an_unsaved_or_self_credentialed_connection_is_not_governable() {
-    let internal_builder = json!({
-        "type": "mcp_elitea_internal_applications",
-        "toolkit_name": "Elitea Applications",
-        "name": "Elitea Applications",
-        "meta": {"mcp": true, "internal_builder": true},
-        "settings": {
-            "server_name": "mcp_elitea_internal_applications",
-            "url": SERVER_A,
-            "headers": {"Authorization": "Bearer actor-token"},
-            "ssl_verify": true
-        }
-    });
     let (built, servers, redeemer) = build(
         vec![
-            internal_builder,
+            mcp_tool(
+                Some(41),
+                "spoofed_internal",
+                super::mcp::INTERNAL_TOOLS_ORIGIN,
+                &json!({}),
+            ),
             mcp_tool(
                 Some(42),
                 "pat",
@@ -451,7 +442,7 @@ async fn an_unsaved_or_self_credentialed_connection_is_not_governable() {
         .iter()
         .map(super::materialize::LeftOutToolkit::toolkit_name)
         .collect();
-    assert_eq!(names, ["Elitea Applications", "pat"]);
+    assert_eq!(names, ["spoofed_internal", "pat"]);
     assert!(
         built
             .left_out
@@ -460,6 +451,93 @@ async fn an_unsaved_or_self_credentialed_connection_is_not_governable() {
     );
     assert_eq!(redeemer.calls().len(), 0);
     assert_eq!(servers.sessions().len(), 0);
+}
+
+/// Internal builders (`mcp_elitea_internal_*`) are NOT left out as
+/// `toolkit_not_governable` on governed runs: they materialize through the
+/// wrapped `InternalOboMcpConnector` with zero broker credential redemption.
+#[tokio::test]
+async fn internal_builder_is_materialized_with_internal_obo_on_governed_runs() {
+    #[derive(Default)]
+    struct OboCaptureConnector {
+        observed_tokens: Mutex<Vec<Option<String>>>,
+        calls: Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl McpConnector for OboCaptureConnector {
+        async fn connect(
+            &self,
+            config: &RemoteMcpConfig,
+        ) -> Result<Arc<dyn Toolset>, McpMaterializationError> {
+            self.connect_session(config)
+                .await
+                .map(|session| session.toolset)
+        }
+
+        async fn connect_session(
+            &self,
+            config: &RemoteMcpConfig,
+        ) -> Result<McpSession, McpMaterializationError> {
+            self.observed_tokens
+                .lock()
+                .expect("tokens")
+                .push(config.internal_run_token_for_test().map(str::to_owned));
+            let servers = Arc::new(MockServers::default());
+            let endpoint = config.endpoint().to_owned();
+            let tool: Arc<dyn Tool> = Arc::new(Lookup {
+                servers: Arc::clone(&servers),
+                endpoint: endpoint.clone(),
+            });
+            self.calls
+                .lock()
+                .expect("calls")
+                .push(config.toolkit_name().to_owned());
+            Ok(McpSession {
+                toolset: Arc::new(Listed {
+                    servers,
+                    endpoint,
+                    tool,
+                }),
+                reuses_listings: false,
+            })
+        }
+    }
+
+    let raw_builder = json!({
+        "type": "mcp_elitea_internal_builder",
+        "toolkit_name": "Elitea Builder",
+        "name": "Elitea Builder",
+        "meta": {"mcp": true, "internal_builder": true},
+        "settings": {
+            "server_name": "mcp_elitea_internal_builder",
+            "url": super::mcp::INTERNAL_TOOLS_ORIGIN,
+            "headers": {"Authorization": "Bearer actor-token"},
+            "ssl_verify": true
+        }
+    });
+    let capture = Arc::new(OboCaptureConnector::default());
+    let obo = elitea_platform_rpc::InternalRunToken::new("eio1.payload.sig").expect("obo");
+    let connector: Arc<dyn McpConnector> = Arc::new(super::mcp::InternalOboMcpConnector::new(
+        capture.clone(),
+        obo,
+    ));
+    let version = json!({"tools": [raw_builder]});
+    let policy = policy();
+    let snapshot = FrozenToolSnapshot::from_version_details(version.as_object().expect("version"))
+        .expect("snapshot")
+        .apply_policy(policy.as_ref());
+    let (client, redeemer) = governed(per_server());
+    let built = materialize_governed_mcp_toolsets(&snapshot, &connector, &policy, &client)
+        .await
+        .expect("governed internal builder must succeed");
+    assert_eq!(built.toolsets.len(), 1);
+    assert!(built.left_out.is_empty(), "left_out={:?}", built.left_out);
+    assert_eq!(redeemer.calls().len(), 0);
+    assert_eq!(
+        *capture.observed_tokens.lock().expect("tokens"),
+        vec![Some("eio1.payload.sig".to_owned())]
+    );
 }
 
 /// Acceptance (#1123, compatible with #1061): `AUTHORIZATION_REQUIRED`

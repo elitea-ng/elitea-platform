@@ -1596,7 +1596,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// contact mail dispatcher and deleted once its mail was sent or its
 	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
 	// only. No permission.
-	require.EqualValues(t, 339, Head(shared))
+	//
+	// 340: shared/0340_form_session_lifecycle.sql, the columns user_id,
+	// created_at, ended_at, end_reason, start_audited_at and end_audited_at
+	// of elitea_auth.form_sessions with their NOT VALID CHECKs, the backfill
+	// that gives each live signed-in row its person and marks its start
+	// audited, and the partial index form_sessions_audit_owed: the session
+	// lifecycle relay's Form arm (issue 3290, ADR-0058 E10.3b). No table, no
+	// permission.
+	require.EqualValues(t, 340, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -1948,7 +1956,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// skill_file_content_refs, and skill_versions.{manifest_sha256,
 	// frontmatter_json, run_settings} for skill package bundles and Agent
 	// Skills Spec frontmatter. No permission.
-	require.EqualValues(t, 256, Head(tenant))
+	//
+	// 257: tenant/0257_builder_changesets.sql, builder_changesets for durable
+	// fingerprint-deduplicated proposals and atomic single-use apply claims
+	// of the unified elitea_core/builder MCP category (#7383, #7214). No permission.
+	require.EqualValues(t, 257, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

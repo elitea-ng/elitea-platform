@@ -56,7 +56,7 @@ elitea-platform-rpc = { path = "../../libs/rust/platform-rpc" }
 # every other TLS hop of this engine.
 elitea-vector-index = { path = "../../libs/rust/vector-index", default-features = false, features = ["tls-aws-lc"] }
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["preserve_order", "float_roundtrip"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundtrip"] }
 # The graph store (src/store.rs); the same stack the DeepWiki engine uses.
 sqlx = { version = "=0.9.0", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
 # Chunking a file for the model (by syntax where a grammar exists).

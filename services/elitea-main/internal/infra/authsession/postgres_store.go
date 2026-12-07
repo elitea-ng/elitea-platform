@@ -111,19 +111,70 @@ func newPostgresStore(pool *pgxpool.Pool, config Config, generate idGenerator) (
 	}, nil
 }
 
-// insertSQL creates a row under a fresh ID. An existing LIVE row is never
-// overwritten; an expired row under the same ID is absent to every read, so
-// it is replaced, exactly as an expired Redis key no longer blocked SET NX.
-//
-// authenticated_at (shared 0264) travels beside the record; see
-// sessionstate.State.AuthenticatedAt.
-const insertSQL = `
-INSERT INTO elitea_auth.form_sessions AS current (id_hash, record, expires_at, authenticated_at)
-VALUES ($1, $2, now() + make_interval(secs => $3::double precision / 1000), $4)
+// replaceExpiredRow is the ON CONFLICT clause of every insert. An existing
+// LIVE row is never overwritten; an expired row under the same ID is absent
+// to every read, so it is replaced, exactly as an expired Redis key no longer
+// blocked SET NX, but only once it owes no session audit event (shared 0340):
+// a row without a person, or one whose start and end are both recorded. The
+// replacement is a new session: a new ref, a new start, no end.
+const replaceExpiredRow = `
 ON CONFLICT (id_hash) DO UPDATE
     SET record = EXCLUDED.record, expires_at = EXCLUDED.expires_at,
-        authenticated_at = EXCLUDED.authenticated_at, ref = DEFAULT
-    WHERE current.expires_at <= now()`
+        authenticated_at = EXCLUDED.authenticated_at, user_id = EXCLUDED.user_id,
+        ref = DEFAULT, created_at = DEFAULT, ended_at = NULL, end_reason = NULL,
+        start_audited_at = NULL, end_audited_at = NULL
+    WHERE current.expires_at <= now()
+      AND (current.user_id IS NULL
+           OR (current.start_audited_at IS NOT NULL AND current.ended_at IS NOT NULL
+               AND current.end_audited_at IS NOT NULL))`
+
+// insertSQL creates a row under a fresh ID (see replaceExpiredRow).
+//
+// authenticated_at (shared 0264) travels beside the record; see
+// sessionstate.State.AuthenticatedAt. user_id (shared 0340) is the record's
+// person, NULL before the sign-in: the session lifecycle relay
+// (browsersession.Lifecycle) records the sign-in, sign-out and expiry of a
+// row that names one. created_at takes its default, the sign-in time.
+const insertSQL = `
+INSERT INTO elitea_auth.form_sessions AS current (id_hash, record, expires_at, authenticated_at, user_id)
+VALUES ($1, $2, now() + make_interval(secs => $3::double precision / 1000), $4, $5)` + replaceExpiredRow
+
+// insertAtSQL is insertSQL with an absolute expiry (a rotation that keeps the
+// remaining lifetime).
+const insertAtSQL = `
+INSERT INTO elitea_auth.form_sessions AS current (id_hash, record, expires_at, authenticated_at, user_id)
+VALUES ($1, $2, $3, $4, $5)` + replaceExpiredRow
+
+// endForLogoutSQL ends the session id_hash $1 for a sign-out, in one
+// statement. An authenticated row that is live is NOT deleted: it is stamped
+// ended (logout) and its expires_at moves to the same moment, so every reader
+// that filters on expires_at > now() finds it absent, as it found a deleted
+// row absent, and the lifecycle relay writes its session.logout event. The
+// retention sweep deletes it once that event is recorded. A row without a
+// person (the pre-login row of a login begin) owes no event and is deleted.
+// An authenticated row that already expired or ended is left as it is: the
+// relay records its expiry, and the first end wins. The answer is the row's
+// record, whether it was live, and its ref; no row answers nothing.
+const endForLogoutSQL = `
+WITH target AS (
+    SELECT id_hash, record, ref, user_id,
+           expires_at > now() AND ended_at IS NULL AS live
+    FROM elitea_auth.form_sessions
+    WHERE id_hash = $1
+    FOR UPDATE
+), ended AS (
+    UPDATE elitea_auth.form_sessions AS s
+    SET ended_at = now(), end_reason = 'logout', expires_at = LEAST(s.expires_at, now())
+    FROM target
+    WHERE s.id_hash = target.id_hash AND target.user_id IS NOT NULL AND target.live
+    RETURNING 1
+), gone AS (
+    DELETE FROM elitea_auth.form_sessions AS s
+    USING target
+    WHERE s.id_hash = target.id_hash AND target.user_id IS NULL
+    RETURNING 1
+)
+SELECT record, live, ref FROM target`
 
 // Create stores state under a fresh opaque ID. Existing live rows are never
 // overwritten; a bounded number of random-ID collisions is retried.
@@ -144,7 +195,7 @@ func (s *PostgresStore) Create(ctx context.Context, state sessionstate.State) (s
 			return "", ErrInvalidID
 		}
 		tag, err := s.pool.Exec(opCtx, insertSQL, IDHash(id), record, ttl.Milliseconds(),
-			authenticatedAtParameter(state.AuthenticatedAt))
+			authenticatedAtParameter(state.AuthenticatedAt), userIDParameter(state.UserID))
 		if err != nil {
 			return "", storeError(ctx, "create", err)
 		}
@@ -184,8 +235,18 @@ func authenticatedAtParameter(at *time.Time) any {
 	return at.UTC()
 }
 
+// userIDParameter writes NULL for a state without a person.
+func userIDParameter(userID *int64) any {
+	if userID == nil {
+		return nil
+	}
+	return *userID
+}
+
 // Delete invalidates id. It is idempotent so repeated logout requests succeed.
-// The elevation bound to the session ends with it (endFormSessionElevations).
+// An authenticated session ends as a sign-out (endForLogoutSQL), so the
+// lifecycle relay records it. The elevation bound to the session ends with
+// it (endFormSessionElevations).
 func (s *PostgresStore) Delete(ctx context.Context, id string) error {
 	if !validSessionID(id) {
 		return ErrInvalidID
@@ -193,9 +254,12 @@ func (s *PostgresStore) Delete(ctx context.Context, id string) error {
 	opCtx, cancel := context.WithTimeout(ctx, operationLimit)
 	defer cancel()
 	err := pgx.BeginFunc(opCtx, s.pool, func(tx pgx.Tx) error {
-		var ref int64
-		err := tx.QueryRow(opCtx, `DELETE FROM elitea_auth.form_sessions WHERE id_hash = $1 RETURNING ref`,
-			IDHash(id)).Scan(&ref)
+		var (
+			record []byte
+			live   bool
+			ref    int64
+		)
+		err := tx.QueryRow(opCtx, endForLogoutSQL, IDHash(id)).Scan(&record, &live, &ref)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -232,8 +296,10 @@ func endFormSessionElevations(ctx context.Context, tx pgx.Tx, ref int64) {
 // (ADR-0059 R2.11).
 func (s *PostgresStore) EndsSessionElevations() bool { return s != nil && s.pool != nil }
 
-// ConsumeForLogout atomically reads and deletes the exact session ID. Missing
-// and expired IDs are idempotent zero-value successes. This operation
+// ConsumeForLogout atomically reads and ends the exact session ID
+// (endForLogoutSQL: an authenticated row is stamped ended, a pre-login row
+// is deleted; either way it is absent to every read after). Missing,
+// expired and already ended IDs are idempotent zero-value successes. This operation
 // linearizes against RotateAndReplace for the same ID on the row lock: if
 // logout wins, rotation finds no row; if rotation wins, the stale logout finds
 // no row and cannot revoke the new ID. Session-family tombstones that would
@@ -250,11 +316,7 @@ func (s *PostgresStore) ConsumeForLogout(ctx context.Context, id string) (sessio
 	)
 	err := pgx.BeginFunc(opCtx, s.pool, func(tx pgx.Tx) error {
 		var ref int64
-		if err := tx.QueryRow(opCtx, `
-		DELETE FROM elitea_auth.form_sessions
-		WHERE id_hash = $1
-		RETURNING record, expires_at > now(), ref`, IDHash(id),
-		).Scan(&record, &live, &ref); err != nil {
+		if err := tx.QueryRow(opCtx, endForLogoutSQL, IDHash(id)).Scan(&record, &live, &ref); err != nil {
 			return err
 		}
 		// The elevation bound to the session ends with the logout, also
@@ -268,7 +330,7 @@ func (s *PostgresStore) ConsumeForLogout(ctx context.Context, id string) (sessio
 	case err != nil:
 		return sessionstate.State{}, storeError(ctx, "consume for logout", err)
 	case !live:
-		// An expired row is absent; deleting it is only housekeeping.
+		// An expired or ended row is absent; the logout changed nothing.
 		return sessionstate.State{}, nil
 	}
 	if len(record) == 0 || len(record) > MaxRecordBytes {
@@ -284,7 +346,8 @@ func (s *PostgresStore) Rotate(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return s.rotateRecord(ctx, id, record, record, 0, state.AuthenticatedAt, nil)
+	return s.rotateRecord(ctx, id, record, record, 0, state.AuthenticatedAt,
+		rotationPeople{current: state.UserID, replacement: state.UserID}, nil)
 }
 
 // RotateAndReplace atomically invalidates id and installs replacement under a
@@ -313,15 +376,40 @@ func (s *PostgresStore) RotateAndReplace(
 			return s.onSignIn(ctx, tx, userID, ref)
 		}
 	}
-	return s.rotateRecord(ctx, id, currentRecord, replacementRecord, ttl, replacement.AuthenticatedAt, signIn)
+	return s.rotateRecord(ctx, id, currentRecord, replacementRecord, ttl, replacement.AuthenticatedAt,
+		rotationPeople{current: current.UserID, replacement: replacement.UserID}, signIn)
+}
+
+// rotationPeople is the person of the session before and after a rotation.
+type rotationPeople struct {
+	current     *int64
+	replacement *int64
+}
+
+// continues reports whether the rotation keeps an authenticated session of
+// the same person (Rotate, a re-entry of the password): the new row is the
+// same session, so it keeps the sign-in time and the start mark.
+func (p rotationPeople) continues() bool {
+	return p.current != nil && p.replacement != nil && *p.current == *p.replacement
+}
+
+// changesPerson reports a rotation that would replace an authenticated
+// session with a session of nobody or of somebody else. No caller does that
+// (a sign-in replaces a pre-login session); the store refuses it, because
+// the old session would go without its end being recorded.
+func (p rotationPeople) changesPerson() bool {
+	return p.current != nil && !p.continues()
 }
 
 // rotateRecord is the two-row compare-and-swap. In one transaction it locks
 // the old row, requires it to be live and byte-equal to what the caller read,
 // creates the new row (retrying an ID collision), and deletes the old row.
 // ttl zero keeps the old row's remaining lifetime. authenticatedAt is the new
-// row's authentication time (nil: unknown). signIn, when set, runs last in
-// the transaction with the reference the new row keeps.
+// row's authentication time (nil: unknown). people decides the lifecycle
+// columns of the new row (shared 0340): a rotation of the same person's
+// session keeps the sign-in time and the start mark, so it owes no second
+// session.start; a sign-in starts a session the relay records. signIn, when
+// set, runs last in the transaction with the reference the new row keeps.
 func (s *PostgresStore) rotateRecord(
 	ctx context.Context,
 	id string,
@@ -329,8 +417,12 @@ func (s *PostgresStore) rotateRecord(
 	replacementRecord []byte,
 	ttl time.Duration,
 	authenticatedAt *time.Time,
+	people rotationPeople,
 	signIn func(context.Context, pgx.Tx, int64) error,
 ) (newID string, err error) {
+	if people.changesPerson() {
+		return "", ErrRotationConflict
+	}
 	opCtx, cancel := context.WithTimeout(ctx, operationLimit)
 	defer cancel()
 
@@ -348,15 +440,17 @@ func (s *PostgresStore) rotateRecord(
 	}
 
 	var (
-		stored    []byte
-		expiresAt time.Time
-		ref       int64
+		stored         []byte
+		expiresAt      time.Time
+		ref            int64
+		createdAt      *time.Time
+		startAuditedAt *time.Time
 	)
 	err = tx.QueryRow(opCtx, `
-		SELECT record, expires_at, ref FROM elitea_auth.form_sessions
-		WHERE id_hash = $1 AND expires_at > now()
+		SELECT record, expires_at, ref, created_at, start_audited_at FROM elitea_auth.form_sessions
+		WHERE id_hash = $1 AND expires_at > now() AND ended_at IS NULL
 		FOR UPDATE`, IDHash(id),
-	).Scan(&stored, &expiresAt, &ref)
+	).Scan(&stored, &expiresAt, &ref, &createdAt, &startAuditedAt)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return "", ErrNotFound
@@ -379,16 +473,10 @@ func (s *PostgresStore) rotateRecord(
 		var tag interface{ RowsAffected() int64 }
 		if ttl > 0 {
 			tag, err = tx.Exec(opCtx, insertSQL, IDHash(candidate), replacementRecord, ttl.Milliseconds(),
-				authenticatedAtParameter(authenticatedAt))
+				authenticatedAtParameter(authenticatedAt), userIDParameter(people.replacement))
 		} else {
-			tag, err = tx.Exec(opCtx, `
-				INSERT INTO elitea_auth.form_sessions AS current (id_hash, record, expires_at, authenticated_at)
-				VALUES ($1, $2, $3, $4)
-				ON CONFLICT (id_hash) DO UPDATE
-				    SET record = EXCLUDED.record, expires_at = EXCLUDED.expires_at,
-				        authenticated_at = EXCLUDED.authenticated_at, ref = DEFAULT
-				    WHERE current.expires_at <= now()`,
-				IDHash(candidate), replacementRecord, expiresAt, authenticatedAtParameter(authenticatedAt))
+			tag, err = tx.Exec(opCtx, insertAtSQL, IDHash(candidate), replacementRecord, expiresAt,
+				authenticatedAtParameter(authenticatedAt), userIDParameter(people.replacement))
 		}
 		if err != nil {
 			return "", storeError(ctx, "rotate", err)
@@ -407,9 +495,18 @@ func (s *PostgresStore) rotateRecord(
 	}
 	// The new row is the same session under a fresh identifier, so it keeps
 	// the reference (shared 0266) that runs and elevations name. The old row
-	// is gone first: the reference is unique.
-	if _, err = tx.Exec(opCtx, `UPDATE elitea_auth.form_sessions SET ref = $2 WHERE id_hash = $1`,
-		IDHash(created), ref); err != nil {
+	// is gone first: the reference is unique. A rotation of the same person's
+	// session also keeps its sign-in time and start mark (shared 0340), so a
+	// start the relay has not recorded yet is still owed by the new row and
+	// one it recorded is not recorded twice. Any other rotation (a sign-in)
+	// starts the session now.
+	if _, err = tx.Exec(opCtx, `
+		UPDATE elitea_auth.form_sessions
+		SET ref = $2,
+		    created_at = CASE WHEN $3::boolean THEN $4::timestamptz ELSE now() END,
+		    start_audited_at = CASE WHEN $3::boolean THEN $5::timestamptz END
+		WHERE id_hash = $1`,
+		IDHash(created), ref, people.continues(), createdAt, startAuditedAt); err != nil {
 		return "", storeError(ctx, "rotate", err)
 	}
 	if signIn != nil {
@@ -472,7 +569,7 @@ func (s *PostgresStore) readRecord(ctx context.Context, id string) (sessionstate
 	)
 	err := s.pool.QueryRow(opCtx, `
 		SELECT record, authenticated_at, ref FROM elitea_auth.form_sessions
-		WHERE id_hash = $1 AND expires_at > now()`, IDHash(id),
+		WHERE id_hash = $1 AND expires_at > now() AND ended_at IS NULL`, IDHash(id),
 	).Scan(&record, &authenticatedAt, &ref)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -488,8 +585,11 @@ func (s *PostgresStore) readRecord(ctx context.Context, id string) (sessionstate
 	if err != nil {
 		// Remove this malformed immutable record only if it has not changed
 		// since the read above. Best effort: the read already failed closed.
+		// A row that names a person stays until it expires, so the relay
+		// still records its end (shared 0340).
 		_, _ = s.pool.Exec(opCtx,
-			`DELETE FROM elitea_auth.form_sessions WHERE id_hash = $1 AND record = $2`, IDHash(id), record)
+			`DELETE FROM elitea_auth.form_sessions WHERE id_hash = $1 AND record = $2 AND user_id IS NULL`,
+			IDHash(id), record)
 		return sessionstate.State{}, nil, err
 	}
 	if authenticatedAt != nil {

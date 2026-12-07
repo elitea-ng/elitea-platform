@@ -506,7 +506,8 @@ SELECT
 
 // liveSessionPredicate is "$1 names a live session of the person $2 at $3":
 // a browser_sessions row of the person that is not revoked, ended or expired,
-// or a form_sessions row of the person that has not expired. The ledger has
+// or a form_sessions row of the person that has not ended (shared 0340) or
+// expired. The ledger has
 // no foreign key to either table, so this is the check that a request is
 // never bound to another person's session. OFFSET 0 keeps the form_sessions
 // row selection a fence the planner does not flatten, so the record of no
@@ -518,7 +519,7 @@ const liveSessionPredicate = `(EXISTS (
     OR EXISTS (
         SELECT 1 FROM (
             SELECT record FROM elitea_auth.form_sessions
-            WHERE ref = $1 AND expires_at > $3
+            WHERE ref = $1 AND expires_at > $3 AND ended_at IS NULL
             OFFSET 0) session
         WHERE convert_from(session.record, 'UTF8')::jsonb ->> 'user_id' = $2::bigint::text))`
 

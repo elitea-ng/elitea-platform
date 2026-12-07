@@ -272,16 +272,16 @@ func platformToolRequest(toolkitType string, mutate func(*RemoteToolAuthorizatio
 func TestAuthorizeRemoteToolPlatformMCP(t *testing.T) {
 	t.Parallel()
 	service := clientRemoteToolService(t, guardrails.Policy{})
-	grant, err := service.AuthorizeRemoteTool(t.Context(), platformToolRequest("mcp_elitea_internal_applications", nil))
+	grant, err := service.AuthorizeRemoteTool(t.Context(), platformToolRequest("mcp_elitea_internal_builder", nil))
 	require.NoError(t, err)
 	require.True(t, grant.PlatformMCP)
-	require.Equal(t, "mcp_elitea_internal_applications", grant.ToolkitType)
-	require.Equal(t, "Elitea Applications", grant.ToolkitName)
+	require.Equal(t, "mcp_elitea_internal_builder", grant.ToolkitType)
+	require.Equal(t, "Elitea Builder", grant.ToolkitName)
 	require.Empty(t, grant.LLMModel, "no worker runs a platform tool, so no model is granted")
 
 	// Another version's reference, or one for a type that is no builder.
-	_, err = service.AuthorizeRemoteTool(t.Context(), platformToolRequest("mcp_elitea_internal_applications", func(r *RemoteToolAuthorization) {
-		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 3, VersionID: 4}, 0, "mcp_elitea_internal_applications")
+	_, err = service.AuthorizeRemoteTool(t.Context(), platformToolRequest("mcp_elitea_internal_builder", func(r *RemoteToolAuthorization) {
+		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 3, VersionID: 4}, 0, "mcp_elitea_internal_builder")
 	}))
 	require.ErrorIs(t, err, ErrRemoteToolkitRefMismatch)
 	_, err = service.AuthorizeRemoteTool(t.Context(), platformToolRequest("github", nil))
@@ -296,18 +296,18 @@ func TestAuthorizeRemoteToolPlatformMCP(t *testing.T) {
 	// valid for it, and still not in the agent.
 	_, err = service.AuthorizeRemoteTool(t.Context(), platformToolRequest("", func(r *RemoteToolAuthorization) {
 		r.ApplicationID, r.VersionID = 3, 4
-		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 3, VersionID: 4}, 0, "mcp_elitea_internal_applications")
+		r.ToolkitRef = ClientToolkitRef(ClientVersionIdentity{ProjectID: 90106, ApplicationID: 3, VersionID: 4}, 0, "mcp_elitea_internal_builder")
 	}))
 	require.ErrorIs(t, err, ErrRemoteToolNotInAgent)
 
 	for name, policy := range map[string]guardrails.Policy{
-		"blocked builder": guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"mcp_elitea_internal_applications"}}),
+		"blocked builder": guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"mcp_elitea_internal_builder"}}),
 		"blocked mcp":     guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"mcp"}}),
 		"blocked tool": guardrails.NewPolicy(guardrails.PolicyInput{BlockedTools: map[string][]string{
-			"mcp_elitea_internal_applications": {"get_elitea_core_applications"},
+			"mcp_elitea_internal_builder": {"get_elitea_core_applications"},
 		}}),
 	} {
-		_, err := clientRemoteToolService(t, policy).AuthorizeRemoteTool(t.Context(), platformToolRequest("mcp_elitea_internal_applications", nil))
+		_, err := clientRemoteToolService(t, policy).AuthorizeRemoteTool(t.Context(), platformToolRequest("mcp_elitea_internal_builder", nil))
 		require.ErrorIs(t, err, ErrRemoteToolBlocked, name)
 	}
 }

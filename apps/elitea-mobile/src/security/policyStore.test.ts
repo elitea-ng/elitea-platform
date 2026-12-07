@@ -82,6 +82,28 @@ describe('policyFrom', () => {
   });
 });
 
+describe('the client telemetry policy (client contract 1.79, ADR-0058 E9.5)', () => {
+  it('a token response carries the entry of this device kind', async () => {
+    await applyServerPolicy({ ...clientPolicy(), client_telemetry: { policy: 'default_on', level: 'errors' } });
+    expect(getPolicy().client_telemetry).toEqual({ policy: 'default_on', level: 'errors' });
+  });
+
+  it('none, or a malformed entry, leaves it null (read as forbidden by the reporter)', async () => {
+    await applyServerPolicy(clientPolicy());
+    expect(getPolicy().client_telemetry).toBeNull();
+    await applyServerPolicy({ ...clientPolicy(), client_telemetry: 'default_on' });
+    expect(getPolicy().client_telemetry).toBeNull();
+    expect(policyFrom({ client_telemetry: { level: 'errors' } })).toEqual({});
+  });
+
+  it('a discovery document before sign-in never sets it', () => {
+    resetPolicySources();
+    resetPolicy();
+    applyDiscoveryPolicy(DiscoveryDocumentSchema.parse(discoveryDocument()));
+    expect(getPolicy().client_telemetry).toBeNull();
+  });
+});
+
 describe('data controls (client contract 1.3)', () => {
   it('a server before 1.3 sends none: the server defaults apply (share out on, cloud speech and titles off)', async () => {
     await applyServerPolicy(clientPolicy());

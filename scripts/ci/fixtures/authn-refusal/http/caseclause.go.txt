@@ -1,0 +1,17 @@
+// Package fixture: a writer after a case label's colon on the same line (kept as .go.txt: gofmt would split the line).
+package fixture
+
+import (
+	"errors"
+	"net/http"
+)
+
+var errBadCredentials = errors.New("bad credentials")
+
+// StatusOf maps an error to a status on one line per case.
+func StatusOf(err error) int {
+	switch {
+	case errors.Is(err, errBadCredentials): return http.StatusUnauthorized
+	}
+	return http.StatusOK
+}
