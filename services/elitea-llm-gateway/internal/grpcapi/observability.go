@@ -6,10 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	otelcodes "go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
@@ -36,11 +34,6 @@ const (
 	TrailerErrorCodeKey   = "x-elitea-error-code"
 )
 
-var defaultPropagator = propagation.NewCompositeTextMapPropagator(
-	propagation.TraceContext{},
-	propagation.Baggage{},
-)
-
 // ExtractSupportRef reads x-elitea-support-ref (or x-elitea-execution-id) from
 // incoming gRPC metadata when well-formed, or mints a fresh server-generated
 // reference. Malformed or multi-valued metadata entries are ignored so untrusted
@@ -58,67 +51,33 @@ func ExtractSupportRef(ctx context.Context) (ref string, fromMetadata bool) {
 	return faults.NewSupportRef(), false
 }
 
-// ExtractTraceContext extracts W3C TraceContext / Baggage propagation fields
-// from incoming gRPC metadata into ctx.
-func ExtractTraceContext(ctx context.Context) context.Context {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if !ok || len(md) == 0 {
-		return ctx
-	}
-	prop := otel.GetTextMapPropagator()
-	if len(prop.Fields()) == 0 {
-		prop = defaultPropagator
-	}
-	return prop.Extract(ctx, metadataCarrier(md))
-}
-
-type metadataCarrier metadata.MD
-
-func (m metadataCarrier) Get(key string) string {
-	vals := metadata.MD(m).Get(strings.ToLower(key))
-	if len(vals) == 0 {
-		return ""
-	}
-	return vals[0]
-}
-
-func (m metadataCarrier) Set(key, val string) {
-	metadata.MD(m).Set(strings.ToLower(key), val)
-}
-
-func (m metadataCarrier) Keys() []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	return keys
-}
-
+// prepareCallContext puts the call's support reference and refusal recorder
+// on ctx. The trace context is not read here: the grpctrace stats handler of
+// the listener (NewServer) extracts W3C traceparent and tracestate, from a
+// verified internal peer only, and never baggage (ADR-0058 section 11).
 func prepareCallContext(ctx context.Context) (context.Context, string) {
-	ctx = ExtractTraceContext(ctx)
 	ref, _ := ExtractSupportRef(ctx)
 	ctx = faults.WithSupportRef(ctx, ref)
 	ctx = gatewaycodes.WithRefusalRecorder(ctx)
 	return ctx, ref
 }
 
-func startServerSpan(ctx context.Context, method, ref string) (context.Context, trace.Span) {
-	return otel.Tracer("elitea-llm-gateway").Start(ctx, method,
-		trace.WithSpanKind(trace.SpanKindServer),
-		trace.WithAttributes(
-			attribute.String("rpc.system", "grpc"),
-			attribute.String("rpc.method", method),
-			attribute.String("elitea.support_ref", ref),
-		),
-	)
+// serverSpan is the server span of the call, the one the grpctrace stats
+// handler started as a child of the caller's span (ADR-0058 E8.4). The
+// interceptor adds the support reference to it and starts no span of its
+// own, so a call is one gateway span. With trace export off the span is the
+// no-op one and the attributes cost nothing.
+func serverSpan(ctx context.Context, ref string) trace.Span {
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("elitea.support_ref", ref))
+	return span
 }
 
 func observabilityUnaryInterceptor(logger *slog.Logger) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		start := time.Now()
 		ctx, ref := prepareCallContext(ctx)
-		ctx, span := startServerSpan(ctx, info.FullMethod, ref)
-		defer span.End()
+		span := serverSpan(ctx, ref)
 
 		resp, err := handler(ctx, req)
 		finishCallObservability(ctx, span, logger, info.FullMethod, ref, time.Since(start), err)
@@ -130,8 +89,7 @@ func observabilityStreamInterceptor(logger *slog.Logger) grpc.StreamServerInterc
 	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		start := time.Now()
 		ctx, ref := prepareCallContext(stream.Context())
-		ctx, span := startServerSpan(ctx, info.FullMethod, ref)
-		defer span.End()
+		span := serverSpan(ctx, ref)
 
 		wrapped := &observabilityServerStream{ServerStream: stream, ctx: ctx}
 		err := handler(srv, wrapped)

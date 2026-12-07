@@ -1,0 +1,14 @@
+# The CI trace recorder (ADR-0058 E8.4, issue 2437): an override of the
+# standalone-full stack's otel-collector. CI ONLY; never in the default
+# compose stack or the chart.
+#
+# apps/elitea-web/scripts/chat-stream-e2e.sh adds it (STANDALONE_OVERLAY)
+# on the compose backend, after it creates CHAT_TRACE_RECORDER_FILE on the
+# host. The collector then writes every span it receives to that file
+# (deploy/otel-collector-recorder.yaml), and scripts/ci/assert-chat-trace.mjs
+# reads it after the journey.
+services:
+  otel-collector:
+    volumes:
+      - ./otel-collector-recorder.yaml:/etc/otel-collector-config.yaml:ro
+      - ${CHAT_TRACE_RECORDER_FILE:?set CHAT_TRACE_RECORDER_FILE to a writable file on the host}:/var/elitea-trace/spans.jsonl

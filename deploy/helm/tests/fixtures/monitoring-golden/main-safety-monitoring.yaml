@@ -1,0 +1,105 @@
+---
+# Source: elitea/templates/main/safety-monitoring.yaml
+# Scrapes elitea-main's GET /metrics on the audit-metrics port for the runtime
+# safety figures (elitea_safety_suspensions_active, elitea_breaker_*).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: elitea-main-safety
+  namespace: elitea
+  labels:
+    helm.sh/chart: elitea-main-0.1.0
+    app.kubernetes.io/name: elitea-main
+    app.kubernetes.io/instance: elitea
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: elitea-main
+      app.kubernetes.io/instance: elitea
+  podMetricsEndpoints:
+    - port: audit-metrics
+      path: /metrics
+      interval: 30s
+
+
+---
+# Source: elitea/templates/main/safety-monitoring.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: elitea-main-safety
+  namespace: elitea
+  labels:
+    helm.sh/chart: elitea-main-0.1.0
+    app.kubernetes.io/name: elitea-main
+    app.kubernetes.io/instance: elitea
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  groups:
+    - name: elitea-runtime-safety
+      rules:
+        # The circuit breaker stopped one or more agents. Each trip is a
+        # breaker suspension at agent scope: new runs of the agent are
+        # refused and its runs in flight were cancelled. Series exist at 0
+        # from the first scrape, so increase() sees the first trip; the
+        # `unless ... offset` arm catches a series that appears late (a
+        # restart between scrapes). The admin Kill switch page names the
+        # agent, the rule and the observed value.
+        - alert: EliteaAgentBreakerTripped
+          expr: |
+            (sum by (rule) (increase(elitea_breaker_trips_total[10m])) > 0)
+            or
+            (sum by (rule) (elitea_breaker_trips_total unless elitea_breaker_trips_total offset 10m) > 0)
+          labels:
+            severity: warning
+          annotations:
+            summary: "The agent circuit breaker stopped an agent (rule {{ $labels.rule }})"
+            description: "The {{ $labels.rule }} rule tripped in the last 10 minutes. The agent stays stopped until an administrator resumes it. See Admin > Kill switch for the agent, the observed value and the limit, and the security audit event agent.breaker.tripped."
+        # More agents would have tripped in one pass than the storm limit
+        # allows, so the breaker stopped none of them on error_rate or
+        # tool_failure_streak. A shared dependency (a model provider, an
+        # external API) is the likely cause.
+        - alert: EliteaAgentBreakerStorm
+          expr: |
+            (sum (increase(elitea_breaker_storms_total[10m])) > 0)
+            or
+            (sum (elitea_breaker_storms_total unless elitea_breaker_storms_total offset 10m) > 0)
+          labels:
+            severity: critical
+          annotations:
+            summary: "Many agents are failing at the same time"
+            description: "A circuit breaker pass found more failing agents than the storm limit and stopped none of them. Examine the model providers and the external tools the agents use. The elitea-main WARN log \"breaker: storm\" gives the count."
+        # The breaker pass fails again and again: no agent is protected.
+        - alert: EliteaAgentBreakerPassFailing
+          expr: sum (increase(elitea_breaker_pass_failures_total[15m])) >= 5
+          labels:
+            severity: warning
+          annotations:
+            summary: "The agent circuit breaker pass is failing"
+            description: "{{ $value }} breaker passes failed in the last 15 minutes, so the breaker does not stop failing agents. The elitea-main log lines that start with \"breaker:\" give the error."
+        # The platform is stopped: every run is refused. Every replica reports
+        # the same count, so max() is the value. The scheduled self-test's
+        # own short stop (source self_test) is not alerted on.
+        - alert: EliteaPlatformExecutionSuspended
+          expr: max by (source) (elitea_safety_suspensions_active{scope="platform",source!="self_test"}) > 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Every run on the platform is suspended (source {{ $labels.source }})"
+            description: "A platform suspension is active: admission refuses every run with execution_suspended. Resume it in Admin > Kill switch when the incident is over."
+        # A project, agent or toolkit type stays suspended. A trip alerts
+        # once (above); this one says the stop is still in effect.
+        - alert: EliteaExecutionSuspensionsActive
+          expr: max by (scope, source) (elitea_safety_suspensions_active{scope!="platform",source!="self_test"}) > 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value }} {{ $labels.scope }} suspension(s) of source {{ $labels.source }} are active"
+            description: "New runs of the suspended targets are refused. Resume each one in Admin > Kill switch when its cause is fixed."
+
+

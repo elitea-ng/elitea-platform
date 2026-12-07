@@ -173,7 +173,7 @@ PY
 
 ZONE_NODE="[('kubernetes.io/hostname', 'ScheduleAnyway'), ('topology.kubernetes.io/zone', 'ScheduleAnyway')]"
 KEDA_API=(--api-versions keda.sh/v1alpha1)
-MON_API=(--api-versions monitoring.coreos.com/v1)
+MON_API=(--api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]')
 PROM=(--set-string scaling.prometheus.serverAddress=http://prometheus-operated.monitoring.svc:9090)
 EGRESS=(-f "$DIR/helm/tests/fixtures/egress-proxy-values.yaml")
 

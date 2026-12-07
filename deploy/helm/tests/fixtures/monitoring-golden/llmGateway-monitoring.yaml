@@ -1,0 +1,23 @@
+---
+# Source: elitea/templates/llmGateway/monitoring.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: elitea-llm-gateway
+  labels:
+    helm.sh/chart: elitea-llm-gateway-0.1.0
+    app.kubernetes.io/name: elitea-llm-gateway
+    app.kubernetes.io/instance: elitea
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: elitea-llm-gateway
+      app.kubernetes.io/instance: elitea
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+
+

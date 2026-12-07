@@ -1619,7 +1619,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// ix_audit_events_user_id and ix_audit_events_model_name (issue 2486,
 	// ADR-0058 E11.6a). 0341 to 0344 belong to other open work. No
 	// permission.
-	require.EqualValues(t, 345, Head(shared))
+	//
+	// 347: shared/0347_client_telemetry_recent.sql, the table
+	// elitea_runtime.client_telemetry_recent: the bounded recent window of
+	// scrubbed client error reports (at most 5 000 rows and 7 days, trimmed
+	// on insert by repos.ClientTelemetryRecent), with an index on user_id
+	// for the account delete's erasure and one on (received_at, id) for the
+	// trim (issue 2698, ADR-0058 E9.1c). 0346 belongs to other open work.
+	// No permission.
+	require.EqualValues(t, 347, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

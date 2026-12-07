@@ -14,6 +14,7 @@
 {{- include "elitea.compiledSnapshots.validate" . }}
 {{- include "elitea.codeNodes.validateWorker" . }}
 {{- include "elitea.scaling.validateClusterAddons" . }}
+{{- include "elitea.monitoring.guard" . }}{{- /* a scraper for the metrics ports; see _monitoring.tpl */}}
 {{- include "elitea.secretStrength.validate" . }}{{- /* weak signing secrets in env; see _secret-strength.tpl */}}{{- /* KEDA / prometheus-adapter: one per cluster; see _scaling.tpl */}}
 {{- /*
   The runtime Redis (`runtimeRedis`: Deployment, Service, ConfigMap, PVC and

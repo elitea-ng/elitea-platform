@@ -1,0 +1,11 @@
+{{- $s := .Values.sandboxKubernetes }}
+{{- if and $s.enabled $s.supervisor.enabled (include "elitea-sandbox-supervisor.metricsEnabled" .) }}
+{{- /* Scrapes the sandbox supervisor's GET /metrics (ADR-0058 E8.19) on its
+       metrics port (ADR-0058 E8.14). Rendered only while the port is declared
+       (sandboxKubernetes.supervisor.metrics.enabled), where the Operator is
+       served and the monitoring switch is on for the supervisor
+       (sandboxKubernetes.supervisor.metrics.podMonitor.enabled, else
+       monitoring.enabled). The supervisor pods carry no name label, so the
+       labels are the selector labels. */ -}}
+{{- include "elitea.scaling.podMonitor" (dict "ctx" . "v" $s.supervisor "name" "elitea-sandbox-supervisor" "labels" (include "elitea-sandbox-supervisor.selectorLabels" .) "selector" (include "elitea-sandbox-supervisor.selectorLabels" .) "port" "metrics" "path" "/metrics") }}
+{{- end }}
