@@ -73,12 +73,12 @@ func assertNoMarker(t *testing.T, spans []sdktrace.ReadOnlySpan) {
 	for _, span := range spans {
 		parts := []string{span.Name(), span.Status().Description}
 		for _, kv := range span.Attributes() {
-			parts = append(parts, string(kv.Key), kv.Value.Emit())
+			parts = append(parts, string(kv.Key), kv.Value.String())
 		}
 		for _, ev := range span.Events() {
 			parts = append(parts, ev.Name)
 			for _, kv := range ev.Attributes {
-				parts = append(parts, string(kv.Key), kv.Value.Emit())
+				parts = append(parts, string(kv.Key), kv.Value.String())
 			}
 		}
 		for _, part := range parts {
@@ -115,7 +115,7 @@ func assertAllowlisted(t *testing.T, span sdktrace.ReadOnlySpan) {
 func attrOf(span sdktrace.ReadOnlySpan, key string) string {
 	for _, kv := range span.Attributes() {
 		if string(kv.Key) == key {
-			return kv.Value.Emit()
+			return kv.Value.String()
 		}
 	}
 	return ""

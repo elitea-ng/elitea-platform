@@ -95,7 +95,7 @@ func TestIncomingTraceparentMakesTheGatewaySpanItsChild(t *testing.T) {
 			t.Errorf("server span %q has no elitea.support_ref", span.Name())
 		}
 		for _, kv := range span.Attributes() {
-			if kv.Value.Emit() == "tenant=planted-baggage-marker" || kv.Value.Emit() == "planted-baggage-marker" {
+			if kv.Value.String() == "tenant=planted-baggage-marker" || kv.Value.String() == "planted-baggage-marker" {
 				t.Errorf("baggage value reached span attribute %s", kv.Key)
 			}
 		}

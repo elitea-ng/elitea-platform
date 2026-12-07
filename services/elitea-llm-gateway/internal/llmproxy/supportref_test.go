@@ -64,10 +64,16 @@ func TestErrorBodyHeaderAndLogsCarryOneSupportRef(t *testing.T) {
 	var logBuf bytes.Buffer
 	logger := slog.New(logx.Wrap(slog.NewJSONHandler(&logBuf, nil), nil))
 
+	handler := SupportRefScope(refusingChat(t, logger))
+	// Only the lines of the request: building the handler logs start-up
+	// warnings (for example the empty identity secret), which belong to no
+	// request and carry no reference.
+	logBuf.Reset()
+
 	req := refusedChatRequest()
 	req.Header.Set(SupportRefHeader, "sr-0000000000c11e47")
 	rec := httptest.NewRecorder()
-	SupportRefScope(refusingChat(t, logger)).ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 (%s)", rec.Code, rec.Body.String())
