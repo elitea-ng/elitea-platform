@@ -13,10 +13,20 @@
  *   (`{ xs: '100%', md: '75vw' }`), and no edge to drag — the admin panels and
  *   the canvas editors.
  *
+ * The form is chosen by `initialWidth`: a number gives the resizable form,
+ * anything else the fixed one, so a `width` that is still `undefined` renders
+ * a fixed drawer at its content's width rather than a resizable one with no
+ * bounds.
+ *
  * `modal` opens it over the page with a backdrop: MUI's `temporary` drawer,
- * a `dialog` that traps focus and closes on Escape and on a backdrop click.
- * Without it the drawer is `persistent`: it sits beside the page and closes
- * only through `onClose` from the screen.
+ * a `dialog` that traps focus and closes on Escape and on a backdrop click;
+ * `onClose` receives the reason (`'escapeKeyDown'` or `'backdropClick'`), so
+ * a screen with unsaved edits can ignore a stray backdrop click. Without it
+ * the drawer is `persistent`: a named `region` beside the page that closes
+ * only through `onClose` from the screen, called with no reason.
+ *
+ * The resize edge is named `Resize <aria-label>`, so a screen reader does not
+ * hear two things with the panel's name.
  *
  * The header is `ResizableDrawerHeader`, composed by the screen as the first
  * child, as `GridTableHeader` is in `GridTable`.
@@ -26,6 +36,8 @@ import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Drawer from '@mui/material/Drawer';
 import type { ResponsiveStyleValue } from '@mui/system';
+
+import { t } from '@/shared/i18n';
 
 import { useDrawerResize } from './useDrawerResize';
 
@@ -40,7 +52,11 @@ const KEYBOARD_STEP_PX = 24;
 
 interface ResizableDrawerBaseProps {
   readonly open: boolean;
-  readonly onClose: () => void;
+  /**
+   * Called with MUI's reason when the modal form closes on Escape or on the
+   * backdrop; with none when the screen's own close button calls it.
+   */
+  readonly onClose: (reason?: 'backdropClick' | 'escapeKeyDown') => void;
   readonly children: ReactNode;
   readonly 'aria-label': string;
   readonly 'data-testid'?: string;
@@ -68,8 +84,10 @@ export type ResizableDrawerProps = ResizableDrawerBaseProps & (ResizableWidthPro
 
 export function ResizableDrawer(props: ResizableDrawerProps) {
   // Two components, so each form calls only the hooks it needs; a drawer
-  // that changes form remounts, which no screen does.
-  return props.width === undefined ? <DraggableDrawer {...props} /> : <FixedDrawer {...props} />;
+  // that changes form remounts, which no screen does. The resize bounds pick
+  // the form, not `width`: a `width` still undefined must not reach
+  // `useDrawerResize` with no bounds, where the arithmetic gives NaN.
+  return props.initialWidth === undefined ? <FixedDrawer {...props} /> : <DraggableDrawer {...props} />;
 }
 
 function FixedDrawer({ width, children, ...shell }: ResizableDrawerBaseProps & FixedWidthProps) {
@@ -104,7 +122,7 @@ function DraggableDrawer({
         component="hr"
         tabIndex={0}
         aria-orientation="vertical"
-        aria-label={shell['aria-label']}
+        aria-label={t('shared.ui.resizableDrawer.resize', 'Resize {{name}}', { name: shell['aria-label'] })}
         aria-valuenow={width}
         aria-valuemin={minWidth}
         aria-valuemax={maxWidth}
@@ -156,12 +174,16 @@ function DrawerShell({
       anchor="right"
       open={open}
       // MUI calls `onClose(event, reason)`. Wrapped, so a screen's handler
-      // with optional parameters never receives the event as its first one.
-      onClose={() => onClose()}
+      // gets the reason as its first parameter and never the event.
+      onClose={(_event, reason) => onClose(reason)}
       variant={modal ? 'temporary' : 'persistent'}
       slotProps={{
         paper: {
           'aria-label': ariaLabel,
+          // The modal form's paper is MUI's `dialog`. The persistent one is a
+          // plain div, where a name with no role is prohibited ARIA: a
+          // `region` makes it a named landmark beside the page.
+          ...(modal ? {} : { role: 'region' }),
           // `data-*` is not on the Paper slot's prop type, and spreading it in
           // is how the attribute still reaches the DOM. Keeping it on the PAPER
           // rather than on the Drawer root matters: `variant="persistent"`

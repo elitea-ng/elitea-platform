@@ -83,7 +83,7 @@ export const Resizable: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement.ownerDocument.body);
-    const handle = canvas.getByRole('separator', { name: 'Wiki chat' });
+    const handle = canvas.getByRole('separator', { name: 'Resize Wiki chat' });
     handle.focus();
     await userEvent.keyboard('{ArrowLeft}');
     await expect(handle).toHaveAttribute('aria-valuenow', '504');

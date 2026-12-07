@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "دکمه",
   "shared.ui.radioButtonGroup.groupLabel": "گزینه‌ها",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "نمای تمام‌صفحه",
+  "shared.ui.resizableDrawer.close": "بستن",
+  "shared.ui.resizableDrawer.resize": "تغییر اندازه {{name}}",
   "shared.ui.secretField.createSecret": "ایجاد راز محرمانه جدید",
   "shared.ui.secretField.hideValue": "پنهان کردن مقدار",
   "shared.ui.secretField.modeToggleLabel": "نوع مقدار",

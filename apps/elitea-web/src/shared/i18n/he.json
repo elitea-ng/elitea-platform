@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "כפתור",
   "shared.ui.radioButtonGroup.groupLabel": "אפשרויות",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "תצוגת מסך מלא",
+  "shared.ui.resizableDrawer.close": "סגירה",
+  "shared.ui.resizableDrawer.resize": "שינוי הגודל של {{name}}",
   "shared.ui.secretField.createSecret": "יצירת סוד חדש",
   "shared.ui.secretField.hideValue": "הסתרת הערך",
   "shared.ui.secretField.modeToggleLabel": "סוג ערך",

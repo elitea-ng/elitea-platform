@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "Schaltfläche",
   "shared.ui.radioButtonGroup.groupLabel": "Optionen",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "Vollbildansicht",
+  "shared.ui.resizableDrawer.close": "Schließen",
+  "shared.ui.resizableDrawer.resize": "Größe von {{name}} ändern",
   "shared.ui.secretField.createSecret": "Neues Secret erstellen",
   "shared.ui.secretField.hideValue": "Wert ausblenden",
   "shared.ui.secretField.modeToggleLabel": "Werttyp",

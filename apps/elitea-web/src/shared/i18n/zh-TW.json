@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "按鈕",
   "shared.ui.radioButtonGroup.groupLabel": "選項",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "全屏檢視",
+  "shared.ui.resizableDrawer.close": "關閉",
+  "shared.ui.resizableDrawer.resize": "調整{{name}}的大小",
   "shared.ui.secretField.createSecret": "建立新金鑰",
   "shared.ui.secretField.hideValue": "隱藏值",
   "shared.ui.secretField.modeToggleLabel": "值型別",

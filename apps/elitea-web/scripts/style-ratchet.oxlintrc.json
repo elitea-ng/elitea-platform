@@ -46,7 +46,10 @@
     // D35 keeps two tables on it); a side panel is ResizableDrawer from
     // shared/ui (the app's left rail, widgets/sidebar, is counted too: the
     // ratchet stops growth and asks for no rewrite).
-    // A type-only import is not counted.
+    // A type-only import is not counted. A deeper path such as
+    // `@mui/material/Drawer/Drawer` is not listed: MUI 9's package `exports`
+    // map has `./Drawer` and no deeper entry, so tsc fails such an import
+    // (TS2307) before the ratchet could count it.
     "no-restricted-imports": [
       "error",
       {
