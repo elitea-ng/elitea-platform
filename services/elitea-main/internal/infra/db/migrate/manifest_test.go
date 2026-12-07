@@ -1596,7 +1596,21 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// contact mail dispatcher and deleted once its mail was sent or its
 	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
 	// only. No permission.
-	require.EqualValues(t, 339, Head(shared))
+	//
+	// 345: shared/0345_audit_events_erasure_and_indexes.sql, the recorded
+	// chain exception for a deleted person's email: the tables
+	// elitea_runtime.audit_events_chain_erasures (one row per chained audit
+	// row whose hashed user_email or entity_name was erased, ON DELETE
+	// CASCADE with its link) and audit_events_erasure_pending (people deleted
+	// under an active user legal hold), the append-only trigger that admits
+	// that erasure under elitea.audit_erasure, and the functions
+	// centry.audit_events_erase_person and audit_events_finish_erasure (issue
+	// 2710, ADR-0058 E11.1c); and the indexes ix_audit_events_project_ts and
+	// ix_audit_events_user_ts in place of ix_audit_events_project_id,
+	// ix_audit_events_user_id and ix_audit_events_model_name (issue 2486,
+	// ADR-0058 E11.6a). 0340 to 0344 belong to other open work. No
+	// permission.
+	require.EqualValues(t, 345, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

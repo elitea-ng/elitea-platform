@@ -469,6 +469,14 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}
+	// The deleted people's email leaves the Audit Trail history in this
+	// transaction (ADR-0058 decision 7, issue 2710), read from the accounts
+	// before they go. A `user` legal hold defers it until the release.
+	if err := eraseAuditEmails(ctx, tx, ids); err != nil {
+		slog.ErrorContext(ctx, "could not erase the deleted users' email from the audit trail", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
 	tag, err := tx.Exec(ctx,
 		`DELETE FROM public.auth_core__user WHERE id = ANY($1::int[])`, ids)
 	if err != nil {
