@@ -243,12 +243,21 @@ SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
   LEFT JOIN LATERAL (
-        -- One status per partition: a break wins over an unverifiable
-        -- position, then the earliest (the events carry the same one).
+        -- One status per partition: an open break wins over an
+        -- unverifiable position, then the earliest (the events carry the
+        -- same one). A re-anchored break (E4.15a) stops marking the head
+        -- only once the head is past the acknowledged position: up to it
+        -- the events still carry the status, and so does the checkpoint.
+        -- The position's epoch is last_txid on the signal stream; the
+        -- other streams have one epoch (the acknowledgement's own).
         SELECT st.status, st.broken_since_sequence
           FROM elitea_runtime.audit_export_chain_state st
          WHERE st.stream = c.stream
            AND st.partition_key = CASE WHEN c.partition_key = '' THEN '0' ELSE c.partition_key END
+           AND (st.status <> 'broken' OR st.acknowledged_at_sequence IS NULL
+                OR (CASE WHEN c.stream = 'security_signal' THEN c.last_txid ELSE st.acknowledged_at_epoch END,
+                    coalesce(c.last_chain_sequence, 0))
+                   <= (st.acknowledged_at_epoch, st.acknowledged_at_sequence))
          ORDER BY st.status = 'broken' DESC, st.since_epoch, st.broken_since_sequence
          LIMIT 1) s ON true
   LEFT JOIN elitea_runtime.audit_export_checkpoints p
@@ -310,6 +319,10 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 		return 0, err
 	}
 	defer unlock()
+	ended, err := r.endedPartitions(ctx, sink.Name())
+	if err != nil {
+		return 0, err
+	}
 	rows, err := r.db.Query(ctx, checkpointPartitionSQL, r.spec.stream, sink.Name())
 	if err != nil {
 		return 0, fmt.Errorf("read checkpoint positions: %w", err)
@@ -337,6 +350,13 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 		}
 		if r.spec.partitioned && position == "" {
 			continue // the sink's start on a partitioned stream, not a chain
+		}
+		if lastStatus == ChainStatusDeleted && ended[position] {
+			// The partition's chain ended with its final checkpoint (E0.16b)
+			// and its project is still deleted. A project created again
+			// with the id continues the chain: it is checkpointed again,
+			// and that checkpoint replaces the "deleted" one.
+			continue
 		}
 		if status != nil && stateSince != nil {
 			stateStatus = ChainStatusBrokenSince
