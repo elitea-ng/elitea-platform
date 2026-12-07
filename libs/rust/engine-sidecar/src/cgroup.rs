@@ -57,6 +57,14 @@ impl Cgroup {
         text.trim().parse::<u64>().ok()
     }
 
+    /// `memory.current` in bytes: the cgroup's memory use now; `None` when
+    /// unreadable.
+    #[must_use]
+    pub fn memory_current(&self) -> Option<u64> {
+        let text = std::fs::read_to_string(self.dir.join("memory.current")).ok()?;
+        text.trim().parse::<u64>().ok()
+    }
+
     /// The `oom_kill` count of `memory.events`; `None` when unreadable.
     #[must_use]
     pub fn oom_kills(&self) -> Option<u64> {

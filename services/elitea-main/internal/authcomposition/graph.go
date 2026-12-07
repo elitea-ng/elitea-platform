@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 const (
@@ -47,6 +48,9 @@ type FormGraphDependencies struct {
 	// Brand is the resolved brand pack the login page renders (ADR-0024
 	// WP5); nil renders the default presentation.
 	Brand browserapi.BrandSource
+	// Disclosure is the security notice under the form (ADR-0058 E0.13);
+	// nil reads it from PostgreSQL (the security_signals section).
+	Disclosure browserapi.DisclosureSource
 	// FormSignInEnabled turns on the local username/password sign-in
 	// (ELITEA_FORM_LOGIN_ENABLED, off by default). Off, the graph still
 	// composes PAT validation and signing, which the runtime depends on, but
@@ -209,6 +213,7 @@ func newFormGraph(
 			DefaultLoginTarget:  config.Redirects.DefaultLogin,
 			DefaultLogoutTarget: config.Redirects.DefaultLogout,
 			Brand:               dependencies.Brand,
+			Disclosure:          formDisclosureSource(dependencies),
 		},
 	)
 	if err != nil {
@@ -475,4 +480,13 @@ func cookiePolicy(config CookieConfig) (*browserapi.CookiePolicy, error) {
 
 func composeError(part string, err error) error {
 	return fmt.Errorf("%w: %s: %w", ErrInvalidGraph, part, err)
+}
+
+// formDisclosureSource is the password page's security notice: the
+// composed source, else the security_signals section in PostgreSQL.
+func formDisclosureSource(dependencies FormGraphDependencies) browserapi.DisclosureSource {
+	if dependencies.Disclosure != nil {
+		return dependencies.Disclosure
+	}
+	return platformconfig.NewSecurityDisclosureReader(dependencies.PostgreSQL)
 }

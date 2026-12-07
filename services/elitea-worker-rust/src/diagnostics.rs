@@ -36,7 +36,7 @@ use std::time::Duration;
 
 use elitea_faults::codes::INTERNAL_PANIC;
 use opentelemetry::global;
-use opentelemetry::propagation::{Extractor, Injector, TextMapPropagator as _};
+use opentelemetry::propagation::{Extractor, TextMapPropagator as _};
 use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
 use opentelemetry_otlp::{Protocol, WithExportConfig as _, WithHttpConfig as _};
 use opentelemetry_sdk::Resource;
@@ -56,6 +56,7 @@ use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt as _;
 
 static PANIC_HOOK: Once = Once::new();
+static TRACE_PROPAGATOR: Once = Once::new();
 thread_local! {
     /// Set while this thread runs the panic hook (a panic inside it must not
     /// log through tracing again).
@@ -231,6 +232,7 @@ impl std::error::Error for DiagnosticShutdownError {}
 /// level and [`DiagnosticInitError::SubscriberUnavailable`] if another global
 /// subscriber is already installed or process-level installation fails.
 pub fn install_tracing_subscriber() -> Result<DiagnosticGuard, DiagnosticInitError> {
+    install_trace_context_propagator();
     let failure_setting = std::env::var("ELITEA_RUST_FAILURE_DIAGNOSTICS").ok();
     let capture_failures = failure::configured(failure_setting.as_deref())?;
     let configured = std::env::var(LOG_LEVEL_ENVIRONMENT).ok();
@@ -268,6 +270,22 @@ pub fn install_tracing_subscriber() -> Result<DiagnosticGuard, DiagnosticInitErr
     }
     failure::enable(capture_failures);
     Ok(DiagnosticGuard { provider })
+}
+
+/// Install the W3C trace context propagator (`traceparent`, `tracestate`; no
+/// baggage) as the process's global text-map propagator, once (ADR-0058
+/// section 11, E8.3). [`install_tracing_subscriber`] calls it first, with
+/// trace export on or off: with export off no span has a valid context, so
+/// nothing is ever injected.
+///
+/// The worker's own hops do not depend on it: the gRPC clients inject through
+/// `elitea_trace_grpc`'s codec and the command trace is read with a local
+/// propagator ([`attach_command_trace_parent`]). It is the one propagator a
+/// library that asks the global one gets, so such a library never carries
+/// baggage. No HTTP client of the worker injects a trace context into a
+/// request to a third party.
+pub fn install_trace_context_propagator() {
+    TRACE_PROPAGATOR.call_once(|| global::set_text_map_propagator(TraceContextPropagator::new()));
 }
 
 /// The operator stream: JSON lines, events only, owned crates only.
@@ -410,31 +428,6 @@ pub fn attach_command_trace_parent(span: &Span, traceparent: &str, tracestate: &
         return false;
     }
     span.set_parent(context).is_ok()
-}
-
-/// Inject the active tracing span's W3C `traceparent` / `tracestate` headers
-/// into outbound HTTP/gRPC request headers when a valid span context exists.
-pub fn inject_current_trace_headers(headers: &mut http::HeaderMap) {
-    let context = Span::current().context();
-    if !context.span().span_context().is_valid() {
-        return;
-    }
-    let propagator = TraceContextPropagator::new();
-    let mut injector = HeaderMapInjector(headers);
-    propagator.inject_context(&context, &mut injector);
-}
-
-struct HeaderMapInjector<'a>(&'a mut http::HeaderMap);
-
-impl Injector for HeaderMapInjector<'_> {
-    fn set(&mut self, key: &str, value: String) {
-        if let (Ok(name), Ok(val)) = (
-            http::header::HeaderName::from_bytes(key.as_bytes()),
-            http::header::HeaderValue::from_str(&value),
-        ) {
-            self.0.insert(name, val);
-        }
-    }
 }
 
 struct CommandTraceHeaders<'a> {
@@ -1061,18 +1054,79 @@ mod tests {
         assert_eq!(panic_source_label("unsafe source.rs"), None);
     }
 
+    const PROPAGATOR_CHILD_ENV: &str = "ELITEA_DIAGNOSTICS_PROPAGATOR_CHILD";
+
+    /// `install_tracing_subscriber` installs the W3C propagator globally, once
+    /// (ADR-0058 section 11, E8.3). In a child process: the global propagator
+    /// is process state, and the subscriber install is once per process.
+    #[test]
+    fn install_tracing_subscriber_installs_the_global_w3c_propagator_once() {
+        let _output = logtest::run_child_with(
+            "diagnostics::tests::propagator_child",
+            PROPAGATOR_CHILD_ENV,
+            &[
+                ("OTEL_SDK_DISABLED", "true"),
+                ("OTEL_EXPORTER_OTLP_ENDPOINT", ""),
+                ("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", ""),
+            ],
+        );
+    }
+
+    /// The global propagator's headers for a sampled span context.
+    fn global_injection() -> std::collections::HashMap<String, String> {
+        use opentelemetry::trace::{
+            SpanContext, SpanId, TraceContextExt as _, TraceFlags, TraceId, TraceState,
+        };
+        let context = opentelemetry::Context::new().with_remote_span_context(SpanContext::new(
+            TraceId::from_hex("4bf92f3577b34da6a3ce929d0e0e4736").expect("trace id"),
+            SpanId::from_hex("00f067aa0ba902b7").expect("span id"),
+            TraceFlags::SAMPLED,
+            true,
+            TraceState::default(),
+        ));
+        let mut headers = std::collections::HashMap::new();
+        opentelemetry::global::get_text_map_propagator(|propagator| {
+            propagator.inject_context(&context, &mut headers);
+        });
+        headers
+    }
+
+    #[test]
+    fn propagator_child() {
+        if !logtest::is_child(PROPAGATOR_CHILD_ENV) {
+            return;
+        }
+        assert!(
+            global_injection().is_empty(),
+            "the process starts with the no-op global propagator"
+        );
+        let _guard = super::install_tracing_subscriber().expect("install the subscriber");
+        let headers = global_injection();
+        assert_eq!(
+            headers.get("traceparent").map(String::as_str),
+            Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"),
+            "{headers:?}"
+        );
+        assert!(!headers.contains_key("baggage"), "{headers:?}");
+        let fields = opentelemetry::global::get_text_map_propagator(|propagator| {
+            propagator.fields().map(str::to_owned).collect::<Vec<_>>()
+        });
+        assert_eq!(fields, ["traceparent", "tracestate"]);
+        // A second install is refused (one subscriber per process) and the
+        // propagator stays the one installed.
+        assert!(super::install_tracing_subscriber().is_err());
+        super::install_trace_context_propagator();
+        assert_eq!(global_injection(), headers);
+        logtest::child_ran();
+    }
+
     const TRACE_ROUNDTRIP_CHILD_ENV: &str = "ELITEA_DIAGNOSTICS_TRACE_ROUNDTRIP_CHILD";
 
     #[test]
-    fn trace_parent_attaches_and_injects_w3c_headers_with_narrative_logs() {
+    fn trace_parent_attaches_w3c_context_with_narrative_logs() {
         let output = logtest::run_child(
             "diagnostics::tests::trace_roundtrip_child",
             TRACE_ROUNDTRIP_CHILD_ENV,
-        );
-        assert!(
-            !output.stdout.contains("SECRET-GATEWAY-KEY"),
-            "{}",
-            output.stdout
         );
         let lines = output.operator_lines();
         assert!(
@@ -1116,26 +1170,11 @@ mod tests {
             "congo=t61rcWkgMzE"
         ));
         let _entered = span.enter();
-        let mut headers = http::HeaderMap::new();
-        headers.insert(
-            http::header::AUTHORIZATION,
-            http::HeaderValue::from_static("Bearer SECRET-GATEWAY-KEY"),
-        );
-        super::inject_current_trace_headers(&mut headers);
-        let injected = headers
-            .get("traceparent")
-            .and_then(|value| value.to_str().ok())
-            .expect("injected traceparent header");
-        assert!(
-            injected.starts_with(&format!("00-{trace_id}-")),
-            "unexpected injected traceparent: {injected}"
-        );
-        assert_eq!(
-            headers
-                .get("tracestate")
-                .and_then(|value| value.to_str().ok()),
-            Some("congo=t61rcWkgMzE")
-        );
+        let context = tracing_opentelemetry::OpenTelemetrySpanExt::context(&span);
+        let otel_span = opentelemetry::trace::TraceContextExt::span(&context);
+        let span_context = otel_span.span_context();
+        assert_eq!(span_context.trace_id().to_string(), trace_id);
+        assert_eq!(span_context.trace_state().header(), "congo=t61rcWkgMzE");
         tracing::info!(
             event = "agent_model_request_started",
             model = "gpt-4o",

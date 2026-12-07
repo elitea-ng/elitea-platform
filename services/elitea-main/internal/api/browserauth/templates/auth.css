@@ -402,6 +402,15 @@ h1 {
   outline-offset: 2px;
 }
 
+/* The security notice under the form (ADR-0058 E0.13, disclosure.go). */
+.security-notice {
+  margin: 24px 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: center;
+}
+
 .field-error {
   margin: 0;
   color: var(--error-text);

@@ -13,7 +13,10 @@
 //! * [`healthcheck`] — the container probe for a distroless image, which
 //!   has no shell and no curl (feature `server`);
 //! * [`telemetry`] — stderr log lines, and OTLP span export under the
-//!   worker's switches (feature `telemetry`, on by default).
+//!   worker's switches (feature `telemetry`, on by default);
+//! * [`metrics`] — the engine's Prometheus series on an optional TCP
+//!   listener (`ELITEA_ENGINE_METRICS_ADDR`, off when unset; feature
+//!   `metrics`, on by default, ADR-0058 E8.10).
 //!
 //! The two features exist for a sidecar that speaks another protocol over
 //! its socket (the document extractor, `services/elitea-doc-extractor`,
@@ -28,6 +31,8 @@ pub mod cgroup;
 pub mod client;
 #[cfg(feature = "server")]
 pub mod healthcheck;
+#[cfg(feature = "metrics")]
+pub mod metrics;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod socket;

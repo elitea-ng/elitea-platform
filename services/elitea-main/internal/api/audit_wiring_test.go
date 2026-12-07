@@ -91,8 +91,9 @@ func TestProductionRouterEmitsAnAuditEventForRefusedAdministrativeWrites(t *test
 	if event.UserID == nil || *event.UserID != 1 {
 		t.Errorf("user_id = %v, want 1; the emitter cannot see the principal", event.UserID)
 	}
-	if event.UserEmail != "member@test.local" {
-		t.Errorf("user_email = %q, want the authenticated principal's", event.UserEmail)
+	// ADR-0058 E11.1b: a person is named by user id only, never by email.
+	if event.ActorLabel != "" {
+		t.Errorf("actor_label = %q, want none for a user", event.ActorLabel)
 	}
 	if !event.IsError || event.StatusCode == nil || *event.StatusCode != http.StatusForbidden {
 		t.Errorf("is_error/%v status/%v, want true/403", event.IsError, event.StatusCode)

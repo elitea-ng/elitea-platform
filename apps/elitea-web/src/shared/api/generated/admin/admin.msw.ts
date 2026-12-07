@@ -140,6 +140,7 @@ import type {
   SealedCredentialList,
   SendBrandingTestEmail200,
   SystemInfo,
+  UserActivitySummary,
   UserInviteResult,
   UserListResponse,
   UserProjectPermissionsResult,
@@ -5562,6 +5563,14 @@ export const getListProjectUserActivityResponseMock =
     ],
   });
 
+export const getGetUserActivitySummaryResponseMock =
+  (): UserActivitySummary => ({
+    days: [
+      { date: "2026-12-03", model_calls: 14, runs_with_model_calls: 3 },
+      { date: "2026-12-04", model_calls: 5, runs_with_model_calls: 2 },
+    ],
+  });
+
 export const getVerifyAuditChainResponseMock = (): AuditChainVerification => ({
   ok: true,
   partition: "0",
@@ -9546,6 +9555,32 @@ export const getListProjectUserActivityMockHandler = (
   );
 };
 
+export const getGetUserActivitySummaryMockHandler = (
+  overrideResponse?:
+    | UserActivitySummary
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<UserActivitySummary> | UserActivitySummary),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/user_activity_summary/administration",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetUserActivitySummaryResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getVerifyAuditChainMockHandler = (
   overrideResponse?:
     | AuditChainVerification
@@ -9980,6 +10015,7 @@ export const getAdminMock = () => [
   getGetAuditSpanHeatmapMockHandler(),
   getGetAuditTraceHeatmapMockHandler(),
   getListProjectUserActivityMockHandler(),
+  getGetUserActivitySummaryMockHandler(),
   getVerifyAuditChainMockHandler(),
   getExportAuditTrailMockHandler(),
   getListCredentialUseGrantsMockHandler(),

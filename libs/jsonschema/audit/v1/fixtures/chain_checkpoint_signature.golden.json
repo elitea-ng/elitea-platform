@@ -1,0 +1,40 @@
+{
+  "$comment": "ADR-0058 E4.8b (issue 2663): the golden vector of a chain.checkpoint signature. A TEST key: seed is the Ed25519 private seed, never used outside tests. canonical_hex is checkpointBytes(event) / auditexport.CheckpointMessage; both the Go test and tools/audit-export-verify/verify.test.mjs check it.",
+  "seed_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "public_keys": {
+    "keys": [
+      {
+        "id": "checkpoint-test-2026-12",
+        "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=\n-----END PUBLIC KEY-----\n",
+        "created": "2026-12-01T00:00:00Z"
+      }
+    ]
+  },
+  "event": {
+    "schema": "elitea.audit.v1",
+    "event_id": "6f1d3c1e-7b1a-5c8e-9a51-2b0f1d0c0a01",
+    "time": "2026-12-07T10:00:00Z",
+    "source": "admin_audit",
+    "event_type": "chain.checkpoint",
+    "delivery_seq": 1043,
+    "tenant": {
+      "project_id": null
+    },
+    "actor": {
+      "type": "system",
+      "id": "elitea-main"
+    },
+    "action": "chain.checkpoint",
+    "outcome": "success",
+    "details": {
+      "partition": "0",
+      "head_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+      "length": 977,
+      "delivery_seq_high": 1042,
+      "chain_status": "broken_since=901",
+      "key_id": "checkpoint-test-2026-12",
+      "signature": "IoM1YoKc6zwfQExqBmDUzytp/rpQupWkIm+01htrTUjr/CMR3Mc4tHknl7pG6+obx9XzQxFH1uD6877KoOnIBg=="
+    }
+  },
+  "canonical_hex": "00000020656c697465612e61756469742e76312f636861696e2e636865636b706f696e740000000b61646d696e5f617564697400000001300000000000000040333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333330000000339373700000004313034320000001062726f6b656e5f73696e63653d393031000000043130343300000014323032362d31322d30375431303a30303a30305a00000017636865636b706f696e742d746573742d323032362d3132"
+}

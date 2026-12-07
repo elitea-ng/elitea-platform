@@ -8533,5 +8533,16 @@
   "pages.admin.audit.verify.continue": "Continue",
   "pages.admin.audit.verify.failed": "The integrity check could not run.",
   "pages.admin.audit.verify.partial": "Partially verified: {{count}} rows hold; positions from {{next}} are not checked yet.",
-  "pages.admin.audit.verify.verified": "Verified: {{count}} rows hold, through position {{head}}."
+  "pages.admin.audit.verify.verified": "Verified: {{count}} rows hold, through position {{head}}.",
+  "pages.admin.users.activity.summary.empty": "No model calls in this range.",
+  "pages.admin.users.activity.summary.heading": "Activity summary",
+  "pages.admin.users.activity.summary.loadError": "Failed to load the activity summary.",
+  "pages.admin.users.activity.summary.loading": "Loading…",
+  "pages.admin.users.activity.summary.modelCalls": "Model calls: {{count}}",
+  "pages.admin.users.activity.summary.runs": "Runs that called a model: {{count}}",
+  "pages.admin.users.activity.summary.scope": "Model calls and runs that called a model, per UTC day, in any project. Each count opens Analytics for the project selected in the main app.",
+  "pages.admin.users.activity.summary.tooWide": "The summary covers at most 90 days. Choose a shorter range.",
+  "pages.admin.users.activity.summary.accountGone": "This account no longer exists. Reload the Users page.",
+  "pages.admin.users.activity.summary.dayLabel": "{{date}}: {{calls}} model calls, {{runs}} runs that called a model",
+  "pages.admin.users.activity.summary.unavailable": "The activity summary is not available on this deployment: it has no gateway request log."
 }

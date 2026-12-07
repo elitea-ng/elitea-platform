@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -13,9 +14,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/auditretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/authstateretention"
@@ -90,11 +93,15 @@ func main() {
 
 	// Health server
 	writeBackStatus := budgetwriteback.NewStatus()
-	mux := newHealthMux(health.New(pool), writeBackStatus)
+	mux := newHealthMux(health.New(pool), writeBackStatus, obsProvider)
 
 	srv := &http.Server{
-		Addr:        cfg.HTTPAddr,
-		Handler:     otelhttp.NewHandler(mux, "elitea-scheduler"),
+		Addr: cfg.HTTPAddr,
+		// otelhttp traces the requests; the server series are newHealthMux's
+		// own bounded ones (ADR-0058 E8.8). otelhttp's metrics would label
+		// each request with the Host header the client sent, so they are
+		// recorded nowhere.
+		Handler:     otelhttp.NewHandler(mux, "elitea-scheduler", otelhttp.WithMeterProvider(metricnoop.NewMeterProvider())),
 		ReadTimeout: 5 * time.Second,
 	}
 
@@ -361,13 +368,33 @@ func main() {
 //     operator reads to tell "draining" from "silently not draining".
 //   - /metrics: the write-back operator metrics, the drops of [human
 //     decision] 2026-10-16 and the consumer's ack-pending and redelivered
-//     counts. Only these; nothing else is published.
-func newHealthMux(healthz, writeBackStatus http.Handler) *http.ServeMux {
+//     counts, then the families of the process's meter pipeline (metrics):
+//     this port's own request count, 5xx count and duration (ADR-0058 E8.8,
+//     package servermetrics) and any other OTel instrument of the process.
+//
+// Every request to the port is recorded under the pattern it matched.
+func newHealthMux(healthz, writeBackStatus http.Handler, metrics *observability.Provider) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/healthz", healthz)
 	mux.Handle("/readyz/budget-writeback", writeBackStatus)
-	mux.Handle("/metrics", budgetwriteback.MetricsHandler())
-	return mux
+	mux.Handle("/metrics", healthMetricsHandler(metrics))
+	return servermetrics.NewHTTP(metrics.MeterProvider(), "/healthz", "/readyz/budget-writeback", "/metrics").Handler(mux)
+}
+
+// healthMetricsHandler writes the hand-written write-back families first and
+// the meter pipeline's after, in one buffered body: a pipeline that fails
+// answers 500, never a 200 that silently lacks families.
+func healthMetricsHandler(metrics *observability.Provider) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body bytes.Buffer
+		budgetwriteback.WriteMetricsText(&body)
+		if err := metrics.WriteTextContext(r.Context(), &body); err != nil {
+			http.Error(w, "metrics unavailable", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		_, _ = w.Write(body.Bytes())
+	})
 }
 
 // runRoutine runs one worker on the schedule the routine registry holds. def is

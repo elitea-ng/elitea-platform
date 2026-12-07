@@ -516,6 +516,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-metrics"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "http-body",
+ "pin-project-lite",
+ "tokio",
+ "tower",
+]
+
+[[package]]
 name = "elitea-trace-grpc"
 version = "0.1.0"
 dependencies = [
@@ -535,6 +546,7 @@ dependencies = [
  "arc-swap",
  "async-trait",
  "elitea-engine-sidecar",
+ "elitea-metrics",
  "elitea-trace-grpc",
  "elitea-vector-index",
  "futures-util",

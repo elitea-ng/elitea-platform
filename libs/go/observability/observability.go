@@ -1,7 +1,8 @@
 // Package observability provides shared OpenTelemetry setup helpers for all
 // Elitea Go services. It is the replacement for the legacy tracing plugin's
 // server-side SDK wiring (legacy/plugins/tracing/): every service that calls
-// New with Enabled=true exports its own spans as an OTLP/HTTP client, batched
+// New with Enabled=true exports its own spans as an OTLP client (HTTP by
+// default, gRPC with mutual TLS when configured: exporter.go), batched
 // to a collector — the same collector elitea-main's tracing ingest routes
 // (internal/api/v2/tracing) proxy browser/worker traces to, so all traces
 // land in one place regardless of origin (issue #250).
@@ -47,7 +48,18 @@ type Config struct {
 	// OTLPEndpoint. Set it when a collector serves traces somewhere other than
 	// the conventional path.
 	OTLPTracesEndpoint string
-	Enabled            bool
+	// OTLPProtocol is OTEL_EXPORTER_OTLP_TRACES_PROTOCOL, else
+	// OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf" (the default, also when
+	// empty) or "grpc" (exporter.go). New refuses any other value.
+	OTLPProtocol string
+	// OTLPCertificate, OTLPClientCertificate and OTLPClientKey are
+	// OTEL_EXPORTER_OTLP_CERTIFICATE, _CLIENT_CERTIFICATE and _CLIENT_KEY:
+	// file paths, read by the gRPC exporter (grpcClientTLS). The HTTP
+	// exporter keeps its own handling of the same variables.
+	OTLPCertificate       string
+	OTLPClientCertificate string
+	OTLPClientKey         string
+	Enabled               bool
 	// TracesSampler and TracesSamplerArg are OTEL_TRACES_SAMPLER and
 	// OTEL_TRACES_SAMPLER_ARG as read. New validates them and refuses an
 	// unknown sampler or a ratio outside 0..1 (see buildSampler). Empty keeps
@@ -72,14 +84,28 @@ type Config struct {
 // signal-specific OTEL_EXPORTER_OTLP_TRACES_ENDPOINT is used as it stands.
 func ConfigFromEnv(serviceName, serviceVersion string) Config {
 	return Config{
-		ServiceName:        serviceName,
-		ServiceVersion:     serviceVersion,
-		OTLPEndpoint:       os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
-		OTLPTracesEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"),
-		Enabled:            os.Getenv("OTEL_SDK_DISABLED") != "true",
-		TracesSampler:      os.Getenv(EnvTracesSampler),
-		TracesSamplerArg:   os.Getenv(EnvTracesSamplerArg),
+		ServiceName:           serviceName,
+		ServiceVersion:        serviceVersion,
+		OTLPEndpoint:          os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
+		OTLPTracesEndpoint:    os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"),
+		OTLPProtocol:          firstSet(os.Getenv(EnvTracesProtocol), os.Getenv(EnvProtocol)),
+		OTLPCertificate:       os.Getenv(EnvCertificate),
+		OTLPClientCertificate: os.Getenv(EnvClientCertificate),
+		OTLPClientKey:         os.Getenv(EnvClientKey),
+		Enabled:               os.Getenv("OTEL_SDK_DISABLED") != "true",
+		TracesSampler:         os.Getenv(EnvTracesSampler),
+		TracesSamplerArg:      os.Getenv(EnvTracesSamplerArg),
 	}
+}
+
+// firstSet is the first non-blank value, or "".
+func firstSet(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 // tracesEndpoint is the exact URL the exporter posts spans to.
@@ -142,7 +168,8 @@ type Provider struct {
 //     carry on), unless the process already set one;
 //   - a meter provider with a Prometheus reader (MetricsHandler,
 //     WriteTextContext), on every install;
-//   - the tracer provider, exporting OTLP/HTTP when Enabled and an endpoint
+//   - the tracer provider, exporting OTLP (HTTP, or gRPC with
+//     OTEL_EXPORTER_OTLP_PROTOCOL=grpc) when Enabled and an endpoint
 //     is set, the no-op one otherwise (never a default of localhost:4318).
 //
 // The sampler variables are validated on every install, with trace export
@@ -157,6 +184,10 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 
 	sampler, err := buildSampler(cfg.TracesSampler, cfg.TracesSamplerArg)
 	if err != nil {
+		return nil, err
+	}
+	// Like the sampler, the protocol is checked with export on or off.
+	if _, err := cfg.protocol(); err != nil {
 		return nil, err
 	}
 
@@ -184,20 +215,18 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 		return provider, nil
 	}
 
-	endpoint := strings.TrimSpace(cfg.tracesEndpoint())
-	if endpoint == "" {
+	exporter, endpoint, err := buildTraceExporter(ctx, cfg)
+	if err != nil {
+		_ = metrics.provider.Shutdown(ctx)
+		return nil, err
+	}
+	if exporter == nil {
 		slog.Info("observability: OTLP endpoint unset, using the no-op tracer; metrics stay on the local reader",
 			"service", cfg.ServiceName,
 		)
 		otel.SetTracerProvider(tracenoop.NewTracerProvider())
 		metrics.install()
 		return provider, nil
-	}
-
-	exporter, err := newTraceExporter(ctx, otlptracehttp.WithEndpointURL(endpoint))
-	if err != nil {
-		_ = metrics.provider.Shutdown(ctx)
-		return nil, fmt.Errorf("observability: create OTLP trace exporter: %w", err)
 	}
 
 	tp := sdktrace.NewTracerProvider(
@@ -214,6 +243,7 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 	slog.Info("observability: initialized",
 		"service", cfg.ServiceName,
 		"endpoint", endpoint,
+		"protocol", protocolOf(cfg),
 		"sampler", sampler.Description(),
 	)
 	return provider, nil
@@ -232,4 +262,10 @@ func (p *Provider) Shutdown(ctx context.Context) error {
 		errs = append(errs, p.metrics.provider.Shutdown(ctx))
 	}
 	return errors.Join(errs...)
+}
+
+// protocolOf is the validated protocol for the start-up log line.
+func protocolOf(cfg Config) string {
+	protocol, _ := cfg.protocol()
+	return protocol
 }

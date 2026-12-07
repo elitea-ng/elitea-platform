@@ -27,8 +27,8 @@ use futures_util::{Stream, StreamExt as _};
 use http::header::{CONTENT_TYPE, RETRY_AFTER};
 use http::{HeaderMap, HeaderValue, StatusCode};
 use prost::Message as _;
+use tonic::codegen::{Body as HttpBody, StdError};
 use tonic::metadata::{AsciiMetadataValue, MetadataValue};
-use tonic::transport::Channel;
 
 /// The generated `elitea.llm.v1` bindings.
 #[allow(clippy::all, clippy::pedantic, missing_docs)]
@@ -456,12 +456,18 @@ async fn streamed<M: Framed + Send + 'static>(
 }
 
 /// A metered tool operation's admit or settle: one JSON body each way.
-async fn metered(
-    client: &mut ModelServiceClient<Channel>,
+async fn metered<T>(
+    client: &mut ModelServiceClient<T>,
     route: Route,
     request: &ModelRequest,
     call: pb::ModelCall,
-) -> Result<ModelResponse, CallError> {
+) -> Result<ModelResponse, CallError>
+where
+    T: tonic::client::GrpcService<tonic::body::Body>,
+    T::Error: Into<StdError>,
+    T::ResponseBody: HttpBody<Data = Bytes> + Send + 'static,
+    <T::ResponseBody as HttpBody>::Error: Into<StdError> + Send,
+{
     let answer = if route == Route::MeteredAdmit {
         let message = request.tonic_request(pb::MeteredAdmitRequest {
             call: Some(call),
@@ -489,18 +495,27 @@ async fn metered(
     }
 }
 
-/// Make one call on `client`.
+/// Make one call on `client`: a client over a `tonic::transport::Channel`,
+/// or over a layered one (the callers wrap theirs in
+/// `elitea_trace_grpc::TraceClient`, so the call carries the caller's W3C
+/// trace context; ADR-0058 section 11).
 ///
 /// # Errors
 ///
 /// [`CallError::Malformed`] for a request that cannot be expressed, and
 /// [`CallError::Hop`] when the hop fails. A refusal is an `Ok` response
 /// with its HTTP status.
-pub async fn call(
-    client: &mut ModelServiceClient<Channel>,
+pub async fn call<T>(
+    client: &mut ModelServiceClient<T>,
     route: Route,
     request: ModelRequest,
-) -> Result<ModelResponse, CallError> {
+) -> Result<ModelResponse, CallError>
+where
+    T: tonic::client::GrpcService<tonic::body::Body>,
+    T::Error: Into<StdError>,
+    T::ResponseBody: HttpBody<Data = Bytes> + Send + 'static,
+    <T::ResponseBody as HttpBody>::Error: Into<StdError> + Send,
+{
     let call = request.model_call();
     match route {
         Route::ChatCompletions => {

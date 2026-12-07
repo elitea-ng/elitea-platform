@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"os"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 )
 
 // App is a sub-application as the host sees it: a name, a descriptor, an
@@ -47,6 +49,9 @@ type Server struct {
 	cancels   CancelBus
 	// refusals takes the refused calls (refusal_signal.go); nil reports none.
 	refusals RefusalReporter
+	// metrics is the process's meter pipeline (WithMetrics); nil serves the
+	// hand-written admin series alone and records no server series.
+	metrics *observability.Provider
 }
 
 // Option adjusts a Server.
@@ -57,6 +62,14 @@ func WithStore(store Store) Option {
 	return func(s *Server) {
 		s.manager = NewManager(store, time.Duration(s.settings.InvocationRetentionSeconds)*time.Second, s.logger)
 	}
+}
+
+// WithMetrics gives the host its process's meter pipeline (ADR-0058 E8.8):
+// the admin port and the gRPC listener record the server series of package
+// servermetrics on it, and the admin port's /metrics serves them after the
+// hand-written capacity series.
+func WithMetrics(provider *observability.Provider) Option {
+	return func(s *Server) { s.metrics = provider }
 }
 
 // WithCancelBus fans a cancel out to the replica running the invocation

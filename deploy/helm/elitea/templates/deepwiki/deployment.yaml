@@ -203,8 +203,9 @@ spec:
       # open streams (none by then) and exits.
       initContainers:
         # The engine sidecar (ADR-0023 H2, ADR-0026): the Rust-native engine,
-        # reached by the host over the shared socket. No port, no TLS, no
-        # identity — the socket directory is the only way in. One distroless
+        # reached by the host over the shared socket. No serving port, no TLS,
+        # no identity — the socket directory is the only way in (its one port
+        # is the optional metrics listener, deepwiki.engine.metrics). One distroless
         # binary: the image's own ENTRYPOINT/CMD (`elitea-deepwiki-engine
         # serve`) is the sidecar, so no command is set. Its runner is
         # deepwiki.engine.runner: native, or fixture (canned results, no
@@ -217,7 +218,25 @@ spec:
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          {{- $engineMetricsPort := include "elitea.engine.metricsPort" (dict "ctx" . "key" "deepwiki") }}
+          {{- if $engineMetricsPort }}
+          # GET /metrics (ADR-0058 E8.10), plain HTTP like every metrics port:
+          # it serves counts only. Bound to the pod address, not every
+          # interface; networkPolicies.metricsFrom is the only peer admitted.
+          ports:
+            - name: engine-metrics
+              containerPort: {{ $engineMetricsPort }}
+              protocol: TCP
+          {{- end }}
           env:
+            {{- if $engineMetricsPort }}
+            - name: ELITEA_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: ELITEA_ENGINE_METRICS_ADDR
+              value: {{ printf "$(ELITEA_POD_IP):%d" ($engineMetricsPort | int) | quote }}
+            {{- end }}
             {{- $nativeEnv := merge (dict
                   "ELITEA_DEEPWIKI_RUNNER" (.Values.deepwiki.engine.runner | toString)
                   "ELITEA_DEEPWIKI_WORKER_MEMORY_BYTES" (include "elitea-deepwiki.nativeWorkerMemoryBytes" .)

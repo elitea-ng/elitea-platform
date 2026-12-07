@@ -63,6 +63,12 @@ func TestAuditRowsReachTheTableThroughTheRecorderOrAReviewedInsert(t *testing.T)
 				problems = append(problems, source.path+": the reviewed insert does not write event type "+
 					strconv.Quote(eventType)+" of the vocabulary")
 			}
+			// ADR-0058 E11.1b (issue 2709): no product writer stores an
+			// email; only the legacy-shaped fixture models the old rows.
+			if source.path != legacyShapeFixture && insertNamesUserEmail.MatchString(statement) {
+				problems = append(problems, source.path+": the reviewed insert writes user_email; name a person "+
+					"by user_id and a caller that is not a user by actor_label")
+			}
 		}
 	}
 	sort.Strings(problems)
@@ -106,6 +112,12 @@ var knownEventSites = []string{
 	"internal/application/egressaudit/merger.go",
 	"internal/llmproxy/metered_audit.go",
 }
+
+// legacyShapeFixture builds rows the way releases before shared 0336 wrote
+// them, user_email included.
+const legacyShapeFixture = "internal/infra/db/dbtest/legacyshape/legacyshape.go"
+
+var insertNamesUserEmail = regexp.MustCompile(`(?i)\buser_email\b`)
 
 var rawAuditInsert = regexp.MustCompile(`(?i)\bINSERT\s+INTO\s+centry\.audit_events\b`)
 

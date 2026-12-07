@@ -310,6 +310,12 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
     (r) =>
       r.url().includes('/elitea_core/audit_traces/administration') && r.request().method() === 'GET',
   );
+  // The activity summary strip (ADR-0058 E10.4b) reads the request log for
+  // the same person over the same window.
+  const summaryListing = page.waitForResponse(
+    (r) =>
+      r.url().includes('/elitea_core/user_activity_summary/administration') && r.request().method() === 'GET',
+  );
   await row.getByRole('button', { name: 'User activity' }).click();
 
   const traceResponse = await traceListing;
@@ -332,6 +338,14 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
     'Administrative and security-relevant actions by this user.',
   );
   await expect(page.getByRole('link', { name: 'What this covers' })).toBeVisible();
+
+  // The summary is authorised, pinned to the same id, and shown above the
+  // rows. This stack has no model backend, so its counts are covered by the
+  // chat-stream journey `streaming/chat.user-activity-summary.spec.ts`.
+  const summaryResponse = await summaryListing;
+  expect(summaryResponse.status(), 'the summary read must be authorised server-side').toBe(200);
+  expect(new URL(summaryResponse.url()).searchParams.get('user_id')).toBe(String(expectedId));
+  await expect(page.getByTestId('user-activity-summary')).toContainText('Activity summary');
 
   // The heatmap is drawn over the same window as the table beneath it, so it
   // must carry the same pin; a chart filtered differently from its table is a

@@ -264,7 +264,7 @@ func elevationEntryOf(row sqlcgen.ListAccessHistoryElevationsRow, now time.Time,
 // and never the reason text.
 type centralOverrideEntry struct {
 	Kind           string    `json:"kind"`
-	ID             int32     `json:"id"`
+	ID             int64     `json:"id"`
 	OccurredAt     time.Time `json:"occurred_at"`
 	ActorUserID    *int32    `json:"actor_user_id"`
 	ActorName      *string   `json:"actor_name"`
@@ -315,8 +315,12 @@ func (s centralOverrideHistory) Page(ctx context.Context, filter HistoryFilter, 
 			Action: row.Action, HTTPMethod: row.HttpMethod, HTTPRoute: row.HttpRoute, StatusCode: row.StatusCode,
 			ProjectID: row.ProjectID, ReasonCode: row.ReasonCode,
 		}
-		// The address the audit row recorded names an actor whose account is
-		// gone.
+		// A row with no account to resolve names its actor by the stored
+		// label: actor_label from shared 0336 on (ADR-0058 E11.1b), the
+		// user_email copy on an older row.
+		if entry.ActorEmail == nil {
+			entry.ActorEmail = row.ActorLabel
+		}
 		if entry.ActorEmail == nil {
 			entry.ActorEmail = row.UserEmail
 		}
@@ -324,7 +328,7 @@ func (s centralOverrideHistory) Page(ctx context.Context, filter HistoryFilter, 
 			id := uuid.UUID(row.ElevationID.Bytes).String()
 			entry.ElevationID = &id
 		}
-		entries = append(entries, HistoryEntry{At: at, ID: strconv.FormatInt(int64(row.ID), 10), Body: entry})
+		entries = append(entries, HistoryEntry{At: at, ID: strconv.FormatInt(row.ID, 10), Body: entry})
 	}
 	return entries, nil
 }

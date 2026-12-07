@@ -137,9 +137,15 @@ type gatewayWire struct {
 	// how many refusals of one type, reason and key in one second the
 	// message stands for, and when the last of them was decided (Time is
 	// the first). A gateway before it, and every message of one, sends
-	// neither. Only a volume-stream type may carry a count above 1.
+	// neither. Only a volume-stream type, and egress.host_refused (E3.5b),
+	// may carry a count above 1.
 	Count    int64     `json:"count,omitempty"`
 	LastSeen time.Time `json:"last_seen,omitzero"`
+	// ClientKey is the socket peer's client key of an edge identity
+	// refusal (ADR-0058 E2.4c, #2362): an IPv4 address or an IPv6 /64. It
+	// is kept on an access.* signal only (ingest digests it and keeps the
+	// clear key in the side column); a gateway before it sends none.
+	ClientKey string `json:"client_key,omitempty"`
 }
 
 // maxGatewayFoldCount bounds a folded message's count: far above what one
@@ -159,7 +165,15 @@ type gatewayWireProvenance struct {
 	// SelfSupplied is the claim of a server content.jailbreak found only in
 	// content the actor supplied (E1.18b, #2652); ingest verifies it.
 	SelfSupplied bool `json:"self_supplied,omitempty"`
+	// URLHost is the refused destination of an egress.host_refused (ADR-0058
+	// E3.5b, #2374): the provenance of that type carries it and nothing
+	// else, and has no kind on the wire; it maps to the kind egress.
+	URLHost string `json:"url_host,omitempty"`
 }
+
+// gatewayTypeEgressHostRefused is the only gateway type whose provenance is
+// a destination (E3.5b).
+const gatewayTypeEgressHostRefused = "egress.host_refused"
 
 // The two prompt-attack types (E1.6b): the only gateway types that may
 // carry origin client, an affected actor or a provenance.
@@ -222,8 +236,11 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		return bad("stage")
 	case w.Count < 0 || w.Count > maxGatewayFoldCount:
 		return bad("count")
-	case w.Count > 1 && natsconn.SecuritySignalStreamFor(w.Type) != natsconn.SecuritySignalVolumeStreamLabel:
-		// The gateway folds the volume types only; content.* never.
+	case w.Count > 1 && natsconn.SecuritySignalStreamFor(w.Type) != natsconn.SecuritySignalVolumeStreamLabel &&
+		w.Type != gatewayTypeEgressHostRefused:
+		// The gateway folds the volume types only, and limits its egress
+		// refusals to one message per credential, host and minute with a
+		// count (E3.5b, #2374); content.* never.
 		return bad("count")
 	case !w.LastSeen.IsZero() && (w.Count < 2 || w.LastSeen.Before(w.Time)):
 		return bad("last_seen")
@@ -247,9 +264,17 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		}
 		in.Actor = InputActor{Type: "user", UserID: w.UserID, Role: role}
 	}
-	if p := w.Provenance; p != nil {
+	if p := w.Provenance; p != nil && w.Type == gatewayTypeEgressHostRefused {
+		in.Provenance = &InputProvenance{Kind: ProvenanceKindEgress, URLHost: p.URLHost}
+	} else if p != nil {
 		in.Provenance = &InputProvenance{Kind: p.Kind, Toolkit: p.Toolkit, DocumentID: p.DocumentID,
 			SourceRecordID: p.SourceRecordID, Digest: p.Digest}
+	}
+	if w.ClientKey != "" && strings.HasPrefix(w.Type, "access.") {
+		// The refused peer's address (E2.4c); ingest checks its grammar and
+		// keeps it in clear on access.* only. On any other type it is left
+		// out: addresses appear only on access.* signals (decision 7).
+		in.ClientKey = w.ClientKey
 	}
 	// A server jailbreak whose type rests on the author mark is a claim
 	// ingest verifies against the record (author_claim.go). The reconcile
@@ -334,6 +359,12 @@ func gatewayActorRoleFits(signalType, role string) bool {
 // provenance: a content.prompt_injection without the self_supplied claim, or
 // a server content.jailbreak with it (E1.18b, #2652).
 func gatewayProvenanceTypeFits(w gatewayWire) bool {
+	if w.Provenance.URLHost != "" || w.Type == gatewayTypeEgressHostRefused {
+		// A destination, on an egress refusal only, and nothing else in it.
+		p := w.Provenance
+		return w.Type == gatewayTypeEgressHostRefused && p.URLHost != "" && p.Kind == "" && p.Toolkit == "" &&
+			p.DocumentID == "" && p.SourceRecordID == "" && p.Digest == "" && !p.SelfSupplied
+	}
 	switch w.Type {
 	case gatewayTypePromptInjection:
 		return !w.Provenance.SelfSupplied
@@ -351,6 +382,11 @@ func selfSuppliedOnly(labels []string) bool {
 }
 
 func gatewayProvenanceFits(p gatewayWireProvenance) bool {
+	if p.URLHost != "" {
+		// An egress destination (gatewayProvenanceTypeFits checked the
+		// rest); ingest checks the host's grammar.
+		return true
+	}
 	return slices.Contains(provenanceKinds, p.Kind) && (p.Digest == "" || keyedShaped(p.Digest))
 }
 
