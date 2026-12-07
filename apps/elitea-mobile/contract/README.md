@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.80
+
+| Area | What |
+|---|---|
+| Audit Trail export (ADR-0058 E5.17, issue 2419) | `exportAuditTrail` enters the spec. It is not a `client` operation: the app has no admin audit surface, and only the version line of the generated file changes (generated only, no UI). |
+
 ## Client contract 1.79
 
 | Area | What |

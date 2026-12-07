@@ -68,6 +68,12 @@ type Handler struct {
 	// auditAccountsPresent remembers that the account table exists, so the
 	// audit reads probe for it once (audit_identity.go).
 	auditAccountsPresent atomic.Bool
+	// The Audit Trail export (audit_export.go): its row cap (0 is
+	// auditExportDefaultCap), and the read and the audit row, nil for the
+	// database. Tests replace them.
+	auditExportCap    int
+	auditExportRead   func(context.Context, auditExportRequest, func(int64) error, func(auditSpan) error) error
+	auditExportRecord func(context.Context, auditExportRecord) error
 	// listingsOnce and listingsBackfill build the Marketplace listings of
 	// versions published before they existed (marketplace_read.go).
 	listingsOnce     sync.Once

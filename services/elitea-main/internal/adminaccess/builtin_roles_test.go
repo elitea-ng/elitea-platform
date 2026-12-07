@@ -45,7 +45,7 @@ func TestBuiltInRolesAreConsistentWithTheTable(t *testing.T) {
 // The sizes decision 3 gives, so an edit to a set is deliberate.
 func TestNarrowBuiltInRoleSetSizes(t *testing.T) {
 	for name, want := range map[string]int{
-		RoleLLMManager: 9, RoleProjectAdministrator: 15, RoleSecurityAuditor: 3, RoleEmergencyAccess: 1,
+		RoleLLMManager: 9, RoleProjectAdministrator: 15, RoleSecurityAuditor: 6, RoleEmergencyAccess: 1,
 	} {
 		role, ok := LookupBuiltInRole(name)
 		if !ok {

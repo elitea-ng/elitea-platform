@@ -162,10 +162,10 @@ var consoleItems = []ConsoleItem{
 	// item whose page has not shipped stays unavailable, so the area shows
 	// two, three or five items as the pages merge.
 	// The Overview, Signals, Rules and Export pages of ADR-0058 as tabs of
-	// one item, under the console route /security/signals/. ADR-0058 story
-	// E5.1 (issue 2403) adds security.signals.view to the table; until then
-	// the Export tab's entitlements.export opens it.
-	later("security-signals", AreaSecurity, EntitlementsExport),
+	// one item, under the console route /security/signals/. The signal
+	// reads (ADR-0058 E5.1, shared 0327) open it, as does the Export tab's
+	// entitlements.export.
+	later("security-signals", AreaSecurity, SecuritySignalsView, SecuritySignalsProjectView, EntitlementsExport),
 	consoleItem("audit-trail", AreaSecurity, ModelsAdminAuditTrailView),
 	// GET /admin/access/history, gated like GET /admin/access/roles (R3.17).
 	consoleItem("access-history", AreaSecurity, AccessRolesView, AdminAuthUsers, ModesUsers),

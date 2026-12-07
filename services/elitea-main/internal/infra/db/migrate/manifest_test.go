@@ -1543,7 +1543,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// meta names a sender) for the age retention and the account delete
 	// (issue 2712, ADR-0058 E11.5b). 0324 belongs to other open work. No
 	// table, no permission.
-	require.EqualValues(t, 325, Head(shared))
+	//
+	// 327: shared/0327_security_signal_permissions.sql, the six security
+	// signal permissions: five to the administration super_admin and admin,
+	// security.signals.project.view to the default-mode admin and to the
+	// admin role of every project with saved overrides, and the Security
+	// auditor's three (security.signals.view, .project.view,
+	// runs.evidence.read) under the three seed cases of 0263; creates
+	// elitea_auth.admin_role_seeds with 0263's definition if absent.
+	// security.signals.reidentify is granted to no role (issue 2403, ADR-0058
+	// E5.1). No other table (0326 belongs to other open work).
+	require.EqualValues(t, 327, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
