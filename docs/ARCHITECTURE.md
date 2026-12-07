@@ -172,6 +172,21 @@ and never exported: only the code leaves the row. The same fields (without
 the text) are in the `elitea.audit.v1` export's `details` of an
 `admin_audit` event.
 
+**Recorded erasure (ADR-0058 E11.1c, issue 2710, shared migration 0345).**
+Forms v1 and v2 hash `user_email` and every form hashes `entity_name`, so a
+deleted person's email could not leave an older row. The account delete
+calls `centry.audit_events_erase_person` in its own transaction: it nulls
+the person's `user_email` and any `entity_name` that holds the email under
+the transaction-local setting `elitea.audit_erasure`, which the append-only
+trigger admits for exactly those two columns turning NULL, and the trigger
+writes an `elitea_runtime.audit_events_chain_erasures` row for each chained
+row whose hashed content changed. The verifier (`internal/audit/chain.go`)
+checks only the link of such a row (its `prev_hash`, and the next row
+linking to its stored hash) and counts it as `erased`; a later change of
+another column of an erased row is not detected by content. An active
+`user` legal hold defers the erasure (`elitea_runtime.audit_events_erasure_pending`)
+until the release of the last hold that names the person.
+
 ## Admin audit coverage
 
 <a id="admin-audit-coverage"></a>
