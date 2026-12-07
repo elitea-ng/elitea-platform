@@ -411,6 +411,29 @@ pub trait CodeJobRuntime: Send + Sync {
     async fn terminate(&self, identity: &CodeJobIdentity) -> Result<(), SandboxError>;
     /// Cleanup follows receipt persistence. Never force-delete a live workload.
     async fn cleanup(&self, identity: &CodeJobIdentity) -> Result<(), SandboxError>;
+    /// Provision an air-gapped skill-script sandbox with verified read-only
+    /// `/workspace/skill` + `/workspace/in` mounts and bounded `/workspace/out`.
+    async fn prepare_skill_script(
+        &self,
+        _identity: &CodeJobIdentity,
+        _manifest: &Manifest,
+        _spec: &super::skill_script::SkillScriptSpec,
+        _skill_tar: &[u8],
+        _input_tar: &[u8],
+    ) -> Result<(), SandboxError> {
+        Err(SandboxError::ExecutionFailed(
+            "skill script execution is unavailable on this runtime".into(),
+        ))
+    }
+    /// Export `/workspace/out` as a raw TAR stream before terminal cleanup.
+    async fn export_skill_outputs(
+        &self,
+        _identity: &CodeJobIdentity,
+    ) -> Result<Vec<u8>, SandboxError> {
+        Err(SandboxError::ExecutionFailed(
+            "skill script output export is unavailable on this runtime".into(),
+        ))
+    }
 }
 
 #[async_trait::async_trait]
@@ -479,6 +502,36 @@ impl CodeJobRuntime for DockerClient {
         self.provision_code_job(identity, manifest)
             .await
             .map(|_| ())
+    }
+    async fn prepare_skill_script(
+        &self,
+        identity: &CodeJobIdentity,
+        manifest: &Manifest,
+        spec: &super::skill_script::SkillScriptSpec,
+        skill_tar: &[u8],
+        input_tar: &[u8],
+    ) -> Result<(), SandboxError> {
+        let _plan = super::skill_script::SkillScriptDockerPlan::for_spec(spec)
+            .map_err(|_| SandboxError::ExecutionFailed("invalid skill script plan".into()))?;
+        self.provision_skill_script_job(
+            identity,
+            manifest,
+            skill_tar,
+            input_tar,
+            super::skill_script::SKILL_SCRIPT_TMPFS_BYTES,
+        )
+        .await
+        .map(|_| ())
+    }
+    async fn export_skill_outputs(
+        &self,
+        identity: &CodeJobIdentity,
+    ) -> Result<Vec<u8>, SandboxError> {
+        self.download_skill_outputs(
+            identity,
+            super::skill_script_runtime::SKILL_OUTPUT_TAR_MAX_BYTES,
+        )
+        .await
     }
     async fn prepare_workspace(
         &self,

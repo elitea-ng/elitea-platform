@@ -247,6 +247,7 @@ impl ClaimBoundSandboxAuthority {
             audience: String::new(),
             cancel_only: false,
             dependency_bundle_sha256: Vec::new(),
+            skill_script: None,
         }
     }
 }
@@ -592,6 +593,65 @@ impl<R: ControlRpc> AgentControlClient<R> {
         self.require_sandbox_authority(authority)?;
         sandbox
             .submit_with_dependencies(&self.control, authority.request(activation), job, bundle)
+            .await
+    }
+
+    pub(crate) async fn submit_skill_script_job(
+        &self,
+        sandbox: &crate::sandbox::client::SandboxClient,
+        authority: &ClaimBoundSandboxAuthority,
+        activation: &[u8; 32],
+        job: &crate::sandbox::request::PreparedJob,
+    ) -> Result<crate::sandbox::client::SandboxOutcome, crate::sandbox::client::SandboxCallError>
+    {
+        self.require_sandbox_authority(authority)?;
+        sandbox
+            .submit_skill_script(&self.control, authority.request(activation), job, None)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn hydrate_skill_script_file(
+        &self,
+        sandbox: &crate::sandbox::client::SandboxClient,
+        authority: &ClaimBoundSandboxAuthority,
+        activation: &[u8; 32],
+        job: &crate::sandbox::request::PreparedJob,
+        target: &str,
+        path: &str,
+        sha256: &str,
+        bytes: &[u8],
+    ) -> Result<(), crate::sandbox::client::SandboxCallError> {
+        self.require_sandbox_authority(authority)?;
+        sandbox
+            .hydrate_skill_script_file(
+                &self.control,
+                authority.request(activation),
+                job,
+                target,
+                path,
+                sha256,
+                bytes,
+            )
+            .await
+    }
+
+    pub(crate) async fn fetch_skill_script_outputs(
+        &self,
+        sandbox: &crate::sandbox::client::SandboxClient,
+        authority: &ClaimBoundSandboxAuthority,
+        activation: &[u8; 32],
+        job: &crate::sandbox::request::PreparedJob,
+        expected_manifest_sha256: &str,
+    ) -> Result<Vec<(String, Vec<u8>)>, crate::sandbox::client::SandboxCallError> {
+        self.require_sandbox_authority(authority)?;
+        sandbox
+            .fetch_skill_script_outputs(
+                &self.control,
+                authority.request(activation),
+                job,
+                expected_manifest_sha256,
+            )
             .await
     }
 

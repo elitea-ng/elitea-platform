@@ -125,6 +125,9 @@ type AgentExecutionResult struct {
 	ResultArtifact          AgentExecutionArtifactReference
 	// AttachmentContents is empty on every ordinary turn (#607).
 	AttachmentContents []AgentExecutionAttachmentContent
+	// OutputAttachments carries assistant-produced output files (e.g. from
+	// air-gapped run_skill_script) uploaded to conversation artifact storage.
+	OutputAttachments []AgentExecutionOutputAttachment
 }
 
 func (r AgentExecutionResult) Validate() error {
@@ -134,6 +137,9 @@ func (r AgentExecutionResult) Validate() error {
 		return ErrInvalidAgentExecutionOutput
 	}
 	if err := validateAgentExecutionAttachmentContents(r.AttachmentContents); err != nil {
+		return err
+	}
+	if err := validateAgentExecutionOutputAttachments(r.OutputAttachments); err != nil {
 		return err
 	}
 	return r.ResultArtifact.Validate()

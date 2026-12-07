@@ -2314,13 +2314,16 @@ impl AgentEventProjector {
         // the masked `tool_args` the person sees are not evidence of the call.
         let argument_digest = unmasked_argument_digest(&active.arguments)?;
         let tool_args = mask_sensitive_arguments(&active.arguments, 0)?;
+        let skill_confirmation = self
+            .sensitive_tools
+            .skill_script_confirmation_detail(&request.tool_name, &active.arguments);
         let active = active.clone();
         let message = policy.policy_message().to_owned();
         // The pending interrupt is ONE object, sent both as the singular
         // `hitl_interrupt` and as the only entry of `hitl_interrupts` — the
         // shape `ClientFrameHitlInterruptDetail` documents and the Python
         // worker sends (agent-zefir#21). It used to be the boolean `true`.
-        let pending = json!({
+        let mut pending = json!({
             "type": "hitl",
             "interrupt_id": interrupt_id,
             "call_digest": call_digest,
@@ -2341,6 +2344,9 @@ impl AgentEventProjector {
             // policy (tier and category) or builtin.
             "approval_rule": policy.rule().to_json(),
         });
+        if let (Some(details), Some(obj)) = (skill_confirmation, pending.as_object_mut()) {
+            obj.insert("skill_script_confirmation".to_owned(), details);
+        }
         let metadata = json!({
             "thread_id": self.context.thread_id,
             "chat_project_id": self.context.chat_project_id,

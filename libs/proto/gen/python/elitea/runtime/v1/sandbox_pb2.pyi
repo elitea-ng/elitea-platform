@@ -1,10 +1,11 @@
 from elitea.runtime.v1 import common_pb2 as _common_pb2
 from elitea.runtime.v1 import envelope_pb2 as _envelope_pb2
 from elitea.runtime.v1 import errors_pb2 as _errors_pb2
+from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
-from collections.abc import Mapping as _Mapping
+from collections.abc import Iterable as _Iterable, Mapping as _Mapping
 from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
@@ -36,7 +37,7 @@ RUST_COMPILED_PUBLICATION_PHASE_V1_RELEASE: RustCompiledPublicationPhaseV1
 RUST_COMPILED_PUBLICATION_PHASE_V1_READY: RustCompiledPublicationPhaseV1
 
 class AuthorizeSandboxJobRequestV1(_message.Message):
-    __slots__ = ("identity", "fence", "activation_id", "request_digest", "audience", "signed_command", "cancel_only", "dependency_bundle_sha256")
+    __slots__ = ("identity", "fence", "activation_id", "request_digest", "audience", "signed_command", "cancel_only", "dependency_bundle_sha256", "skill_script")
     IDENTITY_FIELD_NUMBER: _ClassVar[int]
     FENCE_FIELD_NUMBER: _ClassVar[int]
     ACTIVATION_ID_FIELD_NUMBER: _ClassVar[int]
@@ -45,6 +46,7 @@ class AuthorizeSandboxJobRequestV1(_message.Message):
     SIGNED_COMMAND_FIELD_NUMBER: _ClassVar[int]
     CANCEL_ONLY_FIELD_NUMBER: _ClassVar[int]
     DEPENDENCY_BUNDLE_SHA256_FIELD_NUMBER: _ClassVar[int]
+    SKILL_SCRIPT_FIELD_NUMBER: _ClassVar[int]
     identity: _common_pb2.ExecutionIdentityV1
     fence: _common_pb2.ExecutionFenceV1
     activation_id: str
@@ -53,10 +55,47 @@ class AuthorizeSandboxJobRequestV1(_message.Message):
     signed_command: _envelope_pb2.SignedWorkerCommandEnvelopeV1
     cancel_only: bool
     dependency_bundle_sha256: bytes
-    def __init__(self, identity: _Optional[_Union[_common_pb2.ExecutionIdentityV1, _Mapping]] = ..., fence: _Optional[_Union[_common_pb2.ExecutionFenceV1, _Mapping]] = ..., activation_id: _Optional[str] = ..., request_digest: _Optional[bytes] = ..., audience: _Optional[str] = ..., signed_command: _Optional[_Union[_envelope_pb2.SignedWorkerCommandEnvelopeV1, _Mapping]] = ..., cancel_only: _Optional[bool] = ..., dependency_bundle_sha256: _Optional[bytes] = ...) -> None: ...
+    skill_script: SkillScriptSpecV1
+    def __init__(self, identity: _Optional[_Union[_common_pb2.ExecutionIdentityV1, _Mapping]] = ..., fence: _Optional[_Union[_common_pb2.ExecutionFenceV1, _Mapping]] = ..., activation_id: _Optional[str] = ..., request_digest: _Optional[bytes] = ..., audience: _Optional[str] = ..., signed_command: _Optional[_Union[_envelope_pb2.SignedWorkerCommandEnvelopeV1, _Mapping]] = ..., cancel_only: _Optional[bool] = ..., dependency_bundle_sha256: _Optional[bytes] = ..., skill_script: _Optional[_Union[SkillScriptSpecV1, _Mapping]] = ...) -> None: ...
+
+class SkillScriptInputArtifactV1(_message.Message):
+    __slots__ = ("artifact_id", "path", "sha256", "size_bytes")
+    ARTIFACT_ID_FIELD_NUMBER: _ClassVar[int]
+    PATH_FIELD_NUMBER: _ClassVar[int]
+    SHA256_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    artifact_id: str
+    path: str
+    sha256: str
+    size_bytes: int
+    def __init__(self, artifact_id: _Optional[str] = ..., path: _Optional[str] = ..., sha256: _Optional[str] = ..., size_bytes: _Optional[int] = ...) -> None: ...
+
+class SkillScriptSpecV1(_message.Message):
+    __slots__ = ("skill_version_id", "manifest_sha256", "script_path", "args", "input_artifacts", "env_empty", "network_none", "dependency_bundle_sha256", "timeout_seconds", "stdin_sha256")
+    SKILL_VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    MANIFEST_SHA256_FIELD_NUMBER: _ClassVar[int]
+    SCRIPT_PATH_FIELD_NUMBER: _ClassVar[int]
+    ARGS_FIELD_NUMBER: _ClassVar[int]
+    INPUT_ARTIFACTS_FIELD_NUMBER: _ClassVar[int]
+    ENV_EMPTY_FIELD_NUMBER: _ClassVar[int]
+    NETWORK_NONE_FIELD_NUMBER: _ClassVar[int]
+    DEPENDENCY_BUNDLE_SHA256_FIELD_NUMBER: _ClassVar[int]
+    TIMEOUT_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    STDIN_SHA256_FIELD_NUMBER: _ClassVar[int]
+    skill_version_id: int
+    manifest_sha256: str
+    script_path: str
+    args: _containers.RepeatedScalarFieldContainer[str]
+    input_artifacts: _containers.RepeatedCompositeFieldContainer[SkillScriptInputArtifactV1]
+    env_empty: bool
+    network_none: bool
+    dependency_bundle_sha256: str
+    timeout_seconds: int
+    stdin_sha256: str
+    def __init__(self, skill_version_id: _Optional[int] = ..., manifest_sha256: _Optional[str] = ..., script_path: _Optional[str] = ..., args: _Optional[_Iterable[str]] = ..., input_artifacts: _Optional[_Iterable[_Union[SkillScriptInputArtifactV1, _Mapping]]] = ..., env_empty: _Optional[bool] = ..., network_none: _Optional[bool] = ..., dependency_bundle_sha256: _Optional[str] = ..., timeout_seconds: _Optional[int] = ..., stdin_sha256: _Optional[str] = ...) -> None: ...
 
 class SandboxJobGrantClaimsV1(_message.Message):
-    __slots__ = ("revision", "tenant_id", "project_id", "execution_id", "activation_id", "request_digest", "submitter_workload_identity", "audience", "issued_at_unix_millis", "expires_at_unix_millis", "generation", "cancel_only", "dependency_bundle_sha256")
+    __slots__ = ("revision", "tenant_id", "project_id", "execution_id", "activation_id", "request_digest", "submitter_workload_identity", "audience", "issued_at_unix_millis", "expires_at_unix_millis", "generation", "cancel_only", "dependency_bundle_sha256", "skill_script_sha256")
     REVISION_FIELD_NUMBER: _ClassVar[int]
     TENANT_ID_FIELD_NUMBER: _ClassVar[int]
     PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
@@ -70,6 +109,7 @@ class SandboxJobGrantClaimsV1(_message.Message):
     GENERATION_FIELD_NUMBER: _ClassVar[int]
     CANCEL_ONLY_FIELD_NUMBER: _ClassVar[int]
     DEPENDENCY_BUNDLE_SHA256_FIELD_NUMBER: _ClassVar[int]
+    SKILL_SCRIPT_SHA256_FIELD_NUMBER: _ClassVar[int]
     revision: int
     tenant_id: str
     project_id: int
@@ -83,7 +123,8 @@ class SandboxJobGrantClaimsV1(_message.Message):
     generation: int
     cancel_only: bool
     dependency_bundle_sha256: bytes
-    def __init__(self, revision: _Optional[int] = ..., tenant_id: _Optional[str] = ..., project_id: _Optional[int] = ..., execution_id: _Optional[str] = ..., activation_id: _Optional[str] = ..., request_digest: _Optional[bytes] = ..., submitter_workload_identity: _Optional[str] = ..., audience: _Optional[str] = ..., issued_at_unix_millis: _Optional[int] = ..., expires_at_unix_millis: _Optional[int] = ..., generation: _Optional[int] = ..., cancel_only: _Optional[bool] = ..., dependency_bundle_sha256: _Optional[bytes] = ...) -> None: ...
+    skill_script_sha256: bytes
+    def __init__(self, revision: _Optional[int] = ..., tenant_id: _Optional[str] = ..., project_id: _Optional[int] = ..., execution_id: _Optional[str] = ..., activation_id: _Optional[str] = ..., request_digest: _Optional[bytes] = ..., submitter_workload_identity: _Optional[str] = ..., audience: _Optional[str] = ..., issued_at_unix_millis: _Optional[int] = ..., expires_at_unix_millis: _Optional[int] = ..., generation: _Optional[int] = ..., cancel_only: _Optional[bool] = ..., dependency_bundle_sha256: _Optional[bytes] = ..., skill_script_sha256: _Optional[bytes] = ...) -> None: ...
 
 class SignedSandboxJobGrantV1(_message.Message):
     __slots__ = ("key_id", "claims_bytes", "signature")
@@ -104,7 +145,7 @@ class AuthorizeSandboxJobResponseV1(_message.Message):
     def __init__(self, grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., rejection: _Optional[_Union[_errors_pb2.RuntimeErrorV1, _Mapping]] = ...) -> None: ...
 
 class HydrateSandboxWorkspaceRequestV1(_message.Message):
-    __slots__ = ("grant", "prepared_job_json", "workspace_manifest_json", "control_json", "descriptor_json", "read_grant", "code_execution_intent_json", "file_index")
+    __slots__ = ("grant", "prepared_job_json", "workspace_manifest_json", "control_json", "descriptor_json", "read_grant", "code_execution_intent_json", "file_index", "skill_script")
     GRANT_FIELD_NUMBER: _ClassVar[int]
     PREPARED_JOB_JSON_FIELD_NUMBER: _ClassVar[int]
     WORKSPACE_MANIFEST_JSON_FIELD_NUMBER: _ClassVar[int]
@@ -113,6 +154,7 @@ class HydrateSandboxWorkspaceRequestV1(_message.Message):
     READ_GRANT_FIELD_NUMBER: _ClassVar[int]
     CODE_EXECUTION_INTENT_JSON_FIELD_NUMBER: _ClassVar[int]
     FILE_INDEX_FIELD_NUMBER: _ClassVar[int]
+    SKILL_SCRIPT_FIELD_NUMBER: _ClassVar[int]
     grant: SignedSandboxJobGrantV1
     prepared_job_json: bytes
     workspace_manifest_json: bytes
@@ -121,7 +163,8 @@ class HydrateSandboxWorkspaceRequestV1(_message.Message):
     read_grant: SignedSandboxJobGrantV1
     code_execution_intent_json: bytes
     file_index: int
-    def __init__(self, grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., prepared_job_json: _Optional[bytes] = ..., workspace_manifest_json: _Optional[bytes] = ..., control_json: _Optional[bytes] = ..., descriptor_json: _Optional[bytes] = ..., read_grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., code_execution_intent_json: _Optional[bytes] = ..., file_index: _Optional[int] = ...) -> None: ...
+    skill_script: SkillScriptSpecV1
+    def __init__(self, grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., prepared_job_json: _Optional[bytes] = ..., workspace_manifest_json: _Optional[bytes] = ..., control_json: _Optional[bytes] = ..., descriptor_json: _Optional[bytes] = ..., read_grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., code_execution_intent_json: _Optional[bytes] = ..., file_index: _Optional[int] = ..., skill_script: _Optional[_Union[SkillScriptSpecV1, _Mapping]] = ...) -> None: ...
 
 class HydrateSandboxWorkspaceResponseV1(_message.Message):
     __slots__ = ("status", "cursor")
@@ -216,18 +259,20 @@ class CodePlatformOwnerPublishReplyResponseV1(_message.Message):
     def __init__(self, response_json: _Optional[bytes] = ...) -> None: ...
 
 class SubmitSandboxJobRequestV1(_message.Message):
-    __slots__ = ("grant", "code_execution_intent_json", "prepared_job_json", "dependency_content_grant", "dependency_bundle_json")
+    __slots__ = ("grant", "code_execution_intent_json", "prepared_job_json", "dependency_content_grant", "dependency_bundle_json", "skill_script")
     GRANT_FIELD_NUMBER: _ClassVar[int]
     CODE_EXECUTION_INTENT_JSON_FIELD_NUMBER: _ClassVar[int]
     PREPARED_JOB_JSON_FIELD_NUMBER: _ClassVar[int]
     DEPENDENCY_CONTENT_GRANT_FIELD_NUMBER: _ClassVar[int]
     DEPENDENCY_BUNDLE_JSON_FIELD_NUMBER: _ClassVar[int]
+    SKILL_SCRIPT_FIELD_NUMBER: _ClassVar[int]
     grant: SignedSandboxJobGrantV1
     code_execution_intent_json: bytes
     prepared_job_json: bytes
     dependency_content_grant: SignedSandboxJobGrantV1
     dependency_bundle_json: bytes
-    def __init__(self, grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., code_execution_intent_json: _Optional[bytes] = ..., prepared_job_json: _Optional[bytes] = ..., dependency_content_grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., dependency_bundle_json: _Optional[bytes] = ...) -> None: ...
+    skill_script: SkillScriptSpecV1
+    def __init__(self, grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., code_execution_intent_json: _Optional[bytes] = ..., prepared_job_json: _Optional[bytes] = ..., dependency_content_grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., dependency_bundle_json: _Optional[bytes] = ..., skill_script: _Optional[_Union[SkillScriptSpecV1, _Mapping]] = ...) -> None: ...
 
 class SubmitSandboxJobResponseV1(_message.Message):
     __slots__ = ("status", "result_json", "failure_code", "cleanup_pending", "failure_detail")
@@ -256,6 +301,32 @@ class CancelSandboxJobResponseV1(_message.Message):
     status: SandboxJobStatusV1
     cleanup_pending: bool
     def __init__(self, status: _Optional[_Union[SandboxJobStatusV1, str]] = ..., cleanup_pending: _Optional[bool] = ...) -> None: ...
+
+class FetchSkillScriptOutputsRequestV1(_message.Message):
+    __slots__ = ("grant", "prepared_job_json", "skill_script")
+    GRANT_FIELD_NUMBER: _ClassVar[int]
+    PREPARED_JOB_JSON_FIELD_NUMBER: _ClassVar[int]
+    SKILL_SCRIPT_FIELD_NUMBER: _ClassVar[int]
+    grant: SignedSandboxJobGrantV1
+    prepared_job_json: bytes
+    skill_script: SkillScriptSpecV1
+    def __init__(self, grant: _Optional[_Union[SignedSandboxJobGrantV1, _Mapping]] = ..., prepared_job_json: _Optional[bytes] = ..., skill_script: _Optional[_Union[SkillScriptSpecV1, _Mapping]] = ...) -> None: ...
+
+class FetchSkillScriptOutputsResponseV1(_message.Message):
+    __slots__ = ("path", "sha256", "total_size_bytes", "chunk", "eof", "output_manifest_sha256")
+    PATH_FIELD_NUMBER: _ClassVar[int]
+    SHA256_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    CHUNK_FIELD_NUMBER: _ClassVar[int]
+    EOF_FIELD_NUMBER: _ClassVar[int]
+    OUTPUT_MANIFEST_SHA256_FIELD_NUMBER: _ClassVar[int]
+    path: str
+    sha256: str
+    total_size_bytes: int
+    chunk: bytes
+    eof: bool
+    output_manifest_sha256: str
+    def __init__(self, path: _Optional[str] = ..., sha256: _Optional[str] = ..., total_size_bytes: _Optional[int] = ..., chunk: _Optional[bytes] = ..., eof: _Optional[bool] = ..., output_manifest_sha256: _Optional[str] = ...) -> None: ...
 
 class LookupSandboxDependenciesRequestV1(_message.Message):
     __slots__ = ("content_grant", "preparation_job_json")

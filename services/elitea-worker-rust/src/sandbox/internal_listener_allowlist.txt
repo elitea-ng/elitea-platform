@@ -23,6 +23,7 @@ grpc | src/sandbox/service.rs | /elitea.runtime.v1.SandboxSupervisorService/Hydr
 grpc | src/sandbox/service.rs | /elitea.runtime.v1.SandboxSupervisorService/SubmitRustCompiledSnapshot | write | claim | the worker with a Main-signed compiled-code grant: compiles or reuses a cached snapshot (run data)
 grpc | src/sandbox/service.rs | /elitea.runtime.v1.SandboxSupervisorService/PublishRustCompiledSnapshot | write | claim | the worker with a Main-signed compiled-code grant: publishes a compiled snapshot (run content)
 grpc | src/sandbox/service.rs | /elitea.runtime.v1.SandboxSupervisorService/SubmitSandboxJob | write | claim | the worker with a Main-signed run grant: starts one sandbox job (run data)
+grpc | src/sandbox/service.rs | /elitea.runtime.v1.SandboxSupervisorService/FetchSkillScriptOutputs | read | claim | the worker with a Main-signed skill-script grant: streams verified /workspace/out artifacts (run data)
 grpc | src/sandbox/service.rs | /elitea.runtime.v1.SandboxSupervisorService/CancelSandboxJob | write | claim | the worker with the job's grant: cancels the job it owns (run data)
 grpc | src/sandbox/service.rs | /elitea.runtime.v1.SandboxSupervisorService/LookupSandboxDependencies | read | claim | the worker with a Main-signed grant: looks up cached dependency content; reserves nothing
 grpc | src/sandbox/service.rs | /elitea.runtime.v1.SandboxSupervisorService/PrepareSandboxDependencies | write | claim | the worker with a Main-signed preparation grant: prepares a dependency bundle (run content)

@@ -667,6 +667,7 @@ struct ToolState {
     capabilities: Vec<pb::CapabilityIndexEntryV1>,
     describe_responses: std::collections::HashMap<(String, i64), pb::DescribeCapabilityResponseV1>,
     admit_responses: std::collections::HashMap<(String, i64), pb::AdmitDelegatedLaunchResponseV1>,
+    skill_files: std::collections::HashMap<(i64, i64, String, String), pb::ReadSkillFileResponseV1>,
     refusal: Option<(u16, Bytes)>,
     calls: Vec<RecordedCall>,
     hang: bool,
@@ -735,6 +736,26 @@ impl FakeInternalTools {
         self.state()
             .admit_responses
             .insert((kind.to_owned(), id), resp);
+        self
+    }
+
+    #[must_use]
+    pub fn with_skill_file(
+        self,
+        skill_id: i64,
+        skill_version_id: i64,
+        manifest_sha256: &str,
+        resp: pb::ReadSkillFileResponseV1,
+    ) -> Self {
+        self.state().skill_files.insert(
+            (
+                skill_id,
+                skill_version_id,
+                manifest_sha256.to_owned(),
+                resp.path.clone(),
+            ),
+            resp,
+        );
         self
     }
 
@@ -978,6 +999,74 @@ impl InternalToolService for FakeInternalTools {
             .cloned()
             .map(Response::new)
             .ok_or_else(|| Status::not_found("capability not found"))
+    }
+
+    async fn read_skill_file(
+        &self,
+        request: Request<pb::ReadSkillFileRequestV1>,
+    ) -> Result<Response<pb::ReadSkillFileResponseV1>, Status> {
+        self.admit(request.metadata())?;
+        let req = request.into_inner();
+        let state = self.state();
+        let Some(resp) = state
+            .skill_files
+            .get(&(
+                req.skill_id,
+                req.skill_version_id,
+                req.manifest_sha256.clone(),
+                req.path.clone(),
+            ))
+            .cloned()
+        else {
+            let drift = state.skill_files.keys().any(|(sid, vid, _, p)| {
+                *sid == req.skill_id && *vid == req.skill_version_id && *p == req.path
+            });
+            let (status_code, body) = if drift {
+                (
+                    409_u16,
+                    Bytes::from_static(br#"{"error":"manifest_drift"}"#),
+                )
+            } else {
+                (
+                    404_u16,
+                    Bytes::from_static(br#"{"error":"file_not_found"}"#),
+                )
+            };
+            return Err(refused(
+                crate::internal_tools::REFUSAL_TRAILER,
+                status_code,
+                &pb::InternalToolRefusalV1 {
+                    http_status: i32::from(status_code),
+                    body,
+                },
+            ));
+        };
+        if !req.allow_binary && !resp.is_text {
+            return Err(refused(
+                crate::internal_tools::REFUSAL_TRAILER,
+                422,
+                &pb::InternalToolRefusalV1 {
+                    http_status: 422,
+                    body: Bytes::from_static(br#"{"error":"non_text_file"}"#),
+                },
+            ));
+        }
+        let start = usize::try_from(req.offset_bytes).unwrap_or(usize::MAX);
+        if start > resp.content.len() {
+            return Err(Status::invalid_argument("offset_bytes exceeds file size"));
+        }
+        let max_bytes = if req.max_bytes == 0 {
+            65_536
+        } else {
+            usize::try_from(req.max_bytes).unwrap_or(65_536).min(65_536)
+        };
+        let end = resp.content.len().min(start.saturating_add(max_bytes));
+        let mut out = resp.clone();
+        out.offset_bytes = req.offset_bytes;
+        out.eof = end >= resp.content.len();
+        out.truncated = end < resp.content.len();
+        out.content = resp.content.slice(start..end);
+        Ok(Response::new(out))
     }
 }
 

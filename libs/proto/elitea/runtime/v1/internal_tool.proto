@@ -55,6 +55,10 @@ service InternalToolService {
   // acyclicity/depth, and delegation policy inside an admission transaction
   // before the Worker executes a Stage 3 capability launch.
   rpc AdmitDelegatedLaunch(AdmitDelegatedLaunchRequestV1) returns (AdmitDelegatedLaunchResponseV1);
+  // ReadSkillFile reads a bounded UTF-8 slice of a skill package file
+  // verified against the turn's frozen manifest_sha256 and actor/project RBAC
+  // (never reads mutable head).
+  rpc ReadSkillFile(ReadSkillFileRequestV1) returns (ReadSkillFileResponseV1);
 }
 
 // InternalToolScopeV1 names the MCP endpoint: /app/{project_id}/mcp/{scope}.
@@ -209,4 +213,30 @@ message AdmitDelegatedLaunchResponseV1 {
   repeated string required_toolkit_types = 10;
   repeated string required_data_classes = 11;
   reserved 12 to 15;
+}
+
+message ReadSkillFileRequestV1 {
+  int64 project_id = 1;
+  int64 skill_id = 2;
+  int64 skill_version_id = 3;
+  string manifest_sha256 = 4;
+  string path = 5;
+  uint64 offset_bytes = 6;
+  uint32 max_bytes = 7;
+  bool allow_binary = 8;
+  reserved 9 to 15;
+}
+
+message ReadSkillFileResponseV1 {
+  string path = 1;
+  string manifest_sha256 = 2;
+  string file_sha256 = 3;
+  string content_type = 4;
+  bool is_text = 5;
+  uint64 total_size_bytes = 6;
+  uint64 offset_bytes = 7;
+  bytes content = 8;
+  bool eof = 9;
+  bool truncated = 10;
+  reserved 11 to 15;
 }
