@@ -410,6 +410,10 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> BrowserSessionSupervis
                 reason = reason.code()
             );
         }
+        crate::supervisor_metrics::global().set_active(
+            crate::supervisor_metrics::ProfileKind::Browser,
+            self.live().len(),
+        );
         self.freed.notify_waiters();
     }
 
@@ -475,10 +479,19 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> BrowserSessionSupervis
     ) -> Result<StartBrowserSessionResponseV1, Status> {
         let name = container.name.clone();
         let wall = Duration::from_secs(container.wall_seconds);
+        let metrics = crate::supervisor_metrics::global();
+        let profile = crate::supervisor_metrics::ProfileKind::Browser;
+        let started = std::time::Instant::now();
         match self
             .admit(&name, &claim, wall)
             .await
-            .map_err(refusal_status)?
+            .map_err(refusal_status)
+            .inspect_err(|status| {
+                metrics.start_failed(
+                    profile,
+                    crate::supervisor_metrics::StartFailure::from_code(status.code()),
+                );
+            })?
         {
             Admission::Existing => {
                 let engine_version = self
@@ -494,8 +507,16 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> BrowserSessionSupervis
             Admission::New => {}
         }
         match self.launch(&claim, &container, proxy, attended).await {
-            Ok(response) => Ok(response),
+            Ok(response) => {
+                metrics.sandbox_started(profile, started.elapsed());
+                metrics.set_active(profile, self.live().len());
+                Ok(response)
+            }
             Err(status) => {
+                metrics.start_failed(
+                    profile,
+                    crate::supervisor_metrics::StartFailure::from_code(status.code()),
+                );
                 self.table().abandon(&name);
                 self.freed.notify_waiters();
                 Err(status)

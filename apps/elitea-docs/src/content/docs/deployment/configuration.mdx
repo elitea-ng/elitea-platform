@@ -383,6 +383,20 @@ The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METR
 
 Every label is a closed list, and every series exists at zero from the first scrape. `outcome` is `ok`, `failed`, `cancelled`, `timeout`, `refused` (a run refused before any model call: an unsupported capability, invalid input, a limit, a broken composition) or `other` (a run handed to recovery, or one the worker stopped before it ended, at shutdown for example). A sandbox start is counted once per submission, and a submission that elitea-main refuses to authorize or that is invalid counts as a failure too. `tool_class` is `builtin`, `toolkit`, `code`, `mcp` or `other` (today the worker tells its own built-in tools and the code sandbox apart by name; toolkit and MCP tools carry names their owners chose and count as `other`, so the `toolkit` and `mcp` series stay at zero for now: watch `other` for them); a tool result with an `error` member counts as `failed`, any other as `ok`, so a tool series is never `cancelled`, `timeout` or `refused` (those classes are the run's). `reason` is `invalid`, `authorization`, `rejected`, `deadline_exceeded`, `unavailable`, `resource_exhausted`, `permission_denied`, `failed_precondition`, `invalid_receipt` or `other`. No series is labelled by user, project, run, execution, tenant or agent.
 
+### Sandbox supervisor metrics
+
+The sandbox supervisor serves Prometheus text on `GET /metrics` at `ELITEA_SUPERVISOR_METRICS_ADDR` (unset: no listener, nothing bound). It is a plain-HTTP listener of its own, read-only, bounded like the worker's, and it serves nothing but `/metrics`; the profile ports stay mutual TLS and are unchanged. The chart turns it on with `sandboxKubernetes.supervisor.metrics.enabled: true` (default off), sets the address to the pod address on `sandboxKubernetes.supervisor.metrics.port` (9465, refused when it equals a profile port) and declares the container port `metrics`. The supervisor's NetworkPolicy admits that port from `networkPolicies.metricsFrom` and nothing else, so with `metricsFrom` empty nothing can scrape it. The chart PodMonitor for it is a later change.
+
+| Series | Type | Labels |
+|---|---|---|
+| `elitea_sandbox_supervisor_requests_total` | counter | `profile`, `code` (the gRPC code a call answered with; every code other than `ok` is an error) |
+| `elitea_sandbox_supervisor_active_sandboxes` | gauge | `profile` (Code jobs the process owns, live workspace runs, live browser sessions) |
+| `elitea_sandbox_supervisor_start_duration_seconds` | histogram | `profile` (admission to dispatch for a Code execution job; the container start of a workspace run or a browser session) |
+| `elitea_sandbox_supervisor_start_failures_total` | counter | `profile`, `reason` |
+| `elitea_sandbox_supervisor_start_time_seconds` | gauge | none (the process start time; `changes(...)` over a window counts the process restarts) |
+
+`profile` is `execution`, `preparation`, `workspace` or `browser`. `code` is the gRPC code name in snake case (`ok`, `invalid_argument`, `resource_exhausted`, ...); a streaming call that fails after its first message counts as `ok`. `reason` is `capacity`, `invalid`, `ledger`, `runtime`, `content`, `isolation` or `other`. A preparation profile resolves in one step and records no start duration. A profile that fails stops the whole supervisor, so a process restart is the only restart there is. Every series exists at zero from the first scrape, and no series is labelled by user, project, run, execution, tenant, agent, session or job.
+
 ## Export audit evidence to a SIEM
 
 Set any of these as `main.env` keys. Both endpoints empty (the default) means export is off: no relay starts and nothing dials out. The metrics listener still opens when its address is set (see [Metrics](#metrics)). A bad value refuses the boot. What the export does and does not guarantee is in [Audit trail](/admin/audit-trail#export-to-your-siem); the event format is in the [audit event schema reference](/reference/audit-event-schema).

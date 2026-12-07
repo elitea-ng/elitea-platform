@@ -2,7 +2,7 @@
 //! §11, E8.9). One implementation for the worker, and later the sandbox
 //! supervisor, elitea-vector and the engines.
 //!
-//! - **[`Registry`]**: counters and histograms with CLOSED label sets. A
+//! - **[`Registry`]**: counters, gauges and histograms with CLOSED label sets. A
 //!   series is registered once, at start, for every label value it can take,
 //!   and the caller keeps its [`Counter`] or [`Histogram`] handle: recording
 //!   is one atomic add, no lookup and no allocation. Every series exists (at
@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -57,6 +57,7 @@ pub const DURATION_SECONDS_BUCKETS: &[f64] = &[
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Kind {
     Counter,
+    Gauge,
     Histogram,
 }
 
@@ -66,6 +67,7 @@ impl Kind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Counter => "counter",
+            Self::Gauge => "gauge",
             Self::Histogram => "histogram",
         }
     }
@@ -89,6 +91,34 @@ impl Counter {
     /// The current value.
     #[must_use]
     pub fn get(&self) -> u64 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// A value that goes up and down (things open now). Cloning shares the
+/// series.
+#[derive(Clone, Debug, Default)]
+pub struct Gauge(Arc<AtomicI64>);
+
+impl Gauge {
+    /// Add one.
+    pub fn inc(&self) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Subtract one.
+    pub fn dec(&self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+
+    /// Set the value.
+    pub fn set(&self, value: i64) {
+        self.0.store(value, Ordering::Relaxed);
+    }
+
+    /// The current value.
+    #[must_use]
+    pub fn get(&self) -> i64 {
         self.0.load(Ordering::Relaxed)
     }
 }
@@ -158,6 +188,7 @@ impl Histogram {
 #[derive(Debug)]
 enum Metric {
     Counter(Counter),
+    Gauge(Gauge),
     Histogram(Histogram),
 }
 
@@ -294,6 +325,28 @@ impl Registry {
         counter
     }
 
+    /// Register one gauge series and return its handle.
+    #[must_use]
+    pub fn gauge(
+        &mut self,
+        name: &'static str,
+        help: &'static str,
+        label_names: &'static [&'static str],
+        label_values: &[&str],
+    ) -> Gauge {
+        let gauge = Gauge::default();
+        self.family(name, help, Kind::Gauge, label_names)
+            .series
+            .push(Series {
+                label_values: label_values
+                    .iter()
+                    .map(|value| (*value).to_owned())
+                    .collect(),
+                metric: Metric::Gauge(gauge.clone()),
+            });
+        gauge
+    }
+
     /// Register one histogram series over `bounds` (ascending) and return
     /// its handle.
     #[must_use]
@@ -388,6 +441,10 @@ impl Registry {
                     Metric::Counter(counter) => {
                         let labels = render_labels(family.label_names, &series.label_values, None);
                         let _ = writeln!(out, "{}{labels} {}", family.name, counter.get());
+                    }
+                    Metric::Gauge(gauge) => {
+                        let labels = render_labels(family.label_names, &series.label_values, None);
+                        let _ = writeln!(out, "{}{labels} {}", family.name, gauge.get());
                     }
                     Metric::Histogram(histogram) => {
                         encode_histogram(&mut out, family, series, histogram);

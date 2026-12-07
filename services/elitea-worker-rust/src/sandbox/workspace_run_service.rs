@@ -8,6 +8,7 @@
 //! (`workspace_run_docker.rs`) or Kubernetes (`kubernetes/workspace_run.rs`).
 //! Tests fake the backend.
 
+use crate::supervisor_metrics::{ProfileKind, StartFailure};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -261,6 +262,7 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunSupervisor
         }
         if let Ok(mut live) = self.live.lock() {
             *live = alive;
+            crate::supervisor_metrics::global().set_active(ProfileKind::Workspace, live.len());
         }
         Ok(removed)
     }
@@ -307,6 +309,10 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunService
         let request = request.into_inner();
         let (authorized, container) =
             this.authorize(&peer, request.grant.as_ref(), request.spec.as_ref())?;
+        // ADR-0058 E8.19: the start of a workspace run's container.
+        let metrics = crate::supervisor_metrics::global();
+        let profile = ProfileKind::Workspace;
+        let started = std::time::Instant::now();
         let now = u64::try_from(now_millis() / 1_000).unwrap_or(0);
         let binding = RunBinding {
             request: authorized.request.clone(),
@@ -319,6 +325,7 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunService
                 .lock()
                 .map_err(|_| Status::internal("The run table is unavailable."))?;
             if !live.contains_key(&container.name) && live.len() >= this.ceilings.concurrency {
+                metrics.start_failed(profile, StartFailure::Capacity);
                 return Err(Status::resource_exhausted(
                     "The workspace-run profile is at its concurrency.",
                 ));
@@ -332,13 +339,19 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunService
                 binding: binding.clone(),
             })
             .await
-            .map_err(backend_status)?;
-        if !created {
+            .map_err(backend_status)
+            .inspect_err(|status| {
+                metrics.start_failed(profile, StartFailure::from_code(status.code()));
+            })?;
+        if created {
+            metrics.sandbox_started(profile, started.elapsed());
+        } else {
             // A retried start: the existing run must be this claim's.
             this.owned(&name, &authorized).await?;
         }
         if let Ok(mut live) = this.live.lock() {
             live.insert(name.clone(), binding);
+            metrics.set_active(profile, live.len());
         }
         tracing::info!(
             event = "workspace_run_started",
@@ -485,6 +498,7 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunService
         };
         if let Ok(mut live) = this.live.lock() {
             live.remove(&container.name);
+            crate::supervisor_metrics::global().set_active(ProfileKind::Workspace, live.len());
         }
         tracing::info!(
             event = "workspace_run_destroyed",

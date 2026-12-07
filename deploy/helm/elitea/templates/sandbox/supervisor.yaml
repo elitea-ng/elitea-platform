@@ -155,6 +155,24 @@ spec:
             - name: profile-{{ $browserIndex }}
               containerPort: {{ $bp.port }}
             {{- end }}
+            {{- if include "elitea-sandbox-supervisor.metricsEnabled" . }}
+            # GET /metrics (ADR-0058 E8.19), plain HTTP like every metrics
+            # port: it serves counts only, never a request's content. Bound
+            # to the pod address; networkPolicies.metricsFrom is the only
+            # peer admitted. The profile ports stay mutual TLS.
+            - name: metrics
+              containerPort: {{ include "elitea-sandbox-supervisor.metricsPort" . }}
+              protocol: TCP
+            {{- end }}
+          {{- if include "elitea-sandbox-supervisor.metricsEnabled" . }}
+          env:
+            - name: ELITEA_POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: ELITEA_SUPERVISOR_METRICS_ADDR
+              value: {{ printf "$(ELITEA_POD_IP):%d" (include "elitea-sandbox-supervisor.metricsPort" . | int) | quote }}
+          {{- end }}
           readinessProbe:
             tcpSocket:
               port: profile-0

@@ -1,6 +1,6 @@
 [package]
 name = "elitea-metrics"
-description = "The Prometheus text endpoint of the platform's Rust processes (ADR-0058 §11, E8.9): a registry of closed-label counters and histograms, the text encoder, and a bounded read-only GET /metrics listener."
+description = "The Prometheus text endpoint of the platform's Rust processes (ADR-0058 §11, E8.9): a registry of closed-label counters, gauges and histograms, the text encoder, and a bounded read-only GET /metrics listener."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

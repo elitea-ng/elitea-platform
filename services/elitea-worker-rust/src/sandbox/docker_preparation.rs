@@ -133,6 +133,20 @@ impl DockerSupervisor {
         authorization: &AuthorizedPreparation,
         request: &PreparationJob,
     ) -> Result<PreparationReconciliation, SupervisorError> {
+        // ADR-0058 E8.19: a preparation in progress is an active sandbox of
+        // this profile, and a refused or failed one a start failure.
+        let _active =
+            crate::supervisor_metrics::global().hold_active(self.profile_kind());
+        self.prepare_admitted(authorization, request)
+            .await
+            .inspect_err(|error| self.start_failed(error))
+    }
+
+    async fn prepare_admitted(
+        &self,
+        authorization: &AuthorizedPreparation,
+        request: &PreparationJob,
+    ) -> Result<PreparationReconciliation, SupervisorError> {
         if !self.preparation_languages.contains(&request.language())
             || request.platform() != self.native_platform.as_ref()
             || !authorization.permits(request, chrono::Utc::now().timestamp_millis())

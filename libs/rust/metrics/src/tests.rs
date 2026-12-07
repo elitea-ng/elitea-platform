@@ -203,3 +203,19 @@ fn parse_address_takes_ip_literals_only() {
     assert_eq!(parse_address("10.1.2.3"), None);
     assert_eq!(parse_address(""), None);
 }
+
+#[test]
+fn a_gauge_goes_up_and_down_and_is_typed_gauge() {
+    let mut registry = Registry::new();
+    let open = registry.gauge("x_open", "Open now.", OUTCOME, &["ok"]);
+    assert!(registry.encode().contains("x_open{outcome=\"ok\"} 0\n"));
+    open.inc();
+    open.inc();
+    open.dec();
+    let text = registry.encode();
+    assert!(text.contains("# TYPE x_open gauge\n"), "{text}");
+    assert!(text.contains("x_open{outcome=\"ok\"} 1\n"), "{text}");
+    open.set(-2);
+    assert_eq!(open.get(), -2);
+    assert_eq!(registry.validate(), Ok(()));
+}
