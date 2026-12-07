@@ -4,8 +4,8 @@ use super::request::AgentInputBinding;
 use crate::protocol::{
     ProtocolError as AgentProtocolError,
     elitea::runtime::v1::{
-        AgentExecutionArtifactReferenceV1, AgentExecutionResultV1, AgentExecutionTerminalStateV1,
-        DigestAlgorithmV1, DigestV1,
+        AgentExecutionArtifactReferenceV1, AgentExecutionOutputAttachmentV1,
+        AgentExecutionResultV1, AgentExecutionTerminalStateV1, DigestAlgorithmV1, DigestV1,
     },
 };
 
@@ -14,6 +14,8 @@ pub const AGENT_RESULT_CLASSIFICATION: &str = "tenant-confidential";
 
 const MAX_RESULT_METADATA_BYTES: usize = 256;
 const MAX_RESULT_ARTIFACT_BYTES: u64 = 64 * 1024;
+pub(crate) const MAX_OUTPUT_ATTACHMENTS: usize = 32;
+pub(crate) const MAX_OUTPUT_ATTACHMENT_CONTENT_TOTAL_BYTES: usize = 48 * 1024;
 
 /// Terminal states currently accepted end to end by Main.
 ///
@@ -50,6 +52,76 @@ impl BoundAgentExecutionResult {
     }
 }
 
+/// Thread-safe bounded collector of validated assistant output attachments
+/// uploaded during one admitted execution, carried out on `AgentExecutionResultV1`.
+#[derive(Clone, Default)]
+pub(crate) struct OutputAttachmentCollector {
+    entries: std::sync::Arc<std::sync::Mutex<Vec<AgentExecutionOutputAttachmentV1>>>,
+}
+
+impl OutputAttachmentCollector {
+    #[must_use]
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn push(&self, item: AgentExecutionOutputAttachmentV1) -> Result<(), &'static str> {
+        if !valid_output_attachment(&item) {
+            return Err("invalid output attachment metadata");
+        }
+        let mut guard = self
+            .entries
+            .lock()
+            .map_err(|_| "output attachment lock poisoned")?;
+        if guard.iter().any(|existing| {
+            existing.item_id == item.item_id
+                || (existing.bucket == item.bucket && existing.name == item.name)
+        }) {
+            return Ok(());
+        }
+        if guard.len() >= MAX_OUTPUT_ATTACHMENTS {
+            return Err("output attachment count exceeds limit");
+        }
+        let current_total: usize = guard.iter().map(|entry| entry.content.len()).sum();
+        if current_total.saturating_add(item.content.len())
+            > MAX_OUTPUT_ATTACHMENT_CONTENT_TOTAL_BYTES
+        {
+            return Err("output attachment metadata exceeds frame budget");
+        }
+        guard.push(item);
+        Ok(())
+    }
+
+    #[must_use]
+    pub(crate) fn snapshot(&self) -> Vec<AgentExecutionOutputAttachmentV1> {
+        self.entries
+            .lock()
+            .map(|guard| guard.clone())
+            .unwrap_or_default()
+    }
+}
+
+fn valid_output_attachment(item: &AgentExecutionOutputAttachmentV1) -> bool {
+    uuid::Uuid::try_parse(&item.item_id).is_ok()
+        && !item.name.is_empty()
+        && item.name.len() <= MAX_RESULT_METADATA_BYTES
+        && !item.name.contains("..")
+        && !item
+            .name
+            .bytes()
+            .any(|b| matches!(b, b'\0' | b'\r' | b'\n'))
+        && !item.bucket.is_empty()
+        && item.bucket.len() <= MAX_RESULT_METADATA_BYTES
+        && !item
+            .bucket
+            .bytes()
+            .any(|b| matches!(b, b'\0' | b'\r' | b'\n'))
+        && matches!(item.attachment_type.as_str(), "file" | "image")
+        && !item.content.is_empty()
+        && item.content.len() <= MAX_OUTPUT_ATTACHMENT_CONTENT_TOTAL_BYTES
+        && serde_json::from_slice::<serde_json::Value>(&item.content).is_ok_and(|v| v.is_array())
+}
+
 /// Exact admitted-input binding retained without the request payload.
 ///
 /// This value lets the durable output owner build the terminal result without
@@ -62,6 +134,7 @@ pub(crate) struct AgentResultBinding {
     request_entry_id: String,
     request_immutable_version: String,
     request_content_digest: [u8; 32],
+    output_attachments: Option<OutputAttachmentCollector>,
 }
 
 impl AgentResultBinding {
@@ -74,7 +147,14 @@ impl AgentResultBinding {
             request_entry_id: binding.request_entry_id.clone(),
             request_immutable_version: binding.request_immutable_version.clone(),
             request_content_digest: binding.request_content_digest,
+            output_attachments: None,
         }
+    }
+
+    #[must_use]
+    pub(crate) fn with_output_attachments(mut self, collector: OutputAttachmentCollector) -> Self {
+        self.output_attachments = Some(collector);
+        self
     }
 
     #[cfg(test)]
@@ -86,6 +166,7 @@ impl AgentResultBinding {
             request_entry_id: binding.request_entry_id.clone(),
             request_immutable_version: binding.request_immutable_version.clone(),
             request_content_digest: binding.request_content_digest,
+            output_attachments: None,
         }
     }
 
@@ -95,6 +176,10 @@ impl AgentResultBinding {
         artifact: AgentResultArtifact,
     ) -> Result<BoundAgentExecutionResult, AgentProtocolError> {
         validate_artifact(&artifact)?;
+        let output_attachments = self
+            .output_attachments
+            .as_ref()
+            .map_or_else(Vec::new, OutputAttachmentCollector::snapshot);
         Ok(BoundAgentExecutionResult(AgentExecutionResultV1 {
             input_bundle_id: self.input_bundle_id.clone(),
             input_bundle_digest: Some(digest(self.input_bundle_digest)),
@@ -108,6 +193,7 @@ impl AgentResultBinding {
             // Keep the protocol field explicit and empty until that platform
             // boundary is wired end to end.
             attachment_contents: Vec::new(),
+            output_attachments,
         }))
     }
 }
@@ -197,6 +283,22 @@ pub(crate) fn validate_agent_execution_result(
     {
         return Err(AgentProtocolError::InvalidInput(
             "the agent result artifact binding is malformed",
+        ));
+    }
+    if result.output_attachments.len() > MAX_OUTPUT_ATTACHMENTS
+        || result
+            .output_attachments
+            .iter()
+            .any(|item| !valid_output_attachment(item))
+        || result
+            .output_attachments
+            .iter()
+            .map(|item| item.content.len())
+            .sum::<usize>()
+            > MAX_OUTPUT_ATTACHMENT_CONTENT_TOTAL_BYTES
+    {
+        return Err(AgentProtocolError::InvalidInput(
+            "the agent output attachments exceed bounds or are malformed",
         ));
     }
     Ok(())

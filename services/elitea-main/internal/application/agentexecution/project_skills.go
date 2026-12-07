@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 )
 
 const (
@@ -38,6 +40,26 @@ var (
 	ErrProjectSkillNameConflict = errors.New("a project skill shares its name with another skill of the agent")
 )
 
+// CurrentSkillFileManifestEntry is one frozen file entry of a skill package.
+type CurrentSkillFileManifestEntry struct {
+	Path      string `json:"path"`
+	SizeBytes uint64 `json:"size_bytes"`
+	IsText    bool   `json:"is_text"`
+	SHA256    string `json:"sha256"`
+}
+
+// CurrentSkillPackageMetadata holds the immutable package manifest and trust
+// attributes of one frozen skill version.
+type CurrentSkillPackageMetadata struct {
+	SkillVersionID         int64
+	ManifestSHA256         string
+	DisableModelInvocation bool
+	ArgumentHint           string
+	Untrusted              bool
+	PublisherProjectID     int64
+	FilesManifest          []CurrentSkillFileManifestEntry
+}
+
 // CurrentProjectSkill is one project skill as read for a turn: its `base`
 // version, which is the only version a project skill is ever applied at.
 type CurrentProjectSkill struct {
@@ -60,6 +82,16 @@ type CurrentProjectSkill struct {
 	// 0 when unknown). It decides author_is_actor on an untrusted snapshot
 	// (ADR-0058 E1.18a, #2566).
 	AuthorID int64
+	// ManifestSHA256 is the deterministic digest of skill_version_files for
+	// BaseVersionID (migration 0256), empty when no package manifest was sealed.
+	ManifestSHA256 string
+	// DisableModelInvocation hides the skill from Stage 1 <available_skills>
+	// when true while keeping explicit invocation allowed.
+	DisableModelInvocation bool
+	// ArgumentHint is the frozen Agent Skills Spec argument-hint frontmatter.
+	ArgumentHint string
+	// FilesManifest holds the frozen file inventory for BaseVersionID.
+	FilesManifest []CurrentSkillFileManifestEntry
 }
 
 // CurrentProjectSkillResolver reads the project skills a turn names by id,
@@ -71,6 +103,12 @@ type CurrentProjectSkill struct {
 // refused id refuses the turn rather than silently dropping the skill.
 type CurrentProjectSkillResolver interface {
 	ResolveCurrentProjectSkills(ctx context.Context, projectID int64, skillIDs []int64) ([]CurrentProjectSkill, error)
+}
+
+// CurrentSkillPackageResolver enriches application-attached skill versions with
+// frozen package manifests and trust metadata at admission.
+type CurrentSkillPackageResolver interface {
+	ResolveSkillPackageMetadata(ctx context.Context, projectID int64, versionIDs []int64) (map[int64]CurrentSkillPackageMetadata, error)
 }
 
 // CurrentListingSkill is a Marketplace skill listing version pinned to a
@@ -315,9 +353,246 @@ func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 			snapshot["record"] = strconv.FormatInt(skill.BaseVersionID, 10)
 			snapshot["author_is_actor"] = actorUserID > 0 && skill.AuthorID == actorUserID
 		}
+		if skill.PublisherProjectID > 0 {
+			snapshot["publisher_project_id"] = skill.PublisherProjectID
+		}
+		if skill.ManifestSHA256 != "" {
+			snapshot["manifest_sha256"] = skill.ManifestSHA256
+		}
+		if skill.DisableModelInvocation {
+			snapshot["disable_model_invocation"] = true
+		}
+		if skill.ArgumentHint != "" {
+			snapshot["argument_hint"] = skill.ArgumentHint
+		}
+		if len(skill.FilesManifest) > 0 {
+			snapshot["files_manifest"] = skill.FilesManifest
+		}
 		snapshots = append(snapshots, snapshot)
 	}
 	return snapshots, nil
+}
+
+func (service *CurrentApplicationStartService) resolveAttachedSkillPackages(
+	ctx context.Context,
+	projectID int64,
+	versionDetails json.RawMessage,
+) (map[int64]CurrentSkillPackageMetadata, error) {
+	resolver, ok := service.projectSkills.(CurrentSkillPackageResolver)
+	if !ok || projectID <= 0 {
+		return nil, nil
+	}
+	version, err := decodeCurrentApplicationVersion(versionDetails)
+	if err != nil {
+		return nil, nil
+	}
+	attached, ok := currentAttachedSkillObjects(version["skills"])
+	if !ok || len(attached) == 0 {
+		return nil, nil
+	}
+	seen := make(map[int64]struct{}, len(attached))
+	versionIDs := make([]int64, 0, len(attached))
+	for _, skill := range attached {
+		vid, ok := int64Value(skill["skill_version_id"])
+		if !ok || vid <= 0 {
+			continue
+		}
+		if _, dup := seen[vid]; dup {
+			continue
+		}
+		seen[vid] = struct{}{}
+		versionIDs = append(versionIDs, vid)
+	}
+	if len(versionIDs) == 0 {
+		return nil, nil
+	}
+	return resolver.ResolveSkillPackageMetadata(ctx, projectID, versionIDs)
+}
+
+func buildSkillExecutionItems(
+	attached []map[string]any,
+	invoked []map[string]any,
+	pkgMeta map[int64]CurrentSkillPackageMetadata,
+) []*runtimev1.SkillExecutionItemV1 {
+	combined := make([]map[string]any, 0, len(attached)+len(invoked))
+	combined = append(combined, attached...)
+	combined = append(combined, invoked...)
+	if len(combined) == 0 {
+		return nil
+	}
+	out := make([]*runtimev1.SkillExecutionItemV1, 0, len(combined))
+	seen := make(map[string]struct{}, len(combined))
+	for _, raw := range combined {
+		name, _ := raw["name"].(string)
+		instructions, _ := raw["instructions"].(string)
+		if strings.TrimSpace(name) == "" || strings.TrimSpace(instructions) == "" {
+			continue
+		}
+		skillID, _ := int64Value(raw["skill_id"])
+		versionID, _ := int64Value(raw["skill_version_id"])
+		dedupKey := fmt.Sprintf("%d:%d:%s", skillID, versionID, strings.ToLower(strings.TrimSpace(name)))
+		if _, exists := seen[dedupKey]; exists {
+			continue
+		}
+		seen[dedupKey] = struct{}{}
+		description, _ := raw["description"].(string)
+		sourceScope, _ := raw["scope"].(string)
+		trustState, _ := raw["trust"].(string)
+		if trustState != "untrusted" {
+			trustState = "trusted"
+		}
+		publisherProjectID, _ := int64Value(raw["publisher_project_id"])
+		manifestSHA256, _ := raw["manifest_sha256"].(string)
+		disableModelInvocation, _ := raw["disable_model_invocation"].(bool)
+		argumentHint, _ := raw["argument_hint"].(string)
+		files := extractFilesManifestEntries(raw["files_manifest"])
+		if versionID > 0 && pkgMeta != nil {
+			if meta, found := pkgMeta[versionID]; found {
+				if meta.ManifestSHA256 != "" {
+					manifestSHA256 = meta.ManifestSHA256
+				}
+				if meta.DisableModelInvocation {
+					disableModelInvocation = true
+				}
+				if meta.ArgumentHint != "" {
+					argumentHint = meta.ArgumentHint
+				}
+				if meta.Untrusted {
+					trustState = "untrusted"
+				}
+				if meta.PublisherProjectID > 0 {
+					publisherProjectID = meta.PublisherProjectID
+				}
+				if len(meta.FilesManifest) > 0 {
+					files = meta.FilesManifest
+				}
+			}
+		}
+		protoFiles := make([]*runtimev1.SkillFileManifestEntryV1, 0, len(files))
+		for _, f := range files {
+			protoFiles = append(protoFiles, &runtimev1.SkillFileManifestEntryV1{
+				Path:      f.Path,
+				SizeBytes: f.SizeBytes,
+				IsText:    f.IsText,
+				Sha256:    f.SHA256,
+			})
+		}
+		out = append(out, &runtimev1.SkillExecutionItemV1{
+			SkillId:                skillID,
+			SkillVersionId:         versionID,
+			PublisherProjectId:     publisherProjectID,
+			Name:                   name,
+			Description:            description,
+			Instructions:           instructions,
+			SourceScope:            sourceScope,
+			TrustState:             trustState,
+			ManifestSha256:         manifestSHA256,
+			DisableModelInvocation: disableModelInvocation,
+			ArgumentHint:           argumentHint,
+			FilesManifest:          protoFiles,
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func enrichSkillItemsWithPackages(
+	items []*runtimev1.SkillExecutionItemV1,
+	pkgMeta map[int64]CurrentSkillPackageMetadata,
+) []*runtimev1.SkillExecutionItemV1 {
+	if len(items) == 0 || len(pkgMeta) == 0 {
+		return items
+	}
+	for _, item := range items {
+		if item == nil || item.GetSkillVersionId() <= 0 {
+			continue
+		}
+		meta, ok := pkgMeta[item.GetSkillVersionId()]
+		if !ok {
+			continue
+		}
+		if meta.ManifestSHA256 != "" && item.GetManifestSha256() == "" {
+			item.ManifestSha256 = meta.ManifestSHA256
+		}
+		if meta.DisableModelInvocation {
+			item.DisableModelInvocation = true
+		}
+		if meta.ArgumentHint != "" && item.GetArgumentHint() == "" {
+			item.ArgumentHint = meta.ArgumentHint
+		}
+		if meta.Untrusted {
+			item.TrustState = "untrusted"
+		} else if item.TrustState != "untrusted" {
+			item.TrustState = "trusted"
+		}
+		if meta.PublisherProjectID > 0 && item.GetPublisherProjectId() == 0 {
+			item.PublisherProjectId = meta.PublisherProjectID
+		}
+		if len(item.GetFilesManifest()) == 0 && len(meta.FilesManifest) > 0 {
+			protoFiles := make([]*runtimev1.SkillFileManifestEntryV1, 0, len(meta.FilesManifest))
+			for _, f := range meta.FilesManifest {
+				protoFiles = append(protoFiles, &runtimev1.SkillFileManifestEntryV1{
+					Path:      f.Path,
+					SizeBytes: f.SizeBytes,
+					IsText:    f.IsText,
+					Sha256:    f.SHA256,
+				})
+			}
+			item.FilesManifest = protoFiles
+		}
+	}
+	return items
+}
+
+func extractFilesManifestEntries(raw any) []CurrentSkillFileManifestEntry {
+	switch typed := raw.(type) {
+	case []CurrentSkillFileManifestEntry:
+		return typed
+	case []any:
+		out := make([]CurrentSkillFileManifestEntry, 0, len(typed))
+		for _, item := range typed {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			path, _ := m["path"].(string)
+			sha, _ := m["sha256"].(string)
+			isText, _ := m["is_text"].(bool)
+			sizeVal, _ := int64Value(m["size_bytes"])
+			if sizeVal < 0 {
+				sizeVal = 0
+			}
+			out = append(out, CurrentSkillFileManifestEntry{
+				Path:      path,
+				SizeBytes: uint64(sizeVal),
+				IsText:    isText,
+				SHA256:    sha,
+			})
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func int64Value(value any) (int64, bool) {
+	switch typed := value.(type) {
+	case int64:
+		return typed, true
+	case int32:
+		return int64(typed), true
+	case int:
+		return int64(typed), true
+	case float64:
+		return int64(typed), true
+	case json.Number:
+		parsed, err := typed.Int64()
+		return parsed, err == nil
+	default:
+		return 0, false
+	}
 }
 
 // mergeProjectSkills adds the picked project skills to the candidates the

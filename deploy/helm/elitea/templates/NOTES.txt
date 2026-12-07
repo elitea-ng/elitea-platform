@@ -38,6 +38,17 @@ install KEDA once for the cluster and set scaling.keda.clusterInstalled=true
 With worker.autoscaling.enabled=false the worker runs worker.replicaCount
 replicas.
 {{- end }}
+{{- if include "elitea.otelMtlsHeld" . }}
+NOTE: telemetry to the bundled collector stays plaintext OTLP/HTTP.
+otelCollector.mtls.enabled is "auto" (the default), and OTLP/gRPC with
+mutual TLS needs the cert-manager.io/v1 API{{ if .Capabilities.APIVersions.Has "cert-manager.io/v1" }} (served){{ else }} (NOT served by this cluster){{ end }} and an issuer
+the chart knows exists: certManager.issuers.create=true (the chart creates
+the internal CA) or one named in otelCollector.mtls.issuerRef.name. Once both
+are there, the next upgrade turns mTLS on. If you bring the issuer
+certManager.issuers.internal.name yourself, set otelCollector.mtls.enabled=true.
+To keep plaintext telemetry and drop this note, set
+otelCollector.mtls.enabled=false.
+{{- end }}
 {{- if dig "issuers" "create" false (.Values.certManager | default dict) }}
 NOTE: this release creates its mTLS CA issuers (certManager.issuers.create).
 The runtime CA Issuer {{ .Values.certManager.issuers.runtime.name }} signs with Secret

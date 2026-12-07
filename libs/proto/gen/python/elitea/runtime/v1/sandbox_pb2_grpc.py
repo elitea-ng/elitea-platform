@@ -54,6 +54,11 @@ class SandboxSupervisorServiceStub:
                 request_serializer=elitea_dot_runtime_dot_v1_dot_sandbox__pb2.SubmitSandboxJobRequestV1.SerializeToString,
                 response_deserializer=elitea_dot_runtime_dot_v1_dot_sandbox__pb2.SubmitSandboxJobResponseV1.FromString,
                 _registered_method=True)
+        self.FetchSkillScriptOutputs = channel.unary_stream(
+                '/elitea.runtime.v1.SandboxSupervisorService/FetchSkillScriptOutputs',
+                request_serializer=elitea_dot_runtime_dot_v1_dot_sandbox__pb2.FetchSkillScriptOutputsRequestV1.SerializeToString,
+                response_deserializer=elitea_dot_runtime_dot_v1_dot_sandbox__pb2.FetchSkillScriptOutputsResponseV1.FromString,
+                _registered_method=True)
         self.CancelSandboxJob = channel.unary_unary(
                 '/elitea.runtime.v1.SandboxSupervisorService/CancelSandboxJob',
                 request_serializer=elitea_dot_runtime_dot_v1_dot_sandbox__pb2.CancelSandboxJobRequestV1.SerializeToString,
@@ -129,6 +134,12 @@ class SandboxSupervisorServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def SubmitSandboxJob(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def FetchSkillScriptOutputs(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -224,6 +235,11 @@ def add_SandboxSupervisorServiceServicer_to_server(servicer, server):
                     servicer.SubmitSandboxJob,
                     request_deserializer=elitea_dot_runtime_dot_v1_dot_sandbox__pb2.SubmitSandboxJobRequestV1.FromString,
                     response_serializer=elitea_dot_runtime_dot_v1_dot_sandbox__pb2.SubmitSandboxJobResponseV1.SerializeToString,
+            ),
+            'FetchSkillScriptOutputs': grpc.unary_stream_rpc_method_handler(
+                    servicer.FetchSkillScriptOutputs,
+                    request_deserializer=elitea_dot_runtime_dot_v1_dot_sandbox__pb2.FetchSkillScriptOutputsRequestV1.FromString,
+                    response_serializer=elitea_dot_runtime_dot_v1_dot_sandbox__pb2.FetchSkillScriptOutputsResponseV1.SerializeToString,
             ),
             'CancelSandboxJob': grpc.unary_unary_rpc_method_handler(
                     servicer.CancelSandboxJob,
@@ -384,6 +400,33 @@ class SandboxSupervisorService:
             '/elitea.runtime.v1.SandboxSupervisorService/SubmitSandboxJob',
             elitea_dot_runtime_dot_v1_dot_sandbox__pb2.SubmitSandboxJobRequestV1.SerializeToString,
             elitea_dot_runtime_dot_v1_dot_sandbox__pb2.SubmitSandboxJobResponseV1.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def FetchSkillScriptOutputs(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/elitea.runtime.v1.SandboxSupervisorService/FetchSkillScriptOutputs',
+            elitea_dot_runtime_dot_v1_dot_sandbox__pb2.FetchSkillScriptOutputsRequestV1.SerializeToString,
+            elitea_dot_runtime_dot_v1_dot_sandbox__pb2.FetchSkillScriptOutputsResponseV1.FromString,
             options,
             channel_credentials,
             insecure,

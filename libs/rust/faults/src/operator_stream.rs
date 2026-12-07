@@ -7,7 +7,20 @@
 //! span first. A key is written once: an event field wins over a span field,
 //! an inner span's over an outer span's. A `cause` field that holds a JSON
 //! array of strings (what `fault!` writes) is embedded as that array.
+//!
+//! Two optional hooks a process registers at startup (ADR-0058 section 11,
+//! E8.11a), so this crate stays free of OpenTelemetry and of `regex`:
+//!
+//! - [`TraceIdSource`] ([`OperatorJsonLayer::with_trace_ids`]): when the
+//!   event is inside a span whose OpenTelemetry context is valid, the line
+//!   carries `trace_id` (32 lowercase hex) and `span_id` (16 lowercase hex)
+//!   right after `span`. A line outside any span, or with an invalid
+//!   context, has neither key (never an empty string).
+//! - [`Redactor`] ([`OperatorJsonLayer::with_redactor`]): applied to `msg`
+//!   and to every string field, event and span fields alike, before the line
+//!   is written. A number, a boolean or an empty string never reaches it.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::io::Write as _;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -20,16 +33,94 @@ use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::registry::LookupSpan;
 
+/// A redaction pass over one rendered string (the message or a string
+/// field). It returns the text unchanged (borrowed) when nothing matched.
+pub type Redactor = fn(&str) -> Cow<'_, str>;
+
+/// The OpenTelemetry ids of the current span: what [`TraceIdSource`]
+/// returns. All-zero ids are invalid and never written.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TraceIds {
+    pub trace_id: [u8; 16],
+    pub span_id: [u8; 8],
+}
+
+impl TraceIds {
+    /// Whether both ids are valid (not all zero).
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        self.trace_id.iter().any(|byte| *byte != 0) && self.span_id.iter().any(|byte| *byte != 0)
+    }
+}
+
+/// Reads the trace and span id of a span (the innermost span of the event),
+/// `None` with no valid context. It gets the span's id and the dispatcher
+/// the layer is registered with (a nested `Span::current()` inside a layer
+/// sees no dispatcher), e.g. for `tracing_opentelemetry::get_otel_context`.
+/// Called before the layer reads any span, with no span extension held.
+pub type TraceIdSource = fn(&Id, &tracing_core::Dispatch) -> Option<TraceIds>;
+
 /// The operator stream layer over a writer, e.g. `std::io::stdout`.
 pub struct OperatorJsonLayer<W> {
     make_writer: W,
+    redactor: Option<Redactor>,
+    trace_ids: Option<TraceIdSource>,
+    /// The dispatcher this layer is part of, for [`TraceIdSource`].
+    dispatch: std::sync::OnceLock<tracing_core::dispatcher::WeakDispatch>,
 }
 
 impl<W> OperatorJsonLayer<W> {
     #[must_use]
     pub const fn new(make_writer: W) -> Self {
-        Self { make_writer }
+        Self {
+            make_writer,
+            redactor: None,
+            trace_ids: None,
+            dispatch: std::sync::OnceLock::new(),
+        }
     }
+
+    /// Redact `msg` and every string field of every line with `redactor`.
+    #[must_use]
+    pub const fn with_redactor(mut self, redactor: Redactor) -> Self {
+        self.redactor = Some(redactor);
+        self
+    }
+
+    /// Write `trace_id` and `span_id` on every line `source` has ids for.
+    #[must_use]
+    pub const fn with_trace_ids(mut self, source: TraceIdSource) -> Self {
+        self.trace_ids = Some(source);
+        self
+    }
+
+    fn redact(&self, text: String) -> String {
+        match self.redactor {
+            Some(redactor) if !text.is_empty() => match redactor(&text) {
+                Cow::Borrowed(_) => text,
+                Cow::Owned(redacted) => redacted,
+            },
+            _ => text,
+        }
+    }
+
+    fn redact_value(&self, value: Value) -> Value {
+        match value {
+            Value::String(text) => Value::String(self.redact(text)),
+            other => other,
+        }
+    }
+}
+
+/// Lowercase hex of `bytes`.
+fn hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        out.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    out
 }
 
 /// Fields recorded on a span, in the order they were declared.
@@ -118,9 +209,28 @@ where
         }
     }
 
+    fn on_register_dispatch(&self, subscriber: &tracing_core::Dispatch) {
+        let _ = self.dispatch.set(subscriber.downgrade());
+    }
+
     fn on_event(&self, event: &Event<'_>, context: Context<'_, S>) {
         let _mark = crate::OperatorStreamMark::enter();
         let metadata = event.metadata();
+        // Before any span is read: the source locks the span's extensions.
+        let leaf = context
+            .event_scope(event)
+            .and_then(|mut scope| scope.next())
+            .as_ref()
+            .map(tracing_subscriber::registry::SpanRef::id);
+        let ids = match (self.trace_ids, leaf) {
+            (Some(source), Some(id)) => self
+                .dispatch
+                .get()
+                .and_then(tracing_core::dispatcher::WeakDispatch::upgrade)
+                .and_then(|dispatch| source(&id, &dispatch))
+                .filter(TraceIds::is_valid),
+            _ => None,
+        };
         let mut fields = Fields::default();
         event.record(&mut fields);
         let message = fields
@@ -154,27 +264,44 @@ where
             Some(other) => other.to_string(),
             None => String::new(),
         };
-        push_json(&mut line, &Value::String(message));
+        push_json(&mut line, &Value::String(self.redact(message)));
         line.extend_from_slice(b",\"target\":");
         push_json(&mut line, &Value::String(metadata.target().to_owned()));
         if let Some(name) = span_name {
             line.extend_from_slice(b",\"span\":");
             push_json(&mut line, &Value::String(name.to_owned()));
         }
-        for (key, value) in &fields.0 {
-            if matches!(*key, "time" | "level" | "msg" | "target" | "span") {
+        if let Some(ids) = ids {
+            line.extend_from_slice(b",\"trace_id\":");
+            push_json(&mut line, &Value::String(hex(&ids.trace_id)));
+            line.extend_from_slice(b",\"span_id\":");
+            push_json(&mut line, &Value::String(hex(&ids.span_id)));
+        }
+        for (key, value) in fields.0 {
+            if matches!(key, "time" | "level" | "msg" | "target" | "span")
+                || (ids.is_some() && matches!(key, "trace_id" | "span_id"))
+            {
                 continue;
             }
-            line.push(b',');
-            push_json(&mut line, &Value::String((*key).to_owned()));
-            line.push(b':');
-            if *key == "cause"
-                && let Some(array) = cause_array(value)
+            // A cause array is parsed before redaction, then each element is
+            // redacted on its own, so a redactor that rewrites the text can
+            // never turn the array into a plain string.
+            let value = if key == "cause"
+                && let Some(causes) = cause_array(&value)
             {
-                push_json(&mut line, &array);
+                Value::Array(
+                    causes
+                        .into_iter()
+                        .map(|cause| self.redact_value(cause))
+                        .collect(),
+                )
             } else {
-                push_json(&mut line, value);
-            }
+                self.redact_value(value)
+            };
+            line.push(b',');
+            push_json(&mut line, &Value::String(key.to_owned()));
+            line.push(b':');
+            push_json(&mut line, &value);
         }
         line.extend_from_slice(b"}\n");
         let mut writer = self.make_writer.make_writer_for(metadata);
@@ -188,19 +315,17 @@ fn push_json(line: &mut Vec<u8>, value: &Value) {
     }
 }
 
-fn cause_array(value: &Value) -> Option<Value> {
+fn cause_array(value: &Value) -> Option<Vec<Value>> {
     let Value::String(text) = value else {
         return None;
     };
     if !text.starts_with('[') {
         return None;
     }
-    let parsed: Value = serde_json::from_str(text).ok()?;
-    parsed
-        .as_array()?
-        .iter()
-        .all(Value::is_string)
-        .then_some(parsed)
+    let Ok(Value::Array(causes)) = serde_json::from_str::<Value>(text) else {
+        return None;
+    };
+    causes.iter().all(Value::is_string).then_some(causes)
 }
 
 /// `YYYY-MM-DDTHH:MM:SS.ffffffZ`.

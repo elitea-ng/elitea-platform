@@ -425,7 +425,7 @@ impl DockerSupervisor {
         request: &PreparationJob,
     ) -> Result<Option<PreparationReconciliation>, SupervisorError> {
         let manifest = request.manifest().map_err(|_| SupervisorError::Invalid)?;
-        let identity = match self.provision_inert(scope, lease, &manifest).await? {
+        let identity = match self.provision_inert(scope, lease, &manifest, None).await? {
             InertJob::Ready(identity) => identity,
             InertJob::Stopped(stopped) => return Ok(Some(stopped.into())),
         };

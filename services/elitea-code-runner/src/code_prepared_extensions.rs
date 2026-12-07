@@ -94,6 +94,102 @@ impl Workspace {
     }
 }
 
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SkillScriptInputSpec {
+    pub(crate) artifact_id: String,
+    pub(crate) path: String,
+    pub(crate) sha256: String,
+    pub(crate) size_bytes: u64,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SkillScriptSpec {
+    pub(crate) skill_version_id: i64,
+    pub(crate) manifest_sha256: String,
+    pub(crate) script_path: String,
+    #[serde(default)]
+    pub(crate) args: Vec<String>,
+    #[serde(default)]
+    pub(crate) input_artifacts: Vec<SkillScriptInputSpec>,
+    pub(crate) env_empty: bool,
+    pub(crate) network_none: bool,
+    #[serde(default)]
+    pub(crate) dependency_bundle_sha256: Option<String>,
+    pub(crate) timeout_seconds: u32,
+    #[serde(default)]
+    pub(crate) stdin_sha256: Option<String>,
+}
+
+fn clean_rel_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 256
+        && !path.starts_with('/')
+        && !path.ends_with('/')
+        && !path.contains('\\')
+        && !path.contains('\0')
+        && !path.split('/').any(|seg| {
+            seg.is_empty()
+                || matches!(seg, "." | "..")
+                || seg.starts_with('.')
+                || seg.ends_with('.')
+        })
+}
+
+fn valid_skill_script_path(path: &str) -> bool {
+    clean_rel_path(path)
+        && path.starts_with("scripts/")
+        && path.ends_with(".py")
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'/' | b'-'))
+}
+
+impl SkillScriptSpec {
+    pub(crate) fn validate(&self) -> Result<(), &'static str> {
+        if self.skill_version_id <= 0
+            || !hex(&self.manifest_sha256, &[64])
+            || !valid_skill_script_path(&self.script_path)
+            || !self.env_empty
+            || !self.network_none
+            || !(1..=120).contains(&self.timeout_seconds)
+            || self.args.len() > 32
+            || self.args.iter().any(|a| a.len() > 1024 || a.contains('\0'))
+            || self.input_artifacts.len() > 16
+        {
+            return Err("Code skill script binding is invalid");
+        }
+        if let Some(dep) = &self.dependency_bundle_sha256
+            && !hex(dep, &[64])
+        {
+            return Err("Code skill script dependency digest is invalid");
+        }
+        if let Some(stdin_sha) = &self.stdin_sha256
+            && !hex(stdin_sha, &[64])
+        {
+            return Err("Code skill script stdin digest is invalid");
+        }
+        let mut total = 0_u64;
+        let mut seen = std::collections::BTreeSet::new();
+        for item in &self.input_artifacts {
+            if item.artifact_id.is_empty()
+                || item.artifact_id.len() > 256
+                || !clean_rel_path(&item.path)
+                || !hex(&item.sha256, &[64])
+                || !seen.insert(item.path.to_ascii_lowercase())
+            {
+                return Err("Code skill script input artifact is invalid");
+            }
+            total = total
+                .checked_add(item.size_bytes)
+                .filter(|&sum| sum <= 64 * 1024 * 1024)
+                .ok_or("Code skill script input quota exceeded")?;
+        }
+        Ok(())
+    }
+}
+
 /// Return the underlying legacy dependency revision without stripping signed fields.
 pub(crate) fn base_revision(request: &Value) -> Result<u64, &'static str> {
     let revision = request
@@ -102,14 +198,15 @@ pub(crate) fn base_revision(request: &Value) -> Result<u64, &'static str> {
         .ok_or("Code revision is missing")?;
     let broker = request.get("platform_client");
     let workspace = request.get("workspace");
-    match (revision, broker, workspace) {
-        (1..=3, None, None) => return Ok(revision),
-        (4, None, Some(value)) => {
+    let skill_script = request.get("skill_script");
+    match (revision, broker, workspace, skill_script) {
+        (1..=3, None, None, None) => return Ok(revision),
+        (4, None, Some(value), None) => {
             serde_json::from_value::<Workspace>(value.clone())
                 .map_err(|_| "Code workspace binding is invalid")?
                 .validate()?;
         }
-        (5, Some(value), workspace) => {
+        (5, Some(value), workspace, None) => {
             serde_json::from_value::<Broker>(value.clone())
                 .map_err(|_| "Code broker binding is invalid")?
                 .validate()?;
@@ -118,6 +215,11 @@ pub(crate) fn base_revision(request: &Value) -> Result<u64, &'static str> {
                     .map_err(|_| "Code workspace binding is invalid")?
                     .validate()?;
             }
+        }
+        (6, None, None, Some(value)) => {
+            serde_json::from_value::<SkillScriptSpec>(value.clone())
+                .map_err(|_| "Code skill script binding is invalid")?
+                .validate()?;
         }
         _ => return Err("Code capability does not match the prepared revision"),
     }
@@ -159,6 +261,36 @@ mod tests {
             request.as_object_mut().unwrap().remove("workspace");
             assert_eq!(base_revision(&request), Ok(base));
         }
+    }
+
+    #[test]
+    fn revision_6_admits_only_airgapped_skill_script_without_broker_or_workspace() {
+        let sha = "a".repeat(64);
+        let spec = serde_json::json!({
+            "skill_version_id": 12,
+            "manifest_sha256": sha,
+            "script_path": "scripts/run.py",
+            "args": ["--flag"],
+            "input_artifacts": [],
+            "env_empty": true,
+            "network_none": true,
+            "timeout_seconds": 30
+        });
+        let req = serde_json::json!({"revision": 6, "skill_script": spec});
+        assert_eq!(base_revision(&req), Ok(1));
+
+        let with_dep = serde_json::json!({"revision": 6, "dependency_bundle_sha256": "b".repeat(64), "skill_script": spec});
+        assert_eq!(base_revision(&with_dep), Ok(2));
+
+        assert!(base_revision(&serde_json::json!({"revision": 6})).is_err());
+        assert!(base_revision(&serde_json::json!({"revision": 6, "platform_client": broker(), "skill_script": spec})).is_err());
+        assert!(
+            base_revision(
+                &serde_json::json!({"revision": 6, "workspace": workspace(), "skill_script": spec})
+            )
+            .is_err()
+        );
+        assert!(base_revision(&serde_json::json!({"revision": 1, "skill_script": spec})).is_err());
     }
     #[test]
     fn capability_downgrade_null_unknown_and_path_changes_are_rejected() {

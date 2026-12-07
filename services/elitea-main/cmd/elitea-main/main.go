@@ -709,11 +709,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The workspace store's physical buckets (ADR-0034 decision 3): the
 	// deployment's own, and the optional dedicated one.
 	var workspaceInputs workspaceHandoffInputs
+	// The hosts a presigned artifact URL names: the markdown image host
+	// list adds them in allowlist mode (ADR-0058 E3.13).
+	var artifactImageHosts []string
 	if os.Getenv("ELITEA_ARTIFACTS_ENABLED") != "false" {
 		storageCfg, err := storage.ConfigFromEnv(os.LookupEnv)
 		if err != nil {
 			return fmt.Errorf("load storage configuration: %w", err)
 		}
+		artifactImageHosts = storage.PublicImageHosts(storageCfg)
 		workspaceInputs, err = workspaceStorageFromEnv(ctx, storageCfg, os.LookupEnv)
 		if err != nil {
 			return err
@@ -2289,6 +2293,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var currentAgentStart http.Handler
 	var currentOrchestratorCapabilities http.Handler
 	var internalOrchestratorAdmit http.Handler
+	var internalSkillFileRead http.Handler
 	// The support assistant's half of the agent-execution wiring. It is
 	// assigned ONLY inside the `publicRoutes.AgentStart != nil` guard below:
 	// assigning a nil concrete value to an interface variable yields a
@@ -2762,6 +2767,17 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			)
 			if err != nil {
 				return fmt.Errorf("compose internal orchestrator-admit route: %w", err)
+			}
+		}
+		if skillsRepo, ok := skillsRepository(pool, objectStore).(v2skills.VerifiedSkillFileReader); ok {
+			internalSkillFileRead, err = v2skills.NewInternalSkillFileReadRoute(
+				skillsRepo,
+				apiGroupAuth,
+				runTokens.Validator,
+				legacyrbac.NewPostgresResolver(pool),
+			)
+			if err != nil {
+				return fmt.Errorf("compose internal skill-file read route: %w", err)
 			}
 		}
 		if publicRoutes.ToolkitExecuteRead != nil {
@@ -3517,6 +3533,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ConfigProviderAdmission:        configProviderAdmission,
 		ConfigStoredResolver:           configStoredResolver,
 		ObjectStore:                    objectStore,
+		ArtifactImageHosts:             artifactImageHosts,
 		PlatformModelDefaults:          platformModelDefaults,
 		AgentImportModels:              agentImportModels,
 		// Without AppsRepo, internal/api/router.go silently skips registering
@@ -3654,7 +3671,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if internalOBO.Verifier != nil {
 			grpcOBO = internalOBO.Verifier
 		}
-		services, err := platformServicesWithOBO(r, internalOrchestratorAdmit, grpcOBO, platformClientLists, logger)
+		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, grpcOBO, platformClientLists, logger)
 		if err != nil {
 			return nil, err
 		}

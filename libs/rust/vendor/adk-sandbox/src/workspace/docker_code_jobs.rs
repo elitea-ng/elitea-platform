@@ -231,6 +231,16 @@ impl DockerClient {
                 "Code job is still running; termination must be confirmed before cleanup".into(),
             ));
         }
+        let is_skill_script = self
+            .client
+            .inspect_container(&job.container_id, None)
+            .await
+            .ok()
+            .and_then(|info| info.config)
+            .and_then(|cfg| cfg.labels)
+            .is_some_and(|labels| {
+                labels.get("io.elitea.skill.mode").map(String::as_str) == Some("skill-script")
+            });
         let removed = tokio::time::timeout(
             Duration::from_secs(10),
             self.client.remove_container(
@@ -257,6 +267,9 @@ impl DockerClient {
                     .write()
                     .await
                     .remove(&identity.container_name());
+                if is_skill_script {
+                    self.remove_skill_script_volumes(identity).await?;
+                }
                 Ok(())
             }
             Err(_) => Err(SandboxError::ExecutionFailed(
@@ -505,4 +518,530 @@ struct ReceiptEnvelope {
     exit_code: Option<i32>,
     stdout: String,
     stderr: String,
+}
+
+fn skill_script_volume_names(identity: &CodeJobIdentity) -> [String; 3] {
+    [
+        format!("elitea-skill-pkg-{}", identity.job_key),
+        format!("elitea-skill-in-{}", identity.job_key),
+        format!("elitea-skill-out-{}", identity.job_key),
+    ]
+}
+
+fn skill_script_tmpfs_config(tmpfs_bytes: u64) -> HashMap<String, String> {
+    let tmpfs_mb = (tmpfs_bytes / (1024 * 1024)).clamp(1, 128);
+    HashMap::from([
+        (
+            "/workspace".into(),
+            "rw,nosuid,nodev,size=32m,uid=65534,gid=65534,mode=0700".into(),
+        ),
+        (
+            "/workspace/tmp".into(),
+            format!("rw,noexec,nosuid,nodev,size={tmpfs_mb}m,uid=65534,gid=65534,mode=0700"),
+        ),
+    ])
+}
+
+fn skill_script_hydrator_host_config(
+    mut hydrator_host: bollard::models::HostConfig,
+    skill_vol: &str,
+    in_vol: &str,
+    out_vol: &str,
+) -> bollard::models::HostConfig {
+    hydrator_host.network_mode = Some("none".into());
+    hydrator_host.readonly_rootfs = Some(true);
+    hydrator_host.cap_drop = Some(vec!["ALL".into()]);
+    hydrator_host.cap_add = Some(vec!["CHOWN".into()]);
+    hydrator_host.security_opt = Some(vec!["no-new-privileges:true".into()]);
+    // Override build_host_config()'s uid=10001 /workspace tmpfs so uid=0 (without CAP_DAC_OVERRIDE)
+    // can traverse /workspace to chmod/chown /workspace/out.
+    hydrator_host.tmpfs = Some(HashMap::from([(
+        "/workspace".into(),
+        "rw,noexec,nosuid,nodev,size=1m,uid=0,gid=0,mode=0700".into(),
+    )]));
+    hydrator_host.mounts = Some(vec![
+        bollard::models::Mount {
+            target: Some("/workspace/skill".into()),
+            source: Some(skill_vol.to_owned()),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(false),
+            ..Default::default()
+        },
+        bollard::models::Mount {
+            target: Some("/workspace/in".into()),
+            source: Some(in_vol.to_owned()),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(false),
+            ..Default::default()
+        },
+        bollard::models::Mount {
+            target: Some("/workspace/out".into()),
+            source: Some(out_vol.to_owned()),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(false),
+            ..Default::default()
+        },
+    ]);
+    hydrator_host
+}
+
+impl DockerClient {
+    async fn remove_skill_script_volumes(
+        &self,
+        identity: &CodeJobIdentity,
+    ) -> Result<(), SandboxError> {
+        for vol in skill_script_volume_names(identity) {
+            match self
+                .client
+                .remove_volume(
+                    &vol,
+                    Some(bollard::volume::RemoveVolumeOptions { force: false }),
+                )
+                .await
+            {
+                Ok(())
+                | Err(bollard::errors::Error::DockerResponseServerError {
+                    status_code: 404,
+                    ..
+                }) => {}
+                Err(_) => {
+                    return Err(SandboxError::ExecutionFailed(
+                        "Skill script volume cleanup failed; retry cleanup".into(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Provision an air-gapped skill-script execution container with split
+    /// read-only `/workspace/skill` + `/workspace/in` volumes, bounded writable
+    /// `/workspace/out`, noexec `/workspace/tmp` tmpfs, `network=none`, empty
+    /// process environment, `uid/gid 65534`, dropped capabilities, and read-only
+    /// root filesystem.
+    pub async fn provision_skill_script_job(
+        &self,
+        identity: &CodeJobIdentity,
+        manifest: &Manifest,
+        skill_tar: &[u8],
+        input_tar: &[u8],
+        tmpfs_bytes: u64,
+    ) -> Result<SessionHandle, SandboxError> {
+        for entry in &manifest.entries {
+            match entry {
+                ManifestEntry::File { path, .. }
+                    if path == ".elitea-code.json" || path == ".elitea-job.json" => {}
+                _ => {
+                    return Err(SandboxError::ExecutionFailed(
+                        "Skill script launch manifest contains an unexpected path".into(),
+                    ));
+                }
+            }
+        }
+        if !self.code_job_policy || identity.runtime_id().is_some() {
+            return Err(SandboxError::ExecutionFailed(
+                "Skill script jobs require isolated Code policy and unbound runtime".into(),
+            ));
+        }
+        self.validate_code_job_policy()?;
+        let image = self.check_code_image_ready().await?;
+        if self.observe_code_job(identity).await?.is_some() {
+            return Err(SandboxError::ExecutionFailed(
+                "Code job already exists; reconcile its durable receipt before continuing".into(),
+            ));
+        }
+
+        let [skill_vol, in_vol, out_vol] = skill_script_volume_names(identity);
+        let volume_labels = HashMap::from([
+            ("io.elitea.code.job".into(), identity.job_key.clone()),
+            (
+                "io.elitea.code.request".into(),
+                identity.request_digest.clone(),
+            ),
+        ]);
+        for (vol, role) in [
+            (&skill_vol, "skill"),
+            (&in_vol, "in"),
+            (&out_vol, "out"),
+        ] {
+            let mut labels = volume_labels.clone();
+            labels.insert("io.elitea.skill.volume".into(), role.into());
+            if let Err(e) = self
+                .client
+                .create_volume(bollard::volume::CreateVolumeOptions {
+                    name: vol.clone(),
+                    driver: "local".into(),
+                    labels,
+                    ..Default::default()
+                })
+                .await
+            {
+                let _ = self.remove_skill_script_volumes(identity).await;
+                return Err(SandboxError::ExecutionFailed(format!(
+                    "Skill volume creation failed: {e}"
+                )));
+            }
+        }
+
+        let hydrator_name = format!("elitea-skill-hydrate-{}", identity.job_key);
+        let _ = self
+            .client
+            .remove_container(
+                &hydrator_name,
+                Some(RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
+            .await;
+
+        let hydrator_host = skill_script_hydrator_host_config(
+            self.build_host_config(),
+            &skill_vol,
+            &in_vol,
+            &out_vol,
+        );
+        let hydrator = self
+            .client
+            .create_container(
+                Some(CreateContainerOptions {
+                    name: hydrator_name.clone(),
+                    platform: None,
+                }),
+                Config {
+                    image: Some(image.clone()),
+                    user: Some("0:0".into()),
+                    env: Some(Vec::new()),
+                    entrypoint: Some(Vec::new()),
+                    cmd: Some(vec!["sleep".into(), "60".into()]),
+                    host_config: Some(hydrator_host),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(|e| {
+                SandboxError::ExecutionFailed(format!("Skill hydrator creation failed: {e}"))
+            })?;
+        let hydrator_id = hydrator.id;
+        let hydrate_res = async {
+            self.client
+                .start_container::<String>(&hydrator_id, None)
+                .await
+                .map_err(|e| {
+                    SandboxError::ExecutionFailed(format!("Skill hydrator start failed: {e}"))
+                })?;
+            // Set 0700 while /workspace/out is still root-owned so CAP_FOWNER is unnecessary,
+            // then hand ownership to uid/gid 65534 before hydrating any untrusted tar bytes.
+            let (_, _, chmod_exit) = self
+                .exec_in_container(&hydrator_id, vec!["chmod", "0700", "/workspace/out"], None, None)
+                .await?;
+            if chmod_exit != 0 {
+                return Err(SandboxError::ExecutionFailed(
+                    "Skill out dir mode init failed".into(),
+                ));
+            }
+            let (_, _, chown_exit) = self
+                .exec_in_container(
+                    &hydrator_id,
+                    vec!["chown", "65534:65534", "/workspace/out"],
+                    None,
+                    None,
+                )
+                .await?;
+            if chown_exit != 0 {
+                return Err(SandboxError::ExecutionFailed(
+                    "Skill out dir ownership init failed".into(),
+                ));
+            }
+            self.client
+                .upload_to_container(
+                    &hydrator_id,
+                    Some(bollard::container::UploadToContainerOptions {
+                        path: "/workspace/skill",
+                        ..Default::default()
+                    }),
+                    skill_tar.to_vec().into(),
+                )
+                .await
+                .map_err(|e| {
+                    SandboxError::ExecutionFailed(format!("Skill package upload failed: {e}"))
+                })?;
+            self.client
+                .upload_to_container(
+                    &hydrator_id,
+                    Some(bollard::container::UploadToContainerOptions {
+                        path: "/workspace/in",
+                        ..Default::default()
+                    }),
+                    input_tar.to_vec().into(),
+                )
+                .await
+                .map_err(|e| {
+                    SandboxError::ExecutionFailed(format!("Skill input upload failed: {e}"))
+                })?;
+            Ok::<(), SandboxError>(())
+        }
+        .await;
+        let _ = self
+            .client
+            .remove_container(
+                &hydrator_id,
+                Some(RemoveContainerOptions {
+                    force: true,
+                    ..Default::default()
+                }),
+            )
+            .await;
+        if let Err(err) = hydrate_res {
+            let _ = self.remove_skill_script_volumes(identity).await;
+            return Err(err);
+        }
+
+        let mut host_config = self.build_host_config();
+        host_config.network_mode = Some("none".into());
+        host_config.readonly_rootfs = Some(true);
+        host_config.cap_drop = Some(vec!["ALL".into()]);
+        host_config.security_opt = Some(vec!["no-new-privileges:true".into()]);
+        host_config.tmpfs = Some(skill_script_tmpfs_config(tmpfs_bytes));
+        host_config.mounts = Some(vec![
+            bollard::models::Mount {
+                target: Some("/workspace/skill".into()),
+                source: Some(skill_vol),
+                typ: Some(bollard::models::MountTypeEnum::VOLUME),
+                read_only: Some(true),
+                ..Default::default()
+            },
+            bollard::models::Mount {
+                target: Some("/workspace/in".into()),
+                source: Some(in_vol),
+                typ: Some(bollard::models::MountTypeEnum::VOLUME),
+                read_only: Some(true),
+                ..Default::default()
+            },
+            bollard::models::Mount {
+                target: Some("/workspace/out".into()),
+                source: Some(out_vol),
+                typ: Some(bollard::models::MountTypeEnum::VOLUME),
+                read_only: Some(false),
+                ..Default::default()
+            },
+        ]);
+        host_config.log_config = Some(bollard::models::HostConfigLogConfig {
+            typ: Some("local".into()),
+            config: Some(HashMap::from([
+                ("max-size".into(), "8m".into()),
+                ("max-file".into(), "1".into()),
+                ("compress".into(), "false".into()),
+            ])),
+        });
+
+        let labels = HashMap::from([
+            ("io.elitea.code.job".into(), identity.job_key.clone()),
+            (
+                "io.elitea.code.request".into(),
+                identity.request_digest.clone(),
+            ),
+            ("io.elitea.skill.mode".into(), "skill-script".into()),
+        ]);
+        let container = match self
+            .client
+            .create_container(
+                Some(CreateContainerOptions {
+                    name: identity.container_name(),
+                    platform: None,
+                }),
+                Config {
+                    image: Some(image),
+                    env: Some(Vec::new()),
+                    labels: Some(labels),
+                    user: Some("65534:65534".into()),
+                    entrypoint: Some(Vec::new()),
+                    cmd: Some(vec![
+                        "sh".into(),
+                        "-c".into(),
+                        "while [ ! -f /workspace/.elitea-dispatch ]; do sleep 0.1; done; exec /usr/local/bin/elitea-code-runner".into(),
+                    ]),
+                    working_dir: Some("/workspace".into()),
+                    host_config: Some(host_config),
+                    ..Default::default()
+                },
+            )
+            .await
+        {
+            Ok(container) => container,
+            Err(e) => {
+                let _ = self.remove_skill_script_volumes(identity).await;
+                return Err(SandboxError::ExecutionFailed(format!(
+                    "Skill container creation failed: {e}"
+                )));
+            }
+        };
+        let container_id = container.id;
+        let provision = async {
+            self.client
+                .start_container::<String>(&container_id, None)
+                .await
+                .map_err(|e| {
+                    SandboxError::ExecutionFailed(format!("Skill container start failed: {e}"))
+                })?;
+            for entry in &manifest.entries {
+                self.provision_entry(&container_id, entry).await?;
+            }
+            let (_, _, status) = self
+                .exec_in_container(
+                    &container_id,
+                    vec![
+                        "sh",
+                        "-c",
+                        "printf '%s' \"$1\" > /workspace/.elitea-ready",
+                        "sandbox-ready",
+                        &identity.request_digest,
+                    ],
+                    None,
+                    None,
+                )
+                .await?;
+            if status != 0 {
+                return Err(SandboxError::ExecutionFailed(
+                    "Skill script readiness marker could not be recorded".into(),
+                ));
+            }
+            Ok::<(), SandboxError>(())
+        };
+        let failure = match tokio::time::timeout(self.command_timeout, provision).await {
+            Ok(Ok(())) => None,
+            Ok(Err(error)) => Some(error),
+            Err(_) => Some(SandboxError::ExecutionFailed(
+                "Skill script preparation timed out".into(),
+            )),
+        };
+        if let Some(error) = failure {
+            DockerSession {
+                container_id,
+                client: self.client.clone(),
+                command_timeout: self.command_timeout,
+            }
+            .kill_workload()
+            .await?;
+            return Err(error);
+        }
+
+        let session_id = identity.container_name();
+        let handle = SessionHandle::new(&session_id);
+        self.sessions.write().await.insert(session_id, container_id);
+        Ok(handle)
+    }
+
+    /// Download `/workspace/out` as a raw TAR stream from a stopped skill-script
+    /// container before cleanup removes its runtime and volumes.
+    pub async fn download_skill_outputs(
+        &self,
+        identity: &CodeJobIdentity,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, SandboxError> {
+        let job = self.observe_code_job(identity).await?.ok_or_else(|| {
+            SandboxError::ExecutionFailed(
+                "Skill script runtime is absent; cannot export outputs".into(),
+            )
+        })?;
+        if job.running {
+            return Err(SandboxError::ExecutionFailed(
+                "Skill script runtime is still running; outputs are not finalized".into(),
+            ));
+        }
+        let read = async {
+            let mut stream = self.client.download_from_container(
+                &job.container_id,
+                Some(bollard::container::DownloadFromContainerOptions {
+                    path: "/workspace/out",
+                }),
+            );
+            let mut tar_bytes = Vec::new();
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.map_err(|e| {
+                    SandboxError::ExecutionFailed(format!("Skill output export failed: {e}"))
+                })?;
+                if tar_bytes.len().saturating_add(chunk.len()) > max_bytes {
+                    return Err(SandboxError::ExecutionFailed(
+                        "Skill output archive exceeds size bound".into(),
+                    ));
+                }
+                tar_bytes.extend_from_slice(&chunk);
+            }
+            Ok(tar_bytes)
+        };
+        tokio::time::timeout(Duration::from_secs(30), read)
+            .await
+            .map_err(|_| SandboxError::ExecutionFailed("Skill output export timed out".into()))?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skill_script_tmpfs_config_sets_uid_gid_mode_and_clamps_bounds() {
+        let low = skill_script_tmpfs_config(0);
+        assert_eq!(
+            low.get("/workspace").map(String::as_str),
+            Some("rw,nosuid,nodev,size=32m,uid=65534,gid=65534,mode=0700")
+        );
+        assert_eq!(
+            low.get("/workspace/tmp").map(String::as_str),
+            Some("rw,noexec,nosuid,nodev,size=1m,uid=65534,gid=65534,mode=0700")
+        );
+
+        let high = skill_script_tmpfs_config(512 * 1024 * 1024);
+        assert_eq!(
+            high.get("/workspace/tmp").map(String::as_str),
+            Some("rw,noexec,nosuid,nodev,size=128m,uid=65534,gid=65534,mode=0700")
+        );
+
+        let exact = skill_script_tmpfs_config(64 * 1024 * 1024);
+        assert_eq!(
+            exact.get("/workspace/tmp").map(String::as_str),
+            Some("rw,noexec,nosuid,nodev,size=64m,uid=65534,gid=65534,mode=0700")
+        );
+    }
+
+    #[test]
+    fn skill_script_hydrator_host_config_is_airgapped_ro_and_only_adds_chown() {
+        let mut base = host_config(None, None, DEFAULT_NETWORK_MODE, Some(DEFAULT_PIDS_LIMIT));
+        base.tmpfs = Some(HashMap::from([(
+            "/workspace".into(),
+            "rw,noexec,nosuid,nodev,size=256m,uid=10001,gid=10001,mode=0700".into(),
+        )]));
+        let cfg = skill_script_hydrator_host_config(base, "skill-v", "in-v", "out-v");
+        assert_eq!(cfg.network_mode.as_deref(), Some("none"));
+        assert_eq!(cfg.readonly_rootfs, Some(true));
+        assert_eq!(cfg.cap_drop.as_deref(), Some(&["ALL".to_owned()][..]));
+        assert_eq!(cfg.cap_add.as_deref(), Some(&["CHOWN".to_owned()][..]));
+        assert_eq!(
+            cfg.security_opt.as_deref(),
+            Some(&["no-new-privileges:true".to_owned()][..])
+        );
+        assert_eq!(
+            cfg.tmpfs
+                .as_ref()
+                .and_then(|m| m.get("/workspace"))
+                .map(String::as_str),
+            Some("rw,noexec,nosuid,nodev,size=1m,uid=0,gid=0,mode=0700")
+        );
+        let targets: Vec<Option<&str>> = cfg
+            .mounts
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| m.target.as_deref())
+            .collect();
+        assert_eq!(
+            targets,
+            vec![
+                Some("/workspace/skill"),
+                Some("/workspace/in"),
+                Some("/workspace/out")
+            ]
+        );
+    }
 }

@@ -277,6 +277,53 @@ impl AttachmentLibrary {
         self.source.get().is_some()
     }
 
+    /// Resolve a conversation attachment by its canonical `att-...` id, exact
+    /// object key, or trailing filename from either current-turn attachments or
+    /// the lazily cached conversation listing.
+    pub(crate) async fn resolve_reference(
+        &self,
+        id_or_name: &str,
+    ) -> Option<(String, AttachmentReference)> {
+        let needle = id_or_name.trim();
+        if needle.is_empty() {
+            return None;
+        }
+        if let Some(current) = self.current_turn.get() {
+            if let Some(reference) = current.get(needle) {
+                return Some((needle.to_owned(), reference.clone()));
+            }
+            for (id, reference) in current {
+                let tail = reference
+                    .name()
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(reference.name());
+                if reference.name() == needle || tail == needle {
+                    return Some((id.clone(), reference.clone()));
+                }
+            }
+        }
+        if let Ok(listing) = self.listed().await {
+            for item in listing.attachments {
+                let id = attachment_id(&item.reference);
+                let tail = item
+                    .reference
+                    .name()
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(item.reference.name());
+                if id == needle
+                    || item.reference.name() == needle
+                    || tail == needle
+                    || super::skills_runtime::strip_skill_output_prefix(tail) == needle
+                {
+                    return Some((id, item.reference));
+                }
+            }
+        }
+        None
+    }
+
     /// The toolset for this turn.
     pub(crate) fn toolset(self: &Arc<Self>) -> Arc<dyn Toolset> {
         let mut tools: Vec<Arc<dyn Tool>> = Vec::new();

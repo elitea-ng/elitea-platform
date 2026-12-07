@@ -7,6 +7,7 @@ mod code_platform_launch;
 mod code_platform_mailbox;
 mod code_platform_signature;
 mod code_prepared_extensions;
+mod skill_script_exec;
 mod workspace_content;
 // PID-1 owns hydration; this binary only verifies the retained workspace entry.
 #[allow(dead_code)]
@@ -192,6 +193,36 @@ fn main() {
             std::process::exit(2);
         }
         return;
+    }
+    if std::env::args().skip(1).collect::<Vec<_>>() == [REQUEST]
+        && let Ok(bytes) = code_platform_launch::read_fixed(REQUEST, LIMIT as usize)
+        && let Ok(request) = serde_json::from_slice::<serde_json::Value>(&bytes)
+        && request.get("revision").and_then(serde_json::Value::as_u64) == Some(6)
+        && request.get("skill_script").is_some()
+    {
+        if code_prepared_extensions::base_revision(&request).is_err() {
+            eprintln!("Code skill script revision validation failed");
+            std::process::exit(2);
+        }
+        match skill_script_exec::run_from_request(&request) {
+            Ok(receipt) => {
+                let encoded =
+                    serde_json::to_vec(&receipt).unwrap_or_else(|_| std::process::exit(2));
+                use std::io::Write as _;
+                let mut out = std::io::stdout().lock();
+                if out.write_all(&encoded).is_err()
+                    || out.write_all(b"\n").is_err()
+                    || out.flush().is_err()
+                {
+                    std::process::exit(2);
+                }
+                return;
+            }
+            Err(err) => {
+                eprintln!("Code skill script execution failed: {err}");
+                std::process::exit(2);
+            }
+        }
     }
     let (mut command, binding) = match prepare() {
         Ok(value) => value,
