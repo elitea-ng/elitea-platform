@@ -982,3 +982,283 @@ async fn a_cancelled_sign_in_stops_waiting_and_stores_nothing() {
     // Cancelling with nothing waiting is harmless.
     h.service.cancel_sign_in();
 }
+
+/// The assembler key route of the contract (`v2.yaml`, the mock source):
+/// its operation object, read from the route's own block of the spec (the
+/// whole spec is not parsed: the block is self-contained).
+fn assembler_key_operation(method: &str) -> serde_json::Value {
+    const ROUTE: &str = "  /auth/native/devices/{device_id}/assembler_key:\n";
+    let spec = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../services/elitea-main/api/openapi/v2.yaml"
+    ))
+    .expect("the contract")
+    // A Windows checkout may write the file with CRLF line endings.
+    .replace("\r\n", "\n");
+    let start = spec
+        .find(ROUTE)
+        .expect("the assembler key route in v2.yaml");
+    let rest = &spec[start + ROUTE.len()..];
+    let end = rest
+        .match_indices("\n  /")
+        .next()
+        .map_or(rest.len(), |(at, _)| at);
+    let block: String = rest[..end]
+        .lines()
+        .map(|line| line.strip_prefix("    ").unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let route: serde_json::Value = serde_yaml_ng::from_str(&block).expect("the route's YAML");
+    route[method].clone()
+}
+
+/// The `application/json` example of a response of `operation`.
+fn response_example(operation: &serde_json::Value, status: &str) -> serde_json::Value {
+    let example = operation["responses"][status]["content"]["application/json"]["example"].clone();
+    assert!(example.is_object(), "v2.yaml has an example for {status}");
+    example
+}
+
+/// The contract's own registration example verifies: the desktop's proof
+/// format (`AssemblerKeyProofMessage`) and the contract agree, for the device
+/// the conformance vector names.
+#[test]
+fn the_contract_registration_example_is_a_valid_proof() {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let put = assembler_key_operation("put");
+    let example = &put["requestBody"]["content"]["application/json"]["example"];
+    let vector: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../conformance/nativeclient/assembler-signature.json"
+    ))
+    .unwrap();
+    assert_eq!(example["public_key"], vector["public_key"]);
+    let public_key = example["public_key"].as_str().unwrap();
+    let key: [u8; 32] = URL_SAFE_NO_PAD
+        .decode(public_key)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let proof: [u8; 64] = URL_SAFE_NO_PAD
+        .decode(example["proof"].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let device = vector["device_id"].as_str().unwrap();
+    let message = format!("elitea-assembler-key-v1\n{device}\n{public_key}");
+    ed25519_dalek::VerifyingKey::from_bytes(&key)
+        .unwrap()
+        .verify_strict(
+            message.as_bytes(),
+            &ed25519_dalek::Signature::from_bytes(&proof),
+        )
+        .expect("the contract example proves its key");
+}
+
+/// A deployment with the assembler key route of E9.10a, mocked from the
+/// contract (`v2.yaml`): the request carries exactly the members the
+/// registration schema requires (it allows no other), the proof is an
+/// Ed25519 signature by the key over `elitea-assembler-key-v1`, the
+/// lower-case device id and the key as unpadded base64url, and the answers
+/// are the contract's 200, 400 and 404 examples; 404 and a revoked refresh
+/// once `revoked` is set (revoking the device deletes its key on the
+/// server). Every accepted key is pushed to `registered`.
+fn assembler_deployment(
+    revoked: Arc<std::sync::atomic::AtomicBool>,
+    registered: Arc<std::sync::Mutex<Vec<String>>>,
+) -> Box<Handler> {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let put = assembler_key_operation("put");
+    let (ok, invalid, not_found) = (
+        response_example(&put, "200"),
+        response_example(&put, "400"),
+        response_example(&put, "404"),
+    );
+    let schema = put["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+        .as_str()
+        .expect("the registration schema");
+    assert_eq!(
+        schema,
+        "#/components/schemas/NativeAssemblerKeyRegistration"
+    );
+    let mut members: Vec<String> = put["requestBody"]["content"]["application/json"]["example"]
+        .as_object()
+        .expect("the registration example")
+        .keys()
+        .cloned()
+        .collect();
+    members.sort_unstable();
+    Box::new(move |req, form| {
+        let gone = revoked.load(Ordering::SeqCst);
+        if req.path == "/api/v2/auth/native/devices/dev-1/assembler_key" {
+            assert_eq!(req.method, "PUT");
+            if gone {
+                return Some(Res::json(404, &not_found));
+            }
+            assert!(
+                req.headers["authorization"].starts_with("Bearer access-for-"),
+                "the device credential registers the key"
+            );
+            let body: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_str(&req.body).expect("a JSON object");
+            let mut sent: Vec<&str> = body.keys().map(String::as_str).collect();
+            sent.sort_unstable();
+            assert_eq!(sent, members, "exactly the contract's members");
+            let public_key = body["public_key"].as_str().unwrap();
+            let Some(key) = URL_SAFE_NO_PAD
+                .decode(public_key)
+                .ok()
+                .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+            else {
+                return Some(Res::json(400, &invalid));
+            };
+            let Some(proof) = URL_SAFE_NO_PAD
+                .decode(body["proof"].as_str().unwrap_or_default())
+                .ok()
+                .and_then(|bytes| <[u8; 64]>::try_from(bytes).ok())
+            else {
+                return Some(Res::json(400, &invalid));
+            };
+            let message = format!("elitea-assembler-key-v1\ndev-1\n{public_key}");
+            let verified = ed25519_dalek::VerifyingKey::from_bytes(&key).is_ok_and(|key| {
+                key.verify_strict(
+                    message.as_bytes(),
+                    &ed25519_dalek::Signature::from_bytes(&proof),
+                )
+                .is_ok()
+            });
+            if !verified {
+                return Some(Res::json(400, &invalid));
+            }
+            registered.lock().unwrap().push(public_key.to_owned());
+            return Some(Res::json(200, &ok));
+        }
+        if req.path == "/api/v2/auth/native/token" {
+            return Some(match form.get("grant_type").map(String::as_str) {
+                Some("authorization_code") => Res::json(200, &tokens("refresh-1")),
+                Some("refresh_token") if gone => {
+                    Res::json(401, &json!({"error": "device_revoked"}))
+                }
+                Some("refresh_token") => Res::json(200, &tokens("refresh-2")),
+                _ => Res::json(400, &json!({"error": "unsupported_grant_type"})),
+            });
+        }
+        if req.path == "/api/v2/auth/native/revoke" {
+            return Some(Res::json(200, &json!({})));
+        }
+        None
+    })
+}
+
+/// ADR-0058 E9.10b, through the real sign-in: the first sign-in makes the
+/// device's key, keeps it in its (in-memory) credentials slot and registers it; a
+/// signature is made only once it is registered; sign-out deletes it and the
+/// next sign-in registers a new one; a device revoked on the server ends the
+/// session and the key with it. No log line holds key bytes.
+#[tokio::test]
+async fn sign_in_registers_the_assembler_key_and_sign_out_or_a_revoke_deletes_it() {
+    crate::testutil::capture_log();
+    let revoked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let registered = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let server = deployment(assembler_deployment(revoked.clone(), registered.clone())).await;
+    let mut h = harness(approve_with(server.origin.clone()));
+    let key_slot = Arc::new(crate::assembler_key::testing::MemoryStore::default());
+    h.service = AuthService::new(AuthConfig {
+        store: h.credentials.clone(),
+        pending_revokes: h.pending.clone(),
+        files: SettingsFiles::new(h.dir.clone()),
+        tokens: TokenEndpoint::new("0.1.0").unwrap(),
+        opener: h.browser.clone(),
+        build_client_id: None,
+        runtime_client_id: None,
+    })
+    .with_deadline(Duration::from_secs(10))
+    .with_assembler_keys(crate::assembler_key::testing::keys(&key_slot))
+    .into();
+    h.service.connect(&server.origin).await.unwrap();
+    assert_eq!(
+        h.service.assembler_signature("exec-1", b"{}", "user_turn"),
+        None
+    );
+
+    h.service.sign_in().await.unwrap();
+    assert!(key_slot.holds(), "the key is in its slot");
+    let first = registered.lock().unwrap().clone();
+    assert_eq!(first.len(), 1, "registered once after the sign-in");
+    assert!(
+        h.service
+            .assembler_signature("exec-1", b"{}", "user_turn")
+            .is_some()
+    );
+    // Registered: a later call (launch, before a request) sends nothing.
+    h.service.ensure_assembler_key().await;
+    assert_eq!(registered.lock().unwrap().len(), 1);
+    // The key is never in the session's slot (only in its own).
+    let record = key_slot.item.lock().unwrap().clone().unwrap();
+    let seed = record.rsplit('\n').next().unwrap().to_owned();
+    assert!(!h.credentials.raw().unwrap().contains(&seed));
+
+    assert!(sign_out_and_deliver(&h.service).await);
+    assert!(!key_slot.holds(), "sign-out deletes the key");
+    assert_eq!(
+        h.service.assembler_signature("exec-2", b"{}", "user_turn"),
+        None
+    );
+
+    h.service.sign_in().await.unwrap();
+    let both = registered.lock().unwrap().clone();
+    assert_eq!(both.len(), 2, "the new sign-in registers a key");
+    assert_ne!(both[0], both[1], "a new key");
+
+    // The device is revoked on the server: its key is gone there, the next
+    // refresh ends the session here, and the key is deleted with it.
+    revoked.store(true, Ordering::SeqCst);
+    assert_eq!(h.service.refresh().await.unwrap(), RefreshResult::Ended);
+    assert!(!key_slot.holds(), "an ended session deletes the key");
+    assert_eq!(
+        h.service.assembler_signature("exec-3", b"{}", "user_turn"),
+        None
+    );
+
+    // No log line of the run holds a key's seed.
+    let logs = crate::testutil::LOG.lock().unwrap().clone();
+    assert!(
+        logs.iter().all(|line| !line.contains(&seed)),
+        "a log line holds key bytes"
+    );
+    assert!(
+        logs.iter()
+            .any(|line| line.contains("assembler key is registered")),
+        "the capture saw the sign-in's log lines"
+    );
+}
+
+/// A wipe deletes the assembler key too.
+#[tokio::test]
+async fn a_wipe_deletes_the_assembler_key() {
+    let server = deployment(assembler_deployment(Arc::default(), Arc::default())).await;
+    let mut h = harness(approve_with(server.origin.clone()));
+    let key_slot = Arc::new(crate::assembler_key::testing::MemoryStore::default());
+    h.service = AuthService::new(AuthConfig {
+        store: h.credentials.clone(),
+        pending_revokes: h.pending.clone(),
+        files: SettingsFiles::new(h.dir.clone()),
+        tokens: TokenEndpoint::new("0.1.0").unwrap(),
+        opener: h.browser.clone(),
+        build_client_id: None,
+        runtime_client_id: None,
+    })
+    .with_deadline(Duration::from_secs(10))
+    .with_assembler_keys(crate::assembler_key::testing::keys(&key_slot))
+    .into();
+    h.service.connect(&server.origin).await.unwrap();
+    h.service.sign_in().await.unwrap();
+    assert!(key_slot.holds());
+    h.service.wipe().await.unwrap();
+    assert!(!key_slot.holds());
+    assert_eq!(
+        h.service.assembler_signature("exec", b"{}", "user_turn"),
+        None
+    );
+}

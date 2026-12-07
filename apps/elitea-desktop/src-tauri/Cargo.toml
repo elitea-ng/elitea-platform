@@ -39,6 +39,13 @@ sha2 = "0.11"
 # The per-turn keyed digest of typed text (computer use, ADR-0047 decision 9).
 hmac = "0.13.0"
 base64 = "0.23"
+# The desktop assembler key (ADR-0058 E9.10b, src/assembler_key.rs): the
+# per-device Ed25519 key that signs local-turn model requests. Safe Rust
+# (BSD-3-Clause); its private key zeroes itself when dropped.
+ed25519-dalek = "3.0"
+# Zeroes the buffers that hold the assembler key's seed (its record
+# in the credentials file) when dropped. Already in the tree through ed25519-dalek.
+zeroize = "1"
 bytes = "1"
 percent-encoding = "2"
 rand = "0.10"
@@ -182,6 +189,9 @@ tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 # The opener plugin's own matcher, so the capability's URL globs are tested as the plugin reads them.
 glob = "0.3"
+# The assembler key route's mock reads its examples from the contract
+# (v2.yaml; ADR-0058 E9.10b). Already in the tree through agent-runtime.
+serde_yaml_ng = "0.10.0"
 
 # The runtime's patched-adk guard (libs/rust/agent-runtime/src/lib.rs) needs
 # the same patches every workspace that links it applies

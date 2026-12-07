@@ -77,7 +77,7 @@ func TestIncomingTraceparentMakesTheGatewaySpanItsChild(t *testing.T) {
 
 	var server []string
 	wantParent, _ := trace.SpanIDFromHex(testParentSpan)
-	for _, span := range sr.Ended() {
+	for _, span := range endedWithServerSpan(t, sr) {
 		if span.SpanKind() != trace.SpanKindServer {
 			continue
 		}

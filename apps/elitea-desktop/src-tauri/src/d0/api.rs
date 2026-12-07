@@ -50,6 +50,19 @@ pub trait Credentials: Send + Sync {
     /// sign-in), `None` when signed out. A sign-out, a new sign-in or
     /// another deployment changes it; a token refresh does not.
     fn identity(&self) -> Option<String>;
+    /// The assembler signature of one local-turn model request (ADR-0058
+    /// E9.10b, `crate::assembler_key`): unpadded base64url Ed25519 over the
+    /// execution id, the digest of `body` (the exact bytes sent) and
+    /// `part_kinds`. `None`, the default, for a device with no registered
+    /// key: the request goes unsigned.
+    fn assembler_signature(
+        &self,
+        _execution_id: &str,
+        _body: &[u8],
+        _part_kinds: &str,
+    ) -> Option<String> {
+        None
+    }
 }
 
 fn identity_changed() -> ApiError {
@@ -109,6 +122,18 @@ impl Credentials for PinnedCredentials {
 
     fn identity(&self) -> Option<String> {
         self.inner.identity()
+    }
+
+    /// Signed only under the identity the turn started with.
+    fn assembler_signature(
+        &self,
+        execution_id: &str,
+        body: &[u8],
+        part_kinds: &str,
+    ) -> Option<String> {
+        self.check().ok()?;
+        self.inner
+            .assembler_signature(execution_id, body, part_kinds)
     }
 }
 

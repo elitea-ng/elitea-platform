@@ -11,6 +11,7 @@
 mod acp;
 mod activity;
 mod app_events;
+mod assembler_key;
 mod attention;
 mod aumid;
 mod auth;
@@ -263,7 +264,11 @@ pub fn run() {
                 opener: Arc::new(SystemBrowser(app.handle().clone())),
                 build_client_id: BUILD_CLIENT_ID,
                 runtime_client_id: std::env::var("ELITEA_DESKTOP_CLIENT_ID").ok(),
-            });
+            })
+            // The device's assembler key, in the same owner-only credentials
+            // file, on a signed release build only (ADR-0058 E9.10b,
+            // src/assembler_key.rs).
+            .with_assembler_keys(assembler_key::AssemblerKeys::in_credentials(&credentials));
             let auth = Arc::new(auth);
             {
                 let auth = auth.clone();
@@ -301,6 +306,9 @@ pub fn run() {
                         Ok(_) => log::debug!("launch token ready in {:?}", started.elapsed()),
                         Err(error) => log::debug!("launch token not ready: {error}"),
                     }
+                    // A key the last run could not register, or a device the
+                    // session changed to (no-op when it is registered).
+                    auth.ensure_assembler_key().await;
                 });
             }
             // Local work (ADR-0029 D0): workspaces and the local agent turn.

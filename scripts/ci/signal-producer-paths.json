@@ -58,6 +58,16 @@
         "services/elitea-main/internal/infra/db/repos/agent_workforce_ladder.go",
         "services/elitea-main/internal/infra/db/repos/local_turns_unattended.go"
       ]
+    },
+    {
+      "name": "desktop-device",
+      "note": "The device signals of a desktop local turn commit at the signal contract (ADR-0058 E9.8b #2700): the hook the commit runs after its step records, the step reader, the producer and the commit's store; registered in the journey as desktop-device (internal/securitysignal/signaltest/device_signals.go). The contract gate of the desktop tool.approval_rejected is in runtime-safety's approval_ledger.go.",
+      "paths": [
+        "services/elitea-main/internal/application/localturn/device_signals.go",
+        "services/elitea-main/internal/securitysignal/device_signals.go",
+        "services/elitea-main/internal/infra/db/repos/local_turns.go",
+        "services/elitea-main/internal/infra/db/repos/local_turn_steps.go"
+      ]
     }
   ]
 }

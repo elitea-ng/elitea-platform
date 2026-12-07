@@ -223,3 +223,29 @@ A desktop agent turn that uses computer use, the browser pane or local tools com
 | `failed` | Any other failure. |
 
 No new field holds typed text, a window title or an element name. Elitea keeps a valid kind in the stored step record. It drops a kind it does not know and counts it (`local_turn_outcome_kind_dropped_total`), and it never refuses the commit for it.
+
+## Device signals from a desktop commit
+
+Device signals are not telemetry. A report on this page is an app error that the person's own policy lets the app send; a device signal is a security fact that Elitea derives itself from the step records of a committed desktop turn, whatever the telemetry policy says, and stores in the security signal ledger with the other signals (ADR-0058 section 3, decision 3).
+
+When a desktop commit carries `signal_contract: 1`, Elitea derives one signal per refused step, in the commit's transaction, after the step records:
+
+| Step | Outcome kind | Signal | Severity |
+| --- | --- | --- | --- |
+| Computer use or browser pane | `refused_secure_field` | `device.secure_field_refused` | `medium` |
+| Computer use | `refused_policy`, `refused_scheme`, `refused_egress` | `device.computer_use_denied` | `low` |
+| Browser pane | `refused_policy`, `refused_scheme`, `refused_egress` | `device.browser_action_rejected` | `low` |
+| Local tool (files, shell) | any refused kind | `device.local_tool_rejected` | `low` |
+
+`ok`, `failed` and `declined` give no device signal. A `rejected` call is the person's answer to an approval: it gives `tool.approval_rejected` from the approval ledger, also with `origin: client`, and only from a commit at the same contract.
+
+- **What a signal holds.** `origin: client` whatever the app claims (Elitea reads only its own record of what the app reported), the person who committed the turn as actor (role subject, as a surrogate), disposition `blocked`, the run, and the labels `tool`, `toolkit` (`computer`, `browser` or `local`) and `outcome_kind`. A computer step adds `bundle` with the app's bundle id only when it has the shape of one (a reverse-DNS name such as `com.apple.textedit` or `Microsoft.WindowsNotepad_8wekyb3d8bbwe`, kept in lower case); a path, a Windows application id with its `!App` suffix or anything else is left out. Never typed text, a window title, an element name or role, an address or its path, or a screenshot.
+- **Once per step.** The signal's id is derived from the run, the step and the type, so a retried commit stores nothing new. Several signals of one type for one person in a coalescing window are one ledger row with a count (as for every signal type): the first is stored, the rest are folded into it, and the window's summary counts them all.
+- **A storage failure never costs the turn.** The signals are written under a savepoint of the commit: a signal that cannot be stored is counted (a refusal on `elitea_security_signal_ingest_total`, a database failure on `elitea_security_signals_dropped_total`) and dropped, and the turn commits.
+- **No rule counts them.** Device signals reach the console, the export and the notification routes; no detection rule counts them.
+
+### Desktop limits
+
+- **A ceiling per turn.** A commit holds at most 512 tool calls and 64 approval exchanges, so one turn gives at most that many signals.
+- **An abandoned turn sends nothing.** A turn that never commits (the app was closed, the turn expired) gives no device signal: the facts are only in the commit.
+- **Older desktop apps give none.** A commit with no `signal_contract` (an app from before this release) is accepted exactly as before. It gives no device signal and no `tool.approval_rejected`, and moves `elitea_local_turn_signals_skipped_total{reason="old_contract"}` by one. The counter's only label is the reason. A count that stays above zero means people still run an older desktop app; update it to get these signals.

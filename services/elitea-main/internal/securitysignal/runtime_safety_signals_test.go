@@ -44,9 +44,20 @@ func TestApprovalRejectedSignal(t *testing.T) {
 	if again.EventID != in.EventID || in.EventID == rejectedEvent("root").ID {
 		t.Fatalf("event ids %s / %s", in.EventID, again.EventID)
 	}
-	desk, _ := DeriveApprovalRejectedSignal(rejectedEvent("desktop"))
-	if desk.Origin != OriginClient {
-		t.Fatalf("desktop origin = %q", desk.Origin)
+	// A desktop rejection gives a signal only from a commit at the signal
+	// contract (E9.8b), and then with origin client.
+	deskEvent := rejectedEvent("desktop")
+	deskEvent.Reasons = append(deskEvent.Reasons, ApprovalSignalContractReason+"1")
+	desk, ok := DeriveApprovalRejectedSignal(deskEvent)
+	if !ok || desk.Origin != OriginClient {
+		t.Fatalf("desktop at the contract = %+v, %t; want origin client", desk, ok)
+	}
+	for _, reasons := range [][]string{nil, {ApprovalSignalContractReason + "0"}, {ApprovalSignalContractReason + "x"}} {
+		old := rejectedEvent("desktop")
+		old.Reasons = append(old.Reasons, reasons...)
+		if in, ok := DeriveApprovalRejectedSignal(old); ok {
+			t.Fatalf("a desktop rejection with reasons %v gave %+v; want none below the contract", reasons, in)
+		}
 	}
 	system := rejectedEvent("root")
 	system.PrincipalRef = "system:elitea-main"

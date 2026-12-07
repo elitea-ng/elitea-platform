@@ -254,6 +254,37 @@ precedence: the `ELITEA_DESKTOP_CLIENT_ID` environment variable at run time,
   on every keychain read. The keychain item older builds wrote is never read
   (reading it is what prompted); see "Upgrading from a keychain build".
 
+- **The assembler key lives beside the session** (ADR-0058,
+  `src-tauri/src/assembler_key.rs`). A signed release build makes one
+  Ed25519 key per device on the first sign-in and keeps its seed in the
+  `assembler-key` slot of the same owner-only `credentials.json` (the
+  `0700` directory, the `0600` file, the atomic replace and the cross-process
+  lock above; never the OS keychain, for the same reason as the session). It
+  registers the public half with the deployment
+  (`PUT /api/v2/auth/native/devices/{device_id}/assembler_key`, with a proof
+  that it holds the key), registers it again when the session names another
+  device, and deletes it on sign-out, on wipe and when the session ends (a
+  revoked device). Each local-turn model request then carries
+  `X-Elitea-Part-Kinds` (the kind of every message: `user_turn`,
+  `tool_result`, `envelope`) and `X-Elitea-Assembler-Signature`, an Ed25519
+  signature over the device id, the execution id, the SHA-256 of the exact
+  body bytes sent and the part kinds (vector:
+  `conformance/nativeclient/assembler-signature.json`). Nothing reads the
+  key back: no host command, event, log line or serialised struct carries
+  it, and the buffers that held its seed are zeroed. Only a release build
+  marked signed at build time (`ELITEA_DESKTOP_SIGNED_RELEASE=1`, set by the
+  packaging workflow for a build signed with a stable identity) has a key:
+  an unsigned build attests nothing. Such a build has no key and sends
+  unsigned requests, which the gateway treats as caller text. The file's
+  permissions are the protection, as for the refresh token: any process
+  running as you can read it. The key proves which binary built a request,
+  not who wrote its parts: you still control the local tools and files. The
+  app and its ACP agent mode read the record again under the file's lock
+  before a key is made or registered, so they share one key; only
+  registration, sign-out and wipe touch the file (off the async runtime),
+  and signing reads memory. A file that cannot be read or written is tried
+  again after ten minutes, never on every request.
+
 - **Local tools cannot read the app's own data or your credentials.** The
   config, data, log and cache directories the app resolves once at launch
   (wherever `XDG_*` or the platform puts them; one that cannot be resolved

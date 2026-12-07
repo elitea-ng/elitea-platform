@@ -16,6 +16,7 @@ use serde_json::Value;
 use tokio::sync::{Mutex, oneshot};
 use url::Url;
 
+use crate::assembler_key::AssemblerKeys;
 use crate::discovery;
 use crate::error::HostError;
 use crate::loopback::LoopbackListener;
@@ -116,6 +117,12 @@ pub struct AuthService {
     /// a refresh): with the origin, it names whose session a token is of,
     /// so work started under one session is never finished under another.
     epoch: std::sync::atomic::AtomicU64,
+    /// The device's assembler key (ADR-0058 E9.10b, `assembler_key.rs`):
+    /// none unless [`Self::with_assembler_keys`] gave the credentials file's
+    /// slot. Shared with the blocking tasks that read and write it.
+    assembler: Arc<AssemblerKeys>,
+    /// One registration of the assembler key at a time.
+    assembler_gate: Mutex<()>,
 }
 
 pub struct AuthConfig {
@@ -145,7 +152,17 @@ impl AuthService {
             sign_in_deadline: SIGN_IN_DEADLINE,
             sign_in_cancel: std::sync::Mutex::new(None),
             epoch: std::sync::atomic::AtomicU64::new(0),
+            assembler: Arc::new(AssemblerKeys::none()),
+            assembler_gate: Mutex::new(()),
         }
+    }
+
+    /// The service with `keys` as the device's assembler key (the app and the
+    /// ACP agent give the credentials file, `AssemblerKeys::in_credentials`).
+    #[must_use]
+    pub(crate) fn with_assembler_keys(mut self, keys: AssemblerKeys) -> Self {
+        self.assembler = Arc::new(keys);
+        self
     }
 
     /// Which sign-in session this is: changes on every sign-out, wipe,
@@ -330,6 +347,9 @@ impl AuthService {
                         .await;
                     return Err(error);
                 }
+                // The new device session's assembler key (best effort: a
+                // failure leaves requests unsigned, never the sign-in failed).
+                self.ensure_assembler_key().await;
                 self.state()
             }
             other => Err(map_exchange_failure(&other, &client_id)),
@@ -692,13 +712,107 @@ impl AuthService {
         self.wipe_locked().await
     }
 
-    /// [`Self::wipe`] for a caller that already holds `refresh_gate`.
+    /// [`Self::wipe`] for a caller that already holds `refresh_gate`. The
+    /// assembler key goes with the session: deleted from the credentials file, so
+    /// the next sign-in makes and registers a new one.
     async fn wipe_locked(&self) -> Result<(), HostError> {
         self.next_epoch();
+        self.forget_assembler_key().await;
         *self.cached.lock().await = None;
         *self.unsaved.lock().await = None;
         self.store.clear()?;
         self.files.clear_policy()
+    }
+}
+
+impl AuthService {
+    // ---- assembler key (ADR-0058 E9.10b) -------------------------------
+
+    /// Register the device's assembler key when the signed-in device does
+    /// not have it yet: after a sign-in, at launch, and before a request once
+    /// the session names another device. A build without a key, a credentials file
+    /// that refuses and a registration the deployment does not take leave
+    /// requests unsigned; a failed registration is tried again later.
+    pub async fn ensure_assembler_key(&self) {
+        if !self.assembler.available() {
+            return;
+        }
+        let Some(device_id) = self.device_id() else {
+            return;
+        };
+        // Cheap when the key is registered or a failure is being waited out:
+        // compared in memory, no file access.
+        if !self.assembler.wants_registration(&device_id) {
+            return;
+        }
+        let _gate = self.assembler_gate.lock().await;
+        // The credentials file is blocking I/O that may wait on the other
+        // process's lock: off the async runtime.
+        let keys = self.assembler.clone();
+        let device = device_id.clone();
+        let Some(registration) = tokio::task::spawn_blocking(move || keys.registration(&device))
+            .await
+            .ok()
+            .flatten()
+        else {
+            return;
+        };
+        let origin = match self.state() {
+            Ok(HostState {
+                signed_in: true,
+                origin: Some(origin),
+                ..
+            }) => origin,
+            _ => return,
+        };
+        // No token (offline, the deployment unavailable): nothing was sent,
+        // so no wait is started; the next request tries again with the key
+        // the credentials file already holds.
+        let Ok(Some(token)) = self.access_token().await else {
+            return;
+        };
+        if self
+            .tokens
+            .register_assembler_key(&origin, &token.token, &device_id, &registration)
+            .await
+        {
+            let keys = self.assembler.clone();
+            let device = device_id.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                keys.registered(&device, &registration.public_key);
+            })
+            .await;
+            log::info!("the assembler key is registered for this device");
+        } else {
+            self.assembler.registration_failed(&device_id);
+            log::info!(
+                "the assembler key was not registered; model requests stay unsigned until it is"
+            );
+        }
+    }
+
+    /// Delete the assembler key from the credentials file (off the async runtime)
+    /// and from this process.
+    async fn forget_assembler_key(&self) {
+        if !self.assembler.available() {
+            return;
+        }
+        let keys = self.assembler.clone();
+        let _ = tokio::task::spawn_blocking(move || keys.forget()).await;
+    }
+
+    /// The assembler signature of one local-turn model request (unpadded
+    /// base64url), or `None` without a key registered for the signed-in
+    /// device. `body` is the exact bytes sent.
+    pub fn assembler_signature(
+        &self,
+        execution_id: &str,
+        body: &[u8],
+        part_kinds: &str,
+    ) -> Option<String> {
+        let device_id = self.device_id()?;
+        self.assembler
+            .sign(&device_id, execution_id, body, part_kinds)
     }
 }
 
