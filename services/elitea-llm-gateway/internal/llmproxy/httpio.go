@@ -65,7 +65,14 @@ func decodeJSONRaw(w http.ResponseWriter, r *http.Request, dst interface{}) ([]b
 
 // writeJSON applies response-header hygiene, sets the JSON content type, writes
 // the status, and marshals v.
+//
+// An OpenAI-shaped error body gets the request's support reference as
+// error.support_ref (ADR-0058 E8.4), the value of the X-Elitea-Support-Ref
+// response header. code and type are unchanged.
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {
+	if body, ok := v.(openAIError); ok {
+		v = withSupportRef(w.Header(), body)
+	}
 	finish(w.Header())
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -90,6 +97,11 @@ type openAIErrorFields struct {
 	// a caller read both without parsing the message.
 	Stage     string `json:"stage,omitempty"`
 	Reference string `json:"reference,omitempty"`
+	// SupportRef is the request's support reference, "sr-" and 16 hex
+	// characters (ADR-0058 E8.4): the X-Elitea-Support-Ref response header
+	// and the support_ref field of the request's log lines. writeJSON sets
+	// it; it is empty when no SupportRefScope runs.
+	SupportRef string `json:"support_ref,omitempty"`
 }
 
 // writeError writes an OpenAI-shaped error body at the given status.
