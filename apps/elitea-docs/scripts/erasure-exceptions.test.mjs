@@ -56,6 +56,15 @@ describe('erasure and standing exceptions page', () => {
     assert.doesNotMatch(row, /Standing exception/);
   });
 
+  it('lists the client telemetry window as closed, cleared on account delete and not kept by a hold', () => {
+    const row = rowOf('Client telemetry window');
+    assert.match(row, /Closed by E9\.1c \(#2698\)/);
+    assert.match(row, /A legal hold does not keep them/);
+    assert.match(row, /5 000 entries/);
+    assert.match(row, /7 days/);
+    assert.doesNotMatch(row, /Standing exception|Not built yet/);
+  });
+
   it('gives the gateway tables the seeded gateway_request_log maximum', () => {
     const seed = read(`${SHARED}0195_retention_policy.sql`).match(/\('gateway_request_log',\s*'platform',\s*\d+,\s*(\d+),/);
     assert.ok(seed, 'the gateway_request_log seed row was not found in 0195');
