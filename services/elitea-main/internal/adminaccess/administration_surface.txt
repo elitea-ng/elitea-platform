@@ -39,6 +39,7 @@ GET /api/v2/admin/access/sealed_credentials
 GET /api/v2/admin/access/tokens
 GET /api/v2/admin/agent_identities
 GET /api/v2/admin/agent_registry
+GET /api/v2/admin/audit_export/chain_state
 GET /api/v2/admin/auth_users/{mode}
 GET /api/v2/admin/background_jobs/administration
 GET /api/v2/admin/branding/administration
@@ -133,6 +134,7 @@ POST /api/v2/admin/agent_identities/{id}:approve
 POST /api/v2/admin/agent_identities/{id}:repin
 POST /api/v2/admin/agent_identities/{id}:revoke
 POST /api/v2/admin/agent_identities/{id}:suspend
+POST /api/v2/admin/audit_export/chain_reanchor
 POST /api/v2/admin/auth_users/{mode}
 POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run
 POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run

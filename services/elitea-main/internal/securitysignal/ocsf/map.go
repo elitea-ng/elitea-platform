@@ -19,6 +19,15 @@ const CheckpointType = "chain.checkpoint"
 // checkpointTitle is the finding title of a checkpoint.
 const checkpointTitle = "Signed checkpoint of an evidence chain"
 
+// LinkType is the event_type of the signed re-anchor of a chain (ADR-0058
+// section 6, E4.15a). Like a checkpoint it has no signal object; its OCSF
+// form is a Detection Finding at info with finding_info.types
+// ["chain.link"].
+const LinkType = "chain.link"
+
+// linkTitle is the finding title of a re-anchor.
+const linkTitle = "Signed re-anchor of an evidence chain after a break"
+
 // Product names the producing software in metadata.product, and the
 // service of an Authentication event. They are fixed on purpose and not
 // taken from the deployment's brand (ADR-0024, ADR-0052): a receiver's OCSF
@@ -188,6 +197,11 @@ func Map(e auditexport.Event, reg *securitysignal.Registry) (Event, error) {
 	if e.EventType == CheckpointType && e.Signal == nil {
 		out := base(e, at, "info")
 		finding(&out, e.EventID, checkpointTitle, CheckpointType)
+		return out, nil
+	}
+	if e.EventType == LinkType && e.Signal == nil {
+		out := base(e, at, "info")
+		finding(&out, e.EventID, linkTitle, LinkType)
 		return out, nil
 	}
 	if e.Source != auditexport.SourceSecuritySignal || e.Signal == nil {

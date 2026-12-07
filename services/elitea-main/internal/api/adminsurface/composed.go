@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/oapiserver"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
+	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
 	v2configurations "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2credentialconsent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialconsent"
 	v2credentialgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgrants"
@@ -33,6 +34,7 @@ import (
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -204,6 +206,10 @@ func ComposedRouter() (Composed, error) {
 		// The kill switch: the admin routes are mounted either way, but a nil
 		// handler answers 503 where production's reaches its service.
 		ExecutionSuspensions: suspensionHandler,
+		// The audit export chain routes (ADR-0058 E4.15a) over the refused
+		// pool, as cmd/elitea-main composes them over the real one; no
+		// signing key here, so a re-anchor that passed its gate is refused.
+		AuditChain: v2auditchain.NewHandler(&auditexport.ReanchorService{DB: pool}),
 		// The gateway status reader: production reads elitea-llm-gateway over
 		// gRPC; this one answers that the gateway is unreachable, which the
 		// status route reports as a result. Set, the budget defaults answer

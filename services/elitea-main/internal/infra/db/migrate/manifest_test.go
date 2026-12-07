@@ -1643,14 +1643,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// ADR-0058 E3.13). 0346, 0349 and 0350 belong to other open work. No
 	// table, no permission.
 	//
+	// 352: shared/0352_audit_chain_links.sql, the table
+	// elitea_runtime.audit_chain_links (one signed re-anchor per export chain
+	// break, the acknowledger a subject surrogate), the acknowledgement
+	// columns of audit_export_chain_state and the last_link_id of
+	// audit_export_cursors (issue 2571, ADR-0058 E4.15a). No permission.
+	//
 	// 353: shared/0353_security_signal_notification_cursor.sql, the table
 	// elitea_runtime.security_signal_notification_cursor (one row, the
 	// high-water mark of the notification dispatcher, seeded at migration
 	// time) and the BRIN index security_signals_recorded_brin on
 	// recorded_at that the dispatcher's poll reads (not a btree, which
 	// would take the address sweep's plan from its partial index), skipped
-	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). 0352
-	// belongs to other open work. No permission.
+	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). No
+	// permission.
 	require.EqualValues(t, 353, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

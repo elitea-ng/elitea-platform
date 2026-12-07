@@ -24,7 +24,9 @@ package auditexport
 //     admin_audit target of type user, whose name is dropped);
 //  5. for signals, re-keys signal.dedup_key and every digest in
 //     signal.evidence and signal.provenance by Rekey(key, ledger value), and
-//     drops the client address.
+//     drops the client address;
+//  6. for a chain.link (a re-anchor, E4.15a), names the acknowledger by the
+//     pseudonym of their surrogate.
 //
 // event_id, chain.*, the correlation.* ids, the ids in signal.folded and
 // the project are NOT replaced: they are the join keys a receiver needs
@@ -327,6 +329,13 @@ func (p pseudonymizer) event(e Event) Event {
 	}
 	if e.Source != SourceSecuritySignal {
 		e.Target = withoutName(e.Target)
+	}
+	if d, ok := e.Details.(ChainLinkDetails); ok {
+		// A re-anchor's acknowledger (E4.15a): the pseudonym of their
+		// surrogate, "unknown" once erased. The surrogate is never sent.
+		d.AcknowledgedBy = p.person(d.subject)
+		d.subject = ""
+		e.Details = d
 	}
 	return e
 }

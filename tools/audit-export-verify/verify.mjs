@@ -13,6 +13,8 @@
 //                    partition with that value;
 //   bad checkpoint   a chain.checkpoint whose signature does not verify, or
 //                    whose key_id is not in the public key file;
+//   bad link         a chain.link (a re-anchor after a chain break, E4.15a)
+//                    whose signature does not verify;
 //   repeated seq     one delivery_seq on two different events;
 //   link break       (--chain-links, for an unfiltered sink of a platform
 //                    deployment) a chained event whose prev_hash is not the
@@ -33,6 +35,7 @@ import { pathToFileURL } from 'node:url';
 export class InputError extends Error {}
 
 export const CHECKPOINT_DOMAIN = 'elitea.audit.v1/chain.checkpoint';
+export const LINK_DOMAIN = 'elitea.audit.v1/chain.link';
 
 const optional = (v) => (v === undefined || v === null ? '' : String(v));
 
@@ -65,6 +68,38 @@ export function checkpointBytes(event) {
   return Buffer.concat(parts);
 }
 
+function lengthPrefixed(fields) {
+  const parts = [];
+  for (const f of fields) {
+    const bytes = Buffer.from(f, 'utf8');
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(bytes.length);
+    parts.push(len, bytes);
+  }
+  return Buffer.concat(parts);
+}
+
+// linkBytes is the byte string a chain.link's signature covers: the domain
+// label and nine fields, length-prefixed as in checkpointBytes. The
+// acknowledger, the signature and delivery_seq are not covered. The Go
+// producer is services/elitea-main/internal/auditexport/chainlink.go
+// (LinkMessage).
+export function linkBytes(event) {
+  const d = event.details ?? {};
+  return lengthPrefixed([
+    LINK_DOMAIN,
+    optional(event.source),
+    optional(d.partition),
+    optional(d.epoch),
+    optional(d.break_sequence),
+    optional(d.acknowledged_epoch),
+    optional(d.acknowledged_at_sequence),
+    optional(d.reason),
+    optional(event.time),
+    optional(d.key_id),
+  ]);
+}
+
 // loadKeys reads the public key file ({"keys":[{"id","public_key","created"}]},
 // public_key a PEM SubjectPublicKeyInfo) into a Map of id to KeyObject.
 export function loadKeys(text) {
@@ -79,6 +114,16 @@ export function loadKeys(text) {
 // verifyCheckpoint returns null when the checkpoint's signature verifies
 // under the key it names, else the reason.
 export function verifyCheckpoint(keys, event) {
+  return verifySigned(keys, event, checkpointBytes(event));
+}
+
+// verifyLink returns null when the chain.link's signature verifies under the
+// key it names, else the reason.
+export function verifyLink(keys, event) {
+  return verifySigned(keys, event, linkBytes(event));
+}
+
+function verifySigned(keys, event, message) {
   const d = event.details ?? {};
   const key = keys.get(d.key_id);
   if (!key) return `unknown key_id ${JSON.stringify(d.key_id ?? '')}`;
@@ -89,7 +134,7 @@ export function verifyCheckpoint(keys, event) {
     return 'signature is not base64';
   }
   if (sig.length !== 64) return 'signature is not an Ed25519 signature';
-  return edVerify(null, checkpointBytes(event), key, sig) ? null : 'signature does not verify';
+  return edVerify(null, message, key, sig) ? null : 'signature does not verify';
 }
 
 // parseEvents reads one received file: NDJSON, or JSON arrays (one per line
@@ -119,6 +164,7 @@ export function parseEvents(text) {
 function partitionOf(e) {
   if (e.source === 'admin_audit') return '0';
   if (e.source === 'run_step') return '*';
+  if (e.event_type === 'chain.link') return e.details?.partition ?? '';
   return e.chain?.partition ?? '';
 }
 
@@ -185,12 +231,27 @@ export function check(events, keys, { from, chainLinks = false } = {}) {
     if (!held.get(k)?.has(high)) {
       findings.push({ kind: 'truncated_tail', message: `${where}: vouches for delivery_seq ${high}, which was not received` });
     }
-    if (e.details.chain_status) {
+    if (e.details.chain_status === 'deleted') {
+      notes.push(`${where}: the chain ended because its project was deleted; nothing of this partition follows`);
+    } else if (e.details.chain_status) {
       notes.push(`${where}: chain status ${e.details.chain_status}`);
     }
   }
+  // Re-anchors: a signed acknowledgement of a break. The events after the
+  // acknowledged position carry no chain status.
+  for (const e of events) {
+    if (e.event_type !== 'chain.link') continue;
+    const d = e.details ?? {};
+    const where = `${e.source}/${d.partition ?? ''} chain.link at delivery_seq ${e.delivery_seq ?? '-'}`;
+    const bad = verifyLink(keys, e);
+    if (bad) {
+      findings.push({ kind: 'bad_link', message: `${where}: ${bad}` });
+      continue;
+    }
+    notes.push(`${where}: break at ${d.break_sequence} re-anchored at ${d.acknowledged_at_sequence} by ${d.acknowledged_by ?? 'unknown'}`);
+  }
   for (const source of unavailable) {
-    notes.push(`sequence unavailable for stream ${source}: its events carry no delivery_seq; gaps are checked by the chain`);
+    notes.push(`sequence unavailable for stream ${source}: its events carry no delivery_seq (a producer from before delivery_seq on this stream); gaps are checked by the chain`);
   }
   if (checkpoints === 0) {
     notes.push('no chain.checkpoint received: a truncated tail cannot be told from a quiet stream');

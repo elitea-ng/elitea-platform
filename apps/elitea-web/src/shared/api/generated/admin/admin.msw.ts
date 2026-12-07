@@ -64,6 +64,8 @@ import type {
   AgentRegistryList,
   AgentToolkitPin,
   AuditChainVerification,
+  AuditExportChainLink,
+  AuditExportChainState,
   AuditHeatmap,
   AuditSpan,
   AuditSpanPage,
@@ -2948,6 +2950,36 @@ export const getResolveSecuritySignalReferenceResponseMock =
       closed_at: "2026-12-07T09:42:10.118020Z",
     },
   });
+
+export const getListAuditChainStateResponseMock =
+  (): AuditExportChainState => ({
+    breaks: [
+      {
+        stream: "admin_audit",
+        partition: "0",
+        status: "broken",
+        since_epoch: 0,
+        broken_since_sequence: 901,
+        detected_at: "2026-12-07T10:02:11.5Z",
+        reason: "link_mismatch",
+        acknowledged_at_epoch: 0,
+        acknowledged_at_sequence: 977,
+        link_id: 3,
+      },
+    ],
+  });
+
+export const getReanchorAuditChainResponseMock = (): AuditExportChainLink => ({
+  id: 3,
+  stream: "admin_audit",
+  partition: "0",
+  since_epoch: 0,
+  break_sequence: 901,
+  acknowledged_at_epoch: 0,
+  acknowledged_at_sequence: 977,
+  key_id: "checkpoint-2026-12",
+  created_at: "2026-12-07T11:15:00.123456Z",
+});
 
 export const getListSecuritySignalRulesResponseMock =
   (): SecuritySignalRuleList => ({
@@ -7990,6 +8022,58 @@ export const getResolveSecuritySignalReferenceMockHandler = (
   );
 };
 
+export const getListAuditChainStateMockHandler = (
+  overrideResponse?:
+    | AuditExportChainState
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditExportChainState> | AuditExportChainState),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/audit_export/chain_state",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListAuditChainStateResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getReanchorAuditChainMockHandler = (
+  overrideResponse?:
+    | AuditExportChainLink
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AuditExportChainLink> | AuditExportChainLink),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/audit_export/chain_reanchor",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReanchorAuditChainResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListSecuritySignalRulesMockHandler = (
   overrideResponse?:
     | SecuritySignalRuleList
@@ -10444,6 +10528,8 @@ export const getAdminMock = () => [
   getGetSecuritySignalMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
+  getListAuditChainStateMockHandler(),
+  getReanchorAuditChainMockHandler(),
   getListSecuritySignalRulesMockHandler(),
   getUpdateSecuritySignalRuleMockHandler(),
   getResetSecuritySignalRuleMockHandler(),
