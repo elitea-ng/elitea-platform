@@ -983,24 +983,116 @@ async fn a_cancelled_sign_in_stops_waiting_and_stores_nothing() {
     h.service.cancel_sign_in();
 }
 
-/// A deployment with the assembler key route of E9.10a as the server serves
-/// it: the device's access token, exactly `{public_key, proof}`, the proof
-/// an Ed25519 signature by the key over `elitea-assembler-key-v1`, the
-/// lower-case device id and the key as unpadded base64url; 404 and a
-/// revoked refresh once `revoked` is set (revoking the device deletes its
-/// key on the server). Every accepted key is pushed to `registered`.
+/// The assembler key route of the contract (`v2.yaml`, the mock source):
+/// its operation object, read from the route's own block of the spec (the
+/// whole spec is not parsed: the block is self-contained).
+fn assembler_key_operation(method: &str) -> serde_json::Value {
+    const ROUTE: &str = "  /auth/native/devices/{device_id}/assembler_key:\n";
+    let spec = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../services/elitea-main/api/openapi/v2.yaml"
+    ))
+    .expect("the contract");
+    let start = spec
+        .find(ROUTE)
+        .expect("the assembler key route in v2.yaml");
+    let rest = &spec[start + ROUTE.len()..];
+    let end = rest
+        .match_indices("\n  /")
+        .next()
+        .map_or(rest.len(), |(at, _)| at);
+    let block: String = rest[..end]
+        .lines()
+        .map(|line| line.strip_prefix("    ").unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let route: serde_json::Value = serde_yaml_ng::from_str(&block).expect("the route's YAML");
+    route[method].clone()
+}
+
+/// The `application/json` example of a response of `operation`.
+fn response_example(operation: &serde_json::Value, status: &str) -> serde_json::Value {
+    let example = operation["responses"][status]["content"]["application/json"]["example"].clone();
+    assert!(example.is_object(), "v2.yaml has an example for {status}");
+    example
+}
+
+/// The contract's own registration example verifies: the desktop's proof
+/// format (`AssemblerKeyProofMessage`) and the contract agree, for the device
+/// the conformance vector names.
+#[test]
+fn the_contract_registration_example_is_a_valid_proof() {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let put = assembler_key_operation("put");
+    let example = &put["requestBody"]["content"]["application/json"]["example"];
+    let vector: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../conformance/nativeclient/assembler-signature.json"
+    ))
+    .unwrap();
+    assert_eq!(example["public_key"], vector["public_key"]);
+    let public_key = example["public_key"].as_str().unwrap();
+    let key: [u8; 32] = URL_SAFE_NO_PAD
+        .decode(public_key)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let proof: [u8; 64] = URL_SAFE_NO_PAD
+        .decode(example["proof"].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let device = vector["device_id"].as_str().unwrap();
+    let message = format!("elitea-assembler-key-v1\n{device}\n{public_key}");
+    ed25519_dalek::VerifyingKey::from_bytes(&key)
+        .unwrap()
+        .verify_strict(
+            message.as_bytes(),
+            &ed25519_dalek::Signature::from_bytes(&proof),
+        )
+        .expect("the contract example proves its key");
+}
+
+/// A deployment with the assembler key route of E9.10a, mocked from the
+/// contract (`v2.yaml`): the request carries exactly the members the
+/// registration schema requires (it allows no other), the proof is an
+/// Ed25519 signature by the key over `elitea-assembler-key-v1`, the
+/// lower-case device id and the key as unpadded base64url, and the answers
+/// are the contract's 200, 400 and 404 examples; 404 and a revoked refresh
+/// once `revoked` is set (revoking the device deletes its key on the
+/// server). Every accepted key is pushed to `registered`.
 fn assembler_deployment(
     revoked: Arc<std::sync::atomic::AtomicBool>,
     registered: Arc<std::sync::Mutex<Vec<String>>>,
 ) -> Box<Handler> {
     use base64::Engine as _;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let put = assembler_key_operation("put");
+    let (ok, invalid, not_found) = (
+        response_example(&put, "200"),
+        response_example(&put, "400"),
+        response_example(&put, "404"),
+    );
+    let schema = put["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+        .as_str()
+        .expect("the registration schema");
+    assert_eq!(
+        schema,
+        "#/components/schemas/NativeAssemblerKeyRegistration"
+    );
+    let mut members: Vec<String> = put["requestBody"]["content"]["application/json"]["example"]
+        .as_object()
+        .expect("the registration example")
+        .keys()
+        .cloned()
+        .collect();
+    members.sort_unstable();
     Box::new(move |req, form| {
         let gone = revoked.load(Ordering::SeqCst);
         if req.path == "/api/v2/auth/native/devices/dev-1/assembler_key" {
             assert_eq!(req.method, "PUT");
             if gone {
-                return Some(Res::json(404, &json!({"error": "not_found"})));
+                return Some(Res::json(404, &not_found));
             }
             assert!(
                 req.headers["authorization"].starts_with("Bearer access-for-"),
@@ -1008,36 +1100,37 @@ fn assembler_deployment(
             );
             let body: serde_json::Map<String, serde_json::Value> =
                 serde_json::from_str(&req.body).expect("a JSON object");
-            let mut members: Vec<&str> = body.keys().map(String::as_str).collect();
-            members.sort_unstable();
-            assert_eq!(members, ["proof", "public_key"], "no unknown member");
+            let mut sent: Vec<&str> = body.keys().map(String::as_str).collect();
+            sent.sort_unstable();
+            assert_eq!(sent, members, "exactly the contract's members");
             let public_key = body["public_key"].as_str().unwrap();
-            let key: [u8; 32] = URL_SAFE_NO_PAD
+            let Some(key) = URL_SAFE_NO_PAD
                 .decode(public_key)
-                .unwrap()
-                .try_into()
-                .unwrap();
-            let proof: [u8; 64] = URL_SAFE_NO_PAD
-                .decode(body["proof"].as_str().unwrap())
-                .unwrap()
-                .try_into()
-                .unwrap();
+                .ok()
+                .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
+            else {
+                return Some(Res::json(400, &invalid));
+            };
+            let Some(proof) = URL_SAFE_NO_PAD
+                .decode(body["proof"].as_str().unwrap_or_default())
+                .ok()
+                .and_then(|bytes| <[u8; 64]>::try_from(bytes).ok())
+            else {
+                return Some(Res::json(400, &invalid));
+            };
             let message = format!("elitea-assembler-key-v1\ndev-1\n{public_key}");
-            if ed25519_dalek::VerifyingKey::from_bytes(&key)
-                .unwrap()
-                .verify_strict(
+            let verified = ed25519_dalek::VerifyingKey::from_bytes(&key).is_ok_and(|key| {
+                key.verify_strict(
                     message.as_bytes(),
                     &ed25519_dalek::Signature::from_bytes(&proof),
                 )
-                .is_err()
-            {
-                return Some(Res::json(400, &json!({"error": "assembler_key_invalid"})));
+                .is_ok()
+            });
+            if !verified {
+                return Some(Res::json(400, &invalid));
             }
             registered.lock().unwrap().push(public_key.to_owned());
-            return Some(Res::json(
-                200,
-                &json!({"key_id": "0123456789abcdef", "registered_at": "2026-12-07T10:00:00Z"}),
-            ));
+            return Some(Res::json(200, &ok));
         }
         if req.path == "/api/v2/auth/native/token" {
             return Some(match form.get("grant_type").map(String::as_str) {

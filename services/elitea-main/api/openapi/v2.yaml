@@ -28783,9 +28783,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NativeAssemblerKeyRegistration'
+            # A real registration: the test key of
+            # conformance/nativeclient/assembler-signature.json, proving it for
+            # device_id 3f2a9c1e-7b4d-4e8a-9c2f-1d6b5a4e3c21 (the desktop's mock of this route
+            # reads it, src-tauri/src/auth/tests.rs).
             example:
-              public_key: A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg
-              proof: 2CKs5w4tG3Gj2p9dZ6bP8xG0kQe9vR1mN4cL7sT2uY5wA3hF6jK8nM1pQ4rS7tV0xZ3bC6eG9iL2oN5qT8wY1A
+              public_key: dVxMuSVsp83ErP3Gz-7ahJAX5bn5UU6ZGRvWfgsNQnY
+              proof: 40-QgFdKLe9I_PRkb8pxPdLNIJe1Jdrik95nTDc3hnPJqz9egTYfLBYAdnpZi7ar57YBfefUqgeLLZVAfSDbDg
       responses:
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '200':
@@ -28807,6 +28811,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NativeOAuthError'
+              example:
+                error: assembler_key_invalid
+                error_description: public_key must be a 32-byte Ed25519 key and proof its signature over the registration message
         '401': { $ref: '#/components/responses/401' }
         '403':
           description: >-
@@ -28822,6 +28829,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NativeOAuthError'
+              example:
+                error: not_found
     get:
       operationId: getNativeAssemblerKey
       summary: Read the desktop device's assembler key id
