@@ -154,13 +154,17 @@ func serveJourneyLeg(t *testing.T, leg journeyLeg, classifierURL string) []signa
 	req := guardPost("/llm/v1/chat/completions", leg.body)
 	SignIdentityHeadersWithAssembler(req.Header, trustSecret, journeyProject, leg.user, "", leg.exec, leg.assembler)
 	serveLogged(t, h.Chat, req)
-	got := waitSignals(t, c, 1)
-	// A late second signal of the same request would be missed by a
-	// count-1 wait: let the single worker settle before reading again.
+	// Every leg publishes at least one signal. A late second signal of the
+	// same request would be missed by a count-1 wait: stop the publisher (it
+	// flushes what it holds) and read again.
+	first := waitSignals(t, c, 1)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	pub.Stop(ctx)
-	got = c.signals(t)
+	got := c.signals(t)
+	if len(got) < len(first) || got[0].EventID != first[0].EventID {
+		t.Fatalf("%s: the publisher's stop lost or reordered a published signal: %d before, %d after", leg.name, len(first), len(got))
+	}
 	for _, s := range got {
 		raw, err := json.Marshal(s)
 		if err != nil {
