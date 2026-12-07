@@ -698,6 +698,7 @@ dependencies = [
  "prost",
  "protoc-bin-vendored",
  "reqwest",
+ "rustls",
  "serde_json",
  "tokio",
  "tokio-stream",

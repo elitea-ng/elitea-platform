@@ -222,7 +222,10 @@ impl TraceService for Collector {
 }
 
 /// A collector on loopback that requires a client certificate under the CA.
+/// The process's rustls provider is installed first, as `main` does: there is
+/// no implicit default when both ring and aws-lc-rs are linked.
 async fn collector(pki: &Pki) -> (u16, Arc<Mutex<Received>>, oneshot::Sender<()>) {
+    crate::diagnostics::install_tls_crypto_provider().expect("install TLS crypto provider");
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("loopback listener");

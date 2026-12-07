@@ -22,7 +22,7 @@ telemetry = ["dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentelemetry_s
 # E8.6b3, src/otlp.rs): tonic with rustls (ring) and the system roots, on
 # when OTEL_EXPORTER_OTLP_PROTOCOL=grpc. A separate feature so the document
 # extractor (`telemetry` alone) links no tonic TLS.
-telemetry-grpc = ["telemetry", "dep:tonic", "opentelemetry-otlp/grpc-tonic", "opentelemetry-otlp/tls-ring", "opentelemetry-otlp/tls-roots"]
+telemetry-grpc = ["telemetry", "dep:rustls", "dep:tonic", "opentelemetry-otlp/grpc-tonic", "opentelemetry-otlp/tls-ring", "opentelemetry-otlp/tls-roots"]
 
 # The engine's Prometheus series (`metrics`, ADR-0058 E8.10): an optional
 # TCP listener (ELITEA_ENGINE_METRICS_ADDR, off when unset) that answers
@@ -46,6 +46,10 @@ opentelemetry = { version = "0.33.1", default-features = false, features = ["tra
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-proto", "reqwest-client", "reqwest-rustls", "trace"], optional = true }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "rt-tokio", "experimental_trace_batch_span_processor_with_async_runtime"], optional = true }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"], optional = true }
+# The process-default rustls provider for the OTLP/gRPC exporter
+# (`telemetry-grpc`, src/otlp.rs): a build that links both ring and aws-lc-rs
+# has no implicit default, so the exporter installs ring explicitly.
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"], optional = true }
 serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"], optional = true }
 tokio = { version = "1.54.1", features = ["net"] }
 tokio-stream = { version = "0.1.19", features = ["net", "sync"], optional = true }

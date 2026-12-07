@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use elitea_engine_sidecar::otlp::{
     CERTIFICATE, CLIENT_CERTIFICATE, CLIENT_KEY, ENDPOINT, OtlpSettings, PROTOCOL,
+    install_crypto_provider,
 };
 use opentelemetry::InstrumentationScope;
 use opentelemetry::trace::{
@@ -123,7 +124,11 @@ impl TraceService for Collector {
 }
 
 /// A collector on loopback that requires a client certificate under the CA.
+/// It installs the process's rustls provider first, as the exporter does:
+/// this test build links both ring and aws-lc-rs, so there is no implicit
+/// default for the server's TLS.
 async fn collector(pki: &Pki) -> (u16, Arc<Mutex<Received>>, oneshot::Sender<()>) {
+    install_crypto_provider();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("loopback listener");

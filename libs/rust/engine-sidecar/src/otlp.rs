@@ -228,6 +228,7 @@ pub fn span_exporter(
 pub fn grpc_exporter(settings: &OtlpSettings) -> Result<SpanExporter, OtlpConfigError> {
     use opentelemetry_otlp::{WithExportConfig as _, WithTonicConfig as _};
 
+    install_crypto_provider();
     let target = grpc_target(settings)?;
     let (ca, certificate, key) = settings.certificate_files();
     let builder = SpanExporter::builder()
@@ -244,6 +245,19 @@ pub fn grpc_exporter(settings: &OtlpSettings) -> Result<SpanExporter, OtlpConfig
     builder
         .build()
         .map_err(|_| OtlpConfigError::ExporterUnavailable)
+}
+
+/// Install ring as the process-default rustls provider, unless one is
+/// installed already (the embedding process's choice is kept). A build that
+/// links both ring and aws-lc-rs (a workspace build with every feature) has
+/// no implicit default, and the TLS handshake would panic without one.
+/// [`grpc_exporter`] calls it; a process that builds its own TLS before the
+/// exporter calls it first.
+#[cfg(feature = "telemetry-grpc")]
+pub fn install_crypto_provider() {
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        let _first = rustls::crypto::ring::default_provider().install_default();
+    }
 }
 
 /// Without the `telemetry-grpc` feature: the endpoint is still checked, then

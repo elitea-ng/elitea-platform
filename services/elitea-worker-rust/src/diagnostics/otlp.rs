@@ -167,8 +167,12 @@ pub(crate) fn client_tls(settings: &OtlpSettings) -> Result<ClientTlsConfig, Dia
 }
 
 /// The gRPC span exporter for `settings`, or the start error that names
-/// the variables to fix. Must run inside a Tokio runtime.
+/// the variables to fix. Must run inside a Tokio runtime. It installs the
+/// process's rustls provider itself, as `main` does first: a build that links
+/// both ring and aws-lc-rs has no implicit default, and the TLS handshake
+/// would panic without one.
 pub(crate) fn grpc_exporter(settings: &OtlpSettings) -> Result<SpanExporter, DiagnosticInitError> {
+    super::install_tls_crypto_provider()?;
     let target = grpc_target(settings)?;
     let builder = SpanExporter::builder()
         .with_tonic()

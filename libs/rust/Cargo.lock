@@ -2621,6 +2621,7 @@ dependencies = [
  "protoc-bin-vendored",
  "rcgen",
  "reqwest 0.13.5",
+ "rustls",
  "serde_json",
  "tempfile",
  "tokio",
