@@ -1536,7 +1536,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// trigger of 0294 does not cover (issue 2696, ADR-0058 E8.24). No table,
 	// no index, no trigger, no permission (0317, 0319, 0321 and 0322 are
 	// taken by open pull requests).
-	require.EqualValues(t, 323, Head(shared))
+	//
+	// 325: shared/0325_notification_retention_and_erasure.sql, the hold tests
+	// centry.notification_held and centry.notification_user_held and two
+	// partial indexes on centry.notifications (seen rows by age, rows whose
+	// meta names a sender) for the age retention and the account delete
+	// (issue 2712, ADR-0058 E11.5b). 0324 belongs to other open work. No
+	// table, no permission.
+	require.EqualValues(t, 325, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

@@ -149,6 +149,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -611,6 +612,17 @@ RETURNING id, user_id, project_id, issue_type, COALESCE(entity_id, ''), descript
 // the notification renderer has no branch for these two event types, in either
 // frontend, so the sentence has to travel with the row.
 func insertDecisionNotification(ctx context.Context, tx pgx.Tx, row requestRow) error {
+	// The event type comes from the one list (application/notifications,
+	// issue 2713); a status with no decision notification writes nothing.
+	var eventType notifications.EventType
+	switch row.Status {
+	case statusApproved:
+		eventType = notifications.EventTypeModerationApproved
+	case statusRejected:
+		eventType = notifications.EventTypeModerationRejected
+	default:
+		return fmt.Errorf("notify requester: no notification for status %q", row.Status)
+	}
 	message := decisionMessage(row)
 
 	meta := map[string]any{
@@ -639,7 +651,7 @@ func insertDecisionNotification(ctx context.Context, tx pgx.Tx, row requestRow) 
 	if _, err := tx.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::text::uuid, FALSE, $2, $3, $4, $5, now(), now())`,
-		uuid.NewString(), row.ProjectID, row.UserID, encoded, "moderation_"+row.Status,
+		uuid.NewString(), row.ProjectID, row.UserID, encoded, string(eventType),
 	); err != nil {
 		return fmt.Errorf("notify requester: %w", err)
 	}

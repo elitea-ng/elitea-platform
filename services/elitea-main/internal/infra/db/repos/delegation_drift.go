@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
@@ -234,9 +235,9 @@ VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, schema),
 	if tag.RowsAffected() == 0 {
 		return 0, nil
 	}
-	eventType := dg.NotifyStale
+	eventType := notifications.EventTypeDelegationGrantStale
 	if kind == "closure" {
-		eventType = dg.NotifyClosureGrew
+		eventType = notifications.EventTypeDelegationClosureGrew
 	}
 	meta := map[string]any{
 		"message": message, "project_id": grant.ProjectID, "grant_id": grant.ID,

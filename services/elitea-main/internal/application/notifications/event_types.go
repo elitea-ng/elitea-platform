@@ -1,0 +1,111 @@
+package notifications
+
+// The one list of centry.notifications.event_type values (ADR-0058 finding
+// D-8, story E11.5c, issue 2713).
+//
+// The column stays free text (001_initial.sql says why: rows a legacy
+// release wrote keep their types), so nothing in the database stops a typo
+// or an unlisted type. This list does, in CI: event_types_test.go walks
+// every INSERT INTO centry.notifications in elitea-main, and the sqlc
+// queries, and fails when a writer binds a value that is not one of the
+// constants below, or a string literal instead of a constant. It also
+// checks that every type the web and mobile clients name is listed.
+//
+// Adding a type: add a constant here, add it to writtenTypes (or
+// legacyTypes for a type only older releases wrote), and use the constant
+// in the writer. A client that does not know a type renders meta.message.
+
+// EventType is one value of centry.notifications.event_type.
+type EventType string
+
+// Types elitea-main writes today.
+const (
+	EventTypeAgentApprovalRequired        EventType = "agent_approval_required"
+	EventTypeAgentBreakerTripped          EventType = "agent_breaker_tripped"
+	EventTypeAgentHeartbeat               EventType = "agent_heartbeat"
+	EventTypeAgentWorkforceChanged        EventType = "agent_workforce_changed"
+	EventTypeArtifactBucketExpiring       EventType = "artifact_bucket_expiring"
+	EventTypeChatUserMentioned            EventType = "chat_user_mentioned"
+	EventTypeCredentialRevokedStale       EventType = "credential_revoked_stale"
+	EventTypeCredentialStale              EventType = "credential_stale"
+	EventTypeDelegationClosureGrew        EventType = "delegation_closure_grew"
+	EventTypeDelegationGrantStale         EventType = "delegation_grant_stale"
+	EventTypeDelegationLegacyPending      EventType = "delegation_legacy_pending"
+	EventTypeIndexDataChanged             EventType = "index_data_changed"
+	EventTypeMarketplaceUpdateAvailable   EventType = "marketplace_update_available"
+	EventTypeMarketplaceUpgradeApplied    EventType = "marketplace_upgrade_applied"
+	EventTypeMarketplaceUpgradeNeedsHuman EventType = "marketplace_upgrade_needs_approval"
+	EventTypeMarketplaceVersionYanked     EventType = "marketplace_version_yanked"
+	EventTypeModerationApproved           EventType = "moderation_approved"
+	EventTypeModerationRejected           EventType = "moderation_rejected"
+	EventTypePermissionTrimmingCandidates EventType = "permission_trimming_candidates"
+	EventTypePersonalAccessTokenExpiring  EventType = "personal_access_token_expiring"
+	EventTypeRunFinished                  EventType = "run_finished"
+	EventTypeWorkspaceIdleExpiring        EventType = "workspace_idle_expiring"
+	EventTypeWorkspaceReclaimRequested    EventType = "workspace_reclaim_requested"
+)
+
+// Types only an older release wrote. Their rows may still exist and the
+// clients still render them (the web's NotificationEventType mirrors the
+// legacy enum), so they are listed; no writer here may use them.
+const (
+	EventTypeLegacyAgentUnpublished                    EventType = "agent_unpublished"
+	EventTypeLegacyAuthorApproval                      EventType = "author_approval"
+	EventTypeLegacyAuthorReject                        EventType = "author_reject"
+	EventTypeLegacyBucketExpirationWarning             EventType = "bucket_expiration_warning"
+	EventTypeLegacyChatUserAdded                       EventType = "chat_user_added"
+	EventTypeLegacyComments                            EventType = "comments"
+	EventTypeLegacyContributorRequestForPublish        EventType = "contributor_request_for_publish_approve"
+	EventTypeLegacyModeratorApprovalOfVersion          EventType = "moderator_approval_of_version"
+	EventTypeLegacyModeratorRejectOfVersion            EventType = "moderator_reject_of_version"
+	EventTypeLegacyModeratorUnpublish                  EventType = "moderator_unpublish"
+	EventTypeLegacyPrivateProjectCreated               EventType = "private_project_created"
+	EventTypeLegacyRates                               EventType = "rates"
+	EventTypeLegacyRewardNewLevel                      EventType = "reward_new_level"
+	EventTypeLegacySpendingLimitExpiring               EventType = "spending_limit_expiring"
+	EventTypeLegacySpendingLimitIsExpired              EventType = "spending_limit_is_expired"
+	EventTypeLegacyTokenExpiring                       EventType = "token_expiring"
+	EventTypeLegacyTokenIsExpired                      EventType = "token_is_expired"
+	EventTypeLegacyUserWasAddedToSomeProjectAsTeammate EventType = "user_was_added_to_some_project_as_teammate"
+)
+
+var writtenTypes = []EventType{
+	EventTypeAgentApprovalRequired, EventTypeAgentBreakerTripped, EventTypeAgentHeartbeat,
+	EventTypeAgentWorkforceChanged, EventTypeArtifactBucketExpiring, EventTypeChatUserMentioned,
+	EventTypeCredentialRevokedStale, EventTypeCredentialStale, EventTypeDelegationClosureGrew,
+	EventTypeDelegationGrantStale, EventTypeDelegationLegacyPending, EventTypeIndexDataChanged,
+	EventTypeMarketplaceUpdateAvailable, EventTypeMarketplaceUpgradeApplied,
+	EventTypeMarketplaceUpgradeNeedsHuman, EventTypeMarketplaceVersionYanked,
+	EventTypeModerationApproved, EventTypeModerationRejected, EventTypePermissionTrimmingCandidates,
+	EventTypePersonalAccessTokenExpiring, EventTypeRunFinished, EventTypeWorkspaceIdleExpiring,
+	EventTypeWorkspaceReclaimRequested,
+}
+
+var legacyTypes = []EventType{
+	EventTypeLegacyAgentUnpublished, EventTypeLegacyAuthorApproval, EventTypeLegacyAuthorReject,
+	EventTypeLegacyBucketExpirationWarning, EventTypeLegacyChatUserAdded, EventTypeLegacyComments,
+	EventTypeLegacyContributorRequestForPublish, EventTypeLegacyModeratorApprovalOfVersion,
+	EventTypeLegacyModeratorRejectOfVersion, EventTypeLegacyModeratorUnpublish,
+	EventTypeLegacyPrivateProjectCreated, EventTypeLegacyRates, EventTypeLegacyRewardNewLevel,
+	EventTypeLegacySpendingLimitExpiring, EventTypeLegacySpendingLimitIsExpired,
+	EventTypeLegacyTokenExpiring, EventTypeLegacyTokenIsExpired,
+	EventTypeLegacyUserWasAddedToSomeProjectAsTeammate,
+}
+
+// WrittenEventTypes returns the types elitea-main writes, in list order.
+func WrittenEventTypes() []EventType { return append([]EventType(nil), writtenTypes...) }
+
+// LegacyEventTypes returns the types only older releases wrote.
+func LegacyEventTypes() []EventType { return append([]EventType(nil), legacyTypes...) }
+
+// KnownEventType reports whether value is a listed type, written or legacy.
+func KnownEventType(value string) bool {
+	for _, list := range [][]EventType{writtenTypes, legacyTypes} {
+		for _, t := range list {
+			if string(t) == value {
+				return true
+			}
+		}
+	}
+	return false
+}

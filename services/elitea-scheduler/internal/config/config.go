@@ -67,6 +67,13 @@ type Config struct {
 	// syncretention.MinimumRetentionDays (97), the window elitea-main still
 	// serves a cursor for; a lower value is raised with a warning.
 	SyncTombstoneRetentionDays int
+
+	// NotificationRetentionDays is how long a SEEN notification is kept
+	// (ADR-0058 decision 7, issue 2712); unseen notifications are kept
+	// however old. 0 keeps seen notifications forever. An unparsable or
+	// negative value falls back to the default: a negative one would stop
+	// the erasure jobs too, which do not depend on the window.
+	NotificationRetentionDays int
 }
 
 // FromEnv reads configuration from environment variables.
@@ -111,7 +118,16 @@ func FromEnv() Config {
 		AuditRetentionExportGrace: strictDurationEnv("AUDIT_RETENTION_EXPORT_GRACE"),
 
 		SyncTombstoneRetentionDays: intEnv("SYNC_TOMBSTONE_RETENTION_DAYS", 97),
+		NotificationRetentionDays:  nonNegativeIntEnv("NOTIFICATION_RETENTION_DAYS", 90),
 	}
+}
+
+// nonNegativeIntEnv is intEnv that also falls back on a negative value.
+func nonNegativeIntEnv(key string, fallback int) int {
+	if v := intEnv(key, fallback); v >= 0 {
+		return v
+	}
+	return fallback
 }
 
 // intEnv reads an integer env var, falling back on empty/parse error.

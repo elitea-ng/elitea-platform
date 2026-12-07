@@ -72,6 +72,8 @@
       "paths": [
         "services/elitea-main/**",
         "services/elitea-scheduler/**",
+        "apps/elitea-web/src/entities/notification/model/types.ts",
+        "apps/elitea-mobile/src/features/notifications/notificationModel.ts",
         "services/elitea-subapp-host/**",
         "services/elitea-egress-proxy/**",
         "libs/go/**",

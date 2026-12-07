@@ -33,6 +33,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/patexpiry"
 )
 
@@ -41,7 +42,7 @@ import (
 // HREF_RESOLVERS maps it to `/settings/tokens` with no project prefix, and
 // `legacyText.ts` carries its copy. The producer is the half that was missing,
 // not the rendering.
-const PATExpiryNotificationEventType = "personal_access_token_expiring"
+const PATExpiryNotificationEventType = notifications.EventTypePersonalAccessTokenExpiring
 
 // The candidate type is patexpiry.Candidate itself, not a repository twin of
 // it: this repository IS patexpiry.Store, and a second struct with the same
@@ -218,7 +219,7 @@ RETURNING token_id`, candidate.TokenID, candidate.Expires, now.UTC()).Scan(&clai
 	if _, err := tx.Exec(ctx, `
 INSERT INTO centry.notifications (is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES (FALSE, NULL, $1, $2::jsonb, $3, now(), now())`,
-		candidate.UserID, meta, PATExpiryNotificationEventType,
+		candidate.UserID, meta, string(PATExpiryNotificationEventType),
 	); err != nil {
 		return false, fmt.Errorf("insert token %d expiry notification: %w", candidate.TokenID, err)
 	}
