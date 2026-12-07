@@ -3790,6 +3790,11 @@
     "GET /admin/security_signals/{signal_id}": {
       "operation_id": "getSecuritySignal",
       "parameters": {
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
         "path:signal_id": {
           "required": true,
           "schema": {
@@ -4094,6 +4099,27 @@
             }
           }
         },
+        "400": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
         "401": {
           "content": {
             "application/json": {
@@ -4154,6 +4180,33 @@
                   "type": "integer"
                 }
               }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
             }
           }
         },
@@ -16748,6 +16801,11 @@
     "GET /elitea_core/security_signals/prompt_lib/{project_id}/{signal_id}": {
       "operation_id": "getProjectSecuritySignal",
       "parameters": {
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
         "path:project_id": {
           "required": true,
           "schema": {
@@ -17139,6 +17197,33 @@
                   "type": "integer"
                 }
               }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
             }
           }
         },

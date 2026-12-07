@@ -90,6 +90,7 @@ import type {
   BulkInviteRequest,
   BulkInviteSummary,
   CancelBackgroundJobParams,
+  ClientUpgradeRequiredResponse,
   CompareAccessRoleDefinitionsParams,
   CompleteCredentialConsentParams,
   ConnectorApprovalOutcome,
@@ -16382,6 +16383,11 @@ export type getSecuritySignalResponse200 = {
   status: 200;
 };
 
+export type getSecuritySignalResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
 export type getSecuritySignalResponse401 = {
   data: N401Response;
   status: 401;
@@ -16397,6 +16403,11 @@ export type getSecuritySignalResponse404 = {
   status: 404;
 };
 
+export type getSecuritySignalResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type getSecuritySignalResponse503 = {
   data: ErrorResponse;
   status: 503;
@@ -16406,9 +16417,11 @@ export type getSecuritySignalResponseSuccess = getSecuritySignalResponse200 & {
   headers: Headers;
 };
 export type getSecuritySignalResponseError = (
+  | getSecuritySignalResponse400
   | getSecuritySignalResponse401
   | getSecuritySignalResponse403
   | getSecuritySignalResponse404
+  | getSecuritySignalResponse426
   | getSecuritySignalResponse503
 ) & {
   headers: Headers;
@@ -16444,7 +16457,12 @@ export const getGetSecuritySignalQueryKey = (signalId: string) => {
 
 export const getGetSecuritySignalQueryOptions = <
   TData = Awaited<ReturnType<typeof getSecuritySignal>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   signalId: string,
   options?: {
@@ -16484,11 +16502,20 @@ export type GetSecuritySignalQueryResult = NonNullable<
   Awaited<ReturnType<typeof getSecuritySignal>>
 >;
 export type GetSecuritySignalQueryError =
-  N401Response | N403Response | ErrorResponse;
+  | N400Response
+  | N401Response
+  | N403Response
+  | ErrorResponse
+  | ClientUpgradeRequiredResponse;
 
 export function useGetSecuritySignal<
   TData = Awaited<ReturnType<typeof getSecuritySignal>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   signalId: string,
   options: {
@@ -16515,7 +16542,12 @@ export function useGetSecuritySignal<
 };
 export function useGetSecuritySignal<
   TData = Awaited<ReturnType<typeof getSecuritySignal>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   signalId: string,
   options?: {
@@ -16542,7 +16574,12 @@ export function useGetSecuritySignal<
 };
 export function useGetSecuritySignal<
   TData = Awaited<ReturnType<typeof getSecuritySignal>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   signalId: string,
   options?: {
@@ -16565,7 +16602,12 @@ export function useGetSecuritySignal<
 
 export function useGetSecuritySignal<
   TData = Awaited<ReturnType<typeof getSecuritySignal>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   signalId: string,
   options?: {

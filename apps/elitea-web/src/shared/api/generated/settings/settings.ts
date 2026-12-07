@@ -56,6 +56,7 @@ import type {
 import type {
   AgentRunCaps,
   BatchEntitySettingsRequest,
+  ClientUpgradeRequiredResponse,
   EntitySettingsUpdateResponse,
   ErrorResponse,
   ExecutionSuspension,
@@ -1684,7 +1685,7 @@ export type getProjectSecuritySignalResponse200 = {
 };
 
 export type getProjectSecuritySignalResponse400 = {
-  data: ErrorResponse;
+  data: N400Response;
   status: 400;
 };
 
@@ -1703,6 +1704,11 @@ export type getProjectSecuritySignalResponse404 = {
   status: 404;
 };
 
+export type getProjectSecuritySignalResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type getProjectSecuritySignalResponse503 = {
   data: ErrorResponse;
   status: 503;
@@ -1717,6 +1723,7 @@ export type getProjectSecuritySignalResponseError = (
   | getProjectSecuritySignalResponse401
   | getProjectSecuritySignalResponse403
   | getProjectSecuritySignalResponse404
+  | getProjectSecuritySignalResponse426
   | getProjectSecuritySignalResponse503
 ) & {
   headers: Headers;
@@ -1762,7 +1769,12 @@ export const getGetProjectSecuritySignalQueryKey = (
 
 export const getGetProjectSecuritySignalQueryOptions = <
   TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   signalId: string,
@@ -1811,11 +1823,20 @@ export type GetProjectSecuritySignalQueryResult = NonNullable<
   Awaited<ReturnType<typeof getProjectSecuritySignal>>
 >;
 export type GetProjectSecuritySignalQueryError =
-  ErrorResponse | N401Response | N403Response;
+  | N400Response
+  | N401Response
+  | N403Response
+  | ErrorResponse
+  | ClientUpgradeRequiredResponse;
 
 export function useGetProjectSecuritySignal<
   TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   signalId: string,
@@ -1843,7 +1864,12 @@ export function useGetProjectSecuritySignal<
 };
 export function useGetProjectSecuritySignal<
   TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   signalId: string,
@@ -1871,7 +1897,12 @@ export function useGetProjectSecuritySignal<
 };
 export function useGetProjectSecuritySignal<
   TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   signalId: string,
@@ -1895,7 +1926,12 @@ export function useGetProjectSecuritySignal<
 
 export function useGetProjectSecuritySignal<
   TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   signalId: string,

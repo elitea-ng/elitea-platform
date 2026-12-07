@@ -32990,12 +32990,15 @@ paths:
         evidence link. Gated on `security.signals.view` in the administration
         mode.
       tags: [admin, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: The signal
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SecuritySignalDetail' }
+        '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -33003,6 +33006,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '503':
           description: The ledger cannot be read (no database)
           content:
@@ -40760,17 +40764,15 @@ paths:
         of the platform partition, answers 404. Requires
         `security.signals.project.view` in the project.
       tags: [settings, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
       responses:
         '200':
           description: The signal
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SecuritySignalDetail' }
-        '400':
-          description: A bad project id
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
@@ -40778,6 +40780,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '503':
           description: The ledger cannot be read (no database)
           content:

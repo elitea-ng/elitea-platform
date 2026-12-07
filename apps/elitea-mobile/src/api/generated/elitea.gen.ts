@@ -6606,7 +6606,10 @@ export interface operations {
     getSecuritySignal: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
             path: {
                 /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
                 signal_id: components["parameters"]["SecuritySignalId"];
@@ -6624,6 +6627,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecuritySignalDetail"];
                 };
             };
+            400: components["responses"]["400"];
             401: components["responses"]["401"];
             403: components["responses"]["403"];
             /** @description No signal with this id */
@@ -6635,6 +6639,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            426: components["responses"]["ClientUpgradeRequired"];
             /** @description The ledger cannot be read (no database) */
             503: {
                 headers: {
@@ -9732,7 +9737,10 @@ export interface operations {
     getProjectSecuritySignal: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -9752,15 +9760,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecuritySignalDetail"];
                 };
             };
-            /** @description A bad project id */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
+            400: components["responses"]["400"];
             401: components["responses"]["401"];
             403: components["responses"]["403"];
             /** @description No signal with this id in this project */
@@ -9772,6 +9772,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            426: components["responses"]["ClientUpgradeRequired"];
             /** @description The ledger cannot be read (no database) */
             503: {
                 headers: {
