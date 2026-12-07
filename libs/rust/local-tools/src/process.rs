@@ -682,8 +682,8 @@ impl Process {
     /// [`Self::wait_exit`] returns when the child is gone, which can be
     /// before the reader thread has appended its last lines: an answer read
     /// then says "exited" with the tail missing. The exit is waited for at
-    /// most `timeout`; the reader, at most [`DRAIN_AFTER_EXIT`] after it (a
-    /// grandchild that left the group can hold the pipe open).
+    /// most `timeout`; the reader, at most two seconds after the exit (the
+    /// drain limit), since a grandchild can hold the pipe.
     pub async fn wait_drained(&self, timeout: Duration) -> bool {
         if !self.wait_exit(timeout).await {
             return false;
