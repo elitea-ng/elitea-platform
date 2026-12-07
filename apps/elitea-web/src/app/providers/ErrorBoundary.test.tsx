@@ -9,7 +9,11 @@ import { createHttpClient } from '@/shared/api/http';
 import { resetSupportRefForTests } from '@/shared/api/supportRef';
 import { server } from '@/test/setup';
 
+import { reportClientError } from '@/shared/telemetry';
+
 import { AppErrorBoundary } from './ErrorBoundary';
+
+vi.mock('@/shared/telemetry', () => ({ reportClientError: vi.fn() }));
 
 function Bomb(): never {
   throw new Error('boom from a child component');
@@ -161,5 +165,18 @@ describe('AppErrorBoundary', () => {
     } finally {
       clock.mockRestore();
     }
+  });
+  it('hands a caught render error to the client error reporter (ADR-0058 E9.3)', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const boom = new Error('render failed');
+    function Thrower(): never {
+      throw boom;
+    }
+    render(
+      <AppErrorBoundary>
+        <Thrower />
+      </AppErrorBoundary>,
+    );
+    expect(reportClientError).toHaveBeenCalledWith(boom, expect.objectContaining({ source: 'boundary' }));
   });
 });

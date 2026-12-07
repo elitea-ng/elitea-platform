@@ -6,8 +6,10 @@
  * explicitly instead of relying on one shared boundary.
  */
 import type { ErrorComponentProps } from '@tanstack/react-router';
+import { useEffect } from 'react';
 
 import { t } from '@/shared/i18n';
+import { reportClientError } from '@/shared/telemetry';
 
 export function RoutePending() {
   // `<output>`, not `<div role="status">`: oxlint's `jsx-a11y/prefer-tag-over-role`
@@ -20,6 +22,11 @@ export function RoutePending() {
 
 export function RouteError({ error }: ErrorComponentProps) {
   const message = error instanceof Error ? error.message : String(error);
+  // A render error inside a route lands here, not in AppErrorBoundary: report
+  // it too (ADR-0058 E9.3). The reporter de-duplicates a re-render.
+  useEffect(() => {
+    reportClientError(error, { source: 'route' });
+  }, [error]);
   return (
     <div role="alert">
       <p>{t('routes.error', 'Something went wrong.')}</p>

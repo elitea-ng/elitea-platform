@@ -3,6 +3,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { recentSupportRef, supportRefOf } from '@/shared/api/supportRef';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
+import { reportClientError } from '@/shared/telemetry';
 
 export interface AppErrorBoundaryProps {
   children: ReactNode;
@@ -52,9 +53,10 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    // §9.3 unit R2 task 4: "logging the error (console.error at minimum; a
-    // real error-reporting hook is out of scope, don't fabricate one)".
     console.error('[app/providers] AppErrorBoundary caught a render error', error, errorInfo);
+    // The client error reporter (ADR-0058 E9.3): scrubbed, rate-limited, and
+    // a no-op while the level is off or before a session configured it.
+    reportClientError(error, { source: 'boundary', supportReference: this.state.supportRef });
   }
 
   private handleReload = (): void => {

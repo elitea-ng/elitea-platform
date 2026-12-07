@@ -1,0 +1,118 @@
+/**
+ * The app's one reporter and its level source (issue 2460 web, issue 2461
+ * desktop webview).
+ *
+ * Web: the level is the web policy (`client_telemetry` of the platform
+ * settings) with the person's saved choice applied (`resolveTelemetryLevel`).
+ * Desktop: the host owns the level (policy file, managed level, the choice
+ * in Settings) and answers `telemetry_level`; every scrubbed report is also
+ * handed to the host (`telemetry_webview_error`), which keeps the latest one
+ * beside its crash dumps. Until a level is known it is `off`: nothing is
+ * sent before the policy has answered.
+ */
+import {
+  resolveTelemetryLevel,
+  type EffectiveTelemetryLevel,
+  type TelemetryPolicySetting,
+  type TelemetryReport,
+} from '@elitea/client-core/telemetry';
+
+import { getGetPlatformSettingsUrl } from '@/shared/api/generated/admin/admin';
+import { getReportClientErrorUrl } from '@/shared/api/generated/tracing/tracing';
+import { eliteaFetch } from '@/shared/api/generated/mutator';
+import { appVersion } from '@/shared/config/appVersion';
+import type { HostInvoke } from '@/shared/desktop/hostBridge';
+import { createStorage } from '@/shared/lib/storage';
+
+import { createReporter, type ReportContext, type Reporter, type SendOutcome } from './reporter';
+import { currentRouteTemplate } from './routeTemplate';
+
+/** The saved choice of the web application (`off` or a level). */
+const TELEMETRY_CHOICE_KEY = 'telemetry.level';
+
+let level: EffectiveTelemetryLevel = 'off';
+let reporter: Reporter | undefined;
+
+function savedChoice(): EffectiveTelemetryLevel | null {
+  try {
+    const raw = createStorage('local').get(TELEMETRY_CHOICE_KEY);
+    return raw === 'off' || raw === 'errors' || raw === 'errors_and_performance' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function statusOf(error: unknown): number | undefined {
+  const failure = (error as { failure?: { status?: unknown } } | null)?.failure;
+  return typeof failure?.status === 'number' ? failure.status : undefined;
+}
+
+async function send(report: TelemetryReport): Promise<SendOutcome> {
+  try {
+    await eliteaFetch(
+      getReportClientErrorUrl(),
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(report) },
+      { background: true },
+    );
+    return 'sent';
+  } catch (error) {
+    return statusOf(error) === 403 ? 'forbidden' : 'failed';
+  }
+}
+
+async function webLevel(): Promise<EffectiveTelemetryLevel> {
+  const answer = await eliteaFetch<{ data?: { client_telemetry?: TelemetryPolicySetting } }>(
+    getGetPlatformSettingsUrl(),
+    { method: 'GET' },
+    { background: true },
+  );
+  return resolveTelemetryLevel({ policy: answer.data?.client_telemetry, userChoice: savedChoice() }).level;
+}
+
+async function desktopLevel(invoke: HostInvoke): Promise<EffectiveTelemetryLevel> {
+  const answer = await invoke<unknown>('telemetry_level');
+  return answer === 'errors' || answer === 'errors_and_performance' ? answer : 'off';
+}
+
+/** The desktop's operating system, the platform a desktop report names. */
+function desktopPlatform(): string {
+  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  if (agent.includes('Mac')) return 'macos';
+  if (agent.includes('Windows')) return 'windows';
+  return 'linux';
+}
+
+interface ClientTelemetryOptions {
+  /** The host's `invoke` in the desktop build; absent on the web. */
+  readonly invoke?: HostInvoke | undefined;
+  readonly platform?: string;
+}
+
+/**
+ * Build the reporter and start reading the level. Called once the API client
+ * is configured (App.tsx); a second call re-reads the level.
+ */
+export function configureClientTelemetry(options: ClientTelemetryOptions = {}): void {
+  const { invoke } = options;
+  reporter = createReporter({
+    level: () => level,
+    send,
+    appVersion: appVersion(),
+    platform: options.platform ?? (invoke === undefined ? 'web' : desktopPlatform()),
+    ...(invoke === undefined
+      ? {}
+      : { mirror: (report: TelemetryReport) => void invoke('telemetry_webview_error', { report }).catch(() => undefined) }),
+  });
+  void (invoke === undefined ? webLevel() : desktopLevel(invoke))
+    .then((resolved) => {
+      level = resolved;
+    })
+    .catch(() => {
+      level = 'off';
+    });
+}
+
+/** Report one caught error. Does nothing before `configureClientTelemetry`, and never throws. */
+export function reportClientError(error: unknown, context: Omit<ReportContext, 'route'>): void {
+  reporter?.report(error, { ...context, route: currentRouteTemplate() });
+}

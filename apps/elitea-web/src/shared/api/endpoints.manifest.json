@@ -4964,6 +4964,18 @@
       "usedBy": [
         "pages/settings/DbActions.tsx"
       ]
+    },
+    {
+      "id": "tracing.reportClientError",
+      "method": "POST",
+      "path": "/telemetry/client",
+      "operationId": "reportClientError",
+      "source": "generated",
+      "responseSchema": "ClientErrorReportAccepted",
+      "fixture": null,
+      "usedBy": [
+        "shared/telemetry/reporter.ts"
+      ]
     }
   ]
 }
