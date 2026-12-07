@@ -172,6 +172,30 @@ and never exported: only the code leaves the row. The same fields (without
 the text) are in the `elitea.audit.v1` export's `details` of an
 `admin_audit` event.
 
+**Recorded erasure (ADR-0058 E11.1c, issue 2710, shared migration 0345).**
+Forms v1 and v2 hash `user_email` and every form hashes `entity_name`, so a
+deleted person's email could not leave an older row. The account delete
+calls `centry.audit_events_erase_person` in its own transaction: it nulls
+the person's `user_email` and any `entity_name` that holds the email under
+the transaction-local setting `elitea.audit_erasure`, which the append-only
+trigger admits for exactly those two columns turning NULL, and the trigger
+writes an `elitea_runtime.audit_events_chain_erasures` row for each chained
+row whose hashed content changed. The verifier (`internal/audit/chain.go`)
+checks the link of such a row (its `prev_hash`, and the next row linking to
+its stored hash) plus the record's `residual_hash` (sha256 of the canonical
+form after the erasure, so another column changed later is a break), and
+counts it as `erased`. The record's guard admits writes only from inside
+the trigger (`pg_trigger_depth() > 1`). Addresses match as whole addresses,
+and one held by another living account is not matched by value; a bulk
+delete erases all its people in one scan (`audit_events_erase_people`). An active
+`user` legal hold defers the erasure (`elitea_runtime.audit_events_erasure_pending`)
+until the release of the last hold that names the person. Accounts deleted
+without this path (before 0345, or by an old replica mid-rollout) are caught
+up by elitea-scheduler's audit retention pass, which calls
+`centry.audit_events_erase_orphans(batch)`: unheld people whose account is
+gone and whose rows still store an address, erased through the same
+function, one replica at a time under a non-waiting advisory lock.
+
 ## Admin audit coverage
 
 <a id="admin-audit-coverage"></a>

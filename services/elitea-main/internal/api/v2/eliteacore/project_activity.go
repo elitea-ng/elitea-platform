@@ -86,6 +86,7 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 		writeInvalidDateRange(w)
 		return
 	}
+	window := defaultAuditWindow(&dateFrom, &dateTo, time.Now())
 	rows, err := h.listProjectUserActivity(r.Context(), projectID, dateFrom, dateTo)
 	if err != nil {
 		// Reported as a failure rather than degraded to an empty list: "nobody
@@ -95,7 +96,7 @@ func (h *Handler) ProjectUserActivity(w http.ResponseWriter, r *http.Request) {
 		auditReadFailed(w, "project user activity")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
+	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "date_from": window.DateFrom, "date_to": window.DateTo})
 }
 
 func (h *Handler) listProjectUserActivity(

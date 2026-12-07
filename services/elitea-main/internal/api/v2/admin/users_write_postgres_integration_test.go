@@ -36,9 +36,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 /* ── harness ───────────────────────────────────────────────────────────── */
@@ -1016,5 +1019,339 @@ VALUES (3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_ran
 	}
 	if got := count(`actor_kind = 'user' AND actor_user_id = $1`, other); got != 1 {
 		t.Fatalf("another person's ledger row changed")
+	}
+}
+
+/* ── audit email erasure (ADR-0058 E11.1c, issue 2710) ───────────────────── */
+
+// applyCorpusFile runs one embedded shared migration file again.
+func applyCorpusFile(t *testing.T, pool *pgxpool.Pool, file string) {
+	t.Helper()
+	body, err := migrations.Files.ReadFile("shared/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), string(body)); err != nil {
+		t.Fatalf("apply %s: %v", file, err)
+	}
+}
+
+// seedAuditFormsRows writes audit rows hashed in chain form v1 (the chain
+// rebuilt as it was before 0276, as internal/audit's chain tests do), then
+// re-applies 0276, 0336 and 0345 and writes rows hashed in v3. Every row
+// but one names the person `email` (id `person`) somewhere: as the actor,
+// as the target, or inside an entity name. One row names another person
+// only. Seven rows: six name the person.
+func seedAuditFormsRows(t *testing.T, pool *pgxpool.Pool, person, other int, email, otherEmail string) {
+	t.Helper()
+	ctx := context.Background()
+	insert := func(action string, userID int, userEmail, entityType string, entityID int, entityName string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email,
+                                 entity_type, entity_id, entity_name)
+VALUES (now(), 'api', $1, false, $2, nullif($3, ''), nullif($4, ''), nullif($5::bigint, 0), nullif($6, ''))`,
+			action, userID, userEmail, entityType, entityID, entityName); err != nil {
+			t.Fatalf("insert %s: %v", action, err)
+		}
+	}
+	applyCorpusFile(t, pool, "0206_audit_events_chain.sql")
+	if _, err := pool.Exec(ctx, `DROP TABLE elitea_runtime.audit_events_chain_forms`); err != nil {
+		t.Fatal(err)
+	}
+	insert("v1 own", person, strings.ToUpper(email[:1])+email[1:], "", 0, "")
+	insert("v1 target", other, otherEmail, "user", person, email)
+	insert("v1 invite", other, otherEmail, "invitation", 99, "invited "+email)
+	insert("v1 other", other, otherEmail, "", 0, "")
+	for _, file := range []string{
+		"0276_audit_events_chain_form_v2.sql",
+		"0336_audit_events_chain_form_v3.sql",
+		"0345_audit_events_erasure_and_indexes.sql",
+	} {
+		applyCorpusFile(t, pool, file)
+	}
+	insert("v2 own", person, email, "", 0, "")
+	insert("v3 own", person, email, "", 0, "")
+	insert("v3 target", other, "", "user", person, email)
+}
+
+// auditRowsNaming counts the audit rows that hold s in any text column.
+func auditRowsNaming(t *testing.T, pool *pgxpool.Pool, s string) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FROM centry.audit_events e WHERE strpos(lower(row_to_json(e)::text), lower($1)) > 0`, s).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func verifyAuditChainSQL(t *testing.T, pool *pgxpool.Pool) audit.ChainReport {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	report, err := audit.VerifyChain(ctx, tx, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return report
+}
+
+// Deleting a user leaves no audit row that holds the user's email, in rows
+// of every chain form, including the rows where the user is the target, and
+// the chain still verifies with the erased rows counted apart.
+func TestAuthUsersDeleteErasesTheEmailFromTheAuditTrail(t *testing.T) {
+	pool := newPATExpiryCorpusPool(t)
+	ctx := context.Background()
+	const (
+		keep   = "a14-admin@autotest.local"
+		victim = "a14-editor@autotest.local"
+	)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 'A14 Editor')`, keep, victim); err != nil {
+		t.Fatal(err)
+	}
+	other, person := userID(t, pool, keep), userID(t, pool, victim)
+	seedAuditFormsRows(t, pool, person, other, victim, keep)
+	if got := auditRowsNaming(t, pool, victim); got != 6 {
+		t.Fatalf("seed: %d rows name the person, want 6", got)
+	}
+
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
+		map[string]any{"action": "delete", "users": []map[string]any{{"id": person}}}); recorder.Code != http.StatusOK {
+		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
+	}
+	if got := auditRowsNaming(t, pool, victim); got != 0 {
+		t.Fatalf("%d audit row(s) still hold the deleted user's email", got)
+	}
+	// The other person's email stays on their own rows.
+	if got := auditRowsNaming(t, pool, keep); got != 3 {
+		t.Fatalf("the other person's email is on %d rows, want their 3 v1 rows", got)
+	}
+	// The rows themselves stay: the evidence is kept, the address is not.
+	var rows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.audit_events`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 7 {
+		t.Fatalf("%d audit rows after the delete, want all 7", rows)
+	}
+	// v1 own, v1 target, v1 invite, v2 own and v3 target changed what their
+	// form hashes; v3 own's email was outside its hash.
+	report := verifyAuditChainSQL(t, pool)
+	if report.Break != nil || report.Erased != 5 || report.Checked != 2 {
+		t.Fatalf("chain after the delete: %+v (break %+v), want 2 checked and 5 erased", report, report.Break)
+	}
+}
+
+// An active `user` hold wins over the erasure: the account goes, the audit
+// rows keep the email; releasing the last hold that names the person
+// performs the erasure.
+func TestAuthUsersDeleteUnderAUserHoldErasesOnRelease(t *testing.T) {
+	pool := newPATExpiryCorpusPool(t)
+	ctx := context.Background()
+	const (
+		keep   = "a14-admin@autotest.local"
+		victim = "a14-editor@autotest.local"
+	)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 'A14 Editor')`, keep, victim); err != nil {
+		t.Fatal(err)
+	}
+	other, person := userID(t, pool, keep), userID(t, pool, victim)
+	seedAuditFormsRows(t, pool, person, other, victim, keep)
+	holds := make([]int64, 2)
+	for i := range holds {
+		if err := pool.QueryRow(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'litigation', $2)
+RETURNING id`, person, other).Scan(&holds[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	router := adminUsersRouter(admin.NewHandler(pool), &auth.User{ID: "1", UserID: "1"})
+	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
+		map[string]any{"action": "delete", "users": []map[string]any{{"id": person}}}); recorder.Code != http.StatusOK {
+		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
+	}
+	var accounts int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM public.auth_core__user WHERE id = $1`, person).Scan(&accounts); err != nil {
+		t.Fatal(err)
+	}
+	if accounts != 0 {
+		t.Fatal("the held user's account was not deleted")
+	}
+	if got := auditRowsNaming(t, pool, victim); got != 6 {
+		t.Fatalf("a hold must keep the email: %d rows name the person, want 6", got)
+	}
+
+	store := repos.NewRetentionPolicyRepo(pool)
+	if _, err := store.ReleaseHold(ctx, holds[0], int64(other), "first matter closed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := auditRowsNaming(t, pool, victim); got != 6 {
+		t.Fatalf("another hold still names the person: %d rows name them, want 6", got)
+	}
+	if _, err := store.ReleaseHold(ctx, holds[1], int64(other), "second matter closed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := auditRowsNaming(t, pool, victim); got != 0 {
+		t.Fatalf("after the last release %d audit row(s) still hold the email", got)
+	}
+	var pending int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_events_erasure_pending`).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != 0 {
+		t.Fatalf("%d pending erasure row(s) left after the release", pending)
+	}
+	if report := verifyAuditChainSQL(t, pool); report.Break != nil || report.Erased != 5 {
+		t.Fatalf("chain after the deferred erasure: %+v (break %+v)", report, report.Break)
+	}
+}
+
+// An account deleted the old way (by a replica on the previous release, or
+// before 0345 ran) left its email on the audit rows with no pending record.
+// The catch-up elitea-scheduler runs every pass erases it through the same
+// path, so the chain records the erasure; a person an active `user` hold
+// names is skipped; a second run finds nothing.
+func TestTheErasureCatchUpErasesAnAccountDeletedTheOldWay(t *testing.T) {
+	pool := newPATExpiryCorpusPool(t)
+	ctx := context.Background()
+	const (
+		keep   = "a14-admin@autotest.local"
+		victim = "a14-editor@autotest.local"
+		held   = "a14-held@autotest.local"
+	)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 'A14 Editor'), ($3, 'A14 Held')`,
+		keep, victim, held); err != nil {
+		t.Fatal(err)
+	}
+	other, person, heldPerson := userID(t, pool, keep), userID(t, pool, victim), userID(t, pool, held)
+	seedAuditFormsRows(t, pool, person, other, victim, keep)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email)
+VALUES (now(), 'api', 'held own', false, $1, $2)`, heldPerson, held); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'litigation', $2)`,
+		heldPerson, other); err != nil {
+		t.Fatal(err)
+	}
+	// The old way: the account row goes, nothing touches the audit rows.
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = ANY($1)`, []int{person, heldPerson}); err != nil {
+		t.Fatal(err)
+	}
+	if got := auditRowsNaming(t, pool, victim); got != 6 {
+		t.Fatalf("seed: %d rows name the person, want 6", got)
+	}
+
+	catchUp := func(limit int) (locked bool, people int32, erased int64) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT locked, people, erased FROM centry.audit_events_erase_orphans($1)`, limit).
+			Scan(&locked, &people, &erased); err != nil {
+			t.Fatal(err)
+		}
+		return locked, people, erased
+	}
+	if locked, people, erased := catchUp(10); !locked || people != 1 || erased != 6 {
+		t.Fatalf("catch-up: locked %v, people %d, erased %d; want true, 1, 6", locked, people, erased)
+	}
+	if got := auditRowsNaming(t, pool, victim); got != 0 {
+		t.Fatalf("%d audit row(s) still hold the deleted user's email after the catch-up", got)
+	}
+	if got := auditRowsNaming(t, pool, keep); got != 3 {
+		t.Fatalf("the other person's email is on %d rows, want their 3 v1 rows", got)
+	}
+	if got := auditRowsNaming(t, pool, held); got != 1 {
+		t.Fatalf("a hold must keep the email: %d rows name the held person, want 1", got)
+	}
+	// Idempotent: nothing left to erase.
+	if locked, people, erased := catchUp(10); !locked || people != 0 || erased != 0 {
+		t.Fatalf("second catch-up: locked %v, people %d, erased %d; want true, 0, 0", locked, people, erased)
+	}
+	// The chain records the erasure the same way the account delete does.
+	report := verifyAuditChainSQL(t, pool)
+	if report.Break != nil || report.Erased != 5 {
+		t.Fatalf("chain after the catch-up: %+v (break %+v), want 5 erased", report, report.Break)
+	}
+
+	// Another replica's pass inside the same moment does nothing.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.audit_events_erase_orphans', 0))`); err != nil {
+		t.Fatal(err)
+	}
+	if locked, people, _ := catchUp(10); locked || people != 0 {
+		t.Fatalf("contended catch-up: locked %v, people %d; want false, 0", locked, people)
+	}
+}
+
+// An address re-registered after an old-way delete belongs to the new
+// account: the catch-up erases the deleted person's own rows and target
+// rows by id, and matches the address by value nowhere, so the new
+// account's trail keeps it.
+func TestTheErasureCatchUpLeavesAReRegisteredAddressAlone(t *testing.T) {
+	pool := newPATExpiryCorpusPool(t)
+	ctx := context.Background()
+	const (
+		keep   = "a14-admin@autotest.local"
+		victim = "a14-editor@autotest.local"
+	)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 'A14 Editor')`, keep, victim); err != nil {
+		t.Fatal(err)
+	}
+	other, person := userID(t, pool, keep), userID(t, pool, victim)
+	seedAuditFormsRows(t, pool, person, other, victim, keep)
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, person); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Newcomer')`, victim); err != nil {
+		t.Fatal(err)
+	}
+	newcomer := userID(t, pool, victim)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email)
+VALUES (now(), 'api', 'newcomer own', false, $1, $2)`, newcomer, victim); err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		locked bool
+		people int32
+		erased int64
+	)
+	if err := pool.QueryRow(ctx, `SELECT locked, people, erased FROM centry.audit_events_erase_orphans(10)`).
+		Scan(&locked, &people, &erased); err != nil {
+		t.Fatal(err)
+	}
+	// v1 own, v2 own, v3 own by user id; v1 target and v3 target by target id.
+	if !locked || people != 1 || erased != 5 {
+		t.Fatalf("catch-up: locked %v, people %d, erased %d; want true, 1, 5", locked, people, erased)
+	}
+	// Left: the newcomer's own row and the invitation row naming the address.
+	if got := auditRowsNaming(t, pool, victim); got != 2 {
+		t.Fatalf("%d rows name the re-registered address, want the newcomer's row and the invitation", got)
+	}
+	var email *string
+	if err := pool.QueryRow(ctx, `SELECT user_email FROM centry.audit_events WHERE action = 'newcomer own'`).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	if email == nil {
+		t.Fatal("the newcomer's own row lost its address to the old account's catch-up")
+	}
+	if report := verifyAuditChainSQL(t, pool); report.Break != nil {
+		t.Fatalf("chain after the catch-up: %+v (break %+v)", report, report.Break)
 	}
 }

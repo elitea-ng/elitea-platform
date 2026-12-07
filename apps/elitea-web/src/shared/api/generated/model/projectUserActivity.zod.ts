@@ -45,6 +45,18 @@ import { ProjectUserActivityRow } from "./projectUserActivityRow.zod";
 
 export const ProjectUserActivity = zod.object({
   rows: zod.array(ProjectUserActivityRow),
+  date_from: zod.iso
+    .datetime({ offset: true })
+    .nullish()
+    .describe(
+      "The window start the read applied (ADR-0058 E11.6a): the request's `date_from`, or 30 days before `date_to` when the request named neither date. Null when the request left the start open. Absent from a server before client contract 1.91.",
+    ),
+  date_to: zod.iso
+    .datetime({ offset: true })
+    .nullish()
+    .describe(
+      "The window end the read applied: the request's `date_to`, or the next UTC midnight after the read when the request named neither date (so the window is the same for every page read that UTC day; a caller paging across midnight sends the stated window back). Null when the request left the end open.",
+    ),
 });
 
 export type ProjectUserActivity = zod.input<typeof ProjectUserActivity>;

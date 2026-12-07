@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -396,11 +397,31 @@ func (r *RetentionPolicyRepo) ReleaseHold(ctx context.Context, id, actor int64, 
 	if reason != "" {
 		releaseReason = &reason
 	}
-	stored, err := scanLegalHold(r.pool.QueryRow(ctx, `
+	// One transaction: the release and the audit erasure it lets through
+	// (ADR-0058 E11.1c, issue 2710) commit or fail together, so a released
+	// `user` hold never leaves a deleted person's email behind.
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return retention.Hold{}, fmt.Errorf("retention: release hold: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	stored, err := scanLegalHold(tx.QueryRow(ctx, `
 		UPDATE elitea_runtime.legal_holds
 		   SET released_by = $2, released_at = now(), release_reason = $3
 		 WHERE id = $1 AND released_at IS NULL
 		RETURNING `+legalHoldColumns, id, actor, releaseReason))
+	if err == nil && stored.Scope == retention.HoldUser && stored.UserID != nil {
+		// The person's account may be gone and their audit rows pending; a
+		// no-op when nothing is pending or another hold still names them.
+		if _, eraseErr := audit.FinishErasure(ctx, tx, *stored.UserID); eraseErr != nil {
+			return retention.Hold{}, fmt.Errorf("retention: release hold: %w", eraseErr)
+		}
+	}
+	if err == nil {
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return retention.Hold{}, fmt.Errorf("retention: commit hold release: %w", commitErr)
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		var exists bool
 		if lookupErr := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds WHERE id = $1)`, id).Scan(&exists); lookupErr != nil {

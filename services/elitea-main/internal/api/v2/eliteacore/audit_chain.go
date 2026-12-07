@@ -42,6 +42,7 @@ type auditChainReport struct {
 	Truncated     bool             `json:"truncated"`
 	NextFrom      *int64           `json:"next_from"`
 	Unchained     int64            `json:"unchained"`
+	Erased        int64            `json:"erased"`
 	Break         *auditChainBreak `json:"break"`
 }
 
@@ -90,7 +91,7 @@ func (h *Handler) AuditChainVerify(w http.ResponseWriter, r *http.Request) {
 	view := auditChainReport{
 		OK: report.Break == nil, Partition: report.Partition, From: report.From, Checked: report.Checked,
 		HeadSeq: report.HeadSeq, PrunedThrough: report.PrunedThrough, Truncated: report.Truncated,
-		Unchained: report.Unchained,
+		Unchained: report.Unchained, Erased: report.Erased,
 	}
 	if report.Truncated {
 		next := report.NextFrom
