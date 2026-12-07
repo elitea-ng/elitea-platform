@@ -306,8 +306,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn hydrate_skill_script_chunk_rejects_supervisor_without_admission_policy() {
+    #[tokio::test]
+    async fn hydrate_skill_script_chunk_rejects_supervisor_without_admission_policy() {
         let supervisor = super::super::code_owner::tests::no_io_supervisor();
         assert!(!supervisor.has_admission_policy());
         let service = SupervisorService::new(
