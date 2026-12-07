@@ -48,6 +48,11 @@ export const SECURE_KEYS = {
   brandTheme: 'az.brand.theme',
   /** The signed-in user's id for the workspace ("who am I", contract 1.2; non-secret, wiped with the session). */
   selfUser: 'az.user.self',
+  /**
+   * The person's error-reporting level for the workspace (`off`, `errors`, `errors_and_performance`;
+   * ADR-0058 E9.5, `telemetry_level`). Absent: no choice made. Wiped with the workspace.
+   */
+  telemetryLevel: 'az.telemetry.level',
   /** Key of the workspace's encrypted local database (B4). */
   dbKey: 'az.db.key',
   /** Crash-resume marker written first and removed last by `endSession`. */
