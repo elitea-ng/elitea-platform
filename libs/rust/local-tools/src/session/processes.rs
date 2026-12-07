@@ -393,6 +393,12 @@ impl LocalSession {
                 self.authorize_process(call_id, ToolKind::ProcessRead, &process, None, tool)
                     .await?;
                 let ended = process.wait_exit(Duration::from_secs(secs)).await;
+                if ended {
+                    // The child is gone, but the reader may not have
+                    // appended its last lines yet: an "exited" answer must
+                    // carry them (bounded by the drain limit).
+                    let _ = process.wait_drained(Duration::ZERO).await;
+                }
                 let max = self.process_read_cap(None)?;
                 let since = process.end().saturating_sub(max as u64);
                 let mut answer = output_answer(&process, since, max, process.is_tty());

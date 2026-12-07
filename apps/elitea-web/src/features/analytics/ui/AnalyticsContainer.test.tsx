@@ -308,6 +308,39 @@ describe('AnalyticsContainer', () => {
     expect(await findByText('alice@example.com')).toBeInTheDocument();
   });
 
+  it('opens on the Users tab with the person a link names preselected', async () => {
+    // ADR-0058 E10.4b: the admin User activity drawer links to
+    // /settings/analytics?user_id=<id>, which the route passes as initialUserId.
+    let askedFor: string | null = null;
+    server.use(
+      http.get(USAGE_URL, () => HttpResponse.json(usageResponse())),
+      http.get(`${BASE}/elitea_core/analytics_users/prompt_lib/7`, () => HttpResponse.json({ items: [] })),
+      http.get(`${BASE}/elitea_core/analytics_user_detail/prompt_lib/7`, ({ request }) => {
+        askedFor = new URL(request.url).searchParams.get('user_id');
+        return HttpResponse.json({ entity_name: 'user 12', agents: [], tools: [], daily_usage: [] });
+      }),
+    );
+    const { getByRole } = renderScreen(<AnalyticsContainer projectId="7" initialUserId="12" />);
+    expect(getByRole('tab', { name: 'Users', selected: true })).toBeInTheDocument();
+    await waitFor(() => expect(askedFor).toBe('12'));
+  });
+
+  it('opens on a linked range as a Custom range', async () => {
+    const seen: URL[] = [];
+    server.use(
+      http.get(USAGE_URL, ({ request }) => {
+        seen.push(new URL(request.url));
+        return HttpResponse.json(usageResponse());
+      }),
+    );
+    const from = new Date('2026-12-03T00:00:00.000Z');
+    const to = new Date('2026-12-03T23:59:59.999Z');
+    const { getByRole } = renderScreen(<AnalyticsContainer projectId="7" initialRange={{ from, to }} />);
+    expect(getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'false');
+    await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+    expect(new Date(String(seen[0]?.searchParams.get('date_from'))).getTime()).toBe(from.getTime());
+  });
+
   // #6791: calendar-day presets; Today replaced Last 24h and is the default.
   it('opens on Today and sends today 00:00 .. next midnight', async () => {
     const seen: URL[] = [];
