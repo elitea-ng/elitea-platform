@@ -90,12 +90,8 @@ var wantSeverity = map[string][]sev{
 	// Taxonomy 1.11.0 (E3.7c, #2379): a start is high but for the
 	// scheduled self-test; an end (observed) never pages.
 	"resource.suspended": {
-		{suspended, "manual", SeverityHigh}, {suspended, "breaker", SeverityHigh},
-		{suspended, "certification", SeverityHigh}, {suspended, "dismissal", SeverityHigh},
-		{suspended, "self_test", SeverityInfo},
-		{observed, "manual", SeverityInfo}, {observed, "breaker", SeverityInfo},
-		{observed, "certification", SeverityInfo}, {observed, "dismissal", SeverityInfo},
-		{observed, "self_test", SeverityInfo},
+		{suspended, otherValue, SeverityHigh}, {suspended, "self_test", SeverityInfo},
+		{observed, otherValue, SeverityInfo},
 	},
 	"egress.host_refused":            {{blocked, "", SeverityMedium}},
 	"egress.volume_limit":            {{blocked, "", SeverityMedium}},
@@ -187,6 +183,15 @@ func TestSeverityTableCoversEveryRowOfEveryType(t *testing.T) {
 			value := w.v
 			if w.v == otherValue {
 				value = "some_other_code"
+				// A closed set: a value of the set with no row of its own.
+				if typ.Attribute != nil && len(typ.Attribute.Values) > 0 {
+					for _, v := range typ.Attribute.Values {
+						if !slices.ContainsFunc(typ.Severity, func(row SeverityRow) bool { return row.Disposition == w.d && row.Value == v }) {
+							value = v
+							break
+						}
+					}
+				}
 			}
 			got, err := r.DefaultSeverity(typ.Name, w.d, value)
 			if err != nil {

@@ -39,19 +39,19 @@ var suspensionSources = []string{
 
 // resourceSuspendedType is resource.suspended: a start (suspended) is high,
 // info for the self-test; an end (observed) is info whatever the source.
+//
+// The start keeps its AnyValue row (taxonomy 1.10.0 had only that row), so
+// an override stored before 1.11.0 as "resource.suspended:suspended=..."
+// keeps its meaning: every start but the self-test's, which has its own
+// row.
 func resourceSuspendedType() Type {
-	rows := make([]SeverityRow, 0, 2*len(suspensionSources))
-	for _, source := range suspensionSources {
-		severity := SeverityHigh
-		if source == SuspensionSourceSelfTest {
-			severity = SeverityInfo
-		}
-		rows = append(rows,
-			SeverityRow{Disposition: suspended, Value: source, Severity: severity},
-			SeverityRow{Disposition: observed, Value: source, Severity: SeverityInfo})
+	rows := []SeverityRow{
+		{Disposition: suspended, Value: AnyValue, Severity: SeverityHigh},
+		{Disposition: suspended, Value: SuspensionSourceSelfTest, Severity: SeverityInfo},
+		{Disposition: observed, Value: AnyValue, Severity: SeverityInfo},
 	}
 	return Type{
-		Name: "resource.suspended", Title: "Suspension started",
+		Name: "resource.suspended", Title: "Suspension started or ended",
 		Dispositions: []Disposition{suspended, observed},
 		Attribute:    &Attribute{Name: SourceAttribute, Values: suspensionSources},
 		Severity:     rows,

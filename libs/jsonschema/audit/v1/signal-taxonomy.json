@@ -1080,7 +1080,7 @@
     {
       "type": "resource.suspended",
       "category": "resource",
-      "title": "Suspension started",
+      "title": "Suspension started or ended",
       "dispositions": [
         "suspended",
         "observed"
@@ -1096,33 +1096,7 @@
       "default_severity": [
         {
           "disposition": "suspended",
-          "value": "manual",
           "severity": "high"
-        },
-        {
-          "disposition": "observed",
-          "value": "manual",
-          "severity": "info"
-        },
-        {
-          "disposition": "suspended",
-          "value": "breaker",
-          "severity": "high"
-        },
-        {
-          "disposition": "observed",
-          "value": "breaker",
-          "severity": "info"
-        },
-        {
-          "disposition": "suspended",
-          "value": "certification",
-          "severity": "high"
-        },
-        {
-          "disposition": "observed",
-          "value": "certification",
-          "severity": "info"
         },
         {
           "disposition": "suspended",
@@ -1131,17 +1105,6 @@
         },
         {
           "disposition": "observed",
-          "value": "self_test",
-          "severity": "info"
-        },
-        {
-          "disposition": "suspended",
-          "value": "dismissal",
-          "severity": "high"
-        },
-        {
-          "disposition": "observed",
-          "value": "dismissal",
           "severity": "info"
         }
       ],

@@ -536,7 +536,8 @@ RETURNING id`, agent.ProjectID, strconv.FormatInt(agent.ApplicationID, 10), acto
 		return nil, err
 	}
 	rows.Close()
-	return ids, signalSuspensionEnds(ctx, tx, ids, actorID)
+	signalSuspensionEnds(ctx, tx, ids, actorID)
+	return ids, nil
 }
 
 // resumeSuspensionByID resumes one active dismissal suspension of the
@@ -554,7 +555,8 @@ WHERE id = $3 AND scope = 'agent' AND project_id = $1 AND scope_key = $2 AND res
 	if tag.RowsAffected() == 0 {
 		return nil, nil
 	}
-	return []int64{id}, signalSuspensionEnds(ctx, tx, []int64{id}, actorID)
+	signalSuspensionEnds(ctx, tx, []int64{id}, actorID)
+	return []int64{id}, nil
 }
 
 /* ── retire ────────────────────────────────────────────────────────────── */

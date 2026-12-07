@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 
@@ -119,11 +120,20 @@ func presentWorkerCapReached(ctx context.Context, tx sqlExecutor, record outputR
 	if err := presentCapReachedAgentResponse(ctx, tx, record, cap); err != nil {
 		return err
 	}
-	if signalTx, err := approvalTx(tx); err == nil {
-		safety.RunCapStopHook(ctx, signalTx, safety.CapStop{
-			Source: safety.CapStopWorker, ProjectID: record.ResourceProjectID, ExecutionID: record.ExecutionID,
-			Generation: record.Generation, Cap: cap,
-		})
+	signalTx, err := approvalTx(tx)
+	if err != nil {
+		// Never fail the stop for its signal, but never lose it silently:
+		// the projection always passes its transaction, so this is a
+		// wiring bug to see in the logs.
+		if safety.SignalHookInstalled() {
+			slog.ErrorContext(ctx, "cap stop signal dropped: the projection has no transaction; the stop is unaffected",
+				"execution_id", record.ExecutionID, "cap", cap, "error", err)
+		}
+		return nil
 	}
+	safety.RunCapStopHook(ctx, signalTx, safety.CapStop{
+		Source: safety.CapStopWorker, ProjectID: record.ResourceProjectID, ExecutionID: record.ExecutionID,
+		Generation: record.Generation, Cap: cap,
+	})
 	return nil
 }

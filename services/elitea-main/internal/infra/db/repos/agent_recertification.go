@@ -423,9 +423,7 @@ RETURNING id`, key.projectID, agentRef(key.applicationID),
 				return fmt.Errorf("agent lifecycle: resume a certification suspension: %w", err)
 			}
 			resumed = append(resumed, id)
-			if err := signalSuspensionEnds(ctx, tx, []int64{id}, 0); err != nil {
-				return err
-			}
+			signalSuspensionEnds(ctx, tx, []int64{id}, 0)
 			if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationLapsed, 0,
 				"agent", agentRef(key.applicationID), agentlifecycle.ReasonLapseWarn,
 				"suspension_resumed:"+strconv.FormatInt(id, 10))); err != nil {

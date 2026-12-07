@@ -383,6 +383,9 @@ SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $2, resum
 WHERE id = $1 AND resumed_at IS NULL
 RETURNING `+suspensionColumns, record.ID, record.ResumedBy, reason))
 	if errors.Is(err, pgx.ErrNoRows) {
+		// Release this connection before GetSuspension takes one from the
+		// pool: holding both lets a burst of resumes exhaust the pool.
+		_ = tx.Rollback(ctx)
 		if _, getErr := r.GetSuspension(ctx, record.ID); getErr != nil {
 			return safety.Suspension{}, getErr
 		}
@@ -408,24 +411,30 @@ RETURNING `+suspensionColumns, record.ID, record.ResumedBy, reason))
 // suspension a writer other than ResumeSuspension resumed in tx (the
 // dismissal ladder, the recertification approval, the lapse-to-warn pass),
 // in that transaction. actorID is the person who resumed them, 0 for the
-// system. With no hook installed it reads nothing.
-func signalSuspensionEnds(ctx context.Context, tx pgx.Tx, ids []int64, actorID int64) error {
+// system. With no hook installed it reads nothing. Like the hook, it never
+// fails the writer: the read runs under its own savepoint, and a failed
+// read is logged and signals nothing.
+func signalSuspensionEnds(ctx context.Context, tx pgx.Tx, ids []int64, actorID int64) {
 	if len(ids) == 0 || !safety.SignalHookInstalled() {
-		return nil
+		return
 	}
-	rows, err := tx.Query(ctx, `SELECT `+suspensionColumns+`
+	var resumed []safety.Suspension
+	if err := pgx.BeginFunc(ctx, tx, func(savepoint pgx.Tx) error {
+		rows, err := savepoint.Query(ctx, `SELECT `+suspensionColumns+`
 FROM elitea_runtime.execution_suspensions WHERE id = ANY($1::bigint[]) ORDER BY id`, ids)
-	if err != nil {
-		return fmt.Errorf("read the resumed suspensions: %w", err)
-	}
-	resumed, err := collectSuspensions(rows)
-	if err != nil {
+		if err != nil {
+			return err
+		}
+		resumed, err = collectSuspensions(rows)
 		return err
+	}); err != nil {
+		slog.ErrorContext(ctx, "read the resumed suspensions for their end signals; the resume is unaffected",
+			"suspensions", len(ids), "error", err)
+		return
 	}
 	for _, s := range resumed {
 		signalSuspensionEnd(ctx, tx, s, actorID)
 	}
-	return nil
 }
 
 // signalSuspensionEnd is the one place a suspension end is signalled

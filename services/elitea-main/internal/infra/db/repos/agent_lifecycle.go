@@ -570,9 +570,7 @@ RETURNING id`, projectID, agentRef(applicationID), actorID,
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("agent lifecycle: resume the certification suspension: %w", err)
 	}
-	if err := signalSuspensionEnds(ctx, tx, resumed, actorID); err != nil {
-		return nil, err
-	}
+	signalSuspensionEnds(ctx, tx, resumed, actorID)
 	for _, id := range resumed {
 		if err := s.append(ctx, tx, lifecycleEvent(projectID, agentlifecycle.ActionCertificationCert, actorID,
 			"agent", agentRef(applicationID), agentlifecycle.ReasonTierWithoutCadence,
@@ -1516,7 +1514,8 @@ RETURNING id`, change.ProjectID, agentRef(change.ApplicationID), approverID,
 		return nil, err
 	}
 	rows.Close()
-	return resumed, signalSuspensionEnds(ctx, tx, resumed, approverID)
+	signalSuspensionEnds(ctx, tx, resumed, approverID)
+	return resumed, nil
 }
 
 // RejectChangeRequest rejects a submitted change request. The proposer

@@ -21,8 +21,15 @@
   `resource.suspended`. No event changes shape.
 
 **What to check.** SIEM rules that read `resource.suspended` should accept
-the `observed` disposition (an end) and the `source:` label. A severity
-override of `resource.suspended` now applies per source value. No setting,
+the `observed` disposition (an end) and the `source:` label. The type's
+title is now "Suspension started or ended".
+
+Severity overrides: an override stored as
+`resource.suspended:suspended=<severity>` keeps its meaning (every start
+except the self-test's, which has its own row `suspended:self_test`). An
+all-rows override `resource.suspended=<severity>` now also covers the
+self-test's start and every end; to keep the self-test and the ends quiet,
+replace it with `resource.suspended:suspended=<severity>`. No setting,
 migration or chart value changes.
 
 **Rollback.** Roll back the elitea-main image.

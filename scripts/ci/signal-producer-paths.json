@@ -21,7 +21,12 @@
         "services/elitea-main/internal/infra/db/repos/cap_reached_presentation.go",
         "services/elitea-main/internal/infra/db/repos/run_wall_cap.go",
         "services/elitea-main/internal/infra/db/repos/run_caps.go",
-        "services/elitea-main/internal/infra/db/repos/execution_suspensions.go"
+        "services/elitea-main/internal/infra/db/repos/execution_suspensions.go",
+        "services/elitea-main/internal/securitysignal/admin_access_signals.go",
+        "services/elitea-main/internal/infra/db/repos/agent_lifecycle.go",
+        "services/elitea-main/internal/infra/db/repos/agent_recertification.go",
+        "services/elitea-main/internal/infra/db/repos/agent_workforce_ladder.go",
+        "services/elitea-main/internal/infra/db/repos/local_turns_unattended.go"
       ]
     }
   ]
