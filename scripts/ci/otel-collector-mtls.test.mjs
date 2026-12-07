@@ -104,14 +104,52 @@ test("verdict: accepted only with the trusted certificate, refusals proven by th
     ["the export WITHOUT a client certificate was accepted"]);
   assert.deepEqual(mtls.verdict(ok + line(mtls.SERVICES.stranger), refused),
     ["the export with a certificate from another CA was accepted"]);
-  // A refusal case that printed nothing (exit 0, no alert) proves nothing: it fails.
+  // A refusal case that printed nothing (exit 0, no alert) and left no server record proves nothing.
   assert.deepEqual(mtls.verdict(ok, { ...refused, none: "" }),
-    ["the export without a client certificate was not refused with \"certificate required\""]);
+    ["the export without a client certificate has no recorded refusal (neither the collector's \"client didn't provide a certificate\" nor the client's \"certificate required\")"]);
   // The foreign certificate must be PRESENTED and refused, not left unsent.
   assert.deepEqual(mtls.verdict(ok, { ...refused, stranger: refused.none }),
-    ["the export with a certificate from another CA was not refused as an untrusted certificate"]);
+    ["the export with a certificate from another CA has no recorded refusal as an untrusted certificate"]);
   assert.deepEqual(mtls.verdict(ok, { ...refused, trusted: "traces export: context deadline exceeded" }),
     ["telemetrygen reported an export failure with the trusted client certificate"]);
+});
+
+// What CI saw (#3306): in TLS 1.3 the client may report only a broken pipe.
+const SERVER = {
+  none: 'grpc: Server.Serve failed to create ServerTransport: connection error: desc = "ServerHandshake(\\"10.89.0.3:40466\\") failed: tls: client didn\'t provide a certificate"\n',
+  stranger: 'grpc: Server.Serve failed to create ServerTransport: connection error: desc = "ServerHandshake(\\"10.89.0.4:59666\\") failed: tls: failed to verify certificate: x509: certificate signed by unknown authority"\n',
+  trusted: "Traces\t{\"resource spans\": 1}\n",
+};
+const BROKEN_PIPE = "traces export: context deadline exceeded: rpc error: code = Unavailable desc = write tcp 10.89.0.3:54318->10.89.0.2:4317: write: broken pipe";
+const RESET = "traces export: context deadline exceeded: rpc error: code = Unavailable desc = read tcp 10.89.0.4:1->10.89.0.2:4317: read: connection reset by peer";
+
+test("verdict: a broken pipe on the client is a refusal when the collector logged the refused handshake", () => {
+  const ok = `     -> service.name: Str(${mtls.SERVICES.trusted})\n`;
+  const outputs = { none: BROKEN_PIPE, stranger: RESET, trusted: "traces generated\n" };
+  assert.deepEqual(mtls.verdict(ok, outputs, SERVER), []);
+  // Without the collector's record, a broken pipe proves nothing.
+  assert.deepEqual(mtls.verdict(ok, outputs, { ...SERVER, none: "" }),
+    ["the export without a client certificate has no recorded refusal (neither the collector's \"client didn't provide a certificate\" nor the client's \"certificate required\")"]);
+  // "didn't provide" for the foreign case means its certificate was never presented.
+  assert.deepEqual(mtls.verdict(ok, outputs, { ...SERVER, stranger: SERVER.none }),
+    ["the export with a certificate from another CA has no recorded refusal as an untrusted certificate"]);
+});
+
+test("verdict: a no-certificate export that got through fails, whatever was logged", () => {
+  const logs = `     -> service.name: Str(${mtls.SERVICES.trusted})\n     -> service.name: Str(${mtls.SERVICES.none})\n`;
+  const outputs = { none: "traces generated\nstopping the exporter\n", stranger: RESET, trusted: "traces generated\n" };
+  assert.deepEqual(mtls.verdict(logs, outputs, SERVER), ["the export WITHOUT a client certificate was accepted"]);
+  // A handshake refused while the trusted client ran is a failure too.
+  assert.deepEqual(mtls.verdict(`     -> service.name: Str(${mtls.SERVICES.trusted})\n`, outputs, { ...SERVER, none: SERVER.none, trusted: SERVER.none }),
+    ["the collector refused a handshake while the trusted client exported"]);
+});
+
+test("withDebugLogs adds debug logs under service and refuses a config that sets telemetry", () => {
+  const config = "receivers:\n  otlp: {}\nservice:\n  pipelines:\n    traces: {}\n";
+  assert.equal(mtls.withDebugLogs(config),
+    "receivers:\n  otlp: {}\nservice:\n  telemetry:\n    logs:\n      level: debug\n  pipelines:\n    traces: {}\n");
+  assert.throws(() => mtls.withDebugLogs("service:\n  telemetry: {}\n"), /already sets service\.telemetry/);
+  assert.throws(() => mtls.withDebugLogs("receivers: {}\n"), /no top-level service/);
 });
 
 test("exported matches the service name exactly, not a prefix", () => {
