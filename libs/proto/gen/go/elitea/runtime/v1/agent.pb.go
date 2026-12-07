@@ -2603,7 +2603,7 @@ type AgentExecutionResultV1 struct {
 	// Validated assistant output attachments produced during the turn (for
 	// example by air-gapped run_skill_script execution), uploaded by the Worker
 	// to conversation-scoped artifact keys before terminal emission.
-	OutputAttachments []*AgentExecutionOutputAttachmentV1 `protobuf:"bytes,17,rep,name=output_attachments,json=outputAttachments,proto3" json:"output_attachments,omitempty"`
+	OutputAttachments []*AgentExecutionOutputAttachmentV1 `protobuf:"bytes,32,rep,name=output_attachments,json=outputAttachments,proto3" json:"output_attachments,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -3030,7 +3030,7 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x0eterminal_state\x18\x06 \x01(\x0e20.elitea.runtime.v1.AgentExecutionTerminalStateV1R\rterminalState\x12]\n" +
 	"\x0fresult_artifact\x18\a \x01(\v24.elitea.runtime.v1.AgentExecutionArtifactReferenceV1R\x0eresultArtifact\x12e\n" +
 	"\x13attachment_contents\x18\x10 \x03(\v24.elitea.runtime.v1.AgentExecutionAttachmentContentV1R\x12attachmentContents\x12b\n" +
-	"\x12output_attachments\x18\x11 \x03(\v23.elitea.runtime.v1.AgentExecutionOutputAttachmentV1R\x11outputAttachmentsJ\x04\b\b\x10\x10J\x04\b\x12\x10 \"\x86\x02\n" +
+	"\x12output_attachments\x18  \x03(\v23.elitea.runtime.v1.AgentExecutionOutputAttachmentV1R\x11outputAttachmentsJ\x04\b\b\x10\x10J\x04\b\x11\x10 \"\x86\x02\n" +
 	" AgentExecutionOutputAttachmentV1\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +

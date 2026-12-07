@@ -656,11 +656,11 @@ message AgentExecutionResultV1 {
   // An entry is never truncated — a partial chunk that still claims to be the
   // file is worse than no chunk, because nothing downstream can tell.
   repeated AgentExecutionAttachmentContentV1 attachment_contents = 16;
+  reserved 17 to 31;
   // Validated assistant output attachments produced during the turn (for
   // example by air-gapped run_skill_script execution), uploaded by the Worker
   // to conversation-scoped artifact keys before terminal emission.
-  repeated AgentExecutionOutputAttachmentV1 output_attachments = 17;
-  reserved 18 to 31;
+  repeated AgentExecutionOutputAttachmentV1 output_attachments = 32;
 }
 
 // Validated assistant attachment item linked transactionally onto the

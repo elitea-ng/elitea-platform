@@ -171,14 +171,6 @@ func platformServices(publicHandler http.Handler, clients platformClients, logge
 	return platformServicesWithInternalHandlers(publicHandler, nil, nil, nil, clients, logger)
 }
 
-func platformServicesWithAdmit(publicHandler, admitHandler http.Handler, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
-	return platformServicesWithOBO(publicHandler, admitHandler, nil, clients, logger)
-}
-
-func platformServicesWithOBO(publicHandler, admitHandler http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
-	return platformServicesWithInternalHandlers(publicHandler, admitHandler, nil, oboValidator, clients, logger)
-}
-
 func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFileHandler http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
 	models, err := grpcauth.NewAllowlist(strings.Split(clients.Model, ","))
 	if err != nil {

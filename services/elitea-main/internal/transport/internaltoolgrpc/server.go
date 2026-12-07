@@ -585,7 +585,7 @@ func (s *Server) ReadSkillFile(
 func isHexSHA256(value string) bool {
 	for i := 0; i < len(value); i++ {
 		c := value[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
