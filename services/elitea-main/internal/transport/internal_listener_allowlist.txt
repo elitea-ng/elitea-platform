@@ -79,6 +79,16 @@ grpc | control | /elitea.runtime.v1.WorkspaceStoreService/WorkspaceRecordEvent |
 grpc | control | /elitea.runtime.v1.WorkspaceStoreService/WorkspaceRecordChanges | write | claim | cloud executor workload session
 grpc | control | /elitea.runtime.v1.WorkspaceStoreService/WorkspaceForgeCredential | write | claim | cloud executor workload session
 grpc | control | /elitea.runtime.v1.EgressAuditService/ReportRunSummary | write | workload | ELITEA_EGRESS_AUDIT_CLIENTS
+# ReportSignals (ADR-0058 E3.6, #2376): the egress proxy's aggregated policy
+# refusals. It writes security signal rows only (the security signal ledger,
+# through internal/securitysignal/egresssink, one transaction per batch), and
+# no administration data. Who may call: the same workload allowlist as
+# ReportRunSummary (the proxy's mTLS identity in ELITEA_EGRESS_AUDIT_CLIENTS),
+# checked before anything else. What decides it: internal/egresssignal.Decode
+# bounds the input (at most 256 signals, closed reason set matching its type,
+# UUID event ids, a token refusal never names a run, client key IPv4 or IPv6
+# /64 only) and ingest applies the host grammar and its own limits.
+grpc | control | /elitea.runtime.v1.EgressAuditService/ReportSignals | write | workload | ELITEA_EGRESS_AUDIT_CLIENTS
 grpc | control | /elitea.vector.v1.TokenIntrospectionService/IntrospectToken | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
 
 # --- output listener (ELITEA_RUNTIME_OUTPUT_ADDRESS) ---------------------------

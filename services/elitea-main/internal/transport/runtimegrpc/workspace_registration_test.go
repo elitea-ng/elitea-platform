@@ -1,6 +1,7 @@
 package runtimegrpc
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -79,8 +80,17 @@ func TestEgressAuditIsRegisteredOnTheControlListenerOnlyWhenComposed(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info, ok := with.controlServer.GetServiceInfo()[name]; !ok || len(info.Methods) != 1 {
-		t.Fatalf("not registered on the control listener: %+v", info)
+	info, ok := with.controlServer.GetServiceInfo()[name]
+	if !ok {
+		t.Fatal("not registered on the control listener")
+	}
+	var methods []string
+	for _, method := range info.Methods {
+		methods = append(methods, method.Name)
+	}
+	slices.Sort(methods)
+	if !slices.Equal(methods, []string{"ReportRunSummary", "ReportSignals"}) {
+		t.Fatalf("the control listener serves %v", methods)
 	}
 	if _, ok := with.outputServer.GetServiceInfo()[name]; ok {
 		t.Fatal("registered on the output listener")
