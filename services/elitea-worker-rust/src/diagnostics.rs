@@ -1099,7 +1099,6 @@ mod tests {
 
     /// The global propagator's headers for a sampled span context.
     fn global_injection() -> std::collections::HashMap<String, String> {
-        use opentelemetry::propagation::TextMapPropagator as _;
         use opentelemetry::trace::{
             SpanContext, SpanId, TraceContextExt as _, TraceFlags, TraceId, TraceState,
         };
@@ -1119,7 +1118,6 @@ mod tests {
 
     #[test]
     fn propagator_child() {
-        use opentelemetry::propagation::TextMapPropagator as _;
         if !logtest::is_child(PROPAGATOR_CHILD_ENV) {
             return;
         }
