@@ -389,6 +389,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The severity overrides (ADR-0058 decision 8): read once before the
 	// server serves. A failure is logged; the first signal reads them again.
 	primeSecuritySignalOverrides(ctx, installedSecuritySignals.Load(), pool, logger)
+	// The start-up configuration digest (ADR-0058 E0.15b): a chart value
+	// changed since the last start raises its signal once, before serving.
+	checkSecuritySignalBootDigest(ctx, installedSecuritySignals.Load(), pool, os.LookupEnv, logger)
 	// The inspection posture (ADR-0058 E1.12): the posture logged once, and
 	// platform.inspection_disabled once a day while no guardrail detector is
 	// configured. Joined before the pool closes.
@@ -846,6 +849,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := startAccessNoticeSender(ctx, pool, mailComposer, publicOrigin, logger); err != nil {
 		return err
 	}
+	// The security contact mail of floor-type signals (ADR-0058 E0.15b):
+	// sent after the signal committed, off the request path; a failure is
+	// logged and counted, never retried. Joined before the pool closes.
+	defer startSecurityContactMail(ctx, installedSecuritySignals.Load(), pool, mailComposer, logger)()
 
 	// The Form document's trusted proxy CIDRs, kept for the SCIM token
 	// endpoint's caller-address resolver, which every plane builds below.

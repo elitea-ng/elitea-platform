@@ -1559,7 +1559,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// pseudonymous, default identified) and pseudonym_key_id (nullable, a
 	// key id) with their CHECKs (issue 2336, ADR-0058 E0.9a). No table, no
 	// index, no permission.
-	require.EqualValues(t, 328, Head(shared))
+	//
+	// 330: shared/0330_security_contact_mail_outbox.sql, the table
+	// elitea_runtime.security_contact_mail_outbox: one row per new ledger
+	// row of a floor type while the security contact is set, claimed and
+	// deleted by the contact mail dispatcher (issue 2641, ADR-0058 E0.15b).
+	// Ids and enumerations only. No permission (0329 belongs to other open
+	// work).
+	require.EqualValues(t, 330, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

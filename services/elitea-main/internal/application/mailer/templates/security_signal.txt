@@ -1,0 +1,15 @@
+Security signal - {{.ProductName}}
+
+A security signal that cannot be filtered out was recorded. You receive this message because this address is the deployment's security contact.
+
+Type: {{.SecuritySignal.Type}}
+Severity: {{.SecuritySignal.Severity}}
+Time: {{.SecuritySignal.Time.UTC.Format "2006-01-02 15:04:05 UTC"}}
+Scope: {{.SecuritySignal.Scope}}
+Signal id: {{.SecuritySignal.ID}}
+Event id: {{.SecuritySignal.EventID}}
+
+Review it in the console:
+{{.ActionURL}}
+{{if .SupportEmail}}
+Need help? {{.SupportEmail}}{{end}}

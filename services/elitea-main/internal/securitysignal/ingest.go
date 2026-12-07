@@ -399,6 +399,10 @@ type IngesterConfig struct {
 	// RowCaps are the ledger row caps of pre-authentication signals
 	// (rowcap.go); the zero value is the defaults.
 	RowCaps RowCaps
+	// ContactMail queues the security contact mail of every new floor-type
+	// ledger row (contact_mail.go, E0.15b): set when
+	// main.securitySignals.securityContact names an address.
+	ContactMail bool
 }
 
 // Ingester is the one door into the ledger.
@@ -428,6 +432,8 @@ type Ingester struct {
 	// caps are the ledger row caps of pre-authentication signals
 	// (rowcap.go).
 	caps *rowCapper
+	// contactMail: IngesterConfig.ContactMail.
+	contactMail bool
 }
 
 // SetRoutes gives ingest the route table of the router Main serves, built
@@ -467,7 +473,7 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 		appender: NewAppenderWith(AppenderConfig{Meter: cfg.Meter, Now: cfg.EpochNow, Signer: cfg.Signer}), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
 		counters: cfg.Counters, now: cfg.Now, authors: cfg.Authors, accounts: cfg.Accounts,
 		drops: newFieldDropMetrics(cfg.Meter), dropped: newDroppedCounter(cfg.Meter),
-		caps: newRowCapper(cfg.RowCaps),
+		caps: newRowCapper(cfg.RowCaps), contactMail: cfg.ContactMail,
 	}
 }
 

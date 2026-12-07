@@ -297,6 +297,9 @@ type View struct {
 	Moderation   ModerationDecision
 	// Notice is the access notice of an access_* message (access_notice.go).
 	Notice     adminaccess.Notice
+	// SecuritySignal is the signal of a security_signal message
+	// (security_signal.go).
+	SecuritySignal SecuritySignal
 	senderName string
 }
 

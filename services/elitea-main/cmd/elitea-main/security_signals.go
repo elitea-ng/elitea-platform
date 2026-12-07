@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
+	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -73,11 +74,18 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 	if err := securitysignal.ValidateAddressLedgerDelay(cfg.AddressLedgerDelay, evaluator.LongestWindow()); err != nil {
 		return nil, err
 	}
+	// The out-of-band security contact (ADR-0058 E0.15b): a value that is
+	// not one plain address stops the start, naming the variable.
+	contact, err := securitysignal.SecurityContactFromEnv(lookup)
+	if err != nil {
+		return nil, err
+	}
 	signalconfig.SetBootDefaults(&cfg)
 	if !cfg.Enabled && !oneShot {
 		// The store switch is validated and recorded; nothing applies it
-		// before E0.15b (#2641), whose start-up digest raises
-		// platform.control_disabled when it changes.
+		// yet (#3317): false still records every signal. The start-up
+		// digest (E0.15b, #2641) raises platform.control_disabled
+		// (store_disabled) when it goes off.
 		logger.Warn("security signal store switch is off in the chart, which is not applied yet: signals are still recorded",
 			"chart_key", securitysignal.ChartKey(securitysignal.EnabledEnv), "applied_by", securitysignal.StoreSwitchPending)
 	}
@@ -97,6 +105,8 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 		Signer: keySet,
 		// The ledger row caps of pre-authentication signals (E0.6b).
 		RowCaps: cfg.RowCaps,
+		// Floor-type rows queue the security contact mail (E0.15b).
+		ContactMail: contact != "",
 	})
 	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
 	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
@@ -104,7 +114,7 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 	// transaction that accepts its frame.
 	uninstallDelegation := delegationnotice.InstallRefusalHook(securitysignal.DelegationRefusedSignals(ingester))
 	return &securitySignals{
-		keys: keySet, ingester: ingester, overrides: overrides, config: cfg, rules: evaluator,
+		keys: keySet, ingester: ingester, overrides: overrides, config: cfg, rules: evaluator, contact: contact,
 		uninstall: func() {
 			uninstallDelegation()
 			uninstallHook()
@@ -123,6 +133,8 @@ type securitySignals struct {
 	overrides *signalconfig.SeverityOverrideCache
 	config    securitysignal.Config
 	rules     *rules.Evaluator
+	// contact is the security contact address, "" for none (E0.15b).
+	contact   string
 	uninstall func()
 }
 
@@ -434,4 +446,88 @@ func securitySignalReportSink(s *securitySignals, db securitysignal.TxBeginner) 
 // client telemetry window (decision 12) has no cleaner until epic E9.
 func securitySignalEraser() admin.SignalEraser {
 	return securitysignal.NewEraser(securitysignal.ErasureConfig{})
+}
+
+// bootDigestVariables are the variables the start-up digest covers
+// (ADR-0058 E0.15b): every main.securitySignals variable, the key files and
+// directory (their content as a secret), the security contact, and every
+// ELITEA_AUDIT_EXPORT_* variable of the two environment sinks (the headers
+// and webhook key files as secrets). The deployment HMAC key file's content
+// is covered by its key id (hmac_key_rotated), so only its path enters.
+func bootDigestVariables() []securitysignal.BootVariable {
+	var out []securitysignal.BootVariable
+	seen := map[string]bool{}
+	add := func(name string, kind securitysignal.BootVariableKind) {
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, securitysignal.BootVariable{Name: name, Kind: kind})
+		}
+	}
+	for _, name := range securitysignal.ConfigEnvNames() {
+		add(name, securitysignal.BootValue)
+	}
+	add(keys.HMACKeyFileEnv, securitysignal.BootValue)
+	add(keys.SigningKeyFileEnv, securitysignal.BootSecretFile)
+	add(keys.GatewayPublicKeysFileEnv, securitysignal.BootSecretFile)
+	add(keys.SinkKeysDirEnv, securitysignal.BootSecretDir)
+	add(keys.SinkNamesEnv, securitysignal.BootValue)
+	add(securitysignal.SecurityContactEnv, securitysignal.BootValue)
+	for _, name := range auditexport.EnvNames {
+		kind := securitysignal.BootValue
+		if name == auditexport.EnvOTLPHeadersFile || name == auditexport.EnvWebhookKeysFile {
+			kind = securitysignal.BootSecretFile
+		}
+		add(name, kind)
+	}
+	return out
+}
+
+// checkSecuritySignalBootDigest compares the effective signal and export
+// configuration with the last boot's and raises what changed (ADR-0058
+// E0.15b), once, before the server serves. A failure never stops Main: it
+// is logged, the digest is not stored, and the next start compares again.
+func checkSecuritySignalBootDigest(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, lookup func(string) (string, bool), logger *slog.Logger) {
+	if s == nil || s.ingester == nil || nilTxBeginner(db) {
+		return
+	}
+	res, err := s.ingester.CheckBootDigest(ctx, db, securitysignal.BootDigestConfig{
+		Variables: bootDigestVariables(), Lookup: lookup,
+	})
+	if err != nil {
+		logger.Warn("security signal start-up configuration digest not compared; the next start compares again", "err", err)
+		return
+	}
+	if res.Swapped {
+		logger.Info("security signal configuration changed since the last start",
+			"control_keys", res.ControlKeys, "sink_keys", res.SinkKeys,
+			"hmac_key_rotated", res.HMACKeyRotated, "store_disabled", res.StoreDisabled, "signals", res.Raised)
+	}
+}
+
+// startSecurityContactMail runs the security contact mail dispatcher
+// (ADR-0058 E0.15b) when a contact is set, and returns the function that
+// stops it and waits for it (called before the pool closes).
+func startSecurityContactMail(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, composer *appmailer.Composer, logger *slog.Logger) (stop func()) {
+	if s == nil || s.contact == "" || composer == nil || nilTxBeginner(db) {
+		return func() {}
+	}
+	contact := s.contact
+	dispatcher := &securitysignal.ContactMailDispatcher{
+		DB: db, Logger: logger,
+		Mailer: securitysignal.ContactMailerFunc(func(ctx context.Context, m securitysignal.ContactMail) error {
+			return composer.SendSecuritySignal(ctx, contact, appmailer.SecuritySignal{
+				ID: m.SignalID, EventID: m.EventID, Type: m.Type, Severity: string(m.Severity), Time: m.Time, ProjectID: m.ProjectID,
+			})
+		}),
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		dispatcher.Run(ctx, securitysignal.DefaultContactMailInterval)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
