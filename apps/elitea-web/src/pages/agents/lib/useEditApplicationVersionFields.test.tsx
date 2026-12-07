@@ -48,6 +48,21 @@ describe('useEditApplicationVersionFields — llmSettings', () => {
     expect(result.current.fields.llmSettings).toEqual(PICKED);
   });
 
+  it('normalizes legacy builder aliases into internal_mcp when loading or updating internalTools', () => {
+    const { result } = renderHook(() =>
+      useEditApplicationVersionFields(
+        version({ meta: { step_limit: 25, internal_tools: ['skills_builder', 'project_context_builder', 'planner'] } }),
+      ),
+    );
+    expect(result.current.fields.internalTools).toEqual(['internal_mcp', 'planner']);
+    expect(result.current.isDirty).toBe(false);
+
+    act(() => {
+      result.current.applyFieldChange('version_details.meta.internal_tools', ['elitea_builder', 'planner']);
+    });
+    expect(result.current.fields.internalTools).toEqual(['internal_mcp', 'planner']);
+  });
+
   /*
    * The blocker's whole job. Without a key-by-key comparison in `areEqual`
    * this stays `false` and navigating away discards the picked model in

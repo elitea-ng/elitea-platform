@@ -16,6 +16,7 @@ const (
 	internalChatFoldersList          internalChatOperation = "folders_list"
 	internalChatFolderCreate         internalChatOperation = "folder_create"
 	internalChatFolderUpdate         internalChatOperation = "folder_update"
+	internalChatTraceSteps           internalChatOperation = "trace_steps"
 )
 
 func internalChatTools() []Tool {
@@ -55,5 +56,13 @@ func internalChatTools() []Tool {
 		"llm_settings":       object,
 		"await_task_timeout": integerRangeProperty("Wait seconds, default 30. Zero or -1 returns immediately.", -1, 300),
 	}, "conversation_uuid", "user_input")
+	add("get_chat_trace_steps", "models.chat.conversation.details", "Read bounded redacted execution trace steps for an actor-visible conversation (<= 50 steps, <= 32 KiB).", internalChatTraceSteps, map[string]any{
+		"conversation_id":  id("Conversation ID."),
+		"message_group_id": id("Optional message group ID filter."),
+		"kind":             enumProperty("Optional step kind filter.", "tool_call", "thinking_step"),
+		"limit":            integerRangeProperty("Maximum steps to return, default 50, max 50.", 1, 50),
+		"offset":           integerRangeProperty("Offset.", 0, 100000),
+		"include_details":  map[string]any{"type": "boolean"},
+	}, "conversation_id")
 	return tools
 }

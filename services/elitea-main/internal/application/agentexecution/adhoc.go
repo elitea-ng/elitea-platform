@@ -250,11 +250,16 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if err = service.captureAdhocSource(ctx, request.ProjectID, request.ActorUserID, &target, snapshot); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
+	var freezeInternalTools json.RawMessage
+	if request.OrchestratorEnabled {
+		freezeInternalTools = json.RawMessage(`["elitea_builder"]`)
+	}
 	frozen, contextSettings, err := service.freezeVersionWithContext(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
 			ProjectID: int32(request.ProjectID), ActorUserID: int32(request.ActorUserID),
 			VersionDetails: snapshot,
+			InternalTools:  freezeInternalTools,
 		},
 		request.ConversationUUID,
 		0,

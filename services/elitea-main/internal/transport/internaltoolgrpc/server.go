@@ -30,9 +30,11 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/platformcall"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
@@ -62,12 +64,19 @@ const (
 // running. A variable so tests can shorten it.
 var keepaliveInterval = 15 * time.Second
 
+// OBOValidator enforces signed internal OBO run tokens (eio1.) on InternalToolService
+// alongside mTLS grpcauth.
+type OBOValidator interface {
+	ValidateOBOGRPC(ctx context.Context, token string, targetProjectID int64, requiredOp string) error
+}
+
 // Server implements runtimev1.InternalToolServiceServer over the public
 // HTTP handler (and an optional internal-only handler for Stage 3 admit_launch).
 type Server struct {
 	runtimev1.UnimplementedInternalToolServiceServer
 	handler      http.Handler
 	admitHandler http.Handler
+	oboValidator OBOValidator
 	logger       *slog.Logger
 }
 
@@ -86,6 +95,12 @@ func NewServer(handler http.Handler, logger *slog.Logger) (*Server, error) {
 // handler served strictly over mTLS gRPC (never mounted on the public router).
 func (s *Server) WithAdmitLaunchHandler(handler http.Handler) *Server {
 	s.admitHandler = handler
+	return s
+}
+
+// WithInternalOBO attaches an eio1. internal OBO verifier to InternalToolService.
+func (s *Server) WithInternalOBO(validator OBOValidator) *Server {
+	s.oboValidator = validator
 	return s
 }
 
@@ -114,8 +129,12 @@ func (s *Server) ListTools(ctx context.Context, request *runtimev1.InternalToolL
 	if err != nil {
 		return nil, err
 	}
+	oboToken, err := s.authorizeOBOMetadata(ctx, request.GetScope().GetProjectId(), "read")
+	if err != nil {
+		return nil, err
+	}
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": map[string]any{}})
-	httpRequest, err := s.request(ctx, path, body, "application/json")
+	httpRequest, err := s.requestWithOBO(ctx, path, body, "application/json", oboToken)
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +167,10 @@ func (s *Server) CallTool(request *runtimev1.InternalToolCallRequestV1, stream g
 	if err != nil {
 		return err
 	}
+	oboToken, err := s.authorizeOBOMetadata(ctx, request.GetScope().GetProjectId(), "")
+	if err != nil {
+		return err
+	}
 	name := request.GetName()
 	if name == "" || len(name) > maxNameBytes || !printable(name) {
 		return status.Error(codes.InvalidArgument, "name is not a tool name")
@@ -165,7 +188,7 @@ func (s *Server) CallTool(request *runtimev1.InternalToolCallRequestV1, stream g
 	if err != nil || len(body) > maxRequestBytes {
 		return status.Error(codes.InvalidArgument, "the tool call is too large")
 	}
-	httpRequest, err := s.request(ctx, path, body, "application/json, text/event-stream")
+	httpRequest, err := s.requestWithOBO(ctx, path, body, "application/json, text/event-stream", oboToken)
 	if err != nil {
 		return err
 	}
@@ -214,6 +237,9 @@ func (s *Server) InvokeToolkit(request *runtimev1.InternalToolInvokeRequestV1, s
 	if request.GetProjectId() <= 0 {
 		return status.Error(codes.InvalidArgument, "project_id must be positive")
 	}
+	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "run"); err != nil {
+		return err
+	}
 	toolkit := request.GetToolkitId()
 	if id, err := strconv.ParseInt(toolkit, 10, 64); err != nil || id <= 0 || strconv.FormatInt(id, 10) != toolkit {
 		return status.Error(codes.InvalidArgument, "toolkit_id is not a toolkit id")
@@ -242,6 +268,8 @@ func (s *Server) InvokeToolkit(request *runtimev1.InternalToolInvokeRequestV1, s
 		return status.Error(codes.InvalidArgument, "the toolkit call is too large")
 	}
 	path := "/api/v2/elitea_core/test_tool/prompt_lib/" + strconv.FormatInt(request.GetProjectId(), 10) + "/" + toolkit
+	// InvokeToolkit forwards to /api/v2/elitea_core/test_tool/..., which requires
+	// the verified actor/claim bearer rather than Authorization: Bearer eio1.
 	httpRequest, err := s.request(ctx, path, body, "application/json")
 	if err != nil {
 		return err
@@ -317,6 +345,9 @@ func (s *Server) SearchCapabilities(
 	if request.GetProjectId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "project_id must be positive")
 	}
+	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "read"); err != nil {
+		return nil, err
+	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/search"
 	var dto struct {
 		Items []struct {
@@ -365,6 +396,9 @@ func (s *Server) DescribeCapability(
 	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
 		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
 	}
+	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "read"); err != nil {
+		return nil, err
+	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/describe"
 	var dto struct {
 		ID        int64           `json:"id"`
@@ -401,6 +435,9 @@ func (s *Server) AdmitDelegatedLaunch(
 ) (*runtimev1.AdmitDelegatedLaunchResponseV1, error) {
 	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
 		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
+	}
+	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "run"); err != nil {
+		return nil, err
 	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/admit_launch"
 	var dto struct {
@@ -445,14 +482,64 @@ func (s *Server) AdmitDelegatedLaunch(
 
 // request builds one in-process POST.
 func (s *Server) request(ctx context.Context, path string, body []byte, accept string) (*http.Request, error) {
+	return s.requestWithOBO(ctx, path, body, accept, "")
+}
+
+func (s *Server) requestWithOBO(ctx context.Context, path string, body []byte, accept, oboToken string) (*http.Request, error) {
 	request, err := platformcall.NewRequest(ctx, http.MethodPost, path, nil, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
+	}
+	if oboToken != "" {
+		request.Header.Set("Authorization", "Bearer "+oboToken)
 	}
 	request.ContentLength = int64(len(body))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", accept)
 	return request, nil
+}
+
+func extractOBOToken(ctx context.Context) (string, error) {
+	var headerOBO string
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		vals := md.Get("x-elitea-internal-obo")
+		if len(vals) > 1 {
+			return "", status.Error(codes.PermissionDenied, "conflicting internal OBO token headers")
+		}
+		if len(vals) == 1 {
+			headerOBO = strings.TrimSpace(vals[0])
+			if headerOBO == "" {
+				return "", status.Error(codes.PermissionDenied, "empty internal OBO token header")
+			}
+		}
+	}
+	if bearer, err := grpcauth.BearerToken(ctx); err == nil && strings.HasPrefix(bearer, "eio1.") {
+		if headerOBO != "" && headerOBO != bearer {
+			return "", status.Error(codes.PermissionDenied, "conflicting internal OBO token header and bearer")
+		}
+		return bearer, nil
+	}
+	return headerOBO, nil
+}
+
+func (s *Server) authorizeOBOMetadata(ctx context.Context, projectID int64, requiredOp string) (string, error) {
+	token, err := extractOBOToken(ctx)
+	if err != nil {
+		return "", err
+	}
+	if token == "" {
+		return "", nil
+	}
+	if s.oboValidator == nil {
+		return "", status.Error(codes.PermissionDenied, "internal OBO verifier is not configured")
+	}
+	if err := s.oboValidator.ValidateOBOGRPC(ctx, token, projectID, requiredOp); err != nil {
+		if errors.Is(err, auth.ErrCredentialValidationUnavailable) {
+			return "", status.Error(codes.Unavailable, "internal OBO liveness store unavailable")
+		}
+		return "", status.Error(codes.PermissionDenied, "internal OBO token rejected")
+	}
+	return token, nil
 }
 
 func (s *Server) serve(ctx context.Context, writer http.ResponseWriter, request *http.Request) error {

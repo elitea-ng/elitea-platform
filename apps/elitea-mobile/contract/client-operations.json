@@ -89,6 +89,7 @@
     "revokeDelegationGrant",
     "previewDelegationGrant",
     "getSecuritySignal",
-    "getProjectSecuritySignal"
+    "getProjectSecuritySignal",
+    "reportClientError"
   ]
 }

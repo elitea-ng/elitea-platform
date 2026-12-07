@@ -94,10 +94,12 @@ type internalToolCapability struct {
 //     Code node and run_analysis_code use, in whatever languages the
 //     deployment's sandbox serves; RuntimeCapabilities overrides its
 //     rustAvailable below from WithCodeSandbox, so it is false here;
-//   - internal_mcp and swarm are recognized and SKIPPED
-//     (PLATFORM_INTERNAL_TOOLS, agent_internal_tool_skipped), so they are
-//     rustAvailable: false and the toggle renders disabled-with-a-reason
-//     instead of silently doing nothing (#866).
+//   - internal_mcp is served via unified mcp_elitea_internal_builder across
+//     all platform resources (agents, pipelines, toolkits, MCPs, skills,
+//     project context);
+//   - swarm is recognized and SKIPPED (PLATFORM_INTERNAL_TOOLS,
+//     agent_internal_tool_skipped), so it stays rustAvailable: false and renders
+//     disabled-with-a-reason instead of silently doing nothing (#866).
 //
 // ask_user, the Rust worker's clarification tool, is not a user-facing
 // Modules toggle and is intentionally not listed.
@@ -109,7 +111,7 @@ type internalToolCapability struct {
 var platformInternalTools = []internalToolCapability{
 	{name: "image_generation", rustAvailable: false},
 	{name: "data_analysis", rustAvailable: true},
-	{name: "internal_mcp", rustAvailable: false},
+	{name: "internal_mcp", rustAvailable: true},
 	{name: "planner", rustAvailable: true},
 	{name: "swarm", rustAvailable: false},
 	{name: "lazy_tools_mode", rustAvailable: true},
