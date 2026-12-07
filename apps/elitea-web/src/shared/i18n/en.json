@@ -1896,7 +1896,6 @@
   "pages.admin.users.bulkInvite.title": "Bulk invite",
   "pages.admin.users.bulkInvite.users": "Users",
   "pages.admin.users.bulkInvite.usersPlaceholder": "Search by name or email",
-  "pages.admin.users.activity.close": "Close",
   "pages.admin.users.activity.heading": "User activity",
   "pages.admin.users.activity.loadError": "Failed to load this user’s activity.",
   "pages.admin.users.activity.refresh": "Refresh",

@@ -1805,7 +1805,7 @@
   "pages.admin.users.bulkInvite.title": "دعوت گروهی",
   "pages.admin.users.bulkInvite.users": "کاربران",
   "pages.admin.users.bulkInvite.usersPlaceholder": "جستجو بر اساس نام یا ایمیل",
-  "pages.admin.users.activity.close": "بستن",
+  "shared.ui.resizableDrawer.close": "بستن",
   "pages.admin.users.activity.heading": "فعالیت کاربر",
   "pages.admin.users.activity.loadError": "بارگذاری فعالیت این کاربر ناموفق بود.",
   "pages.admin.users.activity.refresh": "تازه‌سازی",

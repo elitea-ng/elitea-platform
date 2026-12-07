@@ -1805,7 +1805,7 @@
   "pages.admin.users.bulkInvite.title": "הזמנה קבוצתית",
   "pages.admin.users.bulkInvite.users": "משתמשים",
   "pages.admin.users.bulkInvite.usersPlaceholder": "חיפוש לפי שם או דוא\"ל",
-  "pages.admin.users.activity.close": "סגירה",
+  "shared.ui.resizableDrawer.close": "סגירה",
   "pages.admin.users.activity.heading": "פעילות משתמש",
   "pages.admin.users.activity.loadError": "טעינת הפעילות של המשתמש הזה נכשלה.",
   "pages.admin.users.activity.refresh": "רענון",

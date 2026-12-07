@@ -1805,7 +1805,7 @@
   "pages.admin.users.bulkInvite.title": "Масове запрошення",
   "pages.admin.users.bulkInvite.users": "Користувачі",
   "pages.admin.users.bulkInvite.usersPlaceholder": "Пошук за ім’ям або email",
-  "pages.admin.users.activity.close": "Закрити",
+  "shared.ui.resizableDrawer.close": "Закрити",
   "pages.admin.users.activity.heading": "Активність користувача",
   "pages.admin.users.activity.loadError": "Не вдалося завантажити активність цього користувача.",
   "pages.admin.users.activity.refresh": "Оновити",

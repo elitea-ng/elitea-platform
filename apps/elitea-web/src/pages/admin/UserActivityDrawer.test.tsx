@@ -14,8 +14,8 @@
  *  4. A failed listing is reported, not rendered as a quiet user.
  */
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
@@ -101,6 +101,34 @@ describe('Admin › Users › activity drawer', () => {
     renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
 
     expect(await screen.findByText('Ada (ID: 11)')).toBeInTheDocument();
+  });
+
+  it('is a dialog named by its heading, and Close and Escape close it', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={onClose} />);
+
+    const dialog = await screen.findByRole('dialog', { name: 'User activity' });
+    expect(within(dialog).getByRole('heading', { level: 2, name: 'User activity' })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('Refresh in the header reads the listing and the heatmap again', async () => {
+    const user = userEvent.setup();
+    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    await screen.findByText('ada@example.com');
+    const before = auditUrls().length;
+
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    await waitFor(() => expect(auditUrls().length).toBeGreaterThanOrEqual(before + 2));
+    const again = auditUrls().slice(before);
+    expect(again.some((url) => url.includes('/audit_traces/'))).toBe(true);
+    expect(again.some((url) => url.includes('/audit_trace_heatmap/'))).toBe(true);
   });
 
   it('falls back to the email for a user with no name', async () => {

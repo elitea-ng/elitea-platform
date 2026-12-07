@@ -1805,7 +1805,7 @@
   "pages.admin.users.bulkInvite.title": "Массовое приглашение",
   "pages.admin.users.bulkInvite.users": "Пользователи",
   "pages.admin.users.bulkInvite.usersPlaceholder": "Поиск по имени или email",
-  "pages.admin.users.activity.close": "Закрыть",
+  "shared.ui.resizableDrawer.close": "Закрыть",
   "pages.admin.users.activity.heading": "Активность пользователя",
   "pages.admin.users.activity.loadError": "Не удалось загрузить активность этого пользователя.",
   "pages.admin.users.activity.refresh": "Обновить",
