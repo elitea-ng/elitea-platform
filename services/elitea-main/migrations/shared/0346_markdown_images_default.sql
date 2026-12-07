@@ -19,8 +19,9 @@
 -- file once, so an administrator who later saves `open` keeps it.
 --
 -- The values pass the write check (platformconfig.ValidateMarkdownImageValues).
--- ON CONFLICT DO NOTHING keeps any value already stored. No permission: the
--- section is saved with the agent governance pair, which exists.
+-- ON CONFLICT DO NOTHING keeps any value already stored. updated_at is the
+-- UTC wall clock, like every naive column of this schema. No permission: the
+-- section is saved with platform.config.manage, which exists.
 --
 -- GUARD. The shared corpus also runs on databases without
 -- centry.platform_config; there the file returns. No BEGIN/COMMIT: the

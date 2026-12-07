@@ -47,7 +47,7 @@ func saveMarkdownImagesSection(t *testing.T, pool *pgxpool.Pool, values map[stri
 			if _, err := tx.Exec(ctx, `
 INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
 VALUES ($1, $2, $3::jsonb, (now() AT TIME ZONE 'UTC'), 'operator')
-ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`,
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
 				platformconfig.SectionMarkdownImages, key, string(encoded)); err != nil {
 				return err
 			}
@@ -65,8 +65,9 @@ func TestMarkdownImagesWideningRaisesControlDisabled(t *testing.T) {
 	// The fresh-install state (shared 0346), whatever the template holds.
 	if _, err := pool.Exec(t.Context(), `
 DELETE FROM centry.platform_config WHERE section = 'markdown_images';
-INSERT INTO centry.platform_config (section, key, value) VALUES
-    ('markdown_images', 'mode', '"allowlist"'::jsonb), ('markdown_images', 'hosts', '[]'::jsonb)`); err != nil {
+INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES
+    ('markdown_images', 'mode', '"allowlist"'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('markdown_images', 'hosts', '[]'::jsonb, now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
 	widened := securitysignal.ChangeMarkdownImagesWidened

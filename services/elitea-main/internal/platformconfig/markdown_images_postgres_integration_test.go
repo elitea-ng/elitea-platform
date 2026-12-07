@@ -185,7 +185,7 @@ func TestMarkdownImagesDefaultIsWrittenOnAFreshInstallOnly(t *testing.T) {
 	}{
 		{"fresh database", ``, []string{`hosts=[]`, `mode="allowlist"`}},
 		{"a real user", `INSERT INTO auth_core__user (email, name) VALUES ('person@example.com', 'Person')`, nil},
-		{"an existing row", `INSERT INTO centry.platform_config (section, key, value) VALUES ('markdown_images', 'mode', '"open"'::jsonb)`,
+		{"an existing row", `INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('markdown_images', 'mode', '"open"'::jsonb, now() AT TIME ZONE 'UTC')`,
 			[]string{`mode="open"`}},
 		{"the bootstrap account signed in", `UPDATE auth_core__user SET last_login = now() AT TIME ZONE 'UTC' WHERE id = 1`, nil},
 	}
@@ -268,7 +268,7 @@ func saveMarkdownImages(t *testing.T, pool *pgxpool.Pool, values map[string]any)
 			if _, err := tx.Exec(ctx, `
 INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
 VALUES ($1, $2, $3::jsonb, (now() AT TIME ZONE 'UTC'), 'operator')
-ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`,
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`,
 				platformconfig.SectionMarkdownImages, key, string(encoded)); err != nil {
 				return err
 			}
