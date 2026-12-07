@@ -13575,6 +13575,99 @@ components:
           conversation_id: 0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e
           trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
 
+    AuditExportChainReanchorRequest:
+      type: object
+      additionalProperties: false
+      required: [stream, partition, acknowledged_at_sequence, reason]
+      properties:
+        stream:
+          type: string
+          description: The export stream, one of admin_audit, run_steps, security_audit and security_signal.
+          example: admin_audit
+        partition:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The chain partition, as the chain state lists it ("0" on admin_audit, "run:<run id>" on run_steps).
+          example: '0'
+        acknowledged_epoch:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The signal ledger epoch of the acknowledged position (security_signal only; absent or 0 takes the break's epoch).
+        acknowledged_at_sequence:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The last chain sequence that keeps the broken_since mark.
+          example: 977
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why the break is accepted. It is recorded in the admin audit trail and signed into the link; write no personal data.
+          example: Restored the audit table from the 2026-12-06 backup; the gap was reviewed.
+    AuditExportChainLink:
+      type: object
+      required: [id, stream, partition, since_epoch, break_sequence, acknowledged_at_epoch, acknowledged_at_sequence, key_id, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        stream: { type: string }
+        partition: { type: string }
+        since_epoch: { type: integer, format: int64, description: The signal ledger epoch of the break; 0 on the other streams. }
+        break_sequence: { type: integer, format: int64 }
+        acknowledged_at_epoch: { type: integer, format: int64 }
+        acknowledged_at_sequence: { type: integer, format: int64 }
+        key_id: { type: string, description: The id of the checkpoint key that signed the link. }
+        created_at:
+          type: string
+          format: date-time
+          description: The link's time; its signature covers it.
+      example:
+        id: 3
+        stream: admin_audit
+        partition: '0'
+        since_epoch: 0
+        break_sequence: 901
+        acknowledged_at_epoch: 0
+        acknowledged_at_sequence: 977
+        key_id: checkpoint-2026-12
+        created_at: '2026-12-07T11:15:00.123456Z'
+    AuditExportChainBreak:
+      type: object
+      required: [stream, partition, status, since_epoch, broken_since_sequence, detected_at, reason, acknowledged_at_epoch, acknowledged_at_sequence, link_id]
+      properties:
+        stream: { type: string }
+        partition: { type: string }
+        status: { type: string, description: broken or unverifiable. }
+        since_epoch: { type: integer, format: int64 }
+        broken_since_sequence: { type: integer, format: int64 }
+        detected_at: { type: string, format: date-time }
+        reason:
+          type: string
+          description: "What the check found, such as link_mismatch or sequence_gap; empty when none was recorded."
+        acknowledged_at_epoch: { type: integer, format: int64, nullable: true }
+        acknowledged_at_sequence: { type: integer, format: int64, nullable: true, description: Set once the break was re-anchored; null while it is open. }
+        link_id: { type: integer, format: int64, nullable: true }
+    AuditExportChainState:
+      type: object
+      required: [breaks]
+      properties:
+        breaks:
+          type: array
+          items: { $ref: '#/components/schemas/AuditExportChainBreak' }
+      example:
+        breaks:
+          - stream: admin_audit
+            partition: '0'
+            status: broken
+            since_epoch: 0
+            broken_since_sequence: 901
+            detected_at: '2026-12-07T10:02:11.5Z'
+            reason: link_mismatch
+            acknowledged_at_epoch: 0
+            acknowledged_at_sequence: 977
+            link_id: 3
     SecuritySignalList:
       type: object
       required: [signals, next_cursor]
@@ -33601,6 +33694,81 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/audit_export/chain_state:
+    get:
+      operationId: listAuditChainState
+      summary: List the audit export chain breaks
+      description: >
+        The open and re-anchored breaks of the audit export chains, and the
+        positions the export cannot vouch for (ADR-0058 section 6, story
+        E4.15a), at most 500: the open breaks first, then the rest, newest
+        first. A broken row with
+        acknowledged_at_sequence null is open: every later event of its
+        partition carries chain.status. Gated on `security.signals.manage`
+        in the administration mode.
+      tags: [admin]
+      responses:
+        '200':
+          description: The chain state rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportChainState' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The chain state cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/audit_export/chain_reanchor:
+    post:
+      operationId: reanchorAuditChain
+      summary: Re-anchor an audit export chain after a break
+      description: >
+        Acknowledges the open break of one stream partition at a position
+        between the break and the chain head (ADR-0058 section 6, story
+        E4.15a). One signed link row is written, signed with the checkpoint
+        key; the acknowledger is stored as a subject surrogate. Events from
+        the break to the acknowledged position keep their chain.status,
+        events after it carry none, and every sink receives a chain.link
+        event with its own delivery_seq. A new break after it is recorded
+        and marked again. A re-anchor is a detection-weakening change: it
+        raises platform.control_disabled (change chain_reanchored) in the
+        same transaction, and the admin audit row holds the stated reason.
+        Gated on `security.signals.manage` in the administration mode;
+        refused under an elevation. Without the signing key nothing is
+        written and the route answers 503.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditExportChainReanchorRequest' }
+      responses:
+        '201':
+          description: The written link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportChainLink' }
+        '400':
+          description: A malformed body, a missing or too long reason, a stream without an export chain, or a position outside the break and the head
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '409':
+          description: The partition has no open chain break
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The signing key is missing, or the link could not be written; nothing was written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /admin/security_signal_rules:
     get:
       operationId: listSecuritySignalRules

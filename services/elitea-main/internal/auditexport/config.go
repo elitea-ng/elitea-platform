@@ -332,6 +332,9 @@ type Service struct {
 	closers     []func(context.Context) error
 	extra       ExtraMetrics
 	chain       ChainCheck
+	// securityCheckpoints runs the security_audit checkpoint relay (issue
+	// 3331): set by Run when the security audit stream is exported.
+	securityCheckpoints bool
 }
 
 // ExtraMetrics are more figures served on the same /metrics listener after
@@ -492,7 +495,8 @@ func (s *Service) metricsHandler() http.Handler {
 func (s *Service) SecurityExporter() securityaudit.Exporter {
 	return SecurityExporter{
 		Sink: s.sinks, DeadLetters: s.deadLetters, Metrics: s.metrics, Logger: s.logger,
-		chain: &chainChecker{db: s.db, stream: StreamSecurityAudit, src: securityAuditChainSource, check: s.chain, logger: s.logger},
+		chain:    &chainChecker{db: s.db, stream: StreamSecurityAudit, src: securityAuditChainSource, check: s.chain, logger: s.logger},
+		delivery: &securityDelivery{db: s.db, timeout: DefaultExportTimeout, logger: s.logger},
 	}
 }
 
@@ -521,6 +525,7 @@ func (s *Service) Run(ctx context.Context, securityEnabled bool) error {
 		}()
 	}
 
+	s.securityCheckpoints = securityEnabled
 	relays, err := s.relays()
 	if err != nil {
 		return err
@@ -557,6 +562,18 @@ func (s *Service) relays() ([]*AuditEventsRelay, error) {
 			Sinks: s.sinks, FromBeginning: s.cfg.RunStepsFromBeginning,
 			Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger, Chain: s.chain,
 		})
+		if err != nil {
+			return nil, err
+		}
+		relays = append(relays, relay)
+	}
+	if s.securityCheckpoints {
+		// The security_audit stream is delivered by the security audit relay
+		// (SecurityExporter); this relay only signs its checkpoints over the
+		// positions that delivery keeps (issue 3331).
+		relay, err := newTableRelay(s.db, AuditEventsConfig{
+			Sinks: s.sinks, Interval: s.cfg.Interval, BatchSize: s.cfg.BatchSize, Logger: s.logger, Chain: s.chain,
+		}, securityAuditCheckpointSpec)
 		if err != nil {
 			return nil, err
 		}

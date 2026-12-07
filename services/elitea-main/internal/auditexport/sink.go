@@ -414,6 +414,10 @@ type SecurityExporter struct {
 	// chain checks each batch's links before it is sent (E4.8a); the
 	// state table is shared with the table relays. Nil: no check.
 	chain *chainChecker
+	// delivery, when set, drives each sink of Sink from its own positions
+	// with delivery_seq (issue 3331, security_delivery.go). Nil: the batch
+	// goes to Sink as it is, without delivery_seq.
+	delivery *securityDelivery
 }
 
 // Name is the exporter's configuration name.
@@ -459,6 +463,9 @@ func (e SecurityExporter) Export(ctx context.Context, records []securityaudit.Re
 		if err := e.chain.Check(ctx, events, nil, chainAnchor{}); err != nil {
 			return err
 		}
+	}
+	if e.delivery != nil {
+		return e.delivery.send(ctx, e.Sink, events)
 	}
 	return e.Sink.Send(ctx, events)
 }

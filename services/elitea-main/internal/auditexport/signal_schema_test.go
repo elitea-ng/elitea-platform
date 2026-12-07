@@ -18,6 +18,7 @@ var signalFixtureNames = []string{
 	"security_signal_minimal.golden.json",
 	"platform_sink_test.golden.json",
 	"chain_checkpoint.golden.json",
+	"chain_link.golden.json",
 }
 
 const signalFixturesDir = "../../../../libs/jsonschema/audit/v1/fixtures"
@@ -382,6 +383,7 @@ var personalSchemaPaths = map[string]string{
 	"signal.folded":               "run and conversation ids of folded signals",
 	"details.retrieval.query":     "free text a person or an agent asked",
 	"correlation.conversation_id": "the conversation id",
+	"details.acknowledged_by":     "who re-anchored a chain: a user id or a pseudonym",
 }
 
 // personalNamePattern matches property names that identify a person

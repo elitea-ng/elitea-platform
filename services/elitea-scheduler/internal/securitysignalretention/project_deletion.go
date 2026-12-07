@@ -42,7 +42,9 @@ package securitysignalretention
 // deleted project's epochs as they hold expired ones; for the export wait
 // a deleted project's epoch expired when the project was deleted (the
 // journal row), so an enabled sink behind it holds it for the grace after
-// the deletion, and the loss is recorded when it goes. One partition whose
+// the deletion, and the loss is recorded when it goes. Before anything goes,
+// the partition waits for the final "deleted" checkpoint of every enabled
+// sink that received it (E0.16b, deleted_checkpoint.go). One partition whose
 // deletion fails never holds back the others. Each batch is its own transaction under the partition's advisory
 // lock, shared with the retention pass, so two sweepers never work one
 // partition at once.
@@ -199,6 +201,9 @@ type ProjectStats struct {
 	// an enabled sink's position, summed over the sinks.
 	ExportHeld int
 	Lost       int64
+	// CheckpointHeld counts partitions held whole for a sink's final
+	// "deleted" checkpoint inside the grace (E0.16b; counted in Held too).
+	CheckpointHeld int
 }
 
 // SweepProjects runs one project-deletion pass.
@@ -283,10 +288,26 @@ func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool,
 // deletePartition walks the partition's epochs from the oldest and then
 // removes what hangs on the partition.
 func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows, counters, reviews, wait bool, stats *ProjectStats) error {
-	var deletedAt time.Time
+	var (
+		deletedAt   time.Time
+		unconfirmed bool
+	)
 	if wait {
 		if err := s.store.QueryRow(ctx, projectDeletedAtSQL, partition).Scan(&deletedAt); err != nil {
 			return fmt.Errorf("read when the project of partition %s was deleted: %w", partition, err)
+		}
+		// E0.16b: the partition waits, whole, for the final "deleted"
+		// checkpoint of every enabled sink that received it, within the
+		// grace (deleted_checkpoint.go).
+		held, goesUnconfirmed, err := s.deletedCheckpointWait(ctx, partition, deletedAt)
+		if err != nil {
+			return err
+		}
+		unconfirmed = goesUnconfirmed
+		if held {
+			stats.Held++
+			stats.CheckpointHeld++
+			return nil
 		}
 	}
 	var after int64
@@ -347,6 +368,10 @@ func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows
 	}
 	if done {
 		stats.Partitions++
+		if unconfirmed {
+			// Counted when the deletion completes: once per partition.
+			unconfirmedPartitions.Add(1)
+		}
 	}
 	return nil
 }

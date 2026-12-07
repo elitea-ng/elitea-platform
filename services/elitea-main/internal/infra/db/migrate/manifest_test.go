@@ -1642,7 +1642,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and no row of the section); an upgrade gets nothing (issue 2658,
 	// ADR-0058 E3.13). 0346, 0349 and 0350 belong to other open work. No
 	// table, no permission.
-	require.EqualValues(t, 351, Head(shared))
+	//
+	// 352: shared/0352_audit_chain_links.sql, the table
+	// elitea_runtime.audit_chain_links (one signed re-anchor per export chain
+	// break, the acknowledger a subject surrogate), the acknowledgement
+	// columns of audit_export_chain_state and the last_link_id of
+	// audit_export_cursors (issue 2571, ADR-0058 E4.15a). No permission.
+	require.EqualValues(t, 352, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
