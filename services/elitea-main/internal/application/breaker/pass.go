@@ -76,6 +76,11 @@ type Store interface {
 type HeldAgent struct {
 	Key          AgentKey
 	SuspensionID int64
+	// Rule is the rule of the suspension's detail. The recovery lifts only
+	// an error_rate suspension: any other rule (a guardrail_block_rate trip
+	// is a platform refusal by design, and its cause a person's decision)
+	// waits for an administrator.
+	Rule Rule
 }
 
 // NotAgentFailureCodes are the failure codes of a run the platform refused
@@ -206,7 +211,7 @@ func (p *Pass) run(ctx context.Context) (Summary, error) {
 	if settings.StormLimit > 0 && sensitive > settings.StormLimit {
 		summary.Storm = true
 		p.Metrics.AddStorm()
-		logger.WarnContext(ctx, "breaker: storm, no agent tripped on error_rate or tool_failure_streak",
+		logger.WarnContext(ctx, "breaker: storm, no agent tripped on error_rate, tool_failure_streak or guardrail_block_rate",
 			"would_trip", sensitive, "storm_limit", settings.StormLimit)
 		kept := trips[:0]
 		for _, trip := range trips {
@@ -283,6 +288,9 @@ func (p *Pass) recover(ctx context.Context, settings Settings, logger *slog.Logg
 	}
 	window := settings.Tier(agentlifecycle.TierLow).Rules.ErrorRateWindowRuns
 	for _, agent := range held {
+		if agent.Rule != RuleErrorRate {
+			continue
+		}
 		observation, err := p.Store.ObserveWindow(ctx, agent.Key, window)
 		if err != nil {
 			summary.Errors++

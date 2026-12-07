@@ -250,6 +250,9 @@ import type {
   SealedCredentialList,
   SecuritySignalDetail,
   SecuritySignalList,
+  SecuritySignalRule,
+  SecuritySignalRuleList,
+  SecuritySignalRuleUpdate,
   SendBrandingTestEmail200,
   SendBrandingTestEmailBody,
   SystemInfo,
@@ -16627,6 +16630,706 @@ export function useGetSecuritySignal<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getGetSecuritySignalQueryOptions(signalId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listSecuritySignalRulesResponse200 = {
+  data: SecuritySignalRuleList;
+  status: 200;
+};
+
+export type listSecuritySignalRulesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listSecuritySignalRulesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listSecuritySignalRulesResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listSecuritySignalRulesResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listSecuritySignalRulesResponseSuccess =
+  listSecuritySignalRulesResponse200 & {
+    headers: Headers;
+  };
+export type listSecuritySignalRulesResponseError = (
+  | listSecuritySignalRulesResponse401
+  | listSecuritySignalRulesResponse403
+  | listSecuritySignalRulesResponse500
+  | listSecuritySignalRulesResponse503
+) & {
+  headers: Headers;
+};
+
+export type listSecuritySignalRulesResponse =
+  listSecuritySignalRulesResponseSuccess | listSecuritySignalRulesResponseError;
+
+export const getListSecuritySignalRulesUrl = () => {
+  return `/admin/security_signal_rules`;
+};
+
+/**
+ * The security signal rules (ADR-0058 decision 5, story E5.13a): every rule registered in code, with its code defaults, the values in effect, the administrator's override and the newest fire of the last seven days. Rules are defined in code and never deleted: there is no delete route, and a reset removes only the override. Gated on `security.signals.view` in the administration mode.
+ * @summary List the security signal correlation rules
+ */
+export const listSecuritySignalRules = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listSecuritySignalRulesResponse> => {
+  return eliteaFetch<listSecuritySignalRulesResponse>(
+    getListSecuritySignalRulesUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListSecuritySignalRulesQueryKey = () => {
+  return [`/admin/security_signal_rules`] as const;
+};
+
+export const getListSecuritySignalRulesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSecuritySignalRules>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof listSecuritySignalRules>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListSecuritySignalRulesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listSecuritySignalRules>>
+  > = ({ signal }) => listSecuritySignalRules({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSecuritySignalRules>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListSecuritySignalRulesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSecuritySignalRules>>
+>;
+export type ListSecuritySignalRulesQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useListSecuritySignalRules<
+  TData = Awaited<ReturnType<typeof listSecuritySignalRules>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalRules>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSecuritySignalRules>>,
+          TError,
+          Awaited<ReturnType<typeof listSecuritySignalRules>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSecuritySignalRules<
+  TData = Awaited<ReturnType<typeof listSecuritySignalRules>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalRules>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSecuritySignalRules>>,
+          TError,
+          Awaited<ReturnType<typeof listSecuritySignalRules>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSecuritySignalRules<
+  TData = Awaited<ReturnType<typeof listSecuritySignalRules>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalRules>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the security signal correlation rules
+ */
+
+export function useListSecuritySignalRules<
+  TData = Awaited<ReturnType<typeof listSecuritySignalRules>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalRules>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListSecuritySignalRulesQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type updateSecuritySignalRuleResponse200 = {
+  data: SecuritySignalRule;
+  status: 200;
+};
+
+export type updateSecuritySignalRuleResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateSecuritySignalRuleResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type updateSecuritySignalRuleResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type updateSecuritySignalRuleResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateSecuritySignalRuleResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type updateSecuritySignalRuleResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type updateSecuritySignalRuleResponseSuccess =
+  updateSecuritySignalRuleResponse200 & {
+    headers: Headers;
+  };
+export type updateSecuritySignalRuleResponseError = (
+  | updateSecuritySignalRuleResponse400
+  | updateSecuritySignalRuleResponse401
+  | updateSecuritySignalRuleResponse403
+  | updateSecuritySignalRuleResponse404
+  | updateSecuritySignalRuleResponse500
+  | updateSecuritySignalRuleResponse503
+) & {
+  headers: Headers;
+};
+
+export type updateSecuritySignalRuleResponse =
+  | updateSecuritySignalRuleResponseSuccess
+  | updateSecuritySignalRuleResponseError;
+
+export const getUpdateSecuritySignalRuleUrl = (ruleId: string) => {
+  return `/admin/security_signal_rules/${ruleId}`;
+};
+
+/**
+ * Replaces the override of one rule (ADR-0058 story E5.13a): enabled, and the threshold, window, minimum confidence, baseline multiple and notification route, each null for the code default. A value outside the rule's bounds is refused. The change writes a config.changed security audit event; raising the threshold or the baseline multiple, shortening the window, raising the minimum confidence or disabling the rule also raises platform.control_disabled with the change kind rule_threshold_raised, rule_confidence_raised or rule_disabled. Gated on `security.signals.manage` in the administration mode, and refused under a break-glass elevation.
+ * @summary Tune one security signal rule
+ */
+export const updateSecuritySignalRule = async (
+  ruleId: string,
+  securitySignalRuleUpdate: SecuritySignalRuleUpdate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<updateSecuritySignalRuleResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<updateSecuritySignalRuleResponse>(
+    getUpdateSecuritySignalRuleUrl(ruleId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(securitySignalRuleUpdate),
+    },
+  );
+};
+
+export const getUpdateSecuritySignalRuleQueryKey = (
+  ruleId: string,
+  securitySignalRuleUpdate?: SecuritySignalRuleUpdate,
+) => {
+  return [
+    "PUT",
+    `/admin/security_signal_rules/${ruleId}`,
+    securitySignalRuleUpdate,
+  ] as const;
+};
+
+export const getUpdateSecuritySignalRuleQueryOptions = <
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleUpdate: SecuritySignalRuleUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getUpdateSecuritySignalRuleQueryKey(ruleId, securitySignalRuleUpdate);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof updateSecuritySignalRule>>
+  > = ({ signal }) =>
+    updateSecuritySignalRule(ruleId, securitySignalRuleUpdate, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: ruleId !== null && ruleId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type UpdateSecuritySignalRuleQueryResult = NonNullable<
+  Awaited<ReturnType<typeof updateSecuritySignalRule>>
+>;
+export type UpdateSecuritySignalRuleQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useUpdateSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleUpdate: SecuritySignalRuleUpdate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+          TError,
+          Awaited<ReturnType<typeof updateSecuritySignalRule>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleUpdate: SecuritySignalRuleUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+          TError,
+          Awaited<ReturnType<typeof updateSecuritySignalRule>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleUpdate: SecuritySignalRuleUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Tune one security signal rule
+ */
+
+export function useUpdateSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleUpdate: SecuritySignalRuleUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getUpdateSecuritySignalRuleQueryOptions(
+    ruleId,
+    securitySignalRuleUpdate,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type resetSecuritySignalRuleResponse200 = {
+  data: SecuritySignalRule;
+  status: 200;
+};
+
+export type resetSecuritySignalRuleResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type resetSecuritySignalRuleResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type resetSecuritySignalRuleResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type resetSecuritySignalRuleResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type resetSecuritySignalRuleResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type resetSecuritySignalRuleResponseSuccess =
+  resetSecuritySignalRuleResponse200 & {
+    headers: Headers;
+  };
+export type resetSecuritySignalRuleResponseError = (
+  | resetSecuritySignalRuleResponse401
+  | resetSecuritySignalRuleResponse403
+  | resetSecuritySignalRuleResponse404
+  | resetSecuritySignalRuleResponse500
+  | resetSecuritySignalRuleResponse503
+) & {
+  headers: Headers;
+};
+
+export type resetSecuritySignalRuleResponse =
+  resetSecuritySignalRuleResponseSuccess | resetSecuritySignalRuleResponseError;
+
+export const getResetSecuritySignalRuleUrl = (ruleId: string) => {
+  return `/admin/security_signal_rules/${ruleId}/reset`;
+};
+
+/**
+ * Removes the override of one rule (ADR-0058 story E5.13a); the rule itself stays. The reset writes a config.changed security audit event, and a reset that makes the rule need more or surer signals than the override did raises platform.control_disabled like an update. Gated on `security.signals.manage` in the administration mode, and refused under a break-glass elevation.
+ * @summary Reset one security signal rule to its code defaults
+ */
+export const resetSecuritySignalRule = async (
+  ruleId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<resetSecuritySignalRuleResponse> => {
+  return eliteaFetch<resetSecuritySignalRuleResponse>(
+    getResetSecuritySignalRuleUrl(ruleId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getResetSecuritySignalRuleQueryKey = (ruleId: string) => {
+  return ["POST", `/admin/security_signal_rules/${ruleId}/reset`] as const;
+};
+
+export const getResetSecuritySignalRuleQueryOptions = <
+  TData = Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  ruleId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getResetSecuritySignalRuleQueryKey(ruleId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof resetSecuritySignalRule>>
+  > = ({ signal }) =>
+    resetSecuritySignalRule(ruleId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: ruleId !== null && ruleId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ResetSecuritySignalRuleQueryResult = NonNullable<
+  Awaited<ReturnType<typeof resetSecuritySignalRule>>
+>;
+export type ResetSecuritySignalRuleQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useResetSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  ruleId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+          TError,
+          Awaited<ReturnType<typeof resetSecuritySignalRule>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResetSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  ruleId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+          TError,
+          Awaited<ReturnType<typeof resetSecuritySignalRule>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResetSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  ruleId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Reset one security signal rule to its code defaults
+ */
+
+export function useResetSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  ruleId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resetSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getResetSecuritySignalRuleQueryOptions(ruleId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

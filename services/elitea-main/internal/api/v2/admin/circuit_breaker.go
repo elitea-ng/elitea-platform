@@ -45,7 +45,7 @@ func circuitBreakerSection() map[string]any {
 			"key":   platformconfig.KeyBreakerStormLimit,
 			"type":  "integer",
 			"title": "Storm Limit (agents per pass)",
-			"description": "When more agents than this would trip on the error rate or the tool failure rule in " +
+			"description": "When more agents than this would trip on the error rate, the tool failure or the guardrail block rule in " +
 				"one pass, a shared dependency (a model provider, an external API) is the likely cause: the " +
 				"pass stops none of them and raises the EliteaAgentBreakerStorm alert. 0 is no limit.",
 			"section": section,
@@ -103,6 +103,18 @@ func circuitBreakerSection() map[string]any {
 				"maximum": breaker.MaxRunsPerHour,
 			},
 			map[string]any{
+				"key":   breaker.TierKey(tier, platformconfig.KeyBreakerGuardrailBlockRatePercentSfx),
+				"type":  "integer",
+				"title": title + " Tier: Blocked by Guardrails (%)",
+				"description": "Trips when a guardrail blocked more than this percentage of the window's runs (a run " +
+					"counts once, however many of its requests were blocked). The storm limit applies, and a trip " +
+					"is never resumed automatically. 0 turns the rule off.",
+				"section": section,
+				"default": rules.Rules.GuardrailBlockRatePercent,
+				"minimum": 0,
+				"maximum": breaker.MaxGuardrailBlockRatePercent,
+			},
+			map[string]any{
 				"key":   breaker.TierKey(tier, platformconfig.KeyBreakerResumeRequiresSfx),
 				"type":  "string",
 				"title": title + " Tier: Who Can Resume",
@@ -122,7 +134,8 @@ func circuitBreakerSection() map[string]any {
 		"access": llmPolicySectionAccess,
 		"title":  "Circuit Breaker",
 		"description": "Stops an agent that misbehaves, by rule, per risk tier: error rate over a window of " +
-			"runs, spend per hour, the same tool failing again and again inside one run, and runs per hour. " +
+			"runs, spend per hour, the same tool failing again and again inside one run, runs per hour, and " +
+			"runs blocked by a guardrail. " +
 			"An agent's registry record can tighten these limits and never loosen them. Every trip is in the " +
 			"audit trail (agent.breaker.tripped), notifies the agent's owners and the project admins, and " +
 			"is a metric your alerting can page on.",

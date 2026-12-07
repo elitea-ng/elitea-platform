@@ -5150,6 +5150,7 @@
   "features.killSwitch.agent.breakerStopped": "Stopped by circuit breaker",
   "features.killSwitch.breaker.limit": "limit",
   "features.killSwitch.breaker.rule.errorRate": "Error rate",
+  "features.killSwitch.breaker.rule.guardrailBlockRate": "Runs blocked by guardrails",
   "features.killSwitch.breaker.rule.runsPerHour": "Runs per hour",
   "features.killSwitch.breaker.rule.spendPerHour": "Spend per hour",
   "features.killSwitch.breaker.rule.toolFailureStreak": "Same tool failing in a row",

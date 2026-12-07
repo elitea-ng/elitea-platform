@@ -3319,6 +3319,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
+		// The rules API (ADR-0058 E5.13a): the evaluator's rules and their
+		// overrides; nil answers 503.
+		SecuritySignalRules: securitySignalRules(installedSecuritySignals.Load(), pool, logger),
 		// The access refusal signals of the request path (ADR-0058 E2.6a
 		// access.authz_denied, E2.9 access.escalation_refused).
 		AccessRefusals: accessRefusalSignals(signalBuffer),

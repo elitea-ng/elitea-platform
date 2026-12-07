@@ -1596,7 +1596,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// contact mail dispatcher and deleted once its mail was sent or its
 	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
 	// only. No permission.
-	require.EqualValues(t, 339, Head(shared))
+	//
+	// 342: shared/0342_security_signal_rules.sql, the table
+	// elitea_runtime.security_signal_rules: one row per tuned correlation
+	// rule (enabled, threshold, window, minimum confidence, params, the
+	// reserved responses, the notification route, the author); a rule with
+	// no row runs with its code defaults and a reset deletes the row (issue
+	// 2415, ADR-0058 E5.13a). 0340 and 0341 belong to other open work. No
+	// permission.
+	require.EqualValues(t, 342, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

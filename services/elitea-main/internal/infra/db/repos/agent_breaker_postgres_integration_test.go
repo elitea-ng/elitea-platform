@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -656,5 +657,130 @@ WHERE id = $1 AND resumed_at IS NOT NULL AND resumed_by = 0 AND resume_reason = 
 	}
 	if summary, err = breakerPass(store, metrics).Run(ctx); err != nil || summary.Recovered != 0 {
 		t.Fatalf("a genuine trip was lifted: %s, %v", summary.String(), err)
+	}
+}
+
+// seedVerdict writes one guardrail verdict of an execution with outcome.
+func seedVerdict(t *testing.T, pool *pgxpool.Pool, executionID, outcome string) {
+	t.Helper()
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO gateway.guardrail_verdicts (project_id, user_id, execution_id, route, stage, row_name, detector,
+       detector_type, action, outcome, fail_mode, labels)
+VALUES (1, 11, $1, '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
+		executionID, outcome); err != nil {
+		t.Fatalf("seed a %s verdict of %s: %v", outcome, executionID, err)
+	}
+}
+
+// The fifth rule against the real tables (ADR-0058 E3.10): an agent over the
+// configured block rate is suspended with source breaker and the rule name;
+// a run with several blocked verdicts counts once; a run with only flagged,
+// warned, masked or error_closed verdicts is not blocked; the default
+// settings trip nothing.
+func TestAgentBreaker_GuardrailBlockRateTripsAndCountsARunOnce(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedAgentReleaseFixture(t, pool)
+	ctx := t.Context()
+	notBlocks := []string{guardrailoutcome.Flagged, guardrailoutcome.Warned, guardrailoutcome.Masked, guardrailoutcome.ErrorClosed}
+
+	// Agent 31: 11 of 20 runs blocked (55 % > 50 %); the first has three
+	// blocked verdicts.
+	for i := range 20 {
+		id := fmt.Sprintf("gbr-a-%02d", i)
+		seedEndedAgentRun(t, pool, id, 1, 31, "SUCCEEDED")
+		switch {
+		case i == 0:
+			for range 3 {
+				seedVerdict(t, pool, id, guardrailoutcome.Blocked)
+			}
+		case i < 11:
+			seedVerdict(t, pool, id, guardrailoutcome.Blocked)
+		default:
+			seedVerdict(t, pool, id, notBlocks[i%len(notBlocks)])
+		}
+	}
+	// Agent 32: 10 of 20 runs blocked (exactly 50 %: no trip), one of them
+	// with five blocked verdicts, and every other run with only verdicts
+	// that are not blocks. Counted per verdict, or with those outcomes, it
+	// would trip.
+	for i := range 20 {
+		id := fmt.Sprintf("gbr-b-%02d", i)
+		seedEndedAgentRun(t, pool, id, 1, 32, "SUCCEEDED")
+		switch {
+		case i == 0:
+			for range 5 {
+				seedVerdict(t, pool, id, guardrailoutcome.Blocked)
+			}
+		case i < 10:
+			seedVerdict(t, pool, id, guardrailoutcome.Blocked)
+		default:
+			for _, outcome := range notBlocks {
+				seedVerdict(t, pool, id, outcome)
+			}
+		}
+	}
+
+	store := newBreakerTestStore(t, pool)
+	// The default install: no tier has a value, so neither agent trips.
+	for _, app := range []int64{31, 32} {
+		observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: app}, breaker.DefaultWindowRuns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if trip, ok := breaker.Evaluate(breaker.DefaultSettings(), observation); ok {
+			t.Fatalf("agent %d tripped on the default settings: %+v", app, trip)
+		}
+	}
+	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: 32}, breaker.DefaultWindowRuns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := 0
+	for _, b := range observation.Blocked {
+		if b {
+			blocked++
+		}
+	}
+	if len(observation.Blocked) != 20 || blocked != 10 {
+		t.Fatalf("agent 32 window: %d runs, %d blocked; want 20 and 10", len(observation.Blocked), blocked)
+	}
+
+	settings := breaker.DefaultSettings()
+	for _, tier := range agentlifecycle.Tiers {
+		current := settings.Tiers[tier]
+		current.Rules.GuardrailBlockRatePercent = 50
+		settings.Tiers[tier] = current
+	}
+	metrics := breaker.NewMetrics()
+	pass := &breaker.Pass{Store: store, Metrics: metrics,
+		Settings: func(context.Context) (breaker.Settings, error) { return settings, nil }}
+	summary, err := pass.Run(ctx)
+	if err != nil {
+		t.Fatalf("pass: %v (%s)", err, summary.String())
+	}
+	if summary.Tripped != 1 || metrics.Trips(breaker.RuleGuardrailBlockRate) != 1 {
+		t.Fatalf("summary = %s", summary.String())
+	}
+	repo, err := NewExecutionSuspensionRepository(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := repo.LoadActiveSuspensions(ctx)
+	if err != nil || len(active) != 1 {
+		t.Fatalf("active = %+v, %v", active, err)
+	}
+	trip := active[0]
+	if trip.Source != safety.SourceBreaker || trip.Target.ApplicationID != 31 ||
+		trip.Detail["rule"] != "guardrail_block_rate" || trip.Detail["observed"] != float64(55) ||
+		trip.Detail["blocked_runs"] != float64(11) || trip.Detail["window_runs"] != float64(20) {
+		t.Fatalf("suspension = %+v", trip)
+	}
+	// The recovery pass never lifts it: it reads error_rate stops only.
+	held, err := store.RecoverableTrips(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(held) != 0 {
+		t.Fatalf("a block-rate stop is recoverable: %+v", held)
 	}
 }

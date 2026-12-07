@@ -142,7 +142,7 @@ An agent can fail again and again without a person who sees it. For example, a t
 
 ### What is enforced
 
-The routine `main.agent_breaker` runs every minute. It reads the agent runs that ended since the last pass, and reads each run one time only. A run that ended less than 30 seconds before the pass waits for the next pass. Then the routine checks each agent against four rules:
+The routine `main.agent_breaker` runs every minute. It reads the agent runs that ended since the last pass, and reads each run one time only. A run that ended less than 30 seconds before the pass waits for the next pass. Then the routine checks each agent against five rules:
 
 | Rule | Trips when | Default |
 | --- | --- | --- |
@@ -150,6 +150,7 @@ The routine `main.agent_breaker` runs every minute. It reads the agent runs that
 | `tool_failure_streak` | One tool failed this many times in a row inside one run. A call of a different tool between two failures does not stop the count. A success of the same tool does. | On: 5 failures |
 | `spend_per_hour` | The agent's model and metered tool spend in the last hour is more than this amount (USD) | Off |
 | `runs_per_hour` | More runs of the agent than this ended in the last hour | Off |
+| `guardrail_block_rate` | More than this percentage of the agent's latest ended runs had a guardrail block at least one request. The window is the same as for `error_rate`. | Off |
 
 When a rule trips, the breaker writes a **suspension** of the source `breaker` at the `agent` scope. This is the same suspension that the [kill switch](#suspension-and-kill-switch) uses:
 
@@ -159,9 +160,11 @@ When a rule trips, the breaker writes a **suspension** of the source `breaker` a
 
 The breaker does not trip an agent that is already suspended, by any source. After a resume, the window starts again: runs admitted before the resume do not count. Its first pass after the upgrade reads only the runs that ended in the 10 minutes before. Older runs are not judged.
 
-An agent with fewer ended runs than the window since its last resume is not judged on `error_rate`. A cancelled run does not count as a failure or as a run in the window.
+An agent with fewer ended runs than the window since its last resume is not judged on `error_rate` or `guardrail_block_rate`. A cancelled run does not count as a failure or as a run in the window.
 
 **A run the platform refused is not a failure of the agent.** A run that failed with `INVALID_INPUT`, `INCOMPATIBLE_VERSION`, `UNSUPPORTED_CAPABILITY`, `EXECUTION_INPUT_LIMIT` or `APPLICATION_COMPOSITION_INVALID` was refused before the agent did anything, usually because of a mismatch between Main and the Worker after an upgrade. Such a run does not count in the `error_rate` window. In each pass the breaker also re-reads the window of every agent that an `error_rate` suspension holds. When the window no longer trips without those runs, the breaker resumes the agent by itself, with the reason `Resumed automatically: the failures that tripped the breaker were refusals by the platform, not failures of the agent.` A suspension that still trips, or that needs `two_person`, stays until an administrator resumes it.
+
+**Blocked runs.** A run counts as blocked when at least one guardrail verdict of the run has the outcome `blocked`. A run with several blocks counts once. A verdict that only flagged, warned or masked, or a guardrail that failed closed (`error_closed`), does not make a run blocked. A run can be both failed and blocked; `error_rate` is checked first. An agent whose runs a guardrail often blocks is a sign of a prompt or a tool that keeps sending content the platform refuses, or of an agent under attack. A `guardrail_block_rate` suspension is never resumed by the breaker itself: an administrator examines it and resumes it.
 
 **A run cap stop is not a failure.** A run that a [run cap](#run-caps) stopped (`CAP_REACHED`) does not count as a failure or as a run in the `error_rate` window. This applies to all caps: the wall time and spend caps that Main applies, and the tool call, model turn and records caps that the worker applies. A tool call that the worker refused because the run reached a cap is not a failure of that tool, so it does not add to `tool_failure_streak`. Thus an agent that does long tasks and often reaches its caps is not stopped by the breaker for that reason.
 
@@ -173,7 +176,7 @@ An agent with fewer ended runs than the window since its last resume is not judg
 | `high` | `governance_role` | A platform administrator |
 | `critical` | `two_person` | Two different platform administrators. The first **Resume** records an approval and answers HTTP 202; the suspension stays active. A second platform administrator selects **Resume** to end it. The same administrator cannot do both steps (HTTP 403 `second_person_required`). The database also enforces this rule. |
 
-**Many agents at the same time.** When a model provider or a shared tool is down, many agents fail together. Stopping all of them would turn a short outage into a long one, because each agent then needs a person to resume it. If more agents than the **storm limit** (default 5) would trip on `error_rate` or `tool_failure_streak` in one pass, the breaker stops none of them on those rules. It raises the `EliteaAgentBreakerStorm` alert instead. The `spend_per_hour` and `runs_per_hour` rules still trip.
+**Many agents at the same time.** When a model provider or a shared tool is down, many agents fail together. Stopping all of them would turn a short outage into a long one, because each agent then needs a person to resume it. If more agents than the **storm limit** (default 5) would trip on `error_rate`, `tool_failure_streak` or `guardrail_block_rate` in one pass, the breaker stops none of them on those rules. It raises the `EliteaAgentBreakerStorm` alert instead. The `spend_per_hour` and `runs_per_hour` rules still trip.
 
 #### Limits
 
@@ -189,7 +192,7 @@ Open **Configuration › Circuit Breaker** (permission `configuration.governance
 - **Circuit Breaker On**: on by default. Turn it off to stop all passes.
 - **Error Rate Window (runs)**: the number of latest ended runs the error rate reads (5 to 200, default 20).
 - **Storm Limit (agents per pass)**: default 5. 0 turns the storm limit off.
-- For each risk tier: **Error Rate (%)**, **Spend per Hour (USD)**, **Same Tool Failing in a Row**, **Runs per Hour** and **Who Can Resume**. 0 turns a rule off.
+- For each risk tier: **Error Rate (%)**, **Spend per Hour (USD)**, **Same Tool Failing in a Row**, **Runs per Hour**, **Blocked by Guardrails (%)** (0 or 1 to 99, default 0) and **Who Can Resume**. 0 turns a rule off.
 
 The routine reads the section at each pass, so a change applies within one minute. Change the routine's schedule, or turn it off, in **Admin › Schedules & Tasks**. It does not run while maintenance mode is on.
 
@@ -232,6 +235,8 @@ Example event:
 }
 ```
 
+A `guardrail_block_rate` trip names `blocked_runs:<n>` instead of `failed_runs:<n>`, and the suspension's `breaker` field carries `blocked_runs`.
+
 The agent's owners and the project admins get a notification with the rule and the observed value. **Admin › Kill switch** shows each breaker suspension with the label **Circuit breaker**, the rule, the observed value and the limit. The agent's page shows **Stopped by circuit breaker**. The suspension API returns the same values in the field `breaker`.
 
 The resume is written to the audit trail with the action `safety.suspension.resumed`. The first approval of a `two_person` resume is written with the action `safety.suspension.resume_approved`.
@@ -255,7 +260,7 @@ The Helm chart ships these alerts in a PrometheusRule wherever the Prometheus Op
 | `EliteaExecutionSuspensionsActive` | warning | An agent, project or toolkit type suspension stays active for `main.safetyAlerts.prometheusRule.activeFor` (default 30 minutes) |
 | `EliteaAgentBreakerPassFailing` | warning | 5 or more passes failed in 15 minutes |
 
-Each trip is also a `high` security signal, `resource.breaker_tripped`, in the same transaction as the suspension and its audit event. It names the agent (its application id) in the agent's project and carries the rule as labels: `rule:` (`error_rate`, `spend_per_hour`, `tool_failure_streak`, `runs_per_hour`), `unit:`, `observed:` and `threshold:` (an integer or a number with two decimals). A `tool_failure_streak` trip also writes `tool.failure_streak` (`low`) with the tool name (`tool:`) and the run. The suspension the trip writes gives its own `resource.suspended` (source `breaker`), so a trip is two signals of different types. A trip that finds the agent already suspended writes no signal. The `Reason` sentence is not in any signal. A signal that cannot be stored is counted and dropped under a savepoint: the suspension, the audit event and the trip stand.
+Each trip is also a `high` security signal, `resource.breaker_tripped`, in the same transaction as the suspension and its audit event. It names the agent (its application id) in the agent's project and carries the rule as labels: `rule:` (`error_rate`, `spend_per_hour`, `tool_failure_streak`, `runs_per_hour`, `guardrail_block_rate`), `unit:`, `observed:` and `threshold:` (an integer or a number with two decimals). A `tool_failure_streak` trip also writes `tool.failure_streak` (`low`) with the tool name (`tool:`) and the run. The suspension the trip writes gives its own `resource.suspended` (source `breaker`), so a trip is two signals of different types. A trip that finds the agent already suspended writes no signal. The `Reason` sentence is not in any signal. A signal that cannot be stored is counted and dropped under a savepoint: the suspension, the audit event and the trip stand.
 
 ### Customer responsibility
 
