@@ -7,10 +7,15 @@ package browsersession
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
 func TestPostgresLifecycleAuditsStartAndEveryEnd(t *testing.T) {
@@ -258,5 +263,379 @@ ORDER BY id`, session.user)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE elitea_auth.browser_sessions SET idp_id = 'x reason=absolute' WHERE user_id = 14`); err == nil {
 		t.Fatal("the column accepted a value outside the provider key form")
+	}
+}
+
+// formState is a Form session state: a pre-login one for a nil person, a
+// signed-in one otherwise.
+func formState(user *int64) sessionstate.State {
+	provider := "form"
+	state := sessionstate.State{
+		SchemaVersion:      sessionstate.CurrentSchemaVersion,
+		Provider:           &provider,
+		ProviderAttributes: json.RawMessage(`{}`),
+	}
+	if user != nil {
+		person := *user
+		state.Done = true
+		state.UserID = &person
+	}
+	return state
+}
+
+// ADR-0058 E10.3b (issue 3290): the Form plane's sessions live in
+// elitea_auth.form_sessions, and the relay's second arm records them. A Form
+// sign-in, a sign-out and an expiry each give exactly one event with the
+// person, keyed by the row's ref, named provider=form; a re-entry of the
+// password is the same session and gives no second start; a deactivation
+// gives session.revoke, as for single sign-on; a pre-login row
+// gives nothing; a relay transaction that does not commit writes nothing
+// and leaves the event owed. No column of any event holds the cookie value
+// or its hash.
+func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
+	pool := newBrowserSessionPool(t)
+	store, err := authsession.NewPostgresStore(pool, authsession.Config{TTL: time.Hour, PreLoginTTL: 5 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	var secrets []string
+	remember := func(id string) string {
+		secrets = append(secrets, id, authsession.IDHash(id))
+		return id
+	}
+	signIn := func(user int64) string {
+		t.Helper()
+		preLogin, err := store.Create(ctx, formState(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		remember(preLogin)
+		id, err := store.RotateAndReplace(ctx, preLogin, formState(&user))
+		if err != nil {
+			t.Fatalf("sign in user %d: %v", user, err)
+		}
+		return remember(id)
+	}
+	refOf := func(id string) int64 {
+		t.Helper()
+		var ref int64
+		if err := pool.QueryRow(ctx, `SELECT ref FROM elitea_auth.form_sessions WHERE id_hash = $1`,
+			authsession.IDHash(id)).Scan(&ref); err != nil {
+			t.Fatalf("read the ref: %v", err)
+		}
+		return ref
+	}
+	events := func() int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.audit_events WHERE event_type = 'session'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	signedOut := signIn(21)
+	expiring := signIn(22)
+	reentering := signIn(23)
+	revoked := signIn(25)
+	refs := map[int64]int64{21: refOf(signedOut), 22: refOf(expiring), 23: refOf(reentering), 25: refOf(revoked)}
+	pending, err := store.Create(ctx, formState(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remember(pending)
+	abandoned, err := store.Create(ctx, formState(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remember(abandoned)
+	if err := store.Delete(ctx, abandoned); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.ConsumeForLogout(ctx, signedOut); err != nil {
+		t.Fatal(err)
+	}
+	user := int64(23)
+	reentered, err := store.RotateAndReplace(ctx, reentering, formState(&user))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remember(reentered)
+
+	// A relay transaction that never commits (a crash between the insert and
+	// the commit) writes no event and leaves every event owed.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var takenRows, takenEvents int64
+	if err := tx.QueryRow(ctx, relayFormSQL, lifecycleBatch).Scan(&takenRows, &takenEvents); err != nil {
+		t.Fatal(err)
+	}
+	if takenEvents != 5 {
+		t.Fatalf("the uncommitted relay wrote %d events, want 5 (4 starts and 1 logout)", takenEvents)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := events(); n != 0 {
+		t.Fatalf("events after a rolled-back relay = %d, want 0", n)
+	}
+
+	// A deactivation revokes the person's Form sessions in its own
+	// transaction (nativeauth.RevokeUserSessions, the hook every suspension
+	// calls): one that rolls back ends nothing, one that commits ends the
+	// session as revoked, and it stops authenticating at once.
+	revoke := func(commit bool) {
+		t.Helper()
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := nativeauth.RevokeUserSessions(ctx, tx, 25, nativeauth.ReasonUserDeactivated, nil); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("revoke the sessions of user 25: %v", err)
+		}
+		if commit {
+			err = tx.Commit(ctx)
+		} else {
+			err = tx.Rollback(ctx)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	revoke(false)
+	if _, err := store.Read(ctx, revoked); err != nil {
+		t.Fatalf("a rolled-back revocation ended the Form session: %v", err)
+	}
+	revoke(true)
+	if _, err := store.Read(ctx, revoked); !errors.Is(err, authsession.ErrNotFound) {
+		t.Fatalf("read of a revoked Form session = %v, want %v", err, authsession.ErrNotFound)
+	}
+
+	lifecycle, err := NewLifecycle(pool, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := lifecycle.Pass(ctx)
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	if result.Expired != 0 || result.Events != 6 {
+		t.Fatalf("first pass = %+v, want 6 events (4 starts, 1 logout, 1 revoke)", result)
+	}
+
+	// A second re-entry after the start was recorded: the same session, no
+	// second start. Then the expiring session and the pre-login row lapse.
+	if _, err := store.RotateAndReplace(ctx, reentered, formState(&user)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE elitea_auth.form_sessions SET expires_at = now() - interval '1 minute'
+		WHERE id_hash = ANY($1)`, []string{authsession.IDHash(expiring), authsession.IDHash(pending)}); err != nil {
+		t.Fatal(err)
+	}
+	result, err = lifecycle.Pass(ctx)
+	if err != nil {
+		t.Fatalf("second Pass: %v", err)
+	}
+	if result.Expired != 1 || result.Events != 1 {
+		t.Fatalf("second pass = %+v, want 1 expired and 1 event", result)
+	}
+	if again, err := lifecycle.Pass(ctx); err != nil || again != (LifecycleResult{}) {
+		t.Fatalf("third pass = %+v, %v; want nothing (exactly once)", again, err)
+	}
+
+	want := map[int64][]string{
+		21: {AuditStart + " provider=form", AuditLogout + " provider=form"},
+		22: {AuditStart + " provider=form", AuditExpire + " provider=form reason=absolute"},
+		23: {AuditStart + " provider=form"},
+		25: {AuditStart + " provider=form", AuditRevoke + " provider=form"},
+	}
+	for user, actions := range want {
+		rows, err := pool.Query(ctx, `
+SELECT action, entity_type, entity_id, entity_name, row_to_json(e)::text
+FROM centry.audit_events AS e
+WHERE event_type = 'session' AND user_id = $1
+ORDER BY id`, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for rows.Next() {
+			var action, entityType, name, whole string
+			var entityID int64
+			if err := rows.Scan(&action, &entityType, &entityID, &name, &whole); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, action+" "+name)
+			if entityType != AuditEntityType || entityID != refs[user] {
+				t.Errorf("user %d: event %s names %s %d, want %s %d", user, action, entityType, entityID,
+					AuditEntityType, refs[user])
+			}
+			for _, secret := range secrets {
+				if strings.Contains(whole, secret) {
+					t.Errorf("user %d: an audit event column holds a Form session id or its hash", user)
+				}
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(got, "|") != strings.Join(actions, "|") {
+			t.Errorf("user %d events = %q, want %q", user, got, actions)
+		}
+	}
+	if n := events(); n != 7 {
+		t.Fatalf("session events = %d, want 7 (no event for a pre-login row)", n)
+	}
+
+	// The signed-out and expired rows owe nothing now, so the retention sweep
+	// may delete them; the live session still owes its end.
+	var recorded int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM elitea_auth.form_sessions
+		WHERE user_id IN (21, 22, 25) AND start_audited_at IS NOT NULL
+		  AND ended_at IS NOT NULL AND end_audited_at IS NOT NULL`).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if recorded != 3 {
+		t.Fatalf("fully recorded Form rows = %d, want 3", recorded)
+	}
+}
+
+// One step that fails does not stop the others: with the administrator
+// bounds unreadable, the browser sweep waits, and the Form arm still records
+// a Form sign-in. The pass reports the failure.
+func TestPostgresLifecycleStepsRunIndependently(t *testing.T) {
+	pool := newBrowserSessionPool(t)
+	store, err := authsession.NewPostgresStore(pool, authsession.Config{TTL: time.Hour, PreLoginTTL: 5 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	preLogin, err := store.Create(ctx, formState(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := int64(31)
+	if _, err := store.RotateAndReplace(ctx, preLogin, formState(&user)); err != nil {
+		t.Fatal(err)
+	}
+	unreadable := errors.New("policy store down")
+	lifecycle, err := NewLifecycle(pool, BoundsFunc(func(context.Context) (Bounds, error) { return Bounds{}, unreadable }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := lifecycle.Pass(ctx)
+	if !errors.Is(err, unreadable) {
+		t.Fatalf("Pass error = %v, want the bounds failure", err)
+	}
+	if result.Events != 1 {
+		t.Fatalf("pass = %+v, want the Form sign-in recorded despite the failed sweep", result)
+	}
+}
+
+// A Form row a previous-release replica wrote names its person only in the
+// record (user_id NULL). A deactivation still ends it, gives it its person,
+// and the relay records its start and its revocation. An operator's "sign
+// this person out everywhere" (Manager.RevokeUser) ends the person's Form
+// sessions as revoked too.
+func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
+	pool := newBrowserSessionPool(t)
+	ctx := context.Background()
+	forms, err := authsession.NewPostgresStore(pool, authsession.Config{TTL: time.Hour, PreLoginTTL: 5 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As the previous release wrote it: no person column, no marks. A
+	// provider attribute named user_id inside provider_attr is not the
+	// person.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
+		VALUES (repeat('e', 64),
+		        convert_to('{"schema_version":1,"done":true,"error":"","expiration":null,"provider":"form","provider_attr":{"user_id":99},"user_id":41}', 'UTF8'),
+		        now() + interval '1 hour')`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nativeauth.RevokeUserSessions(ctx, tx, 99, nativeauth.ReasonUserDeactivated, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nativeauth.RevokeUserSessions(ctx, tx, 41, nativeauth.ReasonUserDeactivated, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var person *int64
+	var reason *string
+	if err := pool.QueryRow(ctx, `SELECT user_id, end_reason FROM elitea_auth.form_sessions WHERE id_hash = repeat('e', 64)`).
+		Scan(&person, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if person == nil || *person != 41 || reason == nil || *reason != EndRevoked {
+		t.Fatalf("the previous release's row after the deactivation: person %v, end %v; want 41, revoked", person, reason)
+	}
+
+	// Manager.RevokeUser of a person with a live Form session.
+	store, err := NewPostgresStore(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := NewManager(store, Policy{AbsoluteLifetime: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	preLogin, err := forms.Create(ctx, formState(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := int64(42)
+	live, err := forms.RotateAndReplace(ctx, preLogin, formState(&user))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.RevokeUser(ctx, 42); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := forms.Read(ctx, live); !errors.Is(err, authsession.ErrNotFound) {
+		t.Fatalf("read of a Form session after RevokeUser = %v, want %v", err, authsession.ErrNotFound)
+	}
+
+	lifecycle, err := NewLifecycle(pool, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lifecycle.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []int64{41, 42} {
+		var got []string
+		rows, err := pool.Query(ctx, `
+			SELECT action || ' ' || entity_name FROM centry.audit_events
+			WHERE event_type = 'session' AND user_id = $1 ORDER BY id`, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, line)
+		}
+		rows.Close()
+		want := AuditStart + " provider=form|" + AuditRevoke + " provider=form"
+		if strings.Join(got, "|") != want {
+			t.Errorf("user %d events = %q, want %q", user, got, want)
+		}
 	}
 }

@@ -370,7 +370,10 @@ func TestPostgresStoreGivesEveryRowAReference(t *testing.T) {
 	}
 	// An expired row is replaced by the next session drawing its identifier;
 	// that is a different session and must not inherit the dead one's number.
+	// The lifecycle relay has recorded the dead session's start and end
+	// (shared 0340), so it owes nothing and may be replaced.
 	expire(t, pool, replaced)
+	markAudited(t, pool, replaced)
 	reused, err := store.Create(context.Background(), completedState(time.Now().Add(time.Hour)))
 	if err != nil {
 		t.Fatal(err)
@@ -832,7 +835,7 @@ func TestPostgresStoreFailsClosedWhenPostgreSQLIsUnavailable(t *testing.T) {
 	}
 	// The rotation transaction path, past the read: a closed pool cannot
 	// begin it either.
-	if _, err := store.rotateRecord(context.Background(), id, []byte("{}"), []byte("{}"), 0, nil, nil); !errors.Is(err, ErrUnavailable) {
+	if _, err := store.rotateRecord(context.Background(), id, []byte("{}"), []byte("{}"), 0, nil, rotationPeople{}, nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("rotate transaction error = %v, want %v", err, ErrUnavailable)
 	}
 }
@@ -938,6 +941,19 @@ func expire(t *testing.T, pool *pgxpool.Pool, id string) {
 	if authstatetest.Exec(t, pool,
 		`UPDATE elitea_auth.form_sessions SET expires_at = now() - interval '1 millisecond' WHERE id_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`, id) != 1 {
 		t.Fatalf("no row %q to expire", id)
+	}
+}
+
+// markAudited does what the session lifecycle relay does to an expired row:
+// it stamps the expiry and both audit marks.
+func markAudited(t *testing.T, pool *pgxpool.Pool, id string) {
+	t.Helper()
+	if authstatetest.Exec(t, pool, `
+		UPDATE elitea_auth.form_sessions
+		SET ended_at = COALESCE(ended_at, expires_at), end_reason = COALESCE(end_reason, 'absolute'),
+		    start_audited_at = now(), end_audited_at = now()
+		WHERE id_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex')`, id) != 1 {
+		t.Fatalf("no row %q to mark", id)
 	}
 }
 
