@@ -143,6 +143,9 @@ type Handler struct {
 	// platformconfig.LoadMarkdownImageSettings (markdown_images.go).
 	artifactImageHosts []string
 	markdownImagesLoad func(context.Context) (platformconfig.MarkdownImageSettings, error)
+	// markdownImagesLog limits the read-failure log to one line a minute:
+	// every client calls the route, and an outage must not flood the log.
+	markdownImagesLog *readFailureLog
 	// events backs the agent.version.published / agent.version.unpublished
 	// producers (#876's second half). nil leaves Publish/Unpublish exactly
 	// as before.
@@ -382,7 +385,7 @@ func WithMediaSourceReadable(readable func(ctx context.Context, owner string) bo
 }
 
 func NewHandler(pool *pgxpool.Pool, opts ...Option) *Handler {
-	handler := &Handler{pool: pool}
+	handler := &Handler{pool: pool, markdownImagesLog: &readFailureLog{}}
 	for _, opt := range opts {
 		opt(handler)
 	}

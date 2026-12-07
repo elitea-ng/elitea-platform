@@ -2,8 +2,9 @@
  * Image guard (ADR-0058 E3.11c, issue 2385): rendered markdown never loads a remote image. An image
  * address in model output is a way to carry data out (the fetch needs no tap), so the markdown
  * feature renders every image as a text chip (SafeRenderer) and no file under
- * src/features/markdown/ may import React Native's `Image` or `ImageBackground`, or anything from
- * `expo-image`. Type-only names (`ImageStyle`, `ImageSourcePropType`) are allowed. Test files are
+ * src/features/markdown/ may import React Native's `Image` or `ImageBackground` (by name, through a
+ * namespace import under any alias, or from a react-native/Libraries/Image path), or anything from an
+ * image package (`expo-image`, `react-native-fast-image`, `react-native-svg`'s `SvgUri`/`Image`). Type-only names (`ImageStyle`, `ImageSourcePropType`) are allowed. Test files are
  * not checked: they import `Image` to prove nothing calls it.
  */
 declare const __dirname: string;
@@ -15,6 +16,10 @@ const path = require('path') as { join(...parts: string[]): string; relative(fro
 
 const MARKDOWN = __dirname;
 const FORBIDDEN_NAMES = ['Image', 'ImageBackground'];
+/** Packages whose every import can load a remote image. */
+const IMAGE_PACKAGES = ['expo-image', 'react-native-fast-image', '@d11/react-native-fast-image', 'react-native-image-progress'];
+/** Names of other packages that load a remote image. */
+const FORBIDDEN_FROM: Record<string, string[]> = { 'react-native-svg': ['SvgUri', 'Image'] };
 
 function sources(dir: string): string[] {
   const out: string[] = [];
@@ -61,9 +66,16 @@ function imports(text: string): { from: string; names: string[] }[] {
 /** The offences of one source: a forbidden image import, or a namespace import of react-native used for one. */
 function offences(text: string): string[] {
   const found: string[] = [];
+  const aliases: string[] = [];
   for (const { from, names } of imports(text)) {
-    if (from === 'expo-image' || from.startsWith('expo-image/')) {
+    if (IMAGE_PACKAGES.some((pkg) => from === pkg || from.startsWith(`${pkg}/`))) {
       found.push(`imports ${from}`);
+    }
+    if (from.startsWith('react-native/Libraries/Image')) {
+      found.push(`imports ${from}`);
+    }
+    for (const name of names) {
+      if ((FORBIDDEN_FROM[from] ?? []).includes(name)) found.push(`imports ${name} from ${from}`);
     }
     if (from === 'react-native') {
       for (const name of names) {
@@ -71,8 +83,19 @@ function offences(text: string): string[] {
       }
     }
   }
-  // A namespace or default import reaches the component without naming it in braces.
-  if (/\b(?:RN|ReactNative)\.(?:Image|ImageBackground)\b/.test(text)) found.push('uses a react-native image component');
+  // A namespace or default import reaches the component without naming it in braces, under any alias.
+  for (const match of text.matchAll(/import\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s+from\s+['"]react-native['"]/g)) {
+    aliases.push(match[1]!);
+  }
+  for (const match of text.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\(\s*['"]react-native['"]\s*\)/g)) {
+    aliases.push(match[1]!);
+  }
+  for (const alias of new Set(['RN', 'ReactNative', ...aliases])) {
+    const escaped = alias.replace(/\$/g, '\\$');
+    if (new RegExp(`(?<![\\w$])${escaped}\\.(?:Image|ImageBackground)\\b`).test(text)) {
+      found.push(`uses ${alias}.Image or ${alias}.ImageBackground`);
+    }
+  }
   if (/<(?:Image|ImageBackground)[\s/>]/.test(text)) found.push('renders an image element');
   return found;
 }
@@ -99,11 +122,19 @@ describe('markdown never loads an image', () => {
     expect(offences(`const { Image } = require('expo-image');`)).not.toEqual([]);
     expect(offences(`import * as RN from 'react-native';\nconst x = <RN.Image />;`)).not.toEqual([]);
     expect(offences(`const x = <Image source={{ uri }} />;`)).not.toEqual([]);
+    expect(offences(`import * as Native from 'react-native';\nconst x = Native.Image;`)).not.toEqual([]);
+    expect(offences(`import Whatever from 'react-native';\nconst x = Whatever.ImageBackground;`)).not.toEqual([]);
+    expect(offences(`const N = require('react-native');\nconst x = N.Image;`)).not.toEqual([]);
+    expect(offences(`import Image from 'react-native/Libraries/Image/Image';`)).not.toEqual([]);
+    expect(offences(`import FastImage from 'react-native-fast-image';`)).not.toEqual([]);
+    expect(offences(`import { SvgUri } from 'react-native-svg';`)).not.toEqual([]);
   });
 
   it('allows the type-only names the renderer needs', () => {
     expect(offences(`import { Text, type ImageStyle, type TextStyle } from 'react-native';`)).toEqual([]);
     expect(offences(`import type { ImageSourcePropType } from 'react-native';`)).toEqual([]);
     expect(offences(`// renders an image as a text chip\nconst chip = '[image]';`)).toEqual([]);
+    expect(offences(`import * as Native from 'react-native';\nconst s = Native.StyleSheet;`)).toEqual([]);
+    expect(offences(`import { Svg, Path } from 'react-native-svg';`)).toEqual([]);
   });
 });

@@ -107,6 +107,18 @@ func TestMarkdownImagesWidened(t *testing.T) {
 		{"edit an open list", Values{"mode": "open"}, map[string]any{"hosts": []any{"b.example.com"}}, false},
 		// An upgrade has no row: it is open already, so nothing widens.
 		{"open stays open", Values{}, map[string]any{"mode": "open"}, false},
+		// Coverage, not text.
+		{"wildcard to a host under it", Values{"mode": "allowlist", "hosts": []any{"*.example.com"}},
+			map[string]any{"hosts": []any{"images.example.com"}}, false},
+		{"wildcard to a narrower wildcard", Values{"mode": "allowlist", "hosts": []any{"*.example.com"}},
+			map[string]any{"hosts": []any{"*.cdn.example.com"}}, false},
+		{"wildcard to its own domain", Values{"mode": "allowlist", "hosts": []any{"*.example.com"}},
+			map[string]any{"hosts": []any{"example.com"}}, true},
+		{"add a port restriction", fresh, map[string]any{"hosts": []any{"a.example.com:8443"}}, false},
+		{"drop a port restriction", Values{"mode": "allowlist", "hosts": []any{"a.example.com:8443"}},
+			map[string]any{"hosts": []any{"a.example.com"}}, true},
+		{"a trailing-dot wildcard is the same entry", Values{"mode": "allowlist", "hosts": []any{"*.example.com"}},
+			map[string]any{"hosts": []any{"*.example.com."}}, false},
 	} {
 		if got := MarkdownImagesWidened(test.prior, test.saved); got != test.want {
 			t.Errorf("%s: %v, want %v", test.name, got, test.want)

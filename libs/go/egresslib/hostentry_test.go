@@ -31,3 +31,57 @@ func TestParseHostEntryKeepsTheKind(t *testing.T) {
 		t.Fatalf("wildcard = %v %v %v", wildcard.Kind(), wildcard.String(), err)
 	}
 }
+
+func TestParseHostEntryNormalisesAWildcardsTrailingDot(t *testing.T) {
+	for raw, want := range map[string]string{
+		"*.example.com.":      "*.example.com",
+		"*.Example.com.:8443": "*.example.com:8443",
+	} {
+		entry, err := ParseHostEntry(raw)
+		if err != nil || entry.String() != want {
+			t.Errorf("ParseHostEntry(%q) = %q %v, want %q", raw, entry.String(), err, want)
+		}
+	}
+	for _, raw := range []string{"*..", "*...:443"} {
+		if _, err := ParseHostEntry(raw); err == nil {
+			t.Errorf("ParseHostEntry(%q) accepted, want refused", raw)
+		}
+	}
+}
+
+func TestEntryCovers(t *testing.T) {
+	parse := func(raw string) Entry {
+		t.Helper()
+		entry, err := ParseHostEntry(raw)
+		if err != nil {
+			t.Fatalf("%q: %v", raw, err)
+		}
+		return entry
+	}
+	for _, test := range []struct {
+		entry, other string
+		want         bool
+	}{
+		{"a.example.com", "a.example.com", true},
+		{"a.example.com", "A.example.com.", true},
+		{"a.example.com", "b.example.com", false},
+		{"a.example.com", "a.example.com:8443", true},
+		{"a.example.com:8443", "a.example.com", false},
+		{"a.example.com:8443", "a.example.com:9443", false},
+		{"a.example.com", "*.a.example.com", false},
+		{"*.example.com", "images.example.com", true},
+		{"*.example.com", "x.images.example.com", true},
+		{"*.example.com", "example.com", false},
+		{"*.example.com", "badexample.com", false},
+		{"*.example.com", "*.cdn.example.com", true},
+		{"*.example.com", "*.example.com", true},
+		{"*.cdn.example.com", "*.example.com", false},
+		{"*.example.com:443", "images.example.com", false},
+		{"*.example.com", "images.example.com:443", true},
+		{"*.0.2.10", "192.0.2.10", false},
+	} {
+		if got := parse(test.entry).Covers(parse(test.other)); got != test.want {
+			t.Errorf("%q covers %q = %v, want %v", test.entry, test.other, got, test.want)
+		}
+	}
+}

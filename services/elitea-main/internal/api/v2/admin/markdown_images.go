@@ -16,10 +16,12 @@ import (
 
 // markdownImagesSection is the clients' image host list (ADR-0058 section 3,
 // story E3.13, issue 2658). It is LIVE: the platform settings route reads it
-// on every call, and the web client applies it to rendered markdown. It uses
-// the agent governance pair, like the other content controls (the AI
-// disclosure marker and the platform preamble), so no migration seeds a
-// permission. Every save is one config.changed security audit event; a save
+// on every call, and the web client applies it to rendered markdown. It is a
+// platform section with no narrower permission, like client_telemetry:
+// platform.config.view reads it and platform.config.manage (or
+// runtime.plugins) saves it. It names no legacy permission (ADR-0059
+// decision 2) and is not one of the agent governance sections of R0.15, so
+// no migration seeds a permission. Every save is one config.changed security audit event; a save
 // that switches the list to open or adds a host raises
 // platform.control_disabled (change markdown_images_widened).
 func markdownImagesSection() map[string]any {

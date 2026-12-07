@@ -22,22 +22,48 @@ func ParseHostEntry(raw string) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
-	text := entry.String()
 	switch entry.Kind() {
 	case KindExact:
 	case KindWildcard:
-		text = strings.TrimPrefix(text, "*")
+		// ParseEntry strips the trailing dot of an exact host only; a
+		// wildcard keeps it ("*.example.com."), and no URL host a client
+		// compares ends in a dot. Normalise it the same way.
+		if trimmed := strings.TrimRight(entry.host, "."); trimmed != entry.host {
+			entry = Entry{kind: KindWildcard, text: joinPort("*"+trimmed, entry.port), host: trimmed, port: entry.port}
+		}
 	default:
 		return Entry{}, errors.New("want an exact host or *.domain, not a CIDR block")
 	}
-	host := text
-	if h, _, err := net.SplitHostPort(text); err == nil {
-		host = h
-	}
-	if !HostEntryName(host) {
+	host := entry.host
+	if host == "." || !HostEntryName(host) {
 		return Entry{}, errors.New(`a host is ASCII letters, digits, "-" and "." (an internationalised name in its xn-- form) or an IP address`)
 	}
 	return entry, nil
+}
+
+// Covers reports whether every URL host this host-list entry matches is
+// also matched by e: a list that gains other is no wider for it. An exact
+// host covers itself; "*.example.com" covers the names under example.com
+// (never an IP literal) and every narrower wildcard; an entry with a port
+// covers only entries with that port, one without a port covers any port.
+// A CIDR entry covers nothing (a host list has none).
+func (e Entry) Covers(other Entry) bool {
+	if e.port != "" && e.port != other.port {
+		return false
+	}
+	switch e.kind {
+	case KindExact:
+		return other.kind == KindExact && other.host == e.host
+	case KindWildcard:
+		switch other.kind {
+		case KindExact:
+			return len(other.host) > len(e.host) && strings.HasSuffix(other.host, e.host) &&
+				net.ParseIP(other.host) == nil
+		case KindWildcard:
+			return strings.HasSuffix(other.host, e.host)
+		}
+	}
+	return false
 }
 
 // HostEntryName reports whether the host of a host-list entry (a wildcard's

@@ -182,7 +182,10 @@ func ValidateMarkdownImageValues(values map[string]any) string {
 
 // MarkdownImagesWidened reports whether a save widens the list: the mode in
 // effect goes from `allowlist` to `open`, or, in `allowlist` mode after the
-// save, a host is listed that was not before. prior is the section as stored
+// save, an entry is listed that no entry before covered (egresslib
+// Entry.Covers). Coverage, not the entry text: tightening `*.example.com`
+// to `images.example.com`, or `host` to `host:8443`, narrows the list and
+// raises nothing; `host:8443` to `host`, or a new suffix, widens it. prior is the section as stored
 // before the save, saved the keys of the save. A save that narrows, keeps the
 // list, or changes an `open` list widens nothing.
 func MarkdownImagesWidened(prior Values, saved map[string]any) bool {
@@ -200,8 +203,18 @@ func MarkdownImagesWidened(prior Values, saved map[string]any) bool {
 	if now.Mode == MarkdownImagesOpen {
 		return true
 	}
+	var covered []egresslib.Entry
+	for _, host := range before.Hosts {
+		if entry, err := egresslib.ParseHostEntry(host); err == nil {
+			covered = append(covered, entry)
+		}
+	}
 	for _, host := range now.Hosts {
-		if !slices.Contains(before.Hosts, host) {
+		entry, err := egresslib.ParseHostEntry(host)
+		if err != nil {
+			continue
+		}
+		if !slices.ContainsFunc(covered, func(p egresslib.Entry) bool { return p.Covers(entry) }) {
 			return true
 		}
 	}

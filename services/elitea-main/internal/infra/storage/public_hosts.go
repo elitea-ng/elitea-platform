@@ -15,9 +15,11 @@ import (
 // allowing it would allow any other tenant's bucket on it too:
 //
 //   - S3 without S3_ENDPOINT_URL presigns virtual-hosted URLs, so the host is
-//     the bucket's own (<bucket>.s3.<region>.amazonaws.com). A bucket name
-//     with a dot is left out (it cannot be a single DNS label under the
-//     shared domain).
+//     the bucket's own (<bucket>.s3.<region>.amazonaws.com, or
+//     .amazonaws.com.cn in a cn- region). A bucket name with a dot is left
+//     out: its virtual-hosted name is not covered by the S3 wildcard
+//     certificate, so no client loads it over HTTPS. A region of a partition
+//     this cannot map (us-iso-*, us-isob-*, eu-isoe-*) is left out too.
 //   - S3 with S3_ENDPOINT_URL: the endpoint's host with path-style
 //     addressing (S3_FORCE_PATH_STYLE=true, the operator's own store), else
 //     <bucket>.<endpoint host>.
@@ -26,6 +28,12 @@ import (
 //     host of AZURE_STORAGE_ENDPOINT.
 //   - GCS signs path-style URLs on storage.googleapis.com, which all tenants
 //     share: nothing. With GCS_ENDPOINT (an emulator) its host.
+//
+// An endpoint's port is kept unless it is the scheme's default (443 for
+// https, 80 for http): a browser URL on the default port has no port, and an
+// entry with a port matches that port only. An IPv6 endpoint is answered
+// only with a port that stays ("[2001:db8::5]:9000"); the host grammar has
+// no bare bracketed form.
 //
 // Nothing answered means images the platform stored load through this
 // deployment's own address only, which a client always allows.
@@ -61,10 +69,28 @@ func s3PublicHosts(c S3Config) []string {
 		}
 		return endpointHost(c.Endpoint, strings.ToLower(c.Bucket)+".")
 	}
-	if !dnsLabel(c.Bucket) || !dnsLabel(strings.ReplaceAll(c.Region, "-", "")) {
+	region := strings.ToLower(c.Region)
+	suffix := s3PartitionSuffix(region)
+	if suffix == "" || !dnsLabel(c.Bucket) || !dnsLabel(region) {
 		return nil
 	}
-	return []string{strings.ToLower(c.Bucket) + ".s3." + strings.ToLower(c.Region) + ".amazonaws.com"}
+	return []string{strings.ToLower(c.Bucket) + ".s3." + region + suffix}
+}
+
+// s3PartitionSuffix is the domain a presigned URL of region names: the
+// China regions (cn-) sign on amazonaws.com.cn, the commercial and GovCloud
+// regions on amazonaws.com. The isolated partitions answer "" (not mapped).
+func s3PartitionSuffix(region string) string {
+	switch {
+	case region == "":
+		return ""
+	case strings.HasPrefix(region, "cn-"):
+		return ".amazonaws.com.cn"
+	case strings.Contains(region, "-iso"):
+		return ""
+	default:
+		return ".amazonaws.com"
+	}
 }
 
 // endpointHost is the host (and port) of an endpoint URL, with prefix in
@@ -76,13 +102,14 @@ func endpointHost(endpoint, prefix string) []string {
 	}
 	host := prefix + strings.ToLower(u.Hostname())
 	port := u.Port()
+	if scheme := strings.ToLower(u.Scheme); scheme == "https" && port == "443" || scheme == "http" && port == "80" {
+		port = ""
+	}
 	if strings.Contains(host, ":") {
-		// An IPv6 literal: a bucket prefix cannot apply to it.
-		if prefix != "" {
+		// An IPv6 literal: a bucket prefix cannot apply to it, and without
+		// a port it has no form in the host grammar.
+		if prefix != "" || port == "" {
 			return nil
-		}
-		if port == "" {
-			return []string{host}
 		}
 		return []string{"[" + host + "]:" + port}
 	}
