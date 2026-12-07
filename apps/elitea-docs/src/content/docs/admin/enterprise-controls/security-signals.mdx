@@ -61,7 +61,7 @@ An override body names `enabled` (required) and any of these values. A value tha
 | `params.multiple` | 1 to 100 | Only for a rule with a baseline: how many times its usual rate the window must reach |
 | `notify_route_id` | an existing notification route | The route of the rule's derived signals (stored now, used when routing per rule arrives) |
 
-A value outside the bounds is refused with HTTP 400 and nothing is stored. Every replica applies a change within 15 seconds, and the replica that stored it applies it at once.
+A value outside the bounds is refused with HTTP 400 and nothing is stored. The override row keeps its author's user id for operations; the API does not return it, and when the author's account is deleted the id is cleared in the same transaction (the override stays, and the change stays in the audit trail). Every replica applies a change within 15 seconds, and the replica that stored it applies it at once.
 
 **Each change is audited.** An update or a reset writes one `config.changed` security audit event (actions `config.security_signal_rules.updated` and `config.security_signal_rules.reset`) in the same transaction as the change, with the rule and every changed value as reasons, and an admin audit row. A change that makes a rule detect less raises a `high` [`platform.control_disabled`](/admin/enterprise-controls/audit-evidence-and-retention#detection-weakening-changes-and-floor-types) signal in the same transaction, one per kind:
 

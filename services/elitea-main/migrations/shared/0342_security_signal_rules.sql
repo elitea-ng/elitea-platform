@@ -15,7 +15,9 @@
 --       bindings of E5.14 (issues 2416 and 2676) and is empty until then.
 --       notify_route_id names the notification route a firing goes to;
 --       deleting the route clears it. updated_by is the user id of the
---       author (as in security_signal_project_settings, 0303).
+--       author; the account delete clears it (securitysignal.Eraser, in
+--       the delete's transaction), so no row names a deleted person. The
+--       change itself stays in the audit trail.
 --
 -- The bounds are checked twice: the rules API refuses a value outside them,
 -- and the evaluator ignores one at load (with a log line), so a row written
@@ -43,6 +45,6 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_rules (
     responses       jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(responses) = 'object'),
     notify_route_id bigint REFERENCES elitea_runtime.security_signal_notification_routes (id)
                     ON DELETE SET NULL,
-    updated_by      bigint NOT NULL CHECK (updated_by > 0),
+    updated_by      bigint CHECK (updated_by IS NULL OR updated_by > 0),
     updated_at      timestamptz NOT NULL DEFAULT now()
 );

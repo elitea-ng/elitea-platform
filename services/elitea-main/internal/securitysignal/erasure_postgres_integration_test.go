@@ -406,3 +406,57 @@ CREATE TABLE elitea_runtime.security_signal_reviews (
 		t.Fatal("the retry kept the mapping row")
 	}
 }
+
+// The account delete clears the deleted person as the author of a detection
+// rule override (shared 0342), and leaves another author's row alone: no
+// row of the table names a deleted person.
+func TestDeletingAUserClearsThemAsRuleOverrideAuthor(t *testing.T) {
+	pool := securitysignal.LedgerPoolForTest(t)
+	ctx := context.Background()
+	victim := createUser(t, pool, "rule-author-victim@example.com")
+	other := createUser(t, pool, "rule-author-other@example.com")
+	for rule, author := range map[string]int64{"derived.erasure_fixture_a": victim, "derived.erasure_fixture_b": other} {
+		if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.security_signal_rules (rule_id, enabled, updated_by) VALUES ($1, false, $2)`, rule, author); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got securitysignal.Erasure
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var err error
+		got, err = securitysignal.NewEraser(securitysignal.ErasureConfig{}).EraseUsers(ctx, tx, []int64{victim})
+		return err
+	}); err != nil {
+		t.Fatalf("EraseUsers: %v", err)
+	}
+	if got.RuleAuthorsCleared != 1 {
+		t.Fatalf("erasure %+v, want one rule author cleared", got)
+	}
+	authors := map[string]*int64{}
+	rows, err := pool.Query(ctx, `SELECT rule_id, updated_by FROM elitea_runtime.security_signal_rules`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id string
+		var by *int64
+		if err := rows.Scan(&id, &by); err != nil {
+			t.Fatal(err)
+		}
+		authors[id] = by
+	}
+	if rows.Err() != nil {
+		t.Fatal(rows.Err())
+	}
+	if a, ok := authors["derived.erasure_fixture_a"]; !ok || a != nil {
+		t.Fatalf("the deleted author is still named: %v", a)
+	}
+	if b := authors["derived.erasure_fixture_b"]; b == nil || *b != other {
+		t.Fatalf("another author's row changed: %v", b)
+	}
+	// The override itself stands: the rule stays turned off.
+	var enabled bool
+	if err := pool.QueryRow(ctx, `SELECT enabled FROM elitea_runtime.security_signal_rules WHERE rule_id = 'derived.erasure_fixture_a'`).Scan(&enabled); err != nil || enabled {
+		t.Fatalf("the override changed: enabled=%v %v", enabled, err)
+	}
+}

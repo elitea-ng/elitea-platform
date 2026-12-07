@@ -92,8 +92,9 @@ type StoredOverride struct {
 	// NotifyRouteID is the notification route a firing goes to; nil is the
 	// routes' own matching.
 	NotifyRouteID *int64
-	UpdatedBy     int64
-	UpdatedAt     time.Time
+	// UpdatedBy is the author's user id; nil once the account is deleted.
+	UpdatedBy *int64
+	UpdatedAt time.Time
 }
 
 // Override is the row as the evaluator applies it.

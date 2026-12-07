@@ -18,6 +18,8 @@
   `change:rule_disabled`, `change:rule_threshold_raised` or
   `change:rule_confidence_raised`.
 - Each replica re-reads the overrides at most every 15 seconds.
+- An account delete clears the deleted person as the author of an override
+  (`updated_by`), in the delete's transaction.
 
 **Who is affected.** Every install. Detection is unchanged until an
 administrator stores an override.
