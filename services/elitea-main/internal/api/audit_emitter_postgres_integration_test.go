@@ -440,6 +440,7 @@ func newAuditEmitterPool(t *testing.T) *pgxpool.Pool {
 	// which the console session of asConsoleSession is (ADR-0059 R4.1).
 	for _, migration := range []string{
 		"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0141_native_auth.sql",
+		"0333_native_device_assembler_keys.sql",
 		"0268_admin_audit_role_use.sql", "0275_admin_audit_elevation_flag.sql",
 		"0269_admin_elevations.sql", "0283_admin_elevation_items.sql",
 	} {

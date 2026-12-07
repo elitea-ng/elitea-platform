@@ -102,6 +102,7 @@ import (
 	v2social "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	v2support "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/supportassistant"
 	v2tags "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/tags"
+	v2telemetry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	v2toolkits "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	v2tracing "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/tracing"
@@ -272,6 +273,11 @@ type RouterConfig struct {
 	// 426 gate and the admin save that invalidates it. Nil builds one here
 	// from Pool and NativeClients — the shape every test uses.
 	NativePolicy *nativepolicy.Service
+	// ClientTelemetrySink receives every client error report that POST
+	// /api/v2/telemetry/client accepted, after the server scrubber (ADR-0058
+	// E9.1b). Nil accepts and forgets them; the collector forwarder and the
+	// recent window are E9.1c.
+	ClientTelemetrySink v2telemetry.Sink
 	// SessionPolicyCache and RunCapsCache are the per-replica caches of the
 	// session_policy and run_caps sections; an admin save drops them. Nil
 	// leaves the cache TTL as the only refresh.
@@ -2057,6 +2063,19 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	if clientPolicySource == nil {
 		clientPolicySource = nativePolicyDiscovery{policy: nativePolicy}
 	}
+	// Main's own route table for the client telemetry route's request
+	// breadcrumbs: bound to the composed router before it is returned.
+	telemetryRoutes := v2telemetry.NewRouteTable()
+	// The per-address limit keys on the one caller-address resolver every
+	// plane shares (SCIM, native sign-in, the sign-on limiter; its name is
+	// historical), built from the platform's trusted proxy CIDRs. Without
+	// them it resolves nothing and only the per-user limit applies:
+	// RemoteAddr behind an undeclared proxy is the proxy, and keying on it
+	// would put every user behind one shared bucket.
+	var telemetryAddresses v2telemetry.ClientAddresses
+	if cfg.SCIMClientAddresses != nil {
+		telemetryAddresses = cfg.SCIMClientAddresses
+	}
 	var nativeHandler *nativeapi.Handler
 	if cfg.NativeClients != nil && cfg.NativeStore != nil {
 		var nativeAddresses nativeapi.ClientAddresses
@@ -2771,8 +2790,30 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Get("/auth/native/devices", nativeHandler.ListDevices)
 				r.With(nativeHandler.RegisteredOnly).
 					Delete("/auth/native/devices/{deviceID}", nativeHandler.RevokeDevice)
+				// The desktop assembler key (ADR-0058 E9.10a): the device's
+				// own native session only, never a PAT or a browser.
+				r.With(nativeHandler.RegisteredOnly).
+					Put("/auth/native/devices/{deviceID}/assembler_key", nativeHandler.RegisterAssemblerKey)
+				r.With(nativeHandler.RegisteredOnly).
+					Get("/auth/native/devices/{deviceID}/assembler_key", nativeHandler.GetAssemblerKey)
 			}
 			r.Mount("/auth", v2auth.NewHandler(cfg.Pool, authOptions...).Routes())
+
+			// Client error reports (ADR-0058 §12, E9.1b): any credential that
+			// names a client kind (a browser session, a native device
+			// session), refused for every other credential and for a kind
+			// whose client_telemetry policy is forbidden. The policy is the
+			// cached native client policy's, so an admin save applies at
+			// once.
+			r.Post(v2telemetry.Path, v2telemetry.New(v2telemetry.Config{
+				Policy: func(ctx context.Context) (platformconfig.ClientTelemetryPolicy, error) {
+					policy, err := nativePolicy.Policy(ctx)
+					return policy.Telemetry, err
+				},
+				Sink:      cfg.ClientTelemetrySink,
+				Routes:    telemetryRoutes,
+				Addresses: telemetryAddresses,
+			}).Report)
 
 			// === Projects endpoints ===
 			//
@@ -6803,6 +6844,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		reauthRule.middleware, reasonRule.Middleware)
 	mountReviewedProductionRoutes(r, cfg, reviewedGates)
 
+	telemetryRoutes.Bind(r)
 	administrationRoutes.mark(r)
 	tokenRule.mark(r)
 	elevationRule.mark(r)
