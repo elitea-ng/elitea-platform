@@ -12,7 +12,8 @@
 {{- $vectorPeers := and .Values.main.runtime.enabled .Values.vector.enabled }}
 {{- $egressAuditPeers := and .Values.main.runtime.enabled (include "elitea-egress-proxy.auditEnabled" .) }}
 {{- $httpPeers := or $np.main.ingressFrom $np.main.extraIngressFrom $np.probeFrom }}
-{{- $metricsPeers := $np.main.metricsFrom }}
+{{- /* The audit metrics port also admits monitoring.scraper (ADR-0058 E8.14). */ -}}
+{{- $metricsPeers := include "elitea.monitoring.peers" (dict "ctx" . "from" $np.main.metricsFrom) | fromJsonArray }}
 # Ingress to the elitea-main pods. Only the sources listed here may open a
 # connection; every other in-cluster source is refused.
 #

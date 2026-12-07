@@ -75,23 +75,23 @@ grep -q 'render-security-signal-alerts.sh' "$REPO/.github/workflows/helm-lint.ym
 grep -q 'SECURITY_SIGNAL_ALERTS_REQUIRE_PROMTOOL: "1"' "$REPO/.github/workflows/helm-lint.yml" \
   || fail ".github/workflows/helm-lint.yml does not set SECURITY_SIGNAL_ALERTS_REQUIRE_PROMTOOL=1"
 
-got="$(render --api-versions monitoring.coreos.com/v1 | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' | kinds)"
 [ "$got" = "kind: PrometheusRule " ] || fail "default render: want one PrometheusRule and no PodMonitor, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 \
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' \
   --set-string main.env.ELITEA_AUDIT_EXPORT_WEBHOOK_URL=https://siem.example.invalid/events | kinds)"
 [ "$got" = "kind: PrometheusRule " ] || fail "with the audit exporter: want the rule, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 --set-string main.env.ELITEA_AUDIT_EXPORT_METRICS_ADDR= | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set-string main.env.ELITEA_AUDIT_EXPORT_METRICS_ADDR= | kinds)"
 [ -z "$got" ] || fail "with the listener off: want nothing, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 --set main.safetyAlerts.podMonitor.enabled=false | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set main.safetyAlerts.podMonitor.enabled=false | kinds)"
 [ -z "$got" ] || fail "with nothing scraping the listener: want nothing, got '$got'"
 
 got="$(render | kinds)"
 [ -z "$got" ] || fail "without the Operator API: want nothing, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 --set main.securitySignalAlerts.enabled=false | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set main.securitySignalAlerts.enabled=false | kinds)"
 [ -z "$got" ] || fail "with the alerts off: want nothing, got '$got'"
 
 # A threshold that is no threshold is refused at render time, naming the key.
@@ -99,7 +99,7 @@ for bad in 0 -5 2.5 ten; do
   out="$("$HELM_BIN" template elitea "$DIR/helm/elitea" -n elitea -f "$FEATURES_OFF" \
     --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1 \
     --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
-    --api-versions monitoring.coreos.com/v1 --set "main.securitySignalAlerts.egressRefusalSpike.above=$bad" \
+    --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set "main.securitySignalAlerts.egressRefusalSpike.above=$bad" \
     --show-only templates/main/security-signals-monitoring.yaml 2>&1 || true)"
   case "$out" in
     *egressRefusalSpike*) ;;
@@ -114,8 +114,8 @@ done
 grep -q '"egress\.host_refused"' "$REPO/services/elitea-main/internal/securitysignal/taxonomy_v1.go" \
   || fail "the registry has no egress.host_refused type: EliteaEgressRefusalSpike reads category=\"egress\""
 
-render --api-versions monitoring.coreos.com/v1 > "$TMP/render.yaml"
-render --api-versions monitoring.coreos.com/v1 > "$TMP/render-again.yaml"
+render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' > "$TMP/render.yaml"
+render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' > "$TMP/render-again.yaml"
 [ -s "$TMP/render.yaml" ] || fail "the default render is empty"
 cmp -s "$TMP/render.yaml" "$TMP/render-again.yaml" || fail "two renders of the rule differ"
 
@@ -123,7 +123,7 @@ if grep -nE 'project|application_id|agent_id|user_id' "$TMP/render.yaml" | grep 
   fail "a rule groups or filters by a project, agent or person label"
 fi
 
-render --api-versions monitoring.coreos.com/v1 --set main.securitySignalAlerts.labels.release=prom \
+render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set main.securitySignalAlerts.labels.release=prom \
   --set-string main.securitySignalAlerts.highSeverity.window=7m --set main.securitySignalAlerts.ingestLag.seconds=900 \
   --set main.securitySignalAlerts.dropped.shutdownAbove=3 \
   --set-string main.securitySignalAlerts.reconciled.window=1h --set main.securitySignalAlerts.reconciled.above=5 \

@@ -173,8 +173,9 @@ the values (it is the first template Helm renders).
 {{- if $endpoint -}}
 {{- $_ := set $env "OTEL_EXPORTER_OTLP_ENDPOINT" $endpoint -}}
 {{- else if ne $c "llmGateway" -}}
-{{- /* The gateway does not read OTEL_SDK_DISABLED: an empty endpoint already
-       turns its export off (internal/config, OTLPEndpoint). */ -}}
+{{- /* The gateway gets no OTEL_SDK_DISABLED: with no endpoint
+       observability.New installs no exporter (ADR-0058 E8.4). It reads
+       OTEL_SDK_DISABLED when an operator sets it in llmGateway.env. */ -}}
 {{- $_ := set $env "OTEL_SDK_DISABLED" "true" -}}
 {{- end -}}
 {{- end -}}

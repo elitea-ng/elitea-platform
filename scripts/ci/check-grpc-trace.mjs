@@ -15,8 +15,9 @@
 // ALLOWLIST with the reason; an entry whose file no longer constructs a
 // server or client fails too, so the list cannot go stale.
 //
-// The LLM gateway is outside go.work (GOWORK=off) and is not read: its own
-// server adopts the option with E8.4 (issue 2437).
+// The LLM gateway is outside go.work (GOWORK=off), so it is named in
+// OUTSIDE_WORK and read too, when the directory exists: its listener adopted
+// the option with E8.4 (issue 2437).
 //
 //   node scripts/ci/check-grpc-trace.mjs
 
@@ -24,6 +25,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+
+// Modules outside go.work that are read as well (when they exist).
+export const OUTSIDE_WORK = ['services/elitea-llm-gateway'];
 
 export const ALLOWLIST = new Map([
   ['services/elitea-main/internal/llmproxy/llmproxytest/server.go', 'test gateway the llmproxy tests start'],
@@ -187,7 +191,8 @@ export function goFiles(repo, dir) {
 export function check(repo) {
   const problems = [];
   const seen = new Set();
-  for (const module of workModules(fs.readFileSync(path.join(repo, 'go.work'), 'utf8'))) {
+  const outside = OUTSIDE_WORK.filter((m) => fs.existsSync(path.join(repo, m, 'go.mod')));
+  for (const module of [...workModules(fs.readFileSync(path.join(repo, 'go.work'), 'utf8')), ...outside]) {
     for (const file of goFiles(repo, module)) {
       const text = fs.readFileSync(path.join(repo, file), 'utf8');
       if (ALLOWLIST.has(file)) {

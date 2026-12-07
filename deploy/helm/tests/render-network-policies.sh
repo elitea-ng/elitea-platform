@@ -772,6 +772,103 @@ PY
   fi
 done
 
+# ── monitoring.scraper (ADR-0058 E8.14) ──────────────────────────────────────
+# The scraper peers reach every metrics port and nothing else: with the
+# scraper peer removed, the render with monitoring.scraper set is the render
+# without it, rule for rule (a rule whose only peer was the scraper is new);
+# and each policy admits the scraper only on its component's metrics port.
+echo "== monitoring.scraper =="
+SCRAPE_BASE=("${STANDALONE[@]}" "${NOEXT[@]}" "${WORKER[@]}" "${SUPERVISOR[@]}" "${DEEPWIKI[@]}" "${INVENTORY[@]}"
+  -f "$REPO/deploy/helm/tests/fixtures/egress-proxy-values.yaml" --set egressProxy.audit.enabled=false)
+SCRAPER_PEER='[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"scrape-test"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus-scrape-test"}}}]'
+if render scrape-off "${SCRAPE_BASE[@]}" && render scrape-on "${SCRAPE_BASE[@]}" --set-json "monitoring.scraper=$SCRAPER_PEER"; then
+  if out="$(python3 - "$WORK/scrape-off.yaml" "$WORK/scrape-on.yaml" "$SCRAPER_PEER" <<'PY' 2>&1
+import json, sys, yaml
+
+off_path, on_path, peer_json = sys.argv[1:4]
+peer = json.loads(peer_json)[0]
+
+def load(path):
+    return [d for d in yaml.safe_load_all(open(path)) if d]
+
+def policies(docs):
+    return {d["metadata"]["name"]: d for d in docs if d["kind"] == "NetworkPolicy"}
+
+off_docs, on_docs = load(off_path), load(on_path)
+off, on = policies(off_docs), policies(on_docs)
+assert sorted(off) == sorted(on), f"the policy set changed: {sorted(set(off) ^ set(on))}"
+
+# The container ports of the pods a policy selects, by name.
+def pod_ports(docs, selector):
+    ports = {}
+    for d in docs:
+        if d["kind"] not in ("Deployment", "StatefulSet"):
+            continue
+        labels = d["spec"]["template"]["metadata"].get("labels") or {}
+        if all(labels.get(k) == v for k, v in selector.items()):
+            # Native sidecars (the engines) are init containers.
+            pod = d["spec"]["template"]["spec"]
+            for c in (pod.get("initContainers") or []) + pod["containers"]:
+                for p in c.get("ports") or []:
+                    ports[p["name"]] = p["containerPort"]
+    return ports
+
+# The metrics port of each component, by container port name.
+METRICS = {
+    "elitea-worker-netpol": {"metrics"},
+    "elitea-sandbox-supervisor-netpol": {"metrics"},
+    "elitea-vector-netpol": {"health"},
+    "elitea-scheduler-netpol": {"health"},
+    "elitea-llm-gateway-netpol": {"http"},
+    "elitea-deepwiki-netpol": {"admin", "engine-metrics"},
+    "elitea-inventory-netpol": {"admin", "engine-metrics"},
+    "elitea-main-netpol": {"audit-metrics"},
+    "elitea-egress-proxy-netpol": {"admin"},
+}
+REQUIRED = ["elitea-worker-netpol", "elitea-sandbox-supervisor-netpol", "elitea-scheduler-netpol",
+            "elitea-llm-gateway-netpol", "elitea-deepwiki-netpol", "elitea-inventory-netpol",
+            "elitea-main-netpol", "elitea-egress-proxy-netpol"]
+
+def rule_ports(rule):
+    return tuple(sorted(str(p["port"]) for p in rule.get("ports") or []))
+
+seen = {}
+for name, pol in on.items():
+    rules_on = pol["spec"].get("ingress") or []
+    rules_off = off[name]["spec"].get("ingress") or []
+    stripped = []
+    for r in rules_on:
+        frm = r.get("from") or []
+        if peer in frm:
+            assert frm[-1] == peer and frm.count(peer) == 1, f"{name}: the scraper is not appended once, last: {frm}"
+            seen.setdefault(name, set()).update(rule_ports(r))
+            rest = dict(r, **{"from": frm[:-1]})
+            if rest["from"]:
+                stripped.append(rest)
+        else:
+            stripped.append(r)
+    assert stripped == rules_off, f"{name}: the scraper changed more than its own peer:\n on-minus-scraper={stripped}\n off={rules_off}"
+
+for name in REQUIRED:
+    assert name in seen, f"{name}: the scraper reaches no port of it"
+nats = [n for n in on if n.endswith("-ingress") and "nats" in n]
+for name, ports in seen.items():
+    if name in nats:
+        want = {"7777"}
+    else:
+        assert name in METRICS, f"{name}: the scraper reaches a policy with no metrics port: {sorted(ports)}"
+        sel = on[name]["spec"]["podSelector"].get("matchLabels") or {}
+        named = pod_ports(on_docs, sel)
+        want = {str(named[n]) for n in METRICS[name] if n in named}
+        if name == "elitea-main-netpol" and not want:
+            want = {"9464"}  # main.auditExport.metrics.port: the rule exists without the port
+    got = ports
+    assert got <= want, f"{name}: the scraper reaches {sorted(got - want)}, which is not the metrics port {sorted(want)}"
+print(f"the scraper is appended on the metrics ports of {len(seen)} policies and changes nothing else")
+PY
+)"; then pass "$out"; else fail "monitoring.scraper: $out"; fi
+fi
+
 echo
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s)" >&2

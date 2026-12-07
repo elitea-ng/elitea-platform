@@ -15,10 +15,11 @@
 #     gateway off, or with llmGateway.metrics.prometheusRule.enabled=false:
 #     nothing (an alert over a metric nothing scrapes could never fire);
 #   - the stream alert renders only where the NATS exporter is scraped (the
-#     bundled exporter with its PodMonitor, or
-#     streamNearlyFull.exporterScrapedExternally): not by default (the
-#     exporter's PodMonitor is off), not with the exporter off, and the rest
-#     of the rule renders either way;
+#     bundled exporter with a PodMonitor, or
+#     streamNearlyFull.exporterScrapedExternally): by default (the chart's
+#     exporter PodMonitor follows monitoring.enabled, ADR-0058 E8.14), not
+#     with that PodMonitor off, not with the exporter off, and the rest of
+#     the rule renders either way;
 #   - a user label with a chart label's key renders once;
 #   - each stream arm's divisor equals the byte limit the NATS bootstrap Job
 #     creates that stream with (NATS_SIGNALS_MAX_BYTES,
@@ -66,9 +67,12 @@ alerts() { { grep -E '^\s*- alert: ' || true; } | sed 's/.*- alert: //' | sort |
 
 fail() { echo "render-gateway-alerts: $*" >&2; exit 1; }
 
-OP=(--api-versions monitoring.coreos.com/v1)
-# The bundled NATS exporter SCRAPED (its PodMonitor is off by default).
+OP=(--api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]')
+# The bundled NATS exporter SCRAPED by the upstream chart's PodMonitor (the
+# chart's own, templates/nats/podmonitor.yaml, then stays out).
 SCRAPED=(--set nats.promExporter.podMonitor.enabled=true)
+# The bundled NATS exporter NOT scraped: the chart's own PodMonitor off.
+UNSCRAPED=(--set nats.metrics.podMonitor.enabled=false)
 ALL="EliteaGatewaySecuritySignalsDropped EliteaGuardrailBlockSpike EliteaGuardrailFailOpen EliteaGuardrailVerdictsDropped EliteaSecuritySignalStreamNearlyFull "
 NOSTREAM="EliteaGatewaySecuritySignalsDropped EliteaGuardrailBlockSpike EliteaGuardrailFailOpen EliteaGuardrailVerdictsDropped "
 
@@ -99,7 +103,9 @@ grep -qE 'SecuritySignalStream[[:space:]]*=[[:space:]]*"GATEWAY_SECURITY_SIGNALS
 got="$(render "${OP[@]}" | kinds)"
 [ "$got" = "kind: PrometheusRule " ] || fail "default render: want one PrometheusRule, got '$got'"
 got="$(render "${OP[@]}" | alerts)"
-[ "$got" = "$NOSTREAM" ] || fail "default render (the exporter not scraped): want the alerts '$NOSTREAM', got '$got'"
+[ "$got" = "$ALL" ] || fail "default render (the exporter scraped by the chart's PodMonitor): want the alerts '$ALL', got '$got'"
+got="$(render "${OP[@]}" "${UNSCRAPED[@]}" | alerts)"
+[ "$got" = "$NOSTREAM" ] || fail "the exporter not scraped: want the alerts '$NOSTREAM', got '$got'"
 got="$(render "${OP[@]}" "${SCRAPED[@]}" | alerts)"
 [ "$got" = "$ALL" ] || fail "with the bundled exporter scraped: want the alerts '$ALL', got '$got'"
 
