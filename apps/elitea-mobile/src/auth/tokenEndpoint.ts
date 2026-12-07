@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { anonymousFetch, readJson, type AnonymousFetchOptions } from '@/api/anonymous';
-import { isApiError, parseRetryAfter } from '@/api/errors';
+import { isApiError, parseRetryAfter, supportRefOf } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { noRedirectFetch } from '@/api/noRedirectFetch';
 import { log } from '@/lib/log';
@@ -51,22 +51,32 @@ const contractCheck: Assignable<
 > = true;
 void contractCheck;
 
+/**
+ * The server's support reference of a refusal (ADR-0058 E8.13c follow-up,
+ * issue 3320): the `X-Elitea-Support-Ref` header, else the body's
+ * `support_ref`. Present only when an answer named one, so a sign-in error
+ * can show it with Copy. Display only: never logged or sent anywhere.
+ */
+interface Answered {
+  supportRef?: string;
+}
+
 export type TokenOutcome =
   | { kind: 'ok'; response: TokenResponse; receivedAt: number }
   /** The device session is revoked, expired, deactivated or a token was reused: wipe. */
-  | { kind: 'device_revoked' }
+  | ({ kind: 'device_revoked' } & Answered)
   /** The code or refresh token is invalid, expired or already used. */
-  | { kind: 'invalid_grant' }
+  | ({ kind: 'invalid_grant' } & Answered)
   /** The app is not (or no longer) a registered, enabled client of this workspace. */
-  | { kind: 'invalid_client' }
+  | ({ kind: 'invalid_client' } & Answered)
   /** 426: the app is older than the workspace minimum (the session shows the update screen). */
   | { kind: 'upgrade_required' }
   /** 429/503/5xx: try again later; nothing was consumed. */
-  | { kind: 'unavailable'; retryAfterMs?: number }
+  | ({ kind: 'unavailable'; retryAfterMs?: number } & Answered)
   /** No HTTP answer: the request may or may not have reached the server. */
   | { kind: 'network' }
   /** Any other refusal (malformed request) or an unreadable 200. */
-  | { kind: 'failed'; error?: string };
+  | ({ kind: 'failed'; error?: string } & Answered);
 
 const OAuthErrorSchema = z.looseObject({ error: z.string().max(100) });
 
@@ -101,26 +111,28 @@ async function postTokenRequest(
     return { kind: 'network' };
   }
   const body = await readJson(response);
+  const supportRef = supportRefOf(response, body);
+  const answered: Answered = supportRef === undefined ? {} : { supportRef };
   if (response.status !== 200) {
     const code = OAuthErrorSchema.safeParse(body);
     const error = code.success ? code.data.error : undefined;
-    if (response.status === 401 && error === 'device_revoked') return { kind: 'device_revoked' };
+    if (response.status === 401 && error === 'device_revoked') return { kind: 'device_revoked', ...answered };
     // Only the token handler's own refusals speak about this client: 401
     // invalid_client, and 404 {"error":"not_found"} while no native client is
     // registered at all. A bare 401/404 from something in front of it (an
     // edge route not deployed yet, a proxy) must not end the session.
-    if (response.status === 401 && error === 'invalid_client') return { kind: 'invalid_client' };
-    if (response.status === 404 && error === 'not_found') return { kind: 'invalid_client' };
-    if (response.status === 400 && error === 'invalid_grant') return { kind: 'invalid_grant' };
+    if (response.status === 401 && error === 'invalid_client') return { kind: 'invalid_client', ...answered };
+    if (response.status === 404 && error === 'not_found') return { kind: 'invalid_client', ...answered };
+    if (response.status === 400 && error === 'invalid_grant') return { kind: 'invalid_grant', ...answered };
     if (response.status === 429 || response.status === 503 || response.status >= 500) {
-      return { kind: 'unavailable', retryAfterMs: parseRetryAfter(response.headers.get('Retry-After')) };
+      return { kind: 'unavailable', retryAfterMs: parseRetryAfter(response.headers.get('Retry-After')), ...answered };
     }
-    return { kind: 'failed', error };
+    return { kind: 'failed', error, ...answered };
   }
   const parsed = TokenResponseSchema.safeParse(body);
   if (!parsed.success) {
     log.warn('token response rejected', { issues: parsed.error.issues.length });
-    return { kind: 'failed', error: 'invalid_response' };
+    return { kind: 'failed', error: 'invalid_response', ...answered };
   }
   return { kind: 'ok', response: parsed.data, receivedAt: now() };
 }

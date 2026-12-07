@@ -42,7 +42,13 @@ export type NativeSignInError =
   | 'storage'
   | 'workspace_changed';
 
-export type NativeSignInResult = { ok: true } | { ok: false; error: NativeSignInError };
+/**
+ * A failed sign-in. `supportRef`: the support reference the workspace's answer
+ * named (ADR-0058 E8.13c follow-up, issue 3320), shown with Copy on the
+ * sign-in screen; absent when no answer named one (cancelled, offline, a
+ * check of the browser's response).
+ */
+export type NativeSignInResult = { ok: true } | { ok: false; error: NativeSignInError; supportRef?: string };
 
 export interface AuthorizeRequest {
   endpoints: NativeAuthEndpoints;
@@ -227,6 +233,10 @@ async function run(deps: NativeSignInDeps): Promise<NativeSignInResult> {
   return finish(outcome, origin, workspaceId, endpoints, clientId);
 }
 
+function failed(error: NativeSignInError, supportRef: string | undefined): NativeSignInResult {
+  return supportRef === undefined ? { ok: false, error } : { ok: false, error, supportRef };
+}
+
 async function finish(
   outcome: TokenOutcome,
   origin: string,
@@ -239,17 +249,17 @@ async function finish(
       break;
     case 'device_revoked':
     case 'invalid_grant':
-      return { ok: false, error: 'invalid_grant' };
+      return failed('invalid_grant', outcome.supportRef);
     case 'invalid_client':
-      return { ok: false, error: 'invalid_client' };
+      return failed('invalid_client', outcome.supportRef);
     case 'upgrade_required':
       return { ok: false, error: 'upgrade_required' };
     case 'unavailable':
-      return { ok: false, error: 'unavailable' };
+      return failed('unavailable', outcome.supportRef);
     case 'network':
       return { ok: false, error: 'network' };
     default:
-      return { ok: false, error: 'server_error' };
+      return failed('server_error', outcome.supportRef);
   }
   if (getSession().serverOrigin !== origin || boundWorkspace() !== workspaceId) {
     return { ok: false, error: 'workspace_changed' };

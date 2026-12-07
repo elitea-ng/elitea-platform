@@ -1,5 +1,5 @@
 import { createApiClient } from '@/api/client';
-import { isApiError } from '@/api/errors';
+import { isApiError, supportRefOfError } from '@/api/errors';
 import type { BaseFetch } from '@/api/middleware';
 import { fetchProjects, resolveProjectSelection } from '@/api/queries/projects';
 import { log } from '@/lib/log';
@@ -21,9 +21,10 @@ export function devSignInEnabled(isDev: boolean = __DEV__): boolean {
   return isDev === true;
 }
 
-export type DevSignInResult =
-  | { ok: true; projectId: number }
-  | { ok: false; error: 'empty' | 'disabled' | 'not_connected' | 'rejected' | 'unreachable' | 'no_project' | 'storage' | 'unexpected' };
+export type DevSignInError = 'empty' | 'disabled' | 'not_connected' | 'rejected' | 'unreachable' | 'no_project' | 'storage' | 'unexpected';
+
+/** `supportRef`: the support reference of the workspace's refusal, when it named one (issue 3320). */
+export type DevSignInResult = { ok: true; projectId: number } | { ok: false; error: DevSignInError; supportRef?: string };
 
 /** First project that is not suspended, or null. */
 export function pickDefaultProject(projects: readonly { id: number; suspended?: boolean }[]): number | null {
@@ -63,14 +64,16 @@ export async function signInWithPat(rawToken: string, options: DevSignInOptions 
   try {
     projectId = pickDefaultProject(await fetchProjects(client));
   } catch (error) {
+    const supportRef = supportRefOfError(error);
+    const answered = supportRef === undefined ? {} : { supportRef };
     if (isApiError(error)) {
       if (error.kind === 'http' && (error.status === 401 || error.status === 403)) {
-        return { ok: false, error: 'rejected' };
+        return { ok: false, error: 'rejected', ...answered };
       }
       if (error.kind === 'network' || error.kind === 'timeout') return { ok: false, error: 'unreachable' };
     }
     log.warn('developer sign-in failed', { error });
-    return { ok: false, error: 'unexpected' };
+    return { ok: false, error: 'unexpected', ...answered };
   }
   if (projectId === null) return { ok: false, error: 'no_project' };
 
