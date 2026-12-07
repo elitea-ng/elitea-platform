@@ -13,6 +13,8 @@ Audit Trail is a read-only view over what happened on the deployment — there i
   </Step>
   <Step title="Filter">
     Narrow by date range (with quick presets like 30 minutes, today, yesterday, 7 days, or 30 days, plus an explicit From/To), event type, project, user, or errors-only. The type filter lists the [event types](/reference/audit-event-schema#audit-trail-event-types) of the tab, and only types the platform writes.
+
+    **Default window: the last 30 days.** The page always sends its date range. A read of the Audit Trail rows, its traces or a project's activity that names no date at all (an API call, a script) covers the last 30 days, not the whole retained history, and the answer states the window it applied in `date_from` and `date_to`. The window runs to the next UTC midnight, so every page read during one UTC day gets the same window; a script paging across midnight sends the stated dates back. Give either date to choose the window yourself: a date you give is used as it is, and the other side stays open. **Export** applies no default window.
   </Step>
   <Step title="Use the heatmap">
     A calendar-style heatmap shows activity density over time, so a spike is visible before you drill into individual events. For a window of more than 30 days each column is one day in your browser's time zone, from your local midnight, so a column's count matches its date label.
@@ -30,7 +32,7 @@ Audit Trail is a read-only view over what happened on the deployment — there i
 - **Partially verified** means the rows checked so far hold, but the chain is longer than one check. Click **Continue** to check the next part. It never reads as verified until the newest row is reached.
 - **Chain broken** names the first position that does not verify, the row there, and why: a missing row, a row whose link is wrong, or a row whose content was changed. No row content is shown.
 
-Rows written before the chain existed are counted but not checked.
+Rows written before the chain existed are counted but not checked. Rows whose e-mail was erased when the person's account was deleted are counted separately: their link to the chain is checked, their content cannot be (see [Erasure of a deleted person's e-mail](/admin/enterprise-controls/audit-evidence-and-retention#erasure-of-a-deleted-persons-e-mail)).
 
 <Screenshot id="admin-audit-heatmap" alt="Audit Trail page with heatmap and filtered table" />
 

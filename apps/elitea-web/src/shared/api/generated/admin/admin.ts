@@ -33609,6 +33609,11 @@ export const getListAuditSpansUrl = (params?: ListAuditSpansParams) => {
  * no longer exists (a deleted or erased person: the page shows "Deleted
  * user" with the id), and for a row with no `user_id` the stored actor
  * label. A failed read answers 500, never an empty page.
+ *
+ * With neither `date_from` nor `date_to` the read covers the last 30
+ * days (ADR-0058 E11.6a); `date_from` and `date_to` in the response
+ * state the window applied. Either date given is taken as it is, and
+ * a one-sided window stays open on the other side.
  * @summary List Audit Trail rows one by one
  */
 export const listAuditSpans = async (
@@ -33816,6 +33821,8 @@ export const getListAuditTracesUrl = (params?: ListAuditTracesParams) => {
  * from the trace's first span with no parent, else its earliest span.
  * Traces sort by `sort_by` (`start_time` by default; also
  * `duration_ms`, `span_count`, `user_email` and `project_id`).
+ * With neither `date_from` nor `date_to` the read covers the last 30
+ * days, as `listAuditSpans` does, and the response states the window.
  *
  * `user_id` is the user of the trace's first span that names one, and
  * `user_email` that account's current email, resolved when read: null
@@ -34518,7 +34525,9 @@ export const getListProjectUserActivityUrl = (
  * Audit Trail rows of each person over an optional window, one row per
  * user id, most active first (ties by user id). `user_email` is the
  * account's current email, resolved when read; null when the account no
- * longer exists.
+ * longer exists. With neither `date_from` nor `date_to` the window is
+ * the last 30 days (ADR-0058 E11.6a); the response states the window
+ * applied.
  * @summary Count each person's Audit Trail rows in one project
  */
 export const listProjectUserActivity = async (
@@ -35020,6 +35029,15 @@ export const getVerifyAuditChainUrl = (params?: VerifyAuditChainParams) => {
  * rows written before the chain existed; they are not checked. No row
  * content is returned. Gated on `models.admin.audit_trail.view`, the
  * permission of the audit trail reads.
+ *
+ * `erased` counts the rows whose hashed email was removed when the
+ * person's account was deleted (ADR-0058 E11.1c, shared migration
+ * 0345: the recorded chain exception). Their original content hash
+ * cannot be recomputed, so the walk checks that their link continues
+ * the chain, that the next row links to their stored hash, and that
+ * their content now matches the residual hash their erasure record
+ * stored; they are not counted in `checked`. A later change of another
+ * column of an erased row is therefore still a break.
  * @summary Verify the audit trail's hash chain
  */
 export const verifyAuditChain = async (
@@ -35263,7 +35281,10 @@ export const getExportAuditTrailUrl = (params?: ExportAuditTrailParams) => {
  * the whole trace, as `listAuditTraces` does, and exports the spans of
  * the traces that match. At most 100 000 rows, from one read-only
  * snapshot, streamed; `X-Audit-Export-Truncated` is `true` when the
- * filters match more, and `X-Audit-Export-Total` says how many.
+ * filters match more, and `X-Audit-Export-Total` says how many. The
+ * export applies no default window: without dates it reads the whole
+ * retained history up to that cap (the listings' 30-day default is a
+ * page default, not a filter the page sends).
  *
  * Every export first writes an Audit Trail row of its own (action
  * `audit.export`, entity type `audit_trail`; the entity name holds the
