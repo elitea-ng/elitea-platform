@@ -356,6 +356,7 @@ export * from "./configurationModelItem.zod";
 export * from "./configurationModelListResponse.zod";
 export * from "./configurationRow.zod";
 export * from "./configurationSharedPage.zod";
+export * from "./confirmBuilderChangeset200.zod";
 export * from "./connectorApprovalOutcome.zod";
 export * from "./connectorCatalogue.zod";
 export * from "./connectorCatalogueEntry.zod";

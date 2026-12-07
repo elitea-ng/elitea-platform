@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserruntime"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspaceruntime"
@@ -103,12 +104,19 @@ type RuntimeContextAuthorization struct {
 	// Orchestrator is true strictly for claimed adhoc executions backed by an
 	// active orchestrator root budget envelope (scopes AudienceOrchestrator run tokens).
 	Orchestrator bool
+	// LeaseExpiresAt bounds minted internal OBO run tokens to the active claim lease.
+	LeaseExpiresAt time.Time
 }
 
 // RuntimeContextAuthorizer applies the same workload-certificate, session,
 // claim, generation, desired-state, and fence checks as private input reads.
 type RuntimeContextAuthorizer interface {
 	AuthorizeRuntimeContext(context.Context, ContentClaim) (RuntimeContextAuthorization, error)
+}
+
+// ClaimLeaseExpiryResolver is optionally implemented by authorizers backed by a live claim store.
+type ClaimLeaseExpiryResolver interface {
+	ResolveClaimLeaseExpiry(context.Context, ContentClaim) (time.Time, error)
 }
 
 // ProjectTokenValidator is the narrow bridge to the production Auth graph's
@@ -224,6 +232,9 @@ type EliteaClientTokenContext struct {
 	// to a worker that lists it in the accept header and only when the
 	// project's `browser` setting is enabled (runtime_browser_context.go).
 	Browser *browserruntime.RuntimeContext `json:"browser,omitempty"`
+	// InternalRunToken is the signed eio1. internal OBO run token, served only
+	// when requested in X-Elitea-Runtime-Context-Accept ("internal-run-token").
+	InternalRunToken string `json:"internal_run_token,omitempty"`
 }
 
 // ProjectSecretsHeaderReader reads one project's `secrets_header_value` — the
@@ -250,6 +261,20 @@ type EliteaClientTokenService struct {
 	workspace     WorkspaceContextResolver
 	browser       BrowserContextResolver
 	runTokens     RunTokenIssuer
+	internalOBO   InternalOBOIssuer
+}
+
+// InternalOBOIssuer mints signed eio1. internal OBO run tokens bound to an active claim.
+type InternalOBOIssuer interface {
+	MintForClaim(ctx context.Context, actorUserID, projectID int64, executionID string, generation uint64, leaseExp time.Time) (string, error)
+}
+
+// WithInternalOBO attaches an eio1. internal OBO token issuer to runtime context redemption.
+func (s *EliteaClientTokenService) WithInternalOBO(issuer InternalOBOIssuer) *EliteaClientTokenService {
+	if s != nil {
+		s.internalOBO = issuer
+	}
+	return s
 }
 
 // RunTokenIssuer mints a governed run's run token (#1461,
@@ -315,7 +340,7 @@ func (s *EliteaClientTokenService) Resolve(
 	ctx context.Context,
 	claim ContentClaim,
 ) (EliteaClientTokenContext, error) {
-	value, _, err := s.resolve(ctx, claim, true, false)
+	value, _, err := s.resolve(ctx, claim, true, false, false)
 	return value, err
 }
 
@@ -327,9 +352,10 @@ func (s *EliteaClientTokenService) resolve(
 	claim ContentClaim,
 	withSecretsHeader bool,
 	governedRun bool,
+	withInternalOBO bool,
 ) (EliteaClientTokenContext, RuntimeContextAuthorization, error) {
 	var authorization RuntimeContextAuthorization
-	value, err := s.resolveTokenValue(ctx, claim, &authorization, withSecretsHeader, governedRun)
+	value, err := s.resolveTokenValue(ctx, claim, &authorization, withSecretsHeader, governedRun, withInternalOBO)
 	if err != nil {
 		return EliteaClientTokenContext{}, RuntimeContextAuthorization{}, err
 	}
@@ -342,6 +368,7 @@ func (s *EliteaClientTokenService) resolveTokenValue(
 	authorized *RuntimeContextAuthorization,
 	withSecretsHeader bool,
 	governedRun bool,
+	withInternalOBO bool,
 ) (EliteaClientTokenContext, error) {
 	if err := ctx.Err(); err != nil {
 		return EliteaClientTokenContext{}, err
@@ -449,6 +476,35 @@ func (s *EliteaClientTokenService) resolveTokenValue(
 	}
 	if withSecretsHeader {
 		value.SecretsHeaderValue = s.projectSecretsHeaderValue(ctx, authorization.ResourceProjectID)
+	}
+	if withInternalOBO && s.internalOBO != nil {
+		leaseExp := authorization.LeaseExpiresAt
+		if leaseExp.IsZero() {
+			if leaseResolver, ok := s.authorizer.(ClaimLeaseExpiryResolver); ok {
+				resolvedLease, leaseErr := leaseResolver.ResolveClaimLeaseExpiry(ctx, claim)
+				if leaseErr != nil {
+					if errors.Is(leaseErr, ErrContentUnauthorized) {
+						return EliteaClientTokenContext{}, ErrContentUnauthorized
+					}
+					return EliteaClientTokenContext{}, runtimeContextUnavailable(runtimeContextStageRunToken)
+				}
+				leaseExp = resolvedLease
+			} else {
+				leaseExp = time.Now().UTC().Add(5 * time.Minute)
+			}
+		}
+		oboToken, oboErr := s.internalOBO.MintForClaim(
+			ctx,
+			expectedPrincipalID,
+			authorization.ResourceProjectID,
+			claim.ExecutionID,
+			claim.Generation,
+			leaseExp,
+		)
+		if oboErr != nil || len(oboToken) == 0 || len(oboToken) > maxEliteaClientTokenBytes {
+			return EliteaClientTokenContext{}, runtimeContextUnavailable(runtimeContextStageRunToken)
+		}
+		value.InternalRunToken = oboToken
 	}
 	return value, nil
 }

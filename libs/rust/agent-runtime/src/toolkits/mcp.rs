@@ -209,6 +209,7 @@ pub const RETIRED_SSE_MESSAGE: &str = "the MCP server no longer serves the legac
 /// The SDK uses these only to identify the OAuth app in the authorization-code
 /// flow (it never runs a client-credentials grant), and the worker follows:
 /// the secret value is never read into this process.
+#[derive(Clone)]
 pub(super) struct OAuthClient {
     client_id: String,
     secret_present: bool,
@@ -223,6 +224,7 @@ pub(super) struct OAuthClient {
 /// Static headers come from the toolkit (a direct `mcp` toolkit's own headers,
 /// such as a PAT) or from Main's materialized prebuilt definition; both pass
 /// the same validation, and transport-owned headers are refused.
+#[derive(Clone)]
 pub struct RemoteMcpConfig {
     toolkit_name: String,
     toolkit_type: String,
@@ -233,6 +235,8 @@ pub struct RemoteMcpConfig {
     requested_scopes: Vec<String>,
     static_headers: reqwest_mcp::header::HeaderMap,
     access_token: Option<Zeroizing<String>>,
+    /// Claim-scoped `eio1.` internal OBO token attached to internally served toolsets.
+    internal_run_token: Option<elitea_platform_rpc::InternalRunToken>,
     /// The toolkit's registered OAuth app for the delegated browser flow.
     /// Public identifiers only: the secret stays in Main, which performs the
     /// code exchange and refresh, so only its presence is kept here.
@@ -339,6 +343,7 @@ impl RemoteMcpConfig {
             requested_scopes,
             static_headers,
             access_token,
+            internal_run_token: None,
             // Identity comes only from Main's materializer for an internal
             // builder; it is never offered a registered OAuth app.
             oauth_client,
@@ -523,6 +528,13 @@ impl RemoteMcpConfig {
         self.access_token()
     }
 
+    #[cfg(test)]
+    pub(super) fn internal_run_token_for_test(&self) -> Option<&str> {
+        self.internal_run_token
+            .as_ref()
+            .map(elitea_platform_rpc::InternalRunToken::expose)
+    }
+
     #[must_use]
     pub(crate) const fn tool_list_ttl(&self) -> Option<Duration> {
         self.tool_list_ttl
@@ -633,15 +645,57 @@ impl AdkHttpMcpConnector {
             .configured_bearer()
             .ok_or_else(unsupported_authority)?;
         let scope = scope_of(config.endpoint()).ok_or_else(invalid_configuration)?;
+        let mut toolset =
+            InternalMcpToolset::new(config.toolkit_name(), client, bearer.clone(), scope);
+        if let Some(obo) = config
+            .internal_run_token
+            .clone()
+            .or_else(|| elitea_platform_rpc::InternalRunToken::new(bearer.expose()))
+        {
+            toolset = toolset.with_internal_run_token(obo);
+        }
         Ok(McpSession {
-            toolset: Arc::new(InternalMcpToolset::new(
-                config.toolkit_name(),
-                client,
-                bearer,
-                scope,
-            )),
+            toolset: Arc::new(toolset),
             reuses_listings: false,
         })
+    }
+}
+
+/// Per-execution [`McpConnector`] wrapper that attaches the claim-scoped `eio1.`
+/// internal OBO run token only to internally served platform MCP connections.
+pub struct InternalOboMcpConnector {
+    inner: Arc<dyn McpConnector>,
+    obo: elitea_platform_rpc::InternalRunToken,
+}
+
+impl InternalOboMcpConnector {
+    #[must_use]
+    pub fn new(inner: Arc<dyn McpConnector>, obo: elitea_platform_rpc::InternalRunToken) -> Self {
+        Self { inner, obo }
+    }
+}
+
+#[async_trait]
+impl McpConnector for InternalOboMcpConnector {
+    async fn connect(
+        &self,
+        config: &RemoteMcpConfig,
+    ) -> Result<Arc<dyn Toolset>, McpMaterializationError> {
+        self.connect_session(config)
+            .await
+            .map(|session| session.toolset)
+    }
+
+    async fn connect_session(
+        &self,
+        config: &RemoteMcpConfig,
+    ) -> Result<McpSession, McpMaterializationError> {
+        if config.served_internally() && config.internal_run_token.is_none() {
+            let mut with_obo = config.clone();
+            with_obo.internal_run_token = Some(self.obo.clone());
+            return self.inner.connect_session(&with_obo).await;
+        }
+        self.inner.connect_session(config).await
     }
 }
 
@@ -921,35 +975,45 @@ pub async fn materialize_mcp_toolsets_with_tokens_and_authorization(
         if let Some(endpoint) = &endpoint {
             policy.egress().record_reached(endpoint);
         }
-        let (tools, listing) = discover_tools(&config, &session).await?;
-        let tools = config.select_pinned_tools(tools)?;
-        let redaction = Arc::new(config.error_redaction());
-        let wrapped = tools
-            .into_iter()
-            .map(|tool| {
-                Ok(Arc::new(BoundedMcpTool::new(
-                    tool,
-                    reference.toolkit_name(),
-                    config.timeout(),
-                    Arc::clone(&redaction),
-                )?) as Arc<dyn Tool>)
-            })
-            .collect::<Result<Vec<_>, McpMaterializationError>>()?;
-        let admitted = admit_materialized_toolset(
-            reference.toolkit_name(),
-            reference.tool_type(),
-            policy,
-            wrapped,
-        )
-        .map_err(|error| materialized_toolset_error(error.code()))?;
-        // Cached only once the listing passed selection, the per-tool bounds
-        // and admission: a listing this run refused is never kept for the next.
-        if let Some(listing) = listing {
-            listing.store();
-        }
-        toolsets.push(Arc::new(admitted) as Arc<dyn Toolset>);
+        let admitted = materialize_discovered_session(reference, &config, &session, policy).await?;
+        toolsets.push(admitted);
     }
     Ok((toolsets, authorization))
+}
+
+pub(super) async fn materialize_discovered_session(
+    reference: &FrozenToolReference<'_>,
+    config: &RemoteMcpConfig,
+    session: &McpSession,
+    policy: &Arc<ToolAdmissionPolicy>,
+) -> Result<Arc<dyn Toolset>, McpMaterializationError> {
+    let (tools, listing) = discover_tools(config, session).await?;
+    let tools = config.select_pinned_tools(tools)?;
+    let redaction = Arc::new(config.error_redaction());
+    let wrapped = tools
+        .into_iter()
+        .map(|tool| {
+            Ok(Arc::new(BoundedMcpTool::new(
+                tool,
+                reference.toolkit_name(),
+                config.timeout(),
+                Arc::clone(&redaction),
+            )?) as Arc<dyn Tool>)
+        })
+        .collect::<Result<Vec<_>, McpMaterializationError>>()?;
+    let admitted = admit_materialized_toolset(
+        reference.toolkit_name(),
+        reference.tool_type(),
+        policy,
+        wrapped,
+    )
+    .map_err(|error| materialized_toolset_error(error.code()))?;
+    // Cached only once the listing passed selection, the per-tool bounds
+    // and admission: a listing this run refused is never kept for the next.
+    if let Some(listing) = listing {
+        listing.store();
+    }
+    Ok(Arc::new(admitted) as Arc<dyn Toolset>)
 }
 
 /// The process-wide tool-listing cache that honours `enable_caching` and
@@ -2050,5 +2114,98 @@ const fn dependency_unavailable() -> McpMaterializationError {
         code: McpMaterializationErrorCode::DependencyUnavailable,
         authorization: None,
         assertion: None,
+    }
+}
+
+#[cfg(test)]
+mod internal_obo_connector_tests {
+    use std::sync::{Arc, Mutex};
+
+    use async_trait::async_trait;
+    use elitea_platform_rpc::InternalRunToken;
+    use serde_json::json;
+
+    use super::{
+        InternalOboMcpConnector, McpConnector, McpMaterializationError, McpSession, RemoteMcpConfig,
+    };
+    use crate::toolkits::FrozenToolSnapshot;
+
+    struct RecordingConnector {
+        seen_obo: Mutex<Vec<Option<String>>>,
+    }
+
+    #[async_trait]
+    impl McpConnector for RecordingConnector {
+        async fn connect(
+            &self,
+            _config: &RemoteMcpConfig,
+        ) -> Result<Arc<dyn adk_core::Toolset>, McpMaterializationError> {
+            Err(super::dependency_unavailable())
+        }
+
+        async fn connect_session(
+            &self,
+            config: &RemoteMcpConfig,
+        ) -> Result<McpSession, McpMaterializationError> {
+            self.seen_obo.lock().expect("lock").push(
+                config
+                    .internal_run_token
+                    .as_ref()
+                    .map(|t| t.expose().to_owned()),
+            );
+            Err(super::dependency_unavailable())
+        }
+    }
+
+    #[tokio::test]
+    async fn attaches_internal_run_token_only_to_internally_served_mcp_connections() {
+        let internal_raw = json!({
+            "id": null,
+            "type": "mcp_elitea_internal_builder",
+            "name": "Elitea Builder",
+            "toolkit_name": "Elitea Builder",
+            "settings": {
+                "server_name": "mcp_elitea_internal_builder",
+                "url": "https://internal-tools.elitea.invalid/app/7/mcp/elitea_core/builder",
+                "headers": {"Authorization": "Bearer pat_actor"}
+            },
+            "meta": {"mcp": true, "internal_builder": true}
+        });
+        let external_raw = json!({
+            "id": 99,
+            "type": "mcp",
+            "name": "External Server",
+            "toolkit_name": "External Server",
+            "settings": {
+                "url": "https://external.example.test/mcp",
+                "headers": {"Authorization": "Bearer ext_secret"}
+            },
+            "meta": {"mcp": true}
+        });
+        let internal_snap = FrozenToolSnapshot::from_toolkit(&internal_raw).expect("internal snap");
+        let external_snap = FrozenToolSnapshot::from_toolkit(&external_raw).expect("external snap");
+        let tokens = serde_json::Map::new();
+        let internal_cfg =
+            RemoteMcpConfig::parse(internal_snap.iter().next().expect("ref"), &tokens)
+                .expect("internal cfg");
+        let external_cfg =
+            RemoteMcpConfig::parse(external_snap.iter().next().expect("ref"), &tokens)
+                .expect("external cfg");
+
+        let recorder = Arc::new(RecordingConnector {
+            seen_obo: Mutex::new(Vec::new()),
+        });
+        let obo = InternalRunToken::new("eio1.payload.sig").expect("eio1 token");
+        let wrapped = InternalOboMcpConnector::new(recorder.clone(), obo);
+
+        let _ = wrapped.connect_session(&internal_cfg).await;
+        let _ = wrapped.connect_session(&external_cfg).await;
+
+        let seen = recorder.seen_obo.lock().expect("lock").clone();
+        assert_eq!(
+            seen,
+            vec![Some("eio1.payload.sig".to_owned()), None],
+            "eio1 token must attach only to internal MCP configs and never leak to external MCP servers"
+        );
     }
 }
