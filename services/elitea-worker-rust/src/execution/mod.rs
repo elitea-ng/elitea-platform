@@ -22,6 +22,7 @@ mod node_recovery;
 pub mod output_delivery;
 pub(crate) mod production;
 mod run_step_events;
+pub mod signal_publisher;
 mod toolkit_delivery;
 mod toolkit_delivery_processor;
 mod toolkit_output;

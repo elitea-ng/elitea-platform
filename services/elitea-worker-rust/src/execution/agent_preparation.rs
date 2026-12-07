@@ -666,6 +666,20 @@ impl AuthorizedAgentRun {
         &self.verified.command().tenant_id
     }
 
+    /// The verified command and the claim's identity and fence, for the
+    /// run's security signal publisher (ADR-0058 E3.14): its frames name the
+    /// lease under which the worker saw the event.
+    pub(super) fn signal_claim(
+        &self,
+    ) -> (
+        &crate::protocol::elitea::runtime::v1::WorkerCommandV1,
+        &crate::protocol::elitea::runtime::v1::ExecutionIdentityV1,
+        &crate::protocol::elitea::runtime::v1::ExecutionFenceV1,
+    ) {
+        let (identity, fence) = self.output_authority.claim_parts();
+        (self.verified.command(), identity, fence)
+    }
+
     #[must_use]
     pub(super) fn trace_resource_project_id(&self) -> &str {
         &self.verified.command().resource_project_id

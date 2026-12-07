@@ -32,7 +32,8 @@ const MAX_CONFIRMED_TOOLS: usize = 1_024;
 ///
 /// The generation is bound to the execution's public egress policy (#1490),
 /// so every tool it admits and every client built under it uses that policy,
-/// and to its content controls (ADR-0043): the disclosure marker, the
+/// to the security signal sink bound to that ledger (ADR-0058 E3.14), and to
+/// its content controls (ADR-0043): the disclosure marker, the
 /// preamble and the run's untrusted reads.
 pub(crate) fn policy_for_guardrails(
     guardrails: Option<&Map<String, Value>>,
@@ -48,6 +49,7 @@ pub(crate) fn policy_for_guardrails(
                 .as_ref()
                 .clone()
                 .with_egress(Arc::clone(egress))
+                .with_signals(egress.signals())
                 .with_approval_policy(Arc::clone(approval))
                 .with_run_caps(Arc::clone(run_caps))
                 .with_content_controls(Arc::clone(content)),
@@ -62,6 +64,7 @@ pub(crate) fn policy_for_guardrails(
             Arc::new(
                 policy
                     .with_egress(Arc::clone(egress))
+                    .with_signals(egress.signals())
                     .with_db_egress_permits(Arc::clone(fallback.db_egress_permits()))
                     .with_approval_policy(Arc::clone(approval))
                     .with_run_caps(Arc::clone(run_caps))

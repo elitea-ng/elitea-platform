@@ -141,6 +141,10 @@ where
         let clock = Arc::clone(&self.clock);
         let max_output_sessions = self.max_output_sessions;
         let terminal_recovery = self.terminal_recovery;
+        // ADR-0058 E3.14: the claim's security signal publisher. Its sink is
+        // bound to the run's egress ledger before assembly, so the tool
+        // policy assembly builds lends it to every tool call.
+        let signals = signal_publisher_parts(&run);
         // A checkpoint or node-recovery attempt resumes another claim's run:
         // mark the possible step gap first (ADR-0042, #1499).
         if let Some((identity, fence)) = run.recovered_claim() {
@@ -182,7 +186,21 @@ where
                 .instrument(span.clone()),
             )));
         Box::pin(async move {
+            let publisher = signals.map(|(egress, binding, sender)| {
+                let publisher = super::signal_publisher::SignalPublisher::start(
+                    binding,
+                    sender,
+                    super::signal_publisher::SignalPublisherConfig::default(),
+                );
+                egress.bind_signals(publisher.sink());
+                publisher
+            });
             let completion = operation.await;
+            // Drain at the terminal, bounded by the publisher's deadline, off
+            // the run's path: the completion never waits for a signal.
+            if let Some(publisher) = publisher {
+                drop(tokio::spawn(publisher.finish()));
+            }
             match completion.disposition() {
                 AgentAuthorizedLifecycleDisposition::ExecutedSettledAcked { sequence, .. } => {
                     span.record("outcome", "executed_settled_acked");
@@ -197,6 +215,28 @@ where
             completion
         })
     }
+}
+
+/// What the run's security signal publisher needs (ADR-0058 E3.14): the
+/// run's egress ledger, the claim binding and the process's sender. `None`
+/// when the process installed no sender, or the claim cannot bind a frame:
+/// the run then reports no signal, and runs all the same.
+fn signal_publisher_parts(
+    run: &AuthorizedAgentRun,
+) -> Option<(
+    Arc<elitea_agent_runtime::egress::RunEgress>,
+    super::signal_publisher::SignalFrameBinding,
+    Arc<dyn super::signal_publisher::SignalFrameSender>,
+)> {
+    let sender = super::signal_publisher::installed_sender()?;
+    let (command, identity, fence) = run.signal_claim();
+    let binding =
+        super::signal_publisher::SignalFrameBinding::new(identity.clone(), fence.clone()).ok()?;
+    Some((
+        crate::protocol::egress::run_egress(command),
+        binding,
+        sender,
+    ))
 }
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
