@@ -87,6 +87,8 @@
     "getDelegationGrant",
     "approveDelegationGrant",
     "revokeDelegationGrant",
-    "previewDelegationGrant"
+    "previewDelegationGrant",
+    "getSecuritySignal",
+    "getProjectSecuritySignal"
   ]
 }
