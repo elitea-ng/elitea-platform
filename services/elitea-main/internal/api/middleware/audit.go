@@ -354,6 +354,10 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 			event.UserID = &id
 		} else if user.TokenID != "" {
 			event.ActorLabel = "token:" + user.TokenID
+		} else if user.AuthType != "" {
+			// Any other principal without an owning user (a system or
+			// internal caller): named by its kind, never by an address.
+			event.ActorLabel = "principal:" + user.AuthType
 		}
 	}
 	if projectID, ok := requestProjectID(r); ok {

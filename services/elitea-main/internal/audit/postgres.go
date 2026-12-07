@@ -344,7 +344,7 @@ func normalize(ctx context.Context, e Event) Event {
 	e.Action = clamp(e.Action, maxAction)
 	e.HTTPMethod = clamp(e.HTTPMethod, maxHTTPMethod)
 	e.HTTPRoute = clamp(e.HTTPRoute, maxHTTPRoute)
-	e.ActorLabel = clamp(e.ActorLabel, maxActorLabel)
+	e.ActorLabel = clamp(NonPersonLabel(e.ActorLabel), maxActorLabel)
 	e.EntityType = clamp(e.EntityType, maxEntityType)
 	e.EntityName = clamp(e.EntityName, maxEntityName)
 	e.TraceID = clamp(e.TraceID, maxTraceID)

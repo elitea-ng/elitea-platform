@@ -37,6 +37,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
@@ -380,7 +381,7 @@ func (s *Entitlements) RecordExport(ctx context.Context, record EntitlementExpor
 	if record.UserID > 0 {
 		user = int32(record.UserID)
 	} else {
-		label = nullableText(truncateEvidence(record.Actor, 256))
+		label = nullableText(truncateEvidence(audit.NonPersonLabel(record.Actor), 256))
 	}
 	action := fmt.Sprintf("export entitlements %s: %d rows", record.Format, record.Rows)
 	if _, err := s.pool.Exec(ctx, `

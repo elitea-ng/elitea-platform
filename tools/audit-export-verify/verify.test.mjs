@@ -1,7 +1,10 @@
 // Tests of the receiver-side export verifier (ADR-0058 E4.8b, issue 2663).
 import { strict as assert } from 'node:assert';
 import { createPrivateKey, sign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -101,6 +104,26 @@ describe('check', () => {
     const { findings, notes } = check([e], keys);
     assert.deepEqual(findings, []);
     assert.ok(notes.some((n) => n.includes('sequence unavailable for stream security_audit')));
+  });
+  it('finds one delivery_seq on two different events, not a re-send', () => {
+    const a = { ...audit(1, 1), event_id: 'a' };
+    const resent = { ...audit(1, 1), event_id: 'a' };
+    const other = { ...audit(1, 1), event_id: 'b' };
+    assert.deepEqual(check([a, resent], keys).findings, []);
+    assert.deepEqual(check([a, other], keys).findings.map((f) => f.kind), ['repeated_seq']);
+  });
+  it('exits 2, not 1, on a file cut mid-line or a bad key file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'verify-'));
+    const keyFile = join(dir, 'keys.json');
+    writeFileSync(keyFile, JSON.stringify(golden.public_keys));
+    const cut = join(dir, 'cut.ndjson');
+    writeFileSync(cut, JSON.stringify(golden.event) + '\n{"source":"admin_au');
+    const script = fileURLToPath(new URL('./verify.mjs', import.meta.url));
+    assert.equal(spawnSync(process.execPath, [script, '--keys', keyFile, cut]).status, 2);
+    writeFileSync(keyFile, '{"keys":[{"id":"x","public_key":"not pem"}]}');
+    const ok = join(dir, 'ok.ndjson');
+    writeFileSync(ok, JSON.stringify(golden.event) + '\n');
+    assert.equal(spawnSync(process.execPath, [script, '--keys', keyFile, ok]).status, 2);
   });
   it('reads NDJSON and json_array batches', () => {
     assert.equal(parseEvents('{"a":1}\n{"a":2}\n').length, 2);

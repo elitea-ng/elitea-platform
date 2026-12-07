@@ -96,23 +96,45 @@ END IF;
 -- chain trigger or a canonical form before this file would then fail every
 -- later audit insert ("type of parameter ... does not match that when
 -- preparing the plan") and every verification ("attribute 1 has wrong
--- type"), until it reconnects. A no-op ALTER FUNCTION (its own COST) updates
--- the pg_proc row, which invalidates the function in every session. Every
--- function that takes the row type, every trigger function of the table and
--- every function whose body names the table is touched.
+-- type"), until it reconnects. A no-op ALTER (a function's own COST, a
+-- procedure's own SECURITY) updates the pg_proc row, which invalidates the
+-- routine in every session. Touched: every function or procedure that
+-- takes the row type, every user trigger function of the table, and every
+-- SQL or PL/pgSQL routine whose body names the table, in any schema except
+-- the system ones and extension members, that this role owns. A routine it
+-- cannot alter is named in a WARNING and skipped, never fatal: the
+-- migration must not fail over a helper someone else owns. The table has no
+-- views, rules or partitions in this schema history. Client-side prepared
+-- statements are not covered by this (the upgrade note says so).
 DECLARE
     f record;
 BEGIN
     FOR f IN
-        SELECT p.oid::regprocedure AS signature, p.procost
+        SELECT p.oid::regprocedure AS signature, p.prokind, p.procost, p.prosecdef
           FROM pg_proc p
-         WHERE p.prokind = 'f'
+          JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE p.prokind IN ('f', 'p')
+           AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+           AND NOT EXISTS (SELECT 1 FROM pg_depend d
+                            WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
+           AND pg_has_role(current_user, p.proowner, 'USAGE')
            AND ('centry.audit_events'::regtype = ANY (p.proargtypes::oid[])
-                OR p.oid IN (SELECT t.tgfoid FROM pg_trigger t WHERE t.tgrelid = 'centry.audit_events'::regclass)
+                OR p.oid IN (SELECT t.tgfoid FROM pg_trigger t
+                              WHERE t.tgrelid = 'centry.audit_events'::regclass AND NOT t.tgisinternal)
                 OR (p.prolang IN (SELECT l.oid FROM pg_language l WHERE l.lanname IN ('sql', 'plpgsql'))
                     AND p.prosrc LIKE '%audit_events%'))
     LOOP
-        EXECUTE format('ALTER FUNCTION %s COST %s', f.signature, f.procost);
+        BEGIN
+            IF f.prokind = 'p' THEN
+                EXECUTE format('ALTER PROCEDURE %s %s', f.signature,
+                               CASE WHEN f.prosecdef THEN 'SECURITY DEFINER' ELSE 'SECURITY INVOKER' END);
+            ELSE
+                EXECUTE format('ALTER FUNCTION %s COST %s', f.signature, f.procost);
+            END IF;
+        EXCEPTION WHEN insufficient_privilege OR wrong_object_type OR feature_not_supported THEN
+            RAISE WARNING '0331: could not refresh the cached plans of %: %; sessions that used it before this upgrade should reconnect',
+                f.signature, SQLERRM;
+        END;
     END LOOP;
 END;
 

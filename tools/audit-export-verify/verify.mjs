@@ -13,11 +13,13 @@
 //                    partition with that value;
 //   bad checkpoint   a chain.checkpoint whose signature does not verify, or
 //                    whose key_id is not in the public key file;
+//   repeated seq     one delivery_seq on two different events;
 //   link break       (--chain-links, for an unfiltered sink of a platform
 //                    deployment) a chained event whose prev_hash is not the
 //                    hash of the event before it in its partition.
 //
-// It exits 0 when nothing is found, 1 on any finding, 2 on a usage error.
+// It exits 0 when nothing is found, 1 on any finding, 2 on a usage error or
+// a file it cannot read (a cut line, a bad key file).
 // Node 20 or newer; standard library only.
 //
 //   node verify.mjs --keys checkpoint-public-keys.json [--from N] [--chain-links] FILE...
@@ -25,6 +27,10 @@
 import { createPublicKey, verify as edVerify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+
+// InputError is a file the script cannot read as an export or a key file:
+// exit 2, never 1 (1 means findings).
+export class InputError extends Error {}
 
 export const CHECKPOINT_DOMAIN = 'elitea.audit.v1/chain.checkpoint';
 
@@ -123,9 +129,20 @@ export function check(events, keys, { from, chainLinks = false } = {}) {
   const findings = [];
   const notes = [];
   const seqs = new Set();
+  const owners = new Map(); // delivery_seq -> event_id
   const held = new Map(); // "<source>|<partition>" -> Set of delivery_seq
   for (const e of events) {
+    if (e === null || typeof e !== 'object') {
+      throw new InputError('an event is not a JSON object');
+    }
     if (!Number.isInteger(e.delivery_seq)) continue;
+    // A re-send of the same event keeps its event_id and its value; two
+    // different events with one value are a numbering fault or a forgery.
+    const owner = owners.get(e.delivery_seq);
+    if (owner === undefined) owners.set(e.delivery_seq, e.event_id);
+    else if (owner !== e.event_id) {
+      findings.push({ kind: 'repeated_seq', message: `delivery_seq ${e.delivery_seq} carried by two events (${owner}, ${e.event_id})` });
+    }
     seqs.add(e.delivery_seq);
     if (e.event_type === 'chain.checkpoint') continue;
     const k = `${e.source}|${partitionOf(e)}`;
@@ -225,9 +242,27 @@ export function main(argv) {
   if (!keysPath) usage('--keys is required');
   if (files.length === 0) usage('no input file');
   if (from !== undefined && !(from >= 1)) usage('--from must be a positive integer');
-  const keys = loadKeys(readFileSync(keysPath, 'utf8'));
-  const events = files.flatMap((f) => parseEvents(readFileSync(f, 'utf8')));
-  const { findings, notes } = check(events, keys, { from, chainLinks });
+  let keys;
+  let events;
+  let result;
+  try {
+    keys = loadKeys(readFileSync(keysPath, 'utf8'));
+  } catch (err) {
+    usage(`cannot read the key file ${keysPath}: ${err.message}`);
+  }
+  try {
+    events = files.flatMap((f) => {
+      try {
+        return parseEvents(readFileSync(f, 'utf8'));
+      } catch (err) {
+        throw new InputError(`${f}: ${err.message}`);
+      }
+    });
+    result = check(events, keys, { from, chainLinks });
+  } catch (err) {
+    usage(`cannot read the export: ${err.message}`);
+  }
+  const { findings, notes } = result;
   for (const n of notes) process.stdout.write(`note: ${n}\n`);
   for (const f of findings) process.stdout.write(`FINDING ${f.kind}: ${f.message}\n`);
   process.stdout.write(`${events.length} events, ${findings.length} findings\n`);

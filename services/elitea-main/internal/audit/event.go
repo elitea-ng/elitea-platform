@@ -60,6 +60,7 @@ package audit
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -411,4 +412,24 @@ func ContextWithReasonCode(ctx context.Context, code string) context.Context {
 func ReasonCodeFromContext(ctx context.Context) string {
 	code, _ := ctx.Value(reasonCodeKey{}).(string)
 	return code
+}
+
+// actorLabelPrefixes are the kinds of caller that are not a person. An
+// actor label names one of them; anything else (an address above all) is
+// not a label. v3 of the chain hashes actor_label (shared 0331), so a value
+// written there can never be blanked: only a non-personal name may go in.
+var actorLabelPrefixes = []string{"scim:", "token:", "principal:", "system:", "service:"}
+
+// NonPersonLabel returns s when it names a caller that is not a person
+// (scim:<client>, token:<id>, principal:<kind>, system:<name>,
+// service:<name>), else "". Every writer of actor_label passes its value
+// through it (ADR-0058 E11.1b).
+func NonPersonLabel(s string) string {
+	s = strings.TrimSpace(s)
+	for _, prefix := range actorLabelPrefixes {
+		if strings.HasPrefix(s, prefix) && len(s) > len(prefix) {
+			return s
+		}
+	}
+	return ""
 }

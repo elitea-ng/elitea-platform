@@ -60,6 +60,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -379,8 +380,8 @@ func (h *Handler) recordAuditExport(ctx context.Context, record auditExportRecor
 	// The person is the user id; no email is stored (ADR-0058 E11.1b). A
 	// caller with no user id is named by its label.
 	var actor any
-	if record.Actor != "" && user == nil {
-		actor = truncateRunes(record.Actor, 256)
+	if label := audit.NonPersonLabel(record.Actor); label != "" && user == nil {
+		actor = truncateRunes(label, 256)
 	}
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO centry.audit_events

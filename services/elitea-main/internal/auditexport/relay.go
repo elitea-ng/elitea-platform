@@ -282,6 +282,14 @@ func newTableRelay(db DB, cfg AuditEventsConfig, spec streamSpec) (*AuditEventsR
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	if _, checkpointed := checkpointSources[spec.stream]; checkpointed && cfg.CheckpointInterval > 0 &&
+		cfg.Chain.Signer == nil && cfg.Chain.Dropped == nil {
+		// Without the security signal subsystem there is no checkpoint key
+		// and no way to report a missing one: say so once, at start-up, so
+		// a receiver that sees no chain.checkpoint is not left guessing.
+		cfg.Logger.Warn("auditexport: signed chain checkpoints are off: security signals are not installed, so there is no checkpoint signing key",
+			"stream", spec.stream)
+	}
 	relay := &AuditEventsRelay{db: db, cfg: cfg, spec: spec}
 	if spec.chain != nil {
 		relay.chain = &chainChecker{db: db, stream: spec.stream, src: *spec.chain, check: cfg.Chain, logger: cfg.Logger}

@@ -514,11 +514,17 @@ func AuditEventID(rowID int64) string {
 
 // FromAuditRow maps one audit_events row to the envelope.
 func FromAuditRow(row AuditRow) Event {
-	label := row.ActorLabel
-	if label == "" {
-		label = row.UserEmail
+	// A person is named by user id; the relay's prepare pass gives a user
+	// actor the account's current email (audit_identity.go). Only a caller
+	// that is not a user keeps a label: actor_label, or the stored copy of
+	// an older row. A user row's stored email is never exported.
+	actor := Actor{Type: "unknown", ID: "unknown"}
+	if row.UserID == nil {
+		actor.Email = row.ActorLabel
+		if actor.Email == "" {
+			actor.Email = row.UserEmail
+		}
 	}
-	actor := Actor{Type: "unknown", ID: "unknown", Email: label}
 	switch {
 	case row.UserID != nil:
 		actor.Type, actor.ID = "user", strconv.FormatInt(*row.UserID, 10)

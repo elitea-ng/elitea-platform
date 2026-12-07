@@ -314,10 +314,7 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 	if err != nil {
 		return 0, fmt.Errorf("read checkpoint positions: %w", err)
 	}
-	type due struct {
-		position string
-		head     checkpointHead
-	}
+	type due = recordCheckpoint
 	var (
 		sinkID  string
 		counter int64
@@ -386,32 +383,72 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 	}
 	r.checkpointKeyBack()
 	sendCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
-	err = sink.Send(sendCtx, events)
+	sendErr := sink.Send(sendCtx, events)
 	cancel()
-	if err != nil {
-		return 0, fmt.Errorf("send checkpoints: %w", err)
+	// What the sink settled (all, a leading part, or none) is recorded
+	// before anything else can take a delivery_seq value: the sink lock is
+	// held throughout, so no batch of this sink runs in between. A record
+	// that fails is retried here, still under the lock: once a checkpoint
+	// is out, its values must not be handed to another event. If every
+	// attempt fails the next pass re-reads the counter, and a value can
+	// repeat at the receiver; the receiver's script reports a repeated
+	// delivery_seq.
+	settled := settledCount(sendErr, len(events))
+	if settled == 0 {
+		return 0, fmt.Errorf("send checkpoints: %w", sendErr)
 	}
+	var recordErr error
+	for attempt := range checkpointRecordAttempts {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 200 * time.Millisecond)
+		}
+		if recordErr = r.recordCheckpoints(context.WithoutCancel(ctx), sinkID, counter, todo[:settled]); recordErr == nil ||
+			errors.Is(recordErr, errSeqMoved) {
+			break
+		}
+	}
+	if recordErr != nil {
+		return 0, fmt.Errorf("record checkpoints: %w", recordErr)
+	}
+	if sendErr != nil {
+		return settled, fmt.Errorf("send checkpoints: %w", sendErr)
+	}
+	return settled, nil
+}
+
+// checkpointRecordAttempts bounds the retries of a checkpoint record.
+const checkpointRecordAttempts = 3
+
+// recordCheckpoint is one partition a sent checkpoint vouched for.
+type recordCheckpoint = struct {
+	position string
+	head     checkpointHead
+}
+
+// recordCheckpoints advances the sink's counter past the settled
+// checkpoints and stores what each vouched for, in one transaction, if the
+// counter is still the one their values were taken from.
+func (r *AuditEventsRelay) recordCheckpoints(ctx context.Context, sinkID string, counter int64, settled []recordCheckpoint) error {
 	conn, err := r.db.Acquire(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer conn.Release()
 	tx, err := conn.Begin(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	var current int64
 	if err := tx.QueryRow(ctx, lockSinkCounterSQL, sinkID).Scan(&current); err != nil {
-		return 0, err
+		return err
 	}
 	if current != counter {
-		// Another writer took values under us (a lost sink lock session):
-		// the checkpoints are sent again, with new values, next time.
-		return 0, errSeqMoved
+		// Another writer took values under us: only possible when a sink
+		// lock session was lost mid-send.
+		return errSeqMoved
 	}
-	last := counter + int64(len(events))
-	for i, d := range todo {
+	for i, d := range settled {
 		var length *int64
 		var hash []byte
 		if d.head.length != nil {
@@ -419,16 +456,13 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 		}
 		if _, err := tx.Exec(ctx, recordCheckpointSQL, r.spec.stream, sinkID, d.position, *d.head.high, length, hash,
 			d.head.status, counter+int64(i)+1); err != nil {
-			return 0, err
+			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, advanceCounterSQL, sinkID, last); err != nil {
-		return 0, err
+	if _, err := tx.Exec(ctx, advanceCounterSQL, sinkID, counter+int64(len(settled))); err != nil {
+		return err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, err
-	}
-	return len(events), nil
+	return tx.Commit(ctx)
 }
 
 // checkpointPartition is the chain partition a position's checkpoint names:

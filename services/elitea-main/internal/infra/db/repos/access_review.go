@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 )
 
@@ -288,7 +289,7 @@ func (s *Entitlements) RecordAccessReview(ctx context.Context, record AccessRevi
 	if record.UserID > 0 {
 		user = int32(record.UserID)
 	} else {
-		label = nullableText(truncateEvidence(record.Actor, 256))
+		label = nullableText(truncateEvidence(audit.NonPersonLabel(record.Actor), 256))
 	}
 	parts := make([]string, 0, len(record.Sets))
 	for _, set := range record.Sets {

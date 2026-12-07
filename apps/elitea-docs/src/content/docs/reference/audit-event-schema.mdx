@@ -275,7 +275,7 @@ Once an hour the export sends each receiver one `chain.checkpoint` per chain par
 
 **The public keys.** `elitea-main checkpoint-public-keys`, run in the elitea-main image with the signing key mounted, prints the public key file (`{"keys":[{"id","public_key","created"}]}`, PEM public keys) to give your SIEM team. During a key rotation both keys are listed and both verify.
 
-**Without the key.** While the signing key is missing no checkpoint is sent, export of the events goes on, and one `platform.signal_dropped` signal (labels `chain.checkpoint` and `key_missing`, with the count) is raised per episode; key posture names the key as missing.
+**Without the key.** While the signing key is missing no checkpoint is sent, export of the events goes on, and one `platform.signal_dropped` signal (labels `chain.checkpoint` and `key_missing`, with the count) is raised per episode; key posture names the key as missing. On an install where security signals are not installed at all there is no checkpoint key: no checkpoint is sent, and elitea-main logs a warning per stream at start-up saying so. The script then notes that no checkpoint was received.
 
 **Verify at the receiver.** `tools/audit-export-verify/verify.mjs` in the repository (Node 20 or newer, no dependencies) reads what a receiver stored (NDJSON, or the webhook's JSON arrays) and the public key file:
 
@@ -283,7 +283,7 @@ Once an hour the export sends each receiver one `chain.checkpoint` per chain par
 node verify.mjs --keys checkpoint-public-keys.json [--from N] [--chain-links] received/*.ndjson
 ```
 
-It reports a **withheld range** (a gap in `delivery_seq`), a **truncated tail** (a checkpoint vouches for a `delivery_seq_high` the receiver does not hold), a **bad checkpoint** (a signature that does not verify, or a key id not in the file) and, with `--chain-links` on a receiver whose sink has no filter, a **link break** between chained events. It exits 1 on any finding. `--from` is the first `delivery_seq` the files are expected to start at. A dead-lettered event shows as a gap too: compare with the dead letter list.
+It reports a **withheld range** (a gap in `delivery_seq`), a **truncated tail** (a checkpoint vouches for a `delivery_seq_high` the receiver does not hold), a **bad checkpoint** (a signature that does not verify, or a key id not in the file), a **repeated sequence** (one `delivery_seq` on two different events; a re-send of the same event is not one) and, with `--chain-links` on a receiver whose sink has no filter, a **link break** between chained events. It exits 1 on any finding and 2 when it cannot read a file (a line cut short, a bad key file). `--from` is the first `delivery_seq` the files are expected to start at. A dead-lettered event shows as a gap too: compare with the dead letter list.
 
 | What a receiver can prove | Identified sink | Pseudonymous sink | Sink with a filter |
 |---|---|---|---|
