@@ -71,6 +71,10 @@ startWorkspaceCheckIns();
 // Live Activities of running answers (local only); ends any a previous process left behind.
 startTurnActivities();
 
+// A render error in a route outside the signed-in group (sign-in, connect): reported, with expo-router's
+// retry. The class boundary in RootLayout covers the layout's own tree.
+export { RouteErrorBoundary as ErrorBoundary } from '@/telemetry/ErrorBoundary';
+
 // The native splash stays up until the session is restored, so the first
 // screen is the right one (no flash of /connect).
 void SplashScreen.preventAutoHideAsync().catch(() => {});

@@ -72,35 +72,80 @@ function fakeErrorUtils() {
 
 function fakeHermes() {
   let onUnhandled: ((id: number, rejection: unknown) => void) | null = null;
+  let onHandled: ((id: number) => void) | undefined;
+  let nextId = 0;
   const hermes: RejectionTrackerHost = {
     enablePromiseRejectionTracker: (options) => {
       onUnhandled = options.onUnhandled;
+      onHandled = options.onHandled;
     },
   };
-  return { hermes, reject: (rejection: unknown) => onUnhandled?.(1, rejection) };
+  return {
+    hermes,
+    /** A rejection with no handler; returns its id. */
+    reject: (rejection: unknown) => {
+      nextId += 1;
+      onUnhandled?.(nextId, rejection);
+      return nextId;
+    },
+    /** A handler attached later to the rejection `id`. */
+    handle: (id: number) => onHandled?.(id),
+  };
 }
+
+const GRACE_MS = 20;
+const tick = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Installs the hooks with fakes; `settle` waits for every report they started. */
 function hooked(reporter: ReturnType<typeof createReporter>) {
   const pending: Promise<void>[] = [];
   const errors = fakeErrorUtils();
   const rejections = fakeHermes();
-  const installed = installGlobalHandlers((error, source) => pending.push(reporter.report(error, source)), {
-    errorUtils: errors.errorUtils,
-    hermes: rejections.hermes,
-    isDev: false,
-  });
-  return { ...errors, ...rejections, installed, settle: () => Promise.all(pending) };
+  const installed = installGlobalHandlers(
+    (error, source) => {
+      const work = reporter.report(error, source);
+      pending.push(work);
+      return work;
+    },
+    { errorUtils: errors.errorUtils, hermes: rejections.hermes, isDev: false, rejectionGraceMs: GRACE_MS, fatalWaitMs: 1000 },
+  );
+  /** Waits past the rejection grace, then for every report the hooks started. */
+  const settle = async () => {
+    await tick(GRACE_MS * 3);
+    await Promise.all(pending);
+  };
+  return { ...errors, ...rejections, installed, settle };
 }
 
 describe('the global handler and the unhandled-rejection hook', () => {
-  it('installs both hooks and chains to the previous handler', () => {
+  it('installs both hooks; a non-fatal error goes on to the previous handler at once', () => {
     const { reporter } = harness();
     const hooks = hooked(reporter);
     expect(hooks.installed).toEqual({ errors: true, rejections: true });
     const error = new Error('boom');
+    hooks.fire(error, false);
+    expect(hooks.previous).toHaveBeenCalledWith(error, false);
+  });
+
+  it('a fatal error reaches the previous handler (which ends the process) only after its report was sent', async () => {
+    const { h, reporter } = harness(at('errors'));
+    const hooks = hooked(reporter);
+    const error = new Error('fatal');
     hooks.fire(error, true);
+    expect(hooks.previous).not.toHaveBeenCalled();
+    await hooks.settle();
+    await tick(0);
+    expect(h.sent).toHaveLength(1);
     expect(hooks.previous).toHaveBeenCalledWith(error, true);
+  });
+
+  it('a fatal error does not wait longer than the cap for a report that hangs', async () => {
+    const hooks = fakeErrorUtils();
+    installGlobalHandlers(() => new Promise<void>(() => {}), { errorUtils: hooks.errorUtils, fatalWaitMs: 10 });
+    hooks.fire(new Error('fatal'), true);
+    expect(hooks.previous).not.toHaveBeenCalled();
+    await tick(40);
+    expect(hooks.previous).toHaveBeenCalledTimes(1);
   });
 
   it('an uncaught error sends one report at errors', async () => {
@@ -138,6 +183,15 @@ describe('the global handler and the unhandled-rejection hook', () => {
     expect(h.sent).toHaveLength(1);
     expect(h.sent[0]).toMatchObject({ error_class: 'RangeError', message: 'out of range', level: 'errors' });
     expect(h.sent[0].breadcrumbs?.[0].code).toBe('mobile.rejection');
+  });
+
+  it('a rejection that gets a handler within the grace is not reported', async () => {
+    const { h, reporter } = harness(at('errors'));
+    const hooks = hooked(reporter);
+    const id = hooks.reject(new Error('awaited a moment later'));
+    hooks.handle(id);
+    await hooks.settle();
+    expect(h.sent).toHaveLength(0);
   });
 
   it('an unhandled rejection sends nothing at off', async () => {
@@ -195,11 +249,15 @@ describe('a forbidden policy', () => {
     expect(h.sent).toHaveLength(0);
   });
 
-  it('a missing policy (a server before 1.79) reads as forbidden', async () => {
+  it('a missing policy (a server before 1.79) sends nothing, without stopping the reporter', async () => {
     const { h, reporter } = harness({ policy: null });
     await reporter.report(new Error('one'), 'global');
     expect(h.sent).toHaveLength(0);
-    expect(reporter.isStopped()).toBe(true);
+    expect(reporter.isStopped()).toBe(false);
+    // The next token response carries a policy: it applies at once.
+    h.context = { ...h.context, policy: DEFAULT_OFF };
+    await reporter.report(new Error('two'), 'global');
+    expect(h.sent).toHaveLength(1);
   });
 
   it("the server's telemetry_forbidden stops the reporter too", async () => {
@@ -293,6 +351,15 @@ describe('behind the lock', () => {
     expect(h.sent[0].message).toBe('first');
     await reporter.flush();
     expect(h.sent).toHaveLength(1);
+  });
+
+  it('a report dropped behind the lock uses none of the budget', async () => {
+    const { h, reporter } = harness({ locked: true });
+    for (let i = 0; i < 8; i += 1) await reporter.report(new Error(`locked ${i}`), 'global');
+    h.context = { ...h.context, locked: false };
+    await reporter.flush();
+    for (let i = 0; i < 4; i += 1) await reporter.report(new Error(`unlocked ${i}`), 'global');
+    expect(h.sent.map((body) => body.message)).toEqual(['locked 0', 'unlocked 0', 'unlocked 1', 'unlocked 2', 'unlocked 3']);
   });
 
   it('drops the waiting report on a wipe', async () => {

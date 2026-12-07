@@ -13,15 +13,17 @@ import { Button } from '@/ui';
  * blank app. No new design: the app's neutral status screen.
  *
  * - `TelemetryErrorBoundary`: the class boundary at the root layout.
- * - `RouteErrorBoundary`: the `ErrorBoundary` the signed-in route group
- *   exports, which expo-router renders for an error in one of its screens.
+ * - `RouteErrorBoundary`: the `ErrorBoundary` the root layout and the
+ *   signed-in route group export, which expo-router renders for an error in
+ *   one of their screens (the root one covers sign-in, connect and every
+ *   other route outside the group).
  */
 
 export const CRASH_TITLE = 'Something went wrong';
 export const CRASH_BODY = 'This screen could not be shown. Try again; if it keeps happening, restart the app.';
 export const CRASH_RETRY = 'Try again';
 
-type Report = (error: unknown, source: ErrorSource) => void;
+type Report = (error: unknown, source: ErrorSource) => Promise<void> | void;
 
 export function CrashScreen({ onRetry }: { onRetry: () => void }) {
   return (
@@ -45,7 +47,7 @@ export class TelemetryErrorBoundary extends Component<BoundaryProps, { failed: b
   }
 
   componentDidCatch(error: unknown): void {
-    (this.props.report ?? reportError)(error, 'render');
+    void (this.props.report ?? reportError)(error, 'render');
   }
 
   private retry = () => this.setState({ failed: false });
@@ -58,7 +60,7 @@ export class TelemetryErrorBoundary extends Component<BoundaryProps, { failed: b
 /** expo-router's route error boundary: reports the error once, then offers expo-router's retry. */
 export function RouteErrorBoundary({ error, retry, report = reportError }: ErrorBoundaryProps & { report?: Report }) {
   useEffect(() => {
-    report(error, 'render');
+    void report(error, 'render');
   }, [error, report]);
   return <CrashScreen onRetry={() => void retry()} />;
 }

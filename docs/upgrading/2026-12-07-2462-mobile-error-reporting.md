@@ -14,7 +14,9 @@
 - On the device: every report goes through the shared scrubber; at most one
   report per error per minute, 5 a minute and 20 while the app runs; a report
   that fails to send is dropped, not retried. A `forbidden` policy, or the
-  server's `telemetry_forbidden`, stops the app reporting for that session.
+  server's `telemetry_forbidden`, stops the app reporting for that session; a
+  policy change applies from the next session. An error that ends the app
+  waits up to two seconds for its report.
 - A screen that fails to draw now shows **Something went wrong** with **Try
   again** instead of a blank app, whatever the policy.
 - No migration, no new setting, no contract change.

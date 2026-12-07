@@ -26,8 +26,9 @@ import { isApiError, supportRefOfError, unwrap } from '@/api/errors';
  *   content, can be in it.
  * - Safeguards: one report per fingerprint per minute, 5 a minute, 20 a
  *   session; a report that fails to send is dropped (no retry, no offline
- *   queue) and is never reported itself; a `forbidden` policy, or the
- *   server's `telemetry_forbidden`, stops the reporter for the session.
+ *   queue) and is never reported itself; the workspace's `forbidden` policy,
+ *   or the server's `telemetry_forbidden`, stops the reporter for the
+ *   session (a missing policy sends nothing without stopping it).
  * - Nothing is sent before a workspace is signed in and its policy is known.
  *   While the app is locked one report waits in memory (a send would need the
  *   session's token); it goes on unlock and is dropped on a wipe.
@@ -45,6 +46,21 @@ export const REPORT_LIMITS = Object.freeze({
 });
 
 const MINUTE_MS = 60_000;
+
+/**
+ * Errors that came out of sending a report (the API client's own failure
+ * objects, or a send that threw). Shared by `sendReport` and every reporter,
+ * so such an error is never reported, wherever it surfaces again.
+ */
+const reporterFailures = new WeakSet<object>();
+
+function markReporterFailure(error: unknown): void {
+  if (error !== null && typeof error === 'object') reporterFailures.add(error);
+}
+
+function isReporterFailure(error: unknown): boolean {
+  return error !== null && typeof error === 'object' && reporterFailures.has(error);
+}
 
 /** What the reporter needs to know about the app at the moment of an error. */
 export interface TelemetryContext {
@@ -76,7 +92,7 @@ export interface ReporterDeps {
 }
 
 export interface Reporter {
-  /** Reports one error. Never throws. */
+  /** Reports one error. Never throws; resolves once the report is sent, queued or dropped. */
   report: (error: unknown, source: ErrorSource) => Promise<void>;
   /** Sends the report that waited behind the lock, if the app may still send it. */
   flush: () => Promise<void>;
@@ -119,8 +135,6 @@ export function createReporter(deps: ReporterDeps): Reporter {
   let sessionCount = 0;
   let stopped = false;
   let waiting: ReportBody | null = null;
-  /** Errors that came out of a send: never reported. */
-  const ownFailures = new WeakSet<object>();
 
   const stop = () => {
     stopped = true;
@@ -154,7 +168,10 @@ export function createReporter(deps: ReporterDeps): Reporter {
       managedLevel: context.managedLevel,
     });
     if (resolved.control === 'hidden' && resolved.reason === 'forbidden') {
-      stop();
+      // The workspace's own `forbidden` stops the reporter for the session. A
+      // policy that is missing or unreadable (read as forbidden) sends nothing
+      // now but does not latch: the next token response may carry one.
+      if (context.policy?.policy === 'forbidden') stop();
       return null;
     }
     if (resolved.level === 'off') return null;
@@ -166,7 +183,7 @@ export function createReporter(deps: ReporterDeps): Reporter {
     try {
       outcome = await deps.send(body);
     } catch (error) {
-      if (error !== null && typeof error === 'object') ownFailures.add(error);
+      markReporterFailure(error);
       outcome = 'failed';
     }
     if (outcome === 'forbidden') stop();
@@ -174,14 +191,19 @@ export function createReporter(deps: ReporterDeps): Reporter {
 
   const report = async (error: unknown, source: ErrorSource): Promise<void> => {
     try {
-      if (stopped || (error !== null && typeof error === 'object' && ownFailures.has(error))) return;
+      if (stopped || isReporterFailure(error)) return;
       const decision = await levelNow();
       if (decision === null || stopped) return;
+      // Behind the lock only one report can wait: a later one is dropped
+      // before it uses any of the budget.
+      if (decision.locked && waiting !== null) return;
       const scrubbed = buildReport(error, source, deps.device(), now());
+      // The budget counts every report sent or queued, a send that then fails
+      // included: refunding a failure would turn a failing route into retries.
       if (!admit(fingerprintOf(scrubbed))) return;
       const body: ReportBody = { ...scrubbed, level: decision.level };
       if (decision.locked) {
-        waiting ??= body;
+        waiting = body;
         return;
       }
       await send(body);
@@ -227,6 +249,7 @@ export async function sendReport(client: ApiClient, body: ReportBody): Promise<S
     );
     return 'sent';
   } catch (error) {
+    markReporterFailure(error);
     if (isApiError(error) && error.status === 403 && error.code === 'telemetry_forbidden') return 'forbidden';
     return 'failed';
   }

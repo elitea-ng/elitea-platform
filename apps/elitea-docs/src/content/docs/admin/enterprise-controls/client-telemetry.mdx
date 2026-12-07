@@ -118,7 +118,9 @@ The app sends nothing in these cases:
 - the sign-in or refresh response that carries the policy has not arrived yet;
 - the session is ending or switching to another workspace.
 
-When the policy is `forbidden`, or when the server answers `telemetry_forbidden`, the app stops reporting until that workspace session ends. It starts again only for the next session or another workspace.
+When the policy is `forbidden`, or when the server answers `telemetry_forbidden`, the app stops reporting until that workspace session ends. A later change of the policy applies from the next session (sign in again, or restart the app), or for another workspace. A response with no policy at all (a server before this feature) sends nothing, but does not stop the app: the next sign-in or refresh response that carries a policy applies at once.
+
+An error that ends the app waits up to two seconds for its report before the app closes. A promise rejection counts as unhandled only when nothing handled it within two seconds.
 
 **What it sends.** The error's class, message and stack, the app version, `ios` or `android`, the OS version, the support reference of a failed request when the error carries one, and one `error` breadcrumb. That breadcrumb's code says where the error came from: `mobile.render`, `mobile.global` or `mobile.rejection`. Every report goes through the shared scrubber first. When a rejection's value is not an error object, the report holds only its type, never the value.
 

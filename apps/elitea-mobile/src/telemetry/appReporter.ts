@@ -58,9 +58,9 @@ export const appReporter = createReporter({
   device: deviceFacts,
 });
 
-/** Hands one error to the app's reporter. Never throws. */
-export function reportError(error: unknown, source: ErrorSource): void {
-  void appReporter.report(error, source);
+/** Hands one error to the app's reporter. Never throws; the promise settles when the report is done. */
+export function reportError(error: unknown, source: ErrorSource): Promise<void> {
+  return appReporter.report(error, source);
 }
 
 // A wipe or a switch drops the waiting report and lets a new workspace's policy decide again.
