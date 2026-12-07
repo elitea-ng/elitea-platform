@@ -1,10 +1,27 @@
+import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, type AppStateStatus } from 'react-native';
 
 import { downloadAttachment, downloadErrorText } from '@/api/attachments/download';
+import { supportRefLine, supportRefOfError } from '@/api/errors';
 import { previewFile, viewerFor, writeTempFile, type TempFile } from '@/features/chat/attachments/opener';
 import type { ChatAttachment } from '@/features/chat/messageModel';
 import { appActivity } from '@/lib/appActivity';
+
+/**
+ * The failed open's alert: the reason, and the support reference with a Copy
+ * button when the server named the request (ADR-0058 E8.13c, the web's wording).
+ */
+function downloadAlert(title: string, message: string, supportRef: string | undefined): void {
+  if (supportRef === undefined) {
+    Alert.alert(title, message);
+    return;
+  }
+  Alert.alert(title, `${message}\n\n${supportRefLine(supportRef)}`, [
+    { text: 'Copy', onPress: () => void Clipboard.setStringAsync(supportRef) },
+    { text: 'OK', style: 'cancel' },
+  ]);
+}
 
 interface AppStateLike {
   addEventListener(type: 'change', listener: (state: AppStateStatus) => void): { remove(): void };
@@ -14,7 +31,8 @@ export interface OpenerDeps {
   download?: typeof downloadAttachment;
   write?: typeof writeTempFile;
   preview?: typeof previewFile;
-  alert?: (message: string) => void;
+  /** `supportRef`: the refused request's support reference (ADR-0058 E8.13c), when it had one. */
+  alert?: (message: string, supportRef: string | undefined) => void;
   /** The app's activity (a locked app counts as background). */
   appState?: AppStateLike;
   platform?: typeof Platform.OS;
@@ -80,7 +98,10 @@ export function useAttachmentOpener(projectId: number | null, conversationUuid: 
       else await (deps.preview ?? previewFile)(temp.uri);
     } catch (error) {
       release();
-      (deps.alert ?? ((message: string) => Alert.alert(attachment.name, message)))(downloadErrorText(error));
+      (deps.alert ?? ((message: string, supportRef: string | undefined) => downloadAlert(attachment.name, message, supportRef)))(
+        downloadErrorText(error),
+        supportRefOfError(error),
+      );
     } finally {
       setOpening(null);
     }
