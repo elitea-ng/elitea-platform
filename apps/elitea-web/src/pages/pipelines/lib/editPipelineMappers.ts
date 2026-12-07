@@ -2,6 +2,7 @@ import type { ApplicationCreationInput } from '@/entities/application-form';
 import type { VersionSummary } from '@/entities/version';
 import type { ConfigurationTabProps, PipelineGraphDraft } from '@/features/pipelines';
 import { toLlmSettingsBody, type AgentLlmSettings } from '@/shared/api/agentLlmSettings';
+import { normalizeInternalToolNames } from '@/shared/api/runtimeCapabilities';
 import type {
   ApplicationDetail,
   ApplicationVersionDetail,
@@ -89,10 +90,7 @@ function toPipelineMetaBody(
 ): Pick<VersionWriteRequest, 'meta'> {
   const metaRecord: Record<string, unknown> = version.meta ?? {};
   const storedStepLimit = typeof metaRecord['step_limit'] === 'number' ? metaRecord['step_limit'] : 25;
-  const internalToolsRaw = metaRecord['internal_tools'];
-  const storedInternalTools = Array.isArray(internalToolsRaw)
-    ? internalToolsRaw.filter((entry): entry is string => typeof entry === 'string')
-    : [];
+  const storedInternalTools = normalizeInternalToolNames(metaRecord['internal_tools']);
   const { variables: _storedVariables, ...storedMeta } = metaRecord;
   return {
     meta: {
@@ -261,9 +259,8 @@ export function toChatPipelineVersionDetails(version: ApplicationVersionDetail |
 
   const metaRecord: Record<string, unknown> = version.meta ?? {};
   const iconMeta = metaRecord['icon_meta'];
-  const internalToolsRaw = metaRecord['internal_tools'];
-  const internalTools = Array.isArray(internalToolsRaw)
-    ? internalToolsRaw.filter((entry): entry is string => typeof entry === 'string')
+  const internalTools = metaRecord['internal_tools'] !== undefined
+    ? normalizeInternalToolNames(metaRecord['internal_tools'])
     : undefined;
 
   return {

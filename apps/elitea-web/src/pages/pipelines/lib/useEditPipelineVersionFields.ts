@@ -7,6 +7,7 @@ import {
   type AgentLlmSettings,
 } from '@/shared/api/agentLlmSettings';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
+import { normalizeInternalToolNames } from '@/shared/api/runtimeCapabilities';
 
 /**
  * The version-level fields the pipeline editor's configuration form renders
@@ -56,11 +57,6 @@ export interface EditPipelineVersionFieldsState {
   readonly reset: () => void;
 }
 
-function toStringArray(value: unknown): readonly string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((entry): entry is string => typeof entry === 'string');
-}
-
 /**
  * The generated `VersionTag[]` -> `entities/tag`'s `Tag`. A nameless entry is
  * dropped: it cannot be stored (`tags.name` is NOT NULL) and has no label to
@@ -81,7 +77,7 @@ function fromVersion(version: ApplicationVersionDetail | undefined): EditPipelin
       value: variable.value ?? '',
     })),
     stepLimit: typeof metaRecord['step_limit'] === 'number' ? metaRecord['step_limit'] : undefined,
-    internalTools: toStringArray(metaRecord['internal_tools']),
+    internalTools: normalizeInternalToolNames(metaRecord['internal_tools']),
     llmSettings: toAgentLlmSettings(version?.llm_settings),
     tags: toTags(version),
   };
@@ -204,7 +200,7 @@ export function useEditPipelineVersionFields(
         });
         return true;
       case 'version_details.meta.internal_tools': {
-        const next = toStringArray(value);
+        const next = normalizeInternalToolNames(value);
         setFields((previous) => (areStringListsEqual(previous.internalTools, next) ? previous : { ...previous, internalTools: next }));
         return true;
       }
