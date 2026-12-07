@@ -26,7 +26,7 @@ func runCheckpointPublicKeys(lookup func(string) (string, bool), stdout, stderr 
 	set := keys.Load(keys.Config{Lookup: lookup, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), QuietMissing: true})
 	public, err := set.Signer().PublicKeys()
 	if err != nil || len(public) == 0 {
-		fmt.Fprintf(stderr, "%s: no valid signing key in %s\n", checkpointPublicKeysCommand, keys.SigningKeyFileEnv)
+		_, _ = fmt.Fprintf(stderr, "%s: no valid signing key in %s\n", checkpointPublicKeysCommand, keys.SigningKeyFileEnv)
 		return 1
 	}
 	type entry struct {
@@ -40,7 +40,7 @@ func runCheckpointPublicKeys(lookup func(string) (string, bool), stdout, stderr 
 	for _, k := range public {
 		der, err := x509.MarshalPKIXPublicKey(k.Key)
 		if err != nil {
-			fmt.Fprintf(stderr, "%s: key %s: %v\n", checkpointPublicKeysCommand, k.ID, err)
+			_, _ = fmt.Fprintf(stderr, "%s: key %s: %v\n", checkpointPublicKeysCommand, k.ID, err)
 			return 1
 		}
 		doc.Keys = append(doc.Keys, entry{
@@ -52,7 +52,7 @@ func runCheckpointPublicKeys(lookup func(string) (string, bool), stdout, stderr 
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(doc); err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", checkpointPublicKeysCommand, err)
+		_, _ = fmt.Fprintf(stderr, "%s: %v\n", checkpointPublicKeysCommand, err)
 		return 1
 	}
 	return 0
