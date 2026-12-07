@@ -145,29 +145,32 @@ type LifecycleResult struct {
 // Pass stamps the expired sessions and writes the pending events.
 func (l *Lifecycle) Pass(ctx context.Context) (LifecycleResult, error) {
 	var result LifecycleResult
-	bounds := Bounds{}
-	if l.bounds != nil {
-		read, err := l.bounds.SessionBounds(ctx)
-		if err != nil {
-			return result, fmt.Errorf("browsersession: read the session policy: %w", err)
-		}
-		bounds = read
+	// The steps run independently: a step that fails (a database error on
+	// one table) does not stop the other plane's stamps and events. Their
+	// errors are joined. Within a step a failed batch stops that step, and
+	// its rows stay for the next pass: every column an event takes is
+	// constrained in its table (a positive person, a bigint ref, fixed
+	// strings), so a batch fails on the database, not on one row's data.
+	var failures []error
+	// The administrator bounds apply to the browser sessions' deadlines
+	// only: without them that sweep waits for the next pass, and the rest
+	// runs.
+	if bounds, err := l.sessionBounds(ctx); err != nil {
+		failures = append(failures, err)
+	} else {
+		expired, err := l.repeat(func() (int64, error) { return l.markExpired(ctx, bounds) })
+		result.Expired += expired
+		failures = append(failures, err)
 	}
-	expired, err := l.repeat(func() (int64, error) { return l.markExpired(ctx, bounds) })
+	expired, err := l.repeat(func() (int64, error) { return l.markFormExpired(ctx) })
 	result.Expired += expired
-	if err != nil {
-		return result, err
-	}
-	expired, err = l.repeat(func() (int64, error) { return l.markFormExpired(ctx) })
-	result.Expired += expired
-	if err != nil {
-		return result, err
-	}
+	failures = append(failures, err)
 	for _, arm := range []string{relaySQL, relayFormSQL} {
 		for round := 0; round < lifecycleMaxRounds; round++ {
 			rows, events, err := l.relay(ctx, arm)
 			if err != nil {
-				return result, err
+				failures = append(failures, err)
+				break
 			}
 			result.Events += events
 			// The stop rule counts rows taken, not events: a row can owe two.
@@ -176,7 +179,19 @@ func (l *Lifecycle) Pass(ctx context.Context) (LifecycleResult, error) {
 			}
 		}
 	}
-	return result, nil
+	return result, errors.Join(failures...)
+}
+
+// sessionBounds reads the administrator bounds (none without a source).
+func (l *Lifecycle) sessionBounds(ctx context.Context) (Bounds, error) {
+	if l.bounds == nil {
+		return Bounds{}, nil
+	}
+	bounds, err := l.bounds.SessionBounds(ctx)
+	if err != nil {
+		return Bounds{}, fmt.Errorf("browsersession: read the session policy: %w", err)
+	}
+	return bounds, nil
 }
 
 // repeat runs a batched stamp until a batch moves fewer rows than the batch

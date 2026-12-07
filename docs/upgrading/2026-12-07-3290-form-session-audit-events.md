@@ -23,12 +23,13 @@
   events are written. If you pause `main.browser_session_audit`, signed-in
   Form rows stay in the table until it runs again.
 
-**Existing sessions.** The migration marks the start of every existing Form
-session as already recorded, so the first pass writes no back-dated
-`session.start` events. A session live at the upgrade still gets its
-`session.logout` or `session.expire` row (the migration reads its person from
-the stored session record). A session that had already lapsed is marked ended
-without an event.
+**Existing sessions.** The migration touches only the Form sessions that are
+signed in and live at the upgrade: it reads each one's person from the stored
+session record and marks its start as already recorded, so the first pass
+writes no back-dated `session.start` events. Such a session still gets its
+`session.logout`, `session.revoke` or `session.expire` row. Every other row
+(pre-login, already expired) is left as it is and removed by the retention
+sweep as before.
 
 **Rolling upgrade.** Upgrade elitea-main and elitea-scheduler together. While
 a replica of the previous release still serves Form requests, a sign-in it
@@ -36,8 +37,13 @@ completes writes no `session.start` and a sign-out it handles deletes the row
 without a `session.logout`. A previous-release scheduler deletes expired Form
 rows an hour after expiry whether or not their events are written. The
 migration only adds columns, so prepared statements of running replicas stay
-valid. It holds an `ACCESS EXCLUSIVE` lock on `elitea_auth.form_sessions`
-(one row per browser session) for the length of the migration, so Form
-requests wait for that time.
+valid. It holds an `ACCESS EXCLUSIVE` lock on `elitea_auth.form_sessions` for
+the length of the migration, so Form requests wait for that time. Under the
+lock it changes the catalog, updates the live signed-in rows once and scans
+the table once to build a small index; its CHECKs are added without a table
+scan. It waits at most 10 seconds for the lock: if a long transaction holds
+the table, the migration fails without changing anything and runs again at
+the next start of elitea-main. A deactivation during the rolling window also
+ends a Form session that an old replica signed in.
 
 **Action.** None beyond the upgrade.

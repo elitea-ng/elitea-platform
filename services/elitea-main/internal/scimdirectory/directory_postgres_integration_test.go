@@ -327,6 +327,7 @@ func newDirectoryPool(t *testing.T) *pgxpool.Pool {
 		// The same hook ends the person's Form sessions (shared 0153, the
 		// lifecycle columns of 0340; ADR-0058 E10.3b).
 		"../../migrations/shared/0153_form_auth_state.sql",
+		"../../migrations/shared/0266_form_session_ref.sql",
 		"../../migrations/shared/0340_form_session_lifecycle.sql",
 		"../../migrations/shared/0141_native_auth.sql",
 		// Revoking a device deletes its assembler key (ADR-0058 E9.10a).

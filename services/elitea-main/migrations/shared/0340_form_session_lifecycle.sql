@@ -41,21 +41,32 @@
 -- without a person, or one whose start and end are both marked. Until then
 -- the row stays, however long the relay is down.
 --
--- EXISTING ROWS. Every row's start is marked audited now: those sessions
--- started before the event existed, and a burst of back-dated
--- `session.start` events on the first pass would be noise. The person is
--- read from the record (the same `user_id` member the elevation checks
--- read), row by row, so a live session still records its sign-out or
--- expiry; a record that cannot be read leaves that row's user_id NULL, and
--- that session records no end.
--- A row already past expires_at is marked ended (absolute) and audited for
--- the same reason as its start.
+-- EXISTING ROWS. Only the LIVE signed-in rows are touched, in one
+-- set-based UPDATE: each gets its person, read from the record's top-level
+-- `user_id` (the record's last member; read as text through
+-- encode(..., 'escape'), which no byte sequence can fail), and its start is
+-- marked audited, because those sessions started before the event existed
+-- and a burst of back-dated `session.start` events on the first pass would
+-- be noise. Such a session still records its sign-out, revocation or expiry.
+-- Every other row (a pre-login row, an expired row the sweep has not removed
+-- yet, a record without a person) keeps user_id NULL: the relay never
+-- records a row without a person, and the sweep deletes it as before. So no
+-- row is rewritten for nothing.
 --
--- CACHED PLANS. Only columns are added; no column a function or a prepared
--- statement reads changes type, and no reader selects `*` from this table,
--- so a running connection's cached plans stay valid (0336's header has the
--- case that is not). ADD COLUMN takes ACCESS EXCLUSIVE on the table for the
--- length of this file; the table holds one row per live browser session.
+-- LOCKING AND CACHED PLANS. ADD COLUMN of nullable columns without a default
+-- and SET DEFAULT change the catalog only; the CHECKs are added NOT VALID
+-- (every existing row is NULL in the new columns, so there is nothing to
+-- check, and no table scan under the lock). The lock this file holds from
+-- its first ALTER to its commit (ACCESS EXCLUSIVE on form_sessions; the
+-- ledgered runner is one transaction) therefore covers one UPDATE of the
+-- live signed-in rows and one scan that builds a partial index of the rows
+-- that owe an event (none yet). lock_timeout (10s) bounds the wait for that
+-- lock, so the ALTER cannot queue behind a long transaction and stall every
+-- Form request behind it; a migration that times out fails, changes
+-- nothing, and runs again at the next start. Only columns are added; no
+-- column a function or a prepared statement reads changes type, and no
+-- reader selects `*` from this table, so a running connection's cached
+-- plans stay valid (0336's header has the case that is not).
 --
 -- ROLLING UPGRADE. A replica of the previous release writes neither
 -- user_id nor the marks: its sign-in has no start event and its sign-out
@@ -66,15 +77,13 @@
 -- BEGIN/COMMIT: the ledgered runner wraps the file.
 
 DO $$
-DECLARE
-    candidate record;
-    person    text;
-    undecoded integer := 0;
 BEGIN
     IF to_regclass('elitea_auth.form_sessions') IS NULL THEN
         RAISE NOTICE '0340: elitea_auth.form_sessions absent, no Form session lifecycle to add';
         RETURN;
     END IF;
+
+    PERFORM set_config('lock_timeout', '10s', true);
 
     ALTER TABLE elitea_auth.form_sessions
         ADD COLUMN IF NOT EXISTS user_id bigint,
@@ -95,7 +104,7 @@ BEGIN
           AND conrelid = 'elitea_auth.form_sessions'::regclass
     ) THEN
         ALTER TABLE elitea_auth.form_sessions
-            ADD CONSTRAINT form_sessions_user_id_positive CHECK (user_id IS NULL OR user_id > 0);
+            ADD CONSTRAINT form_sessions_user_id_positive CHECK (user_id IS NULL OR user_id > 0) NOT VALID;
     END IF;
 
     IF NOT EXISTS (
@@ -108,43 +117,20 @@ BEGIN
                 (ended_at IS NULL AND end_reason IS NULL)
                 OR (ended_at IS NOT NULL
                     AND end_reason IN ('idle', 'absolute', 'logout', 'revoked'))
-            );
+            ) NOT VALID;
     END IF;
 
+    -- The live signed-in rows: their person, and their start marked.
     UPDATE elitea_auth.form_sessions
-    SET start_audited_at = now()
-    WHERE start_audited_at IS NULL;
-
-    -- The person of each authenticated row, from its record, row by row: a
-    -- record that does not decode keeps no person (that session records no
-    -- end) and does not stop the others.
-    FOR candidate IN
-        SELECT id_hash, record FROM elitea_auth.form_sessions WHERE user_id IS NULL
-    LOOP
-        BEGIN
-            person := convert_from(candidate.record, 'UTF8')::jsonb ->> 'user_id';
-        EXCEPTION
-            WHEN character_not_in_repertoire OR untranslatable_character
-                 OR invalid_text_representation OR invalid_parameter_value THEN
-                person := NULL;
-                undecoded := undecoded + 1;
-        END;
-        IF person ~ '^[1-9][0-9]{0,17}$' THEN
-            UPDATE elitea_auth.form_sessions SET user_id = person::bigint
-            WHERE id_hash = candidate.id_hash;
-        END IF;
-    END LOOP;
-    IF undecoded > 0 THEN
-        RAISE NOTICE '0340: % Form session record(s) did not decode; those sessions record no end event', undecoded;
-    END IF;
-
-    -- Sessions that had already lapsed end here, quietly (as 0200 does for
-    -- browser sessions): reporting them now would be a burst of stale
-    -- `session.expire` events.
-    UPDATE elitea_auth.form_sessions
-    SET ended_at = expires_at, end_reason = 'absolute', end_audited_at = now()
-    WHERE ended_at IS NULL
-      AND expires_at <= now();
+    SET user_id = person.id::bigint, start_audited_at = now()
+    FROM (
+        SELECT id_hash,
+               substring(encode(record, 'escape')
+                         from '"user_id"\s*:\s*([1-9][0-9]{0,17})\s*\}\s*$') AS id
+        FROM elitea_auth.form_sessions
+        WHERE user_id IS NULL AND expires_at > now()
+    ) AS person
+    WHERE form_sessions.id_hash = person.id_hash AND person.id IS NOT NULL;
 
     COMMENT ON COLUMN elitea_auth.form_sessions.user_id IS
         'The person of an authenticated Form session (ADR-0058 E10.3b); NULL before the sign-in. What the session audit events name.';

@@ -507,3 +507,135 @@ ORDER BY id`, user)
 		t.Fatalf("fully recorded Form rows = %d, want 3", recorded)
 	}
 }
+
+// One step that fails does not stop the others: with the administrator
+// bounds unreadable, the browser sweep waits, and the Form arm still records
+// a Form sign-in. The pass reports the failure.
+func TestPostgresLifecycleStepsRunIndependently(t *testing.T) {
+	pool := newBrowserSessionPool(t)
+	store, err := authsession.NewPostgresStore(pool, authsession.Config{TTL: time.Hour, PreLoginTTL: 5 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	preLogin, err := store.Create(ctx, formState(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := int64(31)
+	if _, err := store.RotateAndReplace(ctx, preLogin, formState(&user)); err != nil {
+		t.Fatal(err)
+	}
+	unreadable := errors.New("policy store down")
+	lifecycle, err := NewLifecycle(pool, BoundsFunc(func(context.Context) (Bounds, error) { return Bounds{}, unreadable }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := lifecycle.Pass(ctx)
+	if !errors.Is(err, unreadable) {
+		t.Fatalf("Pass error = %v, want the bounds failure", err)
+	}
+	if result.Events != 1 {
+		t.Fatalf("pass = %+v, want the Form sign-in recorded despite the failed sweep", result)
+	}
+}
+
+// A Form row a previous-release replica wrote names its person only in the
+// record (user_id NULL). A deactivation still ends it, gives it its person,
+// and the relay records its start and its revocation. An operator's "sign
+// this person out everywhere" (Manager.RevokeUser) ends the person's Form
+// sessions as revoked too.
+func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
+	pool := newBrowserSessionPool(t)
+	ctx := context.Background()
+	forms, err := authsession.NewPostgresStore(pool, authsession.Config{TTL: time.Hour, PreLoginTTL: 5 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As the previous release wrote it: no person column, no marks. A
+	// provider attribute named user_id inside provider_attr is not the
+	// person.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
+		VALUES (repeat('e', 64),
+		        convert_to('{"schema_version":1,"done":true,"error":"","expiration":null,"provider":"form","provider_attr":{"user_id":99},"user_id":41}', 'UTF8'),
+		        now() + interval '1 hour')`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nativeauth.RevokeUserSessions(ctx, tx, 99, nativeauth.ReasonUserDeactivated, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nativeauth.RevokeUserSessions(ctx, tx, 41, nativeauth.ReasonUserDeactivated, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var person *int64
+	var reason *string
+	if err := pool.QueryRow(ctx, `SELECT user_id, end_reason FROM elitea_auth.form_sessions WHERE id_hash = repeat('e', 64)`).
+		Scan(&person, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if person == nil || *person != 41 || reason == nil || *reason != EndRevoked {
+		t.Fatalf("the previous release's row after the deactivation: person %v, end %v; want 41, revoked", person, reason)
+	}
+
+	// Manager.RevokeUser of a person with a live Form session.
+	store, err := NewPostgresStore(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := NewManager(store, Policy{AbsoluteLifetime: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	preLogin, err := forms.Create(ctx, formState(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := int64(42)
+	live, err := forms.RotateAndReplace(ctx, preLogin, formState(&user))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.RevokeUser(ctx, 42); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := forms.Read(ctx, live); !errors.Is(err, authsession.ErrNotFound) {
+		t.Fatalf("read of a Form session after RevokeUser = %v, want %v", err, authsession.ErrNotFound)
+	}
+
+	lifecycle, err := NewLifecycle(pool, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lifecycle.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []int64{41, 42} {
+		var got []string
+		rows, err := pool.Query(ctx, `
+			SELECT action || ' ' || entity_name FROM centry.audit_events
+			WHERE event_type = 'session' AND user_id = $1 ORDER BY id`, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, line)
+		}
+		rows.Close()
+		want := AuditStart + " provider=form|" + AuditRevoke + " provider=form"
+		if strings.Join(got, "|") != want {
+			t.Errorf("user %d events = %q, want %q", user, got, want)
+		}
+	}
+}

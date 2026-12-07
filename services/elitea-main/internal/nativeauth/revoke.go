@@ -73,16 +73,32 @@ func RevokeUserSessions(ctx context.Context, tx pgx.Tx, userID int64, reason str
 	return count, nil
 }
 
+// FormSessionsOfPerson is the predicate "a live Form session of the person
+// $1" over elitea_auth.form_sessions (shared 0340): not ended, not expired,
+// and naming the person in user_id, or, for a row a previous release wrote
+// (user_id NULL), in the record's top-level user_id. The record is read as
+// text through encode(..., 'escape'), which cannot fail on any bytes, and
+// the top-level member is the record's last one (sessionstate.State
+// encodes user_id last), so a provider attribute named user_id inside
+// provider_attr is never taken for it.
+const FormSessionsOfPerson = `ended_at IS NULL AND expires_at > now()
+    AND (user_id = $1
+         OR (user_id IS NULL
+             AND substring(encode(record, 'escape')
+                           from '"user_id"\s*:\s*([1-9][0-9]{0,17})\s*\}\s*$') = $1::bigint::text))`
+
 // RevokeFormSessionsSQL ends every live Form session of the person $1
-// (elitea_auth.form_sessions, shared 0340) as a revocation: ended now with
-// the reason `revoked`, and expires_at moved to the same moment, as a Form
-// sign-out does, so every reader that filters on expires_at > now() finds
-// the row absent at once. The first end wins: a row already ended or expired
-// keeps its end. The session lifecycle relay turns the end into a
-// session.revoke event with provider=form. A row a previous release wrote
-// names no person in the column and is not matched; the principal check
-// refuses it on its next request, as before.
+// (FormSessionsOfPerson) as a revocation: ended now with the reason
+// `revoked`, and expires_at moved to the same moment, as a Form sign-out
+// does, so every reader finds the row absent at once. The first end wins: a
+// row already ended or expired keeps its end. A row a previous release wrote
+// gets its person in the column here, so the session lifecycle relay
+// records it too: its session.start (at the row's created_at) and its
+// session.revoke, provider=form. It answers the refs it ended, for the
+// elevations bound to them.
 const RevokeFormSessionsSQL = `
 UPDATE elitea_auth.form_sessions
-SET ended_at = now(), end_reason = 'revoked', expires_at = LEAST(expires_at, now())
-WHERE user_id = $1 AND ended_at IS NULL AND expires_at > now()`
+SET ended_at = now(), end_reason = 'revoked', expires_at = LEAST(expires_at, now()),
+    user_id = COALESCE(user_id, $1)
+WHERE ` + FormSessionsOfPerson + `
+RETURNING ref`
