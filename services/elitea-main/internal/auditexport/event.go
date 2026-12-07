@@ -232,17 +232,7 @@ type SignalEvidence struct {
 	Ref    string `json:"ref,omitempty"`
 }
 
-// CheckpointDetails is details for a chain.checkpoint event.
-type CheckpointDetails struct {
-	Partition       string `json:"partition"`
-	Epoch           int64  `json:"epoch"`
-	HeadHash        string `json:"head_hash"`
-	Length          int64  `json:"length"`
-	DeliverySeqHigh int64  `json:"delivery_seq_high"`
-	ChainStatus     string `json:"chain_status,omitempty"`
-	KeyID           string `json:"key_id"`
-	Signature       string `json:"signature"`
-}
+// CheckpointDetails (a chain.checkpoint event's details) is in checkpoint.go.
 
 // SecurityAuditDetails is details for source security_audit.
 type SecurityAuditDetails struct {
@@ -472,10 +462,15 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 
 // AuditRow is one centry.audit_events row, the columns the exporter reads.
 type AuditRow struct {
-	ID           int64
-	Timestamp    time.Time
-	UserID       *int64
+	ID        int64
+	Timestamp time.Time
+	UserID    *int64
+	// UserEmail is the stored copy of rows written before shared 0336
+	// (ADR-0058 E11.1b); ActorLabel the label of a caller that is not a
+	// user, from 0336 on. Only a row with no user id exports either, as its
+	// actor label.
 	UserEmail    string
+	ActorLabel   string
 	ProjectID    *int64
 	EventType    string
 	Action       string
@@ -519,7 +514,17 @@ func AuditEventID(rowID int64) string {
 
 // FromAuditRow maps one audit_events row to the envelope.
 func FromAuditRow(row AuditRow) Event {
-	actor := Actor{Type: "unknown", ID: "unknown", Email: row.UserEmail}
+	// A person is named by user id; the relay's prepare pass gives a user
+	// actor the account's current email (audit_identity.go). Only a caller
+	// that is not a user keeps a label: actor_label, or the stored copy of
+	// an older row. A user row's stored email is never exported.
+	actor := Actor{Type: "unknown", ID: "unknown"}
+	if row.UserID == nil {
+		actor.Email = row.ActorLabel
+		if actor.Email == "" {
+			actor.Email = row.UserEmail
+		}
+	}
 	switch {
 	case row.UserID != nil:
 		actor.Type, actor.ID = "user", strconv.FormatInt(*row.UserID, 10)

@@ -1,6 +1,7 @@
 package securitysignal
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -106,6 +107,25 @@ func MainJetStreamForTest(t *testing.T, s *natstest.Server) jetstream.JetStream 
 // verifying the fixture's signing key.
 func BindGatewayDrainsForTest(t *testing.T, js jetstream.JetStream, pool *pgxpool.Pool, ing DrainIngester) (content, volume *Drain) {
 	return bindBoth(t, js, pool, ing)
+}
+
+// BindGatewayDrainsAtForTest binds the content and the volume drain over
+// ing on the clock now, with the stream's default max age, verifying the
+// fixture's signing key: a journey whose fixture carries fixed times reads
+// them against its own clock, never today's date.
+func BindGatewayDrainsAtForTest(t *testing.T, js jetstream.JetStream, pool *pgxpool.Pool, ing DrainIngester, now func() time.Time) (content, volume *Drain) {
+	t.Helper()
+	verifier := NewSignatureVerifier(VerifierConfig{Keys: staticGatewayKeys{{ID: "sign-test", Key: fixtureKey.Public().(ed25519.PublicKey)}}})
+	bind := func(stream GatewaySignalStream) *Drain {
+		bctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		d, err := BindGatewaySignalDrain(bctx, js, DrainConfig{Stream: stream, DB: pool, Ingester: ing, Verifier: verifier, Now: now})
+		if err != nil {
+			t.Fatalf("bind %s: %v", stream.Name, err)
+		}
+		return d
+	}
+	return bind(ContentSignalStream), bind(VolumeSignalStream)
 }
 
 // InstallAuditSignalsForTest installs the audit observer with an ingester on

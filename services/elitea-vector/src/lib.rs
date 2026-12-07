@@ -13,6 +13,7 @@ pub mod fanout;
 pub mod health;
 pub mod identity;
 pub mod layout;
+pub mod metrics;
 pub mod scope;
 pub mod service;
 pub mod store;

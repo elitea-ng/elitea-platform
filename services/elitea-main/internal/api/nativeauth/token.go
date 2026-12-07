@@ -200,7 +200,7 @@ func (h *Handler) exchangeCode(
 		return
 	}
 	h.record(r.Context(), audit.Event{
-		UserID: int64Ptr(grant.UserID), UserEmail: grant.UserEmail,
+		UserID:    int64Ptr(grant.UserID),
 		Action:    "Native device signed in: " + grant.ClientID + " on " + grant.DeviceName,
 		HTTPRoute: TokenPath, StatusCode: int32Ptr(http.StatusOK), EntityName: grant.DeviceName,
 	})
@@ -235,7 +235,7 @@ func (h *Handler) refresh(
 		if errors.Is(err, domain.ErrRefreshReuse) {
 			reason = SignalReasonRefreshReuse
 			h.record(r.Context(), audit.Event{
-				UserID: int64Ptr(outcome.UserID), UserEmail: outcome.UserEmail,
+				UserID:    int64Ptr(outcome.UserID),
 				Action:    "Native device revoked: refresh token reused",
 				HTTPRoute: TokenPath, StatusCode: int32Ptr(http.StatusUnauthorized), IsError: true,
 				EntityName: outcome.DeviceName,

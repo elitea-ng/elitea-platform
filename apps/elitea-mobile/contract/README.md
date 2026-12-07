@@ -185,6 +185,12 @@ Reduced motion shows the still only and downloads nothing else.
 |---|---|
 | Guardrail verdicts (issue 2383) | The run view's verdict `detector_type` enum gains `exfil_url`, the gateway's output detector for URLs that carry data to a host outside a list. The app reads no verdict list, so nothing changes in the app; a client that parses verdicts must accept the new value. |
 
+## Client contract 1.85
+
+| Area | What |
+|---|---|
+| User activity summary (ADR-0058 E10.4b, issue 2707) | One admin read enters the spec (`getUserActivitySummary`). It is not a `client` operation: the app uses none, and the generated client changes only in its contract header. |
+
 ## Client contract 1.80
 
 | Area | What |

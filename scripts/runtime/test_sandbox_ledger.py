@@ -8,6 +8,16 @@ import subprocess
 import time
 import tempfile
 
+# Docker calls that create or start a container, or write an image (create,
+# cp, commit, run -d), get this limit. With the image already pulled they only
+# set up a container, but on a loaded CI runner that has taken more than 30 s
+# (ci-rust "Test with PostgreSQL 18", job 146258622955: `docker run -d`
+# raised TimeoutExpired at 30 s). Short calls (rm, inspect, port, exec) keep
+# their own small limits.
+DOCKER_CONTAINER_TIMEOUT = 120
+# How long the disposable database may take to accept connections, polled.
+DATABASE_READY_TIMEOUT = 120
+
 parser = argparse.ArgumentParser()
 parser.add_argument("--test-filter", choices=["sandbox_dispatch_journal", "sandbox_receipts_fence", "sandbox_supervisor_recovers", "sandbox_supervisor_submits", "sandbox_supervisor_mtls"], default="sandbox_receipts_fence")
 parser.add_argument("--adapter-image", action="store_true", help="use the supplied prebuilt language-adapter image instead of creating a test-only adapter")
@@ -37,6 +47,7 @@ env["ELITEA_TEST_REAL_ADAPTER"] = "1" if args.adapter_image else "0"
 env["POSTGRES_PASSWORD"] = password
 tls_dir = tempfile.TemporaryDirectory(prefix="elitea-sandbox-tls-")
 created = False
+attempted = False
 fixture_builder = None
 fixture_image = None
 try:
@@ -66,12 +77,13 @@ try:
             raise RuntimeError("set ELITEA_CODE_RUNNER_TEST_IMAGE to the cached runner image ID")
         fixture_builder = name + "-adapter"
         subprocess.run(["docker", "create", "--pull=never", "--name", fixture_builder, base_image],
-                       check=True, stdout=subprocess.DEVNULL, timeout=30)
+                       check=True, stdout=subprocess.DEVNULL, timeout=DOCKER_CONTAINER_TIMEOUT)
         subprocess.run(["docker", "cp", str(root / "services/elitea-code-runner/tests/fixtures/code-execute.py"),
-                        fixture_builder + ":/usr/local/bin/elitea-code-execute"], check=True, timeout=30)
+                        fixture_builder + ":/usr/local/bin/elitea-code-execute"], check=True,
+                       timeout=DOCKER_CONTAINER_TIMEOUT)
         fixture_tag = name + ":adapter"
         subprocess.run(["docker", "commit", "--pause=false", fixture_builder, fixture_tag],
-                       check=True, stdout=subprocess.DEVNULL, timeout=30)
+                       check=True, stdout=subprocess.DEVNULL, timeout=DOCKER_CONTAINER_TIMEOUT)
         fixture_image = subprocess.check_output(
             ["docker", "image", "inspect", "--format", "{{.Id}}", fixture_tag],
             text=True, timeout=10).strip()
@@ -80,23 +92,33 @@ try:
         subprocess.run(["docker", "rm", fixture_builder], check=True, stdout=subprocess.DEVNULL, timeout=30)
         fixture_builder = None
         env["ELITEA_CODE_RUNNER_TEST_IMAGE"] = fixture_image
+    # Marked before the call: a run that times out may still have created the
+    # container, and `finally` must remove it (without failing if it did not).
+    attempted = True
     subprocess.run(
         ["docker", "run", "-d", "--pull=never", "--name", name,
          "--memory=512m", "--cpus=1", "-p", "127.0.0.1::5432",
          "-e", "POSTGRES_PASSWORD", "postgres:18"],
-        env=env, check=True, stdout=subprocess.DEVNULL, timeout=30,
+        env=env, check=True, stdout=subprocess.DEVNULL, timeout=DOCKER_CONTAINER_TIMEOUT,
     )
     created = True
-    for attempt in range(30):
-        ready = subprocess.run(
-            ["docker", "exec", name, "pg_isready", "-U", "postgres"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
-        )
-        if ready.returncode == 0:
-            break
+    # Bounded by a deadline and polled; a probe that itself times out on a
+    # busy runner counts as "not ready yet", not as a failure.
+    deadline = time.monotonic() + DATABASE_READY_TIMEOUT
+    while True:
+        try:
+            ready = subprocess.run(
+                ["docker", "exec", name, "pg_isready", "-U", "postgres"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+            )
+            if ready.returncode == 0:
+                break
+        except subprocess.TimeoutExpired:
+            pass
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                f"temporary test database did not become ready in {DATABASE_READY_TIMEOUT} s")
         time.sleep(1)
-    else:
-        raise RuntimeError("temporary test database did not become ready")
     endpoint = subprocess.check_output(
         ["docker", "port", name, "5432/tcp"], text=True, timeout=5,
     ).strip()
@@ -124,10 +146,11 @@ try:
     raise SystemExit(result.returncode)
 finally:
     tls_dir.cleanup()
-    if created:
+    if attempted:
+        # check only when the run is known to have created it.
         subprocess.run(
             ["docker", "rm", "-f", "-v", name],
-            stdout=subprocess.DEVNULL, check=True, timeout=30,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=created, timeout=30,
         )
 
     if fixture_builder:

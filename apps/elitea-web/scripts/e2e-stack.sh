@@ -1968,19 +1968,27 @@ $schemas$;
 --
 -- One trace of three spans, and one single-span trace. The counts are chosen
 -- so the two views CANNOT agree by accident: 4 spans, 2 traces.
+--
+-- The rows are shaped like the Go writers' (ADR-0058 E10.5b, issue 2708): an
+-- administrative request (`api`, its route as the action) with the
+-- `legal_hold` row it recorded and a refused (403) request beneath it, and a
+-- browser `session` row of its own. No `llm` or `tool` type and no tool name:
+-- no Go writer produces those, and a fixture shaped like the legacy writer is
+-- how the trace-id and vocabulary defects of epic 2472 passed CI. The row with
+-- no trace id is the separate block below.
 DELETE FROM centry.audit_events WHERE trace_id IN ('e2e-trace-alpha', 'e2e-trace-beta');
 INSERT INTO centry.audit_events
     (timestamp, user_id, user_email, project_id, event_type, action, http_method,
-     status_code, duration_ms, is_error, tool_name, trace_id, span_id, parent_span_id)
+     status_code, duration_ms, is_error, trace_id, span_id, parent_span_id)
 SELECT base.ts + seeded.offset_minutes, actor.user_id, actor.user_email, proj.project_id, seeded.event_type,
        seeded.action, seeded.http_method, seeded.status_code, seeded.duration_ms,
-       seeded.is_error, seeded.tool_name, seeded.trace_id, seeded.span_id, seeded.parent_span_id
+       seeded.is_error, seeded.trace_id, seeded.span_id, seeded.parent_span_id
 FROM (VALUES
-    (interval '0 minutes',  'api',  'POST /chat/e2e',   'POST', 200::smallint, 25.0,    false, NULL,           'e2e-trace-alpha', 'e2ealpharoot', NULL),
-    (interval '1 minutes',  'llm',  'completion/e2e',   NULL,   200::smallint, 2400.0,  false, NULL,           'e2e-trace-alpha', 'e2ealphac1',   'e2ealpharoot'),
-    (interval '2 minutes',  'tool', 'search/e2e',       NULL,   500::smallint, 640.0,   true,  'e2e_toolkit',  'e2e-trace-alpha', 'e2ealphac2',   'e2ealpharoot'),
-    (interval '10 minutes', 'api',  'GET /agents/e2e',  'GET',  200::smallint, 15.0,    false, NULL,           'e2e-trace-beta',  'e2ebetaroot',  NULL)
-) AS seeded(offset_minutes, event_type, action, http_method, status_code, duration_ms, is_error, tool_name, trace_id, span_id, parent_span_id)
+    (interval '0 minutes',  'api',        'POST /admin/legal_holds/e2e',         'POST', 201::smallint, 25.0, false, 'e2e-trace-alpha', 'e2ealpharoot', NULL),
+    (interval '1 minutes',  'legal_hold', 'legal_hold.create/e2e',               NULL,   201::smallint, 4.0,  false, 'e2e-trace-alpha', 'e2ealphac1',   'e2ealpharoot'),
+    (interval '2 minutes',  'api',        'PUT /admin/retention/e2e', 'PUT',  403::smallint, 2.0,  true,  'e2e-trace-alpha', 'e2ealphac2',   'e2ealpharoot'),
+    (interval '10 minutes', 'session',    'session.start/e2e',                   NULL,   200::smallint, 1.0,  false, 'e2e-trace-beta',  'e2ebetaroot',  NULL)
+) AS seeded(offset_minutes, event_type, action, http_method, status_code, duration_ms, is_error, trace_id, span_id, parent_span_id)
 CROSS JOIN LATERAL (
     SELECT greatest(
         now() - interval '20 minutes',

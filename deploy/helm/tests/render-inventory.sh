@@ -482,6 +482,34 @@ expect "host readiness path" "$(dep '((.spec.template.spec.containers // []) + (
 expect "the Service exposes the gRPC port only" "$(printf '%s' "$manifest" | yq eval-all 'select(.kind == "Service" and .metadata.name == "elitea-inventory-svc") | .spec.ports[] | .name + ":" + (.port | tostring)' - | tr '\n' ' ')" "platform-grpc:9443 "
 expect "the NetworkPolicy admits one port" "$(printf '%s' "$manifest" | yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-inventory-netpol") | .spec.ingress[].ports[].port' - | tr '\n' ' ')" "9443 "
 
+echo "== the engine metrics port: on the engine sidecar, the scraper only (ADR-0058 E8.10) =="
+engine() { printf '%s' "$1" | yq eval-all "select(.kind == \"Deployment\" and .metadata.name == \"elitea-inventory\") | ((.spec.template.spec.containers // []) + (.spec.template.spec.initContainers // []))[] | select(.name == \"engine\") | $2" -; }
+netpol_ports() { printf '%s' "$1" | yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-inventory-netpol") | .spec.ingress[].ports[].port' - | tr '\n' ' '; }
+expect "the engine container port" "$(engine "$manifest" '.ports[] | .name + ":" + (.containerPort | tostring)' | tr '\n' ' ')" "engine-metrics:9464 "
+expect "the engine listens on the pod address" "$(engine "$manifest" '.env[] | select(.name == "ELITEA_ENGINE_METRICS_ADDR") | .value')" '$(ELITEA_POD_IP):9464'
+expect "the pod address comes from the downward API" "$(engine "$manifest" '.env[] | select(.name == "ELITEA_POD_IP") | .valueFrom.fieldRef.fieldPath')" "status.podIP"
+expect "the host container does not carry the engine address" "$(dep '((.spec.template.spec.containers // []) + (.spec.template.spec.initContainers // []))[0].env[] | select(.name == "ELITEA_ENGINE_METRICS_ADDR") | .name')" ""
+# The scraper: networkPolicies.metricsFrom. It is admitted to the engine port
+# and to the host's admin port, and to nothing else; the probe peers are not
+# admitted to the engine port.
+scraped="$(render $COMPLETE \
+  --set 'networkPolicies.metricsFrom[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=monitoring' \
+  --set 'networkPolicies.probeFrom[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=probes')" \
+  || fail "a render with a scraper fails: $scraped"
+expect "with a scraper: the gRPC, admin and engine ports" "$(netpol_ports "$scraped")" "9443 9090 9464 "
+expect "the engine port admits the scraper only" "$(printf '%s' "$scraped" | yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-inventory-netpol") | .spec.ingress[] | select(.ports[0].port == 9464) | .from[] | .namespaceSelector.matchLabels."kubernetes.io/metadata.name"' - | tr '\n' ' ')" "monitoring "
+off="$(render $COMPLETE --set inventory.engine.metrics.enabled=false \
+  --set 'networkPolicies.metricsFrom[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=monitoring')" \
+  || fail "a render with the engine metrics off fails: $off"
+expect "off: no engine port" "$(engine "$off" '.ports')" "null"
+expect "off: no engine address" "$(engine "$off" '.env[] | select(.name == "ELITEA_ENGINE_METRICS_ADDR") | .name')" ""
+expect "off: no engine rule" "$(netpol_ports "$off")" "9443 9090 "
+moved="$(render $COMPLETE --set inventory.engine.metrics.port=9465)" || fail "a render with another engine port fails: $moved"
+expect "another engine port" "$(engine "$moved" '.env[] | select(.name == "ELITEA_ENGINE_METRICS_ADDR") | .value')" '$(ELITEA_POD_IP):9465'
+refuses "the engine metrics port on the host's admin port" --set inventory.engine.metrics.port=9090
+refuses "the engine metrics port on the host's gRPC port" --set inventory.engine.metrics.port=9443
+refuses "engine metrics port 0 (not a way to turn it off)" --set inventory.engine.metrics.port=0
+
 echo "== the cancellation fan-out: the host dials NATS as elitea-inventory (#1359) =="
 expect "NATS URL" "$(dep '((.spec.template.spec.containers // []) + (.spec.template.spec.initContainers // []))[0].env[] | select(.name == "ELITEA_INVENTORY_NATS_URL") | .value')" "tls://elitea-nats.default.svc.cluster.local:4222"
 for f in CA:ca.crt CERT:tls.crt KEY:tls.key; do

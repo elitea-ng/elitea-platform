@@ -2610,6 +2610,7 @@ name = "elitea-engine-sidecar"
 version = "0.1.0"
 dependencies = [
  "elitea-engine-core",
+ "elitea-metrics",
  "elitea-trace-grpc",
  "hyper-util",
  "opentelemetry",
@@ -2767,7 +2768,11 @@ dependencies = [
 name = "elitea-metrics"
 version = "0.1.0"
 dependencies = [
+ "http",
+ "http-body",
+ "pin-project-lite",
  "tokio",
+ "tower",
 ]
 
 [[package]]
@@ -2779,9 +2784,12 @@ dependencies = [
  "elitea-engine-core",
  "elitea-llm-wire",
  "elitea-model-rpc",
+ "elitea-trace-grpc",
  "futures-util",
  "hyper",
  "hyper-util",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "rcgen",
  "reqwest 0.13.5",
  "serde_json",
@@ -2791,6 +2799,7 @@ dependencies = [
  "tokio-stream",
  "tonic",
  "tracing",
+ "tracing-opentelemetry",
  "tracing-subscriber",
 ]
 

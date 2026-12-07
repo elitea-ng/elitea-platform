@@ -19,25 +19,15 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { STORES } from './erasure-stores.mjs';
+
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 
 const PAGE = read('../src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx');
 const SHARED = '../../../services/elitea-main/migrations/shared/';
 
-/** The stores of ADR-0058 decision 7, by the key each row names. */
-export const STORES = [
-  '`gateway.llm_request_logs`',
-  '`gateway.guardrail_verdicts`',
-  '`elitea_runtime.egress_run_summaries`',
-  '`elitea_runtime.run_steps`',
-  '`elitea_identity.security_audit_events`',
-  '`centry.audit_events`',
-  '`elitea_runtime.approval_ledger`',
-  '`elitea_runtime.audit_export_dead_letters`',
-  '`centry.notifications`',
-  'Client telemetry window',
-  '`elitea_runtime.security_signal_reviews`',
-];
+/** The stores of ADR-0058 decision 7, by the key each row names (erasure-stores.mjs). */
+export { STORES };
 
 const rows = PAGE.split('\n').filter((line) => line.startsWith('| ') && !line.startsWith('| Store') && !line.startsWith('| ---'));
 const rowOf = (store) => rows.find((line) => line.split(' | ')[0].includes(store));

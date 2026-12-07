@@ -3,7 +3,9 @@
 # Ingress to elitea-vector: the agent worker pods (claim-token callers), the
 # DeepWiki and Inventory engine pods (callback-token callers, each when its
 # component is enabled) and elitea-main (the administrator identity) on the
-# gRPC port. The health port admits only networkPolicies.probeFrom.
+# gRPC port. The health port admits only networkPolicies.probeFrom and, for
+# its GET /metrics (ADR-0058 E8.10), the Prometheus in
+# networkPolicies.metricsFrom.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -35,6 +37,13 @@ spec:
         {{- end }}
         {{- include "elitea.netpol.mainPeer" . | nindent 8 }}
     {{- with $np.probeFrom }}
+    - ports:
+        - port: {{ $.Values.vector.healthPort }}
+          protocol: TCP
+      from:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+    {{- with $np.metricsFrom }}
     - ports:
         - port: {{ $.Values.vector.healthPort }}
           protocol: TCP

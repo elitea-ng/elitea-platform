@@ -35,6 +35,7 @@ use elitea_llm_wire::thinking::{ReasoningControl, StepThinking, Thinking};
 use elitea_llm_wire::tool_calls::{
     ToolCallAssembler, ToolCallError, ToolCallLimits, ToolCallProfile,
 };
+use elitea_trace_grpc::TraceClient;
 use http::header::{ACCEPT, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, StatusCode, Version};
 use http_body_util::{BodyExt as _, Full};
@@ -296,9 +297,15 @@ pub(crate) trait ModelGatewayTransport: Send + Sync {
 /// service carries the provider-native bytes and answers what the HTTP edge
 /// answered (a refusal included), so their bounded parsing is unchanged. No
 /// HTTP request leaves the worker.
+///
+/// Each call is a `grpc.client` span under the caller's `agent.model.request`
+/// span, and carries that client span's W3C `traceparent` (and
+/// `tracestate`) as metadata (`elitea_trace_grpc::TraceClient`, ADR-0058
+/// section 11, E8.3): elitea-main's model hop continues the run's trace. With
+/// trace export off nothing is added.
 #[derive(Clone)]
 struct GrpcModelGatewayTransport {
-    client: elitea_model_rpc::ModelServiceClient<Channel>,
+    client: elitea_model_rpc::ModelServiceClient<TraceClient<Channel>>,
     /// The largest request body the facades build (their own cap).
     max_request_bytes: usize,
 }
@@ -311,8 +318,9 @@ impl ModelGatewayTransport for GrpcModelGatewayTransport {
     ) -> Result<Response<Body>, ModelGatewayTransportError> {
         let route = elitea_model_rpc::Route::from_path(request.uri().path())
             .ok_or(ModelGatewayTransportError::Unavailable)?;
-        let (mut parts, body) = request.into_parts();
-        crate::diagnostics::inject_current_trace_headers(&mut parts.headers);
+        // The trace context is the channel layer's (TraceClient): a header
+        // here would be replaced there.
+        let (parts, body) = request.into_parts();
         let body = http_body_util::Limited::new(body, self.max_request_bytes)
             .collect()
             .await
@@ -360,8 +368,10 @@ impl std::error::Error for ModelGatewayTransportError {
 /// The `ModelService` client over `channel`, with the platform listener's
 /// message limits: it sends at most what the listener receives, and decodes
 /// a unary answer as large as the listener sends.
-fn model_service_client(channel: Channel) -> elitea_model_rpc::ModelServiceClient<Channel> {
-    elitea_model_rpc::ModelServiceClient::new(channel)
+fn model_service_client(
+    channel: Channel,
+) -> elitea_model_rpc::ModelServiceClient<TraceClient<Channel>> {
+    elitea_model_rpc::ModelServiceClient::new(TraceClient::new(channel))
         .max_decoding_message_size(MAX_MODEL_ANSWER_BYTES)
         .max_encoding_message_size(MAX_MODEL_MESSAGE_BYTES)
 }
