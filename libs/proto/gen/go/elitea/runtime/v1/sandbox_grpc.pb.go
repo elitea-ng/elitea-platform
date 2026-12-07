@@ -23,6 +23,7 @@ const (
 	SandboxSupervisorService_SubmitRustCompiledSnapshot_FullMethodName           = "/elitea.runtime.v1.SandboxSupervisorService/SubmitRustCompiledSnapshot"
 	SandboxSupervisorService_PublishRustCompiledSnapshot_FullMethodName          = "/elitea.runtime.v1.SandboxSupervisorService/PublishRustCompiledSnapshot"
 	SandboxSupervisorService_SubmitSandboxJob_FullMethodName                     = "/elitea.runtime.v1.SandboxSupervisorService/SubmitSandboxJob"
+	SandboxSupervisorService_FetchSkillScriptOutputs_FullMethodName              = "/elitea.runtime.v1.SandboxSupervisorService/FetchSkillScriptOutputs"
 	SandboxSupervisorService_CancelSandboxJob_FullMethodName                     = "/elitea.runtime.v1.SandboxSupervisorService/CancelSandboxJob"
 	SandboxSupervisorService_LookupSandboxDependencies_FullMethodName            = "/elitea.runtime.v1.SandboxSupervisorService/LookupSandboxDependencies"
 	SandboxSupervisorService_PrepareSandboxDependencies_FullMethodName           = "/elitea.runtime.v1.SandboxSupervisorService/PrepareSandboxDependencies"
@@ -44,6 +45,7 @@ type SandboxSupervisorServiceClient interface {
 	SubmitRustCompiledSnapshot(ctx context.Context, in *SubmitRustCompiledSnapshotRequestV1, opts ...grpc.CallOption) (*SubmitRustCompiledSnapshotResponseV1, error)
 	PublishRustCompiledSnapshot(ctx context.Context, in *PublishRustCompiledSnapshotRequestV1, opts ...grpc.CallOption) (*PublishRustCompiledSnapshotResponseV1, error)
 	SubmitSandboxJob(ctx context.Context, in *SubmitSandboxJobRequestV1, opts ...grpc.CallOption) (*SubmitSandboxJobResponseV1, error)
+	FetchSkillScriptOutputs(ctx context.Context, in *FetchSkillScriptOutputsRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FetchSkillScriptOutputsResponseV1], error)
 	CancelSandboxJob(ctx context.Context, in *CancelSandboxJobRequestV1, opts ...grpc.CallOption) (*CancelSandboxJobResponseV1, error)
 	// Content-only lookup cannot reserve a job or start a preparer.
 	LookupSandboxDependencies(ctx context.Context, in *LookupSandboxDependenciesRequestV1, opts ...grpc.CallOption) (*LookupSandboxDependenciesResponseV1, error)
@@ -111,6 +113,25 @@ func (c *sandboxSupervisorServiceClient) SubmitSandboxJob(ctx context.Context, i
 	}
 	return out, nil
 }
+
+func (c *sandboxSupervisorServiceClient) FetchSkillScriptOutputs(ctx context.Context, in *FetchSkillScriptOutputsRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FetchSkillScriptOutputsResponseV1], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &SandboxSupervisorService_ServiceDesc.Streams[0], SandboxSupervisorService_FetchSkillScriptOutputs_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[FetchSkillScriptOutputsRequestV1, FetchSkillScriptOutputsResponseV1]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type SandboxSupervisorService_FetchSkillScriptOutputsClient = grpc.ServerStreamingClient[FetchSkillScriptOutputsResponseV1]
 
 func (c *sandboxSupervisorServiceClient) CancelSandboxJob(ctx context.Context, in *CancelSandboxJobRequestV1, opts ...grpc.CallOption) (*CancelSandboxJobResponseV1, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -221,6 +242,7 @@ type SandboxSupervisorServiceServer interface {
 	SubmitRustCompiledSnapshot(context.Context, *SubmitRustCompiledSnapshotRequestV1) (*SubmitRustCompiledSnapshotResponseV1, error)
 	PublishRustCompiledSnapshot(context.Context, *PublishRustCompiledSnapshotRequestV1) (*PublishRustCompiledSnapshotResponseV1, error)
 	SubmitSandboxJob(context.Context, *SubmitSandboxJobRequestV1) (*SubmitSandboxJobResponseV1, error)
+	FetchSkillScriptOutputs(*FetchSkillScriptOutputsRequestV1, grpc.ServerStreamingServer[FetchSkillScriptOutputsResponseV1]) error
 	CancelSandboxJob(context.Context, *CancelSandboxJobRequestV1) (*CancelSandboxJobResponseV1, error)
 	// Content-only lookup cannot reserve a job or start a preparer.
 	LookupSandboxDependencies(context.Context, *LookupSandboxDependenciesRequestV1) (*LookupSandboxDependenciesResponseV1, error)
@@ -260,6 +282,9 @@ func (UnimplementedSandboxSupervisorServiceServer) PublishRustCompiledSnapshot(c
 }
 func (UnimplementedSandboxSupervisorServiceServer) SubmitSandboxJob(context.Context, *SubmitSandboxJobRequestV1) (*SubmitSandboxJobResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method SubmitSandboxJob not implemented")
+}
+func (UnimplementedSandboxSupervisorServiceServer) FetchSkillScriptOutputs(*FetchSkillScriptOutputsRequestV1, grpc.ServerStreamingServer[FetchSkillScriptOutputsResponseV1]) error {
+	return status.Errorf(codes.Unimplemented, "method FetchSkillScriptOutputs not implemented")
 }
 func (UnimplementedSandboxSupervisorServiceServer) CancelSandboxJob(context.Context, *CancelSandboxJobRequestV1) (*CancelSandboxJobResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CancelSandboxJob not implemented")
@@ -384,6 +409,17 @@ func _SandboxSupervisorService_SubmitSandboxJob_Handler(srv interface{}, ctx con
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _SandboxSupervisorService_FetchSkillScriptOutputs_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(FetchSkillScriptOutputsRequestV1)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(SandboxSupervisorServiceServer).FetchSkillScriptOutputs(m, &grpc.GenericServerStream[FetchSkillScriptOutputsRequestV1, FetchSkillScriptOutputsResponseV1]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type SandboxSupervisorService_FetchSkillScriptOutputsServer = grpc.ServerStreamingServer[FetchSkillScriptOutputsResponseV1]
 
 func _SandboxSupervisorService_CancelSandboxJob_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CancelSandboxJobRequestV1)
@@ -629,6 +665,12 @@ var SandboxSupervisorService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _SandboxSupervisorService_CodePlatformOwnerPublishReply_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "FetchSkillScriptOutputs",
+			Handler:       _SandboxSupervisorService_FetchSkillScriptOutputs_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "elitea/runtime/v1/sandbox.proto",
 }

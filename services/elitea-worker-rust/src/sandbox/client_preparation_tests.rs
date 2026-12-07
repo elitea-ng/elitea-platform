@@ -96,6 +96,15 @@ struct RecordingSupervisor {
 
 #[tonic::async_trait]
 impl SandboxSupervisorService for RecordingSupervisor {
+    type FetchSkillScriptOutputsStream = tokio_stream::wrappers::ReceiverStream<
+        Result<crate::protocol::elitea::runtime::v1::FetchSkillScriptOutputsResponseV1, Status>,
+    >;
+    async fn fetch_skill_script_outputs(
+        &self,
+        _: tonic::Request<crate::protocol::elitea::runtime::v1::FetchSkillScriptOutputsRequestV1>,
+    ) -> Result<Response<Self::FetchSkillScriptOutputsStream>, Status> {
+        Err(Status::unimplemented("skill script outputs disabled"))
+    }
     async fn lookup_sandbox_dependencies(
         &self,
         request: Request<crate::protocol::elitea::runtime::v1::LookupSandboxDependenciesRequestV1>,

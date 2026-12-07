@@ -1932,6 +1932,7 @@ async fn sandbox_submission(over_tls: bool) {
         issued_at_unix_millis: now,
         expires_at_unix_millis: now + 30000,
         generation: 1,
+        skill_script_sha256: Vec::new(),
     };
     let bytes = claims.encode_to_vec();
     let mut signing = b"elitea.sandbox.job-grant.ed25519.v1\0".to_vec();
@@ -2055,6 +2056,7 @@ async fn sandbox_submission(over_tls: bool) {
             prepared_job_json: request.to_transport().unwrap(),
             dependency_content_grant: None,
             dependency_bundle_json: Vec::new(),
+            skill_script: None,
         };
         // A trusted CA alone does not authenticate the caller.
         let anonymous = endpoint

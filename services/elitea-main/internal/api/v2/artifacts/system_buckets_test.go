@@ -343,3 +343,219 @@ func TestAnExecutionTagAloneIsNotAClaim(t *testing.T) {
 		}
 	}
 }
+
+func claimedUpload(t *testing.T, router http.Handler, projectID, bucket, key string, actor int64, claimID string) int {
+	t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	part, err := form.CreateFormFile("file", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = part.Write([]byte("payload"))
+	_ = form.Close()
+	req := httptest.NewRequest(http.MethodPost, "/objects/"+projectID+"/"+bucket, &body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	if actor != 0 {
+		req = withMember(req, actor)
+	}
+	if claimID != "" {
+		req = withClaim(req, claimID)
+	}
+	rr := httptest.NewRecorder()
+	router.ServeHTTP(rr, req)
+	return rr.Code
+}
+
+func TestFreshProjectAutoProvisionsSystemAttachmentBucketUnderValidClaim(t *testing.T) {
+	t.Parallel()
+	repo := newFakeRepo()
+	h := artifacts.NewHandler(repo, newFakeStore()).WithRuntimeClaims(claimResolver{})
+	router := newObjectTestRouter(h)
+
+	key := ownConversation + "/skill-outputs/run1/chart.png"
+	if code := claimedUpload(t, router, "1", storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != http.StatusCreated {
+		t.Fatalf("fresh project claimed upload = %d, want 201", code)
+	}
+
+	row, err := repo.GetBucket(t.Context(), 1, storage.DefaultAttachmentBucket)
+	if err != nil {
+		t.Fatalf("GetBucket after auto-provision: %v", err)
+	}
+	if row.BucketType != "system" {
+		t.Fatalf("bucket type = %q, want system", row.BucketType)
+	}
+	if row.RetentionDays == nil || *row.RetentionDays <= 0 {
+		t.Fatalf("expected positive RetentionDays, got %v", row.RetentionDays)
+	}
+	if code := download(t, router, "/objects/1/"+storage.DefaultAttachmentBucket+"/"+key, "claim-1"); code != http.StatusOK {
+		t.Fatalf("claimed read after auto-provision = %d, want 200", code)
+	}
+}
+
+func TestCustomPolicyAttachmentBucketAutoProvisionsAndRejectsDefault(t *testing.T) {
+	t.Parallel()
+	repo := newFakeRepo()
+	policyBucket := "team-uploads"
+	repo.setPolicy(repos.ProjectStoragePolicy{ProjectID: 1, AttachmentBucket: &policyBucket})
+	h := artifacts.NewHandler(repo, newFakeStore()).WithRuntimeClaims(claimResolver{})
+	router := newObjectTestRouter(h)
+
+	key := ownConversation + "/skill-outputs/run1/report.html"
+	if code := claimedUpload(t, router, "1", storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != http.StatusNotFound {
+		t.Fatalf("non-policy default bucket upload = %d, want 404", code)
+	}
+	if buckets, err := repo.ListBuckets(t.Context(), 1); err != nil || len(buckets) != 0 {
+		t.Fatalf("expected zero buckets after non-policy rejection, got %v (err=%v)", buckets, err)
+	}
+
+	if code := claimedUpload(t, router, "1", policyBucket, key, turnActor, "claim-1"); code != http.StatusCreated {
+		t.Fatalf("policy attachment bucket claimed upload = %d, want 201", code)
+	}
+	row, err := repo.GetBucket(t.Context(), 1, policyBucket)
+	if err != nil || row.BucketType != "system" {
+		t.Fatalf("expected policy system bucket, got row=%+v err=%v", row, err)
+	}
+}
+
+func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		projectID string
+		bucket    string
+		key       string
+		actor     int64
+		claimID   string
+		wantCode  int
+	}{
+		{
+			name:      "claimless_user_upload",
+			projectID: "1",
+			bucket:    storage.DefaultAttachmentBucket,
+			key:       ownConversation + "/a.txt",
+			actor:     turnActor,
+			claimID:   "",
+			wantCode:  http.StatusNotFound,
+		},
+		{
+			name:      "forged_claim",
+			projectID: "1",
+			bucket:    storage.DefaultAttachmentBucket,
+			key:       ownConversation + "/a.txt",
+			actor:     turnActor,
+			claimID:   "forged",
+			wantCode:  http.StatusForbidden,
+		},
+		{
+			name:      "wrong_actor",
+			projectID: "1",
+			bucket:    storage.DefaultAttachmentBucket,
+			key:       ownConversation + "/a.txt",
+			actor:     turnActor + 1,
+			claimID:   "claim-1",
+			wantCode:  http.StatusForbidden,
+		},
+		{
+			name:      "foreign_project",
+			projectID: "2",
+			bucket:    storage.DefaultAttachmentBucket,
+			key:       ownConversation + "/a.txt",
+			actor:     turnActor,
+			claimID:   "claim-1",
+			wantCode:  http.StatusForbidden,
+		},
+		{
+			name:      "cross_conversation_key",
+			projectID: "1",
+			bucket:    storage.DefaultAttachmentBucket,
+			key:       otherConversation + "/evil.txt",
+			actor:     turnActor,
+			claimID:   "claim-1",
+			wantCode:  http.StatusForbidden,
+		},
+		{
+			name:      "non_attachment_reports",
+			projectID: "1",
+			bucket:    "reports",
+			key:       ownConversation + "/a.txt",
+			actor:     turnActor,
+			claimID:   "claim-1",
+			wantCode:  http.StatusNotFound,
+		},
+		{
+			name:      "non_attachment_index_artifacts",
+			projectID: "1",
+			bucket:    "index-artifacts",
+			key:       ownConversation + "/a.txt",
+			actor:     turnActor,
+			claimID:   "claim-1",
+			wantCode:  http.StatusNotFound,
+		},
+		{
+			name:      "non_attachment_agent_media",
+			projectID: "1",
+			bucket:    "agent-media",
+			key:       ownConversation + "/a.txt",
+			actor:     turnActor,
+			claimID:   "claim-1",
+			wantCode:  http.StatusNotFound,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := newFakeRepo()
+			h := artifacts.NewHandler(repo, newFakeStore()).WithRuntimeClaims(claimResolver{})
+			router := newObjectTestRouter(h)
+			if code := claimedUpload(t, router, tc.projectID, tc.bucket, tc.key, tc.actor, tc.claimID); code != tc.wantCode {
+				t.Fatalf("%s = %d, want %d", tc.name, code, tc.wantCode)
+			}
+			for _, pid := range []int64{1, 2} {
+				if buckets, err := repo.ListBuckets(t.Context(), pid); err != nil || len(buckets) != 0 {
+					t.Fatalf("%s created unexpected buckets in project %d: %v (err=%v)", tc.name, pid, buckets, err)
+				}
+			}
+		})
+	}
+}
+
+type racingBucketRepo struct {
+	*fakeRepo
+	seededBucketType string
+}
+
+func (r *racingBucketRepo) CreateBucket(ctx context.Context, input repos.NewBucketInput) (repos.BucketRow, error) {
+	if _, err := r.fakeRepo.CreateBucket(ctx, repos.NewBucketInput{
+		ProjectID:   input.ProjectID,
+		Name:        input.Name,
+		DisplayName: input.DisplayName,
+		BucketType:  r.seededBucketType,
+	}); err != nil {
+		return repos.BucketRow{}, err
+	}
+	return repos.BucketRow{}, storage.ErrAlreadyExists
+}
+
+func TestAutoProvisionConcurrentRaceHandlesSystemAndLocalBuckets(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		bucketType string
+		wantCode   int
+	}{
+		{name: "raced_system_bucket_succeeds", bucketType: "system", wantCode: http.StatusCreated},
+		{name: "raced_local_bucket_conflicts", bucketType: "local", wantCode: http.StatusConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := &racingBucketRepo{fakeRepo: newFakeRepo(), seededBucketType: tc.bucketType}
+			h := artifacts.NewHandler(repo, newFakeStore()).WithRuntimeClaims(claimResolver{})
+			router := newObjectTestRouter(h)
+			key := ownConversation + "/skill-outputs/run1/out.txt"
+			if code := claimedUpload(t, router, "1", storage.DefaultAttachmentBucket, key, turnActor, "claim-1"); code != tc.wantCode {
+				t.Fatalf("%s = %d, want %d", tc.name, code, tc.wantCode)
+			}
+		})
+	}
+}

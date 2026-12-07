@@ -12,8 +12,9 @@ mod preparation;
 use super::{dependency_bundle::DependencyBundle, request::PreparedJob};
 use crate::{
     protocol::elitea::runtime::v1::{
-        AuthorizeSandboxJobRequestV1, CancelSandboxJobRequestV1, SandboxJobStatusV1,
-        SignedSandboxJobGrantV1, SubmitSandboxJobRequestV1, SubmitSandboxJobResponseV1,
+        AuthorizeSandboxJobRequestV1, CancelSandboxJobRequestV1, FetchSkillScriptOutputsRequestV1,
+        HydrateSandboxWorkspaceRequestV1, SandboxJobStatusV1, SignedSandboxJobGrantV1,
+        SubmitSandboxJobRequestV1, SubmitSandboxJobResponseV1,
         sandbox_supervisor_service_client::SandboxSupervisorServiceClient,
     },
     transport::control_grpc::{ControlGrpcClient, ControlGrpcError, ControlRpc},
@@ -136,7 +137,7 @@ impl SandboxClient {
         Ok(Self {
             rpc: SandboxSupervisorServiceClient::new(channel)
                 .max_encoding_message_size(6 * 1024 * 1024)
-                .max_decoding_message_size(512 * 1024 + 8192),
+                .max_decoding_message_size(1024 * 1024 + 8192),
             audience,
             deadline,
         })
@@ -205,12 +206,183 @@ impl SandboxClient {
         authorization.audience.clone_from(&self.audience);
         authorization.cancel_only = false;
         authorization.dependency_bundle_sha256.clear();
+        authorization.skill_script = job
+            .skill_script()
+            .map(super::skill_script::SkillScriptSpec::to_proto);
         let response = control.authorize_sandbox_job(authorization).await?;
         if response.rejection.is_some() {
             return Err(SandboxCallError::Rejected);
         }
         let grant = response.grant.ok_or(SandboxCallError::Rejected)?;
         self.submit_content_granted(grant, job, content).await
+    }
+
+    /// Request Main's Ed25519 grant for an air-gapped `run_skill_script` job and
+    /// submit/reconcile it with the Sandbox Supervisor.
+    ///
+    /// # Errors
+    /// Returns authorization, transport, or invalid-receipt errors.
+    pub async fn submit_skill_script<R: ControlRpc>(
+        &self,
+        control: &ControlGrpcClient<R>,
+        authorization: AuthorizeSandboxJobRequestV1,
+        job: &PreparedJob,
+        bundle: Option<&DependencyBundle>,
+    ) -> Result<SandboxOutcome, SandboxCallError> {
+        if job.skill_script().is_none() {
+            return Err(SandboxCallError::Invalid);
+        }
+        let content = if let Some(bundle) = bundle {
+            let root = job
+                .dependency_bundle_root()
+                .ok_or(SandboxCallError::Invalid)?;
+            if root != bundle.root() || !job.matches_bundle(bundle) {
+                return Err(SandboxCallError::Invalid);
+            }
+            let digest = job.fingerprint().map_err(|_| SandboxCallError::Invalid)?;
+            Some((
+                self.authorize_content(control, authorization.clone(), &digest, root)
+                    .await?,
+                bundle,
+            ))
+        } else {
+            if job.dependency_bundle_root().is_some() {
+                return Err(SandboxCallError::Invalid);
+            }
+            None
+        };
+        self.submit_authorized(control, authorization, job, content)
+            .await
+    }
+
+    /// Stage one large skill package or input artifact file chunk-by-chunk over
+    /// `HydrateSandboxWorkspace` under a fresh Main-signed skill-script grant.
+    ///
+    /// # Errors
+    /// Returns authorization, bounds, or transport errors.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn hydrate_skill_script_file<R: ControlRpc>(
+        &self,
+        control: &ControlGrpcClient<R>,
+        mut authorization: AuthorizeSandboxJobRequestV1,
+        job: &PreparedJob,
+        target: &str,
+        path: &str,
+        sha256: &str,
+        bytes: &[u8],
+    ) -> Result<(), SandboxCallError> {
+        use super::skill_script::{SKILL_HYDRATION_MAX_CHUNK_BYTES, SkillHydrationChunk};
+        use base64::Engine as _;
+
+        let spec_proto = job
+            .skill_script()
+            .ok_or(SandboxCallError::Invalid)?
+            .to_proto();
+        let digest = job.fingerprint().map_err(|_| SandboxCallError::Invalid)?;
+        authorization.request_digest = digest.to_vec();
+        authorization.audience.clone_from(&self.audience);
+        authorization.cancel_only = false;
+        authorization.dependency_bundle_sha256.clear();
+        authorization.skill_script = Some(spec_proto.clone());
+
+        let prepared_job_json = job.to_transport().map_err(|_| SandboxCallError::Invalid)?;
+        let total_size = u64::try_from(bytes.len()).map_err(|_| SandboxCallError::Invalid)?;
+        let mut offset = 0_u64;
+        let step = SKILL_HYDRATION_MAX_CHUNK_BYTES.min(512 * 1024);
+        let slices: Vec<&[u8]> = if bytes.is_empty() {
+            vec![&[][..]]
+        } else {
+            bytes.chunks(step).collect()
+        };
+
+        for (idx, piece) in slices.into_iter().enumerate() {
+            let grant_resp = control.authorize_sandbox_job(authorization.clone()).await?;
+            if grant_resp.rejection.is_some() {
+                return Err(SandboxCallError::Rejected);
+            }
+            let grant = grant_resp.grant.ok_or(SandboxCallError::Rejected)?;
+            let chunk_msg = SkillHydrationChunk {
+                revision: 1,
+                target: target.to_owned(),
+                path: path.to_owned(),
+                sha256: sha256.to_owned(),
+                offset,
+                total_size,
+                chunk_base64: base64::engine::general_purpose::STANDARD.encode(piece),
+            };
+            let chunk_json =
+                serde_json::to_vec(&chunk_msg).map_err(|_| SandboxCallError::Invalid)?;
+            let file_index = u32::try_from(idx).unwrap_or(u32::MAX);
+            let mut req = Request::new(HydrateSandboxWorkspaceRequestV1 {
+                grant: Some(grant),
+                prepared_job_json: prepared_job_json.clone(),
+                workspace_manifest_json: chunk_json,
+                control_json: Vec::new(),
+                descriptor_json: Vec::new(),
+                read_grant: None,
+                code_execution_intent_json: None,
+                file_index,
+                skill_script: Some(spec_proto.clone()),
+            });
+            req.set_timeout(self.deadline);
+            let _ = tokio::time::timeout(
+                self.deadline,
+                self.rpc.clone().hydrate_sandbox_workspace(req),
+            )
+            .await
+            .map_err(|_| SandboxCallError::deadline())?
+            .map_err(|status| SandboxCallError::submission(&status))?;
+            offset = offset.saturating_add(u64::try_from(piece.len()).unwrap_or(u64::MAX));
+        }
+        Ok(())
+    }
+
+    /// Stream inspected `/workspace/out` artifact bytes from the Sandbox Supervisor
+    /// and verify per-file SHA-256 and `output_manifest_sha256` digests.
+    ///
+    /// # Errors
+    /// Returns `InvalidReceipt` if any file fails quota/digest/inspection checks.
+    pub async fn fetch_skill_script_outputs<R: ControlRpc>(
+        &self,
+        control: &ControlGrpcClient<R>,
+        mut authorization: AuthorizeSandboxJobRequestV1,
+        job: &PreparedJob,
+        expected_manifest_sha256: &str,
+    ) -> Result<Vec<(String, Vec<u8>)>, SandboxCallError> {
+        let spec_proto = job
+            .skill_script()
+            .ok_or(SandboxCallError::Invalid)?
+            .to_proto();
+        let digest = job.fingerprint().map_err(|_| SandboxCallError::Invalid)?;
+        authorization.request_digest = digest.to_vec();
+        authorization.audience.clone_from(&self.audience);
+        authorization.cancel_only = false;
+        authorization.dependency_bundle_sha256.clear();
+        authorization.skill_script = Some(spec_proto.clone());
+
+        let grant_resp = control.authorize_sandbox_job(authorization).await?;
+        if grant_resp.rejection.is_some() {
+            return Err(SandboxCallError::Rejected);
+        }
+        let grant = grant_resp.grant.ok_or(SandboxCallError::Rejected)?;
+        let prepared_job_json = job.to_transport().map_err(|_| SandboxCallError::Invalid)?;
+
+        let mut req = Request::new(FetchSkillScriptOutputsRequestV1 {
+            grant: Some(grant),
+            prepared_job_json,
+            skill_script: Some(spec_proto),
+        });
+        req.set_timeout(self.deadline);
+
+        let stream = tokio::time::timeout(
+            self.deadline,
+            self.rpc.clone().fetch_skill_script_outputs(req),
+        )
+        .await
+        .map_err(|_| SandboxCallError::deadline())?
+        .map_err(|status| SandboxCallError::submission(&status))?
+        .into_inner();
+        consume_skill_output_stream(self.deadline, stream, expected_manifest_sha256).await
     }
     pub(crate) async fn submit_whole_code<R: ControlRpc>(
         &self,
@@ -366,6 +538,9 @@ impl SandboxClient {
             dependency_content_grant: content_grant,
             dependency_bundle_json: bundle_json,
             code_execution_intent_json: intent.unwrap_or_default().to_vec(),
+            skill_script: job
+                .skill_script()
+                .map(super::skill_script::SkillScriptSpec::to_proto),
         });
         request.set_timeout(self.deadline);
         let response =
@@ -376,6 +551,98 @@ impl SandboxClient {
                 .into_inner();
         decode(response)
     }
+}
+
+async fn consume_skill_output_stream(
+    deadline: Duration,
+    mut stream: tonic::Streaming<
+        crate::protocol::elitea::runtime::v1::FetchSkillScriptOutputsResponseV1,
+    >,
+    expected_manifest_sha256: &str,
+) -> Result<Vec<(String, Vec<u8>)>, SandboxCallError> {
+    use super::skill_script::{
+        InspectedOutputFile, SKILL_SCRIPT_MAX_OUTPUT_DEPTH, SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES,
+        SKILL_SCRIPT_MAX_OUTPUT_FILES, SKILL_SCRIPT_MAX_OUTPUT_PATH_BYTES,
+        SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES, compute_output_manifest_sha256,
+        inspect_single_output_bytes, valid_clean_rel_path,
+    };
+    use sha2::{Digest as _, Sha256};
+    use std::fmt::Write as _;
+
+    let mut out_files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut manifest_records: Vec<InspectedOutputFile> = Vec::new();
+    let mut total_bytes = 0_u64;
+    let mut current: Option<(String, String, u64, Vec<u8>)> = None;
+
+    while let Some(frame) = tokio::time::timeout(deadline, stream.message())
+        .await
+        .map_err(|_| SandboxCallError::deadline())?
+        .map_err(|status| SandboxCallError::submission(&status))?
+    {
+        if frame.output_manifest_sha256 != expected_manifest_sha256
+            || !valid_clean_rel_path(
+                &frame.path,
+                SKILL_SCRIPT_MAX_OUTPUT_PATH_BYTES,
+                SKILL_SCRIPT_MAX_OUTPUT_DEPTH,
+            )
+            || frame.total_size_bytes > SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES
+        {
+            return Err(SandboxCallError::InvalidReceipt);
+        }
+        let state = match current.take() {
+            Some((p, sha, sz, mut buf))
+                if p == frame.path && sha == frame.sha256 && sz == frame.total_size_bytes =>
+            {
+                buf.extend_from_slice(&frame.chunk);
+                (p, sha, sz, buf)
+            }
+            None => {
+                if out_files.len() >= SKILL_SCRIPT_MAX_OUTPUT_FILES {
+                    return Err(SandboxCallError::InvalidReceipt);
+                }
+                let cap = usize::try_from(frame.total_size_bytes.min(1024 * 1024)).unwrap_or(0);
+                let mut buf = Vec::with_capacity(cap);
+                buf.extend_from_slice(&frame.chunk);
+                (frame.path, frame.sha256, frame.total_size_bytes, buf)
+            }
+            Some(_) => return Err(SandboxCallError::InvalidReceipt),
+        };
+        if u64::try_from(state.3.len()).unwrap_or(u64::MAX) > state.2 {
+            return Err(SandboxCallError::InvalidReceipt);
+        }
+        if frame.eof {
+            let (path, expected_sha, expected_size, buf) = state;
+            if u64::try_from(buf.len()).ok() != Some(expected_size) {
+                return Err(SandboxCallError::InvalidReceipt);
+            }
+            total_bytes = total_bytes
+                .checked_add(expected_size)
+                .filter(|&sum| sum <= SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES)
+                .ok_or(SandboxCallError::InvalidReceipt)?;
+            let mut hex_sha = String::with_capacity(64);
+            for b in Sha256::digest(&buf) {
+                let _ = write!(hex_sha, "{b:02x}");
+            }
+            if hex_sha != expected_sha {
+                return Err(SandboxCallError::InvalidReceipt);
+            }
+            let inspected = inspect_single_output_bytes(&path, buf.clone())
+                .map_err(|_| SandboxCallError::InvalidReceipt)?;
+            manifest_records.push(inspected.file);
+            out_files.push((path, buf));
+        } else {
+            current = Some(state);
+        }
+    }
+    if current.is_some() {
+        return Err(SandboxCallError::InvalidReceipt);
+    }
+    let actual_manifest = compute_output_manifest_sha256(&manifest_records)
+        .map_err(|_| SandboxCallError::InvalidReceipt)?;
+    if actual_manifest != expected_manifest_sha256 {
+        return Err(SandboxCallError::InvalidReceipt);
+    }
+    Ok(out_files)
 }
 
 // A wire status has no local transport source. Preserve server rejections;

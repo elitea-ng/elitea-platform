@@ -454,6 +454,47 @@ impl InternalToolClient {
             required_data_classes: resp.required_data_classes,
         })
     }
+
+    /// Read a bounded verified slice of a frozen skill package file against `manifest_sha256`.
+    ///
+    /// # Errors
+    ///
+    /// A refusal (e.g. manifest drift, non-text, RBAC denial) or transport failure.
+    pub async fn read_skill_file(
+        &self,
+        bearer: &Bearer,
+        req: ReadSkillFileRequest,
+    ) -> Result<ReadSkillFileResponse, ToolCallError> {
+        let request = bearer.request(pb::ReadSkillFileRequestV1 {
+            project_id: req.project_id,
+            skill_id: req.skill_id,
+            skill_version_id: req.skill_version_id,
+            manifest_sha256: req.manifest_sha256,
+            path: req.path,
+            offset_bytes: req.offset_bytes,
+            max_bytes: req.max_bytes,
+            allow_binary: req.allow_binary,
+        });
+        let resp = self
+            .inner
+            .clone()
+            .read_skill_file(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        Ok(ReadSkillFileResponse {
+            path: resp.path,
+            manifest_sha256: resp.manifest_sha256,
+            file_sha256: resp.file_sha256,
+            content_type: resp.content_type,
+            is_text: resp.is_text,
+            total_size_bytes: resp.total_size_bytes,
+            offset_bytes: resp.offset_bytes,
+            content: resp.content,
+            eof: resp.eof,
+            truncated: resp.truncated,
+        })
+    }
 }
 
 /// Stage 1 / `SearchCapabilities` capability descriptor.
@@ -527,6 +568,32 @@ pub struct AdmitDelegatedLaunchResponse {
     pub grant_json: Bytes,
     pub required_toolkit_types: Vec<String>,
     pub required_data_classes: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReadSkillFileRequest {
+    pub project_id: i64,
+    pub skill_id: i64,
+    pub skill_version_id: i64,
+    pub manifest_sha256: String,
+    pub path: String,
+    pub offset_bytes: u64,
+    pub max_bytes: u32,
+    pub allow_binary: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReadSkillFileResponse {
+    pub path: String,
+    pub manifest_sha256: String,
+    pub file_sha256: String,
+    pub content_type: String,
+    pub is_text: bool,
+    pub total_size_bytes: u64,
+    pub offset_bytes: u64,
+    pub content: Bytes,
+    pub eof: bool,
+    pub truncated: bool,
 }
 
 /// One saved-toolkit tool run ([`InternalToolClient::invoke_toolkit`]).
