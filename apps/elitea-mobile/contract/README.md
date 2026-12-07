@@ -179,6 +179,19 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.80
+
+| Area | What |
+|---|---|
+| Audit Trail export (ADR-0058 E5.17, issue 2419) | `exportAuditTrail` enters the spec. It is not a `client` operation: the app has no admin audit surface, and only the version line of the generated file changes (generated only, no UI). |
+
+## Client contract 1.79
+
+| Area | What |
+|---|---|
+| Client telemetry policy (ADR-0058 E9.1a, issue 2458) | `ClientTelemetry` (`policy`, `level`), regenerated here: the token response's `client_policy.client_telemetry` is the entry for this device's kind (mobile on iOS and Android, taken from the platform the device declared at sign-in and recorded on its session), and the discovery document's `client_policy.client_telemetry` carries the `desktop` and `mobile` entries for the consent screen before sign-in. Nothing reads it yet: the mobile reporter and its Settings control are E9.5 and E9.7. A server before 1.79 sends neither. |
+| Local turn outcome kinds (ADR-0058 E9.8a, issue 2465) | `LocalTurnCommitRequest.signal_contract` and the step records' `outcome_kind`, regenerated here. Desktop only: the app commits no local turn. |
+
 ## Client contract 1.77
 
 | Area | What |

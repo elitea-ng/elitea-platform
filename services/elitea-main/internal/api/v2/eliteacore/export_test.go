@@ -21,3 +21,7 @@ func (h *Handler) PublishValidationTokenFor(ctx context.Context, schema, version
 		h.publishTokenContentHash(ctx, schema, versionID),
 		time.Now().Add(publishValidationTokenTTL))
 }
+
+// SetAuditExportCapForTest lowers the Audit Trail export's row cap, so a test
+// can cut an export without seeding the default cap's rows.
+func (h *Handler) SetAuditExportCapForTest(limit int) { h.auditExportCap = limit }

@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { ClientPublicTelemetry } from "./clientPublicTelemetry.zod";
 
 export const clientPublicPolicySupportContactMax = 200;
 
@@ -99,6 +100,7 @@ export const ClientPublicPolicy = zod
       .describe(
         "Client contract 1.45 (ADR-0052 decision 7). The IT support line the apps show in About and Settings, one line of text (an email address, a phone number or an https address among it is a link); empty means none. A device's managed `support_contact` wins over it. A server before 1.45 sends none.",
       ),
+    client_telemetry: ClientPublicTelemetry.optional(),
   })
   .describe(
     "The public subset of the native client policy (ADR-0025 decision 5); the full policy travels with every token response. NOTE(W2): internal/api/v2/discovery/document.go:100 (`PublicPolicy`).",

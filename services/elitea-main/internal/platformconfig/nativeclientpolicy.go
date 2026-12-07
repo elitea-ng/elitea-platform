@@ -2,6 +2,7 @@ package platformconfig
 
 import (
 	"context"
+	"log/slog"
 	"net/url"
 	"strings"
 	"unicode"
@@ -570,6 +571,18 @@ type NativeClientPolicy struct {
 	// text, an email address, a phone number or an https address; empty
 	// means none. The apps show it in About and Settings.
 	SupportContact string `json:"support_contact"`
+
+	// ClientTelemetry is the client telemetry entry for the kind of the
+	// device the tokens were issued to (client contract 1.79, ADR-0058 §12):
+	// nativepolicy.Service.Decorate fills it from the device session's
+	// platform, never from anything the client claims. Nil (absent) for a
+	// device whose platform maps to no kind.
+	ClientTelemetry *ClientTelemetry `json:"client_telemetry,omitempty"`
+
+	// Telemetry is the whole client_telemetry section, loaded beside this
+	// policy so the one nativepolicy cache serves both and a save of either
+	// section reaches the next token response. Never serialised.
+	Telemetry ClientTelemetryPolicy `json:"-"`
 }
 
 // DefaultNativeClientPolicy is the policy of a deployment that never saved the
@@ -594,6 +607,7 @@ func DefaultNativeClientPolicy() NativeClientPolicy {
 
 		LocalWork:      DefaultLocalWorkPolicy(),
 		SupportContact: "",
+		Telemetry:      DefaultClientTelemetryPolicy(),
 	}
 }
 
@@ -614,14 +628,36 @@ func (p NativeClientPolicy) OfflineEnabled() bool { return p.OfflineRetentionDay
 // LoadNativeClientPolicy reads the section and overlays it on the defaults. A
 // value of the wrong type, out of range or (for the version) unparsable is
 // ABSENT and keeps its default — the wrong-type-is-absent rule Values applies.
-// A nil pool yields the defaults; a query error yields the error and the
-// defaults, and the caller decides (nativepolicy keeps its last good value).
+// A nil pool yields the defaults; a query error of the native section yields
+// the error and the defaults, and the caller decides (nativepolicy keeps its
+// last good value). A query error of the client_telemetry section keeps the
+// native policy and forbids telemetry (UnreadableClientTelemetryPolicy).
 func LoadNativeClientPolicy(ctx context.Context, pool *pgxpool.Pool) (NativeClientPolicy, error) {
-	values, err := Load(ctx, pool, SectionNativeClientPolicy)
+	if pool == nil {
+		return DefaultNativeClientPolicy(), nil
+	}
+	return LoadNativeClientPolicyVia(ctx, func(ctx context.Context, sql string, args ...any) (Rows, error) {
+		return pool.Query(ctx, sql, args...)
+	})
+}
+
+// LoadNativeClientPolicyVia is LoadNativeClientPolicy through query.
+func LoadNativeClientPolicyVia(ctx context.Context, query QueryFunc) (NativeClientPolicy, error) {
+	values, err := LoadVia(ctx, query, SectionNativeClientPolicy)
 	if err != nil {
 		return DefaultNativeClientPolicy(), err
 	}
-	return NativeClientPolicyFromValues(values), nil
+	policy := NativeClientPolicyFromValues(values)
+	// The telemetry section is read beside it. Its failure must not cost the
+	// native policy that loaded (device lock, minimum version): the policy is
+	// kept and telemetry is forbidden for every kind until a read succeeds.
+	telemetry, err := loadClientTelemetryPolicyVia(ctx, query)
+	if err != nil {
+		slog.ErrorContext(ctx, "native client policy: client telemetry read failed; telemetry forbidden", "err", err)
+		telemetry = UnreadableClientTelemetryPolicy()
+	}
+	policy.Telemetry = telemetry
+	return policy, nil
 }
 
 // NativeClientPolicyFromValues is the overlay, separated for tests.

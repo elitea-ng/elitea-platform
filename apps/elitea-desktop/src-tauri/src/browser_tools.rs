@@ -944,7 +944,15 @@ fn step_record(
             .and_then(Value::as_str)
             .unwrap_or("error")
     };
-    let mut record = json!({ "v": 1, "tool": tool, "outcome": outcome });
+    // The closed kind beside the free-text outcome (ADR-0058 E9.8a,
+    // contract 1.79).
+    let kind = crate::d0::outcome_kind::of_browser_outcome(outcome);
+    let mut record = json!({
+        "v": 1,
+        "tool": tool,
+        "outcome": outcome,
+        "outcome_kind": kind.as_str(),
+    });
     if let Some(url) = seen
         .url
         .as_deref()
@@ -2046,6 +2054,57 @@ mod tests {
         assert_eq!(record["host"], "id.example.com");
         assert_eq!(record["path"], "/password/reset/{token}/confirm");
         assert!(!record.to_string().contains("9c1f4b7a"));
+    }
+
+    /// ADR-0058 E9.8a: a refused secure field's record carries the closed
+    /// `outcome_kind` beside the free-text outcome, and so does every other
+    /// ending, without any typed text.
+    #[test]
+    fn step_records_carry_the_closed_outcome_kind() {
+        let seen = Seen {
+            url: Some("https://bank.example.com/login".to_owned()),
+            control: Some(("textbox".to_owned(), "Password".to_owned())),
+        };
+        for (result, outcome, kind) in [
+            (json!({"status": "ok"}), "ok", "ok"),
+            (
+                json!({"status": "error", "code": "secure_field_refused"}),
+                "secure_field_refused",
+                "refused_secure_field",
+            ),
+            (
+                json!({"status": "error", "code": "scheme_refused"}),
+                "scheme_refused",
+                "refused_scheme",
+            ),
+            (
+                json!({"status": "error", "code": "egress_refused"}),
+                "egress_refused",
+                "refused_egress",
+            ),
+            (
+                json!({"status": "error", "code": "declined"}),
+                "declined",
+                "declined",
+            ),
+            (
+                json!({"status": "error", "code": "stale_ref"}),
+                "stale_ref",
+                "failed",
+            ),
+            (json!({"status": "error"}), "error", "failed"),
+        ] {
+            let record = step_record(
+                elitea_browser_tools::spec::BROWSER_TYPE,
+                &json!({"ref": "e2", "text": "hunter2"}),
+                &seen,
+                &result,
+                |_| "hmac-sha256:00".to_owned(),
+            );
+            assert_eq!(record["outcome"], outcome, "{record}");
+            assert_eq!(record["outcome_kind"], kind, "{record}");
+            assert!(!record.to_string().contains("hunter2"), "{record}");
+        }
     }
 
     /// Review finding 3: the provider's toolset is shared as soon as a

@@ -1,4 +1,4 @@
--- 0326_audit_export_sink_identity_mode.sql — the identity mode of an export
+-- 0328_audit_export_sink_identity_mode.sql — the identity mode of an export
 -- sink (ADR-0058 decision 7 "The identity mode applies to every source on
 -- the sink", issue #2336 E0.9a).
 --

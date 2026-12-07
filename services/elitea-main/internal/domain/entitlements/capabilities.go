@@ -108,6 +108,19 @@ const (
 	// retired agent and reviews an owner's appeal (ADR-0050 decision 5g,
 	// shared 0236).
 	ManageAgentWorkforce Capability = "manage_agent_workforce"
+	// ReadSecuritySignals reads security signals, of every project or of one
+	// (ADR-0058 decision 8, shared 0327).
+	ReadSecuritySignals Capability = "read_security_signals"
+	// TriageSecuritySignals changes a signal's triage state and runs a
+	// response action.
+	TriageSecuritySignals Capability = "triage_security_signals"
+	// ManageSecuritySignals edits the detection rules, severities and
+	// notification routes.
+	ManageSecuritySignals Capability = "manage_security_signals"
+	// ManageSecurityExport creates, edits, tests and deletes export sinks.
+	ManageSecurityExport Capability = "manage_security_export"
+	// ReidentifySecuritySignals resolves a pseudonym to a person.
+	ReidentifySecuritySignals Capability = "reidentify_security_signals"
 )
 
 // ExportPermission gates the admin export (administration mode). Shared
@@ -202,6 +215,16 @@ var Capabilities = map[string][]Capability{
 
 	// Evidence.
 	"runs.evidence.read": {ReadRunEvidence},
+
+	// Security signals (ADR-0058 decision 8, shared 0327). Each is
+	// governance-relevant: a signal names people and what they did, and
+	// reidentify undoes the pseudonym that hides them.
+	adminaccess.SecuritySignalsView:        {ReadSecuritySignals},
+	adminaccess.SecuritySignalsProjectView: {ReadSecuritySignals},
+	adminaccess.SecuritySignalsReview:      {TriageSecuritySignals},
+	adminaccess.SecuritySignalsManage:      {ManageSecuritySignals},
+	adminaccess.SecurityExportManage:       {ManageSecurityExport},
+	adminaccess.SecuritySignalsReidentify:  {ReidentifySecuritySignals},
 	// Credential and access review (ADR-0044 decision 5, shared 0208).
 	"credentials.inventory.read":    {ReviewCredentials},
 	"credentials.inventory.manage":  {RevokeCredentials},

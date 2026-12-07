@@ -413,3 +413,40 @@ adminTest(
  *    against a real database.
  *  - the nine other admin sections. Not ported yet — issue #200 lists them.
  */
+
+adminTest('J29e: the export holds exactly the filtered rows, and is itself a row of the trail', async ({ page }) => {
+  // ADR-0058 E5.17. The export takes the page's filters: narrowed to the seeded
+  // fixture, the file holds its four spans and nothing the platform emitted.
+  const { emptyWindowHint } = await openAuditTrail(page);
+  await expect(page.getByText(SEEDED_ROOT_ACTION), emptyWindowHint).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('tab', { name: 'Spans' }).click();
+  await expect(page.getByTestId('audit-span-row')).toHaveCount(4);
+
+  const exported = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_export/administration'));
+  const download = page.waitForEvent('download');
+  await page.getByTestId('admin-audit-export').click();
+  await page.getByTestId('admin-audit-export-csv').click();
+  const response = await exported;
+  expect(response.status(), 'the export must be authorised and audited').toBe(200);
+  expect(new URL(response.url()).searchParams.get('search')).toBe(SEEDED_ACTION_TOKEN);
+  expect(response.headers()['x-audit-export-rows']).toBe('4');
+
+  const file = readFileSync(await (await download).path(), 'utf8');
+  const lines = file.trim().split(/\r?\n/);
+  expect(lines[0]).toContain('user_email');
+  expect(lines).toHaveLength(5);
+  for (const action of [SEEDED_ROOT_ACTION, SEEDED_SECOND_TRACE, SEEDED_LLM_SPAN, SEEDED_ERROR_SPAN]) {
+    expect(file).toContain(action);
+  }
+
+  // The export wrote its own audit row before the file was sent. Read with no
+  // date window: the page's clock is pinned to the seed's day, the row is not.
+  const trail = await page.request.get(
+    `${BASE_URL}/api/v2/elitea_core/audit/administration?search=audit.export&event_type=api&sort_by=timestamp&sort_order=desc`,
+  );
+  expect(trail.status()).toBe(200);
+  const body = (await trail.json()) as { rows: { action: string; entity_name: string | null }[] };
+  const own = body.rows.find((row) => row.action === 'audit.export');
+  expect(own, 'the export is a row of the trail').toBeDefined();
+  expect(own?.entity_name).toContain('csv, 4 rows');
+});

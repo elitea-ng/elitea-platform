@@ -1544,12 +1544,22 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (issue 2712, ADR-0058 E11.5b). 0324 belongs to other open work. No
 	// table, no permission.
 	//
-	// 326: shared/0326_audit_export_sink_identity_mode.sql, the columns
+	// 327: shared/0327_security_signal_permissions.sql, the six security
+	// signal permissions: five to the administration super_admin and admin,
+	// security.signals.project.view to the default-mode admin and to the
+	// admin role of every project with saved overrides, and the Security
+	// auditor's three (security.signals.view, .project.view,
+	// runs.evidence.read) under the three seed cases of 0263; creates
+	// elitea_auth.admin_role_seeds with 0263's definition if absent.
+	// security.signals.reidentify is granted to no role (issue 2403, ADR-0058
+	// E5.1). No other table (0326 belongs to other open work).
+	//
+	// 328: shared/0328_audit_export_sink_identity_mode.sql, the columns
 	// elitea_runtime.audit_export_sinks.identity_mode (identified or
 	// pseudonymous, default identified) and pseudonym_key_id (nullable, a
 	// key id) with their CHECKs (issue 2336, ADR-0058 E0.9a). No table, no
 	// index, no permission.
-	require.EqualValues(t, 326, Head(shared))
+	require.EqualValues(t, 328, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

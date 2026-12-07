@@ -81,7 +81,7 @@ type ClientAddresses interface {
 
 // TokenResponseDecorator adds fields to every successful token response. WP4
 // adds `client_policy` through it. It must not remove or rename a field.
-type TokenResponseDecorator func(ctx context.Context, clientID string, body map[string]any) error
+type TokenResponseDecorator func(ctx context.Context, clientID, platform string, body map[string]any) error
 
 // Config composes the handler.
 type Config struct {

@@ -131,7 +131,7 @@ func TestDecorateResolvesTheClientsMinimum(t *testing.T) {
 	loader.policy.RequireDeviceLock = true
 	svc := NewWithLoader(loader.load, fakeClients{{ClientID: "ai.elitea.ios", Enabled: true, MinClientVersion: "1.2.0"}})
 	body := map[string]any{"access_token": "x"}
-	if err := svc.Decorate(context.Background(), "ai.elitea.ios", body); err != nil {
+	if err := svc.Decorate(context.Background(), "ai.elitea.ios", "ios", body); err != nil {
 		t.Fatal(err)
 	}
 	policy, ok := body["client_policy"].(platformconfig.NativeClientPolicy)
@@ -140,7 +140,7 @@ func TestDecorateResolvesTheClientsMinimum(t *testing.T) {
 	}
 	broken := NewWithLoader((&fakeLoader{err: errors.New("down")}).load, nil)
 	body = map[string]any{}
-	if err := broken.Decorate(context.Background(), "ai.elitea.ios", body); err == nil {
+	if err := broken.Decorate(context.Background(), "ai.elitea.ios", "ios", body); err == nil {
 		t.Fatal("a cold failing store must report the error")
 	}
 	if _, present := body["client_policy"]; present {
@@ -182,5 +182,65 @@ func TestInvalidateDuringRefreshIsNotOverwritten(t *testing.T) {
 	}
 	if got.MinClientVersion != "9.0.0" || calls != 2 {
 		t.Fatalf("a refresh racing Invalidate must not arm the TTL over the stale value: got %q after %d loads", got.MinClientVersion, calls)
+	}
+}
+
+// TestDecorateCarriesTheTelemetryEntryOfTheDevicesKind: the entry follows the
+// session's platform, and a platform with no kind carries none.
+func TestDecorateCarriesTheTelemetryEntryOfTheDevicesKind(t *testing.T) {
+	loader := &fakeLoader{policy: platformconfig.DefaultNativeClientPolicy()}
+	loader.policy.Telemetry = platformconfig.ClientTelemetryPolicy{
+		Web: platformconfig.TelemetryForbidden, Desktop: platformconfig.TelemetryRequired,
+		Mobile: platformconfig.TelemetryDefaultOn, Level: platformconfig.TelemetryLevelErrorsAndPerformance,
+	}
+	svc := NewWithLoader(loader.load, nil)
+	for platform, want := range map[string]string{
+		"macos": platformconfig.TelemetryRequired, "windows": platformconfig.TelemetryRequired,
+		"linux": platformconfig.TelemetryRequired, "ios": platformconfig.TelemetryDefaultOn,
+		"android": platformconfig.TelemetryDefaultOn,
+	} {
+		body := map[string]any{}
+		if err := svc.Decorate(context.Background(), "client", platform, body); err != nil {
+			t.Fatal(err)
+		}
+		policy := body["client_policy"].(platformconfig.NativeClientPolicy)
+		if policy.ClientTelemetry == nil || policy.ClientTelemetry.Policy != want ||
+			policy.ClientTelemetry.Level != platformconfig.TelemetryLevelErrorsAndPerformance {
+			t.Errorf("%s: client_telemetry = %+v, want policy %s", platform, policy.ClientTelemetry, want)
+		}
+	}
+	body := map[string]any{}
+	if err := svc.Decorate(context.Background(), "client", "other", body); err != nil {
+		t.Fatal(err)
+	}
+	if got := body["client_policy"].(platformconfig.NativeClientPolicy).ClientTelemetry; got != nil {
+		t.Fatalf("a platform with no kind must carry no entry, got %+v", got)
+	}
+}
+
+// TestASavedTelemetryPolicyReachesTheNextTokenResponse: the admin save of the
+// client_telemetry section invalidates this cache (admin handler), so the
+// next token response carries the saved policy without a restart and without
+// waiting for CacheTTL.
+func TestASavedTelemetryPolicyReachesTheNextTokenResponse(t *testing.T) {
+	loader := &fakeLoader{policy: platformconfig.DefaultNativeClientPolicy()}
+	svc := NewWithLoader(loader.load, nil)
+	now := time.Unix(1_000, 0)
+	svc.SetClock(func() time.Time { return now })
+	ctx := context.Background()
+	desktopPolicy := func() string {
+		body := map[string]any{}
+		if err := svc.Decorate(ctx, "ai.elitea.desktop", "macos", body); err != nil {
+			t.Fatal(err)
+		}
+		return body["client_policy"].(platformconfig.NativeClientPolicy).ClientTelemetry.Policy
+	}
+	if got := desktopPolicy(); got != platformconfig.TelemetryDefaultOff {
+		t.Fatalf("default desktop policy = %q", got)
+	}
+	loader.policy.Telemetry.Desktop = platformconfig.TelemetryForbidden
+	svc.Invalidate() // what the admin save of client_telemetry calls
+	if got := desktopPolicy(); got != platformconfig.TelemetryForbidden {
+		t.Fatalf("after a save the next token response carries %q, want forbidden", got)
 	}
 }

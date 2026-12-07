@@ -71,6 +71,7 @@ import (
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/clienttelemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -380,4 +381,21 @@ func (h *Handler) holdsMaintenanceBypass(ctx context.Context) bool {
 	// a narrow administration permission reaches only its own routes during a
 	// window, so its holder does not bypass the window.
 	return adminaccess.AdmitsDuringMaintenance(resolution.Permissions)
+}
+
+// clientTelemetryEntry is the caller's client telemetry entry (ADR-0058 §12,
+// E9.1a) for the platform settings response (clienttelemetry.EntryForCaller):
+// a browser session, and a caller with no client kind, gets the web entry; a
+// desktop or mobile session its own kind's, so the desktop build of the web
+// application never runs under the web policy; a native session of no known
+// kind gets forbidden. A store that cannot be read answers forbidden, never
+// a default that may be more permissive than what the administrator saved.
+func (h *Handler) clientTelemetryEntry(ctx context.Context) platformconfig.ClientTelemetry {
+	policy, err := platformconfig.LoadClientTelemetryPolicy(ctx, h.pool)
+	if err != nil {
+		slog.ErrorContext(ctx, "platform_settings: client telemetry read failed; reporting forbidden", "err", err)
+		policy = platformconfig.UnreadableClientTelemetryPolicy()
+	}
+	user, ok := auth.UserFromContext(ctx)
+	return clienttelemetry.EntryForCaller(policy, user, ok)
 }
