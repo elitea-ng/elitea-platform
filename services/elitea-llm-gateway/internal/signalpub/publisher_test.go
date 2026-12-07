@@ -269,8 +269,11 @@ func TestRefusedAndFailedPublishesMoveTheFailureCounterByType(t *testing.T) {
 	p2.Publish(testSignal(t, 2, "egress.host_refused"))
 	waitFor(t, func() bool { return countOf(p2.Failed(), "egress.host_refused", ReasonError) == 1 })
 
-	p3 := newTestPublisher(t, Config{Transport: func() Transport { return nil }})
+	clock := newFakeClock()
+	p3 := newTestPublisher(t, Config{Transport: func() Transport { return nil }, Clock: clock.Now, FlushInterval: -1})
 	p3.Publish(testSignal(t, 3, "access.authn_failed"))
+	clock.advance(time.Second)
+	p3.Flush()
 	waitFor(t, func() bool { return countOf(p3.Failed(), "access.authn_failed", ReasonNoNATS) == 1 })
 
 	for _, ty := range types {
@@ -440,12 +443,19 @@ func TestASlowAgentLookupDoesNotThrottlePublishing(t *testing.T) {
 // queued, and it is published before the volume signals queued before it.
 func TestAVolumeFloodNeverTakesTheRoomOfADetection(t *testing.T) {
 	tr := &fakeTransport{block: make(chan struct{}), entered: make(chan struct{}, 1)}
-	p := newTestPublisher(t, Config{Transport: func() Transport { return tr }, BufferSize: 3, Workers: 1})
-	p.Publish(testSignal(t, 0, "resource.rate_limited"))
+	clock := newFakeClock()
+	p := newTestPublisher(t, Config{Transport: func() Transport { return tr }, BufferSize: 3, Workers: 1, Clock: clock.Now, FlushInterval: -1})
+	// Each refusal is another user's, so none folds into another
+	// (aggregate.go); the second boundary hands them to the queue.
+	p.Publish(keyed(testSignal(t, 0, "resource.rate_limited"), 0))
+	clock.advance(time.Second)
+	p.Flush()
 	<-tr.entered
 	for n := 1; n <= 100; n++ {
-		p.Publish(testSignal(t, n, "resource.rate_limited"))
+		p.Publish(keyed(testSignal(t, n, "resource.rate_limited"), n))
 	}
+	clock.advance(time.Second)
+	p.Flush()
 	if got := countOf(p.Dropped(), "resource.rate_limited", ReasonBufferFull); got != 97 {
 		t.Fatalf("rate_limited buffer_full drops = %d, want 97", got)
 	}
@@ -468,13 +478,16 @@ func TestAVolumeFloodNeverTakesTheRoomOfADetection(t *testing.T) {
 func TestABusyDetectionQueueDoesNotStarveTheVolumeQueue(t *testing.T) {
 	const size = 3 * volumeTurnAfter
 	tr := &fakeTransport{block: make(chan struct{}), entered: make(chan struct{}, 1)}
-	p := newTestPublisher(t, Config{Transport: func() Transport { return tr }, BufferSize: size, Workers: 1})
+	clock := newFakeClock()
+	p := newTestPublisher(t, Config{Transport: func() Transport { return tr }, BufferSize: size, Workers: 1, Clock: clock.Now, FlushInterval: -1})
 	p.Publish(testSignal(t, 0, "content.secret"))
 	<-tr.entered
 	for n := 1; n <= size; n++ {
 		p.Publish(testSignal(t, n, "content.secret"))
-		p.Publish(testSignal(t, 1000+n, "resource.rate_limited"))
+		p.Publish(keyed(testSignal(t, 1000+n, "resource.rate_limited"), n))
 	}
+	clock.advance(time.Second)
+	p.Flush()
 	close(tr.block)
 	waitFor(t, func() bool { return len(tr.published()) == 2*size+1 })
 	run, volumeSeen := 0, 0

@@ -16,11 +16,18 @@ description = "The document extraction sidecar of the Rust indexing worker: PDF 
 # The extractor, WITH the formats behind `documents` (xberg: PDF, Office,
 # spreadsheets, e-mail, e-books). No `html`: HTML is text to the worker.
 elitea-doc-extract = { path = "../../libs/rust/doc-extract", features = ["documents"] }
-# The socket binder and the cgroup reader only. NO default features: the
-# sidecar's engine server (tonic) and the OTLP exporter (reqwest) stay out of
-# this binary, so nothing in it can open a network connection — it reads
-# untrusted documents and should have nowhere to send anything.
-elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar", default-features = false }
+# The socket binder, the cgroup reader and span export (`telemetry`). NOT the
+# default features: the sidecar's engine server and its trace layer stay
+# out. The one network client this binary links is the OTLP span exporter
+# (reqwest), and it exists only while OTEL_EXPORTER_OTLP_ENDPOINT (or the
+# traces variant) names a collector (ADR-0058 E8.5, README "Network"): the
+# extractor reads untrusted documents, and without a collector it has
+# nowhere to send anything. Compose runs it with `network_mode: none`.
+elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar", default-features = false, features = ["telemetry"] }
+# `code_name`: the span's status code spelled as every other service spells
+# it. The crate's tower layers are not used here (the extractor reads no
+# trace context).
+elitea-trace-grpc = { path = "../../libs/rust/trace-grpc" }
 # The client connector over the socket (`healthcheck`, the tests).
 hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
 prost = "=0.14.4"
@@ -34,13 +41,14 @@ tonic = { version = "=0.14.9", default-features = false, features = ["channel", 
 tonic-prost = "=0.14.9"
 tower = { version = "=0.5.3", default-features = false, features = ["util"] }
 tracing = "=0.1.44"
-tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }
 
 [build-dependencies]
 protoc-bin-vendored = "=3.3.0"
 tonic-prost-build = "=0.14.9"
 
 [dev-dependencies]
+# The trace export test's OTLP/HTTP receiver reads and writes its socket.
+tokio = { version = "=1.54.1", features = ["io-util"] }
 # Writes the tests' tiny DOCX/XLSX/PPTX fixtures (stored entries, no
 # compression feature). The version xberg locks.
 zip = { version = "=9.1.3", default-features = false }

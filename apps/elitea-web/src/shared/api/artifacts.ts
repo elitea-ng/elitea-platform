@@ -26,6 +26,7 @@ import { resolveCredentialsMode } from './http';
 import { sendRaw } from './httpNative';
 import type { HttpFailure, HttpResult } from './http';
 import { boundedArtifactBlob } from './boundedArtifactBlob';
+import { httpFailure } from './supportRef';
 
 /* ── base URL ─────────────────────────────────────────────────────────────── */
 
@@ -102,7 +103,7 @@ async function parseJsonBody(response: Response): Promise<unknown> {
 async function toJsonResult(response: Response): Promise<HttpResult<unknown>> {
   const data = await parseJsonBody(response);
   if (!response.ok) {
-    return { ok: false, error: { kind: 'http', status: response.status, url: response.url, body: data } };
+    return { ok: false, error: httpFailure(response, data) };
   }
   return { ok: true, status: response.status, data, headers: response.headers };
 }
@@ -110,7 +111,7 @@ async function toJsonResult(response: Response): Promise<HttpResult<unknown>> {
 async function toBlobResult(response: Response): Promise<HttpResult<Blob>> {
   if (!response.ok) {
     const body = await parseJsonBody(response);
-    return { ok: false, error: { kind: 'http', status: response.status, url: response.url, body } };
+    return { ok: false, error: httpFailure(response, body) };
   }
   return { ok: true, status: response.status, data: await response.blob(), headers: response.headers };
 }
@@ -183,7 +184,7 @@ export async function uploadArtifactObject(params: UploadArtifactObjectParams): 
   }
   if (!response.ok) {
     const errorBody = await parseJsonBody(response);
-    return { ok: false, error: { kind: 'http', status: response.status, url: response.url, body: errorBody } };
+    return { ok: false, error: httpFailure(response, errorBody) };
   }
   // Read the answer to the end even though nothing here uses it. The API
   // answers `Cache-Control: no-store`, so the HTTP cache no longer drains an

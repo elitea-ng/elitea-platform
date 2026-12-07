@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/baggage"
 	otelcodes "go.opentelemetry.io/otel/codes"
@@ -53,11 +54,16 @@ func (s *testService) EmptyCall(ctx context.Context, _ *testgrpc.Empty) (*testgr
 }
 
 type harness struct {
-	service  *testService
-	server   *tracetest.SpanRecorder
-	client   *tracetest.SpanRecorder
-	clientTP *sdktrace.TracerProvider
-	conn     *grpc.ClientConn
+	service *testService
+	server  *tracetest.SpanRecorder
+	// serverEnded receives once for every server-side span that ends. The
+	// server span ends after the response is written, so it can end after
+	// the client call has already returned: a test waits on this rather
+	// than reading the recorder at once.
+	serverEnded chan struct{}
+	client      *tracetest.SpanRecorder
+	clientTP    *sdktrace.TracerProvider
+	conn        *grpc.ClientConn
 	// plain dials the same server with no client option.
 	plain func(t *testing.T) *grpc.ClientConn
 }
@@ -72,9 +78,12 @@ func newHarness(t *testing.T, mutual bool) *harness {
 	h := &harness{
 		service: &testService{},
 		server:  tracetest.NewSpanRecorder(),
-		client:  tracetest.NewSpanRecorder(),
+		// Buffered beyond what any test ends, so OnEnd never blocks.
+		serverEnded: make(chan struct{}, 64),
+		client:      tracetest.NewSpanRecorder(),
 	}
-	serverTP := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(h.server))
+	serverTP := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(h.server),
+		sdktrace.WithSpanProcessor(endSignal{ended: h.serverEnded}))
 	h.clientTP = sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(h.client))
 	t.Cleanup(func() {
 		_ = serverTP.Shutdown(context.Background())
@@ -118,8 +127,14 @@ func newHarness(t *testing.T, mutual bool) *harness {
 	return h
 }
 
+// onlyServerSpan waits for the call's server span to end, then answers it.
 func (h *harness) onlyServerSpan(t *testing.T) sdktrace.ReadOnlySpan {
 	t.Helper()
+	select {
+	case <-h.serverEnded:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the server span never ended")
+	}
 	spans := h.server.Ended()
 	if len(spans) != 1 {
 		t.Fatalf("server spans = %d, want 1", len(spans))
@@ -343,3 +358,20 @@ func TestAPlaintextPeerIsNotVerified(t *testing.T) {
 		t.Fatal("a plaintext peer parented the call")
 	}
 }
+
+// endSignal is a span processor that reports each span's end on a channel
+// (registered after the recorder, so the span is in the recorder by then).
+type endSignal struct{ ended chan<- struct{} }
+
+func (endSignal) OnStart(context.Context, sdktrace.ReadWriteSpan) {}
+
+func (e endSignal) OnEnd(sdktrace.ReadOnlySpan) {
+	select {
+	case e.ended <- struct{}{}:
+	default:
+	}
+}
+
+func (endSignal) Shutdown(context.Context) error { return nil }
+
+func (endSignal) ForceFlush(context.Context) error { return nil }

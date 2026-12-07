@@ -23,7 +23,7 @@
  * that was never given the capability cannot exercise it.
  */
 import { createHttpClient, type HttpFailure } from '@/shared/api/http';
-import { getConfig } from '@/shared/config';
+import { clientTraceContextEnabled, getConfig } from '@/shared/config';
 
 /** One part of a shared message: text/canvas content, or a named attachment. */
 interface SharedChatItem {
@@ -81,7 +81,7 @@ function anonymousClient(): ReturnType<typeof createHttpClient> | undefined {
   if (config.status !== 'ok') return undefined;
   // No `reauthenticate`: see the module doc. `credentials` still follows the
   // client default so the unlock grant cookie rides the subsequent view.
-  return createHttpClient({ baseUrl: config.config.vite_server_url });
+  return createHttpClient({ baseUrl: config.config.vite_server_url, tracingEnabled: clientTraceContextEnabled() });
 }
 
 function statusOf(error: HttpFailure): number | undefined {

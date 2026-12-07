@@ -32,6 +32,7 @@ use elitea_doc_extractor::pb::document_extract_service_client::DocumentExtractSe
 use elitea_doc_extractor::pb::document_extract_service_server::DocumentExtractServiceServer;
 use elitea_doc_extractor::service::{ExitProcess, Extractor, MAX_MESSAGE_BYTES, is_healthy};
 use elitea_engine_sidecar::cgroup::Cgroup;
+use elitea_engine_sidecar::telemetry;
 use hyper_util::rt::TokioIo;
 use tokio_stream::wrappers::UnixListenerStream;
 use tonic::transport::{Endpoint, Server, Uri};
@@ -130,12 +131,21 @@ async fn probe(
 }
 
 async fn serve() -> ExitCode {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .try_init();
+    // Log lines on stderr as before, and the spans of the Extract calls over
+    // OTLP only while the deployment names a collector (ADR-0058 E8.5): no
+    // endpoint, no exporter and no connection. The events inside the spans
+    // (file names, skip details) are never exported.
+    let telemetry = telemetry::init_spans_only(
+        "elitea-doc-extractor",
+        &[elitea_doc_extractor::service::TRACE_TARGET],
+    );
+    let exporting = telemetry.exporting();
+    let code = serve_with(exporting).await;
+    telemetry.shutdown().await;
+    code
+}
+
+async fn serve_with(span_export: bool) -> ExitCode {
     let Some(mut config) = config() else {
         return ExitCode::FAILURE;
     };
@@ -170,6 +180,7 @@ async fn serve() -> ExitCode {
         concurrency = config.capacity.concurrency,
         slot_wait_ms = u64::try_from(config.capacity.slot_wait.as_millis()).unwrap_or(u64::MAX),
         peer_uids = ?config.peer_uids,
+        span_export,
         "elitea-doc-extractor serving"
     );
     let service = Extractor::new(

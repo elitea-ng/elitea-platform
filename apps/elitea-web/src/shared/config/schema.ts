@@ -54,6 +54,14 @@ export const ConfigSchema = z.object({
   vite_socket_path: z.string().optional(),
   vite_public_project_id: z.string(),
   allow_project_own_llms: z.unknown().optional().default(true),
+  /**
+   * Send W3C trace context (`traceparent`) with API requests (ADR-0058
+   * E8.13a). Off unless a source says `true` or `"true"`: docker-entrypoint.sh
+   * writes the string from `VITE_CLIENT_TRACE_CONTEXT`. Read through
+   * `clientTraceContextEnabled`, never directly. Optional with no default, so
+   * a deployment that does not set it resolves exactly the keys it did before.
+   */
+  client_trace_context: z.unknown().optional(),
 });
 
 /** The typed, frozen object config consumers receive. */

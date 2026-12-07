@@ -326,7 +326,7 @@ export function ApplicationAnswer({
             </>
           )}
 
-          {!!exception && <FailureReference messageId={messageId} code={answer.failureCode} supportRef={answer.taskId ?? answer.threadId} />}
+          {!!exception && <FailureReference messageId={messageId} code={answer.failureCode} supportRef={answer.taskId ?? answer.threadId} error={exception} />}
 
           <AnswerAttachments messageItems={answer.messageItems} toolActions={toolActions} isProcessing={isProcessing} projectId={feedbackProjectId} onOpenFileInCanvas={onOpenFileInCanvas} />
 

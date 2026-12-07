@@ -31,8 +31,8 @@ type Executor interface {
 // subject surrogates, its coalescing windows (the break-glass types of
 // R2.4 that coalesce need the windows), the rule counters and fires of
 // the rule evaluator (E1.14a, which every production ingester has as its
-// counter hook) and the legal hold columns every append writes (E0.7c),
-// each with a probe that is true once it is applied.
+// counter hook), the legal hold columns every append writes (E0.7c) and
+// the trace id column (E8.24), each with a probe that is true once it is applied.
 var ledgerMigrations = []struct{ file, probe string }{
 	{"shared/0294_security_signal_ledger.sql", `SELECT to_regclass('elitea_runtime.security_signals') IS NOT NULL`},
 	{"shared/0295_security_signal_subjects.sql", `SELECT to_regclass('elitea_runtime.security_signal_subjects') IS NOT NULL`},
@@ -40,6 +40,9 @@ var ledgerMigrations = []struct{ file, probe string }{
 	{"shared/0298_security_signal_rule_counters.sql", `SELECT to_regclass('elitea_runtime.security_signal_rule_fires') IS NOT NULL`},
 	{"shared/0308_security_signal_legal_hold.sql", `SELECT EXISTS (SELECT 1 FROM information_schema.columns
 	  WHERE table_schema = 'elitea_runtime' AND table_name = 'security_signals' AND column_name = 'actor_agent_id')`},
+	// The trace id column every append writes (E8.24).
+	{"shared/0323_security_signal_trace_id.sql", `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+	  WHERE table_schema = 'elitea_runtime' AND table_name = 'security_signals' AND column_name = 'trace_id')`},
 }
 
 // ApplyLedger applies the signal ledger migrations to a fixture database

@@ -1,7 +1,7 @@
 import { RouterProvider } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useState } from 'react';
 
-import { getConfig, MissingEnvPage } from '@/shared/config';
+import { clientTraceContextEnabled, getConfig, MissingEnvPage } from '@/shared/config';
 import { configureGeneratedClient } from '@/shared/api/generated/mutator';
 import { createAuthPopupController } from '@/shared/api/auth';
 import { createRealtimeStatusStore, RealtimeStatusContext } from '@/shared/api/sse';
@@ -282,6 +282,8 @@ export function App() {
     // reference: the flight slot is closure state on that one object, so it
     // must stay the receiver (and `typescript(unbound-method)` says so too).
     reauthenticate: () => authPopup.reauthenticate(),
+    // The deployment's `client_trace_context` switch (ADR-0058 E8.13a).
+    tracingEnabled: clientTraceContextEnabled(),
   });
 
   return (

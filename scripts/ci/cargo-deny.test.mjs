@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { EXCLUDED, MINIMUM_LOCKS, ignoreProblems, main, workspacesToScan } from "./cargo-deny.mjs";
+import { EXCLUDED, MINIMUM_LOCKS, advisoryDbDir, advisoryDbPresent, ignoreProblems, main, workspacesToScan } from "./cargo-deny.mjs";
 
 const locks = (n) => Array.from({ length: n }, (_, i) => `services/s${i}/Cargo.lock`);
 
@@ -46,12 +46,38 @@ test("main stops at the first problem and runs cargo deny per workspace otherwis
     return { status: 0 };
   };
   const root = path.resolve(import.meta.dirname, "..", "..");
-  assert.equal(main({ root, run, out: () => {}, err: () => {}, today: new Date("2026-11-19T00:00:00Z") }), 0);
-  assert.equal(calls.filter((c) => c.startsWith("cargo deny")).length, MINIMUM_LOCKS);
+  assert.equal(main({ root, run, out: () => {}, err: () => {}, today: new Date("2026-11-19T00:00:00Z"), dbPresent: () => true }), 0);
+  assert.equal(calls.filter((c) => c.includes(" check ")).length, MINIMUM_LOCKS);
+  assert.equal(calls.filter((c) => c.endsWith(" fetch index")).length, MINIMUM_LOCKS);
   assert.ok(calls.some((c) => c.includes("-A unlicensed")));
+  // The database is fetched once by the workflow; no check fetches it again.
+  // cargo-deny 0.20: the global --offline sits before the subcommand.
+  assert.ok(calls.filter((c) => c.includes(" check ")).every((c) => c.includes("--offline check ")));
   // A failing workspace fails the run but every workspace is still scanned.
   const failing = (cmd, args) => (cmd === "git" ? run(cmd, args) : { status: args.some((a) => a.includes("s1/")) ? 1 : 0 });
-  assert.equal(main({ root, run: failing, out: () => {}, err: () => {}, today: new Date("2026-11-19T00:00:00Z") }), 1);
+  assert.equal(main({ root, run: failing, out: () => {}, err: () => {}, today: new Date("2026-11-19T00:00:00Z"), dbPresent: () => true }), 1);
+});
+
+test("without a fetched advisory database no check runs and the error says why", () => {
+  const calls = [];
+  const errors = [];
+  const run = (cmd, args) => {
+    calls.push([cmd, ...args].join(" "));
+    if (cmd === "git") return { stdout: [...locks(MINIMUM_LOCKS), ...EXCLUDED.keys()].join("\n") };
+    return { status: 0 };
+  };
+  const root = path.resolve(import.meta.dirname, "..", "..");
+  assert.equal(main({ root, run, out: () => {}, err: (e) => errors.push(e), today: new Date("2026-11-19T00:00:00Z"), dbPresent: () => false }), 1);
+  assert.equal(calls.filter((c) => c.startsWith("cargo deny")).length, 0);
+  assert.ok(errors.some((e) => /no advisory database under .*advisory-dbs.*fetch db/.test(e)), errors.join("\n"));
+});
+
+test("the advisory database location follows CARGO_HOME, and an empty or missing directory is no database", () => {
+  assert.equal(advisoryDbDir({ CARGO_HOME: "/c" }), path.join("/c", "advisory-dbs"));
+  assert.equal(advisoryDbDir({ HOME: "/h" }), path.join("/h", ".cargo", "advisory-dbs"));
+  assert.equal(advisoryDbPresent("/x", () => ["github.com-2f857891b7f43c59"]), true);
+  assert.equal(advisoryDbPresent("/x", () => []), false);
+  assert.equal(advisoryDbPresent("/x", () => { throw new Error("ENOENT"); }), false);
 });
 
 test("deny.toml in the repository has only live, dated ignores", () => {
