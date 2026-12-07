@@ -23,7 +23,8 @@ package securitysignal
 //     shared 0348, when the table exists): the author id is cleared, hold
 //     or not. The change stays in the audit trail.
 //  4. The client telemetry window (decision 12, epic E9) clears the user's
-//     entries through TelemetryWindowCleaner; nothing implements it yet.
+//     entries through TelemetryWindowCleaner (repos.ClientTelemetryRecent,
+//     E9.1c, shared 0347).
 //  5. With an active `user` hold the mapping row is KEPT and marked
 //     erasure_pending: it serves the hold and nothing else (Resolve), and
 //     the clear client keys on the person's access.* rows stay with the
@@ -55,7 +56,8 @@ var ErrErasureFailed = errors.New("security signal erasure failed")
 
 // TelemetryWindowCleaner clears deleted users' entries of the recent client
 // telemetry window (ADR-0058 decision 12) in the account-delete
-// transaction. Epic E9 implements it; until then the eraser has none.
+// transaction. repos.ClientTelemetryRecent implements it (E9.1c); Main
+// wires it into the eraser.
 type TelemetryWindowCleaner interface {
 	ClearUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) error
 }
@@ -118,7 +120,7 @@ func (c ReviewColumns) reviewerRowsSQL() string {
 type ErasureConfig struct {
 	// Reviews overrides DefaultReviewColumns (tests).
 	Reviews *ReviewColumns
-	// Telemetry clears the client telemetry window; nil until E9.
+	// Telemetry clears the client telemetry window; nil clears nothing.
 	Telemetry TelemetryWindowCleaner
 }
 

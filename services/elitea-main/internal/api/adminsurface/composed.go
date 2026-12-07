@@ -29,6 +29,7 @@ import (
 	v2retention "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/retention"
 	v2safety "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/safety"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
+	v2telemetry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -151,6 +152,10 @@ func ComposedRouter() (Composed, error) {
 		// The rules API (ADR-0058 E5.13a) over the platform rule set and the
 		// refused pool, as cmd/elitea-main composes it.
 		SecuritySignalRules: surfaceSignalRules(pool),
+		// The client telemetry route (ADR-0058 E9.1c) is mounted either way
+		// and makes no administration decision; production's sink forwards
+		// to the collector and writes the recent window, this one discards.
+		ClientTelemetrySink: v2telemetry.NopSink{},
 		// No database holds a maintenance window here: a variant with
 		// Maintenance set opens one for its own requests.
 		MaintenanceState: MaintenanceState,

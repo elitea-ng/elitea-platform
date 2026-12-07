@@ -16,8 +16,8 @@
 {{- $env := .Values.main.env | default dict }}
 {{- $listener := index $env "ELITEA_AUDIT_EXPORT_METRICS_ADDR" }}
 {{- $exportConfigured := or (index $env "ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT") (index $env "ELITEA_AUDIT_EXPORT_WEBHOOK_URL") }}
-{{- $exportScrapes := and $exportConfigured $export.metrics.podMonitor.enabled }}
-{{- $ownPodMonitor := and $listener (not $exportScrapes) $safety.podMonitor.enabled }}
+{{- $exportScrapes := and $exportConfigured (include "elitea.monitoring.on" (dict "ctx" . "pm" $export.metrics.podMonitor)) }}
+{{- $ownPodMonitor := and $listener (not $exportScrapes) (include "elitea.monitoring.on" (dict "ctx" . "pm" $safety.podMonitor)) }}
 {{- $scraped := eq (include "elitea-main.metricsScraped" .) "true" }}
 {{- if $ownPodMonitor }}
 # Scrapes elitea-main's GET /metrics on the audit-metrics port for the runtime

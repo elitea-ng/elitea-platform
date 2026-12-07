@@ -1620,12 +1620,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// ADR-0058 E11.6a). 0341 to 0344 belong to other open work. No
 	// permission.
 	//
+	// 347: shared/0347_client_telemetry_recent.sql, the table
+	// elitea_runtime.client_telemetry_recent: the bounded recent window of
+	// scrubbed client error reports (at most 5 000 rows and 7 days, trimmed
+	// on insert by repos.ClientTelemetryRecent), with an index on user_id
+	// for the account delete's erasure and one on (received_at, id) for the
+	// trim (issue 2698, ADR-0058 E9.1c). 0346 belongs to other open work.
+	// No permission.
+	//
 	// 348: shared/0348_security_signal_rules.sql, the table
 	// elitea_runtime.security_signal_rules: one row per tuned correlation
 	// rule (enabled, threshold, window, minimum confidence, params, the
 	// reserved responses, the notification route, the author); a rule with
 	// no row runs with its code defaults and a reset deletes the row (issue
-	// 2415, ADR-0058 E5.13a). 0346 and 0347 belong to other open work. No
+	// 2415, ADR-0058 E5.13a). 0346 belongs to other open work. No
 	// permission.
 	require.EqualValues(t, 348, Head(shared))
 

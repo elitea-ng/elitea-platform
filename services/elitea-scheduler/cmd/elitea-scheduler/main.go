@@ -75,6 +75,9 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	// ADR-0058 E8.23: the pool's statistics on the health port's /metrics,
+	// under pool="scheduler"; stopped before the pool closes.
+	defer registerPoolMetrics(obsProvider, pool)()
 
 	if err := pool.Ping(ctx); err != nil {
 		slog.Error("database unreachable", "err", err)

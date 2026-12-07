@@ -8,7 +8,7 @@
 {{- $export := .Values.main.auditExport }}
 {{- $env := .Values.main.env | default dict }}
 {{- $configured := or (index $env "ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT") (index $env "ELITEA_AUDIT_EXPORT_WEBHOOK_URL") }}
-{{- $podMonitor := and $configured $export.metrics.podMonitor.enabled }}
+{{- $podMonitor := and $configured (include "elitea.monitoring.on" (dict "ctx" . "pm" $export.metrics.podMonitor)) }}
 {{- if $podMonitor }}
 # Scrapes the audit export's GET /metrics (main.auditExport.metrics.port).
 apiVersion: monitoring.coreos.com/v1

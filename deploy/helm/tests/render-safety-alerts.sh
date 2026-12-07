@@ -42,23 +42,23 @@ kinds() { { grep -E '^kind: ' || true; } | sort | tr '\n' ' '; }
 
 fail() { echo "render-safety-alerts: $*" >&2; exit 1; }
 
-got="$(render --api-versions monitoring.coreos.com/v1 | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' | kinds)"
 [ "$got" = "kind: PodMonitor kind: PrometheusRule " ] || fail "default render: want a PodMonitor and a PrometheusRule, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 \
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' \
   --set-string main.env.ELITEA_AUDIT_EXPORT_WEBHOOK_URL=https://siem.example.invalid/events | kinds)"
 [ "$got" = "kind: PrometheusRule " ] || fail "with the audit exporter: want the rule and no second PodMonitor, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 --set-string main.env.ELITEA_AUDIT_EXPORT_METRICS_ADDR= | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set-string main.env.ELITEA_AUDIT_EXPORT_METRICS_ADDR= | kinds)"
 [ -z "$got" ] || fail "with the listener off: want nothing, got '$got'"
 
 got="$(render | kinds)"
 [ -z "$got" ] || fail "without the Operator API: want nothing, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 --set main.safetyAlerts.prometheusRule.enabled=false | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set main.safetyAlerts.prometheusRule.enabled=false | kinds)"
 [ "$got" = "kind: PodMonitor " ] || fail "with the rule off: want the PodMonitor only, got '$got'"
 
-render --api-versions monitoring.coreos.com/v1 > "$TMP/render.yaml"
+render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' > "$TMP/render.yaml"
 if grep -nE 'project|application_id|agent_id' "$TMP/render.yaml" | grep -E 'by \(|\{.*(project|application)' >/dev/null; then
   fail "a rule groups or filters by a project or an agent label"
 fi

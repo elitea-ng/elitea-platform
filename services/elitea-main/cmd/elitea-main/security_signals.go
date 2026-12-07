@@ -25,6 +25,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/egresssink"
@@ -509,10 +510,12 @@ func egressSignalSink(s *securitySignals, db securitysignal.TxBeginner) egresssi
 
 // securitySignalEraser is the erasure the admin account delete runs in its
 // transaction (ADR-0058 E0.7d1). It needs no key, so it is wired whether or
-// not the signal keys are present: a deleted person is always erased. The
-// client telemetry window (decision 12) has no cleaner until epic E9.
+// not the signal keys are present: a deleted person is always erased. It
+// clears the person's entries of the client telemetry window (decision 12,
+// E9.1c) in the same transaction; the cleaner writes through that
+// transaction, so it needs no pool of its own.
 func securitySignalEraser() admin.SignalEraser {
-	return securitysignal.NewEraser(securitysignal.ErasureConfig{})
+	return securitysignal.NewEraser(securitysignal.ErasureConfig{Telemetry: repos.NewClientTelemetryRecent(nil)})
 }
 
 // bootDigestSinkVariables are the ELITEA_AUDIT_EXPORT_* variables that

@@ -1,0 +1,7 @@
+{{- if and .Values.worker.enabled (include "elitea-worker.metricsEnabled" .) }}
+{{- /* Scrapes the worker's GET /metrics (ADR-0058 E8.9) on its metrics port
+       (ADR-0058 E8.14). Rendered only while the port is declared
+       (worker.metrics.enabled), where the Operator is served and the
+       monitoring switch is on for the worker (elitea.monitoring.on). */ -}}
+{{- include "elitea.scaling.podMonitor" (dict "ctx" . "v" .Values.worker "name" (include "elitea-worker.fullname" .) "labels" (include "elitea-worker.labels" .) "selector" (printf "%s\napp.kubernetes.io/component: worker" (include "elitea-worker.selectorLabels" .)) "port" "metrics" "path" "/metrics") }}
+{{- end }}

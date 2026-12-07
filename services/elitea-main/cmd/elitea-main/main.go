@@ -389,6 +389,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer pool.Close()
+	// ADR-0058 E8.23: the pool's statistics on the metrics listener; stopped
+	// before the pool closes (defers run in reverse order).
+	defer registerMainPoolMetrics(pool)()
 	enableProvisionalGrants(ctx, pool, logger)
 	// The security signal keys (ADR-0058 E0.14a): read again on a timer, and
 	// a dropped episode raised while the deployment key is missing. Deferred
@@ -3334,6 +3337,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// rows for as long as a message can wait in the stream.
 	retentionAdmin := v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)).
 		WithSignalStreamWindow(securitySignalStreamWindow(os.LookupEnv))
+	// The client telemetry sinks (ADR-0058 E9.1c) outlive the HTTP drain:
+	// stop runs when run returns, after serveApplication drained the server
+	// and before the deferred pool close.
+	clientTelemetry := newClientTelemetrySinks(pool)
+	defer clientTelemetry.stop(clientTelemetryStopTimeout)
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
@@ -3397,6 +3405,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ContentControlsCache:          runSafetySections.contentControls,
 		SecuritySignalOverridesCache:  securitySignalOverridesCache(installedSecuritySignals.Load()),
 		SecuritySignalEraser:          securitySignalEraser(),
+		ClientTelemetrySink:           clientTelemetry.sink,
 		AgentToolsCache:               runSafetySections.agentTools,
 		NativeAccess:                  native.validator,
 		NativeSecureCookies:           os.Getenv("COOKIE_SECURE") != "false",
