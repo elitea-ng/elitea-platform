@@ -345,6 +345,7 @@ mod tests {
             code: code.into(),
             message: String::new(),
             limit: None,
+            support_ref: None,
         };
         assert!(retryable(&error(None, "network")));
         assert!(retryable(&error(None, "timeout")));

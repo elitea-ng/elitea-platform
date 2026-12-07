@@ -325,6 +325,8 @@ func newDirectoryPool(t *testing.T) *pgxpool.Pool {
 		"../../migrations/shared/0117_browser_sessions.sql",
 		"../../migrations/shared/0200_browser_session_lifecycle.sql",
 		"../../migrations/shared/0141_native_auth.sql",
+		// Revoking a device deletes its assembler key (ADR-0058 E9.10a).
+		"../../migrations/shared/0333_native_device_assembler_keys.sql",
 	} {
 		migration, err := os.ReadFile(file)
 		require.NoError(t, err, "the migration file must be readable: this test proves IT, not a copy of it")

@@ -174,11 +174,15 @@ type TypeAttribute struct {
 // lands, a signal of the type is exported as a Detection Finding. The list
 // can only shrink: table_test.go fails on an entry whose attribute has a
 // source, and on a missing attribute with no entry.
+//
+// resource.cap_reached (produced by E3.7a, #2377) has no inbound call: the
+// wall and spend caps are Main's own cancels, the worker's cap a settled
+// frame. Its class is decided in #3316.
 var Pending = map[TypeAttribute]int{
 	{"resource.rate_limited", "src_endpoint"}:    2567,
 	{"resource.budget_exceeded", "src_endpoint"}: 2567,
-	{"resource.cap_reached", "api"}:              2377,
-	{"resource.cap_reached", "src_endpoint"}:     2377,
+	{"resource.cap_reached", "api"}:              3316,
+	{"resource.cap_reached", "src_endpoint"}:     3316,
 	{"egress.host_refused", "dst_endpoint"}:      2372,
 	{"egress.host_refused", "src_endpoint"}:      2372,
 	{"egress.volume_limit", "dst_endpoint"}:      2372,

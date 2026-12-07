@@ -734,8 +734,9 @@ func lockFamily(ctx context.Context, tx pgx.Tx, sessionID string) (familyRow, er
 
 // revokeFamily revokes one family inside the caller's transaction: the row is
 // marked revoked and its anchor cleared; the ADR-0018 binding and the anchor
-// row are deleted. It reports whether a live family was revoked (false:
-// already revoked or unknown).
+// row are deleted, and so is the device's assembler key (ADR-0058 E9.10a). It
+// reports whether a live family was revoked (false: already revoked or
+// unknown).
 //
 // The family's ACCESS TOKENS ARE KEPT until they expire (the retention sweeper
 // removes them): they can no longer authenticate — the validator reads the
@@ -778,6 +779,11 @@ func revokeFamily(ctx context.Context, tx pgx.Tx, sessionID, reason string, revo
 	if _, err := tx.Exec(ctx, `
 		UPDATE elitea_auth.native_refresh_tokens SET successor_sealed = NULL
 		WHERE session_id = $1 AND successor_sealed IS NOT NULL`, sessionID); err != nil {
+		return false, err
+	}
+	// A revoked device keeps no assembler key (ADR-0058 E9.10a): the session
+	// row stays for the registry, the key goes in the same transaction.
+	if err := deleteAssemblerKeyTx(ctx, tx, sessionID); err != nil {
 		return false, err
 	}
 	return true, nil

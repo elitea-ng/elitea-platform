@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Modelo próprio (nuvem)",
   "workspace.settings.modelPinned": "{{model}} (fixado)",
   "workspace.settings.context": "Contexto",
-  "workspace.model.own": "Modelo próprio do agente ({{model}})"
+  "workspace.model.own": "Modelo próprio do agente ({{model}})",
+  "workspace.turnError.noSupportRef": "Não há referência de suporte disponível para esta falha. Informe ao seu administrador o código do erro, o ID de execução quando exibido e o horário em que ocorreu."
 }

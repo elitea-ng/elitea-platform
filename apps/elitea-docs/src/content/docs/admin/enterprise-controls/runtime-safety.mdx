@@ -120,6 +120,12 @@ Every create and resume is written to the audit trail (`centry.audit_events`) as
 
 The self-test writes a `schedule` event with the action `safety.kill_switch.selftest`, for example the entity name `refused=true resumed=true stop_latency_ms=3`, and `is_error` set when a pass fails. The table `elitea_runtime.execution_suspensions` keeps every suspension with its reason, the user who created it, the time, the number of runs it cancelled, and who resumed it, when, and why. Rows are not deleted.
 
+Each suspension start and each end is also a security signal, `resource.suspended`, written in the transaction that writes the row (a start) or stamps it resumed (an end), whoever wrote it: an administrator, the circuit breaker, a certification lapse, the dismissal ladder or the self-test. The labels are `phase:start` or `phase:end`, `scope:` (`platform`, `project`, `agent`, `toolkit_type`), `source:` (`manual`, `breaker`, `certification`, `dismissal`, `self_test`) and `resume_requires:`. A project or agent suspension is in its project's partition and an agent suspension names the agent; a platform or toolkit type suspension is in the platform partition. A person who suspended or resumed is the actor (a surrogate); a system source names no person. The free-text reason and the breaker's detail are never in the signal. A start is `high`; an end is `info` and never pages. A duplicate start and a resume of a row already resumed write no signal. See [Security signal types](/reference/security-signal-types).
+
+The self-test's own suspension starts and ends every day, so its start is `info` too. Only the self-test writes the source `self_test`, and only on its synthetic agent: a suspension created through the routes is always `manual`, and a row that claims `self_test` on any other target is rated as a manual one. When a pass fails, including when its synthetic suspension cannot be resumed or an earlier pass left it active, the self-test raises `platform.kill_switch_selftest_failed` at `high` with the label `reason:` (`suspend_failed`, `not_refused`, `slo_exceeded`, `resume_failed`, `still_refused`, `left_active`, `stale_row`).
+
+A signal that cannot be stored never fails the suspension or the resume: it is written under a savepoint, and a refusal or a failure is counted and dropped.
+
 ### Customer responsibility
 
 - Decide who in your organization can stop and resume execution, and give `safety.suspend` only to those people. Remove it from project roles if only the platform team may stop agents.
@@ -249,6 +255,8 @@ The Helm chart ships these alerts in a PrometheusRule wherever the Prometheus Op
 | `EliteaExecutionSuspensionsActive` | warning | An agent, project or toolkit type suspension stays active for `main.safetyAlerts.prometheusRule.activeFor` (default 30 minutes) |
 | `EliteaAgentBreakerPassFailing` | warning | 5 or more passes failed in 15 minutes |
 
+Each trip is also a `high` security signal, `resource.breaker_tripped`, in the same transaction as the suspension and its audit event. It names the agent (its application id) in the agent's project and carries the rule as labels: `rule:` (`error_rate`, `spend_per_hour`, `tool_failure_streak`, `runs_per_hour`), `unit:`, `observed:` and `threshold:` (an integer or a number with two decimals). A `tool_failure_streak` trip also writes `tool.failure_streak` (`low`) with the tool name (`tool:`) and the run. The suspension the trip writes gives its own `resource.suspended` (source `breaker`), so a trip is two signals of different types. A trip that finds the agent already suspended writes no signal. The `Reason` sentence is not in any signal. A signal that cannot be stored is counted and dropped under a savepoint: the suspension, the audit event and the trip stand.
+
 ### Customer responsibility
 
 - **Paging and on-call stay with you.** Elitea stops the agent and raises the alert. Route the alerts to your incident-management tool, and decide who is on call for agents. Elitea does not page a person.
@@ -362,6 +370,7 @@ Until an administrator saves a per-tier value, the worker applies its defaults (
 - The request's admin audit record has the action `safety.run_cap_override.granted`.
 - The metric `elitea.runtime.run_caps.reached` with the label `cap` counts the runs that Main stopped (`max_wall_seconds`, `max_spend`). The worker logs `agent_run_cap_reached` with the cap, the count and the limit for a worker cap.
 - The run's step record has the `CAP_REACHED` error and its cap.
+- Each stop is one security signal, `resource.cap_reached` (`low`), in the transaction that records it: the worker's cap when Main settles the run, the wall cap at the lease renewal that cancels the run, and the spend cap in the routine's pass, one per cancelled run. The labels are `cap:` and `stop:` (`worker`, `wall_cap`, `spend_cap`), and the signal names the run, from which Main resolves the project, the agent and the conversation. A replayed frame or a second pass over a run already cancelled adds none. A signal that cannot be stored never fails the stop.
 
 ### Customer responsibility
 
@@ -530,9 +539,11 @@ ORDER BY id;
 
 An event of the platform has the `principal_ref` `system:elitea-main`. The security audit validator refuses a value that looks like a credential (for example, a JWT or a `Bearer` value), a control character, or a value longer than 256 bytes. When a tool name, a toolkit name or an interrupt ID has such a value, the event records the digest of the value (`sha256:` and 64 hex characters) in its place. The approval is not refused because of the name. An unattended outcome has the reason `approval_required_unattended`, `approval_skipped_unattended` or `approval_timed_out`. To verify the chain, use the security audit verifier (see the [evidence guide](/admin/enterprise-controls/evidence-guide)). To send the events to your SIEM, use the [audit export](/admin/audit-trail#export-to-your-siem).
 
+A rejected decision (`outcome = rejected`) is also a security signal, `tool.approval_rejected` (`low`), derived from its audit event in the same transaction. The actor is the person who rejected (a surrogate); the labels are `path:`, `trigger_origin:`, `guardrail:`, `tool:` and `toolkit:`, and the argument digest is `evidence.digest`. The arguments, the answer and the comment are never in the signal. A desktop rejection reaches the server only with the commit of its local turn, which records it as a `decision` row (source `person`); that signal has `origin: client`, and a turn that never commits gives none. A replayed decision writes no row and no signal. Other outcomes (approved, edited, answered, timed out, cancelled, superseded, unattended) are not signals. A signal that cannot be stored never fails the decision.
+
 ### What is not enforced
 
-- A rejection in the desktop app occurs on the user's computer and sends nothing to the server. The ledger has the `pause` row of the step, and no `decision` row.
+- A rejection in the desktop app occurs on the user's computer. The server learns of it only when the app commits the turn, which records the answered question as a `decision` row (source `person`). Until then, and for a turn that never commits, the ledger has the `pause` row of the step and no `decision` row.
 - A credential authorization pause (a toolkit that needs the user to sign in) is not an approval. It is not in the ledger, and `on_approval_required` does not apply to it.
 - When a parallel or fan-out run fails for a missing approver, the members that are already running continue until the worker sees the cancellation at its next lease renewal.
 - Pauses that started before migration 0211 have no `pause` row. A decision on such a pause is recorded.

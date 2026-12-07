@@ -1524,6 +1524,7 @@ mod tests {
             status: None,
             limit: None,
             notice: Box::default(),
+            support_ref: None,
         }
         .into();
         assert_eq!(

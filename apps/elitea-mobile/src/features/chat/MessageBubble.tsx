@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { SupportReference } from '@/components/SupportReference';
 import { FONT_SCALE } from '@/constants/typeScale';
 import { useDesign } from '@/design/DesignProvider';
 import { HighlightedText } from '@/features/chat/HighlightedText';
@@ -25,6 +26,11 @@ export interface MessageBubbleProps {
   status?: string | null;
   /** Shown in the danger colour under the body. */
   error?: string | null;
+  /**
+   * The server's support reference of the failed request (ADR-0058 E8.13c):
+   * shown under `error` with Copy; nothing without an error or a reference.
+   */
+  supportRef?: string | null;
   /** Inside the bubble, under the body: files, tool steps, a retry row. */
   footer?: ReactNode;
   /** Names whose `@`/`#` tokens are set off in a plain-text body. */
@@ -66,6 +72,7 @@ export function MessageBubble({
   children,
   status,
   error,
+  supportRef,
   footer,
   highlight,
   onActions,
@@ -163,6 +170,7 @@ export function MessageBubble({
               </Text>
             </View>
           ) : null}
+          {error ? <SupportReference supportRef={supportRef} /> : null}
           {footer}
         </Pressable>
         {actions}

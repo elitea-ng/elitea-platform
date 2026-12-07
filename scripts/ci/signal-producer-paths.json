@@ -12,11 +12,31 @@
     },
     {
       "name": "egress-proxy",
-      "note": "The egress proxy's refusal signals (ADR-0058 E3.6): the aggregation, the reporter that sends them over EgressAuditService.ReportSignals and the reason-to-type table it shares with Main; the journey drives Main's ReportSignals service with marker texts in every field the proxy sends.",
+      "note": "The egress proxy's refusal signals (ADR-0058 E3.6): the aggregation, the reporter that sends them over EgressAuditService.ReportSignals and the reason-to-type table it shares with Main; the journey decodes a ReportSignals request with marker texts in every field the proxy sends (internal/egresssignal, the decoding Main's service uses) and stores it through the production sink.",
       "paths": [
         "services/elitea-egress-proxy/internal/proxy/signals.go",
         "services/elitea-egress-proxy/internal/audit/**",
-        "libs/go/egresslib/refusalsignal/**"
+        "libs/go/egresslib/refusalsignal/**",
+        "services/elitea-main/internal/egresssignal/**"
+      ]
+    },
+    {
+      "name": "runtime-safety",
+      "note": "Rejected approvals, run cap stops, breaker trips, suspension starts and ends, and kill switch self-test failures (ADR-0058 E3.7a #2377, E3.7b #2378, E3.7c #2379); registered in the journey as runtime-safety (internal/securitysignal/signaltest/runtime_safety.go).",
+      "paths": [
+        "services/elitea-main/internal/securitysignal/runtime_safety_signals.go",
+        "services/elitea-main/internal/application/safety/signal_hook.go",
+        "services/elitea-main/internal/infra/db/repos/approval_ledger.go",
+        "services/elitea-main/internal/infra/db/repos/agent_breaker.go",
+        "services/elitea-main/internal/infra/db/repos/cap_reached_presentation.go",
+        "services/elitea-main/internal/infra/db/repos/run_wall_cap.go",
+        "services/elitea-main/internal/infra/db/repos/run_caps.go",
+        "services/elitea-main/internal/infra/db/repos/execution_suspensions.go",
+        "services/elitea-main/internal/securitysignal/admin_access_signals.go",
+        "services/elitea-main/internal/infra/db/repos/agent_lifecycle.go",
+        "services/elitea-main/internal/infra/db/repos/agent_recertification.go",
+        "services/elitea-main/internal/infra/db/repos/agent_workforce_ladder.go",
+        "services/elitea-main/internal/infra/db/repos/local_turns_unattended.go"
       ]
     }
   ]
