@@ -744,6 +744,7 @@ A **detection-weakening change** is any change after which the platform detects,
 | `retention_shortened` | The platform maximum of the `security_signal` or `gateway_request_log` retention class is shortened | Yes |
 | `reconcile_window_shortened` | The gateway signal stream's maximum age is below the default | Yes |
 | `break_glass_approval_off` | Break-glass approval is switched off | Yes |
+| `markdown_images_widened` | The [markdown image host list](/admin/enterprise-controls/content-controls#markdown-image-hosts) is switched to `open`, or a host is added to it in `allowlist` mode | Yes |
 | `store_disabled`, `hmac_key_rotated`, `helm_value_changed` | The signal store is switched off, the deployment key changes, or a chart value of the signal pipeline changes between two starts | Yes, at start-up (see [Changes between two starts](#changes-between-two-starts-and-the-security-contact)) |
 | `rule_disabled`, `rule_threshold_raised`, `rule_confidence_raised` | A detection rule is disabled or needs more, or surer, signals | No: comes with the rules page |
 | `route_removed`, `route_narrowed` | A notification route is deleted, emptied or narrowed | No: comes with notification routes |
