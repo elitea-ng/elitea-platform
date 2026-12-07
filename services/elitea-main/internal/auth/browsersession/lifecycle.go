@@ -25,7 +25,8 @@ package browsersession
 //	entity_type browser_session
 //	entity_id   browser_sessions.ref (never the id: that is the cookie value)
 //	entity_name provider=<oidc|saml|sealed> [idp=<provider key>] [reason=<idle|absolute>]
-//	user_id, user_email
+//	user_id     the person; no email is stored (ADR-0058 E11.1b, issue
+//	            2709): readers resolve the account's current email
 //	timestamp   created_at for a start, ended_at for an end
 //	duration_ms 0 for a start; the session's age at its end
 //
@@ -213,7 +214,7 @@ func (l *Lifecycle) markExpired(ctx context.Context, bounds Bounds) (int64, erro
 // pass without writing an event twice.
 const relaySQL = `
 WITH picked AS (
-    SELECT id, ref, user_id, email, provider, idp_id, created_at, ended_at, end_reason,
+    SELECT id, ref, user_id, provider, idp_id, created_at, ended_at, end_reason,
            start_audited_at IS NULL AS owes_start,
            ended_at IS NOT NULL AND end_audited_at IS NULL AS owes_end
     FROM elitea_auth.browser_sessions
@@ -223,12 +224,12 @@ WITH picked AS (
     LIMIT $1
     FOR UPDATE SKIP LOCKED
 ), events AS (
-    SELECT created_at AS at, ref, user_id, email, 'session.start' AS action,
+    SELECT created_at AS at, ref, user_id, 'session.start' AS action,
            'provider=' || provider || COALESCE(' idp=' || idp_id, '') AS name,
            0::double precision AS duration_ms
     FROM picked WHERE owes_start
     UNION ALL
-    SELECT ended_at, ref, user_id, email,
+    SELECT ended_at, ref, user_id,
            CASE end_reason
                WHEN 'logout' THEN 'session.logout'
                WHEN 'revoked' THEN 'session.revoke'
@@ -240,9 +241,9 @@ WITH picked AS (
     FROM picked WHERE owes_end
 ), written AS (
     INSERT INTO centry.audit_events
-        (timestamp, user_id, user_email, project_id, event_type, action,
+        (timestamp, user_id, project_id, event_type, action,
          is_error, duration_ms, entity_type, entity_id, entity_name)
-    SELECT at, user_id, NULLIF(left(email, 256), ''), NULL, 'session', action,
+    SELECT at, user_id, NULL, 'session', action,
            FALSE, duration_ms, 'browser_session', ref, name
     FROM events
     ORDER BY at

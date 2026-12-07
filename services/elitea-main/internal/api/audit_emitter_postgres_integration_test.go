@@ -186,16 +186,17 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	if row.UserID == nil || *row.UserID != 1 {
 		t.Errorf("user_id = %v, want 1", row.UserID)
 	}
-	// The writer stores the acting principal's address; the trail shows the
-	// account's CURRENT email, resolved at read time (ADR-0058 E11.1a).
-	var stored, current string
+	// The writer stores no email (ADR-0058 E11.1b); the trail shows the
+	// account's CURRENT email, resolved at read time (E11.1a).
+	var stored *string
+	var current string
 	if err := pool.QueryRow(t.Context(), `
 SELECT e.user_email, u.email FROM centry.audit_events e
 JOIN public.auth_core__user u ON u.id = e.user_id WHERE e.id = $1`, row.ID).Scan(&stored, &current); err != nil {
 		t.Fatalf("read the stored and the account email: %v", err)
 	}
-	if stored != "admin@test.local" {
-		t.Errorf("stored user_email = %q, want the acting principal's address", stored)
+	if stored != nil {
+		t.Errorf("stored user_email = %q, want NULL: a person is named by user id", *stored)
 	}
 	if row.UserEmail == nil || *row.UserEmail != current {
 		t.Errorf("user_email = %v, want the account's current email %q", row.UserEmail, current)
@@ -441,6 +442,9 @@ func newAuditEmitterPool(t *testing.T) *pgxpool.Pool {
 	for _, migration := range []string{
 		"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0141_native_auth.sql",
 		"0268_admin_audit_role_use.sql", "0275_admin_audit_elevation_flag.sql",
+		// 0331 adds actor_label, the recorder's column for a non-user caller
+		// (ADR-0058 E11.1b); with no chain here it adds the column only.
+		"0331_audit_events_chain_form_v3.sql",
 		"0269_admin_elevations.sql", "0283_admin_elevation_items.sql",
 	} {
 		file := filepath.Join("..", "..", "migrations", "shared", migration)

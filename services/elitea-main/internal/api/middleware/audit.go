@@ -344,12 +344,16 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 
 	user, hasUser := auth.UserFromContext(r.Context())
 	if hasUser {
-		event.UserEmail = user.Email
 		// OwningUserID, not User.ID: a token principal's ID is the token row,
 		// and filing an audit event under a token id would make
-		// project_user_activity count a credential as a person.
+		// project_user_activity count a credential as a person. The row
+		// stores no email (ADR-0058 E11.1b, issue 2709): the readers resolve
+		// the account's current email from the id. A token with no owning
+		// user is named by its token id, never by an address.
 		if id, resolved := user.OwningUserID(); resolved {
 			event.UserID = &id
+		} else if user.TokenID != "" {
+			event.ActorLabel = "token:" + user.TokenID
 		}
 	}
 	if projectID, ok := requestProjectID(r); ok {
@@ -370,10 +374,11 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 		if annotation.ProjectID != nil {
 			event.ProjectID = annotation.ProjectID
 		}
-		// A non-user actor (a SCIM client) fills the actor column only when
-		// no user principal did. A user id is never replaced by a label.
-		if annotation.Actor != "" && event.UserID == nil && event.UserEmail == "" {
-			event.UserEmail = annotation.Actor
+		// A non-user actor (a SCIM client) fills actor_label only when no
+		// user principal named the row. A user id is never replaced by a
+		// label.
+		if annotation.Actor != "" && event.UserID == nil && event.ActorLabel == "" {
+			event.ActorLabel = annotation.Actor
 			if !hasUser {
 				event.CredentialKind = annotation.ActorCredentialKind
 			}

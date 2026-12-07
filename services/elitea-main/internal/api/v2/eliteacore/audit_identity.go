@@ -12,7 +12,8 @@ package eliteacore
 //   - an account that no longer exists (deleted, erased): no email. The page
 //     shows "deleted user" with the id; the stored copy is never shown;
 //   - a row with no user id (a SCIM client's label, a system task): the
-//     stored actor label, as before.
+//     stored actor label: actor_label (shared 0331, ADR-0058 E11.1b), or for
+//     a row written before it the label the old writers put in user_email.
 //
 // The join is on the primary key, so it adds at most one row per event and
 // the page can never disagree with its count.
@@ -41,11 +42,13 @@ type auditIdentity struct {
 	email string
 }
 
-// Both expressions keep the stored value only for a row with no user id: the
+// Both expressions keep a stored value only for a row with no user id: the
 // stored column there is an actor label, not a person's address.
+// actor_label first: rows from shared 0331 on write no user_email.
 const (
-	auditEmailJoined = `CASE WHEN e.user_id IS NULL THEN e.user_email ELSE u.email END`
-	auditEmailAlone  = `CASE WHEN e.user_id IS NULL THEN e.user_email END`
+	auditActorLabel  = `coalesce(e.actor_label, e.user_email)`
+	auditEmailJoined = `CASE WHEN e.user_id IS NULL THEN ` + auditActorLabel + ` ELSE u.email END`
+	auditEmailAlone  = `CASE WHEN e.user_id IS NULL THEN ` + auditActorLabel + ` END`
 )
 
 // auditIdentityFor is the identity source with or without the account table.

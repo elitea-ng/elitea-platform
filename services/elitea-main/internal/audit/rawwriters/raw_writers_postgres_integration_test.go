@@ -107,6 +107,12 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("entitlement export: %v", err)
 	}
+	// A SCIM client's export: no user id, its label lands in actor_label.
+	if err := entitlements.RecordExport(ctx, repos.EntitlementExportAudit{
+		Actor: "scim:Entra ID", Format: "scim", Rows: 1, Route: "/api/v2/scim/v2/entitlements/Users",
+	}); err != nil {
+		t.Fatalf("SCIM entitlement export: %v", err)
+	}
 	if err := entitlements.RecordAccessReview(ctx, repos.AccessReviewAudit{
 		UserID: 1, Actor: "admin@example.com", Format: "json", Sets: []string{"holders"},
 		Counts: map[string]int{"holders": 2}, Route: "/api/v2/admin/access_review/export",
@@ -126,8 +132,8 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	// owes two events, written by one INSERT ... SELECT.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_auth.browser_sessions
-    (id, user_id, provider, created_at, last_seen_at, expires_at, idle_timeout_seconds, ended_at, end_reason)
-VALUES ($1, 1, 'oidc', now() - interval '1 hour', now() - interval '1 hour', now() + interval '1 day', 3600,
+    (id, user_id, email, provider, created_at, last_seen_at, expires_at, idle_timeout_seconds, ended_at, end_reason)
+VALUES ($1, 1, 'person@example.com', 'oidc', now() - interval '1 hour', now() - interval '1 hour', now() + interval '1 day', 3600,
         now() - interval '1 minute', 'logout')`, "rawwriters-session-0123456789abcdef0123456789abcd"); err != nil {
 		t.Fatalf("seed a browser session: %v", err)
 	}
@@ -164,8 +170,26 @@ VALUES ($1, 1, 'oidc', now() - interval '1 hour', now() - interval '1 hour', now
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if types[audit.EventTypeAdminTask] != 1 || types[audit.EventTypeAPI] != 3 || types[audit.EventTypeSession] != 2 {
-		t.Fatalf("rows by type = %v, want admin_task 1, api 3, session 2", types)
+	if types[audit.EventTypeAdminTask] != 1 || types[audit.EventTypeAPI] != 4 || types[audit.EventTypeSession] != 2 {
+		t.Fatalf("rows by type = %v, want admin_task 1, api 4, session 2", types)
+	}
+
+	// ADR-0058 E11.1b (issue 2709): no raw writer stores an email; the SCIM
+	// client's label is in actor_label, and a person's row has none.
+	var emails int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.audit_events WHERE user_email IS NOT NULL`).Scan(&emails); err != nil {
+		t.Fatal(err)
+	}
+	if emails != 0 {
+		t.Fatalf("%d rows store user_email, want 0", emails)
+	}
+	var labels []string
+	if err := pool.QueryRow(ctx, `
+SELECT coalesce(array_agg(actor_label ORDER BY id), '{}') FROM centry.audit_events WHERE actor_label IS NOT NULL`).Scan(&labels); err != nil {
+		t.Fatal(err)
+	}
+	if len(labels) != 1 || labels[0] != "scim:Entra ID" {
+		t.Fatalf("actor labels = %q, want only the SCIM client's", labels)
 	}
 
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -177,7 +201,7 @@ VALUES ($1, 1, 'oidc', now() - interval '1 hour', now() - interval '1 hour', now
 	if err != nil {
 		t.Fatalf("VerifyChain: %v", err)
 	}
-	if report.Break != nil || report.Checked != 6 || report.Unchained != 0 {
-		t.Fatalf("chain report %+v, break %+v; want 6 rows verified", report, report.Break)
+	if report.Break != nil || report.Checked != 7 || report.Unchained != 0 {
+		t.Fatalf("chain report %+v, break %+v; want 7 rows verified", report, report.Break)
 	}
 }

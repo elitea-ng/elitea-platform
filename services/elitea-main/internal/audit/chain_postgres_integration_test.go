@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -431,22 +432,153 @@ SELECT centry.audit_event_canonical(e, l.partition_key, l.partition_seq)
 	return canonical
 }
 
-// A fresh database is hashed in form v2 from its first position.
-func TestAFreshChainIsHashedInFormV2(t *testing.T) {
+// A fresh database is hashed in the newest form, v3 (shared 0331, ADR-0058
+// E11.1b), from its first position: forms 2 and 3 both start at 1, and the
+// dispatcher takes the newest. v3 keeps the role-use columns of v2.
+func TestAFreshChainIsHashedInFormV3(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
-	var from int64
-	if err := pool.QueryRow(ctx, `
-SELECT from_seq FROM elitea_runtime.audit_events_chain_forms WHERE partition_key = '0' AND form_version = 2`).Scan(&from); err != nil || from != 1 {
-		t.Fatalf("form v2 cut-over on a fresh database: %d, %v; want 1", from, err)
+	for _, form := range []int{2, 3} {
+		var from int64
+		if err := pool.QueryRow(ctx, `
+SELECT from_seq FROM elitea_runtime.audit_events_chain_forms WHERE partition_key = '0' AND form_version = $1`, form).Scan(&from); err != nil || from != 1 {
+			t.Fatalf("form v%d cut-over on a fresh database: %d, %v; want 1", form, from, err)
+		}
 	}
 	recordRoleUse(t, pool, "/fresh", 1)
-	if c := canonicalOf(t, pool, 1); !strings.HasPrefix(c, `["elitea.audit_events.v2"`) || !strings.Contains(c, `"llm_manager"`) ||
+	if c := canonicalOf(t, pool, 1); !strings.HasPrefix(c, `["elitea.audit_events.v3"`) || !strings.Contains(c, `"llm_manager"`) ||
 		!strings.Contains(c, `"incident"`) || strings.Contains(c, "INC-42") {
-		t.Fatalf("v2 canonical = %s", c)
+		t.Fatalf("v3 canonical = %s", c)
 	}
 	if report := verify(t, pool, 0, 0); report.Break != nil || report.Checked != 1 {
-		t.Fatalf("fresh v2 chain: %+v (break %+v)", report, report.Break)
+		t.Fatalf("fresh v3 chain: %+v (break %+v)", report, report.Break)
+	}
+}
+
+// ADR-0058 E11.1b (issue 2709): the recorder writes no user_email. A row it
+// writes after the migration stores NULL there, a SCIM caller's label lands
+// in actor_label (which v3 hashes), and the chain verifies.
+func TestARowRecordedAfterTheCutOverStoresNoEmail(t *testing.T) {
+	pool := newChainPool(t, 4)
+	ctx := context.Background()
+	recorder := NewPostgresRecorder(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	user := int64(42)
+	status := int32(200)
+	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /a", UserID: &user, StatusCode: &status})
+	recorder.Record(ctx, Event{EventType: "api", Action: "POST /scim", ActorLabel: "scim:Entra ID", StatusCode: &status,
+		CredentialKind: CredentialKindSCIM})
+	if err := recorder.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var withEmail, labelled int
+	if err := pool.QueryRow(ctx, `
+SELECT count(*) FILTER (WHERE user_email IS NOT NULL), count(*) FILTER (WHERE actor_label = 'scim:Entra ID')
+  FROM centry.audit_events`).Scan(&withEmail, &labelled); err != nil {
+		t.Fatal(err)
+	}
+	if withEmail != 0 || labelled != 1 {
+		t.Fatalf("rows with user_email %d (want 0), SCIM label in actor_label %d (want 1)", withEmail, labelled)
+	}
+	if c := canonicalOf(t, pool, 2); !strings.HasPrefix(c, `["elitea.audit_events.v3"`) || !strings.Contains(c, `"scim:Entra ID"`) {
+		t.Fatalf("v3 canonical of the SCIM row = %s, want the label hashed", c)
+	}
+	if report := verify(t, pool, 0, 0); report.Break != nil || report.Checked != 2 {
+		t.Fatalf("chain: %+v (break %+v)", report, report.Break)
+	}
+}
+
+// ADR-0058 E11.1b: the v3 canonical text does not change whatever user_email
+// and the seven columns no writer fills hold (the v3 form lists none of
+// them), while the v1 text of the same row does change with the email.
+func TestTheV3FormHashesNoEmailAndNoDeadColumn(t *testing.T) {
+	pool := newChainPool(t, 4)
+	ctx := context.Background()
+	id := insertRow(t, pool, "POST /form", time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
+	// The text each form gives the stored row at position 1.
+	text := func(fn string) string {
+		t.Helper()
+		var c string
+		if err := pool.QueryRow(ctx, `SELECT centry.`+fn+`(a, '0', 1) FROM centry.audit_events a WHERE a.id = $1`, id).Scan(&c); err != nil {
+			t.Fatalf("%s: %v", fn, err)
+		}
+		return c
+	}
+	if _, err := pool.Exec(ctx, `
+ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only;
+UPDATE centry.audit_events SET user_email = NULL, tool_name = NULL, model_name = NULL, input_tokens = NULL,
+       output_tokens = NULL, llm_cost = NULL, token_source = NULL, cost_source = NULL WHERE id = $1;
+ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`, id); err != nil {
+		t.Fatal(err)
+	}
+	v3Empty, v1Empty := text("audit_event_canonical_v3"), text("audit_event_canonical_v1")
+	if _, err := pool.Exec(ctx, `
+ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only;
+UPDATE centry.audit_events SET user_email = 'someone@example.com', tool_name = 'tool', model_name = 'model',
+       input_tokens = 1, output_tokens = 2, llm_cost = 0.5, token_source = 'provider', cost_source = 'catalogue'
+ WHERE id = $1;
+ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`, id); err != nil {
+		t.Fatal(err)
+	}
+	v3Set, v1Set := text("audit_event_canonical_v3"), text("audit_event_canonical_v1")
+	if v3Empty != v3Set {
+		t.Fatalf("v3 text changed with the email or a dead column:\n%s\n%s", v3Empty, v3Set)
+	}
+	if strings.Contains(v3Set, "someone@example.com") || strings.Contains(v3Set, `"model"`) {
+		t.Fatalf("v3 text holds the email or a dead column: %s", v3Set)
+	}
+	if v1Empty == v1Set || !strings.Contains(v1Set, "someone@example.com") {
+		t.Fatalf("v1 text must still change with the email:\n%s\n%s", v1Empty, v1Set)
+	}
+}
+
+// ADR-0058 E11.1b: the email of a row chained in v1 (or v2) stays guarded
+// until the erasure path of E11.1c; the email of a v3 row is outside its hash,
+// so an UPDATE is accepted and the chain still verifies.
+func TestTheEmailOfAV3RowIsWritableAndOfAV1RowIsNot(t *testing.T) {
+	pool := newChainPool(t, 4)
+	ctx := context.Background()
+	// Rows chained in v1: put back 0206's functions and drop the forms, as
+	// TestAChainSpanningTheFormChangeVerifies does, then apply 0276 and 0331.
+	chainFile, err := platformmigrations.Files.ReadFile("shared/0206_audit_events_chain.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(chainFile)); err != nil {
+		t.Fatalf("re-apply 0206: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `DROP TABLE elitea_runtime.audit_events_chain_forms`); err != nil {
+		t.Fatal(err)
+	}
+	insertRow(t, pool, "POST /v1", time.Now().UTC())
+	for _, file := range []string{"shared/0276_audit_events_chain_form_v2.sql", "shared/0331_audit_events_chain_form_v3.sql"} {
+		body, err := platformmigrations.Files.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, string(body)); err != nil {
+			t.Fatalf("apply %s: %v", file, err)
+		}
+	}
+	insertRow(t, pool, "POST /v3", time.Now().UTC())
+	if c := canonicalOf(t, pool, 1); !strings.HasPrefix(c, `["elitea.audit_events.v1"`) {
+		t.Fatalf("position 1 must stay v1: %s", c)
+	}
+	if c := canonicalOf(t, pool, 2); !strings.HasPrefix(c, `["elitea.audit_events.v3"`) {
+		t.Fatalf("position 2 must be v3: %s", c)
+	}
+	rowAt := func(seq int) string {
+		return `(SELECT audit_id FROM elitea_runtime.audit_events_chain WHERE partition_key = '0' AND partition_seq = ` +
+			strconv.Itoa(seq) + `)`
+	}
+	if _, err := pool.Exec(ctx, `UPDATE centry.audit_events SET user_email = NULL WHERE id = `+rowAt(1)); err == nil ||
+		!strings.Contains(err.Error(), "append-only") {
+		t.Fatalf("UPDATE of a v1 row's user_email: err = %v, want the append-only refusal", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE centry.audit_events SET user_email = NULL WHERE id = `+rowAt(2)); err != nil {
+		t.Fatalf("UPDATE of a v3 row's user_email: %v", err)
+	}
+	if report := verify(t, pool, 0, 0); report.Break != nil || report.Checked != 2 {
+		t.Fatalf("chain after blanking a v3 row's email: %+v (break %+v)", report, report.Break)
 	}
 }
 

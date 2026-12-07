@@ -54,7 +54,9 @@ type EntitlementFilter struct {
 type EntitlementExportAudit struct {
 	// UserID is the administrator; 0 for a SCIM client.
 	UserID int64
-	// Actor is the account address, or `scim:<client name>`.
+	// Actor is the account address, or `scim:<client name>`. Only a caller
+	// with no UserID is recorded by it (actor_label); a person is recorded by
+	// the id.
 	Actor string
 	// Format is csv, json or scim.
 	Format string
@@ -371,16 +373,21 @@ func (s *Entitlements) RecordExport(ctx context.Context, record EntitlementExpor
 	if err := s.ready(); err != nil {
 		return err
 	}
-	var user any
+	// A person is named by the user id alone; the row stores no email
+	// (ADR-0058 E11.1b, issue 2709). A caller with no user id (a SCIM
+	// client) is named by its label in actor_label.
+	var user, label any
 	if record.UserID > 0 {
 		user = int32(record.UserID)
+	} else {
+		label = nullableText(truncateEvidence(record.Actor, 256))
 	}
 	action := fmt.Sprintf("export entitlements %s: %d rows", record.Format, record.Rows)
 	if _, err := s.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, user_email, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
+    (timestamp, user_id, actor_label, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', $3, 'GET', $4, 200, 0, false, 'entitlements', $5)`,
-		user, nullableText(truncateEvidence(record.Actor, 256)), truncateEvidence(action, 512),
+		user, label, truncateEvidence(action, 512),
 		truncateEvidence(record.Route, 512), record.Format); err != nil {
 		return fmt.Errorf("entitlements: record the export: %w", err)
 	}

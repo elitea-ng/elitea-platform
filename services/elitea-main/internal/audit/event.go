@@ -77,9 +77,13 @@ type Event struct {
 	// which built it from the span's end time.
 	Timestamp time.Time
 
-	UserID    *int64
-	UserEmail string
-	ProjectID *int64
+	UserID *int64
+	// ActorLabel names a caller that is not a user, for example
+	// `scim:<client name>` (shared 0331, ADR-0058 E11.1b). It is written only
+	// when UserID is nil. A person is never named by a stored email: the
+	// readers resolve the current email of the account UserID names.
+	ActorLabel string
+	ProjectID  *int64
 
 	// EventType is one of EventTypes (the EventType* constants).
 	EventType string
@@ -198,9 +202,10 @@ type Annotation struct {
 	EntityName string
 	ProjectID  *int64
 	// Actor names a NON-USER caller, for example `scim:<client name>` for a
-	// SCIM client. The middleware writes it into `user_email` when the request
-	// carries no user principal, so the trail names the integration that made
-	// the change rather than showing an empty actor. It never overrides a user.
+	// SCIM client. The middleware writes it into the row's actor_label
+	// (Event.ActorLabel) when the request carries no user principal, so the
+	// trail names the integration that made the change rather than showing
+	// an empty actor. It never overrides a user.
 	Actor string
 	// ActorCredentialKind is the credential_kind of that non-user caller
 	// (CredentialKindSCIM for a SCIM client, which never reaches the

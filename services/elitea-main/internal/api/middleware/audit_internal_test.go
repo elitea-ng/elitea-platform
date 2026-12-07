@@ -166,8 +166,10 @@ func TestAuditEventCarriesTheColumnsTheAuditTrailReads(t *testing.T) {
 	if event.UserID == nil || *event.UserID != 77 {
 		t.Errorf("user_id = %v, want 77", event.UserID)
 	}
-	if event.UserEmail != "admin@test.local" {
-		t.Errorf("user_email = %q", event.UserEmail)
+	// ADR-0058 E11.1b: a person is named by the id; the row stores no
+	// email and no label.
+	if event.ActorLabel != "" {
+		t.Errorf("actor_label = %q, want none for a user", event.ActorLabel)
 	}
 	if event.ProjectID == nil || *event.ProjectID != 8 {
 		t.Errorf("project_id = %v, want 8 (from the query parameter)", event.ProjectID)
@@ -425,8 +427,8 @@ func TestAuditRecordsANonUserActorWhenNoUserIsPresent(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("recorded %d events, want 1", len(events))
 	}
-	if events[0].UserID != nil || events[0].UserEmail != "scim:Entra ID" {
-		t.Fatalf("event actor = (%v, %q), want (nil, scim:Entra ID)", events[0].UserID, events[0].UserEmail)
+	if events[0].UserID != nil || events[0].ActorLabel != "scim:Entra ID" {
+		t.Fatalf("event actor = (%v, %q), want (nil, scim:Entra ID) in actor_label", events[0].UserID, events[0].ActorLabel)
 	}
 }
 
@@ -438,8 +440,8 @@ func TestAuditNeverReplacesAUserWithANonUserActor(t *testing.T) {
 	router.ServeHTTP(httptest.NewRecorder(), authenticatedRequest(http.MethodPost, "/api/v2/scim/v2/Users"))
 
 	events := recorder.all()
-	if len(events) != 1 || events[0].UserEmail != "admin@test.local" {
-		t.Fatalf("events = %+v, want the user's own address", events)
+	if len(events) != 1 || events[0].UserID == nil || events[0].ActorLabel != "" {
+		t.Fatalf("events = %+v, want the user's id and no actor label", events)
 	}
 }
 
