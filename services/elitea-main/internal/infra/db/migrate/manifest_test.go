@@ -1596,7 +1596,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// contact mail dispatcher and deleted once its mail was sent or its
 	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
 	// only. No permission.
-	require.EqualValues(t, 339, Head(shared))
+	//
+	// 346: shared/0346_markdown_images_default.sql, the two rows of the
+	// markdown_images section of centry.platform_config (mode allowlist,
+	// hosts empty) on a fresh install only (elitea_runtime.is_fresh_install()
+	// and no row of the section); an upgrade gets nothing (issue 2658,
+	// ADR-0058 E3.13). 0340 to 0345 belong to other open work. No table, no
+	// permission.
+	require.EqualValues(t, 346, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

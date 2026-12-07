@@ -137,6 +137,12 @@ type Handler struct {
 	// PlatformSettings can publish `cost_budgets_enabled`. See
 	// WithCostBudgets for what it is derived from.
 	costBudgets bool
+	// artifactImageHosts are the object store's public hosts, which the
+	// markdown image host list adds in allowlist mode
+	// (WithArtifactImageHosts); markdownImagesLoad reads the list, nil for
+	// platformconfig.LoadMarkdownImageSettings (markdown_images.go).
+	artifactImageHosts []string
+	markdownImagesLoad func(context.Context) (platformconfig.MarkdownImageSettings, error)
 	// events backs the agent.version.published / agent.version.unpublished
 	// producers (#876's second half). nil leaves Publish/Unpublish exactly
 	// as before.
@@ -578,6 +584,14 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 	// above: a project's `environment_settings` row must not be able to turn
 	// on reporting the platform administrator forbade.
 	defaults["client_telemetry"] = h.clientTelemetryEntry(r.Context())
+
+	// The clients' image host list (ADR-0058 E3.13): the mode and the hosts
+	// a client may load a markdown image from. Added rather than overlaid,
+	// like every key above: a project's `environment_settings` row must not
+	// be able to open a control the platform administrator closed.
+	mode, hosts := h.markdownImages(r.Context())
+	defaults["markdown_image_mode"] = mode
+	defaults["markdown_image_hosts"] = hosts
 
 	writeJSON(w, http.StatusOK, defaults)
 }

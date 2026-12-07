@@ -696,8 +696,12 @@ type RouterConfig struct {
 	// DELETE cascade, but only inside newProductionRouter — it is
 	// not on any production request path until S11 mounts the new artifact
 	// routes there.
-	ObjectStore      storage.ObjectStore
-	BudgetAlertStore *gateway.BudgetAlertStore
+	ObjectStore storage.ObjectStore
+	// ArtifactImageHosts are the object store's public hosts
+	// (storage.PublicImageHosts), which the platform settings route adds to
+	// the markdown image host list in allowlist mode (ADR-0058 E3.13).
+	ArtifactImageHosts []string
+	BudgetAlertStore   *gateway.BudgetAlertStore
 	// GatewayStatus reads elitea-llm-gateway's `GET /governance/status` for the
 	// admin LLM Proxy section — the only surface that can tell an operator that
 	// a saved governance row was REJECTED, is INERT, or that the enforced
@@ -2526,6 +2530,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithMCPAuthorizationEgressGuard(mcpAuthorizationEgressGuard(cfg)),
 		v2core.WithMCPEgressGuard(mcpEgressGuard()),
 		v2core.WithCostBudgets(cfg.GatewayStatus != nil),
+		v2core.WithArtifactImageHosts(cfg.ArtifactImageHosts),
 		v2core.WithEvents(cfg.DomainEvents),
 		v2core.WithPublishAIValidation(publishAIValidator(cfg.PredictCompleter)),
 		v2core.WithConnectorGate(connectorGate),

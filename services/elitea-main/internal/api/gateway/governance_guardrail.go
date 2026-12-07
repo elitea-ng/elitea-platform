@@ -20,7 +20,6 @@ package gateway
 import (
 	"errors"
 	"fmt"
-	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -279,8 +278,9 @@ func validateGuardrailRegex(obj map[string]any) error {
 // detector as the gateway does (internal/guardrail/exfil_url.go,
 // ParseExfilAllowedHosts): at most 64 entries and 64 KiB, each an exact
 // host or "*.domain" in the egresslib grammar (no CIDR block) whose host is
-// ASCII letters, digits, "-" and "." or an IP address. An output row only
-// (validateGuardrailScope).
+// ASCII letters, digits, "-" and "." or an IP address
+// (egresslib.ParseHostEntry, which the markdown image host list shares). An
+// output row only (validateGuardrailScope).
 func validateGuardrailExfilURL(obj map[string]any) error {
 	hosts, err := guardrailStrings(obj, "allowed_hosts")
 	if err != nil {
@@ -295,49 +295,11 @@ func validateGuardrailExfilURL(obj map[string]any) error {
 		if total > guardrailMaxExfilHostsBytes {
 			return fmt.Errorf("allowed_hosts totals more than %d bytes", guardrailMaxExfilHostsBytes)
 		}
-		entry, err := egresslib.ParseEntry(raw)
-		if err != nil {
+		if _, err := egresslib.ParseHostEntry(raw); err != nil {
 			return fmt.Errorf("allowed_hosts[%d]: %w", i, err)
-		}
-		text := entry.String()
-		switch entry.Kind() {
-		case egresslib.KindExact:
-		case egresslib.KindWildcard:
-			text = strings.TrimPrefix(text, "*")
-		default:
-			return fmt.Errorf("allowed_hosts[%d]: want an exact host or *.domain, not a CIDR block", i)
-		}
-		host := text
-		if h, _, err := net.SplitHostPort(text); err == nil {
-			host = h
-		}
-		if !guardrailExfilHostName(host) {
-			return fmt.Errorf(`allowed_hosts[%d]: a host is ASCII letters, digits, "-" and "." (an internationalised name in its xn-- form) or an IP address`, i)
 		}
 	}
 	return nil
-}
-
-// guardrailExfilHostName is the gateway's ExfilHostEntryName.
-func guardrailExfilHostName(host string) bool {
-	if net.ParseIP(host) != nil {
-		return true
-	}
-	if strings.Trim(host, ".") == "" {
-		return false
-	}
-	for i := 0; i < len(host); i++ {
-		if !guardrailIsHostByte(host[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-// guardrailIsHostByte is the gateway's isHostByte: a lower-case ASCII
-// letter, a digit, "-" or ".".
-func guardrailIsHostByte(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.'
 }
 
 func validateGuardrailHTTP(obj map[string]any) error {
