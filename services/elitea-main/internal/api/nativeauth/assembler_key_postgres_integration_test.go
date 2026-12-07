@@ -42,6 +42,15 @@ func registrationBody(deviceID string, seed byte) map[string]string {
 	}
 }
 
+// nonCanonical answers another spelling of an unpadded base64url value of 32
+// bytes: its last character keeps its 4 data bits and sets the 2 unused ones,
+// so it decodes to the same bytes in a lenient decoder.
+func nonCanonical(value string) string {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := strings.IndexByte(alphabet, value[len(value)-1])
+	return value[:len(value)-1] + string(alphabet[last|0b11])
+}
+
 func assemblerKeyTarget(deviceID string) string {
 	return nativeapi.DevicesPath + "/" + deviceID + "/assembler_key"
 }
@@ -50,7 +59,9 @@ func assemblerKeyTarget(deviceID string) string {
 func (s *stack) assemblerKeyCall(deviceID string, body any, options ...requestOption) *httptest.ResponseRecorder {
 	s.t.Helper()
 	method, reader := http.MethodGet, (*bytes.Reader)(nil)
-	if body != nil {
+	if raw, ok := body.(json.RawMessage); ok {
+		method, reader = http.MethodPut, bytes.NewReader(raw) // sent as is, malformed or not
+	} else if body != nil {
 		raw, err := json.Marshal(body)
 		if err != nil {
 			s.t.Fatal(err)
@@ -224,6 +235,14 @@ func TestAssemblerKeyRegistrationRefusals(t *testing.T) {
 	otherDeviceProof := registrationBody(otherLaptop.DeviceID, 4) // signed for another device id
 	shortKey := registrationBody(laptop.DeviceID, 4)
 	shortKey["public_key"] = base64.RawURLEncoding.EncodeToString(public[:31])
+	// One key has one spelling: a line break inside a valid key, and a key
+	// whose last character carries non-zero trailing bits, are refused.
+	brokenKey := registrationBody(laptop.DeviceID, 4)
+	brokenKey["public_key"] = brokenKey["public_key"][:10] + "\n" + brokenKey["public_key"][10:]
+	trailingBits := registrationBody(laptop.DeviceID, 4)
+	trailingBits["public_key"] = nonCanonical(trailingBits["public_key"])
+	validJSON, _ := json.Marshal(registrationBody(laptop.DeviceID, 4))
+	malformed := json.RawMessage(`{"public_key":`)
 
 	cases := []struct {
 		name     string
@@ -244,6 +263,12 @@ func TestAssemblerKeyRegistrationRefusals(t *testing.T) {
 		{"an android device", tablet.DeviceID, tablet.AccessToken, registrationBody(tablet.DeviceID, 4), http.StatusForbidden, nativeapi.CodeAssemblerKeyDesktopOnly},
 		{"an android device with a bad proof", tablet.DeviceID, tablet.AccessToken, wrongProof, http.StatusForbidden, nativeapi.CodeAssemblerKeyDesktopOnly},
 		{"another user's device with a bad proof", bobs.DeviceID, laptop.AccessToken, wrongProof, http.StatusNotFound, "not_found"},
+		{"another user's device with malformed JSON", bobs.DeviceID, laptop.AccessToken, malformed, http.StatusNotFound, "not_found"},
+		{"an android device with malformed JSON", tablet.DeviceID, tablet.AccessToken, malformed, http.StatusForbidden, nativeapi.CodeAssemblerKeyDesktopOnly},
+		{"malformed JSON", laptop.DeviceID, laptop.AccessToken, malformed, http.StatusBadRequest, nativeapi.CodeAssemblerKeyInvalid},
+		{"data after the object", laptop.DeviceID, laptop.AccessToken, json.RawMessage(string(validJSON) + `{}`), http.StatusBadRequest, nativeapi.CodeAssemblerKeyInvalid},
+		{"a line break in the key", laptop.DeviceID, laptop.AccessToken, brokenKey, http.StatusBadRequest, nativeapi.CodeAssemblerKeyInvalid},
+		{"non-zero trailing bits in the key", laptop.DeviceID, laptop.AccessToken, trailingBits, http.StatusBadRequest, nativeapi.CodeAssemblerKeyInvalid},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

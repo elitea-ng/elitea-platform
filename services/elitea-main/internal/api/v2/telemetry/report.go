@@ -124,11 +124,15 @@ func decodeObject(raw []byte) (map[string]json.RawMessage, error) {
 }
 
 // stringOf answers a member as a string: present reports whether the member
-// is there at all, ok whether it is a JSON string.
+// is there at all, ok whether it is a JSON string. JSON null is not a string
+// (json.Unmarshal would read it as "" without an error).
 func stringOf(fields map[string]json.RawMessage, name string) (value string, present, ok bool) {
 	raw, present := fields[name]
 	if !present {
 		return "", false, false
+	}
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return "", true, false
 	}
 	if err := json.Unmarshal(raw, &value); err != nil || !utf8.ValidString(value) {
 		return "", true, false
@@ -164,9 +168,9 @@ func parseReport(raw []byte, routes *RouteTable) (Report, outcome, error) {
 	}
 
 	report := Report{Level: level}
-	report.ErrorClass = out.text(required["error_class"], MaxErrorClassBytes)
-	report.Message = out.text(required["message"], MaxMessageBytes)
-	report.AppVersion = out.text(required["app_version"], MaxVersionBytes)
+	report.ErrorClass = out.requiredText(required["error_class"], MaxErrorClassBytes)
+	report.Message = out.requiredText(required["message"], MaxMessageBytes)
+	report.AppVersion = out.requiredText(required["app_version"], MaxVersionBytes)
 	if platform := required["platform"]; platformGrammar.MatchString(platform) {
 		report.Platform = platform
 	} else {
@@ -211,6 +215,18 @@ func (o *outcome) text(value string, limit int) string {
 		return ""
 	}
 	return scrubbed
+}
+
+// requiredText is text for a required field: a value the server drops (over
+// its bound, or still holding a secret) becomes the marker [redacted], so the
+// sink never mistakes a dropped field for one the client sent empty. The
+// client may send message and app_version empty (scrub.ts fills them so).
+func (o *outcome) requiredText(value string, limit int) string {
+	kept := o.text(value, limit)
+	if kept == "" && value != "" {
+		return markerRedacted
+	}
+	return kept
 }
 
 func (o *outcome) optionalText(fields map[string]json.RawMessage, name string, limit int) string {

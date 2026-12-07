@@ -102,6 +102,21 @@ func (h *Handler) assemblerKeyRefused(w http.ResponseWriter, r *http.Request, er
 	}
 }
 
+// decodeAssemblerKeyRegistration reads exactly one registration object (at
+// most maxAssemblerKeyBody bytes, no unknown member, nothing after it).
+func decodeAssemblerKeyRegistration(body io.Reader) (AssemblerKeyRegistration, error) {
+	var registration AssemblerKeyRegistration
+	decoder := json.NewDecoder(io.LimitReader(body, maxAssemblerKeyBody+1))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&registration); err != nil {
+		return registration, err
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return registration, domain.ErrAssemblerKeyInvalid
+	}
+	return registration, nil
+}
+
 // RegisterAssemblerKey registers or replaces the caller's own desktop
 // device's assembler key. The replacement takes effect at once.
 func (h *Handler) RegisterAssemblerKey(w http.ResponseWriter, r *http.Request) {
@@ -110,23 +125,22 @@ func (h *Handler) RegisterAssemblerKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deviceID := strings.ToLower(chi.URLParam(r, "deviceID"))
-	var body AssemblerKeyRegistration
-	decoder := json.NewDecoder(io.LimitReader(r.Body, maxAssemblerKeyBody+1))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&body); err != nil {
+	// The device is checked before the body is read, so a foreign or mobile
+	// device answers the same whatever the body holds, malformed JSON
+	// included. RegisterAssemblerKey checks it again under the row lock.
+	if _, err := h.cfg.Store.AssemblerKeyOf(r.Context(), userID, tokenID, deviceID); err != nil &&
+		!errors.Is(err, domain.ErrAssemblerKeyNotRegistered) {
+		h.assemblerKeyRefused(w, r, err)
+		return
+	}
+	body, err := decodeAssemblerKeyRegistration(r.Body)
+	if err != nil {
 		h.assemblerKeyRefused(w, r, domain.ErrAssemblerKeyInvalid)
 		return
 	}
-	// The device is checked before the proof, so a foreign or mobile device
-	// answers the same whatever the body holds.
-	key, parseErr := domain.ParseAssemblerKeyRegistration(deviceID, body.PublicKey, body.Proof)
-	if parseErr != nil {
-		if _, err := h.cfg.Store.AssemblerKeyOf(r.Context(), userID, tokenID, deviceID); err != nil &&
-			!errors.Is(err, domain.ErrAssemblerKeyNotRegistered) {
-			h.assemblerKeyRefused(w, r, err)
-			return
-		}
-		h.assemblerKeyRefused(w, r, parseErr)
+	key, err := domain.ParseAssemblerKeyRegistration(deviceID, body.PublicKey, body.Proof)
+	if err != nil {
+		h.assemblerKeyRefused(w, r, err)
 		return
 	}
 	info, replaced, err := h.cfg.Store.RegisterAssemblerKey(r.Context(), userID, tokenID, deviceID, key)

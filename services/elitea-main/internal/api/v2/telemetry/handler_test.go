@@ -195,8 +195,10 @@ func TestAFieldThatStillHoldsASecretIsDropped(t *testing.T) {
 		t.Fatalf("= %d %s", recorder.Code, recorder.Body.String())
 	}
 	report := h.sink.last(t)
-	if report.Message != "" || report.ErrorClass != "TypeError" {
-		t.Fatalf("report = %+v; want the message dropped and the rest kept", report)
+	// A required field the server drops is the marker, never an empty
+	// string the sink could read as one the client sent empty.
+	if report.Message != "[redacted]" || report.ErrorClass != "TypeError" {
+		t.Fatalf("report = %+v; want the message replaced by the marker and the rest kept", report)
 	}
 	if h.handler.Stats().Dropped[telemetry.DropSecret] != 1 {
 		t.Fatalf("dropped = %v", h.handler.Stats().Dropped)
@@ -277,7 +279,7 @@ func TestInvalidFieldsAreDroppedAndCountedAndTheReportKept(t *testing.T) {
 		t.Fatalf("answer = %+v, want 5 dropped fields", answer)
 	}
 	got := h.sink.last(t)
-	if got.Route != "" || got.Message != "" || got.SupportReference != "" || got.ErrorClass != "TypeError" {
+	if got.Route != "" || got.Message != "[redacted]" || got.SupportReference != "" || got.ErrorClass != "TypeError" {
 		t.Fatalf("report = %+v", got)
 	}
 	want := []telemetry.Breadcrumb{
@@ -344,6 +346,10 @@ func TestBodyBoundsCredentialAndShape(t *testing.T) {
 		"a number for message":    mustJSON(t, with(baseReport(), "message", 42)),
 		"an unknown level":        mustJSON(t, with(baseReport(), "level", "everything")),
 		"a level of a wrong type": mustJSON(t, with(baseReport(), "level", 1)),
+		"a null error class":      []byte(`{"error_class":null,"message":"m","app_version":"1","platform":"web"}`),
+		"a null message":          []byte(`{"error_class":"E","message":null,"app_version":"1","platform":"web"}`),
+		"a null app version":      []byte(`{"error_class":"E","message":"m","app_version":null,"platform":"web"}`),
+		"a null platform":         []byte(`{"error_class":"E","message":"m","app_version":"1","platform":null}`),
 	} {
 		if recorder := h.post(&webUser, body); recorder.Code != http.StatusBadRequest ||
 			!strings.Contains(recorder.Body.String(), telemetry.CodeInvalidReport) {
@@ -355,7 +361,7 @@ func TestBodyBoundsCredentialAndShape(t *testing.T) {
 	}
 	refused := h.handler.Stats().Refused
 	if refused[telemetry.RefuseTooLarge] != 1 || refused[telemetry.RefuseForbidden] != 2 ||
-		refused[telemetry.RefuseUnauthenticated] != 1 || refused[telemetry.RefuseInvalid] != 7 {
+		refused[telemetry.RefuseUnauthenticated] != 1 || refused[telemetry.RefuseInvalid] != 11 {
 		t.Fatalf("refused = %v", refused)
 	}
 }

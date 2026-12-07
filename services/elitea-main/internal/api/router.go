@@ -2066,6 +2066,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// Main's own route table for the client telemetry route's request
 	// breadcrumbs: bound to the composed router before it is returned.
 	telemetryRoutes := v2telemetry.NewRouteTable()
+	// The per-address limit keys on the one caller-address resolver every
+	// plane shares (SCIM, native sign-in, the sign-on limiter; its name is
+	// historical), built from the platform's trusted proxy CIDRs. Without
+	// them it resolves nothing and only the per-user limit applies:
+	// RemoteAddr behind an undeclared proxy is the proxy, and keying on it
+	// would put every user behind one shared bucket.
 	var telemetryAddresses v2telemetry.ClientAddresses
 	if cfg.SCIMClientAddresses != nil {
 		telemetryAddresses = cfg.SCIMClientAddresses

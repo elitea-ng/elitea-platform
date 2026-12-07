@@ -43,47 +43,34 @@
 import * as zod from "zod";
 import { ClientErrorBreadcrumb } from "./clientErrorBreadcrumb.zod";
 
-export const clientErrorReportErrorClassMax = 128;
-
-export const clientErrorReportMessageMax = 1024;
-
-export const clientErrorReportStackMax = 8192;
-
-export const clientErrorReportAppVersionMax = 64;
-
-export const clientErrorReportOsVersionMax = 64;
-
-export const clientErrorReportRouteMax = 256;
-
 export const clientErrorReportBreadcrumbsMax = 20;
 
 export const ClientErrorReport = zod
   .object({
-    error_class: zod.string().max(clientErrorReportErrorClassMax),
+    error_class: zod.string().describe("At most 128 bytes."),
     message: zod
       .string()
-      .max(clientErrorReportMessageMax)
       .describe(
-        "The error message after the client's scrubbing, at most 1 KiB.",
+        "The error message after the client's scrubbing, at most 1 KiB (1024 bytes); may be empty.",
       ),
     stack: zod
       .string()
-      .max(clientErrorReportStackMax)
       .optional()
-      .describe("The stack, symbolicated where possible, at most 8 KiB."),
-    app_version: zod.string().max(clientErrorReportAppVersionMax),
+      .describe(
+        "The stack, symbolicated where possible, at most 8 KiB (8192 bytes).",
+      ),
+    app_version: zod.string().describe("At most 64 bytes; may be empty."),
     platform: zod
       .string()
       .describe(
         "The client platform (web, macos, windows, linux, ios, android), lower case.",
       ),
-    os_version: zod.string().max(clientErrorReportOsVersionMax).optional(),
+    os_version: zod.string().optional().describe("At most 64 bytes."),
     route: zod
       .string()
-      .max(clientErrorReportRouteMax)
       .optional()
       .describe(
-        "The route template of the page (`/chat/:conversationId`), never a full URL; a value that is not template-shaped is dropped.",
+        "The route template of the page (`/chat/:conversationId`), never a full URL, at most 256 bytes; a value that is not template-shaped is dropped.",
       ),
     support_reference: zod
       .string()
@@ -103,7 +90,7 @@ export const ClientErrorReport = zod
       .optional(),
   })
   .describe(
-    "A client error report (ADR-0058 decision 12): no conversation content, no path below the home directory, no screenshot. Members outside this shape are ignored. NOTE(W2): internal/api/v2/telemetry/report.go:52.",
+    "A client error report (ADR-0058 decision 12): no conversation content, no path below the home directory, no screenshot. Members outside this shape are ignored. Every bound is in UTF-8 bytes, not characters (the client cuts to it at a character boundary); a field over its bound is dropped, and a dropped required field is kept as `[redacted]`. JSON null is not a string. NOTE(W2): internal/api/v2/telemetry/report.go:52.",
   );
 
 export type ClientErrorReport = zod.input<typeof ClientErrorReport>;

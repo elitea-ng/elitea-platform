@@ -73,12 +73,20 @@ func AssemblerKeyProofMessage(deviceID string, publicKey []byte) []byte {
 		base64.RawURLEncoding.EncodeToString(publicKey))
 }
 
-// decodeBase64URL accepts base64url with or without padding.
+// decodeBase64URL accepts canonical base64url only, with or without padding:
+// a value is accepted only when it is exactly the encoding of what it decodes
+// to, so one key or proof has one spelling (no line breaks, no non-zero
+// trailing bits).
 func decodeBase64URL(value string) ([]byte, error) {
+	encoding := base64.RawURLEncoding
 	if strings.HasSuffix(value, "=") {
-		return base64.URLEncoding.DecodeString(value)
+		encoding = base64.URLEncoding
 	}
-	return base64.RawURLEncoding.DecodeString(value)
+	decoded, err := encoding.DecodeString(value)
+	if err != nil || encoding.EncodeToString(decoded) != value {
+		return nil, ErrAssemblerKeyInvalid
+	}
+	return decoded, nil
 }
 
 // ParseAssemblerKeyRegistration checks a registration's key and proof (both

@@ -39632,8 +39632,7 @@
             ],
             "properties": {
               "app_version": {
-                "type": "string",
-                "max_length": 64
+                "type": "string"
               },
               "breadcrumbs": {
                 "type": "array",
@@ -39668,30 +39667,25 @@
                 "max_items": 20
               },
               "error_class": {
-                "type": "string",
-                "max_length": 128
+                "type": "string"
               },
               "level": {
                 "type": "string"
               },
               "message": {
-                "type": "string",
-                "max_length": 1024
+                "type": "string"
               },
               "os_version": {
-                "type": "string",
-                "max_length": 64
+                "type": "string"
               },
               "platform": {
                 "type": "string"
               },
               "route": {
-                "type": "string",
-                "max_length": 256
+                "type": "string"
               },
               "stack": {
-                "type": "string",
-                "max_length": 8192
+                "type": "string"
               },
               "support_reference": {
                 "type": "string"
