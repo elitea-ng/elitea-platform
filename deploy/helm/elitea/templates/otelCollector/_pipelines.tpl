@@ -44,6 +44,36 @@ Pass (dict "exporter" <name> "index" <int>).
 {{- end }}
 
 {{/*
+otel-collector.validateHeaders — fails the render on a malformed header list
+of one exporter. Pass (dict "exporter" <name> "headers" <list>). Every header
+needs name, secretName and secretKey, never an inline value, and a name
+appears once per exporter (compared case-insensitively, as on the wire).
+Both the generated config and the env items (otel-collector.headerEnv) call
+it, so the rule holds with an operator's own otelCollector.config too.
+*/}}
+{{- define "otel-collector.validateHeaders" -}}
+{{- $name := .exporter -}}
+{{- $list := .headers | default list -}}
+{{- if not (kindIs "slice" $list) -}}
+{{- fail (printf "otelCollector.exporters.%s.headers must be a list of {name, secretName, secretKey}" $name) -}}
+{{- end -}}
+{{- $seen := dict -}}
+{{- range $i, $h := $list -}}
+{{- if not (and (kindIs "map" $h) $h.name $h.secretName $h.secretKey) -}}
+{{- fail (printf "otelCollector.exporters.%s.headers[%d] needs name, secretName and secretKey: header values come from a Secret, never from values" $name $i) -}}
+{{- end -}}
+{{- if hasKey $h "value" -}}
+{{- fail (printf "otelCollector.exporters.%s.headers[%d] sets value: put it in a Secret and name it with secretName and secretKey, so it never lands in the ConfigMap" $name $i) -}}
+{{- end -}}
+{{- $key := $h.name | toString | lower -}}
+{{- if hasKey $seen $key -}}
+{{- fail (printf "otelCollector.exporters.%s.headers[%d] repeats the header %q (names compare case-insensitively): set each header once" $name $i ($h.name | toString)) -}}
+{{- end -}}
+{{- $_ := set $seen $key true -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 otel-collector.exporters — the validated exporters, as JSON
 {"<id>": {config}, ...} plus "_signals": {"traces": [ids], ...}. Every
 value error fails the render with the key to fix.
@@ -75,13 +105,8 @@ value error fails the render with the key to fix.
 {{- $id := printf "%s/%s" $type $name -}}
 {{- $cfg := dict "endpoint" ($e.endpoint | toString) -}}
 {{- $headers := dict -}}
+{{- include "otel-collector.validateHeaders" (dict "exporter" $name "headers" $e.headers) -}}
 {{- range $i, $h := $e.headers | default list -}}
-{{- if not (and (kindIs "map" $h) $h.name $h.secretName $h.secretKey) -}}
-{{- fail (printf "otelCollector.exporters.%s.headers[%d] needs name, secretName and secretKey: header values come from a Secret, never from values" $name $i) -}}
-{{- end -}}
-{{- if hasKey $h "value" -}}
-{{- fail (printf "otelCollector.exporters.%s.headers[%d] sets value: put it in a Secret and name it with secretName and secretKey, so it never lands in the ConfigMap" $name $i) -}}
-{{- end -}}
 {{- $_ := set $headers $h.name (printf "${env:%s}" (include "otel-collector.headerEnvName" (dict "exporter" $name "index" $i))) -}}
 {{- end -}}
 {{- if $headers -}}{{- $_ := set $cfg "headers" $headers -}}{{- end -}}
@@ -100,6 +125,9 @@ value error fails the render with the key to fix.
        timeout), as the collector spells it. The keys above win. */ -}}
 {{- with $e.settings -}}{{- $cfg = merge $cfg (deepCopy .) -}}{{- end -}}
 {{- $listed := $e.signals | default list -}}
+{{- if not (kindIs "slice" $listed) -}}
+{{- fail (printf "otelCollector.exporters.%s.signals must be a list, e.g. [traces]" $name) -}}
+{{- end -}}
 {{- if not $listed -}}
 {{- fail (printf "otelCollector.exporters.%s.signals is empty: list the signals it receives, any of traces, metrics, logs" $name) -}}
 {{- end -}}
@@ -175,12 +203,18 @@ entirely), else the generated one.
 otel-collector.headerEnv — the collector container's env items, one per
 exporter header, each from its Secret key. Rendered whatever the config
 source, so an operator's own otelCollector.config may reference the same
-${env:OTELCOL_HEADER_<EXPORTER>_<INDEX>} names.
+${env:OTELCOL_HEADER_<EXPORTER>_<INDEX>} names; the header rules
+(otel-collector.validateHeaders) apply either way.
 */}}
 {{- define "otel-collector.headerEnv" -}}
 {{- $all := .Values.otelCollector.exporters | default dict -}}
+{{- if not (kindIs "map" $all) -}}
+{{- fail "otelCollector.exporters must be a map of named exporters, e.g. {tempo: {endpoint: tempo:4317, signals: [traces]}}" -}}
+{{- end -}}
 {{- range $name := keys $all | sortAlpha -}}
-{{- range $i, $h := (get $all $name).headers | default list }}
+{{- $e := get $all $name | default dict -}}
+{{- include "otel-collector.validateHeaders" (dict "exporter" $name "headers" $e.headers) -}}
+{{- range $i, $h := $e.headers | default list }}
 - name: {{ include "otel-collector.headerEnvName" (dict "exporter" $name "index" $i) }}
   valueFrom:
     secretKeyRef:

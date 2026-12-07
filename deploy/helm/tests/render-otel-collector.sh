@@ -12,7 +12,9 @@
 #      container sets NAME from the Secret key, and no literal header value
 #      can be rendered (a `value` is refused).
 #   5. otelCollector.debug.enabled adds debug to the traces pipeline only.
-#   6. Bad values are refused with the key to fix.
+#   6. Bad values are refused with the key to fix, including a header
+#      repeated within one exporter and, with otelCollector.config set, a
+#      malformed header (its env item still renders).
 #   7. Two renders are byte-identical; a changed exporter changes the pod's
 #      config checksum.
 #   8. deploy/otel-collector-config.yaml (compose) names the same pipelines.
@@ -176,7 +178,8 @@ then ok "pipeline render assertions"; else bad "pipeline render assertions"; fi
 echo "== bad values are refused with the key to fix"
 refused() {
   local want="$1"; shift
-  if out="$("$HELM" template elitea "$CHART" -n elitea "${BASE[@]}" "$@" --show-only templates/otelCollector/configmap.yaml 2>&1)"; then
+  local show="${SHOW:-templates/otelCollector/configmap.yaml}"
+  if out="$("$HELM" template elitea "$CHART" -n elitea "${BASE[@]}" "$@" --show-only "$show" 2>&1)"; then
     bad "rendered: $*"
   elif printf '%s' "$out" | grep -qF "$want"; then
     ok "refused naming $want"
@@ -191,6 +194,12 @@ refused "otelCollector.exporters.bad.protocol" --set-string otelCollector.export
 refused "otelCollector.exporters.bad.endpoint is required" --set 'otelCollector.exporters.bad.signals={traces}'
 refused "otelCollector.exporters.bad.tls.verify" --set-string otelCollector.exporters.bad.endpoint=x:4317 --set 'otelCollector.exporters.bad.signals={traces}' --set otelCollector.exporters.bad.tls.verify=true
 refused "the name must be" --set-string otelCollector.exporters.Bad_Name.endpoint=x:4317 --set 'otelCollector.exporters.Bad_Name.signals={traces}'
+refused "otelCollector.exporters.bad.signals must be a list" --set-string otelCollector.exporters.bad.endpoint=x:4317 --set-string otelCollector.exporters.bad.signals=traces
+refused "repeats the header" -f "$TMP/all.yaml" --set-string 'otelCollector.exporters.vendor.headers[1].name=authorization' --set-string 'otelCollector.exporters.vendor.headers[1].secretName=other' --set-string 'otelCollector.exporters.vendor.headers[1].secretKey=k'
+# With otelCollector.config set the header env items still render, so the
+# header rules hold there too.
+SHOW=templates/otelCollector/deployment.yaml refused "headers[0] sets value" -f "$TMP/hatch.yaml" --set-string 'otelCollector.exporters.vendor.headers[0].name=Authorization' --set-string 'otelCollector.exporters.vendor.headers[0].secretName=s' --set-string 'otelCollector.exporters.vendor.headers[0].secretKey=k' --set-string 'otelCollector.exporters.vendor.headers[0].value=literal'
+SHOW=templates/otelCollector/deployment.yaml refused "headers[0] needs name, secretName and secretKey" -f "$TMP/hatch.yaml" --set-string 'otelCollector.exporters.vendor.headers[0].name=Authorization'
 
 echo
 echo "render-otel-collector: $PASS passed, $FAIL failed"

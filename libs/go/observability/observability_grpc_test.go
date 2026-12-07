@@ -482,6 +482,16 @@ func TestTraceExporterConfiguration(t *testing.T) {
 			},
 			wantErr: []string{"plaintext http"},
 		},
+		"blank certificate variables next to a plaintext endpoint are unset": {
+			env: map[string]string{
+				"OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel-collector:4317",
+				EnvProtocol:                   "grpc",
+				EnvCertificate:                " ",
+				EnvClientCertificate:          " ",
+				EnvClientKey:                  " ",
+			},
+			wantEndpoint: "http://otel-collector:4317",
+		},
 		"an unreadable client certificate fails the boot": {
 			env: map[string]string{
 				"OTEL_EXPORTER_OTLP_ENDPOINT": "https://elitea-otel-collector:4317",

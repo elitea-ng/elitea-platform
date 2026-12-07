@@ -36,7 +36,7 @@ use std::time::Duration;
 
 use elitea_faults::codes::INTERNAL_PANIC;
 use opentelemetry::global;
-use opentelemetry::propagation::{Extractor, Injector, TextMapPropagator as _};
+use opentelemetry::propagation::{Extractor, TextMapPropagator as _};
 use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
 use opentelemetry_otlp::{Protocol, WithExportConfig as _, WithHttpConfig as _};
 use opentelemetry_sdk::Resource;
@@ -428,31 +428,6 @@ pub fn attach_command_trace_parent(span: &Span, traceparent: &str, tracestate: &
         return false;
     }
     span.set_parent(context).is_ok()
-}
-
-/// Inject the active tracing span's W3C `traceparent` / `tracestate` headers
-/// into outbound HTTP/gRPC request headers when a valid span context exists.
-pub fn inject_current_trace_headers(headers: &mut http::HeaderMap) {
-    let context = Span::current().context();
-    if !context.span().span_context().is_valid() {
-        return;
-    }
-    let propagator = TraceContextPropagator::new();
-    let mut injector = HeaderMapInjector(headers);
-    propagator.inject_context(&context, &mut injector);
-}
-
-struct HeaderMapInjector<'a>(&'a mut http::HeaderMap);
-
-impl Injector for HeaderMapInjector<'_> {
-    fn set(&mut self, key: &str, value: String) {
-        if let (Ok(name), Ok(val)) = (
-            http::header::HeaderName::from_bytes(key.as_bytes()),
-            http::header::HeaderValue::from_str(&value),
-        ) {
-            self.0.insert(name, val);
-        }
-    }
 }
 
 struct CommandTraceHeaders<'a> {
@@ -1148,15 +1123,10 @@ mod tests {
     const TRACE_ROUNDTRIP_CHILD_ENV: &str = "ELITEA_DIAGNOSTICS_TRACE_ROUNDTRIP_CHILD";
 
     #[test]
-    fn trace_parent_attaches_and_injects_w3c_headers_with_narrative_logs() {
+    fn trace_parent_attaches_w3c_context_with_narrative_logs() {
         let output = logtest::run_child(
             "diagnostics::tests::trace_roundtrip_child",
             TRACE_ROUNDTRIP_CHILD_ENV,
-        );
-        assert!(
-            !output.stdout.contains("SECRET-GATEWAY-KEY"),
-            "{}",
-            output.stdout
         );
         let lines = output.operator_lines();
         assert!(
@@ -1200,26 +1170,11 @@ mod tests {
             "congo=t61rcWkgMzE"
         ));
         let _entered = span.enter();
-        let mut headers = http::HeaderMap::new();
-        headers.insert(
-            http::header::AUTHORIZATION,
-            http::HeaderValue::from_static("Bearer SECRET-GATEWAY-KEY"),
-        );
-        super::inject_current_trace_headers(&mut headers);
-        let injected = headers
-            .get("traceparent")
-            .and_then(|value| value.to_str().ok())
-            .expect("injected traceparent header");
-        assert!(
-            injected.starts_with(&format!("00-{trace_id}-")),
-            "unexpected injected traceparent: {injected}"
-        );
-        assert_eq!(
-            headers
-                .get("tracestate")
-                .and_then(|value| value.to_str().ok()),
-            Some("congo=t61rcWkgMzE")
-        );
+        let context = tracing_opentelemetry::OpenTelemetrySpanExt::context(&span);
+        let otel_span = opentelemetry::trace::TraceContextExt::span(&context);
+        let span_context = otel_span.span_context();
+        assert_eq!(span_context.trace_id().to_string(), trace_id);
+        assert_eq!(span_context.trace_state().header(), "congo=t61rcWkgMzE");
         tracing::info!(
             event = "agent_model_request_started",
             model = "gpt-4o",

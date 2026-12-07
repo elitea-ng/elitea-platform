@@ -293,6 +293,8 @@ otelCollector:
     tempo:
       endpoint: tempo.observability:4317   # host:port (grpc) or a base URL (http)
       signals: [traces]
+      tls:
+        insecure: true                     # an in-cluster backend without TLS
     vendor:
       protocol: http                       # grpc (default) or http
       endpoint: https://otlp.vendor.example
@@ -312,11 +314,11 @@ otelCollector:
 | `protocol` | `grpc` (the collector's `otlp` exporter, the default) or `http` (`otlphttp`). |
 | `endpoint` | Required. `host:port` for gRPC, a base URL for HTTP. |
 | `signals` | Required. Which pipelines feed it: any of `traces`, `metrics`, `logs`. |
-| `headers` | `name`, `secretName`, `secretKey`. The value is read from the Secret into an environment variable of the collector (`OTELCOL_HEADER_<EXPORTER>_<INDEX>`), and the configuration names only that variable, so the value never appears in the ConfigMap. A header with an inline `value` is refused. |
-| `tls` | `insecure`, `insecureSkipVerify`, `caFile`, `certFile`, `keyFile`, `serverNameOverride`. Mount the files with `otelCollector.extraVolumes` and `extraVolumeMounts`. |
+| `headers` | `name`, `secretName`, `secretKey`. The value is read from the Secret into an environment variable of the collector (`OTELCOL_HEADER_<EXPORTER>_<INDEX>`), and the configuration names only that variable, so the value never appears in the ConfigMap. A header with an inline `value`, or a header name repeated within one exporter (names compare case-insensitively), is refused. The collector reads the Secret at start, so after you rotate the value restart it with `kubectl rollout restart deployment/elitea-otel-collector` (or your `otelCollector.fullnameOverride`); the chart cannot see a Secret change and does not roll the pod. |
+| `tls` | `insecure`, `insecureSkipVerify`, `caFile`, `certFile`, `keyFile`, `serverNameOverride`. Mount the files with `otelCollector.extraVolumes` and `extraVolumeMounts`. Without `tls`, the collector connects with TLS and verifies the backend against the system roots, even for a bare gRPC `host:port`. A backend that listens without TLS needs `insecure: true`, otherwise every export fails its handshake. |
 | `settings` | Any other exporter setting as the collector spells it (`compression`, `timeout`, `sending_queue`, `retry_on_failure`). |
 
-`otelCollector.memoryLimiter` sets the limiter (`checkInterval` 1s, `limitPercentage` 80, `spikeLimitPercentage` 25, of the container's memory limit). `otelCollector.config` stays as an escape hatch: when set, it replaces the generated configuration entirely (the header Secrets above still reach the container). A bad value (no `signals`, an unknown signal, protocol or TLS key, a missing endpoint) fails the render and names the key. The compose stacks use `deploy/otel-collector-config.yaml`, with the same pipeline names and `debug` as their only exporter.
+`otelCollector.memoryLimiter` sets the limiter (`checkInterval` 1s, `limitPercentage` 80, `spikeLimitPercentage` 25, of the container's memory limit). `otelCollector.config` stays as an escape hatch: when set, it replaces the generated configuration entirely (the header Secrets above still reach the container, and the header rules still apply). A bad value (no `signals` or `signals` that is not a list, an unknown signal, protocol or TLS key, a missing endpoint, a malformed or repeated header) fails the render and names the key. The compose stacks use `deploy/otel-collector-config.yaml`, with the same pipeline names and `debug` as their only exporter.
 
 ### Client certificates to the collector
 

@@ -106,14 +106,13 @@ func (c Config) grpcTarget() (target string, secure bool, err error) {
 //     verified against; unset, the system roots are (an external collector
 //     with a public certificate).
 func (c Config) grpcClientTLS() (*tls.Config, error) {
-	certFile := strings.TrimSpace(c.OTLPClientCertificate)
-	keyFile := strings.TrimSpace(c.OTLPClientKey)
+	caFile, certFile, keyFile := c.tlsFiles()
 	if (certFile == "") != (keyFile == "") {
 		return nil, fmt.Errorf("observability: %s and %s must be set together (one names the client certificate, the other its key); set both, or neither for a server-authenticated connection",
 			EnvClientCertificate, EnvClientKey)
 	}
 	conf := &tls.Config{MinVersion: tls.VersionTLS12}
-	if caFile := strings.TrimSpace(c.OTLPCertificate); caFile != "" {
+	if caFile != "" {
 		pem, err := os.ReadFile(caFile) //nolint:gosec // G304: the operator's own CA path
 		if err != nil {
 			return nil, fmt.Errorf("observability: read %s: %w", EnvCertificate, err)
@@ -140,6 +139,12 @@ func (c Config) grpcClientTLS() (*tls.Config, error) {
 	return conf, nil
 }
 
+// tlsFiles returns the CA, client certificate and client key paths, trimmed:
+// a blank value is unset on every path that reads them.
+func (c Config) tlsFiles() (caFile, certFile, keyFile string) {
+	return strings.TrimSpace(c.OTLPCertificate), strings.TrimSpace(c.OTLPClientCertificate), strings.TrimSpace(c.OTLPClientKey)
+}
+
 // grpcOptions are the gRPC exporter's options, from the validated config.
 // With no endpoint it returns nil options and no error: New then uses the
 // no-op tracer.
@@ -152,7 +157,7 @@ func (c Config) grpcOptions() ([]otlptracegrpc.Option, string, error) {
 		// Plaintext is the compose stacks' collector. Certificate variables
 		// next to a plaintext endpoint mean the operator expects TLS: refuse
 		// rather than send the spans in the clear.
-		if c.OTLPCertificate != "" || c.OTLPClientCertificate != "" || c.OTLPClientKey != "" {
+		if caFile, certFile, keyFile := c.tlsFiles(); caFile != "" || certFile != "" || keyFile != "" {
 			return nil, "", fmt.Errorf("observability: the OTLP/gRPC endpoint is plaintext http, but %s, %s or %s is set: use an https endpoint for TLS, or unset them",
 				EnvCertificate, EnvClientCertificate, EnvClientKey)
 		}

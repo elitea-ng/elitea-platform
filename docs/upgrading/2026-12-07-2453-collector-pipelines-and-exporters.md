@@ -33,4 +33,10 @@ installs that set `otelCollector.config`.
   keeps the old pipeline and its `debug` exporter.
 - If you read spans from the collector's log, set
   `otelCollector.debug.enabled: true` while you need it.
+- An exporter without a `tls` block connects with TLS. For a backend that
+  listens without TLS (an in-cluster Tempo or Jaeger on 4317), set
+  `tls: {insecure: true}`.
+- A header value is read when the collector starts: after rotating its
+  Secret, run `kubectl rollout restart deployment/elitea-otel-collector`
+  (or your `otelCollector.fullnameOverride`).
 - The collector pod rolls once on upgrade (its configuration changed).
