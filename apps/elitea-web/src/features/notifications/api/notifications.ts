@@ -110,6 +110,16 @@ export interface NotificationMetaWire {
   readonly thread_id?: string;
   readonly origin?: string;
   readonly continuations?: number;
+  /* security_signal (ADR-0058 E5.6b) — ids, enumerations and a relative link, never content. */
+  readonly kind?: string;
+  readonly signal_id?: string;
+  readonly signal_type?: string;
+  readonly severity?: string;
+  readonly confidence?: string | null;
+  readonly category?: string;
+  readonly scope?: string;
+  readonly link?: string | null;
+  readonly subject?: string;
   readonly [key: string]: unknown;
 }
 

@@ -22,10 +22,16 @@ package securitysignal
 //  3. The detection rule overrides (elitea_runtime.security_signal_rules,
 //     shared 0348, when the table exists): the author id is cleared, hold
 //     or not. The change stays in the audit trail.
-//  4. The client telemetry window (decision 12, epic E9) clears the user's
+//  4. The bell rows of the security signal notification routes
+//     (centry.notifications, event type security_signal, E5.6b) that name
+//     the person by the surrogate in meta.subject_ref: the stored name
+//     becomes "a person" (UnnameInNotifications), hold or not. A
+//     notification is no evidence, and a held person resolves to nobody
+//     for a notification anyway.
+//  5. The client telemetry window (decision 12, epic E9) clears the user's
 //     entries through TelemetryWindowCleaner (repos.ClientTelemetryRecent,
 //     E9.1c, shared 0347).
-//  5. With an active `user` hold the mapping row is KEPT and marked
+//  6. With an active `user` hold the mapping row is KEPT and marked
 //     erasure_pending: it serves the hold and nothing else (Resolve), and
 //     the clear client keys on the person's access.* rows stay with the
 //     held rows as evidence until the release. The elitea-scheduler pass
@@ -149,6 +155,8 @@ type Erasure struct {
 	NotesCleared, ReviewersReplaced int64
 	// RuleAuthorsCleared counts rule override rows whose author was cleared.
 	RuleAuthorsCleared int64
+	// NotificationsUnnamed counts bell rows whose stored name was replaced.
+	NotificationsUnnamed int64
 }
 
 // The active user holds of one person, locked against a concurrent release
@@ -261,6 +269,9 @@ func (e *Eraser) eraseOne(ctx context.Context, tx pgx.Tx, userID int64, reviews,
 			return err
 		}
 	}
+	if err := unnameUser(ctx, tx, userID, out); err != nil {
+		return err
+	}
 	var exists bool
 	if err := tx.QueryRow(ctx, selectSubjectExistsSQL, userID).Scan(&exists); err != nil {
 		return fmt.Errorf("%w: read the mapping: %w", ErrErasureFailed, err)
@@ -340,5 +351,55 @@ func clearRuleAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Eras
 		return fmt.Errorf("%w: clear rule authors: %w", ErrErasureFailed, err)
 	}
 	out.RuleAuthorsCleared += tag.RowsAffected()
+	return nil
+}
+
+// notificationsTable and unnameNotificationsSQL: the bell rows of the
+// signal notification routes that carry this surrogate stop naming the
+// person (E5.6b). The meta keeps the surrogate: it is no user id, and the
+// ledger holds it anyway.
+const (
+	notificationsTable     = "centry.notifications"
+	unnameNotificationsSQL = `
+UPDATE centry.notifications
+   SET meta = jsonb_set(meta, '{subject}', to_jsonb('a person'::text)), updated_at = now()
+ WHERE event_type = 'security_signal'
+   AND meta->>'subject_ref' = $1::text
+   AND meta->>'subject' IS DISTINCT FROM 'a person'`
+)
+
+// UnnameInNotifications replaces the stored name of the person behind the
+// surrogate with "a person" in every security_signal bell row, in tx. A
+// database without the notifications table has nothing to unname.
+func UnnameInNotifications(ctx context.Context, tx pgx.Tx, surrogate string) (int64, error) {
+	var present bool
+	if err := tx.QueryRow(ctx, tablePresentSQL, notificationsTable).Scan(&present); err != nil {
+		return 0, fmt.Errorf("notifications table: %w", err)
+	}
+	if !present || surrogate == "" {
+		return 0, nil
+	}
+	tag, err := tx.Exec(ctx, unnameNotificationsSQL, surrogate)
+	if err != nil {
+		return 0, fmt.Errorf("unname notifications: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// unnameUser unnames the user in the bell rows, by the user's surrogate. A
+// user with no mapping row was never named in one.
+func unnameUser(ctx context.Context, tx pgx.Tx, userID int64, out *Erasure) error {
+	var surrogate string
+	switch err := tx.QueryRow(ctx, selectSubjectSurrogateSQL, userID).Scan(&surrogate); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%w: read the mapping: %w", ErrErasureFailed, err)
+	}
+	n, err := UnnameInNotifications(ctx, tx, surrogate)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrErasureFailed, err)
+	}
+	out.NotificationsUnnamed += n
 	return nil
 }

@@ -41,8 +41,12 @@ const (
 	EventTypePermissionTrimmingCandidates EventType = "permission_trimming_candidates"
 	EventTypePersonalAccessTokenExpiring  EventType = "personal_access_token_expiring"
 	EventTypeRunFinished                  EventType = "run_finished"
-	EventTypeWorkspaceIdleExpiring        EventType = "workspace_idle_expiring"
-	EventTypeWorkspaceReclaimRequested    EventType = "workspace_reclaim_requested"
+	// EventTypeSecuritySignal is the bell of a security signal notification
+	// route (ADR-0058 E5.6b, issue 2671): one signal, or the one "more
+	// signals" notice of an hour over the route's rate cap (meta.kind).
+	EventTypeSecuritySignal            EventType = "security_signal"
+	EventTypeWorkspaceIdleExpiring     EventType = "workspace_idle_expiring"
+	EventTypeWorkspaceReclaimRequested EventType = "workspace_reclaim_requested"
 )
 
 // Types only an older release wrote. Their rows may still exist and the
@@ -77,8 +81,8 @@ var writtenTypes = []EventType{
 	EventTypeMarketplaceUpdateAvailable, EventTypeMarketplaceUpgradeApplied,
 	EventTypeMarketplaceUpgradeNeedsHuman, EventTypeMarketplaceVersionYanked,
 	EventTypeModerationApproved, EventTypeModerationRejected, EventTypePermissionTrimmingCandidates,
-	EventTypePersonalAccessTokenExpiring, EventTypeRunFinished, EventTypeWorkspaceIdleExpiring,
-	EventTypeWorkspaceReclaimRequested,
+	EventTypePersonalAccessTokenExpiring, EventTypeRunFinished, EventTypeSecuritySignal,
+	EventTypeWorkspaceIdleExpiring, EventTypeWorkspaceReclaimRequested,
 }
 
 var legacyTypes = []EventType{

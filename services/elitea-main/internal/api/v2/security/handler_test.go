@@ -3,6 +3,10 @@ package security
 import (
 	"context"
 	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -300,6 +304,16 @@ func TestNoResponseFieldCanHoldAUserID(t *testing.T) {
 		"SignalLocator.part_index": "a content part index",
 		"SignalLocator.byte_start": "a byte offset",
 		"SignalLocator.byte_end":   "a byte offset",
+		// The aggregates and the reference lookup (E5.2b).
+		"Aggregates.open_high_severity": "a number of signals",
+		"SeriesPoint.count":             "a number of signals",
+		"ProjectCount.project_id":       "a project, 0 the platform partition",
+		"ProjectCount.count":            "a number of signals",
+		"AgentCount.agent_id":           "an agent's application id",
+		"AgentCount.count":              "a number of signals",
+		"SourceCount.count":             "a number of signals",
+		"WindowSummary.project_id":      "the owning project, 0 the platform partition",
+		"WindowSummary.count":           "a number of folded signals",
 	}
 	// String fields that may name a person, and why they cannot carry a
 	// user id: the ledger validates each as an issued surrogate at append.
@@ -356,6 +370,8 @@ func TestNoResponseFieldCanHoldAUserID(t *testing.T) {
 	}
 	walk("SignalList", reflect.TypeOf(SignalList{}))
 	walk("SignalDetail", reflect.TypeOf(SignalDetail{}))
+	walk("Aggregates", reflect.TypeOf(Aggregates{}))
+	walk("ReferenceResolution", reflect.TypeOf(ReferenceResolution{}))
 	for key := range integers {
 		owner, _, _ := strings.Cut(key, ".")
 		if !seen[owner] {
@@ -400,5 +416,219 @@ func TestAnUndecodableRowIsLeftOutOfTheList(t *testing.T) {
 	c, ok := decodeCursor(*page.NextCursor)
 	if !ok || c.ID != bad.ID {
 		t.Fatalf("cursor = %+v, want one past ledger row %d", c, bad.ID)
+	}
+}
+
+// referenceStore counts lookups, so a test sees that a refused parameter
+// never reached the store.
+type referenceStore struct {
+	*fakeStore
+	lookups []string
+	found   map[string]ResolvedReference
+}
+
+func (s *referenceStore) ResolveReference(_ context.Context, reference string, projectID *int64) (ResolvedReference, error) {
+	s.lookups = append(s.lookups, reference)
+	got, ok := s.found[reference]
+	if !ok {
+		return ResolvedReference{}, ErrNotFound
+	}
+	owner := int64(0)
+	if got.Signal != nil {
+		owner = got.Signal.ProjectID
+	} else if got.Window != nil {
+		owner = got.Window.ProjectID
+	}
+	if projectID != nil && owner != *projectID {
+		return ResolvedReference{}, ErrNotFound
+	}
+	return got, nil
+}
+
+func referenceRouter(h *Handler) chi.Router {
+	r := chi.NewRouter()
+	r.Get("/admin"+AdminDetailPath, h.AdminDetail)
+	r.Get("/admin"+AdminReferencePath, h.AdminReference)
+	r.Get("/elitea_core"+ProjectDetailPath, h.ProjectDetail)
+	r.Get("/elitea_core"+ProjectReferencePath, h.ProjectReference)
+	return r
+}
+
+// A request that passes an event id where a notice reference is expected is
+// refused with 400 before any lookup (ADR-0058 decision 10: the reference is
+// never the event id).
+func TestAnEventIDInAReferencePositionIsRefusedBeforeAnyLookup(t *testing.T) {
+	base, own, _, _ := threePartitions(t)
+	store := &referenceStore{fakeStore: base, found: map[string]ResolvedReference{}}
+	r := referenceRouter(NewHandler(store))
+	eventID := own.EventID // a uuid with dashes: an event id of a stored signal
+	for _, path := range []string{
+		"/admin/security_signals/references/" + eventID,
+		"/elitea_core/security_signals/prompt_lib/7/references/" + eventID,
+		"/admin/security_signals/references/" + strings.ReplaceAll(eventID, "-", "")[:31],
+		"/admin/security_signals/references/" + strings.ReplaceAll(eventID, "-", "") + "0",
+		"/admin/security_signals/references/zz" + strings.ReplaceAll(eventID, "-", "")[2:],
+	} {
+		if rec := get(t, r, path); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", path, rec.Code)
+		}
+	}
+	if len(store.lookups) != 0 {
+		t.Fatalf("a refused reference reached the store: %v", store.lookups)
+	}
+
+	// The 32-character form is looked up (in lower case); an unknown one and
+	// one of another project answer the same 404 body.
+	ref := securitysignal.NewReference()
+	store.found[ref] = ResolvedReference{Signal: &own}
+	if rec := get(t, r, "/admin/security_signals/references/"+strings.ToUpper(ref)); rec.Code != http.StatusOK {
+		t.Fatalf("a known reference: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := store.lookups[len(store.lookups)-1]; got != ref {
+		t.Fatalf("looked up %q, want the lower-case form %q", got, ref)
+	}
+	unknown := get(t, r, "/elitea_core/security_signals/prompt_lib/7/references/"+securitysignal.NewReference())
+	otherProject := get(t, r, "/elitea_core/security_signals/prompt_lib/8/references/"+ref)
+	if unknown.Code != http.StatusNotFound || otherProject.Code != http.StatusNotFound || unknown.Body.String() != otherProject.Body.String() {
+		t.Fatalf("unknown %d %q, other project %d %q: want the same 404", unknown.Code, unknown.Body.String(),
+			otherProject.Code, otherProject.Body.String())
+	}
+
+	// A reference is never a signal id either: the detail route refuses it
+	// as "not found" without treating it as a reference.
+	if rec := get(t, r, "/admin/security_signals/"+ref); rec.Code != http.StatusNotFound {
+		t.Fatalf("a reference on the detail route: %d, want 404", rec.Code)
+	}
+}
+
+// No route in the package accepts an event id in a reference position: the
+// package source is walked, and the reference parameter is read in exactly
+// one function, pathReference, which validates it before returning; every
+// route pattern that names {reference} names nothing else in that position,
+// and no pattern takes an event id under a reference segment.
+func TestNoRouteTakesAnEventIDWhereAReferenceIsExpected(t *testing.T) {
+	fset := token.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readers := map[string]bool{}
+	validates := false
+	var patterns []string
+	for _, pkg := range pkgs {
+		for _, file := range pkg.Files {
+			for _, decl := range file.Decls {
+				switch d := decl.(type) {
+				case *ast.FuncDecl:
+					ast.Inspect(d, func(n ast.Node) bool {
+						call, ok := n.(*ast.CallExpr)
+						if !ok {
+							return true
+						}
+						if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "URLParam" && len(call.Args) == 2 {
+							if refersToReference(call.Args[1]) {
+								readers[d.Name.Name] = true
+							}
+						}
+						if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "validReference" && d.Name.Name == "pathReference" {
+							validates = true
+						}
+						return true
+					})
+				case *ast.GenDecl:
+					ast.Inspect(d, func(n ast.Node) bool {
+						if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && strings.Contains(lit.Value, "/security_signals") {
+							patterns = append(patterns, strings.Trim(lit.Value, "`\""))
+						}
+						return true
+					})
+				}
+			}
+		}
+	}
+	if len(readers) != 1 || !readers["pathReference"] {
+		t.Fatalf("the reference parameter is read by %v; only pathReference may read it", readers)
+	}
+	if !validates {
+		t.Fatal("pathReference does not call validReference")
+	}
+	seenReference := 0
+	for _, p := range patterns {
+		segments := strings.Split(p, "/")
+		for i, seg := range segments {
+			if seg == "references" {
+				if i+1 >= len(segments) || segments[i+1] != "{"+ReferenceParam+"}" {
+					t.Errorf("%s: the segment after references is not {%s}", p, ReferenceParam)
+				}
+				seenReference++
+			}
+			if seg == "{"+ReferenceParam+"}" && (i == 0 || segments[i-1] != "references") {
+				t.Errorf("%s: {%s} outside a references segment", p, ReferenceParam)
+			}
+			if strings.Contains(seg, "event_id") {
+				t.Errorf("%s: a route takes an event id by name", p)
+			}
+		}
+	}
+	if seenReference != 2 {
+		t.Fatalf("found %d reference patterns, want the central and the project one (patterns %v)", seenReference, patterns)
+	}
+	// The reference form refuses every event id form.
+	for _, id := range []string{uuid.NewString(), "{" + uuid.NewString() + "}", "urn:uuid:" + uuid.NewString()} {
+		if validReference(id) {
+			t.Errorf("validReference accepts the event id form %q", id)
+		}
+	}
+}
+
+func refersToReference(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		return strings.Trim(e.Value, "`\"") == ReferenceParam
+	case *ast.Ident:
+		return e.Name == "ReferenceParam"
+	}
+	return false
+}
+
+// The reference resolution's three shapes.
+func TestTheReferenceResolutionNamesWhatItResolvedTo(t *testing.T) {
+	base, own, _, _ := threePartitions(t)
+	summary := record(t, 9, 7, securitysignal.Canonical{Signal: signal("prompt.injection", "high")})
+	window := &WindowSummary{ProjectID: 7, Type: "prompt.injection", Count: 49,
+		WindowStart: fixtureTime.Truncate(time.Minute), WindowEnd: fixtureTime.Truncate(time.Minute).Add(time.Minute)}
+	closed := *window
+	at := fixtureTime
+	closed.ClosedAt = &at
+	signalRef, summaryRef, openRef := securitysignal.NewReference(), securitysignal.NewReference(), securitysignal.NewReference()
+	store := &referenceStore{fakeStore: base, found: map[string]ResolvedReference{
+		signalRef:  {Signal: &own},
+		summaryRef: {Signal: &summary, Window: &closed},
+		openRef:    {Window: window},
+	}}
+	r := referenceRouter(NewHandler(store))
+	for ref, want := range map[string]string{signalRef: ResolvedSignal, summaryRef: ResolvedWindowSummary, openRef: ResolvedOpenWindow} {
+		rec := get(t, r, "/elitea_core/security_signals/prompt_lib/7/references/"+ref)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", want, rec.Code, rec.Body.String())
+		}
+		got := decodeBody[ReferenceResolution](t, rec)
+		if got.ResolvedTo != want {
+			t.Fatalf("resolved_to %q, want %q", got.ResolvedTo, want)
+		}
+		switch want {
+		case ResolvedSignal:
+			if got.Signal == nil || got.Signal.SignalID != own.EventID || got.Window != nil {
+				t.Fatalf("signal resolution %+v", got)
+			}
+		case ResolvedWindowSummary:
+			if got.Signal == nil || got.Signal.SignalID != summary.EventID || got.Window == nil || got.Window.Count != 49 {
+				t.Fatalf("summary resolution %+v", got)
+			}
+		case ResolvedOpenWindow:
+			if got.Signal != nil || got.Window == nil || got.Window.ClosedAt != nil {
+				t.Fatalf("open window resolution %+v", got)
+			}
+		}
 	}
 }
