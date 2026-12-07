@@ -14,8 +14,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/cspreport"
 )
 
 func init() {
@@ -50,12 +50,12 @@ func triggerCSPReport(ctx context.Context, env Env) ([]string, error) {
 		media string
 		raw   []byte
 	}{{"application/csp-report", legacy}, {"application/reports+json", reporting}} {
-		reports, ok := telemetry.ParseCSPReports(body.media, body.raw)
+		reports, ok := cspreport.Parse(body.media, body.raw)
 		if !ok {
 			return nil, fmt.Errorf("the CSP route did not parse its own %s report", body.media)
 		}
 		for _, r := range reports {
-			in, _ := telemetry.CSPSignal(r, "203.0.113.66", time.Now())
+			in, _ := cspreport.Signal(r, "203.0.113.66", time.Now())
 			inputs = append(inputs, in)
 		}
 	}

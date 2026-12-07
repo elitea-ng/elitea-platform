@@ -25,6 +25,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/cspreport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -155,7 +156,7 @@ func (r *cspRig) rows(t *testing.T) int {
 	t.Helper()
 	var n int
 	if err := r.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM elitea_runtime.security_signals WHERE signal_type = $1`, telemetry.TypeCSPViolation).Scan(&n); err != nil {
+		`SELECT count(*) FROM elitea_runtime.security_signals WHERE signal_type = $1`, cspreport.Type).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -200,7 +201,7 @@ func TestNoPageAddressReferrerOrSampleIsStored(t *testing.T) {
 		t.Fatalf("%d ledger rows, want 2", got)
 	}
 	rows, err := rig.pool.Query(context.Background(),
-		`SELECT row_to_json(s)::text || convert_from(s.canonical, 'UTF8') FROM elitea_runtime.security_signals s WHERE signal_type = $1`, telemetry.TypeCSPViolation)
+		`SELECT row_to_json(s)::text || convert_from(s.canonical, 'UTF8') FROM elitea_runtime.security_signals s WHERE signal_type = $1`, cspreport.Type)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +221,7 @@ func TestNoPageAddressReferrerOrSampleIsStored(t *testing.T) {
 SELECT coalesce(array_agg(l ORDER BY l), '{}')
   FROM elitea_runtime.security_signals s,
        jsonb_array_elements_text(convert_from(s.canonical, 'UTF8')::jsonb->'signal'->'labels') l
- WHERE s.signal_type = $1`, telemetry.TypeCSPViolation).Scan(&labels); err != nil {
+ WHERE s.signal_type = $1`, cspreport.Type).Scan(&labels); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"blocked_host:cdn.example.com", "blocked_host:img.example.com", "directive:img-src", "directive:script-src"}

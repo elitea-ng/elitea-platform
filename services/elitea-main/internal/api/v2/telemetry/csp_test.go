@@ -18,6 +18,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/cspreport"
 )
 
 // recordingBuffer is the test signal buffer.
@@ -140,17 +141,17 @@ func TestAPostedReportGivesOneSignalWithTheDirectiveAndTheBlockedHost(t *testing
 				t.Fatalf("%d signals, want 1", len(got))
 			}
 			in := got[0]
-			if in.Type != telemetry.TypeCSPViolation || in.Origin != securitysignal.OriginClient || in.ProjectID != 0 ||
+			if in.Type != cspreport.Type || in.Origin != securitysignal.OriginClient || in.ProjectID != 0 ||
 				in.Disposition != c.disposition || in.ClientKey != "203.0.113.7" || in.Actor.Type != "unknown" {
 				t.Fatalf("signal %+v", in)
 			}
 			if buf.budgets[0] != securitysignal.BudgetPreAuth {
 				t.Fatalf("offered to budget %d, want the pre-authentication budget", buf.budgets[0])
 			}
-			if d, _ := labelValue(in, telemetry.LabelDirective); d != "script-src-elem" {
+			if d, _ := labelValue(in, cspreport.LabelDirective); d != "script-src-elem" {
 				t.Fatalf("directive %q", d)
 			}
-			if host, _ := labelValue(in, telemetry.LabelBlockedHost); host != "cdn.example.com" {
+			if host, _ := labelValue(in, cspreport.LabelBlockedHost); host != "cdn.example.com" {
 				t.Fatalf("blocked host %q", host)
 			}
 			assertNoMarker(t, in)
@@ -193,8 +194,8 @@ func TestAForgedDirectiveOrAHostileHostIsDroppedAndCounted(t *testing.T) {
 				if len(got) != 1 {
 					t.Fatalf("%s: %d signals, want 1 (the signal is kept without the field)", format.contentType, len(got))
 				}
-				d, hasD := labelValue(got[0], telemetry.LabelDirective)
-				host, hasH := labelValue(got[0], telemetry.LabelBlockedHost)
+				d, hasD := labelValue(got[0], cspreport.LabelDirective)
+				host, hasH := labelValue(got[0], cspreport.LabelBlockedHost)
 				if d != c.wantDirective || hasD != (c.wantDirective != "") || host != c.wantHost || hasH != (c.wantHost != "") {
 					t.Fatalf("%s: directive %q host %q, want %q %q", format.contentType, d, host, c.wantDirective, c.wantHost)
 				}

@@ -7,6 +7,8 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/cspreport"
 )
 
 // The counters of the CSP report route (ADR-0058 E9.9a), on Main's metrics
@@ -49,8 +51,8 @@ func CSPRefuseReasons() []string {
 
 // The fields a CSP report can drop.
 const (
-	CSPFieldDirective   = "directive"
-	CSPFieldBlockedHost = "blocked_host"
+	CSPFieldDirective   = cspreport.FieldDirective
+	CSPFieldBlockedHost = cspreport.FieldBlockedHost
 )
 
 // CSPDropFields lists every field the dropped counter names.
