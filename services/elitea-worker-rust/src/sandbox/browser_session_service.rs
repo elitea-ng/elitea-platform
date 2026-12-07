@@ -491,8 +491,7 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> BrowserSessionSupervis
                     profile,
                     crate::supervisor_metrics::StartFailure::from_code(status.code()),
                 );
-            })?
-        {
+            })? {
             Admission::Existing => {
                 let engine_version = self
                     .live()

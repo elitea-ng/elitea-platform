@@ -108,10 +108,9 @@ async fn drive_request(
     let handler = tower::service_fn(move |_: http::Request<()>| async move {
         let mut response = http::Response::new(());
         if let Some(status) = grpc_status {
-            response.headers_mut().insert(
-                "grpc-status",
-                http::HeaderValue::from_static(status),
-            );
+            response
+                .headers_mut()
+                .insert("grpc-status", http::HeaderValue::from_static(status));
         }
         Ok::<_, Infallible>(response)
     });
@@ -140,7 +139,9 @@ async fn a_scrape_lists_the_golden_families_and_counts_what_was_driven() {
     assert!(empty.contains(
         "elitea_sandbox_supervisor_start_failures_total{profile=\"workspace\",reason=\"capacity\"} 0\n"
     ));
-    assert!(empty.contains("elitea_sandbox_supervisor_active_sandboxes{profile=\"execution\"} 0\n"));
+    assert!(
+        empty.contains("elitea_sandbox_supervisor_active_sandboxes{profile=\"execution\"} 0\n")
+    );
     assert_ne!(metrics.start_time(), 0, "the start time is set at start");
 
     // One answered profile request, one refused, and one start failure.
@@ -211,7 +212,14 @@ fn every_grpc_code_and_reason_maps_into_the_closed_sets() {
 #[test]
 fn no_series_carries_an_identity_label() {
     const FORBIDDEN: &[&str] = &[
-        "user", "project", "execution", "run", "tenant", "agent", "session", "job",
+        "user",
+        "project",
+        "execution",
+        "run",
+        "tenant",
+        "agent",
+        "session",
+        "job",
     ];
     let metrics = SupervisorMetrics::new();
     let registry = metrics.registry();

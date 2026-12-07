@@ -135,8 +135,7 @@ impl DockerSupervisor {
     ) -> Result<PreparationReconciliation, SupervisorError> {
         // ADR-0058 E8.19: a preparation in progress is an active sandbox of
         // this profile, and a refused or failed one a start failure.
-        let _active =
-            crate::supervisor_metrics::global().hold_active(self.profile_kind());
+        let _active = crate::supervisor_metrics::global().hold_active(self.profile_kind());
         self.prepare_admitted(authorization, request)
             .await
             .inspect_err(|error| self.start_failed(error))

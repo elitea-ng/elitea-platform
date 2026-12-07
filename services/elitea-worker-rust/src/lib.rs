@@ -26,14 +26,14 @@ mod indexing;
 pub mod metrics;
 pub mod protocol;
 pub mod sandbox;
-// ADR-0058 E8.19: the sandbox supervisor's series and its metrics listener.
-pub mod supervisor_metrics;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod security;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod spool;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod state;
+// ADR-0058 E8.19: the sandbox supervisor's series and its metrics listener.
+pub mod supervisor_metrics;
 #[cfg(test)]
 pub(crate) mod test_content;
 #[cfg(test)]
