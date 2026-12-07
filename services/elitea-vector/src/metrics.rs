@@ -9,8 +9,8 @@
 //! - every Qdrant call, by operation ([`QDRANT_OPERATIONS`]):
 //!   `elitea_vector_qdrant_request_duration_seconds` and
 //!   `elitea_vector_qdrant_request_errors_total`;
-//! - `elitea_vector_ready`: 1 when the last readiness check (`/readyz`)
-//!   passed, else 0.
+//! - `elitea_vector_ready`: 1 when the readiness check passes, else 0;
+//!   checked at every scrape (and every `/readyz`).
 //!
 //! Every label is a closed enumeration: an RPC method, a gRPC code name or a
 //! Qdrant operation. No series names a space, collection, project,
@@ -92,7 +92,7 @@ impl VectorMetrics {
             .collect();
         let ready = registry.gauge(
             "elitea_vector_ready",
-            "1 when the last readiness check (/readyz) passed: Qdrant answers, the serving certificate is valid for more than an hour and elitea-main accepts this service's introspection; else 0.",
+            "1 when the readiness check (made at scrape and at /readyz) passes: Qdrant answers, the serving certificate is valid for more than an hour and elitea-main accepts this service's introspection; else 0.",
             &[],
             &[],
         );

@@ -22,8 +22,8 @@
 //
 // Every label is a closed set: a route is a pattern the server registered
 // (anything else is "unmatched"), a method is one of the standard methods
-// (anything else is "_OTHER"), a gRPC method is one compiled into the
-// process and a proxy outcome or reason is one the caller listed (anything
+// (anything else is "_OTHER"), a gRPC method is one the server serves
+// (RPC.Precreate; a call to any other is not recorded) and a proxy outcome or reason is one the caller listed (anything
 // else is "other"). No series carries a user, project, run, execution,
 // token, host or target. The error series exist at zero from the first
 // scrape, so increase() sees the first error.
@@ -35,7 +35,9 @@
 package servermetrics
 
 import (
+	"bufio"
 	"context"
+	"net"
 	"net/http"
 	"slices"
 	"strconv"
@@ -136,6 +138,20 @@ func (w *statusWriter) Write(body []byte) (int, error) {
 // Unwrap keeps http.ResponseController working through the wrapper.
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// Flush passes through, so a handler that asserts http.Flusher (a stream)
+// keeps working behind the wrapper.
+func (w *statusWriter) Flush() {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	_ = http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+// Hijack passes through, for a handler that asserts http.Hijacker.
+func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return http.NewResponseController(w.ResponseWriter).Hijack()
+}
+
 // Handler wraps next, an http.ServeMux (or a handler that serves the
 // request it was given to one), and records each request under the pattern
 // the mux matched. Pass it the mux itself: the route is read from the
@@ -147,27 +163,44 @@ func (h *HTTP) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		recorder := &statusWriter{ResponseWriter: w}
+		// Recorded in a defer, so a handler that panics is counted too: as
+		// the 500 net/http's recovery amounts to when nothing was written.
+		// The panic goes on to net/http unchanged.
+		defer func() {
+			recovered := recover()
+			h.record(r, recorder.status, recovered != nil, start)
+			if recovered != nil {
+				panic(recovered)
+			}
+		}()
 		next.ServeHTTP(recorder, r)
-		status := recorder.status
-		if status == 0 {
-			status = http.StatusOK
-		}
-		route := UnmatchedRoute
-		if r.Pattern != "" {
-			route = routeOf(r.Pattern)
-		}
-		ctx := r.Context()
-		attrs := metric.WithAttributes(
-			attribute.String("http.method", Method(r.Method)),
-			attribute.String("http.route", route),
-			attribute.String("http.status_code", strconv.Itoa(status)),
-		)
-		h.requests.Add(ctx, 1, attrs)
-		h.duration.Record(ctx, time.Since(start).Seconds(), attrs)
-		if status >= http.StatusInternalServerError {
-			h.errors.Add(ctx, 1, metric.WithAttributes(attribute.String("http.route", route)))
-		}
 	})
+}
+
+// record writes one finished request. status is what the handler wrote (0:
+// nothing); panicked says it did not return.
+func (h *HTTP) record(r *http.Request, status int, panicked bool, start time.Time) {
+	switch {
+	case status == 0 && panicked:
+		status = http.StatusInternalServerError
+	case status == 0:
+		status = http.StatusOK
+	}
+	route := UnmatchedRoute
+	if r.Pattern != "" {
+		route = routeOf(r.Pattern)
+	}
+	ctx := r.Context()
+	attrs := metric.WithAttributes(
+		attribute.String("http.method", Method(r.Method)),
+		attribute.String("http.route", route),
+		attribute.String("http.status_code", strconv.Itoa(status)),
+	)
+	h.requests.Add(ctx, 1, attrs)
+	h.duration.Record(ctx, time.Since(start).Seconds(), attrs)
+	if status >= http.StatusInternalServerError {
+		h.errors.Add(ctx, 1, metric.WithAttributes(attribute.String("http.route", route)))
+	}
 }
 
 // routeOf is a mux pattern without its method ("GET /healthz" → "/healthz").
@@ -199,6 +232,10 @@ type RPC struct {
 	requests metric.Int64Counter
 	errors   metric.Int64Counter
 	duration metric.Float64Histogram
+	// served is the method set Precreate was given: a call to any other
+	// method compiled into the process is not recorded. Written once,
+	// before the server serves; nil (no Precreate) records every call.
+	served map[string]bool
 }
 
 // ServerErrorCodes are the codes that count as a server error: the server
@@ -220,26 +257,31 @@ func NewRPC(mp metric.MeterProvider) *RPC {
 	r.errors, _ = meter.Int64Counter(RPCErrors,
 		metric.WithDescription("gRPC calls this server finished with a server-side error code, by method and code."))
 	r.duration, _ = meter.Float64Histogram(RPCDuration, metric.WithUnit("s"),
-		metric.WithDescription("gRPC call duration in seconds, by method and status code."))
+		metric.WithDescription("gRPC call duration in seconds, by method."))
 	return r
 }
 
-// Precreate writes, at zero, the OK request series and the error series of
-// every method the server serves (grpc.Server.GetServiceInfo, called once
-// every service is registered). The health service is left out, as it is
-// from the recorded series.
+// Precreate writes, at zero, the request series of every status code and
+// the error series of every method the server serves
+// (grpc.Server.GetServiceInfo, called once every service is registered,
+// before Serve), and limits the recorded calls to those methods. The health
+// service is left out, as it is from the recorded series.
 func (r *RPC) Precreate(services map[string]grpc.ServiceInfo) {
 	if r == nil {
 		return
 	}
 	ctx := context.Background()
+	r.served = map[string]bool{}
 	for service, info := range services {
 		if strings.HasPrefix("/"+service+"/", HealthServicePrefix) {
 			continue
 		}
 		for _, method := range info.Methods {
 			name := service + "/" + method.Name
-			r.requests.Add(ctx, 0, rpcAttributes(name, codes.OK))
+			r.served[name] = true
+			for code := codes.OK; code <= codes.Unauthenticated; code++ {
+				r.requests.Add(ctx, 0, rpcAttributes(name, code))
+			}
 			for _, code := range ServerErrorCodes {
 				r.errors.Add(ctx, 0, rpcAttributes(name, code))
 			}
@@ -254,12 +296,14 @@ const HealthServicePrefix = "/grpc.health.v1.Health/"
 // Finished records one call to method ("pkg.Service/Method", a method the
 // process serves) that ended with code after elapsed.
 func (r *RPC) Finished(ctx context.Context, method string, code codes.Code, elapsed time.Duration) {
-	if r == nil {
+	if r == nil || (r.served != nil && !r.served[method]) {
 		return
 	}
 	attrs := rpcAttributes(method, code)
 	r.requests.Add(ctx, 1, attrs)
-	r.duration.Record(ctx, elapsed.Seconds(), attrs)
+	// By method only, as the Rust servers do: one histogram per method.
+	r.duration.Record(ctx, elapsed.Seconds(),
+		metric.WithAttributes(attribute.String("rpc.method", method)))
 	if slices.Contains(ServerErrorCodes, code) {
 		r.errors.Add(ctx, 1, attrs)
 	}

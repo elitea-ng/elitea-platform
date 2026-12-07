@@ -508,6 +508,7 @@ moved="$(render $COMPLETE --set inventory.engine.metrics.port=9465)" || fail "a 
 expect "another engine port" "$(engine "$moved" '.env[] | select(.name == "ELITEA_ENGINE_METRICS_ADDR") | .value')" '$(ELITEA_POD_IP):9465'
 refuses "the engine metrics port on the host's admin port" --set inventory.engine.metrics.port=9090
 refuses "the engine metrics port on the host's gRPC port" --set inventory.engine.metrics.port=9443
+refuses "engine metrics port 0 (not a way to turn it off)" --set inventory.engine.metrics.port=0
 
 echo "== the cancellation fan-out: the host dials NATS as elitea-inventory (#1359) =="
 expect "NATS URL" "$(dep '((.spec.template.spec.containers // []) + (.spec.template.spec.initContainers // []))[0].env[] | select(.name == "ELITEA_INVENTORY_NATS_URL") | .value')" "tls://elitea-nats.default.svc.cluster.local:4222"

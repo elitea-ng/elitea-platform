@@ -76,7 +76,7 @@ func TestServerMetricsRecordEachCallByMethodAndCode(t *testing.T) {
 		`rpc_server_requests_total{rpc_grpc_status_code="OK",rpc_method="grpc.testing.TestService/EmptyCall"} 1`,
 		`rpc_server_requests_total{rpc_grpc_status_code="UNIMPLEMENTED",rpc_method="grpc.testing.TestService/UnaryCall"} 1`,
 		`rpc_server_errors_total{rpc_grpc_status_code="UNIMPLEMENTED",rpc_method="grpc.testing.TestService/UnaryCall"} 1`,
-		`rpc_server_duration_seconds_count{rpc_grpc_status_code="OK",rpc_method="grpc.testing.TestService/EmptyCall"} 1`,
+		`rpc_server_duration_seconds_count{rpc_method="grpc.testing.TestService/EmptyCall"} 1`,
 	}
 	var body string
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {

@@ -421,9 +421,9 @@ spec:
 */}}
 {{- define "elitea.engine.metricsPort" -}}
 {{- $provider := index .ctx.Values .key | default (dict) -}}
-{{- $metrics := dig "engine" "metrics" (dict) $provider -}}
-{{- if $metrics.enabled -}}
-{{- $port := include "elitea.integer" (dict "field" (printf "%s.engine.metrics.port" .key) "value" ($metrics.port | default 9464) "min" 1 "max" 65535) -}}
+{{- $metrics := dig "engine" "metrics" (dict) $provider | default (dict) -}}
+{{- if dig "enabled" false $metrics -}}
+{{- $port := include "elitea.integer" (dict "field" (printf "%s.engine.metrics.port" .key) "value" (dig "port" 9464 $metrics) "min" 1 "max" 65535) -}}
 {{- range $taken := list (dig "admin" "port" 0 $provider) (dig "platformGrpc" "port" 0 $provider) -}}
 {{- if eq (toString $taken) $port -}}
 {{- fail (printf "%s.engine.metrics.port %s is a port the %s host container already listens on; choose another" $.key $port $.key) -}}

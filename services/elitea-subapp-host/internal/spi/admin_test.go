@@ -294,7 +294,7 @@ func TestTheAdminPortServesTheServerSeries(t *testing.T) {
 		`http_server_request_duration_seconds_count{http_method="GET",http_route="/readyz",http_status_code="503"} 1`,
 		`rpc_server_requests_total{rpc_grpc_status_code="OK",rpc_method="elitea.subapp.v1.ProviderService/Health"} 1`,
 		`rpc_server_errors_total{rpc_grpc_status_code="UNAVAILABLE",rpc_method="elitea.subapp.v1.ProviderService/Invoke"} 1`,
-		`rpc_server_duration_seconds_count{rpc_grpc_status_code="UNAVAILABLE",rpc_method="elitea.subapp.v1.ProviderService/Invoke"} 1`,
+		`rpc_server_duration_seconds_count{rpc_method="elitea.subapp.v1.ProviderService/Invoke"} 1`,
 	}
 	// The server ends a call's record after its status reached the client.
 	var body string

@@ -5,8 +5,8 @@
 //! * `GET /readyz` answers 200 when [`Readiness::ready`] says so (Qdrant
 //!   answers its health check, the serving certificate is not about to
 //!   expire, and elitea-main has not refused this service's token
-//!   introspection within the last minute), else 503. The answer is also
-//!   the `elitea_vector_ready` gauge.
+//!   introspection within the last minute), else 503. The same check sets
+//!   the `elitea_vector_ready` gauge, here and at every scrape.
 //! * `GET /metrics` answers the service's Prometheus series
 //!   ([`crate::metrics`], ADR-0058 E8.10): counts and durations only, no
 //!   request content. The chart admits the configured scraper
@@ -224,6 +224,9 @@ async fn answer(
             }
         }
         b"GET /metrics HTTP/1.1" | b"GET /metrics HTTP/1.0" => {
+            // The readiness gauge is checked now, not left at the last
+            // probe's answer: a pod nothing probes still reports it.
+            crate::metrics::global().set_ready(readiness.ready().await);
             content_type = elitea_metrics::CONTENT_TYPE;
             ("200 OK", crate::metrics::global().registry().encode())
         }

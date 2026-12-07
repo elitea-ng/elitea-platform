@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
 )
@@ -106,5 +109,77 @@ func TestNilRecordsNothing(t *testing.T) {
 	p.Failed(context.Background(), "x")
 	if servermetrics.NewHTTP(nil) != nil || servermetrics.NewRPC(nil) != nil || servermetrics.NewProxy(nil, nil, nil) != nil {
 		t.Fatal("a nil meter provider must give a nil recorder")
+	}
+}
+
+// A handler that panics is counted as the 500 it amounts to, and the panic
+// still reaches net/http.
+func TestHTTPCountsAPanickingHandler(t *testing.T) {
+	provider, err := observability.NewLocalMetrics(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /boom", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	handler := servermetrics.NewHTTP(provider.MeterProvider(), "GET /boom").Handler(mux)
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != http.ErrAbortHandler {
+				t.Errorf("the panic was not passed on: %v", recovered)
+			}
+		}()
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/boom", nil))
+	}()
+	contains(t, scrape(t, provider),
+		`http_server_requests_total{http_method="GET",http_route="/boom",http_status_code="500"} 1`,
+		`http_server_errors_total{http_route="/boom"} 1`)
+}
+
+// A streaming handler that asserts http.Flusher keeps working behind the
+// wrapper.
+func TestHTTPKeepsTheFlusher(t *testing.T) {
+	provider, err := observability.NewLocalMetrics(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /stream", func(w http.ResponseWriter, _ *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte("data"))
+		flusher.Flush()
+	})
+	recorder := httptest.NewRecorder()
+	servermetrics.NewHTTP(provider.MeterProvider(), "GET /stream").Handler(mux).
+		ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/stream", nil))
+	if recorder.Code != http.StatusOK || !recorder.Flushed {
+		t.Fatalf("status %d, flushed %v", recorder.Code, recorder.Flushed)
+	}
+}
+
+// Only the methods the server serves are recorded, every code at zero
+// first; the duration is by method alone.
+func TestRPCRecordsTheServedMethodsOnly(t *testing.T) {
+	provider, err := observability.NewLocalMetrics(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := servermetrics.NewRPC(provider.MeterProvider())
+	r.Precreate(map[string]grpc.ServiceInfo{"pkg.Svc": {Methods: []grpc.MethodInfo{{Name: "Call"}}}})
+	contains(t, scrape(t, provider),
+		`rpc_server_requests_total{rpc_grpc_status_code="INVALID_ARGUMENT",rpc_method="pkg.Svc/Call"} 0`,
+		`rpc_server_errors_total{rpc_grpc_status_code="INTERNAL",rpc_method="pkg.Svc/Call"} 0`)
+	r.Finished(context.Background(), "pkg.Svc/Call", codes.Internal, time.Millisecond)
+	r.Finished(context.Background(), "other.Compiled/In", codes.Unimplemented, time.Millisecond)
+	body := scrape(t, provider)
+	contains(t, body,
+		`rpc_server_requests_total{rpc_grpc_status_code="INTERNAL",rpc_method="pkg.Svc/Call"} 1`,
+		`rpc_server_errors_total{rpc_grpc_status_code="INTERNAL",rpc_method="pkg.Svc/Call"} 1`,
+		`rpc_server_duration_seconds_count{rpc_method="pkg.Svc/Call"} 1`)
+	if strings.Contains(body, "other.Compiled") {
+		t.Errorf("a method the server does not serve was recorded:\n%s", body)
 	}
 }

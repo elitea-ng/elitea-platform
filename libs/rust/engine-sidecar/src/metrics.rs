@@ -49,6 +49,9 @@ pub const MODEL_OPERATIONS: &[&str] = &["embedding", "chat", "other"];
 
 /// The `outcome` label of the model series: the span's `outcome` field.
 /// `unknown` is a call whose span closed without one (stopped mid-call).
+/// `stream_opened` is a streamed call whose response began: a stream that
+/// fails after that is not a `failed` call, so the error series counts the
+/// calls that failed before any response, not mid-stream breaks.
 pub const MODEL_OUTCOMES: &[&str] = &["responded", "stream_opened", "failed", "unknown"];
 
 const FAILED: usize = 2;
@@ -121,7 +124,7 @@ impl EngineMetrics {
                     .collect(),
                 errors: registry.counter(
                     "elitea_engine_model_request_errors_total",
-                    "The engine's model calls that failed, by operation.",
+                    "The engine's model calls that failed before any response (a stream that breaks after it opened is not counted), by operation.",
                     &["operation"],
                     &[*operation],
                 ),
