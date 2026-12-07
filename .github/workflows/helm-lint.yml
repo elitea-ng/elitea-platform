@@ -545,7 +545,8 @@ jobs:
 
       # The signal export switches (ADR-0058 E0.8b, #2633):
       # main.auditExport.signals.enabled renders nothing when unset and the
-      # string when set; main.securitySignals.exportEnabled defaults to false.
+      # string when set; main.securitySignals.exportEnabled defaults to true
+      # (E0.9b #2634) and securityContact to empty (E0.15b #2641).
       - name: Signal export — per-sink switch and the export gate
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-signal-export.sh

@@ -247,7 +247,7 @@ All are `warning`, and none has a user, project or agent label. The values are u
 
 Two settings decide whether a SIEM sink receives security signals. The first is checked first:
 
-1. **The export gate**, `main.securitySignals.exportEnabled` (`ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED`, default `false`). While it is `false`, no signal leaves on any sink, whatever step 2 says.
+1. **The export gate**, `main.securitySignals.exportEnabled` (`ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED`, default `true`). While it is `false`, no signal leaves on any sink, whatever step 2 says.
 2. **Each sink's switch**, consulted only with the gate on. For the two environment sinks (OTLP and webhook) it is decided in this order:
    1. `main.auditExport.signals.enabled` (`ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED`), when it is set to `true` or `false`;
    2. otherwise the sink record's `signals_enabled` column, when it is set;
