@@ -385,7 +385,7 @@ Every label is a closed list, and every series exists at zero from the first scr
 
 ### Sandbox supervisor metrics
 
-The sandbox supervisor serves Prometheus text on `GET /metrics` at `ELITEA_SUPERVISOR_METRICS_ADDR` (unset: no listener, nothing bound). It is a plain-HTTP listener of its own, read-only, bounded like the worker's, and it serves nothing but `/metrics`; the profile ports stay mutual TLS and are unchanged. The chart turns it on with `sandboxKubernetes.supervisor.metrics.enabled: true` (default off), sets the address to the pod address on `sandboxKubernetes.supervisor.metrics.port` (9465, refused when it equals a profile port) and declares the container port `metrics`. The supervisor's NetworkPolicy admits that port from `networkPolicies.metricsFrom` and nothing else, so with `metricsFrom` empty nothing can scrape it. The chart PodMonitor for it is a later change.
+The sandbox supervisor serves Prometheus text on `GET /metrics` at `ELITEA_SUPERVISOR_METRICS_ADDR` (unset: no listener, nothing bound). It is a plain-HTTP listener of its own, read-only, bounded like the worker's, and it serves nothing but `/metrics`; the profile ports stay mutual TLS and are unchanged. The chart turns it on by default (`sandboxKubernetes.supervisor.metrics.enabled: true`; set `false` to keep no listener), sets the address to the pod address on `sandboxKubernetes.supervisor.metrics.port` (9465, refused when it equals a profile port) and declares the container port `metrics`. The supervisor's NetworkPolicy admits that port from `networkPolicies.metricsFrom` and nothing else, so with `metricsFrom` empty nothing can scrape it. The chart PodMonitor for it is a later change.
 
 | Series | Type | Labels |
 |---|---|---|

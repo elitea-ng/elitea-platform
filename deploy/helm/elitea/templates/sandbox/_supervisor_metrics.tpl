@@ -1,7 +1,7 @@
 {{/* "true" while the sandbox supervisor serves GET /metrics
 (sandboxKubernetes.supervisor.metrics, ADR-0058 E8.19). */}}
 {{- define "elitea-sandbox-supervisor.metricsEnabled" -}}
-{{- if dig "supervisor" "metrics" "enabled" false .Values.sandboxKubernetes -}}true{{- end -}}
+{{- if dig "supervisor" "metrics" "enabled" true .Values.sandboxKubernetes -}}true{{- end -}}
 {{- end }}
 
 {{/* The supervisor's metrics port, a TCP port number that no profile uses. */}}

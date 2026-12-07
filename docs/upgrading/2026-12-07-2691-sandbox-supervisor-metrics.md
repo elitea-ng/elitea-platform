@@ -11,20 +11,25 @@
   run, execution, tenant, agent, session or job label. The mutual-TLS
   profile ports are unchanged.
 - New keys: `sandboxKubernetes.supervisor.metrics.enabled` (default
-  `false`) and `sandboxKubernetes.supervisor.metrics.port` (default `9465`,
+  `true`) and `sandboxKubernetes.supervisor.metrics.port` (default `9465`,
   1024 to 65535, and different from every profile port).
 - With the switch on, the supervisor Deployment gains a `metrics` container
   port and the `ELITEA_POD_IP` / `ELITEA_SUPERVISOR_METRICS_ADDR`
   variables, and its NetworkPolicy admits that port from
   `networkPolicies.metricsFrom` and nothing else.
 
-**Who is affected.** Nobody by default: with the switch off the chart renders
-the supervisor as before. Turning it on rolls the supervisor pod once.
+**Who is affected.** Every deployment that runs the Kubernetes sandbox
+supervisor (`sandboxKubernetes.supervisor.enabled: true`): the switch is on
+by default, so the upgrade adds the `metrics` port and the two variables to
+the supervisor Deployment, which rolls the supervisor pod once. Metrics that
+are off would look like a healthy, quiet supervisor. Nothing can scrape the
+port until `networkPolicies.metricsFrom` names your Prometheus.
 
 **What to do.**
 
-- To scrape it, set `sandboxKubernetes.supervisor.metrics.enabled: true`,
-  add your Prometheus to `networkPolicies.metricsFrom` (the same list that
+- To keep the supervisor without a metrics listener, set
+  `sandboxKubernetes.supervisor.metrics.enabled: false`.
+- To scrape it, add your Prometheus to `networkPolicies.metricsFrom` (the same list that
   admits it to the worker's metrics port) and point a scrape job at the
   `metrics` port of the supervisor pod. A chart PodMonitor follows in a
   later release.

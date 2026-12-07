@@ -3,7 +3,7 @@
 # endpoint (ADR-0058 E8.19, #2691) renders as a port on the pod address and
 # one NetworkPolicy rule that admits the scraper only.
 #
-#   * sandboxKubernetes.supervisor.metrics on: the supervisor container
+#   * sandboxKubernetes.supervisor.metrics on (the default): the supervisor container
 #     declares the `metrics` port beside its profile ports, and
 #     ELITEA_SUPERVISOR_METRICS_ADDR binds the POD address (status.podIP).
 #   * networkPolicies.metricsFrom set: the supervisor's NetworkPolicy keeps
@@ -11,7 +11,7 @@
 #     exactly those peers.
 #   * metricsFrom empty: no metrics rule (a rule with an empty `from` would
 #     admit every source).
-#   * metrics off (the default): no port, no variable, no rule, even with
+#   * metrics off: no port, no variable, no rule, even with
 #     metricsFrom set.
 #   * a metrics port equal to a profile port is refused.
 #   * the same values render the same bytes twice.
@@ -58,6 +58,7 @@ RENDER=(
   --set sandboxKubernetes.supervisor.image=registry/supervisor@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 )
 METRICS=(--set sandboxKubernetes.supervisor.metrics.enabled=true)
+OFF=(--set sandboxKubernetes.supervisor.metrics.enabled=false)
 SCRAPER=(--set 'networkPolicies.metricsFrom[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=monitoring'
   --set 'networkPolicies.metricsFrom[0].podSelector.matchLabels.app\.kubernetes\.io/name=prometheus')
 
@@ -108,14 +109,14 @@ else:
 PY
 }
 
-echo "== metrics off (the default), scraper configured =="
-if render off "${SCRAPER[@]}"; then
+echo "== metrics off, scraper configured =="
+if render off "${OFF[@]}" "${SCRAPER[@]}"; then
   if out="$(check "$TMP/off.yaml" off no 2>&1)"; then ok "no port, no variable, no metrics rule"
   else bad "$out"; fi
 else bad "the supervisor does not render: $(tail -1 "$TMP/off.err")"; fi
 
-echo "== metrics on, no scraper configured =="
-if render plain "${METRICS[@]}"; then
+echo "== metrics on (the default), no scraper configured =="
+if render plain; then
   if out="$(check "$TMP/plain.yaml" 9465 no 2>&1)"; then ok "the metrics port on the pod address, and no metrics rule"
   else bad "$out"; fi
 else bad "the supervisor does not render with metrics on: $(tail -1 "$TMP/plain.err")"; fi

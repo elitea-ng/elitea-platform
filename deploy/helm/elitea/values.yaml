@@ -9018,9 +9018,9 @@ sandboxKubernetes:
     # NetworkPolicy admits networkPolicies.metricsFrom on this port and
     # nothing else; with metricsFrom empty nothing can scrape it. The
     # PodMonitor is a later change. The port must differ from every profile
-    # port.
+    # port. On by default: off would look like a healthy, quiet supervisor.
     metrics:
-      enabled: false
+      enabled: true
       port: 9465
     resources:
       requests:
