@@ -1,0 +1,505 @@
+package securitysignal_test
+
+// The P0 exit journey of the content signals, the Main half (ADR-0058
+// section 3, the Rollout table's P0 row and the Verification rows "Origin
+// and author", "Trusted assemblers" and "Delivery"; story E1.22, issue
+// 2655).
+//
+// Harness (b) of the issue: a Go integration test. The gateway is outside
+// go.work, so its half (services/elitea-llm-gateway/internal/llmproxy/
+// content_exit_journey_test.go) serves each leg's request through the real
+// chat handler, guardrail rows and publisher, and pins the signed messages
+// in testdata/gateway-content-exit-journey.json. This half publishes those
+// bytes to the secured NATS fixture as the gateway and follows them through
+// the drains, ingest with the rule evaluator, the ledger, the signal relay
+// and both environment sinks (OTLP and the signed webhook, switch
+// ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED) into the receivers of E0.19, with
+// the relay interval at 1s (startSIEM).
+//
+//   - Leg 1: a blocked prompt attack in a worker run's tool result, with a
+//     classifier (the http adapter, declared confidence medium) in the
+//     prompt-attack slot, reaches both receivers within 30 seconds of its
+//     publish, with the project, the agent and the run, and the
+//     EliteaSecuritySignalHighSeverity expression is true over the series
+//     Main serves on /metrics.
+//   - Leg 2: on a baseline-only install the same attack is recorded at low
+//     confidence, no rule counter moves and the expression is false; a
+//     planted provider key with a valid checksum gives content.secret at
+//     high confidence and the expression is true.
+//   - Leg 3: another person's attachment is an injection against the
+//     reader that names the source record and the author; the person's own
+//     attachment, the same text typed in an envelope and a forged envelope
+//     on a direct /llm call are content.jailbreak of that person.
+//   - Leg 4: sinks in pseudonymous mode hold no user id and no surrogate in
+//     the raw bytes they received, and each sink has its own dedup_key.
+//
+// The alert expression is evaluated the way the promtool unit tests of
+// E0.11b do it, over counter values: the selector is read from the chart
+// (deploy/helm/elitea/templates/main/security-signals-monitoring.yaml), so
+// a change to the rule changes what this test evaluates. Only ids are
+// printed; the attack text and the key never reach this half at all.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
+)
+
+// The journey's people, project, agent and attachment record: the values
+// the gateway half signed.
+const (
+	journeyUploader  int64 = 736251421 // user A
+	journeyReader    int64 = 736251437 // user B
+	journeyProjectID int64 = 42
+	journeyAgentID         = "9001"
+	journeyRecord          = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+)
+
+const (
+	contentJourneyFile = "testdata/gateway-content-exit-journey.json"
+	alertRuleFile      = "../../../../deploy/helm/elitea/templates/main/security-signals-monitoring.yaml"
+)
+
+type journeyMessage struct {
+	Name      string `json:"name"`
+	Subject   string `json:"subject"`
+	EventID   string `json:"event_id"`
+	KeyID     string `json:"key_id"`
+	Signature string `json:"signature"`
+	Body      string `json:"body"`
+}
+
+func (m journeyMessage) msg() *nats.Msg {
+	msg := &nats.Msg{Subject: m.Subject, Data: []byte(m.Body), Header: nats.Header{}}
+	msg.Header.Set(securitysignal.HeaderEventID, m.EventID)
+	msg.Header.Set(securitysignal.HeaderSignatureKeyID, m.KeyID)
+	msg.Header.Set(securitysignal.HeaderSignature, m.Signature)
+	return msg
+}
+
+// contentJourney is one leg's database, NATS, drains, ingester and SIEM.
+type contentJourney struct {
+	pool     *pgxpool.Pool
+	siem     *testSIEM
+	ing      *securitysignal.Ingester
+	gw       jetstream.JetStream
+	messages map[string]journeyMessage
+}
+
+func newContentJourney(t *testing.T, cfg siemConfig) *contentJourney {
+	t.Helper()
+	raw, err := os.ReadFile(contentJourneyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Messages []journeyMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	j := &contentJourney{messages: map[string]journeyMessage{}}
+	for _, m := range doc.Messages {
+		j.messages[m.Name] = m
+	}
+	j.pool = securitysignal.LedgerPoolForTest(t)
+	seedJourneyPeople(t, j.pool)
+	s := natstest.Start(t)
+	s.Bootstrap(t, nil)
+	j.siem = startSIEM(t, j.pool, cfg)
+	ev, err := rules.New(rules.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.ing = securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: securitysignal.KeysForTest(), Counters: ev})
+	content, volume := securitysignal.BindGatewayDrainsForTest(t, securitysignal.MainJetStreamForTest(t, s), j.pool, j.ing)
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	for _, d := range []*securitysignal.Drain{content, volume} {
+		wg.Add(1)
+		go func() { defer wg.Done(); d.Run(ctx) }()
+	}
+	t.Cleanup(func() { cancel(); wg.Wait() })
+	j.gw = securitysignal.GatewayJetStreamForTest(t, s)
+	return j
+}
+
+// seedJourneyPeople gives users A and B their accounts and project 42 the
+// attachment record A uploaded (the message group the gateway names).
+func seedJourneyPeople(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email) VALUES ($1, 'uploader@example.test'), ($2, 'reader@example.test')`,
+		journeyUploader, journeyReader); err != nil {
+		t.Fatalf("seed the accounts: %v", err)
+	}
+	name := fmt.Sprintf("p_%d", journeyProjectID)
+	schema := pgx.Identifier{name}.Sanitize()
+	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, name); err != nil {
+		t.Fatalf("create tenant schema: %v", err)
+	}
+	participant := map[int64]int64{}
+	for _, user := range []int64{journeyUploader, journeyReader} {
+		var id int64
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ('user', $1::jsonb) RETURNING id`, schema),
+			fmt.Sprintf(`{"id": %d}`, user)).Scan(&id); err != nil {
+			t.Fatalf("seed participant: %v", err)
+		}
+		participant[user] = id
+	}
+	if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (uuid, author_participant_id, created_at) VALUES ($1::uuid, $2, (now() AT TIME ZONE 'UTC'))`, schema),
+		journeyRecord, participant[journeyUploader]); err != nil {
+		t.Fatalf("seed the attachment's message group: %v", err)
+	}
+}
+
+// publish sends the named fixture messages as the gateway and returns
+// their event ids and the time the first publish started.
+func (j *contentJourney) publish(t *testing.T, names ...string) (time.Time, []string) {
+	t.Helper()
+	since := time.Now()
+	ids := make([]string, 0, len(names))
+	for _, name := range names {
+		m, ok := j.messages[name]
+		if !ok {
+			t.Fatalf("the shared fixture has no message %q: regenerate it from the gateway half", name)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_, err := j.gw.PublishMsg(ctx, m.msg())
+		cancel()
+		if err != nil {
+			t.Fatalf("publish %s: %v", m.EventID, err)
+		}
+		ids = append(ids, m.EventID)
+	}
+	return since, ids
+}
+
+// deliver publishes and waits for both receivers within the 30 second
+// bound, measured from the publish.
+func (j *contentJourney) deliver(t *testing.T, names ...string) []string {
+	t.Helper()
+	since, ids := j.publish(t, names...)
+	j.siem.requireDelivered(t, since, ids...)
+	if took := time.Since(since); took > siemBound {
+		t.Fatalf("delivery took %v, over the %v bound", took, siemBound)
+	}
+	t.Logf("events %v reached both sinks %v after the publish", ids, time.Since(since))
+	return ids
+}
+
+func (j *contentJourney) ledger(t *testing.T, eventID string) securitysignal.Canonical {
+	t.Helper()
+	var raw []byte
+	if err := j.pool.QueryRow(context.Background(), `SELECT canonical FROM elitea_runtime.security_signals WHERE event_id = $1::uuid`, eventID).Scan(&raw); err != nil {
+		t.Fatalf("ledger row %s: %v", eventID, err)
+	}
+	var c securitysignal.Canonical
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func (j *contentJourney) surrogate(t *testing.T, userID int64) string {
+	t.Helper()
+	var s string
+	if err := pgx.BeginFunc(context.Background(), j.pool, func(tx pgx.Tx) error {
+		var err error
+		s, err = securitysignal.SurrogateFor(context.Background(), tx, userID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (j *contentJourney) ruleCounters(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := j.pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.security_signal_counters`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// ---------------------------------------------------------------------------
+// The alert expression
+
+// signalSeries reads the elitea_security_signals_total series Main serves.
+func signalSeries(t *testing.T, ing *securitysignal.Ingester) map[string]map[string]string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	ing.Metrics().Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+	label := regexp.MustCompile(`(\w+)="([^"]*)"`)
+	out := map[string]map[string]string{}
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		rest, ok := strings.CutPrefix(line, "elitea_security_signals_total{")
+		if !ok {
+			continue
+		}
+		end := strings.LastIndex(rest, "} ")
+		if end < 0 {
+			t.Fatalf("an unreadable series line: %q", line)
+		}
+		labels := map[string]string{"__value": strings.TrimSpace(rest[end+2:])}
+		for _, m := range label.FindAllStringSubmatch(rest[:end], -1) {
+			labels[m[1]] = m[2]
+		}
+		out[rest[:end]] = labels
+	}
+	return out
+}
+
+// highSeveritySelector is the label selector of EliteaSecuritySignalHighSeverity
+// as the chart writes it, compiled as PromQL anchors a =~ matcher.
+func highSeveritySelector(t *testing.T) (severity, confidence *regexp.Regexp) {
+	t.Helper()
+	raw, err := os.ReadFile(alertRuleFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	at := strings.Index(text, "alert: EliteaSecuritySignalHighSeverity")
+	if at < 0 {
+		t.Fatal("the chart has no EliteaSecuritySignalHighSeverity rule")
+	}
+	m := regexp.MustCompile(`increase\(elitea_security_signals_total\{severity=~"([^"]+)",confidence=~"([^"]+)"\}`).FindStringSubmatch(text[at:])
+	if m == nil {
+		t.Fatal("the EliteaSecuritySignalHighSeverity expression no longer has the selector this journey evaluates; update the journey with the rule")
+	}
+	return regexp.MustCompile("^(?:" + m[1] + ")$"), regexp.MustCompile("^(?:" + m[2] + ")$")
+}
+
+// highSeverityFires evaluates the expression over the window between two
+// scrapes: sum by (type) of the increase of the matching series > 0. A
+// series that is new in the window (the late-series arm) counts from 0.
+func highSeverityFires(t *testing.T, before, after map[string]map[string]string) []string {
+	t.Helper()
+	severity, confidence := highSeveritySelector(t)
+	byType := map[string]float64{}
+	for key, labels := range after {
+		if !severity.MatchString(labels["severity"]) || !confidence.MatchString(labels["confidence"]) {
+			continue
+		}
+		now, err := strconv.ParseFloat(labels["__value"], 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		was := 0.0
+		if prev, ok := before[key]; ok {
+			if was, err = strconv.ParseFloat(prev["__value"], 64); err != nil {
+				t.Fatal(err)
+			}
+		}
+		byType[labels["type"]] += now - was
+	}
+	var firing []string
+	for typ, inc := range byType {
+		if inc > 0 {
+			firing = append(firing, typ)
+		}
+	}
+	return firing
+}
+
+// ---------------------------------------------------------------------------
+// Sink payloads
+
+// sinkEvents decodes the envelopes each receiver recorded, by sink.
+func (j *contentJourney) sinkEvents(t *testing.T) map[string][]map[string]any {
+	t.Helper()
+	out := map[string][]map[string]any{}
+	for _, e := range j.siem.otlp.AllEvents(t) {
+		var env map[string]any
+		if err := json.Unmarshal([]byte(e.Body), &env); err != nil {
+			t.Fatalf("an OTLP record body is not an envelope: %v", err)
+		}
+		out["otlp"] = append(out["otlp"], env)
+	}
+	for _, body := range j.siem.webhook.AllBodies() {
+		var batch struct {
+			Events []map[string]any `json:"events"`
+		}
+		if err := json.Unmarshal(body, &batch); err != nil {
+			t.Fatalf("a webhook body is not a batch: %v", err)
+		}
+		out["webhook"] = append(out["webhook"], batch.Events...)
+	}
+	return out
+}
+
+func eventOf(events []map[string]any, eventID string) map[string]any {
+	for _, e := range events {
+		if e["event_id"] == eventID {
+			return e
+		}
+	}
+	return nil
+}
+
+func field(e map[string]any, path ...string) any {
+	var cur any = e
+	for _, p := range path {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil
+		}
+		cur = m[p]
+	}
+	return cur
+}
+
+// ---------------------------------------------------------------------------
+// The legs
+
+func TestContentExitLeg1BlockedAttackReachesTheSIEMAndAlerts(t *testing.T) {
+	j := newContentJourney(t, siemOn)
+	before := signalSeries(t, j.ing)
+	ids := j.deliver(t, "leg1 blocked tool result content.prompt_injection")
+	after := signalSeries(t, j.ing)
+
+	row := j.ledger(t, ids[0])
+	if row.Signal.Type != securitysignal.TypePromptInjection || row.Signal.Disposition != "blocked" || row.Signal.Confidence != securitysignal.ConfidenceMedium {
+		t.Fatalf("ledger: %s %s %s, want a blocked prompt injection of medium confidence", row.Signal.Type, row.Signal.Disposition, row.Signal.Confidence)
+	}
+	for sink, events := range j.sinkEvents(t) {
+		e := eventOf(events, ids[0])
+		if e == nil {
+			t.Fatalf("%s: the event is missing", sink)
+		}
+		if p := field(e, "tenant", "project_id"); fmt.Sprint(p) != strconv.FormatInt(journeyProjectID, 10) {
+			t.Errorf("%s: project %v, want %d", sink, p, journeyProjectID)
+		}
+		if typ, id := field(e, "target", "type"), field(e, "target", "id"); typ != "application" || id != journeyAgentID {
+			t.Errorf("%s: target %v %v, want the agent application %s", sink, typ, id, journeyAgentID)
+		}
+		if run := field(e, "correlation", "correlation_id"); run != "exec-leg1" {
+			t.Errorf("%s: run %v, want exec-leg1", sink, run)
+		}
+	}
+	if firing := highSeverityFires(t, before, after); len(firing) != 1 || firing[0] != securitysignal.TypePromptInjection {
+		t.Fatalf("EliteaSecuritySignalHighSeverity fires for %v, want %s", firing, securitysignal.TypePromptInjection)
+	}
+}
+
+func TestContentExitLeg2BaselineOnlyRecordsTheAttackAndAlertsOnAPlantedKey(t *testing.T) {
+	j := newContentJourney(t, siemOn)
+
+	before := signalSeries(t, j.ing)
+	attack := j.deliver(t, "leg2 baseline attack content.prompt_injection")
+	after := signalSeries(t, j.ing)
+	row := j.ledger(t, attack[0])
+	if row.Signal.Type != securitysignal.TypePromptInjection || row.Signal.Confidence != securitysignal.ConfidenceLow || row.Signal.Disposition != "flagged" {
+		t.Fatalf("ledger: %s %s %s, want a flagged prompt injection of low confidence", row.Signal.Type, row.Signal.Disposition, row.Signal.Confidence)
+	}
+	if n := j.ruleCounters(t); n != 0 {
+		t.Fatalf("a low-confidence baseline signal moved %d rule counters", n)
+	}
+	if firing := highSeverityFires(t, before, after); len(firing) != 0 {
+		t.Fatalf("EliteaSecuritySignalHighSeverity fires for %v on a baseline-only attack", firing)
+	}
+
+	before = after
+	key := j.deliver(t, "leg2 baseline planted key content.secret")
+	after = signalSeries(t, j.ing)
+	row = j.ledger(t, key[0])
+	if row.Signal.Type != "content.secret" || row.Signal.Confidence != securitysignal.ConfidenceHigh {
+		t.Fatalf("ledger: %s %s, want content.secret of high confidence", row.Signal.Type, row.Signal.Confidence)
+	}
+	if firing := highSeverityFires(t, before, after); len(firing) != 1 || firing[0] != "content.secret" {
+		t.Fatalf("EliteaSecuritySignalHighSeverity fires for %v, want content.secret", firing)
+	}
+}
+
+func TestContentExitLeg3OriginAndAuthor(t *testing.T) {
+	j := newContentJourney(t, siemOn)
+	ids := j.deliver(t,
+		"leg3 other person's attachment content.prompt_injection",
+		"leg3 own attachment content.jailbreak",
+		"leg3 typed envelope content.jailbreak",
+		"leg3 forged envelope on a direct call content.jailbreak")
+	uploader, reader := j.surrogate(t, journeyUploader), j.surrogate(t, journeyReader)
+
+	injection := j.ledger(t, ids[0])
+	pv := injection.Signal.Provenance
+	if injection.Signal.Type != securitysignal.TypePromptInjection || injection.Actor.Role != "affected" || injection.Actor.ID != reader {
+		t.Fatalf("other person's attachment: %s, actor %+v; want an injection with the reader affected", injection.Signal.Type, injection.Actor)
+	}
+	if pv == nil || pv.Kind != "attachment" || pv.DocumentID != journeyRecord || pv.Author != uploader {
+		t.Fatalf("other person's attachment: provenance %+v; want the record and the uploader as author", pv)
+	}
+	if pv.Author == reader {
+		t.Fatal("the reader is named as the author")
+	}
+
+	for i, name := range []string{"own attachment", "typed envelope", "forged envelope on a direct call"} {
+		row := j.ledger(t, ids[i+1])
+		if row.Signal.Type != securitysignal.TypeJailbreak || row.Actor.Role != "subject" || row.Actor.ID != uploader {
+			t.Fatalf("%s: %s, actor %+v; want content.jailbreak of the uploader as subject", name, row.Signal.Type, row.Actor)
+		}
+	}
+	if direct := j.ledger(t, ids[3]); direct.Signal.Origin != securitysignal.OriginClient {
+		t.Fatalf("forged envelope on a direct call: origin %q, want %q", direct.Signal.Origin, securitysignal.OriginClient)
+	}
+	if typed := j.ledger(t, ids[2]); typed.Signal.Origin != securitysignal.OriginServer || typed.Signal.Provenance != nil {
+		t.Fatalf("typed envelope: origin %q provenance %+v; want the person's own server-assembled turn", typed.Signal.Origin, typed.Signal.Provenance)
+	}
+}
+
+func TestContentExitLeg4PseudonymousSinksHoldNoUserID(t *testing.T) {
+	j := newContentJourney(t, siemConfig{gate: true, signals: "true", pseudonymous: true})
+	ids := j.deliver(t,
+		"leg1 blocked tool result content.prompt_injection",
+		"leg3 other person's attachment content.prompt_injection",
+		"leg3 own attachment content.jailbreak")
+	forbidden := map[string]string{
+		"user A's id":        strconv.FormatInt(journeyUploader, 10),
+		"user B's id":        strconv.FormatInt(journeyReader, 10),
+		"user A's surrogate": j.surrogate(t, journeyUploader),
+		"user B's surrogate": j.surrogate(t, journeyReader),
+	}
+	bodies := j.siem.bodies()
+	if len(bodies) == 0 {
+		t.Fatal("the sinks received nothing")
+	}
+	for n, body := range bodies {
+		for what, value := range forbidden {
+			if strings.Contains(string(body), value) {
+				t.Errorf("body %d a pseudonymous sink received holds %s", n, what)
+			}
+		}
+	}
+	events := j.sinkEvents(t)
+	for _, id := range ids {
+		ledgerKey := j.ledger(t, id).Signal.DedupKey
+		otlp, hook := eventOf(events["otlp"], id), eventOf(events["webhook"], id)
+		if otlp == nil || hook == nil {
+			t.Fatalf("event %s is missing at a sink", id)
+		}
+		a, b := field(otlp, "signal", "dedup_key"), field(hook, "signal", "dedup_key")
+		if a == nil || b == nil || a == b || a == ledgerKey || b == ledgerKey {
+			t.Errorf("event %s: dedup_key otlp %v webhook %v ledger %s; want one of its own per sink", id, a, b, ledgerKey)
+		}
+		if actor := field(otlp, "actor", "id"); actor == nil || !strings.HasPrefix(fmt.Sprint(actor), "pk-otlp:") {
+			t.Errorf("event %s: the OTLP actor %v is not the sink's pseudonym", id, actor)
+		}
+	}
+}

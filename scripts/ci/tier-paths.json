@@ -151,6 +151,8 @@
         "services/elitea-main/internal/transport/internal_listener_checks_test.go",
         "services/elitea-main/internal/securitysignal/keys/testdata/key-formats.json",
         "services/elitea-main/internal/securitysignal/testdata/signed-frames.json",
+        "services/elitea-main/internal/securitysignal/testdata/gateway-content-exit-journey.json",
+        "libs/rust/agent-runtime/src/untrusted.rs",
         "conformance/llm-caller/contract.json",
         "libs/go/natsconn/**",
         "libs/go/secretstrength/**",
