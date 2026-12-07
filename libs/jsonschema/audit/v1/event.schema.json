@@ -244,6 +244,11 @@
           "type": "string",
           "pattern": "^[a-f0-9]{64}$",
           "description": "Hex SHA-256 over prev_hash and the canonical stored event, not this envelope. security_audit: the stored CloudEvents form, verified with the elitea-main security audit verifier. admin_audit: the canonical form of the centry.audit_events row (centry.audit_event_canonical), verified by the admin audit chain verification route. run_step: the stored step record, verified by the run's verify route; a run's chain is anchored into its tenant's security_audit chain by an ai.elitea.security.v1.run.steps.anchored event whose details carry chain_head and chain_length."
+        },
+        "status": {
+          "type": "string",
+          "pattern": "^(broken_since|unverifiable_since)=[1-9][0-9]{0,18}$",
+          "description": "Set by the export relay when the event is outside a verified chain; absent when the links check. broken_since=<sequence>: the relay found a break in this partition at that sequence (a prev_hash that is not the previous row's hash, or a missing row) and raised platform.chain_broken; every later event of the partition carries it until an operator re-anchors the chain. unverifiable_since=<sequence>: the relay cannot vouch for the chain from that sequence (security_signal: the epoch's signed link is unsigned, signed with a key the relay does not hold, or closes an epoch retention deleted; admin_audit: the previous row is below the retention anchor); no signal is raised. Never part of any hash. In the OCSF form it travels in unmapped.chain.status."
         }
       },
       "description": "Present when the producer keeps a tamper-evident chain: always for security_audit and run_step; for admin_audit on every row written since centry.audit_events was chained (shared migration 0206), absent on older rows. A gap in sequence for admin_audit is either a row deleted by retention (verification starts at the retention anchor) or a break."

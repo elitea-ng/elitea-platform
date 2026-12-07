@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 )
 
 // Pipeline is the guardrail rows that apply to one request at one stage, with
@@ -109,11 +110,21 @@ func (p *Pipeline) run(ctx context.Context, content string, filter detectorFilte
 // Each row runs under ONE deadline, its timeout. A block, or a failure of a
 // closed row, stops the run: a later row sends no content anywhere. It
 // returns the refusing verdict, or the mask spans of each part.
+//
+// The run is one guardrail check: its time, from the first row to the
+// refusal or the last row, is gateway_guardrail_duration_seconds{stage}
+// (ADR-0058 E8.22), recorded only when a detector ran.
 func (p *Pipeline) runRows(ctx context.Context, parts []string, kinds []Part, filter detectorFilter, windowed bool) (*Verdict, [][]span) {
+	started, ran := time.Now(), false
+	defer func() {
+		if ran {
+			metrics.ObserveGuardrail(p.Stage, time.Since(started))
+		}
+	}()
 	spans := make([][]span, len(parts))
 	for _, row := range p.Rows {
 		rowCtx, cancel := context.WithTimeout(ctx, row.Timeout)
-		blocked := p.runRow(rowCtx, row, parts, kinds, filter, spans, windowed)
+		blocked := p.runRow(rowCtx, row, parts, kinds, filter, spans, windowed, &ran)
 		cancel()
 		if blocked != nil {
 			return blocked, nil
@@ -160,7 +171,8 @@ func claimedLabels(kinds []Part, found []partSpan) []string {
 	return out
 }
 
-func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds []Part, filter detectorFilter, spans [][]span, windowed bool) *Verdict {
+// runRow evaluates one row; ran is set when a detector runs.
+func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds []Part, filter detectorFilter, spans [][]span, windowed bool, ran *bool) *Verdict {
 	for di, d := range row.Detectors {
 		if !filter(d) {
 			continue
@@ -172,6 +184,7 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds [
 			// run, no verdict.
 			continue
 		}
+		*ran = true
 		started := time.Now()
 		views, perView, partial, err := p.scanDetector(ctx, row, di, d, parts, kinds, idx)
 		latency := time.Since(started)

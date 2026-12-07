@@ -11,7 +11,9 @@ use elitea_llm_wire::openai::{
     DoneMatch, StrictChunk, TypeCheck, UsageProfile, is_done, parse_strict_chunk, parse_usage,
     reasoning_text,
 };
-use elitea_llm_wire::refusal::{GUARDRAIL_BLOCKED_CODE, Refusal, refusal_code, retryable_status};
+use elitea_llm_wire::refusal::{
+    GUARDRAIL_BLOCKED_CODE, Refusal, notice_kind, refusal_code, refusal_notice, retryable_status,
+};
 use elitea_llm_wire::route::CHAT_COMPLETIONS_ROUTE;
 use elitea_llm_wire::sse::{SseDialect, SseOptions, SseSplitter};
 use elitea_llm_wire::tool_calls::ToolCallLimits;
@@ -93,6 +95,19 @@ fn every_refusal_has_its_code_and_retry_hint() {
         assert_eq!(
             Some(retryable_status(status)),
             case["retryable"].as_bool(),
+            "{name}"
+        );
+        // The stage and reference a client shows (ADR-0058 decision 10):
+        // exactly what the case's body carries.
+        let notice = refusal_notice(body.as_bytes());
+        assert_eq!(
+            notice.stage,
+            case["body"]["error"]["stage"].as_str(),
+            "{name}"
+        );
+        assert_eq!(
+            notice.reference.as_deref(),
+            case["body"]["error"]["reference"].as_str(),
             "{name}"
         );
     }
@@ -358,5 +373,35 @@ fn the_continuation_setting() {
             thinking_setting(&row["expect"]),
             "{row}"
         );
+    }
+}
+
+#[test]
+fn the_notice_kinds_are_the_contracts() {
+    let contract = contract();
+    let codes = contract["notice_kinds"]["codes"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    assert_ne!(codes.len(), 0);
+    for (code, kind) in &codes {
+        assert_eq!(notice_kind(code), kind.as_str(), "{code}");
+    }
+    // No refusal code outside the table is a notice.
+    for case in contract["refusals"].as_array().into_iter().flatten() {
+        let code = case["code"].as_str().unwrap_or_default();
+        assert_eq!(
+            notice_kind(code).is_some(),
+            codes.contains_key(code),
+            "{code}"
+        );
+    }
+    for code in [
+        "model_gateway.unavailable",
+        "model_gateway.rejected",
+        "model_gateway.unauthorized",
+        "",
+    ] {
+        assert_eq!(notice_kind(code), None, "{code}");
     }
 }

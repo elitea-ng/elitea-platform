@@ -35,7 +35,8 @@ SELECT s.export_txid, ` + runStepColumns + `
    AND s.export_txid < pg_snapshot_xmin(pg_current_snapshot())::text::bigint
  ORDER BY s.export_txid, s.id
  LIMIT $3`,
-	scan: scanRunStepRows,
+	scan:  scanRunStepRows,
+	chain: &runStepsChainSource,
 }
 
 func scanRunStepRows(rows pgx.Rows) ([]Event, []position, error) {

@@ -1519,7 +1519,24 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// output, the heuristic injection detector in the prompt_injection slot,
 	// all flag), inserted only on a fresh install with no guardrail row
 	// (issue 2353, ADR-0058 E1.12). No table, no column, no permission.
-	require.EqualValues(t, 318, Head(shared))
+	//
+	// 320: shared/0320_audit_export_chain_state.sql, the nullable columns
+	// last_chain_sequence and last_chain_hash on
+	// elitea_runtime.audit_export_cursors (written with the position, where
+	// one position covers one chain) and the table
+	// elitea_runtime.audit_export_chain_state: one row per chain break or
+	// unverifiable position per stream and chain partition, whose first
+	// insert raises platform.chain_broken (issue 2395, ADR-0058 E4.8a). No
+	// permission.
+	//
+	// 323: shared/0323_security_signal_trace_id.sql, the nullable column
+	// elitea_runtime.security_signals.trace_id (a W3C trace id, checked to
+	// its form, no default, not backfilled): a queryable copy of
+	// correlation.trace_id outside the chained form, which the append-only
+	// trigger of 0294 does not cover (issue 2696, ADR-0058 E8.24). No table,
+	// no index, no trigger, no permission (0317, 0319, 0321 and 0322 are
+	// taken by open pull requests).
+	require.EqualValues(t, 323, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

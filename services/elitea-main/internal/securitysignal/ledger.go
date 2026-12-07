@@ -458,16 +458,18 @@ UPDATE elitea_runtime.security_signal_heads
        updated_at = clock_timestamp()
  WHERE partition = $1 AND epoch = $2`
 
-// insertSignalSQL appends the row and moves the head in one statement. The
-// last five columns are the legal hold keys (hold.go, shared 0308).
+// insertSignalSQL appends the row and moves the head in one statement.
+// Columns 16 to 20 are the legal hold keys (hold.go, shared 0308); the last
+// is trace_id, the queryable copy of correlation.trace_id outside the
+// chained form (shared 0323, ADR-0058 E8.24).
 const insertSignalSQL = `
 WITH appended AS (
     INSERT INTO elitea_runtime.security_signals
         (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity,
          occurred_at, conversation_id, execution_id, canonical, prev_hash, hash, client_key,
-         actor_surrogate, target_surrogate, author_surrogate, agent_id, actor_agent_id)
+         actor_surrogate, target_surrogate, author_surrogate, agent_id, actor_agent_id, trace_id)
     VALUES ($1, $2, $3, $4::text::uuid, $5, $6, $7, $8, $9, $10::text::uuid, $11, $12, $13, $14, $15,
-            $16::text::uuid, $17::text::uuid, $18::text::uuid, $19, $20)
+            $16::text::uuid, $17::text::uuid, $18::text::uuid, $19, $20, $21)
     RETURNING id, recorded_at
 ), moved AS (
     UPDATE elitea_runtime.security_signal_heads
@@ -611,13 +613,19 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 		Partition: partition, Epoch: epoch, PartitionSeq: seq, EventID: e.EventID,
 		Canonical: canonical, PrevHash: prev, Hash: hash,
 	}
-	var conversationID, executionID *string
+	var conversationID, executionID, traceID *string
 	if c := e.Correlation; c != nil {
 		if c.ConversationID != "" {
 			conversationID = &c.ConversationID
 		}
 		if c.CorrelationID != "" {
 			executionID = &c.CorrelationID
+		}
+		// Ingest has checked the id (grammar.go TraceID); one that is not a
+		// W3C trace id is never copied (the column's CHECK would refuse the
+		// whole append), and the chained form keeps what it was given.
+		if id, ok := TraceID(c.TraceID); ok {
+			traceID = &id
 		}
 	}
 	var clientKey *string
@@ -630,6 +638,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 		string(e.Signal.Severity), e.Time, conversationID, executionID, canonical,
 		prev[:], hash[:], clientKey,
 	}, holdKeysOf(e.Actor, e.Target, e.Signal.Provenance).args()...)
+	args = append(args, traceID)
 	err = tx.QueryRow(ctx, insertSignalSQL, args...).Scan(&row.ID, &row.RecordedAt, &moved)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -701,6 +710,8 @@ func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoc
 		string(SeverityInfo), at, nil, nil, canonical,
 		securityaudit.ZeroHash[:], hash[:], nil,
 	}, HoldKeys{}.args()...)
+	// A link belongs to no request: no trace id.
+	args = append(args, nil)
 	err = tx.QueryRow(ctx, insertSignalSQL, args...).Scan(&row.ID, &row.RecordedAt, &moved)
 	if err != nil {
 		return Row{}, false, fmt.Errorf("%w: insert the epoch link: %w", ErrAppendFailed, err)

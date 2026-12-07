@@ -290,6 +290,7 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"securitysignal/address_sweep.go":         "truncates client_key; filters signal_type <> chain.epoch_link",
 		"securitysignal/signaltest/signaltest.go": "test fixture",
 		"auditexport/signals.go":                  "the export relay filters signal_type <> chain.epoch_link",
+		"auditexport/chaincheck_sources.go":       "the chain check reads a link row's hash as a predecessor; never exported",
 	}
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

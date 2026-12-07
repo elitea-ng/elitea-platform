@@ -38,6 +38,17 @@
     {"name": "unknown model", "status": 404, "body": {"error": {"type": "invalid_request_error", "message": "no such model"}}, "code": "model_gateway.rejected", "retryable": false},
     {"name": "unprocessable", "status": 422, "body": {}, "code": "model_gateway.rejected", "retryable": false}
   ],
+  "notice_kinds": {
+    "description": "The refusal codes a client shows as a blocked notice (ADR-0058 decision 10), and the notice kind each one is. The desktop host (llm-wire notice_kind) and client-core (gatewayRefusalNotice) both read this table in their tests.",
+    "codes": {
+      "model_gateway.guardrail_blocked": "guardrail",
+      "model_gateway.rate_limited": "rate_limited",
+      "model_gateway.member_budget_exhausted": "budget_exceeded",
+      "model_gateway.project_budget_exhausted": "budget_exceeded",
+      "model_gateway.budget_exhausted": "budget_exceeded",
+      "model_gateway.forbidden": "access_denied"
+    }
+  },
   "reasoning": {
     "request_field": "reasoning_effort",
     "efforts": ["none", "low", "medium", "high"],
