@@ -81,7 +81,10 @@ async fn redemption_asks_for_the_workspace_field_and_an_ordinary_turn_has_none()
         .await
         .expect("an ordinary turn redeems as before");
     assert!(context.workspace().is_none());
-    assert_eq!(*accept.lock().expect("accept"), ["workspace", "browser"]);
+    assert_eq!(
+        *accept.lock().expect("accept"),
+        ["workspace", "browser", "internal-run-token"]
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]

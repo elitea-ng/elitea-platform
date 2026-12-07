@@ -26,23 +26,16 @@ describe('INTERNAL_TOOLS_LIST / INTERNAL_TOOL_ICONS', () => {
     expect(imageGeneration).not.toHaveProperty('requiredToolkitType');
   });
 
-  it('ELITEA-2783: lists Skills Builder and Project Context Builder with their own tooltips', () => {
+  it('exposes a single unified internal_mcp builder toggle and omits separate legacy builder toggles', () => {
+    const internalMcp = INTERNAL_TOOLS_LIST.find((tool) => tool.name === 'internal_mcp');
     const skills = INTERNAL_TOOLS_LIST.find((tool) => tool.name === 'skills_builder');
     const projectContext = INTERNAL_TOOLS_LIST.find((tool) => tool.name === 'project_context_builder');
 
-    expect(skills?.title).toBe('Skills Builder');
-    expect(skills?.infoTooltip.text).toBe('Create and update Skills directly from chat.');
-    expect(projectContext?.title).toBe('Project Context Builder');
-    expect(projectContext?.infoTooltip.text).toBe('Create and update Project Context directly from chat.');
-
-    // Neither is agent-only: both are offered in a plain conversation, which
-    // is the only place the cases exercise them.
-    expect(skills?.agentOnly).toBeUndefined();
-    expect(projectContext?.agentOnly).toBeUndefined();
-
-    // The two are SEPARATE entries. A single combined toggle is the failure
-    // ELITEA-2783 step 3/4 is written to catch.
-    expect(skills).not.toBe(projectContext);
+    expect(internalMcp).toBeDefined();
+    expect(internalMcp?.infoTooltip.text).toContain('skills, and project context');
+    expect(internalMcp?.agentOnly).toBeUndefined();
+    expect(skills).toBeUndefined();
+    expect(projectContext).toBeUndefined();
   });
 });
 

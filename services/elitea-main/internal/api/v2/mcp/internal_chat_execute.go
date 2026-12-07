@@ -37,12 +37,24 @@ type internalChatExecutor interface {
 type handlerInternalChatExecutor struct {
 	conversations internalChatConversationHandler
 	folders       internalChatFolderHandler
+	traces        chatTraceStepReader
 }
 
 func WithInternalChatTools(conversations *conversationsapi.Handler, folders *foldersapi.Handler) Option {
 	return func(h *Handler) {
 		if conversations != nil && folders != nil {
-			h.internalChat = &handlerInternalChatExecutor{conversations, folders}
+			var traces chatTraceStepReader
+			if exec, ok := h.internalChat.(*handlerInternalChatExecutor); ok && exec != nil {
+				traces = exec.traces
+			}
+			if traces == nil && h.pool != nil {
+				traces = newPostgresChatTraceStepReader(h.pool)
+			}
+			h.internalChat = &handlerInternalChatExecutor{
+				conversations: conversations,
+				folders:       folders,
+				traces:        traces,
+			}
 		}
 	}
 }
@@ -173,6 +185,8 @@ func (e *handlerInternalChatExecutor) Execute(ctx context.Context, projectID, ac
 	case internalChatFolderUpdate:
 		method = http.MethodPut
 		handler = e.folders.Update
+	case internalChatTraceSteps:
+		return e.executeTraceSteps(ctx, projectID, args)
 	}
 	if method == http.MethodGet {
 		for key, value := range body {

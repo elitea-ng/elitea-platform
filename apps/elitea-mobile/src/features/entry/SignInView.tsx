@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { BrandMark } from '@/components/BrandMark';
+import { SupportReference } from '@/components/SupportReference';
 import { identity } from '@/config/identity';
 import type { BrandInput } from '@/design/brand';
 import { useDesign } from '@/design/DesignProvider';
@@ -14,7 +15,14 @@ import { Button, Icon, Text } from '@/ui';
 
 /** What the workspace's native sign-in can do right now. */
 export type NativeSignInState =
-  | { kind: 'ready'; busy: boolean; error: string | null; onSignIn: () => void }
+  | {
+      kind: 'ready';
+      busy: boolean;
+      error: string | null;
+      /** The support reference the workspace's refusal named (issue 3320), shown with Copy under the error. */
+      supportRef?: string | null;
+      onSignIn: () => void;
+    }
   | { kind: 'loading' }
   | { kind: 'unloaded'; onRetry: () => void }
   | { kind: 'unavailable'; text: string };
@@ -76,9 +84,12 @@ export function SignInView({ host, origin, name, logo, brand, native, developer,
             {native.error ? (
               <View style={[styles.notice, { backgroundColor: colors.dangerSoft }]}>
                 <Icon name="error" size={18} tone="danger" />
-                <Text accessibilityRole="alert" variant="subheadline" style={styles.flex}>
-                  {native.error}
-                </Text>
+                <View style={[styles.flex, styles.noticeBody]}>
+                  <Text accessibilityRole="alert" variant="subheadline">
+                    {native.error}
+                  </Text>
+                  <SupportReference supportRef={native.supportRef} />
+                </View>
               </View>
             ) : null}
           </>
@@ -141,6 +152,7 @@ const styles = StyleSheet.create({
   form: { gap: 12 },
   notice: { flexDirection: 'row', gap: 10, padding: 14, borderRadius: 16, borderCurve: 'continuous', alignItems: 'flex-start' },
   flex: { flex: 1 },
+  noticeBody: { gap: 8 },
   shrink: { flexShrink: 1 },
   disclosure: { alignSelf: 'center' },
 });

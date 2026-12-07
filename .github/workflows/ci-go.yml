@@ -300,6 +300,12 @@ jobs:
             echo "::error::the suite holds ${expected} scenario(s) and node --test passed ${ran:-none}"
             exit 1
           fi
+      # Every authentication refusal writer of Main, the gateway and the
+      # sub-application host raises its security signal or is on the
+      # reviewed exemption list (ADR-0058 E2.5, issue 2364). A gateway-only
+      # change runs the same scan in ci-gateway.yml.
+      - name: Authentication refusals raise their signal
+        run: node scripts/ci/check-authn-refusal-signals.mjs
       - name: Assign every package to exactly one shard
         id: plan
         run: |

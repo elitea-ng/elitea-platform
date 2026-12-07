@@ -441,6 +441,7 @@ fn internal_builder_name(tool_type: &str) -> Option<&'static str> {
         "mcp_elitea_internal_notifications" => Some("Elitea Notifications"),
         "mcp_elitea_internal_skills" => Some("Elitea Skills"),
         "mcp_elitea_internal_project_context" => Some("Elitea Project Context"),
+        "mcp_elitea_internal_builder" => Some("Elitea Builder"),
         _ => None,
     }
 }
@@ -619,5 +620,18 @@ const fn resource_exhausted() -> FrozenToolSnapshotError {
     FrozenToolSnapshotError {
         code: FrozenToolSnapshotErrorCode::ResourceExhausted,
         message: "the frozen agent tool snapshot exceeds its approved limit",
+    }
+}
+
+#[cfg(test)]
+mod builder_name_tests {
+    use super::internal_builder_name;
+
+    #[test]
+    fn recognizes_unified_elitea_builder_type() {
+        assert_eq!(
+            internal_builder_name("mcp_elitea_internal_builder"),
+            Some("Elitea Builder")
+        );
     }
 }
