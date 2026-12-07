@@ -281,6 +281,11 @@ type RouterConfig struct {
 	// E9.1b). Nil accepts and forgets them; the collector forwarder and the
 	// recent window are E9.1c.
 	ClientTelemetrySink v2telemetry.Sink
+	// CSPSignals is the request-path signal buffer that the public CSP
+	// report route offers each report's device.csp_violation signal to,
+	// on its pre-authentication budget (ADR-0058 E9.9a). Nil reads and
+	// counts reports and stores no signal.
+	CSPSignals v2telemetry.SignalBuffer
 	// SessionPolicyCache and RunCapsCache are the per-replica caches of the
 	// session_policy and run_caps sections; an admin save drops them. Nil
 	// leaves the cache TTL as the only refresh.
@@ -2116,6 +2121,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	if cfg.SCIMClientAddresses != nil {
 		telemetryAddresses = cfg.SCIMClientAddresses
 	}
+	// The content security policy report route (ADR-0058 E9.9a): public,
+	// root-mounted beside the branding bootstrap, because a browser posts a
+	// report without credentials. It always answers 204, reads at most
+	// 8 KiB, and offers each valid report's signal to the buffer's
+	// pre-authentication budget, keyed by the trusted-proxy client key.
+	r.Post("/api/v2"+v2telemetry.CSPPath, v2telemetry.NewCSP(v2telemetry.CSPConfig{
+		Signals:   cfg.CSPSignals,
+		ClientKey: cfg.AccessRefusalClientKey,
+	}).Report)
 	var nativeHandler *nativeapi.Handler
 	if cfg.NativeClients != nil && cfg.NativeStore != nil {
 		var nativeAddresses nativeapi.ClientAddresses

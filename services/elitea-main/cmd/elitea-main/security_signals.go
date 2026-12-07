@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
+	v2telemetry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
@@ -433,6 +434,16 @@ func accessRefusalSignals(buffer *securitysignal.Buffer) accesssignal.Sink {
 		return nil
 	}
 	return securitysignal.AccessRefusalSignals{Buffer: buffer}
+}
+
+// cspSignals is the buffer the public CSP report route offers its
+// device.csp_violation signals to (ADR-0058 E9.9a). A nil buffer gives a nil
+// interface (no typed nil): the route then stores no signal.
+func cspSignals(buffer *securitysignal.Buffer) v2telemetry.SignalBuffer {
+	if buffer == nil {
+		return nil
+	}
+	return buffer
 }
 
 // runtimeRefusalSignals is the sink of the runtime control plane's

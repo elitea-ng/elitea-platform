@@ -123,6 +123,7 @@ pub fn run() -> i32 {
             return 1;
         }
     };
+    crate::telemetry::set_dump_dir(&dirs.data);
     crate::logging::init_acp(dirs.log.as_deref());
     log::info!(
         "{} {} starting in ACP mode",

@@ -58,6 +58,8 @@ import type {
   ClientErrorReportAccepted,
   ClientTelemetryError,
   ClientUpgradeRequiredResponse,
+  CspReportLegacy,
+  CspReportList,
   ErrorResponse,
   N400Response,
   N401Response,
@@ -351,6 +353,218 @@ export function useReportClientError<
 } {
   const queryOptions = getReportClientErrorQueryOptions(
     clientErrorReport,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type reportCspViolationResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type reportCspViolationResponseSuccess =
+  reportCspViolationResponse204 & {
+    headers: Headers;
+  };
+export type reportCspViolationResponse = reportCspViolationResponseSuccess;
+
+export const getReportCspViolationUrl = () => {
+  return `/telemetry/csp`;
+};
+
+/**
+ * A browser's content security policy report (ADR-0058 section 12,
+ * "Browser policy reports"). Public: a browser posts a report without
+ * credentials, so the route takes none and sets no CORS header.
+ *
+ * The answer is always 204 with no body, whatever happened: a valid,
+ * a malformed, an oversize or a refused report alike. The body is read
+ * to at most 8 KiB. Both formats are read: the legacy
+ * `application/csp-report` object and the Reporting API list
+ * (`application/reports+json`); `application/json` may carry either.
+ * Only the effective directive, the blocked address and the
+ * disposition are read. The page address, the referrer, the sample and
+ * the original policy are never read.
+ *
+ * Each valid report becomes one `device.csp_violation` security
+ * signal, origin client, with the directive (one of the CSP directive
+ * names) and the blocked host (a host name, an address, or one of
+ * inline, eval, data, blob, self) as labels. A value that fails its
+ * check is dropped and counted, and the signal is stored without it.
+ * Reports are aggregated per client key per second, capped per key
+ * and per network prefix and per replica, and coalesced; the type is
+ * in no detection rule count. NOTE(W2):
+ * internal/api/v2/telemetry/csp.go:339.
+ * @summary Report a content security policy violation
+ */
+export const reportCspViolation = async (
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<reportCspViolationResponse> => {
+  return eliteaFetch<reportCspViolationResponse>(getReportCspViolationUrl(), {
+    ...options,
+    method: "POST",
+    body: JSON.stringify(reportCspViolationBody),
+  });
+};
+
+export const getReportCspViolationQueryKey = (
+  reportCspViolationBody?:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
+) => {
+  return ["POST", `/telemetry/csp`, reportCspViolationBody] as const;
+};
+
+export const getReportCspViolationQueryOptions = <
+  TData = Awaited<ReturnType<typeof reportCspViolation>>,
+  TError = unknown,
+>(
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportCspViolation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getReportCspViolationQueryKey(reportCspViolationBody);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof reportCspViolation>>
+  > = ({ signal }) =>
+    reportCspViolation(reportCspViolationBody, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof reportCspViolation>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReportCspViolationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof reportCspViolation>>
+>;
+export type ReportCspViolationQueryError = unknown;
+
+export function useReportCspViolation<
+  TData = Awaited<ReturnType<typeof reportCspViolation>>,
+  TError = unknown,
+>(
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportCspViolation>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reportCspViolation>>,
+          TError,
+          Awaited<ReturnType<typeof reportCspViolation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReportCspViolation<
+  TData = Awaited<ReturnType<typeof reportCspViolation>>,
+  TError = unknown,
+>(
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportCspViolation>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reportCspViolation>>,
+          TError,
+          Awaited<ReturnType<typeof reportCspViolation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReportCspViolation<
+  TData = Awaited<ReturnType<typeof reportCspViolation>>,
+  TError = unknown,
+>(
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportCspViolation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Report a content security policy violation
+ */
+
+export function useReportCspViolation<
+  TData = Awaited<ReturnType<typeof reportCspViolation>>,
+  TError = unknown,
+>(
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportCspViolation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getReportCspViolationQueryOptions(
+    reportCspViolationBody,
     options,
   );
 

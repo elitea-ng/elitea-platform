@@ -33,6 +33,9 @@ type ListingType struct {
 	WindowKey  WindowKey `json:"window_key,omitempty"`
 	NoCoalesce bool      `json:"no_coalesce,omitempty"`
 	Retired    bool      `json:"retired,omitempty"`
+	// Uncounted is true for a type no detection rule counts (taxonomy
+	// 1.13.0).
+	Uncounted bool `json:"uncounted,omitempty"`
 }
 
 // ListingSeverityRow is one severity row; an absent value is every value
@@ -63,7 +66,7 @@ func (r *Registry) Listing() Listing {
 			Type: t.Name, Category: t.Category(), Title: t.Title,
 			Dispositions: t.Dispositions, Floor: IsFloorType(t.Name),
 			WindowS: int64(t.EffectiveWindow().Seconds()), WindowKey: t.EffectiveKey(),
-			Retired: t.Retired, NoCoalesce: t.NoCoalesce,
+			Retired: t.Retired, NoCoalesce: t.NoCoalesce, Uncounted: t.Uncounted,
 		}
 		if t.NoCoalesce {
 			lt.WindowS, lt.WindowKey = 0, ""

@@ -1,0 +1,727 @@
+//! Client error reporting on the desktop host (ADR-0058 section 12, E9.4a).
+//!
+//! - A Rust panic writes a local crash dump: a scrubbed report, at most
+//!   64 KiB, mode `0600`, in `<app data>/crash-dumps/`, the newest five kept.
+//!   The hook calls the previous hook and never panics itself.
+//! - At the next start, when the effective level is not `off`, each dump not
+//!   yet sent is posted once to `POST /api/v2/telemetry/client` with the
+//!   device session's token and `X-Client-Version`, then marked sent.
+//! - The webview's errors are reported by the web reporter (one sender per
+//!   error); the host keeps only the latest scrubbed one
+//!   (`telemetry_webview_error`) and sends nothing.
+//! - The level: `forbidden` (or no policy) is `off`, `required` is the
+//!   policy's level, otherwise the person's choice capped at the policy's
+//!   level, else `default_on` gives the policy's level and `default_off`
+//!   gives `off`.
+//!
+//! The scrubber is a port of `libs/ts/client-core/src/telemetry` and is
+//! tested against that package's `test/scrub-cases.json`.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, OnceLock};
+
+use regex::{Captures, Regex};
+use serde_json::{Map, Value};
+
+/// The largest crash dump written, in bytes.
+pub const MAX_DUMP_BYTES: usize = 64 * 1024;
+/// How many dumps are kept; the oldest go first.
+pub const KEPT_DUMPS: usize = 5;
+/// The dump folder's name under the app data folder.
+pub const DUMP_DIR_NAME: &str = "crash-dumps";
+
+const BODY_BOUND: usize = 16 * 1024;
+const MESSAGE_BOUND: usize = 1024;
+const STACK_BOUND: usize = 8 * 1024;
+const BREADCRUMBS_BOUND: usize = 20;
+const ERROR_CLASS_BOUND: usize = 128;
+const VERSION_BOUND: usize = 64;
+const ROUTE_BOUND: usize = 256;
+
+const REDACTED: &str = "[redacted]";
+const JWT_MARKER: &str = "[jwt]";
+const TOKEN_MARKER: &str = "[token]";
+const HOME_MARKER: &str = "~";
+
+fn re(pattern: &str) -> Regex {
+    Regex::new(pattern).expect("a constant pattern compiles")
+}
+
+static WINDOWS_HOME: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s:'"()<>]+"#));
+static MAC_HOME: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(^|[\s('"@=:]|file://)/Users/[^/\s:'"()<>]+"#));
+static LINUX_HOME: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(^|[\s('"@=:]|file://)/home/[^/\s:'"()<>]+"#));
+static URL_USERINFO: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/?#@"'<>()]+@"#));
+static AUTHORIZATION: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r#"(?i)\b(proxy-authorization|authorization)(\s*[=:]\s*)(?:(?:bearer|basic|token|digest)\s+)?[^\s,;"'<>()]+"#,
+    )
+});
+static BEARER: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]+=*"));
+static JWT: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*"));
+static URL_QUERY: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"(?i)\b([a-z][a-z0-9+.-]*://[^\s?#"'<>()]*)([?#][^\s"'<>()]*)"#));
+static FRAME_POSITION: LazyLock<Regex> = LazyLock::new(|| re(r"(?::\d+){1,2}$"));
+static CREDENTIAL_PARAM: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r#"(?i)\b(access_token|refresh_token|id_token|client_secret|api[_-]?key|apikey|password|passwd|secret|token|session_?id|cookie|set-cookie|signature|x-api-key)\b(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&,;"'<>()]+)"#,
+    )
+});
+static OPAQUE: LazyLock<Regex> = LazyLock::new(|| re(r"[A-Za-z0-9_+=-]{32,}"));
+static ORIGIN: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^[a-z][a-z0-9+.-]*://[^/?#]*"));
+static QUERY_AND_FRAGMENT: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)[?#].*$"));
+static PLATFORM: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z0-9_-]{1,32}$"));
+static SUPPORT_REFERENCE: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9a-f]{32}$"));
+static ISO_TIME: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$")
+});
+static CODE: LazyLock<Regex> = LazyLock::new(|| re(r"^[a-z0-9_.]{1,64}$"));
+
+const BREADCRUMB_TYPES: [&str; 4] = ["navigation", "request", "lifecycle", "error"];
+const METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+
+/// Every rule but the home directory's.
+fn scrub_credentials(text: &str) -> String {
+    let text = URL_USERINFO.replace_all(text, |c: &Captures| format!("{}{REDACTED}@", &c[1]));
+    let text = AUTHORIZATION.replace_all(&text, |c: &Captures| {
+        format!("{}{}{REDACTED}", &c[1], &c[2])
+    });
+    let text = BEARER.replace_all(&text, format!("Bearer {REDACTED}").as_str());
+    let text = JWT.replace_all(&text, JWT_MARKER);
+    let text = URL_QUERY.replace_all(&text, |c: &Captures| {
+        let position = FRAME_POSITION.find(&c[2]).map_or("", |m| m.as_str());
+        format!("{}{position}", &c[1])
+    });
+    let text = CREDENTIAL_PARAM.replace_all(&text, |c: &Captures| {
+        format!("{}{}{REDACTED}", &c[1], &c[2])
+    });
+    OPAQUE
+        .replace_all(&text, |c: &Captures| {
+            let run = &c[0];
+            let letter = run.bytes().any(|b| b.is_ascii_alphabetic());
+            let digit = run.bytes().any(|b| b.is_ascii_digit());
+            if letter && digit {
+                TOKEN_MARKER.to_owned()
+            } else {
+                run.to_owned()
+            }
+        })
+        .into_owned()
+}
+
+/// One string of a report with every text rule applied (`scrubText`).
+#[must_use]
+pub fn scrub_text(text: &str) -> String {
+    let text = WINDOWS_HOME.replace_all(text, HOME_MARKER);
+    let text = MAC_HOME.replace_all(&text, |c: &Captures| format!("{}{HOME_MARKER}", &c[1]));
+    let text = LINUX_HOME.replace_all(&text, |c: &Captures| format!("{}{HOME_MARKER}", &c[1]));
+    scrub_credentials(&text)
+}
+
+/// A route as a report may carry it: no origin, no query, no fragment (`scrubRoute`).
+#[must_use]
+pub fn scrub_route(route: &str) -> String {
+    let route = ORIGIN.replace(route, "");
+    let route = QUERY_AND_FRAGMENT.replace(&route, "");
+    scrub_credentials(&route)
+}
+
+/// `text` cut to at most `max` bytes of UTF-8, never inside a character.
+#[must_use]
+pub fn cut_to_bytes(text: &str, max: usize) -> String {
+    if text.len() <= max {
+        return text.to_owned();
+    }
+    let mut end = 0;
+    for (index, ch) in text.char_indices() {
+        if index + ch.len_utf8() > max {
+            break;
+        }
+        end = index + ch.len_utf8();
+    }
+    text[..end].to_owned()
+}
+
+fn bounded(value: Option<&Value>, max: usize) -> Option<String> {
+    value
+        .and_then(Value::as_str)
+        .map(|raw| cut_to_bytes(&scrub_text(raw), max))
+}
+
+fn scrub_breadcrumb(input: &Value) -> Option<Value> {
+    let crumb = input.as_object()?;
+    let kind = crumb.get("type").and_then(Value::as_str)?;
+    if !BREADCRUMB_TYPES.contains(&kind) {
+        return None;
+    }
+    let mut out = Map::new();
+    out.insert("type".into(), kind.into());
+    if let Some(at) = crumb
+        .get("at")
+        .and_then(Value::as_str)
+        .filter(|at| ISO_TIME.is_match(at))
+    {
+        out.insert("at".into(), at.into());
+    }
+    if let Some(route) = crumb.get("route").and_then(Value::as_str) {
+        out.insert(
+            "route".into(),
+            cut_to_bytes(&scrub_route(route), ROUTE_BOUND).into(),
+        );
+    }
+    if let Some(method) = crumb
+        .get("method")
+        .and_then(Value::as_str)
+        .filter(|m| METHODS.contains(m))
+    {
+        out.insert("method".into(), method.into());
+    }
+    if let Some(status) = crumb
+        .get("status")
+        .and_then(Value::as_u64)
+        .filter(|s| (100..=599).contains(s))
+    {
+        out.insert("status".into(), status.into());
+    }
+    if let Some(code) = crumb
+        .get("code")
+        .and_then(Value::as_str)
+        .filter(|c| CODE.is_match(c))
+    {
+        out.insert("code".into(), code.into());
+    }
+    Some(Value::Object(out))
+}
+
+fn body_bytes(report: &Map<String, Value>) -> usize {
+    serde_json::to_string(report).map_or(usize::MAX, |text| text.len())
+}
+
+/// The report with every rule applied (`scrubReport`): fields outside the
+/// shape dropped, every string scrubbed and cut, breadcrumbs filtered to the
+/// allowlist and the newest 20, the body under 16 KiB.
+#[must_use]
+pub fn scrub_report(input: &Value) -> Value {
+    let get = |key: &str| input.get(key);
+    let mut out = Map::new();
+    out.insert(
+        "error_class".into(),
+        bounded(get("error_class"), ERROR_CLASS_BOUND)
+            .unwrap_or_else(|| "Error".into())
+            .into(),
+    );
+    out.insert(
+        "message".into(),
+        bounded(get("message"), MESSAGE_BOUND)
+            .unwrap_or_default()
+            .into(),
+    );
+    out.insert(
+        "app_version".into(),
+        bounded(get("app_version"), VERSION_BOUND)
+            .unwrap_or_default()
+            .into(),
+    );
+    let platform = get("platform")
+        .and_then(Value::as_str)
+        .filter(|p| PLATFORM.is_match(p));
+    out.insert("platform".into(), platform.unwrap_or("unknown").into());
+    if let Some(stack) = bounded(get("stack"), STACK_BOUND) {
+        out.insert("stack".into(), stack.into());
+    }
+    if let Some(os) = bounded(get("os_version"), VERSION_BOUND) {
+        out.insert("os_version".into(), os.into());
+    }
+    if let Some(route) = get("route").and_then(Value::as_str) {
+        out.insert(
+            "route".into(),
+            cut_to_bytes(&scrub_route(route), ROUTE_BOUND).into(),
+        );
+    }
+    if let Some(reference) = get("support_reference")
+        .and_then(Value::as_str)
+        .filter(|r| SUPPORT_REFERENCE.is_match(r))
+    {
+        out.insert("support_reference".into(), reference.into());
+    }
+    if let Some(crumbs) = get("breadcrumbs").and_then(Value::as_array) {
+        let kept: Vec<Value> = crumbs.iter().filter_map(scrub_breadcrumb).collect();
+        let start = kept.len().saturating_sub(BREADCRUMBS_BOUND);
+        out.insert("breadcrumbs".into(), Value::Array(kept[start..].to_vec()));
+    }
+    while body_bytes(&out) > BODY_BOUND {
+        match out.get_mut("breadcrumbs").and_then(Value::as_array_mut) {
+            Some(crumbs) if !crumbs.is_empty() => {
+                crumbs.remove(0);
+            }
+            _ => break,
+        }
+    }
+    if body_bytes(&out) > BODY_BOUND {
+        out.remove("stack");
+    }
+    Value::Object(out)
+}
+
+// ---- level -------------------------------------------------------------
+
+/// The level names, in [`Level`] order: the wire values of the client
+/// telemetry contract (`ClientTelemetry.level`, the stored choice, the
+/// managed key). One list, read by [`Level::parse`], [`Level::as_str`] and
+/// `managed::normalize_telemetry_level`; serde's `snake_case` names agree.
+pub const LEVEL_NAMES: [&str; 3] = ["off", "errors", "errors_and_performance"];
+
+/// The effective level: what a report may be sent at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Level {
+    Off,
+    Errors,
+    ErrorsAndPerformance,
+}
+
+impl Level {
+    const ALL: [Self; 3] = [Self::Off, Self::Errors, Self::ErrorsAndPerformance];
+
+    /// The level a stored or sent string names; `None` for another string.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        LEVEL_NAMES
+            .iter()
+            .position(|name| *name == text)
+            .map(|at| Self::ALL[at])
+    }
+
+    /// The level's wire name ([`LEVEL_NAMES`]).
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        LEVEL_NAMES[self as usize]
+    }
+}
+
+/// Why the Settings control is locked: the policy forbids or requires
+/// reporting, or the device management set the level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Locked {
+    Forbidden,
+    Required,
+    Managed,
+}
+
+/// The effective level and whether the person may change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct Resolved {
+    pub level: Level,
+    /// `None`: the person's choice applies; otherwise why it does not.
+    pub locked: Option<Locked>,
+}
+
+/// The level from the stored `client_policy` (its `client_telemetry`, the
+/// desktop kind's entry), the device management's `telemetry_level`
+/// (`managed::telemetry_level`) and the person's saved choice, in the order
+/// of the client-core resolver: `forbidden` first (nothing turns it on, a
+/// managed level included), then `required`, then the managed level (it
+/// beats the person's choice, capped at the policy's level), then the choice capped at the policy's level,
+/// then the policy's default. An unknown policy reads as `forbidden`, an
+/// unknown level as `errors`, an unknown managed value as unset.
+#[must_use]
+pub fn resolve(
+    client_policy: Option<&Value>,
+    managed: Option<&str>,
+    choice: Option<&str>,
+) -> Resolved {
+    let entry = client_policy.and_then(|p| p.get("client_telemetry"));
+    let policy = entry
+        .and_then(|e| e.get("policy"))
+        .and_then(Value::as_str)
+        .unwrap_or("forbidden");
+    let level = entry
+        .and_then(|e| e.get("level"))
+        .and_then(Value::as_str)
+        .and_then(Level::parse)
+        .filter(|l| *l != Level::Off)
+        .unwrap_or(Level::Errors);
+    let locked = |level, why| Resolved {
+        level,
+        locked: Some(why),
+    };
+    match policy {
+        "required" => locked(level, Locked::Required),
+        "default_on" | "default_off" => {
+            if let Some(managed) = managed.and_then(Level::parse) {
+                // Capped at the policy's level, like the person's choice.
+                return locked(managed.min(level), Locked::Managed);
+            }
+            let level = match choice.and_then(Level::parse) {
+                Some(chosen) => chosen.min(level),
+                None if policy == "default_on" => level,
+                None => Level::Off,
+            };
+            Resolved {
+                level,
+                locked: None,
+            }
+        }
+        _ => locked(Level::Off, Locked::Forbidden),
+    }
+}
+
+/// [`resolve`]'s level alone.
+#[cfg(test)]
+#[must_use]
+pub fn resolve_level(
+    client_policy: Option<&Value>,
+    managed: Option<&str>,
+    choice: Option<&str>,
+) -> Level {
+    resolve(client_policy, managed, choice).level
+}
+
+// ---- crash dumps -------------------------------------------------------
+
+static DUMP_DIR: OnceLock<PathBuf> = OnceLock::new();
+/// Orders two dumps written in the same millisecond.
+static DUMP_SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Where the panic hook writes: `<data_dir>/crash-dumps`. Set once, in the
+/// app's setup and in `--acp`; until then a panic writes no dump.
+pub fn set_dump_dir(data_dir: &Path) {
+    let _ = DUMP_DIR.set(data_dir.join(DUMP_DIR_NAME));
+}
+
+fn platform() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "macos",
+        "windows" => "windows",
+        _ => "linux",
+    }
+}
+
+fn panic_message(info: &std::panic::PanicHookInfo<'_>) -> String {
+    let payload = info
+        .payload()
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| info.payload().downcast_ref::<String>().cloned())
+        .unwrap_or_default();
+    // The location first: the message is cut to 1 KiB, and a long payload
+    // must not push the panic site off its end.
+    let mut message = String::new();
+    if let Some(location) = info.location() {
+        let _ = write!(message, "{}:{}: ", location.file(), location.line());
+    }
+    message.push_str(&payload);
+    message
+}
+
+/// The scrubbed report a panic becomes.
+#[must_use]
+pub fn panic_report(message: &str, backtrace: &str) -> Value {
+    scrub_report(&serde_json::json!({
+        "error_class": "panic",
+        "message": message,
+        "stack": backtrace,
+        "app_version": env!("CARGO_PKG_VERSION"),
+        "platform": platform(),
+    }))
+}
+
+#[cfg(unix)]
+fn create_private(path: &Path) -> std::io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+}
+
+#[cfg(not(unix))]
+fn create_private(path: &Path) -> std::io::Result<fs::File> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+}
+
+#[cfg(unix)]
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+}
+
+#[cfg(not(unix))]
+fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dir)
+}
+
+fn is_dump(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with("crash-") && n.ends_with(".json"))
+}
+
+fn is_sent(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.ends_with(".sent.json"))
+}
+
+/// The dumps in `dir`, oldest first (the names start with the time).
+fn dumps(dir: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| is_dump(p))
+                .collect()
+        })
+        .unwrap_or_default();
+    found.sort();
+    found
+}
+
+/// Write one dump of `report` into `dir` and keep the newest [`KEPT_DUMPS`].
+///
+/// # Errors
+///
+/// The folder or the file could not be written.
+pub fn write_dump(dir: &Path, report: &Value) -> std::io::Result<PathBuf> {
+    create_private_dir(dir)?;
+    let mut text = serde_json::to_string(report).unwrap_or_default();
+    if text.len() > MAX_DUMP_BYTES {
+        text = serde_json::to_string(&scrub_report(&serde_json::json!({
+            "error_class": report.get("error_class"),
+            "message": report.get("message"),
+            "app_version": report.get("app_version"),
+            "platform": report.get("platform"),
+        })))
+        .unwrap_or_default();
+    }
+    let millis = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let seq = DUMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = dir.join(format!(
+        "crash-{millis:015}-{seq:06}-{}.json",
+        std::process::id()
+    ));
+    let mut file = create_private(&path)?;
+    file.write_all(text.as_bytes())?;
+    let all = dumps(dir);
+    for old in all.iter().take(all.len().saturating_sub(KEPT_DUMPS)) {
+        let _ = fs::remove_file(old);
+    }
+    Ok(path)
+}
+
+/// The panic hook: a dump into the folder `dir` names, then the previous
+/// hook. Nothing in it may panic: every step is fallible and ignored.
+pub fn panic_hook<D>(dir: D) -> Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync>
+where
+    D: Fn() -> Option<PathBuf> + Send + Sync + 'static,
+{
+    let previous = std::panic::take_hook();
+    Box::new(move |info| {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if let Some(dir) = dir() {
+                let backtrace = std::backtrace::Backtrace::force_capture().to_string();
+                let _ = write_dump(&dir, &panic_report(&panic_message(info), &backtrace));
+            }
+        }));
+        previous(info);
+    })
+}
+
+/// Install the panic hook first thing at start (`run`, `run_acp`).
+pub fn install_panic_hook() {
+    std::panic::set_hook(panic_hook(|| DUMP_DIR.get().cloned()));
+}
+
+/// Send each unsent dump in `dir` once, at `level` (nothing at `off`), and
+/// mark each one the server answered sent. Returns how many were sent.
+/// Any other refusal (401, 403, 429, 5xx) stops the run and keeps the
+/// remaining dumps for the next start.
+pub async fn upload_pending(
+    client: &reqwest::Client,
+    dir: &Path,
+    level: Level,
+    origin: &str,
+    token: &str,
+    client_version: &str,
+) -> usize {
+    if level == Level::Off {
+        return 0;
+    }
+    let url = format!("{}/api/v2/telemetry/client", origin.trim_end_matches('/'));
+    let mut sent = 0;
+    for path in dumps(dir).into_iter().filter(|p| !is_sent(p)) {
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(report) = serde_json::from_str::<Value>(&text) else {
+            let _ = fs::remove_file(&path);
+            continue;
+        };
+        // Scrubbed again: a dump written by an older build gets today's rules.
+        let body = scrub_report(&report);
+        let answer = client
+            .post(&url)
+            .bearer_auth(token)
+            .header(crate::tokens::CLIENT_VERSION_HEADER, client_version)
+            .json(&body)
+            .send()
+            .await;
+        let Ok(answer) = answer else { break };
+        let status = answer.status().as_u16();
+        if (200..300).contains(&status) || status == 400 || status == 413 {
+            // Sent, or refused for its content (it would be refused again):
+            // never posted a second time.
+            let marked = path.with_extension("sent.json");
+            let _ = fs::rename(&path, marked);
+            if (200..300).contains(&status) {
+                sent += 1;
+            }
+        } else {
+            // A refusal of the session or the device (401, 403), a rate
+            // limit (429) or a server failure: the next dump would meet the
+            // same answer. Stop; the dumps stay for the next start.
+            break;
+        }
+    }
+    sent
+}
+
+// ---- the webview's latest error -----------------------------------------
+
+/// The webview's latest scrubbed error report, kept beside the crash dumps
+/// for the "Send report" control (E9.4b); never sent from here.
+#[derive(Default)]
+pub struct WebviewErrors {
+    latest: Mutex<Option<Value>>,
+}
+
+impl WebviewErrors {
+    /// Keep `report`, scrubbed, as the latest; the previous one is dropped.
+    pub fn record(&self, report: &Value) {
+        if let Ok(mut latest) = self.latest.lock() {
+            *latest = Some(scrub_report(report));
+        }
+    }
+
+    /// The latest report (the "Send report" control reads it, E9.4b).
+    #[cfg(test)]
+    #[must_use]
+    pub fn latest(&self) -> Option<Value> {
+        self.latest.lock().ok().and_then(|l| l.clone())
+    }
+}
+
+// ---- commands ------------------------------------------------------------
+
+/// The effective level for this device (the stored policy, the managed
+/// level and the saved choice); `off` while the policy cannot be read.
+fn current(auth: &crate::auth::AuthService) -> Resolved {
+    let choice = auth
+        .settings_files()
+        .settings()
+        .ok()
+        .and_then(|s| s.telemetry_level);
+    resolve(
+        auth.stored_policy().as_ref(),
+        crate::managed::telemetry_level().as_deref(),
+        choice.as_deref(),
+    )
+}
+
+/// `telemetry_level`: the effective level and whether the Settings control
+/// is locked (`{level, locked}`, `locked` one of `forbidden`, `required`,
+/// `managed`, or `null`), as the web reporter and the Settings control read it.
+#[tauri::command]
+pub fn telemetry_level(state: tauri::State<'_, crate::commands::AppState>) -> Resolved {
+    current(&state.auth)
+}
+
+/// `telemetry_set_level`: save the person's choice (`off`, `errors`,
+/// `errors_and_performance`) and answer the effective level, which the
+/// policy may cap.
+///
+/// # Errors
+///
+/// Another level string, a locked level (the policy forbids or requires
+/// reporting, or the device management set it), or the settings file could
+/// not be written.
+#[tauri::command]
+pub fn telemetry_set_level(
+    state: tauri::State<'_, crate::commands::AppState>,
+    level: String,
+) -> Result<Resolved, crate::error::HostError> {
+    let chosen = Level::parse(&level).ok_or_else(|| {
+        crate::error::HostError::Internal(format!("unknown telemetry level {level:?}"))
+    })?;
+    if let Some(why) = current(&state.auth).locked {
+        return Err(crate::error::HostError::Internal(format!(
+            "the telemetry level is locked ({why:?})"
+        )));
+    }
+    let files = state.auth.settings_files();
+    let mut settings = files.settings()?;
+    settings.telemetry_level = Some(chosen.as_str().to_owned());
+    files.save_settings(&settings)?;
+    Ok(current(&state.auth))
+}
+
+/// `telemetry_webview_error`: keep the webview's latest scrubbed report.
+/// Sends nothing: the web reporter already sent it under the same policy.
+#[tauri::command]
+pub fn telemetry_webview_error(errors: tauri::State<'_, WebviewErrors>, report: Value) {
+    errors.record(&report);
+}
+
+/// At start: send the dumps left by an earlier run, when the level allows.
+pub async fn upload_at_start(
+    auth: std::sync::Arc<crate::auth::AuthService>,
+    http: crate::net::SharedHttp,
+    data_dir: PathBuf,
+) {
+    let level = current(&auth).level;
+    if level == Level::Off {
+        return;
+    }
+    let Some(origin) = auth.state().ok().and_then(|s| s.origin) else {
+        return;
+    };
+    let Ok(Some(token)) = auth.access_token().await else {
+        return;
+    };
+    let client = http.client().await;
+    let sent = upload_pending(
+        client,
+        &data_dir.join(DUMP_DIR_NAME),
+        level,
+        &origin,
+        &token.token,
+        http.client_version(),
+    )
+    .await;
+    if sent > 0 {
+        log::info!("sent {sent} crash report(s) from an earlier run");
+    }
+}
+
+#[cfg(test)]
+#[path = "telemetry_tests.rs"]
+mod tests;

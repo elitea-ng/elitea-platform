@@ -26350,6 +26350,50 @@ components:
           maxItems: 20
           items:
             $ref: '#/components/schemas/ClientErrorBreadcrumb'
+    CspReportLegacy:
+      type: object
+      description: >-
+        The legacy report object a browser posts as `application/csp-report`.
+        Only the three members below are read; the others a browser sends
+        (the page address, the referrer, the sample, the original policy)
+        are ignored and never stored. NOTE(W2):
+        internal/api/v2/telemetry/csp.go:171.
+      required: [csp-report]
+      properties:
+        csp-report:
+          type: object
+          properties:
+            effective-directive:
+              type: string
+              description: The directive the page broke; kept only when it is a CSP directive name.
+            violated-directive:
+              type: string
+              description: Read only when effective-directive is absent (older browsers); its first word.
+            blocked-uri:
+              type: string
+              description: The blocked address or keyword; only its host, or the keyword, is kept.
+            disposition:
+              type: string
+              description: enforce (a blocked signal) or report (an observed signal).
+    CspReportList:
+      type: array
+      description: >-
+        The Reporting API list a browser posts as `application/reports+json`;
+        entries of another type are ignored, at most 16 entries are read.
+        NOTE(W2): internal/api/v2/telemetry/csp.go:180.
+      items:
+        type: object
+        required: [type]
+        properties:
+          type:
+            type: string
+            description: csp-violation; any other type is ignored.
+          body:
+            type: object
+            properties:
+              effectiveDirective: { type: string }
+              blockedURL: { type: string }
+              disposition: { type: string }
     ClientErrorBreadcrumb:
       type: object
       description: >-
@@ -58742,6 +58786,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClientTelemetryError'
+
+  /telemetry/csp:
+    post:
+      operationId: reportCspViolation
+      summary: Report a content security policy violation
+      description: |
+        A browser's content security policy report (ADR-0058 section 12,
+        "Browser policy reports"). Public: a browser posts a report without
+        credentials, so the route takes none and sets no CORS header.
+
+        The answer is always 204 with no body, whatever happened: a valid,
+        a malformed, an oversize or a refused report alike. The body is read
+        to at most 8 KiB. Both formats are read: the legacy
+        `application/csp-report` object and the Reporting API list
+        (`application/reports+json`); `application/json` may carry either.
+        Only the effective directive, the blocked address and the
+        disposition are read. The page address, the referrer, the sample and
+        the original policy are never read.
+
+        Each valid report becomes one `device.csp_violation` security
+        signal, origin client, with the directive (one of the CSP directive
+        names) and the blocked host (a host name, an address, or one of
+        inline, eval, data, blob, self) as labels. A value that fails its
+        check is dropped and counted, and the signal is stored without it.
+        Reports are aggregated per client key per second, capped per key
+        and per network prefix and per replica, and coalesced; the type is
+        in no detection rule count. NOTE(W2):
+        internal/api/v2/telemetry/csp.go:339.
+      tags: [tracing]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/csp-report:
+            schema:
+              $ref: '#/components/schemas/CspReportLegacy'
+            example:
+              csp-report:
+                effective-directive: script-src-elem
+                blocked-uri: https://cdn.example.com/lib.js
+                disposition: enforce
+          application/reports+json:
+            schema:
+              $ref: '#/components/schemas/CspReportList'
+            example:
+              - type: csp-violation
+                body:
+                  effectiveDirective: img-src
+                  blockedURL: https://img.example.com/pixel.png
+                  disposition: report
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/CspReportLegacy'
+                - $ref: '#/components/schemas/CspReportList'
+      responses:
+        '204':
+          description: Always, whatever the body held.
 
   # ==========================================================================
   # TRACING (issue #250)

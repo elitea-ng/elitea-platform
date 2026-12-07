@@ -2443,6 +2443,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/support_assistant/conversations/",
 		"POST /api/v2/support_assistant/predict/{conversationUUID}",
 		"POST /api/v2/telemetry/client",
+		"POST /api/v2/telemetry/csp",
 		"POST /api/v2/tracing/collect/prompt_lib",
 		"POST /api/v2/tracing/collect/prompt_lib/{projectID}",
 		"POST /api/v2/tracing/otlp/prompt_lib",

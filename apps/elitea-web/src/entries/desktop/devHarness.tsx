@@ -43,6 +43,7 @@ import { AppIpcProvider, DesktopFrame, useActivityFeed, useDesktopLayout } from 
 import { FOLDERS, guardrailNoticeReads, HarnessChat, installApiStub, Placeholder, setGuardrailNotices } from './devHarnessData';
 import { floorHarness } from './devHarnessFloor';
 import { harnessSettingsRoutes } from './devHarnessSettings';
+import { harnessTelemetry } from './devHarnessTelemetry';
 import { harnessAdditionalFoldersIpc, harnessTrustIpc, teamTalkHarness } from './devHarnessTeamTalk';
 
 export function mountDesktopHarness(container: HTMLElement): void {
@@ -58,6 +59,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   useSelectedProjectStore.getState().setProject({ id: '42', name: 'Platform team' });
   installApiStub();
+  // Client error reporting under the desktop policy; `__harness.telemetry` records what left (`&telemetry=errors` opts in).
+  const telemetry = harnessTelemetry(params);
 
   if (params.has('threads')) {
     recordThread('w1', { id: '71', title: 'fix CI on the gateway', updatedAt: 1 });
@@ -189,6 +192,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
     compaction,
     trust,
     additionalFolders,
+    telemetry,
     ...floorHarness((event) => ipc.emit(event), turnId),
     ...teamTalkHarness((event) => ipc.emit(event), turnId),
     /** The host summarized a thread in the background while it was idle. */

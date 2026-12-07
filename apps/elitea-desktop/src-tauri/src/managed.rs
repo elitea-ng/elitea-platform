@@ -15,6 +15,11 @@
 //! - `local_work_full_auto` (boolean): `false` forbids Full auto on this
 //!   device whatever the server's policy says (ADR-0061 amendment of
 //!   2026-11-26). It cannot allow what the server forbids.
+//! - `telemetry_level` (string: `off`, `errors` or `errors_and_performance`):
+//!   the client telemetry level of this device (ADR-0058 E9.4a). It beats the
+//!   person's choice and locks the Settings control; the server's `forbidden`
+//!   still wins over it, and `required` keeps the policy's level. Another
+//!   value reads as unset.
 
 use serde_json::Value;
 
@@ -63,6 +68,20 @@ pub fn support_contact() -> Option<String> {
 #[must_use]
 pub fn full_auto_forbidden() -> bool {
     forced_bool("local_work_full_auto") == Some(false)
+}
+
+/// The managed client telemetry level, when the organization set a valid one.
+pub fn telemetry_level() -> Option<String> {
+    normalize_telemetry_level(forced_string("telemetry_level")?.as_str())
+}
+
+/// A managed telemetry level as the resolver reads it: one of the three
+/// level names, trimmed; anything else is unset.
+pub fn normalize_telemetry_level(raw: &str) -> Option<String> {
+    let level = raw.trim();
+    crate::telemetry::LEVEL_NAMES
+        .contains(&level)
+        .then(|| level.to_owned())
 }
 
 #[cfg(target_os = "macos")]
@@ -148,6 +167,48 @@ mod tests {
             None
         );
         assert_eq!(effective_support_contact(None, None), None);
+    }
+
+    #[test]
+    fn a_managed_telemetry_level_is_one_of_the_level_names() {
+        assert_eq!(normalize_telemetry_level(" errors "), Some("errors".into()));
+        assert_eq!(normalize_telemetry_level("off"), Some("off".into()));
+        assert_eq!(normalize_telemetry_level("verbose"), None);
+        assert_eq!(normalize_telemetry_level(""), None);
+        // A test run is never under a configuration profile.
+        assert_eq!(telemetry_level(), None);
+    }
+
+    #[test]
+    fn a_managed_telemetry_level_beats_the_choice_and_locks_it() {
+        use crate::telemetry::{Level, Locked, resolve};
+        let policy = |p: &str| json!({"client_telemetry": {"policy": p, "level": "errors"}});
+        let off = policy("default_off");
+        let got = resolve(Some(&off), Some("errors"), Some("off"));
+        assert_eq!(
+            got.level,
+            Level::Errors,
+            "managed beats the person's choice"
+        );
+        assert_eq!(got.locked, Some(Locked::Managed));
+        let on = policy("default_on");
+        let got = resolve(Some(&on), Some("off"), Some("errors"));
+        assert_eq!(got.level, Level::Off);
+        assert_eq!(got.locked, Some(Locked::Managed));
+        let forbidden = policy("forbidden");
+        let got = resolve(Some(&forbidden), Some("errors"), None);
+        assert_eq!(got.level, Level::Off, "forbidden beats a managed level");
+        assert_eq!(got.locked, Some(Locked::Forbidden));
+        let required = policy("required");
+        assert_eq!(
+            resolve(Some(&required), Some("off"), None).level,
+            Level::Errors
+        );
+        let unmanaged = resolve(Some(&off), None, Some("errors"));
+        assert_eq!(
+            unmanaged.locked, None,
+            "no managed level: the person chooses"
+        );
     }
 
     #[test]
