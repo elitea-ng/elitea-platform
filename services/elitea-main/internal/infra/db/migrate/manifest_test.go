@@ -1559,7 +1559,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// pseudonymous, default identified) and pseudonym_key_id (nullable, a
 	// key id) with their CHECKs (issue 2336, ADR-0058 E0.9a). No table, no
 	// index, no permission.
-	require.EqualValues(t, 328, Head(shared))
+	//
+	// 329: shared/0329_security_signal_notification_routes.sql, the tables
+	// elitea_runtime.security_signal_notification_routes,
+	// security_signal_notification_deliveries (primary key route, signal,
+	// recipient, channel: the idempotency key of a delivery) and
+	// security_signal_notification_counters (per route, recipient, hour and
+	// class), and the one default route (high and critical of medium
+	// confidence or above, floor-type and derived signals, to the holders of
+	// security.signals.view, bell and email, cap 20) seeded once (issue 2408,
+	// ADR-0058 E5.6a). No permission.
+	require.EqualValues(t, 329, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

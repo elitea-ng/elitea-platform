@@ -31,6 +31,10 @@ type Handler struct {
 	// delete's transaction (ADR-0058 E0.7d1); nil erases nothing (unit
 	// fixtures). The composition root always wires it.
 	signalEraser SignalEraser
+	// routeRecipients removes a deleted user from the security signal
+	// notification routes in the same transaction (ADR-0058 E5.6a); nil
+	// touches no route (unit fixtures). The router always wires it.
+	routeRecipients RouteRecipientEraser
 	// seedTable is set once elitea_auth.admin_role_seeds has been seen
 	// (roles_crud.go, seededRoles).
 	seedTable   atomic.Bool
@@ -179,6 +183,24 @@ func WithSignalEraser(eraser SignalEraser) Option {
 	return func(h *Handler) {
 		if eraser != nil {
 			h.signalEraser = eraser
+		}
+	}
+}
+
+// RouteRecipientEraser removes deleted users from the security signal
+// notification routes, with their deliveries and counters, inside the
+// transaction that deletes the accounts (notify.RecipientEraser, ADR-0058
+// E5.6a). An error rolls the whole delete back.
+type RouteRecipientEraser interface {
+	EraseRouteRecipients(ctx context.Context, tx pgx.Tx, userIDs []int64) error
+}
+
+// WithRouteRecipientEraser wires the route step of the account delete.
+// Unwired, the routes are not touched (unit fixtures only).
+func WithRouteRecipientEraser(eraser RouteRecipientEraser) Option {
+	return func(h *Handler) {
+		if eraser != nil {
+			h.routeRecipients = eraser
 		}
 	}
 }
