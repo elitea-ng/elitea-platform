@@ -26,7 +26,9 @@ import (
 //
 //	ada  — 2 spans of trace t-ada; her account's email changed since;
 //	bo   — 1 span of trace t-bo; his account was then deleted (erased);
-//	label — 1 span with no user id and a SCIM client's actor label.
+//	label — 1 span with no user id and a SCIM client's actor label, stored
+//	        in actor_label as the writers do since shared 0336 (ADR-0058
+//	        E11.1b); the readers fall back to user_email for older rows.
 type identityFixture struct {
 	adaID, boID int64
 }
@@ -50,7 +52,12 @@ VALUES ($1, $2, $3, 'api', $4, 5, false, $5, $6)`,
 	insert(0, fixture.adaID, "ada@autotest.local", "ada root", "t-ada", "a1")
 	insert(time.Second, fixture.adaID, "ada@autotest.local", "ada child", "t-ada", "a2")
 	insert(time.Minute, fixture.boID, "bo@autotest.local", "bo action", "t-bo", "b1")
-	insert(2*time.Minute, nil, "scim:directory-sync", "label action", "t-label", "l1")
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, actor_label, event_type, action, duration_ms, is_error, trace_id, span_id)
+VALUES ($1, 'scim:directory-sync', 'api', 'label action', 5, false, 't-label', 'l1')`,
+		baseInstant.Add(2*time.Minute)); err != nil {
+		t.Fatalf("seed the labelled audit event: %v", err)
+	}
 
 	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET email = 'ada.current@autotest.local' WHERE id = $1`,
 		fixture.adaID); err != nil {

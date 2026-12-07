@@ -20,9 +20,14 @@ import (
 // input_tokens, output_tokens, llm_cost, token_source, cost_source — are left
 // out of the statement entirely rather than bound to NULL, so adding one later
 // is a change to this list and not a silent behaviour change somewhere else.
+//
+// user_email is not written (ADR-0058 E11.1b, issue 2709): a person is named
+// by user_id, and the readers resolve the account's current email. A caller
+// that is not a user is named by actor_label (shared 0336), which the chain
+// form v3 hashes.
 const insertSQL = `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, user_email, project_id, event_type, action,
+    (timestamp, user_id, actor_label, project_id, event_type, action,
      http_method, http_route, status_code, duration_ms, is_error,
      entity_type, entity_id, entity_name, trace_id, span_id, parent_span_id,
      acting_roles, elevation_id, credential_kind, central_override,
@@ -39,7 +44,7 @@ const (
 	maxAction       = 512
 	maxHTTPMethod   = 10
 	maxHTTPRoute    = 512
-	maxUserEmail    = 256
+	maxActorLabel   = 256
 	maxEntityType   = 32
 	maxEntityName   = 256
 	maxTraceID      = 32
@@ -268,7 +273,7 @@ func (r *PostgresRecorder) write(events []Event) {
 	for i := range events {
 		e := normalize(context.Background(), events[i])
 		batch.Queue(insertSQL,
-			e.Timestamp, e.UserID, nullable(e.UserEmail), e.ProjectID,
+			e.Timestamp, e.UserID, nullable(e.ActorLabel), e.ProjectID,
 			e.EventType, e.Action, nullable(e.HTTPMethod), nullable(e.HTTPRoute),
 			e.StatusCode, e.DurationMS, e.IsError,
 			nullable(e.EntityType), e.EntityID, nullable(e.EntityName),
@@ -339,7 +344,7 @@ func normalize(ctx context.Context, e Event) Event {
 	e.Action = clamp(e.Action, maxAction)
 	e.HTTPMethod = clamp(e.HTTPMethod, maxHTTPMethod)
 	e.HTTPRoute = clamp(e.HTTPRoute, maxHTTPRoute)
-	e.UserEmail = clamp(e.UserEmail, maxUserEmail)
+	e.ActorLabel = clamp(NonPersonLabel(e.ActorLabel), maxActorLabel)
 	e.EntityType = clamp(e.EntityType, maxEntityType)
 	e.EntityName = clamp(e.EntityName, maxEntityName)
 	e.TraceID = clamp(e.TraceID, maxTraceID)

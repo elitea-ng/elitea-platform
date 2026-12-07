@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.83"
+  x-elitea-client-contract: "1.85"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -10069,6 +10069,32 @@ components:
         rows:
           type: array
           items: { $ref: '#/components/schemas/ProjectUserActivityRow' }
+
+    UserActivityDay:
+      type: object
+      required: [date, model_calls, runs_with_model_calls]
+      properties:
+        date:
+          type: string
+          format: date
+          description: The UTC day.
+        model_calls:
+          type: integer
+          format: int64
+          description: The completed model calls the person made that day, in any project.
+        runs_with_model_calls:
+          type: integer
+          format: int64
+          description: The distinct runs those calls were made for; a run that made no model call is not counted.
+
+    UserActivitySummary:
+      type: object
+      required: [days]
+      properties:
+        days:
+          type: array
+          description: One entry per UTC day with at least one model call, oldest first.
+          items: { $ref: '#/components/schemas/UserActivityDay' }
 
     AuditChainVerification:
       type: object
@@ -49114,6 +49140,77 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/user_activity_summary/administration:
+    get:
+      operationId: getUserActivitySummary
+      summary: Count one person's model calls per day across projects
+      description: |
+        The admin User activity drawer's summary strip (ADR-0058 E10.4b): for
+        one person, per UTC day in the window, the completed model calls they
+        made in any project and the runs that called a model (the distinct
+        runs those calls were made for; a run that made no model call is not
+        counted). Read from the gateway request log with the day bucketing of
+        the Analytics Overview; calls made by runs no person started
+        (schedule, webhook and index triggers, idle compaction) are left out.
+        Only days with at least one call are listed; a person with none gets
+        an empty list. Counts only: no project, model or content. Gated on
+        `models.admin.audit_trail.view`, the drawer's permission.
+      tags: [admin]
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+          description: The person. Missing or not a positive integer answers 400 (`audit.activity_user_invalid`).
+        - name: date_from
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+          description: The window's start, inclusive.
+        - name: date_to
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+          description: The window's end, exclusive. At most 90 days after date_from.
+      responses:
+        '200':
+          description: One entry per day with a model call, oldest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserActivitySummary'
+              examples:
+                two_days:
+                  summary: Calls on two days, one of them in two projects
+                  value:
+                    days:
+                      - { date: '2026-12-03', model_calls: 14, runs_with_model_calls: 3 }
+                      - { date: '2026-12-04', model_calls: 5, runs_with_model_calls: 2 }
+        '400':
+          description: >
+            user_id is missing or invalid (`audit.activity_user_invalid`), or
+            the window lacks a date, ends before it starts or spans more than
+            90 days (`audit.activity_window_invalid`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No account has this user id; it was deleted or erased (`audit.activity_user_not_found`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/500' }
+        '501':
+          description: >
+            This deployment has no gateway request log (shared migration 0099
+            has not run), so there is nothing to count
+            (`audit.activity_source_absent`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /elitea_core/audit_chain_verify/administration:
     get:

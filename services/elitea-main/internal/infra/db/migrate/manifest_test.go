@@ -1567,13 +1567,26 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// registered_at) (issue 2556, ADR-0058 E9.10a). No index beyond the
 	// primary key, no permission (0329 to 0332 belong to other open work).
 	//
-	// 335: shared/0335_security_contact_mail_outbox.sql, the table
+	// 336: shared/0336_audit_events_chain_form_v3.sql, chain form v3 of
+	// centry.audit_events (no user_email, no unwritten column, actor_label
+	// hashed) recorded after the head and every earlier cut-over, the new
+	// column centry.audit_events.actor_label, id, entity_id and the id
+	// sequence widened to bigint (a table rewrite), and a refresh of the
+	// cached plans of the routines that read the table (issue 2709, ADR-0058
+	// E11.1b). 0334 and 0335 belong to other open work. No permission.
+	//
+	// 337: shared/0337_audit_export_checkpoints.sql, the table
+	// elitea_runtime.audit_export_checkpoints: what each sink's last signed
+	// chain checkpoint of a partition vouched for (issue 2663, ADR-0058
+	// E4.8b). No index beyond its key, no permission.
+	//
+	// 339: shared/0339_security_contact_mail_outbox.sql, the table
 	// elitea_runtime.security_contact_mail_outbox: one row per new ledger
 	// row of a floor type while the security contact is set, leased by the
 	// contact mail dispatcher and deleted once its mail was sent or its
 	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
-	// only. No permission (0334 belongs to other open work).
-	require.EqualValues(t, 335, Head(shared))
+	// only. No permission (0338 belongs to other open work).
+	require.EqualValues(t, 339, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

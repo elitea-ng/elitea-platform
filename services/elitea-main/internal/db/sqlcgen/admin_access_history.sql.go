@@ -89,6 +89,7 @@ SELECT event.id,
        actor.name AS actor_name,
        actor.email AS actor_email,
        event.user_email,
+       event.actor_label,
        event.credential_kind,
        event.action,
        event.http_method,
@@ -118,12 +119,13 @@ type ListAccessHistoryCentralOverridesParams struct {
 }
 
 type ListAccessHistoryCentralOverridesRow struct {
-	ID             int32              `db:"id" json:"id"`
+	ID             int64              `db:"id" json:"id"`
 	Timestamp      pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
 	UserID         *int32             `db:"user_id" json:"user_id"`
 	ActorName      *string            `db:"actor_name" json:"actor_name"`
 	ActorEmail     *string            `db:"actor_email" json:"actor_email"`
 	UserEmail      *string            `db:"user_email" json:"user_email"`
+	ActorLabel     *string            `db:"actor_label" json:"actor_label"`
 	CredentialKind *string            `db:"credential_kind" json:"credential_kind"`
 	Action         string             `db:"action" json:"action"`
 	HttpMethod     *string            `db:"http_method" json:"http_method"`
@@ -160,6 +162,7 @@ func (q *Queries) ListAccessHistoryCentralOverrides(ctx context.Context, arg Lis
 			&i.ActorName,
 			&i.ActorEmail,
 			&i.UserEmail,
+			&i.ActorLabel,
 			&i.CredentialKind,
 			&i.Action,
 			&i.HttpMethod,

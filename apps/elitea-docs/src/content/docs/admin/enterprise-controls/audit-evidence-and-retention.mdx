@@ -127,6 +127,10 @@ To verify, call `GET /api/v2/elitea_core/audit_chain_verify/administration` with
 
 Chaining serialises audit inserts: one transaction writes an audit row at a time. Admin and security requests arrive at a low rate, so this costs little.
 
+**No email in the chain.** Rows chained since the upgrade that adds chain form `elitea.audit_events.v3` store no email: a person is named by account id, and the trail shows the account's current email. A caller that is not a person (a SCIM client) is named in `actor_label`, which the hash covers. The email stored on older rows is still covered by their v1 or v2 hash, so it cannot be cleared yet; erasing it is a separate, later step. The same upgrade widens the row ids to 64-bit integers. It rewrites `centry.audit_events` once, under a table lock: audit inserts and the Audit Trail wait for it (about 100 MB per million rows, seconds on ordinary storage). The upgrade note in `docs/upgrading/` has the details.
+
+**Signed checkpoints for receivers.** The audit export sends each receiver an hourly signed `chain.checkpoint` that vouches for what it was sent, so the receiver can prove nothing was withheld or cut. See [Signed chain checkpoints](/reference/audit-event-schema#signed-chain-checkpoints).
+
 ### Break-glass elevations are security events
 
 Each step of a break-glass elevation is a chained security audit event of type `ai.elitea.security.v1.admin.elevation` (OCSF 3005 User Access Management). It is written in the same transaction as the elevation ledger, so an elevation never starts or ends without its evidence. If the security audit store refuses the write, the step is refused. Your SIEM receives these events through the audit export along with the other `security_audit` events. Filter on `type`, or on `action` prefixed `admin.elevation.`. The event carries the reason code and, for a review note, the note's id and length. It never carries the reason text or the note text. The fields and the full action list are in [the audit event schema](/reference/audit-event-schema#adminelevation).

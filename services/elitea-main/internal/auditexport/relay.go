@@ -70,6 +70,10 @@ type AuditEventsConfig struct {
 	// Chain is what the chain continuity check raises with and verifies
 	// epoch links with (chaincheck.go).
 	Chain ChainCheck
+	// CheckpointInterval is how often Run sends signed chain checkpoints
+	// (checkpoint.go). Zero is DefaultCheckpointInterval; negative turns
+	// them off (tests that count deliveries).
+	CheckpointInterval time.Duration
 	// SignalsVariable is ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED (nil: unset),
 	// the first input of the per-sink signal switch (signals_switch.go).
 	// Read by the signal relay only.
@@ -151,6 +155,11 @@ type AuditEventsRelay struct {
 	pass     sync.Mutex
 	mu       sync.Mutex
 	lockConn *pgx.Conn
+
+	// lastCheckpoint is when Run last ran Checkpoint; dropped the current
+	// missing-key episode (checkpoint.go).
+	lastCheckpoint time.Time
+	dropped        checkpointDropped
 }
 
 // streamSpec is what differs between the tables a relay tails: the stream
@@ -267,8 +276,19 @@ func newTableRelay(db DB, cfg AuditEventsConfig, spec streamSpec) (*AuditEventsR
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = DefaultExportTimeout
 	}
+	if cfg.CheckpointInterval == 0 {
+		cfg.CheckpointInterval = DefaultCheckpointInterval
+	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
+	}
+	if _, checkpointed := checkpointSources[spec.stream]; checkpointed && cfg.CheckpointInterval > 0 &&
+		cfg.Chain.Signer == nil && cfg.Chain.Dropped == nil {
+		// Without the security signal subsystem there is no checkpoint key
+		// and no way to report a missing one: say so once, at start-up, so
+		// a receiver that sees no chain.checkpoint is not left guessing.
+		cfg.Logger.Warn("auditexport: signed chain checkpoints are off: security signals are not installed, so there is no checkpoint signing key",
+			"stream", spec.stream)
 	}
 	relay := &AuditEventsRelay{db: db, cfg: cfg, spec: spec}
 	if spec.chain != nil {
@@ -285,6 +305,12 @@ func (r *AuditEventsRelay) Run(ctx context.Context) {
 	for {
 		if _, err := r.Drain(ctx); err != nil && ctx.Err() == nil {
 			r.cfg.Logger.Warn("auditexport: audit events relay pass failed; rows stay pending", "stream", r.spec.stream, "err", err)
+		}
+		if now := time.Now(); r.checkpointDue(now) {
+			r.lastCheckpoint = now
+			if _, err := r.Checkpoint(ctx); err != nil && ctx.Err() == nil {
+				r.cfg.Logger.Warn("auditexport: chain checkpoint pass failed; retried next interval", "stream", r.spec.stream, "err", err)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -486,7 +512,7 @@ const auditColumns = `e.id, e.timestamp, e.user_id, e.user_email, e.project_id, 
        e.entity_type, e.entity_id, e.entity_name, e.trace_id, e.span_id, e.parent_span_id,
        c.partition_key, c.partition_seq, c.prev_hash, c.hash,
        e.acting_roles, e.elevation_id::text, e.credential_kind, e.central_override,
-       e.reason_code, e.reason_missing, e.elevation_flagged`
+       e.reason_code, e.reason_missing, e.elevation_flagged, e.actor_label`
 
 // selectLegacyRowsSQL reads rows inserted before 0196 (export_txid 0). That
 // set is closed: the migration's lock waited for every inserting transaction.
@@ -914,9 +940,11 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 		var (
 			txid                                             int64
 			row                                              AuditRow
-			userID, projectID, entityID                      *int32
+			userID, projectID                                *int32
+			entityID                                         *int64
 			statusCode                                       *int16
 			userEmail, method, route, entityType, entityName *string
+			actorLabel                                       *string
 			traceID, spanID, parentSpanID                    *string
 			elevationID, credentialKind, reasonCode          *string
 			actingRoles                                      []string
@@ -926,14 +954,15 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 			&entityType, &entityID, &entityName, &traceID, &spanID, &parentSpanID,
 			&row.PartitionKey, &row.PartitionSeq, &row.PrevHash, &row.Hash,
 			&actingRoles, &elevationID, &credentialKind, &row.CentralOverride,
-			&reasonCode, &row.ReasonMissing, &row.ElevationFlagged); err != nil {
+			&reasonCode, &row.ReasonMissing, &row.ElevationFlagged, &actorLabel); err != nil {
 			return nil, nil, err
 		}
 		if actingRoles != nil {
 			row.ActingRoles = &actingRoles
 		}
 		row.ElevationID, row.CredentialKind, row.ReasonCode = deref(elevationID), deref(credentialKind), deref(reasonCode)
-		row.UserID, row.ProjectID, row.EntityID = widen(userID), widen(projectID), widen(entityID)
+		row.UserID, row.ProjectID, row.EntityID = widen(userID), widen(projectID), entityID
+		row.ActorLabel = deref(actorLabel)
 		if statusCode != nil {
 			v := int32(*statusCode)
 			row.StatusCode = &v

@@ -6,7 +6,7 @@ package securitysignal
 // changed a control is not the only one who hears of it.
 //
 // Ingest writes one row to elitea_runtime.security_contact_mail_outbox
-// (shared 0335) for each NEW ledger row of a floor type, in the transaction
+// (shared 0339) for each NEW ledger row of a floor type, in the transaction
 // and savepoint of the row, and only when the contact is set
 // (IngesterConfig.ContactMail). A coalesced repeat writes no ledger row, so
 // only the first row of a window mails; a summary row of a closed window
@@ -99,7 +99,7 @@ ON CONFLICT (signal_id) DO NOTHING`
 // queueContactMail writes the mail row of a new ledger row, when the
 // contact is set and the type is a floor type. tx is the savepoint of the
 // row's append. The write is best effort in a savepoint of its own: a mail
-// that cannot be queued (a replica ahead of migration 0335, a constraint) is
+// that cannot be queued (a replica ahead of migration 0339, a constraint) is
 // logged and counted, and never fails the signal it belongs to.
 func (i *Ingester) queueContactMail(ctx context.Context, tx pgx.Tx, p prepared, row Row, e Entry) error {
 	if !i.contactMail || p.in.Summary != nil || p.in.summaryOf != nil || !IsFloorType(e.Signal.Type) {

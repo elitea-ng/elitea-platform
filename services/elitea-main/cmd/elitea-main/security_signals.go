@@ -190,9 +190,13 @@ func exportChainCheck(s *securitySignals) auditexport.ChainCheck {
 	if s == nil {
 		return auditexport.ChainCheck{}
 	}
-	check := auditexport.ChainCheck{Signal: s.ingester.IngestChainBreak}
+	check := auditexport.ChainCheck{Signal: s.ingester.IngestChainBreak, Dropped: s.ingester.IngestCheckpointsDropped}
 	if s.keys != nil {
 		check.Keys = s.keys
+		// The hourly signed chain checkpoints (ADR-0058 E4.8b): signed with
+		// the mounted signing key; while it is missing none is sent and the
+		// loss is raised as platform.signal_dropped.
+		check.Signer = s.keys.Signer()
 	}
 	return check
 }

@@ -60,6 +60,7 @@ package audit
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -77,9 +78,13 @@ type Event struct {
 	// which built it from the span's end time.
 	Timestamp time.Time
 
-	UserID    *int64
-	UserEmail string
-	ProjectID *int64
+	UserID *int64
+	// ActorLabel names a caller that is not a user, for example
+	// `scim:<client name>` (shared 0336, ADR-0058 E11.1b). It is written only
+	// when UserID is nil. A person is never named by a stored email: the
+	// readers resolve the current email of the account UserID names.
+	ActorLabel string
+	ProjectID  *int64
 
 	// EventType is one of EventTypes (the EventType* constants).
 	EventType string
@@ -198,9 +203,10 @@ type Annotation struct {
 	EntityName string
 	ProjectID  *int64
 	// Actor names a NON-USER caller, for example `scim:<client name>` for a
-	// SCIM client. The middleware writes it into `user_email` when the request
-	// carries no user principal, so the trail names the integration that made
-	// the change rather than showing an empty actor. It never overrides a user.
+	// SCIM client. The middleware writes it into the row's actor_label
+	// (Event.ActorLabel) when the request carries no user principal, so the
+	// trail names the integration that made the change rather than showing
+	// an empty actor. It never overrides a user.
 	Actor string
 	// ActorCredentialKind is the credential_kind of that non-user caller
 	// (CredentialKindSCIM for a SCIM client, which never reaches the
@@ -406,4 +412,24 @@ func ContextWithReasonCode(ctx context.Context, code string) context.Context {
 func ReasonCodeFromContext(ctx context.Context) string {
 	code, _ := ctx.Value(reasonCodeKey{}).(string)
 	return code
+}
+
+// actorLabelPrefixes are the kinds of caller that are not a person. An
+// actor label names one of them; anything else (an address above all) is
+// not a label. v3 of the chain hashes actor_label (shared 0336), so a value
+// written there can never be blanked: only a non-personal name may go in.
+var actorLabelPrefixes = []string{"scim:", "token:", "principal:", "system:", "service:"}
+
+// NonPersonLabel returns s when it names a caller that is not a person
+// (scim:<client>, token:<id>, principal:<kind>, system:<name>,
+// service:<name>), else "". Every writer of actor_label passes its value
+// through it (ADR-0058 E11.1b).
+func NonPersonLabel(s string) string {
+	s = strings.TrimSpace(s)
+	for _, prefix := range actorLabelPrefixes {
+		if strings.HasPrefix(s, prefix) && len(s) > len(prefix) {
+			return s
+		}
+	}
+	return ""
 }

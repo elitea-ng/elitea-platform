@@ -44,6 +44,13 @@ pub(crate) const TIME_ZONE_ENV: &str = "ELITEA_TEST_SESSION_TIMEZONE";
 /// names another. Deliberately not UTC.
 pub(crate) const DEFAULT_TIME_ZONE: &str = "America/Toronto";
 
+/// How long a test pool waits for a connection. A first connect to a fresh
+/// test database on the shared CI Postgres can exceed 2 s under full test
+/// parallelism (ci-rust job 146384788717: `PoolTimedOut` right after
+/// `CREATE DATABASE`); 15 s still fails a real hang well inside the test's
+/// own limits.
+pub(crate) const TEST_POOL_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(15);
+
 /// The session time zone test connections run in.
 pub(crate) fn time_zone() -> String {
     match std::env::var(TIME_ZONE_ENV) {

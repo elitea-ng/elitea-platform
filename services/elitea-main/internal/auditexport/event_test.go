@@ -444,3 +444,23 @@ func TestDeliveredGoldenEnvelopeCarriesDeliverySeq(t *testing.T) {
 		t.Fatal("delivery_seq 0 must be refused: the first value is 1")
 	}
 }
+
+// ADR-0058 E11.1b: a user row never exports its stored email (the relay
+// resolves the account's current one); a caller that is not a user keeps
+// its label, actor_label first, then an older row's stored copy.
+func TestAuditRowExportsAStoredEmailOnlyAsANonUserLabel(t *testing.T) {
+	at := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		row  AuditRow
+		want string
+	}{
+		{AuditRow{ID: 1, Timestamp: at, UserID: ptr(int64(42)), UserEmail: "ada@corp.example", EventType: "api"}, ""},
+		{AuditRow{ID: 2, Timestamp: at, UserID: ptr(int64(42)), ActorLabel: "token:9", EventType: "api"}, ""},
+		{AuditRow{ID: 3, Timestamp: at, ActorLabel: "scim:Entra ID", UserEmail: "old", EventType: "api"}, "scim:Entra ID"},
+		{AuditRow{ID: 4, Timestamp: at, UserEmail: "scim:legacy", EventType: "api"}, "scim:legacy"},
+	} {
+		if got := FromAuditRow(c.row).Actor.Email; got != c.want {
+			t.Errorf("row %d: actor.email = %q, want %q", c.row.ID, got, c.want)
+		}
+	}
+}

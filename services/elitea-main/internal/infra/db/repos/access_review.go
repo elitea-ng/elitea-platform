@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 )
 
@@ -282,9 +283,13 @@ func (s *Entitlements) RecordAccessReview(ctx context.Context, record AccessRevi
 	if err := s.ready(); err != nil {
 		return err
 	}
-	var user any
+	// The person is the user id; no email is stored (ADR-0058 E11.1b). A
+	// caller with no user id is named by its label.
+	var user, label any
 	if record.UserID > 0 {
 		user = int32(record.UserID)
+	} else {
+		label = nullableText(truncateEvidence(audit.NonPersonLabel(record.Actor), 256))
 	}
 	parts := make([]string, 0, len(record.Sets))
 	for _, set := range record.Sets {
@@ -298,10 +303,10 @@ func (s *Entitlements) RecordAccessReview(ctx context.Context, record AccessRevi
 	}
 	if _, err := s.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, user_email, event_type, action, http_method, http_route, status_code, duration_ms,
+    (timestamp, user_id, actor_label, event_type, action, http_method, http_route, status_code, duration_ms,
      is_error, entity_type, entity_name, acting_roles, credential_kind)
 VALUES (clock_timestamp(), $1, $2, 'api', $3, 'GET', $4, 200, 0, false, 'access_review', $5, $6, $7)`,
-		user, nullableText(truncateEvidence(record.Actor, 256)), truncateEvidence(action, 512),
+		user, label, truncateEvidence(action, 512),
 		truncateEvidence(record.Route, 512), record.Format, roles, nullableText(record.CredentialKind)); err != nil {
 		return fmt.Errorf("access review: record the export: %w", err)
 	}
