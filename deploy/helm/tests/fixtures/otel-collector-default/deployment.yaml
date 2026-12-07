@@ -25,7 +25,7 @@ spec:
         # its pipeline config once at start, same reasoning as
         # templates/scheduler/deployment.yaml's checksum
         # annotation.
-        checksum/config: 9835104c16ae592b3f8c0a961d631208703bb6232f44f8751540b96794c8481f
+        checksum/config: 8dfc9fe20550d6bfd7d02c805008df19ba1350937fc3ead687296a499a8c7703
     spec:
       serviceAccountName: elitea-otel-collector
       # Nothing in this pod calls the Kubernetes API (#2953).

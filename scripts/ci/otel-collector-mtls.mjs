@@ -72,7 +72,9 @@ export const SERVICES = {
 
 // The chart render this test runs against: the render tests' base values plus
 // the switch, with the cert-manager API declared (the chart refuses mTLS
-// without it).
+// without it). otelCollector.debug.enabled puts the debug exporter on the
+// traces pipeline (no default pipeline has it, E8.15): the accepted export is
+// read from its log lines.
 export function helmArgs(chartDir, testsDir, template) {
   return [
     "template", "elitea", chartDir, "-n", "elitea",
@@ -81,6 +83,7 @@ export function helmArgs(chartDir, testsDir, template) {
     "--set-string", "llmGateway.egressPosture=public-unrestricted",
     "--set", "networkPolicies.main.noExternalIngress=true",
     "--set", "otelCollector.mtls.enabled=true",
+    "--set", "otelCollector.debug.enabled=true",
     "--api-versions", "cert-manager.io/v1",
     "--show-only", `templates/otelCollector/${template}.yaml`,
   ];
