@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.86",
+  "client_contract": "1.88",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -3782,6 +3782,452 @@
           "headers": {
             "retry-after": {
               "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "GET /admin/security_signals/{signal_id}": {
+      "operation_id": "getSecuritySignal",
+      "parameters": {
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
+        "path:signal_id": {
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "actor",
+                "category",
+                "confidence",
+                "contributing_signal_ids",
+                "correlation",
+                "count",
+                "derived",
+                "disposition",
+                "floor",
+                "origin",
+                "project_id",
+                "recorded_at",
+                "severity",
+                "signal",
+                "signal_id",
+                "target",
+                "time",
+                "type"
+              ],
+              "properties": {
+                "actor": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "role",
+                    "type"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "category": {
+                  "type": "string"
+                },
+                "confidence": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "contributing_signal_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "correlation": {
+                  "type": "object",
+                  "required": [
+                    "conversation_id",
+                    "execution_id",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "conversation_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "execution_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "derived": {
+                  "type": "boolean"
+                },
+                "disposition": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "floor": {
+                  "type": "boolean"
+                },
+                "origin": {
+                  "type": "string"
+                },
+                "project_id": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "recorded_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "severity": {
+                  "type": "string"
+                },
+                "signal": {
+                  "type": "object",
+                  "required": [
+                    "category",
+                    "severity",
+                    "taxonomy_version",
+                    "type"
+                  ],
+                  "properties": {
+                    "api": {
+                      "type": "string"
+                    },
+                    "attribution": {
+                      "type": "string"
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "dedup_key": {
+                      "type": "string"
+                    },
+                    "default_severity": {
+                      "type": "string"
+                    },
+                    "detector": {
+                      "type": "object",
+                      "required": [
+                        "component",
+                        "name",
+                        "type"
+                      ],
+                      "properties": {
+                        "component": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "disposition": {
+                      "type": "string"
+                    },
+                    "evidence": {
+                      "type": "object",
+                      "properties": {
+                        "digest": {
+                          "type": "string"
+                        },
+                        "ref": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "first_seen": {
+                      "type": "string"
+                    },
+                    "folded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "last_seen": {
+                      "type": "string"
+                    },
+                    "locator": {
+                      "type": "object",
+                      "properties": {
+                        "byte_end": {
+                          "type": "integer"
+                        },
+                        "byte_start": {
+                          "type": "integer"
+                        },
+                        "part_index": {
+                          "type": "integer"
+                        },
+                        "step_ref": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "origin": {
+                      "type": "string"
+                    },
+                    "provenance": {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "author": {
+                          "type": "string"
+                        },
+                        "claimed": {
+                          "type": "boolean"
+                        },
+                        "digest": {
+                          "type": "string"
+                        },
+                        "document_id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "mcp_server": {
+                          "type": "string"
+                        },
+                        "self_supplied": {
+                          "type": "boolean"
+                        },
+                        "toolkit": {
+                          "type": "string"
+                        },
+                        "url_host": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "severity": {
+                      "type": "string"
+                    },
+                    "src_endpoint": {
+                      "type": "object",
+                      "properties": {
+                        "svc_name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "taxonomy_version": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "signal_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "target": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "release_id": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "type": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
+            }
+          }
+        },
+        "503": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
             }
           }
         }
@@ -16493,6 +16939,458 @@
           "headers": {
             "retry-after": {
               "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "GET /elitea_core/security_signals/prompt_lib/{project_id}/{signal_id}": {
+      "operation_id": "getProjectSecuritySignal",
+      "parameters": {
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
+        "path:project_id": {
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        "path:signal_id": {
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "actor",
+                "category",
+                "confidence",
+                "contributing_signal_ids",
+                "correlation",
+                "count",
+                "derived",
+                "disposition",
+                "floor",
+                "origin",
+                "project_id",
+                "recorded_at",
+                "severity",
+                "signal",
+                "signal_id",
+                "target",
+                "time",
+                "type"
+              ],
+              "properties": {
+                "actor": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "role",
+                    "type"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "category": {
+                  "type": "string"
+                },
+                "confidence": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "contributing_signal_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "correlation": {
+                  "type": "object",
+                  "required": [
+                    "conversation_id",
+                    "execution_id",
+                    "trace_id"
+                  ],
+                  "properties": {
+                    "conversation_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "execution_id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                },
+                "count": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "derived": {
+                  "type": "boolean"
+                },
+                "disposition": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "floor": {
+                  "type": "boolean"
+                },
+                "origin": {
+                  "type": "string"
+                },
+                "project_id": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "recorded_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "severity": {
+                  "type": "string"
+                },
+                "signal": {
+                  "type": "object",
+                  "required": [
+                    "category",
+                    "severity",
+                    "taxonomy_version",
+                    "type"
+                  ],
+                  "properties": {
+                    "api": {
+                      "type": "string"
+                    },
+                    "attribution": {
+                      "type": "string"
+                    },
+                    "category": {
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "dedup_key": {
+                      "type": "string"
+                    },
+                    "default_severity": {
+                      "type": "string"
+                    },
+                    "detector": {
+                      "type": "object",
+                      "required": [
+                        "component",
+                        "name",
+                        "type"
+                      ],
+                      "properties": {
+                        "component": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "disposition": {
+                      "type": "string"
+                    },
+                    "evidence": {
+                      "type": "object",
+                      "properties": {
+                        "digest": {
+                          "type": "string"
+                        },
+                        "ref": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "first_seen": {
+                      "type": "string"
+                    },
+                    "folded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "last_seen": {
+                      "type": "string"
+                    },
+                    "locator": {
+                      "type": "object",
+                      "properties": {
+                        "byte_end": {
+                          "type": "integer"
+                        },
+                        "byte_start": {
+                          "type": "integer"
+                        },
+                        "part_index": {
+                          "type": "integer"
+                        },
+                        "step_ref": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "origin": {
+                      "type": "string"
+                    },
+                    "provenance": {
+                      "type": "object",
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "author": {
+                          "type": "string"
+                        },
+                        "claimed": {
+                          "type": "boolean"
+                        },
+                        "digest": {
+                          "type": "string"
+                        },
+                        "document_id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "mcp_server": {
+                          "type": "string"
+                        },
+                        "self_supplied": {
+                          "type": "boolean"
+                        },
+                        "toolkit": {
+                          "type": "string"
+                        },
+                        "url_host": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "severity": {
+                      "type": "string"
+                    },
+                    "src_endpoint": {
+                      "type": "object",
+                      "properties": {
+                        "svc_name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "taxonomy_version": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "signal_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "target": {
+                  "type": "object",
+                  "nullable": true,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "release_id": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "type": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
+            }
+          }
+        },
+        "503": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                }
+              }
             }
           }
         }

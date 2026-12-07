@@ -63,6 +63,7 @@ import (
 	promptcontextreadsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/promptcontextreads"
 	v2retention "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/retention"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	v2skilltrust "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skilltrust"
@@ -3306,6 +3307,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	retentionAdmin := v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)).
 		WithSignalStreamWindow(securitySignalStreamWindow(os.LookupEnv))
 	r := api.NewRouter(api.RouterConfig{
+		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
+		SecuritySignalStore: v2security.NewPostgresStore(pool),
 		// The access refusal signals of the request path (ADR-0058 E2.6a
 		// access.authz_denied, E2.9 access.escalation_refused).
 		AccessRefusals: accessRefusalSignals(signalBuffer),

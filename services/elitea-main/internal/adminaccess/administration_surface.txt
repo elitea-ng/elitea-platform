@@ -94,6 +94,8 @@ GET /api/v2/admin/scim_clients/administration
 GET /api/v2/admin/scim_group_bindings/administration
 GET /api/v2/admin/scim_group_bindings/administration/administration_roles
 GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID}
+GET /api/v2/admin/security_signals
+GET /api/v2/admin/security_signals/{signal_id}
 GET /api/v2/admin/system_info/{mode}
 GET /api/v2/admin/toolkit_types/administration
 GET /api/v2/admin/user_project_permissions/administration

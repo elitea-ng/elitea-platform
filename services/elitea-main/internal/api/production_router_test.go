@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/oapiserver"
@@ -28,6 +29,7 @@ import (
 	projectinfoapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectinfo"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
 	promptcontextreadsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/promptcontextreads"
+	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	v2social "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	socialapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -1923,6 +1925,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/scim_group_bindings/administration",
 		"GET /api/v2/admin/scim_group_bindings/administration/administration_roles",
 		"GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID}",
+		"GET /api/v2/admin/security_signals",
+		"GET /api/v2/admin/security_signals/{signal_id}",
 		"GET /api/v2/admin/system_info/prompt_lib",
 		"GET /api/v2/admin/system_info/{mode}",
 		"GET /api/v2/admin/toolkit_types/administration",
@@ -2088,6 +2092,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/run_steps/prompt_lib/{projectID}/{runID}/{stepID}/{side}",
 		"GET /api/v2/elitea_core/runtime_capabilities",
 		"GET /api/v2/elitea_core/search_options/prompt_lib/{projectID}",
+		"GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}",
+		"GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}/{signal_id}",
 		"GET /api/v2/elitea_core/shared_chat_links/prompt_lib/{projectID}/{conversationID}",
 		"GET /api/v2/elitea_core/shared_chat_view/prompt_lib/{token}",
 		"GET /api/v2/elitea_core/skill/{mode}/{projectID}/{skillID}",
@@ -2924,5 +2930,76 @@ func TestRegenerateHasOneHandlerTheReviewedOne(t *testing.T) {
 
 	if got := regeneratePatterns(t, NewRouter(config(false))); len(got) != 0 {
 		t.Fatalf("without agent execution, regenerate patterns = %v, want none (no route that pretends to regenerate)", got)
+	}
+}
+
+// emptySignalStore is a ledger with no signal: the route test is about the
+// gates, not the rows.
+type emptySignalStore struct{}
+
+func (emptySignalStore) List(context.Context, v2security.Query) ([]v2security.Record, error) {
+	return nil, nil
+}
+
+func (emptySignalStore) Get(context.Context, string, *int64) (v2security.Record, error) {
+	return v2security.Record{}, v2security.ErrNotFound
+}
+
+// The security signal read API's gates (ADR-0058 E5.2a, issue 2404) through
+// the production router: the administration `admin` role reads the central
+// list; a caller with only security.signals.project.view is refused the
+// central route and passes the project gate; a caller with no grant is
+// refused both.
+func TestSecuritySignalReadRoutesAnswerTheirGates(t *testing.T) {
+	adminRole, ok := adminaccess.LookupBuiltInRole(adminaccess.RoleAdmin)
+	if !ok {
+		t.Fatal("the registry has no admin role")
+	}
+	routerFor := func(granted ...string) chi.Router {
+		return NewRouter(RouterConfig{
+			AuthValidator:       testTokenValidator{user: authenticatedTestUser()},
+			PrincipalValidator:  testPrincipalValidator{},
+			PermissionResolver:  platformGateResolver{granted: granted},
+			SecuritySignalStore: emptySignalStore{},
+		})
+	}
+	serve := func(router http.Handler, path string) int {
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	const (
+		central       = "/api/v2/admin/security_signals"
+		centralDetail = "/api/v2/admin/security_signals/7b0f6a52-6c1e-4f0e-9d0b-3a1c2e4f5a6b"
+		project       = "/api/v2/elitea_core/security_signals/prompt_lib/7"
+		projectDetail = "/api/v2/elitea_core/security_signals/prompt_lib/7/7b0f6a52-6c1e-4f0e-9d0b-3a1c2e4f5a6b"
+	)
+
+	admin := routerFor(adminRole.Set()...)
+	if got := serve(admin, central); got != http.StatusOK {
+		t.Fatalf("an admin reads the central list: %d, want 200", got)
+	}
+	if got := serve(admin, centralDetail); got != http.StatusNotFound {
+		t.Fatalf("an admin reads a central detail the ledger does not hold: %d, want 404", got)
+	}
+
+	projectOnly := routerFor(v2security.PermissionProjectView)
+	for _, path := range []string{central, centralDetail} {
+		if got := serve(projectOnly, path); got != http.StatusForbidden {
+			t.Fatalf("security.signals.project.view only, %s: %d, want 403", path, got)
+		}
+	}
+	for _, path := range []string{project, projectDetail} {
+		if got := serve(projectOnly, path); got == http.StatusForbidden || got == http.StatusUnauthorized {
+			t.Fatalf("security.signals.project.view, %s: %d, want past the gate", path, got)
+		}
+	}
+
+	nobody := routerFor()
+	for _, path := range []string{central, centralDetail, project, projectDetail} {
+		if got := serve(nobody, path); got != http.StatusForbidden {
+			t.Fatalf("no grant, %s: %d, want 403", path, got)
+		}
 	}
 }

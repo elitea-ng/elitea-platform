@@ -496,6 +496,20 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 			return
 		}
 	}
+	// No security signal notification route keeps a deleted person as a
+	// named recipient (ADR-0058 E5.6a): removed in this transaction, with
+	// the person's deliveries and counters.
+	if h.routeRecipients != nil {
+		routeIDs := make([]int64, len(ids))
+		for i, id := range ids {
+			routeIDs[i] = int64(id)
+		}
+		if err := h.routeRecipients.EraseRouteRecipients(ctx, tx, routeIDs); err != nil {
+			slog.ErrorContext(ctx, "could not remove the deleted users from the security notification routes", "err", err)
+			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+			return
+		}
+	}
 	if h.memoryUsers != nil {
 		memoryIDs := make([]int64, len(ids))
 		for i, id := range ids {

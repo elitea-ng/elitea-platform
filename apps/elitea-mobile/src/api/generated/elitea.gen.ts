@@ -4,8 +4,8 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.86
- * operations sha256:  a836121d14038ae2f1db1dde8f4300b624195ee490ebe669220b1372ba3cd2fb
+ * client contract:    1.88
+ * operations sha256:  566c23a0b332722f1e0bd2ee0cff2e1ff852be8760ed12abb64ad30d4ce78a03
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -34,6 +34,29 @@ export interface paths {
          *     sign-in".
          */
         get: operations["getClientDiscovery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/security_signals/{signal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
+                signal_id: components["parameters"]["SecuritySignalId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one security signal of any project
+         * @description The admin console's signal detail and the mobile signal screen (ADR-0058 stories E5.2a and E5.16): the envelope's signal object as stored, the actor and its role, the provenance, the contributing signals of a derived signal, and the run and conversation ids of the evidence link. Gated on `security.signals.view` in the administration mode.
+         */
+        get: operations["getSecuritySignal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1880,6 +1903,31 @@ export interface paths {
          *     and `retryable: true`.
          */
         post: operations["regenerateChatMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/elitea_core/security_signals/prompt_lib/{project_id}/{signal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
+                signal_id: components["parameters"]["SecuritySignalId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one security signal of a project
+         * @description The project security view's detail and the mobile signal screen (ADR-0058 stories E5.2a and E5.16). A signal of another project, or of the platform partition, answers 404. Requires `security.signals.project.view` in the project.
+         */
+        get: operations["getProjectSecuritySignal"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5503,6 +5551,196 @@ export interface components {
             notices: components["schemas"]["RunGuardrailNotice"][];
             run_id: string;
         };
+        /**
+         * @description Who the signal is about (ADR-0058 decision 3). A person (type user or principal) is named by a subject surrogate, never by a user id or an e-mail address; these routes return the surrogate as stored and never resolve it.
+         * @example {
+         *       "type": "user",
+         *       "id": "3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31",
+         *       "role": "affected"
+         *     }
+         */
+        SecuritySignalActor: {
+            /** @description A subject surrogate for a person, an agent id, or a system reference. */
+            id: string;
+            /** @description subject (the actor did the thing) or affected (the actor's run met the thing). An affected actor is never the source of the signal. */
+            role: string;
+            /** @description One of user, principal, agent, system, unknown. */
+            type: string;
+        };
+        /**
+         * @description The run, the conversation and the trace of the signal, for the evidence link.
+         * @example {
+         *       "execution_id": "6a1d2c3b-7e8f-4a5b-9c0d-1e2f3a4b5c6d",
+         *       "conversation_id": "0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e",
+         *       "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+         *     }
+         */
+        SecuritySignalCorrelation: {
+            /** Format: uuid */
+            conversation_id: string | null;
+            /** @description The run (execution) id. */
+            execution_id: string | null;
+            /** @description The W3C trace id of the request that raised the signal. */
+            trace_id: string | null;
+        };
+        /**
+         * @description One stored security signal: the list's fields, the signal object of the envelope as stored (its detector, provenance, locator and evidence digests), and the contributing signals of a derived signal.
+         * @example {
+         *       "signal_id": "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f",
+         *       "project_id": 7,
+         *       "time": "2026-12-07T09:45:00.000000Z",
+         *       "recorded_at": "2026-12-07T09:45:00.081342Z",
+         *       "type": "derived.prompt_attack_burst",
+         *       "category": "derived",
+         *       "severity": "high",
+         *       "confidence": null,
+         *       "disposition": null,
+         *       "origin": "server",
+         *       "actor": {
+         *         "type": "user",
+         *         "id": "3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31",
+         *         "role": "subject"
+         *       },
+         *       "target": null,
+         *       "count": 3,
+         *       "floor": false,
+         *       "derived": true,
+         *       "correlation": {
+         *         "execution_id": null,
+         *         "conversation_id": null,
+         *         "trace_id": null
+         *       },
+         *       "signal": {
+         *         "type": "derived.prompt_attack_burst",
+         *         "taxonomy_version": "1.10.0",
+         *         "category": "derived",
+         *         "severity": "high",
+         *         "count": 3,
+         *         "first_seen": "2026-12-07T09:41:12.204518Z",
+         *         "last_seen": "2026-12-07T09:44:51.902114Z",
+         *         "folded": [
+         *           "9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b",
+         *           "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+         *           "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b"
+         *         ],
+         *         "origin": "server"
+         *       },
+         *       "contributing_signal_ids": [
+         *         "9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b",
+         *         "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+         *         "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b"
+         *       ]
+         *     }
+         */
+        SecuritySignalDetail: {
+            actor: components["schemas"]["SecuritySignalActor"];
+            category: string;
+            confidence: string | null;
+            /** @description The event ids of the signals that made a derived signal fire (at most 20); empty for any other signal. */
+            contributing_signal_ids: string[];
+            correlation: components["schemas"]["SecuritySignalCorrelation"];
+            /** Format: int64 */
+            count: number;
+            derived: boolean;
+            disposition: string | null;
+            floor: boolean;
+            origin: string;
+            /**
+             * Format: int64
+             * @description 0 is the platform partition.
+             */
+            project_id: number;
+            /** Format: date-time */
+            recorded_at: string;
+            severity: string;
+            signal: components["schemas"]["SecuritySignalEnvelope"];
+            /** Format: uuid */
+            signal_id: string;
+            target: components["schemas"]["SecuritySignalTarget"] | null;
+            /** Format: date-time */
+            time: string;
+            type: string;
+        };
+        SecuritySignalDetector: {
+            component: string;
+            name: string;
+            type: string;
+        };
+        SecuritySignalEndpoint: {
+            svc_name?: string;
+        };
+        /** @description The signal object of the elitea.audit.v1 envelope as the ledger chained it (ADR-0058 decision 1). It holds no content and no user id. */
+        SecuritySignalEnvelope: {
+            /** @description The route template or operation a refused call named. */
+            api?: string;
+            attribution?: string;
+            category: string;
+            /** @description low, medium or high; absent for a signal with no detector. */
+            confidence?: string;
+            /** Format: int64 */
+            count?: number;
+            dedup_key?: string;
+            default_severity?: string;
+            detector?: components["schemas"]["SecuritySignalDetector"];
+            disposition?: string;
+            evidence?: components["schemas"]["SecuritySignalEvidence"];
+            first_seen?: string;
+            /** @description The folded event, run and conversation ids; for a derived signal, its contributing event ids. */
+            folded?: string[];
+            labels?: string[];
+            last_seen?: string;
+            locator?: components["schemas"]["SecuritySignalLocator"];
+            /** @description server, client or client_attested. */
+            origin?: string;
+            provenance?: components["schemas"]["SecuritySignalProvenance"];
+            /** @description One of info, low, medium, high, critical. */
+            severity: string;
+            src_endpoint?: components["schemas"]["SecuritySignalEndpoint"];
+            taxonomy_version: string;
+            type: string;
+        };
+        SecuritySignalEvidence: {
+            digest?: string;
+            ref?: string;
+        };
+        /** @description The content-free locator of a matched span. */
+        SecuritySignalLocator: {
+            byte_end?: number;
+            byte_start?: number;
+            part_index?: number;
+            step_ref?: string;
+        };
+        /** @description Where the content of the signal came from. author is a subject surrogate; digest a keyed digest. */
+        SecuritySignalProvenance: {
+            /** @description A subject surrogate. */
+            author?: string;
+            /** @description A client stated the provenance; it is not resolved. */
+            claimed?: boolean;
+            digest?: string;
+            document_id?: string;
+            kind: string;
+            mcp_server?: string;
+            /** @description The content was the actor's own. */
+            self_supplied?: boolean;
+            toolkit?: string;
+            url_host?: string;
+        };
+        /**
+         * @description What the signal is about. A person target is named by a subject surrogate.
+         * @example {
+         *       "type": "application",
+         *       "id": "31",
+         *       "release_id": "12"
+         *     }
+         */
+        SecuritySignalTarget: {
+            /** @description The agent id, or a subject surrogate for a person. */
+            id?: string;
+            /** @description The agent release. */
+            release_id?: string;
+            /** @description The target kind, for example application (an agent) or user. */
+            type?: string;
+        };
         /** @description Opaque selected-tools blob (object or null) — see marker. */
         SelectedTools: unknown;
         /** @description NOTE(W2): `config` is never populated in responses, `is_default` (the boolean property, unrelated to `default_version_id`) is always false, `type` is always the literal "skill", and `updated_at` is always the zero sentinel "0001-01-01T00:00:00Z" — the skills table itself has no updated_at/is_default columns (migrations/001_initial.sql). instructions/tags/versions/ version_details/default_version_id, in contrast, DO round-trip. */
@@ -6314,6 +6552,8 @@ export interface components {
         ProjectId: string;
         /** @description The run (execution) id. */
         RunStepRunId: string;
+        /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
+        SecuritySignalId: string;
         /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
         XClientVersion: string;
     };
@@ -6355,6 +6595,54 @@ export interface operations {
             503: {
                 headers: {
                     "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getSecuritySignal: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
+            path: {
+                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
+                signal_id: components["parameters"]["SecuritySignalId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecuritySignalDetail"];
+                };
+            };
+            400: components["responses"]["400"];
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            /** @description No signal with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            426: components["responses"]["ClientUpgradeRequired"];
+            /** @description The ledger cannot be read (no database) */
+            503: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -9442,6 +9730,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatExecutionError"];
+                };
+            };
+        };
+    };
+    getProjectSecuritySignal: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
+            path: {
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
+                signal_id: components["parameters"]["SecuritySignalId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecuritySignalDetail"];
+                };
+            };
+            400: components["responses"]["400"];
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            /** @description No signal with this id in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            426: components["responses"]["ClientUpgradeRequired"];
+            /** @description The ledger cannot be read (no database) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

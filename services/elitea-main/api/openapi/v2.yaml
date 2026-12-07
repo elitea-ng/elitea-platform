@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.86"
+  x-elitea-client-contract: "1.88"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -198,6 +198,95 @@ components:
       schema:
         type: string
       description: Project identifier (extracted from URL path)
+    SecuritySignalId:
+      name: signal_id
+      in: path
+      required: true
+      description: >
+        The signal's event id (the `event_id` of its `elitea.audit.v1`
+        envelope). Never a blocked-notice reference. An id the caller's
+        partition does not hold answers 404.
+      schema: { type: string, format: uuid }
+    SecuritySignalSince:
+      name: since
+      in: query
+      required: false
+      description: Only signals that occurred at or after this time (RFC 3339).
+      schema: { type: string, format: date-time }
+    SecuritySignalUntil:
+      name: until
+      in: query
+      required: false
+      description: Only signals that occurred before this time (RFC 3339). Must be after since.
+      schema: { type: string, format: date-time }
+    SecuritySignalCategory:
+      name: category
+      in: query
+      required: false
+      description: Only this category (the first segment of the type), for example prompt or access.
+      schema: { type: string, maxLength: 64 }
+    SecuritySignalType:
+      name: type
+      in: query
+      required: false
+      description: Only this signal type, for example prompt.injection.
+      schema: { type: string, maxLength: 128 }
+    SecuritySignalSeverity:
+      name: severity
+      in: query
+      required: false
+      description: >
+        Only these severities: info, low, medium, high, critical. Repeat the
+        parameter or separate values with commas.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items: { type: string }
+    SecuritySignalMinConfidence:
+      name: min_confidence
+      in: query
+      required: false
+      description: >
+        Only signals of this confidence or above: low, medium or high. A
+        signal with no detector that the server recorded itself counts as
+        high; one a client sent with no detector matches no minimum.
+      schema: { type: string }
+    SecuritySignalAgentId:
+      name: agent_id
+      in: query
+      required: false
+      description: Only signals about this agent (its application id), as the target or as the actor.
+      schema: { type: integer, format: int64, minimum: 1 }
+    SecuritySignalActorRole:
+      name: actor_role
+      in: query
+      required: false
+      description: >
+        Only signals whose actor has this role: subject (the actor did the
+        thing) or affected (the actor's run met the thing). A stored signal
+        with no role reads as subject.
+      schema: { type: string }
+    SecuritySignalTriageState:
+      name: triage_state
+      in: query
+      required: false
+      description: >
+        Reserved for the triage state of story E5.5a (issue 2407). Accepted
+        and ignored until the triage state exists.
+      schema: { type: string, maxLength: 32 }
+    SecuritySignalLimit:
+      name: limit
+      in: query
+      required: false
+      description: The page size, 1 to 200. Default 50.
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    SecuritySignalCursor:
+      name: cursor
+      in: query
+      required: false
+      description: The next_cursor of the previous page. Opaque.
+      schema: { type: string, maxLength: 64 }
     ConnectorRequestId:
       name: request_id
       in: path
@@ -13224,6 +13313,331 @@ components:
         suspensions:
           type: array
           items: { $ref: '#/components/schemas/ExecutionSuspension' }
+
+    SecuritySignalActor:
+      type: object
+      description: >
+        Who the signal is about (ADR-0058 decision 3). A person (type user or
+        principal) is named by a subject surrogate, never by a user id or an
+        e-mail address; these routes return the surrogate as stored and never
+        resolve it.
+      required: [type, id, role]
+      properties:
+        type:
+          type: string
+          description: One of user, principal, agent, system, unknown.
+        id:
+          type: string
+          description: A subject surrogate for a person, an agent id, or a system reference.
+        role:
+          type: string
+          description: >
+            subject (the actor did the thing) or affected (the actor's run met
+            the thing). An affected actor is never the source of the signal.
+      example:
+        type: user
+        id: 3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31
+        role: affected
+
+    SecuritySignalTarget:
+      type: object
+      description: What the signal is about. A person target is named by a subject surrogate.
+      properties:
+        type: { type: string, description: 'The target kind, for example application (an agent) or user.' }
+        id: { type: string, description: 'The agent id, or a subject surrogate for a person.' }
+        release_id: { type: string, description: The agent release. }
+      example:
+        type: application
+        id: '31'
+        release_id: '12'
+
+    SecuritySignalCorrelation:
+      type: object
+      description: The run, the conversation and the trace of the signal, for the evidence link.
+      required: [execution_id, conversation_id, trace_id]
+      properties:
+        execution_id: { type: string, nullable: true, description: The run (execution) id. }
+        conversation_id: { type: string, format: uuid, nullable: true }
+        trace_id: { type: string, nullable: true, description: The W3C trace id of the request that raised the signal. }
+      example:
+        execution_id: 6a1d2c3b-7e8f-4a5b-9c0d-1e2f3a4b5c6d
+        conversation_id: 0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e
+        trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+
+    SecuritySignalDetector:
+      type: object
+      required: [component, name, type]
+      properties:
+        component: { type: string }
+        name: { type: string }
+        type: { type: string }
+
+    SecuritySignalProvenance:
+      type: object
+      description: Where the content of the signal came from. author is a subject surrogate; digest a keyed digest.
+      required: [kind]
+      properties:
+        kind: { type: string }
+        toolkit: { type: string }
+        mcp_server: { type: string }
+        document_id: { type: string }
+        url_host: { type: string }
+        author: { type: string, description: A subject surrogate. }
+        self_supplied: { type: boolean, description: The content was the actor's own. }
+        digest: { type: string }
+        claimed: { type: boolean, description: A client stated the provenance; it is not resolved. }
+
+    SecuritySignalLocator:
+      type: object
+      description: The content-free locator of a matched span.
+      properties:
+        step_ref: { type: string }
+        part_index: { type: integer }
+        byte_start: { type: integer }
+        byte_end: { type: integer }
+
+    SecuritySignalEvidence:
+      type: object
+      properties:
+        digest: { type: string }
+        ref: { type: string }
+
+    SecuritySignalEndpoint:
+      type: object
+      properties:
+        svc_name: { type: string }
+
+    SecuritySignalEnvelope:
+      type: object
+      description: >
+        The signal object of the elitea.audit.v1 envelope as the ledger
+        chained it (ADR-0058 decision 1). It holds no content and no user id.
+      required: [type, taxonomy_version, category, severity]
+      properties:
+        type: { type: string }
+        taxonomy_version: { type: string }
+        category: { type: string }
+        severity: { type: string, description: 'One of info, low, medium, high, critical.' }
+        default_severity: { type: string }
+        confidence: { type: string, description: 'low, medium or high; absent for a signal with no detector.' }
+        disposition: { type: string }
+        detector: { $ref: '#/components/schemas/SecuritySignalDetector' }
+        provenance: { $ref: '#/components/schemas/SecuritySignalProvenance' }
+        locator: { $ref: '#/components/schemas/SecuritySignalLocator' }
+        attribution: { type: string }
+        labels:
+          type: array
+          items: { type: string }
+        count: { type: integer, format: int64 }
+        first_seen: { type: string }
+        last_seen: { type: string }
+        folded:
+          type: array
+          description: The folded event, run and conversation ids; for a derived signal, its contributing event ids.
+          items: { type: string }
+        dedup_key: { type: string }
+        origin: { type: string, description: 'server, client or client_attested.' }
+        evidence: { $ref: '#/components/schemas/SecuritySignalEvidence' }
+        api: { type: string, description: The route template or operation a refused call named. }
+        src_endpoint: { $ref: '#/components/schemas/SecuritySignalEndpoint' }
+
+    SecuritySignalSummary:
+      type: object
+      description: One stored security signal, as the list shows it.
+      required: [signal_id, project_id, time, recorded_at, type, category, severity, confidence,
+        disposition, origin, actor, target, count, floor, derived, correlation]
+      properties:
+        signal_id: { type: string, format: uuid, description: The event id of the signal. }
+        project_id:
+          type: integer
+          format: int64
+          description: The project that owns the signal; 0 is the platform partition.
+        time: { type: string, format: date-time, description: When the signal occurred. }
+        recorded_at: { type: string, format: date-time }
+        type: { type: string }
+        category: { type: string }
+        severity: { type: string, description: 'One of info, low, medium, high, critical.' }
+        confidence:
+          type: string
+          nullable: true
+          description: low, medium or high; null for a signal with no detector.
+        disposition: { type: string, nullable: true, description: What the control did. }
+        origin: { type: string, description: 'server, client or client_attested.' }
+        actor: { $ref: '#/components/schemas/SecuritySignalActor' }
+        target:
+          allOf:
+            - $ref: '#/components/schemas/SecuritySignalTarget'
+          nullable: true
+        count:
+          type: integer
+          format: int64
+          description: How many occurrences the row stands for (1 unless coalesced or derived).
+        floor: { type: boolean, description: A floor type (ADR-0058 decision 2). }
+        derived: { type: boolean, description: A derived signal of a correlation rule. }
+        correlation: { $ref: '#/components/schemas/SecuritySignalCorrelation' }
+      example:
+        signal_id: 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
+        project_id: 7
+        time: '2026-12-07T09:41:12.204518Z'
+        recorded_at: '2026-12-07T09:41:12.310204Z'
+        type: prompt.injection
+        category: prompt
+        severity: high
+        confidence: medium
+        disposition: blocked
+        origin: server
+        actor:
+          type: user
+          id: 3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31
+          role: affected
+        target:
+          type: application
+          id: '31'
+          release_id: '12'
+        count: 1
+        floor: false
+        derived: false
+        correlation:
+          execution_id: 6a1d2c3b-7e8f-4a5b-9c0d-1e2f3a4b5c6d
+          conversation_id: 0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e
+          trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+
+    SecuritySignalList:
+      type: object
+      required: [signals, next_cursor]
+      properties:
+        signals:
+          type: array
+          items: { $ref: '#/components/schemas/SecuritySignalSummary' }
+        next_cursor:
+          type: string
+          nullable: true
+          description: Pass as cursor to read the next page; null on the last page.
+      example:
+        signals:
+          - signal_id: 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
+            project_id: 7
+            time: '2026-12-07T09:41:12.204518Z'
+            recorded_at: '2026-12-07T09:41:12.310204Z'
+            type: prompt.injection
+            category: prompt
+            severity: high
+            confidence: medium
+            disposition: blocked
+            origin: server
+            actor:
+              type: user
+              id: 3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31
+              role: affected
+            target:
+              type: application
+              id: '31'
+              release_id: '12'
+            count: 1
+            floor: false
+            derived: false
+            correlation:
+              execution_id: 6a1d2c3b-7e8f-4a5b-9c0d-1e2f3a4b5c6d
+              conversation_id: 0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e
+              trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+          - signal_id: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+            project_id: 0
+            time: '2026-12-07T08:02:44.118300Z'
+            recorded_at: '2026-12-07T08:02:44.120911Z'
+            type: platform.control_disabled
+            category: platform
+            severity: high
+            confidence: null
+            disposition: null
+            origin: server
+            actor:
+              type: system
+              id: elitea-main
+              role: subject
+            target: null
+            count: 1
+            floor: true
+            derived: false
+            correlation:
+              execution_id: null
+              conversation_id: null
+              trace_id: null
+        next_cursor: MTc2NTA5NDU2NDExODMwMC40MTI
+
+    SecuritySignalDetail:
+      type: object
+      description: >
+        One stored security signal: the list's fields, the signal object of
+        the envelope as stored (its detector, provenance, locator and
+        evidence digests), and the contributing signals of a derived signal.
+      required: [signal_id, project_id, time, recorded_at, type, category, severity, confidence,
+        disposition, origin, actor, target, count, floor, derived, correlation, signal,
+        contributing_signal_ids]
+      properties:
+        signal_id: { type: string, format: uuid }
+        project_id: { type: integer, format: int64, description: 0 is the platform partition. }
+        time: { type: string, format: date-time }
+        recorded_at: { type: string, format: date-time }
+        type: { type: string }
+        category: { type: string }
+        severity: { type: string }
+        confidence: { type: string, nullable: true }
+        disposition: { type: string, nullable: true }
+        origin: { type: string }
+        actor: { $ref: '#/components/schemas/SecuritySignalActor' }
+        target:
+          allOf:
+            - $ref: '#/components/schemas/SecuritySignalTarget'
+          nullable: true
+        count: { type: integer, format: int64 }
+        floor: { type: boolean }
+        derived: { type: boolean }
+        correlation: { $ref: '#/components/schemas/SecuritySignalCorrelation' }
+        signal: { $ref: '#/components/schemas/SecuritySignalEnvelope' }
+        contributing_signal_ids:
+          type: array
+          description: The event ids of the signals that made a derived signal fire (at most 20); empty for any other signal.
+          items: { type: string, format: uuid }
+      example:
+        signal_id: 5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f
+        project_id: 7
+        time: '2026-12-07T09:45:00.000000Z'
+        recorded_at: '2026-12-07T09:45:00.081342Z'
+        type: derived.prompt_attack_burst
+        category: derived
+        severity: high
+        confidence: null
+        disposition: null
+        origin: server
+        actor:
+          type: user
+          id: 3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31
+          role: subject
+        target: null
+        count: 3
+        floor: false
+        derived: true
+        correlation:
+          execution_id: null
+          conversation_id: null
+          trace_id: null
+        signal:
+          type: derived.prompt_attack_burst
+          taxonomy_version: 1.10.0
+          category: derived
+          severity: high
+          count: 3
+          first_seen: '2026-12-07T09:41:12.204518Z'
+          last_seen: '2026-12-07T09:44:51.902114Z'
+          folded:
+            - 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
+            - 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
+            - 7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b
+          origin: server
+        contributing_signal_ids:
+          - 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
+          - 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
+          - 7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b
 
     ConnectorRequestState:
       type: string
@@ -32774,6 +33188,90 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+
+  /admin/security_signals:
+    get:
+      operationId: listSecuritySignals
+      summary: List security signals of every project
+      description: >
+        The admin console's signal list (ADR-0058 decision 9, story E5.2a):
+        the signals of every project and of the platform partition, newest
+        first, with cursor paging. project_id narrows the read to one
+        partition. Gated on `security.signals.view` in the administration
+        mode. A person is named by a subject surrogate, never by a user id.
+      tags: [admin]
+      parameters:
+        - name: project_id
+          in: query
+          required: false
+          description: Only this project's signals; 0 is the platform partition.
+          schema: { type: integer, format: int64, minimum: 0 }
+        - $ref: '#/components/parameters/SecuritySignalSince'
+        - $ref: '#/components/parameters/SecuritySignalUntil'
+        - $ref: '#/components/parameters/SecuritySignalCategory'
+        - $ref: '#/components/parameters/SecuritySignalType'
+        - $ref: '#/components/parameters/SecuritySignalSeverity'
+        - $ref: '#/components/parameters/SecuritySignalMinConfidence'
+        - $ref: '#/components/parameters/SecuritySignalAgentId'
+        - $ref: '#/components/parameters/SecuritySignalActorRole'
+        - $ref: '#/components/parameters/SecuritySignalTriageState'
+        - $ref: '#/components/parameters/SecuritySignalLimit'
+        - $ref: '#/components/parameters/SecuritySignalCursor'
+      responses:
+        '200':
+          description: One page of signals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalList' }
+        '400':
+          description: A malformed filter or cursor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signals/{signal_id}:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalId'
+    get:
+      operationId: getSecuritySignal
+      summary: Read one security signal of any project
+      description: >
+        The admin console's signal detail and the mobile signal screen
+        (ADR-0058 stories E5.2a and E5.16): the envelope's signal object as
+        stored, the actor and its role, the provenance, the contributing
+        signals of a derived signal, and the run and conversation ids of the
+        evidence link. Gated on `security.signals.view` in the administration
+        mode.
+      tags: [admin, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      responses:
+        '200':
+          description: The signal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalDetail' }
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No signal with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /admin/connector_requests:
     get:
       operationId: listAdminConnectorRequests
@@ -40466,6 +40964,85 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: The suspension was already resumed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /elitea_core/security_signals/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listProjectSecuritySignals
+      summary: List the security signals of a project
+      description: >
+        The project security view (ADR-0058 decision 9, story E5.2a): this
+        project's signals only, newest first, with cursor paging. The
+        platform partition and other projects are never read. Requires
+        `security.signals.project.view` in the project (the project admin).
+      tags: [settings]
+      parameters:
+        - $ref: '#/components/parameters/SecuritySignalSince'
+        - $ref: '#/components/parameters/SecuritySignalUntil'
+        - $ref: '#/components/parameters/SecuritySignalCategory'
+        - $ref: '#/components/parameters/SecuritySignalType'
+        - $ref: '#/components/parameters/SecuritySignalSeverity'
+        - $ref: '#/components/parameters/SecuritySignalMinConfidence'
+        - $ref: '#/components/parameters/SecuritySignalAgentId'
+        - $ref: '#/components/parameters/SecuritySignalActorRole'
+        - $ref: '#/components/parameters/SecuritySignalTriageState'
+        - $ref: '#/components/parameters/SecuritySignalLimit'
+        - $ref: '#/components/parameters/SecuritySignalCursor'
+      responses:
+        '200':
+          description: One page of the project's signals
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalList' }
+        '400':
+          description: A bad project id, a malformed filter or cursor, or a project_id filter (the project is the path's)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /elitea_core/security_signals/prompt_lib/{project_id}/{signal_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SecuritySignalId'
+    get:
+      operationId: getProjectSecuritySignal
+      summary: Read one security signal of a project
+      description: >
+        The project security view's detail and the mobile signal screen
+        (ADR-0058 stories E5.2a and E5.16). A signal of another project, or
+        of the platform partition, answers 404. Requires
+        `security.signals.project.view` in the project.
+      tags: [settings, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      responses:
+        '200':
+          description: The signal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalDetail' }
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No signal with this id in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '503':
+          description: The ledger cannot be read (no database)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

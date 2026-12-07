@@ -1,4 +1,4 @@
-# Gateway output detector for URLs that carry data; taxonomy 1.12.0; client contract 1.86 (#2383, ADR-0058)
+# Gateway output detector for URLs that carry data; taxonomy 1.12.0; client contract 1.88 (#2383, ADR-0058)
 
 **What changes.**
 
@@ -14,7 +14,7 @@
   accepts the dispositions `warned` and `masked` (both `medium`) besides
   `flagged` and `blocked`.
 - The run view's verdict `detector_type` enum gains `exfil_url` (client
-  contract 1.86). A client that parses verdicts must accept the new value.
+  contract 1.88). A client that parses verdicts must accept the new value.
 - No migration, no new setting, no chart value. No entry uses the detector
   until an administrator adds it.
 

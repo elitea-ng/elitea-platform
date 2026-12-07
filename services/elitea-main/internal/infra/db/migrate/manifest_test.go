@@ -1579,7 +1579,17 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.audit_export_checkpoints: what each sink's last signed
 	// chain checkpoint of a partition vouched for (issue 2663, ADR-0058
 	// E4.8b). No index beyond its key, no permission.
-	require.EqualValues(t, 337, Head(shared))
+	//
+	// 338: shared/0338_security_signal_notification_routes.sql, the tables
+	// elitea_runtime.security_signal_notification_routes,
+	// security_signal_notification_deliveries (primary key route, signal,
+	// recipient, channel: the idempotency key of a delivery) and
+	// security_signal_notification_counters (per route, recipient, hour and
+	// class), and the one default route (high and critical of medium
+	// confidence or above, floor-type and derived signals, to the holders of
+	// security.signals.view, bell and email, cap 20) seeded once (issue 2408,
+	// ADR-0058 E5.6a). No permission.
+	require.EqualValues(t, 338, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

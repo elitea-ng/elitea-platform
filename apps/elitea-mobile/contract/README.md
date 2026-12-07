@@ -179,11 +179,17 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
-## Client contract 1.86
+## Client contract 1.88
 
 | Area | What |
 |---|---|
 | Guardrail verdicts (issue 2383) | The run view's verdict `detector_type` enum gains `exfil_url`, the gateway's output detector for URLs that carry data to a host outside a list. The app reads no verdict list, so nothing changes in the app; a client that parses verdicts must accept the new value. |
+
+## Client contract 1.87
+
+| Area | What |
+|---|---|
+| Security signal read API (ADR-0058 E5.2a, issue 2404) | `getSecuritySignal` and `getProjectSecuritySignal` are `client` operations and are declared in `contract/client-operations.json`: the read-only signal detail behind a notification's deep link (E5.16, issue 2418) reads them. `SecuritySignalDetail` names a person by a subject surrogate, never a user id. Generated only: no screen calls them yet. The two list operations are not `client` operations. |
 
 ## Client contract 1.85
 

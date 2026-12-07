@@ -51,6 +51,7 @@ export const adminTab: NavTab = {
         { kind: 'page', slug: 'admin/enterprise-controls/erasure-and-standing-exceptions', title: 'Erasure and standing exceptions' },
         { kind: 'page', slug: 'admin/enterprise-controls/data-protection', title: 'Data protection' },
         { kind: 'page', slug: 'admin/enterprise-controls/client-telemetry', title: 'Client telemetry' },
+        { kind: 'page', slug: 'admin/enterprise-controls/security-signals', title: 'Security signals' },
         { kind: 'page', slug: 'admin/enterprise-controls/least-privilege-and-trust', title: 'Least privilege and trust' },
         { kind: 'page', slug: 'admin/enterprise-controls/agent-lifecycle', title: 'Agent lifecycle' },
         { kind: 'page', slug: 'admin/enterprise-controls/evidence-guide', title: 'Evidence guide for auditors' },
