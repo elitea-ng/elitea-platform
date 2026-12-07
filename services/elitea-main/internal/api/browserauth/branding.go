@@ -367,8 +367,11 @@ func RenderLoginPreview(pack *v2branding.Pack) ([]byte, error) {
 	if pack != nil {
 		brand = loginBrandFromPack(pack)
 	}
-	// The preview shows the default security notice, so the layout matches
-	// the live page before any save.
+	// The preview always shows the default security notice, never this
+	// deployment's disclosure_text: the preview is a file inside a branding
+	// package, which carries the brand only and may be installed on another
+	// deployment with its own notice. The default gives the page its usual
+	// layout; an administrator sees their own wording on the live page.
 	var body bytes.Buffer
 	if err := page.Execute(&body, loginPage{
 		Target:     "preview",

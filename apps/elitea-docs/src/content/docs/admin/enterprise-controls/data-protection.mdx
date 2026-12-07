@@ -14,10 +14,11 @@ Both sign-in pages (the password page and the single sign-on page) show one sent
 > Security events on this system are recorded and may be reported to your organisation's security team.
 
 - **Who owns the wording.** The sentence is configuration, and your organisation's legal function owns it. Change it in the admin console: **Configuration**, section **Security Signals**, field **Sign-in Security Notice** (`disclosure_text`). Each save is a `config.changed` security audit event that names the key.
-- **The rule.** Plain text, at most 500 characters, one paragraph, no markup. A save with an angle bracket, a line break or more than 500 characters is refused. The page shows the text as text: it cannot add a link, a style or a script.
+- **The rule.** Plain text, at most 500 characters, one paragraph, no markup. A save with an angle bracket, a line break, an invisible formatting character (such as a right-to-left override or a zero-width space), only spaces, or more than 500 characters is refused. Spaces around the text are removed. The page shows the text as text: it cannot add a link, a style or a script.
 - **Empty shows nothing.** Save an empty value to show no notice.
-- **It is never dropped silently.** If the stored value cannot be read, or a stored value breaks the rule, the pages show the default sentence. A saved change shows within 15 seconds.
+- **It is never dropped silently.** If the store cannot be read for a moment, the pages keep showing the text they last read (your wording, or no notice if you emptied it). Before any successful read, and when a stored value breaks the rule, they show the default sentence. A saved change shows within 15 seconds.
 - **Where it shows.** On the two sign-in pages that Elitea serves. The web, desktop and mobile apps all open these pages to sign in. The sentence is in English only, like the rest of the sign-in pages.
+- **Where it does not show.** A deployment with exactly one single sign-on provider and no password sign-in sends people straight to that provider, so no Elitea sign-in page is shown and neither is the notice. Put the sentence on your identity provider's sign-in page instead (most providers have a custom message or terms field). A branding package's login preview always shows the default sentence: the package carries the brand, not your notice.
 
 ## Fields that can identify a person
 

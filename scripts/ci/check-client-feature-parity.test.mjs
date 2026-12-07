@@ -150,12 +150,26 @@ describe("readNoticeKinds", () => {
   });
 
   it("fails closed when the kind has no enum, or an empty one", () => {
-    assert.throws(() => readNoticeKinds(spec(undefined)), /no one-line `enum/);
+    assert.throws(() => readNoticeKinds(spec(undefined)), /has no `enum`/);
     assert.throws(() => readNoticeKinds(spec("          enum: []")), /empty enum/);
   });
 
-  it("fails closed on a block-style enum it cannot read", () => {
-    assert.throws(() => readNoticeKinds(spec("          enum:\n            - guardrail")), /no one-line `enum/);
+  it("reads a block-style enum and a flow list over several lines", () => {
+    assert.deepEqual(readNoticeKinds(spec("          enum:\n            - guardrail\n            - tool_denied # a comment\n            - 'rate_limited'")), KINDS);
+    assert.deepEqual(readNoticeKinds(spec("          enum: [guardrail,\n            tool_denied, rate_limited]")), KINDS);
+  });
+
+  it("reads a spec indented by another width", () => {
+    const narrow = spec("          enum: [guardrail, tool_denied, rate_limited]")
+      .split("\n")
+      .map((line) => line.replace(/^( +)/, (lead) => " ".repeat(lead.length / 2)))
+      .join("\n");
+    assert.deepEqual(readNoticeKinds(narrow), KINDS);
+  });
+
+  it("fails closed on an enum value it cannot read", () => {
+    assert.throws(() => readNoticeKinds(spec("          enum: *kinds")), /cannot read/);
+    assert.throws(() => readNoticeKinds(spec("          enum: [guardrail, ToolDenied]")), /not snake_case/);
   });
 
   it("reads the committed spec", () => {

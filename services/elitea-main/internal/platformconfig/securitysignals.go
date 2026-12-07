@@ -51,15 +51,24 @@ func ValidateSecurityDisclosureText(raw any) string {
 	if !utf8.ValidString(text) {
 		return "must be valid UTF-8 text"
 	}
-	if n := utf8.RuneCountInString(text); n > MaxSecurityDisclosureTextRunes {
+	trimmed := strings.TrimSpace(text)
+	if text != "" && trimmed == "" {
+		// The page would show nothing while the save looks like a notice:
+		// hiding it is an explicit empty value.
+		return "is only white space; save an empty value to show no notice"
+	}
+	if n := utf8.RuneCountInString(trimmed); n > MaxSecurityDisclosureTextRunes {
 		return fmt.Sprintf("has %d characters; at most %d", n, MaxSecurityDisclosureTextRunes)
 	}
 	if strings.ContainsAny(text, "<>") {
 		return "must be plain text: no markup (< or >)"
 	}
 	for _, r := range text {
-		if unicode.IsControl(r) {
-			return "must be one paragraph of plain text: no line break or control character"
+		// Control characters, the line and paragraph separators, and the
+		// invisible format characters (bidirectional overrides, zero-width
+		// characters) would break the one paragraph or reorder what it says.
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return "must be one paragraph of plain text: no line break, control or invisible formatting character"
 		}
 	}
 	return ""

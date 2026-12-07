@@ -186,30 +186,65 @@ export function checkParityTable(markdown) {
  *
  * A narrow text extraction (the script is standard library only): find the
  * `BlockedNotice:` schema key, then inside its block the `kind:` property and
- * its flow-style `enum: [a, b]` line. Throws when any step finds nothing, so
- * a moved or reshaped schema fails the check instead of passing it.
+ * its `enum`, flow style (`[a, b]`, on one line or several) or block style
+ * (`- a` items). Indentation is read relative to each key, so a reindented
+ * spec still reads. Throws when any step finds nothing, so a moved or
+ * reshaped schema fails the check instead of passing it.
  *
  * @param {string} yaml the whole v2.yaml
  * @returns {string[]}
  */
 export function readNoticeKinds(yaml) {
   const lines = yaml.split(/\r?\n/);
-  const start = lines.findIndex((line) => /^ {4}BlockedNotice:\s*$/.test(line));
+  const indentOf = (line) => /^ */.exec(line)[0].length;
+  const blank = (line) => line.trim() === "" || line.trim().startsWith("#");
+  // The lines below `header` that are indented deeper than it.
+  const childrenOf = (from, indent) => {
+    let to = from + 1;
+    while (to < lines.length && (blank(lines[to]) || indentOf(lines[to]) > indent)) to++;
+    return [from + 1, to];
+  };
+  const start = lines.findIndex((line) => /^\s*BlockedNotice:\s*$/.test(line));
   if (start === -1) throw new Error("no `BlockedNotice` schema under components.schemas");
-  let end = start + 1;
-  while (end < lines.length && (lines[end].trim() === "" || /^ {5,}/.test(lines[end]))) end++;
-  const block = lines.slice(start + 1, end);
-  const kindAt = block.findIndex((line) => /^ {8}kind:\s*$/.test(line));
-  if (kindAt === -1) throw new Error("`BlockedNotice` has no `kind` property");
-  for (let i = kindAt + 1; i < block.length && /^ {10,}|^\s*$/.test(block[i]); i++) {
-    const match = /^ {10}enum:\s*\[([^\]]*)\]\s*$/.exec(block[i]);
-    if (!match) continue;
-    const kinds = match[1].split(",").map((kind) => kind.trim().replace(/^['"]|['"]$/g, "")).filter(Boolean);
-    if (kinds.length === 0) throw new Error("`BlockedNotice.kind` has an empty enum");
-    if (kinds.some((kind) => !/^[a-z][a-z0-9_]*$/.test(kind))) throw new Error(`\`BlockedNotice.kind\` has a kind that is not snake_case: ${kinds.join(", ")}`);
-    return kinds;
+  const [from, to] = childrenOf(start, indentOf(lines[start]));
+  let kindAt = -1;
+  for (let i = from; i < to; i++) {
+    if (/^\s*kind:\s*$/.test(lines[i])) {
+      kindAt = i;
+      break;
+    }
   }
-  throw new Error("`BlockedNotice.kind` has no one-line `enum: [...]`");
+  if (kindAt === -1) throw new Error("`BlockedNotice` has no `kind` property");
+  const [kFrom, kTo] = childrenOf(kindAt, indentOf(lines[kindAt]));
+  let kinds;
+  for (let i = kFrom; i < kTo && kinds === undefined; i++) {
+    const match = /^(\s*)enum:\s*(.*)$/.exec(lines[i]);
+    if (!match) continue;
+    const rest = match[2].trim();
+    if (rest.startsWith("[")) {
+      // A flow list, possibly over several lines.
+      let flow = rest;
+      for (let j = i + 1; !flow.includes("]") && j < kTo; j++) flow += ` ${lines[j].trim()}`;
+      const inner = /^\[([^\]]*)\]/.exec(flow);
+      if (!inner) throw new Error("`BlockedNotice.kind` has an unterminated `enum: [...]`");
+      kinds = inner[1].split(",");
+    } else if (rest === "") {
+      // A block list: `- kind` items indented under `enum:`.
+      kinds = [];
+      for (let j = i + 1; j < kTo && (blank(lines[j]) || indentOf(lines[j]) >= match[1].length); j++) {
+        const item = /^\s*-\s*(.*)$/.exec(lines[j]);
+        if (item) kinds.push(item[1]);
+        else if (!blank(lines[j])) break;
+      }
+    } else {
+      throw new Error(`\`BlockedNotice.kind\` has an enum this checker cannot read: ${rest}`);
+    }
+  }
+  if (kinds === undefined) throw new Error("`BlockedNotice.kind` has no `enum`");
+  kinds = kinds.map((kind) => kind.replace(/\s+#.*$/, "").trim().replace(/^['"]|['"]$/g, "")).filter(Boolean);
+  if (kinds.length === 0) throw new Error("`BlockedNotice.kind` has an empty enum");
+  if (kinds.some((kind) => !/^[a-z][a-z0-9_]*$/.test(kind))) throw new Error(`\`BlockedNotice.kind\` has a kind that is not snake_case: ${kinds.join(", ")}`);
+  return kinds;
 }
 
 /**

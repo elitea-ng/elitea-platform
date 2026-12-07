@@ -22,6 +22,11 @@ func TestSecurityDisclosureTextRule(t *testing.T) {
 		"control":         "bell\a",
 		"null":            nil,
 		"carriage return": "a\rb",
+		"only spaces":     "   ",
+		"bidi override":   "Recorded.\u202e",
+		"zero width":      "Re\u200bcorded.",
+		"line separator":  "one\u2028two",
+		"para separator":  "one\u2029two",
 	} {
 		if reason := ValidateSecurityDisclosureText(raw); reason == "" {
 			t.Errorf("%s: accepted, want refused", name)
@@ -48,14 +53,15 @@ func TestSecurityDisclosureTextFromValues(t *testing.T) {
 		values Values
 		want   string
 	}{
-		"never saved":       {Values{}, DefaultSecurityDisclosureText},
-		"saved":             {Values{KeySecuritySignalsDisclosureText: "Recorded."}, "Recorded."},
-		"emptied":           {Values{KeySecuritySignalsDisclosureText: ""}, ""},
-		"blank":             {Values{KeySecuritySignalsDisclosureText: "   "}, ""},
-		"hand-written long": {Values{KeySecuritySignalsDisclosureText: strings.Repeat("a", 501)}, DefaultSecurityDisclosureText},
-		"hand-written html": {Values{KeySecuritySignalsDisclosureText: "<b>x</b>"}, DefaultSecurityDisclosureText},
-		"wrong type":        {Values{KeySecuritySignalsDisclosureText: true}, DefaultSecurityDisclosureText},
-		"stored null":       {Values{KeySecuritySignalsDisclosureText: nil}, DefaultSecurityDisclosureText},
+		"never saved":        {Values{}, DefaultSecurityDisclosureText},
+		"saved":              {Values{KeySecuritySignalsDisclosureText: "Recorded."}, "Recorded."},
+		"emptied":            {Values{KeySecuritySignalsDisclosureText: ""}, ""},
+		"hand-written blank": {Values{KeySecuritySignalsDisclosureText: "   "}, DefaultSecurityDisclosureText},
+		"padded":             {Values{KeySecuritySignalsDisclosureText: "  Recorded.  "}, "Recorded."},
+		"hand-written long":  {Values{KeySecuritySignalsDisclosureText: strings.Repeat("a", 501)}, DefaultSecurityDisclosureText},
+		"hand-written html":  {Values{KeySecuritySignalsDisclosureText: "<b>x</b>"}, DefaultSecurityDisclosureText},
+		"wrong type":         {Values{KeySecuritySignalsDisclosureText: true}, DefaultSecurityDisclosureText},
+		"stored null":        {Values{KeySecuritySignalsDisclosureText: nil}, DefaultSecurityDisclosureText},
 	} {
 		if got := SecurityDisclosureTextFromValues(tc.values); got != tc.want {
 			t.Errorf("%s: got %q, want %q", name, got, tc.want)

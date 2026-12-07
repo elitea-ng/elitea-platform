@@ -13,10 +13,18 @@ package browserauth
 //     never as template.HTML: it is operator-written, and under the page's
 //     strict CSP it must not be able to add a script, a style or a link.
 //   - An administrator may empty it; then the page shows no paragraph.
-//   - When the store cannot be read, or no source is composed, the page shows
+//   - When the store cannot be read, the page keeps showing the last text it
+//     read (the administrator's wording, or no paragraph if they emptied it);
+//     before any successful read, and when no source is composed, it shows
 //     the default sentence. The notice is never silently dropped.
 //   - What the source returns is kept for disclosureCacheTTL, so a burst of
-//     sign-in page loads is one read, and a save shows within that time.
+//     sign-in page loads is one read, and a save shows within that time. One
+//     request refreshes at a time and without the lock: the others are
+//     served the cached text meanwhile and never wait on a slow store.
+//   - A deployment whose chooser redirects straight to its one single
+//     sign-on provider renders no page here, so it shows no notice; the
+//     identity provider's own sign-in page is where such a deployment puts
+//     it (data-protection.mdx says so).
 
 import (
 	"context"
@@ -50,9 +58,11 @@ type disclosureNotice struct {
 	source DisclosureSource
 	now    func() time.Time
 
-	mu      sync.Mutex
-	text    string
-	expires time.Time
+	mu         sync.Mutex
+	text       string
+	loaded     bool // text is what the source last returned
+	refreshing bool // one request is reading the source
+	expires    time.Time
 }
 
 func newDisclosureNotice(source DisclosureSource) *disclosureNotice {
@@ -65,21 +75,37 @@ func (d *disclosureNotice) Text(ctx context.Context) string {
 		return DefaultDisclosureText
 	}
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	now := d.now()
-	if now.Before(d.expires) {
-		return d.text
+	if now.Before(d.expires) || d.refreshing {
+		text := d.current()
+		d.mu.Unlock()
+		return text
 	}
+	d.refreshing = true
+	d.mu.Unlock()
+
 	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), disclosureReadTimeout)
 	defer cancel()
 	text, err := d.source.DisclosureText(readCtx)
-	if err != nil {
-		// Disclosure is never silently dropped: an unreadable store shows
-		// the default. The failure is cached for the same short time, so
-		// an outage is not one query per page load.
-		text = DefaultDisclosureText
-	}
-	d.text = text
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.refreshing = false
+	// A failure is cached for the same short time, so an outage is not one
+	// query per page load; it keeps the last text read (current).
 	d.expires = now.Add(disclosureCacheTTL)
+	if err != nil {
+		return d.current()
+	}
+	d.text, d.loaded = text, true
 	return text
+}
+
+// current is the cached text, or the default before any successful read.
+// The caller holds d.mu.
+func (d *disclosureNotice) current() string {
+	if !d.loaded {
+		return DefaultDisclosureText
+	}
+	return d.text
 }

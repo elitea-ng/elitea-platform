@@ -163,8 +163,8 @@ func TestAFailedReadShowsTheDefaultAndRecoversAfterTheWindow(t *testing.T) {
 	}
 }
 
-// The login preview of a branding package shows the default notice, like a
-// live page before any save.
+// The login preview of a branding package shows the default notice: the
+// package carries the brand, not a deployment's notice (branding.go).
 func TestLoginPreviewShowsTheDefaultNotice(t *testing.T) {
 	body, err := RenderLoginPreview(nil)
 	if err != nil {
@@ -172,5 +172,78 @@ func TestLoginPreviewShowsTheDefaultNotice(t *testing.T) {
 	}
 	if !strings.Contains(string(body), noticeParagraph(html.EscapeString(DefaultDisclosureText))) {
 		t.Error("the preview does not show the default notice")
+	}
+}
+
+func TestAFailedReadKeepsTheLastTextRead(t *testing.T) {
+	for name, last := range map[string]string{"custom wording": "Legal's wording.", "emptied": ""} {
+		source := &disclosureStub{text: last}
+		notice := newDisclosureNotice(source)
+		now := time.Unix(1_700_000_000, 0)
+		notice.now = func() time.Time { return now }
+		notice.Text(context.Background())
+		source.err = errors.New("store down")
+		now = now.Add(disclosureCacheTTL)
+		if got := notice.Text(context.Background()); got != last {
+			t.Errorf("%s: an outage shows %q, want the last text read %q", name, got, last)
+		}
+	}
+}
+
+// blockingSource holds every read until release is closed.
+type blockingSource struct {
+	entered chan struct{}
+	release chan struct{}
+	reads   atomic.Int32
+}
+
+func (s *blockingSource) DisclosureText(context.Context) (string, error) {
+	s.reads.Add(1)
+	s.entered <- struct{}{}
+	<-s.release
+	return "Recorded.", nil
+}
+
+// While one request reads a slow store, the others are served the cached
+// text at once and do not start reads of their own.
+func TestASlowRefreshDoesNotBlockOtherPageLoads(t *testing.T) {
+	source := &blockingSource{entered: make(chan struct{}, 1), release: make(chan struct{})}
+	notice := newDisclosureNotice(source)
+	done := make(chan string)
+	go func() { done <- notice.Text(context.Background()) }()
+	<-source.entered
+	for range 3 {
+		got := make(chan string)
+		go func() { got <- notice.Text(context.Background()) }()
+		select {
+		case text := <-got:
+			if text != DefaultDisclosureText {
+				t.Fatalf("during the first read a page shows %q, want the default", text)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("a page load waited for another request's read")
+		}
+	}
+	close(source.release)
+	if text := <-done; text != "Recorded." {
+		t.Fatalf("the reading request shows %q", text)
+	}
+	if n := source.reads.Load(); n != 1 {
+		t.Fatalf("%d reads, want 1", n)
+	}
+}
+
+// A deployment with one single sign-on provider and no password login is
+// redirected straight to the provider: no page here, so no notice (the
+// documented limit; the identity provider's page carries it).
+func TestOneProviderRedirectsWithoutANoticePage(t *testing.T) {
+	chooser := newTestChooser(t, nil, gitHubProvider())
+	chooser.disclosure = newDisclosureNotice(&disclosureStub{text: "Recorded."})
+	recorder := getLogin(chooser, "target_to=%2F")
+	if recorder.Code != http.StatusFound && recorder.Code != http.StatusSeeOther {
+		t.Fatalf("one provider: status %d, want a redirect to the provider", recorder.Code)
+	}
+	if strings.Contains(recorder.Body.String(), `data-testid="security-notice"`) {
+		t.Fatal("a redirect body carries the notice")
 	}
 }
