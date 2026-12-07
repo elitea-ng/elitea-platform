@@ -1,4 +1,4 @@
-# Audit export: signed hourly chain checkpoints (#2663, ADR-0058)
+# Audit export: signed hourly chain checkpoints (#2663, E4.8 #2395, ADR-0058)
 
 **What changes.**
 
