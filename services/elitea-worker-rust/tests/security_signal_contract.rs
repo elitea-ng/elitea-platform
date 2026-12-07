@@ -9,9 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use elitea_agent_runtime::security_signals::{
-    Confidence, Disposition, SecuritySignalSink as _, SignalDraft, SignalType,
-};
+use elitea_agent_runtime::security_signals::{Confidence, Disposition, SignalDraft, SignalType};
 use elitea_worker_rust::execution::signal_publisher::{
     SIGNAL_STREAM_SUFFIX, SignalDrain, SignalFrameBinding, SignalFrameSender, SignalPublisher,
     SignalPublisherConfig, SignalSendError,
@@ -24,7 +22,7 @@ use elitea_worker_rust::protocol::output::OUTPUT_SCHEMA_REVISION;
 use prost::Message;
 use ring::digest;
 
-/// Main's bounds on a signal frame's strings (security_signal.go).
+/// Main's bounds on a signal frame's strings (`security_signal.go`).
 const MAX_SIGNAL_LABELS: usize = 16;
 const MAX_SIGNAL_LABEL_BYTES: usize = 128;
 
