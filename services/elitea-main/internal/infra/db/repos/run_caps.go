@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runcaps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -215,8 +216,38 @@ RETURNING j.execution_id, j.generation, s.resource_project_id, s.spent::float8, 
 // The worker learns of the cancel at its next lease renewal, as for every
 // other stop. A database without the request log, the price catalogue or
 // 0212 has nothing to enforce.
+//
+// The cancels and their resource.cap_reached signals (ADR-0058 E3.7a, one
+// per returned row, through the safety signal hook) commit together. A
+// second pass finds the runs cancelled (desired_state is no longer RUNNING)
+// and adds nothing.
 func (r *RunCapsRepository) EnforceSpendCaps(ctx context.Context) ([]SpendCapCancel, error) {
-	rows, err := r.pool.Query(ctx, enforceSpendCapsSQL)
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("enforce the run spend caps: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	cancelled, err := enforceSpendCapsTx(ctx, tx)
+	if err != nil || len(cancelled) == 0 {
+		return nil, err
+	}
+	for _, row := range cancelled {
+		safety.RunCapStopHook(ctx, tx, safety.CapStop{
+			Source: safety.CapStopSpendCap, ProjectID: row.ProjectID, ExecutionID: row.ExecutionID,
+			Generation: row.Generation, Cap: runcaps.MaxSpend,
+		})
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("enforce the run spend caps: commit: %w", err)
+	}
+	return cancelled, nil
+}
+
+// enforceSpendCapsTx runs the spend-cap statement in tx and reads every row
+// it cancelled. A database without the request log, the price catalogue or
+// 0212 answers none.
+func enforceSpendCapsTx(ctx context.Context, tx pgx.Tx) ([]SpendCapCancel, error) {
+	rows, err := tx.Query(ctx, enforceSpendCapsSQL)
 	if err != nil {
 		if undefinedColumnOrTable(err) {
 			return nil, nil

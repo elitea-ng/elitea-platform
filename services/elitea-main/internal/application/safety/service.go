@@ -100,7 +100,12 @@ type CreateRequest struct {
 	ResumeRequires ResumeRequirement
 	// Confirmation must be "STOP" for a platform suspension.
 	Confirmation string
-	Source       Source
+	// source is set by the self-test only (SourceSelfTest, selftest.go);
+	// it is unexported so that no route, request body or other package can
+	// write a suspension of any source but manual through Create. A
+	// self-test suspension is the one whose resource.suspended start is
+	// info (ADR-0058 E3.7c), so nothing else may claim it.
+	source Source
 }
 
 // ResumeRequest is one resume.
@@ -149,12 +154,15 @@ func (s *Service) Create(ctx context.Context, actor Actor, request CreateRequest
 	if !requires.Valid() {
 		return Suspension{}, fmt.Errorf("%w: unknown resume requirement", ErrInvalidTarget)
 	}
-	source := request.Source
+	source := request.source
 	if source == "" {
 		source = SourceManual
 	}
 	if source != SourceManual && source != SourceSelfTest {
 		return Suspension{}, fmt.Errorf("%w: only manual suspensions are written here", ErrInvalidTarget)
+	}
+	if source == SourceSelfTest && (target != selfTestTarget || actor.UserID != 0) {
+		return Suspension{}, fmt.Errorf("%w: a self-test suspension covers the synthetic agent only", ErrInvalidTarget)
 	}
 	if actor.UserID < 0 || (actor.UserID == 0 && source != SourceSelfTest) {
 		return Suspension{}, ErrScopeForbidden

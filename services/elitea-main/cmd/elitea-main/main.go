@@ -513,7 +513,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
-	if err := startKillSwitchSelfTest(ctx, pool, executionSuspensions, auditRecorder, logger); err != nil {
+	if err := startKillSwitchSelfTest(ctx, pool, executionSuspensions, auditRecorder,
+		selfTestFailureSignaller(installedSecuritySignals.Load(), pool), logger); err != nil {
 		return err
 	}
 	safetyMetrics.SetActiveSource(executionSuspensions.gate.Active)
