@@ -1597,12 +1597,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
 	// only. No permission.
 	//
+	// 340: shared/0340_form_session_lifecycle.sql, the columns user_id,
+	// created_at, ended_at, end_reason, start_audited_at and end_audited_at
+	// of elitea_auth.form_sessions with their NOT VALID CHECKs, the backfill
+	// that gives each live signed-in row its person and marks its start
+	// audited, and the partial index form_sessions_audit_owed: the session
+	// lifecycle relay's Form arm (issue 3290, ADR-0058 E10.3b). No table, no
+	// permission.
+	//
 	// 347: shared/0347_client_telemetry_recent.sql, the table
 	// elitea_runtime.client_telemetry_recent: the bounded recent window of
 	// scrubbed client error reports (at most 5 000 rows and 7 days, trimmed
 	// on insert by repos.ClientTelemetryRecent), with an index on user_id
 	// for the account delete's erasure and one on (received_at, id) for the
-	// trim (issue 2698, ADR-0058 E9.1c). 0340 to 0346 belong to other open
+	// trim (issue 2698, ADR-0058 E9.1c). 0341 to 0346 belong to other open
 	// work. No permission.
 	require.EqualValues(t, 347, Head(shared))
 

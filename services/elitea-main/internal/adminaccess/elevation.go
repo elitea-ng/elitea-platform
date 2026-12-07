@@ -412,7 +412,7 @@ SELECT
           AND revoked_at IS NULL AND ended_at IS NULL AND expires_at > $3)
     OR EXISTS (
         SELECT 1 FROM elitea_auth.form_sessions
-        WHERE ref = $1 AND expires_at > $3
+        WHERE ref = $1 AND expires_at > $3 AND ended_at IS NULL
           AND convert_from(record, 'UTF8')::jsonb ->> 'user_id' = $2::bigint::text),
     $4::bigint = 0 OR EXISTS (
         SELECT 1

@@ -33,6 +33,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
 // ErrLastAdministrator means the write would have deactivated the last
@@ -95,11 +96,14 @@ func refuseLastAdministratorDeactivation(ctx context.Context, tx pgx.Tx, id int)
 	// refused deprovisioning every cycle; a retry that finds nothing left to
 	// end writes no second critical event, so the chain records each time
 	// access was actually ended rather than each retry.
+	// The person's live Form sessions count too: the deactivation hook ends
+	// them (shared 0340, ADR-0058 E10.3b).
 	var live int64
 	if err := tx.QueryRow(ctx, `
 SELECT (SELECT count(*) FROM elitea_auth.native_sessions WHERE user_id = $1 AND revoked_at IS NULL)
      + (SELECT count(*) FROM elitea_auth.browser_sessions WHERE user_id = $1 AND revoked_at IS NULL)
-     + (SELECT count(*) FROM public.auth_core__token WHERE user_id = $1)`, id).Scan(&live); err != nil {
+     + (SELECT count(*) FROM elitea_auth.form_sessions WHERE `+nativeauth.FormSessionsOfPerson+`)
+     + (SELECT count(*) FROM public.auth_core__token WHERE user_id = $1)`, int64(id)).Scan(&live); err != nil {
 		return fmt.Errorf("scimdirectory: read the live access of the last administrator: %w", err)
 	}
 	if err := revokeOnDeactivation(ctx, tx, id); err != nil {

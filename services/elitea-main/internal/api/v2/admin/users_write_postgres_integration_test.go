@@ -949,7 +949,9 @@ func newAdminUsersPool(t *testing.T) *pgxpool.Pool {
 	// sessions in the same transaction (ADR-0025 WP3): the real migrations,
 	// not a copy of them.
 	for _, migration := range []string{"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0141_native_auth.sql",
-		"0333_native_device_assembler_keys.sql"} {
+		"0333_native_device_assembler_keys.sql",
+		// ... and the person's Form sessions (ADR-0058 E10.3b).
+		"0153_form_auth_state.sql", "0266_form_session_ref.sql", "0340_form_session_lifecycle.sql"} {
 		file := filepath.Join("..", "..", "..", "..", "migrations", "shared", migration)
 		sql, err := os.ReadFile(file)
 		if err != nil {
