@@ -92,6 +92,17 @@ export function mountDesktopHarness(container: HTMLElement): void {
   installCompactionIpc(compaction);
   // The cloud copy's reply streams over SSE: a scripted one, played by `__harness.playCloudReply()`.
   const streams = installTestEventSource();
+  /**
+   * The cloud copy's turn stream opens only once the send's POST has answered with its `events_url`, so a frame played
+   * right after the Send click can find no stream and vanish. Every cloud player waits for that stream first.
+   */
+  const executionStream = async (timeoutMs = 30_000): Promise<void> => {
+    const deadline = Date.now() + timeoutMs;
+    while (!streams.getOpen().some((source) => source.url.includes('/executions/'))) {
+      if (Date.now() > deadline) throw new Error('harness: no execution stream opened; send a message before playing the cloud copy');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
   const vibrancy = params.has('vibrancy');
   if (vibrancy) {
     // A busy stand-in wallpaper behind the transparent page (NativeLook clears html/body).
@@ -189,7 +200,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
       compaction.compact({ workspace_id: workspaceId, conversation_id: conversationId, reason: 'idle', before_tokens: 120_000, after_tokens: 24_000 }),
     feed: useActivityFeed,
     /** The cloud copy stops on an approval (`&cloud`, after a message was sent); `cards: 2` is a pause only the chat can answer. */
-    playCloudApproval(cards = 1) {
+    async playCloudApproval(cards = 1) {
+      await executionStream();
       const digest = `sha256:${'a'.repeat(64)}`;
       const card = (n: number) => ({ type: 'hitl', interrupt_id: `int-${String(n)}`, call_digest: digest, guardrail_type: 'sensitive_tool', node_name: 'sensitive_tool_guard', message: 'Deleting a file requires approval.', available_actions: ['approve', 'reject'], routes: {}, tool_call_id: `call-${String(n)}`, tool_name: 'delete_file', toolkit_name: 'artifacts', toolkit_type: 'artifact', action_label: 'Delete file', tool_args: { path: 'report.pdf' } });
       const list = Array.from({ length: cards }, (_, i) => card(i + 1));
@@ -202,7 +214,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
     setGuardrailNotices,
     guardrailNoticeReads,
     /** The cloud copy's turn fails with a control's refusal: the failure frame, carrying `notice` without its reference. */
-    playCloudRefusal(notice: Record<string, unknown>, content = 'refused') {
+    async playCloudRefusal(notice: Record<string, unknown>, content = 'refused') {
+      await executionStream();
       const { reference: _reference, ...frameNotice } = notice;
       const frame = (payload: Record<string, unknown>): string => JSON.stringify({ message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44', question_id: null, ...payload });
       streams.emit('execution.node_event', frame({ type: 'agent_start' }));
@@ -217,7 +230,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
       ipc.emit({ turn_id: id, seq: 4, kind: 'done', payload: { committed: false, conversation_id: '77', message_ids: [], changed_files: 0 } });
     },
     /** A reply streaming from the cloud copy of a thread (`&cloud`): `stage` 'running' stops mid-answer, 'done' finishes it. */
-    playCloudReply(stage: 'running' | 'done' = 'done') {
+    async playCloudReply(stage: 'running' | 'done' = 'done') {
+      await executionStream();
       const frame = (payload: Record<string, unknown>): string => JSON.stringify({ message_id: 'e3f5b0f2-8a3c-4d9a-9a1e-0c2b7f5d1a44', question_id: null, ...payload });
       streams.emit('execution.node_event', frame({ type: 'agent_start' }));
       streams.emit('execution.node_event', frame({ type: 'agent_llm_start' }));
