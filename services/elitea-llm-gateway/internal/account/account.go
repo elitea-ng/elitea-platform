@@ -34,6 +34,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"sync/atomic"
 
 	"github.com/maximhq/bifrost/core/schemas"
 
@@ -201,6 +202,11 @@ type EliteaAccount struct {
 	// mode is off.
 	workloadIdentityEnabled bool
 	identityTokens          workloadidentity.Tokens
+
+	// egressSignals publishes the egress allowlist refusals (ADR-0058
+	// E3.5b, egress_signal.go); empty until SetSignalPublisher, and then a
+	// no-op without a publisher.
+	egressSignals atomic.Pointer[egressSignals]
 
 	logger *slog.Logger
 }
@@ -558,6 +564,9 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 				"provider", gatewaycodes.NormalizeProvider(string(provider)),
 				"config_id", c.configID,
 			)
+			// The signal (ADR-0058 E3.5b) is the one place the host goes:
+			// limited per credential and host, never blocking.
+			a.egressSignals.Load().refused(ctx, projectID, c)
 			return nil, fmt.Errorf("account: credential %s: %w", c.configID, ErrEgressNotAllowed)
 		}
 

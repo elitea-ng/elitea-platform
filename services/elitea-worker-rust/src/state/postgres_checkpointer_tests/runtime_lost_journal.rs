@@ -138,7 +138,7 @@ async fn database() -> IsolatedPostgres {
 async fn fresh_pool(database: &IsolatedPostgres) -> PgPool {
     crate::test_pg::pool_options()
         .max_connections(4)
-        .acquire_timeout(Duration::from_secs(2))
+        .acquire_timeout(crate::test_pg::TEST_POOL_ACQUIRE_TIMEOUT)
         .connect_with(
             database
                 .admin_options

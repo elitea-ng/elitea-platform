@@ -591,6 +591,11 @@ func main() {
 	// published, written to the database for elitea-main's
 	// platform.signal_dropped; off the request path.
 	stopFailureFlush := startFailureFlusher(signalPublisher, pool, logger)
+	// ADR-0058 E3.5b (#2374): the egress allowlist refusals of provider
+	// credentials, limited per credential and host; stopped (and its open
+	// windows published) before the publisher stops. A nil account (no
+	// database) refuses nothing and publishes nothing.
+	stopEgressSignals := eliteaAccount.SetSignalPublisher(signalPublisher)
 	logger.Info("stream disconnect billing configured",
 		"grace", cfg.StreamGrace, "drain_max_inflight", cfg.StreamDrainLimit)
 	logRealtimeMode(logger, cfg)
@@ -627,7 +632,7 @@ func main() {
 	// same one the HTTP listener used to mount; GatewayService runs it in
 	// process, so every gate and the request log above still apply. The HTTP
 	// mux keeps /healthz, /readyz and /metrics and nothing else.
-	gatewayGRPC, err := newGatewayGRPC(cfg, api.NewRouterWithLog(handler, requestLogger), governanceStatus, logger)
+	gatewayGRPC, err := newGatewayGRPC(cfg, api.NewRouterWithLog(handler, requestLogger), governanceStatus, signalPublisher, logger)
 	if err != nil {
 		slog.Error("FATAL: refusing to start: the GatewayService gRPC listener cannot be built", "err", err)
 		os.Exit(1)
@@ -684,7 +689,7 @@ func main() {
 	// store after this goroutine passed the wiring block, and the drain has to
 	// see the store the handler actually billed through (issue #315).
 	if err := shutdownSequence(context.Background(), handler,
-		signalFlushingServers{httpShutdowner: newGatewayServers(srv, gatewayGRPC, cfg.ShutdownTimeout), signals: signalPublisher, stopFlush: stopFailureFlush},
+		signalFlushingServers{httpShutdowner: newGatewayServers(srv, gatewayGRPC, cfg.ShutdownTimeout), signals: signalPublisher, stopFlush: stopFailureFlush, beforeStop: stopEgressSignals},
 		handler, handler, plane.current()); err != nil {
 		slog.Error("gateway shutdown error", "err", err)
 		failed = true

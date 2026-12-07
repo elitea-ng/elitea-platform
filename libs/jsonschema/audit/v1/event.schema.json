@@ -48,7 +48,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 128,
-      "description": "The producer's event type: a CloudEvents type such as ai.elitea.security.v1.decision for security_audit, or the audit_events event_type (api, socketio, rpc, agent, tool, llm, schedule, admin_task) for admin_audit, or run_step.<kind> (model_call, tool_call, retrieval, approval, delegation, cap, error, output) for run_step, or security_signal.<signal type> for security_signal. A producer keeps event_type equal to \"security_signal.\" plus the signal type, and the first segment of signal.type equal to signal.category. A chain.checkpoint event has event_type \"chain.checkpoint\", carries no signal object and no chain object, and uses source security_signal."
+      "description": "The producer's event type: a CloudEvents type such as ai.elitea.security.v1.decision for security_audit, or the audit_events event_type (api, socketio, rpc, agent, tool, llm, schedule, admin_task) for admin_audit, or run_step.<kind> (model_call, tool_call, retrieval, approval, delegation, cap, error, output) for run_step, or security_signal.<signal type> for security_signal. A producer keeps event_type equal to \"security_signal.\" plus the signal type, and the first segment of signal.type equal to signal.category. A chain.checkpoint event has event_type \"chain.checkpoint\", carries no signal object and no chain object, and uses the source of the chain it vouches for (admin_audit, run_step, security_signal or security_audit)."
     },
     "delivery_seq": {
       "type": "integer",
@@ -546,15 +546,11 @@
     {
       "if": {
         "properties": {
-          "source": {
-            "const": "security_signal"
-          },
           "event_type": {
             "const": "chain.checkpoint"
           }
         },
         "required": [
-          "source",
           "event_type"
         ]
       },
@@ -569,15 +565,11 @@
     {
       "if": {
         "properties": {
-          "source": {
-            "const": "security_signal"
-          },
           "event_type": {
             "const": "chain.checkpoint"
           }
         },
         "required": [
-          "source",
           "event_type"
         ]
       },
@@ -592,15 +584,11 @@
     {
       "if": {
         "properties": {
-          "source": {
-            "const": "security_signal"
-          },
           "event_type": {
             "const": "chain.checkpoint"
           }
         },
         "required": [
-          "source",
           "event_type"
         ]
       },
@@ -611,49 +599,49 @@
             "additionalProperties": false,
             "required": [
               "partition",
-              "epoch",
-              "head_hash",
-              "length",
-              "delivery_seq_high",
               "key_id",
               "signature"
             ],
             "properties": {
               "partition": {
                 "type": "string",
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "The chain partition: \"0\" on admin_audit, the partition key on security_signal and security_audit, \"*\" on run_step (a delivery checkpoint of the whole stream)."
               },
               "epoch": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 1,
+                "description": "The signal ledger epoch; absent on the other sources."
               },
               "head_hash": {
                 "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
+                "pattern": "^[a-f0-9]{64}$",
+                "description": "The chain hash of the last row of the partition this sink received; absent on a delivery checkpoint."
               },
               "length": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "The number of rows in the partition up to the checkpoint."
+                "description": "The chain sequence of the last row of the partition this sink received; absent on a delivery checkpoint."
               },
               "delivery_seq_high": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "The sink's delivery_seq high-water mark for the partition."
+                "description": "The delivery_seq of the last event of the partition this sink received (on admin_audit and run_step, of the stream). A receiver holding no event of the partition at or above it has lost the tail. Absent on security_audit, whose events carry no delivery_seq."
               },
               "chain_status": {
                 "type": "string",
                 "maxLength": 128,
-                "description": "broken_since=<sequence> on a partition with a break; deleted on the final checkpoint of a removed partition."
+                "description": "broken_since=<sequence> or unverifiable_since=<sequence> while the partition carries that status; absent otherwise."
               },
               "key_id": {
                 "type": "string",
                 "maxLength": 128,
-                "description": "The checkpoint key that signed the event."
+                "description": "The id of the Ed25519 checkpoint key that signed the event (the published public key file lists it)."
               },
               "signature": {
                 "type": "string",
-                "maxLength": 512
+                "maxLength": 512,
+                "description": "Base64 Ed25519 signature over the canonical checkpoint bytes (docs: reference/audit-event-schema)."
               }
             }
           }
@@ -665,10 +653,16 @@
         "properties": {
           "source": {
             "const": "security_audit"
+          },
+          "event_type": {
+            "not": {
+              "const": "chain.checkpoint"
+            }
           }
         },
         "required": [
-          "source"
+          "source",
+          "event_type"
         ]
       },
       "then": {
@@ -693,10 +687,16 @@
         "properties": {
           "source": {
             "const": "admin_audit"
+          },
+          "event_type": {
+            "not": {
+              "const": "chain.checkpoint"
+            }
           }
         },
         "required": [
-          "source"
+          "source",
+          "event_type"
         ]
       },
       "then": {
@@ -717,10 +717,16 @@
         "properties": {
           "source": {
             "const": "run_step"
+          },
+          "event_type": {
+            "not": {
+              "const": "chain.checkpoint"
+            }
           }
         },
         "required": [
-          "source"
+          "source",
+          "event_type"
         ]
       },
       "then": {
@@ -842,7 +848,19 @@
       "then": {
         "properties": {
           "source": {
-            "const": "security_signal"
+            "enum": [
+              "admin_audit",
+              "run_step",
+              "security_signal",
+              "security_audit"
+            ]
+          },
+          "actor": {
+            "properties": {
+              "type": {
+                "const": "system"
+              }
+            }
           }
         }
       }

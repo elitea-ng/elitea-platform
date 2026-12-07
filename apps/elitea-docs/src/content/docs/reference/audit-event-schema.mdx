@@ -157,7 +157,9 @@ A request that checked administration permissions also says in which capacity it
 | `reason_missing` | boolean | A reason was required and not given. |
 | `elevation_flagged` | boolean | The action was done under an elevation and is marked for the elevation review. |
 
-On a row chained in the trail's canonical form `elitea.audit_events.v2` (every row written since that form was introduced), these fields are covered by the row's `chain.hash`, so a change to one of them breaks the chain's verification. A row chained before it keeps its older form (`elitea.audit_events.v1`): its hash still verifies and does not cover these fields. The chain verification route picks the form by the row's chain position, so a chain that spans the change verifies end to end.
+On a row chained in the trail's canonical form `elitea.audit_events.v2` or `elitea.audit_events.v3`, these fields are covered by the row's `chain.hash`, so a change to one of them breaks the chain's verification. A row chained before v2 keeps its older form (`elitea.audit_events.v1`): its hash still verifies and does not cover these fields. The chain verification route picks the form by the row's chain position, so a chain that spans a form change verifies end to end.
+
+**Form v3 (no email in the hash).** Every row chained after the upgrade that adds it is hashed in `elitea.audit_events.v3`. It covers v2's fields in v2's order, without the stored email and without seven columns nothing writes (`tool_name`, `model_name`, `input_tokens`, `output_tokens`, `llm_cost`, `token_source`, `cost_source`), and adds `actor_label`: the name of a caller that is not a person, such as a SCIM client (`scim:<client name>`). Elitea no longer stores an email on new rows: a person is named by `user_id`, and readers and the export show the account's current email. The email of a v3 row is outside its hash and can be cleared without breaking the chain; the email of a v1 or v2 row stays covered by that row's hash. The trail's `id` and `entity_id` are 64-bit integers from the same upgrade; `chain.sequence` and the ids in an export were already plain JSON integers, so a receiver sees no change of form. For a row with no `user_id`, `actor.email` in an export carries the `actor_label` (or, on an older row, the stored email).
 
 ### Audit Trail event types
 
@@ -201,7 +203,7 @@ When a run ends, its chain is anchored by a `security_audit` event of type `ai.e
 
 ## Security signals
 
-The security signal stream carries one event per row of the security signal ledger (ADR-0058). `source` is `security_signal`, `event_type` is `security_signal.<type>`, and `signal.type` is the dotted name (`category.subtype`) the registry assigns: for example `security_signal.content.prompt_injection` carries `signal.type: content.prompt_injection`. `signal.type` is validated by a pattern, never by an enumeration, so a new type does not break a strict receiver. The `signal` object is never set on another source, and a `security_signal` event with an `event_type` other than `chain.checkpoint` always carries it. `chain.checkpoint` events use `source: security_signal` and carry neither `signal` nor `chain`. A producer keeps `event_type` equal to `security_signal.` plus the signal type, and the first segment of `signal.type` equal to `signal.category`. The registry owns the types and severities, and the OCSF class table owns the class of each type ([OCSF classes](#ocsf-classes)); a signal event may carry `ocsf`, which is optional, never required.
+The security signal stream carries one event per row of the security signal ledger (ADR-0058). `source` is `security_signal`, `event_type` is `security_signal.<type>`, and `signal.type` is the dotted name (`category.subtype`) the registry assigns: for example `security_signal.content.prompt_injection` carries `signal.type: content.prompt_injection`. `signal.type` is validated by a pattern, never by an enumeration, so a new type does not break a strict receiver. The `signal` object is never set on another source, and a `security_signal` event with an `event_type` other than `chain.checkpoint` always carries it. `chain.checkpoint` events carry neither `signal` nor `chain`. A producer keeps `event_type` equal to `security_signal.` plus the signal type, and the first segment of `signal.type` equal to `signal.category`. The registry owns the types and severities, and the OCSF class table owns the class of each type ([OCSF classes](#ocsf-classes)); a signal event may carry `ocsf`, which is optional, never required.
 
 The types, their default severities and the floor types are listed in [Security signal types](/reference/security-signal-types) (taxonomy version 1.11.0); the machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json`, next to this schema.
 
@@ -215,7 +217,7 @@ The types, their default severities and the floor types are listed in [Security 
 | `signal.confidence` | enum | `low`, `medium`, `high`: the declared confidence of the detector. |
 | `signal.disposition` | enum | `blocked`, `masked`, `flagged`, `warned`, `approval_required`, `rejected`, `throttled`, `suspended`, `error_open`, `error_closed`, `observed`: what the control did. |
 | `signal.detector` | object | `component` (the governance entry), `name` (the detector) and `type` (the detector type). |
-| `signal.provenance` | object | `kind` (`user_turn`, `tool_result`, `retrieval`, `attachment`, `skill`, `participant_message`, `subagent_brief`, or `egress` for an `egress.*` refusal, which carries only `url_host`: the refused host and port) and, when known: `toolkit`, `mcp_server`, `document_id`, `url_host`, `author` (the subject surrogate of the uploader, the skill author or the message sender), `self_supplied` (true when the author is the actor), `digest` (the keyed digest of the untrusted part) and `claimed` (true when the client gave the provenance and it is the only one). |
+| `signal.provenance` | object | `kind` (`user_turn`, `tool_result`, `retrieval`, `attachment`, `skill`, `participant_message`, `subagent_brief`, or `egress` on an `egress.*` signal, which then holds only `url_host`, the refused destination) and, when known: `toolkit`, `mcp_server`, `document_id`, `url_host`, `author` (the subject surrogate of the uploader, the skill author or the message sender), `self_supplied` (true when the author is the actor), `digest` (the keyed digest of the untrusted part) and `claimed` (true when the client gave the provenance and it is the only one). |
 | `signal.locator` | object, optional | Content-free: `step_ref`, `part_index`, `byte_start` and `byte_end`. Numbers and ids only. `step_ref` is the stored step that holds the finding, `<step id>:<side>` (for a tool, retrieval or delegation result, `<step id>:outputs`). The worker writes it into the envelope of a result only when the run recorded that result as a step whose stored outputs are exactly the JSON text it wraps (not for a plain-text result or a cut one), and the LLM gateway copies it from the envelope that holds the finding. With a `step_ref`, `byte_start` and `byte_end` are byte offsets in the envelope's inner text, in neutralized coordinates: every `<untrusted` or `</untrusted` of the stored content counts as `&lt;untrusted` (3 bytes more), as the gateway scanned it, so apply the same neutralization to the stored content before you slice it. Without a `step_ref` (text outside every envelope, a person's own turn, a result of an earlier turn or generation, a plain-text or cut result), the offsets are relative to the part `part_index`. |
 | `signal.attribution` | enum | `resolved` (default), `unresolved`, `stale_lease`, `reconciled`. |
 | `signal.labels` | array, at most 16 | Bounded labels: a detector label, a framework tag or a reason code. Never matched text. |
@@ -254,7 +256,43 @@ The signal stream is off until `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true
 
 `platform.sink_test` is one of the type registry: it is the event of "Send test event". It is sent to the one sink under test with that sink's next `delivery_seq`, is not written to the ledger and carries no `chain` object.
 
-A `chain.checkpoint` event is not a detection. Its `event_type` is `chain.checkpoint` and it carries no `signal` object and no `chain` object (the checkpoint rules apply to `security_signal` events only). Its `details` carry `partition`, `epoch`, `head_hash` (hex SHA-256), `length`, `delivery_seq_high`, `chain_status` (`broken_since=<sequence>` on a partition with a break, or `deleted` on the final checkpoint of a removed partition), `key_id` and `signature`.
+A `chain.checkpoint` event is not a detection. Its `event_type` is `chain.checkpoint`, it carries no `signal` object and no `chain` object, and its `source` is the source of the chain it vouches for: `admin_audit`, `run_step` or `security_signal` (and `security_audit` when that stream gets checkpoints). See [Signed chain checkpoints](#signed-chain-checkpoints).
+
+### Signed chain checkpoints
+
+Once an hour the export sends each receiver one `chain.checkpoint` per chain partition that changed since that receiver's last checkpoint of it. A checkpoint takes the receiver's next `delivery_seq` like any event, is never removed by a sink filter, and is signed with the deployment's Ed25519 checkpoint key (the security signal signing key, `ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE`). Its `actor` is `{"type": "system", "id": "elitea-main"}`. `details`:
+
+| Field | Meaning |
+|---|---|
+| `partition` | `0` on `admin_audit`; the ledger partition on `security_signal`; `*` on `run_step`, whose one position covers every run's chain (a delivery checkpoint: no `head_hash`, no `length`). |
+| `epoch` | The signal ledger epoch, when known; absent otherwise. |
+| `head_hash`, `length` | The chain hash (hex SHA-256) and chain sequence of the last row of the partition this receiver was sent. |
+| `delivery_seq_high` | The `delivery_seq` of the last event of the partition (on `admin_audit` and `run_step`, of the stream) this receiver was sent. |
+| `chain_status` | `broken_since=<sequence>` or `unverifiable_since=<sequence>` while the partition carries that status; absent otherwise. |
+| `key_id`, `signature` | The signing key's id and the base64 Ed25519 signature. |
+
+**The signed bytes.** The signature covers the domain label `elitea.audit.v1/chain.checkpoint` followed by ten fields, in this order: `source`, `details.partition`, `details.epoch`, `details.head_hash`, `details.length`, `details.delivery_seq_high`, `details.chain_status`, the checkpoint's own `delivery_seq`, `time` (as sent) and `details.key_id`. Each of the eleven is written as a 4-byte big-endian length and then its UTF-8 bytes; a number is its decimal digits and an absent field has length 0. A golden vector (key, event, bytes, signature) is in the repository at `libs/jsonschema/audit/v1/fixtures/chain_checkpoint_signature.golden.json`.
+
+**The public keys.** `elitea-main checkpoint-public-keys`, run in the elitea-main image with the signing key mounted, prints the public key file (`{"keys":[{"id","public_key","created"}]}`, PEM public keys) to give your SIEM team. During a key rotation both keys are listed and both verify.
+
+**Without the key.** While the signing key is missing no checkpoint is sent, export of the events goes on, and one `platform.signal_dropped` signal (labels `chain.checkpoint` and `key_missing`, with the count) is raised per episode; key posture names the key as missing. On an install where security signals are not installed at all there is no checkpoint key: no checkpoint is sent, and elitea-main logs a warning per stream at start-up saying so. The script then notes that no checkpoint was received.
+
+**Verify at the receiver.** `tools/audit-export-verify/verify.mjs` in the repository (Node 20 or newer, no dependencies) reads what a receiver stored (NDJSON, or the webhook's JSON arrays) and the public key file:
+
+```sh
+node verify.mjs --keys checkpoint-public-keys.json [--from N] [--chain-links] received/*.ndjson
+```
+
+It reports a **withheld range** (a gap in `delivery_seq`), a **truncated tail** (a checkpoint vouches for a `delivery_seq_high` the receiver does not hold), a **bad checkpoint** (a signature that does not verify, or a key id not in the file), a **repeated sequence** (one `delivery_seq` on two different events; a re-send of the same event is not one) and, with `--chain-links` on a receiver whose sink has no filter, a **link break** between chained events. It exits 1 on any finding and 2 when it cannot read a file (a line cut short, a bad key file). `--from` is the first `delivery_seq` the files are expected to start at. A dead-lettered event shows as a gap too: compare with the dead letter list.
+
+| What a receiver can prove | Identified sink | Pseudonymous sink | Sink with a filter |
+|---|---|---|---|
+| Nothing withheld (`delivery_seq` and checkpoints) | yes | yes | yes |
+| Nothing cut from the end, up to the last checkpoint | yes | yes | yes |
+| The chain links (`--chain-links`) | yes | yes, from `chain.hash` and `chain.prev_hash` | no: filtered events leave chain gaps |
+| Recompute a row's hash | no | no | no |
+
+`security_audit` events carry no `delivery_seq` yet, so the script notes "sequence unavailable" for that stream; its gaps are found by the chain. A checkpoint vouches for what was sent up to its own `delivery_seq`: a tail lost after the last checkpoint is found by the next one, within the hour.
 
 The ledger also holds one row per epoch that is not a signal: the signed epoch link (reserved type `chain.epoch_link`, chained form `elitea.security_signal.epoch_link.v1`) that opens every epoch after the first and records the previous epoch's number, last hash (`prev_head_hash`, hex SHA-256) and length (`prev_length`), a `status` (`signed` or `unsigned`, the latter written while the signing key is missing), and for a signed link the `key_id` and the base64 Ed25519 `signature`. The signature covers the domain prefix `elitea.security_signal.epoch_link.v1` and a NUL byte, then one `name=value` line each for `partition`, `prev_epoch`, `epoch`, `prev_head_hash`, `prev_length` and `key_id`, in that order. A link row is a chain record: it is not sent as a `security_signal` event and never carries a `signal` object. See [Signal chain epochs](/admin/enterprise-controls/audit-evidence-and-retention#signal-chain-epochs).
 

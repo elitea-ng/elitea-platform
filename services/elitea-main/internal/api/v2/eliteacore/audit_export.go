@@ -60,6 +60,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -376,13 +377,15 @@ func (h *Handler) recordAuditExport(ctx context.Context, record auditExportRecor
 	if record.UserID > 0 && record.UserID <= 1<<31-1 {
 		user = int32(record.UserID)
 	}
+	// The person is the user id; no email is stored (ADR-0058 E11.1b). A
+	// caller with no user id is named by its label.
 	var actor any
-	if record.Actor != "" {
-		actor = truncateRunes(record.Actor, 256)
+	if label := audit.NonPersonLabel(record.Actor); label != "" && user == nil {
+		actor = truncateRunes(label, 256)
 	}
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, user_email, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
+    (timestamp, user_id, actor_label, event_type, action, http_method, http_route, status_code, duration_ms, is_error, entity_type, entity_name)
 VALUES (clock_timestamp(), $1, $2, 'api', $3, 'GET', $4, 200, 0, false, $5, $6)`,
 		user, actor, AuditExportAction, truncateRunes(record.Route, 512), auditExportEntityType,
 		truncateRunes(auditExportEntityName(record), maxAuditExportSummary)); err != nil {

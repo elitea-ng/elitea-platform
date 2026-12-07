@@ -435,6 +435,15 @@ jobs:
           node --test scripts/ci/check-runner-routing.test.mjs scripts/ci/eng-runner-hook.test.mjs
           node scripts/ci/check-runner-routing.mjs
 
+      # The receiver-side audit export verifier (ADR-0058 E4.8b, issue 2663):
+      # its checks and the golden checkpoint signature vector the Go producer
+      # shares (libs/jsonschema/audit/v1/fixtures).
+      - name: Audit export verifier
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node --test tools/audit-export-verify/verify.test.mjs
+
       # The worker is linted and tested with exactly the feature sets its
       # images build (none, and `sandbox-supervisor`), never `--all-features`:
       # that hid the default build's dead code (docs/contributing/ci.md, Rust).

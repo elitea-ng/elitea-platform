@@ -66,7 +66,7 @@ impl IsolatedPostgres {
         let pool = crate::test_pg::pool_options()
             .min_connections(1)
             .max_connections(4)
-            .acquire_timeout(Duration::from_secs(2))
+            .acquire_timeout(crate::test_pg::TEST_POOL_ACQUIRE_TIMEOUT)
             .idle_timeout(Duration::from_secs(30))
             .connect_with(admin_options.clone().database(&database_name))
             .await

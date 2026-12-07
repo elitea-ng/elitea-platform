@@ -235,7 +235,8 @@ SELECT ` + traceKeySQL + ` AS trace_id,
        COUNT(*) FILTER (WHERE e.is_error) AS error_count,
        BOOL_OR(e.is_error) AS has_error,
        (ARRAY_AGG(e.user_id ORDER BY e.timestamp, e.id) FILTER (WHERE e.user_id IS NOT NULL))[1] AS user_id,
-       (ARRAY_AGG(e.user_email ORDER BY e.timestamp, e.id) FILTER (WHERE e.user_email IS NOT NULL))[1] AS user_label,
+       (ARRAY_AGG(coalesce(e.actor_label, e.user_email) ORDER BY e.timestamp, e.id)
+            FILTER (WHERE coalesce(e.actor_label, e.user_email) IS NOT NULL))[1] AS user_label,
        MIN(e.project_id) AS project_id,
        ARRAY_AGG(DISTINCT e.event_type) AS event_types
 FROM %s

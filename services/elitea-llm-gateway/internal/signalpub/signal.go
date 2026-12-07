@@ -20,9 +20,11 @@ package signalpub
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
@@ -331,7 +333,10 @@ func ParseDigest(s string) (Digest, error) {
 // untrusted text. Main resolves the source record id to the author at
 // ingest and never stores it.
 type Provenance struct {
-	Kind           ProvenanceKind `json:"kind"`
+	// Kind is empty on an egress.host_refused (the only type whose
+	// provenance names a URL host and nothing else); elitea-main's decoder
+	// records it as the provenance kind "egress".
+	Kind           ProvenanceKind `json:"kind,omitempty"`
 	Toolkit        ProvenanceName `json:"toolkit,omitempty"`
 	DocumentID     ProvenanceName `json:"document_id,omitempty"`
 	SourceRecordID RecordID       `json:"source_record_id,omitempty"`
@@ -341,6 +346,94 @@ type Provenance struct {
 	// E1.18b, #2652). Main verifies it against the source record and
 	// refuses it when the record does not name the actor.
 	SelfSupplied bool `json:"self_supplied,omitempty"`
+	// URLHost is the refused destination of an egress.host_refused (ADR-0058
+	// E3.5b, #2374): host and port, set on that type only, with no other
+	// provenance field.
+	URLHost URLHost `json:"url_host,omitempty"`
+}
+
+// TypeEgressHostRefused is the only type whose provenance is a URL host.
+const TypeEgressHostRefused Type = "egress.host_refused"
+
+// URLHost is a destination host and port: a lower-case DNS name or an IP
+// address (an IPv6 address in brackets), a colon and a port of 1 to 65535.
+// It names the destination a provider credential points at, never a path,
+// a query or credentials.
+type URLHost string
+
+var urlHostNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?)*:[1-9][0-9]{0,4}$`)
+
+// ParseURLHost checks a host and port.
+func ParseURLHost(s string) (URLHost, error) {
+	if !validURLHost(s) {
+		return "", invalid("provenance.url_host")
+	}
+	return URLHost(s), nil
+}
+
+func validURLHost(s string) bool {
+	if len(s) == 0 || len(s) > 261 {
+		return false
+	}
+	if ap, err := netip.ParseAddrPort(s); err == nil {
+		// An address: the canonical form only, no zone, a real port.
+		return ap.Port() != 0 && ap.Addr().Zone() == "" && ap.String() == s
+	}
+	if !urlHostNamePattern.MatchString(s) {
+		return false
+	}
+	port, err := strconv.Atoi(s[strings.LastIndexByte(s, ':')+1:])
+	return err == nil && port <= 65535
+}
+
+// ClientKey is the client key of an edge identity refusal (ADR-0058 E2.4c,
+// #2362; decision 4, "Hierarchical client keys", E0.6b): the socket peer
+// address of the refused request, an IPv4 address or the /64 of an IPv6
+// address, in netip's canonical text form. elitea-main derives the upper
+// level (the /24, the /48) from it and keeps it in clear only on access.*
+// signals.
+type ClientKey string
+
+// ParseClientKey checks a client key: a canonical IPv4 address or a
+// canonical, masked IPv6 /64.
+func ParseClientKey(s string) (ClientKey, error) {
+	if !validClientKey(s) {
+		return "", invalid("client_key")
+	}
+	return ClientKey(s), nil
+}
+
+func validClientKey(s string) bool {
+	if a, err := netip.ParseAddr(s); err == nil {
+		return a.Is4() && a.String() == s
+	}
+	p, err := netip.ParsePrefix(s)
+	return err == nil && p.Addr().Is6() && !p.Addr().Is4In6() && p.Bits() == 64 && p.Masked() == p && p.String() == s
+}
+
+// ClientKeyOf is the client key of a socket address ("host:port", as
+// net/http's RemoteAddr and a gRPC peer write it): the IPv4 address (an
+// IPv4-mapped IPv6 address is its IPv4 address), or the /64 of an IPv6
+// address. ok is false when the address does not parse; a forwarded header
+// is never read.
+func ClientKeyOf(remoteAddr string) (ClientKey, bool) {
+	var addr netip.Addr
+	if ap, err := netip.ParseAddrPort(remoteAddr); err == nil {
+		addr = ap.Addr()
+	} else if a, err := netip.ParseAddr(remoteAddr); err == nil {
+		addr = a
+	} else {
+		return "", false
+	}
+	addr = addr.Unmap().WithZone("")
+	if addr.Is4() {
+		return ClientKey(addr.String()), true
+	}
+	p, err := addr.Prefix(64)
+	if err != nil {
+		return "", false
+	}
+	return ClientKey(p.String()), true
 }
 
 // Locator points into the content without quoting it: a part index and a
@@ -388,11 +481,16 @@ type Signal struct {
 	NoticeReference NoticeReference `json:"notice_reference,omitempty"`
 	// Count is the number of refusals a folded signal stands for
 	// (aggregate.go, ADR-0058 E1.20b #2653): omitted for one, set by the
-	// aggregator only, and only on a foldable type (Foldable).
+	// aggregator on a foldable type (Foldable), and by the egress refusal
+	// limiter on egress.host_refused (E3.5b #2374).
 	Count int64 `json:"count,omitempty"`
 	// LastSeen is the time of the last refusal a folded signal stands for
 	// (Time is the first): set with Count only.
 	LastSeen time.Time `json:"last_seen,omitzero"`
+	// ClientKey is the socket peer's client key of an edge identity refusal
+	// (access.authn_*, E2.4c #2362): it is part of the fold key, so one
+	// client's refusals fold apart from another's. Set on access.* only.
+	ClientKey ClientKey `json:"client_key,omitempty"`
 }
 
 // NewSignal builds a signal of version 1 with origin server, decided at at (UTC).
@@ -431,7 +529,14 @@ func (s Signal) Validate() error {
 		return invalid("origin")
 	case !s.ActorRole.valid(), s.ActorRole == ActorAffected && s.Type != TypePromptInjection:
 		return invalid("actor_role")
-	case s.Provenance != nil && s.Type != TypePromptInjection &&
+	case s.ClientKey != "" && (!strings.HasPrefix(string(s.Type), "access.") || !validClientKey(string(s.ClientKey))):
+		return invalid("client_key")
+	case s.Provenance != nil && s.Type == TypeEgressHostRefused && !s.Provenance.destinationOnly():
+		// The refused destination only (E3.5b): no content provenance.
+		return invalid("provenance")
+	case s.Provenance != nil && s.Type != TypeEgressHostRefused && s.Provenance.URLHost != "":
+		return invalid("provenance.url_host")
+	case s.Provenance != nil && s.Type != TypePromptInjection && s.Type != TypeEgressHostRefused &&
 		(s.Type != TypeJailbreak || s.Origin == OriginClient || !s.Provenance.SelfSupplied):
 		// An injection's provenance, or the self-supplied claim of a
 		// server jailbreak (E1.18b): nothing else carries one.
@@ -440,25 +545,47 @@ func (s Signal) Validate() error {
 		return invalid("provenance.self_supplied")
 	case s.NoticeReference != "" && !noticeReferencePattern.MatchString(string(s.NoticeReference)):
 		return invalid("notice_reference")
-	case s.Count < 0, s.Count > 1 && !Foldable(s.Type):
-		// Only a folded refusal stands for more than one (E1.20b).
+	case s.Count < 0, s.Count > 1 && !Foldable(s.Type) && s.Type != TypeEgressHostRefused:
+		// Only a folded refusal stands for more than one (E1.20b), and an
+		// egress refusal its producer limited to one message per window
+		// (E3.5b, internal/account egress_signal.go).
 		return invalid("count")
 	case !s.LastSeen.IsZero() && (s.Count < 2 || s.LastSeen.Before(s.Time)):
 		return invalid("last_seen")
 	}
-	if p := s.Provenance; p != nil {
-		switch {
-		case !slices.Contains(provenanceKinds, p.Kind):
-			return invalid("provenance.kind")
-		case p.Toolkit != "" && !provenanceNamePattern.MatchString(string(p.Toolkit)),
-			p.DocumentID != "" && !provenanceNamePattern.MatchString(string(p.DocumentID)):
-			return invalid("provenance")
-		case p.SourceRecordID != "" && !validRecordID(string(p.SourceRecordID)):
-			return invalid("provenance.source_record_id")
-		case p.Digest != "" && !digestPattern.MatchString(string(p.Digest)):
-			return invalid("provenance.digest")
+	if p := s.Provenance; p != nil && s.Type != TypeEgressHostRefused {
+		if err := p.validate(); err != nil {
+			return err
 		}
 	}
+	return s.validateRest()
+}
+
+// destinationOnly reports whether p is an egress refusal's provenance: a
+// valid URL host and no other field.
+func (p *Provenance) destinationOnly() bool {
+	return p.Kind == "" && p.Toolkit == "" && p.DocumentID == "" && p.SourceRecordID == "" &&
+		p.Digest == "" && !p.SelfSupplied && validURLHost(string(p.URLHost))
+}
+
+// validate checks a content provenance's fields.
+func (p *Provenance) validate() error {
+	switch {
+	case !slices.Contains(provenanceKinds, p.Kind):
+		return invalid("provenance.kind")
+	case p.Toolkit != "" && !provenanceNamePattern.MatchString(string(p.Toolkit)),
+		p.DocumentID != "" && !provenanceNamePattern.MatchString(string(p.DocumentID)):
+		return invalid("provenance")
+	case p.SourceRecordID != "" && !validRecordID(string(p.SourceRecordID)):
+		return invalid("provenance.source_record_id")
+	case p.Digest != "" && !digestPattern.MatchString(string(p.Digest)):
+		return invalid("provenance.digest")
+	}
+	return nil
+}
+
+// validateRest checks the detector, the labels and the locator.
+func (s Signal) validateRest() error {
 	if d := s.Detector; d != nil {
 		for _, tok := range []Token{d.Component, d.Name, d.Type} {
 			if !tokenPattern.MatchString(string(tok)) {
