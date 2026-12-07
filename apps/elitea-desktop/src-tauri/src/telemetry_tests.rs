@@ -164,14 +164,27 @@ fn only_the_newest_five_dumps_are_kept() {
 fn the_dump_carries_the_fields_the_server_documents() {
     // The `ClientErrorReport` schema in v2.yaml names the fields the route
     // reads; a dump carries the required ones under the same names.
-    let spec = include_str!("../../../../services/elitea-main/api/openapi/v2.yaml");
-    let start = spec
-        .find("\n    ClientErrorReport:\n")
-        .expect("ClientErrorReport schema");
-    let schema: String = spec[start..].chars().take(3000).collect();
+    // A Windows checkout gives the spec CRLF line endings.
+    let spec =
+        include_str!("../../../../services/elitea-main/api/openapi/v2.yaml").replace("\r\n", "\n");
+    let key = "\n    ClientErrorReport:\n";
+    let body_start = spec.find(key).expect("ClientErrorReport schema") + key.len();
+    // The schema runs until the next line indented four spaces or less: the
+    // next schema under `components.schemas`, or the next section.
+    let body = &spec[body_start..];
+    let body_end = body
+        .split_inclusive('\n')
+        .take_while(|line| line.trim().is_empty() || line.starts_with("     "))
+        .map(str::len)
+        .sum::<usize>();
+    let schema = &body[..body_end];
     let report = panic_report("m", "s");
     for field in ["error_class", "message", "app_version", "platform", "stack"] {
-        assert!(schema.contains(field), "{field} is in the report schema");
+        // A property key, eight spaces in: `properties:` sits at six.
+        assert!(
+            schema.contains(&format!("\n        {field}:")),
+            "{field} is in the report schema"
+        );
         assert_ne!(report.get(field), None, "{field} is in a dump");
     }
 }
