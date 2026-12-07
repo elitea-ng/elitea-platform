@@ -155,6 +155,10 @@ pub struct TurnError {
     /// page builds the blocked notice from the code and these. Boxed so a
     /// `Result<_, TurnError>` stays small (clippy::result_large_err).
     pub(crate) notice: Box<RefusalDetail>,
+    /// The platform's support reference of the call that failed (ADR-0058
+    /// E8.13b): a platform answer's `X-Elitea-Support-Ref`, or the model
+    /// call's. `None` for a failure on this computer alone.
+    pub support_ref: Option<String>,
 }
 
 // A turn error travels in every `Result` of the turn path; keep it small.
@@ -168,6 +172,7 @@ impl TurnError {
             status: None,
             limit: None,
             notice: Box::default(),
+            support_ref: None,
         }
     }
 }
@@ -180,6 +185,7 @@ impl From<ApiError> for TurnError {
             status: error.status,
             limit: error.limit,
             notice: Box::default(),
+            support_ref: error.support_ref,
         }
     }
 }
@@ -2663,7 +2669,7 @@ impl AgentHost {
                     log_reason(&error.code, error.status)
                 );
                 tap.discard();
-                events.error(&error.code, &error.message);
+                events.error(&error.code, &error.message, error.support_ref.as_deref());
                 events.status(Phase::Error, Some(&error.message));
                 Err(error)
             }
@@ -3849,6 +3855,7 @@ impl AgentHost {
                 &error.message,
                 &error.notice,
                 &started.execution_id,
+                error.support_ref.as_deref(),
             );
         }
         events.tools_done();
@@ -7858,7 +7865,10 @@ fn turn_model(admitted: &Admitted) -> Value {
 }
 
 fn model_failure(error: &adk_core::AdkError) -> TurnError {
-    let failure = failure_of_text(&error.to_string());
+    let mut failure = failure_of_text(&error.to_string());
+    // The model call's support reference (ADR-0058 E8.13b) rides on the
+    // error as typed metadata too, whatever the code.
+    failure.support_ref = super::model::support_ref_of_error(error);
     // A gateway refusal's notice detail (stage, reference, wait) rides on the
     // error as the model adapter's typed metadata, never in its text.
     if notice_kind(&failure.code).is_some() {
@@ -8503,6 +8513,29 @@ mod tests {
             "model_gateway.unavailable: down".to_owned(),
         )));
         assert_eq!(*other.notice, RefusalDetail::default());
+        // ADR-0058 E8.13b: the call's support reference reaches the turn's
+        // error, for a notice code and for any other.
+        let with_ref = |text: &str| {
+            let mut error = adk_core::AdkError::model(text.to_owned());
+            error
+                .details
+                .metadata
+                .insert("elitea.support_ref".into(), serde_json::json!("sr-gw-2"));
+            model_failure(&error)
+        };
+        assert_eq!(
+            with_ref("model_gateway.unavailable: down")
+                .support_ref
+                .as_deref(),
+            Some("sr-gw-2")
+        );
+        assert_eq!(
+            with_ref("model_gateway.forbidden: no")
+                .support_ref
+                .as_deref(),
+            Some("sr-gw-2")
+        );
+        assert_eq!(model("boom").support_ref, None);
         let overflow = model_failure(&elitea_agent_runtime::context_management::context_overflow());
         assert_eq!(overflow.code, "context_overflow");
         assert!(
