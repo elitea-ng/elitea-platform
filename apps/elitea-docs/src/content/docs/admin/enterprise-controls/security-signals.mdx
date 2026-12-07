@@ -1,0 +1,57 @@
+---
+title: "Security signals"
+description: "How to read the security signal ledger through the API, who may read which signals, and the default notification route that tells the security team about the signals that matter."
+---
+
+Elitea records security signals (a blocked prompt injection, a refused cross-project call, a control turned off) in a tamper-evident ledger. Each project has its own partition, and signals about the platform itself go to the platform partition (project `0`). This page covers how to read that ledger and who gets notified about it. The admin console pages and the project security view that sit on top of these reads arrive in later releases.
+
+## Reading signals
+
+There are two read surfaces. They return the same shapes.
+
+| Surface | Routes | Permission | What it reads |
+| --- | --- | --- | --- |
+| Admin | `GET /api/v2/admin/security_signals` and `GET /api/v2/admin/security_signals/{signal_id}` | `security.signals.view`, in the administration mode | Every project and the platform partition. `project_id` narrows the list to one partition (`0` is the platform). |
+| Project | `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}` and `.../{project_id}/{signal_id}` | `security.signals.project.view`, in that project | That project's partition only. A signal from another project, or from the platform partition, answers 404. |
+
+Global and platform administrators, and the built-in Security auditor, hold `security.signals.view`. A project's admin role holds `security.signals.project.view`. See [Security signal permissions](/admin/users-and-roles#security-signal-permissions).
+
+The list returns the newest signals first and pages with a cursor: pass a response's `next_cursor` as `cursor` to get the next page. `limit` is 1 to 200, and 50 by default. The filters are:
+
+- `since` and `until`: RFC 3339 times
+- `category` and `type`: for example `prompt` and `prompt.injection`
+- `severity`: one or more of `info`, `low`, `medium`, `high`, `critical`, repeated or separated by commas
+- `min_confidence`: `low`, `medium` or `high`. A signal the server recorded with no detector counts as `high`.
+- `agent_id`: signals where the agent is the target or the actor
+- `actor_role`: `subject` (the actor did it) or `affected` (the actor's run ran into it)
+- `project_id`: admin surface only
+
+`triage_state` is accepted, but it has no effect until signal triage arrives.
+
+A signal's `signal_id` is the event id of its audit envelope. The detail response returns:
+
+- the signal object exactly as the ledger chained it: the detector, the provenance, the locator and the evidence digests
+- the actor and its role
+- the run, conversation and trace ids, so you can follow the evidence
+- for a signal derived by a correlation rule, the ids of the signals that triggered it, in `contributing_signal_ids`
+
+### What a read never shows
+
+The ledger holds no content and no user ids. In a response, a person (as actor, target or provenance author) appears only as a subject surrogate. These routes return the surrogate as stored and never resolve it. Turning a surrogate back into a person is a separate, audited action that needs `security.signals.reidentify`. Reads change nothing, so they write no admin audit row.
+
+## Notification routes
+
+A notification route decides who hears about a signal, and through which channels. Every deployment starts with one route: the **default route**. The default route cannot be deleted, and there can never be a second one.
+
+| Setting | Default route |
+| --- | --- |
+| Signals | Every floor type and every derived signal, plus any other signal of `high` severity and at least `medium` confidence |
+| Recipients | Every active user whose administration role grants `security.signals.view`. If nobody holds the Security auditor role, that means the global and platform administrators. |
+| Channels | In-app bell and e-mail |
+| Rate cap | 20 notifications per recipient per hour |
+
+A route's channels are `bell`, `email`, `email_digest` and `web_push`. `mobile_push` is reserved for mobile push delivery (ADR-0046): until that delivery exists, a route that names it is refused, so no route matches a channel that would deliver nothing.
+
+A route can narrow itself to certain categories or projects. Its recipients are one of three kinds: the holders of a permission, the holders of named administration roles, or named users. A suspended user never receives notifications, and neither does a platform principal (a role the built-in record marks unassignable, such as the legacy `system` role). The default route can be edited but not disabled, and it always keeps the floor types and the derived signals. When a user account is deleted, that user is removed from every route that names them, along with their delivery records.
+
+The route editor in the admin console and the delivery itself (the bell, the e-mail and the hourly cap) arrive in later releases. In this release the route store and its matching are in place, and nothing is sent yet.

@@ -1580,13 +1580,23 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// chain checkpoint of a partition vouched for (issue 2663, ADR-0058
 	// E4.8b). No index beyond its key, no permission.
 	//
+	// 338: shared/0338_security_signal_notification_routes.sql, the tables
+	// elitea_runtime.security_signal_notification_routes,
+	// security_signal_notification_deliveries (primary key route, signal,
+	// recipient, channel: the idempotency key of a delivery) and
+	// security_signal_notification_counters (per route, recipient, hour and
+	// class), and the one default route (high and critical of medium
+	// confidence or above, floor-type and derived signals, to the holders of
+	// security.signals.view, bell and email, cap 20) seeded once (issue 2408,
+	// ADR-0058 E5.6a). No permission.
+	//
 	// 340: shared/0340_form_session_lifecycle.sql, the columns user_id,
 	// created_at, ended_at, end_reason, start_audited_at and end_audited_at
-	// of elitea_auth.form_sessions with their CHECKs, the backfill that marks
-	// every existing row's start audited (and a lapsed row's end), and the
-	// partial index form_sessions_audit_owed: the session lifecycle relay's
-	// Form arm (issue 3290, ADR-0058 E10.3b). 0338 and 0339 belong to other
-	// open work. No table, no permission.
+	// of elitea_auth.form_sessions with their NOT VALID CHECKs, the backfill
+	// that gives each live signed-in row its person and marks its start
+	// audited, and the partial index form_sessions_audit_owed: the session
+	// lifecycle relay's Form arm (issue 3290, ADR-0058 E10.3b). 0339 belongs
+	// to other open work. No table, no permission.
 	require.EqualValues(t, 340, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
