@@ -23,8 +23,9 @@
 - Two new counters on Main's metrics listener:
   `client_telemetry_reports_forwarded_total` and
   `client_telemetry_reports_dropped_total{reason}` (`forward_queue_full`,
-  `forward_failed`, `forward_stopped`, `window_failed`). A forward or window
-  failure never fails the request.
+  `forward_failed`, `forward_stopped`, `window_queue_full`, `window_failed`,
+  `window_stopped`). Both sinks work from a bounded queue after the answer,
+  so a forward or window failure never fails or slows the request.
 
 **Who is affected.** Every install runs the migration. Reports reach your
 collector only where Main exports over OTLP/gRPC, and only once the app

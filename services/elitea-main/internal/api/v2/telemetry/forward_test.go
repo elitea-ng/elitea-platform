@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	collogs "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"
@@ -282,10 +283,21 @@ func (w *memoryWindow) all() []repos.ClientTelemetryRecentEntry {
 	return append([]repos.ClientTelemetryRecentEntry(nil), w.entries...)
 }
 
+func newWindowSink(t *testing.T, store telemetry.WindowStore) (*telemetry.WindowSink, context.CancelFunc) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	sink := telemetry.NewWindowSink(ctx, store)
+	t.Cleanup(func() {
+		cancel()
+		<-sink.Done()
+	})
+	return sink, cancel
+}
+
 func TestAForwardFailureDoesNotFailTheRouteAndIsCounted(t *testing.T) {
 	forwarder, _ := newForwarder(t, failingExporter{}, 0)
 	window := &memoryWindow{}
-	windowSink := telemetry.NewWindowSink(window)
+	windowSink, _ := newWindowSink(t, window)
 	h := newHarness(t, func(cfg *telemetry.Config) { cfg.Sink = telemetry.Sinks{forwarder, windowSink} })
 
 	for range 3 {
@@ -301,6 +313,7 @@ func TestAForwardFailureDoesNotFailTheRouteAndIsCounted(t *testing.T) {
 	}
 	// The window still got every report, with the sender: only the window
 	// keeps the user id.
+	waitFor(t, "three window writes", func() bool { return windowSink.Stats().Windowed == 3 })
 	entries := window.all()
 	if len(entries) != 3 {
 		t.Fatalf("the window got %d reports, want 3", len(entries))
@@ -308,19 +321,77 @@ func TestAForwardFailureDoesNotFailTheRouteAndIsCounted(t *testing.T) {
 	if entries[0].UserID != 7 || entries[0].ClientKind != "web" || entries[0].ErrorClass != "TypeError" {
 		t.Fatalf("window entry = %+v", entries[0])
 	}
-	if windowSink.Stats().Windowed != 3 {
-		t.Fatalf("window count = %d", windowSink.Stats().Windowed)
-	}
 }
 
 func TestAWindowFailureDoesNotFailTheRouteAndIsCounted(t *testing.T) {
-	windowSink := telemetry.NewWindowSink(&memoryWindow{err: errors.New("database unavailable")})
+	windowSink, _ := newWindowSink(t, &memoryWindow{err: errors.New("database unavailable")})
 	h := newHarness(t, func(cfg *telemetry.Config) { cfg.Sink = windowSink })
 	if recorder := h.post(&webUser, mustJSON(t, baseReport())); recorder.Code != http.StatusAccepted {
 		t.Fatalf("a failing window failed the route: status %d", recorder.Code)
 	}
-	if got := windowSink.Stats().Dropped[telemetry.SinkDropWindowFailed]; got != 1 {
-		t.Fatalf("window drops = %d, want 1", got)
+	waitFor(t, "the counted window failure", func() bool {
+		return windowSink.Stats().Dropped[telemetry.SinkDropWindowFailed] == 1
+	})
+}
+
+// blockingWindow holds every insert until released and says when it was
+// called.
+type blockingWindow struct {
+	memoryWindow
+	called  chan struct{}
+	release chan struct{}
+}
+
+func (w *blockingWindow) Insert(ctx context.Context, entry repos.ClientTelemetryRecentEntry) (int64, error) {
+	select {
+	case w.called <- struct{}{}:
+	default:
+	}
+	<-w.release
+	return w.memoryWindow.Insert(ctx, entry)
+}
+
+// The window write is off the request: a database that does not answer
+// does not hold the route, and what was queued at shutdown is still written
+// before Done closes; a report after the stop is counted.
+func TestTheWindowWriteIsOffTheRequestAndDrainsAtStop(t *testing.T) {
+	window := &blockingWindow{called: make(chan struct{}, 1), release: make(chan struct{})}
+	windowSink, cancel := newWindowSink(t, window)
+	h := newHarness(t, func(cfg *telemetry.Config) { cfg.Sink = windowSink })
+	for range 3 {
+		if recorder := h.post(&webUser, mustJSON(t, baseReport())); recorder.Code != http.StatusAccepted {
+			t.Fatalf("status %d", recorder.Code)
+		}
+	}
+	<-window.called // the first insert is held: the route answered anyway
+	cancel()
+	close(window.release)
+	<-windowSink.Done()
+	if got := len(window.all()); got != 3 {
+		t.Fatalf("the window holds %d entries after the stop, want the 3 queued", got)
+	}
+	windowSink.Accept(context.Background(), telemetry.Received{Report: telemetry.Report{ErrorClass: "E"}, Kind: "web", UserID: 7})
+	if got := windowSink.Stats().Dropped[telemetry.SinkDropWindowStopped]; got != 1 {
+		t.Fatalf("stopped drops = %d, want 1", got)
+	}
+}
+
+// A scrubbed field can outgrow its column (the route bounds a field before
+// the scrubber's markers); the window entry is cut to the column on a rune
+// boundary, without NUL bytes.
+func TestWindowEntryFitsTheColumns(t *testing.T) {
+	long := strings.Repeat("é", 600) // 1 200 bytes
+	entry := telemetry.WindowEntryOf(telemetry.Received{Report: telemetry.Report{
+		Message: long, ErrorClass: "Type\x00Error" + strings.Repeat("x", 200), AppVersion: strings.Repeat("9", 80),
+	}, Kind: "web", UserID: 7})
+	if len(entry.Message) > 1024 || !utf8.ValidString(entry.Message) {
+		t.Fatalf("message is %d bytes, valid UTF-8 %v", len(entry.Message), utf8.ValidString(entry.Message))
+	}
+	if len(entry.ErrorClass) > 128 || strings.ContainsRune(entry.ErrorClass, 0) || !strings.HasPrefix(entry.ErrorClass, "TypeError") {
+		t.Fatalf("error class = %q", entry.ErrorClass)
+	}
+	if len(entry.AppVersion) != 64 {
+		t.Fatalf("app version is %d bytes, want 64", len(entry.AppVersion))
 	}
 }
 

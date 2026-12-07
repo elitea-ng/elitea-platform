@@ -111,7 +111,7 @@ Each accepted report is sent to the deployment's own OpenTelemetry collector as 
 
 No attribute holds the person's user id or e-mail address: the collector pipeline is the operator's and may send logs to a vendor. To keep reports out of a vendor's logs, filter on the event name in the collector's logs pipeline.
 
-The forward never slows or fails the request. Reports wait in a bounded queue in each Main replica (256) and leave in small batches. A full queue, an export the collector refuses (for example, a collector with no logs exporter, or a certificate it does not trust) or a replica that is shutting down drops the report and counts it. Nothing retries: a report is not evidence. Main logs one line when forwarding starts failing and one when it recovers, never the report.
+The forward never slows or fails the request. Reports wait in a bounded queue in each Main replica (256) and leave in small batches. A full queue, an export the collector refuses (for example, a collector with no logs exporter, or a certificate it does not trust) or a report that arrives after the replica stopped taking them drops the report and counts it. On shutdown, Main stops the sinks only after the HTTP server drained, and hands on what is queued before it exits. Nothing retries: a report is not evidence. Main logs one line when forwarding starts failing and one when it recovers, never the report.
 
 ## The recent window
 
@@ -119,9 +119,9 @@ Each accepted report is also written to `elitea_runtime.client_telemetry_recent`
 
 - **What it keeps:** when the report arrived, the client kind, the app version, the platform, the error class, the scrubbed message, the route template, the support reference and the user id of the person who sent it. Not the stack and not the breadcrumbs.
 - **Bounds:** at most 5 000 reports and none older than 7 days. Every write deletes what is over either bound, the oldest first.
-- **Erasure:** deleting a person's account deletes their entries in the same transaction. A legal hold does not keep them. See [Erasure and standing exceptions](/admin/enterprise-controls/erasure-and-standing-exceptions).
+- **Erasure:** deleting a person's account (the user delete of the admin console, the one path that deletes a person) deletes their entries in the same transaction. A legal hold does not keep them. See [Erasure and standing exceptions](/admin/enterprise-controls/erasure-and-standing-exceptions).
 
-A write that fails (the database is unavailable) is counted and the report is dropped from the window; the request still succeeds.
+The write happens after the answer, from a bounded queue in each Main replica (256), so a slow database never slows the route. A full queue, a write that fails (the database is unavailable) or a replica that is shutting down drops the report from the window and counts it; the request still succeeds. Each field is cut to its column on a character boundary first: the scrubber's markers can make a field slightly longer than the route's bound.
 
 ## Counters
 
@@ -134,7 +134,7 @@ Main's metrics listener serves six counters. Their only label is `reason`, from 
 | `client_telemetry_fields_scrubbed_total` | none |
 | `client_telemetry_fields_dropped_total` | `too_long`, `not_route_template`, `breadcrumb_type`, `breadcrumb_excess`, `invalid`, `secret` |
 | `client_telemetry_reports_forwarded_total` | none: records the collector accepted |
-| `client_telemetry_reports_dropped_total` | `forward_queue_full`, `forward_failed`, `forward_stopped`, `window_failed` |
+| `client_telemetry_reports_dropped_total` | `forward_queue_full`, `forward_failed`, `forward_stopped`, `window_queue_full`, `window_failed`, `window_stopped` |
 
 ## Desktop outcome kinds
 

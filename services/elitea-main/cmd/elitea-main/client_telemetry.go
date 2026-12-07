@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -11,23 +12,62 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
-// clientTelemetrySink is the default sink of POST /api/v2/telemetry/client
+// clientTelemetryStopTimeout bounds how long the shutdown waits for the
+// client telemetry sinks to hand on what they queued.
+const clientTelemetryStopTimeout = 10 * time.Second
+
+// clientTelemetrySinks is the default sink of POST /api/v2/telemetry/client
 // (ADR-0058 E9.1c): the forward to the deployment's collector as OTLP logs
 // over gRPC with mutual TLS, when the deployment configures an OTLP/gRPC
 // collector, then the bounded recent window in Postgres. Neither can fail
-// the request: each counts and drops.
-func clientTelemetrySink(ctx context.Context, pool *pgxpool.Pool) v2telemetry.Sink {
+// or slow the request: each queues, and counts and drops what it cannot
+// take.
+//
+// The sinks run on a context of their own, not the process context: SIGTERM
+// starts the HTTP drain while requests still arrive, and their reports must
+// still be taken. run defers stop after the router is built, so stop runs
+// once serveApplication has drained the server and before the pool closes.
+type clientTelemetrySinks struct {
+	sink   v2telemetry.Sink
+	cancel context.CancelFunc
+	done   []<-chan struct{}
+}
+
+func newClientTelemetrySinks(pool *pgxpool.Pool) *clientTelemetrySinks {
+	ctx, cancel := context.WithCancel(context.Background())
+	out := &clientTelemetrySinks{cancel: cancel}
 	var sinks v2telemetry.Sinks
 	if forwarder := clientTelemetryForwarder(ctx); forwarder != nil {
 		sinks = append(sinks, forwarder)
+		out.done = append(out.done, forwarder.Done())
 	}
 	if pool != nil {
-		sinks = append(sinks, v2telemetry.NewWindowSink(repos.NewClientTelemetryRecent(pool)))
+		window := v2telemetry.NewWindowSink(ctx, repos.NewClientTelemetryRecent(pool))
+		sinks = append(sinks, window)
+		out.done = append(out.done, window.Done())
 	}
 	if len(sinks) == 0 {
-		return v2telemetry.NopSink{}
+		out.sink = v2telemetry.NopSink{}
+	} else {
+		out.sink = sinks
 	}
-	return sinks
+	return out
+}
+
+// stop ends the sinks and waits, up to timeout, until each handed on what
+// it had queued.
+func (c *clientTelemetrySinks) stop(timeout time.Duration) {
+	c.cancel()
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for _, done := range c.done {
+		select {
+		case <-done:
+		case <-deadline.C:
+			slog.Warn("client telemetry: the sinks did not finish within the shutdown bound; queued reports are lost", "timeout", timeout)
+			return
+		}
+	}
 }
 
 // clientTelemetryForwarder is the collector forwarder, or nil when no

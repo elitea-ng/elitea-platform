@@ -11,11 +11,12 @@ package telemetry
 // attributes. No attribute holds the user id or an e-mail address: the
 // collector pipeline is the operator's and may fan out to a vendor.
 //
-// The forward never blocks or fails the request. Accept puts the record on a
-// bounded queue and returns; one goroutine exports in small batches with a
-// timeout. A full queue, a failed export or a forwarder that has stopped
-// drops the record and counts it (client_telemetry.reports.dropped, by
-// reason): a report is not evidence, so nothing retries it.
+// The forward never blocks or fails the request. Accept puts the report on a
+// bounded queue and returns (sinkQueue, queue.go); one goroutine exports in
+// small batches with a timeout. A full queue, a failed export or a
+// forwarder that has stopped drops the report and counts it
+// (client_telemetry.reports.dropped, by reason): a report is not evidence,
+// so nothing retries it.
 
 import (
 	"context"
@@ -136,17 +137,16 @@ type ForwarderConfig struct {
 // Forwarder is the collector half of the default sink.
 type Forwarder struct {
 	exporter LogExporter
-	queue    chan observability.LogEntry
-	batch    int
+	queue    *sinkQueue
 	timeout  time.Duration
-	stopped  atomic.Bool
 	failing  atomic.Bool
-	done     chan struct{}
 	stats    *sinkStats
 }
 
-// NewForwarder starts a forwarder that runs until ctx ends; it then exports
-// what is queued once more and shuts the exporter down (Done is closed).
+// NewForwarder starts a forwarder that runs until ctx ends. It then stops
+// accepting (a later report is dropped as forward_stopped), exports every
+// queued report, shuts the exporter down and closes Done. The caller
+// cancels ctx only after the HTTP server drained, and waits on Done.
 func NewForwarder(ctx context.Context, cfg ForwarderConfig) (*Forwarder, error) {
 	if cfg.Exporter == nil {
 		return nil, errors.New("telemetry: the forwarder needs an exporter")
@@ -160,77 +160,46 @@ func NewForwarder(ctx context.Context, cfg ForwarderConfig) (*Forwarder, error) 
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = DefaultForwardTimeout
 	}
+	stats := &sinkStats{}
 	f := &Forwarder{
 		exporter: cfg.Exporter,
-		queue:    make(chan observability.LogEntry, cfg.QueueSize),
-		batch:    cfg.BatchSize,
+		queue:    newSinkQueue(cfg.QueueSize, stats, SinkDropForwardQueueFull, SinkDropForwardStopped),
 		timeout:  cfg.Timeout,
-		done:     make(chan struct{}),
-		stats:    &sinkStats{},
+		stats:    stats,
 	}
-	go f.run(ctx)
+	base := context.WithoutCancel(ctx)
+	go f.queue.run(ctx, cfg.BatchSize,
+		func(batch []Received) { f.export(base, batch) },
+		func() {
+			shutdownCtx, cancel := context.WithTimeout(base, f.timeout)
+			_ = f.exporter.Shutdown(shutdownCtx)
+			cancel()
+		})
 	return f, nil
 }
 
-// Accept queues the report's record and returns at once; a full queue or a
-// stopped forwarder drops it and counts it.
+// Accept queues the report and returns at once; a full queue or a stopped
+// forwarder drops it and counts it.
 func (f *Forwarder) Accept(ctx context.Context, received Received) {
 	if f == nil {
 		return
 	}
-	if f.stopped.Load() {
-		f.stats.drop(ctx, SinkDropForwardStopped, 1)
-		return
-	}
-	select {
-	case f.queue <- LogEntryOf(received):
-	default:
-		f.stats.drop(ctx, SinkDropForwardQueueFull, 1)
-	}
+	f.queue.offer(ctx, received)
 }
 
 // Done is closed once the forwarder stopped.
-func (f *Forwarder) Done() <-chan struct{} { return f.done }
+func (f *Forwarder) Done() <-chan struct{} { return f.queue.done }
 
 // Stats answers what the forwarder counted.
 func (f *Forwarder) Stats() SinkStats { return f.stats.snapshot() }
 
-func (f *Forwarder) run(ctx context.Context) {
-	defer close(f.done)
-	base := context.WithoutCancel(ctx)
-	for {
-		select {
-		case <-ctx.Done():
-			f.stopped.Store(true)
-			if batch := f.take(nil, len(f.queue)); len(batch) > 0 {
-				f.export(base, batch)
-			}
-			shutdownCtx, cancel := context.WithTimeout(base, f.timeout)
-			_ = f.exporter.Shutdown(shutdownCtx)
-			cancel()
-			return
-		case entry := <-f.queue:
-			f.export(base, f.take([]observability.LogEntry{entry}, f.batch))
-		}
+func (f *Forwarder) export(base context.Context, batch []Received) {
+	entries := make([]observability.LogEntry, len(batch))
+	for i, received := range batch {
+		entries[i] = LogEntryOf(received)
 	}
-}
-
-// take adds queued records to batch, without waiting, up to limit records.
-func (f *Forwarder) take(batch []observability.LogEntry, limit int) []observability.LogEntry {
-	for len(batch) < limit {
-		select {
-		case entry := <-f.queue:
-			batch = append(batch, entry)
-		default:
-			return batch
-		}
-	}
-	return batch
-}
-
-func (f *Forwarder) export(base context.Context, batch []observability.LogEntry) {
 	ctx, cancel := context.WithTimeout(base, f.timeout)
-	err := f.exporter.Export(ctx, batch)
+	err := f.exporter.Export(ctx, entries)
 	cancel()
 	if err != nil {
 		f.stats.drop(base, SinkDropForwardFailed, len(batch))

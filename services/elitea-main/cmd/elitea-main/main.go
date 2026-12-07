@@ -3316,6 +3316,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// rows for as long as a message can wait in the stream.
 	retentionAdmin := v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)).
 		WithSignalStreamWindow(securitySignalStreamWindow(os.LookupEnv))
+	// The client telemetry sinks (ADR-0058 E9.1c) outlive the HTTP drain:
+	// stop runs when run returns, after serveApplication drained the server
+	// and before the deferred pool close.
+	clientTelemetry := newClientTelemetrySinks(pool)
+	defer clientTelemetry.stop(clientTelemetryStopTimeout)
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
@@ -3376,7 +3381,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ContentControlsCache:          runSafetySections.contentControls,
 		SecuritySignalOverridesCache:  securitySignalOverridesCache(installedSecuritySignals.Load()),
 		SecuritySignalEraser:          securitySignalEraser(),
-		ClientTelemetrySink:           clientTelemetrySink(ctx, pool),
+		ClientTelemetrySink:           clientTelemetry.sink,
 		AgentToolsCache:               runSafetySections.agentTools,
 		NativeAccess:                  native.validator,
 		NativeSecureCookies:           os.Getenv("COOKIE_SECURE") != "false",
