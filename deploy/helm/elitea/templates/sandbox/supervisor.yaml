@@ -189,6 +189,8 @@ spec:
             - name: private-material
               mountPath: /run/elitea-sandbox
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
             {{- range $staging }}
             - name: content-{{ .name }}
               mountPath: {{ printf "/run/elitea-sandbox-content/%s" .name | quote }}
@@ -220,6 +222,10 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 16Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
         {{- range $staging }}
         - name: content-{{ .name }}
           emptyDir:

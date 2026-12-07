@@ -516,8 +516,21 @@ impl OrdinaryRuntimeBindings {
     ) -> Result<Self, NativeAgentAssemblyError> {
         self.sensitive_tools =
             std::mem::take(&mut self.sensitive_tools).with_workspace_command()?;
-        self.tool_call_confirmation = Some(gate);
+        self.tool_call_confirmation = Some(match self.tool_call_confirmation.take() {
+            Some(next) => Arc::new(ComposedToolCallConfirmation {
+                primary: gate,
+                next,
+            }),
+            None => gate,
+        });
         Ok(self)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tool_call_confirmation_for_test(
+        &self,
+    ) -> Option<&Arc<dyn adk_rust::agent::ToolCallConfirmation>> {
+        self.tool_call_confirmation.as_ref()
     }
 
     /// Add the offered cloud browser tools (ADR-0049) to the sensitive
@@ -546,6 +559,28 @@ impl OrdinaryRuntimeBindings {
         ) -> Arc<dyn adk_rust::agent::ToolCallConfirmation>,
     ) -> Self {
         self.tool_call_confirmation = Some(compose(self.tool_call_confirmation.take()));
+        self
+    }
+
+    /// Wrap the turn's confirmation gate with the conditional untrusted skill-script gate.
+    #[must_use]
+    pub(crate) fn with_skill_script_gate(
+        mut self,
+        compose: impl FnOnce(
+            Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+        ) -> Arc<dyn adk_rust::agent::ToolCallConfirmation>,
+    ) -> Self {
+        self.tool_call_confirmation = Some(compose(self.tool_call_confirmation.take()));
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_untrusted_skill_script(
+        mut self,
+        catalog: super::skills_runtime::UntrustedSkillScriptCatalog,
+    ) -> Self {
+        self.sensitive_tools =
+            std::mem::take(&mut self.sensitive_tools).with_untrusted_skill_script(catalog);
         self
     }
 
@@ -7050,5 +7085,72 @@ mod nested_code_frontier_tests {
             .await
             .expect("depth-2 child parked at unowned Code node must be admitted");
         assert!(!walked_parked.is_null());
+    }
+
+    #[tokio::test]
+    async fn workspace_gate_composes_without_clobbering_untrusted_skill_script_or_browser_gates() {
+        use serde_json::Value;
+        struct StaticGate(&'static str);
+        #[async_trait::async_trait]
+        impl adk_rust::agent::ToolCallConfirmation for StaticGate {
+            async fn requires_confirmation(&self, tool_name: &str, _args: &Value) -> bool {
+                tool_name == self.0
+            }
+        }
+
+        let bindings = super::OrdinaryRuntimeBindings::new(
+            Vec::new(),
+            super::super::sensitive_tools::SensitiveToolCatalog::default(),
+            super::DelegatedAuthorizationCatalog::default(),
+            super::ApplicationRuntimeProjection::default(),
+        )
+        .with_skill_script_gate(|next| {
+            assert!(next.is_none());
+            Arc::new(super::ComposedToolCallConfirmation {
+                primary: Arc::new(StaticGate("run_skill_script")),
+                next: Arc::new(StaticGate("__none__")),
+            })
+        })
+        .with_workspace_gate(Arc::new(StaticGate("run_command")))
+        .unwrap()
+        .with_browser_gate(|next| {
+            let next = next.expect("previous gates must remain chained");
+            Arc::new(super::ComposedToolCallConfirmation {
+                primary: Arc::new(StaticGate("browser_navigate")),
+                next,
+            })
+        });
+
+        let gate = bindings.tool_call_confirmation_for_test().unwrap();
+        assert!(
+            gate.requires_confirmation("run_skill_script", &Value::Null)
+                .await
+        );
+        assert!(
+            gate.requires_confirmation("run_command", &Value::Null)
+                .await
+        );
+        assert!(
+            gate.requires_confirmation("browser_navigate", &Value::Null)
+                .await
+        );
+        assert!(
+            !gate
+                .requires_confirmation("read_skill_file", &Value::Null)
+                .await
+        );
+    }
+}
+
+struct ComposedToolCallConfirmation {
+    primary: Arc<dyn adk_rust::agent::ToolCallConfirmation>,
+    next: Arc<dyn adk_rust::agent::ToolCallConfirmation>,
+}
+
+#[async_trait::async_trait]
+impl adk_rust::agent::ToolCallConfirmation for ComposedToolCallConfirmation {
+    async fn requires_confirmation(&self, tool_name: &str, args: &Value) -> bool {
+        self.primary.requires_confirmation(tool_name, args).await
+            || self.next.requires_confirmation(tool_name, args).await
     }
 }

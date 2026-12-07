@@ -41,6 +41,7 @@ grpc | platform | /elitea.runtime.v1.InternalToolService/InvokeToolkit | write |
 grpc | platform | /elitea.runtime.v1.InternalToolService/SearchCapabilities | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/DescribeCapability | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/AdmitDelegatedLaunch | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
+grpc | platform | /elitea.runtime.v1.InternalToolService/ReadSkillFile | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 # The sub-application host's and the scheduler's security signal reports
 # (ADR-0058 E2.4a): Main's ingest writes the signal ledger only, from a closed
 # table of reportable types; no administration data.

@@ -26,6 +26,35 @@ message AuthorizeSandboxJobRequestV1 {
   // The original worker must hold an active claim. The exact audience is the
   // recipient's canonical workload certificate identity. This cannot run code.
   bytes dependency_bundle_sha256 = 17;
+  // Optional air-gapped skill script execution specification bound into the
+  // revision-1 execution grant via domain-separated digest. Mutually exclusive
+  // with cancel_only and revision-3 bundle-content-only requests.
+  SkillScriptSpecV1 skill_script = 18;
+}
+
+// One explicit conversation-scoped input artifact mounted read-only into
+// /workspace/in during air-gapped run_skill_script execution.
+message SkillScriptInputArtifactV1 {
+  string artifact_id = 1;
+  string path = 2;
+  string sha256 = 3;
+  uint64 size_bytes = 4;
+  reserved 5 to 15;
+}
+
+// Air-gapped gVisor execution specification for a frozen skill package script.
+message SkillScriptSpecV1 {
+  int64 skill_version_id = 1;
+  string manifest_sha256 = 2;
+  string script_path = 3;
+  repeated string args = 4;
+  repeated SkillScriptInputArtifactV1 input_artifacts = 5;
+  bool env_empty = 6;
+  bool network_none = 7;
+  string dependency_bundle_sha256 = 8;
+  uint32 timeout_seconds = 9;
+  string stdin_sha256 = 10;
+  reserved 11 to 15;
 }
 
 // No fence token, credential, source code or state enters the signed claims.
@@ -50,6 +79,10 @@ message SandboxJobGrantClaimsV1 {
   // Main's private content listener matches audience to the verified TLS peer.
   // Other revisions require this field to be empty. Exactly 32 bytes.
   bytes dependency_bundle_sha256 = 33;
+  // Domain-separated SHA-256 of SkillScriptSpecV1 when AuthorizeSandboxJob
+  // authorized an air-gapped run_skill_script execution (revision 1 only).
+  // Empty for plain Code, workspace, cancel, and bundle-content grants.
+  bytes skill_script_sha256 = 34;
 }
 
 // Bundle content uses Main's private content listener, never this RPC body:
@@ -98,6 +131,8 @@ message HydrateSandboxWorkspaceRequestV1 {
   optional bytes code_execution_intent_json = 7;
   uint32 file_index = 8;
   reserved 9 to 15;
+  // Optional frozen skill script spec for skill-workspace hydration.
+  SkillScriptSpecV1 skill_script = 16;
 }
 message HydrateSandboxWorkspaceResponseV1 {
   SandboxJobStatusV1 status = 1;
@@ -121,6 +156,7 @@ service SandboxSupervisorService {
   rpc SubmitRustCompiledSnapshot(SubmitRustCompiledSnapshotRequestV1) returns (SubmitRustCompiledSnapshotResponseV1);
   rpc PublishRustCompiledSnapshot(PublishRustCompiledSnapshotRequestV1) returns (PublishRustCompiledSnapshotResponseV1);
   rpc SubmitSandboxJob(SubmitSandboxJobRequestV1) returns (SubmitSandboxJobResponseV1);
+  rpc FetchSkillScriptOutputs(FetchSkillScriptOutputsRequestV1) returns (stream FetchSkillScriptOutputsResponseV1);
   rpc CancelSandboxJob(CancelSandboxJobRequestV1) returns (CancelSandboxJobResponseV1);
   // Content-only lookup cannot reserve a job or start a preparer.
   rpc LookupSandboxDependencies(LookupSandboxDependenciesRequestV1) returns (LookupSandboxDependenciesResponseV1);
@@ -232,6 +268,8 @@ message SubmitSandboxJobRequestV1 {
   // The supervisor compares it to the immutable runtime record before dispatch.
   // Revision 1 requires this field to be empty. At most 128 KiB, no file bytes.
   bytes dependency_bundle_json = 17;
+  // Optional air-gapped skill script spec matching grant.skill_script_sha256.
+  SkillScriptSpecV1 skill_script = 19;
 }
 
 enum SandboxJobStatusV1 {
@@ -272,6 +310,26 @@ message CancelSandboxJobResponseV1 {
   SandboxJobStatusV1 status = 1;
   bool cleanup_pending = 2;
   reserved 3 to 15;
+}
+
+// Stream validated /workspace/out files from a completed skill-script job.
+// Authenticated by mTLS peer + Ed25519 SignedSandboxJobGrantV1 bound to
+// SkillScriptSpecV1 and PreparedJob fingerprint.
+message FetchSkillScriptOutputsRequestV1 {
+  SignedSandboxJobGrantV1 grant = 1;
+  bytes prepared_job_json = 2;
+  SkillScriptSpecV1 skill_script = 3;
+  reserved 4 to 15;
+}
+
+message FetchSkillScriptOutputsResponseV1 {
+  string path = 1;
+  string sha256 = 2;
+  uint64 total_size_bytes = 3;
+  bytes chunk = 4;
+  bool eof = 5;
+  string output_manifest_sha256 = 6;
+  reserved 7 to 15;
 }
 
 // Lookup only the operator-selected frozen Cargo root before fresh acquisition.

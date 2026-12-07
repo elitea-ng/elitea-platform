@@ -24,7 +24,8 @@ use crate::protocol::{
         CodeOwnerRecoverySealNoEffectResponseV1, CodePlatformOwnerPublishReplyRequestV1,
         CodePlatformOwnerPublishReplyResponseV1, CodePlatformOwnerReadPendingCallRequestV1,
         CodePlatformOwnerReadPendingCallResponseV1, CodePlatformOwnerReadRetainedRuntimeRequestV1,
-        CodePlatformOwnerReadRetainedRuntimeResponseV1, HydrateSandboxDependenciesRequestV1,
+        CodePlatformOwnerReadRetainedRuntimeResponseV1, FetchSkillScriptOutputsRequestV1,
+        FetchSkillScriptOutputsResponseV1, HydrateSandboxDependenciesRequestV1,
         HydrateSandboxDependenciesResponseV1, LookupSandboxDependenciesRequestV1,
         LookupSandboxDependenciesResponseV1, PrepareSandboxDependenciesRequestV1,
         PrepareSandboxDependenciesResponseV1, PublishSandboxDependenciesRequestV1,
@@ -79,6 +80,33 @@ fn authorize_indexed_hydration<R: Ed25519PublicKeyResolver>(
             )
         })?;
     Ok((authorization, Some(intent)))
+}
+
+fn authorize_submit_grant<R: Ed25519PublicKeyResolver>(
+    verifier: &GrantVerifier<R>,
+    grant: &crate::protocol::elitea::runtime::v1::SignedSandboxJobGrantV1,
+    peer: &str,
+    prepared: &PreparedJob,
+    skill_script: Option<&crate::protocol::elitea::runtime::v1::SkillScriptSpecV1>,
+    now: i64,
+) -> Result<AuthorizedJob, Status> {
+    match (skill_script, prepared.skill_script()) {
+        (Some(spec), Some(_)) => verifier
+            .verify_skill_script(grant, peer, prepared, spec, now)
+            .map_err(|_| {
+                Status::permission_denied(
+                    "The sandbox skill-script grant is expired or does not authorize this request.",
+                )
+            }),
+        (None, None) => verifier.verify(grant, peer, prepared, now).map_err(|_| {
+            Status::permission_denied(
+                "The sandbox job grant is expired or does not authorize this request.",
+            )
+        }),
+        _ => Err(Status::invalid_argument(
+            "Skill-script specification presence does not match PreparedJob.",
+        )),
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -540,14 +568,14 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
             Status::invalid_argument("The sandbox job has invalid code, state, runtime, or limits.")
         })?;
         let now = chrono::Utc::now().timestamp_millis();
-        let authorization = self
-            .verifier
-            .verify(&grant, &peer, &prepared, now)
-            .map_err(|_| {
-                Status::permission_denied(
-                    "The sandbox job grant is expired or does not authorize this request.",
-                )
-            })?;
+        let authorization = authorize_submit_grant(
+            &self.verifier,
+            &grant,
+            &peer,
+            &prepared,
+            input.skill_script.as_ref(),
+            now,
+        )?;
         if !input.code_execution_intent_json.is_empty() {
             let (execution, generation, dispatch) = authorization.original_execution();
             let intent = self
@@ -630,6 +658,80 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
             })
             .await?;
         Ok(Response::new(response(outcome)?))
+    }
+
+    type FetchSkillScriptOutputsStream =
+        tokio_stream::wrappers::ReceiverStream<Result<FetchSkillScriptOutputsResponseV1, Status>>;
+
+    async fn fetch_skill_script_outputs(
+        &self,
+        request: Request<FetchSkillScriptOutputsRequestV1>,
+    ) -> Result<Response<Self::FetchSkillScriptOutputsStream>, Status> {
+        let peer = authenticated_peer(&request)?;
+        let input = request.into_inner();
+        let grant = input.grant.ok_or_else(|| {
+            Status::unauthenticated("A current skill-script job grant is required.")
+        })?;
+        let prepared = PreparedJob::from_transport(&input.prepared_job_json).map_err(|_| {
+            Status::invalid_argument("The sandbox job has invalid code, state, runtime, or limits.")
+        })?;
+        let spec = input.skill_script.ok_or_else(|| {
+            Status::invalid_argument("Skill-script specification is required to fetch outputs.")
+        })?;
+        let now = chrono::Utc::now().timestamp_millis();
+        let authorization =
+            authorize_submit_grant(&self.verifier, &grant, &peer, &prepared, Some(&spec), now)?;
+        let Some((output_manifest_sha256, files)) = self
+            .supervisor
+            .read_staged_skill_outputs(authorization.scope())
+            .await
+            .map_err(|error| service_error(&error))?
+        else {
+            return Err(Status::failed_precondition(
+                "Verified skill script outputs are not available.",
+            ));
+        };
+
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        tokio::spawn(async move {
+            let chunk_cap = super::skill_script_runtime::SKILL_OUTPUT_STREAM_CHUNK_BYTES;
+            for (meta, bytes) in files {
+                if bytes.is_empty() {
+                    let msg = FetchSkillScriptOutputsResponseV1 {
+                        path: meta.path,
+                        sha256: meta.sha256,
+                        total_size_bytes: 0,
+                        chunk: Vec::new(),
+                        eof: true,
+                        output_manifest_sha256: output_manifest_sha256.clone(),
+                    };
+                    if tx.send(Ok(msg)).await.is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                let chunks_iter = bytes.chunks(chunk_cap);
+                let total_chunks = bytes.len().div_ceil(chunk_cap);
+                for (idx, piece) in chunks_iter.enumerate() {
+                    let eof = idx + 1 == total_chunks;
+                    let msg = FetchSkillScriptOutputsResponseV1 {
+                        path: meta.path.clone(),
+                        sha256: meta.sha256.clone(),
+                        total_size_bytes: meta.size_bytes,
+                        chunk: piece.to_vec(),
+                        eof,
+                        output_manifest_sha256: output_manifest_sha256.clone(),
+                    };
+                    if tx.send(Ok(msg)).await.is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+
+        Ok(Response::new(tokio_stream::wrappers::ReceiverStream::new(
+            rx,
+        )))
     }
 }
 
@@ -880,6 +982,7 @@ mod tests {
                     expires_at_unix_millis: 31000,
                     generation: 3,
                     dependency_bundle_sha256: vec![],
+                    skill_script_sha256: Vec::new(),
                 };
                 let intent = serde_json::json!({
                     "schema":"elitea.sandbox.original-code-intent.v1", "purpose":"whole_code_execute",

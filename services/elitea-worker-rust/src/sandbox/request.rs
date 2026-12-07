@@ -52,6 +52,8 @@ pub struct PreparedJob {
     workspace: Option<super::workspace::WorkspaceBinding>,
     #[serde(skip_serializing_if = "Option::is_none")]
     platform_client: Option<super::platform_client_binding::PlatformClientBinding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skill_script: Option<super::skill_script::SkillScriptSpec>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -125,6 +127,7 @@ impl PreparedJob {
             native_dependencies: None,
             platform_client: None,
             workspace: None,
+            skill_script: None,
         };
         job.bytes()?;
         Ok(job)
@@ -204,7 +207,9 @@ impl PreparedJob {
     /// # Errors
     /// Rejects any base which exceeds the existing prepared-request limits.
     pub fn pre_workspace(&self) -> Result<Self, InvalidRequest> {
-        let revision = if self.platform_client.is_some() {
+        let revision = if self.skill_script.is_some() {
+            6
+        } else if self.platform_client.is_some() {
             5
         } else if self.native_dependencies.is_some() {
             3
@@ -225,6 +230,7 @@ impl PreparedJob {
             native_dependencies: self.native_dependencies.clone(),
             workspace: None,
             platform_client: self.platform_client.clone(),
+            skill_script: self.skill_script.clone(),
         };
         base.bytes()?;
         Ok(base)
@@ -232,6 +238,11 @@ impl PreparedJob {
     #[must_use]
     pub fn workspace(&self) -> Option<&super::workspace::WorkspaceBinding> {
         self.workspace.as_ref()
+    }
+    #[cfg(feature = "sandbox-supervisor")]
+    #[must_use]
+    pub(crate) fn input_field(&self, key: &str) -> Option<&serde_json::Value> {
+        self.input.get(key)
     }
     #[must_use]
     pub fn native_dependencies(&self) -> Option<&NativeDependencies> {
@@ -278,6 +289,8 @@ impl PreparedJob {
             workspace: Option<super::workspace::WorkspaceBinding>,
             #[serde(default, deserialize_with = "platform_client_identity_field")]
             platform_client: Option<super::platform_client_binding::PlatformClientBinding>,
+            #[serde(default, deserialize_with = "skill_script_identity_field")]
+            skill_script: Option<super::skill_script::SkillScriptSpec>,
         }
         if bytes.len() > 1024 * 1024 {
             return Err(InvalidRequest);
@@ -297,18 +310,57 @@ impl PreparedJob {
             (Some(root), Some(native)) => job.with_native_dependency_bundle(root, native)?,
             _ => return Err(InvalidRequest),
         };
-        match (wire.revision, wire.workspace, wire.platform_client) {
-            (5, workspace, Some(platform)) => {
+        match (
+            wire.revision,
+            wire.workspace,
+            wire.platform_client,
+            wire.skill_script,
+        ) {
+            (6, None, None, Some(skill_script)) => base.with_skill_script(skill_script),
+            (5, workspace, Some(platform), None) => {
                 let base = match workspace {
                     Some(value) => base.with_workspace(value)?,
                     None => base,
                 };
                 base.with_platform_client(platform)
             }
-            (4, Some(workspace), None) => base.with_workspace(workspace),
-            (revision, None, None) if revision == base.revision => Ok(base),
+            (4, Some(workspace), None, None) => base.with_workspace(workspace),
+            (revision, None, None, None) if revision == base.revision => Ok(base),
             _ => Err(InvalidRequest),
         }
+    }
+
+    /// Bind an air-gapped skill script execution spec (revision 6).
+    ///
+    /// # Errors
+    /// Returns `InvalidRequest` for non-Python language, workspace/platform-client
+    /// mixing, or invalid script specification.
+    pub fn with_skill_script(
+        mut self,
+        spec: super::skill_script::SkillScriptSpec,
+    ) -> Result<Self, InvalidRequest> {
+        if self.language != Language::Python
+            || self.workspace.is_some()
+            || self.platform_client.is_some()
+            || spec.validate().is_err()
+        {
+            return Err(InvalidRequest);
+        }
+        if let Some(dep) = &spec.dependency_bundle_sha256
+            && self.dependency_bundle_sha256.as_deref() != Some(dep.as_str())
+        {
+            return Err(InvalidRequest);
+        }
+        self.timeout_seconds = spec.timeout_seconds;
+        self.skill_script = Some(spec);
+        self.revision = 6;
+        self.bytes()?;
+        Ok(self)
+    }
+
+    #[must_use]
+    pub const fn skill_script(&self) -> Option<&super::skill_script::SkillScriptSpec> {
+        self.skill_script.as_ref()
     }
 
     /// Bind only the deployment-selected broker policy before grant creation.
@@ -425,6 +477,12 @@ fn dependency_digest<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
     String::deserialize(deserializer).map(Some)
+}
+
+fn skill_script_identity_field<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<super::skill_script::SkillScriptSpec>, D::Error> {
+    super::skill_script::SkillScriptSpec::deserialize(deserializer).map(Some)
 }
 
 fn validate_shape(

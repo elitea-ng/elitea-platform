@@ -81,9 +81,9 @@ fn conflict() -> Status {
     Status::aborted("The job cannot be observed for this owner grant.")
 }
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
-    pub(super) struct NoKeys;
+    pub(in super::super) struct NoKeys;
     impl Ed25519PublicKeyResolver for NoKeys {
         fn resolve_ed25519_public_key(&self, _: &str) -> Option<[u8; 32]> {
             None
@@ -156,7 +156,7 @@ mod tests {
         }
     }
     /// A supervisor whose ledger never connects and whose runtime panics on use.
-    pub(super) fn no_io_supervisor() -> std::sync::Arc<DockerSupervisor> {
+    pub(in super::super) fn no_io_supervisor() -> std::sync::Arc<DockerSupervisor> {
         let pool = crate::test_pg::pool_options()
             .max_connections(1)
             .acquire_timeout(Duration::from_millis(50))

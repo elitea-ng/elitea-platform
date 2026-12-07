@@ -10,6 +10,8 @@ x-sandbox: &sandbox
   group_add:
     - ${ELITEA_SANDBOX_DOCKER_GID:?Set the Docker socket group ID}
   read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=268435456,mode=0700,uid=10001,gid=10001
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
   pids_limit: 256

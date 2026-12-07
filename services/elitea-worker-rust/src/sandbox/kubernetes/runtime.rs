@@ -383,6 +383,86 @@ impl CodeJobRuntime for KubernetesRuntime {
     ) -> Result<(), SandboxError> {
         self.prepare_inner(job, manifest, None).await
     }
+    async fn prepare_skill_script(
+        &self,
+        job: &CodeJobIdentity,
+        manifest: &Manifest,
+        spec: &crate::sandbox::skill_script::SkillScriptSpec,
+        skill_tar: &[u8],
+        input_tar: &[u8],
+    ) -> Result<(), SandboxError> {
+        let (identity, bound) = self.identity(job).map_err(failure)?;
+        if bound.is_some() {
+            return Err(failure(ControlError::Identity));
+        }
+        let (code, runner) = files(manifest).map_err(failure)?;
+        self.isolating().await.map_err(failure)?;
+        let operation = async {
+            self.client
+                .ensure_skill_script_network_policy(&self.policy.namespace)
+                .await?;
+            let mut pod = self
+                .client
+                .create_skill_script(&self.policy, &identity, spec)
+                .await?;
+            let uid = pod.metadata.uid.clone().ok_or(ControlError::Identity)?;
+            self.client
+                .hydrate_skill_script(&identity, &uid, skill_tar, input_tar)
+                .await?;
+            loop {
+                if pod
+                    .status
+                    .as_ref()
+                    .and_then(|status| status.container_statuses.as_ref())
+                    .is_some_and(|states| {
+                        states.iter().any(|state| {
+                            state.name == "code"
+                                && state
+                                    .state
+                                    .as_ref()
+                                    .is_some_and(|state| state.running.is_some())
+                        })
+                    })
+                {
+                    break;
+                }
+                if self.client.terminated(&identity, &uid).await? {
+                    return Err(ControlError::Helper);
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                pod = self
+                    .client
+                    .observe(&identity, Some(&uid))
+                    .await?
+                    .ok_or(ControlError::Identity)?;
+            }
+            self.client
+                .lifecycle(
+                    &identity,
+                    &uid,
+                    LifecycleCommand::Prepare,
+                    Some(code),
+                    Some(runner),
+                )
+                .await?;
+            Ok(())
+        };
+        tokio::time::timeout(Duration::from_mins(2), operation)
+            .await
+            .map_err(|_| failure(ControlError::Timeout))?
+            .map_err(failure)
+    }
+    async fn export_skill_outputs(&self, job: &CodeJobIdentity) -> Result<Vec<u8>, SandboxError> {
+        let (identity, uid) = self.bound(job).map_err(failure)?;
+        self.client
+            .export_skill_outputs(
+                &identity,
+                &uid,
+                crate::sandbox::skill_script_runtime::SKILL_OUTPUT_TAR_MAX_BYTES,
+            )
+            .await
+            .map_err(failure)
+    }
     async fn prepare_workspace(
         &self,
         job: &CodeJobIdentity,
@@ -993,5 +1073,122 @@ mod tests {
             );
             assert_eq!(creates.load(Ordering::SeqCst), 1, "{handler}");
         }
+    }
+
+    fn test_skill_script_spec() -> crate::sandbox::skill_script::SkillScriptSpec {
+        crate::sandbox::skill_script::SkillScriptSpec {
+            skill_version_id: 42,
+            manifest_sha256: "c".repeat(64),
+            script_path: "scripts/plot.py".into(),
+            args: vec![],
+            input_artifacts: vec![],
+            env_empty: true,
+            network_none: true,
+            dependency_bundle_sha256: None,
+            timeout_seconds: 30,
+            stdin_sha256: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn skill_script_pods_enforce_runtime_class_and_deny_network_policy() {
+        use http_body_util::BodyExt as _;
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let spec = test_skill_script_spec();
+        let job = CodeJobIdentity::new("a".repeat(64), "b".repeat(64)).unwrap();
+
+        // Non-sandbox RuntimeClass refuses before any NetworkPolicy or Pod API call.
+        let (bad_client, bad_creates) = isolation_api(Some("runc"));
+        let bad_runtime = runtime_on(bad_client);
+        let err = bad_runtime
+            .prepare_skill_script(&job, &code_manifest(), &spec, &[], &[])
+            .await
+            .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains(&ControlError::Isolation.to_string())
+        );
+        assert_eq!(bad_creates.load(Ordering::SeqCst), 0);
+
+        // With gVisor RuntimeClass, NetworkPolicy is applied BEFORE Pod creation.
+        let np_creates = Arc::new(AtomicUsize::new(0));
+        let pod_creates = Arc::new(AtomicUsize::new(0));
+        let np_seen = Arc::clone(&np_creates);
+        let pod_seen = Arc::clone(&pod_creates);
+        let good_client = kube::Client::new(
+            tower::service_fn(move |request: http::Request<kube::client::Body>| {
+                let np_seen = Arc::clone(&np_seen);
+                let pod_seen = Arc::clone(&pod_seen);
+                async move {
+                    let path = request.uri().path().to_owned();
+                    let (status, body) = if path == "/apis/node.k8s.io/v1/runtimeclasses/sandbox" {
+                        (
+                            200,
+                            json!({"apiVersion":"node.k8s.io/v1","kind":"RuntimeClass",
+                                   "metadata":{"name":"sandbox"},"handler":"gvisor"}),
+                        )
+                    } else if path
+                        == "/apis/networking.k8s.io/v1/namespaces/execution/networkpolicies/elitea-code-deny-network"
+                    {
+                        assert_eq!(request.method(), http::Method::GET);
+                        (
+                            404,
+                            json!({"kind":"Status","apiVersion":"v1","status":"Failure",
+                                   "reason":"NotFound","message":"not found","code":404}),
+                        )
+                    } else if path
+                        == "/apis/networking.k8s.io/v1/namespaces/execution/networkpolicies"
+                    {
+                        assert_eq!(request.method(), http::Method::POST);
+                        let raw = request.into_body().collect().await.unwrap().to_bytes();
+                        let np: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+                        assert_eq!(np["metadata"]["name"], "elitea-skill-script-deny-all");
+                        assert_eq!(np["spec"]["policyTypes"], json!(["Ingress", "Egress"]));
+                        np_seen.fetch_add(1, Ordering::SeqCst);
+                        (201, np)
+                    } else if path == "/api/v1/namespaces/execution/pods" {
+                        assert_eq!(request.method(), http::Method::POST);
+                        assert_eq!(np_seen.load(Ordering::SeqCst), 1);
+                        let raw = request.into_body().collect().await.unwrap().to_bytes();
+                        let mut pod: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+                        assert_eq!(pod["spec"]["runtimeClassName"], "sandbox");
+                        assert_eq!(pod["spec"]["initContainers"][0]["name"], "skill-hydrator");
+                        assert_eq!(pod["spec"]["containers"][1]["name"], "output-harvester");
+                        assert_eq!(pod["spec"]["containers"][0]["env"], json!([]));
+                        pod["metadata"]["uid"] = json!("skill-uid-created");
+                        pod_seen.fetch_add(1, Ordering::SeqCst);
+                        (
+                            500,
+                            json!({"kind":"Status","apiVersion":"v1","status":"Failure","reason":"StopAfterVerify","code":500}),
+                        )
+                    } else {
+                        panic!("unexpected K8s call: {path}");
+                    };
+                    Ok::<_, std::convert::Infallible>(
+                        http::Response::builder()
+                            .status(status)
+                            .body(http_body_util::Full::new(bytes::Bytes::from(
+                                serde_json::to_vec(&body).unwrap(),
+                            )))
+                            .unwrap(),
+                    )
+                }
+            }),
+            "execution",
+        );
+        let good_runtime = runtime_on(good_client);
+        let err = good_runtime
+            .prepare_skill_script(&job, &code_manifest(), &spec, &[], &[])
+            .await
+            .unwrap_err();
+        assert!(
+            !err.to_string()
+                .contains(&ControlError::Isolation.to_string())
+        );
+        assert_eq!(np_creates.load(Ordering::SeqCst), 1);
+        assert_eq!(pod_creates.load(Ordering::SeqCst), 1);
     }
 }

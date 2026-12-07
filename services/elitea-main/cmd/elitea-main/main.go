@@ -2297,6 +2297,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var currentAgentStart http.Handler
 	var currentOrchestratorCapabilities http.Handler
 	var internalOrchestratorAdmit http.Handler
+	var internalSkillFileRead http.Handler
 	// The support assistant's half of the agent-execution wiring. It is
 	// assigned ONLY inside the `publicRoutes.AgentStart != nil` guard below:
 	// assigning a nil concrete value to an interface variable yields a
@@ -2770,6 +2771,17 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			)
 			if err != nil {
 				return fmt.Errorf("compose internal orchestrator-admit route: %w", err)
+			}
+		}
+		if skillsRepo, ok := skillsRepository(pool, objectStore).(v2skills.VerifiedSkillFileReader); ok {
+			internalSkillFileRead, err = v2skills.NewInternalSkillFileReadRoute(
+				skillsRepo,
+				apiGroupAuth,
+				runTokens.Validator,
+				legacyrbac.NewPostgresResolver(pool),
+			)
+			if err != nil {
+				return fmt.Errorf("compose internal skill-file read route: %w", err)
 			}
 		}
 		if publicRoutes.ToolkitExecuteRead != nil {
@@ -3661,7 +3673,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if internalOBO.Verifier != nil {
 			grpcOBO = internalOBO.Verifier
 		}
-		services, err := platformServicesWithOBO(r, internalOrchestratorAdmit, grpcOBO, platformClientLists, logger)
+		services, err := platformServicesWithInternalHandlers(r, internalOrchestratorAdmit, internalSkillFileRead, grpcOBO, platformClientLists, logger)
 		if err != nil {
 			return nil, err
 		}

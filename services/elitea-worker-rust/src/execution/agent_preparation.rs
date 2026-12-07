@@ -737,7 +737,8 @@ impl AuthorizedAgentRun {
         } = self;
         match output_authority.try_into_output_cursor(&verified) {
             Ok(cursor) => {
-                let result_binding = AgentResultBinding::from_request(&request);
+                let result_binding = AgentResultBinding::from_request(&request)
+                    .with_output_attachments(runtime_context.output_attachments());
                 Ok(CursorBoundAuthorizedAgentRun {
                     delivery,
                     verified,

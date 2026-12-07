@@ -33,6 +33,7 @@ struct VerifiedAuthority {
     dispatch_activation: String,
     /// The run (tenant, project, execution), independent of the activation.
     run: [u8; 32],
+    skill_script_sha256: Option<[u8; 32]>,
 }
 impl AuthorizedJob {
     pub(crate) fn original_execution(&self) -> (&str, u64, &str) {
@@ -45,6 +46,10 @@ impl AuthorizedJob {
     pub(crate) fn permits(&self, request: &PreparedJob, now_unix_millis: i64) -> bool {
         !self.authority.cancel_only
             && now_unix_millis < self.authority.expires_at_unix_millis
+            && self.authority.skill_script_sha256
+                == request
+                    .skill_script()
+                    .map(crate::sandbox::skill_script::SkillScriptSpec::canonical_digest)
             && request
                 .fingerprint()
                 .is_ok_and(|digest| digest == self.authority.fingerprint)
@@ -193,6 +198,39 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             now_unix_millis,
             false,
             false,
+            None,
+        )
+        .map(|authority| AuthorizedJob { authority })
+    }
+
+    /// Verify Main's revision 1 grant bound to an air-gapped `SkillScriptSpecV1`.
+    ///
+    /// # Errors
+    /// Returns `GrantRejected` if signature, scope, peer, digest, or skill-script
+    /// spec binding does not match.
+    pub fn verify_skill_script(
+        &self,
+        grant: &SignedSandboxJobGrantV1,
+        peer: &str,
+        job: &PreparedJob,
+        spec: &crate::protocol::elitea::runtime::v1::SkillScriptSpecV1,
+        now_unix_millis: i64,
+    ) -> Result<AuthorizedJob, GrantRejected> {
+        let parsed = crate::sandbox::skill_script::SkillScriptSpec::from_proto(spec)
+            .map_err(|_| GrantRejected)?;
+        if job.skill_script() != Some(&parsed) {
+            return Err(GrantRejected);
+        }
+        let fingerprint = job.fingerprint().map_err(|_| GrantRejected)?;
+        let expected_skill_script = parsed.canonical_digest();
+        self.verify_operation(
+            grant,
+            peer,
+            Some(fingerprint),
+            now_unix_millis,
+            false,
+            false,
+            Some(expected_skill_script),
         )
         .map(|authority| AuthorizedJob { authority })
     }
@@ -217,6 +255,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             now_unix_millis,
             false,
             false,
+            None,
         )
         .map(|authority| AuthorizedPreparation { authority })
     }
@@ -238,8 +277,15 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         now_unix_millis: i64,
     ) -> Result<AuthorizedWorkspaceRun, GrantRejected> {
         let digest = crate::sandbox::workspace_run::spec_digest(spec);
-        let authority =
-            self.verify_operation(grant, peer, Some(digest), now_unix_millis, false, false)?;
+        let authority = self.verify_operation(
+            grant,
+            peer,
+            Some(digest),
+            now_unix_millis,
+            false,
+            false,
+            None,
+        )?;
         if authority.dispatch_activation != spec.name {
             return Err(GrantRejected);
         }
@@ -274,8 +320,15 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         digest: [u8; 32],
         now_unix_millis: i64,
     ) -> Result<AuthorizedBrowserSession, GrantRejected> {
-        let authority =
-            self.verify_operation(grant, peer, Some(digest), now_unix_millis, false, false)?;
+        let authority = self.verify_operation(
+            grant,
+            peer,
+            Some(digest),
+            now_unix_millis,
+            false,
+            false,
+            None,
+        )?;
         if authority.dispatch_activation != name {
             return Err(GrantRejected);
         }
@@ -301,7 +354,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         peer: &str,
         now_unix_millis: i64,
     ) -> Result<AuthorizedCancellation, GrantRejected> {
-        self.verify_operation(grant, peer, None, now_unix_millis, true, false)
+        self.verify_operation(grant, peer, None, now_unix_millis, true, false, None)
             .map(|authority| AuthorizedCancellation(AuthorizedJob { authority }))
     }
 
@@ -317,7 +370,8 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         peer: &str,
         now_unix_millis: i64,
     ) -> Result<AuthorizedContent, GrantRejected> {
-        let authority = self.verify_operation(grant, peer, None, now_unix_millis, false, true)?;
+        let authority =
+            self.verify_operation(grant, peer, None, now_unix_millis, false, true, None)?;
         Ok(AuthorizedContent {
             scope: authority.scope,
             root: authority.content_root.ok_or(GrantRejected)?,
@@ -325,15 +379,11 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         })
     }
 
-    fn verify_operation(
+    fn decode_and_verify_grant(
         &self,
         grant: &SignedSandboxJobGrantV1,
         peer: &str,
-        expected_fingerprint: Option<[u8; 32]>,
-        now_unix_millis: i64,
-        cancel_only: bool,
-        content_only: bool,
-    ) -> Result<VerifiedAuthority, GrantRejected> {
+    ) -> Result<SandboxJobGrantClaimsV1, GrantRejected> {
         if !identity(&grant.key_id)
             || !identity(peer)
             || grant.signature.len() != 64
@@ -354,8 +404,21 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             .verify(&input, &grant.signature)
             .map_err(|_| GrantRejected)?;
         scan_message(&grant.claims_bytes, Schema::SandboxGrant).map_err(|_| GrantRejected)?;
-        let claims = SandboxJobGrantClaimsV1::decode(grant.claims_bytes.as_slice())
-            .map_err(|_| GrantRejected)?;
+        SandboxJobGrantClaimsV1::decode(grant.claims_bytes.as_slice()).map_err(|_| GrantRejected)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn verify_operation(
+        &self,
+        grant: &SignedSandboxJobGrantV1,
+        peer: &str,
+        expected_fingerprint: Option<[u8; 32]>,
+        now_unix_millis: i64,
+        cancel_only: bool,
+        content_only: bool,
+        expected_skill_script: Option<[u8; 32]>,
+    ) -> Result<VerifiedAuthority, GrantRejected> {
+        let claims = self.decode_and_verify_grant(grant, peer)?;
         let lifetime = claims
             .expires_at_unix_millis
             .checked_sub(claims.issued_at_unix_millis)
@@ -386,6 +449,14 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
         if claims.cancel_only != cancel_only
             || (content_only && cancel_only)
             || (!content_only && !claims.dependency_bundle_sha256.is_empty())
+            || match expected_skill_script {
+                Some(expected) => {
+                    cancel_only
+                        || content_only
+                        || claims.skill_script_sha256.as_slice() != expected.as_slice()
+                }
+                None => !claims.skill_script_sha256.is_empty(),
+            }
             || claims.revision != revision
             || claims.generation == 0
             || !identity(&claims.tenant_id)
@@ -432,6 +503,7 @@ impl<R: Ed25519PublicKeyResolver> GrantVerifier<R> {
             generation: claims.generation,
             dispatch_activation: claims.activation_id,
             run,
+            skill_script_sha256: expected_skill_script,
         })
     }
 }
@@ -504,6 +576,7 @@ mod tests {
             expires_at_unix_millis: 31000,
             generation: 1,
             dependency_bundle_sha256: Vec::new(),
+            skill_script_sha256: Vec::new(),
         };
         (key, verifier, job, claims)
     }
