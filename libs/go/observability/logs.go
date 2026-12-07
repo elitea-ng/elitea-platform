@@ -2,6 +2,7 @@ package observability
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	"google.golang.org/grpc/credentials"
 )
 
 // logsPath is the OTLP/HTTP path of the logs signal.
@@ -43,6 +45,15 @@ type LogsConfig struct {
 	Protocol LogsProtocol
 	// Headers are sent with every request (an API key for a hosted SIEM).
 	Headers map[string]string
+	// TLS, for gRPC only, is the TLS configuration of the connection: the
+	// collector's CA and the client certificate of a mutual TLS hop
+	// (Config.CollectorLogs builds it from the standard variables). Set, the
+	// endpoint must not be a plaintext http URL, and no fallback to
+	// plaintext exists. Nil keeps the exporter's own handling.
+	TLS *tls.Config
+	// ScopeName is the instrumentation scope of the records; empty is
+	// "elitea.audit".
+	ScopeName string
 }
 
 // LogEntry is one log record to export. The audit exporter sends the whole
@@ -102,15 +113,22 @@ func NewLogsExporter(ctx context.Context, cfg LogsConfig) (*LogsExporter, error)
 	}
 	capture := &captureProcessor{}
 	provider := sdklog.NewLoggerProvider(sdklog.WithResource(res), sdklog.WithProcessor(capture))
+	scope := strings.TrimSpace(cfg.ScopeName)
+	if scope == "" {
+		scope = "elitea.audit"
+	}
 	return &LogsExporter{
 		exporter: exporter,
 		capture:  capture,
 		provider: provider,
-		logger:   provider.Logger("elitea.audit"),
+		logger:   provider.Logger(scope),
 	}, nil
 }
 
 func newLogsHTTP(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
+	if cfg.TLS != nil {
+		return nil, errors.New("observability: LogsConfig.TLS applies to the gRPC protocol only")
+	}
 	endpoint, err := logsHTTPEndpoint(cfg.Endpoint)
 	if err != nil {
 		return nil, err
@@ -127,7 +145,16 @@ func newLogsHTTP(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 
 func newLogsGRPC(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 	opts := []otlploggrpc.Option{}
-	if strings.Contains(cfg.Endpoint, "://") {
+	if cfg.TLS != nil {
+		// The exporter takes these credentials as they are: the endpoint
+		// names the server only, and a handshake that fails is an Export
+		// error, never a plaintext retry.
+		host, err := grpcLogsHost(cfg.Endpoint)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, otlploggrpc.WithEndpoint(host), otlploggrpc.WithTLSCredentials(credentials.NewTLS(cfg.TLS)))
+	} else if strings.Contains(cfg.Endpoint, "://") {
 		opts = append(opts, otlploggrpc.WithEndpointURL(cfg.Endpoint))
 	} else {
 		opts = append(opts, otlploggrpc.WithEndpoint(cfg.Endpoint))
@@ -137,6 +164,24 @@ func newLogsGRPC(ctx context.Context, cfg LogsConfig) (sdklog.Exporter, error) {
 	}
 	opts = append(opts, otlploggrpc.WithRetry(otlploggrpc.RetryConfig{Enabled: false}))
 	return otlploggrpc.New(ctx, opts...)
+}
+
+// grpcLogsHost is the host:port of a gRPC endpoint with TLS: "host:port" or
+// an https URL. A plaintext http URL with a TLS configuration is refused, so
+// a deployment never believes it sends over TLS while it does not.
+func grpcLogsHost(endpoint string) (string, error) {
+	raw := strings.TrimSpace(endpoint)
+	if !strings.Contains(raw, "://") {
+		return raw, nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return "", fmt.Errorf("observability: the OTLP logs endpoint %q is not a URL", raw)
+	}
+	if parsed.Scheme != "https" {
+		return "", fmt.Errorf("observability: the OTLP logs endpoint %q is not https, but a TLS configuration is set", raw)
+	}
+	return parsed.Host, nil
 }
 
 // logsHTTPEndpoint appends the logs path to a base URL, under any prefix the

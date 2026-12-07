@@ -3376,6 +3376,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ContentControlsCache:          runSafetySections.contentControls,
 		SecuritySignalOverridesCache:  securitySignalOverridesCache(installedSecuritySignals.Load()),
 		SecuritySignalEraser:          securitySignalEraser(),
+		ClientTelemetrySink:           clientTelemetrySink(ctx, pool),
 		AgentToolsCache:               runSafetySections.agentTools,
 		NativeAccess:                  native.validator,
 		NativeSecureCookies:           os.Getenv("COOKIE_SECURE") != "false",

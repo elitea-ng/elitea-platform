@@ -1,9 +1,9 @@
 ---
 title: "Client telemetry"
-description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, and the outcome kinds the desktop app records."
+description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, the forward to the collector and the recent window, and the outcome kinds the desktop app records."
 ---
 
-The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route is in place, and the reporters in each app come in later releases, so no app sends a report yet.
+The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the forward to the deployment's telemetry collector and the recent window are in place, and the reporters in each app come in later releases, so no app sends a report yet.
 
 ## The policy
 
@@ -92,11 +92,40 @@ The server applies the app's rules again to the error class, message, stack and 
 
 The server then reads each scrubbed field with the platform's secret rules, the same rules that the guardrails and the handoff check use (an access key id, a private key block, a provider key and similar). A field that still holds one is dropped, not cut, and counted.
 
-The server never logs a report and never echoes it in an answer. A report is not a security signal and is not stored with them. What happens to an accepted report next (forwarding to the telemetry collector and the recent window of the admin console) comes in a later release; until then an accepted report is counted and discarded.
+The server never logs a report and never echoes it in an answer. A report is not a security signal and is not stored with them. An accepted report goes to the collector and to the recent window, below.
 
-### Counters
+## Forward to the collector
 
-Main's metrics listener serves four counters. Their only label is `reason`, from a fixed list.
+Each accepted report is sent to the deployment's own OpenTelemetry collector as one OTLP log record, and from there wherever the operator's logs pipeline sends logs. The hop is internal, so it is OTLP over gRPC: with the chart's `otelCollector.mtls.enabled`, Main presents its client certificate and the collector refuses a connection without one. Main reads the standard variables the chart already sets for traces: `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, `OTEL_EXPORTER_OTLP_ENDPOINT` (an `https` endpoint for TLS) and `OTEL_EXPORTER_OTLP_CERTIFICATE`, `_CLIENT_CERTIFICATE` and `_CLIENT_KEY`. With any other protocol, or no endpoint, Main forwards nothing and says so once at start; reports still reach the recent window. A plaintext `http` gRPC endpoint (the compose stacks) is used only when no certificate variable is set.
+
+| Part of the record | Value |
+| --- | --- |
+| Event name | `elitea.client.error` (scope `elitea.client`) |
+| Severity | `FATAL` when the error class names a crash (it contains `crash`, `fatal` or `panic`), `ERROR` otherwise |
+| Body | The scrubbed message |
+| `exception.type`, `exception.message`, `exception.stacktrace` | The error class, the message and the stack, scrubbed |
+| `elitea.client.kind` | `web`, `desktop` or `mobile`, from the session |
+| `elitea.client.app_version`, `elitea.client.platform`, `elitea.client.os_version`, `elitea.client.level` | As checked by the server |
+| `elitea.client.route`, `elitea.client.support_reference` | When the report kept them |
+| `elitea.client.breadcrumbs` | The kept breadcrumbs, as JSON |
+
+No attribute holds the person's user id or e-mail address: the collector pipeline is the operator's and may send logs to a vendor. To keep reports out of a vendor's logs, filter on the event name in the collector's logs pipeline.
+
+The forward never slows or fails the request. Reports wait in a bounded queue in each Main replica (256) and leave in small batches. A full queue, an export the collector refuses (for example, a collector with no logs exporter, or a certificate it does not trust) or a replica that is shutting down drops the report and counts it. Nothing retries: a report is not evidence. Main logs one line when forwarding starts failing and one when it recovers, never the report.
+
+## The recent window
+
+Each accepted report is also written to `elitea_runtime.client_telemetry_recent`, the bounded window of recent reports that the admin console's Client health card reads (in a later release). It is a database table, so every Main replica sees the same window.
+
+- **What it keeps:** when the report arrived, the client kind, the app version, the platform, the error class, the scrubbed message, the route template, the support reference and the user id of the person who sent it. Not the stack and not the breadcrumbs.
+- **Bounds:** at most 5 000 reports and none older than 7 days. Every write deletes what is over either bound, the oldest first.
+- **Erasure:** deleting a person's account deletes their entries in the same transaction. A legal hold does not keep them. See [Erasure and standing exceptions](/admin/enterprise-controls/erasure-and-standing-exceptions).
+
+A write that fails (the database is unavailable) is counted and the report is dropped from the window; the request still succeeds.
+
+## Counters
+
+Main's metrics listener serves six counters. Their only label is `reason`, from a fixed list.
 
 | Counter | `reason` |
 | --- | --- |
@@ -104,6 +133,8 @@ Main's metrics listener serves four counters. Their only label is `reason`, from
 | `client_telemetry_reports_refused_total` | `unauthenticated`, `forbidden`, `rate_limited`, `too_large`, `invalid`, `level` |
 | `client_telemetry_fields_scrubbed_total` | none |
 | `client_telemetry_fields_dropped_total` | `too_long`, `not_route_template`, `breadcrumb_type`, `breadcrumb_excess`, `invalid`, `secret` |
+| `client_telemetry_reports_forwarded_total` | none: records the collector accepted |
+| `client_telemetry_reports_dropped_total` | `forward_queue_full`, `forward_failed`, `forward_stopped`, `window_failed` |
 
 ## Desktop outcome kinds
 

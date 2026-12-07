@@ -87,8 +87,8 @@ Deleting a person's account erases their security signals: the surrogate mapping
 - `elitea_runtime.run_steps`: the chained actor of each run, kept by design. The `step_record` retention class ends it.
 - `elitea_identity.security_audit_events`: the principal of each security audit event, in a hash chain that refuses every delete. Kept by design.
 - `centry.audit_events`: the e-mail address on admin audit rows written so far. The `admin_audit` retention class ends it.
-- `elitea_runtime.approval_ledger`, `elitea_runtime.audit_export_dead_letters` and `centry.notifications`: closed. The account delete removes the person from them.
-- Client telemetry window and `elitea_runtime.security_signal_reviews`: not built yet. Each is erased by the account delete once it exists.
+- `elitea_runtime.approval_ledger`, `elitea_runtime.audit_export_dead_letters`, `centry.notifications` and `elitea_runtime.client_telemetry_recent` (the client telemetry window): closed. The account delete removes the person from them.
+- `elitea_runtime.security_signal_reviews`: not built yet. It is erased by the account delete once it exists.
 
 Copies that an export sink already received are the controller's to erase. Elitea cannot reach into a sink.
 
