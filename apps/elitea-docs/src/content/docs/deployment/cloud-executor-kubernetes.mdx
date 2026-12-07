@@ -324,6 +324,18 @@ egressProxy:
     existingSecret: elitea-egress-proxy-keys
   audit:
     issuerRef: {name: elitea-runtime-ca, kind: Issuer}
+  # Only with the Prometheus Operator: the proxy's PodMonitor scrapes /metrics
+  # on the admin port, which the proxy's NetworkPolicy admits only from
+  # adminFrom. Name your Prometheus pods here, or the scrape is refused.
+  metrics:
+    podMonitor:
+      enabled: true          # the default; rendered only when the operator API exists
+      interval: 30s
+      labels: {}             # e.g. the release label your Prometheus selects
+  networkPolicy:
+    adminFrom:
+      - namespaceSelector:
+          matchLabels: {kubernetes.io/metadata.name: monitoring}
 ```
 
 Take the digests from the release you install: `crane digest ghcr.io/elitea-ng/elitea-sandbox-supervisor:<version>`, and the same for `elitea-workspace-runner`. From these values the chart renders the supervisor's `workspace` profile into a ConfigMap, projects it beside the material Secret, and creates the `elitea-sandbox-workspace` Service. It also gives the worker its scratch volume and tells Main that an executor exists (`ELITEA_CLOUD_EXECUTOR_CONFIGURED`). The render fails if workspace runs are only partly enabled: without the supervisor, without `worker.runtime.workspaceRuns`, without a RuntimeClass, or with an audience or target that does not match.
@@ -373,6 +385,10 @@ kubectl -n elitea-code-execution exec "$POD" -c workspace -- dmesg | head -2
 ```
 
 The Pod runs on a sandbox node with your RuntimeClass, and `dmesg` shows gVisor, not the host. A project with a host allowlist reaches only those hosts. `egress_proxy.run_summary` in the proxy's log, and the turn's audit event in Main, list the hosts reached and refused.
+
+The proxy also reports each refusal while the run is live, not only in the summary at its end. Every refusal reason becomes a security signal, one per reason per run per minute, with the number of refusals in that minute: `egress.volume_limit` for a run at its byte or connection limit, `egress.token_invalid` (severity high) for a request with a missing, invalid or expired run token, and `egress.host_refused` for every other refusal. A signal with a run names the run, its project and the first refused host and port of the minute. A token refusal has no run: it lands in the platform partition, keyed by the sandbox pod's address. The proxy sends the signals to Main over the same mutual-TLS connection and client identity as the summaries (`ELITEA_EGRESS_AUDIT_CLIENTS`), so nothing new is configured. A signal that cannot be delivered is dropped and counted on `egress_proxy_signals_dropped`; the refusal itself is never delayed. Upgrade Main before the proxy: an older Main does not accept the signals, and the proxy drops them.
+
+With the Prometheus Operator, check the scrape: `egress_proxy_refusals_total{reason}` counts every refusal by reason, and `egress_proxy_signals_delivered` the signals Main stored. A target that shows as down usually means `networkPolicy.adminFrom` does not admit the Prometheus pods.
 
 To prove the refusal, point `sandboxKubernetes.runtimeClass.name` at a RuntimeClass with `handler: runc` in a test cluster. The supervisor must refuse every workspace run, with `workspace_run_runtime_class_refused` in its log.
 

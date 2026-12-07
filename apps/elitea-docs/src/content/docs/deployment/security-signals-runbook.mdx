@@ -59,10 +59,10 @@ The checklist in [Security signals do not arrive](/deployment/operations#securit
 
 ### Signals no producer raises yet
 
-Two alerts read signal types that nothing raises yet. They are valid rules and evaluate without error; they have no data, and cannot fire, until the producers ship:
+One alert reads signal types that nothing raises yet, and one reads types that only some producers raise. They are valid rules and evaluate without error:
 
 - `EliteaAuthFailureBurst` reads `derived.authn_burst`. The detection rule that writes it, and registers the type, is E2.8 (issue 2367). Until then there is no such series. The raw failed sign-in signals it counts (`access.authn_failed`, `access.authn_throttled`) are recorded today, but the alert does not read them: what a burst is (per account, per client) is the rule's decision.
-- `EliteaEgressRefusalSpike` reads the category `egress` (`egress.host_refused`, `egress.volume_limit`, `egress.token_invalid`). Its producers are the egress stories of E3 (the egress proxy's signals, issue 2376; host refusals reported through the report service, issue 2375). Until then the series stay at `0`.
+- `EliteaEgressRefusalSpike` reads the category `egress` (`egress.host_refused`, `egress.volume_limit`, `egress.token_invalid`). The egress proxy raises all three while a run is live (one signal per refusal reason per run per minute, with its count). The in-process egress guards of the worker, Main, the gateway and the sub-application host add their `egress.host_refused` in their own stories of E3.
 
 
 ### Find a signal
