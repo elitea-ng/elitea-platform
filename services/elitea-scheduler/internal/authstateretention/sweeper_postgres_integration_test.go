@@ -1,8 +1,8 @@
 package authstateretention
 
 // The sweep against a real PostgreSQL holding the REAL tables: the statements
-// read elitea-main's shared migrations 0117 and 0153, so a column rename there
-// fails here instead of diverging. Runs when ELITEA_TEST_DATABASE_URL is set
+// read elitea-main's shared migrations 0117, 0153 and 0340, so a column
+// rename there fails here instead of diverging. Runs when ELITEA_TEST_DATABASE_URL is set
 // (CI sets it); skips otherwise.
 
 import (
@@ -22,6 +22,7 @@ import (
 var schemaFiles = []string{
 	"../../../elitea-main/migrations/shared/0117_browser_sessions.sql",
 	"../../../elitea-main/migrations/shared/0153_form_auth_state.sql",
+	"../../../elitea-main/migrations/shared/0340_form_session_lifecycle.sql",
 }
 
 func newAuthStatePool(t *testing.T, files []string) *pgxpool.Pool {
@@ -219,5 +220,91 @@ func TestSweepSkipsTablesTheDatabaseDoesNotHaveYet(t *testing.T) {
 	}
 	if len(stats.Absent) != 3 || stats.Deleted["elitea_auth.browser_sessions"] != 1 {
 		t.Fatalf("stats = %+v, want three absent Form tables and one swept session", stats)
+	}
+}
+
+// ADR-0058 E10.3b (issue 3290): an expired Form session row that still owes a
+// session audit event stays, however far past its grace, until elitea-main's
+// lifecycle relay has marked both its start and its end. A row without a
+// person owes nothing and goes as before.
+func TestSweepKeepsFormRowsThatOweAnAuditEvent(t *testing.T) {
+	pool := newAuthStatePool(t, schemaFiles)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	past := now.Add(-expiryGrace - time.Hour)
+	rows := []struct {
+		user       any
+		ended      bool
+		startMark  bool
+		endMark    bool
+		deleteable bool
+	}{
+		{user: nil, deleteable: true},                                                   // pre-login
+		{user: int64(7), deleteable: false},                                             // start and end owed
+		{user: int64(7), startMark: true, deleteable: false},                            // expiry not yet stamped
+		{user: int64(7), ended: true, startMark: true, deleteable: false},               // end owed
+		{user: int64(7), ended: true, endMark: true, deleteable: false},                 // start owed
+		{user: int64(7), ended: true, startMark: true, endMark: true, deleteable: true}, // fully recorded
+	}
+	for index, row := range rows {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO elitea_auth.form_sessions
+			    (id_hash, record, expires_at, user_id, ended_at, end_reason, start_audited_at, end_audited_at)
+			VALUES (encode(sha256(convert_to($1, 'UTF8')), 'hex'), '{}', $2, $3,
+			        CASE WHEN $4::boolean THEN $2::timestamptz END,
+			        CASE WHEN $4::boolean THEN 'absolute' END,
+			        CASE WHEN $5::boolean THEN $2::timestamptz END,
+			        CASE WHEN $6::boolean THEN $2::timestamptz END)`,
+			opaqueID(index), past, row.user, row.ended, row.startMark, row.endMark); err != nil {
+			t.Fatalf("insert row %d: %v", index, err)
+		}
+	}
+	sweeper, err := New(pool, func(context.Context) bool { return false }, Config{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sweeper.now = func() time.Time { return now }
+	stats, err := sweeper.Sweep(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stats.Deleted["elitea_auth.form_sessions"]; got != 2 {
+		t.Fatalf("deleted Form rows = %d, want 2 (the pre-login row and the recorded one)", got)
+	}
+	for index, row := range rows {
+		var present bool
+		if err := pool.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM elitea_auth.form_sessions
+			               WHERE id_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex'))`,
+			opaqueID(index)).Scan(&present); err != nil {
+			t.Fatal(err)
+		}
+		if present == row.deleteable {
+			t.Errorf("row %d (%+v): present=%v", index, row, present)
+		}
+	}
+}
+
+// On a database where elitea-main has not applied 0340 yet, the Form rows
+// have no marks to wait for: the sweep deletes expired rows as before.
+func TestSweepDeletesFormRowsOfADatabaseWithoutTheMarks(t *testing.T) {
+	pool := newAuthStatePool(t, schemaFiles[:2])
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
+		VALUES (encode(sha256(convert_to($1, 'UTF8')), 'hex'), '{}', now() - interval '2 hours')`,
+		opaqueID(1)); err != nil {
+		t.Fatal(err)
+	}
+	sweeper, err := New(pool, func(context.Context) bool { return false }, Config{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats, err := sweeper.Sweep(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Deleted["elitea_auth.form_sessions"] != 1 {
+		t.Fatalf("stats = %+v, want the expired Form row swept", stats)
 	}
 }

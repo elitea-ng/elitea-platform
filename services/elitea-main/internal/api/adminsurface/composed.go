@@ -37,6 +37,7 @@ import (
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
 // refusedDatabase names a database no connection reaches: port 1 of the
@@ -147,6 +148,9 @@ func ComposedRouter() (Composed, error) {
 		// The security signal read API (ADR-0058 E5.2a) over the refused
 		// pool, as cmd/elitea-main composes it over the real one.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
+		// The rules API (ADR-0058 E5.13a) over the platform rule set and the
+		// refused pool, as cmd/elitea-main composes it.
+		SecuritySignalRules: surfaceSignalRules(pool),
 		// No database holds a maintenance window here: a variant with
 		// Maintenance set opens one for its own requests.
 		MaintenanceState: MaintenanceState,
@@ -638,3 +642,17 @@ func (yesRow) Scan(dest ...any) error {
 type endingSessions struct{}
 
 func (endingSessions) EndsSessionElevations() bool { return true }
+
+// surfaceSignalRules is the rules manager over the platform rule set, the
+// override cache and pool. Its reads and writes reach the refused pool.
+func surfaceSignalRules(pool *pgxpool.Pool) v2security.RuleService {
+	evaluator, err := rules.New(rules.Config{})
+	if err != nil {
+		return nil
+	}
+	manager, err := rules.NewManager(pool, evaluator, rules.NewOverrideCache(rules.OverrideCacheConfig{}), nil)
+	if err != nil {
+		return nil
+	}
+	return manager
+}
