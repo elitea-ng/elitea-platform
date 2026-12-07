@@ -10,7 +10,9 @@ package securitysignal
 //     appends nothing on a replayed ledger write, so a replay adds no
 //     signal. A rejection from a desktop local turn (path desktop) has
 //     origin client (ADR-0058 decision 3: Main derives it from the local
-//     turn commit).
+//     turn commit), and only a commit at the signal contract gives one
+//     (E9.8b): its event carries the reason signal_contract:<n>; a desktop
+//     from before (no such reason) gives none.
 //   - resource.breaker_tripped and, for the tool_failure_streak rule,
 //     tool.failure_streak: derived from the ai.elitea.security.v1.agent.breaker
 //     event that AgentBreaker.Trip appends in the suspension's transaction.
@@ -42,6 +44,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -78,8 +81,11 @@ const (
 	ApprovalRejectedAction = "agent.approval.rejected"
 	BreakerTrippedAction   = "agent.breaker.tripped"
 	ApprovalPathDesktop    = "desktop"
-	BreakerRuleToolStreak  = "tool_failure_streak"
-	auditUserPrefix        = "user:"
+	// ApprovalSignalContractReason prefixes the reason code that names a
+	// desktop commit's signal contract (repos.approvalSignalContractReason).
+	ApprovalSignalContractReason = "signal_contract:"
+	BreakerRuleToolStreak        = "tool_failure_streak"
+	auditUserPrefix              = "user:"
 )
 
 // runtimeSafetyNamespace makes each signal's event id from its fact, so a
@@ -166,6 +172,9 @@ func DeriveApprovalRejectedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		return Input{}, false
 	}
 	path := reasonCode(e.Reasons, "path:")
+	if path == ApprovalPathDesktop && !desktopAtSignalContract(e.Reasons) {
+		return Input{}, false
+	}
 	labels := []string{
 		LabelPath + path,
 		LabelTriggerOrigin + reasonCode(e.Reasons, "origin:"),
@@ -191,6 +200,14 @@ func DeriveApprovalRejectedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		in.Evidence = &InputEvidence{Digest: d}
 	}
 	return in, true
+}
+
+// desktopAtSignalContract reports a desktop approval event whose commit
+// was at the signal contract (localturn.SignalContractOutcomeKinds or
+// above).
+func desktopAtSignalContract(reasons []string) bool {
+	contract, err := strconv.ParseInt(reasonCode(reasons, ApprovalSignalContractReason), 10, 64)
+	return err == nil && contract >= localturn.SignalContractOutcomeKinds
 }
 
 // breakerNumber is an observed value or a threshold as an integer, or with

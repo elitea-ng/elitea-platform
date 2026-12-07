@@ -536,11 +536,38 @@ RETURNING committed_at`, record.ExecutionID, record.Digest[:]).Scan(&turn.Commit
 	}, toolCalls); err != nil {
 		return localturn.CommittedTurn{}, err
 	}
+	// The device signals of the turn's refused steps (ADR-0058 E9.8b), after
+	// the step records, under a savepoint: a signal that cannot be stored
+	// never fails the commit. A commit below the signal contract is counted
+	// as skipped instead.
+	localturn.RunDeviceSignalHook(ctx, tx, localTurnDeviceCommit(record, toolCalls, turn.CommittedAt))
 	if err := tx.Commit(ctx); err != nil {
 		return localturn.CommittedTurn{}, fmt.Errorf("local turn: commit: %w", err)
 	}
 	turn.Created = true
 	return turn, nil
+}
+
+// localTurnDeviceCommit is the commit as the device signal hook sees it:
+// the identifiers, the contract and each tool call's device step (the tool,
+// the toolkit, the outcome kind and the bundle id; nothing else of the
+// record).
+func localTurnDeviceCommit(
+	record localturn.CommitRecord, toolCalls []currentAgentToolCall, at time.Time,
+) localturn.DeviceCommit {
+	commit := localturn.DeviceCommit{
+		ProjectID: record.ProjectID, ActorUserID: record.ActorUserID, ExecutionID: record.ExecutionID,
+		SignalContract: record.SignalContract, At: at,
+	}
+	if record.SignalContract < localturn.SignalContractOutcomeKinds {
+		return commit
+	}
+	for _, call := range toolCalls {
+		if step, ok := localturn.DeviceStepOf(call.key, call.entry); ok {
+			commit.Steps = append(commit.Steps, step)
+		}
+	}
+	return commit
 }
 
 // withAgentExecutor answers meta with `agent_executor` set to executor.
