@@ -327,12 +327,17 @@ func guardrailExfilHostName(host string) bool {
 		return false
 	}
 	for i := 0; i < len(host); i++ {
-		c := host[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.') {
+		if !guardrailIsHostByte(host[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+// guardrailIsHostByte is the gateway's isHostByte: a lower-case ASCII
+// letter, a digit, "-" or ".".
+func guardrailIsHostByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.'
 }
 
 func validateGuardrailHTTP(obj map[string]any) error {

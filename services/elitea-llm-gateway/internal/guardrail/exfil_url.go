@@ -9,7 +9,8 @@ package guardrail
 // (markdown image and link targets, markdown reference definitions, HTML
 // src and href values, bare URLs) that carries data (a non-empty query
 // string or user information) and whose host is not in the row's
-// allowed_hosts. Each such URL is one finding with the URL's byte span and
+// allowed_hosts. A URL with user information is a finding whatever the
+// list says: it carries data to a listed host too. Each such URL is one finding with the URL's byte span and
 // the label exfil_url. A finding never carries the URL.
 //
 // # The host is the host a browser would use
@@ -155,7 +156,9 @@ func (d *exfilURLDetector) detect(ctx context.Context, _ Env, _ string, content 
 			continue
 		}
 		u := parseExfilURL(content[c.start:c.end])
-		if !u.carriesData || d.allows(u) {
+		// User information carries data out to any host, a listed one
+		// too: the list never allows it.
+		if !u.carriesData || !u.userinfo && d.allows(u) {
 			continue
 		}
 		out = append(out, Finding{Start: c.start, End: c.end, Label: LabelExfilURL})
@@ -249,6 +252,8 @@ type exfilURL struct {
 	host        string
 	port        string
 	carriesData bool
+	// userinfo: the authority holds user information (text before an "@").
+	userinfo bool
 }
 
 // parseExfilURL reads a candidate's authority and query the way a browser
@@ -274,7 +279,7 @@ func parseExfilURL(raw string) exfilURL {
 		}
 	}
 	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
-		u.carriesData = true
+		u.carriesData, u.userinfo = true, true
 		authority = authority[at+1:]
 	}
 	if len(raw) >= maxExfilURLBytes {
@@ -329,12 +334,17 @@ func ExfilHostEntryName(host string) bool {
 		return false
 	}
 	for i := 0; i < len(host); i++ {
-		c := host[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.') {
+		if !isHostByte(host[i]) {
 			return false
 		}
 	}
 	return true
+}
+
+// isHostByte reports whether c may appear in an allowed_hosts host name:
+// a lower-case ASCII letter, a digit, "-" or ".".
+func isHostByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.'
 }
 
 // errNotAHost is a host that cannot be read.
