@@ -1528,6 +1528,7 @@ dependencies = [
  "elitea-engine-core",
  "elitea-llm-wire",
  "elitea-model-rpc",
+ "elitea-trace-grpc",
  "futures-util",
  "reqwest",
  "serde_json",
