@@ -179,10 +179,32 @@ type IdentityService struct {
 	// default ceiling (pseudonymous) for every project (E4.13 stores it).
 	ProjectCeiling func(ctx context.Context, tx pgx.Tx, projectID int64) (string, error)
 	// AdminAudit records the admin audit row of a change, with the stated
-	// reason, after the change committed (the Recorder gives the row its
-	// trace identity and chain fields; it cannot join the transaction).
-	// nil records none.
+	// reason, after the change committed, as every Recorder user does (the
+	// Recorder gives the row its trace identity and chain fields; it cannot
+	// join the transaction). Required: NewIdentityService refuses nil, and
+	// a change on a service without it is refused, so no change goes
+	// unaudited because the wiring was missed.
 	AdminAudit audit.Recorder
+}
+
+// ErrIdentityServiceIncomplete refuses a service built without its
+// database or its admin audit Recorder.
+var ErrIdentityServiceIncomplete = errors.New("auditexport: the identity service needs a database and an admin audit recorder")
+
+// NewIdentityService answers svc when its database and its admin audit
+// Recorder are set, else ErrIdentityServiceIncomplete.
+func NewIdentityService(svc IdentityService) (*IdentityService, error) {
+	if err := svc.complete(); err != nil {
+		return nil, err
+	}
+	return &svc, nil
+}
+
+func (s *IdentityService) complete() error {
+	if s == nil || s.DB == nil || s.AdminAudit == nil {
+		return ErrIdentityServiceIncomplete
+	}
+	return nil
 }
 
 // Actions of the config.changed events of a sink's identity.
@@ -231,6 +253,9 @@ func readSinkRecord(ctx context.Context, tx pgx.Tx, sinkID string) (SinkRecord, 
 // changed. Setting the mode the sink already has changes nothing and writes
 // nothing. Every refusal changes nothing.
 func (s *IdentityService) SetIdentityMode(ctx context.Context, sinkID, mode string, actor IdentityActor, reason string) (SinkRecord, error) {
+	if err := s.complete(); err != nil {
+		return SinkRecord{}, err
+	}
 	if !slices.Contains(IdentityModes(), mode) {
 		return SinkRecord{}, ErrInvalidIdentityMode
 	}
@@ -337,6 +362,9 @@ func (s *IdentityService) allowIdentified(ctx context.Context, tx pgx.Tx, record
 // the new key id and have new values: the receiver cannot join pseudonyms
 // across the rotation, which is its purpose.
 func (s *IdentityService) RotatePseudonymKey(ctx context.Context, sinkID string, actor IdentityActor, reason string) (SinkRecord, error) {
+	if err := s.complete(); err != nil {
+		return SinkRecord{}, err
+	}
 	if actor.UserID <= 0 {
 		return SinkRecord{}, ErrNoActor
 	}
@@ -439,7 +467,7 @@ const maxAdminAuditAction = 512
 // the stated reason (the text stays in the admin audit, ADR-0059 decision
 // 6). action "" (nothing changed) records nothing.
 func (s *IdentityService) recordAdminAudit(ctx context.Context, actor IdentityActor, record SinkRecord, action, reason string) {
-	if s.AdminAudit == nil || action == "" {
+	if action == "" {
 		return
 	}
 	if reason != "" {

@@ -239,7 +239,7 @@ func TestIdentityModeChangeIsAuditedAndRaisesSinkChanged(t *testing.T) {
 	ctx := context.Background()
 	signaltest.Install(t)
 	id := identitySinkRecord(t, pool, "admin_siem", SinkOriginAdministrator, IdentityIdentified)
-	svc := &IdentityService{DB: pool}
+	svc := mustIdentityService(t, IdentityService{DB: pool, AdminAudit: &recordingRecorder{}})
 	admin := IdentityActor{UserID: identityUser(t, pool, "sink.admin@example.test")}
 
 	got, err := svc.SetIdentityMode(ctx, id, IdentityPseudonymous, admin, "")
@@ -298,7 +298,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EX
 	holder := identityUser(t, pool, "reidentify.holder@example.test")
 	other := identityUser(t, pool, "no.permission@example.test")
 	admin := &recordingRecorder{}
-	svc := &IdentityService{DB: pool, Permissions: allowPermissions{holder: {securitysignal.PermissionReidentify}}, AdminAudit: admin}
+	svc := mustIdentityService(t, IdentityService{DB: pool, Permissions: allowPermissions{holder: {securitysignal.PermissionReidentify}}, AdminAudit: admin})
 
 	refused := []struct {
 		name   string

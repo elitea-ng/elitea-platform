@@ -181,7 +181,7 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 	db := &fakeIdentityDB{record: SinkRecord{ID: sinkID, Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityPseudonymous, KeyID: "k1"}}
 	appender := &recordingAppender{}
 	admin := &recordingRecorder{}
-	svc := &IdentityService{DB: db, Keys: FilePseudonymKeyStore{Keys: pk}, Appender: appender, AdminAudit: admin}
+	svc := mustIdentityService(t, IdentityService{DB: db, Keys: FilePseudonymKeyStore{Keys: pk}, Appender: appender, AdminAudit: admin})
 
 	pseudonymOf := func(keyID string) string {
 		inner := &lastBatchSink{}
@@ -243,7 +243,7 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 
 func TestKeyRotationNeedsAPseudonymousSink(t *testing.T) {
 	db := &fakeIdentityDB{record: SinkRecord{ID: "s1", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
-	svc := &IdentityService{DB: db, Keys: FilePseudonymKeyStore{Keys: fixedPseudonymKeys{}}, Appender: &recordingAppender{}}
+	svc := mustIdentityService(t, IdentityService{DB: db, Keys: FilePseudonymKeyStore{Keys: fixedPseudonymKeys{}}, Appender: &recordingAppender{}, AdminAudit: &recordingRecorder{}})
 	if _, err := svc.RotatePseudonymKey(context.Background(), "s1", IdentityActor{UserID: 7}, "why"); !errors.Is(err, ErrNotPseudonymous) {
 		t.Fatalf("rotating an identified sink: %v", err)
 	}
@@ -271,7 +271,7 @@ func TestFileKeyStoreFromAnUnpinnedSink(t *testing.T) {
 
 func TestIdentityModeChangeRefusesBadInput(t *testing.T) {
 	db := &fakeIdentityDB{record: SinkRecord{ID: "s1", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
-	svc := &IdentityService{DB: db, Appender: &recordingAppender{}}
+	svc := mustIdentityService(t, IdentityService{DB: db, Appender: &recordingAppender{}, AdminAudit: &recordingRecorder{}})
 	ctx := context.Background()
 	if _, err := svc.SetIdentityMode(ctx, "s1", "anonymous", IdentityActor{UserID: 7}, ""); !errors.Is(err, ErrInvalidIdentityMode) {
 		t.Fatalf("a mode outside the set: %v", err)
@@ -289,5 +289,36 @@ func TestIdentityModeChangeRefusesBadInput(t *testing.T) {
 	}
 	if db.committed {
 		t.Fatal("a refused change committed")
+	}
+}
+
+func mustIdentityService(t *testing.T, cfg IdentityService) *IdentityService {
+	t.Helper()
+	svc, err := NewIdentityService(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
+}
+
+// A service without its admin audit Recorder cannot be built, and a change
+// on one built by hand is refused before anything is written.
+func TestIdentityServiceRequiresTheAdminAuditRecorder(t *testing.T) {
+	db := &fakeIdentityDB{record: SinkRecord{ID: "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e5f", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityPseudonymous}}
+	if _, err := NewIdentityService(IdentityService{DB: db}); !errors.Is(err, ErrIdentityServiceIncomplete) {
+		t.Fatalf("built without a Recorder: %v", err)
+	}
+	if _, err := NewIdentityService(IdentityService{AdminAudit: &recordingRecorder{}}); !errors.Is(err, ErrIdentityServiceIncomplete) {
+		t.Fatalf("built without a database: %v", err)
+	}
+	bare := &IdentityService{DB: db, Appender: &recordingAppender{}}
+	if _, err := bare.SetIdentityMode(context.Background(), db.record.ID, IdentityIdentified, IdentityActor{UserID: 7}, "r"); !errors.Is(err, ErrIdentityServiceIncomplete) {
+		t.Fatalf("a mode change without a Recorder: %v", err)
+	}
+	if _, err := bare.RotatePseudonymKey(context.Background(), db.record.ID, IdentityActor{UserID: 7}, "r"); !errors.Is(err, ErrIdentityServiceIncomplete) {
+		t.Fatalf("a rotation without a Recorder: %v", err)
+	}
+	if db.committed || len(db.updates) != 0 {
+		t.Fatalf("a refused change wrote: %+v", db.updates)
 	}
 }
