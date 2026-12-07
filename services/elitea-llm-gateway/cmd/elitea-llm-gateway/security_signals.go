@@ -73,9 +73,15 @@ type signalFlushingServers struct {
 	// stopFlush writes the last publish failure counts and stops the
 	// flusher, after the publisher stopped (its last failures included).
 	stopFlush func()
+	// beforeStop publishes what producers hold back (the egress refusal
+	// limiter's open windows, ADR-0058 E3.5b) before the publisher stops.
+	beforeStop func()
 }
 
 func (s signalFlushingServers) Close() {
+	if s.beforeStop != nil {
+		s.beforeStop()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), signalPublisherStopTimeout)
 	s.signals.Stop(ctx)
 	cancel()

@@ -16,8 +16,8 @@ package signalpub
 //     bucket). The key is who and where: the project, the user, the actor
 //     role and the route (a route pattern, a bounded set). A bucket
 //     therefore never crosses users or projects; a signal with no user is
-//     keyed by the rest (an edge identity refusal adds its client key in
-//     E2.4c, #2362). The run (execution id), the application and the stage
+//     keyed by the rest, and an edge identity refusal by its client key
+//     (Signal.ClientKey, E2.4c #2362). The run (execution id), the application and the stage
 //     are NOT in the key: a caller can vary them per request and would
 //     otherwise fill the key table and push other people's refusals into the
 //     overflow bucket. The bucket keeps the first signal's value of each and
@@ -32,7 +32,8 @@ package signalpub
 //   - Bounded memory: at most maxKeys buckets per second. Past that, a new
 //     key folds into the overflow bucket of its type and reason, which keeps
 //     the totals per type and reason exact and loses the key (no user, no
-//     project, no run, no route; label aggregation:overflow). An overflowed
+//     project, no run, no route, no client key; label aggregation:overflow).
+//     An overflowed
 //     refusal reuses the overflow bucket's event id (its row stays covered)
 //     and is shown NO notice reference (Fold returns none): a reference is
 //     never shared across users, and one that would resolve to nothing is
@@ -173,6 +174,10 @@ func foldKey(s Signal) string {
 	b.WriteString(string(s.Route))
 	b.WriteString("#o")
 	b.WriteString(string(s.ActorRole))
+	// An edge identity refusal has no user: its client key (the socket
+	// peer, E2.4c #2362) keeps one client's refusals apart from another's.
+	b.WriteString("#k")
+	b.WriteString(string(s.ClientKey))
 	return b.String()
 }
 

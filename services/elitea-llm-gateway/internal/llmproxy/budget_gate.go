@@ -669,8 +669,10 @@ func identityProjectFromCtx(ctx context.Context) string {
 // from the X-Elitea-Execution-Id header.
 //
 // A gateway-local key rather than a Bifrost one: Bifrost has no notion of an
-// Elitea execution, and the value is never handed to a provider.
-const contextKeyExecutionID schemas.BifrostContextKey = "elitea-execution-id"
+// Elitea execution, and the value is never handed to a provider. It is the
+// account's key, so its egress refusal signal (ADR-0058 E3.5b) reads the
+// same value.
+const contextKeyExecutionID = account.ContextKeyExecutionID
 
 // identityExecutionFromCtx extracts the runtime execution id, empty when the
 // request was not made from one.
