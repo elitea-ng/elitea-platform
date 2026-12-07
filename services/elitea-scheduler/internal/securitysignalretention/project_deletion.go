@@ -288,7 +288,10 @@ func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool,
 // deletePartition walks the partition's epochs from the oldest and then
 // removes what hangs on the partition.
 func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows, counters, reviews, wait bool, stats *ProjectStats) error {
-	var deletedAt time.Time
+	var (
+		deletedAt   time.Time
+		unconfirmed bool
+	)
 	if wait {
 		if err := s.store.QueryRow(ctx, projectDeletedAtSQL, partition).Scan(&deletedAt); err != nil {
 			return fmt.Errorf("read when the project of partition %s was deleted: %w", partition, err)
@@ -296,10 +299,11 @@ func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows
 		// E0.16b: the partition waits, whole, for the final "deleted"
 		// checkpoint of every enabled sink that received it, within the
 		// grace (deleted_checkpoint.go).
-		held, err := s.deletedCheckpointWait(ctx, partition, deletedAt)
+		held, goesUnconfirmed, err := s.deletedCheckpointWait(ctx, partition, deletedAt)
 		if err != nil {
 			return err
 		}
+		unconfirmed = goesUnconfirmed
 		if held {
 			stats.Held++
 			stats.CheckpointHeld++
@@ -364,6 +368,10 @@ func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows
 	}
 	if done {
 		stats.Partitions++
+		if unconfirmed {
+			// Counted when the deletion completes: once per partition.
+			unconfirmedPartitions.Add(1)
+		}
 	}
 	return nil
 }

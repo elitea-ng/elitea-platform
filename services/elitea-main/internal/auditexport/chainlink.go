@@ -221,6 +221,36 @@ func readLinks(ctx context.Context, db DB, stream string, partition *string, aft
 	if err != nil {
 		return nil, nil, fmt.Errorf("read chain links: %w", err)
 	}
+	return collectLinks(ctx, db, stream, rows)
+}
+
+// pendingSinkLinksSQL reads, in one query, the links of a stream above each
+// of one sink's positions on it ($1 stream, $2 sink id, $3 limit): the
+// security_audit delivery has a position per tenant project, so reading
+// them partition by partition would cost a query per project on every send.
+const pendingSinkLinksSQL = `
+SELECT l.id, l.partition_key, l.since_epoch, l.break_sequence, l.acknowledged_at_epoch, l.acknowledged_at_sequence,
+       l.acknowledged_by_surrogate::text, l.reason, l.key_id, l.signature, l.created_at
+  FROM elitea_runtime.audit_chain_links l
+  JOIN elitea_runtime.audit_export_cursors c
+    ON c.stream = l.stream AND c.partition_key = l.partition_key AND c.sink_id = $2::uuid
+ WHERE l.stream = $1 AND l.id > c.last_link_id
+ ORDER BY l.id
+ LIMIT $3`
+
+// readSinkLinks reads the links none of a sink's positions on stream has
+// settled, across its partitions, oldest first.
+func readSinkLinks(ctx context.Context, db DB, stream, sinkID string) ([]chainLink, []Event, error) {
+	rows, err := db.Query(ctx, pendingSinkLinksSQL, stream, sinkID, maxLinksPerBatch)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read chain links: %w", err)
+	}
+	return collectLinks(ctx, db, stream, rows)
+}
+
+// collectLinks scans link rows and builds their events, resolving each
+// acknowledger.
+func collectLinks(ctx context.Context, db DB, stream string, rows pgx.Rows) ([]chainLink, []Event, error) {
 	links, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (chainLink, error) {
 		var l chainLink
 		err := row.Scan(&l.id, &l.partition, &l.sinceEpoch, &l.breakAt, &l.ackEpoch, &l.ackAt,

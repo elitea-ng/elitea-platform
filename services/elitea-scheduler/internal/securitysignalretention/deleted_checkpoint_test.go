@@ -6,17 +6,9 @@ import (
 	"testing"
 )
 
-// ADR-0058 E0.16b (issue 2642): a partition deleted without its final
-// checkpoint is counted once per process, however many passes see it, and
-// the counter is exposed from 0 so the first increase alerts.
-func TestTheUnconfirmedCounterCountsEachPartitionOnce(t *testing.T) {
-	c := &partitionCounter{seen: map[string]bool{}}
-	if !c.add("7") || c.add("7") || !c.add("8") {
-		t.Fatal("a partition was counted twice, or a new one not at all")
-	}
-	if c.value() != 2 {
-		t.Fatalf("value %d, want 2", c.value())
-	}
+// ADR-0058 E0.16b (issue 2642): the unconfirmed counter is exposed from 0,
+// so the first increase alerts, and is listed among the package's families.
+func TestTheUnconfirmedCounterIsExposed(t *testing.T) {
 	var out bytes.Buffer
 	WriteMetricsText(&out)
 	text := out.String()

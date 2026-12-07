@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -143,6 +144,12 @@ func (h *Handler) Reanchor(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&body); err != nil {
+		apierr.WriteStatus(w, http.StatusBadRequest, "the request body is not a valid re-anchor")
+		return
+	}
+	// One JSON object and nothing after it: a second value or trailing
+	// bytes make the body malformed, not ignorable.
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "the request body is not a valid re-anchor")
 		return
 	}

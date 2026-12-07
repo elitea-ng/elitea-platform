@@ -71,6 +71,8 @@ func TestReanchorRouteRefusals(t *testing.T) {
 		"no user":       {nil, ok, false, http.StatusForbidden},
 		"bad body":      {nil, `{"stream":`, true, http.StatusBadRequest},
 		"unknown field": {nil, `{"stream":"admin_audit","by":"me"}`, true, http.StatusBadRequest},
+		"trailing data": {nil, ok + `garbage`, true, http.StatusBadRequest},
+		"two objects":   {nil, ok + ok, true, http.StatusBadRequest},
 		"no reason":     {auditexport.ErrReanchorReasonRequired, ok, true, http.StatusBadRequest},
 		"out of range":  {auditexport.ErrReanchorOutOfRange, ok, true, http.StatusBadRequest},
 		"no open break": {auditexport.ErrReanchorNoOpenBreak, ok, true, http.StatusConflict},

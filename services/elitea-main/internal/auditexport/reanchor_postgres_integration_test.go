@@ -181,6 +181,22 @@ SELECT count(*) FROM elitea_runtime.audit_chain_links l
 		t.Fatal("the link was sent twice")
 	}
 
+	// Acknowledged at the head: the head event still carries the status, so
+	// the checkpoint vouching for it does too.
+	lastCheckpointStatus := func() string {
+		cps := one.checkpoints()
+		if len(cps) == 0 {
+			t.Fatal("no checkpoint")
+		}
+		return cps[len(cps)-1].Details.(CheckpointDetails).ChainStatus
+	}
+	if _, err := relay.Checkpoint(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := lastCheckpointStatus(), ChainStatusBrokenSince+strconv.FormatInt(planted, 10); got != want {
+		t.Fatalf("the checkpoint at the acknowledged head says %q, want %q", got, want)
+	}
+
 	// Rows after the acknowledged position carry no status (and the ones
 	// up to it kept the mark).
 	insertAudit(t, pool, 2, 0)
@@ -197,6 +213,13 @@ SELECT count(*) FROM elitea_runtime.audit_chain_links l
 		if e.Chain.Status != want {
 			t.Fatalf("sequence %d carries %q, want %q", seq, e.Chain.Status, want)
 		}
+	}
+	// Past the acknowledged position the checkpoint carries no status.
+	if _, err := relay.Checkpoint(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := lastCheckpointStatus(); got != "" {
+		t.Fatalf("the checkpoint past the acknowledged position says %q", got)
 	}
 
 	// A new break after the re-anchor raises and marks again.

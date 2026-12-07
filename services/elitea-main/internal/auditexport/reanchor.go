@@ -327,11 +327,13 @@ const listChainStateSQL = `
 SELECT stream, partition_key, status, since_epoch, broken_since_sequence, detected_at, coalesce(reason, ''),
        acknowledged_at_epoch, acknowledged_at_sequence, link_id
   FROM elitea_runtime.audit_export_chain_state
- ORDER BY detected_at DESC, stream, partition_key
+ ORDER BY (status = 'broken' AND acknowledged_at_sequence IS NULL) DESC, detected_at DESC, stream, partition_key
  LIMIT $1`
 
 // ChainState reads the open and acknowledged breaks (and unverifiable
-// positions), newest first, at most maxChainStateRows.
+// positions), at most maxChainStateRows: every open break first (the ones
+// an administrator can re-anchor, so the cap never hides one behind newer
+// acknowledged or unverifiable rows), then the rest, newest first.
 func (s *ReanchorService) ChainState(ctx context.Context) ([]ChainBreak, error) {
 	if s == nil || s.DB == nil {
 		return nil, ErrReanchorIncomplete

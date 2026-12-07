@@ -28,6 +28,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
@@ -59,6 +61,47 @@ SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
 // (shared 0309) and the checkpoint table (0337) from one without.
 const deletedCheckpointsPresentSQL = `SELECT to_regprocedure('elitea_runtime.security_signal_project_deleted(text)') IS NOT NULL
 	AND to_regclass('elitea_runtime.audit_export_checkpoints') IS NOT NULL`
+
+// endedPartitionsSQL lists the partitions of one operator sink ($1 name)
+// whose last checkpoint is the final "deleted" one and whose project is
+// still deleted.
+const endedPartitionsSQL = `
+SELECT p.partition_key
+  FROM elitea_runtime.audit_export_checkpoints p
+  JOIN elitea_runtime.audit_export_sinks k ON k.id = p.sink_id
+ WHERE p.stream = 'security_signal' AND k.origin = 'operator' AND k.name = $1
+   AND p.chain_status = 'deleted'
+   AND elitea_runtime.security_signal_project_deleted(p.partition_key)`
+
+// endedPartitions answers the signal partitions of sink whose chain ended
+// with a final checkpoint while their project is still deleted: the hourly
+// pass sends them nothing more. Other streams, and a database without the
+// project test, have none.
+func (r *AuditEventsRelay) endedPartitions(ctx context.Context, sink string) (map[string]bool, error) {
+	if r.spec.stream != StreamSecuritySignals {
+		return nil, nil
+	}
+	var present bool
+	if err := r.db.QueryRow(ctx, deletedCheckpointsPresentSQL).Scan(&present); err != nil {
+		return nil, fmt.Errorf("check the project deletion test: %w", err)
+	}
+	if !present {
+		return nil, nil
+	}
+	rows, err := r.db.Query(ctx, endedPartitionsSQL, sink)
+	if err != nil {
+		return nil, fmt.Errorf("read the ended partitions: %w", err)
+	}
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("read the ended partitions: %w", err)
+	}
+	out := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		out[k] = true
+	}
+	return out, nil
+}
 
 // DeletedCheckpoints sends the final checkpoints that are due, on the signal
 // stream only. It returns the number sent.

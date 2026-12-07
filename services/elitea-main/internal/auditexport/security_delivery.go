@@ -33,6 +33,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -61,7 +62,7 @@ ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 // securityPositionsSQL reads a sink's security_audit positions and its
 // counter ($1 sink name).
 const securityPositionsSQL = `
-SELECT c.sink_id::text, c.partition_key, c.last_id, c.last_link_id, k.delivery_seq_next
+SELECT c.sink_id::text, c.partition_key, c.last_id, k.delivery_seq_next
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
  WHERE c.stream = 'security_audit' AND k.origin = 'operator' AND k.name = $1
@@ -105,10 +106,13 @@ func (d securityDelivery) send(ctx context.Context, sink Sink, events []Event) e
 	for i, s := range sinks {
 		names[i], types[i] = s.Name(), sinkType(s.Name())
 	}
+	if err := checkSecurityChains(events); err != nil {
+		return err
+	}
 	var partitions []string
 	seen := map[string]bool{}
 	for _, e := range events {
-		p := securityPartition(e)
+		p := e.Chain.Partition
 		if !seen[p] {
 			seen[p] = true
 			partitions = append(partitions, p)
@@ -129,13 +133,28 @@ func (d securityDelivery) send(ctx context.Context, sink Sink, events []Event) e
 	return errors.Join(errs...)
 }
 
-// securityPartition is the position key of a security audit event: its chain
-// partition ("" for an event without one, which is never skipped).
-func securityPartition(e Event) string {
-	if e.Chain == nil {
-		return ""
+// errSecurityChainMissing refuses a security audit event without a usable
+// chain: every outbox row is chained (FromSecurityRecord always sets the
+// partition, a sequence of at least 1 and the hex hash), and a sink's
+// position skips what it settled by that chain position. An event without
+// one could not be skipped, so a retry for a sink that was down would send
+// it again to the healthy sinks; it is refused before anything is sent.
+var errSecurityChainMissing = errors.New("security audit event without a chain position")
+
+// checkSecurityChains checks every event of a batch has a chain partition,
+// a sequence and a decodable 32-byte hash, so the positions it settles are
+// exact.
+func checkSecurityChains(events []Event) error {
+	for _, e := range events {
+		c := e.Chain
+		if c == nil || c.Sequence < 1 || strings.TrimSpace(c.Partition) == "" {
+			return fmt.Errorf("%w: %s", errSecurityChainMissing, e.Ref())
+		}
+		if raw, err := hex.DecodeString(c.Hash); err != nil || len(raw) != 32 {
+			return fmt.Errorf("%w: %s has no valid chain hash", errSecurityChainMissing, e.Ref())
+		}
 	}
-	return e.Chain.Partition
+	return nil
 }
 
 // deliverTo sends one sink what it has not settled, under the sink lock.
@@ -160,7 +179,7 @@ func (d securityDelivery) deliverTo(ctx context.Context, sink Sink, events []Eve
 
 // securityPosition is one partition's position of a sink.
 type securityPosition struct {
-	lastID, lastLink int64
+	lastID int64
 }
 
 // settledPart is what a sink settled of one partition.
@@ -180,19 +199,17 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 		sinkID  string
 		counter int64
 		pos     = map[string]securityPosition{}
-		order   []string
 	)
 	for rows.Next() {
 		var (
 			p string
 			v securityPosition
 		)
-		if err := rows.Scan(&sinkID, &p, &v.lastID, &v.lastLink, &counter); err != nil {
+		if err := rows.Scan(&sinkID, &p, &v.lastID, &counter); err != nil {
 			rows.Close()
 			return fmt.Errorf("read positions: %w", err)
 		}
 		pos[p] = v
-		order = append(order, p)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -202,8 +219,8 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 		return ErrCursorMoved // the sink record went away between ensure and read
 	}
 
-	// Pending links first (every partition the sink has a position on),
-	// then the events above each partition's position.
+	// Pending links first (one query across the sink's partitions), then
+	// the events above each partition's position.
 	var (
 		batch      []Event
 		partOf     []string
@@ -211,25 +228,19 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 		linkCount  int
 		partitions []string
 	)
-	for _, p := range order {
-		if p == "" {
-			continue
-		}
-		part := p
-		links, linkEvents, err := readLinks(ctx, d.db, StreamSecurityAudit, &part, pos[p].lastLink)
-		if err != nil {
-			return err
-		}
-		for i := range links {
-			batch = append(batch, linkEvents[i])
-			partOf = append(partOf, p)
-			linkIDs = append(linkIDs, links[i].id)
-		}
+	links, linkEvents, err := readSinkLinks(ctx, d.db, StreamSecurityAudit, sinkID)
+	if err != nil {
+		return err
+	}
+	for i, l := range links {
+		batch = append(batch, linkEvents[i])
+		partOf = append(partOf, l.partition)
+		linkIDs = append(linkIDs, l.id)
 	}
 	linkCount = len(batch)
 	for _, e := range events {
-		p := securityPartition(e)
-		if e.Chain != nil && e.Chain.Sequence > 0 && e.Chain.Sequence <= pos[p].lastID {
+		p := e.Chain.Partition
+		if e.Chain.Sequence <= pos[p].lastID {
 			continue // this sink settled it on an earlier attempt of the batch
 		}
 		batch = append(batch, e)
@@ -263,11 +274,15 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 			sp.link = linkIDs[i]
 			continue
 		}
-		if c := batch[i].Chain; c != nil && c.Sequence > 0 {
-			seq := c.Sequence
-			sp.seq = &seq
-			sp.hash, _ = hex.DecodeString(c.Hash)
+		// checkSecurityChains vouched for the chain and its hash.
+		c := batch[i].Chain
+		seq := c.Sequence
+		sp.seq = &seq
+		hash, err := hex.DecodeString(c.Hash)
+		if err != nil {
+			return fmt.Errorf("record delivery: %s: %w", batch[i].Ref(), err)
 		}
+		sp.hash = hash
 	}
 	if err := d.record(ctx, sinkID, counter, counter+int64(settled), partitions, parts); err != nil {
 		if errors.Is(err, errSeqMoved) {

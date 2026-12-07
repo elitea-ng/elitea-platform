@@ -91,6 +91,31 @@ func TestADeletedProjectsPartitionGetsAFinalCheckpointBeforeItsRowsGo(t *testing
 			}
 		}
 	}
+
+	// The project comes back with the same id before the partition goes
+	// (its deletion record is gone): the chain continues, so the hourly
+	// pass checkpoints it again and that checkpoint replaces the final one.
+	if _, err := pool.Exec(ctx, `DELETE FROM centry.project_deletions WHERE project_id = 9011`); err != nil {
+		t.Fatal(err)
+	}
+	appendSignals(t, pool, 9011, 1)
+	if _, err := relay.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := relay.Checkpoint(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, sink := range []*keepingSink{one, two} {
+		cps := sink.checkpoints()
+		last := cps[len(cps)-1].Details.(CheckpointDetails)
+		if last.Partition != "9011" || last.ChainStatus == ChainStatusDeleted || last.Length == nil || *last.Length != 4 {
+			t.Fatalf("sink %s: the continued chain's checkpoint %+v", sink.name, last)
+		}
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.audit_export_checkpoints
+	 WHERE stream = 'security_signal' AND partition_key = '9011' AND chain_status = 'deleted'`); n != 0 {
+		t.Fatalf("%d final checkpoints still recorded for the continued chain", n)
+	}
 }
 
 // A sink whose position has not reached the partition's last signal gets no

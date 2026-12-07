@@ -68,11 +68,11 @@ func TestADeletedPartitionWaitsForTheFinalCheckpointOfEverySink(t *testing.T) {
 	}
 	// The other sink is deleted (its position goes with it): the partition goes.
 	exec(t, pool, `DELETE FROM elitea_runtime.audit_export_sinks WHERE name = 'two'`)
-	before := unconfirmedPartitions.value()
+	before := unconfirmedPartitions.Load()
 	if stats, err = sweeperAt(t, pool, within).SweepProjects(ctx); err != nil || stats.Rows != 4 || stats.Partitions != 1 {
 		t.Fatalf("every remaining sink confirmed: %+v %v", stats, err)
 	}
-	if unconfirmedPartitions.value() != before {
+	if unconfirmedPartitions.Load() != before {
 		t.Fatal("a confirmed deletion was counted as unconfirmed")
 	}
 }
@@ -93,13 +93,43 @@ func TestADownSinkDoesNotHoldTheDeletionPastTheGrace(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT created_at FROM centry.project_deletions WHERE project_id = 12`).Scan(&deletedAt); err != nil {
 		t.Fatal(err)
 	}
-	before := unconfirmedPartitions.value()
+	before := unconfirmedPartitions.Load()
 	stats, err := sweeperAt(t, pool, deletedAt.Add(73*time.Hour)).SweepProjects(ctx)
 	if err != nil || stats.Rows != 3 || stats.Partitions != 1 || stats.CheckpointHeld != 0 {
 		t.Fatalf("past the grace: %+v %v", stats, err)
 	}
-	if got := unconfirmedPartitions.value() - before; got != 1 {
+	if got := unconfirmedPartitions.Load() - before; got != 1 {
 		t.Fatalf("the unconfirmed counter moved by %d, want 1", got)
+	}
+	// Another pass finds nothing of the partition and counts nothing more.
+	if _, err := sweeperAt(t, pool, deletedAt.Add(74*time.Hour)).SweepProjects(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := unconfirmedPartitions.Load() - before; got != 1 {
+		t.Fatalf("after another pass the counter moved by %d, want 1", got)
+	}
+}
+
+// An administrator sink (not an operator sink) never gets a final checkpoint from
+// elitea-main, so it does not hold the partition and is not counted.
+func TestANonOperatorSinkDoesNotHold(t *testing.T) {
+	pool := newProjectDB(t)
+	withCheckpointTable(t, pool)
+	ctx := context.Background()
+	createProject(t, pool, 14)
+	insertEpoch(t, pool, "14", 1, 2, time.Now().Add(-time.Hour))
+	setHead(t, pool, "14", 1, 2, nil)
+	signalSink(t, pool, "admin-sink", true, "14", 1, 2)
+	delivered(t, pool, "admin-sink", "14", 2)
+	exec(t, pool, `UPDATE elitea_runtime.audit_export_sinks SET origin = 'administrator' WHERE name = 'admin-sink'`)
+	recordDeletion(t, pool, 14)
+	before := unconfirmedPartitions.Load()
+	stats, err := sweeperAt(t, pool, time.Now().Add(time.Hour)).SweepProjects(ctx)
+	if err != nil || stats.CheckpointHeld != 0 || stats.Partitions != 1 {
+		t.Fatalf("stats %+v %v", stats, err)
+	}
+	if unconfirmedPartitions.Load() != before {
+		t.Fatal("a non-operator sink was counted as unconfirmed")
 	}
 }
 
