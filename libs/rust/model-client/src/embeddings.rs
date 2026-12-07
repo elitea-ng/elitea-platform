@@ -62,6 +62,7 @@ use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use tokio::task::JoinSet;
+use tracing::Instrument as _;
 
 /// One request's vectors, in input order.
 type BatchResult = Result<Vec<Vec<f32>>, EngineError>;
@@ -345,7 +346,13 @@ impl EmbeddingClient {
                 let client = self.clone();
                 let stop = stop.clone();
                 let index = next;
-                tasks.spawn(async move { (index, client.embed_batch(batch, &stop).await) });
+                // Under the caller's span, so each batch's model request is
+                // a child of it in the caller's trace (a spawned task starts
+                // with no span of its own).
+                tasks.spawn(
+                    async move { (index, client.embed_batch(batch, &stop).await) }
+                        .instrument(tracing::Span::current()),
+                );
                 next += 1;
             }
             let Some(joined) = tasks.join_next().await else {

@@ -30,11 +30,13 @@
 //     its own choosing gets no span, and so cannot add a span name or an
 //     attribute value. (grpc-go never ends a span for a method the server
 //     does not serve either: it reports no End for it.)
-//   - The handlers record no metrics (E8.8 adds bounded gRPC metrics), so
-//     nothing here adds a series to the services' metrics listeners. This
-//     also removes the otelgrpc client series elitea-main's gateway client
-//     wrote since the meter provider was installed (E8.7, not yet released);
-//     the configuration docs say so.
+//   - The handlers record no otelgrpc metrics, so nothing here adds an
+//     otelgrpc series to the services' metrics listeners (this also removed
+//     the otelgrpc client series elitea-main's gateway client wrote once the
+//     meter provider was installed, E8.7). A server that opts in with
+//     WithServerMetrics gets the bounded series of package servermetrics
+//     (ADR-0058 E8.8) from this same handler: a call to a method compiled
+//     into the process, health calls excepted, by method and status code.
 //   - grpc.health.v1 calls get no span: probes would otherwise start a trace
 //     every few seconds.
 //   - With the trace export off (the no-op tracer provider observability.New
@@ -48,6 +50,7 @@ import (
 	"context"
 	"crypto/tls"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/otel"
@@ -60,8 +63,11 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/stats"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
 )
 
 // The only metadata keys a hop carries.
@@ -72,12 +78,21 @@ const (
 
 const healthServicePrefix = "/grpc.health.v1.Health/"
 
-// Option configures a handler. It exists for tests: production code passes
-// none, and the handlers then use the process's global tracer provider.
+// Option configures a handler. WithTracerProvider exists for tests;
+// WithServerMetrics is a server's opt-in to the server series.
 type Option func(*config)
 
 type config struct {
 	tracerProvider trace.TracerProvider
+	metrics        *servermetrics.RPC
+}
+
+// WithServerMetrics makes a server handler record every call to a method
+// compiled into the process (health calls excepted) on m: the request,
+// error and duration series of package servermetrics. A client handler
+// ignores it. A nil m records nothing.
+func WithServerMetrics(m *servermetrics.RPC) Option {
+	return func(c *config) { c.metrics = m }
 }
 
 // WithTracerProvider makes the handler start its spans on tp instead of the
@@ -99,7 +114,7 @@ func ClientOption(opts ...Option) grpc.DialOption {
 // NewServerHandler is the stats handler ServerOption installs.
 func NewServerHandler(opts ...Option) stats.Handler {
 	c := newConfig(opts)
-	return &handler{server: true, tracerProvider: c.tracerProvider,
+	return &handler{server: true, tracerProvider: c.tracerProvider, metrics: c.metrics,
 		inner: otelgrpc.NewServerHandler(c.otelgrpcOptions()...)}
 }
 
@@ -134,6 +149,15 @@ type handler struct {
 	inner          stats.Handler
 	server         bool
 	tracerProvider trace.TracerProvider // nil: the global one
+	metrics        *servermetrics.RPC   // nil: no server series
+}
+
+// metricsKey carries a served call's method and start to its End.
+type metricsKey struct{}
+
+type callMetrics struct {
+	method string
+	start  time.Time
 }
 
 // tracedKey marks a call whose TagRPC reached the otelgrpc handler, so
@@ -145,6 +169,11 @@ func (h *handler) TagRPC(ctx context.Context, info *stats.RPCTagInfo) context.Co
 	if strings.HasPrefix(info.FullMethodName, healthServicePrefix) || !knownMethod(info.FullMethodName) {
 		return ctx
 	}
+	if h.server && h.metrics != nil {
+		ctx = context.WithValue(ctx, metricsKey{}, callMetrics{
+			method: strings.TrimPrefix(info.FullMethodName, "/"), start: time.Now(),
+		})
+	}
 	if h.server && !verifiedPeer(ctx) {
 		ctx = withoutTraceMetadata(ctx)
 	}
@@ -155,6 +184,11 @@ func (h *handler) TagRPC(ctx context.Context, info *stats.RPCTagInfo) context.Co
 }
 
 func (h *handler) HandleRPC(ctx context.Context, rs stats.RPCStats) {
+	if end, ok := rs.(*stats.End); ok && h.metrics != nil {
+		if call, tagged := ctx.Value(metricsKey{}).(callMetrics); tagged {
+			h.metrics.Finished(ctx, call.method, status.Code(end.Error), time.Since(call.start))
+		}
+	}
 	if traced, _ := ctx.Value(tracedKey{}).(bool); traced {
 		h.inner.HandleRPC(ctx, rs)
 	}

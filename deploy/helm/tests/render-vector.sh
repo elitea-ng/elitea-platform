@@ -456,6 +456,37 @@ inside="$(render $COMPLETE \
 expect_refusal "rust indexing without elitea-main's vector client" "elitea-main's elitea-vector client" \
   --set worker.enabled=true --set vector.mainClient.enabled=false
 
+echo "== the metrics route (GET /metrics on the health port): the scraper only (ADR-0058 E8.10)"
+# Without networkPolicies.metricsFrom no rule names the scraper: the health
+# port keeps its probe-peer rule alone (none by default).
+health_rules() {
+  select_one "$1" NetworkPolicy elitea-vector-netpol \
+    '.spec.ingress[] | select(.ports[0].port == 9471) | .from[] | .namespaceSelector.matchLabels."kubernetes.io/metadata.name"' | tr '\n' ' '
+}
+[ -z "$(health_rules "$on")" ] \
+  && note "no metricsFrom, no probeFrom: nothing is admitted to the health port" \
+  || fail "the health port admits '$(health_rules "$on")' without metricsFrom or probeFrom"
+scraped="$(render $COMPLETE \
+  --set 'networkPolicies.metricsFrom[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=monitoring')"
+[ "$(health_rules "$scraped")" = "monitoring " ] \
+  && note "metricsFrom: the scraper is admitted to the health port (its /metrics route)" \
+  || fail "with metricsFrom the health port admits '$(health_rules "$scraped")', want 'monitoring '"
+# The peers' namespaces of every rule on the gRPC port (a constant after an
+# empty select would still print in yq, so the names are listed instead).
+grpc_namespaces="$(select_one "$scraped" NetworkPolicy elitea-vector-netpol '.spec.ingress[] | select(.ports[].port == 9470) | .from[] | .namespaceSelector.matchLabels."kubernetes.io/metadata.name"' | tr '\n' ' ')"
+case " $grpc_namespaces " in *" monitoring "*) false ;; *) true ;; esac \
+  && note "the scraper is not admitted to the gRPC port" \
+  || fail "the scraper is admitted to elitea-vector's gRPC port"
+both="$(render $COMPLETE \
+  --set 'networkPolicies.metricsFrom[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=monitoring' \
+  --set 'networkPolicies.probeFrom[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=probes')"
+[ "$(health_rules "$both")" = "probes monitoring " ] \
+  && note "probeFrom and metricsFrom: one rule each on the health port" \
+  || fail "with both peer lists the health port admits '$(health_rules "$both")', want 'probes monitoring '"
+[ "$(select_one "$on" Deployment elitea-vector '.spec.template.spec.containers[0].ports[] | .name + ":" + (.containerPort | tostring)' | grep -c ':9471$')" = "1" ] \
+  && note "the metrics route adds no container port: one health port" \
+  || fail "the health port is not declared exactly once"
+
 if [ "$failures" -ne 0 ]; then
   echo "render-vector: $failures failure(s)" >&2
   exit 1

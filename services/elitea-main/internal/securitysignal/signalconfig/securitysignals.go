@@ -32,7 +32,7 @@ import (
 )
 
 // SectionSecuritySignals is the security signal configuration section.
-const SectionSecuritySignals = "security_signals"
+const SectionSecuritySignals = platformconfig.SectionSecuritySignals
 
 // Keys of SectionSecuritySignals.
 const (
@@ -42,6 +42,7 @@ const (
 	KeySecuritySignalsContentLevelCeiling = "content_level_ceiling"
 	KeySecuritySignalsDefaultIdentityMode = "default_identity_mode"
 	KeySecuritySignalsAddressTruncation   = "address_truncation"
+	KeySecuritySignalsDisclosureText      = platformconfig.KeySecuritySignalsDisclosureText
 )
 
 // SecuritySignalKeys are the section's keys, in form order.
@@ -50,6 +51,7 @@ func SecuritySignalKeys() []string {
 		KeySecuritySignalsEnabledCategories, KeySecuritySignalsSeverityOverrides,
 		KeySecuritySignalsCoalescingWindow, KeySecuritySignalsContentLevelCeiling,
 		KeySecuritySignalsDefaultIdentityMode, KeySecuritySignalsAddressTruncation,
+		KeySecuritySignalsDisclosureText,
 	}
 }
 
@@ -111,6 +113,8 @@ type SecuritySignalSettings struct {
 	ContentLevelCeiling string
 	DefaultIdentityMode string
 	AddressTruncation   string
+	// DisclosureText is the sentence the sign-in pages show; "" shows none.
+	DisclosureText string
 }
 
 // bootDefaults holds the chart's boot defaults (SetBootDefaults), or nil
@@ -146,6 +150,7 @@ func DefaultSecuritySignalSettings() SecuritySignalSettings {
 		ContentLevelCeiling: cfg.ContentLevelCeiling,
 		DefaultIdentityMode: cfg.DefaultIdentityMode,
 		AddressTruncation:   cfg.AddressTruncation,
+		DisclosureText:      platformconfig.DefaultSecurityDisclosureText,
 	}
 }
 
@@ -179,6 +184,7 @@ func SecuritySignalSettingsFromValues(v platformconfig.Values) SecuritySignalSet
 	s.ContentLevelCeiling = enumOr(v, KeySecuritySignalsContentLevelCeiling, ContentLevels(), s.ContentLevelCeiling)
 	s.DefaultIdentityMode = enumOr(v, KeySecuritySignalsDefaultIdentityMode, IdentityModes(), s.DefaultIdentityMode)
 	s.AddressTruncation = enumOr(v, KeySecuritySignalsAddressTruncation, AddressTruncations(), s.AddressTruncation)
+	s.DisclosureText = platformconfig.SecurityDisclosureTextFromValues(v)
 	return s
 }
 
@@ -216,6 +222,8 @@ func ValidateSecuritySignalsValues(reg *securitysignal.Registry, values map[stri
 			reason = validateEnum(raw, IdentityModes())
 		case KeySecuritySignalsAddressTruncation:
 			reason = validateEnum(raw, AddressTruncations())
+		case KeySecuritySignalsDisclosureText:
+			reason = platformconfig.ValidateSecurityDisclosureText(raw)
 		}
 		if reason != "" {
 			return fmt.Sprintf("%q %s", key, reason)
