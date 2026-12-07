@@ -2464,6 +2464,8 @@
   "shared.ui.outputContractField.type.regex": "Regular expression",
   "shared.ui.radioButtonGroup.groupLabel": "Options",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "Full screen view",
+  "shared.ui.resizableDrawer.close": "Close",
+  "shared.ui.resizableDrawer.resize": "Resize {{name}}",
   "shared.ui.secretField.createSecret": "Create new secret",
   "shared.ui.secretField.hideValue": "Hide value",
   "shared.ui.secretField.modeToggleLabel": "Value type",

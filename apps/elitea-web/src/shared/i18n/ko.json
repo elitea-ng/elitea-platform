@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "버튼",
   "shared.ui.radioButtonGroup.groupLabel": "옵션",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "전체 화면 보기",
+  "shared.ui.resizableDrawer.close": "닫기",
+  "shared.ui.resizableDrawer.resize": "{{name}} 크기 조정",
   "shared.ui.secretField.createSecret": "새 시크릿 만들기",
   "shared.ui.secretField.hideValue": "값 숨기기",
   "shared.ui.secretField.modeToggleLabel": "값 유형",

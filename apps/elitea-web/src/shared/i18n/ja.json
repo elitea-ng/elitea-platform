@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "ボタン",
   "shared.ui.radioButtonGroup.groupLabel": "オプション",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "全画面表示",
+  "shared.ui.resizableDrawer.close": "閉じる",
+  "shared.ui.resizableDrawer.resize": "{{name}} のサイズを変更",
   "shared.ui.secretField.createSecret": "新しいシークレットを作成",
   "shared.ui.secretField.hideValue": "値を隠す",
   "shared.ui.secretField.modeToggleLabel": "値の種類",
