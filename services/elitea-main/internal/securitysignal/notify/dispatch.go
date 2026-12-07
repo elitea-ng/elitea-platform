@@ -44,6 +44,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -84,7 +85,9 @@ type DispatcherConfig struct {
 	Batch int
 	// Now is the clock that picks the rate counter's hour; nil means
 	// time.Now. Tests set it.
-	Now    func() time.Time
+	Now func() time.Time
+	// Meter receives the delivery counters; nil means the global meter.
+	Meter  metric.Meter
 	Logger *slog.Logger
 }
 
@@ -95,6 +98,7 @@ type Dispatcher struct {
 	overlap  time.Duration
 	batch    int
 	now      func() time.Time
+	metrics  dispatchMetrics
 	logger   *slog.Logger
 }
 
@@ -133,6 +137,7 @@ func NewDispatcher(cfg DispatcherConfig) (*Dispatcher, error) {
 	if d.now == nil {
 		d.now = time.Now
 	}
+	d.metrics = newDispatchMetrics(cfg.Meter)
 	if d.interval <= 0 {
 		d.interval = PollInterval
 	}
@@ -285,6 +290,7 @@ func (d *Dispatcher) page(ctx context.Context, from *position) (DispatchResult, 
 	if err != nil {
 		return DispatchResult{}, position{}, false, fmt.Errorf("security signal notification page: %w", err)
 	}
+	d.metrics.record(res)
 	return res, next, more, nil
 }
 

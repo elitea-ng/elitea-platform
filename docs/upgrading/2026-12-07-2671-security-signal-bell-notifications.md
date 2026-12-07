@@ -11,6 +11,10 @@
   use the new notification event type `security_signal`.
 - The cursor row is set to the time of the migration. Signals that were in
   the ledger before the upgrade are not notified.
+- New counters: `elitea_security_signal_notifications_delivered_total`
+  by `channel` and `kind`, and
+  `elitea_security_signal_notifications_suppressed_total` by `channel` and
+  `reason`.
 - New route: `POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run`
   (`platform.operations.manage`) runs one delivery pass.
 
