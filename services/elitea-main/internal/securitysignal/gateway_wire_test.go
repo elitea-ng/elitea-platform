@@ -37,6 +37,7 @@ type wireInput struct {
 		DocumentID     string `json:"document_id"`
 		SourceRecordID string `json:"source_record_id"`
 		Digest         string `json:"digest"`
+		URLHost        string `json:"url_host"`
 	} `json:"provenance"`
 	// AuthorClaim is the self_supplied claim ingest verifies (E1.18b).
 	AuthorClaim bool `json:"author_claim"`
@@ -82,7 +83,7 @@ func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
 			}
 			if p := c.Input.Provenance; p != nil {
 				want.Provenance = &InputProvenance{Kind: p.Kind, Toolkit: p.Toolkit, DocumentID: p.DocumentID,
-					SourceRecordID: p.SourceRecordID, Digest: p.Digest}
+					SourceRecordID: p.SourceRecordID, Digest: p.Digest, URLHost: p.URLHost}
 			}
 			if !reflect.DeepEqual(in, want) {
 				t.Fatalf("decoded\n%+v\nwant\n%+v", in, want)

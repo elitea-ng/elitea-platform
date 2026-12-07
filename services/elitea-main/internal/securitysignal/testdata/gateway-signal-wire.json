@@ -249,6 +249,31 @@
           "digest": "cd1:5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
         }
       }
+    },
+    {
+      "name": "a refused provider host with its destination (E3.5b)",
+      "subject": "gateway.security.signal.v1.egress_host_refused",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a81\",\"type\":\"egress.host_refused\",\"disposition\":\"blocked\",\"labels\":[\"reason:host-not-allowed\",\"credential_project:42\"],\"project_id\":7,\"execution_id\":\"exec-0193a1b2\",\"time\":\"2026-12-04T10:11:12.123456789Z\",\"origin\":\"server\",\"provenance\":{\"url_host\":\"llm.example.com:8443\"}}",
+      "input": {
+        "event_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a81",
+        "type": "egress.host_refused",
+        "disposition": "blocked",
+        "labels": [
+          "reason:host-not-allowed",
+          "credential_project:42"
+        ],
+        "project_id": 7,
+        "actor": {
+          "type": "unknown"
+        },
+        "execution_id": "exec-0193a1b2",
+        "time": "2026-12-04T10:11:12.123456789Z",
+        "origin": "server",
+        "provenance": {
+          "kind": "egress",
+          "url_host": "llm.example.com:8443"
+        }
+      }
     }
   ]
 }

@@ -17,12 +17,16 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/config"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/grpcapi"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
 
 // newGatewayGRPC builds the GatewayService listener. It refuses to build one
 // without mutual TLS or without a client allowlist: the listener is the only
 // way to the /llm surface, so either gap is a misconfiguration main() stops on.
-func newGatewayGRPC(cfg config.Config, llm, status http.Handler, logger *slog.Logger) (*grpcapi.Server, error) {
+//
+// signals publishes the allowlist's refusals as edge identity refusals
+// (ADR-0058 E2.4c, #2362); nil publishes nothing.
+func newGatewayGRPC(cfg config.Config, llm, status http.Handler, signals *signalpub.Publisher, logger *slog.Logger) (*grpcapi.Server, error) {
 	service, err := grpcapi.NewService(grpcapi.Config{LLM: llm, Status: status, Logger: logger})
 	if err != nil {
 		return nil, err
@@ -39,7 +43,7 @@ func newGatewayGRPC(cfg config.Config, llm, status http.Handler, logger *slog.Lo
 	if err != nil {
 		return nil, fmt.Errorf("GATEWAY_GRPC_CLIENTS: %w", err)
 	}
-	server, err := grpcapi.NewServer(cfg.GRPCAddr, tlsConfig, allow, service)
+	server, err := grpcapi.NewServer(cfg.GRPCAddr, tlsConfig, allow.WithSignals(signals), service)
 	if err != nil {
 		return nil, err
 	}

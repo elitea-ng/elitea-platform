@@ -56,6 +56,7 @@ import type {
 import type {
   AgentRunCaps,
   BatchEntitySettingsRequest,
+  ClientUpgradeRequiredResponse,
   EntitySettingsUpdateResponse,
   ErrorResponse,
   ExecutionSuspension,
@@ -64,6 +65,7 @@ import type {
   ExecutionSuspensionResume,
   GenerateProjectContextDraftRequest,
   ListProjectExecutionSuspensionsParams,
+  ListProjectSecuritySignalsParams,
   N400Response,
   N401Response,
   N403Response,
@@ -75,6 +77,8 @@ import type {
   ProjectContextDraft,
   RunCapOverride,
   RunCapOverrideRequest,
+  SecuritySignalDetail,
+  SecuritySignalList,
 } from "../model";
 
 import { eliteaFetch } from ".././mutator";
@@ -1403,6 +1407,551 @@ export function useResumeProjectExecutionSuspension<
     projectId,
     suspensionId,
     executionSuspensionResume,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listProjectSecuritySignalsResponse200 = {
+  data: SecuritySignalList;
+  status: 200;
+};
+
+export type listProjectSecuritySignalsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listProjectSecuritySignalsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listProjectSecuritySignalsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listProjectSecuritySignalsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listProjectSecuritySignalsResponseSuccess =
+  listProjectSecuritySignalsResponse200 & {
+    headers: Headers;
+  };
+export type listProjectSecuritySignalsResponseError = (
+  | listProjectSecuritySignalsResponse400
+  | listProjectSecuritySignalsResponse401
+  | listProjectSecuritySignalsResponse403
+  | listProjectSecuritySignalsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listProjectSecuritySignalsResponse =
+  | listProjectSecuritySignalsResponseSuccess
+  | listProjectSecuritySignalsResponseError;
+
+export const getListProjectSecuritySignalsUrl = (
+  projectId: string,
+  params?: ListProjectSecuritySignalsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ["severity"];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? "null" : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/security_signals/prompt_lib/${projectId}?${stringifiedParams}`
+    : `/elitea_core/security_signals/prompt_lib/${projectId}`;
+};
+
+/**
+ * The project security view (ADR-0058 decision 9, story E5.2a): this project's signals only, newest first, with cursor paging. The platform partition and other projects are never read. Requires `security.signals.project.view` in the project (the project admin).
+ * @summary List the security signals of a project
+ */
+export const listProjectSecuritySignals = async (
+  projectId: string,
+  params?: ListProjectSecuritySignalsParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listProjectSecuritySignalsResponse> => {
+  return eliteaFetch<listProjectSecuritySignalsResponse>(
+    getListProjectSecuritySignalsUrl(projectId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListProjectSecuritySignalsQueryKey = (
+  projectId: string,
+  params?: ListProjectSecuritySignalsParams,
+) => {
+  return [
+    `/elitea_core/security_signals/prompt_lib/${projectId}`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListProjectSecuritySignalsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  params?: ListProjectSecuritySignalsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListProjectSecuritySignalsQueryKey(projectId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listProjectSecuritySignals>>
+  > = ({ signal }) =>
+    listProjectSecuritySignals(projectId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListProjectSecuritySignalsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listProjectSecuritySignals>>
+>;
+export type ListProjectSecuritySignalsQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useListProjectSecuritySignals<
+  TData = Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  params: undefined | ListProjectSecuritySignalsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectSecuritySignals>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListProjectSecuritySignals<
+  TData = Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  params?: ListProjectSecuritySignalsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectSecuritySignals>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListProjectSecuritySignals<
+  TData = Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  params?: ListProjectSecuritySignalsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the security signals of a project
+ */
+
+export function useListProjectSecuritySignals<
+  TData = Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  projectId: string,
+  params?: ListProjectSecuritySignalsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectSecuritySignals>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListProjectSecuritySignalsQueryOptions(
+    projectId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getProjectSecuritySignalResponse200 = {
+  data: SecuritySignalDetail;
+  status: 200;
+};
+
+export type getProjectSecuritySignalResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type getProjectSecuritySignalResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getProjectSecuritySignalResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getProjectSecuritySignalResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getProjectSecuritySignalResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type getProjectSecuritySignalResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getProjectSecuritySignalResponseSuccess =
+  getProjectSecuritySignalResponse200 & {
+    headers: Headers;
+  };
+export type getProjectSecuritySignalResponseError = (
+  | getProjectSecuritySignalResponse400
+  | getProjectSecuritySignalResponse401
+  | getProjectSecuritySignalResponse403
+  | getProjectSecuritySignalResponse404
+  | getProjectSecuritySignalResponse426
+  | getProjectSecuritySignalResponse503
+) & {
+  headers: Headers;
+};
+
+export type getProjectSecuritySignalResponse =
+  | getProjectSecuritySignalResponseSuccess
+  | getProjectSecuritySignalResponseError;
+
+export const getGetProjectSecuritySignalUrl = (
+  projectId: string,
+  signalId: string,
+) => {
+  return `/elitea_core/security_signals/prompt_lib/${projectId}/${signalId}`;
+};
+
+/**
+ * The project security view's detail and the mobile signal screen (ADR-0058 stories E5.2a and E5.16). A signal of another project, or of the platform partition, answers 404. Requires `security.signals.project.view` in the project.
+ * @summary Read one security signal of a project
+ */
+export const getProjectSecuritySignal = async (
+  projectId: string,
+  signalId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getProjectSecuritySignalResponse> => {
+  return eliteaFetch<getProjectSecuritySignalResponse>(
+    getGetProjectSecuritySignalUrl(projectId, signalId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetProjectSecuritySignalQueryKey = (
+  projectId: string,
+  signalId: string,
+) => {
+  return [
+    `/elitea_core/security_signals/prompt_lib/${projectId}/${signalId}`,
+  ] as const;
+};
+
+export const getGetProjectSecuritySignalQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  signalId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetProjectSecuritySignalQueryKey(projectId, signalId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getProjectSecuritySignal>>
+  > = ({ signal }) =>
+    getProjectSecuritySignal(projectId, signalId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      signalId !== null &&
+      signalId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetProjectSecuritySignalQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProjectSecuritySignal>>
+>;
+export type GetProjectSecuritySignalQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | ErrorResponse
+  | ClientUpgradeRequiredResponse;
+
+export function useGetProjectSecuritySignal<
+  TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  signalId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSecuritySignal>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectSecuritySignal<
+  TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  signalId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectSecuritySignal>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectSecuritySignal<
+  TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  signalId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read one security signal of a project
+ */
+
+export function useGetProjectSecuritySignal<
+  TData = Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  signalId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectSecuritySignal>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetProjectSecuritySignalQueryOptions(
+    projectId,
+    signalId,
     options,
   );
 

@@ -95,6 +95,7 @@ import (
 	v2runevidence "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/runevidence"
 	v2safety "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/safety"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/sharedchat"
 	v2skillpublish "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skillpublish"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
@@ -152,6 +153,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit/accessevent"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -958,6 +960,11 @@ type RouterConfig struct {
 	// composition root builds it over the same gate the runtime admission
 	// checks. The routes are always mounted; nil answers 503 on each.
 	ExecutionSuspensions *v2safety.Handler
+	// SecuritySignalStore is the store behind the security signal read API
+	// (ADR-0058 E5.2a, issue 2404). nil reads the ledger through Pool (the
+	// production composition); tests set a fake. With neither, the routes
+	// answer 503.
+	SecuritySignalStore v2security.Store
 	// SuspensionService is the kill switch service behind it. The Marketplace
 	// yank uses it to suspend the agents that hold a yanked version when a
 	// platform administrator asks (ADR-0051 decision 4). nil leaves the yank
@@ -2938,6 +2945,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				append([]admin.Option{
 					admin.WithMemoryUserJournal(memoryUserJournal),
 					admin.WithSignalEraser(cfg.SecuritySignalEraser),
+					// A deleted person leaves every security signal
+					// notification route (ADR-0058 E5.6a, shared 0338).
+					admin.WithRouteRecipientEraser(notify.RecipientEraser{}),
 					admin.WithPermissionResolver(permissionResolver),
 					admin.WithMaintenanceState(cfg.MaintenanceState),
 					admin.WithToolkitRegistry(cfg.ToolkitRegistry),
@@ -3813,6 +3823,19 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(suspend).Get(v2safety.AdminPath, suspensions.AdminList)
 					r.With(suspend).Post(v2safety.AdminPath, suspensions.AdminCreate)
 					r.With(suspend).Post(v2safety.AdminResumePath, suspensions.AdminResume)
+				}
+
+				// The security signal read API, central surface (ADR-0058
+				// E5.2a, issue 2404): every project and the platform
+				// partition, behind security.signals.view in the
+				// administration mode (shared 0327). Reads: no audit row, no
+				// elevation action entry (decision 8 rule 7 denies only
+				// manage, export and reidentify actions).
+				{
+					signals := securitySignalHandler(cfg)
+					view := central(v2security.PermissionView)
+					r.With(view).Get(v2security.AdminListPath, signals.AdminList)
+					r.With(view).Get(v2security.AdminDetailPath, signals.AdminDetail)
 				}
 
 				// The cross-project agent registry (ADR-0040 decision 1),
@@ -6086,6 +6109,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(suspend).Post(v2safety.ProjectPath, suspensions.ProjectCreate)
 					r.With(suspend).Post(v2safety.ProjectResumePath, suspensions.ProjectResume)
 				}
+				// The security signal read API, project surface (ADR-0058
+				// E5.2a, issue 2404): the path project's partition only,
+				// behind security.signals.project.view resolved in the
+				// project. The handler filters by the path project in SQL.
+				{
+					signals := securitySignalHandler(cfg)
+					view := projectPermission(v2security.PermissionProjectView)
+					r.With(view).Get(v2security.ProjectListPath, signals.ProjectList)
+					r.With(view).Get(v2security.ProjectDetailPath, signals.ProjectDetail)
+				}
 				r.With(requireProjectContextView).Get(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Get)
 				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).
 					Put(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Put)
@@ -7057,6 +7090,15 @@ func newProjectCloudExecutorHandler(pool *pgxpool.Pool) *v2projectcloudexecutor.
 		return v2projectcloudexecutor.NewHandler(nil)
 	}
 	return v2projectcloudexecutor.NewHandler(service)
+}
+
+// securitySignalHandler is the security signal read API over the configured
+// store, or over the ledger in cfg.Pool.
+func securitySignalHandler(cfg RouterConfig) *v2security.Handler {
+	if cfg.SecuritySignalStore != nil {
+		return v2security.NewHandler(cfg.SecuritySignalStore)
+	}
+	return v2security.NewHandler(v2security.NewPostgresStore(cfg.Pool))
 }
 
 // safetyPermission is the kill switch's grant (shared 0194).

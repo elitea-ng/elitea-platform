@@ -28,6 +28,7 @@ import (
 	v2mandateattachments "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mandateattachments"
 	v2retention "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/retention"
 	v2safety "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/safety"
+	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -143,6 +144,9 @@ func ComposedRouter() (Composed, error) {
 		SharedChatTranscript:   dbrepos.NewSharedChatLinksRepo(pool),
 		NativeClients:          nativeauth.NewRegistry(nil, pool),
 		NativeStore:            nativeauth.NewStore(pool, nativeauth.Config{}),
+		// The security signal read API (ADR-0058 E5.2a) over the refused
+		// pool, as cmd/elitea-main composes it over the real one.
+		SecuritySignalStore: v2security.NewPostgresStore(pool),
 		// No database holds a maintenance window here: a variant with
 		// Maintenance set opens one for its own requests.
 		MaintenanceState: MaintenanceState,

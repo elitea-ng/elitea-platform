@@ -1580,12 +1580,22 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// chain checkpoint of a partition vouched for (issue 2663, ADR-0058
 	// E4.8b). No index beyond its key, no permission.
 	//
+	// 338: shared/0338_security_signal_notification_routes.sql, the tables
+	// elitea_runtime.security_signal_notification_routes,
+	// security_signal_notification_deliveries (primary key route, signal,
+	// recipient, channel: the idempotency key of a delivery) and
+	// security_signal_notification_counters (per route, recipient, hour and
+	// class), and the one default route (high and critical of medium
+	// confidence or above, floor-type and derived signals, to the holders of
+	// security.signals.view, bell and email, cap 20) seeded once (issue 2408,
+	// ADR-0058 E5.6a). No permission.
+	//
 	// 339: shared/0339_security_contact_mail_outbox.sql, the table
 	// elitea_runtime.security_contact_mail_outbox: one row per new ledger
 	// row of a floor type while the security contact is set, leased by the
 	// contact mail dispatcher and deleted once its mail was sent or its
 	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
-	// only. No permission (0338 belongs to other open work).
+	// only. No permission.
 	require.EqualValues(t, 339, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
