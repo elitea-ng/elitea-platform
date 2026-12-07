@@ -7842,15 +7842,82 @@ fn redact_internal_urls(input: &str) -> String {
     out
 }
 
+fn match_kv_redaction(input: &str, i: usize, key: &[u8]) -> Option<(usize, &'static str, usize)> {
+    let bytes = input.as_bytes();
+    let after_key = i + key.len();
+    let mut key_end = after_key;
+    let quoted_key = key_end < bytes.len()
+        && matches!(bytes[key_end], b'"' | b'\'')
+        && i > 0
+        && bytes[i - 1] == bytes[key_end];
+    if quoted_key {
+        key_end += 1;
+    }
+    if key_end >= bytes.len() || bytes[key_end].is_ascii_alphanumeric() || bytes[key_end] == b'_' {
+        return None;
+    }
+    let mut p = key_end;
+    while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
+        p += 1;
+    }
+    if p >= bytes.len() || !matches!(bytes[p], b'=' | b':') {
+        return None;
+    }
+    let mut val_start = p + 1;
+    while val_start < bytes.len() && matches!(bytes[val_start], b' ' | b'\t') {
+        val_start += 1;
+    }
+    if val_start >= bytes.len()
+        || input[val_start..].starts_with("[REDACTED")
+        || input[val_start..].starts_with("\"[REDACTED")
+        || input[val_start..].starts_with("'[REDACTED")
+    {
+        return None;
+    }
+    let val_end = if matches!(bytes[val_start], b'"' | b'\'') {
+        let quote = bytes[val_start];
+        let mut q = val_start + 1;
+        while q < bytes.len() && bytes[q] != quote && bytes[q] != b'\n' {
+            q += 1;
+        }
+        if q < bytes.len() && bytes[q] == quote {
+            q + 1
+        } else {
+            q
+        }
+    } else {
+        let mut u = val_start;
+        while u < bytes.len()
+            && !bytes[u].is_ascii_whitespace()
+            && !matches!(bytes[u], b',' | b';' | b')' | b']' | b'}')
+        {
+            u += 1;
+        }
+        u
+    };
+    if val_end > val_start {
+        let replacement = if quoted_key && bytes[p] == b':' {
+            ":\"[REDACTED]\""
+        } else {
+            "=[REDACTED]"
+        };
+        Some((key_end, replacement, val_end))
+    } else {
+        None
+    }
+}
+
 fn redact_bearer_and_kv(input: &str) -> String {
     const AUTH_SCHEMES: [&[u8]; 2] = [b"bearer", b"basic"];
-    const KV_KEYS: [&[u8]; 8] = [
+    const KV_KEYS: [&[u8]; 10] = [
         b"password",
         b"passwd",
         b"pwd",
         b"secret",
         b"api_key",
         b"apikey",
+        b"access_token",
+        b"refresh_token",
         b"token",
         b"authorization",
     ];
@@ -7883,52 +7950,14 @@ fn redact_bearer_and_kv(input: &str) -> String {
                     }
                 }
             }
-            if let Some(key) = KV_KEYS.iter().find(|k| has_ascii_prefix_ci(input, i, k)) {
-                let after_key = i + key.len();
-                if after_key < bytes.len()
-                    && !(bytes[after_key].is_ascii_alphanumeric() || bytes[after_key] == b'_')
-                {
-                    let mut p = after_key;
-                    while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
-                        p += 1;
-                    }
-                    if p < bytes.len() && matches!(bytes[p], b'=' | b':') {
-                        let mut val_start = p + 1;
-                        while val_start < bytes.len() && matches!(bytes[val_start], b' ' | b'\t') {
-                            val_start += 1;
-                        }
-                        if val_start < bytes.len() && !input[val_start..].starts_with("[REDACTED") {
-                            let val_end = if matches!(bytes[val_start], b'"' | b'\'') {
-                                let quote = bytes[val_start];
-                                let mut q = val_start + 1;
-                                while q < bytes.len() && bytes[q] != quote && bytes[q] != b'\n' {
-                                    q += 1;
-                                }
-                                if q < bytes.len() && bytes[q] == quote {
-                                    q + 1
-                                } else {
-                                    q
-                                }
-                            } else {
-                                let mut u = val_start;
-                                while u < bytes.len()
-                                    && !bytes[u].is_ascii_whitespace()
-                                    && !matches!(bytes[u], b',' | b';' | b')' | b']' | b'}')
-                                {
-                                    u += 1;
-                                }
-                                u
-                            };
-                            if val_end > val_start {
-                                out.push_str(&input[last..after_key]);
-                                out.push_str("=[REDACTED]");
-                                i = val_end;
-                                last = val_end;
-                                continue;
-                            }
-                        }
-                    }
-                }
+            if let Some(key) = KV_KEYS.iter().find(|k| has_ascii_prefix_ci(input, i, k))
+                && let Some((key_end, replacement, val_end)) = match_kv_redaction(input, i, key)
+            {
+                out.push_str(&input[last..key_end]);
+                out.push_str(replacement);
+                i = val_end;
+                last = val_end;
+                continue;
             }
         }
         i += input[i..].chars().next().map_or(1, char::len_utf8);
@@ -8076,48 +8105,94 @@ fn redact_stack_trace_lines(input: &str) -> String {
     filtered.join("\n").trim().to_owned()
 }
 
+fn is_jwt_segment_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')
+}
+
+fn match_jwt_end(
+    bytes: &[u8],
+    start: usize,
+    no_dot_before: &mut usize,
+    last_failed_dot: &mut usize,
+) -> Option<usize> {
+    if start < *no_dot_before || !bytes.get(start..)?.starts_with(b"eyJ") {
+        return None;
+    }
+    let mut p = start + 3;
+    while p < bytes.len() && is_jwt_segment_byte(bytes[p]) {
+        p += 1;
+    }
+    if bytes.get(p) != Some(&b'.') {
+        *no_dot_before = p.saturating_add(1);
+        return None;
+    }
+    if p - (start + 3) < 8 || p == *last_failed_dot {
+        return None;
+    }
+    let dot1 = p;
+    p += 1;
+    let seg2_start = p;
+    while p < bytes.len() && is_jwt_segment_byte(bytes[p]) {
+        p += 1;
+    }
+    if p - seg2_start < 8 || bytes.get(p) != Some(&b'.') {
+        *last_failed_dot = dot1;
+        return None;
+    }
+    p += 1;
+    while p < bytes.len() && is_jwt_segment_byte(bytes[p]) {
+        p += 1;
+    }
+    Some(p)
+}
+
 fn redact_token_prefixes(input: &str) -> String {
     const PREFIXES: [&str; 7] = ["sk-", "ghp_", "gho_", "github_pat_", "xox", "AKIA", "AIza"];
     let bytes = input.as_bytes();
     let mut out = String::with_capacity(input.len());
     let mut i = 0;
     let mut last = 0;
+    let mut no_dot_before = 0;
+    let mut last_failed_dot = usize::MAX;
     while i < bytes.len() {
         if word_boundary_before(bytes, i) {
-            let mut matched_end = None;
-            for prefix in PREFIXES {
-                if input[i..].starts_with(prefix) {
-                    let rest = &input[i + prefix.len()..];
-                    let valid_prefix = match prefix {
-                        "xox" => {
-                            rest.as_bytes()
-                                .first()
-                                .is_some_and(|b| matches!(b, b'b' | b'a' | b'p' | b'r' | b's'))
-                                && rest.as_bytes().get(1) == Some(&b'-')
+            let mut matched_end = match_jwt_end(bytes, i, &mut no_dot_before, &mut last_failed_dot);
+            if matched_end.is_none() {
+                for prefix in PREFIXES {
+                    if input[i..].starts_with(prefix) {
+                        let rest = &input[i + prefix.len()..];
+                        let valid_prefix = match prefix {
+                            "xox" => {
+                                rest.as_bytes()
+                                    .first()
+                                    .is_some_and(|b| matches!(b, b'b' | b'a' | b'p' | b'r' | b's'))
+                                    && rest.as_bytes().get(1) == Some(&b'-')
+                            }
+                            _ => true,
+                        };
+                        if !valid_prefix {
+                            continue;
                         }
-                        _ => true,
-                    };
-                    if !valid_prefix {
-                        continue;
-                    }
-                    let mut end = i + prefix.len();
-                    while end < bytes.len()
-                        && (bytes[end].is_ascii_alphanumeric() || matches!(bytes[end], b'_' | b'-'))
-                    {
-                        end += 1;
-                    }
-                    let tail_len = end - (i + prefix.len());
-                    let enough = match prefix {
-                        "sk-" => tail_len >= 8,
-                        "ghp_" | "gho_" | "github_pat_" => tail_len >= 10,
-                        "xox" => tail_len >= 6,
-                        "AKIA" => tail_len >= 16,
-                        "AIza" => tail_len >= 20,
-                        _ => false,
-                    };
-                    if enough {
-                        matched_end = Some(end);
-                        break;
+                        let mut end = i + prefix.len();
+                        while end < bytes.len()
+                            && (bytes[end].is_ascii_alphanumeric()
+                                || matches!(bytes[end], b'_' | b'-'))
+                        {
+                            end += 1;
+                        }
+                        let tail_len = end - (i + prefix.len());
+                        let enough = match prefix {
+                            "sk-" => tail_len >= 8,
+                            "ghp_" | "gho_" | "github_pat_" => tail_len >= 10,
+                            "xox" => tail_len >= 6,
+                            "AKIA" => tail_len >= 16,
+                            "AIza" => tail_len >= 20,
+                            _ => false,
+                        };
+                        if enough {
+                            matched_end = Some(end);
+                            break;
+                        }
                     }
                 }
             }
@@ -8133,6 +8208,22 @@ fn redact_token_prefixes(input: &str) -> String {
     }
     out.push_str(&input[last..]);
     out
+}
+
+fn is_sensitive_tool_error_key(key: &str) -> bool {
+    matches!(
+        key.trim().to_ascii_lowercase().as_str(),
+        "password"
+            | "passwd"
+            | "pwd"
+            | "secret"
+            | "api_key"
+            | "apikey"
+            | "token"
+            | "authorization"
+            | "access_token"
+            | "refresh_token"
+    )
 }
 
 pub(crate) fn redact_tool_error_text(raw: &str, max_bytes: usize) -> String {
@@ -8151,7 +8242,21 @@ fn redact_tool_error_json(value: &Value) -> Value {
     match value {
         Value::Object(map) => Value::Object(
             map.iter()
-                .map(|(k, v)| (k.replace('\0', ""), redact_tool_error_json(v)))
+                .map(|(k, v)| {
+                    let clean_key = k.replace('\0', "");
+                    let next = if is_sensitive_tool_error_key(&clean_key) {
+                        match v {
+                            Value::String(s) if !s.trim().is_empty() => {
+                                Value::String("[REDACTED]".to_owned())
+                            }
+                            Value::String(_) => Value::String(String::new()),
+                            other => redact_tool_error_json(other),
+                        }
+                    } else {
+                        redact_tool_error_json(v)
+                    };
+                    (clean_key, next)
+                })
                 .collect(),
         ),
         Value::Array(items) => Value::Array(items.iter().map(redact_tool_error_json).collect()),

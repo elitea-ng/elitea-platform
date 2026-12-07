@@ -113,7 +113,7 @@ use serde_json::{Value, json};
 use crate::graph::fanout_budget;
 use crate::host::HostError;
 
-pub use child::{ChildTools, ChildToolset, WritableTool};
+pub use child::{BudgetedLlm, ChildTools, ChildToolset, Counters, WritableTool};
 pub use profile::{Brief, CheckedBrief, Excerpt, Profile, SUBAGENT_MODEL_NOT_ALLOWED, SpawnRecord};
 
 /// Details of an interactive tool confirmation pause raised inside a child run
@@ -128,6 +128,12 @@ pub struct ChildPause {
     pub confirmation_event: Event,
     pub card: Option<Value>,
     pub session_events: Vec<Event>,
+    pub depth: u32,
+    pub isolated: bool,
+    pub requested_tools: Option<Vec<String>>,
+    pub ancestor_tools: Vec<Vec<String>>,
+    pub remaining_steps: u32,
+    pub remaining_input_tokens: u64,
 }
 
 impl ChildPause {

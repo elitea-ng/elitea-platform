@@ -776,6 +776,8 @@ impl OrdinaryNativeAgentAssembler {
                         tool_call_confirmation,
                         pause_tx,
                         child_models: std::sync::Mutex::default(),
+                        grant: grant.clone(),
+                        excluded: excluded.iter().cloned().collect(),
                     });
                     let toolset = super::subagents::toolset_from_arc(
                         Arc::clone(&host),

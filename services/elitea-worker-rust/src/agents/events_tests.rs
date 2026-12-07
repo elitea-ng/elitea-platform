@@ -3501,3 +3501,80 @@ fn assert_status_failed_tool_preserves_description(projector: &mut AgentEventPro
         .expect("status=failed tool_output");
     assert!(tool_output_obj.contains("Database permission denied on table orders"));
 }
+
+#[test]
+fn failed_tool_error_redacts_bare_jwt_and_json_keyed_secrets() {
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))
+        .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
+    let call = event(
+        "tool-start-jwt",
+        1,
+        false,
+        false,
+        vec![Part::FunctionCall {
+            name: "api_call".to_owned(),
+            args: json!({"url": "https://api.example.com/v1"}),
+            id: Some("call-err-jwt".to_owned()),
+            thought_signature: None,
+        }],
+    );
+    projector.project(&call).expect("project call");
+
+    let failed = event(
+        "tool-fail-jwt",
+        2,
+        false,
+        false,
+        vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                "api_call",
+                json!({
+                    "status": "error",
+                    "message": format!(r#"upstream rejected {jwt} after {{"api_key":"topsecret_val","access_token":"tok_abc123"}}"#),
+                    "details": {
+                        "api_key": "raw_api_key_sentinel",
+                        "token": "shorttok",
+                        "Authorization": "custom_opaque_header",
+                        "refresh_token": "refresh_sentinel_99"
+                    }
+                }),
+            ),
+            id: Some("call-err-jwt".to_owned()),
+            annotations: None,
+        }],
+    );
+    let projected: Vec<Value> = projector
+        .project(&failed)
+        .expect("project jwt/json error")
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+    assert_eq!(projected[0]["type"], "agent_tool_error");
+    let tool_output = projected[0]["response_metadata"]["tool_output"]
+        .as_str()
+        .expect("tool_output");
+    let err_summary = projected[0]["response_metadata"]["error"]
+        .as_str()
+        .expect("error summary");
+    for sentinel in [
+        jwt,
+        "topsecret_val",
+        "tok_abc123",
+        "raw_api_key_sentinel",
+        "shorttok",
+        "custom_opaque_header",
+        "refresh_sentinel_99",
+    ] {
+        assert!(
+            !tool_output.contains(sentinel) && !err_summary.contains(sentinel),
+            "secret sentinel {sentinel} leaked in tool_output={tool_output} err={err_summary}"
+        );
+    }
+    let parsed: Value = serde_json::from_str(tool_output).expect("tool_output json");
+    assert_eq!(parsed["details"]["api_key"], "[REDACTED]");
+    assert_eq!(parsed["details"]["token"], "[REDACTED]");
+    assert_eq!(parsed["details"]["Authorization"], "[REDACTED]");
+    assert_eq!(parsed["details"]["refresh_token"], "[REDACTED]");
+}

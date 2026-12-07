@@ -2193,10 +2193,10 @@ func currentAgentNilIfEmpty(value string) any {
 
 var (
 	toolErrorBearerPattern      = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{4,}`)
-	toolErrorTokenPrefixPattern = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})`)
+	toolErrorTokenPrefixPattern = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*)`)
 	toolErrorPEMPattern         = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----`)
 	toolErrorDSNPattern         = regexp.MustCompile(`(?i)\b(?:postgres(?:ql)?|mysql|redis|rediss|amqp|amqps|mongodb(?:\+srv)?)://[^\s"'` + "`" + `<>]+`)
-	toolErrorSecretKVPattern    = regexp.MustCompile(`(?i)\b(password|passwd|pwd|secret|api_key|apikey|token|authorization)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)`)
+	toolErrorSecretKVPattern    = regexp.MustCompile(`(?i)(["']?\b(?:password|passwd|pwd|secret|api_key|apikey|token|authorization|access_token|refresh_token)\b["']?)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)`)
 	toolErrorURLPattern         = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>]+`)
 	toolErrorSQLPattern         = regexp.MustCompile(`(?i)\b(?:SELECT\s+.+?\s+FROM\s+|INSERT\s+INTO\s+|UPDATE\s+[a-z0-9_."]+\s+SET\s+|DELETE\s+FROM\s+|CREATE\s+TABLE\s+|ALTER\s+TABLE\s+|DROP\s+TABLE\s+)[^\n;]*`)
 	toolErrorStackLinePattern   = regexp.MustCompile(`(?i)^\s*(?:Traceback \(most recent call last\):|File ".*", line \d+|goroutine \d+ \[|at .+\(.*:\d+.*\)|\d+:\s+0x[0-9a-f]+|stack backtrace:|runtime/debug\.|panic:)`)
@@ -2290,12 +2290,32 @@ func sanitizeToolErrorText(raw string) string {
 	return truncateUTF8Bytes(out, maxToolErrorOutputBytes)
 }
 
+func isSensitiveToolErrorJSONKey(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case "password", "passwd", "pwd", "secret", "api_key", "apikey", "token", "authorization", "access_token", "refresh_token":
+		return true
+	default:
+		return false
+	}
+}
+
 func sanitizeToolErrorJSONValue(value any) any {
 	switch typed := value.(type) {
 	case map[string]any:
 		out := make(map[string]any, len(typed))
 		for k, v := range typed {
-			out[strings.ReplaceAll(k, "\x00", "")] = sanitizeToolErrorJSONValue(v)
+			cleanKey := strings.ReplaceAll(k, "\x00", "")
+			if isSensitiveToolErrorJSONKey(cleanKey) {
+				if strVal, ok := v.(string); ok {
+					if strings.TrimSpace(strVal) == "" {
+						out[cleanKey] = ""
+					} else {
+						out[cleanKey] = "[REDACTED]"
+					}
+					continue
+				}
+			}
+			out[cleanKey] = sanitizeToolErrorJSONValue(v)
 		}
 		return out
 	case []any:

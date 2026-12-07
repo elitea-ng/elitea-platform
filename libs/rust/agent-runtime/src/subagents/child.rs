@@ -149,7 +149,7 @@ impl ChildToolset {
 
     /// Offer only tools that every ancestor's `profile.tools` names.
     #[must_use]
-    pub(super) fn with_ancestors(mut self, ancestors: Vec<Arc<Vec<RequestedTool>>>) -> Self {
+    pub fn with_ancestors(mut self, ancestors: Vec<Arc<Vec<RequestedTool>>>) -> Self {
         self.ancestors = ancestors;
         self
     }
@@ -219,19 +219,52 @@ impl Toolset for ChildToolset {
 
 /// A child's token counts.
 #[derive(Default)]
-pub(super) struct Counters {
+pub struct Counters {
     input: AtomicU64,
     output: AtomicU64,
     steps: AtomicU32,
 }
 
+impl Counters {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    #[must_use]
+    pub fn input_tokens(&self) -> u64 {
+        self.input.load(Ordering::SeqCst)
+    }
+
+    #[must_use]
+    pub fn output_tokens(&self) -> u64 {
+        self.output.load(Ordering::SeqCst)
+    }
+
+    #[must_use]
+    pub fn steps(&self) -> u32 {
+        self.steps.load(Ordering::SeqCst)
+    }
+}
+
 /// The child's model: stops the child once its input tokens reach the
 /// budget, before the next call (so the budget is a ceiling one call may
 /// cross, never a second one).
-struct BudgetedLlm {
+pub struct BudgetedLlm {
     inner: Arc<dyn Llm>,
     counters: Arc<Counters>,
     budget: u64,
+}
+
+impl BudgetedLlm {
+    #[must_use]
+    pub fn new(inner: Arc<dyn Llm>, counters: Arc<Counters>, budget: u64) -> Self {
+        Self {
+            inner,
+            counters,
+            budget,
+        }
+    }
 }
 
 #[async_trait]
@@ -295,6 +328,11 @@ struct Shared {
     state: Mutex<State>,
     status: watch::Sender<ChildStatus>,
     counters: Arc<Counters>,
+    isolated: bool,
+    steps_budget: u32,
+    token_budget: u64,
+    requested_tools: Option<Vec<String>>,
+    ancestor_tools: Vec<Vec<String>>,
     inbox: Mutex<Option<mpsc::UnboundedSender<String>>>,
     abort: Mutex<Option<AbortHandle>>,
     /// The registry of this child's own children, when it may start some
@@ -695,6 +733,11 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
     if let Some(config) = host.generation_config(model_name.as_deref()) {
         builder = builder.generate_content_config(config);
     }
+    let requested_tools = requested.as_deref().map(|tools| canonical_selectors(tools));
+    let ancestor_tools = ancestors
+        .iter()
+        .map(|list| canonical_selectors(list))
+        .collect();
     for toolset in filtered_toolsets(
         toolsets,
         &excluded,
@@ -708,18 +751,61 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
     {
         builder = builder.toolset(Arc::new(toolset));
     }
-    // #1824: the child's own four tools, past the filter (which drops them
-    // from the host's toolsets).
     if let Some(nested) = &nested {
         builder = builder.toolset(nested.toolset());
     }
-    builder = host.configure_builder(&identity, builder);
-    let agent = builder.build().map_err(|_| "subagent_invalid")?;
-    let agent = host.wrap_agent(&identity, Arc::new(agent));
+    let agent = host.wrap_agent(
+        &identity,
+        Arc::new(
+            host.configure_builder(&identity, builder)
+                .build()
+                .map_err(|_| "subagent_invalid")?,
+        ),
+    );
     let (runner, sessions) = child_runner(agent, &identity.agent_id).await?;
-    let (status, _) = watch::channel(ChildStatus::Running);
     let (inbox, messages) = mpsc::unbounded_channel();
-    let child = Child {
+    let child = build_child_handle(
+        identity,
+        counters,
+        isolated,
+        steps,
+        budget,
+        requested_tools,
+        ancestor_tools,
+        inbox,
+        nested,
+    );
+    host.started(child.identity());
+    {
+        let mut abort = child
+            .shared
+            .abort
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let run = tokio::spawn(drive(child.clone(), runner, sessions, messages, task, host));
+        *abort = Some(run.abort_handle());
+    }
+    Ok(child)
+}
+
+fn canonical_selectors(tools: &[RequestedTool]) -> Vec<String> {
+    tools.iter().map(RequestedTool::canonical).collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_child_handle(
+    identity: ChildIdentity,
+    counters: Arc<Counters>,
+    isolated: bool,
+    steps_budget: u32,
+    token_budget: u64,
+    requested_tools: Option<Vec<String>>,
+    ancestor_tools: Vec<Vec<String>>,
+    inbox: mpsc::UnboundedSender<String>,
+    descendants: Option<Arc<super::Registry>>,
+) -> Child {
+    let (status, _) = watch::channel(ChildStatus::Running);
+    Child {
         shared: Arc::new(Shared {
             identity,
             state: Mutex::new(State {
@@ -731,24 +817,16 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
             }),
             status,
             counters,
+            isolated,
+            steps_budget,
+            token_budget,
+            requested_tools,
+            ancestor_tools,
             inbox: Mutex::new(Some(inbox)),
             abort: Mutex::new(None),
-            descendants: nested,
+            descendants,
         }),
-    };
-    host.started(child.identity());
-    // Held across the spawn: a close that comes at once waits for the
-    // handle it aborts.
-    {
-        let mut abort = child
-            .shared
-            .abort
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let run = tokio::spawn(drive(child.clone(), runner, sessions, messages, task, host));
-        *abort = Some(run.abort_handle());
     }
-    Ok(child)
 }
 
 /// The child's runner over a session of its own, named by its id.
@@ -861,6 +939,14 @@ async fn run(
                         .await
                         .map(|session| session.events().all())
                         .unwrap_or_default();
+                    let remaining_steps = child
+                        .shared
+                        .steps_budget
+                        .saturating_sub(child.shared.counters.steps());
+                    let remaining_input_tokens = child
+                        .shared
+                        .token_budget
+                        .saturating_sub(child.shared.counters.input_tokens());
                     pending_pause = Some(ChildPause {
                         tool_name: request.tool_name.clone(),
                         tool_call_id: request.function_call_id.clone().unwrap_or_default(),
@@ -869,6 +955,12 @@ async fn run(
                         confirmation_event: event,
                         card,
                         session_events,
+                        depth: identity.depth,
+                        isolated: child.shared.isolated,
+                        requested_tools: child.shared.requested_tools.clone(),
+                        ancestor_tools: child.shared.ancestor_tools.clone(),
+                        remaining_steps,
+                        remaining_input_tokens,
                     });
                 }
             }

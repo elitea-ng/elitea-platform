@@ -987,3 +987,65 @@ Traceback (most recent call last):
 		t.Fatalf("reconstructed error collapsed: %q", reconstructedErr)
 	}
 }
+
+func TestCurrentAgentToolErrorRedactsBareJWTAndJSONKeyedSecrets(t *testing.T) {
+	started := time.Date(2026, 12, 7, 12, 5, 0, 0, time.UTC)
+	jwt := "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+	embedded := `upstream failed ` + jwt + ` payload={"api_key":"topsecret_val","access_token":"tok_abc123"}`
+	payload, err := json.Marshal(map[string]any{
+		"status":  "error",
+		"message": embedded,
+		"details": map[string]any{
+			"api_key":       "raw_api_key_sentinel",
+			"token":         "shorttok",
+			"Authorization": "custom_opaque_header",
+			"refresh_token": "refresh_sentinel_99",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := currentAgentToolCallToRow(9, currentAgentToolCall{
+		key: "call-err-jwt",
+		entry: map[string]any{
+			"tool_name":        "http_fetch",
+			"tool_run_id":      "call-err-jwt",
+			"run_id":           "call-err-jwt",
+			"finish_reason":    "error",
+			"error":            embedded,
+			"tool_output":      string(payload),
+			"timestamp_start":  started.Format(time.RFC3339Nano),
+			"timestamp_finish": started.Add(time.Second).Format(time.RFC3339Nano),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.toolOutput == nil {
+		t.Fatal("expected sanitized toolOutput")
+	}
+	out := *row.toolOutput
+	for _, sentinel := range []string{
+		jwt,
+		"topsecret_val",
+		"tok_abc123",
+		"raw_api_key_sentinel",
+		"shorttok",
+		"custom_opaque_header",
+		"refresh_sentinel_99",
+	} {
+		if strings.Contains(out, sentinel) {
+			t.Fatalf("toolOutput leaked sensitive detail %q: %s", sentinel, out)
+		}
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("toolOutput invalid JSON: %v (%s)", err, out)
+	}
+	details, _ := parsed["details"].(map[string]any)
+	for _, key := range []string{"api_key", "token", "Authorization", "refresh_token"} {
+		if details[key] != "[REDACTED]" {
+			t.Fatalf("expected details[%q] to be [REDACTED], got %#v", key, details[key])
+		}
+	}
+}

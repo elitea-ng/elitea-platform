@@ -1169,6 +1169,12 @@ fn build_subagent_pause_events(
         confirmation_invocation_id: child_invocation_id.clone(),
         wait_results,
         session_events: notice.pause.session_events.clone(),
+        depth: notice.pause.depth,
+        isolated: notice.pause.isolated,
+        requested_tools: notice.pause.requested_tools.clone(),
+        ancestor_tools: notice.pause.ancestor_tools.clone(),
+        remaining_steps: notice.pause.remaining_steps,
+        remaining_input_tokens: notice.pause.remaining_input_tokens,
     };
     let encoded_retained = serde_json::to_string(&retained)
         .map_err(|_| AdkError::agent("failed to encode sub-agent pause state"))?;

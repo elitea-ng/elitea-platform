@@ -127,6 +127,24 @@ WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
 	return result, nil
 }
 
+func listProjectSkillsSQL(schema, predicate string) string {
+	return fmt.Sprintf(`
+SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instructions, ''),
+       COALESCE(sv.meta -> 'icon_meta', 'null'::jsonb),
+       COALESCE(sv.meta ->> 'parent_project_id', ''),
+       COALESCE(sv.manifest_sha256, ''),
+       COALESCE(sv.frontmatter_json, '{}'::jsonb),
+       COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
+                 WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
+       COALESCE(sv.author_id, 0)::bigint
+FROM %[1]s.skills sk
+JOIN %[1]s.skill_versions sv ON sv.skill_id = sk.id AND sv.name = 'base'
+WHERE COALESCE(sv.instructions, '') <> ''
+  AND LOWER(COALESCE(sv.frontmatter_json ->> 'disable-model-invocation', sv.frontmatter_json ->> 'disable_model_invocation', sv.meta ->> 'disable_model_invocation', sv.meta ->> 'disable-model-invocation', 'false')) <> 'true'%[2]s
+ORDER BY sk.id ASC
+LIMIT $1`, schema, predicate)
+}
+
 // ListActorVisibleProjectSkills lists actor-visible disclosable project skills
 // (excluding disable_model_invocation) with frozen package manifests and trust metadata.
 func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
@@ -154,21 +172,7 @@ func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 		predicate = " AND " + foldervisibility.ExclusionSQL(schema, "sk.id", "$2", "$3")
 		args = append(args, []string{"skill"}, access.ActorID)
 	}
-	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
-SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instructions, ''),
-       COALESCE(sv.meta -> 'icon_meta', 'null'::jsonb),
-       COALESCE(sv.meta ->> 'parent_project_id', ''),
-       COALESCE(sv.manifest_sha256, ''),
-       COALESCE(sv.frontmatter_json, '{}'::jsonb),
-       COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
-                 WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
-       COALESCE(sv.author_id, 0)::bigint
-FROM %[1]s.skills sk
-JOIN %[1]s.skill_versions sv ON sv.skill_id = sk.id AND sv.name = 'base'
-WHERE COALESCE(sv.instructions, '') <> ''
-  AND LOWER(COALESCE(sv.frontmatter_json ->> 'disable_model_invocation', sv.meta ->> 'disable_model_invocation', sv.meta ->> 'disable-model-invocation', 'false')) <> 'true'%[2]s
-ORDER BY sk.id ASC
-LIMIT $1`, schema, predicate), args...)
+	rows, err := r.pool.Query(ctx, listProjectSkillsSQL(schema, predicate), args...)
 	if err != nil {
 		return nil, fmt.Errorf("project skills list: read: %w", err)
 	}

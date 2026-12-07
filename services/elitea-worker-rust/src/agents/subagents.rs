@@ -48,7 +48,7 @@
 //! under the same claim (so the same budget gate and egress). Any other
 //! name is refused with `SUBAGENT_MODEL_NOT_ALLOWED`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use adk_rust::agent::{LlmAgentBuilder, ToolCallConfirmation};
@@ -61,10 +61,10 @@ use elitea_agent_runtime::subagents::profile::{
     BRIEF_ATTACHMENT_NOT_READABLE, BRIEF_EXCERPT_NOT_VISIBLE, BRIEF_MEMORY_NOT_RECALLED,
 };
 use elitea_agent_runtime::subagents::{
-    Brief, CheckedBrief, ChildIdentity, ChildPause, ChildReport, ChildStatus, MAX_CHILD_STEPS,
-    SubAgentConfig, SubAgentHost, SubAgents,
+    Brief, BudgetedLlm, CheckedBrief, ChildIdentity, ChildPause, ChildReport, ChildStatus,
+    ChildToolset, Counters, MAX_CHILD_STEPS, SubAgentConfig, SubAgentHost, SubAgents,
 };
-use elitea_agent_runtime::tool_envelope::SubAgentGrant;
+use elitea_agent_runtime::tool_envelope::{RequestedTool, SubAgentGrant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -86,6 +86,14 @@ pub(crate) const SUBAGENT_RETAINED_PAUSE_KEY: &str = "elitea.subagent_retained_p
 
 const SUBAGENT_PAUSE_CHANNEL_CAPACITY: usize = 32;
 
+const fn default_pause_depth() -> u32 {
+    1
+}
+
+const fn default_remaining_steps() -> u32 {
+    1
+}
+
 /// Retained pause state for an ephemeral sub-agent awaiting HITL confirmation or clarification.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct RetainedSubagentPause {
@@ -103,6 +111,18 @@ pub(crate) struct RetainedSubagentPause {
     pub(crate) confirmation_invocation_id: String,
     pub(crate) wait_results: Vec<Value>,
     pub(crate) session_events: Vec<Event>,
+    #[serde(default = "default_pause_depth")]
+    pub(crate) depth: u32,
+    #[serde(default)]
+    pub(crate) isolated: bool,
+    #[serde(default)]
+    pub(crate) requested_tools: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) ancestor_tools: Vec<Vec<String>>,
+    #[serde(default = "default_remaining_steps")]
+    pub(crate) remaining_steps: u32,
+    #[serde(default)]
+    pub(crate) remaining_input_tokens: u64,
 }
 
 /// Live signal emitted by `WorkerSubAgents::paused` when `wait_agent` encounters a paused child.
@@ -147,10 +167,11 @@ pub(crate) fn subagent_pause_channel() -> (SubAgentPauseSignal, SubAgentPauseRec
 }
 
 /// Toolsets a child is never offered, by name.
-pub(crate) const WITHHELD_TOOLSETS: [&str; 3] = [
+pub(crate) const WITHHELD_TOOLSETS: [&str; 4] = [
     "elitea_nested_applications",
     elitea_agent_runtime::lazy_tools::TOOLSET_NAME,
     super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,
+    elitea_agent_runtime::subagents::TOOLSET_NAME,
 ];
 
 /// One message a brief's excerpt may quote (#1831).
@@ -306,6 +327,10 @@ pub(crate) struct WorkerSubAgents {
     pub(crate) pause_tx: Option<SubAgentPauseSignal>,
     /// Model override and system instruction chosen for each child agent id in `bind_model`.
     pub(crate) child_models: Mutex<HashMap<String, (Option<String>, String)>>,
+    /// The run's sub-agent grant (`subagent_tools`) enforced on spawn and resume.
+    pub(crate) grant: SubAgentGrant,
+    /// Tool names withheld from ephemeral children (`excluded_tools`).
+    pub(crate) excluded: BTreeSet<String>,
 }
 
 impl WorkerSubAgents {
@@ -556,7 +581,7 @@ impl WorkerSubAgents {
         const CHILD_USER_ID: &str = "parent";
 
         let dummy_child = resumed_child_identity(retained);
-        let (sessions, mut stream) = self
+        let (sessions, counters, mut stream) = self
             .start_resumed_runner(
                 CHILD_APP_NAME,
                 CHILD_USER_ID,
@@ -589,6 +614,7 @@ impl WorkerSubAgents {
                                 retained,
                                 &dummy_child,
                                 &sessions,
+                                &counters,
                                 event,
                             )
                             .await
@@ -611,10 +637,74 @@ impl WorkerSubAgents {
             retained,
             dummy_child,
             last_text,
-            steps,
+            counters.steps().max(steps),
+            counters.input_tokens(),
+            counters.output_tokens(),
             next_pause,
             child_error.is_some(),
         ))
+    }
+
+    fn build_resumed_agent(
+        &self,
+        retained: &RetainedSubagentPause,
+        dummy_child: &ChildIdentity,
+        replay_model: Arc<dyn Llm>,
+        replay_toolsets: &[Arc<dyn Toolset>],
+        generation_config: GenerateContentConfig,
+    ) -> Result<(Arc<dyn Agent>, Arc<Counters>), HostError> {
+        let requested = retained
+            .requested_tools
+            .as_deref()
+            .map(parse_retained_selectors)
+            .transpose()?;
+        let ancestors = retained
+            .ancestor_tools
+            .iter()
+            .map(|list| parse_retained_selectors(list))
+            .collect::<Result<Vec<_>, _>>()?;
+        let counters = Arc::new(Counters::new());
+        let budgeted_model: Arc<dyn Llm> = Arc::new(BudgetedLlm::new(
+            replay_model,
+            Arc::clone(&counters),
+            retained.remaining_input_tokens,
+        ));
+        let excluded = Arc::new(self.excluded.clone());
+        let grant = Arc::new(self.grant.clone());
+        let mut builder = LlmAgentBuilder::new(dummy_child.agent_name())
+            .description(if retained.isolated {
+                "A resumed sub-agent in a checkout of its own"
+            } else {
+                "A resumed read-only sub-agent"
+            })
+            .model(budgeted_model)
+            .generate_content_config(generation_config)
+            .max_iterations(retained.remaining_steps.max(1))
+            .disallow_transfer_to_parent(true)
+            .disallow_transfer_to_peers(true)
+            .tool_execution_strategy(adk_rust::ToolExecutionStrategy::Auto);
+        for toolset in Self::child_toolsets(replay_toolsets) {
+            let normalized = UnblockedToolsetName::wrap(toolset);
+            let filtered = if retained.isolated {
+                ChildToolset::isolated(normalized, Arc::clone(&excluded))
+            } else {
+                ChildToolset::new(normalized, Arc::clone(&excluded))
+                    .with_grant(Some(Arc::clone(&grant)))
+                    .with_ancestors(ancestors.clone())
+            }
+            .with_requested(requested.clone());
+            builder = builder.toolset(Arc::new(filtered));
+        }
+        let agent = self
+            .configure_builder(dummy_child, builder)
+            .build()
+            .map_err(|_| {
+                HostError::new(
+                    HostErrorCode::DependencyUnavailable,
+                    "resumed sub-agent configuration is invalid",
+                )
+            })?;
+        Ok((self.wrap_agent(dummy_child, Arc::new(agent)), counters))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -631,6 +721,7 @@ impl WorkerSubAgents {
     ) -> Result<
         (
             Arc<adk_rust::session::InMemorySessionService>,
+            Arc<Counters>,
             adk_rust::EventStream,
         ),
         HostError,
@@ -641,26 +732,13 @@ impl WorkerSubAgents {
         };
         use adk_rust::{RunConfig, StreamingMode};
 
-        let mut builder = LlmAgentBuilder::new(dummy_child.agent_name())
-            .description("A resumed sub-agent")
-            .model(replay_model)
-            .generate_content_config(generation_config)
-            .max_iterations(MAX_CHILD_STEPS)
-            .disallow_transfer_to_parent(true)
-            .disallow_transfer_to_peers(true)
-            .tool_execution_strategy(adk_rust::ToolExecutionStrategy::Auto);
-        for toolset in Self::child_toolsets(&replay_toolsets) {
-            builder = builder.toolset(toolset);
-        }
-        builder = self.configure_builder(dummy_child, builder);
-        let agent = builder.build().map_err(|_| {
-            HostError::new(
-                HostErrorCode::DependencyUnavailable,
-                "resumed sub-agent configuration is invalid",
-            )
-        })?;
-        let agent = self.wrap_agent(dummy_child, Arc::new(agent));
-
+        let (agent, counters) = self.build_resumed_agent(
+            retained,
+            dummy_child,
+            replay_model,
+            &replay_toolsets,
+            generation_config,
+        )?;
         let sessions = Arc::new(InMemorySessionService::new());
         sessions
             .create(CreateRequest {
@@ -725,7 +803,7 @@ impl WorkerSubAgents {
                     "resumed sub-agent execution failed",
                 )
             })?;
-        Ok((sessions, stream))
+        Ok((sessions, counters, stream))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -736,6 +814,7 @@ impl WorkerSubAgents {
         retained: &RetainedSubagentPause,
         dummy_child: &ChildIdentity,
         sessions: &adk_rust::session::InMemorySessionService,
+        counters: &Counters,
         event: Event,
     ) -> Result<ChildPause, &'static str> {
         use adk_rust::session::{GetRequest, SessionService};
@@ -766,15 +845,26 @@ impl WorkerSubAgents {
             confirmation_event: event,
             card,
             session_events,
+            depth: retained.depth,
+            isolated: retained.isolated,
+            requested_tools: retained.requested_tools.clone(),
+            ancestor_tools: retained.ancestor_tools.clone(),
+            remaining_steps: retained.remaining_steps.saturating_sub(counters.steps()),
+            remaining_input_tokens: retained
+                .remaining_input_tokens
+                .saturating_sub(counters.input_tokens()),
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn finish_resumed_outcome(
         &self,
         retained: &RetainedSubagentPause,
         dummy_child: ChildIdentity,
         last_text: Option<String>,
         steps: u32,
+        input_tokens: u64,
+        output_tokens: u64,
         next_pause: Option<ChildPause>,
         has_child_error: bool,
     ) -> ResumedSubagentOutcome {
@@ -785,8 +875,8 @@ impl WorkerSubAgents {
                 result: last_text,
                 error: None,
                 steps,
-                input_tokens: 0,
-                output_tokens: 0,
+                input_tokens,
+                output_tokens,
             };
             let wait_response =
                 updated_wait_response(&retained.wait_results, &paused_report, Some(&pause));
@@ -808,8 +898,8 @@ impl WorkerSubAgents {
                 result: last_text,
                 error: Some("subagent_failed"),
                 steps,
-                input_tokens: 0,
-                output_tokens: 0,
+                input_tokens,
+                output_tokens,
             }
         } else {
             ChildReport {
@@ -818,8 +908,8 @@ impl WorkerSubAgents {
                 result: last_text,
                 error: None,
                 steps,
-                input_tokens: 0,
-                output_tokens: 0,
+                input_tokens,
+                output_tokens,
             }
         };
         self.finished(&dummy_child, &report);
@@ -866,6 +956,19 @@ impl WorkerSubAgents {
     }
 }
 
+fn parse_retained_selectors(raw: &[String]) -> Result<Arc<Vec<RequestedTool>>, HostError> {
+    let mut parsed = Vec::with_capacity(raw.len());
+    for entry in raw {
+        parsed.push(RequestedTool::parse(entry).map_err(|_| {
+            HostError::new(
+                HostErrorCode::InvalidInput,
+                "invalid retained sub-agent tool selector",
+            )
+        })?);
+    }
+    Ok(Arc::new(parsed))
+}
+
 fn resumed_child_identity(retained: &RetainedSubagentPause) -> ChildIdentity {
     let mut record = elitea_agent_runtime::subagents::profile::SpawnRecord::new(
         &elitea_agent_runtime::subagents::profile::Profile::default(),
@@ -878,9 +981,44 @@ fn resumed_child_identity(retained: &RetainedSubagentPause) -> ChildIdentity {
         ordinal: 0,
         label: retained.child_label.clone(),
         record,
-        depth: 1,
+        depth: retained.depth,
         parent_agent_id: None,
         brief: None,
+    }
+}
+
+/// Strips the `-blocked` suffix appended by `BlockedToolset` during HITL replay
+/// so `ChildToolset` matches `SubAgentGrant` and `RequestedTool` against the
+/// canonical toolset name while still executing `BlockedTool` wrappers.
+struct UnblockedToolsetName {
+    name: String,
+    inner: Arc<dyn Toolset>,
+}
+
+impl UnblockedToolsetName {
+    fn wrap(inner: Arc<dyn Toolset>) -> Arc<dyn Toolset> {
+        if let Some(stripped) = inner.name().strip_suffix("-blocked") {
+            Arc::new(Self {
+                name: stripped.to_owned(),
+                inner,
+            })
+        } else {
+            inner
+        }
+    }
+}
+
+#[async_trait]
+impl Toolset for UnblockedToolsetName {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    async fn tools(
+        &self,
+        ctx: Arc<dyn adk_rust::ReadonlyContext>,
+    ) -> adk_rust::Result<Vec<Arc<dyn adk_rust::Tool>>> {
+        self.inner.tools(ctx).await
     }
 }
 
