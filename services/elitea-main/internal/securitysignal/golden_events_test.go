@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -77,7 +78,7 @@ func goldenEvent(t *testing.T, typ securitysignal.Type, row securitysignal.Sever
 	t.Helper()
 	value := row.Value
 	if typ.Attribute != nil && value == securitysignal.AnyValue {
-		value = "other"
+		value = anyRowValue(typ, row.Disposition)
 	}
 	severity, err := securitysignal.Builtin().DefaultSeverity(typ.Name, row.Disposition, value)
 	if err != nil {
@@ -178,4 +179,18 @@ func TestEveryLedgerSignalFieldIsAnEnvelopeField(t *testing.T) {
 	if err := validate(t, schema, event); err != nil {
 		t.Fatalf("a fully populated ledger signal does not validate as an envelope signal: %v", err)
 	}
+}
+
+// anyRowValue is a value an event of the AnyValue row of disposition can
+// carry: "other" for an open attribute, else a value of the closed set with
+// no row of its own (resource.suspended's start: manual).
+func anyRowValue(typ securitysignal.Type, disposition securitysignal.Disposition) string {
+	for _, v := range typ.Attribute.Values {
+		if !slices.ContainsFunc(typ.Severity, func(r securitysignal.SeverityRow) bool {
+			return r.Disposition == disposition && r.Value == v
+		}) {
+			return v
+		}
+	}
+	return "other"
 }

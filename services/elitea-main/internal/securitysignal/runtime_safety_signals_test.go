@@ -1,6 +1,7 @@
 package securitysignal
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -122,6 +123,26 @@ func TestSelfTestRatingOnlyForTheSyntheticAgent(t *testing.T) {
 		}
 		if got, err := reg.DefaultSeverity(TypeSuspended, DispositionObserved, source); err != nil || got != SeverityInfo {
 			t.Errorf("end %s = %s, want info", source, got)
+		}
+	}
+}
+
+// A source outside the closed set is never a value the registry cannot
+// rate: the producer rates it as manual, and the registry refuses an
+// unknown value with an error (the ledger's "attribute" refusal), never a
+// panic.
+func TestSuspensionSourceOutsideTheClosedSet(t *testing.T) {
+	unknown := safety.Suspension{ID: 3, Target: safety.Target{Scope: safety.ScopeProject, ProjectID: 2}, Source: "other"}
+	in, ok := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: unknown})
+	if !ok || in.AttributeValue != SuspensionSourceManual {
+		t.Fatalf("unknown source = %q, %t", in.AttributeValue, ok)
+	}
+	if sev, err := Builtin().DefaultSeverity(TypeSuspended, DispositionSuspended, in.AttributeValue); err != nil || sev != SeverityHigh {
+		t.Fatalf("severity = %s, %v", sev, err)
+	}
+	for _, d := range []Disposition{DispositionSuspended, DispositionObserved} {
+		if _, err := Builtin().DefaultSeverity(TypeSuspended, d, "other"); !errors.Is(err, ErrUnknownValue) {
+			t.Fatalf("%s: an unknown source = %v, want ErrUnknownValue", d, err)
 		}
 	}
 }

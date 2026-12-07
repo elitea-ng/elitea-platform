@@ -34,6 +34,7 @@ package securitysignal
 import (
 	"context"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -301,6 +302,12 @@ func syntheticSelfTest(s safety.Suspension) bool {
 // suspensionSourceValue is the severity attribute's value of a suspension.
 func suspensionSourceValue(s safety.Suspension) string {
 	if s.Source == safety.SourceSelfTest && !syntheticSelfTest(s) {
+		return SuspensionSourceManual
+	}
+	// A source outside the closed set (a newer writer this registry does
+	// not know) is rated as a manual start: it still pages, where the
+	// ledger would refuse the value and drop the signal.
+	if !slices.Contains(suspensionSources, string(s.Source)) {
 		return SuspensionSourceManual
 	}
 	return string(s.Source)
