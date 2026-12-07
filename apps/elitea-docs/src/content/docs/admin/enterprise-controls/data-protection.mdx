@@ -41,6 +41,7 @@ The export envelope (the [audit event schema](/reference/audit-event-schema)) ma
 | `details.invocation_id` | The invocation of a `security_audit` decision inside a run. | Not replaced in any mode. The `security_audit` retention class. |
 | `details.elevation.user_id` | The person elevated, or who signed in, on an `admin.elevation` event. | Dropped on a pseudonymous sink. |
 | `details.run_id` | The run of a `run_step` event. | Not replaced in any mode. The `step_record` retention class. |
+| `details.acknowledged_by` | The administrator who re-anchored a broken export chain, on a `chain.link` event. | Pseudonymized on a pseudonymous sink like any actor. Not covered by the link's signature. |
 | `details.retrieval.query` | The query text of a retrieval step, as the agent or the person wrote it. | Sent as written in every mode. The `step_record` retention class. Leave the `run_step` stream off a sink that must not receive it. |
 
 **Client addresses.** The JSON envelope carries no client address. An `access.*` signal keeps the address in the ledger, shortened to its /24 (IPv4) or /48 (IPv6) after the ledger delay. An export format with an address field sends the shortened form unless `address_truncation` is `full`, and sends no address on a pseudonymous sink. A shortened address is still personal data: a /48 may be one organisation or one site. See [Client addresses on signals](/admin/enterprise-controls/audit-evidence-and-retention#client-addresses-on-signals).
