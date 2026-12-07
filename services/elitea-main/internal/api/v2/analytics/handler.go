@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -22,6 +23,9 @@ type Repository interface {
 	// repository's cap constants for why a silent cut is worse here than
 	// elsewhere: the client paginates over what it receives.
 	GetUserActivity(ctx context.Context, params analytics.QueryParams) ([]analytics.UserActivity, bool, error)
+	// GetUserDetail is one person's activity in the project: the Users tab's
+	// detail (issue 2478). userID is already checked to be positive.
+	GetUserDetail(ctx context.Context, params analytics.QueryParams, userID int64) (analytics.UserDetail, error)
 	// GetExecutionAnalytics is one runtime execution's totals, and
 	// GetEvaluationRunAnalytics one evaluation run's. They read by id, with
 	// no date window: a run is a fixed set of calls.
@@ -446,32 +450,20 @@ func toolName(tools analytics.ToolBreakdown, r *http.Request) string {
 	return ""
 }
 
-// Users is the Users tab: every member who called a model in the window.
-//
-// The DETAIL branch is still a stub. It is reachable — the web client sends
-// `user_id` when a row is clicked — and what it would need is a per-user split
-// by agent and by tool, which is exactly the two dimensions the request log
-// does not carry. It answers with empty lists and no kpis block rather than
-// with zeros, for the same reason the list branches refuse outright.
+// Users is the Users tab: every member who called a model in the window, or,
+// with `user_id`, one person's detail (usersDetail).
 func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 	params, ok := h.requestParams(w, r)
 	if !ok {
 		return
 	}
+	if raw := r.URL.Query().Get("user_id"); raw != "" {
+		h.usersDetail(w, r, params, raw)
+		return
+	}
 	users, truncated, err := h.repo.GetUserActivity(r.Context(), params)
 	if err != nil {
 		writeRepoFailure(w, err)
-		return
-	}
-
-	// Detail view expects { entity_name, agents, tools, daily_usage }
-	if r.URL.Query().Get("user_id") != "" {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"entity_name": "",
-			"agents":      []any{},
-			"tools":       []any{},
-			"daily_usage": []any{},
-		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -483,6 +475,43 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		// otherwise present a cut list as the whole membership.
 		"truncated": truncated,
 	})
+}
+
+// usersDetail answers one person's detail (ADR-0058 E10.6, issue 2478). It
+// used to be a stub of empty lists that the screen drew as "no activity".
+//
+// A dimension that is not recorded for the window is stated, never shown as
+// an empty list: `tool_dimension_available` / `agent_dimension_available` are
+// false and the `tools` / `agents` key is ABSENT, the convention the agents
+// and tools branches already use. Present and empty means the producer was
+// recording and the person had none.
+func (h *Handler) usersDetail(w http.ResponseWriter, r *http.Request, params analytics.QueryParams, raw string) {
+	userID, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || userID < 1 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "user id must be a positive integer",
+			"code":  "bad_user_id",
+		})
+		return
+	}
+	detail, err := h.repo.GetUserDetail(r.Context(), params, userID)
+	if err != nil {
+		writeRepoFailure(w, err)
+		return
+	}
+	body := map[string]any{
+		"entity_name":               detail.EntityName,
+		"daily_usage":               nonNil(detail.Daily),
+		"tool_dimension_available":  detail.Tools.Available,
+		"agent_dimension_available": detail.Agents.Available,
+	}
+	if detail.Tools.Available {
+		body["tools"] = nonNil(detail.Tools.Tools)
+	}
+	if detail.Agents.Available {
+		body["agents"] = nonNil(detail.Agents.Agents)
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 // nonNil renders an empty result as `[]` rather than `null`. A JSON null and an

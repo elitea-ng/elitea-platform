@@ -6,7 +6,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
 
 import { createHttpClient } from '@/shared/api/http';
-import { getConfig } from '@/shared/config';
+import { clientTraceContextEnabled, getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
 import { writePersistedProject } from '@/shared/lib/selectedProjectPersistence';
 
@@ -155,7 +155,7 @@ export const PROJECT_LIST_QUERY_KEY = ['project-switcher', 'project-list'] as co
 async function fetchProjectList(): Promise<readonly ProjectListItem[]> {
   const configResult = getConfig();
   if (configResult.status !== 'ok') return [];
-  const http = createHttpClient({ baseUrl: configResult.config.vite_server_url });
+  const http = createHttpClient({ baseUrl: configResult.config.vite_server_url, tracingEnabled: clientTraceContextEnabled() });
   const result = await http.get<ProjectListItem[]>(
     `/projects/project/default/${configResult.config.vite_public_project_id}`,
     { query: { check_public_role: true } },

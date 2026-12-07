@@ -5320,7 +5320,7 @@ web:
     enabled: true
     command: ["/bin/sh", "-c", "sleep 5 && nginx -s quit"]
 
-  # Runtime SPA configuration. docker-entrypoint.sh honours EXACTLY these five
+  # Runtime SPA configuration. docker-entrypoint.sh honours EXACTLY these six
   # keys and writes them into window.elitea_ui_config; anything else added here
   # reaches the container's environment but is never emitted to the browser.
   #
@@ -5362,6 +5362,11 @@ web:
     # and keeps this as the fallback for a deployment too old to send that key
     # (shared/lib/hooks/usePublicProjectId.ts).
     VITE_PUBLIC_PROJECT_ID: ""
+    # "true" makes the SPA send a W3C `traceparent` with every API request
+    # (ADR-0058 E8.13a), so a request can be followed from the browser
+    # through elitea-main. Off by default. docker-entrypoint.sh writes it into
+    # config.js as `client_trace_context`.
+    VITE_CLIENT_TRACE_CONTEXT: "false"
 
   probes:
     # There is no /healthz in this image and no `location /` in spa.conf, so the
@@ -5636,6 +5641,12 @@ scheduler:
     # window elitea-main still serves a cursor for — and a lower value is
     # raised to it with a warning. Raise it only to keep tombstones longer.
     SYNC_TOMBSTONE_RETENTION_DAYS: "97"
+    # Notification retention (ADR-0058 decision 7, issue 2712): a SEEN
+    # notification older than this many days is deleted, unless a legal hold
+    # covers its project or person; unseen notifications are kept however
+    # old. "0" keeps seen notifications forever. The same routine deletes the
+    # notifications of a deleted person that a hold kept, once it is released.
+    NOTIFICATION_RETENTION_DAYS: "90"
 
     # Tracing (issue #250): same OTLP collector endpoint and kill switch as
     # the `main.env` map — see that chart's values.yaml for the

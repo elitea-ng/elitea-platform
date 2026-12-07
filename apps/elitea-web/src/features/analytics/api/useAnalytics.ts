@@ -208,7 +208,14 @@ export function useAnalyticsUserDetailQuery(
   return useQuery({
     queryKey: [...QUERY_ROOT, 'users', 'detail', projectId, userId, range.dateFrom, range.dateTo],
     queryFn: async ({ signal }) => {
-      const response = await getAnalyticsUserDetail(projectId ?? '', { user_id: userId ?? '' }, { signal });
+      // The window travels with the request (issue 2478): without it the
+      // server answers over its default seven days, whatever range the
+      // screen shows.
+      const response = await getAnalyticsUserDetail(
+        projectId ?? '',
+        { user_id: userId ?? '', date_from: range.dateFrom, date_to: range.dateTo },
+        { signal },
+      );
       // `sending user_id` always selects the detail branch
       // (`internal/api/v2/analytics/handler.go`'s `Users()`), so the
       // `AnalyticsUsersList` half of this operation's declared union is

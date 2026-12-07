@@ -125,6 +125,11 @@ assert env["ELITEA_EXTRACTOR_TIMEOUT_MILLIS"] == "120000", env
 assert env["ELITEA_EXTRACTOR_CONCURRENCY"] == "4", env
 assert int(env["ELITEA_EXTRACTOR_CONCURRENCY"]) >= 4, "not below the worker's document_concurrency (IndexRunLimits)"
 assert env["ELITEA_EXTRACTOR_SLOT_WAIT_MILLIS"] == "600000", env
+# Span export follows the worker's collector setting (ADR-0058 E8.5): the
+# worker container and the sidecar carry the same OTel variables.
+worker_env = {e["name"]: e.get("value") for e in containers["worker"]["env"] if e["name"].startswith("OTEL_")}
+sidecar_otel = {k: v for k, v in env.items() if k.startswith("OTEL_")}
+assert sidecar_otel and sidecar_otel == worker_env, (sidecar_otel, worker_env)
 assert int(env["ELITEA_EXTRACTOR_SLOT_WAIT_MILLIS"]) > int(env["ELITEA_EXTRACTOR_TIMEOUT_MILLIS"]), "the slot wait is a separate, generous bound"
 sc = x["securityContext"]
 # The peer check: the default is the worker container's own uid, so the

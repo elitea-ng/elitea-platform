@@ -2,7 +2,7 @@
 
 **What changes.**
 
-- Shared migration 0324 adds two columns to
+- Shared migration 0326 adds two columns to
   `elitea_runtime.audit_export_sinks`: `identity_mode` (`identified` or
   `pseudonymous`, default `identified`) and `pseudonym_key_id` (nullable, a
   key id). Every existing sink, the OTLP and webhook environment sinks

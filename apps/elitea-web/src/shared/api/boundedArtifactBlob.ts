@@ -1,10 +1,11 @@
 import type { HttpResult } from './http';
+import { httpFailure } from './supportRef';
 
 /** Bound retained artifact bytes. Never read private error bodies. */
 export async function boundedArtifactBlob(response: Response, maximumBytes: number): Promise<HttpResult<Blob>> {
   if (!response.ok) {
     void response.body?.cancel().catch(() => undefined);
-    return { ok: false, error: { kind: 'http', status: response.status, url: response.url, body: undefined } };
+    return { ok: false, error: httpFailure(response, undefined) };
   }
   if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1 || !response.body) {
     void response.body?.cancel().catch(() => undefined);

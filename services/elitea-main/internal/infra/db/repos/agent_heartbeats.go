@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/heartbeat"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/proactivity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -35,7 +36,7 @@ const HeartbeatConversationSource = "agent_heartbeat"
 
 // HeartbeatNotificationEventType is centry.notifications.event_type of a
 // heartbeat message (a mention-class notification, ADR-0050 decision 2a).
-const HeartbeatNotificationEventType = "agent_heartbeat"
+const HeartbeatNotificationEventType = notifications.EventTypeAgentHeartbeat
 
 // ErrHeartbeatNotFound is an agent with no heartbeat row.
 var ErrHeartbeatNotFound = errors.New("agent heartbeat: no settings row")
@@ -544,7 +545,7 @@ RETURNING id, uuid::text`, schema), home.agentParticipant, home.id, home.ownerPa
 		if _, err := tx.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES (gen_random_uuid(), FALSE, $1, $2, $3::jsonb, $4, now(), now())`,
-			post.ProjectID, post.OwnerUserID, string(notification), HeartbeatNotificationEventType); err != nil {
+			post.ProjectID, post.OwnerUserID, string(notification), string(HeartbeatNotificationEventType)); err != nil {
 			return fmt.Errorf("agent heartbeat: create the notification: %w", err)
 		}
 		return nil

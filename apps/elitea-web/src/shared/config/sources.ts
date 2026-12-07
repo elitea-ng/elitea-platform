@@ -82,6 +82,7 @@ const ENV_VAR_NAME: Record<ConfigKey, string> = {
   vite_socket_path: 'VITE_SOCKET_PATH',
   vite_public_project_id: 'VITE_PUBLIC_PROJECT_ID',
   allow_project_own_llms: 'allow_project_own_llms',
+  client_trace_context: 'VITE_CLIENT_TRACE_CONTEXT',
 };
 
 /** env.js:6-11 — truthy globalThis.elitea_ui_config first, then window's. */

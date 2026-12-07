@@ -38,6 +38,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
@@ -46,7 +47,7 @@ import (
 
 // ApprovalNotificationEventType is the notification an unattended run's owner
 // gets when the run waits for an approval.
-const ApprovalNotificationEventType = "agent_approval_required"
+const ApprovalNotificationEventType = notifications.EventTypeAgentApprovalRequired
 
 // approvalSkipMessage is what the model reads for a skipped step.
 const approvalSkipMessage = "Skipped: this run is unattended (started by a schedule or a trigger) and no " +
@@ -357,7 +358,7 @@ INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, even
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
 ON CONFLICT (uuid) DO NOTHING`,
 		reviewNotificationUUID(approvalNotificationKeyPrefix+entry.ExecutionID+"\x00"+entry.InterruptID),
-		int32(entry.ProjectID), int32(policy.OwnerUserID), string(meta), ApprovalNotificationEventType); err != nil {
+		int32(entry.ProjectID), int32(policy.OwnerUserID), string(meta), string(ApprovalNotificationEventType)); err != nil {
 		return fmt.Errorf("notify the unattended run's owner: %w", err)
 	}
 	return nil

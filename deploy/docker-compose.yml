@@ -704,6 +704,8 @@ services:
       # app installs its no-op socket client.
       VITE_SOCKET_SERVER: ""
       VITE_SOCKET_PATH: "/socket.io"
+      # "true" sends W3C trace context from the browser (ADR-0058 E8.13a); off by default.
+      VITE_CLIENT_TRACE_CONTEXT: "${VITE_CLIENT_TRACE_CONTEXT:-false}"
       # NOT "1", for the reason docker-compose.standalone-full.yml gives at its
       # elitea-web service: the SPA treats the selected project as PUBLIC when
       # it equals this value, and the working project a developer uses here is
@@ -748,6 +750,9 @@ services:
       AUDIT_RETENTION_MAX_BATCHES: "50"
       # ADR-0025 WP6: sync tombstone retention; 97 days is the floor.
       SYNC_TOMBSTONE_RETENTION_DAYS: "97"
+      # ADR-0058 decision 7 (issue 2712): seen notifications older than this
+      # are deleted; 0 keeps them.
+      NOTIFICATION_RETENTION_DAYS: "90"
     # No migrate dependency here: this stack runs elitea-main with
     # SKIP_MIGRATIONS=1 and has no elitea-migrate service (the schema is applied
     # outside it), and it does not enable the budget write-back. The stack that

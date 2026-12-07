@@ -1537,12 +1537,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// no index, no trigger, no permission (0317, 0319, 0321 and 0322 are
 	// taken by open pull requests).
 	//
-	// 324: shared/0324_audit_export_sink_identity_mode.sql, the columns
+	// 325: shared/0325_notification_retention_and_erasure.sql, the hold tests
+	// centry.notification_held and centry.notification_user_held and two
+	// partial indexes on centry.notifications (seen rows by age, rows whose
+	// meta names a sender) for the age retention and the account delete
+	// (issue 2712, ADR-0058 E11.5b). 0324 belongs to other open work. No
+	// table, no permission.
+	//
+	// 326: shared/0326_audit_export_sink_identity_mode.sql, the columns
 	// elitea_runtime.audit_export_sinks.identity_mode (identified or
 	// pseudonymous, default identified) and pseudonym_key_id (nullable, a
 	// key id) with their CHECKs (issue 2336, ADR-0058 E0.9a). No table, no
 	// index, no permission.
-	require.EqualValues(t, 324, Head(shared))
+	require.EqualValues(t, 326, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

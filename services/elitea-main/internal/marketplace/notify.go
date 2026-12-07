@@ -6,22 +6,24 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
 
 // The notification types of the Marketplace. The message in the meta is what
 // the notification bell shows.
 const (
-	NotifyVersionYanked     = "marketplace_version_yanked"
-	NotifyUpdateAvailable   = "marketplace_update_available"
-	NotifyUpgradeNeedsHuman = "marketplace_upgrade_needs_approval"
-	NotifyUpgradeApplied    = "marketplace_upgrade_applied"
+	NotifyVersionYanked     = notifications.EventTypeMarketplaceVersionYanked
+	NotifyUpdateAvailable   = notifications.EventTypeMarketplaceUpdateAvailable
+	NotifyUpgradeNeedsHuman = notifications.EventTypeMarketplaceUpgradeNeedsHuman
+	NotifyUpgradeApplied    = notifications.EventTypeMarketplaceUpgradeApplied
 )
 
 // Notify writes one notification to a person. key names the event and the
 // person, so a retried pass or a second click never repeats it: the uuid is
 // derived from the key and a conflict is ignored. projectID is the project the
 // notification belongs to.
-func Notify(ctx context.Context, db DB, key string, projectID, userID int64, eventType string, meta map[string]any) error {
+func Notify(ctx context.Context, db DB, key string, projectID, userID int64, eventType notifications.EventType, meta map[string]any) error {
 	if userID <= 0 || projectID <= 0 {
 		return nil
 	}
@@ -32,7 +34,7 @@ func Notify(ctx context.Context, db DB, key string, projectID, userID int64, eve
 	if _, err := db.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`, notificationUUID(key), int32(projectID), int32(userID), encoded, eventType); err != nil {
+ON CONFLICT (uuid) DO NOTHING`, notificationUUID(key), int32(projectID), int32(userID), encoded, string(eventType)); err != nil {
 		return fmt.Errorf("marketplace: write the notification: %w", err)
 	}
 	return nil

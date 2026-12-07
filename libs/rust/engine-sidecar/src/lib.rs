@@ -5,7 +5,9 @@
 //! * [`cgroup`] — the container's memory limit and OOM count, for an engine
 //!   that sizes or supervises a worker process (always built);
 //! * [`server`] — `elitea.engine.v1.EngineService`, gRPC over the socket
-//!   (#1359), over any [`server::Engine`] (feature `server`, on by default);
+//!   (#1359), over any [`server::Engine`] (feature `server`, on by default),
+//!   with a span per call parented by the host's trace context
+//!   (`elitea-trace-grpc`);
 //! * [`client`] — a client of that service, for the probe and the engines'
 //!   tests (feature `server`);
 //! * [`healthcheck`] — the container probe for a distroless image, which
@@ -14,10 +16,12 @@
 //!   worker's switches (feature `telemetry`, on by default).
 //!
 //! The two features exist for a sidecar that speaks another protocol over
-//! its socket and must link no client at all (the document extractor,
-//! `services/elitea-doc-extractor`, which reads untrusted documents): with
-//! `default-features = false` this crate is the socket binder and the cgroup
-//! reader, and nothing in its dependency graph can open a connection.
+//! its socket (the document extractor, `services/elitea-doc-extractor`,
+//! which reads untrusted documents): with `default-features = false` this
+//! crate is the socket binder and the cgroup reader, and nothing in its
+//! dependency graph can open a connection. The extractor takes `telemetry`
+//! alone (ADR-0058 E8.5): its only network client is the span exporter,
+//! which exists only while the deployment names a collector.
 
 pub mod cgroup;
 #[cfg(feature = "server")]
