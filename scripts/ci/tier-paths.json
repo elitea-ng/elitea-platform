@@ -89,6 +89,8 @@
         "go.work",
         "go.work.sum",
         ".github/workflows/ci-go.yml",
+        "scripts/ci/check-authn-refusal-signals.mjs",
+        "scripts/ci/check-authn-refusal-signals.exemptions.json",
         "deploy/helm/elitea-main/**",
         "deploy/helm/elitea/**",
         "services/elitea-llm-gateway/scripts/env-drift-check.sh",
@@ -154,6 +156,8 @@
       "paths": [
         "services/elitea-llm-gateway/**",
         ".github/workflows/ci-gateway.yml",
+        "scripts/ci/check-authn-refusal-signals.mjs",
+        "scripts/ci/check-authn-refusal-signals.exemptions.json",
         "scripts/ci/check-gateway-toolchain.sh",
         "docs/ARCHITECTURE.md",
         "services/elitea-main/internal/transport/internal_listener_checks_test.go",
