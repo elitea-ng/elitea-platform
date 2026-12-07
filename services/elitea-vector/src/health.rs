@@ -5,7 +5,12 @@
 //! * `GET /readyz` answers 200 when [`Readiness::ready`] says so (Qdrant
 //!   answers its health check, the serving certificate is not about to
 //!   expire, and elitea-main has not refused this service's token
-//!   introspection within the last minute), else 503.
+//!   introspection within the last minute), else 503. The answer is also
+//!   the `elitea_vector_ready` gauge.
+//! * `GET /metrics` answers the service's Prometheus series
+//!   ([`crate::metrics`], ADR-0058 E8.10): counts and durations only, no
+//!   request content. The chart admits the configured scraper
+//!   (`networkPolicies.metricsFrom`) to this port.
 //!
 //! It carries no data and reads at most one small request per connection.
 //! The listener is a small attack surface on an unauthenticated port, so it
@@ -206,19 +211,26 @@ async fn answer(
         .split(|byte| *byte == b'\r' || *byte == b'\n')
         .next()
         .unwrap_or_default();
+    let mut content_type = "text/plain";
     let (status, body) = match line {
-        b"GET /healthz HTTP/1.1" | b"GET /healthz HTTP/1.0" => ("200 OK", "ok\n"),
+        b"GET /healthz HTTP/1.1" | b"GET /healthz HTTP/1.0" => ("200 OK", "ok\n".to_owned()),
         b"GET /readyz HTTP/1.1" | b"GET /readyz HTTP/1.0" => {
-            if readiness.ready().await {
-                ("200 OK", "ready\n")
+            let ready = readiness.ready().await;
+            crate::metrics::global().set_ready(ready);
+            if ready {
+                ("200 OK", "ready\n".to_owned())
             } else {
-                ("503 Service Unavailable", "not ready\n")
+                ("503 Service Unavailable", "not ready\n".to_owned())
             }
         }
-        _ => ("404 Not Found", "not found\n"),
+        b"GET /metrics HTTP/1.1" | b"GET /metrics HTTP/1.0" => {
+            content_type = elitea_metrics::CONTENT_TYPE;
+            ("200 OK", crate::metrics::global().registry().encode())
+        }
+        _ => ("404 Not Found", "not found\n".to_owned()),
     };
     let response = format!(
-        "HTTP/1.1 {status}\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status}\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
     );
     stream.write_all(response.as_bytes()).await?;
@@ -322,6 +334,15 @@ mod tests {
         assert!(get(address, "/healthz").await.starts_with("HTTP/1.1 200"));
         assert!(get(address, "/readyz").await.starts_with("HTTP/1.1 200"));
         assert!(get(address, "/other").await.starts_with("HTTP/1.1 404"));
+        // A path that starts like a route is not that route.
+        assert!(get(address, "/metricsx").await.starts_with("HTTP/1.1 404"));
+        assert!(get(address, "/metrics/").await.starts_with("HTTP/1.1 404"));
+        let metrics = get(address, "/metrics").await;
+        assert!(metrics.starts_with("HTTP/1.1 200"), "{metrics}");
+        assert!(
+            metrics.contains("# TYPE elitea_vector_ready gauge\n"),
+            "{metrics}"
+        );
         switch.0.store(false, Ordering::SeqCst);
         assert!(get(address, "/readyz").await.starts_with("HTTP/1.1 503"));
         assert!(get(address, "/healthz").await.starts_with("HTTP/1.1 200"));

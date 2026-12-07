@@ -401,14 +401,24 @@ pub async fn serve_with_options<E: Engine>(
         shutdown.await;
         drain(&shared, options.drain_timeout).await;
     };
-    tonic::transport::Server::builder()
+    // The metrics listener, when ELITEA_ENGINE_METRICS_ADDR names one
+    // (ADR-0058 E8.10); it ends with the process.
+    #[cfg(feature = "metrics")]
+    let _metrics_listener = crate::metrics::start_from_env().await;
+    let builder = tonic::transport::Server::builder()
         // A span per call, parented by the host's trace context (ADR-0058
         // section 11, E8.6a2). The socket's directory is the only way in, so
         // every peer is one of the pod's own processes.
         .layer(TraceServerLayer::new(
             TRACED_METHODS,
             elitea_trace_grpc::trust_socket_peer,
-        ))
+        ));
+    // The server series per RPC, recorded whether or not a listener runs.
+    #[cfg(feature = "metrics")]
+    let builder = builder.layer(elitea_metrics::grpc::ServerMetricsLayer::new(
+        crate::metrics::global().server(),
+    ));
+    builder
         .add_service(with_limit(sidecar, options.max_invoke_bytes))
         .serve_with_incoming_shutdown(UnixListenerStream::new(listener), drained)
         .await

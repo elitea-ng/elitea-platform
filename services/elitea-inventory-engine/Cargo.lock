@@ -1428,6 +1428,7 @@ name = "elitea-engine-sidecar"
 version = "0.1.0"
 dependencies = [
  "elitea-engine-core",
+ "elitea-metrics",
  "elitea-trace-grpc",
  "hyper-util",
  "opentelemetry",
@@ -1518,6 +1519,17 @@ name = "elitea-llm-wire"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "elitea-metrics"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "http-body",
+ "pin-project-lite",
+ "tokio",
+ "tower",
 ]
 
 [[package]]

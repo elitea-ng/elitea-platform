@@ -133,11 +133,12 @@ impl Store {
         if let Some(dimension) = self.remembered(&collection) {
             return check_dimension(space, dimension).map(|()| Some(collection));
         }
-        let exists = self
-            .client
-            .collection_exists(&collection)
-            .await
-            .map_err(|error| unavailable("collection_exists", &error))?;
+        let exists = crate::metrics::qdrant(
+            "collection_exists",
+            self.client.collection_exists(&collection),
+        )
+        .await
+        .map_err(|error| unavailable("collection_exists", &error))?;
         if !exists {
             return Ok(None);
         }
@@ -177,17 +178,20 @@ impl Store {
                 self.settings.max_collections
             )));
         }
-        if let Err(error) = self
-            .client
-            .create_collection(self.definition(family, space))
-            .await
+        if let Err(error) = crate::metrics::qdrant(
+            "create_collection",
+            self.client
+                .create_collection(self.definition(family, space)),
+        )
+        .await
         {
             // Another replica may have made it first.
-            let exists = self
-                .client
-                .collection_exists(&collection)
-                .await
-                .map_err(|error| unavailable("collection_exists", &error))?;
+            let exists = crate::metrics::qdrant(
+                "collection_exists",
+                self.client.collection_exists(&collection),
+            )
+            .await
+            .map_err(|error| unavailable("collection_exists", &error))?;
             if !exists {
                 return Err(unavailable("create_collection", &error));
             }
@@ -243,11 +247,10 @@ impl Store {
     /// idempotent here: the collection's payload schema is read first, and a
     /// concurrent creator's "already exists" is not a failure.
     async fn ensure_indexes(&self, collection: &str) -> Result<(), Status> {
-        let info = self
-            .client
-            .collection_info(collection)
-            .await
-            .map_err(|error| unavailable("collection_info", &error))?;
+        let info =
+            crate::metrics::qdrant("collection_info", self.client.collection_info(collection))
+                .await
+                .map_err(|error| unavailable("collection_info", &error))?;
         let present: HashSet<String> = info
             .result
             .map(|info| info.payload_schema.into_keys().collect())
@@ -277,7 +280,12 @@ impl Store {
                             .ascii_folding(true),
                     ),
             };
-            match self.client.create_field_index(builder.wait(true)).await {
+            match crate::metrics::qdrant(
+                "create_field_index",
+                self.client.create_field_index(builder.wait(true)),
+            )
+            .await
+            {
                 Ok(_) => {}
                 Err(error) if is_already_exists(&error) => {}
                 Err(error) => return Err(unavailable("create_field_index", &error)),
@@ -288,11 +296,10 @@ impl Store {
 
     /// The dimension and the datatype of the collection's dense vector.
     async fn dense_params(&self, collection: &str) -> Result<(u32, Option<Datatype>), Status> {
-        let info = self
-            .client
-            .collection_info(collection)
-            .await
-            .map_err(|error| unavailable("collection_info", &error))?;
+        let info =
+            crate::metrics::qdrant("collection_info", self.client.collection_info(collection))
+                .await
+                .map_err(|error| unavailable("collection_info", &error))?;
         let params = info
             .result
             .and_then(|info| info.config)
@@ -322,9 +329,7 @@ impl Store {
     /// # Errors
     /// `UNAVAILABLE` when Qdrant fails.
     pub async fn collections(&self) -> Result<Vec<(String, Family, Space)>, Status> {
-        let listed = self
-            .client
-            .list_collections()
+        let listed = crate::metrics::qdrant("list_collections", self.client.list_collections())
             .await
             .map_err(|error| unavailable("list_collections", &error))?;
         let mut collections: Vec<(String, Family, Space)> = listed
@@ -377,7 +382,9 @@ impl Store {
 
     /// Whether Qdrant answers.
     pub async fn ready(&self) -> bool {
-        self.client.health_check().await.is_ok()
+        crate::metrics::qdrant("health_check", self.client.health_check())
+            .await
+            .is_ok()
     }
 }
 

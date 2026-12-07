@@ -380,11 +380,14 @@ impl pb::vector_service_server::VectorService for VectorService {
                 .map(|point| target.point(point))
                 .collect::<Result<Vec<_>, _>>()?;
             let count = points.len() as u64;
-            self.store
-                .client()
-                .upsert_points(UpsertPointsBuilder::new(&collection, points).wait(true))
-                .await
-                .map_err(|error| unavailable("upsert_points", &error))?;
+            crate::metrics::qdrant(
+                "upsert_points",
+                self.store
+                    .client()
+                    .upsert_points(UpsertPointsBuilder::new(&collection, points).wait(true)),
+            )
+            .await
+            .map_err(|error| unavailable("upsert_points", &error))?;
             upserted += count;
         }
         Ok(Response::new(pb::UpsertResponse {
@@ -646,10 +649,7 @@ impl pb::vector_service_server::VectorService for VectorService {
                     names: vec![DENSE_VECTOR.to_owned()],
                 },
             ));
-        let response = self
-            .store
-            .client()
-            .query(query)
+        let response = crate::metrics::qdrant("query", self.store.client().query(query))
             .await
             .map_err(|error| unavailable("query", &error))?;
         let points = response
@@ -709,16 +709,16 @@ impl pb::vector_service_server::VectorService for VectorService {
             |collection| {
                 let filter = filter.clone();
                 async move {
-                    let counted = self
-                        .store
-                        .client()
-                        .count(
+                    let counted = crate::metrics::qdrant(
+                        "count",
+                        self.store.client().count(
                             CountPointsBuilder::new(collection)
                                 .filter(filter)
                                 .exact(true),
-                        )
-                        .await
-                        .map_err(|error| unavailable("count", &error))?;
+                        ),
+                    )
+                    .await
+                    .map_err(|error| unavailable("count", &error))?;
                     Ok(counted.result.map_or(0, |result| result.count))
                 }
             },
@@ -779,10 +779,7 @@ impl pb::vector_service_server::VectorService for VectorService {
                     .filter(Scope::project(project_id).source(&source).filter(None))
                     .limit(MAX_LISTED_NAMESPACES)
                     .exact(true);
-                let response = self
-                    .store
-                    .client()
-                    .facet(facet)
+                let response = crate::metrics::qdrant("facet", self.store.client().facet(facet))
                     .await
                     .map_err(|error| unavailable("facet", &error))?;
                 let mut indexes = Vec::new();
@@ -980,12 +977,10 @@ impl pb::vector_service_server::VectorService for VectorService {
                         if let Some(offset) = offset.take() {
                             scroll = scroll.offset(offset);
                         }
-                        let response = self
-                            .store
-                            .client()
-                            .scroll(scroll)
-                            .await
-                            .map_err(|error| unavailable("scroll", &error))?;
+                        let response =
+                            crate::metrics::qdrant("scroll", self.store.client().scroll(scroll))
+                                .await
+                                .map_err(|error| unavailable("scroll", &error))?;
                         let read = response.result.len() as u64;
                         if matched.fetch_add(read, Ordering::Relaxed) + read > MAX_MEMORY_MATCHED {
                             return Err(Status::resource_exhausted(
@@ -1087,15 +1082,16 @@ impl pb::vector_service_server::VectorService for VectorService {
         let mut payload = Payload::new();
         payload.insert(key::METADATA, Value::from(metadata));
         for collection in self.store.targets(MEMORY_FAMILY, space.as_ref()).await? {
-            self.store
-                .client()
-                .set_payload(
+            crate::metrics::qdrant(
+                "set_payload",
+                self.store.client().set_payload(
                     SetPayloadPointsBuilder::new(&collection, payload.clone())
                         .points_selector(filter.clone())
                         .wait(true),
-                )
-                .await
-                .map_err(|error| unavailable("set_payload", &error))?;
+                ),
+            )
+            .await
+            .map_err(|error| unavailable("set_payload", &error))?;
         }
         Ok(Response::new(pb::SetMemoryMetadataResponse {}))
     }
@@ -1270,10 +1266,7 @@ impl VectorService {
             if let Some(offset) = offset.take() {
                 scroll = scroll.offset(offset);
             }
-            let response = self
-                .store
-                .client()
-                .scroll(scroll)
+            let response = crate::metrics::qdrant("scroll", self.store.client().scroll(scroll))
                 .await
                 .map_err(|error| unavailable("scroll", &error))?;
             for point in &response.result {
@@ -1352,15 +1345,16 @@ impl VectorService {
     async fn delete_where(&self, collections: &[String], scope: &Scope) -> Result<(), Status> {
         let filter = scope.filter(None);
         for collection in collections {
-            self.store
-                .client()
-                .delete_points(
+            crate::metrics::qdrant(
+                "delete_points",
+                self.store.client().delete_points(
                     DeletePointsBuilder::new(collection)
                         .points(filter.clone())
                         .wait(true),
-                )
-                .await
-                .map_err(|error| unavailable("delete_points", &error))?;
+                ),
+            )
+            .await
+            .map_err(|error| unavailable("delete_points", &error))?;
         }
         Ok(())
     }
@@ -1673,10 +1667,7 @@ impl VectorService {
             if let Some(threshold) = ranking.score_threshold {
                 query = query.score_threshold(threshold);
             }
-            let mut points = self
-                .store
-                .client()
-                .query(query)
+            let mut points = crate::metrics::qdrant("query", self.store.client().query(query))
                 .await
                 .map_err(|error| unavailable("query", &error))?
                 .result;
@@ -1714,18 +1705,18 @@ impl VectorService {
         let ids: Vec<PointId> = page.iter().filter_map(|point| point.id.clone()).collect();
         let mut scoped = filter.clone();
         scoped.must.push(Condition::has_id(ids));
-        let read = self
-            .store
-            .client()
-            .scroll(
+        let read = crate::metrics::qdrant(
+            "scroll",
+            self.store.client().scroll(
                 ScrollPointsBuilder::new(collection)
                     .filter(scoped)
                     .limit(u32::try_from(page.len()).unwrap_or(u32::MAX))
                     .with_payload(true)
                     .with_vectors(false),
-            )
-            .await
-            .map_err(|error| unavailable("scroll", &error))?;
+            ),
+        )
+        .await
+        .map_err(|error| unavailable("scroll", &error))?;
         let mut payloads: HashMap<String, HashMap<String, Value>> = read
             .result
             .into_iter()

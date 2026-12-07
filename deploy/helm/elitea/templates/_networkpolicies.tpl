@@ -348,6 +348,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 */}}
 {{- define "elitea.netpol.providerIngress" -}}
 {{- $np := .ctx.Values.networkPolicies }}
+{{- $enginePort := include "elitea.engine.metricsPort" (dict "ctx" .ctx "key" .key) }}
 # Ingress to the {{ .title }} provider pods. elitea-main is the only door
 # (ADR-0022 decision 5): the provider trusts a client certificate from the
 # internal CA, and this policy keeps every other pod from even attempting the
@@ -362,7 +363,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 #                       networkPolicies.metricsFrom (the in-flight gauge a KEDA
 #                       prometheus trigger reads).
 #
-# The engine sidecar has no port: it answers on a Unix socket in the pod.
+#   {{ if $enginePort }}{{ $enginePort }}{{ else }}-{{ end }} (engine-metrics)  the engine sidecar's GET /metrics, plain HTTP
+#                       ({{ .key }}.engine.metrics, ADR-0058 E8.10): the
+#                       Prometheus in networkPolicies.metricsFrom only.
+#
+# The engine sidecar serves the host on a Unix socket in the pod; its only
+# port is the metrics listener.
 # Kubelet probes are not subject to the policy on the CNIs this chart is tested
 # with; networkPolicies.probeFrom is for those that apply it to them. Egress is
 # not restricted here.
@@ -396,6 +402,35 @@ spec:
       from:
         {{- toYaml . | nindent 8 }}
     {{- end }}
+    {{- /* The engine's metrics port: the scraper only, never the probe peers.
+           Without metricsFrom, no rule (an empty `from` admits everyone). */}}
+    {{- if and $enginePort $np.metricsFrom }}
+    - ports:
+        - port: {{ $enginePort }}
+          protocol: TCP
+      from:
+        {{- toYaml $np.metricsFrom | nindent 8 }}
+    {{- end }}
+{{- end }}
+
+{{/*
+  elitea.engine.metricsPort — the engine sidecar's metrics port of the
+  provider `key` (deepwiki, inventory) when <key>.engine.metrics.enabled,
+  else empty (ADR-0058 E8.10). The render refuses a port the host container
+  already listens on: the two share the pod address. Takes {ctx, key}.
+*/}}
+{{- define "elitea.engine.metricsPort" -}}
+{{- $provider := index .ctx.Values .key | default (dict) -}}
+{{- $metrics := dig "engine" "metrics" (dict) $provider -}}
+{{- if $metrics.enabled -}}
+{{- $port := include "elitea.integer" (dict "field" (printf "%s.engine.metrics.port" .key) "value" ($metrics.port | default 9464) "min" 1 "max" 65535) -}}
+{{- range $taken := list (dig "admin" "port" 0 $provider) (dig "platformGrpc" "port" 0 $provider) -}}
+{{- if eq (toString $taken) $port -}}
+{{- fail (printf "%s.engine.metrics.port %s is a port the %s host container already listens on; choose another" $.key $port $.key) -}}
+{{- end -}}
+{{- end -}}
+{{- $port -}}
+{{- end -}}
 {{- end }}
 
 {{- /*

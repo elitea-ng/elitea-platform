@@ -383,6 +383,35 @@ The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METR
 
 Every label is a closed list, and every series exists at zero from the first scrape. `outcome` is `ok`, `failed`, `cancelled`, `timeout`, `refused` (a run refused before any model call: an unsupported capability, invalid input, a limit, a broken composition) or `other` (a run handed to recovery, or one the worker stopped before it ended, at shutdown for example). A sandbox start is counted once per submission, and a submission that elitea-main refuses to authorize or that is invalid counts as a failure too. `tool_class` is `builtin`, `toolkit`, `code`, `mcp` or `other` (today the worker tells its own built-in tools and the code sandbox apart by name; toolkit and MCP tools carry names their owners chose and count as `other`, so the `toolkit` and `mcp` series stay at zero for now: watch `other` for them); a tool result with an `error` member counts as `failed`, any other as `ok`, so a tool series is never `cancelled`, `timeout` or `refused` (those classes are the run's). `reason` is `invalid`, `authorization`, `rejected`, `deadline_exceeded`, `unavailable`, `resource_exhausted`, `permission_denied`, `failed_precondition`, `invalid_receipt` or `other`. No series is labelled by user, project, run, execution, tenant or agent.
 
+### Server series of the other services
+
+The scheduler, the sub-application host (DeepWiki, Inventory) and the egress proxy add the request rate, error rate and duration of their servers to the `GET /metrics` they already serve: the scheduler on its health port, the host and the egress proxy on their admin ports. Their hand-written families keep their names (`elitea_budget_writeback_*`, the host's in-flight, slot and refusal series, `egress_proxy_*`) and come first. Each kind of server has the same three families in every service, so one dashboard reads them all:
+
+| Server | Requests | Errors | Duration (histogram) |
+|---|---|---|---|
+| HTTP (scheduler health port, host admin port) | `http_server_requests_total{http_method,http_route,http_status_code}` | `http_server_errors_total{http_route}` (5xx answers) | `http_server_request_duration_seconds{http_method,http_route,http_status_code}` |
+| gRPC (host callback server; elitea-vector and the engines, below) | `rpc_server_requests_total{rpc_method,rpc_grpc_status_code}` | `rpc_server_errors_total{rpc_method,rpc_grpc_status_code}` (server-side codes: `UNKNOWN`, `DEADLINE_EXCEEDED`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`) | `rpc_server_duration_seconds` |
+| Egress proxy connections | `proxy_server_connections_total{outcome}` | `proxy_server_errors_total{reason}` (the refusal reasons and `upstream-error`) | `proxy_server_connection_duration_seconds{outcome}` |
+
+`http_route` is the route pattern the service registered, or `unmatched`; `http_method` is a standard method or `_OTHER`; `rpc_method` is a method the server serves (the gRPC health service is not recorded); `outcome` and `reason` are the egress proxy's closed lists. The Go servers label their gRPC duration by `rpc_method` and `rpc_grpc_status_code`; the Rust servers (elitea-vector, the engines) by `rpc_method` only. Every error series exists at zero from the first scrape. No series is labelled by user, project, run, execution, token, host or destination.
+
+### Vector service and engine metrics
+
+elitea-vector serves `GET /metrics` on its health port (`vector.healthPort`, 9471, `ELITEA_VECTOR_HEALTH_ADDR`), beside `/healthz` and `/readyz`: no new port and no setting. It adds the gRPC server series above per `VectorService` method, `rpc_server_in_flight_requests`, `elitea_vector_qdrant_request_duration_seconds{operation}` and `elitea_vector_qdrant_request_errors_total{operation}` (`operation` is the Qdrant call: `query`, `scroll`, `upsert_points`, `count` and the others the service makes, or `other`), and `elitea_vector_ready` (1 when the last `/readyz` check passed, else 0; it follows the kubelet's readiness probe). The NetworkPolicy admits `networkPolicies.metricsFrom` to the health port, beside `networkPolicies.probeFrom`.
+
+The DeepWiki and Inventory engine sidecars serve `GET /metrics` at `ELITEA_ENGINE_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `deepwiki.engine.metrics.port` and `inventory.engine.metrics.port` (9464; it must differ from the host's `admin.port` and `platformGrpc.port`, and the render refuses a collision) and declares the engine container port `engine-metrics`; `<provider>.engine.metrics.enabled: false` turns it off. The provider NetworkPolicy admits that port from `networkPolicies.metricsFrom` only, so with `metricsFrom` empty nothing can scrape it.
+
+| Series | Type | Labels |
+|---|---|---|
+| `rpc_server_requests_total`, `rpc_server_errors_total`, `rpc_server_duration_seconds` | as above | per `elitea.engine.v1.EngineService` method |
+| `rpc_server_in_flight_requests` | gauge | none |
+| `elitea_engine_model_requests_total` | counter | `operation` (`embedding`, `chat`, `other`), `outcome` (`responded`, `stream_opened`, `failed`, `unknown`) |
+| `elitea_engine_model_request_errors_total` | counter | `operation` |
+| `elitea_engine_memory_limit_bytes`, `elitea_engine_memory_usage_bytes` | gauge | none (the container's cgroup `memory.max` and `memory.current`; no sample when unlimited or not cgroup v2) |
+| `elitea_engine_oom_kills_total` | counter | none (cgroup `memory.events`) |
+
+The model series count the calls the engine process makes itself. DeepWiki generates a wiki in a worker child process, whose model calls are not in these counters. No vector or engine series is labelled by space, collection, project, repository, document, model or user. The document extractor has no metrics endpoint.
+
 ## Export audit evidence to a SIEM
 
 Set any of these as `main.env` keys. Both endpoints empty (the default) means export is off: no relay starts and nothing dials out. The metrics listener still opens when its address is set (see [Metrics](#metrics)). A bad value refuses the boot. What the export does and does not guarantee is in [Audit trail](/admin/audit-trail#export-to-your-siem); the event format is in the [audit event schema reference](/reference/audit-event-schema).
