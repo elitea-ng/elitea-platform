@@ -77,6 +77,11 @@ const (
 	// ChangeBreakGlassApprovalOff: break-glass approval switched off
 	// (ADR-0059 R2.4); the one critical kind.
 	ChangeBreakGlassApprovalOff = "break_glass_approval_off"
+	// ChangeChainReanchored: an operator re-anchored an export chain after
+	// a break (ADR-0058 section 6, E4.15a): the export stops marking the
+	// events after the acknowledged position, which accepts a break in the
+	// tamper evidence.
+	ChangeChainReanchored = "chain_reanchored"
 )
 
 // WeakeningKind is one entry of the catalog.
@@ -117,6 +122,8 @@ var weakeningCatalog = []WeakeningKind{
 	{Kind: ChangeHMACKeyRotated, Owner: "E0.15b (#2641)"},
 	{Kind: ChangeHelmValueChanged, Owner: "E0.15b (#2641)"},
 	{Kind: ChangeBreakGlassApprovalOff, Owner: "ADR-0059 R2.4 (#2518)", Administration: true},
+	// Raised by the re-anchor (auditexport.ReanchorService).
+	{Kind: ChangeChainReanchored, Owner: "E4.15a (#2571)"},
 }
 
 var weakeningMu sync.RWMutex

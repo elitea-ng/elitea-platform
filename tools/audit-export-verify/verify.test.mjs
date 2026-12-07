@@ -8,12 +8,15 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { check, checkpointBytes, loadKeys, parseEvents, verifyCheckpoint } from './verify.mjs';
+import { check, checkpointBytes, linkBytes, loadKeys, parseEvents, verifyCheckpoint, verifyLink } from './verify.mjs';
 
 const fixturePath = fileURLToPath(
   new URL('../../libs/jsonschema/audit/v1/fixtures/chain_checkpoint_signature.golden.json', import.meta.url),
 );
 const golden = JSON.parse(readFileSync(fixturePath, 'utf8'));
+const linkGolden = JSON.parse(
+  readFileSync(fileURLToPath(new URL('../../libs/jsonschema/audit/v1/fixtures/chain_link_signature.golden.json', import.meta.url)), 'utf8'),
+);
 const keys = loadKeys(JSON.stringify(golden.public_keys));
 const priv = createPrivateKey({
   key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(golden.seed_hex, 'hex')]),
@@ -97,13 +100,36 @@ describe('check', () => {
     assert.deepEqual(check([audit(1, 1), broken], keys).findings, []);
     assert.deepEqual(check([audit(1, 1), broken], keys, { chainLinks: true }).findings.map((f) => f.kind), ['link_break']);
   });
-  it('notes that security_audit carries no sequence', () => {
+  it('notes a security_audit checkpoint from a producer without delivery_seq', () => {
     const e = checkpoint({ envelope: { source: 'security_audit', delivery_seq: undefined }, details: { delivery_seq_high: undefined, partition: '3' } });
     delete e.delivery_seq;
     e.details.signature = sign(null, checkpointBytes(e), priv).toString('base64');
     const { findings, notes } = check([e], keys);
     assert.deepEqual(findings, []);
     assert.ok(notes.some((n) => n.includes('sequence unavailable for stream security_audit')));
+  });
+  it('finds a withheld range and a truncated tail on security_audit (issue 3331)', () => {
+    const sec = (seq, chainSeq) => ({
+      source: 'security_audit',
+      event_type: 'ai.elitea.security.v1.decision',
+      delivery_seq: seq,
+      chain: { partition: '42', sequence: chainSeq, prev_hash: `h${chainSeq - 1}`, hash: `h${chainSeq}` },
+    });
+    const cp = (seq, high) =>
+      checkpoint({ envelope: { source: 'security_audit', delivery_seq: seq }, details: { partition: '42', delivery_seq_high: high, chain_status: undefined } });
+    assert.deepEqual(check([sec(1, 1), sec(2, 2), cp(3, 2)], keys).findings, []);
+    assert.deepEqual(
+      check([sec(1, 1), sec(4, 4), cp(5, 4)], keys).findings.map((f) => f.kind),
+      ['withheld_range'],
+    );
+    assert.ok(check([sec(1, 1), cp(2, 3)], keys).findings.some((f) => f.kind === 'truncated_tail'));
+  });
+  it('notes the final checkpoint of a deleted project (E0.16b)', () => {
+    const sig = (seq) => ({ source: 'security_signal', event_type: 'security_signal.x', delivery_seq: seq, chain: { partition: '3', sequence: seq } });
+    const final = checkpoint({ envelope: { source: 'security_signal', delivery_seq: 3 }, details: { partition: '3', delivery_seq_high: 2, chain_status: 'deleted' } });
+    const { findings, notes } = check([sig(1), sig(2), final], keys);
+    assert.deepEqual(findings, []);
+    assert.ok(notes.some((n) => n.includes('project was deleted')), JSON.stringify(notes));
   });
   it('finds one delivery_seq on two different events, not a re-send', () => {
     const a = { ...audit(1, 1), event_id: 'a' };
@@ -129,5 +155,41 @@ describe('check', () => {
     assert.equal(parseEvents('{"a":1}\n{"a":2}\n').length, 2);
     assert.equal(parseEvents('[{"a":1},{"a":2}]').length, 2);
     assert.equal(parseEvents('[{"a":1}]\n[{"a":2},{"a":3}]\n').length, 3);
+  });
+});
+
+describe('chain links (E4.15a, issue 2571)', () => {
+  it('gives the canonical bytes the Go producer signs', () => {
+    assert.equal(linkBytes(linkGolden.event).toString('hex'), linkGolden.canonical_hex);
+  });
+  it('verifies under the published key, whoever is named as the acknowledger', () => {
+    assert.equal(verifyLink(keys, linkGolden.event), null);
+    const pseudonymous = structuredClone(linkGolden.event);
+    pseudonymous.details.acknowledged_by = 'p-1f2e';
+    assert.equal(verifyLink(keys, pseudonymous), null);
+  });
+  it('fails when any signed field changes', () => {
+    for (const change of [
+      (e) => (e.details.reason += '.'),
+      (e) => (e.details.break_sequence += 1),
+      (e) => (e.details.acknowledged_at_sequence += 1),
+      (e) => (e.details.partition = '4'),
+      (e) => (e.time = '2026-12-07T12:00:00Z'),
+    ]) {
+      const e = structuredClone(linkGolden.event);
+      change(e);
+      assert.equal(verifyLink(keys, e), 'signature does not verify');
+    }
+  });
+  it('counts a link in the delivery sequence and reports a forged one', () => {
+    const link = structuredClone(linkGolden.event);
+    link.delivery_seq = 2;
+    const sig = (seq) => ({ source: 'security_signal', event_type: 'security_signal.x', delivery_seq: seq, chain: { partition: '3', sequence: seq } });
+    const ok = check([sig(1), link, sig(3)], keys);
+    assert.deepEqual(ok.findings, []);
+    assert.ok(ok.notes.some((n) => n.includes('re-anchored')));
+    const forged = structuredClone(link);
+    forged.details.acknowledged_at_sequence = 99;
+    assert.deepEqual(check([sig(1), forged, sig(3)], keys).findings.map((f) => f.kind), ['bad_link']);
   });
 });

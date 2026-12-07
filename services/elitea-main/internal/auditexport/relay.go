@@ -203,6 +203,9 @@ type streamSpec struct {
 	// one position covers (admin_audit); a partitioned stream's position
 	// covers its own partition.
 	chainPartition string
+	// checkpointOnly relays read no rows: they only sign checkpoints over
+	// positions another deliverer keeps (security_audit, issue 3331).
+	checkpointOnly bool
 }
 
 // headsSQL selects (partition_key, export_txid, id): the newest row of each
@@ -303,8 +306,17 @@ func (r *AuditEventsRelay) Run(ctx context.Context) {
 	defer ticker.Stop()
 	defer r.Close()
 	for {
-		if _, err := r.Drain(ctx); err != nil && ctx.Err() == nil {
+		if r.spec.checkpointOnly {
+			// No rows to relay; the deliverer keeps the positions.
+		} else if _, err := r.Drain(ctx); err != nil && ctx.Err() == nil {
 			r.cfg.Logger.Warn("auditexport: audit events relay pass failed; rows stay pending", "stream", r.spec.stream, "err", err)
+		}
+		if r.spec.stream == StreamSecuritySignals && r.cfg.Chain.Signer != nil {
+			// E0.16b: the final checkpoint of each deleted project's
+			// partition, before the scheduler removes it.
+			if _, err := r.DeletedCheckpoints(ctx); err != nil && ctx.Err() == nil {
+				r.cfg.Logger.Warn("auditexport: final checkpoint of a deleted project's partition failed; retried next pass", "err", err)
+			}
 		}
 		if now := time.Now(); r.checkpointDue(now) {
 			r.lastCheckpoint = now
@@ -498,11 +510,11 @@ SELECT c.partition_key
  WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2
  ORDER BY c.partition_key`
 
-// readPositionSQL reads one partition's position, its last chain values,
-// the sink record it belongs to and the sink's delivery_seq counter ($1
-// stream, $2 sink name, $3 partition).
+// readPositionSQL reads one partition's position, its last chain values and
+// last chain link (E4.15a), the sink record it belongs to and the sink's
+// delivery_seq counter ($1 stream, $2 sink name, $3 partition).
 const readPositionSQL = `
-SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next, c.last_chain_sequence, c.last_chain_hash
+SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next, c.last_chain_sequence, c.last_chain_hash, c.last_link_id
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
  WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2 AND c.partition_key = $3`
@@ -545,12 +557,14 @@ SELECT delivery_seq_next FROM elitea_runtime.audit_export_sinks WHERE id = $1::u
 // and records the last delivery_seq delivered and the last chain values ($1
 // stream, $2 sink id, $3 partition, $4 txid, $5 id, $6 delivery_seq, $7 old
 // txid, $8 old id, $9 chain sequence, $10 chain hash: NULL keeps the old
-// values, as after a row from before its chain).
+// values, as after a row from before its chain; $11 the last chain link
+// settled, E4.15a).
 const advanceCursorSQL = `
 UPDATE elitea_runtime.audit_export_cursors
    SET last_txid = $4, last_id = $5, delivery_seq = $6, updated_at = clock_timestamp(),
        last_chain_sequence = coalesce($9::bigint, last_chain_sequence),
-       last_chain_hash = CASE WHEN $9::bigint IS NULL THEN last_chain_hash ELSE $10::bytea END
+       last_chain_hash = CASE WHEN $9::bigint IS NULL THEN last_chain_hash ELSE $10::bytea END,
+       last_link_id = greatest(last_link_id, $11::bigint)
  WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
    AND last_txid = $7 AND last_id = $8`
 
@@ -797,7 +811,11 @@ func (r *AuditEventsRelay) lockSink(ctx context.Context, sink string) (func(), e
 	}, nil
 }
 
-// sendPartitionBatch is one attempt of exportPartitionBatch.
+// sendPartitionBatch is one attempt of exportPartitionBatch. The chain links
+// the position has not settled (re-anchors, E4.15a) go first, ahead of the
+// batch's events, stamped from the same counter; a position with links and
+// no new event sends the links alone. The count returned is of events, not
+// links.
 func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, partition string) (int, bool, error) {
 	var (
 		sinkID    string
@@ -805,51 +823,74 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 		seq       int64
 		chainSeq  *int64
 		chainHash []byte
+		lastLink  int64
 	)
-	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name(), partition).Scan(&sinkID, &from.txid, &from.id, &seq, &chainSeq, &chainHash); err != nil {
+	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name(), partition).Scan(&sinkID, &from.txid, &from.id, &seq, &chainSeq, &chainHash, &lastLink); err != nil {
 		return 0, false, fmt.Errorf("read position: %w", err)
 	}
 	events, positions, err := r.readAfter(ctx, from, partition)
 	if err != nil {
 		return 0, false, err
 	}
-	if len(events) == 0 {
+	var (
+		links     []chainLink
+		linkEvent []Event
+	)
+	if r.chain != nil {
+		if links, linkEvent, err = readLinks(ctx, r.db, r.spec.stream, linkPartition(r.spec.stream, r.spec.partitioned, partition), lastLink); err != nil {
+			return 0, false, err
+		}
+	}
+	if len(events) == 0 && len(links) == 0 {
 		return 0, false, nil
 	}
-	if err := r.checkChain(ctx, events, positions, partition, from, chainSeq, chainHash); err != nil {
-		return 0, false, err
+	if len(events) > 0 {
+		if err := r.checkChain(ctx, events, positions, partition, from, chainSeq, chainHash); err != nil {
+			return 0, false, err
+		}
 	}
-	for i := range events {
+	batch := append(linkEvent, events...)
+	at := make([]position, 0, len(batch))
+	for range links {
+		at = append(at, from) // a link moves no position
+	}
+	at = append(at, positions...)
+	for i := range batch {
 		v := seq + int64(i) + 1
-		events[i].DeliverySeq = &v
+		batch[i].DeliverySeq = &v
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
-	sendErr := sink.Send(sendCtx, events)
+	sendErr := sink.Send(sendCtx, batch)
 	cancel()
-	settled := settledCount(sendErr, len(events))
+	settled := settledCount(sendErr, len(batch))
+	settledEvents := max(0, settled-len(links))
 	if settled > 0 {
-		to := positions[settled-1]
-		if err := r.record(ctx, sinkID, partition, from, to, seq, seq+int64(settled), r.lastChain(events[:settled])); err != nil {
+		to := at[settled-1]
+		linkID := lastLink
+		for i := 0; i < min(settled, len(links)); i++ {
+			linkID = links[i].id
+		}
+		if err := r.record(ctx, sinkID, partition, from, to, seq, seq+int64(settled), r.lastChain(events[:settledEvents]), linkID); err != nil {
 			if errors.Is(err, errSeqMoved) {
 				return 0, false, err
 			}
 			if errors.Is(err, ErrCursorMoved) {
-				return settled, false, errors.Join(sendErr, err)
+				return settledEvents, false, errors.Join(sendErr, err)
 			}
 			return 0, false, errors.Join(sendErr, fmt.Errorf("record delivery: %w", err))
 		}
 	}
 	if sendErr != nil {
-		return settled, false, sendErr
+		return settledEvents, false, sendErr
 	}
-	return settled, len(events) == r.cfg.BatchSize, nil
+	return settledEvents, len(events) == r.cfg.BatchSize, nil
 }
 
 // record moves a partition's position from from to to and the sink's
 // counter from seq to last, in one transaction that locks the sink row. It
 // returns errSeqMoved when the counter is no longer seq and ErrCursorMoved
 // when the position is no longer from; either way nothing is recorded.
-func (r *AuditEventsRelay) record(ctx context.Context, sinkID, partition string, from, to position, seq, last int64, chain lastChainValues) error {
+func (r *AuditEventsRelay) record(ctx context.Context, sinkID, partition string, from, to position, seq, last int64, chain lastChainValues, linkID int64) error {
 	conn, err := r.db.Acquire(ctx)
 	if err != nil {
 		return err
@@ -870,7 +911,7 @@ func (r *AuditEventsRelay) record(ctx context.Context, sinkID, partition string,
 	if current != seq {
 		return errSeqMoved
 	}
-	tag, err := tx.Exec(ctx, advanceCursorSQL, r.spec.stream, sinkID, partition, to.txid, to.id, last, from.txid, from.id, chain.seq, chain.hash)
+	tag, err := tx.Exec(ctx, advanceCursorSQL, r.spec.stream, sinkID, partition, to.txid, to.id, last, from.txid, from.id, chain.seq, chain.hash, linkID)
 	if err != nil {
 		return err
 	}

@@ -48,7 +48,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 128,
-      "description": "The producer's event type: a CloudEvents type such as ai.elitea.security.v1.decision for security_audit, or the audit_events event_type (api, socketio, rpc, agent, tool, llm, schedule, admin_task) for admin_audit, or run_step.<kind> (model_call, tool_call, retrieval, approval, delegation, cap, error, output) for run_step, or security_signal.<signal type> for security_signal. A producer keeps event_type equal to \"security_signal.\" plus the signal type, and the first segment of signal.type equal to signal.category. A chain.checkpoint event has event_type \"chain.checkpoint\", carries no signal object and no chain object, and uses the source of the chain it vouches for (admin_audit, run_step, security_signal or security_audit)."
+      "description": "The producer's event type: a CloudEvents type such as ai.elitea.security.v1.decision for security_audit, or the audit_events event_type (api, socketio, rpc, agent, tool, llm, schedule, admin_task) for admin_audit, or run_step.<kind> (model_call, tool_call, retrieval, approval, delegation, cap, error, output) for run_step, or security_signal.<signal type> for security_signal. A producer keeps event_type equal to \"security_signal.\" plus the signal type, and the first segment of signal.type equal to signal.category. A chain.checkpoint event has event_type \"chain.checkpoint\", carries no signal object and no chain object, and uses the source of the chain it vouches for (admin_audit, run_step, security_signal or security_audit). A chain.link event (event_type and action \"chain.link\") is the signed re-anchor of a chain after a break; it too carries no signal and no chain object and uses the source of the chain it re-anchors."
     },
     "delivery_seq": {
       "type": "integer",
@@ -626,12 +626,12 @@
               "delivery_seq_high": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "The delivery_seq of the last event of the partition this sink received (on admin_audit and run_step, of the stream). A receiver holding no event of the partition at or above it has lost the tail. Absent on security_audit, whose events carry no delivery_seq."
+                "description": "The delivery_seq of the last event of the partition this sink received (on admin_audit and run_step, of the stream). A receiver holding no event of the partition at or above it has lost the tail."
               },
               "chain_status": {
                 "type": "string",
                 "maxLength": 128,
-                "description": "broken_since=<sequence> or unverifiable_since=<sequence> while the partition carries that status; absent otherwise."
+                "description": "broken_since=<sequence> or unverifiable_since=<sequence> while the partition carries that status; \"deleted\" on the final checkpoint of a deleted project's security_signal partition (no checkpoint of that partition follows); absent otherwise."
               },
               "key_id": {
                 "type": "string",
@@ -656,7 +656,10 @@
           },
           "event_type": {
             "not": {
-              "const": "chain.checkpoint"
+              "enum": [
+                "chain.checkpoint",
+                "chain.link"
+              ]
             }
           }
         },
@@ -690,7 +693,10 @@
           },
           "event_type": {
             "not": {
-              "const": "chain.checkpoint"
+              "enum": [
+                "chain.checkpoint",
+                "chain.link"
+              ]
             }
           }
         },
@@ -720,7 +726,10 @@
           },
           "event_type": {
             "not": {
-              "const": "chain.checkpoint"
+              "enum": [
+                "chain.checkpoint",
+                "chain.link"
+              ]
             }
           }
         },
@@ -753,7 +762,10 @@
           },
           "event_type": {
             "not": {
-              "const": "chain.checkpoint"
+              "enum": [
+                "chain.checkpoint",
+                "chain.link"
+              ]
             }
           }
         },
@@ -806,7 +818,10 @@
           },
           "event_type": {
             "not": {
-              "const": "chain.checkpoint"
+              "enum": [
+                "chain.checkpoint",
+                "chain.link"
+              ]
             }
           },
           "signal": {
@@ -859,6 +874,142 @@
             "properties": {
               "type": {
                 "const": "system"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "chain.link"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "signal"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "chain.link"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "chain"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "chain.link"
+          }
+        },
+        "required": [
+          "event_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "source": {
+            "enum": [
+              "admin_audit",
+              "run_step",
+              "security_signal",
+              "security_audit"
+            ]
+          },
+          "action": {
+            "const": "chain.link"
+          },
+          "actor": {
+            "properties": {
+              "type": {
+                "const": "system"
+              }
+            }
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "partition",
+              "break_sequence",
+              "acknowledged_at_sequence",
+              "acknowledged_by",
+              "reason",
+              "key_id",
+              "signature"
+            ],
+            "properties": {
+              "partition": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "The chain partition re-anchored: \"0\" on admin_audit, \"run:<run id>\" on run_step, the partition key on security_signal and security_audit."
+              },
+              "epoch": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The signal ledger epoch of the break; present on security_signal only."
+              },
+              "break_sequence": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The chain sequence of the break acknowledged (the broken_since=<sequence> the events carried)."
+              },
+              "acknowledged_epoch": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The signal ledger epoch of the acknowledged position; present on security_signal only."
+              },
+              "acknowledged_at_sequence": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The last chain sequence that keeps the broken_since mark. Events of the partition after it carry no chain status, until a new break."
+              },
+              "acknowledged_by": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "x-personal": true,
+                "description": "Who re-anchored: the user id on an identified sink, the pseudonym on a pseudonymous one, \"unknown\" once the person is erased. Not covered by the signature."
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "The reason the operator stated."
+              },
+              "key_id": {
+                "type": "string",
+                "maxLength": 128,
+                "description": "The id of the Ed25519 checkpoint key that signed the link."
+              },
+              "signature": {
+                "type": "string",
+                "maxLength": 512,
+                "description": "Base64 Ed25519 signature over the canonical link bytes (docs: reference/audit-event-schema)."
               }
             }
           }

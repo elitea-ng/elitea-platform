@@ -27,10 +27,17 @@ package auditexport
 // 0320). The insert is the decision: the first inserter, whatever the
 // replica or sink, raises one platform.chain_broken in the same transaction;
 // later passes and other sinks find the row and raise nothing. A partition
-// that is already broken at or before a position records no further break
-// (until the re-anchor of E4.15a). The export keeps sending, and every event
-// of the partition from the break on carries chain.status
-// "broken_since=<sequence>".
+// whose open break is at or before a position records no further break. The
+// export keeps sending, and every event of the partition from the break on
+// carries chain.status "broken_since=<sequence>".
+//
+// # Re-anchor
+//
+// A re-anchor (reanchor.go, E4.15a) acknowledges a break at a position
+// between the break and the head. Events from the break to that position
+// keep the mark; events after it carry none. A break found after it is a new
+// chain state row: it is recorded, raises platform.chain_broken and marks
+// again.
 //
 // # Unverifiable is never intact
 //
@@ -359,11 +366,23 @@ func (c *chainChecker) lookup(ctx context.Context, rows []chainRow) (map[chainKe
 	return preds, result.Err()
 }
 
+// brokenSpan is one break of a partition: from since to ack, or open (to the
+// end of the chain) until a re-anchor acknowledges it.
+type brokenSpan struct {
+	since chainKey
+	ack   chainKey
+	open  bool
+}
+
+func (b brokenSpan) covers(k chainKey) bool {
+	return !k.before(b.since) && (b.open || !b.ack.before(k))
+}
+
 // chainState is what elitea_runtime.audit_export_chain_state holds for the
 // partitions of a batch.
 type chainState struct {
-	// broken is the earliest break per partition.
-	broken map[string]chainKey
+	// broken are the breaks per partition, open and acknowledged.
+	broken map[string][]brokenSpan
 	// unverifiable is the earliest unverifiable position per (partition,
 	// epoch).
 	unverifiable map[chainKey]chainKey
@@ -371,17 +390,40 @@ type chainState struct {
 	pending []chainFinding
 }
 
+// brokenAt reports whether a break of k's partition covers k: an open
+// break at or before it, or an acknowledged one whose span holds it.
 func (s *chainState) brokenAt(k chainKey) bool {
-	b, ok := s.broken[k.partition]
-	return ok && !k.before(b)
+	_, ok := s.covering(k)
+	return ok
+}
+
+// covering is the earliest break whose span holds k.
+func (s *chainState) covering(k chainKey) (brokenSpan, bool) {
+	var (
+		best  brokenSpan
+		found bool
+	)
+	for _, b := range s.broken[k.partition] {
+		if b.covers(k) && (!found || b.since.before(best.since)) {
+			best, found = b, true
+		}
+	}
+	return best, found
+}
+
+// addBroken records a break, acknowledged when ack is set.
+func (s *chainState) addBroken(since chainKey, ack *chainKey) {
+	span := brokenSpan{since: since, open: ack == nil}
+	if ack != nil {
+		span.ack = *ack
+	}
+	s.broken[since.partition] = append(s.broken[since.partition], span)
 }
 
 func (s *chainState) add(f chainFinding) {
 	switch f.status {
 	case chainStateBroken:
-		if b, ok := s.broken[f.key.partition]; !ok || f.key.before(b) {
-			s.broken[f.key.partition] = f.key
-		}
+		s.addBroken(f.key, nil)
 	case chainStateUnverifiable:
 		epoch := chainKey{partition: f.key.partition, epoch: f.key.epoch}
 		if u, ok := s.unverifiable[epoch]; !ok || f.key.before(u) {
@@ -390,12 +432,12 @@ func (s *chainState) add(f chainFinding) {
 	}
 }
 
-// status is the chain.status of a row at k: broken from the partition's
-// first break on, else unverifiable from the epoch's unverifiable position
-// on, else none.
+// status is the chain.status of a row at k: broken while a break's span
+// holds it (from the break on, up to its re-anchor), else unverifiable from
+// the epoch's unverifiable position on, else none.
 func (s *chainState) status(k chainKey) string {
-	if b, ok := s.broken[k.partition]; ok && !k.before(b) {
-		return ChainStatusBrokenSince + strconv.FormatInt(b.seq, 10)
+	if b, ok := s.covering(k); ok {
+		return ChainStatusBrokenSince + strconv.FormatInt(b.since.seq, 10)
 	}
 	if u, ok := s.unverifiable[chainKey{partition: k.partition, epoch: k.epoch}]; ok && !k.before(u) {
 		return ChainStatusUnverifiableSince + strconv.FormatInt(u.seq, 10)
@@ -404,7 +446,8 @@ func (s *chainState) status(k chainKey) string {
 }
 
 const readChainStateSQL = `
-SELECT partition_key, status, since_epoch, broken_since_sequence, coalesce(reason, ''), signal_raised
+SELECT partition_key, status, since_epoch, broken_since_sequence, coalesce(reason, ''), signal_raised,
+       acknowledged_at_epoch, acknowledged_at_sequence
   FROM elitea_runtime.audit_export_chain_state
  WHERE stream = $1 AND partition_key = ANY($2::text[])`
 
@@ -422,16 +465,25 @@ func (c *chainChecker) readState(ctx context.Context, rows []chainRow) (*chainSt
 		return nil, err
 	}
 	defer result.Close()
-	state := &chainState{broken: map[string]chainKey{}, unverifiable: map[chainKey]chainKey{}}
+	state := &chainState{broken: map[string][]brokenSpan{}, unverifiable: map[chainKey]chainKey{}}
 	for result.Next() {
 		var (
-			f      chainFinding
-			raised bool
+			f                chainFinding
+			raised           bool
+			ackEpoch, ackSeq *int64
 		)
-		if err := result.Scan(&f.key.partition, &f.status, &f.key.epoch, &f.key.seq, &f.reason, &raised); err != nil {
+		if err := result.Scan(&f.key.partition, &f.status, &f.key.epoch, &f.key.seq, &f.reason, &raised, &ackEpoch, &ackSeq); err != nil {
 			return nil, err
 		}
-		state.add(f)
+		if f.status == chainStateBroken && ackSeq != nil {
+			ack := chainKey{partition: f.key.partition, seq: *ackSeq}
+			if ackEpoch != nil {
+				ack.epoch = *ackEpoch
+			}
+			state.addBroken(f.key, &ack)
+		} else {
+			state.add(f)
+		}
 		if f.status == chainStateBroken && !raised {
 			state.pending = append(state.pending, f)
 		}

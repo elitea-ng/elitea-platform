@@ -243,12 +243,14 @@ SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
   LEFT JOIN LATERAL (
-        -- One status per partition: a break wins over an unverifiable
-        -- position, then the earliest (the events carry the same one).
+        -- One status per partition: an open break wins over an
+        -- unverifiable position, then the earliest (the events carry the
+        -- same one). A re-anchored break (E4.15a) no longer marks the head.
         SELECT st.status, st.broken_since_sequence
           FROM elitea_runtime.audit_export_chain_state st
          WHERE st.stream = c.stream
            AND st.partition_key = CASE WHEN c.partition_key = '' THEN '0' ELSE c.partition_key END
+           AND (st.status <> 'broken' OR st.acknowledged_at_sequence IS NULL)
          ORDER BY st.status = 'broken' DESC, st.since_epoch, st.broken_since_sequence
          LIMIT 1) s ON true
   LEFT JOIN elitea_runtime.audit_export_checkpoints p
@@ -337,6 +339,9 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 		}
 		if r.spec.partitioned && position == "" {
 			continue // the sink's start on a partitioned stream, not a chain
+		}
+		if lastStatus == ChainStatusDeleted {
+			continue // the partition's chain ended with its final checkpoint (E0.16b)
 		}
 		if status != nil && stateSince != nil {
 			stateStatus = ChainStatusBrokenSince

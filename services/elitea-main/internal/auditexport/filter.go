@@ -5,8 +5,8 @@ package auditexport
 // The sink registry of E4.1 (#2388, #2660, #2661) persists a Filter per sink
 // and calls Admits; nothing else filters events for a sink.
 //
-// A floor-type signal (securitysignal.IsFloorType) and a chain checkpoint
-// pass every filter whatever it says: no configuration can keep a
+// A floor-type signal (securitysignal.IsFloorType), a chain checkpoint and a
+// chain re-anchor link (E4.15a) pass every filter whatever it says: no configuration can keep a
 // detection-weakening change, a broken chain or a break-glass activation
 // away from a platform sink.
 
@@ -38,9 +38,9 @@ type Filter struct {
 }
 
 // Admits reports whether a sink with filter f receives e. A floor-type
-// signal and a chain checkpoint are always admitted.
+// signal, a chain checkpoint and a chain link are always admitted.
 func (f Filter) Admits(e Event) bool {
-	if e.EventType == EventTypeCheckpoint {
+	if e.EventType == EventTypeCheckpoint || e.EventType == EventTypeChainLink {
 		return true
 	}
 	if e.Source == SourceSecuritySignal && e.Signal != nil && securitysignal.IsFloorType(e.Signal.Type) {

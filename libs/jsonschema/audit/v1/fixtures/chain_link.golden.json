@@ -1,0 +1,25 @@
+{
+  "schema": "elitea.audit.v1",
+  "event_id": "9b3f2a10-4c5d-5e6f-8a7b-1c2d3e4f5a61",
+  "time": "2026-12-07T11:15:00.123456Z",
+  "source": "admin_audit",
+  "event_type": "chain.link",
+  "tenant": {
+    "project_id": null
+  },
+  "actor": {
+    "type": "system",
+    "id": "elitea-main"
+  },
+  "action": "chain.link",
+  "outcome": "success",
+  "details": {
+    "partition": "0",
+    "break_sequence": 901,
+    "acknowledged_at_sequence": 977,
+    "acknowledged_by": "42",
+    "reason": "Reviewed the restored audit table.",
+    "key_id": "checkpoint-key-1",
+    "signature": "c3JjLWxhZ2UtdGVzdA=="
+  }
+}
