@@ -330,6 +330,8 @@ export * from "./clientFrameToolCall.zod";
 export * from "./clientFrameToolMetadata.zod";
 export * from "./clientFrameTurnFailure.zod";
 export * from "./clientPublicPolicy.zod";
+export * from "./clientPublicTelemetry.zod";
+export * from "./clientTelemetry.zod";
 export * from "./clientUpgradeRequiredError.zod";
 export * from "./clientUpgradeRequiredResponse.zod";
 export * from "./commentAgentWorkforceProposalBody.zod";

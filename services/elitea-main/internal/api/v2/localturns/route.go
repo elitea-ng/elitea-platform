@@ -196,6 +196,9 @@ type commitBody struct {
 	// Consults are the thread members the turn consulted locally (ADR-0061
 	// decision 3e, contract 1.68).
 	Consults []localturn.Consult `json:"consults"`
+	// SignalContract says the step records carry `outcome_kind` (ADR-0058
+	// E9.8a, contract 1.79); absent is a desktop from before.
+	SignalContract *int64 `json:"signal_contract"`
 }
 
 // caller is the token principal both operations require. A local turn is a
@@ -334,6 +337,7 @@ func (h *handler) commit(writer http.ResponseWriter, request *http.Request) {
 		ToolCalls:        body.ToolCalls, ThinkingSteps: body.ThinkingSteps,
 		HITLExchanges: body.HITLExchanges, Report: report, AuditRoute: CommitPath,
 		ChainOutcome: body.ChainOutcome, Consults: body.Consults,
+		SignalContract: body.SignalContract,
 	})
 	if err != nil {
 		writeUseCaseError(request.Context(), writer, "commit", err)

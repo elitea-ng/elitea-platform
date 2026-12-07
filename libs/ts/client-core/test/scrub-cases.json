@@ -1,0 +1,318 @@
+{
+  "_comment": "ADR-0058 E9.2: the client telemetry scrubber's cases. Each input goes through scrubReport (libs/ts/client-core/src/telemetry) and must give expected exactly. The desktop host (E9.4a) and the server scrubber (E9.1b) may read this file as a fixture.",
+  "cases": [
+    {
+      "name": "V8 stack: home paths in file URLs and frames, a script query string",
+      "input": {
+        "error_class": "TypeError",
+        "message": "Cannot read properties of undefined (reading 'id')",
+        "stack": "TypeError: Cannot read properties of undefined (reading 'id')\n    at ChatBox (https://app.example.com/assets/index-3f2a9c4e.js?v=7:120:15)\n    at renderWithHooks (file:///Users/alice/elitea/node_modules/react-dom/cjs/react-dom.development.js:16305:18)\n    at fn (/Users/alice/app.js:1:2)",
+        "app_version": "1.4.0",
+        "platform": "web",
+        "route": "/chat/:conversationId"
+      },
+      "expected": {
+        "error_class": "TypeError",
+        "message": "Cannot read properties of undefined (reading 'id')",
+        "stack": "TypeError: Cannot read properties of undefined (reading 'id')\n    at ChatBox (https://app.example.com/assets/index-3f2a9c4e.js:120:15)\n    at renderWithHooks (file://~/elitea/node_modules/react-dom/cjs/react-dom.development.js:16305:18)\n    at fn (~/app.js:1:2)",
+        "app_version": "1.4.0",
+        "platform": "web",
+        "route": "/chat/:conversationId"
+      }
+    },
+    {
+      "name": "JavaScriptCore and Hermes stacks: a query and fragment in a frame, a URL in the message",
+      "input": {
+        "error_class": "Error",
+        "message": "Network request failed for https://api.example.com/api/v2/chat?token=abc123#x",
+        "stack": "ChatBox@https://app.example.com/assets/index.js?build=42#main:10:5\nrenderWithHooks@file:///Users/bob/Library/Developer/main.jsbundle:1:20\n    at ChatBox (address at /data/app/ai.elitea.app/index.android.bundle:1:23456)\nanonymous@[native code]",
+        "app_version": "2.0.1",
+        "platform": "ios",
+        "os_version": "18.2"
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "Network request failed for https://api.example.com/api/v2/chat",
+        "stack": "ChatBox@https://app.example.com/assets/index.js:10:5\nrenderWithHooks@file://~/Library/Developer/main.jsbundle:1:20\n    at ChatBox (address at /data/app/ai.elitea.app/index.android.bundle:1:23456)\nanonymous@[native code]",
+        "app_version": "2.0.1",
+        "platform": "ios",
+        "os_version": "18.2"
+      }
+    },
+    {
+      "name": "Rust panic: a Linux home in the message, a Windows home in the backtrace",
+      "input": {
+        "error_class": "panic",
+        "message": "thread 'tokio-runtime-worker' panicked at src/d0/turn.rs:120:9:\ncalled `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound } at /home/carol/.cargo/registry/src/tokio-1.47.1/src/runtime/task/harness.rs:1:1",
+        "stack": "   0: std::panicking::begin_panic\n             at C:\\Users\\dave\\src\\elitea\\main.rs:5:5\n   1: elitea_desktop_lib::run",
+        "app_version": "0.9.0",
+        "platform": "windows",
+        "os_version": "10.0.26100"
+      },
+      "expected": {
+        "error_class": "panic",
+        "message": "thread 'tokio-runtime-worker' panicked at src/d0/turn.rs:120:9:\ncalled `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound } at ~/.cargo/registry/src/tokio-1.47.1/src/runtime/task/harness.rs:1:1",
+        "stack": "   0: std::panicking::begin_panic\n             at ~\\src\\elitea\\main.rs:5:5\n   1: elitea_desktop_lib::run",
+        "app_version": "0.9.0",
+        "platform": "windows",
+        "os_version": "10.0.26100"
+      }
+    },
+    {
+      "name": "Credentials: an Authorization header, a JWT, a long opaque token and a key parameter",
+      "input": {
+        "error_class": "Error",
+        "message": "request failed: Authorization: Bearer abc.def-123 and eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl key 0123456789abcdefABCDEF0123456789xyz api_key=sk-live-1",
+        "app_version": "1.4.0",
+        "platform": "web"
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "request failed: Authorization: [redacted] and [jwt] key [token] api_key=[redacted]",
+        "app_version": "1.4.0",
+        "platform": "web"
+      }
+    },
+    {
+      "name": "A bare bearer token and credential parameters outside a URL",
+      "input": {
+        "error_class": "Error",
+        "message": "retry with bearer s3cr3t-value password=\"hunter2 x\" session_id: 77",
+        "app_version": "1.4.0",
+        "platform": "macos"
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "retry with Bearer [redacted] password=[redacted] session_id: [redacted]",
+        "app_version": "1.4.0",
+        "platform": "macos"
+      }
+    },
+    {
+      "name": "URL credentials: the user and password of an address",
+      "input": {
+        "error_class": "Error",
+        "message": "connect failed: postgres://app:Hunter2pw@db.internal:5432/x and https://user:secret@host.example.com/path",
+        "app_version": "1.4.0",
+        "platform": "web"
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "connect failed: postgres://[redacted]@db.internal:5432/x and https://[redacted]@host.example.com/path",
+        "app_version": "1.4.0",
+        "platform": "web"
+      }
+    },
+    {
+      "name": "A web address's /home path and a /home route are not a home directory",
+      "input": {
+        "error_class": "Error",
+        "message": "x",
+        "stack": "    at x (https://app.example.com/home/assets/a.js:1:2)",
+        "app_version": "1",
+        "platform": "web",
+        "route": "/home/dashboard",
+        "breadcrumbs": [
+          {
+            "type": "navigation",
+            "route": "/home/:tab"
+          }
+        ]
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "x",
+        "stack": "    at x (https://app.example.com/home/assets/a.js:1:2)",
+        "app_version": "1",
+        "platform": "web",
+        "route": "/home/dashboard",
+        "breadcrumbs": [
+          {
+            "type": "navigation",
+            "route": "/home/:tab"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Conversation content: fields outside the report and breadcrumb shapes are dropped",
+      "input": {
+        "error_class": "Error",
+        "message": "render failed",
+        "app_version": "1.4.0",
+        "platform": "web",
+        "prompt": "my private plan",
+        "tool_args": {
+          "path": "/Users/alice/notes.txt"
+        },
+        "messages": [
+          {
+            "role": "user",
+            "content": "hello"
+          }
+        ],
+        "context": {
+          "text": "draft"
+        },
+        "breadcrumbs": [
+          {
+            "type": "navigation",
+            "at": "2026-12-06T10:00:00Z",
+            "route": "/chat/:conversationId",
+            "message": "user typed hello"
+          },
+          {
+            "type": "console",
+            "message": "debug output"
+          },
+          {
+            "type": "request",
+            "method": "POST",
+            "route": "/api/v2/chat/:id",
+            "status": 500,
+            "code": "rate_limited",
+            "body": "{\"text\":\"hi\"}"
+          },
+          {
+            "type": "error",
+            "code": "Not A Code",
+            "status": 42,
+            "at": "yesterday",
+            "method": "get"
+          },
+          "a string breadcrumb"
+        ]
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "render failed",
+        "app_version": "1.4.0",
+        "platform": "web",
+        "breadcrumbs": [
+          {
+            "type": "navigation",
+            "at": "2026-12-06T10:00:00Z",
+            "route": "/chat/:conversationId"
+          },
+          {
+            "type": "request",
+            "method": "POST",
+            "route": "/api/v2/chat/:id",
+            "status": 500,
+            "code": "rate_limited"
+          },
+          {
+            "type": "error"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Routes: never a full URL, no query or fragment",
+      "input": {
+        "error_class": "Error",
+        "message": "x",
+        "app_version": "1",
+        "platform": "web",
+        "route": "https://app.example.com/chat/:conversationId?ref=mail#top",
+        "breadcrumbs": [
+          {
+            "type": "navigation",
+            "route": "/settings/profile?tab=keys"
+          }
+        ]
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "x",
+        "app_version": "1",
+        "platform": "web",
+        "route": "/chat/:conversationId",
+        "breadcrumbs": [
+          {
+            "type": "navigation",
+            "route": "/settings/profile"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Support reference: kept only as 32 lower-case hex characters",
+      "input": {
+        "error_class": "Error",
+        "message": "x",
+        "app_version": "1",
+        "platform": "android",
+        "support_reference": "0123456789abcdef0123456789abcdef"
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "x",
+        "app_version": "1",
+        "platform": "android",
+        "support_reference": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    {
+      "name": "An invalid support reference and platform, missing required fields",
+      "input": {
+        "support_reference": "not a reference",
+        "platform": "Mac OS X",
+        "stack": 42
+      },
+      "expected": {
+        "error_class": "Error",
+        "message": "",
+        "app_version": "",
+        "platform": "unknown"
+      }
+    },
+    {
+      "name": "A clean report comes back unchanged",
+      "input": {
+        "error_class": "RangeError",
+        "message": "Maximum call stack size exceeded",
+        "stack": "RangeError: Maximum call stack size exceeded\n    at walk (https://app.example.com/assets/tree.js:4:11)",
+        "app_version": "1.4.0",
+        "platform": "linux",
+        "os_version": "6.8",
+        "route": "/agents/:agentId",
+        "support_reference": "fedcba9876543210fedcba9876543210",
+        "breadcrumbs": [
+          {
+            "type": "lifecycle",
+            "at": "2026-12-06T10:00:00.123+01:00"
+          },
+          {
+            "type": "request",
+            "method": "GET",
+            "route": "/api/v2/agents/:id",
+            "status": 200
+          }
+        ]
+      },
+      "expected": {
+        "error_class": "RangeError",
+        "message": "Maximum call stack size exceeded",
+        "stack": "RangeError: Maximum call stack size exceeded\n    at walk (https://app.example.com/assets/tree.js:4:11)",
+        "app_version": "1.4.0",
+        "platform": "linux",
+        "os_version": "6.8",
+        "route": "/agents/:agentId",
+        "support_reference": "fedcba9876543210fedcba9876543210",
+        "breadcrumbs": [
+          {
+            "type": "lifecycle",
+            "at": "2026-12-06T10:00:00.123+01:00"
+          },
+          {
+            "type": "request",
+            "method": "GET",
+            "route": "/api/v2/agents/:id",
+            "status": 200
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -6640,6 +6640,54 @@ async fn a_forbidden_rule_reaches_the_model_with_its_justification() {
     );
 }
 
+/// ADR-0058 E9.8a: a local tool call the person rejects gets a `local_step`
+/// record `{v, tool, outcome_kind: rejected}` in the commit, with nothing of
+/// its arguments; a call that ran gets none; and the commit says it carries
+/// the outcome enumeration (`signal_contract: 1`).
+#[tokio::test]
+async fn a_rejected_local_tool_is_a_local_step_in_the_commit() {
+    let inner = platform(agent_details(), &[]);
+    let calls = AtomicUsize::new(0);
+    let server = serve(move |req: &Req| {
+        if req.path == "/llm/v1/chat/completions" {
+            return match calls.fetch_add(1, Ordering::SeqCst) {
+                0 => tool_call(
+                    "call-reset",
+                    "run_command",
+                    &json!({"command": "git reset --hard"}),
+                ),
+                1 => tool_call("call-tree", "list_tree", &json!({})),
+                _ => sse(&[
+                    json!({"choices": [{"delta": {"content": "Done."}, "finish_reason": "stop"}]}),
+                ]),
+            };
+        }
+        inner(req)
+    })
+    .await;
+    let h = harness(server, allowed(), UiDecision::Deny).await;
+    h.host.start(request(&h.workspace_id)).await.unwrap();
+    until_done(&h).await;
+    let commit = &seen(
+        &h.server,
+        &format!("/local_turn_commit/prompt_lib/1/{EXECUTION}"),
+    )[0];
+    let body: Value = serde_json::from_str(&commit.body).unwrap();
+    assert_eq!(body["signal_contract"], 1, "{body}");
+    let rejected = &body["tool_calls"]["call-reset"];
+    assert_eq!(
+        rejected[super::outcome_kind::LOCAL_STEP_KEY],
+        json!({"v": 1, "tool": "run_command", "outcome_kind": "rejected"}),
+        "{rejected}"
+    );
+    assert!(
+        body["tool_calls"]["call-tree"]
+            .get(super::outcome_kind::LOCAL_STEP_KEY)
+            .is_none(),
+        "a local call that ran has no step record: {body}"
+    );
+}
+
 /// A bypass turn asks nothing: a command a rule would ask about runs, and
 /// a forbidden one is still refused inline.
 #[tokio::test]
@@ -6691,6 +6739,24 @@ async fn a_bypass_turn_asks_nothing_and_keeps_forbidden_rules() {
     assert_eq!(bodies.len(), 3);
     assert!(!bodies[1].to_string().contains("forbidden_by_rule"));
     assert!(bodies[2].to_string().contains("forbidden_by_rule"));
+    // ADR-0058 E9.8a: the rule's refusal is a `local_step` with
+    // `refused_policy`; the command that ran has none.
+    let commit = &seen(
+        &h.server,
+        &format!("/local_turn_commit/prompt_lib/1/{EXECUTION}"),
+    )[0];
+    let body: Value = serde_json::from_str(&commit.body).unwrap();
+    assert_eq!(
+        body["tool_calls"]["call-publish"][super::outcome_kind::LOCAL_STEP_KEY],
+        json!({"v": 1, "tool": "run_command", "outcome_kind": "refused_policy"}),
+        "{body}"
+    );
+    assert!(
+        body["tool_calls"]["call-reset"]
+            .get(super::outcome_kind::LOCAL_STEP_KEY)
+            .is_none(),
+        "{body}"
+    );
     // The folder's session leaves bypass mode with the turn.
     let (session, _) = h.host.process_session(&h.workspace_id).expect("session");
     assert_eq!(

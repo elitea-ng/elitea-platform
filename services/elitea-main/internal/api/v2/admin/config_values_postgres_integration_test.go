@@ -799,6 +799,10 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		"guardrails": true, "dedicated_banner": true,
 		"maintenance": true, "analytics": true, "default_secrets": true,
 		"native_client_policy": true,
+		// ADR-0058 §12 (E9.1a): the nativepolicy cache delivers it with every
+		// token response and the discovery document; platform settings
+		// carries the web entry.
+		"client_telemetry": true,
 		// ADR-0034: every send and cloud turn claim reads it
 		// (workspacehandoff.PolicyService).
 		"cloud_executor": true,

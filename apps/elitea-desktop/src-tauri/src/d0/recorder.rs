@@ -389,14 +389,26 @@ impl Recorder {
     }
 
     /// A step record under `key` on `run_id`'s tool step: `computer_step`
-    /// (ADR-0047 decision 9) or `browser_step` (ADR-0048 decision 9,
-    /// contract 1.42). Neither ever holds typed text.
+    /// (ADR-0047 decision 9), `browser_step` (ADR-0048 decision 9,
+    /// contract 1.42) or `local_step` (ADR-0058 E9.8a). None ever holds
+    /// typed text.
     pub fn step_record_under(&self, key: &str, run_id: &str, record: Value) {
         self.with(|state| {
             if let Some((_, entry)) = state.steps.iter_mut().rev().find(|(id, _)| id == run_id) {
                 entry.insert(key.into(), record);
             }
         });
+    }
+
+    /// A refused local tool call's step record (ADR-0058 E9.8a, contract
+    /// 1.79), on its tool step as `local_step`: `{v, tool, outcome_kind}`
+    /// only, never the call's arguments. A local call that ran has none.
+    pub fn local_step(&self, run_id: &str, tool: &str, kind: super::outcome_kind::OutcomeKind) {
+        self.step_record_under(
+            super::outcome_kind::LOCAL_STEP_KEY,
+            run_id,
+            json!({ "v": 1, "tool": tool, "outcome_kind": kind.as_str() }),
+        );
     }
 
     /// A screenshot's thumbnail for the local transcript (ADR-0047

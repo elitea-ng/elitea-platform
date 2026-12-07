@@ -220,3 +220,69 @@ func TestNativeClientMinimumIsValidatedAndStored(t *testing.T) {
 		t.Fatal("a file entry with a bad min_client_version must refuse boot")
 	}
 }
+
+// TestNativeTokenResponseCarriesTheTelemetryEntryOfTheDevice (ADR-0058 §12,
+// E9.1a): the token response's client_policy.client_telemetry is the entry for
+// the kind of the platform the device signed in with (stored on its session
+// row), on the exchange and on every refresh, and a save of the section is in
+// the next response without a restart.
+func TestNativeTokenResponseCarriesTheTelemetryEntryOfTheDevice(t *testing.T) {
+	s := newStack(t)
+	setTelemetry := func(key, raw string) {
+		t.Helper()
+		if _, err := s.pool.Exec(context.Background(), `
+			INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('client_telemetry', $1, $2::jsonb, now() AT TIME ZONE 'UTC')
+			ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, key, raw); err != nil {
+			t.Fatalf("set telemetry %s: %v", key, err)
+		}
+		s.policy.Invalidate() // what the admin save of the section calls
+	}
+	setTelemetry("mobile_policy", `"required"`)
+	setTelemetry("desktop_policy", `"forbidden"`)
+	userID := s.seedUser("telemetry@example.test")
+	type telemetryBody struct {
+		RefreshToken string `json:"refresh_token"`
+		ClientPolicy struct {
+			ClientTelemetry map[string]any `json:"client_telemetry"`
+		} `json:"client_policy"`
+	}
+	exchange := func(platform string) telemetryBody {
+		t.Helper()
+		code := s.signInWith(userID, "telemetry@example.test", map[string]string{"platform": platform})
+		recorder, _ := s.token(url.Values{
+			"grant_type": {"authorization_code"}, "code": {code},
+			"redirect_uri": {testRedirect}, "client_id": {testClientID}, "code_verifier": {testVerifier},
+		})
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("exchange (%s) = %d %s", platform, recorder.Code, recorder.Body.String())
+		}
+		var body telemetryBody
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+
+	phone := exchange("ios")
+	if got := phone.ClientPolicy.ClientTelemetry; got["policy"] != "required" || got["level"] != "errors" {
+		t.Fatalf("ios client_telemetry = %v, want the mobile entry", got)
+	}
+	if got := exchange("macos").ClientPolicy.ClientTelemetry; got["policy"] != "forbidden" {
+		t.Fatalf("macos client_telemetry = %v, want the desktop entry", got)
+	}
+	if got := exchange("other").ClientPolicy.ClientTelemetry; got != nil {
+		t.Fatalf("a platform with no kind carries no entry, got %v", got)
+	}
+
+	setTelemetry("mobile_policy", `"default_on"`)
+	setTelemetry("default_level", `"errors_and_performance"`)
+	refreshed, _ := s.refresh(phone.RefreshToken)
+	if refreshed.Code != http.StatusOK {
+		t.Fatalf("refresh = %d %s", refreshed.Code, refreshed.Body.String())
+	}
+	var again telemetryBody
+	_ = json.Unmarshal(refreshed.Body.Bytes(), &again)
+	if got := again.ClientPolicy.ClientTelemetry; got["policy"] != "default_on" || got["level"] != "errors_and_performance" {
+		t.Fatalf("refresh client_telemetry = %v, want the saved mobile entry", got)
+	}
+}

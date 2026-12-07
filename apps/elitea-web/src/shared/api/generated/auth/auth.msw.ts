@@ -174,6 +174,23 @@ export const getExchangeNativeTokenResponseMock = (
           faker.string.alpha({ length: { min: 10, max: 200 } }),
           undefined,
         ]),
+        client_telemetry: faker.helpers.arrayElement([
+          {
+            ...{
+              policy: faker.helpers.arrayElement([
+                "forbidden",
+                "default_off",
+                "default_on",
+                "required",
+              ] as const),
+              level: faker.helpers.arrayElement([
+                "errors",
+                "errors_and_performance",
+              ] as const),
+            },
+          },
+          undefined,
+        ]),
       },
     },
     undefined,

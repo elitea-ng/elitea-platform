@@ -485,6 +485,22 @@ impl Tool for ObservedTool {
             observed.as_ref().map_or(&Value::Null, |value| &**value),
             error.as_deref(),
         );
+        // A refused local tool call (a rule, the policy or the person)
+        // gets its step record with the closed outcome kind (ADR-0058
+        // E9.8a, contract 1.79): the tool's name and the kind, nothing of
+        // its arguments.
+        if !self.remote
+            && !ok
+            && let Ok(value) = &observed
+            && let Some(kind) = value
+                .get("code")
+                .and_then(Value::as_str)
+                .and_then(super::outcome_kind::local_code)
+                .map(super::outcome_kind::of_local)
+            && kind.is_refusal()
+        {
+            observer.recorder.local_step(&run_id, &tool, kind);
+        }
         let mut done = json!({
             "call_id": call_id,
             "ok": ok,

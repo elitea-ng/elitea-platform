@@ -5150,6 +5150,23 @@ export const getGetPlatformSettingsResponseMock = (
   moderation_enabled: faker.datatype.boolean(),
   mcp_enabled: faker.datatype.boolean(),
   support_chat_enabled: faker.datatype.boolean(),
+  client_telemetry: faker.helpers.arrayElement([
+    {
+      ...{
+        policy: faker.helpers.arrayElement([
+          "forbidden",
+          "default_off",
+          "default_on",
+          "required",
+        ] as const),
+        level: faker.helpers.arrayElement([
+          "errors",
+          "errors_and_performance",
+        ] as const),
+      },
+    },
+    undefined,
+  ]),
   mcp_in_menu_enabled: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,

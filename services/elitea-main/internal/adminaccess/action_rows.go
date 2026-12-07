@@ -453,6 +453,7 @@ func actionRows() []Action {
 		section("browser", AgentsGovernanceManage),
 		section("catalogue", AgentsGovernanceManage),
 		section("circuit_breaker", ConfigurationGovernance),
+		section("client_telemetry", RuntimePlugins),
 		section("cloud_executor", ConfigurationNativeClients),
 		section("credential_review", AgentsGovernanceManage),
 		section("dedicated_banner", RuntimePlugins),

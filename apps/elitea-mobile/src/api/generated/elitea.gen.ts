@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.77
+ * client contract:    1.79
  * operations sha256:  a836121d14038ae2f1db1dde8f4300b624195ee490ebe669220b1372ba3cd2fb
  */
 export interface paths {
@@ -3681,6 +3681,7 @@ export interface components {
             allow_share_out: boolean;
             /** @description Client contract 1.3. Widgets, home-screen quick actions and other surfaces outside the app may show conversation and agent titles. False means counts only. Default false. */
             allow_system_surfaces: boolean;
+            client_telemetry?: components["schemas"]["ClientPublicTelemetry"];
             /** @description Client contract 1.5 (ADR-0029 decision 6). The token policy's `local_work.allowed`: a desktop app may offer local work. The rest of the `local_work` group travels only with a token. Default false. */
             local_work_allowed: boolean;
             /** @description Deployment-wide minimum client version; empty means none. The document's per-client `min_client_version` entry, when present, is never lower than this. */
@@ -3693,6 +3694,18 @@ export interface components {
             require_device_lock: boolean;
             /** @description Client contract 1.45 (ADR-0052 decision 7). The IT support line the apps show in About and Settings, one line of text (an email address, a phone number or an https address among it is a link); empty means none. A device's managed `support_contact` wins over it. A server before 1.45 sends none. */
             support_contact?: string;
+        };
+        /** @description Client contract 1.79 (ADR-0058 §12). The client telemetry policy of the two native kinds, so an app can show its consent screen before sign-in. The discovery document is anonymous and cached, so it cannot name the caller's own kind: a signed-in app reads its own entry from the token response's `client_policy.client_telemetry`, and the web application from the platform settings. A saved change reaches this document within its existing cache lifetime. Only the two enums per kind; nothing else is ever added here. A server before 1.79 sends none. */
+        ClientPublicTelemetry: {
+            desktop: components["schemas"]["ClientTelemetry"];
+            mobile: components["schemas"]["ClientTelemetry"];
+        };
+        /** @description Client contract 1.79 (ADR-0058 §12). One client kind's telemetry policy, the `client_telemetry` admin Configuration section. `policy`: `forbidden` (send nothing, hide the control with its reason), `default_off` (off until the person turns it on), `default_on` (on at `level` until the person turns it off) or `required` (on at `level`; the person cannot turn it off). `level` is what a policy that turns reporting on uses: `errors` or `errors_and_performance` (accepted, but no performance payload is defined yet, so clients send errors only). A managed device's level (MDM) applies under the same rules. Treat an unknown policy as `forbidden` and an unknown level as `errors`. NOTE(W2): internal/platformconfig/clienttelemetry.go (`ClientTelemetry`). */
+        ClientTelemetry: {
+            /** @enum {string} */
+            level: "errors" | "errors_and_performance";
+            /** @enum {string} */
+            policy: "forbidden" | "default_off" | "default_on" | "required";
         };
         /** @description The 426 answer to a native client whose `X-Client-Version` is below the minimum (ADR-0025 decision 5). Only callers authenticated by a native access token, and the native token endpoint, are judged. NOTE(W2): internal/api/middleware/client_version.go:176 (`WriteClientUpgradeRequired`). */
         ClientUpgradeRequiredError: {
@@ -5146,6 +5159,8 @@ export interface components {
             allow_share_out: boolean;
             /** @description Client contract 1.3. Widgets, home-screen quick actions and other surfaces outside the app may show conversation and agent titles. False means counts only. Default false. */
             allow_system_surfaces: boolean;
+            /** @description Client contract 1.79 (ADR-0058 §12). The client telemetry policy of this device's own kind, which the server takes from the platform recorded on the device session at sign-in (macos, windows, linux: desktop; ios, android: mobile), not from any per-request value. That platform is what the device declared when it signed in: the policy is the consent rule an honest build applies, and the server's own checks bound what a report holds. Absent for a device of another platform, and from a server before 1.79. */
+            client_telemetry?: components["schemas"]["ClientTelemetry"];
             /**
              * Format: int64
              * @description Lock the app after this many seconds in the background; 0 never locks. 0 to 86400.

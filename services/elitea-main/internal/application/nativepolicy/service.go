@@ -6,6 +6,10 @@
 //   - the `client_policy` object of every native token response;
 //   - the minimum-version gate (`426`) on the API and the token endpoint.
 //
+// The cache also holds the `client_telemetry` section (ADR-0058 §12), which the
+// token response delivers per device kind and the discovery document per
+// native kind; a save of either section invalidates it.
+//
 // The admin save of the `native_client_policy` section invalidates it, so the
 // replica that took the write serves the new policy on its next request; other
 // replicas within CacheTTL.
@@ -19,6 +23,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/clienttelemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/clientversion"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -183,7 +188,11 @@ func (s *Service) Minimums(ctx context.Context) (platformconfig.NativeClientPoli
 // `client_policy`, with `min_client_version` resolved for the client the tokens
 // were issued to, so a policy change reaches a client within one access-token
 // lifetime (decision 5). Its signature is nativeauth's TokenResponseDecorator.
-func (s *Service) Decorate(ctx context.Context, clientID string, body map[string]any) error {
+//
+// platform is the device session's own platform, read from its row by the
+// token store: the policy's `client_telemetry` is the entry for that kind
+// (ADR-0058 §12), and a platform that maps to no kind gets none.
+func (s *Service) Decorate(ctx context.Context, clientID, platform string, body map[string]any) error {
 	policy, err := s.Policy(ctx)
 	if err != nil {
 		return err
@@ -193,6 +202,11 @@ func (s *Service) Decorate(ctx context.Context, clientID string, body map[string
 		return err
 	}
 	policy.MinClientVersion = minimum
+	policy.ClientTelemetry = nil
+	if kind, ok := clienttelemetry.KindOfPlatform(platform); ok {
+		entry := clienttelemetry.EntryFor(policy.Telemetry, kind)
+		policy.ClientTelemetry = &entry
+	}
 	body["client_policy"] = policy
 	return nil
 }

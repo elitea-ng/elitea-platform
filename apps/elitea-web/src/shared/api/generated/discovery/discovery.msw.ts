@@ -85,6 +85,35 @@ export const getGetClientDiscoveryResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 200 } }),
       undefined,
     ]),
+    client_telemetry: faker.helpers.arrayElement([
+      {
+        desktop: {
+          policy: faker.helpers.arrayElement([
+            "forbidden",
+            "default_off",
+            "default_on",
+            "required",
+          ] as const),
+          level: faker.helpers.arrayElement([
+            "errors",
+            "errors_and_performance",
+          ] as const),
+        },
+        mobile: {
+          policy: faker.helpers.arrayElement([
+            "forbidden",
+            "default_off",
+            "default_on",
+            "required",
+          ] as const),
+          level: faker.helpers.arrayElement([
+            "errors",
+            "errors_and_performance",
+          ] as const),
+        },
+      },
+      undefined,
+    ]),
   },
   min_client_version: {
     [faker.string.alphanumeric(5)]: faker.string.alpha({
