@@ -119,6 +119,16 @@ VALUES ($1, '0', 2, 'link_mismatch') ON CONFLICT DO NOTHING`, StreamAdminAudit);
 		t.Fatalf("second checkpoint: seq %d, %+v", *last.DeliverySeq, d)
 	}
 
+	// Never filtered: a filter that admits nothing of this stream (another
+	// source, another project) still admits every checkpoint, chain status
+	// included, while it refuses the stream's own events.
+	narrow := Filter{Sources: []Source{SourceSecuritySignal}, Projects: []int64{999}}
+	for _, e := range a.all() {
+		if admitted := narrow.Admits(e); admitted != (e.EventType == EventTypeCheckpoint) {
+			t.Fatalf("filter admits %s %s: %v", e.EventType, e.Ref(), admitted)
+		}
+	}
+
 	// The receiver's script: sink a is complete; sink b with one event
 	// withheld has a gap.
 	node, err := exec.LookPath("node")
