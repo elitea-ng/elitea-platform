@@ -14,7 +14,7 @@ package auditexport
 // The link is exported as a chain.link event to every sink, ahead of the
 // position's next batch and stamped with the sink's delivery_seq like any
 // event; a filter never removes it (Filter.Admits). Each cursor keeps the
-// last link it settled (last_link_id, shared 0350).
+// last link it settled (last_link_id, shared 0352).
 //
 // # The signed bytes
 //

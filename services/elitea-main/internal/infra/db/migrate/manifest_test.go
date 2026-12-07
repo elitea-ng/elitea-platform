@@ -1636,13 +1636,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 2415, ADR-0058 E5.13a). 0346 belongs to other open work. No
 	// permission.
 	//
-	// 350: shared/0350_audit_chain_links.sql, the table
+	// 351: shared/0351_markdown_images_default.sql, the two rows of the
+	// markdown_images section of centry.platform_config (mode allowlist,
+	// hosts empty) on a fresh install only (elitea_runtime.is_fresh_install()
+	// and no row of the section); an upgrade gets nothing (issue 2658,
+	// ADR-0058 E3.13). 0346, 0349 and 0350 belong to other open work. No
+	// table, no permission.
+	//
+	// 352: shared/0352_audit_chain_links.sql, the table
 	// elitea_runtime.audit_chain_links (one signed re-anchor per export chain
 	// break, the acknowledger a subject surrogate), the acknowledgement
 	// columns of audit_export_chain_state and the last_link_id of
-	// audit_export_cursors (issue 2571, ADR-0058 E4.15a). 0349 belongs to
-	// other open work. No permission.
-	require.EqualValues(t, 350, Head(shared))
+	// audit_export_cursors (issue 2571, ADR-0058 E4.15a). No permission.
+	require.EqualValues(t, 352, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

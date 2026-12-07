@@ -504,6 +504,24 @@ The gateway has no route to tell Elitea that one of its keys is missing; the gau
 
 Signal messages the gateway could not sign for lack of a key are counted in `gateway_security_signal_sign_total{result="key_missing"}`. Gateway messages that Elitea refused before reading them are counted in `elitea_security_signal_signature_refused_total{reason}`. A steady `unknown_key` or `key_missing` there usually means that Elitea's gateway public key file is out of step with the gateway's signing key, for example a rotation that did not add the new public key first. See [Signed security signal messages](/admin/llm-proxy#signed-security-signal-messages).
 
+## Logs
+
+The agent worker writes one JSON object per line to stdout (`ELITEA_RUST_LOG` sets the level, `info` by default). Every line has the same leading fields, so a log shipper can index them without parsing the message:
+
+| Field | Meaning |
+|---|---|
+| `time` | UTC, RFC 3339 with microseconds. |
+| `level` | `TRACE`, `DEBUG`, `INFO`, `WARN` or `ERROR`. |
+| `msg` | The message. |
+| `target` | The code module that wrote the line. |
+| `span` | The innermost span the line was written in, when there is one. |
+| `trace_id`, `span_id` | The OpenTelemetry trace (32 lowercase hex digits) and span (16) of that span, so the line joins its trace in your tracing backend. Only on a line written inside a span with a valid trace context: a line outside any span, or with trace export off, has neither field (never an empty value). |
+| `execution_id`, `support_ref`, `tenant_id`, `resource_project_id`, `projection_project_id`, `command_id`, `generation` | The run the line belongs to, from the run's spans. A support ticket quotes `support_ref`. |
+
+Other fields are specific to the event (`event`, `code`, `action`, `retryable`, `cause`, counts).
+
+**Redaction.** Before a line is written, its message and every string field go through the shared secret patterns, the same rules the cloud handoff check uses (cloud access keys, private keys, forge and chat tokens, LLM provider keys, passwords in connection strings and assignments, JWTs). The secret part of each match is replaced with `[REDACTED]` (a placeholder the rules allow, such as `${DB_PASSWORD}` or an `EXAMPLE` key, is left as it is), and a string longer than 16 KiB is cut back to the last space or separator before that point (so no token is written in part) and marked `[truncated]`. A `cause` chain stays a JSON array, with each element redacted on its own. Numbers and booleans are written as they are. This is a second line of defence: the worker's log events are reviewed to carry no data values in the first place, and its tests plant data in every logging path and check none of it is printed. The `traceparent` and `tracestate` a run carries are never logged.
+
 ## Troubleshooting
 
 Operator-facing infrastructure checks (`/healthz`, `/readyz`, the application-level Health tab, common agent/pipeline/toolkit errors) live on one page: see [Troubleshooting](/support/troubleshooting). This page covers the deployment mechanics around those checks; that one covers what each check actually reports.

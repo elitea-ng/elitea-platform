@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.98
+
+| Area | What |
+|---|---|
+| Image host list (ADR-0058 E3.13, issue 2658) | `PlatformSettings` gains `markdown_image_mode` (`allowlist` or `open`) and `markdown_image_hosts`, the hosts the web and desktop clients load a markdown image from. The app does not read the platform settings route and never loads a remote image from an answer, whatever the list says (E3.11c, issue 2385), so nothing changes in the app. |
+
 ## Client contract 1.96
 
 | Area | What |

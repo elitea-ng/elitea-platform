@@ -311,6 +311,7 @@ func configSections() []map[string]any {
 		approvalPolicySection(),
 		aiDisclosureSection(),
 		platformPreambleSection(),
+		markdownImagesSection(),
 		circuitBreakerSection(),
 		sessionPolicySection(),
 		agentLifecycleSection(),

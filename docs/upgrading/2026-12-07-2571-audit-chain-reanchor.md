@@ -2,7 +2,7 @@
 
 **What changed.**
 
-- Shared migration 0350 adds `elitea_runtime.audit_chain_links` (one signed
+- Shared migration 0352 adds `elitea_runtime.audit_chain_links` (one signed
   link per re-anchor: stream, partition, epoch, the break, the acknowledged
   position, the reason, the acknowledging person's surrogate, the key id and
   the Ed25519 signature). It adds the acknowledged position and the link id

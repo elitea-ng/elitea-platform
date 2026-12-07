@@ -226,6 +226,10 @@ func ComposedRouter() (Composed, error) {
 		PermissionResolver:         resolver,
 		ProjectPermissionResolver:  resolver,
 		ArtifactPermissionResolver: resolver,
+		// The object store's public host of the markdown image host list
+		// (ADR-0058 E3.13): a value, not a route, set so the surface builds
+		// the platform settings handler as production does.
+		ArtifactImageHosts: []string{"artifacts.example.com"},
 	})
 	set, err := oapiserver.CollectRoutes(router)
 	if err != nil {

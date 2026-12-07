@@ -33,6 +33,8 @@ pub mod client;
 pub mod healthcheck;
 #[cfg(feature = "metrics")]
 pub mod metrics;
+#[cfg(feature = "telemetry")]
+pub mod otlp;
 #[cfg(feature = "server")]
 pub mod server;
 pub mod socket;

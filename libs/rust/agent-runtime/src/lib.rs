@@ -31,6 +31,9 @@
 //!   person's "Continue?" that runs it again on the same session;
 //! * [`egress`] — a run's public egress policy, the one HTTP client a
 //!   toolkit family builds, and the reached/refused host ledger (#1490);
+//! * [`security_signals`] — the content-free security signal draft and the
+//!   run-scoped sink a host lends to the tool policy and the egress ledger
+//!   (ADR-0058 E3.14);
 //! * [`toolkits`] — native toolkit families, the Streamable HTTP MCP client,
 //!   tool admission policy and the flat tool namespace;
 //! * [`platform`] — what the runtime writes to the platform
@@ -91,6 +94,7 @@ pub mod preamble;
 pub mod remote_assertion;
 pub mod request;
 pub mod run_caps;
+pub mod security_signals;
 pub mod soul;
 pub mod step_limit;
 pub mod subagents;
