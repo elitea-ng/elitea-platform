@@ -31,7 +31,7 @@ CREATE TABLE elitea_auth.admin_elevations (
 );
 
 CREATE TABLE centry.audit_events (
-    id               serial        PRIMARY KEY,
+    id               bigserial     PRIMARY KEY,
     timestamp        timestamptz   NOT NULL DEFAULT now(),
     user_id          integer,
     user_email       varchar(256),
@@ -43,5 +43,6 @@ CREATE TABLE centry.audit_events (
     elevation_id     uuid,
     credential_kind  text,
     central_override boolean,
-    reason_code      text
+    reason_code      text,
+    actor_label      varchar(256)
 );

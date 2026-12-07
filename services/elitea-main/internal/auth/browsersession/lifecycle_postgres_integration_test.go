@@ -102,6 +102,10 @@ FROM centry.audit_events WHERE event_type = 'session' ORDER BY id`)
 		if entityType != AuditEntityType || entityID <= 0 {
 			t.Fatalf("event %s names %s %d", action, entityType, entityID)
 		}
+		// ADR-0058 E11.1b: the relay names the person by user_id only.
+		if email != "" {
+			t.Fatalf("event %s stored user_email %q; the relay writes none", action, email)
+		}
 		for _, secret := range []string{idle, logout, idleID} {
 			if entityName == secret {
 				t.Fatal("an audit event carries the session credential")

@@ -353,7 +353,7 @@ func TestEntitlements_ExportIsAudited(t *testing.T) {
 		}
 	}
 	rows, err := pool.Query(ctx, `
-SELECT COALESCE(user_id, 0), COALESCE(user_email, ''), action, entity_type, entity_name, http_route
+SELECT COALESCE(user_id, 0), COALESCE(user_email, '') || '/' || COALESCE(actor_label, ''), action, entity_type, entity_name, http_route
 FROM centry.audit_events WHERE entity_type = 'entitlements' ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
@@ -371,8 +371,10 @@ FROM centry.audit_events WHERE entity_type = 'entitlements' ORDER BY id`)
 		got = append(got, strings.Join([]string{entitlementID(user), email, action, entity, format, route}, "|"))
 	}
 	want := []string{
-		"1|dev@elitea.ai|export entitlements csv: 13 rows|entitlements|csv|/api/v2/admin/entitlements",
-		"|scim:sailpoint|export entitlements scim: 2 rows|entitlements|scim|/api/v2/scim/v2/entitlements/Users",
+		// ADR-0058 E11.1b: no user_email; a person is the id, a SCIM client
+		// is its actor_label.
+		"1|/|export entitlements csv: 13 rows|entitlements|csv|/api/v2/admin/entitlements",
+		"|/scim:sailpoint|export entitlements scim: 2 rows|entitlements|scim|/api/v2/scim/v2/entitlements/Users",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("audit rows:\n got %q\nwant %q", got, want)
