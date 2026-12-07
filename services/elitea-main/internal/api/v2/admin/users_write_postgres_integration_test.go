@@ -1212,3 +1212,85 @@ RETURNING id`, person, other).Scan(&holds[i]); err != nil {
 		t.Fatalf("chain after the deferred erasure: %+v (break %+v)", report, report.Break)
 	}
 }
+
+// An account deleted the old way (by a replica on the previous release, or
+// before 0345 ran) left its email on the audit rows with no pending record.
+// The catch-up elitea-scheduler runs every pass erases it through the same
+// path, so the chain records the erasure; a person an active `user` hold
+// names is skipped; a second run finds nothing.
+func TestTheErasureCatchUpErasesAnAccountDeletedTheOldWay(t *testing.T) {
+	pool := newPATExpiryCorpusPool(t)
+	ctx := context.Background()
+	const (
+		keep   = "a14-admin@autotest.local"
+		victim = "a14-editor@autotest.local"
+		held   = "a14-held@autotest.local"
+	)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 'A14 Editor'), ($3, 'A14 Held')`,
+		keep, victim, held); err != nil {
+		t.Fatal(err)
+	}
+	other, person, heldPerson := userID(t, pool, keep), userID(t, pool, victim), userID(t, pool, held)
+	seedAuditFormsRows(t, pool, person, other, victim, keep)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email)
+VALUES (now(), 'api', 'held own', false, $1, $2)`, heldPerson, held); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'litigation', $2)`,
+		heldPerson, other); err != nil {
+		t.Fatal(err)
+	}
+	// The old way: the account row goes, nothing touches the audit rows.
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = ANY($1)`, []int{person, heldPerson}); err != nil {
+		t.Fatal(err)
+	}
+	if got := auditRowsNaming(t, pool, victim); got != 6 {
+		t.Fatalf("seed: %d rows name the person, want 6", got)
+	}
+
+	catchUp := func(limit int) (locked bool, people int32, erased int64) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT locked, people, erased FROM centry.audit_events_erase_orphans($1)`, limit).
+			Scan(&locked, &people, &erased); err != nil {
+			t.Fatal(err)
+		}
+		return locked, people, erased
+	}
+	if locked, people, erased := catchUp(10); !locked || people != 1 || erased != 6 {
+		t.Fatalf("catch-up: locked %v, people %d, erased %d; want true, 1, 6", locked, people, erased)
+	}
+	if got := auditRowsNaming(t, pool, victim); got != 0 {
+		t.Fatalf("%d audit row(s) still hold the deleted user's email after the catch-up", got)
+	}
+	if got := auditRowsNaming(t, pool, keep); got != 3 {
+		t.Fatalf("the other person's email is on %d rows, want their 3 v1 rows", got)
+	}
+	if got := auditRowsNaming(t, pool, held); got != 1 {
+		t.Fatalf("a hold must keep the email: %d rows name the held person, want 1", got)
+	}
+	// Idempotent: nothing left to erase.
+	if locked, people, erased := catchUp(10); !locked || people != 0 || erased != 0 {
+		t.Fatalf("second catch-up: locked %v, people %d, erased %d; want true, 0, 0", locked, people, erased)
+	}
+	// The chain records the erasure the same way the account delete does.
+	report := verifyAuditChainSQL(t, pool)
+	if report.Break != nil || report.Erased != 5 {
+		t.Fatalf("chain after the catch-up: %+v (break %+v), want 5 erased", report, report.Break)
+	}
+
+	// Another replica's pass inside the same moment does nothing.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.audit_events_erase_orphans', 0))`); err != nil {
+		t.Fatal(err)
+	}
+	if locked, people, _ := catchUp(10); locked || people != 0 {
+		t.Fatalf("contended catch-up: locked %v, people %d; want false, 0", locked, people)
+	}
+}

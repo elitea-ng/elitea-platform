@@ -185,7 +185,12 @@ checks only the link of such a row (its `prev_hash`, and the next row
 linking to its stored hash) and counts it as `erased`; a later change of
 another column of an erased row is not detected by content. An active
 `user` legal hold defers the erasure (`elitea_runtime.audit_events_erasure_pending`)
-until the release of the last hold that names the person.
+until the release of the last hold that names the person. Accounts deleted
+without this path (before 0345, or by an old replica mid-rollout) are caught
+up by elitea-scheduler's audit retention pass, which calls
+`centry.audit_events_erase_orphans(batch)`: unheld people whose account is
+gone and whose rows still store an address, erased through the same
+function, one replica at a time under a non-waiting advisory lock.
 
 ## Admin audit coverage
 

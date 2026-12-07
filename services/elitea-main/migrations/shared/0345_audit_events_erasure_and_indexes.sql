@@ -331,3 +331,82 @@ BEGIN
     RETURN n;
 END
 $fn$;
+
+-- CATCH-UP. An account deleted before this file ran, or by a replica still
+-- on the previous release during the rollout, left its email on the audit
+-- rows with no pending record. elitea-scheduler's audit retention routine
+-- calls this function on every pass (internal/auditretention
+-- orphan_erasure.go): it finds at most p_limit people whose account no
+-- longer exists and whose rows still hold an address (user_email on their
+-- own rows, or an address in entity_name of a row that targets them), plus
+-- pending erasures whose hold is gone (a release by an older binary), and
+-- erases them through the same path as the account delete, so the chain
+-- erasure records are written. A person an active `user` hold names is
+-- skipped. Idempotent: an erased row no longer matches. Safe on every
+-- replica: a transaction-level advisory lock that a second caller does not
+-- wait for (locked = false, nothing done). Without the account table
+-- nothing can be told apart, so nothing is done.
+DO $$
+BEGIN
+IF to_regclass('centry.audit_events') IS NOT NULL THEN
+    -- The orphan scan reads only rows that still store an email; the index
+    -- empties as those rows age out (no current writer stores one).
+    CREATE INDEX IF NOT EXISTS ix_audit_events_stored_email
+        ON centry.audit_events (user_id) WHERE user_email IS NOT NULL;
+END IF;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION centry.audit_events_erase_orphans(p_limit integer,
+                                                             OUT locked boolean, OUT people integer, OUT erased bigint)
+LANGUAGE plpgsql
+AS $fn$
+DECLARE
+    v_user  bigint;
+    v_email text;
+BEGIN
+    locked := false;
+    people := 0;
+    erased := 0;
+    IF to_regclass('centry.audit_events') IS NULL OR to_regclass('public.auth_core__user') IS NULL THEN
+        RETURN;
+    END IF;
+    IF NOT pg_try_advisory_xact_lock(hashtextextended('elitea.audit_events_erase_orphans', 0)) THEN
+        RETURN;
+    END IF;
+    locked := true;
+    FOR v_user IN
+        SELECT o.user_id FROM (
+            SELECT DISTINCT e.user_id::bigint AS user_id
+              FROM centry.audit_events e
+             WHERE e.user_email IS NOT NULL AND e.user_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = e.user_id)
+            UNION
+            SELECT DISTINCT e.entity_id::bigint
+              FROM centry.audit_events e
+             WHERE e.entity_type = 'user' AND e.entity_id IS NOT NULL AND strpos(e.entity_name, '@') > 0
+               AND NOT EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = e.entity_id)
+            UNION
+            SELECT p.user_id FROM elitea_runtime.audit_events_erasure_pending p
+             WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = p.user_id)
+        ) o
+         WHERE o.user_id > 0 AND NOT elitea_runtime.audit_events_user_held(o.user_id)
+         ORDER BY o.user_id
+         LIMIT greatest(coalesce(p_limit, 0), 0)
+    LOOP
+        IF EXISTS (SELECT 1 FROM elitea_runtime.audit_events_erasure_pending p WHERE p.user_id = v_user) THEN
+            erased := erased + centry.audit_events_finish_erasure(v_user);
+        ELSE
+            -- The latest address the person's own rows stored, to find it in
+            -- entity names elsewhere; their own rows are erased by id.
+            SELECT e.user_email INTO v_email
+              FROM centry.audit_events e
+             WHERE e.user_id = v_user AND e.user_email IS NOT NULL
+             ORDER BY e.timestamp DESC, e.id DESC
+             LIMIT 1;
+            erased := erased + elitea_runtime.audit_events_erase_rows(v_user, v_email);
+        END IF;
+        people := people + 1;
+    END LOOP;
+END
+$fn$;

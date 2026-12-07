@@ -34,7 +34,25 @@ deleted account reads `centry.audit_events` once inside the delete's
 transaction: seconds for a million rows. Bulk deletes of many accounts take
 proportionally longer.
 
-**Rolling upgrade.** An account that a replica still on the previous release
-deletes keeps the email on its audit rows, and nothing erases it later.
-Finish the rollout before you delete accounts that must be erased. No chart
+**Catch-up for earlier deletes.** elitea-scheduler's audit retention routine
+now also erases, on every pass, the addresses that accounts deleted before
+this release left behind: pre-existing leftovers, and accounts that a
+replica still on the previous release deleted during a mixed rollout. It
+finds rows whose user no longer exists and that still hold `user_email`,
+or an address in `entity_name` of a row that targets that user, skips
+anyone an active `user` legal hold names, and erases them through the same
+path as the delete, so `elitea_runtime.audit_events_chain_erasures` records
+each one. It also finishes a pending erasure whose hold was released by an
+older binary. It works in batches of `AUDIT_RETENTION_BATCH_SIZE` people,
+is safe to run on every replica (a transaction-level advisory lock; a
+replica that does not get it skips the step), runs even when the retention
+policy keeps rows forever, and is paused by maintenance mode like the rest
+of the pass. The first pass after the upgrade may erase many rows; the log
+line `auditretention: erasure catch-up complete` gives the counts. Limit:
+for an account deleted before this release, an address that appears only
+in another person's row (for example an invitation's `entity_name`) is
+found only if one of the person's own rows still stores it.
+
+**Rolling upgrade.** No ordering is needed: whatever an old replica's delete
+leaves, the catch-up erases on the next pass after the migration. No chart
 value, no setting and no permission changes.
