@@ -142,7 +142,7 @@ type AuthCoreUserRole struct {
 }
 
 type CentryAuditEvent struct {
-	ID              int32              `db:"id" json:"id"`
+	ID              int64              `db:"id" json:"id"`
 	Timestamp       pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
 	UserID          *int32             `db:"user_id" json:"user_id"`
 	UserEmail       *string            `db:"user_email" json:"user_email"`
@@ -155,6 +155,7 @@ type CentryAuditEvent struct {
 	CredentialKind  *string            `db:"credential_kind" json:"credential_kind"`
 	CentralOverride *bool              `db:"central_override" json:"central_override"`
 	ReasonCode      *string            `db:"reason_code" json:"reason_code"`
+	ActorLabel      *string            `db:"actor_label" json:"actor_label"`
 }
 
 type CentryNotification struct {

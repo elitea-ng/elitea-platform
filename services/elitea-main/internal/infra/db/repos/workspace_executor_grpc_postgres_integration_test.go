@@ -772,7 +772,9 @@ CREATE TABLE IF NOT EXISTS centry.audit_events (
     -- The role-use columns of shared 0268 (ADR-0059 R1.4a) and the
     -- elevation flag of 0275 (R2.8a), which the recorder writes.
     acting_roles text[], elevation_id uuid, credential_kind text, central_override boolean,
-    reason_code text, reason text, reason_missing boolean, elevation_flagged boolean)`); err != nil {
+    reason_code text, reason text, reason_missing boolean, elevation_flagged boolean,
+    -- The actor label of shared 0336 (ADR-0058 E11.1b).
+    actor_label VARCHAR(256))`); err != nil {
 		t.Fatal(err)
 	}
 	const owner int64 = 11

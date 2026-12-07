@@ -31,6 +31,11 @@
  * covers and links to the page that says what it does not (ADR-0058 E10.4a). The search
  * placeholder names exactly the fields the server searches.
  *
+ * Above the rows, the activity summary strip (ADR-0058 E10.4b,
+ * `./UserActivitySummaryStrip`) shows what an ordinary user does use: their
+ * model calls and the runs that called a model, per day of the same window,
+ * with a link to Analytics › Users.
+ *
  * ## One thing the traces view means here, and does not on the page
  *
  * With `user_id` pinned, the TRACES listing returns every trace containing at
@@ -53,6 +58,7 @@ import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/s
 import { AuditDrawerFilters, AuditDrawerResults } from './AuditDrawerParts';
 import { AuditHeatmap } from './AuditHeatmap';
 import type { AdminUserRow } from './api/adminUsersApi';
+import { UserActivitySummaryStrip } from './UserActivitySummaryStrip';
 import { useUserActivityDrawer } from './useUserActivityDrawer';
 
 /** Users and roles › User activity: what the drawer covers and what it does not. */
@@ -131,6 +137,12 @@ function UserActivityContent({
 
       <ResizableDrawerBody>
         <ActivityScope />
+
+        <UserActivitySummaryStrip
+          userId={user.id}
+          dateFrom={state.appliedRange.dateFrom}
+          dateTo={state.appliedRange.dateTo}
+        />
 
         <AuditDrawerFilters
           state={state}

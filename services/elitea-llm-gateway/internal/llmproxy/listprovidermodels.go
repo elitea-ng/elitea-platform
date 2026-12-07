@@ -133,7 +133,7 @@ var providerModelListers = map[string]providerModelLister{
 // every call it makes is the provider's own listing endpoint.
 func (h *Handler) ListProviderModels(w http.ResponseWriter, r *http.Request) {
 	if !h.verifyIdentity(r.Header) {
-		writeIdentityRefusal(w)
+		h.refuseIdentity(w, r)
 		return
 	}
 

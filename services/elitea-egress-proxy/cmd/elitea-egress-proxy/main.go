@@ -54,6 +54,9 @@ func run() (code int) {
 	}()
 
 	metrics := proxy.NewMetrics()
+	// The server series (ADR-0058 E8.8) on the process's meter pipeline,
+	// served on the admin port's /metrics after the hand-written families.
+	metrics.UseProvider(obsProvider)
 	keys, err := proxy.LoadFileKeys(cfg.PublicKeys, logger, metrics)
 	if err != nil {
 		logger.Error("egress_proxy.keys_invalid", "error", err.Error())

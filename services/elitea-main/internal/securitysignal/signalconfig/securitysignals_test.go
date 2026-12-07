@@ -198,7 +198,8 @@ func TestParseSeverityOverrideErrors(t *testing.T) {
 func TestSecuritySignalSettingsDefaultsAndReader(t *testing.T) {
 	got := SecuritySignalSettingsFromValues(platformconfig.Values{})
 	if got.CoalescingWindow != 60*time.Second || got.ContentLevelCeiling != "metadata" ||
-		got.DefaultIdentityMode != "identified" || got.AddressTruncation != "truncated" || len(got.SeverityOverrides) != 0 {
+		got.DefaultIdentityMode != "identified" || got.AddressTruncation != "truncated" || len(got.SeverityOverrides) != 0 ||
+		got.DisclosureText != platformconfig.DefaultSecurityDisclosureText {
 		t.Errorf("defaults = %+v", got)
 	}
 	if want := SignalCategories(securitysignal.Builtin()); fmt.Sprint(got.EnabledCategories) != fmt.Sprint(want) {
@@ -238,6 +239,8 @@ func TestValidateSecuritySignalsValues(t *testing.T) {
 		"floor lowered":    {map[string]any{KeySecuritySignalsSeverityOverrides: []any{"platform.chain_broken=high"}}, KeySecuritySignalsSeverityOverrides},
 		"too many":         {map[string]any{KeySecuritySignalsSeverityOverrides: make([]any, MaxSeverityOverrides+1)}, KeySecuritySignalsSeverityOverrides},
 		"not a list":       {map[string]any{KeySecuritySignalsSeverityOverrides: "x=high"}, KeySecuritySignalsSeverityOverrides},
+		"disclosure long":  {map[string]any{KeySecuritySignalsDisclosureText: strings.Repeat("a", 501)}, KeySecuritySignalsDisclosureText},
+		"disclosure html":  {map[string]any{KeySecuritySignalsDisclosureText: "<script>x</script>"}, KeySecuritySignalsDisclosureText},
 	} {
 		reason := ValidateSecuritySignalsValues(reg, tc.values)
 		if !strings.Contains(reason, fmt.Sprintf("%q", tc.key)) {
@@ -251,6 +254,7 @@ func TestValidateSecuritySignalsValues(t *testing.T) {
 		KeySecuritySignalsContentLevelCeiling: "reference",
 		KeySecuritySignalsDefaultIdentityMode: "pseudonymous",
 		KeySecuritySignalsAddressTruncation:   "full",
+		KeySecuritySignalsDisclosureText:      "",
 	}); reason != "" {
 		t.Errorf("a valid section is refused: %s", reason)
 	}

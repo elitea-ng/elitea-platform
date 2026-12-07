@@ -5,7 +5,9 @@
 #
 #   1. Defaults: the collector Deployment, ConfigMap, Service and
 #      NetworkPolicy render exactly the goldens in
-#      fixtures/otel-collector-default/ (taken before the switch existed), and
+#      fixtures/otel-collector-default/ (taken before the switch existed;
+#      the ConfigMap and the Deployment's checksum retaken for the generated
+#      pipelines, E8.15), and
 #      no component carries a client certificate, its variables or its mount.
 #      `--set otelCollector.mtls.enabled=false` renders the same bytes.
 #   2. mtls.enabled=true without the cert-manager API: the render fails and
@@ -14,7 +16,8 @@
 #      client_ca_file (a client certificate is required), the collector mounts
 #      its server Secret, and every exporting component has its client
 #      Certificate, the Secret mount and the three OTLP certificate variables;
-#      every endpoint is https on the gRPC port; elitea-main's browser relay
+#      every endpoint is https on the gRPC port with OTEL_EXPORTER_OTLP_PROTOCOL
+#      grpc; elitea-main's browser relay
 #      keeps the HTTP port, which the NetworkPolicy admits from elitea-main only.
 #   4. Two renders give identical bytes.
 #
@@ -90,6 +93,8 @@ import sys, yaml
 
 COLLECTOR = "elitea-otel-collector"
 VARS = {
+    # OTLP/gRPC: the endpoint is the gRPC port (E8.6b2, libs/go/observability).
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc",
     "OTEL_EXPORTER_OTLP_CERTIFICATE": "/etc/elitea/otel-client/ca.crt",
     "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE": "/etc/elitea/otel-client/tls.crt",
     "OTEL_EXPORTER_OTLP_CLIENT_KEY": "/etc/elitea/otel-client/tls.key",
@@ -180,7 +185,7 @@ for dep_name, suffix in EXPORTERS.items():
         env = env_of(c, cms)
         m = {x["name"]: x for x in c.get("volumeMounts", [])}
         check(m.get("otel-client-tls", {}).get("mountPath") == "/etc/elitea/otel-client", f"{dep_name}/{c['name']}: Secret mounted")
-        check(all(env.get(k) == v for k, v in VARS.items()), f"{dep_name}/{c['name']}: the three OTLP certificate variables")
+        check(all(env.get(k) == v for k, v in VARS.items()), f"{dep_name}/{c['name']}: the protocol and the three OTLP certificate variables")
         check(env.get("OTEL_EXPORTER_OTLP_ENDPOINT") == f"https://{COLLECTOR}:4317", f"{dep_name}/{c['name']}: endpoint is https on the gRPC port")
 
 main_env = env_of(deps["elitea-main"]["spec"]["template"]["spec"]["containers"][0], cms)
@@ -209,7 +214,7 @@ then ok "mtls render assertions"; else bad "mtls render assertions"; fi
 echo "== mtls with global.otelEndpoint: the components export to that collector, with no internal client certificate"
 render "${FULL[@]}" "${MTLS[@]}" --set-string global.otelEndpoint=https://tempo.example.invalid:4317 > "$TMP/external.yaml"
 if grep -q "https://tempo.example.invalid:4317" "$TMP/external.yaml" \
-  && ! grep -qE "OTEL_EXPORTER_OTLP_(CERTIFICATE|CLIENT_CERTIFICATE|CLIENT_KEY)|ELITEA_TRACING_COLLECTOR_ENDPOINT|otel-collector-client-|otel-client-tls" "$TMP/external.yaml"; then
+  && ! grep -qE "OTEL_EXPORTER_OTLP_(PROTOCOL|CERTIFICATE|CLIENT_CERTIFICATE|CLIENT_KEY)|ELITEA_TRACING_COLLECTOR_ENDPOINT|otel-collector-client-|otel-client-tls" "$TMP/external.yaml"; then
   ok "external endpoint kept; no client certificate, variable, mount or relay override"
 else
   bad "global.otelEndpoint with mtls still renders client certificate material or the relay override: $(grep -nE 'OTEL_EXPORTER_OTLP_(CERTIFICATE|CLIENT_)|ELITEA_TRACING_COLLECTOR_ENDPOINT|otel-collector-client-|otel-client-tls' "$TMP/external.yaml" | head -3)"

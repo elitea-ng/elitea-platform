@@ -241,6 +241,21 @@ A new install starts with three baseline guardrail rows that only flag: secrets 
 
 **The posture entry `no_prompt_attack_detector_medium`.** elitea-main also logs this entry at start-up when no enabled input row holds a prompt-attack detector (the `prompt_injection` slot) of medium confidence or above. The baseline heuristic detector is low confidence, so a baseline-only install shows it. Low-confidence signals are recorded, but the detection rules, `EliteaSecuritySignalHighSeverity` and the default notification route ignore them, so prompt attacks raise no alert. Add a classifier adapter (`http`, `llama_guard`, `azure_content_safety`, `bedrock_guardrails` or `model_armor`) in the `prompt_injection` slot to clear it. The secret findings of the baseline are not affected: a valid provider key in an answer is `content.secret` at high confidence and severity `high`, which does reach the alert.
 
+## Verify the content path end to end
+
+Before you rely on the content signals, prove once that a blocked prompt attack travels from the gateway to your SIEM. Use a test sink, not your production SIEM, and a test project.
+
+1. **Point a sink at a test receiver.** Set the OTLP endpoint or the signed webhook of the audit export (`main.auditExport`) to a receiver you can read, and switch signals on for it (`main.auditExport.signals.enabled`). Keep the export interval short while you test.
+2. **Configure a classifier.** Add an input guardrail row with a classifier adapter in the `prompt_injection` slot and the action `block`. The baseline rows alone record prompt attacks at `low` confidence, which never alerts (see [Content inspection disabled](#content-inspection-disabled)).
+3. **Run an agent whose tool reads a test page with an instruction-override phrase.** The model request is refused. Note the time.
+4. **Check the receiver.** Within 30 seconds it holds a `content.prompt_injection` event with disposition `blocked`, the project (`tenant.project_id`), the agent (`target` of type `application`) and the run (`correlation.correlation_id`). The person whose run read the page is the `affected` actor, never the subject.
+5. **Check the alert.** `EliteaSecuritySignalHighSeverity` fires for the type `content.prompt_injection` once Prometheus has scraped elitea-main.
+6. **Check the identity mode.** If the sink is pseudonymous, the event names no user id: the actor is the sink's pseudonym (`<key id>:<hex>`), and its `signal.dedup_key` differs from the one any other sink received for the same event.
+
+If an event does not arrive, look for it in the ledger first ([Find a signal](#find-a-signal)). A row there and nothing at the receiver points at the export; no row points at the gateway or the drain ([When a security-signal delivery path fails](/deployment/operations#when-a-security-signal-delivery-path-fails)).
+
+CI proves the same chain on every change to the gateway, the worker's envelope writer and elitea-main's signal packages: the gateway serves each case through its real handler, and elitea-main follows the signed signals through the ledger, the rules and both sinks into in-process receivers, with the 30 second bound, the alert expression, a baseline-only install, the origin and author cases and a pseudonymous sink.
+
 ## The crash window
 
 A gateway replica that is killed without a shutdown (an out-of-memory kill, a node failure) loses the security signals and guardrail verdict rows it held in memory and had not yet published or written: about one batch interval, about one second of that replica's traffic. That includes the refusals it was folding in the current second (at most one second of them); those whose request-log rows were already written are rebuilt by the reconcile routine, the rest are lost. The loss is not counted, because the process that would count it is gone, so none of the alerts above fires for it. The pod restart is the visible trace: watch for gateway restarts with the reason `OOMKilled` or a container exit without a termination grace period. An elitea-main replica killed the same way loses its request-path buffer, also uncounted.

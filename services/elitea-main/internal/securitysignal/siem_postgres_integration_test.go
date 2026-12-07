@@ -25,6 +25,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
 // siemKey is the webhook's signing key, shared by the sink and the receiver.
@@ -44,6 +45,9 @@ type siemConfig struct {
 	signals string
 	fresh   bool
 	noSinks bool
+	// pseudonymous gives both environment sinks a record in pseudonymous
+	// mode before the first pass and a pseudonym key each (siemPseudonymKeys).
+	pseudonymous bool
 }
 
 // siemOn is the P0 exit's configuration: the gate and the switch set.
@@ -112,7 +116,17 @@ func startSIEM(t *testing.T, pool *pgxpool.Pool, cfg siemConfig) *testSIEM {
 		// No sink configured: Main starts no export at all.
 		return s
 	}
-	svc, err := auditexport.Build(ctx, conf, auditexport.Deps{DB: pool, Logger: slog.New(slog.NewJSONHandler(s.logs, nil))})
+	deps := auditexport.Deps{DB: pool, Logger: slog.New(slog.NewJSONHandler(s.logs, nil))}
+	if cfg.pseudonymous {
+		if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, identity_mode)
+VALUES ('otlp', 'otlp', 'operator', 'pseudonymous'), ('webhook', 'webhook', 'operator', 'pseudonymous')
+ON CONFLICT (name) DO UPDATE SET identity_mode = 'pseudonymous'`); err != nil {
+			t.Fatalf("set the sinks pseudonymous: %v", err)
+		}
+		deps.PseudonymKeys = siemPseudonymKeys{}
+	}
+	svc, err := auditexport.Build(ctx, conf, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,6 +165,14 @@ SELECT (SELECT count(*) FROM elitea_runtime.audit_export_sinks WHERE origin = 'o
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// siemPseudonymKeys gives each environment sink its own pseudonym key, as
+// the per-sink key files do.
+type siemPseudonymKeys struct{}
+
+func (siemPseudonymKeys) PseudonymKeys(sink string) ([]keys.SymmetricKey, error) {
+	return []keys.SymmetricKey{{ID: "pk-" + sink, Secret: []byte("pseudonym-key-of-sink-" + sink + "-0123456789"), Created: siemKey.Created}}, nil
 }
 
 // requireDelivered waits until every event reaches both receivers, within

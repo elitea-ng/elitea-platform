@@ -11,6 +11,15 @@
       ]
     },
     {
+      "name": "gateway-edge-and-egress-refusals",
+      "note": "The gateway's edge identity refusals (ADR-0058 E2.4c #2362: the /llm identity writers and the gRPC client allowlist) and its provider egress refusals (E3.5b #2374). Both publish through signalpub; the journey's gateway producer replays their wire cases (the egress case in gateway-signal-wire.json).",
+      "paths": [
+        "services/elitea-llm-gateway/internal/llmproxy/identity_refusal_signal.go",
+        "services/elitea-llm-gateway/internal/grpcapi/auth.go",
+        "services/elitea-llm-gateway/internal/account/egress_signal.go"
+      ]
+    },
+    {
       "name": "runtime-safety",
       "note": "Rejected approvals, run cap stops, breaker trips, suspension starts and ends, and kill switch self-test failures (ADR-0058 E3.7a #2377, E3.7b #2378, E3.7c #2379); registered in the journey as runtime-safety (internal/securitysignal/signaltest/runtime_safety.go).",
       "paths": [

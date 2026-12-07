@@ -90,6 +90,11 @@ type ChainSignaller func(ctx context.Context, tx pgx.Tx, b securitysignal.ChainB
 type ChainCheck struct {
 	Signal ChainSignaller
 	Keys   securitysignal.LinkKeySource
+	// Signer signs the hourly chain checkpoints (checkpoint.go); nil sends
+	// none. Dropped raises platform.signal_dropped when checkpoints are not
+	// sent because the signing key is missing.
+	Signer  CheckpointSigner
+	Dropped CheckpointDropSignaller
 }
 
 // chainKey is a position in a chain: partition, epoch (0 off the signal

@@ -966,6 +966,11 @@ func newAuditPool(t *testing.T) *pgxpool.Pool {
 	if _, err := pool.Exec(ctx, string(initial)); err != nil {
 		t.Fatalf("apply 001_initial.sql: %v", err)
 	}
+	// The readers take a row's actor label from actor_label (shared 0336,
+	// ADR-0058 E11.1b); every migrated deployment has the column.
+	if _, err := pool.Exec(ctx, `ALTER TABLE centry.audit_events ADD COLUMN IF NOT EXISTS actor_label varchar(256)`); err != nil {
+		t.Fatalf("add actor_label: %v", err)
+	}
 	// The naive-clock probe the dbtest template installs, after the last
 	// schema statement: a writer that stores the session-local clock in a
 	// `timestamp` WITHOUT time zone column fails instead of passing unread.

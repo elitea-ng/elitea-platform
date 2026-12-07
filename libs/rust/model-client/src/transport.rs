@@ -56,6 +56,16 @@
 //! `streaming`, `outcome`, `error_code`, `retryable`, plus `engine`,
 //! `operation`, `execution_id`, `attempts` and `http_status`.
 //!
+//! Each model call is also a `grpc.client` span, a child of that span, and
+//! carries its W3C `traceparent` (and `tracestate`) as gRPC metadata
+//! (`elitea_trace_grpc::TraceClient`, ADR-0058 section 11), so elitea-main's
+//! model hop is a child of the request in the caller's trace. Nothing else is
+//! propagated: no baggage, and a `traceparent` a caller put on the
+//! [`ModelRequest`] is replaced. With trace export off there is no valid span
+//! context and the call carries no trace metadata. The other platform calls
+//! on this channel ([`Transport::platform_channel`]) are wrapped the same way
+//! by `elitea-platform-rpc`.
+//!
 //! No message carries the API key. Text the gateway sent back is cut to a
 //! few hundred characters and has the key replaced before it is used,
 //! because a misconfigured upstream can echo request headers.
@@ -66,6 +76,7 @@ use elitea_engine_core::secret::Secret;
 use elitea_engine_core::stream::StopSignal;
 use elitea_llm_wire::refusal::{Detail, MessageShapes, redact_and_cut, rejection_detail};
 use elitea_model_rpc::{BodyStream, CallError, ModelRequest, ModelServiceClient, Route};
+use elitea_trace_grpc::TraceClient;
 use futures_util::StreamExt as _;
 use reqwest::header::HeaderMap;
 use reqwest::{Client, StatusCode};
@@ -362,11 +373,17 @@ impl Transport {
     }
 
     /// The model service client: the configured origin, else the origin of
-    /// `url`.
-    fn model_service(&self, url: &str) -> Result<ModelServiceClient<Channel>, EngineError> {
-        Ok(ModelServiceClient::new(self.channel(url)?)
-            .max_decoding_message_size(MAX_MODEL_ANSWER_BYTES)
-            .max_encoding_message_size(MAX_MODEL_MESSAGE_BYTES))
+    /// `url`. Every call carries the W3C trace context of the caller's span
+    /// (module docs, Tracing).
+    fn model_service(
+        &self,
+        url: &str,
+    ) -> Result<ModelServiceClient<TraceClient<Channel>>, EngineError> {
+        Ok(
+            ModelServiceClient::new(TraceClient::new(self.channel(url)?))
+                .max_decoding_message_size(MAX_MODEL_ANSWER_BYTES)
+                .max_encoding_message_size(MAX_MODEL_MESSAGE_BYTES),
+        )
     }
 
     /// The platform listener's channel: the configured origin, else the

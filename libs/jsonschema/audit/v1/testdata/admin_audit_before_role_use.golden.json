@@ -13,8 +13,7 @@
   },
   "actor": {
     "type": "user",
-    "id": "7",
-    "email": "a@example.com"
+    "id": "7"
   },
   "action": "PUT /api/v2/admin/roles",
   "outcome": "success",

@@ -1,12 +1,15 @@
 package spi
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
 )
 
 // DefaultAdminAddr is where the host's admin port listens when
@@ -19,8 +22,10 @@ const DefaultAdminAddr = ":9090"
 // other service's health port: the kubelet and the container probe present
 // no client certificate, and the gRPC listener requires one, so a pod whose
 // readiness is false (a lost owner claim, #1359) could otherwise never leave
-// the Service. /metrics serves the capacity gauges (MetricsText). Nothing
-// else is served here.
+// the Service. /metrics serves the capacity gauges (MetricsText) and, with
+// WithMetrics, the server series of this port and of the gRPC listener
+// (ADR-0058 E8.8: request count, 5xx count and duration). Nothing else is
+// served here.
 func AdminHandler(server *Server) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -44,11 +49,19 @@ func AdminHandler(server *Server) http.Handler {
 		}
 		_, _ = io.WriteString(w, "ready\n")
 	})
-	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		// Buffered whole: a pipeline that fails answers 500, never a 200
+		// that silently lacks the families after the hand-written ones.
+		var body bytes.Buffer
+		body.WriteString(server.MetricsText())
+		if err := server.metrics.WriteTextContext(r.Context(), &body); err != nil {
+			http.Error(w, "metrics unavailable", http.StatusInternalServerError)
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		_, _ = io.WriteString(w, server.MetricsText())
+		_, _ = w.Write(body.Bytes())
 	})
-	return mux
+	return servermetrics.NewHTTP(server.metrics.MeterProvider(), "/healthz", "/readyz", "/metrics").Handler(mux)
 }
 
 // The capacity gauges an autoscaler reads. An invocation runs on the replica

@@ -80,7 +80,8 @@ apps/elitea-web/src/shared/api/generated/applications/applications.ts
 
 # orval output for the admin tag of the same spec: source text the web
 # generated-client drift gate regenerates and compares. It crossed 1 MiB with
-# exportAuditTrail (contract 1.78, ~1.05 MB). Listed by exact path so the
+# exportAuditTrail (contract 1.78, ~1.05 MB) and grew with
+# getUserActivitySummary (contract 1.85). Listed by exact path so the
 # ceiling still covers every other generated file.
 apps/elitea-web/src/shared/api/generated/admin/admin.ts
 

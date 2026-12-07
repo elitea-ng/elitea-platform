@@ -2,11 +2,16 @@
 //! §11, E8.9). One implementation for the worker, and later the sandbox
 //! supervisor, elitea-vector and the engines.
 //!
-//! - **[`Registry`]**: counters and histograms with CLOSED label sets. A
-//!   series is registered once, at start, for every label value it can take,
-//!   and the caller keeps its [`Counter`] or [`Histogram`] handle: recording
-//!   is one atomic add, no lookup and no allocation. Every series exists (at
-//!   zero) from the first scrape. There is no global registry.
+//! - **[`Registry`]**: counters, gauges and histograms with CLOSED label
+//!   sets. A series is registered once, at start, for every label value it
+//!   can take, and the caller keeps its [`Counter`], [`Gauge`] or
+//!   [`Histogram`] handle: recording is one atomic add, no lookup and no
+//!   allocation. Every series exists (at zero) from the first scrape. A
+//!   scrape-time gauge ([`Registry::gauge_fn`]) reads a figure the process
+//!   already keeps (a cgroup file) when it is scraped. There is no global
+//!   registry.
+//! - **`grpc`** (feature `grpc`): the server series of a tonic server, a
+//!   tower layer over the routes (E8.10).
 //! - **[`Registry::encode`]**: the Prometheus text exposition format 0.0.4.
 //! - **[`serve`]**: a read-only `GET /metrics` listener with a connection cap,
 //!   a request-size cap and timeouts, the shape of elitea-vector's probe
@@ -20,7 +25,7 @@ use std::fmt::Write as _;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -57,6 +62,7 @@ pub const DURATION_SECONDS_BUCKETS: &[f64] = &[
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Kind {
     Counter,
+    Gauge,
     Histogram,
 }
 
@@ -66,10 +72,42 @@ impl Kind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Counter => "counter",
+            Self::Gauge => "gauge",
             Self::Histogram => "histogram",
         }
     }
 }
+
+/// A value that goes up and down. Cloning shares the series.
+#[derive(Clone, Debug, Default)]
+pub struct Gauge(Arc<AtomicI64>);
+
+impl Gauge {
+    /// Set the value.
+    pub fn set(&self, value: i64) {
+        self.0.store(value, Ordering::Relaxed);
+    }
+
+    /// Add one.
+    pub fn inc(&self) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Subtract one.
+    pub fn dec(&self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+
+    /// The current value.
+    #[must_use]
+    pub fn get(&self) -> i64 {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+/// A figure read when the registry is encoded: `None` writes no sample for
+/// the series (the figure is not known on this host).
+pub type ReadFn = Arc<dyn Fn() -> Option<f64> + Send + Sync>;
 
 /// A monotonically increasing count. Cloning shares the series.
 #[derive(Clone, Debug, Default)]
@@ -155,10 +193,24 @@ impl Histogram {
     }
 }
 
-#[derive(Debug)]
 enum Metric {
     Counter(Counter),
+    Gauge(Gauge),
+    Read(ReadFn),
     Histogram(Histogram),
+}
+
+impl std::fmt::Debug for Metric {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Counter(counter) => formatter.debug_tuple("Counter").field(counter).finish(),
+            Self::Gauge(gauge) => formatter.debug_tuple("Gauge").field(gauge).finish(),
+            Self::Read(_) => formatter.write_str("Read"),
+            Self::Histogram(histogram) => {
+                formatter.debug_tuple("Histogram").field(histogram).finish()
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -294,6 +346,87 @@ impl Registry {
         counter
     }
 
+    /// Register one gauge series and return its handle.
+    #[must_use]
+    pub fn gauge(
+        &mut self,
+        name: &'static str,
+        help: &'static str,
+        label_names: &'static [&'static str],
+        label_values: &[&str],
+    ) -> Gauge {
+        let gauge = Gauge::default();
+        self.push(
+            name,
+            help,
+            Kind::Gauge,
+            label_names,
+            label_values,
+            Metric::Gauge(gauge.clone()),
+        );
+        gauge
+    }
+
+    /// Register one gauge series whose value `read` gives at each scrape. A
+    /// `None` writes no sample for it.
+    pub fn gauge_fn(
+        &mut self,
+        name: &'static str,
+        help: &'static str,
+        label_names: &'static [&'static str],
+        label_values: &[&str],
+        read: ReadFn,
+    ) {
+        self.push(
+            name,
+            help,
+            Kind::Gauge,
+            label_names,
+            label_values,
+            Metric::Read(read),
+        );
+    }
+
+    /// Register one counter series whose value `read` gives at each scrape
+    /// (a count the process keeps elsewhere). A `None` writes no sample.
+    pub fn counter_fn(
+        &mut self,
+        name: &'static str,
+        help: &'static str,
+        label_names: &'static [&'static str],
+        label_values: &[&str],
+        read: ReadFn,
+    ) {
+        self.push(
+            name,
+            help,
+            Kind::Counter,
+            label_names,
+            label_values,
+            Metric::Read(read),
+        );
+    }
+
+    fn push(
+        &mut self,
+        name: &'static str,
+        help: &'static str,
+        kind: Kind,
+        label_names: &'static [&'static str],
+        label_values: &[&str],
+        metric: Metric,
+    ) {
+        self.family(name, help, kind, label_names)
+            .series
+            .push(Series {
+                label_values: label_values
+                    .iter()
+                    .map(|value| (*value).to_owned())
+                    .collect(),
+                metric,
+            });
+    }
+
     /// Register one histogram series over `bounds` (ascending) and return
     /// its handle.
     #[must_use]
@@ -388,6 +521,17 @@ impl Registry {
                     Metric::Counter(counter) => {
                         let labels = render_labels(family.label_names, &series.label_values, None);
                         let _ = writeln!(out, "{}{labels} {}", family.name, counter.get());
+                    }
+                    Metric::Gauge(gauge) => {
+                        let labels = render_labels(family.label_names, &series.label_values, None);
+                        let _ = writeln!(out, "{}{labels} {}", family.name, gauge.get());
+                    }
+                    Metric::Read(read) => {
+                        if let Some(value) = read().filter(|value| value.is_finite()) {
+                            let labels =
+                                render_labels(family.label_names, &series.label_values, None);
+                            let _ = writeln!(out, "{}{labels} {value}", family.name);
+                        }
                     }
                     Metric::Histogram(histogram) => {
                         encode_histogram(&mut out, family, series, histogram);
@@ -618,6 +762,9 @@ pub fn respond(head: &[u8], registry: &Registry) -> String {
 fn status_only(status: &str) -> String {
     format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 }
+
+#[cfg(feature = "grpc")]
+pub mod grpc;
 
 #[cfg(test)]
 mod tests;

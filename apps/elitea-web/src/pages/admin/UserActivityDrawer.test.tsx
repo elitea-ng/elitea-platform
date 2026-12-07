@@ -12,6 +12,11 @@
  *     a 20-row table, so an ungated drawer is 20 audit sweeps per page render.
  *  3. Opening it for a SECOND user does not inherit the first's state.
  *  4. A failed listing is reported, not rendered as a quiet user.
+ *  5. The activity summary strip (ADR-0058 E10.4b) shows a person's model
+ *     calls even when they have no audit rows, and links to Analytics › Users.
+ *
+ * Every handler is a generated MSW handler answering its operation's
+ * `v2.yaml` example (ADR-0058 E10.5b): no row is written inline here.
  */
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +24,18 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
+import {
+  getGetAuditSpanHeatmapMockHandler,
+  getGetAuditSpanHeatmapResponseMock,
+  getGetAuditTraceHeatmapMockHandler,
+  getGetAuditTraceHeatmapResponseMock,
+  getGetUserActivitySummaryMockHandler,
+  getGetUserActivitySummaryResponseMock,
+  getListAuditSpansMockHandler,
+  getListAuditSpansResponseMock,
+  getListAuditTracesMockHandler,
+  getListAuditTracesResponseMock,
+} from '@/shared/api/generated/admin/admin.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
@@ -38,46 +55,29 @@ function person(id: number, name: string): AdminUserRow {
   };
 }
 
-const TRACES = {
-  rows: [
-    {
-      trace_id: 'trace-aaaa-bbbb',
-      start_time: '2026-08-01T10:00:00',
-      duration_ms: 1250,
-      span_count: 4,
-      error_count: 0,
-      has_error: false,
-      user_email: 'ada@example.com',
-      project_id: 41,
-      event_types: ['api'],
-      root_action: 'list_prompts',
-      root_event_type: 'api',
-      root_http_method: 'GET',
-      root_status_code: 200,
-    },
-  ],
-  total: 1,
-};
-
 let requestedUrls: string[] = [];
 
 function useDrawerHandlers(): void {
   server.use(
-    http.get('*/elitea_core/audit_traces/administration', ({ request }) => {
+    getListAuditTracesMockHandler(({ request }) => {
       requestedUrls.push(request.url);
-      return HttpResponse.json(TRACES);
+      return getListAuditTracesResponseMock();
     }),
-    http.get('*/elitea_core/audit/administration', ({ request }) => {
+    getListAuditSpansMockHandler(({ request }) => {
       requestedUrls.push(request.url);
-      return HttpResponse.json({ rows: [], total: 0 });
+      return getListAuditSpansResponseMock();
     }),
-    http.get('*/elitea_core/audit_trace_heatmap/administration', ({ request }) => {
+    getGetAuditTraceHeatmapMockHandler(({ request }) => {
       requestedUrls.push(request.url);
-      return HttpResponse.json({ data: [], metadata: null });
+      return getGetAuditTraceHeatmapResponseMock();
     }),
-    http.get('*/elitea_core/audit_heatmap/administration', ({ request }) => {
+    getGetAuditSpanHeatmapMockHandler(({ request }) => {
       requestedUrls.push(request.url);
-      return HttpResponse.json({ data: [], metadata: null });
+      return getGetAuditSpanHeatmapResponseMock();
+    }),
+    getGetUserActivitySummaryMockHandler(({ request }) => {
+      requestedUrls.push(request.url);
+      return getGetUserActivitySummaryResponseMock();
     }),
   );
 }
@@ -120,7 +120,7 @@ describe('Admin › Users › activity drawer', () => {
   it('Refresh in the header reads the listing and the heatmap again', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
-    await screen.findByText('ada@example.com');
+    await screen.findByText(getListAuditTracesResponseMock().rows[0]!.user_email!);
     const before = auditUrls().length;
 
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -173,7 +173,7 @@ describe('Admin › Users › activity drawer', () => {
   it('renders trace rows from the shared audit endpoint', async () => {
     renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
 
-    expect(await screen.findByText('ada@example.com')).toBeInTheDocument();
+    expect(await screen.findByText(getListAuditTracesResponseMock().rows[0]!.user_email!)).toBeInTheDocument();
   });
 
   it('switches to spans and re-queries the span endpoint, still scoped', async () => {
@@ -247,5 +247,76 @@ describe('Admin › Users › activity drawer', () => {
     renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
 
     expect(await screen.findByText('Failed to load this user’s activity.')).toBeInTheDocument();
+  });
+
+  it('shows model calls in the summary strip for a user with no audit rows, linked to Analytics', async () => {
+    // ADR-0058 E10.4b: chats and model calls are not audit rows, so an
+    // ordinary user's table is empty. The strip still shows what they used.
+    server.use(getListAuditTracesMockHandler({ rows: [], total: 0 }));
+    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+
+    const strip = await screen.findByTestId('user-activity-summary');
+    const [firstDay] = getGetUserActivitySummaryResponseMock().days;
+    // One link per day, named with its date, opening Analytics › Users on
+    // this person over that UTC day.
+    const link = await within(strip).findByRole('link', {
+      name: `${firstDay!.date}: ${firstDay!.model_calls} model calls, ${firstDay!.runs_with_model_calls} runs that called a model`,
+    });
+    expect(link).toHaveTextContent(`Model calls: ${firstDay!.model_calls}`);
+    expect(link).toHaveTextContent(`Runs that called a model: ${firstDay!.runs_with_model_calls}`);
+    const href = new URL(link.getAttribute('href')!, 'https://elitea.example');
+    expect(href.pathname).toBe('/app/settings/analytics');
+    expect(href.searchParams.get('user_id')).toBe('11');
+    expect(href.searchParams.get('date_from')).toBe(`${firstDay!.date}T00:00:00.000Z`);
+    expect(href.searchParams.get('date_to')).toBe(`${firstDay!.date}T23:59:59.999Z`);
+    expect(within(strip).getAllByTestId('user-activity-summary-day')).toHaveLength(
+      getGetUserActivitySummaryResponseMock().days.length,
+    );
+    expect(await screen.findByText('No traces found')).toBeInTheDocument();
+
+    // The summary is asked for this user over the drawer's own window.
+    const summaryUrl = requestedUrls.find((url) => url.includes('/user_activity_summary/'));
+    const query = new URL(summaryUrl!).searchParams;
+    expect(query.get('user_id')).toBe('11');
+    // Widened to whole UTC days, the unit the counts are in.
+    expect(query.get('date_from')).toMatch(/T00:00:00\.000Z$/);
+    expect(query.get('date_to')).toMatch(/T00:00:00\.000Z$/);
+  });
+
+  it('says so when the user made no model calls, and reports a failed summary', async () => {
+    server.use(getGetUserActivitySummaryMockHandler({ days: [] }));
+    const first = renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    expect(await screen.findByText('No model calls in this range.')).toBeInTheDocument();
+    first.unmount();
+
+    server.use(
+      http.get('*/elitea_core/user_activity_summary/administration', () =>
+        HttpResponse.json({ error: 'failed to query user activity summary' }, { status: 500 }),
+      ),
+    );
+    const second = renderAdminRoute(<UserActivityDrawer user={person(12, 'Bo')} onClose={() => {}} />);
+    expect(await screen.findByText('Failed to load the activity summary.')).toBeInTheDocument();
+    second.unmount();
+
+    // A deleted account is named as such, not as a load failure.
+    server.use(
+      http.get('*/elitea_core/user_activity_summary/administration', () =>
+        HttpResponse.json({ code: 'audit.activity_user_not_found' }, { status: 404 }),
+      ),
+    );
+    const third = renderAdminRoute(<UserActivityDrawer user={person(13, 'Cy')} onClose={() => {}} />);
+    expect(await screen.findByText('This account no longer exists. Reload the Users page.')).toBeInTheDocument();
+    third.unmount();
+
+    // A deployment without the request log says the summary is unavailable.
+    server.use(
+      http.get('*/elitea_core/user_activity_summary/administration', () =>
+        HttpResponse.json({ code: 'audit.activity_source_absent' }, { status: 501 }),
+      ),
+    );
+    renderAdminRoute(<UserActivityDrawer user={person(14, 'Di')} onClose={() => {}} />);
+    expect(
+      await screen.findByText('The activity summary is not available on this deployment: it has no gateway request log.'),
+    ).toBeInTheDocument();
   });
 });

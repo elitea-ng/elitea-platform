@@ -5,7 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
+
+// signaturePrefix is the scheme prefix of every identity signature value.
+const signaturePrefix = "sha256="
 
 // Signed internal identity headers forwarded by elitea-main. The gateway trusts
 // these only because the hop is mTLS-internal (design §2, §6.1); the HMAC
@@ -159,31 +165,52 @@ func verifySignature(h http.Header, secret []byte) bool {
 // assembler: the X-Elitea-Assembler value when the tuple verified under v3,
 // "" when it verified under v1 or v2.
 func verifyIdentity(h http.Header, secret []byte) (string, bool) {
-	if len(secret) == 0 {
-		return "", false
-	}
+	assembler, reason := checkIdentity(h, secret)
+	return assembler, reason == ""
+}
+
+// checkIdentity verifies the identity headers on h under secret: the
+// verified assembler and "" when they verify, else the reason of the refusal
+// (the closed set of signalpub.EdgeReason*, the label of the refusal's
+// security signal, ADR-0058 E2.4c): signature_missing, scheme_unsupported (a
+// value that is not sha256=, or a v1 signature next to an execution id it
+// does not cover) or signature_invalid (no secret, or no scheme matched).
+// The refusal and its reason come from this one path.
+func checkIdentity(h http.Header, secret []byte) (string, string) {
 	got := h.Get(headerSignature)
-	if got == "" {
-		return "", false
+	switch {
+	case got == "":
+		return "", signalpub.EdgeReasonSignatureMissing
+	case !strings.HasPrefix(got, signaturePrefix):
+		return "", signalpub.EdgeReasonSchemeUnsupported
+	case len(secret) == 0:
+		return "", signalpub.EdgeReasonSignatureInvalid
 	}
 	id := identityFromHeaders(h)
 	if assembler := h.Get(headerAssembler); assembler != "" {
 		v3 := id
 		v3.assembler = assembler
 		if hmac.Equal([]byte(got), []byte(v3.signVersion(secret, signatureVersionV3))) {
-			return assembler, true
+			return assembler, ""
 		}
 	}
 	if hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV2))) {
-		return "", true
+		return "", ""
 	}
+	v1 := hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV1)))
 	if id.executionID != "" {
 		// A v1 signature does not cover the execution id. Falling back here
 		// would make the id caller-attachable, which is exactly what signing it
 		// is for.
-		return "", false
+		if v1 {
+			return "", signalpub.EdgeReasonSchemeUnsupported
+		}
+		return "", signalpub.EdgeReasonSignatureInvalid
 	}
-	return "", hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV1)))
+	if v1 {
+		return "", ""
+	}
+	return "", signalpub.EdgeReasonSignatureInvalid
 }
 
 // VerifiedAssembler is the assembler of a request whose identity headers h

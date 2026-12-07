@@ -109,6 +109,9 @@ type SSOChooserConfig struct {
 	// Brand supplies the product name, logo and colours (branding.go). Nil
 	// renders the default presentation.
 	Brand BrandSource
+	// Disclosure supplies the security notice under the form
+	// (disclosure.go). Nil shows the default sentence.
+	Disclosure DisclosureSource
 	// SecureCookies sets the Secure flag on the last-used cookie.
 	SecureCookies bool
 }
@@ -118,6 +121,7 @@ type SSOChooser struct {
 	providers     SSOProviderSource
 	fallback      string
 	brand         BrandSource
+	disclosure    *disclosureNotice
 	secureCookies bool
 	page          *template.Template
 }
@@ -139,6 +143,7 @@ func NewSSOChooser(config SSOChooserConfig) (*SSOChooser, error) {
 		providers:     config.Providers,
 		fallback:      config.FallbackLoginPath,
 		brand:         config.Brand,
+		disclosure:    newDisclosureNotice(config.Disclosure),
 		secureCookies: config.SecureCookies,
 		page:          page,
 	}, nil
@@ -166,6 +171,9 @@ type chooserPage struct {
 	Email      string
 	EmailError string
 	Error      string
+	// Disclosure is the security notice under the form (disclosure.go); ""
+	// shows none.
+	Disclosure string
 }
 
 // Login answers `GET /auth/login`.
@@ -262,10 +270,11 @@ func (c *SSOChooser) newPage(r *http.Request, providers []SSOProvider, target st
 		lastUsed = cookie.Value
 	}
 	page := chooserPage{
-		Style:  authPageStyle(),
-		Script: authPageScript(),
-		Brand:  defaultLoginBrand(),
-		Target: target,
+		Style:      authPageStyle(),
+		Script:     authPageScript(),
+		Brand:      defaultLoginBrand(),
+		Target:     target,
+		Disclosure: c.disclosure.Text(r.Context()),
 	}
 	if c.brand != nil {
 		if snapshot := c.brand.Current(r.Context()); snapshot.Pack != nil {
