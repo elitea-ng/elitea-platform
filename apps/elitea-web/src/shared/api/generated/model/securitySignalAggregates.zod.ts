@@ -54,7 +54,11 @@ export const SecuritySignalAggregates = zod
     series: zod
       .array(
         zod.object({
-          bucket_start: zod.iso.datetime({ offset: true }),
+          bucket_start: zod.iso
+            .datetime({ offset: true })
+            .describe(
+              "The start of the bucket. Buckets are aligned on UTC midnight of 2001-01-01, so the same signals always fall in the same bucket and a 1d bucket starts at UTC midnight.",
+            ),
           category: zod.string(),
           severity: zod.string(),
           count: zod.int(),
@@ -91,7 +95,7 @@ export const SecuritySignalAggregates = zod
         }),
       )
       .describe(
-        "At most 10 sources by signal count: the component of the detector that raised the signal, or the origin (server, client, client_attested) of a signal with no detector.\n",
+        "At most 10 sources by signal count: the component of the detector that raised the signal, or the origin (server, client, client_attested) of a signal with no detector. Counted over the newest 100 000 signals of the range.\n",
       ),
     open_high_severity: zod
       .int()
