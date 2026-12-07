@@ -13,25 +13,21 @@ package llmproxy
 // access.authn_failed per reason and client key per second, with a count,
 // on the volume stream.
 //
-// The reason is classified after the refusal from the headers alone:
-// signature_missing, scheme_unsupported (not a sha256= value, or a v1
-// signature next to an execution id) or signature_invalid. The client key
+// The reason is the one checkIdentity (identity.go) refused with, the same
+// path verifySignature runs: signature_missing, scheme_unsupported (not a
+// sha256= value, or a v1 signature next to an execution id) or
+// signature_invalid. The client key
 // is the socket peer of the request (r.RemoteAddr: the gRPC peer the bridge
 // copies, never a forwarded header). The signal holds no header value, no
 // signature and no secret (signalpub/edge_refusal.go).
 
 import (
-	"crypto/hmac"
 	"net/http"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
-
-// signaturePrefix is the scheme prefix of every identity signature value.
-const signaturePrefix = "sha256="
 
 // refuseIdentity answers a request whose identity did not verify and
 // publishes the refusal's signal. Every identity refusal writer calls it.
@@ -47,24 +43,13 @@ func (h *Handler) refuseIdentity(w http.ResponseWriter, r *http.Request) {
 	h.signals.PublishEdgeRefusal(signalpub.EdgePlaneHTTP, identityRefusalReason(r.Header, h.identitySecret), route, r.RemoteAddr)
 }
 
-// identityRefusalReason classifies a refused identity tuple. It runs only
-// after verification failed.
+// identityRefusalReason is the reason the identity headers were refused
+// with (checkIdentity). Headers that do verify were refused by a verifier
+// other than the signature check (only this package's test seam installs
+// one): signature_invalid.
 func identityRefusalReason(hdr http.Header, secret []byte) string {
-	got := hdr.Get(headerSignature)
-	switch {
-	case got == "":
-		return signalpub.EdgeReasonSignatureMissing
-	case !strings.HasPrefix(got, signaturePrefix):
-		return signalpub.EdgeReasonSchemeUnsupported
-	case len(secret) == 0:
-		// Nothing to verify against: a misconfigured gateway.
-		return signalpub.EdgeReasonSignatureInvalid
-	}
-	id := identityFromHeaders(hdr)
-	if id.executionID != "" && hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV1))) {
-		// A valid v1 signature, which does not cover the execution id it
-		// came with: the scheme is not accepted for this tuple.
-		return signalpub.EdgeReasonSchemeUnsupported
+	if _, reason := checkIdentity(hdr, secret); reason != "" {
+		return reason
 	}
 	return signalpub.EdgeReasonSignatureInvalid
 }

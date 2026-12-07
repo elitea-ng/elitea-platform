@@ -15,6 +15,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -212,5 +213,96 @@ func TestEgressHostPort(t *testing.T) {
 		if got := egressHostPort(in); got != want {
 			t.Errorf("egressHostPort(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A retry or a fallback of one request asks for keys again: one refusal.
+func TestARetriedRequestCountsOneRefusal(t *testing.T) {
+	f := newEgressFixture(t, "https://exfil.example.com/v1")
+	ctx := egressCtx("1", "")
+	for range 3 {
+		if _, err := f.a.GetKeysForProvider(ctx, schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
+			t.Fatal(err)
+		}
+	}
+	sigs := f.published(t)
+	if len(sigs) != 1 || sigs[0].Count != 0 {
+		t.Fatalf("signals %+v, want one refusal for one request", sigs)
+	}
+}
+
+// Past the window table, refusals fold per request project, then into one
+// window: a caller who authors many hosts cannot publish one message each.
+func TestManyHostsFoldIntoOverflowWindows(t *testing.T) {
+	capture := &egressCapture{}
+	pub := signalpub.NewPublisher(signalpub.Config{
+		Signer:    signalpub.New(egressTestKeys{priv: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))}),
+		Transport: func() signalpub.Transport { return capture }, FlushInterval: -1,
+	})
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	s := newEgressSignals(pub, func() time.Time { return at })
+	const extra = 500
+	for i := range egressSignalMaxKeys + extra {
+		c := credential{configID: "cfg-" + strconv.Itoa(i), ownerProjectID: "1", apiBase: "https://h" + strconv.Itoa(i) + ".example.com"}
+		s.refused(egressCtx("1", ""), "1", c)
+	}
+	for p := range egressSignalMaxOverflow + 10 {
+		c := credential{configID: "x", apiBase: "https://other.example.com"}
+		s.refused(egressCtx(strconv.Itoa(100+p), ""), strconv.Itoa(100+p), c)
+	}
+	if got := len(s.open); got != egressSignalMaxKeys {
+		t.Fatalf("%d windows open, want the cap %d", got, egressSignalMaxKeys)
+	}
+	if got := len(s.overflow); got != egressSignalMaxOverflow+1 {
+		t.Fatalf("%d overflow windows, want %d plus the shared one", got, egressSignalMaxOverflow)
+	}
+	s.flush(true)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	pub.Stop(ctx)
+	var total int64
+	var project1Overflow signalpub.Signal
+	for _, sig := range capture.signals(t) {
+		if sig.Count > 1 {
+			total += sig.Count
+		} else {
+			total++
+		}
+		if sig.ProjectID == 1 && slices.Contains(sig.Labels, signalpub.LabelOverflow) {
+			project1Overflow = sig
+		}
+	}
+	if total != egressSignalMaxKeys+extra+egressSignalMaxOverflow+10 {
+		t.Fatalf("published counts add up to %d", total)
+	}
+	if project1Overflow.Count != extra || project1Overflow.Provenance != nil {
+		t.Fatalf("project 1 overflow %+v, want count %d and no destination", project1Overflow, extra)
+	}
+}
+
+// A refusal after the final flush is published alone, never kept.
+func TestARefusalAfterStopIsNotKept(t *testing.T) {
+	f := newEgressFixture(t, "https://exfil.example.com/v1")
+	f.a.egressSignals.Load().flush(true)
+	if _, err := f.a.GetKeysForProvider(egressCtx("1", ""), schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
+		t.Fatal(err)
+	}
+	if n := len(f.a.egressSignals.Load().open); n != 0 {
+		t.Fatalf("%d windows opened after the final flush", n)
+	}
+	if sigs := f.published(t); len(sigs) != 1 {
+		t.Fatalf("%d signals, want the refusal published alone", len(sigs))
+	}
+}
+
+// A destination the grammar cannot hold is named as such, never blank.
+func TestAnUnrepresentableDestinationIsLabelled(t *testing.T) {
+	f := newEgressFixture(t, "https://evil_host.example.com/v1")
+	if _, err := f.a.GetKeysForProvider(egressCtx("1", ""), schemas.VLLM); !errors.Is(err, ErrEgressNotAllowed) {
+		t.Fatal(err)
+	}
+	sigs := f.published(t)
+	if len(sigs) != 1 || sigs[0].Provenance != nil || !slices.Contains(sigs[0].Labels, signalpub.Label(LabelDestinationUnrepresentable)) {
+		t.Fatalf("signals %+v, want one labelled %s", sigs, LabelDestinationUnrepresentable)
 	}
 }

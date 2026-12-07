@@ -103,6 +103,9 @@ func TestIdentityRefusalReasons(t *testing.T) {
 	v1WithExecution.Set(headerExecutionID, "exec-1")
 	wrongSecret := http.Header{}
 	SignIdentityHeaders(wrongSecret, []byte("another-secret-of-enough-length-000"), "1", "2", "3", "")
+	badAssembler := http.Header{}
+	SignIdentityHeadersWithAssembler(badAssembler, edgeTestSecret, "1", "2", "3", "exec-1", "worker")
+	badAssembler.Set(headerAssembler, "engine:other")
 	otherScheme := http.Header{}
 	otherScheme.Set(headerSignature, "md5=abcdef")
 	for name, c := range map[string]struct {
@@ -110,11 +113,12 @@ func TestIdentityRefusalReasons(t *testing.T) {
 		secret []byte
 		want   string
 	}{
-		"missing":                  {http.Header{}, edgeTestSecret, signalpub.EdgeReasonSignatureMissing},
-		"wrong secret":             {wrongSecret, edgeTestSecret, signalpub.EdgeReasonSignatureInvalid},
-		"another scheme":           {otherScheme, edgeTestSecret, signalpub.EdgeReasonSchemeUnsupported},
-		"v1 next to an execution":  {v1WithExecution, edgeTestSecret, signalpub.EdgeReasonSchemeUnsupported},
-		"no secret at the gateway": {signed(""), nil, signalpub.EdgeReasonSignatureInvalid},
+		"missing":                   {http.Header{}, edgeTestSecret, signalpub.EdgeReasonSignatureMissing},
+		"wrong secret":              {wrongSecret, edgeTestSecret, signalpub.EdgeReasonSignatureInvalid},
+		"another scheme":            {otherScheme, edgeTestSecret, signalpub.EdgeReasonSchemeUnsupported},
+		"v1 next to an execution":   {v1WithExecution, edgeTestSecret, signalpub.EdgeReasonSchemeUnsupported},
+		"v3 with another assembler": {badAssembler, edgeTestSecret, signalpub.EdgeReasonSignatureInvalid},
+		"no secret at the gateway":  {signed(""), nil, signalpub.EdgeReasonSignatureInvalid},
 	} {
 		if verifySignature(c.hdr, c.secret) {
 			t.Fatalf("%s: the fixture verifies", name)
@@ -142,6 +146,10 @@ func TestTenThousandRefusalsOfOneKeyInOneSecondPublishOneMessage(t *testing.T) {
 	}
 	if len(byKey) != 2 || byKey["192.0.2.20"].Count != n || byKey["2001:db8:1:2::/64"].Count != 0 {
 		t.Fatalf("signals by key %+v, want one of count %d and one single", byKey, n)
+	}
+	// The signal's time is the publisher's clock, the bucket's own.
+	if got := byKey["192.0.2.20"]; !got.Time.Equal(fixtureBase) || got.LastSeen.Before(got.Time) {
+		t.Fatalf("time %v last_seen %v, want the publisher clock %v", got.Time, got.LastSeen, fixtureBase)
 	}
 }
 

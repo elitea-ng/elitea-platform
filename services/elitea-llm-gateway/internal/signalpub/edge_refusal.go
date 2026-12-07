@@ -95,7 +95,9 @@ func (p *Publisher) PublishEdgeRefusal(plane, reason, route, remoteAddr string) 
 	if p == nil {
 		return
 	}
-	if s, ok := EdgeRefusal(plane, reason, route, remoteAddr, time.Now()); ok {
+	// The aggregator's clock: the bucket's second and the signal's time
+	// come from one clock, so last_seen is never before time.
+	if s, ok := EdgeRefusal(plane, reason, route, remoteAddr, p.agg.now()); ok {
 		p.Publish(s)
 	}
 }
