@@ -37,7 +37,7 @@ trap 'rm -rf "$TMP"' EXIT
 # setting. Needs no promtool, so it runs before the skip below. (--set would
 # hand the chart an int64 and hide the bug, hence the file.)
 printf 'scheduler:\n  metrics:\n    prometheusRule:\n      maxAckPending: 1000000\n' > "$TMP/big.yaml"
-if ! "$HELM" template elitea "$DIR/helm/elitea" -n elitea --api-versions monitoring.coreos.com/v1 \
+if ! "$HELM" template elitea "$DIR/helm/elitea" -n elitea --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' \
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1 \
   --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
   -f "$TMP/big.yaml" --show-only templates/scheduler/monitoring.yaml | grep -qF '/ 1000000 > 0.8'; then
@@ -54,7 +54,7 @@ if ! command -v "$PROMTOOL" >/dev/null 2>&1; then
   exit 0
 fi
 
-"$HELM" template elitea "$DIR/helm/elitea" -n elitea --api-versions monitoring.coreos.com/v1 \
+"$HELM" template elitea "$DIR/helm/elitea" -n elitea --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' \
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1 \
   --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
   --show-only templates/scheduler/monitoring.yaml > "$TMP/render.yaml"

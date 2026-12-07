@@ -1,6 +1,6 @@
 {{- if and .Values.scheduler.enabled .Values.networkPolicies.enabled }}
 {{- $np := .Values.networkPolicies }}
-{{- $healthFrom := concat ($np.probeFrom | default list) ($np.metricsFrom | default list) }}
+{{- $healthFrom := concat ($np.probeFrom | default list) (include "elitea.monitoring.peers" (dict "ctx" . "from" $np.metricsFrom) | fromJsonArray) }}
 # Ingress to the scheduler pods (#2952). The scheduler serves no product
 # traffic: it is a NATS and PostgreSQL client. Its one port is the in-process
 # health server (/healthz and /metrics), admitted to networkPolicies.probeFrom

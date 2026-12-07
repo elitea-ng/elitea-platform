@@ -1,0 +1,101 @@
+---
+# Source: elitea/templates/main/audit-export-monitoring.yaml
+# Scrapes the audit export's GET /metrics (main.auditExport.metrics.port).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: elitea-main-audit-export
+  namespace: elitea
+  labels:
+    helm.sh/chart: elitea-main-0.1.0
+    app.kubernetes.io/name: elitea-main
+    app.kubernetes.io/instance: elitea
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: elitea-main
+      app.kubernetes.io/instance: elitea
+  podMetricsEndpoints:
+    - port: audit-metrics
+      path: /metrics
+      interval: 30s
+
+
+---
+# Source: elitea/templates/main/audit-export-monitoring.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: elitea-main-audit-export
+  namespace: elitea
+  labels:
+    helm.sh/chart: elitea-main-0.1.0
+    app.kubernetes.io/name: elitea-main
+    app.kubernetes.io/instance: elitea
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  groups:
+    - name: elitea-audit-export
+      rules:
+        # The oldest undelivered audit event is older than the threshold: the
+        # receiver is down, refusing the credential, or too slow. Nothing is
+        # lost (the events wait in their source tables and are re-sent), but
+        # the SIEM is behind. Each rule here groups by the `stream` label and
+        # names it in its annotations, so a new export stream (run_steps,
+        # ADR-0042 #1499, beside security_audit and admin_audit) alerts on
+        # its own series with no rule change.
+        - alert: EliteaAuditExportLag
+          expr: max by (stream) (elitea_audit_export_lag_seconds) > 900
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Audit export to the SIEM is behind on {{ $labels.stream }}"
+            description: "The oldest undelivered {{ $labels.stream }} event is {{ $value | humanizeDuration }} old. Check elitea_audit_export_failed_total{kind=\"transient\"}, the receiver and, for a webhook, the key file; elitea-main's WARN log \"audit events relay pass failed\" names the sink's error."
+        # The count of undelivered events keeps growing.
+        - alert: EliteaAuditExportBacklog
+          expr: max by (stream) (elitea_audit_export_backlog) > 10000
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value }} audit events are waiting for export on {{ $labels.stream }}"
+            description: "More than 10000 {{ $labels.stream }} events are undelivered. No event is dropped: the {{ $labels.stream }} stream's source table keeps them, and its relay sends them in order once the receiver accepts."
+        # A batch the receiver refused as malformed five times (400, 413 or
+        # 422) was dead-lettered so it stops blocking the stream. The events
+        # remain in their source tables and in
+        # elitea_runtime.audit_export_dead_letters; an operator must decide.
+        # Series exist at 0 from the first scrape, so increase() sees the
+        # first dead letter; the `unless ... offset` arm catches a series that
+        # appears late (a restart between scrapes).
+        - alert: EliteaAuditExportDeadLettered
+          expr: |
+            (sum by (sink, source) (increase(elitea_audit_export_dead_lettered_total[15m])) > 0)
+            or
+            (sum by (sink, source) (elitea_audit_export_dead_lettered_total unless elitea_audit_export_dead_lettered_total offset 15m) > 0)
+          labels:
+            severity: critical
+          annotations:
+            summary: "Audit events were dead-lettered by the {{ $labels.sink }} export"
+            description: "The {{ $labels.sink }} receiver permanently refused {{ $labels.source }} events. Read elitea_runtime.audit_export_dead_letters (source_ref, reason, event) and the ERROR log \"batch dead-lettered\"; the events are also still in their source tables."
+        # Expiry before export (ADR-0058 E4.9, #2396): retention held expired
+        # rows an enabled sink had not received for the export grace
+        # (main.auditExport.expiryGrace), then deleted them. Those rows are
+        # gone; the SIEM never got them. Each loss also raised
+        # platform.export_degraded. Series exist at 0 for every enabled sink
+        # record; the `unless ... offset` arm catches a late series.
+        - alert: EliteaAuditExportExpiredUnexported
+          expr: |
+            (sum by (stream, sink) (increase(elitea_audit_export_expired_unexported_total[15m])) > 0)
+            or
+            (sum by (stream, sink) (elitea_audit_export_expired_unexported_total unless elitea_audit_export_expired_unexported_total offset 15m) > 0)
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.stream }} rows expired before the {{ $labels.sink }} export received them"
+            description: "Retention deleted {{ $labels.stream }} rows the {{ $labels.sink }} sink had not received, after holding them for the export grace. Read elitea_runtime.audit_export_expiry_losses (rows, oldest_at, newest_at) for the gap, fix or disable the sink, and raise main.auditExport.expiryGrace if outages last longer."
+
+
