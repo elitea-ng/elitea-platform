@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # render-otel-collector-mtls.sh — the collector can require a client
-# certificate (ADR-0058 §11, E8.6b1, #2440), and the switch is off by default
-# without changing a byte.
+# certificate (ADR-0058 §11, E8.6b1, #2440). The switch is on by default
+# (E8.6b3, #2688) and in effect only once the certificates can be issued
+# (the cert-manager.io/v1 API and certManager.issuers.create or
+# otelCollector.mtls.issuerRef.name); without them a render changes no byte.
 #
-#   1. Defaults: the collector Deployment, ConfigMap, Service and
+#   0. values.yaml ships otelCollector.mtls.enabled: true, and the shipped
+#      defaults with certManager.issuers.create=true and the cert-manager API
+#      render mTLS with no other setting.
+#   1. Defaults (no issuer, no API): the collector Deployment, ConfigMap, Service and
 #      NetworkPolicy render exactly the goldens in
 #      fixtures/otel-collector-default/ (taken before the switch existed;
 #      the ConfigMap and the Deployment's checksum retaken for the generated
 #      pipelines, E8.15), and
 #      no component carries a client certificate, its variables or its mount.
 #      `--set otelCollector.mtls.enabled=false` renders the same bytes.
-#   2. mtls.enabled=true without the cert-manager API: the render fails and
-#      names certManager.issuers.create.
+#   2. An issuer without the cert-manager API, or the API without an
+#      issuer: mTLS stays off (the default bytes); the install NOTES name
+#      certManager.issuers.create and the rollback (checked in NOTES.txt).
 #   3. mtls.enabled=true with it: the gRPC receiver has a tls block with
 #      client_ca_file (a client certificate is required), the collector mounts
 #      its server Secret, and every exporting component has its client
@@ -49,9 +55,26 @@ SMALL=(-f "$TESTS/fixtures/features-off.yaml"
 # Every exporting component on: the shipped defaults with the operator's
 # values, plus the egress proxy.
 FULL=(-f "$TESTS/fixtures/operator-values.yaml" -f "$TESTS/fixtures/egress-proxy-values.yaml")
-MTLS=(--set otelCollector.mtls.enabled=true --api-versions cert-manager.io/v1)
+# An existing issuer named for the hop, and the cert-manager API: what turns
+# the default-on switch into mTLS (otelCollector.mtls.enabled is already true).
+MTLS=(--set-string otelCollector.mtls.issuerRef.name=elitea-internal-ca --api-versions cert-manager.io/v1)
 
 render() { "$HELM" template elitea "$CHART" -n elitea "$@"; }
+
+echo "== mtls is the shipped default"
+if "$PYTHON" - "$CHART/values.yaml" <<'PY'
+import sys, yaml
+values = yaml.safe_load(open(sys.argv[1]))
+sys.exit(0 if values["otelCollector"]["mtls"]["enabled"] is True else 1)
+PY
+then ok "values.yaml: otelCollector.mtls.enabled is true"
+else bad "values.yaml: otelCollector.mtls.enabled is not true"; fi
+render -f "$TESTS/fixtures/operator-values.yaml" --set certManager.issuers.create=true --api-versions cert-manager.io/v1 > "$TMP/create.yaml"
+if grep -q "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE" "$TMP/create.yaml" && grep -q "client_ca_file" "$TMP/create.yaml"; then
+  ok "certManager.issuers.create=true with the cert-manager API turns mTLS on with no other setting"
+else
+  bad "certManager.issuers.create=true with the cert-manager API did not turn mTLS on"
+fi
 
 echo "== defaults render the goldens"
 for t in deployment configmap service networkpolicy; do
@@ -73,14 +96,19 @@ render "${FULL[@]}" > "$TMP/default2.yaml"
 if cmp -s "$TMP/default.yaml" "$TMP/default2.yaml"; then ok "two default renders are identical"
 else bad "two default renders differ"; fi
 
-echo "== mtls without the cert-manager API is refused"
-if out="$(render "${SMALL[@]}" --set otelCollector.mtls.enabled=true 2>&1)"; then
-  bad "mtls.enabled=true rendered without cert-manager.io/v1"
-elif printf '%s' "$out" | grep -qF "certManager.issuers.create"; then
-  ok "refused, naming certManager.issuers.create"
-else
-  bad "refused without naming certManager.issuers.create: $(printf '%s' "$out" | grep -i error | head -2)"
-fi
+echo "== mtls stays off without the cert-manager API or without an issuer"
+render "${FULL[@]}" --set-string otelCollector.mtls.issuerRef.name=elitea-internal-ca > "$TMP/no-api.yaml"
+if cmp -s "$TMP/default.yaml" "$TMP/no-api.yaml"; then ok "an issuer without cert-manager.io/v1 renders the default bytes"
+else bad "an issuer without cert-manager.io/v1 changed the render"; fi
+render "${FULL[@]}" --api-versions cert-manager.io/v1 > "$TMP/no-issuer.yaml"
+if ! grep -qE "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE|otel-client-tls|client_ca_file" "$TMP/no-issuer.yaml"; then
+  ok "the cert-manager API without an issuer renders no client certificate material"
+else bad "the cert-manager API without an issuer rendered client certificate material"; fi
+if grep -qF 'include "elitea.otelMtlsHeld"' "$CHART/templates/NOTES.txt" \
+  && grep -qF "certManager.issuers.create=true" "$CHART/templates/NOTES.txt" \
+  && grep -qF "otelCollector.mtls.enabled=false" "$CHART/templates/NOTES.txt"; then
+  ok "NOTES.txt explains a held default, naming certManager.issuers.create and the rollback"
+else bad "NOTES.txt does not explain a held default"; fi
 
 echo "== mtls on"
 render "${FULL[@]}" "${MTLS[@]}" > "$TMP/mtls.yaml"

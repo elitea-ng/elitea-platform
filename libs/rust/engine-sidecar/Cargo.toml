@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-default = ["server", "telemetry", "metrics"]
+default = ["server", "telemetry", "telemetry-grpc", "metrics"]
 # The engine protocol (`server`, `Engine`: elitea.engine.v1 over the socket,
 # #1359), its client (`client`) and the container probe (`healthcheck`):
 # tonic, without TLS. Off, the crate is the socket binder and the cgroup
@@ -18,6 +18,11 @@ server = ["dep:elitea-engine-core", "dep:elitea-trace-grpc", "dep:hyper-util", "
 # 0.13 HTTP client. Off, a process has stderr log lines and nothing that can
 # open a network connection.
 telemetry = ["dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentelemetry_sdk", "dep:reqwest", "dep:tracing-opentelemetry", "dep:tracing-subscriber", "tokio/rt"]
+# OTLP/gRPC with mutual TLS to the collector (`telemetry-grpc`, ADR-0058
+# E8.6b3, src/otlp.rs): tonic with rustls (ring) and the system roots, on
+# when OTEL_EXPORTER_OTLP_PROTOCOL=grpc. A separate feature so the document
+# extractor (`telemetry` alone) links no tonic TLS.
+telemetry-grpc = ["telemetry", "dep:tonic", "opentelemetry-otlp/grpc-tonic", "opentelemetry-otlp/tls-ring", "opentelemetry-otlp/tls-roots"]
 
 # The engine's Prometheus series (`metrics`, ADR-0058 E8.10): an optional
 # TCP listener (ELITEA_ENGINE_METRICS_ADDR, off when unset) that answers
@@ -58,6 +63,16 @@ tonic-prost-build = { version = "0.14.6", optional = true }
 
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time", "test-util"] }
+# The mutual TLS collector of tests/telemetry_mtls.rs (ADR-0058 E8.6b3).
+opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic", "trace"] }
+rcgen = { version = "0.14.10", default-features = false, features = ["ring", "pem"] }
+tempfile = "3.27.0"
+tokio-stream = { version = "0.1.19", features = ["net"] }
+tonic = { version = "0.14.6", default-features = false, features = ["router", "server", "tls-ring"] }
+
+[[test]]
+name = "telemetry_mtls"
+required-features = ["telemetry-grpc"]
 
 [lints]
 workspace = true

@@ -56,6 +56,8 @@ test("extractImage and telemetrygenImage pin the generator to the collector's re
 test("helmArgs renders with the switch on and the cert-manager API declared", () => {
   const args = mtls.helmArgs("/chart", "/tests", "configmap");
   assert.ok(args.includes("otelCollector.mtls.enabled=true"));
+  // The default-on switch takes effect only with an issuer (E8.6b3).
+  assert.ok(args.includes("otelCollector.mtls.issuerRef.name=elitea-internal-ca"));
   // The accepted export is read from the debug exporter's log lines.
   assert.ok(args.includes("otelCollector.debug.enabled=true"));
   assert.equal(args[args.indexOf("--api-versions") + 1], "cert-manager.io/v1");

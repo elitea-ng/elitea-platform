@@ -8681,15 +8681,18 @@ otelCollector:
     grpcPort: 4317
     httpPort: 4318
 
-  # OTLP over gRPC with mTLS (ADR-0058 §11). Off by default in this release:
-  # turn it on only once every exporter speaks OTLP/gRPC with a client
-  # certificate (the upgrade notes say when). On, the chart:
+  # OTLP over gRPC with mTLS (ADR-0058 §11). On by default (E8.6b3: every
+  # exporter, Go and Rust, speaks OTLP/gRPC with a client certificate), and
+  # in effect once the certificates can be issued: the cluster serves the
+  # cert-manager.io/v1 API, and certManager.issuers.create=true or
+  # issuerRef.name below names the issuer. Without them it stays off
+  # (plaintext OTLP/HTTP, as before) and the install NOTES say so. Rollback:
+  # enabled: false. On, the chart:
   #   * issues the collector's server certificate and one client certificate
   #     per exporting component (main, scheduler, llmGateway, worker,
   #     deepwiki, inventory, vector, egressProxy; the DeepWiki and Inventory
   #     host and engine containers share their pod's) from the INTERNAL
-  #     issuer (certManager.issuers.internal, or issuerRef below). Needs
-  #     cert-manager: the render fails without the cert-manager.io/v1 API;
+  #     issuer (certManager.issuers.internal, or issuerRef below);
   #   * makes the gRPC receiver REQUIRE a client certificate that chains to
   #     the internal CA (templates/otelCollector/_tls.tpl);
   #   * points every component at https://<collector>:<grpcPort> and sets
@@ -8703,8 +8706,11 @@ otelCollector:
   # the Go exporters read a renewed pair on their next connection, and a Rust
   # exporter at its next restart (renewBefore leaves a month for one).
   mtls:
-    enabled: false
-    # Empty: certManager.issuers.internal. {name, kind} to name another issuer.
+    enabled: true
+    # Empty: certManager.issuers.internal, which takes effect only with
+    # certManager.issuers.create=true. {name, kind} names an issuer that
+    # exists (e.g. name: elitea-internal-ca for an internal CA created outside
+    # the chart), and turns mTLS on without certManager.issuers.create.
     issuerRef: {}
     duration: 2160h     # 90d
     renewBefore: 720h   # 30d

@@ -82,7 +82,10 @@ export function helmArgs(chartDir, testsDir, template) {
     "--set-string", "llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1",
     "--set-string", "llmGateway.egressPosture=public-unrestricted",
     "--set", "networkPolicies.main.noExternalIngress=true",
+    // On by default (E8.6b3); in effect with an issuer and the cert-manager
+    // API. Stated anyway, so the proof does not hang on the default.
     "--set", "otelCollector.mtls.enabled=true",
+    "--set-string", "otelCollector.mtls.issuerRef.name=elitea-internal-ca",
     "--set", "otelCollector.debug.enabled=true",
     "--api-versions", "cert-manager.io/v1",
     "--show-only", `templates/otelCollector/${template}.yaml`,

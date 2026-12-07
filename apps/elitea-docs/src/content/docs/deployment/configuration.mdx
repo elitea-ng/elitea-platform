@@ -322,17 +322,22 @@ otelCollector:
 
 ### Client certificates to the collector
 
-Telemetry from a service to the collector is an internal hop, so the collector can require OTLP over gRPC with a client certificate. `otelCollector.mtls.enabled` turns it on; it is `false` in this release, and stays off until every exporter of the platform speaks OTLP/gRPC with a certificate (a later release turns the default on). With it on:
+Telemetry from a service to the collector is an internal hop, so the collector requires OTLP over gRPC with a client certificate. `otelCollector.mtls.enabled` is `true` by default: every exporter of the platform, the Go services and the Rust ones (the worker, elitea-vector and the DeepWiki and Inventory engines), speaks OTLP/gRPC with a certificate. It takes effect once the certificates can be issued:
 
-- The chart issues the collector's server certificate and one client certificate per exporting component (elitea-main, the scheduler, the LLM gateway, the worker, DeepWiki, Inventory, elitea-vector and the egress proxy; the DeepWiki and Inventory host and engine containers share their pod's), all from the internal issuer (`certManager.issuers.internal`, or `otelCollector.mtls.issuerRef`). It needs cert-manager: without the `cert-manager.io/v1` API the render fails and names `certManager.issuers.create`.
+- the cluster serves the `cert-manager.io/v1` API (cert-manager is installed; `helm template` without a cluster needs `--api-versions cert-manager.io/v1`), and
+- the chart has an issuer: `certManager.issuers.create=true` (the chart creates the internal CA), or `otelCollector.mtls.issuerRef.name` naming an issuer that exists (for example `elitea-internal-ca` when you created the internal CA outside the chart).
+
+Without them, telemetry stays plaintext OTLP/HTTP on port 4318, as before, and the install notes (`helm install` / `helm upgrade` output) say what is missing. To keep plaintext telemetry on purpose, set `otelCollector.mtls.enabled=false`; that is also the rollback. With mTLS in effect:
+
+- The chart issues the collector's server certificate and one client certificate per exporting component (elitea-main, the scheduler, the LLM gateway, the worker, DeepWiki, Inventory, elitea-vector and the egress proxy; the DeepWiki and Inventory host and engine containers share their pod's), all from the internal issuer (`certManager.issuers.internal`, or `otelCollector.mtls.issuerRef`).
 - The collector's gRPC receiver (4317) requires a client certificate that chains to that CA. The collector re-reads its server certificate every `otelCollector.mtls.reloadInterval` (1h); it reads the client CA at start, so a new internal CA needs a collector restart.
 - Every component exports to `https://<collector fullname>:4317` with `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, and `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` and `OTEL_EXPORTER_OTLP_CLIENT_KEY` pointing at its Secret, mounted at `otelCollector.mtls.clientMountPath` (`/etc/elitea/otel-client`).
 - The plain HTTP port (4318) stays for elitea-main's browser-trace relay alone, through `ELITEA_TRACING_COLLECTOR_ENDPOINT`. The relay forwards what a signed-in browser posted; it is not a service exporting its own telemetry. The collector's NetworkPolicy admits 4317 from the exporting pods and 4318 from elitea-main only.
 
 | Value | Default | Meaning |
 |---|---|---|
-| `otelCollector.mtls.enabled` | `false` | Require a client certificate on the collector's gRPC receiver, and move every exporter to it. |
-| `otelCollector.mtls.issuerRef` | empty | `{name, kind}` of another issuer. Empty: `certManager.issuers.internal`. |
+| `otelCollector.mtls.enabled` | `true` | Require a client certificate on the collector's gRPC receiver, and move every exporter to it (in effect with the cert-manager API and an issuer, above). `false`: plaintext OTLP/HTTP. |
+| `otelCollector.mtls.issuerRef` | empty | `{name, kind}` of an existing issuer; a name turns mTLS on without `certManager.issuers.create`. Empty: `certManager.issuers.internal`, used only with `certManager.issuers.create=true`. |
 | `otelCollector.mtls.duration` / `renewBefore` | `2160h` / `720h` | Lifetime of each certificate, and how long before expiry cert-manager renews it. |
 | `otelCollector.mtls.reloadInterval` | `1h` | How often the collector re-reads its server certificate and key. |
 | `otelCollector.mtls.clientMountPath` | `/etc/elitea/otel-client` | Where each exporting container mounts its certificate. |
@@ -343,6 +348,19 @@ With `global.otelEndpoint` set, the components export to that collector instead,
 With the switch on, the chart adds the TLS block to the configuration (the generated one, or `otelCollector.config` when you set it). Your `otelCollector.config` is read and written back, so its comments and key order are not kept in the rendered ConfigMap (values are).
 
 cert-manager renews each Secret in place. The collector reloads its files. The Go services (elitea-main, the scheduler, the LLM gateway, the sub-application hosts and the egress proxy) read their client certificate again on every new connection to the collector, so a renewed pair needs no restart. The Rust services read theirs at start: roll those workloads within `renewBefore` of a renewal (any upgrade does).
+
+#### The exporter variables
+
+Every service reads the standard OpenTelemetry variables the chart sets, and a service you run yourself can set them the same way:
+
+| Variable | Meaning |
+|---|---|
+| `OTEL_EXPORTER_OTLP_PROTOCOL` (or `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL`, which wins) | `http/protobuf` (the default) or `grpc`. Any other value stops a Go service or the worker at start. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) | With `grpc`: `https://host:port` (TLS) or `http://host:port` (plaintext). An endpoint without one of those schemes is refused. |
+| `OTEL_EXPORTER_OTLP_CERTIFICATE` | The CA the collector's certificate chains to. Unset: the system roots. |
+| `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_KEY` | The client certificate and its key (PEM). Set both or neither. |
+
+A Go service and the worker stop at start, with a message that names the variables, when only one of the client pair is set, a file cannot be read, or a certificate variable sits next to a plaintext `http://` endpoint. An engine (DeepWiki, Inventory) and elitea-vector write the same message to stderr and run without exporting spans: telemetry never stops an engine. A failed TLS handshake is an export error: no service falls back to plaintext. The document extractor in the worker pod has no OTLP/gRPC exporter, so with mTLS on it exports no spans and says so on stderr.
 
 ### OTLP over gRPC from the Go services
 

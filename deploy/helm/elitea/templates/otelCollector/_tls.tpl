@@ -1,8 +1,12 @@
 {{/*
 OTLP over gRPC with mTLS to the bundled collector (ADR-0058 §11, E8.6b1).
 
-otelCollector.mtls.enabled turns it on. Every helper here renders NOTHING
-while it is off, so the default chart renders exactly what it rendered before
+otelCollector.mtls.enabled (true by default since E8.6b3) turns it on once
+the cluster serves the cert-manager.io/v1 API and the chart has an issuer
+for the certificates: certManager.issuers.create (the chart creates the
+internal CA) or otelCollector.mtls.issuerRef.name (an issuer that exists).
+Without them, mTLS stays off and NOTES.txt says how to turn it on. Every helper here renders NOTHING while it is off, so such a
+render is exactly what the chart rendered before
 (deploy/helm/tests/render-otel-collector-mtls.sh holds that with goldens).
 The TLS fragment lives in this file, not in the collector's config string, so
 a change to the pipelines (values.yaml otelCollector.config) never touches it.
@@ -11,7 +15,28 @@ a change to the pipelines (values.yaml otelCollector.config) never touches it.
 {{/* "true" while the bundled collector runs and requires a client certificate. */}}
 {{- define "elitea.otelMtls" -}}
 {{- $c := .Values.otelCollector | default dict -}}
-{{- if and $c.enabled (dig "mtls" "enabled" false $c) -}}true{{- end -}}
+{{- if and $c.enabled (dig "mtls" "enabled" false $c) (include "elitea.otelMtlsIssuer" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+"true" while the certificates can be issued: the cluster serves the
+cert-manager.io/v1 API, and the chart creates the internal CA
+(certManager.issuers.create) or the operator names an existing issuer
+(otelCollector.mtls.issuerRef.name). The guard of the E8.6b3 default flip:
+an install without them keeps plaintext telemetry rather than pods waiting
+on client certificate Secrets nothing signs. `helm template` without a
+cluster passes --api-versions cert-manager.io/v1 to render mTLS.
+*/}}
+{{- define "elitea.otelMtlsIssuer" -}}
+{{- $c := .Values.otelCollector | default dict -}}
+{{- $issuer := or (dig "issuers" "create" false (.Values.certManager | default dict)) (dig "mtls" "issuerRef" "name" "" $c) -}}
+{{- if and $issuer (.Capabilities.APIVersions.Has "cert-manager.io/v1") -}}true{{- end -}}
+{{- end }}
+
+{{/* "true" while mTLS is asked for (the default) but held off by that guard: NOTES.txt explains. */}}
+{{- define "elitea.otelMtlsHeld" -}}
+{{- $c := .Values.otelCollector | default dict -}}
+{{- if and $c.enabled (dig "mtls" "enabled" false $c) (not (include "elitea.otelMtlsIssuer" .)) -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -207,10 +232,12 @@ admits that port from elitea-main alone.
 {{/*
 otel-collector.requireCertManager — fails the render while mTLS is on and
 the cluster serves no cert-manager API: every Certificate here would be an
-object nothing acts on, and the collector would never start.
+object nothing acts on, and the collector would never start. Since E8.6b3
+elitea.otelMtls already requires the API (mTLS stays off without it), so
+this is a backstop against a future change to that guard.
 */}}
 {{- define "otel-collector.requireCertManager" -}}
 {{- if not (.Capabilities.APIVersions.Has "cert-manager.io/v1") -}}
-{{- fail "otelCollector.mtls.enabled needs cert-manager: the cluster serves no cert-manager.io/v1 API. Install cert-manager, then set certManager.issuers.create=true so the chart creates the internal CA issuer (or create the issuer certManager.issuers.internal.name yourself, or name one in otelCollector.mtls.issuerRef). Rendering without a cluster (helm template): pass --api-versions cert-manager.io/v1." -}}
+{{- fail "otelCollector.mtls.enabled needs cert-manager: the cluster serves no cert-manager.io/v1 API. Install cert-manager, then set certManager.issuers.create=true so the chart creates the internal CA issuer (or name an existing issuer in otelCollector.mtls.issuerRef.name), or set otelCollector.mtls.enabled=false for plaintext telemetry. Rendering without a cluster (helm template): pass --api-versions cert-manager.io/v1." -}}
 {{- end -}}
 {{- end }}
