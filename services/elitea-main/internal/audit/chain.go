@@ -16,6 +16,14 @@ package audit
 // the head's prune anchor in the same statement
 // (services/elitea-scheduler/internal/auditretention), so verification starts
 // at the anchor rather than reporting the deleted prefix as missing.
+//
+// A row whose hashed email was erased through the recorded exception of
+// shared 0345 (ADR-0058 E11.1c, erasure.go) cannot have its content hash
+// recomputed: the walk checks its link only (securityaudit
+// ChainVerifier.CheckLink), then compares the row's content as it is now
+// with the residual hash its erasure record stored, and counts it in
+// ChainReport.Erased. A later change of another column of such a row is
+// therefore still a break.
 
 import (
 	"context"
@@ -58,6 +66,10 @@ type ChainReport struct {
 	NextFrom  int64
 	// Unchained counts rows written before the chain existed.
 	Unchained int64
+	// Erased counts rows whose hashed email was erased through the recorded
+	// exception of shared 0345 (ADR-0058 E11.1c): their link was checked,
+	// their content cannot be. Not counted in Checked.
+	Erased int64
 	// Break is the first place the chain does not verify; nil when it holds.
 	// Break.Seq is the row id.
 	Break *securityaudit.Break
@@ -85,16 +97,37 @@ SELECT count(*) FROM centry.audit_events e
 const chainAnchorSQL = `
 SELECT hash FROM elitea_runtime.audit_events_chain WHERE partition_key = $1 AND partition_seq = $2`
 
+// chainPageSQL reads one page of links with their row's canonical text.
+// The two %s are the erased flag (chainErasedSQL) and whether an erased
+// row's content still matches its record (chainResidualSQL); false and true
+// on a database without the erasure record of shared 0345.
 const chainPageSQL = `
 SELECT c.audit_id, c.partition_key, c.partition_seq,
        CASE WHEN e.id IS NULL THEN NULL
             ELSE centry.audit_event_canonical(e, c.partition_key, c.partition_seq) END,
-       c.prev_hash, c.hash
+       c.prev_hash, c.hash, %s, %s
   FROM elitea_runtime.audit_events_chain c
   LEFT JOIN centry.audit_events e ON e.id = c.audit_id
  WHERE c.partition_key = $1 AND c.partition_seq >= $2
  ORDER BY c.partition_seq
  LIMIT $3`
+
+// chainErasedSQL: the row is stored, has an erasure record, and every column
+// the record names is NULL in it. A record whose columns hold a value again
+// does not excuse the row: it is checked in full.
+const chainErasedSQL = `EXISTS (
+           SELECT 1 FROM elitea_runtime.audit_events_chain_erasures x
+            WHERE x.audit_id = c.audit_id AND e.id IS NOT NULL
+              AND (NOT 'user_email' = ANY (x.erased_columns) OR e.user_email IS NULL)
+              AND (NOT 'entity_name' = ANY (x.erased_columns) OR e.entity_name IS NULL))`
+
+// chainResidualSQL: the content left after the erasure is the content the
+// erasure record hashed, so a later change of any other column of an erased
+// row is a break. Read only for an erased row.
+const chainResidualSQL = `COALESCE((
+           SELECT x.residual_hash = sha256(convert_to(centry.audit_event_canonical(e, c.partition_key, c.partition_seq), 'UTF8'))
+             FROM elitea_runtime.audit_events_chain_erasures x
+            WHERE x.audit_id = c.audit_id AND e.id IS NOT NULL), true)`
 
 // VerifyChain recomputes the chain from partition_seq from (0: from the
 // prune anchor) over at most limit rows (0: DefaultChainVerifyRows) and
@@ -132,6 +165,14 @@ func VerifyChain(ctx context.Context, db ChainDB, from, limit int64) (ChainRepor
 	if err := db.QueryRow(ctx, chainUnchainedSQL).Scan(&report.Unchained); err != nil {
 		return report, fmt.Errorf("count unchained audit events: %w", err)
 	}
+	var erasures bool
+	if err := db.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.audit_events_chain_erasures') IS NOT NULL`).Scan(&erasures); err != nil {
+		return report, fmt.Errorf("check the audit chain erasures: %w", err)
+	}
+	pageSQL := fmt.Sprintf(chainPageSQL, "false", "true")
+	if erasures {
+		pageSQL = fmt.Sprintf(chainPageSQL, chainErasedSQL, chainResidualSQL)
+	}
 
 	// The anchor: the prune anchor when starting at it, else the hash of the
 	// row before from.
@@ -165,9 +206,11 @@ func VerifyChain(ctx context.Context, db ChainDB, from, limit int64) (ChainRepor
 			return row.Event, nil
 		})
 	next := report.From
-	for report.Checked < limit {
-		page := min(int64(chainVerifyPage), limit-report.Checked)
-		rows, err := db.Query(ctx, chainPageSQL, ChainPartition, next, page)
+	// walked bounds the request: checked and erased rows alike.
+	walked := int64(0)
+	for walked < limit {
+		page := min(int64(chainVerifyPage), limit-walked)
+		rows, err := db.Query(ctx, pageSQL, ChainPartition, next, page)
 		if err != nil {
 			return report, fmt.Errorf("read audit events: %w", err)
 		}
@@ -176,8 +219,10 @@ func VerifyChain(ctx context.Context, db ChainDB, from, limit int64) (ChainRepor
 			var (
 				row       securityaudit.StoredRow
 				canonical *string
+				erased    bool
+				residual  bool
 			)
-			if err := rows.Scan(&row.Seq, &row.PartitionKey, &row.PartitionSeq, &canonical, &row.PrevHash, &row.Hash); err != nil {
+			if err := rows.Scan(&row.Seq, &row.PartitionKey, &row.PartitionSeq, &canonical, &row.PrevHash, &row.Hash, &erased, &residual); err != nil {
 				rows.Close()
 				return report, fmt.Errorf("scan audit events: %w", err)
 			}
@@ -185,11 +230,24 @@ func VerifyChain(ctx context.Context, db ChainDB, from, limit int64) (ChainRepor
 				row.Event = []byte(*canonical)
 			}
 			n++
-			if broken := verifier.Check(row); broken != nil {
+			walked++
+			check := verifier.Check
+			if erased {
+				check = verifier.CheckLink
+			}
+			broken := check(row)
+			if broken == nil && erased && !residual {
+				broken = &securityaudit.Break{Seq: row.Seq, PartitionSeq: row.PartitionSeq,
+					Reason: "hash does not match: the erased row's remaining content differs from its erasure record"}
+			}
+			if broken != nil {
 				rows.Close()
 				report.Checked = verifier.Checked()
 				report.Break = broken
 				return report, nil
+			}
+			if erased {
+				report.Erased++
 			}
 			next = row.PartitionSeq + 1
 		}

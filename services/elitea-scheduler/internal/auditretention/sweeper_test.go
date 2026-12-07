@@ -79,6 +79,10 @@ func (s *recordingStore) QueryRow(_ context.Context, sql string, _ ...any) pgx.R
 	if sql == lossTableSQL {
 		return fakeRow{values: []any{s.losses}}
 	}
+	if sql == orphanErasureFnSQL {
+		// A schema before 0345: the erasure catch-up step is skipped.
+		return fakeRow{values: []any{false}}
+	}
 	if s.export == nil {
 		return fakeRow{err: pgx.ErrNoRows}
 	}
