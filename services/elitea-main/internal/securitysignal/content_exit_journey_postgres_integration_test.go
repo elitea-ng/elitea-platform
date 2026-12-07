@@ -102,10 +102,13 @@ type contentJourney struct {
 	gw       jetstream.JetStream
 	messages map[string]journeyMessage
 
-	// clock is the ingest clock. Signals of one type and person inside one
-	// coalescing window fold into one ledger row (E0.5a), as they do in
-	// production; the journey moves the clock an hour before each publish so
-	// every case is its own row with its own event id.
+	// clock is the journey's clock: the drains' age window, ingest (which
+	// picks the coalescing window) and the rule evaluator all read it, so
+	// the fixed times of the fixture never meet today's date. It starts at
+	// the fixture's first decision time. Signals of one type and person
+	// inside one coalescing window fold into one ledger row (E0.5a), as they
+	// do in production; the journey moves the clock an hour before each
+	// publish so every case is its own row with its own event id.
 	mu    sync.Mutex
 	clock time.Time
 }
@@ -134,21 +137,30 @@ func newContentJourney(t *testing.T, cfg siemConfig) *contentJourney {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	j := &contentJourney{messages: map[string]journeyMessage{}, clock: time.Now().UTC()}
+	j := &contentJourney{messages: map[string]journeyMessage{}}
 	for _, m := range doc.Messages {
 		j.messages[m.Name] = m
+		var body struct {
+			Time time.Time `json:"time"`
+		}
+		if err := json.Unmarshal([]byte(m.Body), &body); err != nil || body.Time.IsZero() {
+			t.Fatalf("fixture message %s has no time: %v", m.Name, err)
+		}
+		if j.clock.IsZero() || body.Time.Before(j.clock) {
+			j.clock = body.Time
+		}
 	}
 	j.pool = securitysignal.LedgerPoolForTest(t)
 	seedJourneyPeople(t, j.pool)
 	s := natstest.Start(t)
 	s.Bootstrap(t, nil)
 	j.siem = startSIEM(t, j.pool, cfg)
-	ev, err := rules.New(rules.Config{})
+	ev, err := rules.New(rules.Config{Now: j.now})
 	if err != nil {
 		t.Fatal(err)
 	}
 	j.ing = securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: securitysignal.KeysForTest(), Counters: ev, Now: j.now})
-	content, volume := securitysignal.BindGatewayDrainsForTest(t, securitysignal.MainJetStreamForTest(t, s), j.pool, j.ing)
+	content, volume := securitysignal.BindGatewayDrainsAtForTest(t, securitysignal.MainJetStreamForTest(t, s), j.pool, j.ing, j.now)
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	for _, d := range []*securitysignal.Drain{content, volume} {
