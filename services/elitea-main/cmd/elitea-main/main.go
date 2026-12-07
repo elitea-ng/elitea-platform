@@ -2431,6 +2431,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		runtimeRoot, err = runtimecomposition.New(ctx, runtimeConfig, runtimecomposition.Dependencies{
 			Outages:                          outages,
 			RuntimeRefusals:                  runtimeRefusalSignals(signalBuffer),
+			WorkerSignals:                    workerSignalStore(installedSecuritySignals.Load(), pool),
 			DelegationAssertions:             delegationAssertions,
 			AdmissionPool:                    runtimePools.Admission,
 			CredentialProfile:                credentialAdmission,

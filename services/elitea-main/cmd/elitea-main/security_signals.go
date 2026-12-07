@@ -370,6 +370,17 @@ func runtimeRefusalSignals(buffer *securitysignal.Buffer) runtimesignal.Sink {
 	return securitysignal.NewRuntimeRefusalSignals(buffer)
 }
 
+// workerSignalStore is the store of the worker's security signal frames on
+// the output plane (ADR-0058 E3.1, #2369), or nil when the signals are not
+// installed (the output server then refuses signal frames). A nil interface,
+// never a typed nil.
+func workerSignalStore(s *securitySignals, pool *pgxpool.Pool) runtimesignal.WorkerSignalStore {
+	if s == nil || s.ingester == nil || pool == nil {
+		return nil
+	}
+	return securitysignal.NewWorkerSignals(pool, s.ingester)
+}
+
 // setSecuritySignalRoutes gives ingest the route table of the router Main
 // serves, so a signal.api route template is checked against it. A walk
 // failure leaves the table unset: every route is then dropped and counted,

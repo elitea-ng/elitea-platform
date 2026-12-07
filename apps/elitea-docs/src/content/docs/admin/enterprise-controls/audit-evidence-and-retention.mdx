@@ -491,6 +491,24 @@ The runtime listener (port 9446, mutual TLS) serves the Workers: the control ser
 
 **Flood bound.** The signal is offered to the request-path queue in the pre-authentication budget (1 024 signals per replica; a full budget drops and counts it, [above](#signals-raised-while-a-request-is-answered-a-bounded-buffer-with-two-budgets)), and the refusal never waits for it. Refusals are folded per key per second like every pre-authentication signal, with one exception: a signal that keeps an execution id is never folded. A Worker whose session was revoked keeps calling with its execution id, so only the first refusal of one key (plane, RPC, reason, peer identity, address) in a second keeps the id; the rest of that second are recorded without it and fold. A refusal with an execution id therefore takes at most one queue entry per key per second (the gate tracks up to 4 096 keys per second per replica; past that, further refusals of the second fold without their id), and then the ledger's row caps and coalescing apply ([flood control](#flood-control-before-sign-in-aggregation-two-key-levels-and-row-caps)): 10 rows per key per minute and 100 per /24 or /48 per minute, per replica. The execution id is not part of the signal's dedup key, so naming a new execution on every call opens no new window: a flood from one peer writes one row whose window counts the rest.
 
+### Signals the Worker reports, also after its lease ended
+
+A Worker reports what its own controls refused (a tool gate, an egress guard, a sandbox kill) on the output stream it already uses for run output, as a `SecuritySignalV1` frame (event type `SECURITY_SIGNAL`, `libs/proto/elitea/runtime/v1/output.proto`). The main service accepts only `tool.denied`, `tool.untrusted_read_then_act`, `tool.definition_changed`, `content.output_contract_violation`, `egress.host_refused`, `egress.volume_limit`, `sandbox.resource_kill` and `sandbox.violation` from a Worker. Any other type is refused and counted on `elitea.security_signal.ingest` (result `rejected`, reason `type`).
+
+**A frame after the lease ended is kept.** An incident is often exactly when a lease ends. The main service checks the lease the frame names against its own record of the claim (`elitea_runtime.execution_claims`): the claim attempt must exist for that execution and generation, and its workload identity (which must be the verified certificate identity of the connection), workload session, producer, lease epoch and fence token must all match. Then:
+
+| The lease the frame names | Result |
+| --- | --- |
+| Issued to this Worker and still current (not released, not expired) | Stored; ingest decides `resolved` or `unresolved` |
+| Issued to this Worker, but released, expired or replaced | Stored with attribution `stale_lease`, which is never upgraded |
+| Never issued to this Worker for this execution (no such claim attempt, another epoch or fence token, another workload identity, an execution it never claimed) | Refused with `PROTOCOL_VIOLATION`; nothing is written |
+
+**Its own stream.** Signal frames use their own logical stream, `<execution_id>:<generation>:signals`, with their own sequence, so they never take a sequence of the run's output and never need the run's fence to be current. The Worker's event id makes a redelivery harmless: the ledger stores the signal under an id derived from the execution, the generation and the Worker's event id, so a frame sent again adds no row. A signal that ingest refuses is counted and the frame is still acknowledged, so one bad signal never ends the Worker's stream.
+
+**What the frame carries.** Identifiers, registry words, counts and bounded names only: the signal type and disposition, at most 16 labels in the label grammar, the outbound host and port of an egress signal (never a URL), the tool name and toolkit type of a tool signal, a count, the time, and the Worker's event id. A frame with any other string, or a string outside its grammar, is refused. It never carries a prompt, a tool argument or result, matched text or a credential.
+
+**Signals the Worker dropped.** A Worker queues its signals and drops one when its queue is full. The next frame counts the drops since the previous frame, and the main service raises one `platform.signal_dropped` for it, with the count as the label `count:<n>` and as the signal's count.
+
 ### Sub-application host refusals raise signals
 
 The sub-application host (DeepWiki and Inventory) refuses a call in two places, and reports each refusal to the main service ([above](#how-the-sub-application-host-and-the-scheduler-report-signals)) as one `access.authn_failed`, disposition `rejected`:

@@ -33,6 +33,9 @@ const (
 	ExecutionOutputEventTypeV1_EXECUTION_OUTPUT_EVENT_TYPE_V1_AGENT_EXECUTION_RESULT          ExecutionOutputEventTypeV1 = 6
 	ExecutionOutputEventTypeV1_EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_CALL_TOOL_RESULT        ExecutionOutputEventTypeV1 = 7
 	ExecutionOutputEventTypeV1_EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_EXECUTE_READ_RESULT     ExecutionOutputEventTypeV1 = 8
+	// A security signal of the worker (ADR-0058 section 4, E3.1). See
+	// SecuritySignalV1 for the stream, sequence and lease rules.
+	ExecutionOutputEventTypeV1_EXECUTION_OUTPUT_EVENT_TYPE_V1_SECURITY_SIGNAL ExecutionOutputEventTypeV1 = 9
 )
 
 // Enum value maps for ExecutionOutputEventTypeV1.
@@ -47,6 +50,7 @@ var (
 		6: "EXECUTION_OUTPUT_EVENT_TYPE_V1_AGENT_EXECUTION_RESULT",
 		7: "EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_CALL_TOOL_RESULT",
 		8: "EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_EXECUTE_READ_RESULT",
+		9: "EXECUTION_OUTPUT_EVENT_TYPE_V1_SECURITY_SIGNAL",
 	}
 	ExecutionOutputEventTypeV1_value = map[string]int32{
 		"EXECUTION_OUTPUT_EVENT_TYPE_V1_UNSPECIFIED":                     0,
@@ -58,6 +62,7 @@ var (
 		"EXECUTION_OUTPUT_EVENT_TYPE_V1_AGENT_EXECUTION_RESULT":          6,
 		"EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_CALL_TOOL_RESULT":        7,
 		"EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_EXECUTE_READ_RESULT":     8,
+		"EXECUTION_OUTPUT_EVENT_TYPE_V1_SECURITY_SIGNAL":                 9,
 	}
 )
 
@@ -88,6 +93,178 @@ func (ExecutionOutputEventTypeV1) EnumDescriptor() ([]byte, []int) {
 	return file_elitea_runtime_v1_output_proto_rawDescGZIP(), []int{0}
 }
 
+// SecuritySignalV1 is one security signal the worker reports on the output
+// plane (ADR-0058 section 4, "The worker path"; story E3.1). It is a durable
+// message: it holds identifiers, registry enumerations, bounded names and
+// counts only. It never holds a prompt, a tool argument or result, matched
+// text, a URL path or query, or a credential, and a field of free text is
+// never added to it (a reflection test in elitea-main fails when one is).
+//
+// The frame that carries it:
+//   - uses its own logical stream, stream_id "<execution_id>:<generation>:signals",
+//     with its own sequence (1, 2, ... per stream, chosen by the worker). A
+//     signal never consumes a sequence of the run's output stream and never
+//     needs the run's fence to be current. Main keeps no cursor of this
+//     stream: the event id makes a redelivery harmless, and the ack's
+//     committed_contiguous_sequence is the sequence of the signal frame it
+//     settles;
+//   - is non-terminal and has no settlement_proposal;
+//   - carries the identity and fence of the lease under which the worker saw
+//     the event. Main accepts it from the workload identity that held that
+//     lease, also after the lease was released or expired: such a signal is
+//     stored with attribution stale_lease. A lease that was never issued to
+//     the authenticated workload for that execution is refused and nothing
+//     is written.
+type SecuritySignalV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// event_id is minted by the worker (a UUID). Main stores the signal under
+	// an id derived from the execution and this id, so a redelivery adds no
+	// row and one execution's ids cannot touch another's.
+	EventId string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	// signal_type is a registry type name the worker may report
+	// ("egress.host_refused"); Main refuses any other.
+	SignalType string `protobuf:"bytes,2,opt,name=signal_type,json=signalType,proto3" json:"signal_type,omitempty"`
+	// disposition is a registry disposition ("blocked").
+	Disposition string `protobuf:"bytes,3,opt,name=disposition,proto3" json:"disposition,omitempty"`
+	// confidence is the worker's confidence word ("high", "medium", "low").
+	// The registry declares the confidence Main stores; this one is advisory.
+	Confidence string `protobuf:"bytes,4,opt,name=confidence,proto3" json:"confidence,omitempty"`
+	// labels are at most 16 bounded labels of the registry's label grammar
+	// ("reason:host-not-allowed", "kind:memory").
+	Labels []string `protobuf:"bytes,5,rep,name=labels,proto3" json:"labels,omitempty"`
+	// host and port are the outbound destination of an egress signal: a
+	// hostname or an IP literal, never a URL.
+	Host string `protobuf:"bytes,6,opt,name=host,proto3" json:"host,omitempty"`
+	Port uint32 `protobuf:"varint,7,opt,name=port,proto3" json:"port,omitempty"`
+	// tool_name and toolkit_type are bounded names of the tool and its toolkit
+	// type for a tool signal.
+	ToolName    string `protobuf:"bytes,8,opt,name=tool_name,json=toolName,proto3" json:"tool_name,omitempty"`
+	ToolkitType string `protobuf:"bytes,9,opt,name=toolkit_type,json=toolkitType,proto3" json:"toolkit_type,omitempty"`
+	// count is how many equal events this signal stands for (0 and 1 mean one).
+	Count                uint64 `protobuf:"varint,10,opt,name=count,proto3" json:"count,omitempty"`
+	OccurredAtUnixMillis int64  `protobuf:"varint,11,opt,name=occurred_at_unix_millis,json=occurredAtUnixMillis,proto3" json:"occurred_at_unix_millis,omitempty"`
+	// dropped_before counts the signals the worker dropped (its queue was
+	// full) since the last signal frame it sent. Main raises one
+	// platform.signal_dropped with the count when it is above zero.
+	DroppedBefore uint64 `protobuf:"varint,12,opt,name=dropped_before,json=droppedBefore,proto3" json:"dropped_before,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecuritySignalV1) Reset() {
+	*x = SecuritySignalV1{}
+	mi := &file_elitea_runtime_v1_output_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecuritySignalV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecuritySignalV1) ProtoMessage() {}
+
+func (x *SecuritySignalV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_output_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecuritySignalV1.ProtoReflect.Descriptor instead.
+func (*SecuritySignalV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_output_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *SecuritySignalV1) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *SecuritySignalV1) GetSignalType() string {
+	if x != nil {
+		return x.SignalType
+	}
+	return ""
+}
+
+func (x *SecuritySignalV1) GetDisposition() string {
+	if x != nil {
+		return x.Disposition
+	}
+	return ""
+}
+
+func (x *SecuritySignalV1) GetConfidence() string {
+	if x != nil {
+		return x.Confidence
+	}
+	return ""
+}
+
+func (x *SecuritySignalV1) GetLabels() []string {
+	if x != nil {
+		return x.Labels
+	}
+	return nil
+}
+
+func (x *SecuritySignalV1) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *SecuritySignalV1) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *SecuritySignalV1) GetToolName() string {
+	if x != nil {
+		return x.ToolName
+	}
+	return ""
+}
+
+func (x *SecuritySignalV1) GetToolkitType() string {
+	if x != nil {
+		return x.ToolkitType
+	}
+	return ""
+}
+
+func (x *SecuritySignalV1) GetCount() uint64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *SecuritySignalV1) GetOccurredAtUnixMillis() int64 {
+	if x != nil {
+		return x.OccurredAtUnixMillis
+	}
+	return 0
+}
+
+func (x *SecuritySignalV1) GetDroppedBefore() uint64 {
+	if x != nil {
+		return x.DroppedBefore
+	}
+	return 0
+}
+
 type SettlementProposalV1 struct {
 	state                   protoimpl.MessageState `protogen:"open.v1"`
 	ProposalId              string                 `protobuf:"bytes,1,opt,name=proposal_id,json=proposalId,proto3" json:"proposal_id,omitempty"`
@@ -104,7 +281,7 @@ type SettlementProposalV1 struct {
 
 func (x *SettlementProposalV1) Reset() {
 	*x = SettlementProposalV1{}
-	mi := &file_elitea_runtime_v1_output_proto_msgTypes[0]
+	mi := &file_elitea_runtime_v1_output_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -116,7 +293,7 @@ func (x *SettlementProposalV1) String() string {
 func (*SettlementProposalV1) ProtoMessage() {}
 
 func (x *SettlementProposalV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_output_proto_msgTypes[0]
+	mi := &file_elitea_runtime_v1_output_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -129,7 +306,7 @@ func (x *SettlementProposalV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettlementProposalV1.ProtoReflect.Descriptor instead.
 func (*SettlementProposalV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_output_proto_rawDescGZIP(), []int{0}
+	return file_elitea_runtime_v1_output_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *SettlementProposalV1) GetProposalId() string {
@@ -208,6 +385,7 @@ type ExecutionOutputFrameV1 struct {
 	//	*ExecutionOutputFrameV1_ToolkitCallTool
 	//	*ExecutionOutputFrameV1_ToolkitExecuteRead
 	//	*ExecutionOutputFrameV1_NodeEvent
+	//	*ExecutionOutputFrameV1_SecuritySignal
 	Payload       isExecutionOutputFrameV1_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -215,7 +393,7 @@ type ExecutionOutputFrameV1 struct {
 
 func (x *ExecutionOutputFrameV1) Reset() {
 	*x = ExecutionOutputFrameV1{}
-	mi := &file_elitea_runtime_v1_output_proto_msgTypes[1]
+	mi := &file_elitea_runtime_v1_output_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -227,7 +405,7 @@ func (x *ExecutionOutputFrameV1) String() string {
 func (*ExecutionOutputFrameV1) ProtoMessage() {}
 
 func (x *ExecutionOutputFrameV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_output_proto_msgTypes[1]
+	mi := &file_elitea_runtime_v1_output_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -240,7 +418,7 @@ func (x *ExecutionOutputFrameV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecutionOutputFrameV1.ProtoReflect.Descriptor instead.
 func (*ExecutionOutputFrameV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_output_proto_rawDescGZIP(), []int{1}
+	return file_elitea_runtime_v1_output_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ExecutionOutputFrameV1) GetOutputSchemaRevision() string {
@@ -413,6 +591,15 @@ func (x *ExecutionOutputFrameV1) GetNodeEvent() *NodeEventV1 {
 	return nil
 }
 
+func (x *ExecutionOutputFrameV1) GetSecuritySignal() *SecuritySignalV1 {
+	if x != nil {
+		if x, ok := x.Payload.(*ExecutionOutputFrameV1_SecuritySignal); ok {
+			return x.SecuritySignal
+		}
+	}
+	return nil
+}
+
 type isExecutionOutputFrameV1_Payload interface {
 	isExecutionOutputFrameV1_Payload()
 }
@@ -453,6 +640,12 @@ type ExecutionOutputFrameV1_NodeEvent struct {
 	NodeEvent *NodeEventV1 `protobuf:"bytes,32,opt,name=node_event,json=nodeEvent,proto3,oneof"`
 }
 
+type ExecutionOutputFrameV1_SecuritySignal struct {
+	// A worker security signal (event_type SECURITY_SIGNAL). Its own logical
+	// stream "<execution_id>:<generation>:signals"; see SecuritySignalV1.
+	SecuritySignal *SecuritySignalV1 `protobuf:"bytes,34,opt,name=security_signal,json=securitySignal,proto3,oneof"`
+}
+
 func (*ExecutionOutputFrameV1_ConfigurationValidation) isExecutionOutputFrameV1_Payload() {}
 
 func (*ExecutionOutputFrameV1_RuntimeError) isExecutionOutputFrameV1_Payload() {}
@@ -468,6 +661,8 @@ func (*ExecutionOutputFrameV1_ToolkitCallTool) isExecutionOutputFrameV1_Payload(
 func (*ExecutionOutputFrameV1_ToolkitExecuteRead) isExecutionOutputFrameV1_Payload() {}
 
 func (*ExecutionOutputFrameV1_NodeEvent) isExecutionOutputFrameV1_Payload() {}
+
+func (*ExecutionOutputFrameV1_SecuritySignal) isExecutionOutputFrameV1_Payload() {}
 
 type ExecutionOutputAckV1 struct {
 	state                       protoimpl.MessageState  `protogen:"open.v1"`
@@ -486,7 +681,7 @@ type ExecutionOutputAckV1 struct {
 
 func (x *ExecutionOutputAckV1) Reset() {
 	*x = ExecutionOutputAckV1{}
-	mi := &file_elitea_runtime_v1_output_proto_msgTypes[2]
+	mi := &file_elitea_runtime_v1_output_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -498,7 +693,7 @@ func (x *ExecutionOutputAckV1) String() string {
 func (*ExecutionOutputAckV1) ProtoMessage() {}
 
 func (x *ExecutionOutputAckV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_output_proto_msgTypes[2]
+	mi := &file_elitea_runtime_v1_output_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -511,7 +706,7 @@ func (x *ExecutionOutputAckV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecutionOutputAckV1.ProtoReflect.Descriptor instead.
 func (*ExecutionOutputAckV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_output_proto_rawDescGZIP(), []int{2}
+	return file_elitea_runtime_v1_output_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ExecutionOutputAckV1) GetStreamId() string {
@@ -581,7 +776,24 @@ var File_elitea_runtime_v1_output_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_output_proto_rawDesc = "" +
 	"\n" +
-	"\x1eelitea/runtime/v1/output.proto\x12\x11elitea.runtime.v1\x1a\x1delitea/runtime/v1/agent.proto\x1a\x1eelitea/runtime/v1/common.proto\x1a\x1eelitea/runtime/v1/errors.proto\x1a elitea/runtime/v1/indexing.proto\x1a\"elitea/runtime/v1/node_event.proto\x1a\x1felitea/runtime/v1/toolkit.proto\x1a\"elitea/runtime/v1/validation.proto\"\xb4\x03\n" +
+	"\x1eelitea/runtime/v1/output.proto\x12\x11elitea.runtime.v1\x1a\x1delitea/runtime/v1/agent.proto\x1a\x1eelitea/runtime/v1/common.proto\x1a\x1eelitea/runtime/v1/errors.proto\x1a elitea/runtime/v1/indexing.proto\x1a\"elitea/runtime/v1/node_event.proto\x1a\x1felitea/runtime/v1/toolkit.proto\x1a\"elitea/runtime/v1/validation.proto\"\x8a\x03\n" +
+	"\x10SecuritySignalV1\x12\x19\n" +
+	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x1f\n" +
+	"\vsignal_type\x18\x02 \x01(\tR\n" +
+	"signalType\x12 \n" +
+	"\vdisposition\x18\x03 \x01(\tR\vdisposition\x12\x1e\n" +
+	"\n" +
+	"confidence\x18\x04 \x01(\tR\n" +
+	"confidence\x12\x16\n" +
+	"\x06labels\x18\x05 \x03(\tR\x06labels\x12\x12\n" +
+	"\x04host\x18\x06 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\a \x01(\rR\x04port\x12\x1b\n" +
+	"\ttool_name\x18\b \x01(\tR\btoolName\x12!\n" +
+	"\ftoolkit_type\x18\t \x01(\tR\vtoolkitType\x12\x14\n" +
+	"\x05count\x18\n" +
+	" \x01(\x04R\x05count\x125\n" +
+	"\x17occurred_at_unix_millis\x18\v \x01(\x03R\x14occurredAtUnixMillis\x12%\n" +
+	"\x0edropped_before\x18\f \x01(\x04R\rdroppedBeforeJ\x04\b\r\x10\x10\"\xb4\x03\n" +
 	"\x14SettlementProposalV1\x12\x1f\n" +
 	"\vproposal_id\x18\x01 \x01(\tR\n" +
 	"proposalId\x12R\n" +
@@ -590,7 +802,7 @@ const file_elitea_runtime_v1_output_proto_rawDesc = "" +
 	"\x11terminal_event_id\x18\x04 \x01(\tR\x0fterminalEventId\x12+\n" +
 	"\x11terminal_sequence\x18\x05 \x01(\x04R\x10terminalSequence\x12S\n" +
 	"\x17terminal_payload_digest\x18\x06 \x01(\v2\x1b.elitea.runtime.v1.DigestV1R\x15terminalPayloadDigest\x126\n" +
-	"\x17prepare_idempotency_key\x18\a \x01(\tR\x15prepareIdempotencyKeyJ\x04\b\b\x10\x10\"\xa3\v\n" +
+	"\x17prepare_idempotency_key\x18\a \x01(\tR\x15prepareIdempotencyKeyJ\x04\b\b\x10\x10\"\xf3\v\n" +
 	"\x16ExecutionOutputFrameV1\x124\n" +
 	"\x16output_schema_revision\x18\x01 \x01(\tR\x14outputSchemaRevision\x12\x1b\n" +
 	"\tstream_id\x18\x02 \x01(\tR\bstreamId\x12B\n" +
@@ -615,7 +827,8 @@ const file_elitea_runtime_v1_output_proto_rawDesc = "" +
 	"\x11toolkit_call_tool\x18\x19 \x01(\v2*.elitea.runtime.v1.ToolkitCallToolResultV1H\x00R\x0ftoolkitCallTool\x12a\n" +
 	"\x14toolkit_execute_read\x18! \x01(\v2-.elitea.runtime.v1.ToolkitExecuteReadResultV1H\x00R\x12toolkitExecuteRead\x12?\n" +
 	"\n" +
-	"node_event\x18  \x01(\v2\x1e.elitea.runtime.v1.NodeEventV1H\x00R\tnodeEventB\t\n" +
+	"node_event\x18  \x01(\v2\x1e.elitea.runtime.v1.NodeEventV1H\x00R\tnodeEvent\x12N\n" +
+	"\x0fsecurity_signal\x18\" \x01(\v2#.elitea.runtime.v1.SecuritySignalV1H\x00R\x0esecuritySignalB\t\n" +
 	"\apayloadJ\x04\b\x0e\x10\x14J\x04\b\x1a\x10 \"\x8e\x04\n" +
 	"\x14ExecutionOutputAckV1\x12\x1b\n" +
 	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x12B\n" +
@@ -627,7 +840,7 @@ const file_elitea_runtime_v1_output_proto_rawDesc = "" +
 	"\fcredit_bytes\x18\a \x01(\x04R\vcreditBytes\x12O\n" +
 	"\rdesired_state\x18\b \x01(\x0e2*.elitea.runtime.v1.DesiredExecutionStateV1R\fdesiredState\x12?\n" +
 	"\trejection\x18\t \x01(\v2!.elitea.runtime.v1.RuntimeErrorV1R\trejectionJ\x04\b\n" +
-	"\x10\x10*\xa4\x04\n" +
+	"\x10\x10*\xd8\x04\n" +
 	"\x1aExecutionOutputEventTypeV1\x12.\n" +
 	"*EXECUTION_OUTPUT_EVENT_TYPE_V1_UNSPECIFIED\x10\x00\x12B\n" +
 	">EXECUTION_OUTPUT_EVENT_TYPE_V1_CONFIGURATION_VALIDATION_RESULT\x10\x01\x120\n" +
@@ -637,7 +850,8 @@ const file_elitea_runtime_v1_output_proto_rawDesc = "" +
 	")EXECUTION_OUTPUT_EVENT_TYPE_V1_NODE_EVENT\x10\x05\x129\n" +
 	"5EXECUTION_OUTPUT_EVENT_TYPE_V1_AGENT_EXECUTION_RESULT\x10\x06\x12;\n" +
 	"7EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_CALL_TOOL_RESULT\x10\a\x12>\n" +
-	":EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_EXECUTE_READ_RESULT\x10\b2{\n" +
+	":EXECUTION_OUTPUT_EVENT_TYPE_V1_TOOLKIT_EXECUTE_READ_RESULT\x10\b\x122\n" +
+	".EXECUTION_OUTPUT_EVENT_TYPE_V1_SECURITY_SIGNAL\x10\t2{\n" +
 	"\x16ExecutionOutputService\x12a\n" +
 	"\aPublish\x12).elitea.runtime.v1.ExecutionOutputFrameV1\x1a'.elitea.runtime.v1.ExecutionOutputAckV1(\x010\x01BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
 
@@ -654,53 +868,55 @@ func file_elitea_runtime_v1_output_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_runtime_v1_output_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_elitea_runtime_v1_output_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_elitea_runtime_v1_output_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_elitea_runtime_v1_output_proto_goTypes = []any{
 	(ExecutionOutputEventTypeV1)(0),         // 0: elitea.runtime.v1.ExecutionOutputEventTypeV1
-	(*SettlementProposalV1)(nil),            // 1: elitea.runtime.v1.SettlementProposalV1
-	(*ExecutionOutputFrameV1)(nil),          // 2: elitea.runtime.v1.ExecutionOutputFrameV1
-	(*ExecutionOutputAckV1)(nil),            // 3: elitea.runtime.v1.ExecutionOutputAckV1
-	(ExecutionOutcomeV1)(0),                 // 4: elitea.runtime.v1.ExecutionOutcomeV1
-	(*DigestV1)(nil),                        // 5: elitea.runtime.v1.DigestV1
-	(*ExecutionIdentityV1)(nil),             // 6: elitea.runtime.v1.ExecutionIdentityV1
-	(*ExecutionFenceV1)(nil),                // 7: elitea.runtime.v1.ExecutionFenceV1
-	(*ConfigurationValidationResultV1)(nil), // 8: elitea.runtime.v1.ConfigurationValidationResultV1
-	(*RuntimeErrorV1)(nil),                  // 9: elitea.runtime.v1.RuntimeErrorV1
-	(*ToolkitAvailableToolsResultV1)(nil),   // 10: elitea.runtime.v1.ToolkitAvailableToolsResultV1
-	(*IndexIngestResultV1)(nil),             // 11: elitea.runtime.v1.IndexIngestResultV1
-	(*AgentExecutionResultV1)(nil),          // 12: elitea.runtime.v1.AgentExecutionResultV1
-	(*ToolkitCallToolResultV1)(nil),         // 13: elitea.runtime.v1.ToolkitCallToolResultV1
-	(*ToolkitExecuteReadResultV1)(nil),      // 14: elitea.runtime.v1.ToolkitExecuteReadResultV1
-	(*NodeEventV1)(nil),                     // 15: elitea.runtime.v1.NodeEventV1
-	(DesiredExecutionStateV1)(0),            // 16: elitea.runtime.v1.DesiredExecutionStateV1
+	(*SecuritySignalV1)(nil),                // 1: elitea.runtime.v1.SecuritySignalV1
+	(*SettlementProposalV1)(nil),            // 2: elitea.runtime.v1.SettlementProposalV1
+	(*ExecutionOutputFrameV1)(nil),          // 3: elitea.runtime.v1.ExecutionOutputFrameV1
+	(*ExecutionOutputAckV1)(nil),            // 4: elitea.runtime.v1.ExecutionOutputAckV1
+	(ExecutionOutcomeV1)(0),                 // 5: elitea.runtime.v1.ExecutionOutcomeV1
+	(*DigestV1)(nil),                        // 6: elitea.runtime.v1.DigestV1
+	(*ExecutionIdentityV1)(nil),             // 7: elitea.runtime.v1.ExecutionIdentityV1
+	(*ExecutionFenceV1)(nil),                // 8: elitea.runtime.v1.ExecutionFenceV1
+	(*ConfigurationValidationResultV1)(nil), // 9: elitea.runtime.v1.ConfigurationValidationResultV1
+	(*RuntimeErrorV1)(nil),                  // 10: elitea.runtime.v1.RuntimeErrorV1
+	(*ToolkitAvailableToolsResultV1)(nil),   // 11: elitea.runtime.v1.ToolkitAvailableToolsResultV1
+	(*IndexIngestResultV1)(nil),             // 12: elitea.runtime.v1.IndexIngestResultV1
+	(*AgentExecutionResultV1)(nil),          // 13: elitea.runtime.v1.AgentExecutionResultV1
+	(*ToolkitCallToolResultV1)(nil),         // 14: elitea.runtime.v1.ToolkitCallToolResultV1
+	(*ToolkitExecuteReadResultV1)(nil),      // 15: elitea.runtime.v1.ToolkitExecuteReadResultV1
+	(*NodeEventV1)(nil),                     // 16: elitea.runtime.v1.NodeEventV1
+	(DesiredExecutionStateV1)(0),            // 17: elitea.runtime.v1.DesiredExecutionStateV1
 }
 var file_elitea_runtime_v1_output_proto_depIdxs = []int32{
-	4,  // 0: elitea.runtime.v1.SettlementProposalV1.requested_outcome:type_name -> elitea.runtime.v1.ExecutionOutcomeV1
-	5,  // 1: elitea.runtime.v1.SettlementProposalV1.terminal_payload_digest:type_name -> elitea.runtime.v1.DigestV1
-	6,  // 2: elitea.runtime.v1.ExecutionOutputFrameV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	7,  // 3: elitea.runtime.v1.ExecutionOutputFrameV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	5,  // 0: elitea.runtime.v1.SettlementProposalV1.requested_outcome:type_name -> elitea.runtime.v1.ExecutionOutcomeV1
+	6,  // 1: elitea.runtime.v1.SettlementProposalV1.terminal_payload_digest:type_name -> elitea.runtime.v1.DigestV1
+	7,  // 2: elitea.runtime.v1.ExecutionOutputFrameV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	8,  // 3: elitea.runtime.v1.ExecutionOutputFrameV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
 	0,  // 4: elitea.runtime.v1.ExecutionOutputFrameV1.event_type:type_name -> elitea.runtime.v1.ExecutionOutputEventTypeV1
-	5,  // 5: elitea.runtime.v1.ExecutionOutputFrameV1.payload_digest:type_name -> elitea.runtime.v1.DigestV1
-	1,  // 6: elitea.runtime.v1.ExecutionOutputFrameV1.settlement_proposal:type_name -> elitea.runtime.v1.SettlementProposalV1
-	8,  // 7: elitea.runtime.v1.ExecutionOutputFrameV1.configuration_validation:type_name -> elitea.runtime.v1.ConfigurationValidationResultV1
-	9,  // 8: elitea.runtime.v1.ExecutionOutputFrameV1.runtime_error:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	10, // 9: elitea.runtime.v1.ExecutionOutputFrameV1.toolkit_available_tools:type_name -> elitea.runtime.v1.ToolkitAvailableToolsResultV1
-	11, // 10: elitea.runtime.v1.ExecutionOutputFrameV1.index_ingest:type_name -> elitea.runtime.v1.IndexIngestResultV1
-	12, // 11: elitea.runtime.v1.ExecutionOutputFrameV1.agent_execution:type_name -> elitea.runtime.v1.AgentExecutionResultV1
-	13, // 12: elitea.runtime.v1.ExecutionOutputFrameV1.toolkit_call_tool:type_name -> elitea.runtime.v1.ToolkitCallToolResultV1
-	14, // 13: elitea.runtime.v1.ExecutionOutputFrameV1.toolkit_execute_read:type_name -> elitea.runtime.v1.ToolkitExecuteReadResultV1
-	15, // 14: elitea.runtime.v1.ExecutionOutputFrameV1.node_event:type_name -> elitea.runtime.v1.NodeEventV1
-	6,  // 15: elitea.runtime.v1.ExecutionOutputAckV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	7,  // 16: elitea.runtime.v1.ExecutionOutputAckV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	16, // 17: elitea.runtime.v1.ExecutionOutputAckV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
-	9,  // 18: elitea.runtime.v1.ExecutionOutputAckV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	2,  // 19: elitea.runtime.v1.ExecutionOutputService.Publish:input_type -> elitea.runtime.v1.ExecutionOutputFrameV1
-	3,  // 20: elitea.runtime.v1.ExecutionOutputService.Publish:output_type -> elitea.runtime.v1.ExecutionOutputAckV1
-	20, // [20:21] is the sub-list for method output_type
-	19, // [19:20] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	6,  // 5: elitea.runtime.v1.ExecutionOutputFrameV1.payload_digest:type_name -> elitea.runtime.v1.DigestV1
+	2,  // 6: elitea.runtime.v1.ExecutionOutputFrameV1.settlement_proposal:type_name -> elitea.runtime.v1.SettlementProposalV1
+	9,  // 7: elitea.runtime.v1.ExecutionOutputFrameV1.configuration_validation:type_name -> elitea.runtime.v1.ConfigurationValidationResultV1
+	10, // 8: elitea.runtime.v1.ExecutionOutputFrameV1.runtime_error:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	11, // 9: elitea.runtime.v1.ExecutionOutputFrameV1.toolkit_available_tools:type_name -> elitea.runtime.v1.ToolkitAvailableToolsResultV1
+	12, // 10: elitea.runtime.v1.ExecutionOutputFrameV1.index_ingest:type_name -> elitea.runtime.v1.IndexIngestResultV1
+	13, // 11: elitea.runtime.v1.ExecutionOutputFrameV1.agent_execution:type_name -> elitea.runtime.v1.AgentExecutionResultV1
+	14, // 12: elitea.runtime.v1.ExecutionOutputFrameV1.toolkit_call_tool:type_name -> elitea.runtime.v1.ToolkitCallToolResultV1
+	15, // 13: elitea.runtime.v1.ExecutionOutputFrameV1.toolkit_execute_read:type_name -> elitea.runtime.v1.ToolkitExecuteReadResultV1
+	16, // 14: elitea.runtime.v1.ExecutionOutputFrameV1.node_event:type_name -> elitea.runtime.v1.NodeEventV1
+	1,  // 15: elitea.runtime.v1.ExecutionOutputFrameV1.security_signal:type_name -> elitea.runtime.v1.SecuritySignalV1
+	7,  // 16: elitea.runtime.v1.ExecutionOutputAckV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	8,  // 17: elitea.runtime.v1.ExecutionOutputAckV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	17, // 18: elitea.runtime.v1.ExecutionOutputAckV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
+	10, // 19: elitea.runtime.v1.ExecutionOutputAckV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	3,  // 20: elitea.runtime.v1.ExecutionOutputService.Publish:input_type -> elitea.runtime.v1.ExecutionOutputFrameV1
+	4,  // 21: elitea.runtime.v1.ExecutionOutputService.Publish:output_type -> elitea.runtime.v1.ExecutionOutputAckV1
+	21, // [21:22] is the sub-list for method output_type
+	20, // [20:21] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_output_proto_init() }
@@ -715,7 +931,7 @@ func file_elitea_runtime_v1_output_proto_init() {
 	file_elitea_runtime_v1_node_event_proto_init()
 	file_elitea_runtime_v1_toolkit_proto_init()
 	file_elitea_runtime_v1_validation_proto_init()
-	file_elitea_runtime_v1_output_proto_msgTypes[1].OneofWrappers = []any{
+	file_elitea_runtime_v1_output_proto_msgTypes[2].OneofWrappers = []any{
 		(*ExecutionOutputFrameV1_ConfigurationValidation)(nil),
 		(*ExecutionOutputFrameV1_RuntimeError)(nil),
 		(*ExecutionOutputFrameV1_ToolkitAvailableTools)(nil),
@@ -724,6 +940,7 @@ func file_elitea_runtime_v1_output_proto_init() {
 		(*ExecutionOutputFrameV1_ToolkitCallTool)(nil),
 		(*ExecutionOutputFrameV1_ToolkitExecuteRead)(nil),
 		(*ExecutionOutputFrameV1_NodeEvent)(nil),
+		(*ExecutionOutputFrameV1_SecuritySignal)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -731,7 +948,7 @@ func file_elitea_runtime_v1_output_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_output_proto_rawDesc), len(file_elitea_runtime_v1_output_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

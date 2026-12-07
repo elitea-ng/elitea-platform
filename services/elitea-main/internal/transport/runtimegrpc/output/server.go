@@ -89,6 +89,9 @@ type Server struct {
 	// refusals receives the authentication refusals of Publish (ADR-0058
 	// E2.4b, WithRefusalSignals); nil sends nothing.
 	refusals runtimesignal.Sink
+	// signals stores the worker's security signal frames (ADR-0058 E3.1,
+	// WithSecuritySignals); nil refuses them.
+	signals runtimesignal.WorkerSignalStore
 	// credentialAuthorization admits terminal state
 	// PAUSED_CREDENTIAL_AUTHORIZATION (WithCredentialAuthorizationPause).
 	// False refuses it, as before the state existed.
@@ -266,6 +269,17 @@ func (s *Server) Publish(stream grpc.BidiStreamingServer[runtimev1.ExecutionOutp
 		}
 
 		msgCtx := withVerifiedExecutionSupportRef(streamCtx, identity.GetExecutionId())
+		if isSecuritySignalFrame(message) {
+			// A signal frame is not run state: its own logical stream and
+			// sequence, accepted after its lease ended, and never subject to
+			// the run stream's committed-sequence and terminal rules below
+			// (security_signal.go).
+			done, err := s.publishSecuritySignal(msgCtx, stream, message, workloadIdentity)
+			if err != nil || done {
+				return err
+			}
+			continue
+		}
 		outcome, err := s.ingestMessage(msgCtx, message, workloadIdentity)
 		if err != nil {
 			code, safeMessage, retryable := safeOutputError(err)
