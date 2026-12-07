@@ -548,6 +548,31 @@ No caller reaches the LLM gateway directly: elitea-main signs the identity of ev
 
 **Gateway signals with no table backstop.** Most gateway signals have a request-log row, and reconcile rebuilds a lost message from it ([Reconciled security signals](/deployment/operations#reconciled-security-signals)). Three types have none: `content.provider_refusal`, the edge identity refusals above (`access.authn_failed`) and the provider egress refusals (`egress.host_refused`, see [LLM proxy](/admin/llm-proxy)). A message of these types that the gateway cannot publish (no NATS, a full stream, no signing key) is lost; the gateway counts it on `gateway_security_signal_publish_failed_total{type}` and elitea-main raises `platform.signal_dropped` from that count.
 
+### The authentication refusal coverage test (contributor note)
+
+The sections above list the authentication planes, and a list that a person must remember goes stale: a new route, gRPC service or middleware branch that answers a refusal and forgets the signal would leave no trace. A CI check closes that gap. `scripts/ci/check-authn-refusal-signals.mjs` reads the Go sources of elitea-main, the LLM gateway and the sub-application host (not tests, generated code, `testdata` or test-double packages) and finds every writer of an authentication refusal:
+
+- an HTTP 401 (`http.StatusUnauthorized`, or the literal `401` passed to a call);
+- a gRPC `Unauthenticated`;
+- the runtime planes' in-band `AUTHENTICATION_FAILED` code;
+- the gateway's edge identity refusal, which answers 403 (`writeIdentityRefusal` or the text "invalid identity signature").
+
+A comparison or a `case` label is not a writer. Each writer must pass one of three rules, or the check fails and names the file, the line and the function:
+
+1. **It raises a signal.** Its function calls a signal entry point, or a function of the same package that does (the walk follows calls through the package). The entry points are the request-path emit (`accesssignal.Emit` and the browser sign-in recorders), the runtime refusal sink (`runtimesignal.Emit`), the report client (`securitysignalclient.Signal`), the gateway publish helper (`PublishEdgeRefusal`), the sealed break-glass refusal record and the remote agent refusal sink. A writer that calls a refusal callback passed in by its caller passes when every caller raises a signal.
+2. **It is a no-principal guard.** The `if` around it tests a principal read from the request context (`auth.UserFromContext` and its relatives), or a value read from that principal such as `principal.OwningUserID()`. The request already passed the authentication middleware, which signalled any refused credential. These guards are counted per file in `noPrincipalGuards` of `scripts/ci/check-authn-refusal-signals.exemptions.json`, so a new one is a reviewed change of a count.
+3. **It is exempt.** The exemption file names its file and function with a `reason` from a closed set and a `note`:
+   - `no_principal_guard`: as rule 2, where the scanner cannot see the principal read (an author id passed into a repository);
+   - `prompt_not_refusal`: the answer asks for a credential and refuses nothing (a locked shared link asking for its password);
+   - `mtls_peer_precondition`: a condition that the mutual-TLS handshake of the listener already enforces;
+   - `upstream_status_mapping`: a table or function that maps another status to 401 or `Unauthenticated` (a provider's answer, a status-to-code map).
+
+The file's `helpers` list names functions that only build a refusal for their callers (for example `apierr.Unauthorized`, or the control plane's `workloadRefusal`): their own writers are not checked, and every call of them is checked as a writer instead.
+
+**Adding a refusal.** Call the signal entry point of your plane in the same function, or through a helper of the same package. Only when the answer is not an authentication refusal, add an exemption with one of the four reasons and a note that says why, and have it reviewed. An exemption or a helper that names a function the file no longer has, an exemption that covers no unsignalled writer, and a guard count that differs from the tree all fail the check, so the list cannot rot. `ci-go.yml` runs the check for a change to elitea-main or the sub-application host and `ci-gateway.yml` for a change to the gateway. Its fixtures (`scripts/ci/fixtures/authn-refusal/`) show one uncovered and one signalled writer of each kind.
+
+**Known gap.** The runtime content plane of elitea-main (the worker's content, credential redemption and HTTP action calls) answers `Unauthenticated` to a call without a verified worker certificate or without the execution claim the worker sends. These answers raise no signal yet and are exempt as `mtls_peer_precondition` until a follow-up story gives that plane a refusal sink.
+
 ### Security signal keys
 
 Five keys protect the signal ledger and what leaves it. None of them is stored in the database, and the chart renders no key material: each key is a file in a mounted Kubernetes Secret, and Elitea reads the file named by an environment variable. The key bootstrap tool in the elitea-main image creates each missing key Secret once and never changes an existing one (see [Security signal keys](/deployment/operations#security-signal-keys) in Day-2 operations). The chart runs it as a hook Job on every install and upgrade, mounts the Secrets into Elitea and the LLM gateway, and takes your own Secrets with `existingSecret` (see [The key bootstrap Job](/deployment/operations#the-key-bootstrap-job)).
