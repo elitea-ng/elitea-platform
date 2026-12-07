@@ -7,5 +7,5 @@ metadata:
     {{- include "otel-collector.labels" . | nindent 4 }}
 data:
   otel-collector-config.yaml: |
-{{ .Values.otelCollector.config | indent 4 }}
+{{ include "otel-collector.config" . | indent 4 }}
 {{- end }}

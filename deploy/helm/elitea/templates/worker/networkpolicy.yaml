@@ -2,8 +2,9 @@
 {{- $w := .Values.worker.networkPolicy }}
 {{- $egress := include "elitea.netpol.workerEgress" . }}
 {{- $sk := .Values.sandboxKubernetes }}
-# The worker pods listen on nothing and are only ever clients, so they admit no
-# inbound connection at all.
+# The worker pods are clients, except for their metrics port
+# (worker.metrics, ADR-0058 E8.9), which admits networkPolicies.metricsFrom
+# and nothing else; without metricsFrom they admit no inbound connection.
 #
 # Egress (#2951, worker.networkPolicy): the worker runs tenant-chosen toolkits
 # in-process, so its pod may open a connection only to the peers it needs:
@@ -42,6 +43,19 @@ spec:
     matchLabels:
       {{- include "elitea-worker.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: worker
+  {{- /*
+    The one inbound port (ADR-0058 E8.9): the metrics listener, from
+    networkPolicies.metricsFrom only. Empty: no rule, so nothing may connect
+    (a rule with an empty `from` would admit every source).
+  */}}
+  {{- if and (include "elitea-worker.metricsEnabled" .) .Values.networkPolicies.metricsFrom }}
+  ingress:
+    - ports:
+        - port: {{ include "elitea-worker.metricsPort" . }}
+          protocol: TCP
+      from:
+        {{- toYaml .Values.networkPolicies.metricsFrom | nindent 8 }}
+  {{- end }}
   policyTypes:
     - Ingress
     {{- if $egress }}

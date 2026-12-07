@@ -1,0 +1,40 @@
+{{- if include "elitea.otelMtls" . }}
+{{- include "otel-collector.requireCertManager" . }}
+{{- $m := .Values.otelCollector.mtls }}
+# OTLP over gRPC with mTLS (ADR-0058 §11, E8.6b1): the collector's server
+# certificate and one client certificate per exporting component, all from the
+# INTERNAL issuer (certManager.issuers.internal, private to this release), so
+# the collector verifies every client against the ca.crt of its own Secret.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "otel-collector.serverSecretName" . }}
+  labels:
+    {{- include "otel-collector.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "otel-collector.serverSecretName" . }}
+  duration: {{ $m.duration | default "2160h" }}
+  renewBefore: {{ $m.renewBefore | default "720h" }}
+  isCA: false
+  usages:
+    - server auth
+  dnsNames:
+    # The host the exporters dial (elitea.otelEndpoint).
+    - {{ include "otel-collector.fullname" . }}
+    - {{ include "otel-collector.fullname" . }}.{{ .Release.Namespace }}.svc
+    - {{ include "otel-collector.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    {{- include "elitea.issuerRef" (dict "ctx" $ "ref" $m.issuerRef "ca" "internal") | nindent 4 }}
+    group: cert-manager.io
+{{- /* With global.otelEndpoint the components export elsewhere: no client certificates. */}}
+{{- if include "elitea.otelMtlsClients" . }}
+{{- range $component, $_ := (include "elitea.otelClientComponents" . | fromJson) }}
+---
+{{ include "elitea.otelClientCertificate" (dict "ctx" $ "component" $component) }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,18 @@
+[package]
+name = "elitea-metrics"
+description = "The Prometheus text endpoint of the platform's Rust processes (ADR-0058 §11, E8.9): a registry of closed-label counters and histograms, the text encoder, and a bounded read-only GET /metrics listener."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The listener only: TCP, timeouts, the connection cap. No HTTP stack: the
+# endpoint answers one request line and closes.
+tokio = { version = "1.54.1", features = ["io-util", "net", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true

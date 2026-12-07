@@ -271,10 +271,34 @@ The collector runs as non-root on a read-only root filesystem (`otelCollector.se
 The chart sets each component's `OTEL_EXPORTER_OTLP_ENDPOINT` (elitea-main, the scheduler, the LLM gateway, DeepWiki, Inventory, elitea-vector and the worker) where you have not set it or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_SDK_DISABLED`:
 
 1. `global.otelEndpoint`, when set;
-2. else the bundled collector, `http://<collector fullname>:4318`, when `otelCollector.enabled`;
+2. else the bundled collector, `http://<collector fullname>:4318`, when `otelCollector.enabled` (`https://<collector fullname>:4317` with `otelCollector.mtls.enabled`, see below);
 3. else `OTEL_SDK_DISABLED=true`, so no component exports to `localhost`. The gateway does not read that variable; with no endpoint it exports nothing.
 
 The worker has no free-form env block, so it always gets this value. The document extractor, the sidecar container in the worker pod, gets the same value as the worker and reaches the collector through the pod's network.
+
+### Client certificates to the collector
+
+Telemetry from a service to the collector is an internal hop, so the collector can require OTLP over gRPC with a client certificate. `otelCollector.mtls.enabled` turns it on; it is `false` in this release, and stays off until every exporter of the platform speaks OTLP/gRPC with a certificate (a later release turns the default on). With it on:
+
+- The chart issues the collector's server certificate and one client certificate per exporting component (elitea-main, the scheduler, the LLM gateway, the worker, DeepWiki, Inventory, elitea-vector and the egress proxy; the DeepWiki and Inventory host and engine containers share their pod's), all from the internal issuer (`certManager.issuers.internal`, or `otelCollector.mtls.issuerRef`). It needs cert-manager: without the `cert-manager.io/v1` API the render fails and names `certManager.issuers.create`.
+- The collector's gRPC receiver (4317) requires a client certificate that chains to that CA. The collector re-reads its server certificate every `otelCollector.mtls.reloadInterval` (1h); it reads the client CA at start, so a new internal CA needs a collector restart.
+- Every component exports to `https://<collector fullname>:4317`, with `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` and `OTEL_EXPORTER_OTLP_CLIENT_KEY` pointing at its Secret, mounted at `otelCollector.mtls.clientMountPath` (`/etc/elitea/otel-client`).
+- The plain HTTP port (4318) stays for elitea-main's browser-trace relay alone, through `ELITEA_TRACING_COLLECTOR_ENDPOINT`. The relay forwards what a signed-in browser posted; it is not a service exporting its own telemetry. The collector's NetworkPolicy admits 4317 from the exporting pods and 4318 from elitea-main only.
+
+| Value | Default | Meaning |
+|---|---|---|
+| `otelCollector.mtls.enabled` | `false` | Require a client certificate on the collector's gRPC receiver, and move every exporter to it. |
+| `otelCollector.mtls.issuerRef` | empty | `{name, kind}` of another issuer. Empty: `certManager.issuers.internal`. |
+| `otelCollector.mtls.duration` / `renewBefore` | `2160h` / `720h` | Lifetime of each certificate, and how long before expiry cert-manager renews it. |
+| `otelCollector.mtls.reloadInterval` | `1h` | How often the collector re-reads its server certificate and key. |
+| `otelCollector.mtls.clientMountPath` | `/etc/elitea/otel-client` | Where each exporting container mounts its certificate. |
+| `otelCollector.mtls.defaultMode` | `0444` | File mode of the mounted certificate Secrets. The pods run as non-root without an `fsGroup`, so the read bit for other users is the one that reaches them. Set `podSecurityContext.fsGroup` and lower this to `0440` to tighten it. |
+
+With `global.otelEndpoint` set, the components export to that collector instead, so the chart gives them no client certificate, none of the three variables and no relay override; the bundled collector still requires a certificate from anything that reaches it.
+
+With the switch on, the chart reads `otelCollector.config` and writes it back with the TLS block added, so its comments and key order are not kept in the rendered ConfigMap (values are).
+
+cert-manager renews each Secret in place. The collector reloads its files; an exporting pod picks up its renewed pair at its next restart, so roll the workloads within `renewBefore` of a renewal (any upgrade does).
 
 ### Trace sampling and the caller's trace
 
@@ -342,6 +366,22 @@ Each carries the labels `http_method`, `http_route` (the registered route patter
 The metrics are read locally from the listener and are never sent anywhere, so `OTEL_SDK_DISABLED` and the OTLP endpoint do not affect them: those two govern trace export only.
 
 The LLM gateway serves its own Prometheus text on `GET /metrics` of its listener: requests, latency and refusals by route class and reason, guardrail outcomes, and requests, errors and latency by provider and by model, prompt and completion tokens, time to first token of streamed responses and guardrail latency by stage. The `model` label is limited to the global model catalogue (`gateway.gateway_models`) and to 500 distinct names per replica; any other model is `other`. No gateway series is labelled by user, project, agent, key or prompt. The families, their labels and buckets are listed in [Gateway metrics](/admin/llm-proxy#gateway-metrics).
+
+### Agent worker metrics
+
+The agent worker serves Prometheus text on `GET /metrics` at `ELITEA_WORKER_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `worker.metrics.port` (9464) and declares the container port `metrics`; `worker.metrics.enabled: false` turns it off. The worker's NetworkPolicy admits that port from `networkPolicies.metricsFrom` and nothing else, so with `metricsFrom` empty nothing can scrape it. The listener is plain HTTP like every metrics port, read-only, and caps its connections, request size and time.
+
+| Series | Type | Labels |
+|---|---|---|
+| `elitea_worker_commands_claimed_total` | counter | none (claims elitea-main accepted; a redelivery it routes to retry or recovery is not counted) |
+| `elitea_worker_command_claim_failures_total` | counter | none |
+| `elitea_worker_command_queue_wait_seconds` | histogram | none (the time from the command's publication on the stream to its accepted claim) |
+| `elitea_worker_run_duration_seconds` | histogram | `outcome` |
+| `elitea_worker_tool_calls_total` | counter | `tool_class`, `outcome` |
+| `elitea_worker_sandbox_starts_total` | counter | none |
+| `elitea_worker_sandbox_failures_total` | counter | `reason` |
+
+Every label is a closed list, and every series exists at zero from the first scrape. `outcome` is `ok`, `failed`, `cancelled`, `timeout`, `refused` (a run refused before any model call: an unsupported capability, invalid input, a limit, a broken composition) or `other` (a run handed to recovery, or one the worker stopped before it ended, at shutdown for example). A sandbox start is counted once per submission, and a submission that elitea-main refuses to authorize or that is invalid counts as a failure too. `tool_class` is `builtin`, `toolkit`, `code`, `mcp` or `other` (today the worker tells its own built-in tools and the code sandbox apart by name; toolkit and MCP tools carry names their owners chose and count as `other`, so the `toolkit` and `mcp` series stay at zero for now: watch `other` for them); a tool result with an `error` member counts as `failed`, any other as `ok`, so a tool series is never `cancelled`, `timeout` or `refused` (those classes are the run's). `reason` is `invalid`, `authorization`, `rejected`, `deadline_exceeded`, `unavailable`, `resource_exhausted`, `permission_denied`, `failed_precondition`, `invalid_receipt` or `other`. No series is labelled by user, project, run, execution, tenant or agent.
 
 ## Export audit evidence to a SIEM
 

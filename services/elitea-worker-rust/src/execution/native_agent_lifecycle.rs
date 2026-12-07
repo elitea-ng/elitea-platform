@@ -165,19 +165,22 @@ where
             retryable = tracing::field::Empty,
             terminal_sequence = tracing::field::Empty,
         );
-        let operation: OwnedFuture<AgentAuthorizedLifecycleCompletion> = Box::pin(
-            execute_owned(
-                run,
-                native_factory,
-                connector,
-                control,
-                retirer,
-                clock,
-                max_output_sessions,
-                terminal_recovery,
-            )
-            .instrument(span.clone()),
-        );
+        // ADR-0058 E8.9: the run's duration under the outcome class
+        // finish_after_stream_owned notes.
+        let operation: OwnedFuture<AgentAuthorizedLifecycleCompletion> =
+            Box::pin(crate::metrics::time_run(Box::pin(
+                execute_owned(
+                    run,
+                    native_factory,
+                    connector,
+                    control,
+                    retirer,
+                    clock,
+                    max_output_sessions,
+                    terminal_recovery,
+                )
+                .instrument(span.clone()),
+            )));
         Box::pin(async move {
             let completion = operation.await;
             match completion.disposition() {
@@ -1672,6 +1675,7 @@ where
             run.deadline_unix_millis(),
         ));
     }
+    crate::metrics::note_run_outcome(crate::metrics::run_outcome(failure));
     let selection = failure.map_or(successful_terminal, FreshAgentTerminalSelection::Failure);
     let completion = Box::pin(run.finish_terminal(
         selection,

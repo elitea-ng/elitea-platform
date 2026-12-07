@@ -75,6 +75,10 @@ spec:
         - port: {{ include "elitea-main.runtimePort" .Values.main.runtime.listeners.controlAddress }}
           protocol: TCP
     {{- end }}
+    {{- if include "elitea.otelMtls" . }}
+    # The bundled OTel collector's gRPC port (otelCollector.mtls.enabled).
+    {{- include "elitea.netpol.otelEgress" . | nindent 4 }}
+    {{- end }}
     - to:
         - namespaceSelector:
             matchLabels:

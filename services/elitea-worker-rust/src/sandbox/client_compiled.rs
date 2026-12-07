@@ -77,82 +77,86 @@ impl SandboxClient {
         bundle: Option<&crate::sandbox::dependency_bundle::DependencyBundle>,
         intent: Option<&[u8]>,
     ) -> Result<SandboxOutcome, SandboxCallError> {
-        if intent.is_some_and(|bytes| bytes.is_empty() || bytes.len() > 16 * 1024) {
-            return Err(SandboxCallError::Invalid);
-        }
-        selected
-            .control
-            .binding
-            .validate_job(job)
-            .map_err(|_| SandboxCallError::Invalid)?;
-        selected
-            .descriptor
-            .validate(&selected.control)
-            .map_err(|_| SandboxCallError::Invalid)?;
-        if bundle.is_some_and(|bundle| !job.matches_bundle(bundle) || bundle.native().is_none())
-            || job.dependency_bundle_root().is_some() != bundle.is_some()
-        {
-            return Err(SandboxCallError::Invalid);
-        }
-        // Every retry observes the exact original Execute before renewed content authority.
-        let observed = Box::pin(self.send_execute_snapshot(
-            control,
-            authorization.clone(),
-            native_authorization.clone(),
-            job,
-            selected,
-            bundle,
-            ExecuteStage::Reconcile,
-            None,
-        ))
-        .await?;
-        if !observed.needs_admission {
-            return decode_execution(observed);
-        }
-        if !empty_pending(&observed) || observed.native_hydration_ready {
-            return Err(SandboxCallError::InvalidReceipt);
-        }
-        if let Some(bundle) = bundle {
-            for index in 0..=bundle.file_count() {
-                let imported = Box::pin(self.send_execute_snapshot(
-                    control,
-                    authorization.clone(),
-                    native_authorization.clone(),
-                    job,
-                    selected,
-                    Some(bundle),
-                    ExecuteStage::Index(
-                        u32::try_from(index).map_err(|_| SandboxCallError::Invalid)?,
-                    ),
-                    intent,
-                ))
-                .await?;
-                if imported.needs_admission {
-                    return Err(SandboxCallError::InvalidReceipt);
-                }
-                if !empty_pending(&imported) {
-                    return decode_execution(imported);
-                }
-                if imported.native_hydration_ready {
-                    break;
-                }
-                if index == bundle.file_count() {
-                    return Err(SandboxCallError::InvalidReceipt);
+        // ADR-0058 E8.9: the compiled-snapshot submission is metered here, once.
+        crate::metrics::meter_sandbox(Box::pin(async move {
+            if intent.is_some_and(|bytes| bytes.is_empty() || bytes.len() > 16 * 1024) {
+                return Err(SandboxCallError::Invalid);
+            }
+            selected
+                .control
+                .binding
+                .validate_job(job)
+                .map_err(|_| SandboxCallError::Invalid)?;
+            selected
+                .descriptor
+                .validate(&selected.control)
+                .map_err(|_| SandboxCallError::Invalid)?;
+            if bundle.is_some_and(|bundle| !job.matches_bundle(bundle) || bundle.native().is_none())
+                || job.dependency_bundle_root().is_some() != bundle.is_some()
+            {
+                return Err(SandboxCallError::Invalid);
+            }
+            // Every retry observes the exact original Execute before renewed content authority.
+            let observed = Box::pin(self.send_execute_snapshot(
+                control,
+                authorization.clone(),
+                native_authorization.clone(),
+                job,
+                selected,
+                bundle,
+                ExecuteStage::Reconcile,
+                None,
+            ))
+            .await?;
+            if !observed.needs_admission {
+                return decode_execution(observed);
+            }
+            if !empty_pending(&observed) || observed.native_hydration_ready {
+                return Err(SandboxCallError::InvalidReceipt);
+            }
+            if let Some(bundle) = bundle {
+                for index in 0..=bundle.file_count() {
+                    let imported = Box::pin(self.send_execute_snapshot(
+                        control,
+                        authorization.clone(),
+                        native_authorization.clone(),
+                        job,
+                        selected,
+                        Some(bundle),
+                        ExecuteStage::Index(
+                            u32::try_from(index).map_err(|_| SandboxCallError::Invalid)?,
+                        ),
+                        intent,
+                    ))
+                    .await?;
+                    if imported.needs_admission {
+                        return Err(SandboxCallError::InvalidReceipt);
+                    }
+                    if !empty_pending(&imported) {
+                        return decode_execution(imported);
+                    }
+                    if imported.native_hydration_ready {
+                        break;
+                    }
+                    if index == bundle.file_count() {
+                        return Err(SandboxCallError::InvalidReceipt);
+                    }
                 }
             }
-        }
-        let response = Box::pin(self.send_execute_snapshot(
-            control,
-            authorization,
-            native_authorization,
-            job,
-            selected,
-            bundle,
-            ExecuteStage::Dispatch,
-            intent,
-        ))
-        .await?;
-        decode_execution(response)
+            let response = Box::pin(self.send_execute_snapshot(
+                control,
+                authorization,
+                native_authorization,
+                job,
+                selected,
+                bundle,
+                ExecuteStage::Dispatch,
+                intent,
+            ))
+            .await?;
+            decode_execution(response)
+        }))
+        .await
     }
 
     #[allow(clippy::too_many_arguments)] // Preserve independently renewed Execute, selected-root Read, and native Content authority.

@@ -721,7 +721,18 @@ where
         let decision = self
             .control
             .claim_agent_delivery(&verified, now_unix_millis)
-            .await?;
+            .await;
+        // ADR-0058 E8.9: claims, claim failures and the queue wait.
+        // Only an accepted claim counts: a redelivery Main routes to retry or
+        // recovery is not a second claim of the command.
+        crate::metrics::record_claim(
+            crate::metrics::claim_record(&decision, |decision| {
+                matches!(decision, AgentClaimDecision::Accepted(_))
+            }),
+            &delivery.coordinates().reply,
+            now_unix_millis,
+        );
+        let decision = decision?;
         self.route_claim_decision(delivery, verified, decision)
             .await
     }
@@ -743,11 +754,22 @@ where
                 .await
                 .map(CheckpointDeliveryRoute::Ordinary);
         }
-        match self
+        let decision = self
             .control
             .claim_agent_checkpoint_delivery(&verified, now_unix_millis)
-            .await?
-        {
+            .await;
+        crate::metrics::record_claim(
+            crate::metrics::claim_record(&decision, |decision| {
+                matches!(
+                    decision,
+                    CheckpointClaimDecision::Ordinary(ordinary)
+                        if matches!(**ordinary, AgentClaimDecision::Accepted(_))
+                )
+            }),
+            &delivery.coordinates().reply,
+            now_unix_millis,
+        );
+        match decision? {
             CheckpointClaimDecision::Inspect(inspection) => Ok(CheckpointDeliveryRoute::Inspect(
                 Box::new(CheckpointAgentDelivery {
                     delivery,

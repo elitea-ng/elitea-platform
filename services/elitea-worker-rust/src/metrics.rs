@@ -1,0 +1,839 @@
+//! The worker's Prometheus series (ADR-0058 §11, E8.9).
+//!
+//! Served by `elitea-metrics` on `ELITEA_WORKER_METRICS_ADDR` (off, and
+//! nothing bound, when it is unset). Every label is a closed enumeration and
+//! every series is registered at start, so each one exists at zero from the
+//! first scrape and recording is one atomic add on a pre-built handle:
+//!
+//! - commands claimed and claim failures, and the queue wait (stream publish
+//!   time to claim) — recorded where a verified delivery is claimed
+//!   (`execution::agent_delivery`);
+//! - run duration by outcome class — the native run lifecycle
+//!   (`execution::native_agent_lifecycle`), which decides the terminal;
+//! - tool calls by tool class and outcome class — every tool result the
+//!   native agent stream yields (`agents::runtime`);
+//! - sandbox starts and failures by reason — metered once at each public
+//!   submission entry point of `sandbox::client` (plain, with dependencies,
+//!   whole code, compiled snapshot), so an authorization refusal or an
+//!   invalid job counts as a failure too.
+//!
+//! No series carries a user, project, run, execution, tenant or agent: the
+//! registry refuses those label names (`elitea_metrics::FORBIDDEN_LABELS`).
+
+use std::cell::Cell;
+use std::future::Future;
+use std::net::SocketAddr;
+use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+use elitea_metrics::{Counter, DURATION_SECONDS_BUCKETS, Histogram, Registry};
+
+use crate::protocol::output::RuntimeFailureKind;
+use crate::sandbox::client::SandboxCallError;
+
+/// The listener address, `ip:port`. Unset or empty: no listener.
+pub const METRICS_ADDR_ENV: &str = "ELITEA_WORKER_METRICS_ADDR";
+
+/// How a run, or a tool call, ended. Anything not named maps to `other`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OutcomeClass {
+    Ok,
+    Failed,
+    Cancelled,
+    Timeout,
+    Refused,
+    Other,
+}
+
+impl OutcomeClass {
+    pub const ALL: [Self; 6] = [
+        Self::Ok,
+        Self::Failed,
+        Self::Cancelled,
+        Self::Timeout,
+        Self::Refused,
+        Self::Other,
+    ];
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Failed => "failed",
+            Self::Cancelled => "cancelled",
+            Self::Timeout => "timeout",
+            Self::Refused => "refused",
+            Self::Other => "other",
+        }
+    }
+
+    const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// The kind of tool a call went to; never the tool's own name.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ToolClass {
+    Builtin,
+    Toolkit,
+    Code,
+    Mcp,
+    Other,
+}
+
+impl ToolClass {
+    pub const ALL: [Self; 5] = [
+        Self::Builtin,
+        Self::Toolkit,
+        Self::Code,
+        Self::Mcp,
+        Self::Other,
+    ];
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Builtin => "builtin",
+            Self::Toolkit => "toolkit",
+            Self::Code => "code",
+            Self::Mcp => "mcp",
+            Self::Other => "other",
+        }
+    }
+
+    const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+/// Why a sandbox submission failed, from the submission's own error.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SandboxFailure {
+    Invalid,
+    Authorization,
+    Rejected,
+    DeadlineExceeded,
+    Unavailable,
+    ResourceExhausted,
+    PermissionDenied,
+    FailedPrecondition,
+    InvalidReceipt,
+    Other,
+}
+
+impl SandboxFailure {
+    pub const ALL: [Self; 10] = [
+        Self::Invalid,
+        Self::Authorization,
+        Self::Rejected,
+        Self::DeadlineExceeded,
+        Self::Unavailable,
+        Self::ResourceExhausted,
+        Self::PermissionDenied,
+        Self::FailedPrecondition,
+        Self::InvalidReceipt,
+        Self::Other,
+    ];
+
+    /// The gRPC status this reason mirrors (a failed submission's status),
+    /// if it is one.
+    const fn status(self) -> Option<tonic::Code> {
+        match self {
+            Self::DeadlineExceeded => Some(tonic::Code::DeadlineExceeded),
+            Self::Unavailable => Some(tonic::Code::Unavailable),
+            Self::ResourceExhausted => Some(tonic::Code::ResourceExhausted),
+            Self::PermissionDenied => Some(tonic::Code::PermissionDenied),
+            Self::FailedPrecondition => Some(tonic::Code::FailedPrecondition),
+            _ => None,
+        }
+    }
+
+    /// The `reason` label value. A reason that mirrors a gRPC status is
+    /// labelled with that status's own name (tonic's `Code`, in snake case:
+    /// `deadline_exceeded`), so the label cannot drift from the status, and
+    /// it is a metric label value, not a fault code. Named `label`, not
+    /// `as_str`, because it builds an owned `String` (Rust's `as_` prefix is
+    /// for free borrowed views, like the other enums' `as_str`).
+    #[must_use]
+    pub fn label(self) -> String {
+        if let Some(code) = self.status() {
+            return snake_case(&format!("{code:?}"));
+        }
+        match self {
+            Self::Invalid => "invalid",
+            Self::Authorization => "authorization",
+            Self::Rejected => "rejected",
+            Self::InvalidReceipt => "invalid_receipt",
+            _ => "other",
+        }
+        .to_owned()
+    }
+
+    const fn index(self) -> usize {
+        self as usize
+    }
+}
+
+const OUTCOME_LABEL: &[&str] = &["outcome"];
+const TOOL_LABELS: &[&str] = &["tool_class", "outcome"];
+const REASON_LABEL: &[&str] = &["reason"];
+
+/// Every worker series, with its pre-built handles.
+pub struct WorkerMetrics {
+    registry: Arc<Registry>,
+    commands_claimed: Counter,
+    claim_failures: Counter,
+    queue_wait: Histogram,
+    run_duration: Vec<Histogram>,
+    tool_calls: Vec<Counter>,
+    sandbox_starts: Counter,
+    sandbox_failures: Vec<Counter>,
+}
+
+impl Default for WorkerMetrics {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WorkerMetrics {
+    #[must_use]
+    pub fn new() -> Self {
+        let mut registry = Registry::new();
+        let commands_claimed = registry.counter(
+            "elitea_worker_commands_claimed_total",
+            "Verified agent commands this worker claimed (accepted claims; a redelivery routed to retry or recovery is not a claim).",
+            &[],
+            &[],
+        );
+        let claim_failures = registry.counter(
+            "elitea_worker_command_claim_failures_total",
+            "Claims of a verified agent command that failed (the delivery is retried).",
+            &[],
+            &[],
+        );
+        let queue_wait = registry.histogram(
+            "elitea_worker_command_queue_wait_seconds",
+            "Time from the command's publication on the stream to its claim.",
+            DURATION_SECONDS_BUCKETS,
+            &[],
+            &[],
+        );
+        let run_duration = OutcomeClass::ALL
+            .iter()
+            .map(|outcome| {
+                registry.histogram(
+                    "elitea_worker_run_duration_seconds",
+                    "Duration of a native run, from its start to its terminal, by outcome class.",
+                    DURATION_SECONDS_BUCKETS,
+                    OUTCOME_LABEL,
+                    &[outcome.as_str()],
+                )
+            })
+            .collect();
+        let mut tool_calls = Vec::with_capacity(ToolClass::ALL.len() * OutcomeClass::ALL.len());
+        for tool in ToolClass::ALL {
+            for outcome in OutcomeClass::ALL {
+                tool_calls.push(registry.counter(
+                    "elitea_worker_tool_calls_total",
+                    "Tool calls of native runs, by tool class and outcome class. Toolkit and MCP tools are not told apart yet and count as tool_class=\"other\"; a tool result is ok or failed.",
+                    TOOL_LABELS,
+                    &[tool.as_str(), outcome.as_str()],
+                ));
+            }
+        }
+        let sandbox_starts = registry.counter(
+            "elitea_worker_sandbox_starts_total",
+            "Code sandbox jobs this worker submitted to a supervisor.",
+            &[],
+            &[],
+        );
+        let sandbox_failures = SandboxFailure::ALL
+            .iter()
+            .map(|reason| {
+                registry.counter(
+                    "elitea_worker_sandbox_failures_total",
+                    "Code sandbox submissions that failed, by reason.",
+                    REASON_LABEL,
+                    &[reason.label().as_str()],
+                )
+            })
+            .collect();
+        Self {
+            registry: Arc::new(registry),
+            commands_claimed,
+            claim_failures,
+            queue_wait,
+            run_duration,
+            tool_calls,
+            sandbox_starts,
+            sandbox_failures,
+        }
+    }
+
+    /// The registry the listener serves.
+    #[must_use]
+    pub fn registry(&self) -> &Arc<Registry> {
+        &self.registry
+    }
+
+    /// A claim succeeded, `queue_wait` after the command was published.
+    pub fn command_claimed(&self, queue_wait: Option<Duration>) {
+        self.commands_claimed.inc();
+        if let Some(wait) = queue_wait {
+            self.queue_wait.observe_duration(wait);
+        }
+    }
+
+    /// A claim failed.
+    pub fn claim_failed(&self) {
+        self.claim_failures.inc();
+    }
+
+    /// A run reached its terminal.
+    pub fn run_finished(&self, outcome: OutcomeClass, duration: Duration) {
+        if let Some(histogram) = self.run_duration.get(outcome.index()) {
+            histogram.observe_duration(duration);
+        }
+    }
+
+    /// A tool call returned.
+    pub fn tool_call(&self, tool: ToolClass, outcome: OutcomeClass) {
+        let index = tool.index() * OutcomeClass::ALL.len() + outcome.index();
+        if let Some(counter) = self.tool_calls.get(index) {
+            counter.inc();
+        }
+    }
+
+    /// A sandbox job was submitted.
+    pub fn sandbox_started(&self) {
+        self.sandbox_starts.inc();
+    }
+
+    /// A sandbox submission failed.
+    pub fn sandbox_failed(&self, reason: SandboxFailure) {
+        if let Some(counter) = self.sandbox_failures.get(reason.index()) {
+            counter.inc();
+        }
+    }
+}
+
+static GLOBAL: OnceLock<WorkerMetrics> = OnceLock::new();
+
+/// The process's series. Recording is cheap whether or not a listener runs.
+#[must_use]
+pub fn global() -> &'static WorkerMetrics {
+    GLOBAL.get_or_init(WorkerMetrics::new)
+}
+
+/// Start the listener on `address` for `metrics`. `None` or an empty address:
+/// no listener, nothing bound.
+///
+/// # Errors
+///
+/// Returns the parse or bind error of the address.
+pub async fn start(
+    address: Option<&str>,
+    metrics: &WorkerMetrics,
+) -> std::io::Result<Option<(SocketAddr, tokio::task::JoinHandle<()>)>> {
+    let Some(address) = address.map(str::trim).filter(|address| !address.is_empty()) else {
+        return Ok(None);
+    };
+    let listener = elitea_metrics::bind(address).await?;
+    let local = listener.local_addr()?;
+    let task = tokio::spawn(elitea_metrics::serve(
+        listener,
+        Arc::clone(metrics.registry()),
+    ));
+    Ok(Some((local, task)))
+}
+
+/// Start the process's listener from `ELITEA_WORKER_METRICS_ADDR`. A bad or
+/// busy address is logged and the worker serves on without metrics: the
+/// series are an operator's view, never a reason to stop taking work.
+pub(crate) async fn start_from_env() {
+    let address = std::env::var(METRICS_ADDR_ENV).ok();
+    match start(address.as_deref(), global()).await {
+        Ok(Some((local, _task))) => {
+            tracing::info!(event = "worker_metrics_listener_started", address = %local);
+        }
+        Ok(None) => {}
+        Err(error) => {
+            tracing::error!(
+                event = "worker_metrics_listener_failed",
+                reason = ?error.kind(),
+                "the metrics listener did not start; the worker serves without it"
+            );
+        }
+    }
+}
+
+/// The queue wait of a delivery: now minus the stream's publish timestamp in
+/// its `JetStream` ack subject (`$JS.ACK.<stream>.<consumer>.<delivered>.
+/// <stream seq>.<consumer seq>.<timestamp ns>.<pending>`, with an optional
+/// domain and account hash in front). `None` when the subject has no
+/// readable timestamp; zero when the clocks disagree.
+#[must_use]
+pub fn queue_wait_from_reply(reply: &str, now_unix_millis: i64) -> Option<Duration> {
+    let tokens = reply
+        .strip_prefix("$JS.ACK.")?
+        .split('.')
+        .collect::<Vec<_>>();
+    let offset = match tokens.len() {
+        7 => 0,
+        9 | 10 => 2,
+        _ => return None,
+    };
+    let published_nanos: u64 = tokens.get(offset + 5)?.parse().ok()?;
+    let now_nanos = u64::try_from(now_unix_millis)
+        .ok()?
+        .checked_mul(1_000_000)?;
+    Some(Duration::from_nanos(
+        now_nanos.saturating_sub(published_nanos),
+    ))
+}
+
+/// What one claim RPC means for the claim series.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ClaimRecord {
+    /// Main accepted the claim: this worker now runs the command.
+    Accepted,
+    /// Main answered with another decision (retry later, an active lease,
+    /// recovery, a terminal ack): a redelivery, not a claim. Not counted.
+    NotAClaim,
+    /// The claim RPC failed; the delivery is retried.
+    Failed,
+}
+
+/// Classify a claim RPC's result: `accepted` says whether its decision is the
+/// accepting one.
+pub(crate) fn claim_record<T, E>(result: &Result<T, E>, accepted: fn(&T) -> bool) -> ClaimRecord {
+    match result {
+        Ok(decision) if accepted(decision) => ClaimRecord::Accepted,
+        Ok(_) => ClaimRecord::NotAClaim,
+        Err(_) => ClaimRecord::Failed,
+    }
+}
+
+impl WorkerMetrics {
+    /// Record one claim RPC of the delivery whose ack subject is `reply`.
+    /// Only an accepted claim counts and observes the queue wait, so a
+    /// redelivered command is neither a second claim nor a second wait.
+    pub(crate) fn record_claim(&self, record: ClaimRecord, reply: &str, now_unix_millis: i64) {
+        match record {
+            ClaimRecord::Accepted => {
+                self.command_claimed(queue_wait_from_reply(reply, now_unix_millis));
+            }
+            ClaimRecord::NotAClaim => {}
+            ClaimRecord::Failed => self.claim_failed(),
+        }
+    }
+}
+
+/// Record one claim RPC on the process-wide metrics.
+pub(crate) fn record_claim(record: ClaimRecord, reply: &str, now_unix_millis: i64) {
+    global().record_claim(record, reply, now_unix_millis);
+}
+
+/// Meter one sandbox submission: a start, and a failure by reason when it
+/// fails (ADR-0058 E8.9). Each public submission entry point wraps itself in
+/// this exactly once.
+///
+/// The submission comes boxed, so this wrapper (and the one below) holds a
+/// pointer, never a copy of the submission future: a debug build would
+/// otherwise keep several copies of it on the stack while it is built, inside
+/// recursive sub-agent and pipeline execution with a bounded stack.
+pub(crate) async fn meter_sandbox<T, F>(submission: Pin<Box<F>>) -> Result<T, SandboxCallError>
+where
+    F: Future<Output = Result<T, SandboxCallError>> + ?Sized,
+{
+    meter_sandbox_on(global(), submission).await
+}
+
+async fn meter_sandbox_on<T, F>(
+    metrics: &WorkerMetrics,
+    submission: Pin<Box<F>>,
+) -> Result<T, SandboxCallError>
+where
+    F: Future<Output = Result<T, SandboxCallError>> + ?Sized,
+{
+    metrics.sandbox_started();
+    let result = submission.await;
+    if let Err(error) = &result {
+        metrics.sandbox_failed(sandbox_failure(error));
+    }
+    result
+}
+
+/// The class of a tool, by the names the worker itself serves. Toolkit and
+/// MCP tools carry operator-chosen names, so they read as `other` unless a
+/// later change threads their origin through.
+#[must_use]
+pub fn tool_class(name: &str) -> ToolClass {
+    const BUILTIN: &[&str] = &[
+        crate::agents::internal_tools::ASK_USER_TOOL_NAME,
+        crate::agents::internal_tools::SKILLS_BUILDER_TOOL_NAME,
+        crate::agents::internal_tools::PROJECT_CONTEXT_BUILDER_TOOL_NAME,
+        crate::agents::internal_tools::DATA_ANALYSIS_TOOL_NAME,
+        crate::agents::internal_tools::IMAGE_GENERATION_TOOL_NAME,
+        crate::agents::internal_tools::PLANNER_TOOL_NAME,
+        crate::agents::internal_tools::LAZY_TOOLS_TOOL_NAME,
+        crate::agents::internal_tools::ATTACHMENTS_TOOL_NAME,
+        crate::agents::internal_tools::SUBAGENTS_TOOL_NAME,
+    ];
+    if name == "run_code" || name == crate::agents::internal_tools::CODE_SANDBOX_TOOL_NAME {
+        ToolClass::Code
+    } else if BUILTIN.contains(&name) {
+        ToolClass::Builtin
+    } else {
+        ToolClass::Other
+    }
+}
+
+/// The outcome of one tool result: an object with an `error` member failed.
+#[must_use]
+pub fn tool_outcome(response: &serde_json::Value) -> OutcomeClass {
+    if response
+        .as_object()
+        .is_some_and(|object| object.contains_key("error"))
+    {
+        OutcomeClass::Failed
+    } else {
+        OutcomeClass::Ok
+    }
+}
+
+/// Count the tool results of one agent event.
+pub(crate) fn observe_tool_results(event: &adk_rust::Event) {
+    for result in event.tool_results() {
+        global().tool_call(tool_class(result.name), tool_outcome(result.response));
+    }
+}
+
+/// The outcome class of a run's terminal: no failure is `ok`; a stop is
+/// `cancelled`; the deadline `timeout`; a request the worker refuses before
+/// any model call (an unsupported capability, invalid input, a limit, a
+/// broken composition) `refused`; every other failure `failed`.
+pub(crate) fn run_outcome(failure: Option<RuntimeFailureKind>) -> OutcomeClass {
+    match failure {
+        None => OutcomeClass::Ok,
+        Some(RuntimeFailureKind::Cancelled) => OutcomeClass::Cancelled,
+        Some(RuntimeFailureKind::DeadlineExceeded) => OutcomeClass::Timeout,
+        Some(kind) if refused(kind) => OutcomeClass::Refused,
+        Some(_) => OutcomeClass::Failed,
+    }
+}
+
+fn refused(kind: RuntimeFailureKind) -> bool {
+    matches!(
+        kind,
+        RuntimeFailureKind::UnsupportedCapability
+            | RuntimeFailureKind::IncompatibleVersion
+            | RuntimeFailureKind::InvalidInput
+            | RuntimeFailureKind::ExecutionInputLimit
+            | RuntimeFailureKind::ExecutionInputFieldLimit(_)
+            | RuntimeFailureKind::PipelineInputInvalid
+            | RuntimeFailureKind::PipelineChildInputTypeInvalid
+            | RuntimeFailureKind::PipelineNodeTypeNotAvailable
+            | RuntimeFailureKind::ApplicationCompositionInvalid
+            | RuntimeFailureKind::ApplicationCompositionTooLarge
+            | RuntimeFailureKind::PipelineInputLimit
+    )
+}
+
+/// `DeadlineExceeded` -> `deadline_exceeded`.
+fn snake_case(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    for (i, ch) in name.chars().enumerate() {
+        if ch.is_ascii_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// The reason label of a failed sandbox submission.
+#[must_use]
+pub fn sandbox_failure(error: &SandboxCallError) -> SandboxFailure {
+    use tonic::Code;
+    match error {
+        SandboxCallError::Invalid => SandboxFailure::Invalid,
+        SandboxCallError::Authorization(_) => SandboxFailure::Authorization,
+        SandboxCallError::Rejected => SandboxFailure::Rejected,
+        SandboxCallError::InvalidReceipt => SandboxFailure::InvalidReceipt,
+        SandboxCallError::Submission { code, .. } => match code {
+            Code::DeadlineExceeded => SandboxFailure::DeadlineExceeded,
+            Code::Unavailable => SandboxFailure::Unavailable,
+            Code::ResourceExhausted => SandboxFailure::ResourceExhausted,
+            Code::PermissionDenied | Code::Unauthenticated => SandboxFailure::PermissionDenied,
+            Code::FailedPrecondition => SandboxFailure::FailedPrecondition,
+            _ => SandboxFailure::Other,
+        },
+    }
+}
+
+tokio::task_local! {
+    static RUN_OUTCOME: Cell<OutcomeClass>;
+}
+
+/// Note the outcome class of the run being timed by [`time_run`]. Outside a
+/// timed run it does nothing.
+pub(crate) fn note_run_outcome(outcome: OutcomeClass) {
+    let _ = RUN_OUTCOME.try_with(|cell| cell.set(outcome));
+}
+
+/// Await one native run and record its duration under the outcome class the
+/// lifecycle noted (`other` when it noted none: a run closed for recovery).
+/// A run whose future is dropped before it ends (worker shutdown, an aborted
+/// task) is recorded too, as `other`, so every timed run is counted once.
+///
+/// The run comes boxed, so the timer holds a pointer, never a copy of the run
+/// future: runs nest (a sub-agent, a pipeline) on a bounded stack.
+pub(crate) async fn time_run<F: Future + ?Sized>(run: Pin<Box<F>>) -> F::Output {
+    time_run_on(global(), run).await
+}
+
+async fn time_run_on<F: Future + ?Sized>(metrics: &WorkerMetrics, run: Pin<Box<F>>) -> F::Output {
+    let mut guard = RunTimer {
+        metrics,
+        started: Instant::now(),
+        outcome: None,
+    };
+    let (output, outcome) = RUN_OUTCOME
+        .scope(Cell::new(OutcomeClass::Other), async move {
+            let output = run.await;
+            let outcome = RUN_OUTCOME
+                .try_with(Cell::get)
+                .unwrap_or(OutcomeClass::Other);
+            (output, outcome)
+        })
+        .await;
+    guard.outcome = Some(outcome);
+    output
+}
+
+/// Records the timed run when it is dropped: under the noted outcome when the
+/// run ended, as `other` when its future was dropped first.
+struct RunTimer<'a> {
+    metrics: &'a WorkerMetrics,
+    started: Instant,
+    outcome: Option<OutcomeClass>,
+}
+
+impl Drop for RunTimer<'_> {
+    fn drop(&mut self) {
+        self.metrics.run_finished(
+            self.outcome.unwrap_or(OutcomeClass::Other),
+            self.started.elapsed(),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn queue_wait_reads_the_ack_timestamp() {
+        let reply = "$JS.ACK.ELITEA_RT.worker-d.1.42.7.1700000000000000000.0";
+        assert_eq!(
+            queue_wait_from_reply(reply, 1_700_000_002_500),
+            Some(Duration::from_millis(2_500))
+        );
+        let domain = "$JS.ACK.hub.ACCHASH.ELITEA_RT.worker-d.1.42.7.1700000000000000000.0.rand";
+        assert_eq!(
+            queue_wait_from_reply(domain, 1_700_000_001_000),
+            Some(Duration::from_secs(1))
+        );
+        // A publish time ahead of this clock is zero, not a negative wait.
+        assert_eq!(
+            queue_wait_from_reply(reply, 1_699_999_999_000),
+            Some(Duration::ZERO)
+        );
+        assert_eq!(queue_wait_from_reply("$JS.ACK.a.b.1.2", 1), None);
+        assert_eq!(queue_wait_from_reply("_INBOX.x", 1), None);
+        assert_eq!(queue_wait_from_reply(reply, -1), None);
+    }
+
+    #[test]
+    fn run_outcomes_are_closed() {
+        assert_eq!(run_outcome(None), OutcomeClass::Ok);
+        assert_eq!(
+            run_outcome(Some(RuntimeFailureKind::Cancelled)),
+            OutcomeClass::Cancelled
+        );
+        assert_eq!(
+            run_outcome(Some(RuntimeFailureKind::DeadlineExceeded)),
+            OutcomeClass::Timeout
+        );
+        assert_eq!(
+            run_outcome(Some(RuntimeFailureKind::InvalidInput)),
+            OutcomeClass::Refused
+        );
+        assert_eq!(
+            run_outcome(Some(RuntimeFailureKind::PipelineToolFailed)),
+            OutcomeClass::Failed
+        );
+    }
+
+    #[test]
+    fn tools_classify_by_served_names_only() {
+        assert_eq!(tool_class("run_code"), ToolClass::Code);
+        assert_eq!(tool_class("ask_user"), ToolClass::Builtin);
+        assert_eq!(tool_class("github_create_issue"), ToolClass::Other);
+        assert_eq!(
+            tool_outcome(&serde_json::json!({"error": "x"})),
+            OutcomeClass::Failed
+        );
+        assert_eq!(
+            tool_outcome(&serde_json::json!({"result": 1})),
+            OutcomeClass::Ok
+        );
+        assert_eq!(tool_outcome(&serde_json::json!("text")), OutcomeClass::Ok);
+    }
+
+    #[test]
+    fn sandbox_status_reasons_are_labelled_with_the_status_name() {
+        let labels = SandboxFailure::ALL.map(SandboxFailure::label);
+        assert_eq!(
+            labels,
+            [
+                "invalid",
+                "authorization",
+                "rejected",
+                "deadline_exceeded",
+                "unavailable",
+                "resource_exhausted",
+                "permission_denied",
+                "failed_precondition",
+                "invalid_receipt",
+                "other",
+            ]
+        );
+    }
+
+    #[test]
+    fn sandbox_reasons_are_closed() {
+        assert_eq!(
+            sandbox_failure(&SandboxCallError::Rejected),
+            SandboxFailure::Rejected
+        );
+        assert_eq!(
+            sandbox_failure(&SandboxCallError::coded(tonic::Code::DeadlineExceeded)),
+            SandboxFailure::DeadlineExceeded
+        );
+        assert_eq!(
+            sandbox_failure(&SandboxCallError::coded(tonic::Code::Internal)),
+            SandboxFailure::Other
+        );
+    }
+
+    #[test]
+    fn only_an_accepted_claim_counts() {
+        let accepted = |decision: &bool| *decision;
+        assert_eq!(
+            claim_record::<bool, ()>(&Ok(true), accepted),
+            ClaimRecord::Accepted
+        );
+        assert_eq!(
+            claim_record::<bool, ()>(&Ok(false), accepted),
+            ClaimRecord::NotAClaim
+        );
+        assert_eq!(
+            claim_record::<bool, ()>(&Err(()), accepted),
+            ClaimRecord::Failed
+        );
+
+        let metrics = WorkerMetrics::new();
+        let reply = "$JS.ACK.ELITEA_RT.worker-d.1.42.7.1700000000000000000.0";
+        // Five redeliveries while another worker holds the lease, then the claim.
+        for _ in 0..5 {
+            metrics.record_claim(ClaimRecord::NotAClaim, reply, 1_700_000_009_000);
+        }
+        metrics.record_claim(ClaimRecord::Accepted, reply, 1_700_000_009_000);
+        metrics.record_claim(ClaimRecord::Failed, reply, 1_700_000_009_000);
+        assert_eq!(metrics.commands_claimed.get(), 1);
+        assert_eq!(metrics.queue_wait.count(), 1);
+        assert_eq!(metrics.claim_failures.get(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_sandbox_submission_is_metered_once_whatever_fails() {
+        let metrics = WorkerMetrics::new();
+        let ok: Result<u8, SandboxCallError> =
+            meter_sandbox_on(&metrics, Box::pin(async { Ok(1) })).await;
+        assert!(ok.is_ok());
+        // An authorization refusal before any supervisor call is still a failure.
+        let refused: Result<u8, SandboxCallError> = meter_sandbox_on(
+            &metrics,
+            Box::pin(async { Err(SandboxCallError::Rejected) }),
+        )
+        .await;
+        assert!(refused.is_err());
+        let invalid: Result<u8, SandboxCallError> =
+            meter_sandbox_on(&metrics, Box::pin(async { Err(SandboxCallError::Invalid) })).await;
+        assert!(invalid.is_err());
+        assert_eq!(metrics.sandbox_starts.get(), 3);
+        assert_eq!(
+            metrics.sandbox_failures[SandboxFailure::Rejected.index()].get(),
+            1
+        );
+        assert_eq!(
+            metrics.sandbox_failures[SandboxFailure::Invalid.index()].get(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_dropped_run_is_recorded_as_other() {
+        let metrics = WorkerMetrics::new();
+        let other = OutcomeClass::Other.index();
+        {
+            let run = time_run_on(&metrics, Box::pin(std::future::pending::<()>()));
+            let mut run = std::pin::pin!(run);
+            // Poll once so the run has started, then drop it unfinished.
+            let pending = std::future::poll_fn(|cx| {
+                std::task::Poll::Ready(run.as_mut().poll(cx).is_pending())
+            })
+            .await;
+            assert!(pending);
+        }
+        assert_eq!(metrics.run_duration[other].count(), 1);
+        time_run_on(
+            &metrics,
+            Box::pin(async {
+                note_run_outcome(OutcomeClass::Ok);
+            }),
+        )
+        .await;
+        assert_eq!(metrics.run_duration[OutcomeClass::Ok.index()].count(), 1);
+        assert_eq!(
+            metrics.run_duration[other].count(),
+            1,
+            "an ended run is recorded once"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_timed_run_records_the_noted_outcome() {
+        let metrics = global();
+        let before = metrics.run_duration[OutcomeClass::Cancelled.index()].count();
+        time_run(Box::pin(async {
+            note_run_outcome(OutcomeClass::Cancelled);
+        }))
+        .await;
+        assert_eq!(
+            metrics.run_duration[OutcomeClass::Cancelled.index()].count(),
+            before + 1
+        );
+        // Outside a timed run, noting does nothing (and does not panic).
+        note_run_outcome(OutcomeClass::Failed);
+    }
+}

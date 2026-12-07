@@ -2764,6 +2764,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-metrics"
+version = "0.1.0"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "elitea-model-client"
 version = "0.1.0"
 dependencies = [

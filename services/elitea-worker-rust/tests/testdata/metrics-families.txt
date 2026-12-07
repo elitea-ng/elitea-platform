@@ -1,0 +1,11 @@
+# The worker's metric families (ADR-0058 E8.9): name, type, label names
+# ("-" for none). tests/metrics_scrape.rs compares a live scrape to this list.
+# A change here is a change to what dashboards and alerts read: update the
+# observability docs (deployment/configuration.mdx) with it.
+elitea_worker_commands_claimed_total counter -
+elitea_worker_command_claim_failures_total counter -
+elitea_worker_command_queue_wait_seconds histogram -
+elitea_worker_run_duration_seconds histogram outcome
+elitea_worker_tool_calls_total counter tool_class,outcome
+elitea_worker_sandbox_starts_total counter -
+elitea_worker_sandbox_failures_total counter reason

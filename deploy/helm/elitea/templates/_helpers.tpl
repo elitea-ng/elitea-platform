@@ -266,7 +266,8 @@ a bare toString prints one of a million or more in scientific notation
 ("2.147483648e+09"), which the consuming service refuses. Accepts a whole
 number or a base-10 digit string (no leading zero, no 0x: sprig's int64 would
 read those as octal or hex), and refuses anything else instead of letting
-int64 turn it into 0. Pass: dict "field" "a.b.c" "value" $v "min" 1.
+int64 turn it into 0. Pass: dict "field" "a.b.c" "value" $v "min" 1, and
+optionally "max" 65535.
 */}}
 {{- define "elitea.integer" -}}
 {{- $value := .value -}}
@@ -283,6 +284,9 @@ int64 turn it into 0. Pass: dict "field" "a.b.c" "value" $v "min" 1.
 {{- end -}}
 {{- if lt (int64 $text) (int64 .min) -}}
 {{- fail (printf "%s must be at least %d, and it is %s" .field (int64 .min) $text) -}}
+{{- end -}}
+{{- if and (hasKey . "max") (gt (int64 $text) (int64 .max)) -}}
+{{- fail (printf "%s must be at most %d, and it is %s" .field (int64 .max) $text) -}}
 {{- end -}}
 {{- $text -}}
 {{- end }}

@@ -249,6 +249,10 @@ spec:
             # binary has no application-level temp-file writes today.
             - name: tmp
               mountPath: /tmp
+            {{- if include "elitea.otelMtlsClients" . }}
+            # The OTLP client certificate (templates/otelCollector/certificates.yaml).
+            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "llmGateway") | nindent 12 }}
+            {{- end }}
             {{- if .Values.llmGateway.mtls.enabled }}
             # Server cert (tls.crt/tls.key) + CA bundle (ca.crt) for the mTLS
             # listener; the gateway requires-and-verifies the edge client cert
@@ -267,6 +271,9 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if include "elitea.otelMtlsClients" . }}
+        {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "llmGateway") | nindent 8 }}
+        {{- end }}
         {{- include "elitea.signalKeys.gatewayVolumes" . | nindent 8 }}
         {{- if .Values.llmGateway.mtls.enabled }}
         - name: mtls

@@ -152,11 +152,16 @@ impl SandboxClient {
         authorization: AuthorizeSandboxJobRequestV1,
         job: &PreparedJob,
     ) -> Result<SandboxOutcome, SandboxCallError> {
-        if job.dependency_bundle_root().is_some() {
-            return Err(SandboxCallError::Invalid);
-        }
-        self.submit_authorized(control, authorization, job, None)
-            .await
+        // ADR-0058 E8.9: each public submission entry point is metered once,
+        // so an authorization refusal or an invalid job counts as a failure.
+        crate::metrics::meter_sandbox(Box::pin(async move {
+            if job.dependency_bundle_root().is_some() {
+                return Err(SandboxCallError::Invalid);
+            }
+            self.submit_authorized(control, authorization, job, None)
+                .await
+        }))
+        .await
     }
 
     /// Acquire separate root-content and execution grants for the exact admitted job.
@@ -169,18 +174,21 @@ impl SandboxClient {
         job: &PreparedJob,
         bundle: &DependencyBundle,
     ) -> Result<SandboxOutcome, SandboxCallError> {
-        let root = job
-            .dependency_bundle_root()
-            .ok_or(SandboxCallError::Invalid)?;
-        if root != bundle.root() || !job.matches_bundle(bundle) {
-            return Err(SandboxCallError::Invalid);
-        }
-        let digest = job.fingerprint().map_err(|_| SandboxCallError::Invalid)?;
-        let content = self
-            .authorize_content(control, authorization.clone(), &digest, root)
-            .await?;
-        self.submit_authorized(control, authorization, job, Some((content, bundle)))
-            .await
+        crate::metrics::meter_sandbox(Box::pin(async move {
+            let root = job
+                .dependency_bundle_root()
+                .ok_or(SandboxCallError::Invalid)?;
+            if root != bundle.root() || !job.matches_bundle(bundle) {
+                return Err(SandboxCallError::Invalid);
+            }
+            let digest = job.fingerprint().map_err(|_| SandboxCallError::Invalid)?;
+            let content = self
+                .authorize_content(control, authorization.clone(), &digest, root)
+                .await?;
+            self.submit_authorized(control, authorization, job, Some((content, bundle)))
+                .await
+        }))
+        .await
     }
 
     async fn submit_authorized<R: ControlRpc>(
@@ -212,36 +220,39 @@ impl SandboxClient {
         bundle: Option<&DependencyBundle>,
         intent: &[u8],
     ) -> Result<SandboxOutcome, SandboxCallError> {
-        if intent.is_empty() || intent.len() > 16 * 1024 {
-            return Err(SandboxCallError::Invalid);
-        }
-        let digest = job.fingerprint().map_err(|_| SandboxCallError::Invalid)?;
-        let content = if let Some(bundle) = bundle {
-            if !job.matches_bundle(bundle) {
+        crate::metrics::meter_sandbox(Box::pin(async move {
+            if intent.is_empty() || intent.len() > 16 * 1024 {
                 return Err(SandboxCallError::Invalid);
             }
-            Some((
-                self.authorize_content(control, authorization.clone(), &digest, bundle.root())
-                    .await?,
-                bundle,
-            ))
-        } else {
-            None
-        };
-        if job.dependency_bundle_root().is_some() != bundle.is_some() {
-            return Err(SandboxCallError::Invalid);
-        }
-        authorization.request_digest = digest.to_vec();
-        authorization.audience.clone_from(&self.audience);
-        authorization.cancel_only = false;
-        authorization.dependency_bundle_sha256.clear();
-        let response = control.authorize_sandbox_job(authorization).await?;
-        if response.rejection.is_some() {
-            return Err(SandboxCallError::Rejected);
-        }
-        let grant = response.grant.ok_or(SandboxCallError::Rejected)?;
-        self.submit_content_granted_with_intent(grant, job, content, Some(intent))
-            .await
+            let digest = job.fingerprint().map_err(|_| SandboxCallError::Invalid)?;
+            let content = if let Some(bundle) = bundle {
+                if !job.matches_bundle(bundle) {
+                    return Err(SandboxCallError::Invalid);
+                }
+                Some((
+                    self.authorize_content(control, authorization.clone(), &digest, bundle.root())
+                        .await?,
+                    bundle,
+                ))
+            } else {
+                None
+            };
+            if job.dependency_bundle_root().is_some() != bundle.is_some() {
+                return Err(SandboxCallError::Invalid);
+            }
+            authorization.request_digest = digest.to_vec();
+            authorization.audience.clone_from(&self.audience);
+            authorization.cancel_only = false;
+            authorization.dependency_bundle_sha256.clear();
+            let response = control.authorize_sandbox_job(authorization).await?;
+            if response.rejection.is_some() {
+                return Err(SandboxCallError::Rejected);
+            }
+            let grant = response.grant.ok_or(SandboxCallError::Rejected)?;
+            self.submit_content_granted_with_intent(grant, job, content, Some(intent))
+                .await
+        }))
+        .await
     }
 
     /// Request stop authority for the same immutable job. Never dispatch code.

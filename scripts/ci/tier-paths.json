@@ -25,6 +25,8 @@
         "deploy/scripts/drain-workers.sh",
         "deploy/tests/**",
         "scripts/ci/check-chart-deps.mjs",
+        "scripts/ci/otel-collector-mtls.mjs",
+        "scripts/ci/otel-collector-mtls.test.mjs",
         ".github/workflows/helm-lint.yml",
         "services/elitea-main/internal/runtimecomposition/**",
         "deploy/docker-compose.standalone-full.yml",
