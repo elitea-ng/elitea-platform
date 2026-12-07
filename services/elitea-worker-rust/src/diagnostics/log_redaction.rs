@@ -1,0 +1,196 @@
+//! Pattern redaction of the operator stream (ADR-0058 section 11, E8.11a).
+//!
+//! The operator stream's first defence is field review: only owned crates
+//! log, causes render by type (`SAFE_CAUSES`), and the log-safety tests plant
+//! data and check none of it is printed. This pass is the second: every
+//! message and string field of every line goes through the shared secret
+//! patterns (`secret_rules.json`, a byte copy of
+//! `libs/rust/local-tools/src/handoff/secret_rules.json` pinned by a test),
+//! and every match is replaced with `[REDACTED]` before the line is written.
+//!
+//! The cost stays off the hot path: the patterns are compiled once, a
+//! `RegexSet` decides in one pass whether any pattern matches, and only then
+//! is each matching pattern applied. A string is scanned up to
+//! `MAX_SCANNED_BYTES`; a longer one is cut there and marked
+//! `[truncated]`, because a tail that was not scanned is never written.
+//! Numbers, booleans and empty strings never reach this pass
+//! (`elitea_faults::OperatorJsonLayer`).
+
+use std::borrow::Cow;
+use std::sync::OnceLock;
+
+use regex::{Regex, RegexSet};
+use serde::Deserialize;
+
+/// The worker's copy of the shared rules (see the module docs).
+pub(crate) const RULES_JSON: &str = include_str!("secret_rules.json");
+
+/// What replaces a match.
+pub(crate) const REDACTED: &str = "[REDACTED]";
+
+/// What marks a string cut at [`MAX_SCANNED_BYTES`].
+pub(crate) const TRUNCATED: &str = "[truncated]";
+
+/// The longest string scanned (and written), in bytes.
+pub(crate) const MAX_SCANNED_BYTES: usize = 16 * 1024;
+
+#[derive(Deserialize)]
+struct RuleFile {
+    rules: Vec<RuleData>,
+}
+
+#[derive(Deserialize)]
+struct RuleData {
+    regex: String,
+    /// The capture group that holds the secret (0: the whole match): only
+    /// it is replaced, so `password=` keeps its key and separator.
+    secret_group: usize,
+}
+
+struct Pattern {
+    regex: Regex,
+    group: usize,
+}
+
+struct Rules {
+    set: RegexSet,
+    patterns: Vec<Pattern>,
+}
+
+fn compile() -> Option<Rules> {
+    let file: RuleFile = serde_json::from_str(RULES_JSON).ok()?;
+    let set = RegexSet::new(file.rules.iter().map(|rule| rule.regex.as_str())).ok()?;
+    let patterns = file
+        .rules
+        .iter()
+        .map(|rule| {
+            Regex::new(&rule.regex).map(|regex| Pattern {
+                regex,
+                group: rule.secret_group,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    Some(Rules { set, patterns })
+}
+
+fn rules() -> Option<&'static Rules> {
+    static RULES: OnceLock<Option<Rules>> = OnceLock::new();
+    RULES.get_or_init(compile).as_ref()
+}
+
+/// Whether the shared rules compiled (a test pins it; the worker logs
+/// unredacted strings only if they did not, which the test prevents).
+#[must_use]
+pub(crate) fn rules_compiled() -> bool {
+    rules().is_some()
+}
+
+/// The redaction pass the operator stream applies to each string.
+pub(crate) fn redact(text: &str) -> Cow<'_, str> {
+    let Some(rules) = rules() else {
+        return Cow::Borrowed(text);
+    };
+    let (scanned, truncated) = if text.len() > MAX_SCANNED_BYTES {
+        let mut end = MAX_SCANNED_BYTES;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        (&text[..end], true)
+    } else {
+        (text, false)
+    };
+    let matched = rules.set.matches(scanned);
+    if !matched.matched_any() {
+        return if truncated {
+            Cow::Owned(format!("{scanned}{TRUNCATED}"))
+        } else {
+            Cow::Borrowed(text)
+        };
+    }
+    let mut out = scanned.to_owned();
+    for index in matched.iter() {
+        if let Some(pattern) = rules.patterns.get(index)
+            && let Cow::Owned(replaced) = pattern
+                .regex
+                .replace_all(&out, |captures: &regex::Captures<'_>| {
+                    mask(captures, pattern.group)
+                })
+        {
+            out = replaced;
+        }
+    }
+    if truncated {
+        out.push_str(TRUNCATED);
+    }
+    Cow::Owned(out)
+}
+
+/// One match with its secret group replaced (the whole match when the group
+/// is 0 or did not take part).
+fn mask(captures: &regex::Captures<'_>, group: usize) -> String {
+    let Some(whole) = captures.get(0) else {
+        return REDACTED.to_owned();
+    };
+    match captures.get(group).filter(|_| group != 0) {
+        Some(secret) => {
+            let text = whole.as_str();
+            let start = secret.start() - whole.start();
+            let end = secret.end() - whole.start();
+            format!("{}{REDACTED}{}", &text[..start], &text[end..])
+        }
+        None => REDACTED.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The worker's copy is the shared file, byte for byte: a change to the
+    /// original fails here until the copy is refreshed.
+    #[test]
+    fn the_worker_copy_of_the_rules_equals_the_shared_file() {
+        let original =
+            include_str!("../../../../libs/rust/local-tools/src/handoff/secret_rules.json");
+        assert!(
+            RULES_JSON == original,
+            "copy libs/rust/local-tools/src/handoff/secret_rules.json to services/elitea-worker-rust/src/diagnostics/secret_rules.json"
+        );
+    }
+
+    #[test]
+    fn every_shared_rule_compiles() {
+        assert!(rules_compiled());
+        let rules = rules().expect("rules");
+        let file: RuleFile = serde_json::from_str(RULES_JSON).expect("rules file");
+        assert_eq!(rules.patterns.len(), file.rules.len());
+        assert_ne!(rules.patterns.len(), 0);
+    }
+
+    #[test]
+    fn a_credential_shaped_string_is_redacted_and_plain_text_is_borrowed() {
+        let token = format!("ghp_{}", "a1B2c3D4e5".repeat(4).get(..36).expect("36"));
+        let line = format!("calling the forge with {token} now");
+        let redacted = redact(&line);
+        assert!(!redacted.contains(&token), "{redacted}");
+        assert!(redacted.contains(REDACTED), "{redacted}");
+        assert!(matches!(redact("a plain message"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn only_the_secret_group_is_replaced() {
+        assert_eq!(
+            redact("connecting with password=hunter2-long now"),
+            format!("connecting with password={REDACTED} now")
+        );
+    }
+
+    #[test]
+    fn a_long_string_is_cut_at_the_scan_bound() {
+        let long = "é".repeat(MAX_SCANNED_BYTES);
+        let redacted = redact(&long);
+        assert!(redacted.ends_with(TRUNCATED));
+        assert!(redacted.len() <= MAX_SCANNED_BYTES + TRUNCATED.len());
+    }
+}
