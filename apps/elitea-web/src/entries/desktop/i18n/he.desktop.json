@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "מודל משלו (ענן)",
   "workspace.settings.modelPinned": "{{model}} (מקובע)",
   "workspace.settings.context": "הקשר",
-  "workspace.model.own": "המודל של הסוכן עצמו ({{model}})"
+  "workspace.model.own": "המודל של הסוכן עצמו ({{model}})",
+  "workspace.turnError.noSupportRef": "אין מזהה תמיכה זמין לכשל הזה. מסרו למנהל המערכת את קוד השגיאה, את מזהה ההרצה אם הוא מוצג, ואת השעה שבה זה קרה."
 }

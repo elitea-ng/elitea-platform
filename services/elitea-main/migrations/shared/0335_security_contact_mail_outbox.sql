@@ -1,4 +1,4 @@
--- 0330_security_contact_mail_outbox.sql — the out-of-band security contact
+-- 0335_security_contact_mail_outbox.sql — the out-of-band security contact
 -- mail of floor-type signals (ADR-0058 decision 2 "security contact", story
 -- E0.15b, issue #2641).
 --

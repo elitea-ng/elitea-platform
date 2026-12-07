@@ -1,7 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 
 import type { ApiClient } from '@/api/client';
-import { isApiError } from '@/api/errors';
+import { isApiError, supportRefOfError } from '@/api/errors';
 import { resolveApiPath } from '@/api/paths';
 import {
   QUESTION_ID_RE,
@@ -718,11 +718,27 @@ export class TurnController {
     this.stream = null;
   }
 
-  private fail(source: TurnFailureSource, message: string, retryable: boolean) {
+  /**
+   * `supportRef`: the server's support reference of the request that failed
+   * (ADR-0058 E8.13c), shown with the error; none when no answer named it.
+   */
+  private fail(source: TurnFailureSource, message: string, retryable: boolean, supportRef?: string) {
+    const error = supportRef === undefined ? { message, retryable } : { message, retryable, supportRef };
     this.update({
       failure: source,
-      turn: { ...this.state.turn, phase: 'failed', status: null, error: { message, retryable } },
+      turn: { ...this.state.turn, phase: 'failed', status: null, error },
     });
+  }
+
+  /**
+   * A failure frame carries no headers: it is named by the response that
+   * opened the stream (ADR-0058 E8.13c), when the turn's error has no
+   * reference of its own.
+   */
+  private withStreamSupportRef(before: TurnState, turn: TurnState): TurnState {
+    const supportRef = this.stream?.supportRef;
+    if (turn.phase !== 'failed' || before.phase === 'failed' || turn.error === null || turn.error.supportRef !== undefined || supportRef === undefined) return turn;
+    return { ...turn, error: { ...turn.error, supportRef } };
   }
 
   private async run(generation: number): Promise<void> {
@@ -759,13 +775,14 @@ export class TurnController {
         let retryAfterMs: number | undefined;
         if (error instanceof TurnStartError) {
           const f = error.failure;
+          const ref = error.supportRef;
           switch (f.kind) {
             case 'transient':
               retryAfterMs = f.retryAfterMs;
               break;
             case 'conflict':
               if (!f.retryable) {
-                this.fail('send', f.message ?? FAILURE_TEXT.rejected, false);
+                this.fail('send', f.message ?? FAILURE_TEXT.rejected, false, ref);
                 return null;
               }
               retryAfterMs = f.retryAfterMs;
@@ -773,28 +790,28 @@ export class TurnController {
             case 'idempotency_conflict':
               // We never change the body for a question_id, so this is a bug.
               log.error('send rejected as an idempotency conflict', { projectId });
-              this.fail('send', FAILURE_TEXT.conflict, false);
+              this.fail('send', FAILURE_TEXT.conflict, false, ref);
               return null;
             case 'unsupported_agent':
-              this.fail('send', FAILURE_TEXT.unsupported, false);
+              this.fail('send', FAILURE_TEXT.unsupported, false, ref);
               return null;
             case 'addressee_not_in_conversation':
-              this.fail('send', FAILURE_TEXT.addresseeGone, false);
+              this.fail('send', FAILURE_TEXT.addresseeGone, false, ref);
               return null;
             case 'already_resolved':
-              this.fail('send', FAILURE_TEXT.answeredElsewhere, false);
+              this.fail('send', FAILURE_TEXT.answeredElsewhere, false, ref);
               this.deps.onAlreadyResolved?.();
               return null;
             case 'rejected':
-              this.fail('send', f.message ?? FAILURE_TEXT.rejected, false);
+              this.fail('send', f.message ?? FAILURE_TEXT.rejected, false, ref);
               return null;
             case 'bad_response':
-              this.fail('send', FAILURE_TEXT.badResponse, false);
+              this.fail('send', FAILURE_TEXT.badResponse, false, ref);
               return null;
           }
         } else if (isApiError(error)) {
           // 401/426/origin/sign-out: the session layer already reacted.
-          this.fail('send', FAILURE_TEXT.signedOut, false);
+          this.fail('send', FAILURE_TEXT.signedOut, false, error.supportRef);
           return null;
         } else {
           log.warn('unexpected send failure', { error });
@@ -804,7 +821,7 @@ export class TurnController {
           // 409): the outbox keeps trying, with the same question_id and bytes.
           if (await this.tryHandOff(generation, error)) return null;
           if (generation !== this.generation) return null;
-          this.fail('send', FAILURE_TEXT.unreachable, true);
+          this.fail('send', FAILURE_TEXT.unreachable, true, supportRefOfError(error));
           return null;
         }
         const delay = retryAfterMs ?? Math.max(250, backoffDelay(attempt + 1, this.deps.random));
@@ -876,7 +893,7 @@ export class TurnController {
           return undefined;
         }
         const before = this.state.turn;
-        const turn = reduceTurn(before, frame);
+        const turn = this.withStreamSupportRef(before, reduceTurn(before, frame));
         if (turn !== before) this.update({ turn });
         if (frame.kind === 'steer') this.adoptCarriedSteering(frame.item);
         if (turn.refreshRequests > before.refreshRequests) this.deps.onRefreshNeeded?.();
@@ -890,7 +907,7 @@ export class TurnController {
         if (generation !== this.generation) return;
         this.update({ streamStatus: info.status, canReconnect: info.status === 'gave_up' });
         if (info.status === 'closed' && info.error && !ended) {
-          this.fail('stream', info.error.kind === 'session_invalid' ? FAILURE_TEXT.signedOut : FAILURE_TEXT.stream, info.error.kind !== 'session_invalid');
+          this.fail('stream', info.error.kind === 'session_invalid' ? FAILURE_TEXT.signedOut : FAILURE_TEXT.stream, info.error.kind !== 'session_invalid', info.error.supportRef);
         }
       },
     });

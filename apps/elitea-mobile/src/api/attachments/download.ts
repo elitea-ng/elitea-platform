@@ -1,5 +1,5 @@
 import { createApiClient, type ApiClient } from '@/api/client';
-import { isApiError } from '@/api/errors';
+import { isApiError, supportRefOf } from '@/api/errors';
 import { getSession } from '@/state/session';
 
 /**
@@ -22,7 +22,11 @@ export const DOWNLOAD_TIMEOUT_MS = 120_000;
 export type DownloadFailure = 'not_allowed' | 'not_found' | 'not_available' | 'too_large' | 'unreachable' | 'session' | 'failed';
 
 export class DownloadError extends Error {
-  constructor(readonly reason: DownloadFailure) {
+  /** `supportRef`: the server's support reference of the refused request (ADR-0058 E8.13c); display only. */
+  constructor(
+    readonly reason: DownloadFailure,
+    readonly supportRef?: string,
+  ) {
     super(`download failed: ${reason}`);
     this.name = 'DownloadError';
   }
@@ -87,11 +91,13 @@ export async function downloadAttachment(
   if (!response.ok) {
     // Always drain or cancel the body; nothing of an error body is kept.
     await response.body?.cancel().catch(() => {});
-    if (response.status === 403) throw new DownloadError('not_allowed');
-    if (response.status === 404) throw new DownloadError('not_found');
-    if (response.status === 501) throw new DownloadError('not_available');
-    if (response.status >= 500 || response.status === 429) throw new DownloadError('unreachable');
-    throw new DownloadError('failed');
+    // The header names the request, so it is kept (ADR-0058 E8.13c).
+    const supportRef = supportRefOf(response);
+    if (response.status === 403) throw new DownloadError('not_allowed', supportRef);
+    if (response.status === 404) throw new DownloadError('not_found', supportRef);
+    if (response.status === 501) throw new DownloadError('not_available', supportRef);
+    if (response.status >= 500 || response.status === 429) throw new DownloadError('unreachable', supportRef);
+    throw new DownloadError('failed', supportRef);
   }
   // A missing Content-Length is "unknown", not 0: the body is counted as it arrives.
   const header = response.headers.get('Content-Length');

@@ -16,7 +16,7 @@
   address mailed on every floor-type signal. elitea-main refuses to start on a
   value that is not one plain address; the chart refuses it too, and refuses
   the variable in `main.env`.
-- Shared migration 0330 adds `elitea_runtime.security_contact_mail_outbox`,
+- Shared migration 0335 adds `elitea_runtime.security_contact_mail_outbox`,
   the queue of those mails. It is a new, empty table.
 - `main.securitySignals.enabled: false` is **still not honoured**: signals are
   still recorded and a warning is logged at start-up (#3317).

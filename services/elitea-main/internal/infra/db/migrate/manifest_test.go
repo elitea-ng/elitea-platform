@@ -1560,13 +1560,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// key id) with their CHECKs (issue 2336, ADR-0058 E0.9a). No table, no
 	// index, no permission.
 	//
-	// 330: shared/0330_security_contact_mail_outbox.sql, the table
+	// 333: shared/0333_native_device_assembler_keys.sql, the table
+	// elitea_auth.native_device_assembler_keys: one Ed25519 public key per
+	// desktop device session (session_id primary key, ON DELETE CASCADE to
+	// native_sessions; public_key 32 bytes; key_id 16 hex characters;
+	// registered_at) (issue 2556, ADR-0058 E9.10a). No index beyond the
+	// primary key, no permission (0329 to 0332 belong to other open work).
+	//
+	// 335: shared/0335_security_contact_mail_outbox.sql, the table
 	// elitea_runtime.security_contact_mail_outbox: one row per new ledger
-	// row of a floor type while the security contact is set, claimed and
-	// deleted by the contact mail dispatcher (issue 2641, ADR-0058 E0.15b).
-	// Ids and enumerations only. No permission (0329 belongs to other open
-	// work).
-	require.EqualValues(t, 330, Head(shared))
+	// row of a floor type while the security contact is set, leased by the
+	// contact mail dispatcher and deleted once its mail was sent or its
+	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
+	// only. No permission (0334 belongs to other open work).
+	require.EqualValues(t, 335, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

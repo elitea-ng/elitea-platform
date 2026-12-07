@@ -13,6 +13,11 @@ interface FailureReferenceProps {
   readonly executionId?: string | undefined;
   /** The failure itself: a failed request's `X-Elitea-Support-Ref` (ADR-0058 E8.13a) wins over `supportRef`. */
   readonly error?: unknown;
+  /**
+   * Said in the details when the failure has no support reference (a failure no server answered: the desktop's local
+   * turn, ADR-0058 E8.13b); absent: nothing is said.
+   */
+  readonly noSupportRefNote?: string | undefined;
 }
 
 /** No code and no stored id (a client-side message): there is nothing a log lookup can use but the time. */
@@ -33,6 +38,16 @@ function NoReference(): ReactNode {
   );
 }
 
+/** Why there is no support reference, when the caller says so. */
+function NoSupportRefNote({ note }: { note: string | undefined }): ReactNode {
+  if (note === undefined) return null;
+  return (
+    <Typography variant="bodyMedium" component="p" data-testid="failure-reference-no-support-ref">
+      {note}
+    </Typography>
+  );
+}
+
 const MAX_REFERENCE_ID_LENGTH = 128;
 const SAFE_REFERENCE_ID_PATTERN = /^[A-Za-z0-9_.:-]+$/;
 
@@ -45,7 +60,7 @@ function safeIdentifier(value: string | undefined): string | undefined {
 }
 
 /** Copy public identifiers without copying conversation content or internal traces. */
-export function FailureReference({ messageId, code, supportRef, executionId, error }: FailureReferenceProps): ReactNode {
+export function FailureReference({ messageId, code, supportRef, executionId, error, noSupportRefNote }: FailureReferenceProps): ReactNode {
   // The welcome message is a client-side placeholder (it carries the index run
   // history's failure as well): its id names nothing a server log could find.
   const trimmedMessageId = safeIdentifier(messageId);
@@ -69,6 +84,7 @@ export function FailureReference({ messageId, code, supportRef, executionId, err
       <Typography component="pre" variant="bodySmall" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', my: 1 }}>
         {reference}
       </Typography>
+      <NoSupportRefNote note={realSupportRef ? undefined : noSupportRefNote} />
       <Typography
         variant="bodyMedium"
         component="p"

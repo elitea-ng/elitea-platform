@@ -25,6 +25,7 @@ import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { RunBriefCard } from '@/entities/run-brief';
+import { turnSupportRef } from '@/shared/desktop/turnError';
 import { t } from '@/shared/i18n';
 import { classifyRuntimeFailure, delegationRefusalExplainsFailure, refusalCategoryTitle, refusalFallbackMessage } from '@/shared/lib/runtimeFailure';
 import { Markdown } from '@/shared/ui/Markdown';
@@ -39,6 +40,7 @@ import { SubAgentLanes, type SubAgentAvatar } from './SubAgentLanes';
 import { DelegationNotices } from '@/shared/ui/delegation-notices';
 import { ThinkingBlock } from './ThinkingBlock';
 import { TurnBlockedNotices, turnBlockedNotices } from './TurnBlockedNotices';
+import { TurnSupportReference } from './TurnSupportReference';
 import { ToolProcessOutput } from './ToolProcessOutput';
 
 type ToolItem = Extract<TranscriptItem, { type: 'tool' }>;
@@ -270,6 +272,7 @@ function retryAction(code: string, onRetry: (() => void) | undefined): React.JSX
 /**
  * The turn's error, with "Retry" when another try may mend it. A refusal of a control shows its blocked notice
  * (ADR-0058 decision 10) in place of the error; other typed refusals show a refusal status instead of a generic error.
+ * Both carry the failure's details for support (`TurnSupportReference`, ADR-0058 E8.13b).
  */
 function TurnError({ error, onRetry }: { error: NonNullable<TurnView['error']>; onRetry?: (() => void) | undefined }): React.JSX.Element {
   const notices = turnBlockedNotices(error);
@@ -277,6 +280,7 @@ function TurnError({ error, onRetry }: { error: NonNullable<TurnView['error']>; 
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'flex-start' }}>
         <TurnBlockedNotices notices={notices} />
+        {turnSupportRef(error) !== undefined && <TurnSupportReference error={error} />}
         {retryAction(error.code, onRetry)}
       </Box>
     );
@@ -288,6 +292,7 @@ function TurnError({ error, onRetry }: { error: NonNullable<TurnView['error']>; 
       <Alert severity="warning" data-testid="turn-refusal" data-refusal-category={classification.category}>
         <AlertTitle>{refusalCategoryTitle(classification.category)}</AlertTitle>
         {reason}
+        <TurnSupportReference error={error} />
       </Alert>
     );
   }
@@ -302,6 +307,7 @@ function TurnError({ error, onRetry }: { error: NonNullable<TurnView['error']>; 
   return (
     <Alert severity="error" action={retryAction(error.code, onRetry)}>
       {error.message}
+      <TurnSupportReference error={error} />
     </Alert>
   );
 }

@@ -54,7 +54,7 @@ import { AnswerRememberedChips } from './AnswerRememberedChips';
 import { ErrorTrace } from '../error-trace/ErrorTrace';
 import { BudgetUsageLink } from '../error-trace/BudgetUsageLink';
 import { CapOverrideAction } from '../error-trace/CapOverrideAction';
-import { FailureReference } from '../error-trace/FailureReference';
+import { FailureReference } from '@/shared/ui/FailureReference';
 import { ContinuationError } from '../error-trace/ContinuationError';
 import { PersistedMessageTrace } from './PersistedMessageTrace';
 import { CloudSubAgents } from './CloudSubAgents';

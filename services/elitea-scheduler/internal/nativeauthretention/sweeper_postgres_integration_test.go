@@ -22,6 +22,7 @@ var schemaFiles = []string{
 	"../../../elitea-main/internal/db/schema/auth_core_baseline.sql",
 	"../../../elitea-main/internal/db/schema/elitea_identity_baseline.sql",
 	"../../../elitea-main/migrations/shared/0141_native_auth.sql",
+	"../../../elitea-main/migrations/shared/0333_native_device_assembler_keys.sql",
 }
 
 func newNativePool(t *testing.T) *pgxpool.Pool {
@@ -102,6 +103,11 @@ func TestSweepRemovesOnlyWhatIsPastRetention(t *testing.T) {
 	      ('00000000-0000-0000-0000-000000000003', $1, 'c.d.e', 'old', 'ios', $2, $3, 'user'),
 	      ('00000000-0000-0000-0000-000000000004', $1, 'c.d.e', 'recent', 'ios', $2, $4, 'user')`,
 		userID, idle, now.Add(-91*day), now.Add(-day))
+	// Desktop assembler keys (shared 0333): the idle family's goes with its
+	// expiry, the live family's stays.
+	exec(`INSERT INTO elitea_auth.native_device_assembler_keys (session_id, public_key, key_id) VALUES
+	      ('00000000-0000-0000-0000-000000000001', decode(repeat('01', 32), 'hex'), '0101010101010101'),
+	      ('00000000-0000-0000-0000-000000000002', decode(repeat('02', 32), 'hex'), '0202020202020202')`)
 	// Access tokens: one expired two hours ago (swept), one 30 min ago (kept).
 	exec(`INSERT INTO elitea_auth.native_access_tokens (token_hash, session_id, expires_at) VALUES
 	      ($1, '00000000-0000-0000-0000-000000000001', $3),
@@ -154,6 +160,12 @@ func TestSweepRemovesOnlyWhatIsPastRetention(t *testing.T) {
 	if count(`SELECT count(*) FROM public.auth_core__token WHERE id = $1`, idleAnchor) != 0 ||
 		count(`SELECT count(*) FROM elitea_identity.token_project_binding WHERE token_id = $1`, idleAnchor) != 0 {
 		t.Fatal("the idle family's anchor and binding must be deleted")
+	}
+	if count(`SELECT count(*) FROM elitea_auth.native_device_assembler_keys
+	          WHERE session_id = '00000000-0000-0000-0000-000000000002'`) != 0 ||
+		count(`SELECT count(*) FROM elitea_auth.native_device_assembler_keys
+	          WHERE session_id = '00000000-0000-0000-0000-000000000001'`) != 1 {
+		t.Fatal("the expired family's assembler key must be deleted and the live family's kept")
 	}
 	if count(`SELECT count(*) FROM public.auth_core__token WHERE id = $1`, liveAnchor) != 1 {
 		t.Fatal("a live family's anchor was deleted")

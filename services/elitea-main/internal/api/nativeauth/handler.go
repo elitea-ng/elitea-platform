@@ -270,7 +270,9 @@ func (h *Handler) record(ctx context.Context, event audit.Event) {
 	}
 	event.Timestamp = time.Now().UTC()
 	event.EventType = audit.EventTypeAPI
-	event.HTTPMethod = http.MethodPost
+	if event.HTTPMethod == "" {
+		event.HTTPMethod = http.MethodPost
+	}
 	event.EntityType = "native_device"
 	h.cfg.Audit.Record(ctx, event)
 }
