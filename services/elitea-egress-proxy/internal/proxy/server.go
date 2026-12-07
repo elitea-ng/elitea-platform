@@ -88,6 +88,9 @@ type Options struct {
 
 	Logger  *slog.Logger
 	Metrics *Metrics
+	// Signals aggregates every refusal into security signals (signals.go);
+	// nil records none.
+	Signals *Signals
 	// Now replaces time.Now, for tests.
 	Now func() time.Time
 	// TracerProvider starts the connection spans (trace.go); nil uses the
@@ -170,7 +173,7 @@ func (s *Server) Runs() *Runs { return s.runs }
 
 // Serve accepts proxy connections on ln until Shutdown.
 func (s *Server) Serve(ln net.Listener) error {
-	err := s.httpSrv.Serve(newLimitListener(ln, s.opts.MaxConnections, s.opts.Metrics))
+	err := s.httpSrv.Serve(newLimitListener(ln, s.opts.MaxConnections, s.opts.Metrics, s.opts.Signals))
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
@@ -241,6 +244,9 @@ type record struct {
 	reason      string
 	start       time.Time
 	up, down    int64
+	// peer is the client's address (net/http's RemoteAddr): the client key
+	// of a refusal signal whose run is unknown. Never logged.
+	peer string
 }
 
 func (s *Server) log(rec *record) {
@@ -267,6 +273,7 @@ func (s *Server) refuse(w http.ResponseWriter, rec *record, status int, reason, 
 	rec.outcome = OutcomeRefused
 	rec.reason = reason
 	s.opts.Metrics.refusal(reason)
+	s.signal(rec)
 	h := w.Header()
 	h.Set(RefusalHeader, reason)
 	h.Set("Content-Type", "text/plain; charset=utf-8")
@@ -278,10 +285,19 @@ func (s *Server) refuse(w http.ResponseWriter, rec *record, status int, reason, 
 	_, _ = io.WriteString(w, "elitea-egress-proxy: "+msg+"\n")
 }
 
+// signal records the refusal of rec as a security signal. It never blocks
+// on the network (signals.go).
+func (s *Server) signal(rec *record) {
+	s.opts.Signals.record(refusal{
+		reason: rec.reason, executionID: rec.executionID, projectID: rec.projectID,
+		host: rec.host, port: rec.port, peer: rec.peer,
+	})
+}
+
 // ServeHTTP handles one proxy request.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	span := s.startConnectionSpan(r)
-	rec := &record{start: s.opts.Now(), mode: r.Method}
+	rec := &record{start: s.opts.Now(), mode: r.Method, peer: r.RemoteAddr}
 	defer s.finish(rec, span)
 
 	if s.draining.Load() {
@@ -432,6 +448,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.runs.refused(claims, hp, reason)
 			rec.outcome, rec.reason = OutcomeRefused, reason
 			s.opts.Metrics.refusal(reason)
+			s.signal(rec)
 		})
 		return
 	}
@@ -994,10 +1011,11 @@ type limitListener struct {
 	net.Listener
 	sem     chan struct{}
 	metrics *Metrics
+	signals *Signals
 }
 
-func newLimitListener(ln net.Listener, max int, m *Metrics) net.Listener {
-	return &limitListener{Listener: ln, sem: make(chan struct{}, max), metrics: m}
+func newLimitListener(ln net.Listener, max int, m *Metrics, signals *Signals) net.Listener {
+	return &limitListener{Listener: ln, sem: make(chan struct{}, max), metrics: m, signals: signals}
 }
 
 const overLimitResponse = "HTTP/1.1 503 Service Unavailable\r\n" + RefusalHeader + ": " + ReasonProxyConnectionLimit +
@@ -1019,6 +1037,7 @@ func (l *limitListener) Accept() (net.Conn, error) {
 			}}, nil
 		default:
 			l.metrics.refusal(ReasonProxyConnectionLimit)
+			l.signals.record(refusal{reason: ReasonProxyConnectionLimit, peer: c.RemoteAddr().String()})
 			go func() {
 				_ = c.SetDeadline(time.Now().Add(time.Second))
 				_, _ = io.WriteString(c, overLimitResponse)

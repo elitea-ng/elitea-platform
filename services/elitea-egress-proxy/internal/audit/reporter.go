@@ -13,6 +13,12 @@
 // (egress_proxy_audit_dropped_total) and still in the proxy's own log
 // (egress_proxy.run_summary). A report is a cumulative snapshot, so a later
 // one supersedes a dropped one for the same run.
+//
+// The refusal signals (ADR-0058 section 3, story E3.6, ReportSignals) share
+// the same bounded queue and the same delivery goroutine: a full queue drops
+// and counts them (Dropped, SignalsDropped), a failed delivery too. A signal
+// is never retried past its attempts: each carries an event id, so a retry
+// that did reach Main stores nothing twice.
 package audit
 
 import (
@@ -29,8 +35,12 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -47,9 +57,16 @@ const (
 	retryDelay = 500 * time.Millisecond
 )
 
-// Client is the one call the reporter makes (runtimev1.EgressAuditServiceClient).
+// Client is the calls the reporter makes (runtimev1.EgressAuditServiceClient).
 type Client interface {
 	ReportRunSummary(ctx context.Context, in *runtimev1.ReportRunSummaryRequestV1, opts ...grpc.CallOption) (*runtimev1.ReportRunSummaryResponseV1, error)
+	ReportSignals(ctx context.Context, in *runtimev1.ReportSignalsRequestV1, opts ...grpc.CallOption) (*runtimev1.ReportSignalsResponseV1, error)
+}
+
+// item is one queued report: a run summary or a batch of signals.
+type item struct {
+	summary *runtimev1.ReportRunSummaryRequestV1
+	signals *runtimev1.ReportSignalsRequestV1
 }
 
 // Reporter delivers summaries to elitea-main.
@@ -58,14 +75,16 @@ type Reporter struct {
 	replicaID string
 	timeout   time.Duration
 	logger    *slog.Logger
-	queue     chan *runtimev1.ReportRunSummaryRequestV1
+	queue     chan item
 	conn      *grpc.ClientConn
 
-	delivered atomic.Int64
-	dropped   atomic.Int64
-	wg        sync.WaitGroup
-	closeOnce sync.Once
-	stop      chan struct{}
+	delivered        atomic.Int64
+	dropped          atomic.Int64
+	signalsDelivered atomic.Int64
+	signalsDropped   atomic.Int64
+	wg               sync.WaitGroup
+	closeOnce        sync.Once
+	stop             chan struct{}
 }
 
 // Dial builds a reporter over an mTLS connection to cfg.Target. The client
@@ -126,7 +145,7 @@ func New(client Client, replicaID string, timeout time.Duration, logger *slog.Lo
 	}
 	return &Reporter{
 		client: client, replicaID: replicaID, timeout: timeout, logger: logger,
-		queue: make(chan *runtimev1.ReportRunSummaryRequestV1, queueSize), stop: make(chan struct{}),
+		queue: make(chan item, queueSize), stop: make(chan struct{}),
 	}
 }
 
@@ -137,8 +156,8 @@ func (r *Reporter) Start() {
 		defer r.wg.Done()
 		for {
 			select {
-			case request := <-r.queue:
-				r.deliver(request)
+			case queued := <-r.queue:
+				r.deliverItem(queued)
 			case <-r.stop:
 				return
 			}
@@ -149,7 +168,7 @@ func (r *Reporter) Start() {
 // Submit queues one summary. It never blocks; a full queue drops it.
 func (r *Reporter) Submit(summary proxy.Summary) {
 	select {
-	case r.queue <- r.request(summary):
+	case r.queue <- item{summary: r.request(summary)}:
 	default:
 		r.dropped.Add(1)
 		r.logger.Warn("egress_proxy.audit_dropped", "execution_id", summary.ExecutionID, "reason", "queue-full")
@@ -163,12 +182,15 @@ func (r *Reporter) Close(ctx context.Context) {
 	r.wg.Wait()
 	for {
 		select {
-		case request := <-r.queue:
+		case queued := <-r.queue:
 			if ctx.Err() != nil {
 				r.dropped.Add(1)
+				if queued.signals != nil {
+					r.signalsDropped.Add(int64(len(queued.signals.GetSignals())))
+				}
 				continue
 			}
-			r.deliver(request)
+			r.deliverItem(queued)
 		default:
 			if r.conn != nil {
 				_ = r.conn.Close()
@@ -178,9 +200,117 @@ func (r *Reporter) Close(ctx context.Context) {
 	}
 }
 
-// Delivered and Dropped are the counters, for metrics and tests.
+// Delivered and Dropped are the counters of reports (run summaries and
+// signal batches), for metrics and tests.
 func (r *Reporter) Delivered() int64 { return r.delivered.Load() }
 func (r *Reporter) Dropped() int64   { return r.dropped.Load() }
+
+// SignalsDelivered and SignalsDropped count signals, one by one.
+func (r *Reporter) SignalsDelivered() int64 { return r.signalsDelivered.Load() }
+func (r *Reporter) SignalsDropped() int64   { return r.signalsDropped.Load() }
+
+func (r *Reporter) deliverItem(queued item) {
+	if queued.signals != nil {
+		r.deliverSignals(queued.signals)
+		return
+	}
+	r.deliver(queued.summary)
+}
+
+// SubmitSignals queues the signals of closed windows, in requests that fit
+// Main's bound. It never blocks; a full queue drops and counts.
+func (r *Reporter) SubmitSignals(signals []proxy.Signal) {
+	for _, request := range r.signalRequests(signals) {
+		select {
+		case r.queue <- item{signals: request}:
+		default:
+			r.dropped.Add(1)
+			r.signalsDropped.Add(int64(len(request.GetSignals())))
+			r.logger.Warn("egress_proxy.signals_dropped", "signals", len(request.GetSignals()), "reason", "queue-full")
+		}
+	}
+}
+
+// maxSignalsPerRequest is Main's bound on one ReportSignals request.
+const maxSignalsPerRequest = 256
+
+// signalRequests splits signals into requests of at most
+// maxSignalsPerRequest signals and maxReportBytes bytes.
+func (r *Reporter) signalRequests(signals []proxy.Signal) []*runtimev1.ReportSignalsRequestV1 {
+	var (
+		out     []*runtimev1.ReportSignalsRequestV1
+		current *runtimev1.ReportSignalsRequestV1
+		size    int
+	)
+	for _, s := range signals {
+		entry := signalEntry(s)
+		// A repeated field costs its tag and length prefix on top.
+		n := proto.Size(entry) + 4
+		if current == nil || len(current.Signals) >= maxSignalsPerRequest || size+n > maxReportBytes {
+			current = &runtimev1.ReportSignalsRequestV1{ReplicaId: r.replicaID}
+			size = proto.Size(current)
+			out = append(out, current)
+		}
+		current.Signals = append(current.Signals, entry)
+		size += n
+	}
+	return out
+}
+
+func signalEntry(s proxy.Signal) *runtimev1.EgressSignalV1 {
+	return &runtimev1.EgressSignalV1{
+		EventId: s.EventID, Type: signalType(s.Type), Reason: s.Reason,
+		Host: s.Host, Port: uint32(max(s.Port, 0)), //nolint:gosec // a port is 0..65535
+		ExecutionId: s.ExecutionID, ProjectId: s.ProjectID, ClientKey: s.ClientKey,
+		Count: s.Count, FirstSeenUnixMs: s.FirstSeen.UnixMilli(), LastSeenUnixMs: s.LastSeen.UnixMilli(),
+	}
+}
+
+func signalType(t refusalsignal.Type) runtimev1.EgressSignalTypeV1 {
+	switch t {
+	case refusalsignal.HostRefused:
+		return runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED
+	case refusalsignal.VolumeLimit:
+		return runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT
+	case refusalsignal.TokenInvalid:
+		return runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID
+	}
+	return runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED
+}
+
+// deliverSignals sends one batch with the same short retry as a summary. An
+// answer that a retry cannot change (an older Main without ReportSignals,
+// a refused identity, a malformed batch) is not retried.
+func (r *Reporter) deliverSignals(request *runtimev1.ReportSignalsRequestV1) {
+	var err error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-time.After(retryDelay):
+			case <-r.stop:
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
+		var response *runtimev1.ReportSignalsResponseV1
+		response, err = r.client.ReportSignals(ctx, request)
+		cancel()
+		if err == nil {
+			r.delivered.Add(1)
+			r.signalsDelivered.Add(int64(response.GetAccepted()))
+			if refused := response.GetRefused(); refused > 0 {
+				r.signalsDropped.Add(int64(refused))
+			}
+			return
+		}
+		if final(err) {
+			break
+		}
+	}
+	r.dropped.Add(1)
+	r.signalsDropped.Add(int64(len(request.GetSignals())))
+	r.logger.Warn("egress_proxy.signals_dropped", "signals", len(request.GetSignals()), "reason", "delivery-failed",
+		"code", status.Code(err).String())
+}
 
 func (r *Reporter) deliver(request *runtimev1.ReportRunSummaryRequestV1) {
 	var err error
@@ -243,4 +373,13 @@ func fit(request *runtimev1.ReportRunSummaryRequestV1) {
 		}
 		request.OtherHosts++
 	}
+}
+
+// final reports an answer that no retry changes.
+func final(err error) bool {
+	switch status.Code(err) {
+	case codes.Unimplemented, codes.PermissionDenied, codes.Unauthenticated, codes.InvalidArgument:
+		return true
+	}
+	return false
 }
