@@ -40,12 +40,13 @@ replicas.
 {{- end }}
 {{- if include "elitea.otelMtlsHeld" . }}
 NOTE: telemetry to the bundled collector stays plaintext OTLP/HTTP.
-otelCollector.mtls.enabled is true (the default), but the collector's
-certificates cannot be issued: OTLP/gRPC with mutual TLS needs the
-cert-manager.io/v1 API{{ if .Capabilities.APIVersions.Has "cert-manager.io/v1" }} (served){{ else }} (NOT served by this cluster){{ end }} and an issuer:
-certManager.issuers.create=true (the chart creates the internal CA), or an
-existing issuer named in otelCollector.mtls.issuerRef.name. To keep
-plaintext telemetry and drop this note, set otelCollector.mtls.enabled=false.
+otelCollector.mtls.enabled is "auto" (the default), and OTLP/gRPC with
+mutual TLS needs the cert-manager.io/v1 API{{ if .Capabilities.APIVersions.Has "cert-manager.io/v1" }} (served){{ else }} (NOT served by this cluster){{ end }} and an issuer
+for the collector's certificates: certManager.issuers.create=true (the chart
+creates the internal CA), the issuer certManager.issuers.internal.name, or
+one named in otelCollector.mtls.issuerRef.name. Once both are there, the
+next upgrade turns mTLS on. To keep plaintext telemetry and drop this note,
+set otelCollector.mtls.enabled=false.
 {{- end }}
 {{- if dig "issuers" "create" false (.Values.certManager | default dict) }}
 NOTE: this release creates its mTLS CA issuers (certManager.issuers.create).

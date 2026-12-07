@@ -8681,13 +8681,17 @@ otelCollector:
     grpcPort: 4317
     httpPort: 4318
 
-  # OTLP over gRPC with mTLS (ADR-0058 §11). On by default (E8.6b3: every
-  # exporter, Go and Rust, speaks OTLP/gRPC with a client certificate), and
-  # in effect once the certificates can be issued: the cluster serves the
-  # cert-manager.io/v1 API, and certManager.issuers.create=true or
-  # issuerRef.name below names the issuer. Without them it stays off
-  # (plaintext OTLP/HTTP, as before) and the install NOTES say so. Rollback:
-  # enabled: false. On, the chart:
+  # OTLP over gRPC with mTLS (ADR-0058 §11). Every exporter, Go and Rust,
+  # speaks it (E8.6b3). `enabled` takes three values:
+  #   "auto"  the default: on where mTLS can work (the cluster serves the
+  #           cert-manager.io/v1 API and an issuer is named: issuerRef below,
+  #           or certManager.issuers.internal, which the chart's other mTLS
+  #           hops use too), else plaintext OTLP/HTTP and the install NOTES
+  #           say why;
+  #   true    on, as before; the render FAILS without the cert-manager API or
+  #           without any issuer name, never falling back to plaintext;
+  #   false   off (plaintext OTLP/HTTP): the rollback.
+  # On, the chart:
   #   * issues the collector's server certificate and one client certificate
   #     per exporting component (main, scheduler, llmGateway, worker,
   #     deepwiki, inventory, vector, egressProxy; the DeepWiki and Inventory
@@ -8706,11 +8710,8 @@ otelCollector:
   # the Go exporters read a renewed pair on their next connection, and a Rust
   # exporter at its next restart (renewBefore leaves a month for one).
   mtls:
-    enabled: true
-    # Empty: certManager.issuers.internal, which takes effect only with
-    # certManager.issuers.create=true. {name, kind} names an issuer that
-    # exists (e.g. name: elitea-internal-ca for an internal CA created outside
-    # the chart), and turns mTLS on without certManager.issuers.create.
+    enabled: auto
+    # Empty: certManager.issuers.internal. {name, kind} to name another issuer.
     issuerRef: {}
     duration: 2160h     # 90d
     renewBefore: 720h   # 30d

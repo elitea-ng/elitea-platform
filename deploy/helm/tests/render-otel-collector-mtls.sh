@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # render-otel-collector-mtls.sh — the collector can require a client
-# certificate (ADR-0058 §11, E8.6b1, #2440). The switch is on by default
-# (E8.6b3, #2688) and in effect only once the certificates can be issued
-# (the cert-manager.io/v1 API and certManager.issuers.create or
-# otelCollector.mtls.issuerRef.name); without them a render changes no byte.
+# certificate (ADR-0058 §11, E8.6b1, #2440). otelCollector.mtls.enabled is
+# "auto" by default (E8.6b3, #2688): on where it can work (the cert-manager
+# API and an issuer), else plaintext with the install NOTES saying why. An
+# explicit true behaves as before E8.6b3 and never falls back to plaintext.
 #
-#   0. values.yaml ships otelCollector.mtls.enabled: true, and the shipped
-#      defaults with certManager.issuers.create=true and the cert-manager API
-#      render mTLS with no other setting.
+#   0. values.yaml ships "auto"; the three upgrade cases:
+#      a. explicit true with the pre-E8.6b3 issuer (certManager.issuers
+#         .internal, create false, issuerRef empty) renders byte for byte
+#         what "auto" renders with the API, and its Certificates name that
+#         issuer (the existing mTLS assertions below run on this render);
+#      b. explicit true with no issuer name at all fails, naming
+#         otelCollector.mtls.issuerRef;
+#      c. "auto" without the cert-manager API renders plaintext (the default
+#         bytes) and NOTES.txt explains it.
 #   1. Defaults (no issuer, no API): the collector Deployment, ConfigMap, Service and
 #      NetworkPolicy render exactly the goldens in
 #      fixtures/otel-collector-default/ (taken before the switch existed;
@@ -15,9 +21,8 @@
 #      pipelines, E8.15), and
 #      no component carries a client certificate, its variables or its mount.
 #      `--set otelCollector.mtls.enabled=false` renders the same bytes.
-#   2. An issuer without the cert-manager API, or the API without an
-#      issuer: mTLS stays off (the default bytes); the install NOTES name
-#      certManager.issuers.create and the rollback (checked in NOTES.txt).
+#   2. Explicit true without the cert-manager API: the render fails and names
+#      certManager.issuers.create (it never falls back to plaintext).
 #   3. mtls.enabled=true with it: the gRPC receiver has a tls block with
 #      client_ca_file (a client certificate is required), the collector mounts
 #      its server Secret, and every exporting component has its client
@@ -55,26 +60,56 @@ SMALL=(-f "$TESTS/fixtures/features-off.yaml"
 # Every exporting component on: the shipped defaults with the operator's
 # values, plus the egress proxy.
 FULL=(-f "$TESTS/fixtures/operator-values.yaml" -f "$TESTS/fixtures/egress-proxy-values.yaml")
-# An existing issuer named for the hop, and the cert-manager API: what turns
-# the default-on switch into mTLS (otelCollector.mtls.enabled is already true).
-MTLS=(--set-string otelCollector.mtls.issuerRef.name=elitea-internal-ca --api-versions cert-manager.io/v1)
+# Explicit true with the pre-E8.6b3 issuer (certManager.issuers.internal):
+# what an install that had mTLS on before the "auto" default renders.
+MTLS=(--set otelCollector.mtls.enabled=true --api-versions cert-manager.io/v1)
 
 render() { "$HELM" template elitea "$CHART" -n elitea "$@"; }
 
-echo "== mtls is the shipped default"
+echo "== the shipped default is auto, and an explicit true never falls back"
 if "$PYTHON" - "$CHART/values.yaml" <<'PY'
 import sys, yaml
 values = yaml.safe_load(open(sys.argv[1]))
-sys.exit(0 if values["otelCollector"]["mtls"]["enabled"] is True else 1)
+sys.exit(0 if values["otelCollector"]["mtls"]["enabled"] == "auto" else 1)
 PY
-then ok "values.yaml: otelCollector.mtls.enabled is true"
-else bad "values.yaml: otelCollector.mtls.enabled is not true"; fi
-render -f "$TESTS/fixtures/operator-values.yaml" --set certManager.issuers.create=true --api-versions cert-manager.io/v1 > "$TMP/create.yaml"
-if grep -q "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE" "$TMP/create.yaml" && grep -q "client_ca_file" "$TMP/create.yaml"; then
-  ok "certManager.issuers.create=true with the cert-manager API turns mTLS on with no other setting"
+then ok "values.yaml: otelCollector.mtls.enabled is auto"
+else bad "values.yaml: otelCollector.mtls.enabled is not auto"; fi
+# a. explicit true with the old-style issuer: unchanged, on, that issuer.
+render "${FULL[@]}" "${MTLS[@]}" > "$TMP/explicit.yaml"
+render "${FULL[@]}" --api-versions cert-manager.io/v1 > "$TMP/auto-api.yaml"
+if cmp -s "$TMP/explicit.yaml" "$TMP/auto-api.yaml" && grep -q "client_ca_file" "$TMP/explicit.yaml"; then
+  ok "explicit true with certManager.issuers.internal renders mTLS, the same bytes as auto with the API"
+else bad "explicit true with certManager.issuers.internal does not render mTLS as auto does with the API"; fi
+if "$PYTHON" - "$TMP/explicit.yaml" <<'PY'
+import sys, yaml
+certs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d.get("kind") == "Certificate"
+         and d["metadata"]["name"].startswith("elitea-otel-collector")]
+sys.exit(0 if certs and all(c["spec"]["issuerRef"]["name"] == "elitea-internal-ca"
+                            and c["spec"]["issuerRef"]["kind"] == "ClusterIssuer" for c in certs) else 1)
+PY
+then ok "explicit true: every collector Certificate names certManager.issuers.internal (elitea-internal-ca, ClusterIssuer)"
+else bad "explicit true: a collector Certificate names another issuer"; fi
+# b. explicit true with no issuer of any kind: refused, not plaintext. The
+# other mTLS hops are off so the collector's own guard is the one that speaks.
+if out="$(render "${SMALL[@]}" "${MTLS[@]}" --set llmGateway.mtls.enabled=false --set-string certManager.issuers.internal.name= 2>&1)"; then
+  bad "explicit true with no issuer rendered"
+elif printf '%s' "$out" | grep -qF "otelCollector.mtls.issuerRef"; then
+  ok "explicit true with no issuer fails, naming otelCollector.mtls.issuerRef"
 else
-  bad "certManager.issuers.create=true with the cert-manager API did not turn mTLS on"
+  bad "explicit true with no issuer failed for another reason: $(printf '%s' "$out" | grep -i error | head -2)"
 fi
+# c. auto without cert-manager: plaintext (checked against the default
+# bytes below), and the NOTES say why.
+if grep -qF 'include "elitea.otelMtlsHeld"' "$CHART/templates/NOTES.txt" \
+  && grep -qF "certManager.issuers.create=true" "$CHART/templates/NOTES.txt" \
+  && grep -qF "otelCollector.mtls.enabled=false" "$CHART/templates/NOTES.txt" \
+  && grep -qF "NOT served by this cluster" "$CHART/templates/NOTES.txt"; then
+  ok "NOTES.txt explains a held auto default: the missing API, certManager.issuers.create and the rollback"
+else bad "NOTES.txt does not explain a held auto default"; fi
+if out="$(render "${SMALL[@]}" --set otelCollector.mtls.enabled=yes 2>&1)"; then
+  bad "otelCollector.mtls.enabled=yes rendered"
+elif printf '%s' "$out" | grep -qF 'must be true, false or "auto"'; then ok "an unknown enabled value is refused"
+else bad "an unknown enabled value failed for another reason: $(printf '%s' "$out" | grep -i error | head -1)"; fi
 
 echo "== defaults render the goldens"
 for t in deployment configmap service networkpolicy; do
@@ -96,19 +131,18 @@ render "${FULL[@]}" > "$TMP/default2.yaml"
 if cmp -s "$TMP/default.yaml" "$TMP/default2.yaml"; then ok "two default renders are identical"
 else bad "two default renders differ"; fi
 
-echo "== mtls stays off without the cert-manager API or without an issuer"
-render "${FULL[@]}" --set-string otelCollector.mtls.issuerRef.name=elitea-internal-ca > "$TMP/no-api.yaml"
-if cmp -s "$TMP/default.yaml" "$TMP/no-api.yaml"; then ok "an issuer without cert-manager.io/v1 renders the default bytes"
-else bad "an issuer without cert-manager.io/v1 changed the render"; fi
-render "${FULL[@]}" --api-versions cert-manager.io/v1 > "$TMP/no-issuer.yaml"
-if ! grep -qE "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE|otel-client-tls|client_ca_file" "$TMP/no-issuer.yaml"; then
-  ok "the cert-manager API without an issuer renders no client certificate material"
-else bad "the cert-manager API without an issuer rendered client certificate material"; fi
-if grep -qF 'include "elitea.otelMtlsHeld"' "$CHART/templates/NOTES.txt" \
-  && grep -qF "certManager.issuers.create=true" "$CHART/templates/NOTES.txt" \
-  && grep -qF "otelCollector.mtls.enabled=false" "$CHART/templates/NOTES.txt"; then
-  ok "NOTES.txt explains a held default, naming certManager.issuers.create and the rollback"
-else bad "NOTES.txt does not explain a held default"; fi
+echo "== auto without the cert-manager API renders plaintext; explicit true without it is refused"
+render "${FULL[@]}" --set otelCollector.mtls.enabled=auto > "$TMP/auto-no-api.yaml"
+if cmp -s "$TMP/default.yaml" "$TMP/auto-no-api.yaml" && ! grep -q "client_ca_file" "$TMP/auto-no-api.yaml"; then
+  ok "auto without cert-manager.io/v1 renders the plaintext default bytes"
+else bad "auto without cert-manager.io/v1 changed the render"; fi
+if out="$(render "${SMALL[@]}" --set otelCollector.mtls.enabled=true 2>&1)"; then
+  bad "explicit true rendered without cert-manager.io/v1"
+elif printf '%s' "$out" | grep -qF "certManager.issuers.create"; then
+  ok "explicit true without cert-manager.io/v1 is refused, naming certManager.issuers.create"
+else
+  bad "refused without naming certManager.issuers.create: $(printf '%s' "$out" | grep -i error | head -2)"
+fi
 
 echo "== mtls on"
 render "${FULL[@]}" "${MTLS[@]}" > "$TMP/mtls.yaml"

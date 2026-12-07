@@ -45,11 +45,17 @@ struct RuleData {
     /// The capture group that holds the secret (0: the whole match): only
     /// it is replaced, so `password=` keeps its key and separator.
     secret_group: usize,
+    /// A match whose secret matches one of these is a placeholder or an
+    /// example (`${PASSWORD}`, `...EXAMPLE`), not a finding: left as it is,
+    /// as the handoff scan does.
+    #[serde(default)]
+    allow: Vec<String>,
 }
 
 struct Pattern {
     regex: Regex,
     group: usize,
+    allow: Vec<Regex>,
 }
 
 struct Rules {
@@ -64,9 +70,15 @@ fn compile() -> Option<Rules> {
         .rules
         .iter()
         .map(|rule| {
-            Regex::new(&rule.regex).map(|regex| Pattern {
-                regex,
+            Ok::<_, regex::Error>(Pattern {
+                regex: Regex::new(&rule.regex)?,
                 group: rule.secret_group,
+                allow: rule
+                    .allow
+                    .iter()
+                    .map(String::as_str)
+                    .map(Regex::new)
+                    .collect::<Result<_, _>>()?,
             })
         })
         .collect::<Result<Vec<_>, _>>()
@@ -114,7 +126,7 @@ pub(crate) fn redact(text: &str) -> Cow<'_, str> {
             && let Cow::Owned(replaced) = pattern
                 .regex
                 .replace_all(&out, |captures: &regex::Captures<'_>| {
-                    mask(captures, pattern.group)
+                    mask(captures, pattern)
                 })
         {
             out = replaced;
@@ -127,11 +139,17 @@ pub(crate) fn redact(text: &str) -> Cow<'_, str> {
 }
 
 /// One match with its secret group replaced (the whole match when the group
-/// is 0 or did not take part).
-fn mask(captures: &regex::Captures<'_>, group: usize) -> String {
+/// is 0 or did not take part), or left as it is when the secret matches an
+/// `allow` pattern of the rule.
+fn mask(captures: &regex::Captures<'_>, pattern: &Pattern) -> String {
+    let group = pattern.group;
     let Some(whole) = captures.get(0) else {
         return REDACTED.to_owned();
     };
+    let secret = captures.get(group).unwrap_or(whole).as_str();
+    if pattern.allow.iter().any(|allow| allow.is_match(secret)) {
+        return whole.as_str().to_owned();
+    }
     match captures.get(group).filter(|_| group != 0) {
         Some(secret) => {
             let text = whole.as_str();
@@ -183,6 +201,14 @@ mod tests {
         assert_eq!(
             redact("connecting with password=hunter2-long now"),
             format!("connecting with password={REDACTED} now")
+        );
+    }
+
+    #[test]
+    fn a_secret_on_the_rules_allow_list_is_left_as_it_is() {
+        assert_eq!(
+            redact("connecting with password=${DB_PASSWORD} now"),
+            "connecting with password=${DB_PASSWORD} now"
         );
     }
 

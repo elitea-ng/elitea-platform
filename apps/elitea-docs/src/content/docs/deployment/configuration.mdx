@@ -322,12 +322,13 @@ otelCollector:
 
 ### Client certificates to the collector
 
-Telemetry from a service to the collector is an internal hop, so the collector requires OTLP over gRPC with a client certificate. `otelCollector.mtls.enabled` is `true` by default: every exporter of the platform, the Go services and the Rust ones (the worker, elitea-vector and the DeepWiki and Inventory engines), speaks OTLP/gRPC with a certificate. It takes effect once the certificates can be issued:
+Telemetry from a service to the collector is an internal hop, so the collector requires OTLP over gRPC with a client certificate wherever it can. Every exporter of the platform, the Go services and the Rust ones (the worker, elitea-vector and the DeepWiki and Inventory engines), speaks it. `otelCollector.mtls.enabled` takes three values:
 
-- the cluster serves the `cert-manager.io/v1` API (cert-manager is installed; `helm template` without a cluster needs `--api-versions cert-manager.io/v1`), and
-- the chart has an issuer: `certManager.issuers.create=true` (the chart creates the internal CA), or `otelCollector.mtls.issuerRef.name` naming an issuer that exists (for example `elitea-internal-ca` when you created the internal CA outside the chart).
+- `auto`, the default: mTLS is on when the cluster serves the `cert-manager.io/v1` API (cert-manager is installed; `helm template` without a cluster needs `--api-versions cert-manager.io/v1`) and an issuer is named for the certificates (`otelCollector.mtls.issuerRef`, else `certManager.issuers.internal`, the issuer the chart's other mTLS hops use; `certManager.issuers.create=true` makes the chart create it). Otherwise telemetry stays plaintext OTLP/HTTP on port 4318 and the install notes (`helm install` / `helm upgrade` output) say what is missing; the next upgrade after both are there turns mTLS on.
+- `true`: mTLS is on, as it was before `auto` existed. The render fails without the `cert-manager.io/v1` API, or when no issuer is named at all. It never falls back to plaintext.
+- `false`: plaintext OTLP/HTTP. This is the rollback.
 
-Without them, telemetry stays plaintext OTLP/HTTP on port 4318, as before, and the install notes (`helm install` / `helm upgrade` output) say what is missing. To keep plaintext telemetry on purpose, set `otelCollector.mtls.enabled=false`; that is also the rollback. With mTLS in effect:
+With mTLS on:
 
 - The chart issues the collector's server certificate and one client certificate per exporting component (elitea-main, the scheduler, the LLM gateway, the worker, DeepWiki, Inventory, elitea-vector and the egress proxy; the DeepWiki and Inventory host and engine containers share their pod's), all from the internal issuer (`certManager.issuers.internal`, or `otelCollector.mtls.issuerRef`).
 - The collector's gRPC receiver (4317) requires a client certificate that chains to that CA. The collector re-reads its server certificate every `otelCollector.mtls.reloadInterval` (1h); it reads the client CA at start, so a new internal CA needs a collector restart.
@@ -336,8 +337,8 @@ Without them, telemetry stays plaintext OTLP/HTTP on port 4318, as before, and t
 
 | Value | Default | Meaning |
 |---|---|---|
-| `otelCollector.mtls.enabled` | `true` | Require a client certificate on the collector's gRPC receiver, and move every exporter to it (in effect with the cert-manager API and an issuer, above). `false`: plaintext OTLP/HTTP. |
-| `otelCollector.mtls.issuerRef` | empty | `{name, kind}` of an existing issuer; a name turns mTLS on without `certManager.issuers.create`. Empty: `certManager.issuers.internal`, used only with `certManager.issuers.create=true`. |
+| `otelCollector.mtls.enabled` | `auto` | `auto`, `true` or `false` (above): require a client certificate on the collector's gRPC receiver, and move every exporter to it. |
+| `otelCollector.mtls.issuerRef` | empty | `{name, kind}` of another issuer. Empty: `certManager.issuers.internal`. |
 | `otelCollector.mtls.duration` / `renewBefore` | `2160h` / `720h` | Lifetime of each certificate, and how long before expiry cert-manager renews it. |
 | `otelCollector.mtls.reloadInterval` | `1h` | How often the collector re-reads its server certificate and key. |
 | `otelCollector.mtls.clientMountPath` | `/etc/elitea/otel-client` | Where each exporting container mounts its certificate. |
