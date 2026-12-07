@@ -40,8 +40,9 @@ const LocalTurnLocalStepKey = "local_step"
 
 // LocalTurnOutcomeKinds is the closed outcome enumeration of a step record's
 // `outcome_kind` (ADR-0058 E9.8a, client contract 1.79). Adding a value is an
-// additive contract change, removing one a breaking one. Main derives no
-// signal from it yet (E9.8b).
+// additive contract change, removing one a breaking one. The device signals
+// of a commit at the signal contract are derived from it (E9.8b,
+// localturn.RunDeviceSignalHook).
 var LocalTurnOutcomeKinds = []string{
 	"ok", "declined", "refused_secure_field", "refused_policy", "refused_scheme",
 	"refused_egress", "rejected", "failed",

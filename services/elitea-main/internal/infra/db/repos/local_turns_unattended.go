@@ -113,7 +113,8 @@ func recordLocalTurnExchanges(
 			ProjectID: scope.projectID, ExecutionID: record.ExecutionID, ResponseMessageID: scope.responseMessageID,
 			ConversationUUID: scope.conversationUUID, InterruptID: exchange.InterruptID, Path: approvalPathDesktop,
 			Phase: approvalPhaseDecision, TriggerOrigin: "manual",
-			Call: approvalCall{GuardrailType: exchange.Kind},
+			Call:           approvalCall{GuardrailType: exchange.Kind},
+			SignalContract: record.SignalContract,
 		}
 		if exchange.Kind == exchangeKindRemoteConfirmation && exchangeApproves(exchange) {
 			continue

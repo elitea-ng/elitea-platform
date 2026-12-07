@@ -1,0 +1,23 @@
+{
+  "_comment": "The desktop assembler signature (ADR-0058 E9.10b #2702, read by the E9.11a #2573 verifier). The signed string is \"elitea-assembler-v1\\n<device_id>\\n<execution_id>\\n<hex SHA-256 of the exact request body bytes>\\n<part kinds joined by comma>\"; the signature is unpadded base64url Ed25519 over its UTF-8 bytes, sent as X-Elitea-Assembler-Signature beside X-Elitea-Part-Kinds. The registration proof is the one PUT /api/v2/auth/native/devices/{device_id}/assembler_key checks (elitea-assembler-key-v1). TEST KEY ONLY: seed is published so the signer can be checked byte for byte (Ed25519 is deterministic); no build ever holds it.",
+  "version": 1,
+  "seed": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw",
+  "public_key": "dVxMuSVsp83ErP3Gz-7ahJAX5bn5UU6ZGRvWfgsNQnY",
+  "device_id": "3f2a9c1e-7b4d-4e8a-9c2f-1d6b5a4e3c21",
+  "execution_id": "0123456789abcdef0123456789abcdef",
+  "body": "{\"model\":\"gpt-x\",\"messages\":[{\"role\":\"system\",\"content\":\"Be brief.\"},{\"role\":\"user\",\"content\":\"List the files.\"},{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"list_files\",\"arguments\":\"{}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"call_1\",\"content\":\"README.md\"}],\"stream\":true,\"stream_options\":{\"include_usage\":true}}",
+  "body_sha256": "e1356feed1a69e0d20e7a22381ca136512fb1b33ee98996f1fb95f05212cde4e",
+  "part_kinds": [
+    "envelope",
+    "user_turn",
+    "envelope",
+    "tool_result"
+  ],
+  "part_kinds_header": "envelope,user_turn,envelope,tool_result",
+  "signed_string": "elitea-assembler-v1\n3f2a9c1e-7b4d-4e8a-9c2f-1d6b5a4e3c21\n0123456789abcdef0123456789abcdef\ne1356feed1a69e0d20e7a22381ca136512fb1b33ee98996f1fb95f05212cde4e\nenvelope,user_turn,envelope,tool_result",
+  "signature": "a-ZAAK2NRRWUcijK8E7iYwo7PVMp-nNMTnue5P3nHpF_gDdhIqHot6F8lt5wJveG9DE4uTWdhSztvWEjRQWvAQ",
+  "registration": {
+    "message": "elitea-assembler-key-v1\n3f2a9c1e-7b4d-4e8a-9c2f-1d6b5a4e3c21\ndVxMuSVsp83ErP3Gz-7ahJAX5bn5UU6ZGRvWfgsNQnY",
+    "proof": "40-QgFdKLe9I_PRkb8pxPdLNIJe1Jdrik95nTDc3hnPJqz9egTYfLBYAdnpZi7ar57YBfefUqgeLLZVAfSDbDg"
+  }
+}

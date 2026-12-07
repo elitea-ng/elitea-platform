@@ -22,6 +22,7 @@ import (
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
@@ -126,10 +127,14 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 	// Cap stops and suspension starts and ends (ADR-0058 E3.7a, E3.7c), in
 	// the transaction that records them.
 	uninstallSafety := safety.InstallSignalHook(securitysignal.SafetySignals(ingester))
+	// The refused steps of a desktop local turn commit at the signal
+	// contract (ADR-0058 E9.8b), in the commit's transaction.
+	uninstallDevice := localturn.InstallDeviceSignalHook(securitysignal.DeviceSignals(ingester))
 	return &securitySignals{
 		keys: keySet, ingester: ingester, overrides: overrides, config: cfg, rules: evaluator, contact: contact,
 		ruleOverrides: ruleOverrides,
 		uninstall: func() {
+			uninstallDevice()
 			uninstallSafety()
 			uninstallDelegation()
 			uninstallHook()

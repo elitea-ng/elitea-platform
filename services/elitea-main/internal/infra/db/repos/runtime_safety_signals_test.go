@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -17,6 +18,10 @@ func TestRuntimeSafetySignalFactsMatchTheirSources(t *testing.T) {
 		"rejected approval action": {"agent.approval." + ApprovalOutcomeRejected, securitysignal.ApprovalRejectedAction},
 		"breaker trip action":      {ActionBreakerTripped, securitysignal.BreakerTrippedAction},
 		"desktop approval path":    {approvalPathDesktop, securitysignal.ApprovalPathDesktop},
+		"signal contract reason":   {approvalSignalContractReason, securitysignal.ApprovalSignalContractReason},
+		"computer step key":        {LocalTurnStepRecordKey, localturn.DeviceComputerStepKey},
+		"browser step key":         {LocalTurnBrowserStepKey, localturn.DeviceBrowserStepKey},
+		"local step key":           {LocalTurnLocalStepKey, localturn.DeviceLocalStepKey},
 		"tool streak rule":         {string(breaker.RuleToolFailureStreak), securitysignal.BreakerRuleToolStreak},
 		"manual source":            {string(safety.SourceManual), securitysignal.SuspensionSourceManual},
 		"breaker source":           {string(safety.SourceBreaker), securitysignal.SuspensionSourceBreaker},

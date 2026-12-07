@@ -9,8 +9,9 @@
 //! keychain item is never read (reading it is what prompts); people sign in
 //! once more.
 //!
-//! The file holds named slots (`device-session`, `pending-revoke`), each the
-//! raw JSON the slot's owner wrote. The app serves its reads from memory
+//! The file holds named slots (`device-session`, `pending-revoke`, and on a
+//! signed release build `assembler-key`, the device's assembler key,
+//! src/assembler_key.rs), each the raw value the slot's owner wrote. The app serves its reads from memory
 //! after the first; every change is written through.
 //!
 //! Two processes share it: the app and the ACP agent (`elitea-desktop
