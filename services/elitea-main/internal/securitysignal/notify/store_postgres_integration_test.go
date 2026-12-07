@@ -1,6 +1,6 @@
 package notify_test
 
-// The notification route tables and the default route of shared 0329
+// The notification route tables and the default route of shared 0334
 // (ADR-0058 E5.6a, issue 2408) against a database built from the whole
 // migration history: the migration creates three tables and exactly one
 // default route, and a rerun adds none; the default route's recipients are
@@ -31,7 +31,7 @@ import (
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-const routesMigration = "shared/0329_security_signal_notification_routes.sql"
+const routesMigration = "shared/0334_security_signal_notification_routes.sql"
 
 // newCorpusPool is an isolated database with the bootstrap schema and every
 // shared migration applied.

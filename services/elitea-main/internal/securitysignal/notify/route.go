@@ -1,7 +1,7 @@
 // Package notify holds the notification routes of the security signal
 // ledger (ADR-0058 decision 9, story E5.6a, issue 2408): the route model, the
 // store over elitea_runtime.security_signal_notification_routes (shared
-// 0329), the matcher that says which routes a committed signal matches, and
+// 0334), the matcher that says which routes a committed signal matches, and
 // the recipient resolver that says who a route reaches.
 //
 // It sends nothing. Delivery (the poller, the bell write, the rate cap) is

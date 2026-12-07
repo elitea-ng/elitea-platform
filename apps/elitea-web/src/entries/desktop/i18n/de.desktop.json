@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Eigenes Modell (Cloud)",
   "workspace.settings.modelPinned": "{{model}} (festgelegt)",
   "workspace.settings.context": "Kontext",
-  "workspace.model.own": "Eigenes Modell des Agents ({{model}})"
+  "workspace.model.own": "Eigenes Modell des Agents ({{model}})",
+  "workspace.turnError.noSupportRef": "Für diesen Fehler ist keine Support-Referenz verfügbar. Nennen Sie Ihrem Administrator den Fehlercode, die Ausführungs-ID, sofern angezeigt, und den Zeitpunkt."
 }

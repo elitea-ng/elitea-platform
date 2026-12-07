@@ -22,11 +22,11 @@ import (
 const (
 	signalLedgerFile      = "0294_security_signal_ledger.sql"
 	signalLedgerMigration = "shared/" + signalLedgerFile
-	// 0329 adds the read API's index on the ledger (issue 2404). A database
-	// at the head before 0294 never had 0329 either, so the case that
+	// 0334 adds the read API's index on the ledger (issue 2404). A database
+	// at the head before 0294 never had 0334 either, so the case that
 	// installs the ledger late holds it back with 0294, and both cases end
 	// with the index.
-	signalReadIndexFile      = "0329_security_signal_notification_routes.sql"
+	signalReadIndexFile      = "0334_security_signal_notification_routes.sql"
 	signalReadIndexMigration = "shared/" + signalReadIndexFile
 )
 
@@ -37,7 +37,7 @@ func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
 			applyBootstrapSchema(t, pool)
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
-			// 0296 references the ledger, so it is held back with it; 0329
+			// 0296 references the ledger, so it is held back with it; 0334
 			// (newer than this head) adds the ledger's read index.
 			corpus := withoutFiles{FS: migrations.Files, hidden: []string{signalLedgerFile, signalCoalescingFile, signalReadIndexFile}}
 			if err := migrate.New(pool, corpus).ApplyShared(ctx); err != nil {
@@ -49,13 +49,13 @@ func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
 				t.Fatal("the ledger exists before 0294")
 			}
 			if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
-				t.Fatalf("apply 0294 and 0329 through the runner: %v", err)
+				t.Fatalf("apply 0294 and 0334 through the runner: %v", err)
 			}
 			return pool
 		},
 		"empty database, ledgered runner": func(t *testing.T) *pgxpool.Pool {
 			// A database with nothing in it, and a corpus of 0294 and the
-			// 0329 that indexes it: neither needs an earlier migration.
+			// 0334 that indexes it: neither needs an earlier migration.
 			pool := newEmptyDatabase(t)
 			corpus := fstest.MapFS{}
 			for _, file := range []string{signalLedgerMigration, signalReadIndexMigration} {
@@ -68,7 +68,7 @@ func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			if err := migrate.New(pool, corpus).ApplyShared(ctx); err != nil {
-				t.Fatalf("apply 0294 and 0329 alone through the runner: %v", err)
+				t.Fatalf("apply 0294 and 0334 alone through the runner: %v", err)
 			}
 			return pool
 		},
@@ -77,7 +77,7 @@ func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
 			pool := build(t)
 			ctx := context.Background()
 			// Whichever order installed the ledger, the read API's index
-			// (0329) is there, once.
+			// (0334) is there, once.
 			var readIndexes int
 			queryRow(t, pool, `SELECT count(*) FROM pg_indexes
 			                    WHERE schemaname = 'elitea_runtime' AND tablename = 'security_signals'

@@ -133,6 +133,11 @@ pub struct ApiError {
     /// The refusal's `limit` (`continuations`, `spend`, `deadline`): which
     /// chain limit a `409 chain_limit_reached` names (ADR-0045).
     pub limit: Option<String>,
+    /// The platform's support reference of the request that failed
+    /// (`X-Elitea-Support-Ref`, else the body's `support_ref`; ADR-0058
+    /// E8.13b): shown to the person with Copy, never logged here. `None`
+    /// when no answer arrived (a local failure has none).
+    pub support_ref: Option<String>,
 }
 
 impl ApiError {
@@ -142,8 +147,36 @@ impl ApiError {
             code: code.to_owned(),
             message: message.into(),
             limit: None,
+            support_ref: None,
         }
     }
+}
+
+/// The header every platform answer names its request with (ADR-0058 §11).
+pub const SUPPORT_REF_HEADER: &str = "x-elitea-support-ref";
+
+/// The longest support reference kept.
+const MAX_SUPPORT_REF: usize = 128;
+
+/// `value` when it can be shown and copied as a support reference: a plain
+/// identifier (letters, digits, `_ . : -`), at most 128 bytes. Anything
+/// else is dropped, so an answer cannot put markup or text in its place.
+#[must_use]
+pub fn safe_support_ref(value: &str) -> Option<String> {
+    let value = value.trim();
+    let plain = value
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b':' | b'-'));
+    (!value.is_empty() && value.len() <= MAX_SUPPORT_REF && plain).then(|| value.to_owned())
+}
+
+/// The support reference an answer's headers carry, when it is well formed.
+#[must_use]
+pub fn support_ref_header(headers: &reqwest::header::HeaderMap) -> Option<String> {
+    headers
+        .get(SUPPORT_REF_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(safe_support_ref)
 }
 
 impl std::fmt::Display for ApiError {
@@ -159,9 +192,30 @@ pub struct Answer {
     pub body: Value,
     /// The `ETag` header, when the platform sent one.
     pub etag: Option<String>,
+    /// The `X-Elitea-Support-Ref` header, when well formed (ADR-0058
+    /// E8.13b): the error of a failed answer carries it.
+    pub support_ref: Option<String>,
 }
 
 impl Answer {
+    /// An answer without a support reference header.
+    #[must_use]
+    pub fn new(status: u16, body: Value, etag: Option<String>) -> Self {
+        Self {
+            status,
+            body,
+            etag,
+            support_ref: None,
+        }
+    }
+
+    /// The same answer with the support reference its header carried.
+    #[must_use]
+    pub fn with_support_ref(mut self, support_ref: Option<String>) -> Self {
+        self.support_ref = support_ref;
+        self
+    }
+
     fn error(&self) -> ApiError {
         let text = |key: &str| {
             self.body
@@ -188,6 +242,11 @@ impl Answer {
             // Only a known limit name; anything else is dropped.
             limit: text("limit")
                 .filter(|limit| matches!(limit.as_str(), "continuations" | "spend" | "deadline")),
+            // The header first: a body from a proxy in front of Main has none.
+            support_ref: self
+                .support_ref
+                .clone()
+                .or_else(|| text("support_ref").as_deref().and_then(safe_support_ref)),
         }
     }
 
@@ -555,6 +614,8 @@ impl PlatformApi {
             .get(reqwest::header::ETAG)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned);
+        // Read before the body consumes the response.
+        let support_ref = support_ref_header(response.headers());
         let bytes = response
             .bytes()
             .await
@@ -564,7 +625,7 @@ impl PlatformApi {
         } else {
             serde_json::from_slice(&bytes).unwrap_or(Value::Null)
         };
-        Ok(Answer { status, body, etag })
+        Ok(Answer::new(status, body, etag).with_support_ref(support_ref))
     }
 
     /// The agent version resolved for execution, revalidated against
@@ -1573,15 +1634,94 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    struct Fixed(String);
+
+    #[async_trait]
+    impl Credentials for Fixed {
+        async fn bearer(&self) -> Result<Bearer, ApiError> {
+            Ok(Bearer {
+                origin: self.0.clone(),
+                token: "elnat_test_token".into(),
+            })
+        }
+
+        async fn refreshed(&self) -> Result<Bearer, ApiError> {
+            self.bearer().await
+        }
+
+        fn identity(&self) -> Option<String> {
+            Some(self.0.clone())
+        }
+    }
+
+    /// ADR-0058 E8.13b: the answer keeps `X-Elitea-Support-Ref`, and the
+    /// error of a failed answer carries it, even when the body is not JSON.
+    #[tokio::test]
+    async fn a_failed_answer_keeps_its_support_reference() {
+        let server = crate::testutil::serve(|req| {
+            let mut res = if req.path.starts_with("/plain") {
+                crate::testutil::Res {
+                    status: 502,
+                    headers: vec![("Content-Type", "text/plain".into())],
+                    body: "bad gateway".into(),
+                    raw: Vec::new(),
+                }
+            } else {
+                crate::testutil::Res::json(
+                    403,
+                    &json!({"error": "local_work_disabled", "message": "off"}),
+                )
+            };
+            res.headers
+                .push(("X-Elitea-Support-Ref", "sr-0123456789abcdef".into()));
+            res
+        })
+        .await;
+        let api = PlatformApi::new(std::sync::Arc::new(Fixed(server.origin.clone())), "0.1.0")
+            .expect("client");
+        let answer = api.send(Method::GET, "/json", None, &[]).await.unwrap();
+        assert_eq!(answer.support_ref.as_deref(), Some("sr-0123456789abcdef"));
+        let error = answer.error();
+        assert_eq!(error.code, "local_work_disabled");
+        assert_eq!(error.support_ref.as_deref(), Some("sr-0123456789abcdef"));
+        let plain = api.send(Method::GET, "/plain", None, &[]).await.unwrap();
+        assert_eq!(plain.error().code, "http_502");
+        assert_eq!(
+            plain.error().support_ref.as_deref(),
+            Some("sr-0123456789abcdef")
+        );
+    }
+
+    /// Without the header the body's `support_ref` is used; a value that is
+    /// not a plain identifier is dropped; a local failure has none.
+    #[test]
+    fn the_body_reference_is_the_fallback_and_only_plain_values_are_kept() {
+        let body = Answer::new(
+            500,
+            json!({"error": "internal", "support_ref": "sr-body-1"}),
+            None,
+        );
+        assert_eq!(body.error().support_ref.as_deref(), Some("sr-body-1"));
+        let header = Answer::new(500, json!({"support_ref": "sr-body-1"}), None)
+            .with_support_ref(Some("sr-header-1".into()));
+        assert_eq!(header.error().support_ref.as_deref(), Some("sr-header-1"));
+        let forged = Answer::new(500, json!({"support_ref": "<b>call me</b>"}), None);
+        assert_eq!(forged.error().support_ref, None);
+        assert_eq!(safe_support_ref(&"a".repeat(129)), None);
+        assert_eq!(safe_support_ref("  sr-1  ").as_deref(), Some("sr-1"));
+        assert_eq!(safe_support_ref(""), None);
+        assert_eq!(ApiError::local("network", "offline").support_ref, None);
+    }
+
     /// Grants turned off: the refusal has its own code, so the UI does not
     /// read the message to hide the control.
     #[test]
     fn a_grant_refused_because_grants_are_off_has_its_own_code() {
-        let answer = Answer {
-            status: 422,
-            body: json!({"error": "unattended_grant_refused", "reason": "disabled", "field": "unattended"}),
-            etag: None,
-        };
+        let answer = Answer::new(
+            422,
+            json!({"error": "unattended_grant_refused", "reason": "disabled", "field": "unattended"}),
+            None,
+        );
         let error = answer.error();
         assert_eq!(error.code, super::super::unattended::GRANTS_OFF);
         assert_eq!(
@@ -1593,12 +1733,12 @@ mod tests {
     /// The platform owns the chain maximums: its 422 reads well.
     #[test]
     fn a_refused_grant_names_the_limit() {
-        let answer = Answer {
-            status: 422,
-            body: json!({"error": "unattended_grant_refused", "reason": "over_maximum",
+        let answer = Answer::new(
+            422,
+            json!({"error": "unattended_grant_refused", "reason": "over_maximum",
                 "field": "chain.deadline_seconds", "message": "The unattended grant was refused: over_maximum."}),
-            etag: None,
-        };
+            None,
+        );
         let error = answer.error();
         assert_eq!(error.code, "unattended_grant_refused");
         assert!(

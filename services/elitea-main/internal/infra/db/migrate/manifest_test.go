@@ -1560,7 +1560,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// key id) with their CHECKs (issue 2336, ADR-0058 E0.9a). No table, no
 	// index, no permission.
 	//
-	// 329: shared/0329_security_signal_notification_routes.sql, the tables
+	// 333: shared/0333_native_device_assembler_keys.sql, the table
+	// elitea_auth.native_device_assembler_keys: one Ed25519 public key per
+	// desktop device session (session_id primary key, ON DELETE CASCADE to
+	// native_sessions; public_key 32 bytes; key_id 16 hex characters;
+	// registered_at) (issue 2556, ADR-0058 E9.10a). No index beyond the
+	// primary key, no permission (0329 to 0332 belong to other open work).
+	//
+	// 334: shared/0334_security_signal_notification_routes.sql, the tables
 	// elitea_runtime.security_signal_notification_routes,
 	// security_signal_notification_deliveries (primary key route, signal,
 	// recipient, channel: the idempotency key of a delivery) and
@@ -1569,7 +1576,7 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// confidence or above, floor-type and derived signals, to the holders of
 	// security.signals.view, bell and email, cap 20) seeded once (issue 2408,
 	// ADR-0058 E5.6a). No permission.
-	require.EqualValues(t, 329, Head(shared))
+	require.EqualValues(t, 334, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

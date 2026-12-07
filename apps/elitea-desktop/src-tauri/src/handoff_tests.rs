@@ -1692,12 +1692,12 @@ async fn the_policy_is_read_before_begin_and_404_falls_back_to_defaults() {
 /// The begin route's 403 carries `details.reason`; the host passes it on.
 #[test]
 fn a_server_refusal_keeps_its_reason() {
-    let error = super::answer_error(&crate::d0::api::Answer {
-        status: 403,
-        body: json!({"error": "cloud_handoff_disabled", "message": "off",
-                     "details": {"reason": "storage_encryption_unconfirmed"}}),
-        etag: None,
-    });
+    let error = super::answer_error(&crate::d0::api::Answer::new(
+        403,
+        json!({"error": "cloud_handoff_disabled", "message": "off",
+               "details": {"reason": "storage_encryption_unconfirmed"}}),
+        None,
+    ));
     assert_eq!(error.code, "cloud_handoff_disabled");
     assert_eq!(error.details["reason"], "storage_encryption_unconfirmed");
 }

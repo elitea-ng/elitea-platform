@@ -170,7 +170,8 @@ export function turnViewOf(message: ChatMessage): TurnView {
 
 /**
  * A failed answer's error: its code and text, the run the notices route is asked for, and the failure frame's blocked
- * notice (ADR-0058 E6.4), which the transcript shows in place of the text.
+ * notice (ADR-0058 E6.4), which the transcript shows in place of the text. No support reference: a task or thread id
+ * names no request in the platform's logs, so the details show the execution id and say there is no reference.
  */
 function errorOf(message: ChatMessage, exception: unknown): NonNullable<TurnView['error']> {
   const runId = message.executionId ?? message.taskId;

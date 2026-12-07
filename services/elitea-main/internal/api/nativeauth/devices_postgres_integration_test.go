@@ -140,3 +140,19 @@ func TestNativeDeviceRoutesAnswer404WithNoClientRegistered(t *testing.T) {
 		t.Fatalf("devices with no client registered = %d, want 404", recorder.Code)
 	}
 }
+
+// The desktop assembler key routes (ADR-0058 E9.10a) are native routes too:
+// 404 while no native client is registered.
+func TestAssemblerKeyRoutesAnswer404WithNoClientRegistered(t *testing.T) {
+	s := newStack(t)
+	alice := s.seedUser("alice.lonely@example.test")
+	laptop := s.exchange(s.signInWith(alice, "alice.lonely@example.test", map[string]string{"platform": "macos"}))
+	s.registry = domain.NewRegistry(nil, s.pool)
+	empty := nativeapi.New(nativeapi.Config{Registry: s.registry, Store: s.store, PublicOrigin: testOrigin})
+	for _, handler := range []http.HandlerFunc{empty.RegisterAssemblerKey, empty.GetAssemblerKey} {
+		recorder := doOnWithBearer(empty.RegisteredOnly(handler), laptop.AccessToken)
+		if recorder.Code != http.StatusNotFound {
+			t.Fatalf("assembler key route with no client registered = %d, want 404", recorder.Code)
+		}
+	}
+}

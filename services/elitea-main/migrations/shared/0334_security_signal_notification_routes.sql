@@ -1,4 +1,4 @@
--- 0329_security_signal_notification_routes.sql — the notification routes of
+-- 0334_security_signal_notification_routes.sql — the notification routes of
 -- the security signal ledger, their delivery ledger and their rate counters,
 -- and the default route (ADR-0058 decision 9 and decision 8 rule 8, story
 -- E5.6a, issue 2408).
@@ -167,7 +167,7 @@ WHERE NOT EXISTS (
 DO $$
 BEGIN
     IF to_regclass('elitea_runtime.security_signals') IS NULL THEN
-        RAISE NOTICE '0329: security_signals absent, no read API index to add';
+        RAISE NOTICE '0334: security_signals absent, no read API index to add';
         RETURN;
     END IF;
     CREATE INDEX IF NOT EXISTS security_signals_time_id

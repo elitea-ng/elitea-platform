@@ -54,6 +54,10 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  ClientErrorReport,
+  ClientErrorReportAccepted,
+  ClientTelemetryError,
+  ClientUpgradeRequiredResponse,
   ErrorResponse,
   N400Response,
   N401Response,
@@ -84,6 +88,279 @@ const withQueryKey = <T extends object, K>(
   }
   return result;
 };
+
+export type reportClientErrorResponse202 = {
+  data: ClientErrorReportAccepted;
+  status: 202;
+};
+
+export type reportClientErrorResponse400 = {
+  data: ClientTelemetryError;
+  status: 400;
+};
+
+export type reportClientErrorResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type reportClientErrorResponse403 = {
+  data: ClientTelemetryError;
+  status: 403;
+};
+
+export type reportClientErrorResponse413 = {
+  data: ClientTelemetryError;
+  status: 413;
+};
+
+export type reportClientErrorResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type reportClientErrorResponse429 = {
+  data: ClientTelemetryError;
+  status: 429;
+};
+
+export type reportClientErrorResponseSuccess = reportClientErrorResponse202 & {
+  headers: Headers;
+};
+export type reportClientErrorResponseError = (
+  | reportClientErrorResponse400
+  | reportClientErrorResponse401
+  | reportClientErrorResponse403
+  | reportClientErrorResponse413
+  | reportClientErrorResponse426
+  | reportClientErrorResponse429
+) & {
+  headers: Headers;
+};
+
+export type reportClientErrorResponse =
+  reportClientErrorResponseSuccess | reportClientErrorResponseError;
+
+export const getReportClientErrorUrl = () => {
+  return `/telemetry/client`;
+};
+
+/**
+ * One error report from the web application, the desktop or the
+ * mobile app (ADR-0058 section 12). The client scrubs the report first
+ * (libs/ts/client-core); the server validates it, rate-limits the
+ * sender and scrubs every free-text field again: home-directory paths
+ * become `~`, URL queries and fragments are removed, bearer tokens,
+ * JWTs, long opaque tokens and credential parameters are replaced, and
+ * a field that still holds a credential of the platform secret rules
+ * is dropped. A field over its bound, a route that is not a route
+ * template and a breadcrumb outside the allowlist are dropped and
+ * counted; the report is kept (`dropped_fields`).
+ *
+ * WHO MAY SEND. A browser session (web) or a native device session (the
+ * kind of its platform). A personal access token and every other
+ * credential, and a kind whose `client_telemetry` policy is
+ * `forbidden`, are refused with 403 `telemetry_forbidden`; the kind
+ * comes from the credential, never from the body. `level` (absent reads
+ * as `errors`) above the policy's level is 403
+ * `telemetry_level_not_allowed`.
+ *
+ * BOUNDS. Body 16 KiB (413), message 1 KiB, stack 8 KiB, error class
+ * 128 bytes, versions 64 bytes, route 256 bytes, 20 breadcrumbs (the
+ * newest kept). Rate limit per user and per client address (429 with
+ * `Retry-After`). The report is never echoed and never a security
+ * signal. NOTE(W2): internal/api/v2/telemetry/handler.go:204.
+ * @summary Report a client error
+ */
+export const reportClientError = async (
+  clientErrorReport: ClientErrorReport,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<reportClientErrorResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<reportClientErrorResponse>(getReportClientErrorUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(clientErrorReport),
+  });
+};
+
+export const getReportClientErrorQueryKey = (
+  clientErrorReport?: ClientErrorReport,
+) => {
+  return ["POST", `/telemetry/client`, clientErrorReport] as const;
+};
+
+export const getReportClientErrorQueryOptions = <
+  TData = Awaited<ReturnType<typeof reportClientError>>,
+  TError = ClientTelemetryError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  clientErrorReport: ClientErrorReport,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportClientError>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getReportClientErrorQueryKey(clientErrorReport);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof reportClientError>>
+  > = ({ signal }) =>
+    reportClientError(clientErrorReport, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof reportClientError>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReportClientErrorQueryResult = NonNullable<
+  Awaited<ReturnType<typeof reportClientError>>
+>;
+export type ReportClientErrorQueryError =
+  ClientTelemetryError | N401Response | ClientUpgradeRequiredResponse;
+
+export function useReportClientError<
+  TData = Awaited<ReturnType<typeof reportClientError>>,
+  TError = ClientTelemetryError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  clientErrorReport: ClientErrorReport,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportClientError>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reportClientError>>,
+          TError,
+          Awaited<ReturnType<typeof reportClientError>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReportClientError<
+  TData = Awaited<ReturnType<typeof reportClientError>>,
+  TError = ClientTelemetryError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  clientErrorReport: ClientErrorReport,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportClientError>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reportClientError>>,
+          TError,
+          Awaited<ReturnType<typeof reportClientError>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReportClientError<
+  TData = Awaited<ReturnType<typeof reportClientError>>,
+  TError = ClientTelemetryError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  clientErrorReport: ClientErrorReport,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportClientError>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Report a client error
+ */
+
+export function useReportClientError<
+  TData = Awaited<ReturnType<typeof reportClientError>>,
+  TError = ClientTelemetryError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  clientErrorReport: ClientErrorReport,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reportClientError>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getReportClientErrorQueryOptions(
+    clientErrorReport,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export type collectTracesUngatedResponse200 = {
   data: TracingCollectResponse;

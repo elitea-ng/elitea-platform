@@ -45,6 +45,15 @@ describe('single-shot upload', () => {
     expect(uploadErrorText(error, 'report.pdf')).toBe('report.pdf: File size exceeds limit of 1 MB');
   });
 
+  it("keeps the refused upload's support reference and shows it with the reason (ADR-0058 E8.13c)", async () => {
+    const server = fakeServer();
+    const disk = memoryDisk({ 'file:///a.pdf': text('x') });
+    server.on('POST', ROUTE, { status: 403, body: { error: 'forbidden' }, headers: { 'X-Elitea-Support-Ref': 'sr-up-1' } });
+    const error = await uploadAttachment(7, UUID, source('file:///a.pdf', 1), 10, { client: server.client, ...disk.deps }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ reason: 'not_allowed', supportRef: 'sr-up-1' });
+    expect(uploadErrorText(error, 'report.pdf')).toBe("You can't attach files in this conversation. Support ref: sr-up-1");
+  });
+
   it('refuses a numeric conversation id before sending anything', async () => {
     const server = fakeServer();
     await expect(uploadAttachment(7, '42', source('file:///a.pdf', 1), 10, { client: server.client })).rejects.toBeInstanceOf(UploadError);

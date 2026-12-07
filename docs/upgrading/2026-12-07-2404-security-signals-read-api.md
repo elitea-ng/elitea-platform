@@ -5,7 +5,7 @@
 in the administration mode, and
 `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}[/{signal_id}]`,
 gated on `security.signals.project.view` in the project. The client contract is now
-1.82: the two detail operations are `client` operations.
+1.84: the two detail operations are `client` operations.
 
 **Who is affected.** Holders of those permissions (shared 0327) can now read signals.
 Nothing else changes. There is no migration, and no existing route changes.

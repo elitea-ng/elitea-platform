@@ -2,7 +2,7 @@ import { isPeopleOnly } from '@elitea/client-core/conversation';
 import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
-import { ApiError, parseRetryAfter } from '@/api/errors';
+import { ApiError, parseRetryAfter, supportRefOf } from '@/api/errors';
 import type { components } from '@/api/generated/elitea.gen';
 import { isSameOriginApiPath } from '@/api/paths';
 
@@ -333,7 +333,11 @@ export type TurnStartFailure =
   | { kind: 'bad_response' };
 
 export class TurnStartError extends Error {
-  constructor(readonly failure: TurnStartFailure, readonly cause?: unknown) {
+  /**
+   * `supportRef`: the server's support reference of the refused request
+   * (ADR-0058 E8.13c), shown with the failure; display only.
+   */
+  constructor(readonly failure: TurnStartFailure, readonly cause?: unknown, readonly supportRef?: string) {
     super(`turn start failed: ${failure.kind}`);
     this.name = 'TurnStartError';
   }
@@ -394,35 +398,40 @@ function readStarted({ data, error, response }: PostResult, allowPosted = false)
   }
 
   const body = TurnStartErrorBody.safeParse(error);
+  const supportRef = supportRefOf(response, error);
   const errorCode = body.success ? (body.data.error ?? null) : null;
   const message = body.success ? (body.data.message ?? null) : null;
   const retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'));
   const status = response.status;
 
   if (status === 503 || status === 429 || (status >= 500 && status !== 501)) {
-    throw new TurnStartError({ kind: 'transient', retryAfterMs, status });
+    throw new TurnStartError({ kind: 'transient', retryAfterMs, status }, undefined, supportRef);
   }
   if (status === 422 && errorCode === 'unsupported_agent_execution') {
-    throw new TurnStartError({ kind: 'unsupported_agent' });
+    throw new TurnStartError({ kind: 'unsupported_agent' }, undefined, supportRef);
   }
   if (status === 422 && errorCode === 'addressee_not_in_conversation') {
-    throw new TurnStartError({ kind: 'addressee_not_in_conversation' });
+    throw new TurnStartError({ kind: 'addressee_not_in_conversation' }, undefined, supportRef);
   }
   if (status === 409) {
     if (errorCode !== null && /_already_resolved$/.test(errorCode)) {
-      throw new TurnStartError({ kind: 'already_resolved' });
+      throw new TurnStartError({ kind: 'already_resolved' }, undefined, supportRef);
     }
     if (errorCode !== null && /conflicts with an existing turn/i.test(errorCode)) {
-      throw new TurnStartError({ kind: 'idempotency_conflict' });
+      throw new TurnStartError({ kind: 'idempotency_conflict' }, undefined, supportRef);
     }
-    throw new TurnStartError({
-      kind: 'conflict',
-      message,
-      retryable: body.success && body.data.retryable === true,
-      retryAfterMs,
-    });
+    throw new TurnStartError(
+      {
+        kind: 'conflict',
+        message,
+        retryable: body.success && body.data.retryable === true,
+        retryAfterMs,
+      },
+      undefined,
+      supportRef,
+    );
   }
-  throw new TurnStartError({ kind: 'rejected', status, message });
+  throw new TurnStartError({ kind: 'rejected', status, message }, undefined, supportRef);
 }
 
 export type ContinueContract =

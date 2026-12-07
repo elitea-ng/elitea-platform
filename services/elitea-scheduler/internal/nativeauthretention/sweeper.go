@@ -17,7 +17,9 @@
 //     re-delivery window, and it outlived the family's reuse horizon);
 //  4. live families past their idle TTL or absolute cap are revoked
 //     (`expired`): the anchor and its ADR-0018 binding are deleted and the
-//     access tokens dropped, exactly as elitea-main's revokeFamily does;
+//     access tokens dropped, and the device's desktop assembler key
+//     (shared 0333, ADR-0058 E9.10a) deleted, exactly as elitea-main's
+//     revokeFamily does;
 //  5. families revoked more than RevokedRetention ago are deleted (their
 //     refresh and access tokens cascade).
 package nativeauthretention
@@ -142,6 +144,9 @@ var steps = []step{
 			    UPDATE elitea_auth.native_refresh_tokens AS rt
 			    SET successor_sealed = NULL
 			    FROM marked WHERE rt.session_id = marked.id AND rt.successor_sealed IS NOT NULL
+			), assembler_keys AS (
+			    DELETE FROM elitea_auth.native_device_assembler_keys AS k
+			    USING marked WHERE k.session_id = marked.id
 			)
 			SELECT count(*) FROM marked`,
 		cutoff: func(now time.Time) time.Time { return now },
