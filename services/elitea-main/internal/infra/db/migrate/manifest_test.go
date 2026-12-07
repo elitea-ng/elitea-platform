@@ -1560,18 +1560,26 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// key id) with their CHECKs (issue 2336, ADR-0058 E0.9a). No table, no
 	// index, no permission.
 	//
-	// 331: shared/0331_audit_events_chain_form_v3.sql, chain form v3 of
-	// centry.audit_events (no user_email, no unwritten column, actor_label
-	// hashed) recorded at the head's next position, the new column
-	// centry.audit_events.actor_label, and id, entity_id and the id sequence
-	// widened to bigint (a table rewrite) (issue 2709, ADR-0058 E11.1b).
-	// 0329 and 0330 belong to other open work. No permission.
+	// 333: shared/0333_native_device_assembler_keys.sql, the table
+	// elitea_auth.native_device_assembler_keys: one Ed25519 public key per
+	// desktop device session (session_id primary key, ON DELETE CASCADE to
+	// native_sessions; public_key 32 bytes; key_id 16 hex characters;
+	// registered_at) (issue 2556, ADR-0058 E9.10a). No index beyond the
+	// primary key, no permission (0329 to 0332 belong to other open work).
 	//
-	// 332: shared/0332_audit_export_checkpoints.sql, the table
+	// 336: shared/0336_audit_events_chain_form_v3.sql, chain form v3 of
+	// centry.audit_events (no user_email, no unwritten column, actor_label
+	// hashed) recorded after the head and every earlier cut-over, the new
+	// column centry.audit_events.actor_label, id, entity_id and the id
+	// sequence widened to bigint (a table rewrite), and a refresh of the
+	// cached plans of the routines that read the table (issue 2709, ADR-0058
+	// E11.1b). 0334 and 0335 belong to other open work. No permission.
+	//
+	// 337: shared/0337_audit_export_checkpoints.sql, the table
 	// elitea_runtime.audit_export_checkpoints: what each sink's last signed
 	// chain checkpoint of a partition vouched for (issue 2663, ADR-0058
 	// E4.8b). No index beyond its key, no permission.
-	require.EqualValues(t, 332, Head(shared))
+	require.EqualValues(t, 337, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

@@ -101,7 +101,7 @@ func applySharedMigrations(t *testing.T, pool *pgxpool.Pool, files ...string) {
 }
 
 // ADR-0058 E11.1b (issue 2709): a chain written in forms v1 and v2, with the
-// email stored on every row, crosses shared 0331. The migration records form
+// email stored on every row, crosses shared 0336. The migration records form
 // v3 at the head's next position, widens the ids to 64 bits, and the chain
 // verifies end to end with rows on both sides of the cut-over, including a
 // row whose id is above 2^31.
@@ -133,20 +133,20 @@ SELECT centry.audit_event_canonical(e, l.partition_key, l.partition_seq)
 	}
 	v1Before, v2Before := canonical(1), canonical(3)
 	if !strings.HasPrefix(v1Before, `["elitea.audit_events.v1"`) || !strings.HasPrefix(v2Before, `["elitea.audit_events.v2"`) {
-		t.Fatalf("before 0331: %s / %s", v1Before, v2Before)
+		t.Fatalf("before 0336: %s / %s", v1Before, v2Before)
 	}
 
-	applySharedMigrations(t, pool, "0331_audit_events_chain_form_v3.sql")
+	applySharedMigrations(t, pool, "0336_audit_events_chain_form_v3.sql")
 	var from int64
 	if err := pool.QueryRow(ctx, `
 SELECT from_seq FROM elitea_runtime.audit_events_chain_forms WHERE partition_key = '0' AND form_version = 3`).Scan(&from); err != nil || from != 4 {
 		t.Fatalf("form v3 cut-over: %d, %v; want the head's next position 4", from, err)
 	}
 	if c := canonical(1); c != v1Before {
-		t.Fatalf("0331 changed a v1 text:\n%s\n%s", v1Before, c)
+		t.Fatalf("0336 changed a v1 text:\n%s\n%s", v1Before, c)
 	}
 	if c := canonical(3); c != v2Before {
-		t.Fatalf("0331 changed a v2 text:\n%s\n%s", v2Before, c)
+		t.Fatalf("0336 changed a v2 text:\n%s\n%s", v2Before, c)
 	}
 
 	// The ids are 64-bit, and so is the sequence.

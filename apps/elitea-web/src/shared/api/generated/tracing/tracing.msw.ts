@@ -45,7 +45,14 @@ import { faker } from "@faker-js/faker";
 import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
-import type { TracingCollectResponse, TracingStatusResponse } from "../model";
+import type {
+  ClientErrorReportAccepted,
+  TracingCollectResponse,
+  TracingStatusResponse,
+} from "../model";
+
+export const getReportClientErrorResponseMock =
+  (): ClientErrorReportAccepted => ({ accepted: true, dropped_fields: 0 });
 
 export const getCollectTracesUngatedResponseMock = (
   overrideResponse: Partial<Extract<TracingCollectResponse, object>> = {},
@@ -110,6 +117,32 @@ export const getGetTracingStatusAdminResponseMock = (
   ]),
   ...overrideResponse,
 });
+
+export const getReportClientErrorMockHandler = (
+  overrideResponse?:
+    | ClientErrorReportAccepted
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ClientErrorReportAccepted> | ClientErrorReportAccepted),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/telemetry/client",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReportClientErrorResponseMock(),
+        { status: 202 },
+      );
+    },
+    options,
+  );
+};
 
 export const getCollectTracesUngatedMockHandler = (
   overrideResponse?:
@@ -259,6 +292,7 @@ export const getGetTracingStatusAdminMockHandler = (
   );
 };
 export const getTracingMock = () => [
+  getReportClientErrorMockHandler(),
   getCollectTracesUngatedMockHandler(),
   getCollectTracesMockHandler(),
   getProxyOtlpTracesUngatedMockHandler(),

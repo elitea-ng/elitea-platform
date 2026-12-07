@@ -27,7 +27,7 @@ import (
 //	ada  — 2 spans of trace t-ada; her account's email changed since;
 //	bo   — 1 span of trace t-bo; his account was then deleted (erased);
 //	label — 1 span with no user id and a SCIM client's actor label, stored
-//	        in actor_label as the writers do since shared 0331 (ADR-0058
+//	        in actor_label as the writers do since shared 0336 (ADR-0058
 //	        E11.1b); the readers fall back to user_email for older rows.
 type identityFixture struct {
 	adaID, boID int64

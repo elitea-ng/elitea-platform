@@ -285,6 +285,8 @@ func newStack(t *testing.T, options ...stackOption) *stack {
 	authenticated := router.With(apimw.Auth(authConfig))
 	authenticated.With(s.handler.RegisteredOnly).Get(nativeapi.DevicesPath, s.handler.ListDevices)
 	authenticated.With(s.handler.RegisteredOnly).Delete(nativeapi.DevicesPath+"/{deviceID}", s.handler.RevokeDevice)
+	authenticated.With(s.handler.RegisteredOnly).Put(nativeapi.AssemblerKeyPath, s.handler.RegisterAssemblerKey)
+	authenticated.With(s.handler.RegisteredOnly).Get(nativeapi.AssemblerKeyPath, s.handler.GetAssemblerKey)
 	authenticated.Get("/api/v2/admin/native_devices/administration", s.handler.AdminListDevices)
 	authenticated.Delete("/api/v2/admin/native_devices/administration/{deviceID}", s.handler.AdminRevokeDevice)
 	// A project route behind the group's minimum-version gate, composed as

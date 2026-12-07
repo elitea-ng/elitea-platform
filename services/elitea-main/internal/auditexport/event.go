@@ -465,9 +465,9 @@ type AuditRow struct {
 	ID        int64
 	Timestamp time.Time
 	UserID    *int64
-	// UserEmail is the stored copy of rows written before shared 0331
+	// UserEmail is the stored copy of rows written before shared 0336
 	// (ADR-0058 E11.1b); ActorLabel the label of a caller that is not a
-	// user, from 0331 on. Only a row with no user id exports either, as its
+	// user, from 0336 on. Only a row with no user id exports either, as its
 	// actor label.
 	UserEmail    string
 	ActorLabel   string

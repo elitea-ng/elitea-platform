@@ -2,7 +2,7 @@
 
 **What changes.**
 
-- Shared migration 0332 adds `elitea_runtime.audit_export_checkpoints`: what
+- Shared migration 0337 adds `elitea_runtime.audit_export_checkpoints`: what
   each sink's last checkpoint of a chain partition vouched for (no key, no
   signature, no event content).
 - Once an hour each operator sink of the audit export receives a

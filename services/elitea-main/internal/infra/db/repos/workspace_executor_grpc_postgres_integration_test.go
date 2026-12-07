@@ -773,7 +773,7 @@ CREATE TABLE IF NOT EXISTS centry.audit_events (
     -- elevation flag of 0275 (R2.8a), which the recorder writes.
     acting_roles text[], elevation_id uuid, credential_kind text, central_override boolean,
     reason_code text, reason text, reason_missing boolean, elevation_flagged boolean,
-    -- The actor label of shared 0331 (ADR-0058 E11.1b).
+    -- The actor label of shared 0336 (ADR-0058 E11.1b).
     actor_label VARCHAR(256))`); err != nil {
 		t.Fatal(err)
 	}

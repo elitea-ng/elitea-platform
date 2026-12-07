@@ -23,7 +23,7 @@ import (
 //
 // user_email is not written (ADR-0058 E11.1b, issue 2709): a person is named
 // by user_id, and the readers resolve the account's current email. A caller
-// that is not a user is named by actor_label (shared 0331), which the chain
+// that is not a user is named by actor_label (shared 0336), which the chain
 // form v3 hashes.
 const insertSQL = `
 INSERT INTO centry.audit_events

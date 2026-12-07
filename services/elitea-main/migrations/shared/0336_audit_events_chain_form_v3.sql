@@ -1,4 +1,4 @@
--- 0331_audit_events_chain_form_v3.sql — centry.audit_events stops hashing the
+-- 0336_audit_events_chain_form_v3.sql — centry.audit_events stops hashing the
 -- email, gets 64-bit ids and an actor label (ADR-0058 section 7 "Redaction,
 -- personal data and what never leaves", story E11.1b, issue 2709).
 --
@@ -64,7 +64,7 @@ DECLARE
     id_seq text;
 BEGIN
 IF to_regclass('centry.audit_events') IS NULL THEN
-    RAISE NOTICE '0331: centry.audit_events absent, no chain form v3';
+    RAISE NOTICE '0336: centry.audit_events absent, no chain form v3';
     RETURN;
 END IF;
 LOCK TABLE centry.audit_events IN ACCESS EXCLUSIVE MODE;
@@ -132,7 +132,7 @@ BEGIN
                 EXECUTE format('ALTER FUNCTION %s COST %s', f.signature, f.procost);
             END IF;
         EXCEPTION WHEN insufficient_privilege OR wrong_object_type OR feature_not_supported THEN
-            RAISE WARNING '0331: could not refresh the cached plans of %: %; sessions that used it before this upgrade should reconnect',
+            RAISE WARNING '0336: could not refresh the cached plans of %: %; sessions that used it before this upgrade should reconnect',
                 f.signature, SQLERRM;
         END;
     END LOOP;
@@ -142,7 +142,7 @@ END;
 -- built from a hand-picked list may lack them: the column and the widening
 -- above are applied, and there is no chain to give a form.
 IF to_regclass('elitea_runtime.audit_events_chain_forms') IS NULL THEN
-    RAISE NOTICE '0331: no audit chain forms (shared 0276), no chain form v3';
+    RAISE NOTICE '0336: no audit chain forms (shared 0276), no chain form v3';
     RETURN;
 END IF;
 

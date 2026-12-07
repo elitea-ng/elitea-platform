@@ -1,4 +1,4 @@
--- 0332_audit_export_checkpoints.sql — what each sink's last signed chain
+-- 0337_audit_export_checkpoints.sql — what each sink's last signed chain
 -- checkpoint vouched for (ADR-0058 decision 6 "Gap detection at the
 -- receiver", story E4.8b, issue 2663).
 --
@@ -25,7 +25,7 @@
 DO $$
 BEGIN
 IF to_regclass('elitea_runtime.audit_export_sinks') IS NULL THEN
-    RAISE NOTICE '0332: elitea_runtime.audit_export_sinks absent (shared 0305), no checkpoint state';
+    RAISE NOTICE '0337: elitea_runtime.audit_export_sinks absent (shared 0305), no checkpoint state';
     RETURN;
 END IF;
 

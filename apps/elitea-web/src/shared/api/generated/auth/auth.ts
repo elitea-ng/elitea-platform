@@ -63,6 +63,8 @@ import type {
   N401Response,
   N403Response,
   N500Response,
+  NativeAssemblerKey,
+  NativeAssemblerKeyRegistration,
   NativeDeviceList,
   NativeOAuthError,
   NativeRevokeRequest,
@@ -1374,6 +1376,543 @@ export function useRevokeNativeDevice<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getRevokeNativeDeviceQueryOptions(deviceId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type registerNativeAssemblerKeyResponse200 = {
+  data: NativeAssemblerKey;
+  status: 200;
+};
+
+export type registerNativeAssemblerKeyResponse400 = {
+  data: NativeOAuthError;
+  status: 400;
+};
+
+export type registerNativeAssemblerKeyResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type registerNativeAssemblerKeyResponse403 = {
+  data: NativeOAuthError;
+  status: 403;
+};
+
+export type registerNativeAssemblerKeyResponse404 = {
+  data: NativeOAuthError;
+  status: 404;
+};
+
+export type registerNativeAssemblerKeyResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type registerNativeAssemblerKeyResponseSuccess =
+  registerNativeAssemblerKeyResponse200 & {
+    headers: Headers;
+  };
+export type registerNativeAssemblerKeyResponseError = (
+  | registerNativeAssemblerKeyResponse400
+  | registerNativeAssemblerKeyResponse401
+  | registerNativeAssemblerKeyResponse403
+  | registerNativeAssemblerKeyResponse404
+  | registerNativeAssemblerKeyResponse426
+) & {
+  headers: Headers;
+};
+
+export type registerNativeAssemblerKeyResponse =
+  | registerNativeAssemblerKeyResponseSuccess
+  | registerNativeAssemblerKeyResponseError;
+
+export const getRegisterNativeAssemblerKeyUrl = (deviceId: string) => {
+  return `/auth/native/devices/${deviceId}/assembler_key`;
+};
+
+/**
+ * Registers the Ed25519 public key the desktop signs its local-turn
+ * model requests with (ADR-0058 section 3, issue 2556, E9.10a), or
+ * replaces the device's key at once (one key per device, no history).
+ * The caller must be the device itself: a native device session whose
+ * access token is anchored on `device_id`, on a desktop platform
+ * (macos, windows, linux). `proof` is an Ed25519 signature by the key
+ * over the UTF-8 text
+ * `elitea-assembler-key-v1\n<device_id in lower case>\n<public_key as unpadded base64url>`;
+ * it shows the caller holds the key's private half, not which binary
+ * holds it. A personal access token or a browser session is 403
+ * `assembler_key_native_session_required`; another device, the
+ * caller's other devices included, is 404; a mobile device is 403
+ * `assembler_key_desktop_only`. Revoking the device deletes the key.
+ * Answers 404 while no native client is registered.
+ * NOTE(W2): internal/api/nativeauth/assembler_key.go:107.
+ * @summary Register or replace the desktop device's assembler key
+ */
+export const registerNativeAssemblerKey = async (
+  deviceId: string,
+  nativeAssemblerKeyRegistration: NativeAssemblerKeyRegistration,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<registerNativeAssemblerKeyResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<registerNativeAssemblerKeyResponse>(
+    getRegisterNativeAssemblerKeyUrl(deviceId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(nativeAssemblerKeyRegistration),
+    },
+  );
+};
+
+export const getRegisterNativeAssemblerKeyQueryKey = (
+  deviceId: string,
+  nativeAssemblerKeyRegistration?: NativeAssemblerKeyRegistration,
+) => {
+  return [
+    "PUT",
+    `/auth/native/devices/${deviceId}/assembler_key`,
+    nativeAssemblerKeyRegistration,
+  ] as const;
+};
+
+export const getRegisterNativeAssemblerKeyQueryOptions = <
+  TData = Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+  TError = NativeOAuthError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  nativeAssemblerKeyRegistration: NativeAssemblerKeyRegistration,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getRegisterNativeAssemblerKeyQueryKey(
+      deviceId,
+      nativeAssemblerKeyRegistration,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof registerNativeAssemblerKey>>
+  > = ({ signal }) =>
+    registerNativeAssemblerKey(deviceId, nativeAssemblerKeyRegistration, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: deviceId !== null && deviceId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type RegisterNativeAssemblerKeyQueryResult = NonNullable<
+  Awaited<ReturnType<typeof registerNativeAssemblerKey>>
+>;
+export type RegisterNativeAssemblerKeyQueryError =
+  NativeOAuthError | N401Response | ClientUpgradeRequiredResponse;
+
+export function useRegisterNativeAssemblerKey<
+  TData = Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+  TError = NativeOAuthError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  nativeAssemblerKeyRegistration: NativeAssemblerKeyRegistration,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+          TError,
+          Awaited<ReturnType<typeof registerNativeAssemblerKey>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRegisterNativeAssemblerKey<
+  TData = Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+  TError = NativeOAuthError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  nativeAssemblerKeyRegistration: NativeAssemblerKeyRegistration,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+          TError,
+          Awaited<ReturnType<typeof registerNativeAssemblerKey>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRegisterNativeAssemblerKey<
+  TData = Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+  TError = NativeOAuthError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  nativeAssemblerKeyRegistration: NativeAssemblerKeyRegistration,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Register or replace the desktop device's assembler key
+ */
+
+export function useRegisterNativeAssemblerKey<
+  TData = Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+  TError = NativeOAuthError | N401Response | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  nativeAssemblerKeyRegistration: NativeAssemblerKeyRegistration,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof registerNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getRegisterNativeAssemblerKeyQueryOptions(
+    deviceId,
+    nativeAssemblerKeyRegistration,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getNativeAssemblerKeyResponse200 = {
+  data: NativeAssemblerKey;
+  status: 200;
+};
+
+export type getNativeAssemblerKeyResponse400 = {
+  data: InvalidClientVersionResponse;
+  status: 400;
+};
+
+export type getNativeAssemblerKeyResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getNativeAssemblerKeyResponse403 = {
+  data: NativeOAuthError;
+  status: 403;
+};
+
+export type getNativeAssemblerKeyResponse404 = {
+  data: NativeOAuthError;
+  status: 404;
+};
+
+export type getNativeAssemblerKeyResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type getNativeAssemblerKeyResponseSuccess =
+  getNativeAssemblerKeyResponse200 & {
+    headers: Headers;
+  };
+export type getNativeAssemblerKeyResponseError = (
+  | getNativeAssemblerKeyResponse400
+  | getNativeAssemblerKeyResponse401
+  | getNativeAssemblerKeyResponse403
+  | getNativeAssemblerKeyResponse404
+  | getNativeAssemblerKeyResponse426
+) & {
+  headers: Headers;
+};
+
+export type getNativeAssemblerKeyResponse =
+  getNativeAssemblerKeyResponseSuccess | getNativeAssemblerKeyResponseError;
+
+export const getGetNativeAssemblerKeyUrl = (deviceId: string) => {
+  return `/auth/native/devices/${deviceId}/assembler_key`;
+};
+
+/**
+ * The key id and registration time of the caller's own desktop
+ * device's assembler key, never key material (no private key exists on
+ * the server). The same caller rules as the registration: only the
+ * device whose access token makes the call, so nothing can be
+ * enumerated. 404 `assembler_key_not_registered` when the device has
+ * no key. NOTE(W2): internal/api/nativeauth/assembler_key.go:151.
+ * @summary Read the desktop device's assembler key id
+ */
+export const getNativeAssemblerKey = async (
+  deviceId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getNativeAssemblerKeyResponse> => {
+  return eliteaFetch<getNativeAssemblerKeyResponse>(
+    getGetNativeAssemblerKeyUrl(deviceId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetNativeAssemblerKeyQueryKey = (deviceId: string) => {
+  return [`/auth/native/devices/${deviceId}/assembler_key`] as const;
+};
+
+export const getGetNativeAssemblerKeyQueryOptions = <
+  TData = Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | NativeOAuthError
+    | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetNativeAssemblerKeyQueryKey(deviceId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getNativeAssemblerKey>>
+  > = ({ signal }) =>
+    getNativeAssemblerKey(deviceId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: deviceId !== null && deviceId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetNativeAssemblerKeyQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getNativeAssemblerKey>>
+>;
+export type GetNativeAssemblerKeyQueryError =
+  | InvalidClientVersionResponse
+  | N401Response
+  | NativeOAuthError
+  | ClientUpgradeRequiredResponse;
+
+export function useGetNativeAssemblerKey<
+  TData = Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | NativeOAuthError
+    | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+          TError,
+          Awaited<ReturnType<typeof getNativeAssemblerKey>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetNativeAssemblerKey<
+  TData = Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | NativeOAuthError
+    | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+          TError,
+          Awaited<ReturnType<typeof getNativeAssemblerKey>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetNativeAssemblerKey<
+  TData = Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | NativeOAuthError
+    | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the desktop device's assembler key id
+ */
+
+export function useGetNativeAssemblerKey<
+  TData = Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+  TError =
+    | InvalidClientVersionResponse
+    | N401Response
+    | NativeOAuthError
+    | ClientUpgradeRequiredResponse,
+>(
+  deviceId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getNativeAssemblerKey>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetNativeAssemblerKeyQueryOptions(deviceId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

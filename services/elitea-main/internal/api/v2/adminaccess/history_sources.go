@@ -316,7 +316,7 @@ func (s centralOverrideHistory) Page(ctx context.Context, filter HistoryFilter, 
 			ProjectID: row.ProjectID, ReasonCode: row.ReasonCode,
 		}
 		// A row with no account to resolve names its actor by the stored
-		// label: actor_label from shared 0331 on (ADR-0058 E11.1b), the
+		// label: actor_label from shared 0336 on (ADR-0058 E11.1b), the
 		// user_email copy on an older row.
 		if entry.ActorEmail == nil {
 			entry.ActorEmail = row.ActorLabel

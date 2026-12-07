@@ -432,7 +432,7 @@ SELECT centry.audit_event_canonical(e, l.partition_key, l.partition_seq)
 	return canonical
 }
 
-// A fresh database: 0276 records form v2 at position 1 and 0331 form v3 at
+// A fresh database: 0276 records form v2 at position 1 and 0336 form v3 at
 // position 2 (the cut-overs are UNIQUE per position, and v2 has hashed no
 // row yet), so the first row is hashed in v2 and every later one in v3,
 // which keeps the role-use columns of v2.
@@ -550,7 +550,7 @@ func TestTheEmailOfAV3RowIsWritableAndOfAV1RowIsNot(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
 	// Rows chained in v1: put back 0206's functions and drop the forms, as
-	// TestAChainSpanningTheFormChangeVerifies does, then apply 0276 and 0331.
+	// TestAChainSpanningTheFormChangeVerifies does, then apply 0276 and 0336.
 	chainFile, err := platformmigrations.Files.ReadFile("shared/0206_audit_events_chain.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -562,7 +562,7 @@ func TestTheEmailOfAV3RowIsWritableAndOfAV1RowIsNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	insertRow(t, pool, "POST /v1", time.Now().UTC())
-	for _, file := range []string{"shared/0276_audit_events_chain_form_v2.sql", "shared/0331_audit_events_chain_form_v3.sql"} {
+	for _, file := range []string{"shared/0276_audit_events_chain_form_v2.sql", "shared/0336_audit_events_chain_form_v3.sql"} {
 		body, err := platformmigrations.Files.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -571,7 +571,7 @@ func TestTheEmailOfAV3RowIsWritableAndOfAV1RowIsNot(t *testing.T) {
 			t.Fatalf("apply %s: %v", file, err)
 		}
 	}
-	// 0276 recorded v2 at 2 and no row was hashed in it, so 0331 puts v3 at 3.
+	// 0276 recorded v2 at 2 and no row was hashed in it, so 0336 puts v3 at 3.
 	insertRow(t, pool, "POST /v2", time.Now().UTC())
 	insertRow(t, pool, "POST /v3", time.Now().UTC())
 	for seq, tag := range map[int64]string{1: "v1", 2: "v2", 3: "v3"} {

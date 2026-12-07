@@ -113,7 +113,7 @@ var knownEventSites = []string{
 	"internal/llmproxy/metered_audit.go",
 }
 
-// legacyShapeFixture builds rows the way releases before shared 0331 wrote
+// legacyShapeFixture builds rows the way releases before shared 0336 wrote
 // them, user_email included.
 const legacyShapeFixture = "internal/infra/db/dbtest/legacyshape/legacyshape.go"
 

@@ -3,7 +3,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { z } from 'zod';
 
 import { createApiClient, type ApiClient } from '@/api/client';
-import { isApiError } from '@/api/errors';
+import { isApiError, supportRefLine, supportRefOf } from '@/api/errors';
 import { getSession } from '@/state/session';
 import { identity } from '@/config/identity';
 
@@ -45,9 +45,11 @@ export interface Uploaded {
 export type UploadFailure = 'refused' | 'too_large' | 'not_allowed' | 'unreachable' | 'bad_response' | 'session' | 'upgrade_required' | 'cancelled';
 
 export class UploadError extends Error {
+  /** `supportRef`: the server's support reference of the refused request (ADR-0058 E8.13c); display only. */
   constructor(
     readonly reason: UploadFailure,
     readonly serverMessage: string | null = null,
+    readonly supportRef?: string,
   ) {
     super(`upload failed: ${reason}`);
     this.name = 'UploadError';
@@ -55,6 +57,12 @@ export class UploadError extends Error {
 }
 
 export function uploadErrorText(error: unknown, name: string): string {
+  const text = uploadFailureText(error, name);
+  // The refused request's support reference (ADR-0058 E8.13c), when it had one.
+  return error instanceof UploadError && error.supportRef !== undefined ? `${text} ${supportRefLine(error.supportRef)}` : text;
+}
+
+function uploadFailureText(error: unknown, name: string): string {
   if (!(error instanceof UploadError)) return `${name} could not be uploaded. Try again.`;
   switch (error.reason) {
     case 'too_large':
@@ -152,15 +160,15 @@ const ErrorBody = z.looseObject({ error: z.string().max(1000).nullish(), message
 
 type PostOutcome = { kind: 'stored'; uploaded: Uploaded } | { kind: 'chunk_received' };
 
-function classify(status: number, body: unknown): UploadError {
+function classify(status: number, body: unknown, supportRef: string | undefined): UploadError {
   const parsed = ErrorBody.safeParse(body);
   const message = parsed.success ? (parsed.data.error ?? parsed.data.message ?? null) : null;
-  if (status === 403) return new UploadError('not_allowed', message);
+  if (status === 403) return new UploadError('not_allowed', message, supportRef);
   if (status === 413 || (status === 400 && message !== null && /exceed|too large|limit/i.test(message))) {
-    return new UploadError('too_large', message);
+    return new UploadError('too_large', message, supportRef);
   }
-  if (status >= 500 || status === 429) return new UploadError('unreachable', message);
-  return new UploadError('refused', message);
+  if (status >= 500 || status === 429) return new UploadError('unreachable', message, supportRef);
+  return new UploadError('refused', message, supportRef);
 }
 
 async function post(
@@ -194,7 +202,7 @@ async function post(
     return { kind: 'stored', uploaded: { filepath: parsed.data[0].filepath, size: parsed.data[0].file_size ?? 0 } };
   }
   if (response.status === 202) return { kind: 'chunk_received' };
-  throw classify(response.status, error ?? data);
+  throw classify(response.status, error ?? data, supportRefOf(response, error ?? data));
 }
 
 /**
