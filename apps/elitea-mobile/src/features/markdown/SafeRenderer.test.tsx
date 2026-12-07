@@ -49,6 +49,62 @@ describe('Markdown with the SafeRenderer', () => {
     expect(openLink).toHaveBeenCalledWith('https://evil.example/leak.png?data=abc', 'evil.example');
   });
 
+  // ADR-0058 E3.11c (issue 2385): the app never loads a remote image from
+  // markdown, whatever the host. The web client's image host list
+  // (E3.11b) would allow some of these hosts; the app is stricter and allows
+  // none, so every one renders the chip and no image component mounts.
+  describe('never loads an image, whatever the host', () => {
+    const hostTypes = (node: unknown, out: string[] = []): string[] => {
+      if (Array.isArray(node)) {
+        node.forEach((child) => hostTypes(child, out));
+      } else if (node && typeof node === 'object' && 'type' in node) {
+        const element = node as { type: string; children?: unknown };
+        out.push(element.type);
+        hostTypes(element.children ?? null, out);
+      }
+      return out;
+    };
+
+    const cases: { name: string; value: string; path: string; label: string }[] = [
+      { name: 'a host outside the list', value: '![chart](https://evil.example/c.png?d=1)', path: 'c.png', label: '[chart · evil.example]' },
+      { name: 'a listed host', value: '![chart](https://images.example.com/listed.png)', path: 'listed.png', label: '[chart · images.example.com]' },
+      { name: 'a host under a listed wildcard', value: '![chart](https://a.cdn.example.com/wild.png)', path: 'wild.png', label: '[chart · a.cdn.example.com]' },
+      { name: 'the deployment origin', value: '![chart](https://elitea.example.com/api/v2/artifacts/origin.png)', path: 'origin.png', label: '[chart · elitea.example.com]' },
+      { name: 'a relative path', value: '![chart](/api/v2/artifacts/relative.png)', path: 'relative.png', label: '[chart]' },
+      { name: 'a data URI', value: '![chart](data:image/png;base64,iVBORw0KGgoAAAANSUhEUg)', path: 'iVBORw0KGgo', label: '[chart]' },
+      {
+        name: 'a reference-style image',
+        value: 'See ![chart][ref].\n\n[ref]: https://evil.example/reference.png?d=1',
+        path: 'reference.png',
+        label: '[chart · evil.example]',
+      },
+      { name: 'an image inside a link', value: '[![chart](https://evil.example/inner.png)](https://docs.example.com/x)', path: 'inner.png', label: '[chart · docs.example.com]' },
+    ];
+
+    it.each(cases)('$name renders the chip and mounts no image', async ({ value, path, label }) => {
+      const getSize = jest.spyOn(Image, 'getSize').mockImplementation(() => {});
+      const prefetch = jest.spyOn(Image, 'prefetch').mockImplementation(async () => true);
+      await render(<Markdown value={value} openLink={jest.fn()} />);
+      expect(screen.getByTestId('markdown-image-chip')).toHaveTextContent(label);
+      const tree = screen.toJSON();
+      expect(hostTypes(tree)).not.toContain('Image');
+      expect(hostTypes(tree)).not.toContain('ImageBackground');
+      // No element carries the image's address: nothing can fetch it.
+      expect(JSON.stringify(tree)).not.toContain(path);
+      expect(getSize).not.toHaveBeenCalled();
+      expect(prefetch).not.toHaveBeenCalled();
+      getSize.mockRestore();
+      prefetch.mockRestore();
+    });
+
+    it('keeps an HTML <img> as text, never an image', async () => {
+      await render(<Markdown value={'<img src="https://images.example.com/html.png" alt="x"> and more'} openLink={jest.fn()} />);
+      expect(screen.getByText(/<img src="https:\/\/images.example.com\/html.png" alt="x">/)).toBeTruthy();
+      expect(screen.queryByTestId('markdown-image-chip')).toBeNull();
+      expect(hostTypes(screen.toJSON())).not.toContain('Image');
+    });
+  });
+
   it('opens an https link only through the opener', async () => {
     const openLink = jest.fn();
     await render(<Markdown value={'See [the docs](https://docs.example.com/x).'} openLink={openLink} />);

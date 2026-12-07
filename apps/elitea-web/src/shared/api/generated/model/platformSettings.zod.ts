@@ -43,6 +43,8 @@
 import * as zod from "zod";
 import { ClientTelemetry } from "./clientTelemetry.zod";
 
+export const platformSettingsMarkdownImageHostsMax = 128;
+
 export const PlatformSettings = zod
   .object({
     chat_enabled: zod.boolean(),
@@ -105,6 +107,19 @@ export const PlatformSettings = zod
       .optional()
       .describe(
         "The guardrails blocklist, as canonical comparison keys (lowercased, every non-alphanumeric character stripped, so `GitHub`, `git_hub` and `github` are one key). Written by the admin Configuration page's Guardrails section and marshalled from `centry.platform_config`.\n\nIt is published so the product UI can mark an EXISTING toolkit blocked. The server deliberately does not filter the toolkit instance list: an administrator who blocks `github` must still be able to see and delete the github toolkits that already exist, or their settings and vault references are stranded behind no surface at all. A client shown those rows needs to know which of them are blocked, or it renders a toolkit as usable that no agent will run.\n\nCanonical keys rather than the operator's raw strings, because the list is for COMPARISON and never for display. Sending the raw values would make correctness depend on the client repeating a normalisation rule it can only get wrong.\n\nOptional for the same reason as mcp_in_menu_enabled: it is always present in the response, but a client pinned to an older deployment must not fail validation on its absence.\n",
+      ),
+    markdown_image_mode: zod
+      .string()
+      .optional()
+      .describe(
+        "Client contract 1.98 (ADR-0058 E3.13, issue 2658). The mode of the image host list: `allowlist` or `open`. In `allowlist` a client loads a markdown image only from the deployment's own origin and the hosts in `markdown_image_hosts`, and shows any other image as a link; in `open` it loads images from any host. A deployment that never saved the setting is `open`; a fresh install starts in `allowlist`. While the setting cannot be read the server answers `allowlist`. Written by the admin Configuration page's Markdown Image Hosts section (`markdown_images`) and added after the project overlay, so a project's settings cannot change it. A client must treat a value it does not know as `allowlist`. Optional for the same reason as mcp_in_menu_enabled.",
+      ),
+    markdown_image_hosts: zod
+      .array(zod.string())
+      .max(platformSettingsMarkdownImageHostsMax)
+      .optional()
+      .describe(
+        "Client contract 1.98 (ADR-0058 E3.13, issue 2658). The effective image host list: in `allowlist` mode the hosts the administrator configured, then the public hosts of the object store that artifact links name; empty in `open` mode. Each entry is an exact host (`images.example.com`), a host and port (`images.example.com:8443`, that port only), or `*.example.com`, which matches host names under example.com, never example.com itself and never an IP address. Hosts are lower case and in their ASCII (xn--) form; a client compares the image URL's host the same way. The deployment's own origin is never listed and is always allowed. Optional for the same reason as mcp_in_menu_enabled.",
       ),
   })
   .describe(
