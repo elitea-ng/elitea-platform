@@ -122,13 +122,16 @@ func TestBundleIDGrammar(t *testing.T) {
 		"com.apple.TextEdit":        "com.apple.textedit",
 		"org.mozilla.firefox":       "org.mozilla.firefox",
 		"com.microsoft.VSCode-beta": "com.microsoft.vscode-beta",
+		"com.jetbrains.intellij_ce": "com.jetbrains.intellij_ce",
+		// A Windows package family name.
+		"Microsoft.WindowsNotepad_8wekyb3d8bbwe": "microsoft.windowsnotepad_8wekyb3d8bbwe",
 	} {
 		if got, ok := BundleID(in); !ok || got != want {
 			t.Errorf("BundleID(%q) = %q, %t; want %q", in, got, ok, want)
 		}
 	}
 	for _, in := range []string{"", "notes", "com..apple", ".com.apple", "com.apple.", "/Users/a/App.app",
-		"com.apple TextEdit", "com.apple_textedit.x", "-com.apple", "com.apple.<&>", "C:\\Program Files\\x.exe"} {
+		"com.apple TextEdit", "_com.apple", "-com.apple", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "com.apple.<&>", "C:\\Program Files\\x.exe"} {
 		if got, ok := BundleID(in); ok {
 			t.Errorf("BundleID(%q) = %q; want refused", in, got)
 		}

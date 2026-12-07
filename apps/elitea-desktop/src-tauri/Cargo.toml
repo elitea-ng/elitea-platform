@@ -43,6 +43,9 @@ base64 = "0.23"
 # per-device Ed25519 key that signs local-turn model requests. Safe Rust
 # (BSD-3-Clause); its private key zeroes itself when dropped.
 ed25519-dalek = "3.0"
+# Zeroes the buffers that hold the assembler key's seed (the keystore
+# record) when they are dropped. Already in the tree through ed25519-dalek.
+zeroize = "1"
 bytes = "1"
 percent-encoding = "2"
 rand = "0.10"

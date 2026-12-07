@@ -316,10 +316,12 @@ const maxBundleIDBytes = 155
 
 // BundleID checks an app's bundle id (a desktop computer step, ADR-0058
 // E9.8b): a reverse-DNS name of 2 to 16 dot-separated segments, each 1 to
-// 63 bytes of ASCII letters, digits and hyphens, starting with a letter or
-// a digit, at most 155 bytes in all. No path, space or other separator: a
-// value that is not this shape (a file path, a window title) is dropped.
-// The result is lower case (bundle ids compare case-insensitively).
+// 63 bytes of ASCII letters, digits, hyphens and underscores (macOS apps and
+// Windows package families both use them), starting with a letter or a
+// digit, at most 155 bytes in all. No path, space or other separator: a
+// value that is not this shape (a file path, a window title, a Windows
+// application user model id with its `!`) is dropped. The result is lower
+// case (bundle ids compare case-insensitively).
 func BundleID(s string) (string, bool) {
 	if len(s) < 3 || len(s) > maxBundleIDBytes {
 		return "", false
@@ -333,7 +335,7 @@ func BundleID(s string) (string, bool) {
 			return "", false
 		}
 		for i := range len(segment) {
-			if c := segment[i]; !asciiAlnum(c) && c != '-' {
+			if c := segment[i]; !asciiAlnum(c) && c != '-' && c != '_' {
 				return "", false
 			}
 		}

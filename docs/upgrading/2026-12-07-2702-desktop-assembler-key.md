@@ -21,7 +21,9 @@
   readable through any app command.
 
 **Who is affected.** People on the signed macOS and Windows desktop app.
-On macOS the Keychain may ask once to let the app keep its key.
+On macOS the Keychain may ask once to let the app keep its key. A dismissed
+prompt is asked again after ten minutes, not on every request; requests
+are unsigned meanwhile.
 
 **What to do.**
 

@@ -119,7 +119,8 @@ pub struct AuthService {
     epoch: std::sync::atomic::AtomicU64,
     /// The device's assembler key (ADR-0058 E9.10b, `assembler_key.rs`):
     /// none unless [`Self::with_assembler_keys`] gave the OS keystore.
-    assembler: AssemblerKeys,
+    /// Shared with the blocking tasks that call the keystore.
+    assembler: Arc<AssemblerKeys>,
     /// One registration of the assembler key at a time.
     assembler_gate: Mutex<()>,
 }
@@ -151,7 +152,7 @@ impl AuthService {
             sign_in_deadline: SIGN_IN_DEADLINE,
             sign_in_cancel: std::sync::Mutex::new(None),
             epoch: std::sync::atomic::AtomicU64::new(0),
-            assembler: AssemblerKeys::none(),
+            assembler: Arc::new(AssemblerKeys::none()),
             assembler_gate: Mutex::new(()),
         }
     }
@@ -160,7 +161,7 @@ impl AuthService {
     /// ACP agent give the OS keystore, `AssemblerKeys::os`).
     #[must_use]
     pub(crate) fn with_assembler_keys(mut self, keys: AssemblerKeys) -> Self {
-        self.assembler = keys;
+        self.assembler = Arc::new(keys);
         self
     }
 
@@ -710,7 +711,7 @@ impl AuthService {
     /// the next sign-in makes and registers a new one.
     async fn wipe_locked(&self) -> Result<(), HostError> {
         self.next_epoch();
-        self.assembler.forget();
+        self.forget_assembler_key().await;
         *self.cached.lock().await = None;
         *self.unsaved.lock().await = None;
         self.store.clear()?;
@@ -730,12 +731,24 @@ impl AuthService {
         if !self.assembler.available() {
             return;
         }
-        let _gate = self.assembler_gate.lock().await;
         let Some(device_id) = self.device_id() else {
             return;
         };
-        // Cheap when the key is registered: compared in memory.
-        let Some(registration) = self.assembler.registration(&device_id) else {
+        // Cheap when the key is registered or a failure is being waited out:
+        // compared in memory, no keystore call.
+        if !self.assembler.wants_registration(&device_id) {
+            return;
+        }
+        let _gate = self.assembler_gate.lock().await;
+        // The keystore is a blocking call that may wait on the person (the
+        // macOS Keychain's prompt): off the async runtime.
+        let keys = self.assembler.clone();
+        let device = device_id.clone();
+        let Some(registration) = tokio::task::spawn_blocking(move || keys.registration(&device))
+            .await
+            .ok()
+            .flatten()
+        else {
             return;
         };
         let origin = match self.state() {
@@ -746,19 +759,23 @@ impl AuthService {
             }) => origin,
             _ => return,
         };
-        let token = match self.access_token().await {
-            Ok(Some(token)) => token,
-            _ => {
-                self.assembler.registration_failed(&device_id);
-                return;
-            }
+        // No token (offline, the deployment unavailable): nothing was sent,
+        // so no wait is started; the next request tries again with the key
+        // the keystore already holds.
+        let Ok(Some(token)) = self.access_token().await else {
+            return;
         };
         if self
             .tokens
             .register_assembler_key(&origin, &token.token, &device_id, &registration)
             .await
         {
-            self.assembler.registered(&device_id);
+            let keys = self.assembler.clone();
+            let device = device_id.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                keys.registered(&device, &registration.public_key);
+            })
+            .await;
             log::info!("the assembler key is registered for this device");
         } else {
             self.assembler.registration_failed(&device_id);
@@ -766,6 +783,16 @@ impl AuthService {
                 "the assembler key was not registered; model requests stay unsigned until it is"
             );
         }
+    }
+
+    /// Delete the assembler key from the keystore (off the async runtime)
+    /// and from this process.
+    async fn forget_assembler_key(&self) {
+        if !self.assembler.available() {
+            return;
+        }
+        let keys = self.assembler.clone();
+        let _ = tokio::task::spawn_blocking(move || keys.forget()).await;
     }
 
     /// The assembler signature of one local-turn model request (unpadded

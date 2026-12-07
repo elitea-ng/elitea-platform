@@ -37,6 +37,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signer as _, SigningKey};
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
+use zeroize::{Zeroize as _, Zeroizing};
 
 /// The request header with the ordered kinds of the request's parts.
 pub(crate) const PART_KINDS_HEADER: &str = "X-Elitea-Part-Kinds";
@@ -63,8 +64,10 @@ pub(crate) const PART_ENVELOPE: &str = "envelope";
 pub(crate) const SIGNED_RELEASE: bool =
     !cfg!(debug_assertions) && matches!(option_env!("ELITEA_DESKTOP_SIGNED_RELEASE"), Some("1"));
 
-/// How long a failed registration for one device waits before it is tried
-/// again (an older deployment without the route answers 404 every time).
+/// How long a failed registration for one device, or a keystore that did not
+/// answer, waits before it is tried again (an older deployment without the
+/// route answers 404 every time; a person who dismissed the keystore's
+/// prompt is not asked again on every request).
 const REGISTRATION_BACKOFF: Duration = Duration::from_secs(10 * 60);
 
 /// The keystore record's format line.
@@ -80,14 +83,14 @@ pub(crate) struct Registration {
 
 /// A device's private key. No `Debug`, `Serialize` or `Clone`: it is never
 /// printed, sent or copied out of this module (the signing key zeroes its
-/// bytes when dropped).
+/// bytes when dropped, and so does every buffer here that held the seed).
 pub(crate) struct AssemblerKey {
     signing: SigningKey,
 }
 
 impl AssemblerKey {
     fn generate() -> Self {
-        let seed: [u8; 32] = rand::random();
+        let seed = Zeroizing::new(rand::random::<[u8; 32]>());
         Self {
             signing: SigningKey::from_bytes(&seed),
         }
@@ -112,17 +115,21 @@ struct KeyStoreError(String);
 /// Where the key is kept: the OS keystore in the app, an in-memory store in
 /// tests. Private to this module: nothing else reads a record.
 trait KeyStore: Send + Sync {
-    fn load(&self) -> Result<Option<String>, KeyStoreError>;
+    fn load(&self) -> Result<Option<Zeroizing<String>>, KeyStoreError>;
     fn save(&self, record: &str) -> Result<(), KeyStoreError>;
     fn delete(&self) -> Result<(), KeyStoreError>;
 }
 
-fn encode_record(stored: &StoredKey) -> String {
-    format!(
+/// The keystore record of `stored`. It holds the seed: zeroed when dropped.
+fn encode_record(stored: &StoredKey) -> Zeroizing<String> {
+    let mut seed = stored.key.signing.to_bytes();
+    let record = format!(
         "{RECORD_VERSION}\n{}\n{}",
         stored.registered_for,
-        URL_SAFE_NO_PAD.encode(stored.key.signing.to_bytes())
-    )
+        URL_SAFE_NO_PAD.encode(&seed)
+    );
+    seed.zeroize();
+    Zeroizing::new(record)
 }
 
 /// The record's key, or `None` for a record of another shape (it is then
@@ -133,11 +140,11 @@ fn decode_record(record: &str) -> Option<StoredKey> {
         return None;
     }
     let registered_for = lines.next()?.to_owned();
-    let seed = URL_SAFE_NO_PAD.decode(lines.next()?).ok()?;
+    let decoded = Zeroizing::new(URL_SAFE_NO_PAD.decode(lines.next()?).ok()?);
     if lines.next().is_some() {
         return None;
     }
-    let seed: [u8; 32] = seed.try_into().ok()?;
+    let seed = Zeroizing::new(<[u8; 32]>::try_from(decoded.as_slice()).ok()?);
     Some(StoredKey {
         key: AssemblerKey {
             signing: SigningKey::from_bytes(&seed),
@@ -164,9 +171,9 @@ impl OsKeyStore {
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 impl KeyStore for OsKeyStore {
-    fn load(&self) -> Result<Option<String>, KeyStoreError> {
+    fn load(&self) -> Result<Option<Zeroizing<String>>, KeyStoreError> {
         match self.entry()?.get_password() {
-            Ok(record) => Ok(Some(record)),
+            Ok(record) => Ok(Some(Zeroizing::new(record))),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(error) => Err(KeyStoreError(error.to_string())),
         }
@@ -206,16 +213,43 @@ fn os_store() -> Option<Arc<dyn KeyStore>> {
 /// What is known of the key in this process.
 #[derive(Default)]
 struct State {
-    /// The key once read from (or written to) the keystore.
+    /// The key as last read from (or written to) the keystore.
     stored: Option<StoredKey>,
-    /// Whether the keystore was read.
-    loaded: bool,
+    /// When the keystore last did not answer a read.
+    load_failed: Option<Instant>,
     /// The last failed registration: the device and when.
     failed: Option<(String, Instant)>,
 }
 
+impl State {
+    /// Whether the key in memory is registered for `device_id` (lower case).
+    fn registered_for(&self, device_id: &str) -> bool {
+        self.stored.as_ref().is_some_and(|stored| {
+            !stored.registered_for.is_empty() && stored.registered_for == device_id
+        })
+    }
+
+    /// Whether a recent failure (of the keystore, or of a registration for
+    /// `device_id`) holds the next try back.
+    fn backed_off(&self, device_id: &str) -> bool {
+        let recent = |at: &Instant| at.elapsed() < REGISTRATION_BACKOFF;
+        self.load_failed.as_ref().is_some_and(recent)
+            || self
+                .failed
+                .as_ref()
+                .is_some_and(|(device, at)| device == device_id && recent(at))
+    }
+}
+
 /// The device's assembler key, behind its keystore. One per process (the
-/// app's and the ACP agent's [`crate::auth::AuthService`]).
+/// app's and the ACP agent's [`crate::auth::AuthService`]), both over the
+/// same keystore item: the keystore is the source of truth, read again
+/// before a key is made or registered.
+///
+/// Only [`Self::registration`], [`Self::registered`] and [`Self::forget`]
+/// touch the keystore (a blocking call that may wait on the person: the
+/// caller runs them off the async runtime). [`Self::sign`], on the request
+/// path, reads memory only.
 pub(crate) struct AssemblerKeys {
     store: Option<Arc<dyn KeyStore>>,
     state: Mutex<State>,
@@ -249,56 +283,69 @@ impl AssemblerKeys {
         self.store.is_some()
     }
 
-    /// The keystore's key, read once per process; a keystore that refuses is
-    /// a build without a key until the next try.
-    fn loaded<'a>(&self, state: &'a mut State) -> Option<&'a StoredKey> {
-        let store = self.store.as_ref()?;
-        if !state.loaded {
-            match store.load() {
-                Ok(record) => {
-                    state.stored = record.as_deref().and_then(decode_record);
-                    state.loaded = true;
-                }
-                Err(error) => {
-                    log::warn!(
-                        "the device keystore did not answer for the assembler key: {}",
-                        error.0
-                    );
-                    return None;
-                }
+    /// Whether [`Self::registration`] has anything to do for `device_id`,
+    /// from memory only: false once the key is registered for it, and while
+    /// a recent failure holds the next try back. Cheap: the request path asks
+    /// it before every request.
+    pub(crate) fn wants_registration(&self, device_id: &str) -> bool {
+        let device_id = device_id.to_ascii_lowercase();
+        let state = self.state();
+        self.store.is_some() && !state.registered_for(&device_id) && !state.backed_off(&device_id)
+    }
+
+    /// Read the keystore's record into `state`. A keystore that does not
+    /// answer leaves `state` as it was and holds the next read back for
+    /// [`REGISTRATION_BACKOFF`].
+    fn reload(&self, state: &mut State) -> bool {
+        let Some(store) = self.store.as_ref() else {
+            return false;
+        };
+        match store.load() {
+            Ok(record) => {
+                state.stored = record
+                    .as_deref()
+                    .map(String::as_str)
+                    .and_then(decode_record);
+                state.load_failed = None;
+                true
+            }
+            Err(error) => {
+                state.load_failed = Some(Instant::now());
+                log::warn!(
+                    "the device keystore did not answer for the assembler key: {}",
+                    error.0
+                );
+                false
             }
         }
-        state.stored.as_ref()
     }
 
     /// What to register for `device_id`, or `None` when the key is already
     /// registered for it, the build has no key, the keystore refuses, or a
-    /// registration for it failed a short while ago. A device with no key
-    /// yet gets a new one, written to the keystore first.
+    /// recent failure holds the try back. The keystore is read first (another
+    /// process of this app may have made or registered the key); a device
+    /// with no key there gets a new one, written to the keystore first.
+    /// Blocking: it may wait on the keystore.
     pub(crate) fn registration(&self, device_id: &str) -> Option<Registration> {
         let device_id = device_id.to_ascii_lowercase();
+        let store = self.store.as_ref()?;
         let mut state = self.state();
-        if state
-            .failed
-            .as_ref()
-            .is_some_and(|(device, at)| *device == device_id && at.elapsed() < REGISTRATION_BACKOFF)
-        {
+        if state.registered_for(&device_id) || state.backed_off(&device_id) {
             return None;
         }
-        if let Some(stored) = self.loaded(&mut state) {
-            if stored.registered_for == device_id {
-                return None;
-            }
-        } else {
-            let store = self.store.as_ref()?;
-            if !state.loaded {
-                return None; // the keystore did not answer
-            }
+        if !self.reload(&mut state) {
+            return None;
+        }
+        if state.registered_for(&device_id) {
+            return None; // registered by another process of this app
+        }
+        if state.stored.is_none() {
             let fresh = StoredKey {
                 key: AssemblerKey::generate(),
                 registered_for: String::new(),
             };
             if let Err(error) = store.save(&encode_record(&fresh)) {
+                state.load_failed = Some(Instant::now());
                 log::warn!("the device keystore refused the assembler key: {}", error.0);
                 return None;
             }
@@ -311,13 +358,19 @@ impl AssemblerKeys {
         Some(Registration { public_key, proof })
     }
 
-    /// The registration for `device_id` was accepted: requests are signed
-    /// from now on, and the keystore record names the device.
-    pub(crate) fn registered(&self, device_id: &str) {
+    /// The registration of `public_key` for `device_id` was accepted:
+    /// requests are signed from now on, and the keystore record names the
+    /// device. Nothing changes when the key in memory is no longer that one
+    /// (deleted or replaced meanwhile). Blocking: it writes the keystore.
+    pub(crate) fn registered(&self, device_id: &str, public_key: &str) {
         let device_id = device_id.to_ascii_lowercase();
         let mut state = self.state();
         state.failed = None;
-        let Some(stored) = state.stored.as_mut() else {
+        let Some(stored) = state
+            .stored
+            .as_mut()
+            .filter(|stored| stored.key.public_key() == public_key)
+        else {
             return;
         };
         stored.registered_for = device_id;
@@ -341,8 +394,10 @@ impl AssemblerKeys {
     }
 
     /// The signature of one local-turn model request, unpadded base64url, or
-    /// `None` when there is no key registered for `device_id`. `body` is the
-    /// exact bytes sent; `part_kinds` the header's value.
+    /// `None` when the key in memory is not registered for `device_id`.
+    /// `body` is the exact bytes sent; `part_kinds` the header's value.
+    /// Memory only: the key was read by [`Self::registration`], which the
+    /// request path runs first.
     pub(crate) fn sign(
         &self,
         device_id: &str,
@@ -351,24 +406,21 @@ impl AssemblerKeys {
         part_kinds: &str,
     ) -> Option<String> {
         let device_id = device_id.to_ascii_lowercase();
-        let mut state = self.state();
-        let stored = self.loaded(&mut state)?;
-        if stored.registered_for.is_empty() || stored.registered_for != device_id {
+        let state = self.state();
+        if !state.registered_for(&device_id) {
             return None;
         }
+        let stored = state.stored.as_ref()?;
         let message = signed_string(&device_id, execution_id, body, part_kinds);
         Some(URL_SAFE_NO_PAD.encode(stored.key.signing.sign(message.as_bytes()).to_bytes()))
     }
 
     /// Delete the key (sign-out, wipe, an ended session): from the keystore
     /// and from this process. The next sign-in makes and registers a new
-    /// one.
+    /// one. Blocking: it writes the keystore.
     pub(crate) fn forget(&self) {
         let mut state = self.state();
-        *state = State {
-            loaded: true,
-            ..State::default()
-        };
+        *state = State::default();
         if let Some(store) = &self.store
             && let Err(error) = store.delete()
         {
@@ -376,8 +428,9 @@ impl AssemblerKeys {
                 "could not delete the assembler key from the keystore: {}",
                 error.0
             );
-            // Read again next time: the item may still be there.
-            state.loaded = false;
+            // The item may still be there: the next registration reads the
+            // keystore again, after the usual wait.
+            state.load_failed = Some(Instant::now());
         }
     }
 }
@@ -417,14 +470,18 @@ mod tests;
 /// An in-memory keystore for the tests of other modules (auth, signing).
 #[cfg(test)]
 pub(crate) mod testing {
-    use super::{AssemblerKeys, KeyStore, KeyStoreError};
+    use super::{AssemblerKeys, KeyStore, KeyStoreError, REGISTRATION_BACKOFF};
     use std::sync::{Arc, Mutex};
+    use std::time::Instant;
+    use zeroize::Zeroizing;
 
-    /// The keystore's one item; `refuse` makes every call fail.
+    /// The keystore's one item; `refuse` makes every call fail; `reads`
+    /// counts the reads asked of it.
     #[derive(Default)]
     pub(crate) struct MemoryStore {
         pub(crate) item: Mutex<Option<String>>,
         pub(crate) refuse: std::sync::atomic::AtomicBool,
+        pub(crate) reads: std::sync::atomic::AtomicUsize,
     }
 
     impl MemoryStore {
@@ -443,9 +500,10 @@ pub(crate) mod testing {
     }
 
     impl KeyStore for MemoryStore {
-        fn load(&self) -> Result<Option<String>, KeyStoreError> {
+        fn load(&self) -> Result<Option<Zeroizing<String>>, KeyStoreError> {
+            self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.check()?;
-            Ok(self.item.lock().unwrap().clone())
+            Ok(self.item.lock().unwrap().clone().map(Zeroizing::new))
         }
 
         fn save(&self, record: &str) -> Result<(), KeyStoreError> {
@@ -477,7 +535,22 @@ pub(crate) mod testing {
             },
             registered_for: device_id.to_ascii_lowercase(),
         };
-        *store.item.lock().unwrap() = Some(super::encode_record(&stored));
-        keys(&store)
+        *store.item.lock().unwrap() = Some(super::encode_record(&stored).as_str().to_owned());
+        let keys = keys(&store);
+        // Read the record, as the request path's registration check does.
+        assert!(keys.registration(device_id).is_none());
+        keys
+    }
+
+    /// Let the waits of `keys` run out (a test cannot sleep ten minutes).
+    pub(crate) fn expire_backoff(keys: &AssemblerKeys) {
+        let long_ago = Instant::now().checked_sub(REGISTRATION_BACKOFF);
+        let mut state = keys.state();
+        if let Some(at) = state.load_failed.as_mut() {
+            *at = long_ago.unwrap_or(*at);
+        }
+        if let Some((_, at)) = state.failed.as_mut() {
+            *at = long_ago.unwrap_or(*at);
+        }
     }
 }

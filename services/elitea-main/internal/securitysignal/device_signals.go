@@ -35,6 +35,7 @@ package securitysignal
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -140,20 +141,27 @@ func DeriveDeviceSignals(commit localturn.DeviceCommit) []Input {
 
 // DeviceSignals is the device signal hook (localturn.InstallDeviceSignalHook)
 // that ingests the device signals of a commit through ingester in the
-// commit's transaction. The hook runner holds a savepoint; an error is
-// counted here and returned, so the runner rolls the savepoint back and the
-// turn still commits.
+// commit's transaction. A refused signal (ErrRejected: nothing of it is
+// written and the transaction stays usable) is counted by ingest, logged and
+// dropped alone, so the commit's other signals are still stored. A database
+// failure is counted here and returned: the hook runner rolls its savepoint
+// back and the turn still commits.
 func DeviceSignals(ingester *Ingester) localturn.DeviceSignalHook {
 	if ingester == nil {
 		return nil
 	}
 	return func(ctx context.Context, tx pgx.Tx, commit localturn.DeviceCommit) error {
 		for _, in := range DeriveDeviceSignals(commit) {
-			if _, err := ingester.Ingest(ctx, tx, in); err != nil {
-				ingester.countDerivedFailure(err)
-				ingester.logDropped(ctx, in, "local_turn_commit", err)
-				return err
+			_, err := ingester.Ingest(ctx, tx, in)
+			if err == nil {
+				continue
 			}
+			ingester.logDropped(ctx, in, "local_turn_commit", err)
+			if errors.Is(err, ErrRejected) {
+				continue
+			}
+			ingester.countDerivedFailure(err)
+			return err
 		}
 		return nil
 	}

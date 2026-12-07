@@ -124,7 +124,10 @@ func init() {
 // SignalsSkipped answers how many commits this process skipped.
 func SignalsSkipped() int64 { return signalsSkipped.Load() }
 
-func countSignalsSkipped(ctx context.Context) {
+// CountSignalsSkipped counts one commit skipped for its contract. The
+// caller counts once the commit's transaction committed (RunDeviceSignalHook
+// says whether to), so a commit that rolls back and is retried counts once.
+func CountSignalsSkipped(ctx context.Context) {
 	signalsSkipped.Add(1)
 	if signalsSkippedCounter != nil {
 		signalsSkippedCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("reason", SignalsSkippedOldContract)))
@@ -136,17 +139,21 @@ var errDeviceSignalHookPanicked = errors.New("device signal hook panicked")
 
 // RunDeviceSignalHook hands commit to the installed hook under a savepoint
 // of tx, once per first commit (a replayed commit never calls it). A commit
-// below the signal contract is counted as skipped and not handed over. It
-// never fails: an error, a panic or a failure of the savepoint leaves tx as
-// it was before the call.
-func RunDeviceSignalHook(ctx context.Context, tx pgx.Tx, commit DeviceCommit) {
-	if commit.SignalContract < SignalContractOutcomeKinds {
-		countSignalsSkipped(ctx)
-		return
-	}
+// below the signal contract is not handed over: skipped is then true, and
+// the caller calls CountSignalsSkipped after tx commits. With no hook
+// installed (a process without the security signal ingester) nothing is
+// skipped or counted. It never fails: an error, a panic or a failure of the
+// savepoint leaves tx as it was before the call.
+func RunDeviceSignalHook(ctx context.Context, tx pgx.Tx, commit DeviceCommit) (skipped bool) {
 	hook := deviceSignalHook.Load()
-	if hook == nil || tx == nil || len(commit.Steps) == 0 {
-		return
+	if hook == nil || tx == nil {
+		return false
+	}
+	if commit.SignalContract < SignalContractOutcomeKinds {
+		return true
+	}
+	if len(commit.Steps) == 0 {
+		return false
 	}
 	if commit.At.IsZero() {
 		commit.At = time.Now()
@@ -155,6 +162,7 @@ func RunDeviceSignalHook(ctx context.Context, tx pgx.Tx, commit DeviceCommit) {
 		slog.ErrorContext(ctx, "device signal hook failed; the commit is unaffected",
 			"execution_id", commit.ExecutionID, "error", err)
 	}
+	return false
 }
 
 func runDeviceSignalHook(ctx context.Context, tx pgx.Tx, commit DeviceCommit, hook DeviceSignalHook) (err error) {

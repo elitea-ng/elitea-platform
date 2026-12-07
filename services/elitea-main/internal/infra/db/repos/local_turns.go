@@ -539,10 +539,13 @@ RETURNING committed_at`, record.ExecutionID, record.Digest[:]).Scan(&turn.Commit
 	// The device signals of the turn's refused steps (ADR-0058 E9.8b), after
 	// the step records, under a savepoint: a signal that cannot be stored
 	// never fails the commit. A commit below the signal contract is counted
-	// as skipped instead.
-	localturn.RunDeviceSignalHook(ctx, tx, localTurnDeviceCommit(record, toolCalls, turn.CommittedAt))
+	// as skipped instead, once it committed.
+	skipped := localturn.RunDeviceSignalHook(ctx, tx, localTurnDeviceCommit(record, toolCalls, turn.CommittedAt))
 	if err := tx.Commit(ctx); err != nil {
 		return localturn.CommittedTurn{}, fmt.Errorf("local turn: commit: %w", err)
+	}
+	if skipped {
+		localturn.CountSignalsSkipped(ctx)
 	}
 	turn.Created = true
 	return turn, nil

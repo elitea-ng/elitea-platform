@@ -254,7 +254,11 @@ precedence: the `ELITEA_DESKTOP_CLIENT_ID` environment variable at run time,
   refuses have no key and send unsigned requests, which the gateway treats
   as caller text. The key proves which binary built a request, not who wrote
   its parts: you still control the local tools and files. On macOS the
-  Keychain may ask once to let the app keep the key.
+  Keychain may ask once to let the app keep the key; a dismissed prompt or a
+  keystore that does not answer is asked again after ten minutes, never on
+  every request. The keystore item is the one source of the key for the app
+  and its ACP agent mode, and only registration, sign-out and wipe touch it
+  (off the async runtime); signing reads memory.
 
 - **Local tools cannot read the app's own data or your credentials.** The
   config, data, log and cache directories the app resolves once at launch

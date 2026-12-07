@@ -10,7 +10,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signature, VerifyingKey};
 
-use super::testing::{MemoryStore, keys};
+use super::testing::{MemoryStore, expire_backoff, keys};
 use super::{AssemblerKeys, proof_message, signed_string};
 
 const DEVICE: &str = "3F2A9C1E-7B4D-4E8A-9C2F-1D6B5A4E3C21";
@@ -51,7 +51,7 @@ fn register(keys: &AssemblerKeys, device: &str) -> String {
         "canonical unpadded base64url: {}",
         registration.public_key
     );
-    keys.registered(device);
+    keys.registered(device, &registration.public_key);
     registration.public_key
 }
 
@@ -152,9 +152,85 @@ fn a_keystore_that_refuses_gives_no_key_and_no_signature() {
     let keys = keys(&store);
     assert!(keys.registration(DEVICE).is_none());
     assert_eq!(keys.sign(DEVICE, "exec-6", b"x", "user_turn"), None);
-    // Once it answers again, the key is made.
+    // Once it answers again, the key is made (after the wait).
     store.refuse.store(false, Ordering::SeqCst);
+    expire_backoff(&keys);
     register(&keys, DEVICE);
+}
+
+/// A keystore that does not answer (the person dismissed the macOS
+/// Keychain's prompt) is not asked again on every request: the request
+/// path's check is answered from memory until the wait is over.
+#[test]
+fn a_keystore_that_refuses_is_not_asked_again_on_every_request() {
+    let store = Arc::new(MemoryStore::default());
+    store.refuse.store(true, Ordering::SeqCst);
+    let keys = keys(&store);
+    assert!(keys.wants_registration(DEVICE));
+    assert!(keys.registration(DEVICE).is_none());
+    let reads = store.reads.load(Ordering::SeqCst);
+    for _ in 0..5 {
+        assert!(!keys.wants_registration(DEVICE), "waiting");
+        assert!(keys.registration(DEVICE).is_none());
+    }
+    assert_eq!(store.reads.load(Ordering::SeqCst), reads, "no further read");
+    expire_backoff(&keys);
+    assert!(keys.wants_registration(DEVICE));
+}
+
+/// A delete the keystore refused is retried through a read after the same
+/// wait, not on every request.
+#[test]
+fn a_refused_delete_waits_before_the_keystore_is_read_again() {
+    let store = Arc::new(MemoryStore::default());
+    let keys = keys(&store);
+    register(&keys, DEVICE);
+    store.refuse.store(true, Ordering::SeqCst);
+    keys.forget();
+    assert!(!keys.wants_registration(DEVICE));
+    assert_eq!(keys.sign(DEVICE, "exec-7", b"x", "user_turn"), None);
+}
+
+/// The app and the ACP agent each keep the key in memory over the same
+/// keystore item: the keystore is the source of truth, so the second
+/// process adopts the key the first one made or registered instead of
+/// making another.
+#[test]
+fn a_second_process_adopts_the_key_another_one_made_or_registered() {
+    let store = Arc::new(MemoryStore::default());
+    let app = keys(&store);
+    let agent = keys(&store);
+    // The app made a key and is registering it.
+    let made = app.registration(DEVICE).expect("a registration");
+    // The agent starts meanwhile: it proposes the same key, never a second.
+    let proposed = agent.registration(DEVICE).expect("a registration");
+    assert_eq!(made.public_key, proposed.public_key);
+    app.registered(DEVICE, &made.public_key);
+    // A third process starting now finds it registered.
+    let later = keys(&store);
+    assert!(later.registration(DEVICE).is_none());
+    let signed = later
+        .sign(DEVICE, "exec-8", b"x", "user_turn")
+        .expect("signed with the shared key");
+    verifying_key(&made.public_key)
+        .verify_strict(
+            signed_string(DEVICE, "exec-8", b"x", "user_turn").as_bytes(),
+            &signature(&signed),
+        )
+        .expect("the registered key");
+}
+
+/// An accepted registration of a key this process no longer holds (deleted
+/// by a sign-out meanwhile) marks nothing as registered.
+#[test]
+fn an_accepted_registration_of_a_deleted_key_signs_nothing() {
+    let store = Arc::new(MemoryStore::default());
+    let keys = keys(&store);
+    let registration = keys.registration(DEVICE).expect("a registration");
+    keys.forget();
+    keys.registered(DEVICE, &registration.public_key);
+    assert_eq!(keys.sign(DEVICE, "exec-9", b"x", "user_turn"), None);
+    assert!(!store.holds(), "nothing written back");
 }
 
 #[test]

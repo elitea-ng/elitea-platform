@@ -174,7 +174,9 @@ pub struct TurnTail {
     pub anchor: String,
 }
 
-/// The `name` of the tail's message.
+/// The `name` of the tail's message, and of every other user-role message
+/// the host writes (the idle summary request): `envelope` in the signed part
+/// kinds (`part_kinds`).
 pub const HOST_CONTEXT_NAME: &str = "host_context";
 
 impl ModelTransport for GatewayTransport {
@@ -1185,8 +1187,8 @@ pub(super) fn request_body_in(
 /// E9.10b). A tool message, and the image a tool returned (`name:
 /// tool_image`), is a `tool_result`; a user message the person wrote is a
 /// `user_turn`; everything the host assembled around them (the system
-/// message, the turn's context message, the model's own earlier answers)
-/// is an `envelope`. It is a claim: a hostile local process cannot make it
+/// message, the turn's context message and every other user message named
+/// [`HOST_CONTEXT_NAME`], the model's own earlier answers) is an `envelope`. It is a claim: a hostile local process cannot make it
 /// true, which is why the gateway marks it `claimed`.
 pub(crate) fn part_kinds(body: &Value) -> Vec<&'static str> {
     body.get("messages")
@@ -1279,7 +1281,14 @@ pub(super) fn continuation_body(
                     messages.push(assistant.clone());
                 }
             }
-            Appended::User(text) => messages.push(json!({"role": "user", "content": text})),
+            // The host's own words (the summary request, its retry
+            // reminder), named like the turn's context message, so the
+            // signed part kinds call them `envelope`, not the person's turn.
+            Appended::User(text) => messages.push(json!({
+                "role": "user",
+                "name": HOST_CONTEXT_NAME,
+                "content": text
+            })),
             Appended::Assistant(text) => {
                 messages.push(json!({"role": "assistant", "content": text}));
             }
@@ -2339,8 +2348,8 @@ mod tests {
         );
         assert_eq!(
             messages[sent.len() + 1],
-            json!({"role": "user", "content": [{"type": "text", "text": "Summarize.",
-                "cache_control": {"type": "ephemeral", "ttl": "1h"}}]})
+            json!({"role": "user", "name": HOST_CONTEXT_NAME, "content": [{"type": "text",
+                "text": "Summarize.", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]})
         );
         let breakpoints = body.to_string().matches("cache_control").count();
         assert_eq!(breakpoints, 4, "{body}");
@@ -2368,6 +2377,10 @@ mod tests {
         assert_eq!(retry["messages"].as_array().unwrap().len(), sent.len() + 4);
         assert_eq!(retry.to_string().matches("cache_control").count(), 4);
         assert_eq!(retry["messages"][sent.len() + 1]["content"], "Summarize.");
+        // The appended requests are the host's: signed as `envelope`
+        // (ADR-0058 E9.10b), never as the person's turn.
+        let kinds = part_kinds(&retry);
+        assert_eq!(kinds[sent.len()..], ["envelope"; 4]);
         // Without breakpoints (an OpenAI model), none is added.
         let plain = captured(false);
         let body = continuation_body(&plain, &[Appended::User("Summarize.".into())], 100).unwrap();
