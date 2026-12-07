@@ -42,7 +42,7 @@ base64 = "0.23"
 # The desktop assembler key (ADR-0058 E9.10b, src/assembler_key.rs): the
 # per-device Ed25519 key that signs local-turn model requests. Safe Rust
 # (BSD-3-Clause); its private key zeroes itself when dropped.
-ed25519-dalek = "2.2"
+ed25519-dalek = "3.0"
 bytes = "1"
 percent-encoding = "2"
 rand = "0.10"
