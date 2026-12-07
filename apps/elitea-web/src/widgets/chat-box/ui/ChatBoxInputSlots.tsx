@@ -237,7 +237,7 @@ function renderModelSelectorSlot(
     return <LLMModelSelector {...modelSelectorProps} />;
   }
   return (
-    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%' }}>
+    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
       <OrchestratorModeBadge enabled={orchestrator.enabled} onToggle={orchestrator.onToggle} disabled={orchestrator.disabled} />
       <LLMModelSelector {...modelSelectorProps} />
     </Box>

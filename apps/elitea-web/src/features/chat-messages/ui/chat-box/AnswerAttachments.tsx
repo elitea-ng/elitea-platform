@@ -38,8 +38,11 @@ export function resolveAnswerAttachments(
   const resolved: Attachment[] = [];
   for (const action of toolActions) {
     const record = action as unknown as Readonly<Record<string, unknown>>;
+    const rawOutput = [record['toolOutputs'], record['output'], record['content']].find(
+      (candidate) => candidate !== undefined && candidate !== null && candidate !== '',
+    );
     const refs = extractToolArtifactRefs(
-      record['output'],
+      rawOutput,
       record['toolMeta'] as Readonly<Record<string, unknown>> | undefined,
     );
     for (const ref of refs) {

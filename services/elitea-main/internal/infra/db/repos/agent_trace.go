@@ -760,6 +760,13 @@ func currentAgentToolCallToRow(
 		return currentAgentTraceRow{}, err
 	}
 	isError, finishReason := currentAgentToolCallOutcome(entry)
+	toolOutput := currentAgentStringPointer(entry["tool_output"])
+	_, isCodeTrace := currentAgentMap(attrs, "metadata")[currentAgentCodeTraceKey]
+	if isError && !isCodeTrace && (toolOutput == nil || strings.TrimSpace(*toolOutput) == "") {
+		if errText := currentAgentStringPointer(entry["error"]); errText != nil && strings.TrimSpace(*errText) != "" {
+			toolOutput = errText
+		}
+	}
 	return currentAgentTraceRow{
 		messageGroupID:    messageGroupID,
 		kind:              "tool_call",
@@ -772,7 +779,7 @@ func currentAgentToolCallToRow(
 		hasVisibleContent: true,
 		toolName:          boundedCurrentAgentString(toolName),
 		toolInputs:        toolInputs,
-		toolOutput:        currentAgentStringPointer(entry["tool_output"]),
+		toolOutput:        toolOutput,
 		finishReason:      finishReason,
 		attrs:             attrs,
 	}, nil

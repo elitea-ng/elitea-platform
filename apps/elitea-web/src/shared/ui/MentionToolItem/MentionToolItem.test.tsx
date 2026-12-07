@@ -79,4 +79,16 @@ describe('MentionToolItem', () => {
     );
     expect(getByTestId('tool-item')).toBeInTheDocument();
   });
+
+  it('sets the button accessible name to label so description or badge text like PNG does not hijack queries', () => {
+    const { getByRole, queryByRole } = renderWithTheme(
+      <MentionToolItem
+        label="w3a-multi-artifact-skill"
+        description="Generates PNG charts and HTML dashboards"
+        icon={<span>PNG</span>}
+      />,
+    );
+    expect(getByRole('button', { name: 'w3a-multi-artifact-skill' })).toBeInTheDocument();
+    expect(queryByRole('button', { name: /PNG/i })).toBeNull();
+  });
 });

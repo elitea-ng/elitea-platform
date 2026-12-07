@@ -42,6 +42,8 @@ export function MentionToolItem({
     <ButtonBase
       onClick={onClick}
       disableRipple
+      aria-label={label}
+      {...(description ? { 'aria-description': description } : {})}
       data-testid={dataTestId}
       data-highlighted={isHighlighted ? 'true' : undefined}
       sx={(theme: Theme) => ({

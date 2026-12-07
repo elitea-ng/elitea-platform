@@ -89,9 +89,13 @@ function subAgentLaneTitle(lane: SubAgentLaneSummary): string {
 
 function usage(lane: SubAgentLaneSummary): string | null {
   if (lane.steps === undefined) return null;
+  const tokens = ((lane.inputTokens ?? 0) + (lane.outputTokens ?? 0)).toLocaleString();
+  if (lane.steps === 1) {
+    return t('shared.ui.subAgentLane.usageSingle', '1 step · {{tokens}} tokens', { tokens });
+  }
   return t('shared.ui.subAgentLane.usage', '{{steps}} steps · {{tokens}} tokens', {
     steps: lane.steps,
-    tokens: (lane.inputTokens ?? 0) + (lane.outputTokens ?? 0),
+    tokens,
   });
 }
 
@@ -102,8 +106,8 @@ const TEST_IDS: Readonly<Record<SubAgentLaneVariant, { readonly prefix: string; 
 
 const rootSx = (variant: SubAgentLaneVariant) => (theme: Theme) =>
   variant === 'transcript'
-    ? { marginLeft: 3, paddingLeft: 1, borderLeft: `2px solid ${theme.vars.palette.divider}` }
-    : { py: 0.5 };
+    ? { marginLeft: 3, paddingLeft: 1, borderLeft: `2px solid ${theme.vars.palette.divider}`, minWidth: 0, maxWidth: '100%' }
+    : { py: 0.5, minWidth: 0, maxWidth: '100%' };
 
 const headerSx = (theme: Theme) => ({
   display: 'flex',
@@ -122,6 +126,7 @@ const answerRowSx = {
   flexWrap: 'wrap' as const,
   gap: 1,
   width: '100%',
+  minWidth: 0,
 };
 
 const answerPrefixSx = (theme: Theme) => ({
@@ -130,14 +135,15 @@ const answerPrefixSx = (theme: Theme) => ({
   flexShrink: 0,
 });
 
-const answerChipSx = (theme: Theme) => ({
+const answerPillGroupSx = (theme: Theme) => ({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 1,
+  gap: 0.5,
   minHeight: '1.5rem',
   maxWidth: '100%',
+  minWidth: 0,
   px: 1,
-  py: 0.5,
+  py: 0.25,
   borderRadius: theme.vars.shape.radiusSm,
   border: `1px solid ${theme.vars.palette.role.border}`,
   backgroundColor: theme.vars.palette.role.selected,
@@ -148,6 +154,16 @@ const answerChipSx = (theme: Theme) => ({
     borderColor: theme.vars.palette.role.primary,
   },
 });
+
+const answerChipSx = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 0.75,
+  minWidth: 0,
+  maxWidth: '100%',
+  p: 0,
+  color: 'inherit',
+};
 
 const answerDotSx = (status: SubAgentLaneStatus) => (theme: Theme) => ({
   width: '0.375rem',
@@ -163,21 +179,19 @@ const answerDotSx = (status: SubAgentLaneStatus) => (theme: Theme) => ({
 });
 
 const openTranscriptPillSx = (theme: Theme) => ({
-  px: 1,
-  py: 0.5,
-  borderRadius: theme.vars.shape.radiusSm,
-  border: `1px solid ${theme.vars.palette.role.border}`,
-  backgroundColor: theme.vars.palette.role.selected,
+  border: 'none',
+  backgroundColor: 'transparent',
+  px: 0.25,
+  py: 0,
   color: theme.vars.palette.role.signal,
   cursor: 'pointer',
   flexShrink: 0,
   fontFamily: theme.typography.fontFamily,
   fontSize: theme.typography.labelSmall.fontSize,
-  fontWeight: 500,
-  lineHeight: 1.4,
+  fontWeight: 600,
+  lineHeight: 1,
   '&:hover': {
-    backgroundColor: theme.vars.palette.role.hover,
-    borderColor: theme.vars.palette.role.primary,
+    color: theme.vars.palette.role.primary,
   },
 });
 
@@ -242,28 +256,30 @@ function AnswerLaneHeader({
       <Typography variant="labelSmall" component="span" sx={answerPrefixSx}>
         {t('shared.ui.subAgentLane.spawned', 'Spawned')}
       </Typography>
-      <ButtonBase aria-expanded={open} aria-controls={bodyId} onClick={onToggle} sx={answerChipSx}>
-        <Box aria-hidden sx={{ display: 'flex', '& svg': { width: '0.875rem', height: '0.875rem' } }}>
-          {open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
-        </Box>
-        <Box component="span" aria-hidden sx={answerDotSx(lane.status)} />
-        {avatar}
-        <Typography variant="bodySmall" component="span" sx={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {title}
-        </Typography>
-      </ButtonBase>
-      {onOpenTranscript && (
-        <Box
-          component="button"
-          type="button"
-          data-testid={openTranscriptTestId ?? `${prefix}-open-transcript`}
-          aria-label={t('shared.ui.subAgentLane.openTranscript', 'Open transcript for {{name}}', { name: title })}
-          onClick={onOpenTranscript}
-          sx={openTranscriptPillSx}
-        >
-          ↗
-        </Box>
-      )}
+      <Box sx={answerPillGroupSx}>
+        <ButtonBase aria-expanded={open} aria-controls={bodyId} onClick={onToggle} sx={answerChipSx}>
+          <Box aria-hidden sx={{ display: 'flex', flexShrink: 0, '& svg': { width: '0.875rem', height: '0.875rem' } }}>
+            {open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+          </Box>
+          <Box component="span" aria-hidden sx={answerDotSx(lane.status)} />
+          {avatar}
+          <Typography variant="bodySmall" component="span" sx={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {title}
+          </Typography>
+        </ButtonBase>
+        {onOpenTranscript && (
+          <Box
+            component="button"
+            type="button"
+            data-testid={openTranscriptTestId ?? `${prefix}-open-transcript`}
+            aria-label={t('shared.ui.subAgentLane.openTranscript', 'Open transcript for {{name}}', { name: title })}
+            onClick={onOpenTranscript}
+            sx={openTranscriptPillSx}
+          >
+            ↗
+          </Box>
+        )}
+      </Box>
       {lane.temporary === true && (
         <Typography variant="labelSmall" component="span" data-testid={`${prefix}-temporary`} sx={answerPrefixSx}>
           {t('shared.ui.subAgentLane.temporary', 'Subagent')}

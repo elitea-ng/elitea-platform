@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 
 import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
@@ -13,6 +13,9 @@ import {
   MAX_HTML_PREVIEW_BYTES,
   buildSandboxedHtmlSrcDoc,
 } from './htmlPreview.helpers';
+
+const PREVIEW_SANDBOX_HOST_URL = '/app/preview-sandbox.html';
+const PREVIEW_SANDBOX_MESSAGE_TYPE = 'elitea-html-preview';
 
 export interface IsolatedHtmlPreviewProps {
   /** Raw HTML document string to preview inside a null-origin sandboxed iframe. */
@@ -47,10 +50,17 @@ const fallbackSx = (theme: Theme) => ({
 /**
  * Isolated null-origin HTML preview.
  * Renders untrusted HTML ONLY inside `<iframe sandbox="allow-scripts">` (never
- * `allow-same-origin`) with a strict meta CSP and a 2 MiB size cap.
+ * `allow-same-origin`) via `/app/preview-sandbox.html` + `postMessage` with a
+ * strict CSP and a 2 MiB size cap.
  */
 export function IsolatedHtmlPreview({ html, title, onDownload }: IsolatedHtmlPreviewProps): ReactNode {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const prepared = useMemo(() => buildSandboxedHtmlSrcDoc(html), [html]);
+  const handleLoad = useCallback(() => {
+    const target = iframeRef.current?.contentWindow;
+    if (!target || !prepared.ok) return;
+    target.postMessage({ type: PREVIEW_SANDBOX_MESSAGE_TYPE, html: prepared.srcDoc }, '*');
+  }, [prepared]);
 
   if (!prepared.ok) {
     const message =
@@ -80,11 +90,14 @@ export function IsolatedHtmlPreview({ html, title, onDownload }: IsolatedHtmlPre
   return (
     <Box
       component="iframe"
+      ref={iframeRef}
+      key={prepared.srcDoc}
       data-testid="html-preview-iframe"
       title={title}
       sandbox={HTML_PREVIEW_SANDBOX}
-      srcDoc={prepared.srcDoc}
+      src={PREVIEW_SANDBOX_HOST_URL}
       referrerPolicy="no-referrer"
+      onLoad={handleLoad}
       sx={frameSx}
     />
   );

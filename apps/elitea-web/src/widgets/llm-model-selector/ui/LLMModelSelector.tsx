@@ -220,22 +220,19 @@ const styles = {
   buttonGroup: {
     maxWidth: '100%',
     minWidth: 0,
-    flexShrink: 1,
+    flexShrink: 0,
   },
   // `ButtonGroup` is a flex row, and THIS is its flex item — the Tooltip's
-  // required span wrapper, not the Button. Without `flexShrink` it keeps its
-  // intrinsic width no matter what the Button inside says, so a long model
-  // name (an `-mini`/`-preview` suffix, or a deployment's own long id)
-  // widened the whole group past the composer's action row and the name
-  // painted over the settings/mic/send buttons beside it. `minWidth: 0` is
-  // the other half: a flex item will not shrink below its content's
-  // min-content width until it is told it may.
+  // required span wrapper, not the Button. `display: 'inline-flex'` with
+  // `flex: '1 1 auto'` lets it take intrinsic width when room is available (and
+  // wrap cleanly in `rightSx` instead of crushing long model names down to `eu...`),
+  // while `minWidth: 0` + `maxWidth: '100%'` caps overflow on narrow viewports.
   modelButtonWrapper: {
     minWidth: 0,
     maxWidth: '100%',
-    flexShrink: 1,
+    flex: '1 1 auto',
     overflow: 'hidden',
-    display: 'inline-block',
+    display: 'inline-flex',
   },
   // `justifyContent` keeps the icon and the name packed at the start once the
   // button is wider than its content; the gap replaces the spacing the name
@@ -243,6 +240,7 @@ const styles = {
   modelButton: {
     minWidth: 0,
     maxWidth: '100%',
+    width: '100%',
     justifyContent: 'flex-start',
     gap: 0.75,
   },

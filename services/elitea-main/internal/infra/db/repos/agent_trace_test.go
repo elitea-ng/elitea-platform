@@ -669,6 +669,9 @@ func TestCurrentAgentPausedToolCallIsNotStoredAsAnError(t *testing.T) {
 	if !row.isError || row.finishReason != "error" {
 		t.Fatalf("a failed call lost its error: %#v", row)
 	}
+	if row.toolOutput == nil || *row.toolOutput != "file not found" {
+		t.Fatalf("a failed call dropped its error text from tool_output: %#v", row.toolOutput)
+	}
 }
 
 // The pre-1066 interrupt recognition reads a string a tool controls: an MCP

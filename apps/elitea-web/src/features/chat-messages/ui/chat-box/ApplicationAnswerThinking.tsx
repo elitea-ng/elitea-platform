@@ -8,8 +8,8 @@
  */
 import type { ReactNode, SyntheticEvent } from 'react';
 
-import type { BlockedNotice } from '@elitea/client-core/stream';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import type { CloudSubAgentLane } from '@elitea/client-core/stream';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -18,19 +18,16 @@ import type { Theme } from '@mui/material/styles';
 import { t } from '@/shared/i18n';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
-import { ActionView } from '../ActionView';
-import type { ActionViewProps } from '../ActionView';
 import { SubAgentAccordion } from '../sub-agent-section/SubAgentAccordion';
 import type { SubAgentTool } from '../sub-agent-section/subAgentIcon.helpers';
 
-import { convertJsonToString } from '@/shared/lib/json';
 import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
+import { convertJsonToString } from '@/shared/lib/json';
 
-import { actionBlockedNotice } from '../../lib/answerBlockedNotices';
-import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from '../../lib/stepCategory';
+import { formatActionsDuration, isOrchestratorPlumbingAction } from '../../lib/stepCategory';
+import { matchSubAgentLanesToActions } from '../../lib/subAgentAnchors';
 import { partitionActionsIntoBlocks } from '../../lib/subAgentGrouping';
 import type { PartitionedBlock, SubAgentGroupable } from '../../lib/subAgentGrouping';
-import { subAgentActionOutputText } from '../../lib/subAgentActionOutput';
 import type { SubAgentTypeByName } from '../../lib/approvalBuckets';
 import {
   blockRunning,
@@ -48,59 +45,17 @@ import {
   type InstanceStatus,
   type SubBlock,
 } from '../../lib/thinkingBlocks.helpers';
+import {
+  actionKey,
+  asDraft,
+  isNonThinkingStep,
+  renderCoordActions,
+  renderTimelineAction,
+} from './ApplicationAnswerThinkingTimeline';
 import { calmBracketGroupSx, calmGroupHeaderSx, calmOuterAccordionSlotSx, calmTimelineRailSx } from './CalmActivity.styles';
 import { StepCategoryIcon } from './StepCategoryIcon';
-import { ThoughtBurstRow } from './ThoughtBurstRow';
 
-/** Loosely-typed defensive read of a `SubAgentGroupable`'s richer runtime fields (id/content/status/toolOutputs/...). */
-export function asDraft(action: SubAgentGroupable): ToolActionDraft {
-  return action as unknown as ToolActionDraft;
-}
-
-export function actionKey(action: SubAgentGroupable, index: number): string {
-  const draft = asDraft(action);
-  return draft.id || `${draft.type}-${index}`;
-}
-
-function withBlockedNotice(notice: BlockedNotice | undefined): { blockedNotice?: BlockedNotice } {
-  return notice === undefined ? {} : { blockedNotice: notice };
-}
-
-function toActionViewAction(draft: ToolActionDraft, toolOutputs: string | undefined): ActionViewProps['action'] {
-  return {
-    type: draft.type,
-    status: draft.status,
-    timestamp: draft.timestamp,
-    ...(draft.name !== undefined ? { name: draft.name } : {}),
-    ...(draft.content !== undefined ? { content: draft.content } : {}),
-    ...(draft.toolInputs !== undefined ? { toolInputs: draft.toolInputs } : {}),
-    ...(toolOutputs !== undefined ? { toolOutputs } : {}),
-    ...(draft.toolMeta !== undefined ? { toolMeta: draft.toolMeta } : {}),
-    ...(draft.isError !== undefined ? { isError: draft.isError } : {}),
-    // A refused call's notice (ADR-0058 E6.3): ActionView shows it at the call.
-    ...withBlockedNotice(actionBlockedNotice(draft)),
-    ...(draft.created_at ? { created_at: draft.created_at } : {}),
-    ...(draft.ended_at ? { ended_at: draft.ended_at } : {}),
-    // A restored pin's row identity: this mapper is an explicit WHITELIST, so
-    // a field left out here is a field the modal can never see (#951).
-    ...(draft.traceStepId !== undefined ? { traceStepId: draft.traceStepId } : {}),
-    ...(draft.traceMessageGroupId !== undefined ? { traceMessageGroupId: draft.traceMessageGroupId } : {}),
-  };
-}
-
-const ActionRow = memo(function ActionRow({ action, inSubAgent = false }: {
-  readonly action: SubAgentGroupable;
-  readonly inSubAgent?: boolean;
-}): ReactNode {
-  const draft = asDraft(action);
-  // Memoize payload formatting per raw `toolOutputs` reference so completed rows skip `JSON.stringify` while sibling actions stream.
-  const toolOutputs = useMemo(() => {
-    if (draft.toolOutputs === undefined) return undefined;
-    return inSubAgent ? subAgentActionOutputText(draft.toolOutputs) : convertJsonToString(draft.toolOutputs);
-  }, [draft.toolOutputs, inSubAgent]);
-  const viewAction = useMemo(() => toActionViewAction(draft, toolOutputs), [draft, toolOutputs]);
-  return <ActionView action={viewAction} />;
-});
+export { actionKey, asDraft } from './ApplicationAnswerThinkingTimeline';
 
 export function swarmChildContent(action: SubAgentGroupable): string {
   const draft = asDraft(action);
@@ -119,50 +74,19 @@ export interface ApplicationAnswerThinkingProps {
   readonly subAgentTypeByName?: SubAgentTypeByName | undefined;
   /** Instance keys (`getSubAgentInstanceKey` shape) that own a still-pending card. */
   readonly pendingInstanceKeys?: ReadonlySet<string> | undefined;
+  /** Cloud sub-agent lanes (`answer.subAgents`) anchored chronologically to `spawn_agent` calls. */
+  readonly subAgents?: readonly CloudSubAgentLane[] | undefined;
 }
 
-function renderTimelineAction(
-  action: SubAgentGroupable,
-  key: string,
-  inSubAgent: boolean,
-  isStreaming: boolean,
-  liveNowMs: number | undefined,
-): ReactNode {
-  const draft = asDraft(action);
-  if (isReasoningAction(draft)) {
-    return (
-      <ThoughtBurstRow
-        key={key}
-        action={draft}
-        isStreaming={isStreaming}
-        liveNowMs={liveNowMs}
-      />
-    );
-  }
-  return <ActionRow key={key} action={action} inSubAgent={inSubAgent} />;
-}
-
-function isNonThinkingStep(draft: ToolActionDraft): boolean {
-  if (!isReasoningAction(draft)) return false;
-  if (draft.isError || draft.status === 'error') return false;
-  if (draft['hasThinking'] === false) return true;
-  if (draft.parent_agent_name || draft.parent_agent_call_id) return false;
-  return (
-    draft.traceStepId === undefined &&
-    typeof draft.thinking === 'string' &&
-    draft.thinking.trim() === '' &&
-    typeof draft.content === 'string' &&
-    draft.content.trim() !== ''
-  );
-}
-
-function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKeys, liveNowMs }: {
+function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKeys, liveNowMs, matchedByAction, subAgents }: {
   readonly blocks: readonly PartitionedBlock[];
   readonly decorated: ReadonlyMap<string, DecoratedSub>;
   readonly isStreaming: boolean;
   readonly tools: readonly SubAgentTool[] | undefined;
   readonly pendingInstanceKeys: ReadonlySet<string> | undefined;
   readonly liveNowMs: number | undefined;
+  readonly matchedByAction: ReadonlyMap<SubAgentGroupable, CloudSubAgentLane>;
+  readonly subAgents: readonly CloudSubAgentLane[] | undefined;
 }): ReactNode {
   const isPaused = (block: SubBlock): boolean => block.pausedForResume || Boolean(pendingInstanceKeys?.has(block.instanceKey));
   const instance = (block: SubBlock): ReactNode => {
@@ -187,9 +111,7 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
   };
   const single = (block: PartitionedBlock, index: number): ReactNode => {
     if (block.kind === 'coord') {
-      return block.actions.map((action, actionIndex) =>
-        renderTimelineAction(action, `coord-${index}-${actionKey(action, actionIndex)}`, false, isStreaming, liveNowMs),
-      );
+      return renderCoordActions(block.actions, index, isStreaming, liveNowMs, matchedByAction, subAgents);
     }
     return instance(block);
   };
@@ -290,6 +212,7 @@ export function ApplicationAnswerThinking({
   tools,
   subAgentTypeByName,
   pendingInstanceKeys,
+  subAgents,
 }: ApplicationAnswerThinkingProps): ReactNode {
   /*
    * The panel's own open state is always defined, so the accordion stays
@@ -314,13 +237,18 @@ export function ApplicationAnswerThinking({
     setOpenedByReader(value);
   }, []);
 
+  const { matchedByAction } = useMemo(
+    () => matchSubAgentLanesToActions(actions, subAgents),
+    [actions, subAgents],
+  );
   const visibleActions = useMemo(
     () =>
       actions.filter((action) => {
+        if (matchedByAction.has(action)) return true;
         const draft = asDraft(action);
         return !isOrchestratorPlumbingAction(draft) && !isNonThinkingStep(draft);
       }),
-    [actions],
+    [actions, matchedByAction],
   );
   const blocks = useMemo(
     () => partitionActionsIntoBlocks(visibleActions, { deriveName: deriveActionName, deriveInstanceKey: deriveActionInstanceKey, classifyWrapper }),
@@ -355,6 +283,8 @@ export function ApplicationAnswerThinking({
                 tools={tools}
                 pendingInstanceKeys={pendingInstanceKeys}
                 liveNowMs={liveNowMs}
+                matchedByAction={matchedByAction}
+                subAgents={subAgents}
               />
             </Box>
           ),

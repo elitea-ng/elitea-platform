@@ -155,4 +155,69 @@ describe('Assistant answer attachments & HTML preview', () => {
     expect(settled).toHaveLength(1);
     expect((settled[0] as unknown as Record<string, unknown>)['uuid']).toBe('att-html-1');
   });
+
+  it('renders live SSE ToolActionDraft toolOutputs attachment cards immediately upon turn settlement without messageItems', async () => {
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    resetConfigForTests();
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const liveToolActions = [
+      {
+        id: 'tc-live-1',
+        type: 'tool',
+        name: 'artifact_write',
+        status: 'complete',
+        toolOutputs: JSON.stringify({
+          attachments: [
+            {
+              name: 'live-report.html',
+              filepath: '/chat-attachments/conv-live/live-report.html',
+              bucket: 'chat-attachments',
+            },
+          ],
+        }),
+      },
+    ] as unknown as SubAgentGroupable[];
+
+    expect(resolveAnswerAttachments(undefined, liveToolActions, true)).toEqual([]);
+    const resolved = resolveAnswerAttachments(undefined, liveToolActions, false);
+    expect(resolved).toHaveLength(1);
+
+    const liveMessage = {
+      id: 'ans-live-1',
+      role: 'assistant',
+      content: 'Report created.',
+      createdAt: '2026-12-07T10:00:00Z',
+    } as unknown as ChatMessage;
+
+    const { rerender } = renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ApplicationAnswer
+          answer={liveMessage}
+          messageId={liveMessage.id}
+          feedback={{ projectId: '1' }}
+          toolActions={liveToolActions}
+          status={{ isStreaming: true, isLoading: true }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText('live-report.html')).toBeNull();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ApplicationAnswer
+          answer={liveMessage}
+          messageId={liveMessage.id}
+          feedback={{ projectId: '1' }}
+          toolActions={liveToolActions}
+          status={{ isStreaming: false, isLoading: false }}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('live-report.html')).toBeInTheDocument();
+    });
+  });
 });

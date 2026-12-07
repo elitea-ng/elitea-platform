@@ -132,4 +132,21 @@ describe('buildToolActions', () => {
     const [action] = buildToolActions([], [{ tool_run_id: 't1', tool_name: 'ask_user', pause: { interrupt_id: 'i1' } }], '2026-01-01T00:00:00Z', undefined, undefined);
     expect(action?.toolMeta).toMatchObject({ pause: { interrupt_id: 'i1' } });
   });
+
+  it('does not let a missing timestamp_finish fall back to message updatedAt/createdAt and drift duration on reload', () => {
+    const [action] = buildToolActions(
+      [],
+      [{
+        tool_run_id: 't-dur',
+        tool_name: 'search_docs',
+        timestamp_start: '2026-01-01T00:00:00Z',
+        // timestamp_finish omitted on trace step
+      }],
+      '2026-01-01T00:01:30Z',
+      '2026-01-01T00:00:00Z',
+      undefined,
+    );
+    expect(action?.created_at).toBe('2026-01-01T00:00:00Z');
+    expect(action?.timestamp).toBe('2026-01-01T00:00:00Z');
+  });
 });

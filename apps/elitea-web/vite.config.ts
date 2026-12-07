@@ -539,8 +539,25 @@ function configFor(mode: string): UserConfig {
     };
   }
 
+const previewSandboxDevHost = (): PluginOption => ({
+  name: 'elitea:preview-sandbox-dev-host',
+  configureServer(server) {
+    server.middlewares.use('/app/preview-sandbox.html', (_req, res) => {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader(
+        'Content-Security-Policy',
+        "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
+      );
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(readFileSync(resolvePath('./public/preview-sandbox.html'), 'utf8'));
+    });
+  },
+});
+
   return {
-    plugins: [...mainAppPlugins(basePlugins), pushWorker()],
+    plugins: [...mainAppPlugins(basePlugins), pushWorker(), previewSandboxDevHost()],
     base: './', // contract C4: assets emitted with relative URLs
     build: {
       outDir: resolvePath('./dist/app'),
