@@ -530,7 +530,6 @@ pub fn write_dump(dir: &Path, report: &Value) -> std::io::Result<PathBuf> {
 
 /// The panic hook: a dump into the folder `dir` names, then the previous
 /// hook. Nothing in it may panic: every step is fallible and ignored.
-#[must_use]
 pub fn panic_hook<D>(dir: D) -> Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync>
 where
     D: Fn() -> Option<PathBuf> + Send + Sync + 'static,
