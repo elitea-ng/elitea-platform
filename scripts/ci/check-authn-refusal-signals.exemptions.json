@@ -47,6 +47,12 @@
       "note": "The 401 error value; the handler or repository that returns it is checked as the writer."
     },
     {
+      "file": "services/elitea-main/internal/api/browserauth/sealed.go",
+      "function": "SealedHandler.refuse",
+      "note": "Writes the sealed break-glass refusal page; with audited true it records the refusal, whose audit row becomes access.break_glass_refused (ADR-0059). Calls with audited false raise nothing.",
+      "signalledWhen": ",\\s*true\\s*\\)$"
+    },
+    {
       "file": "services/elitea-subapp-host/internal/spi/platform.go",
       "function": "VerifiedPeerIdentity",
       "note": "Answers Unauthenticated for a call without a verified client certificate; the caller that returns it is checked (E2.4d #2363)."
@@ -128,13 +134,13 @@
     {
       "file": "services/elitea-main/internal/api/v2/auth/session.go",
       "function": "writeSessionExpired",
-      "reason": "prompt_not_refusal",
+      "reason": "session_probe",
       "note": "The session probe reports a signed-out or expired browser state and points to sign-in; it guards no resource. The middleware signals refused sessions on protected routes (E2.2 #2358)."
     },
     {
       "file": "services/elitea-main/internal/api/v2/secrets/admin.go",
       "function": "Handler.AdminHide",
-      "reason": "upstream_status_mapping",
+      "reason": "legacy_contract_status",
       "note": "The kept contract answer of the earlier runtime for a route that has nothing to hide in administration mode; no credential is checked or refused."
     },
     {
@@ -174,76 +180,95 @@
       "note": "The token store refuses a principal that became inactive after the authentication middleware admitted the request (which signals an inactive principal itself); the window is the length of one request."
     },
     {
+      "file": "services/elitea-main/internal/api/browserauth/sealed.go",
+      "function": "SealedHandler.submit",
+      "reason": "tracked_gap",
+      "issue": 3341,
+      "note": "The sealed break-glass refusals of a client outside the allowed ranges and of a limited attempt record nothing, so they raise no signal."
+    },
+    {
       "file": "services/elitea-main/internal/infra/storage/code_workspace_content.go",
       "function": "ContentServer.ResolveCodeWorkspace",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/code_workspace_read_content.go",
       "function": "ContentServer.readCodeWorkspaceContent",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/content_server.go",
       "function": "ContentServer.GetInput",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/content_server.go",
       "function": "ContentServer.GetEliteaClientToken",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/content_server.go",
       "function": "ContentServer.GetApplicationVersion",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/content_server.go",
       "function": "ContentServer.GetAttachmentObject",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/content_server.go",
       "function": "ContentServer.claimedDocument",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/credential_redemption.go",
       "function": "ContentServer.RedeemCredential",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/runtime_http_action.go",
       "function": "ContentServer.ExecuteHTTPAction",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/runtime_saved_child_scope.go",
       "function": "ContentServer.RegisterSavedChildScope",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/toolkit_discovery_artifacts.go",
       "function": "ContentServer.PutToolkitDiscoveryResult",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
       "file": "services/elitea-main/internal/infra/storage/toolkit_discovery_artifacts.go",
       "function": "ContentServer.GetToolkitDiscoveryResult",
-      "reason": "mtls_peer_precondition",
-      "note": "Runtime content plane: the call has no verified worker certificate or lacks the execution claim the worker always sends; the listener's mutual TLS admits only the worker. No story signals this plane yet: listed in PR for issue 2364 as a follow-up."
+      "reason": "tracked_gap",
+      "issue": 3340,
+      "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     }
   ],
   "noPrincipalGuards": {

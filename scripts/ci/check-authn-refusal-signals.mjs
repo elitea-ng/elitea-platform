@@ -29,11 +29,14 @@
 //      refusal. The guards are counted per file in the exemption file
 //      (noPrincipalGuards), so a new guard is a reviewed change of a count; or
 //   3. the exemption file names its file and function with a reason from the
-//      closed set (REASONS) and a note.
+//      closed set (REASONS) and a note; a tracked_gap entry also names the
+//      open issue that adds the signal.
 //
 // A function on the exemption file's helpers list builds a refusal for its
 // callers (a status mapping that a signalling caller writes): its own writers
-// are not checked, and every call of it is checked as a writer instead.
+// are not checked, and every call of it is checked as a writer instead. A
+// helper that signals on some calls only names them with signalledWhen, a
+// pattern over the call's text.
 //
 // An exemption or a helper that names a function the file no longer has, an
 // exemption that covers no failing writer, and a guard count that differs
@@ -71,6 +74,15 @@ export const REASONS = new Set([
   // (an upstream answer, a status-to-code map); the caller that writes it
   // is checked.
   "upstream_status_mapping",
+  // A 401 kept as the contract answer of the earlier runtime on a route that
+  // checks no credential; it refuses nobody's authentication.
+  "legacy_contract_status",
+  // The session probe reports a signed-out or expired browser session and
+  // points to sign-in; it guards no resource.
+  "session_probe",
+  // A real refusal without a signal yet, owned by an open issue: the entry
+  // must name it ("issue": <number>), and the entry goes when it lands.
+  "tracked_gap",
 ]);
 
 /**
@@ -87,9 +99,6 @@ export const SIGNAL_CALLS = [
   /\bRecordSignIn(?:Failure|Throttled)\(/,
   /\bsecuritysignalclient\.Signal\{/,
   /\.PublishEdgeRefusal\(/,
-  // The refused sealed break-glass sign-in record: its audit row becomes
-  // access.break_glass_refused through the audit observer (ADR-0059).
-  /\badminaccess\.SealedSignInRefusal\{/,
   // The refused remote agent assertion sink of E2.7 (#2366).
   /\.RemoteAgentRefused\(/,
 ];
@@ -215,6 +224,15 @@ export function functions(code) {
     re.lastIndex = close;
   }
   return out;
+}
+
+function closeParen(code, open) {
+  let depth = 0;
+  for (let k = open; k < code.length; k++) {
+    if (code[k] === "(") depth++;
+    else if (code[k] === ")" && --depth === 0) return k;
+  }
+  return code.length - 1;
 }
 
 function lineOf(code, offset) {
@@ -354,9 +372,11 @@ function callPattern(simple, method, flags = "") {
  * (writeCredentialRefusal, then the refusal log writer that signals), and
  * the runtime servers through a refused helper.
  */
-function signallingFunctions(pkg) {
+function signallingFunctions(pkg, isHelper = () => false) {
+  // A helper never makes its callers signal: its calls are checked as
+  // writers themselves (signalledWhen).
   const all = [];
-  for (const g of pkg) for (const fn of g.fns) all.push({ fn, body: g.code.slice(fn.open, fn.close) });
+  for (const g of pkg) for (const fn of g.fns) if (!isHelper(g, fn)) all.push({ fn, body: g.code.slice(fn.open, fn.close) });
   const on = new Set(all.filter((x) => SIGNAL_CALLS.some((re) => re.test(x.body))).map((x) => x.fn));
   for (let changed = true; changed; ) {
     changed = false;
@@ -420,9 +440,21 @@ export function scan(files, exemptions, repoRoot = REPO_ROOT) {
     if (!byPkg.has(k)) byPkg.set(k, { files: [], signalling: null, readsPrincipal: null });
     byPkg.get(k).files.push(f);
   }
+  const helperSet = new Set();
+  for (const h of helpers) {
+    const label = `${h?.file} ${h?.function}`;
+    const f = parsed.find((p) => p.rel === h?.file);
+    if (!f || !f.fns.some((fn) => fn.name === h.function)) {
+      errors.push(`exemptions: helper ${label} names a function that does not exist; remove the entry`);
+    }
+    if (typeof h?.note !== "string" || h.note.trim() === "") errors.push(`exemptions: helper ${label} has no note`);
+    if (h?.signalledWhen !== undefined && typeof h.signalledWhen !== "string") errors.push(`exemptions: helper ${label} has a signalledWhen that is not a pattern`);
+    helperSet.add(`${h?.file}#${h?.function}`);
+  }
+
   const direct = (text) => PRINCIPAL_READS.some((re) => re.test(text));
   for (const pkg of byPkg.values()) {
-    pkg.signalling = signallingFunctions(pkg.files);
+    pkg.signalling = signallingFunctions(pkg.files, (g, fn) => helperSet.has(`${g.rel}#${fn.name}`));
     // A principal read, or a call of an unexported function of the package
     // that reads the principal and raises no signal (an accessor such as
     // h.caller(r); followed one level). Exported functions are handlers,
@@ -435,17 +467,6 @@ export function scan(files, exemptions, repoRoot = REPO_ROOT) {
       }
     }
     pkg.readsPrincipal = (text) => direct(text) || readers.some((re) => re.test(text));
-  }
-
-  const helperSet = new Set();
-  for (const h of helpers) {
-    const label = `${h?.file} ${h?.function}`;
-    const f = parsed.find((p) => p.rel === h?.file);
-    if (!f || !f.fns.some((fn) => fn.name === h.function)) {
-      errors.push(`exemptions: helper ${label} names a function that does not exist; remove the entry`);
-    }
-    if (typeof h?.note !== "string" || h.note.trim() === "") errors.push(`exemptions: helper ${label} has no note`);
-    helperSet.add(`${h?.file}#${h?.function}`);
   }
 
   const sites = [];
@@ -462,10 +483,15 @@ export function scan(files, exemptions, repoRoot = REPO_ROOT) {
       if (pkgKey(h.file) === pkgKey(f.rel)) re = callPattern(simple, method, "g");
       else if (!method && /^[A-Z]/.test(simple) && serviceOf(h.file) === serviceOf(f.rel)) re = new RegExp(`\\b[A-Za-z_]\\w*\\.${simple}\\(`, "g");
       else continue;
+      // signalledWhen: a call whose text matches signals inside the helper
+      // (the sealed break-glass refusal records its audit row only when
+      // its audited argument is true).
+      const when = typeof h.signalledWhen === "string" ? new RegExp(h.signalledWhen) : null;
       let m;
       while ((m = re.exec(f.code)) !== null) {
         if (/^func\s/.test(lineText(f.code, m.index).trim())) continue;
-        raw.push({ kind: `helper ${h.function}`, offset: m.index, line: lineOf(f.code, m.index) });
+        const call = f.code.slice(m.index, closeParen(f.code, m.index + m[0].length - 1) + 1);
+        raw.push({ kind: `helper ${h.function}`, offset: m.index, line: lineOf(f.code, m.index), signalled: Boolean(when?.test(call)) });
       }
     }
     raw.sort((a, b) => a.offset - b.offset);
@@ -473,7 +499,8 @@ export function scan(files, exemptions, repoRoot = REPO_ROOT) {
       const fn = f.fns.find((x) => s.offset > x.open && s.offset < x.close) ?? null;
       if (fn && helperSet.has(`${f.rel}#${fn.name}`)) continue;
       const site = { file: f.rel, line: s.line, kind: s.kind, function: fn ? fn.name : "(top level)", status: "uncovered" };
-      if (fn && pkg.signalling.has(fn)) site.status = "signal";
+      if (s.signalled) site.status = "signal";
+      else if (fn && pkg.signalling.has(fn)) site.status = "signal";
       else if (fn && writesThroughSignallingParameter(f.code, fn, s.offset, pkg)) site.status = "signal";
       else if (fn && isNoPrincipalGuard(f.code, fn, s.offset, pkg.readsPrincipal)) site.status = "guard";
       sites.push(site);
@@ -492,6 +519,9 @@ export function scan(files, exemptions, repoRoot = REPO_ROOT) {
     seen.add(label);
     if (!REASONS.has(e.reason)) errors.push(`exemptions: ${label} has reason ${JSON.stringify(e.reason)}, not one of ${[...REASONS].join(", ")}`);
     if (typeof e.note !== "string" || e.note.trim() === "") errors.push(`exemptions: ${label} has no note saying why it is reviewed`);
+    if (e.reason === "tracked_gap" && !(Number.isInteger(e.issue) && e.issue > 0)) {
+      errors.push(`exemptions: ${label} is a tracked_gap without "issue": the number of the open issue that adds its signal`);
+    }
     const f = parsed.find((p) => p.rel === e.file);
     if (!f || !(e.function === "(top level)" || f.fns.some((fn) => fn.name === e.function))) {
       errors.push(`exemptions: ${label} names a function that no longer exists; remove the entry`);

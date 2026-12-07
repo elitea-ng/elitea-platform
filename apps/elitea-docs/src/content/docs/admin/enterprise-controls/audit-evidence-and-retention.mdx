@@ -559,19 +559,25 @@ The sections above list the authentication planes, and a list that a person must
 
 A comparison or a `case` label is not a writer. Each writer must pass one of three rules, or the check fails and names the file, the line and the function:
 
-1. **It raises a signal.** Its function calls a signal entry point, or a function of the same package that does (the walk follows calls through the package). The entry points are the request-path emit (`accesssignal.Emit` and the browser sign-in recorders), the runtime refusal sink (`runtimesignal.Emit`), the report client (`securitysignalclient.Signal`), the gateway publish helper (`PublishEdgeRefusal`), the sealed break-glass refusal record and the remote agent refusal sink. A writer that calls a refusal callback passed in by its caller passes when every caller raises a signal.
+1. **It raises a signal.** Its function calls a signal entry point, or a function of the same package that does (the walk follows calls through the package). The entry points are the request-path emit (`accesssignal.Emit` and the browser sign-in recorders), the runtime refusal sink (`runtimesignal.Emit`), the report client (`securitysignalclient.Signal`), the gateway publish helper (`PublishEdgeRefusal`) and the remote agent refusal sink. A writer that calls a refusal callback passed in by its caller passes when every caller raises a signal.
 2. **It is a no-principal guard.** The `if` around it tests a principal read from the request context (`auth.UserFromContext` and its relatives), or a value read from that principal such as `principal.OwningUserID()`. The request already passed the authentication middleware, which signalled any refused credential. These guards are counted per file in `noPrincipalGuards` of `scripts/ci/check-authn-refusal-signals.exemptions.json`, so a new one is a reviewed change of a count.
-3. **It is exempt.** The exemption file names its file and function with a `reason` from a closed set and a `note`:
+3. **It is exempt.** The exemption file names its file and function with a `reason` from a closed set and a `note`. Use the reason that is true of the writer:
    - `no_principal_guard`: as rule 2, where the scanner cannot see the principal read (an author id passed into a repository);
    - `prompt_not_refusal`: the answer asks for a credential and refuses nothing (a locked shared link asking for its password);
    - `mtls_peer_precondition`: a condition that the mutual-TLS handshake of the listener already enforces;
-   - `upstream_status_mapping`: a table or function that maps another status to 401 or `Unauthenticated` (a provider's answer, a status-to-code map).
+   - `upstream_status_mapping`: a table or function that maps another status to 401 or `Unauthenticated` (a provider's answer, a status-to-code map);
+   - `legacy_contract_status`: a 401 kept as the contract answer of the earlier runtime on a route that checks no credential;
+   - `session_probe`: the session probe reports a signed-out or expired browser session and points to sign-in, guarding no resource;
+   - `tracked_gap`: a real refusal that has no signal yet. The entry must also name the open issue that adds the signal (`"issue": <number>`), and it is removed when that issue lands.
 
-The file's `helpers` list names functions that only build a refusal for their callers (for example `apierr.Unauthorized`, or the control plane's `workloadRefusal`): their own writers are not checked, and every call of them is checked as a writer instead.
+The file's `helpers` list names functions that only build a refusal for their callers (for example `apierr.Unauthorized`, or the control plane's `workloadRefusal`): their own writers are not checked, and every call of them is checked as a writer instead. A helper that signals on some calls only (the sealed break-glass refusal records its audit row, which becomes `access.break_glass_refused`, only for an audited attempt) names those calls with `signalledWhen`, a pattern over the call's text.
 
 **Adding a refusal.** Call the signal entry point of your plane in the same function, or through a helper of the same package. Only when the answer is not an authentication refusal, add an exemption with one of the four reasons and a note that says why, and have it reviewed. An exemption or a helper that names a function the file no longer has, an exemption that covers no unsignalled writer, and a guard count that differs from the tree all fail the check, so the list cannot rot. `ci-go.yml` runs the check for a change to elitea-main or the sub-application host and `ci-gateway.yml` for a change to the gateway. Its fixtures (`scripts/ci/fixtures/authn-refusal/`) show one uncovered and one signalled writer of each kind.
 
-**Known gap.** The runtime content plane of elitea-main (the worker's content, credential redemption and HTTP action calls) answers `Unauthenticated` to a call without a verified worker certificate or without the execution claim the worker sends. These answers raise no signal yet and are exempt as `mtls_peer_precondition` until a follow-up story gives that plane a refusal sink.
+**Known gaps.** Two kinds of refusal raise no signal yet. Both are listed as `tracked_gap`:
+
+- The runtime content plane of elitea-main (the worker's content, credential redemption and HTTP action calls) answers `Unauthenticated` to a call without a verified worker certificate or without the execution claim the worker sends (issue 3340).
+- The sealed break-glass sign-in records nothing for a client outside the allowed address ranges or for an attempt the limiter refused (issue 3341).
 
 ### Security signal keys
 

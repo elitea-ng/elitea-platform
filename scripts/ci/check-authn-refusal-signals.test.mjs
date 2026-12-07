@@ -77,7 +77,22 @@ test("an exemption that covers no unsignalled writer, a reason outside the close
   assert.match(run("http/uncovered.go", exempt("http/uncovered.go", "Refuse", "looks_fine")).errors.join("\n"), /not one of/);
   const noNote = { exemptions: [{ file: fixtureRel("http/uncovered.go"), function: "Refuse", reason: "prompt_not_refusal" }] };
   assert.match(run("http/uncovered.go", noNote).errors.join("\n"), /has no note/);
-  assert.deepEqual([...REASONS].sort(), ["mtls_peer_precondition", "no_principal_guard", "prompt_not_refusal", "upstream_status_mapping"]);
+  assert.deepEqual([...REASONS].sort(), [
+    "legacy_contract_status",
+    "mtls_peer_precondition",
+    "no_principal_guard",
+    "prompt_not_refusal",
+    "session_probe",
+    "tracked_gap",
+    "upstream_status_mapping",
+  ]);
+});
+
+test("a tracked_gap exemption must name the open issue that adds the signal", () => {
+  const entry = { file: fixtureRel("http/uncovered.go"), function: "Refuse", reason: "tracked_gap", note: "fixture" };
+  assert.match(run("http/uncovered.go", { exemptions: [entry] }).errors.join("\n"), /tracked_gap without "issue"/);
+  assert.match(run("http/uncovered.go", { exemptions: [{ ...entry, issue: "#1" }] }).errors.join("\n"), /tracked_gap without "issue"/);
+  assert.deepEqual(run("http/uncovered.go", { exemptions: [{ ...entry, issue: 3340 }] }).errors, []);
 });
 
 test("a no-principal guard passes only by its reviewed count per file", () => {
@@ -94,6 +109,9 @@ test("a writer helper makes each of its calls a writer; a stale helper entry fai
   const { errors } = run("http/helper.go", { helpers });
   assert.equal(errors.length, 1, errors.join("\n"));
   assert.match(errors[0], /http\/helper\.go:14: helper unauthorized writer in Deny/);
+  // A helper that signals on some calls names them: a matching call passes.
+  assert.deepEqual(run("http/helper.go", { helpers: [{ ...helpers[0], signalledWhen: "\\(w\\)$" }] }).errors, []);
+  assert.equal(run("http/helper.go", { helpers: [{ ...helpers[0], signalledWhen: "never" }] }).errors.length, 1);
   const stale = [{ file: fixtureRel("http/helper.go"), function: "forbidden", note: "fixture helper" }];
   assert.match(run("http/helper.go", { helpers: stale }).errors.join("\n"), /helper .* names a function that does not exist/);
 });
