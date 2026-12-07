@@ -1,7 +1,7 @@
 package syncretention
 
 // Notification retention (ADR-0058 decision 7 "centry.notifications", story
-// E11.5b, issue 2712; elitea-main shared 0321).
+// E11.5b, issue 2712; elitea-main shared 0325).
 //
 // A sibling of the tombstone sweep, in its package and behind the same
 // maintenance gate. One pass does three bounded jobs on
@@ -22,7 +22,7 @@ package syncretention
 //     no `user` hold names (centry.notification_user_held).
 //
 // Each delete writes its sync tombstone through elitea-main's 0144
-// trigger, so clients drop the row. Until elitea-main has applied 0321 the
+// trigger, so clients drop the row. Until elitea-main has applied 0325 the
 // hold tests do not exist and the pass does nothing (a rolling upgrade).
 
 import (
@@ -95,7 +95,7 @@ const notificationOrphanSQL = `
 // notificationSenderSQL removes, from at most $1 notifications, a sender
 // whose account is gone and whom no user hold names. Like the orphan job it
 // finds the gone senders first, stepping through the distinct sender values
-// on 0321's notifications_sender_idx, and tests each sender's hold once.
+// on 0325's notifications_sender_idx, and tests each sender's hold once.
 //
 // The UPDATE fires 0144's stamp trigger, which moves sync_at: clients sync
 // on sync_at, so one that holds the notification is served the copy
@@ -127,7 +127,7 @@ const notificationSenderSQL = `
 	   SET meta = target.meta - 'sender_user_id' - 'sender'
 	  FROM doomed WHERE target.id = doomed.id`
 
-// notificationReadySQL probes the table, the hold tests of 0321 and the
+// notificationReadySQL probes the table, the hold tests of 0325 and the
 // account table.
 const notificationReadySQL = `
 	SELECT to_regclass('centry.notifications') IS NOT NULL
@@ -148,7 +148,7 @@ type NotificationConfig struct {
 // NotificationStats is one pass's result.
 type NotificationStats struct {
 	Suppressed bool
-	// NotReady: elitea-main has not applied shared 0321 yet.
+	// NotReady: elitea-main has not applied shared 0325 yet.
 	NotReady bool
 	// Aged, Orphaned and Unnamed count the rows each job changed.
 	Aged, Orphaned, Unnamed int64

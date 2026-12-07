@@ -1529,13 +1529,21 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// insert raises platform.chain_broken (issue 2395, ADR-0058 E4.8a). No
 	// permission.
 	//
-	// 321: shared/0321_notification_retention_and_erasure.sql, the hold tests
+	// 323: shared/0323_security_signal_trace_id.sql, the nullable column
+	// elitea_runtime.security_signals.trace_id (a W3C trace id, checked to
+	// its form, no default, not backfilled): a queryable copy of
+	// correlation.trace_id outside the chained form, which the append-only
+	// trigger of 0294 does not cover (issue 2696, ADR-0058 E8.24). No table,
+	// no index, no trigger, no permission (0317, 0319, 0321 and 0322 are
+	// taken by open pull requests).
+	//
+	// 325: shared/0325_notification_retention_and_erasure.sql, the hold tests
 	// centry.notification_held and centry.notification_user_held and two
 	// partial indexes on centry.notifications (seen rows by age, rows whose
 	// meta names a sender) for the age retention and the account delete
-	// (issue 2712, ADR-0058 E11.5b). 0317 and 0319 belong to other open work.
-	// No table, no permission.
-	require.EqualValues(t, 321, Head(shared))
+	// (issue 2712, ADR-0058 E11.5b). 0324 belongs to other open work. No
+	// table, no permission.
+	require.EqualValues(t, 325, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

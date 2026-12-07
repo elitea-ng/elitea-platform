@@ -1,10 +1,10 @@
 package admin_test
 
 // Deleting an account deletes the person's notifications and removes them as
-// the sender of anyone else's (ADR-0058 decision 7, issue 2712, shared 0321),
+// the sender of anyone else's (ADR-0058 decision 7, issue 2712, shared 0325),
 // in the account delete's transaction; a legal hold keeps what it covers.
 // Built from the whole migration history (newPATExpiryCorpusPool): the
-// tombstone trigger (0144) and the hold tests (0321) are under test.
+// tombstone trigger (0144) and the hold tests (0325) are under test.
 
 import (
 	"context"

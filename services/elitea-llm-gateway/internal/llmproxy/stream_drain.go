@@ -60,6 +60,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
@@ -431,6 +432,11 @@ type streamSettler struct {
 	// the pin when it ends; the billing path pins on its own.
 	holds *failmode.Holds
 	unpin func()
+	// admittedAt is the request's admission time (metrics.AdmittedAt), the
+	// start of time to first token; zero when the request log middleware
+	// did not run. firstToken latches the one observation (relayed).
+	admittedAt time.Time
+	firstToken bool
 }
 
 // newChatSettler builds the settler for the OpenAI chat SSE dialect.
@@ -450,6 +456,7 @@ func (h *Handler) newChatSettler(
 		logUsage:       requestlog.FromContext(ctx),
 		promptEstimate: promptEstimateFrom(ctx),
 		usageFrom:      chatUsageFromChunk, deltaFrom: chatDeltaBytes,
+		admittedAt: metrics.AdmittedAt(ctx),
 	}
 }
 
@@ -471,6 +478,7 @@ func (h *Handler) newResponsesSettler(
 		logUsage:       requestlog.FromContext(ctx),
 		promptEstimate: promptEstimateFrom(ctx),
 		usageFrom:      responsesUsageFromChunk, deltaFrom: responsesDeltaBytes,
+		admittedAt: metrics.AdmittedAt(ctx),
 	}
 }
 

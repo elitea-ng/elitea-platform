@@ -24,6 +24,14 @@ var closedLabels = map[string][]string{
 	"gateway_guardrail_verdict_cache_hits_total":      nil,
 	"gateway_guardrail_verdict_cache_misses_total":    nil,
 	"gateway_guardrail_verdict_cache_evictions_total": nil,
+	// ADR-0058 E8.22 (#2694): provider (closed), model (the configured
+	// catalogue, else other), kind, outcome, status class and stage.
+	"gateway_provider_requests_total":           {"provider", "outcome"},
+	"gateway_provider_request_duration_seconds": {"provider"},
+	"gateway_tokens_total":                      {"provider", "model", "kind"},
+	"gateway_model_requests_total":              {"provider", "model", "status_class"},
+	"gateway_first_token_seconds":               {"provider"},
+	"gateway_guardrail_duration_seconds":        {"stage"},
 }
 
 func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {
@@ -32,6 +40,10 @@ func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {
 		Verdicts: []Verdict{{Stage: "input", Outcome: "error_open"}, {Stage: "tool", Outcome: "exploded"}}})
 	SignalPublishFailed.Inc("user.42", "signal")
 	IncSignalPublishFailed("user.43")
+	ObserveRequest(RequestFacts{RouteClass: "inference", Status: 200, Duration: time.Second,
+		Provider: "tenant-7-provider", Model: "project-42-model", PromptTokens: 3, CompletionTokens: 4})
+	ObserveFirstToken("user-9-provider", time.Second)
+	ObserveGuardrail("execution-5", time.Second)
 
 	if len(Families()) != len(closedLabels) {
 		t.Fatalf("%d families, %d in the closed table", len(Families()), len(closedLabels))
@@ -74,7 +86,8 @@ func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {
 			}
 		}
 	}
-	for _, leak := range []string{"?user", "project 42", "tool", "exploded", "user.42", "user.43", "/llm/"} {
+	for _, leak := range []string{"?user", "project 42", "tool", "exploded", "user.42", "user.43", "/llm/",
+		"tenant-7-provider", "project-42-model", "user-9-provider", "execution-5"} {
 		if strings.Contains(body, leak) {
 			t.Errorf("a raw value %q reached the output", leak)
 		}

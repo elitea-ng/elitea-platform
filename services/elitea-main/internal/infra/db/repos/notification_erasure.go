@@ -1,7 +1,7 @@
 package repos
 
 // A deleted person's notifications (ADR-0058 decision 7
-// "centry.notifications", story E11.5b, issue 2712; shared 0321).
+// "centry.notifications", story E11.5b, issue 2712; shared 0325).
 //
 // The account delete calls EraseUserNotifications in its own transaction,
 // so a failure rolls the delete back. A row an active legal hold covers
@@ -38,7 +38,7 @@ type NotificationErasure struct {
 // EraseUserNotifications deletes the people's notifications, seen or not,
 // and removes meta.sender_user_id and meta.sender from every notification
 // whose sender is one of them. Held rows and held senders are skipped (see
-// the file comment). Every deployment has the hold tests of shared 0321
+// the file comment). Every deployment has the hold tests of shared 0325
 // (the migrations run before Main serves); a fixture built from part of the
 // history, which has no legal holds either, deletes without them.
 func EraseUserNotifications(ctx context.Context, tx NotificationEraseExecer, userIDs []int64) (NotificationErasure, error) {

@@ -3,7 +3,7 @@ package syncretention
 // Notification retention (issue 2712) against a real PostgreSQL: the sync
 // fixture's centry.notifications brought to 0316's shape (timestamptz,
 // nullable project), the real legal holds (elitea-main shared 0195) and the
-// real hold tests (shared 0321). A test clock moves the age cutoff. Runs
+// real hold tests (shared 0325). A test clock moves the age cutoff. Runs
 // when ELITEA_TEST_DATABASE_URL is set; skips otherwise.
 
 import (
@@ -27,7 +27,7 @@ func newNotificationPool(t *testing.T) *pgxpool.Pool {
 		CREATE TABLE public.auth_core__user (id serial PRIMARY KEY, email text)`); err != nil {
 		t.Fatal(err)
 	}
-	for _, migration := range []string{"0195_retention_policy.sql", "0321_notification_retention_and_erasure.sql"} {
+	for _, migration := range []string{"0195_retention_policy.sql", "0325_notification_retention_and_erasure.sql"} {
 		sql, err := os.ReadFile("../../../elitea-main/migrations/shared/" + migration)
 		if err != nil {
 			t.Fatal(err)
@@ -260,7 +260,7 @@ VALUES (NULL, NULL, false, '{"sender_user_id": 0}', 'run_finished', now(), now()
 	}
 }
 
-// Before elitea-main has applied 0321 the pass changes nothing.
+// Before elitea-main has applied 0325 the pass changes nothing.
 func TestNotificationSweepWaitsForTheMigration(t *testing.T) {
 	pool := newSyncPool(t)
 	sweeper, err := NewNotificationSweeper(pool, func(context.Context) bool { return false }, NotificationConfig{RetentionDays: 1}, nil)

@@ -2,7 +2,7 @@
 
 **What changes.**
 
-- Shared migration 0321 adds two functions, `centry.notification_held` and
+- Shared migration 0325 adds two functions, `centry.notification_held` and
   `centry.notification_user_held` (legal hold tests), and two partial indexes
   on `centry.notifications`: seen rows by `created_at`, and rows whose `meta`
   names a `sender_user_id`. No table and no column change.
@@ -48,6 +48,6 @@
   period.
 
 **Rolling upgrade.** A new scheduler that runs before elitea-main has applied
-0321 finds no hold functions and skips its pass (logged), so nothing is
+0325 finds no hold functions and skips its pass (logged), so nothing is
 deleted without the hold check. An old elitea-main replica keeps writing
 notifications as before.

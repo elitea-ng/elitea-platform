@@ -255,7 +255,7 @@ func main() {
 	}
 
 	// Notification retention (ADR-0058 decision 7, issue 2712, elitea-main
-	// shared 0321): deletes seen notifications older than
+	// shared 0325): deletes seen notifications older than
 	// NOTIFICATION_RETENTION_DAYS (0 keeps them), and finishes the erasure of
 	// deleted people that a legal hold deferred. Every job skips a row an
 	// active hold covers. Gated on maintenance like the tombstone sweep.

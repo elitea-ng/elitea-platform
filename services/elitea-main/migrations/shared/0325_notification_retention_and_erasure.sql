@@ -1,4 +1,4 @@
--- 0321_notification_retention_and_erasure.sql — seen notifications expire
+-- 0325_notification_retention_and_erasure.sql — seen notifications expire
 -- by age, and a deleted person's notifications go with the account
 -- (ADR-0058 decision 7 "centry.notifications", story E11.5b, issue 2712).
 --

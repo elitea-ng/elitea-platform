@@ -653,6 +653,8 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 				started := time.Now()
 				recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 				returned := false
+				// The admission time of time to first token (E8.22).
+				r = r.WithContext(metrics.WithAdmission(r.Context(), started))
 				defer func() {
 					metrics.ObserveRequest(metrics.RequestFacts{
 						RouteClass: routeClass(r), Status: observedStatus(recording, returned),
@@ -674,7 +676,9 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 			recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 			returned := false
 
-			request := r.WithContext(context.WithValue(r.Context(), contextKey{}, enrichment))
+			// The admission time of time to first token (E8.22), on the
+			// wall clock: recorder.now may be a test clock.
+			request := r.WithContext(metrics.WithAdmission(context.WithValue(r.Context(), contextKey{}, enrichment), time.Now()))
 			// The record is emitted from a defer so a handler that panics is
 			// still logged. The panic then continues to the recovery
 			// middleware; swallowing it here would turn a crash into a
@@ -712,6 +716,9 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 				facts := metrics.RequestFacts{
 					RouteClass: routeClass(request), Status: observedStatus(recording, returned),
 					ErrorCode: refusalCodeFor(&final, recording), Duration: elapsed,
+					// ADR-0058 E8.22: the provider, model and token families.
+					Provider: final.provider, Model: final.model,
+					PromptTokens: final.promptToks, CompletionTokens: final.outputToks,
 				}
 				for _, v := range final.guardrails {
 					facts.Verdicts = append(facts.Verdicts, metrics.Verdict{Stage: v.Stage, Outcome: v.Outcome})
