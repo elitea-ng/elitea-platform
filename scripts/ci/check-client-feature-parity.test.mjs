@@ -4,7 +4,17 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { MINIMUM_ROWS, TABLE_PATH, cells, checkParityTable, isStatus } from "./check-client-feature-parity.mjs";
+import {
+  FEATURE_ROWS,
+  MINIMUM_ROWS,
+  SPEC_PATH,
+  TABLE_PATH,
+  cells,
+  checkParityTable,
+  checkSecuritySignalRows,
+  isStatus,
+  readNoticeKinds,
+} from "./check-client-feature-parity.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -91,6 +101,129 @@ describe("checkParityTable", () => {
 
   it("the committed table passes", () => {
     const result = checkParityTable(fs.readFileSync(path.join(ROOT, TABLE_PATH), "utf8"));
+    assert.deepEqual(result.failures, []);
+  });
+});
+
+// ── ADR-0058 rows (issue 2427) ─────────────────────────────────────────────────
+
+const KINDS = ["guardrail", "tool_denied", "rate_limited"];
+const noticeRows = (kinds = KINDS) => kinds.map((kind) => row(`Blocked notice: ${kind}`));
+const featureRows = (features = FEATURE_ROWS) => features.map((feature) => row(`${feature} (ADR-0058)`, "shipped", "planned (#2)", "n-a: no such surface"));
+const adrDoc = ({ kinds = KINDS, features = FEATURE_ROWS, extra = [] } = {}) =>
+  doc([...filler(MINIMUM_ROWS), ...noticeRows(kinds), ...featureRows(features), ...extra]);
+
+const spec = (enumLine) =>
+  [
+    "components:",
+    "  schemas:",
+    "    Other:",
+    "      properties:",
+    "        kind:",
+    "          type: string",
+    "          enum: [not, these]",
+    "    BlockedNotice:",
+    "      type: object",
+    "      description: >-",
+    "        One typed notice.",
+    "      required: [kind, reported]",
+    "      properties:",
+    "        kind:",
+    "          type: string",
+    ...(enumLine === undefined ? [] : [enumLine]),
+    "          description: >-",
+    "            `guardrail`: a guardrail refused.",
+    "        stage:",
+    "          type: string",
+    "          enum: [input, output]",
+    "    After:",
+    "      type: object",
+  ].join("\n");
+
+describe("readNoticeKinds", () => {
+  it("reads the BlockedNotice kind enum and nothing else", () => {
+    assert.deepEqual(readNoticeKinds(spec("          enum: [guardrail, tool_denied, rate_limited]")), KINDS);
+  });
+
+  it("fails closed when the schema is missing", () => {
+    assert.throws(() => readNoticeKinds("components:\n  schemas:\n    Other:\n      type: object\n"), /no `BlockedNotice` schema/);
+  });
+
+  it("fails closed when the kind has no enum, or an empty one", () => {
+    assert.throws(() => readNoticeKinds(spec(undefined)), /no one-line `enum/);
+    assert.throws(() => readNoticeKinds(spec("          enum: []")), /empty enum/);
+  });
+
+  it("fails closed on a block-style enum it cannot read", () => {
+    assert.throws(() => readNoticeKinds(spec("          enum:\n            - guardrail")), /no one-line `enum/);
+  });
+
+  it("reads the committed spec", () => {
+    const kinds = readNoticeKinds(fs.readFileSync(path.join(ROOT, SPEC_PATH), "utf8"));
+    assert.ok(kinds.includes("guardrail"));
+    assert.ok(kinds.length >= 9, `found ${kinds.length} kinds`);
+  });
+});
+
+describe("checkSecuritySignalRows", () => {
+  it("passes a table with every kind shipped and every feature row", () => {
+    assert.deepEqual(checkSecuritySignalRows(adrDoc(), KINDS).failures, []);
+  });
+
+  it("fails when a kind has no row", () => {
+    const result = checkSecuritySignalRows(adrDoc({ kinds: ["guardrail", "rate_limited"] }), KINDS);
+    assert.equal(result.ok, false);
+    assert.match(result.failures.join("\n"), /no row "Blocked notice: tool_denied"/);
+  });
+
+  it("fails when a kind is planned on mobile", () => {
+    const extra = [row("Blocked notice: tool_denied", "shipped", "shipped", "planned (#2426)")];
+    const result = checkSecuritySignalRows(adrDoc({ kinds: ["guardrail", "rate_limited"], extra }), KINDS);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.failures, ['"Blocked notice: tool_denied" Mobile is "planned (#2426)": a blocked notice kind must be shipped on all three clients']);
+  });
+
+  it("fails when a kind is n-a on a client", () => {
+    const extra = [row("Blocked notice: tool_denied", "shipped", "n-a: no tools", "shipped")];
+    const result = checkSecuritySignalRows(adrDoc({ kinds: ["guardrail", "rate_limited"], extra }), KINDS);
+    assert.match(result.failures.join("\n"), /tool_denied" Desktop is "n-a: no tools"/);
+  });
+
+  for (const missing of FEATURE_ROWS) {
+    it(`fails when the feature row "${missing}" is missing`, () => {
+      const result = checkSecuritySignalRows(adrDoc({ features: FEATURE_ROWS.filter((feature) => feature !== missing) }), KINDS);
+      assert.equal(result.ok, false);
+      assert.deepEqual(result.failures, [`no row for the ADR-0058 feature "${missing}" (a row whose name starts with it)`]);
+    });
+  }
+
+  it("lets a feature row be planned (its story lands later)", () => {
+    const features = FEATURE_ROWS.map((feature) => row(feature, "planned (#2384)", "planned (#2384)", "planned (#2385)"));
+    const text = doc([...filler(MINIMUM_ROWS), ...noticeRows(), ...features]);
+    assert.deepEqual(checkSecuritySignalRows(text, KINDS).failures, []);
+  });
+
+  it("fails an n-a feature cell with an empty reason (the shape check)", () => {
+    const [first, ...rest] = FEATURE_ROWS;
+    const text = adrDoc({ features: rest, extra: [row(first, "shipped", "n-a:", "n-a: ")] });
+    assert.deepEqual(checkSecuritySignalRows(text, KINDS).failures, []);
+    const shape = checkParityTable(text);
+    assert.equal(shape.ok, false);
+    assert.match(shape.failures.join("\n"), new RegExp(`"${first}" Desktop is "n-a:": n-a must give a reason`));
+    assert.match(shape.failures.join("\n"), new RegExp(`"${first}" Mobile is "n-a:": n-a must give a reason`));
+  });
+
+  it("fails closed when no kind was read", () => {
+    for (const kinds of [[], undefined, null]) {
+      const result = checkSecuritySignalRows(adrDoc(), kinds);
+      assert.equal(result.ok, false);
+      assert.match(result.failures.join("\n"), /fails closed/);
+    }
+  });
+
+  it("the committed table has every kind of the committed spec and every feature row", () => {
+    const kinds = readNoticeKinds(fs.readFileSync(path.join(ROOT, SPEC_PATH), "utf8"));
+    const result = checkSecuritySignalRows(fs.readFileSync(path.join(ROOT, TABLE_PATH), "utf8"), kinds);
     assert.deepEqual(result.failures, []);
   });
 });
