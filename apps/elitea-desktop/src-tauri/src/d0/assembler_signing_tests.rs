@@ -271,7 +271,7 @@ fn the_conformance_vector_verifies_and_the_signer_reproduces_it() {
     assert!(
         VerifyingKey::from_bytes(
             &URL_SAFE_NO_PAD
-                .decode(&v.public_key)
+                .decode(v.public_key.as_bytes())
                 .unwrap()
                 .try_into()
                 .unwrap()
@@ -281,7 +281,7 @@ fn the_conformance_vector_verifies_and_the_signer_reproduces_it() {
             v.registration_message.as_bytes(),
             &Signature::from_bytes(
                 &URL_SAFE_NO_PAD
-                    .decode(&v.registration_proof)
+                    .decode(v.registration_proof.as_bytes())
                     .unwrap()
                     .try_into()
                     .unwrap()

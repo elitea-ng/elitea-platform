@@ -135,7 +135,7 @@ fn encode_record(stored: &StoredKey) -> Zeroizing<String> {
     let record = format!(
         "{RECORD_VERSION}\n{}\n{}",
         stored.registered_for,
-        URL_SAFE_NO_PAD.encode(&seed)
+        URL_SAFE_NO_PAD.encode(seed.as_slice())
     );
     seed.zeroize();
     Zeroizing::new(record)
