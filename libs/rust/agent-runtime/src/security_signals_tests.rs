@@ -254,3 +254,62 @@ fn the_policy_and_the_egress_ledger_carry_the_runs_sink() {
         [SignalType::ToolDenied, SignalType::EgressVolumeLimit]
     );
 }
+
+/// Every type and disposition the worker sends is a word of the published
+/// signal taxonomy, and each type admits the dispositions the worker pairs
+/// with it (Main's `WorkerSignalTypes`). The names are also listed in
+/// `libs/go/faults/contract-enums.txt`: taxonomy wire values, not faults.
+#[test]
+fn every_type_and_disposition_is_in_the_published_taxonomy() {
+    let taxonomy: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../jsonschema/audit/v1/signal-taxonomy.json"
+    ))
+    .expect("the signal taxonomy is JSON");
+    let types = taxonomy["types"].as_array().expect("taxonomy types");
+    let dispositions_of = |name: &str| -> Vec<String> {
+        types
+            .iter()
+            .find(|entry| entry["type"] == name)
+            .and_then(|entry| entry["dispositions"].as_array())
+            .map(|words| {
+                words
+                    .iter()
+                    .filter_map(|word| word.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let pairs = [
+        (SignalType::ToolDenied, Disposition::Blocked),
+        (SignalType::ToolDenied, Disposition::Rejected),
+        (
+            SignalType::ToolUntrustedReadThenAct,
+            Disposition::ApprovalRequired,
+        ),
+        (SignalType::ToolDefinitionChanged, Disposition::Blocked),
+        (SignalType::ToolDefinitionChanged, Disposition::Flagged),
+        (
+            SignalType::ContentOutputContractViolation,
+            Disposition::Rejected,
+        ),
+        (SignalType::EgressHostRefused, Disposition::Blocked),
+        (SignalType::EgressVolumeLimit, Disposition::Blocked),
+        (SignalType::SandboxResourceKill, Disposition::Blocked),
+        (SignalType::SandboxViolation, Disposition::Blocked),
+    ];
+    for kind in SignalType::ALL {
+        assert!(
+            pairs.iter().any(|(paired, _)| *paired == kind),
+            "{kind:?} has no disposition pinned here"
+        );
+    }
+    for (kind, disposition) in pairs {
+        let words = dispositions_of(kind.as_str());
+        assert!(
+            words.iter().any(|word| word == disposition.as_str()),
+            "{} does not admit {} in the taxonomy (has {words:?})",
+            kind.as_str(),
+            disposition.as_str()
+        );
+    }
+}
