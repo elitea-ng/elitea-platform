@@ -122,7 +122,7 @@ A browser session is recorded from start to end, whichever way it signed in: sin
 |---|---|---|
 | `session.start` | Someone signed in. The row's time is the sign-in. | `provider=oidc`, `provider=saml`, `provider=form` or `provider=sealed`. If a single sign-on went through an identity provider configured under **Authentication**, it adds `idp=` and that provider's key, for example `provider=oidc idp=corporate_sso`. |
 | `session.logout` | The person signed out. | The same as the start. |
-| `session.revoke` | An administrator or a deactivation ended the person's sessions. Single sign-on and sealed sessions only. | The same as the start. |
+| `session.revoke` | An administrator or a deactivation ended the person's sessions, Form sessions included. | The same as the start. |
 | `session.expire` | The session passed its idle timeout or its absolute lifetime. A Form session has only its absolute lifetime (the cookie lifetime), so it always shows `reason=absolute`. | The same as the start, then `reason=idle` or `reason=absolute`. |
 
 The duration of an end row is the age of the session. A row names the session by a reference number, never by its cookie. It never holds a token, a code, a state value or a query string. A provider configured by environment variables has no key, so its rows show the plane only, as do sessions that started before this release. A refused sign-in starts no session and writes no row; refusals are security signals.

@@ -7,11 +7,16 @@
   (`ended_at`, `end_reason`) and two audit marks (`start_audited_at`,
   `end_audited_at`), and a partial index of the rows that still owe an event.
 - The routine `main.browser_session_audit` (Admin, Routines; every minute by
-  default) now also writes `session.start`, `session.logout` and
-  `session.expire` audit events for Form sessions, with
+  default) now also writes `session.start`, `session.logout`,
+  `session.revoke` and `session.expire` audit events for Form sessions, with
   `entity_name` `provider=form` (an expiry adds `reason=absolute`), keyed by
   `form_sessions.ref`. Each event is written exactly once, after its change
   committed.
+- A deactivation (an administrator's suspension, SCIM deprovisioning) now
+  also ends the person's Form sessions in its own transaction, as it already
+  ended their single sign-on sessions, and each gets a `session.revoke` row.
+  Before, the Form session row lived on until its expiry (requests were
+  already refused).
 - A Form sign-out no longer deletes its row at once: the row is marked ended
   and stops authenticating at that moment, exactly as before. The
   elitea-scheduler retention sweep deletes an expired Form row only once its

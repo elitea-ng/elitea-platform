@@ -15,6 +15,7 @@ import (
 
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
 
 func TestPostgresLifecycleAuditsStartAndEveryEnd(t *testing.T) {
@@ -286,7 +287,8 @@ func formState(user *int64) sessionstate.State {
 // elitea_auth.form_sessions, and the relay's second arm records them. A Form
 // sign-in, a sign-out and an expiry each give exactly one event with the
 // person, keyed by the row's ref, named provider=form; a re-entry of the
-// password is the same session and gives no second start; a pre-login row
+// password is the same session and gives no second start; a deactivation
+// gives session.revoke, as for single sign-on; a pre-login row
 // gives nothing; a relay transaction that does not commit writes nothing
 // and leaves the event owed. No column of any event holds the cookie value
 // or its hash.
@@ -336,7 +338,8 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 	signedOut := signIn(21)
 	expiring := signIn(22)
 	reentering := signIn(23)
-	refs := map[int64]int64{21: refOf(signedOut), 22: refOf(expiring), 23: refOf(reentering)}
+	revoked := signIn(25)
+	refs := map[int64]int64{21: refOf(signedOut), 22: refOf(expiring), 23: refOf(reentering), 25: refOf(revoked)}
 	pending, err := store.Create(ctx, formState(nil))
 	if err != nil {
 		t.Fatal(err)
@@ -371,14 +374,46 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 	if err := tx.QueryRow(ctx, relayFormSQL, lifecycleBatch).Scan(&takenRows, &takenEvents); err != nil {
 		t.Fatal(err)
 	}
-	if takenEvents != 4 {
-		t.Fatalf("the uncommitted relay wrote %d events, want 4", takenEvents)
+	if takenEvents != 5 {
+		t.Fatalf("the uncommitted relay wrote %d events, want 5 (4 starts and 1 logout)", takenEvents)
 	}
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if n := events(); n != 0 {
 		t.Fatalf("events after a rolled-back relay = %d, want 0", n)
+	}
+
+	// A deactivation revokes the person's Form sessions in its own
+	// transaction (nativeauth.RevokeUserSessions, the hook every suspension
+	// calls): one that rolls back ends nothing, one that commits ends the
+	// session as revoked, and it stops authenticating at once.
+	revoke := func(commit bool) {
+		t.Helper()
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := nativeauth.RevokeUserSessions(ctx, tx, 25, nativeauth.ReasonUserDeactivated, nil); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatalf("revoke the sessions of user 25: %v", err)
+		}
+		if commit {
+			err = tx.Commit(ctx)
+		} else {
+			err = tx.Rollback(ctx)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	revoke(false)
+	if _, err := store.Read(ctx, revoked); err != nil {
+		t.Fatalf("a rolled-back revocation ended the Form session: %v", err)
+	}
+	revoke(true)
+	if _, err := store.Read(ctx, revoked); !errors.Is(err, authsession.ErrNotFound) {
+		t.Fatalf("read of a revoked Form session = %v, want %v", err, authsession.ErrNotFound)
 	}
 
 	lifecycle, err := NewLifecycle(pool, nil)
@@ -389,8 +424,8 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Pass: %v", err)
 	}
-	if result.Expired != 0 || result.Events != 4 {
-		t.Fatalf("first pass = %+v, want 4 events (3 starts and 1 logout)", result)
+	if result.Expired != 0 || result.Events != 6 {
+		t.Fatalf("first pass = %+v, want 6 events (4 starts, 1 logout, 1 revoke)", result)
 	}
 
 	// A second re-entry after the start was recorded: the same session, no
@@ -418,6 +453,7 @@ func TestPostgresLifecycleRecordsFormSignInSignOutAndExpiry(t *testing.T) {
 		21: {AuditStart + " provider=form", AuditLogout + " provider=form"},
 		22: {AuditStart + " provider=form", AuditExpire + " provider=form reason=absolute"},
 		23: {AuditStart + " provider=form"},
+		25: {AuditStart + " provider=form", AuditRevoke + " provider=form"},
 	}
 	for user, actions := range want {
 		rows, err := pool.Query(ctx, `
@@ -454,8 +490,8 @@ ORDER BY id`, user)
 			t.Errorf("user %d events = %q, want %q", user, got, actions)
 		}
 	}
-	if n := events(); n != 5 {
-		t.Fatalf("session events = %d, want 5 (no event for a pre-login row)", n)
+	if n := events(); n != 7 {
+		t.Fatalf("session events = %d, want 7 (no event for a pre-login row)", n)
 	}
 
 	// The signed-out and expired rows owe nothing now, so the retention sweep
@@ -463,11 +499,11 @@ ORDER BY id`, user)
 	var recorded int
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM elitea_auth.form_sessions
-		WHERE user_id IN (21, 22) AND start_audited_at IS NOT NULL
+		WHERE user_id IN (21, 22, 25) AND start_audited_at IS NOT NULL
 		  AND ended_at IS NOT NULL AND end_audited_at IS NOT NULL`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	if recorded != 2 {
-		t.Fatalf("fully recorded Form rows = %d, want 2", recorded)
+	if recorded != 3 {
+		t.Fatalf("fully recorded Form rows = %d, want 3", recorded)
 	}
 }

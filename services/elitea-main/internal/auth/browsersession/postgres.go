@@ -188,7 +188,14 @@ func (s *PostgresStore) RevokeAllForUser(
 			adminaccess.EndSessionElevations(ctx, tx, elevationAppender(), ref,
 				adminaccess.ElevationEndSessionRevoked, revokedAt)
 		}
-		return nil
+		// The person's Form sessions end as revoked too, the same statement
+		// as nativeauth.RevokeFormSessionsSQL (shared 0340, ADR-0058
+		// E10.3b), so the relay's Form arm writes session.revoke for each.
+		_, err = tx.Exec(ctx, `
+		UPDATE elitea_auth.form_sessions
+		SET ended_at = now(), end_reason = 'revoked', expires_at = LEAST(expires_at, now())
+		WHERE user_id = $1 AND ended_at IS NULL AND expires_at > now()`, userID)
+		return err
 	})
 	if err != nil {
 		return 0, fmt.Errorf("browsersession: revoke sessions of user: %w", err)

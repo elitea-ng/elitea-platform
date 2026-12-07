@@ -9,7 +9,8 @@ import (
 
 // RevokeUserSessions is the DEACTIVATION HOOK (ADR-0025 WP3, coordinator
 // decision 10): it revokes every live native device session of one user AND
-// every live server-side browser session of that user, inside the CALLER's
+// every live server-side browser session of that user (single sign-on and
+// Form), inside the CALLER's
 // transaction, so both commit or roll back with the suspension that caused
 // them. It returns how many native families it revoked.
 //
@@ -63,5 +64,25 @@ func RevokeUserSessions(ctx context.Context, tx pgx.Tx, userID int64, reason str
 		WHERE user_id = $1 AND revoked_at IS NULL`, userID); err != nil {
 		return 0, fmt.Errorf("nativeauth: revoke browser sessions: %w", err)
 	}
+	// The person's Form sessions end the same way (shared 0340, ADR-0058
+	// E10.3b): stamped revoked, and absent to every read from the commit on,
+	// so the relay's Form arm writes session.revoke for each.
+	if _, err := tx.Exec(ctx, RevokeFormSessionsSQL, userID); err != nil {
+		return 0, fmt.Errorf("nativeauth: revoke Form sessions: %w", err)
+	}
 	return count, nil
 }
+
+// RevokeFormSessionsSQL ends every live Form session of the person $1
+// (elitea_auth.form_sessions, shared 0340) as a revocation: ended now with
+// the reason `revoked`, and expires_at moved to the same moment, as a Form
+// sign-out does, so every reader that filters on expires_at > now() finds
+// the row absent at once. The first end wins: a row already ended or expired
+// keeps its end. The session lifecycle relay turns the end into a
+// session.revoke event with provider=form. A row a previous release wrote
+// names no person in the column and is not matched; the principal check
+// refuses it on its next request, as before.
+const RevokeFormSessionsSQL = `
+UPDATE elitea_auth.form_sessions
+SET ended_at = now(), end_reason = 'revoked', expires_at = LEAST(expires_at, now())
+WHERE user_id = $1 AND ended_at IS NULL AND expires_at > now()`

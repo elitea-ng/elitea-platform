@@ -21,7 +21,9 @@
 --                     keeps it, as it keeps `ref`. NULL for a row that was
 --                     live before this file: its sign-in time is unknown.
 --   ended_at          when the session stopped authenticating anybody: the
---   end_reason        sign-out (logout) or the row's expires_at (absolute).
+--   end_reason        sign-out (logout), a deactivation (revoked, in the
+--                     deactivation's transaction, nativeauth) or the row's
+--                     expires_at (absolute).
 --                     The FIRST end wins. A sign-out stamps it, and sets
 --                     expires_at to the same moment, instead of deleting the
 --                     row, so every reader that filters on expires_at > now()

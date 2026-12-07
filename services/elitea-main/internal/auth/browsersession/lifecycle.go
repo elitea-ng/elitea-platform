@@ -54,9 +54,12 @@ package browsersession
 // time (created_at), its end (ended_at, end_reason) and the two marks. The
 // Form store (internal/infra/authsession) writes the person at the sign-in,
 // keeps the sign-in time and start mark across a rotation of the same
-// session, and stamps a sign-out (logout) instead of deleting the row; this
-// pass stamps an expiry (absolute, at expires_at) when it finds one, and
-// writes session.start, session.logout and session.expire with
+// session, and stamps a sign-out (logout) instead of deleting the row; a
+// deactivation (nativeauth.RevokeUserSessions) and RevokeAllForUser stamp
+// the person's Form rows revoked in the same transaction as the browser
+// rows; this pass stamps an expiry (absolute, at expires_at) when it finds
+// one, and writes session.start, session.logout, session.revoke and
+// session.expire with
 // entity_name provider=form [reason=absolute], keyed by form_sessions.ref,
 // marks in the same transaction. A row without a person (the pre-login row
 // of a login begin) is never recorded. The retention sweep
@@ -319,7 +322,7 @@ SELECT (SELECT count(*) FROM marked), (SELECT count(*) FROM written)`
 
 // relayFormSQL is relaySQL over elitea_auth.form_sessions (shared 0340):
 // the rows that name a person, the plane `form`, no identity provider, and
-// an end of logout or absolute. A row live before 0340 has no sign-in time;
+// an end of logout, revoked or absolute. A row live before 0340 has no sign-in time;
 // its start was marked by the migration, and its end has duration 0.
 const relayFormSQL = `
 WITH picked AS (
