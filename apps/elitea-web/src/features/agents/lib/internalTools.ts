@@ -6,12 +6,10 @@ import { AgentRobotIcon } from '@/shared/ui/icons/agent-robot-icon';
 import { AttachIcon } from '@/shared/ui/icons/attach-icon';
 import { CalendarIcon } from '@/shared/ui/icons/calendar-icon';
 import { ChatbotIcon } from '@/shared/ui/icons/chatbot-icon';
-import { ContextIcon } from '@/shared/ui/icons/context-icon';
 import { ImageIcon } from '@/shared/ui/icons/image-icon';
 import { McpIcon } from '@/shared/ui/icons/mcp-icon';
 import { PieChartIcon } from '@/shared/ui/icons/pie-chart-icon';
 import { PythonIcon } from '@/shared/ui/icons/python-icon';
-import { SkillIcon } from '@/shared/ui/icons/skill-icon';
 import { SwarmIcon } from '@/shared/ui/icons/swarm-icon';
 import { ToolsIcon } from '@/shared/ui/icons/tools-icon';
 import type { SvgIconComponent } from '@/shared/ui/icons/svg-icon.types';
@@ -97,7 +95,7 @@ export const INTERNAL_TOOLS_LIST: readonly InternalToolDescriptor[] = [
     title: `${productName()} MCP Tools`,
     icon: 'McpIcon',
     infoTooltip: {
-      text: `Enable ${productName()} platform MCP tools for managing applications (agents and pipelines), chat, and toolkits directly from conversations.`,
+      text: `Enable unified ${productName()} MCP & Builder tools to search, inspect, propose, and manage agents, pipelines, toolkits, MCPs, skills, and project context directly from conversations.`,
     },
   },
   {
@@ -157,24 +155,6 @@ export const INTERNAL_TOOLS_LIST: readonly InternalToolDescriptor[] = [
       text: 'Reduces token usage by using meta-tools instead of binding all tools directly. Recommended when using many toolkits.',
     },
   },
-  {
-    // #940 A8. `useAvailableInternalTools` below reads these two off
-    // `/elitea_core/runtime_capabilities` like every other entry, so a
-    // deployment that does not serve them renders them disabled-with-a-reason
-    // rather than silently doing nothing. Both default to OFF, like every
-    // other entry here: a toggle nobody switched on binds no tool
-    // (services/elitea-worker-rust/src/agents/internal_tools.rs).
-    name: 'skills_builder',
-    title: 'Skills Builder',
-    icon: 'SkillIcon',
-    infoTooltip: { text: 'Create and update Skills directly from chat.' },
-  },
-  {
-    name: 'project_context_builder',
-    title: 'Project Context Builder',
-    icon: 'ContextIcon',
-    infoTooltip: { text: 'Create and update Project Context directly from chat.' },
-  },
 ] as const;
 
 /** `AgentInternalToolSwitch.jsx`'s `iconMap`, re-keyed to this port's icon names (see the module doc comment). */
@@ -183,12 +163,10 @@ export const INTERNAL_TOOL_ICONS: Readonly<Record<string, SvgIconComponent>> = {
   AttachIcon,
   CalendarIcon,
   ChatbotIcon,
-  ContextIcon,
   ImageIcon,
   McpIcon,
   PieChartIcon,
   PythonIcon,
-  SkillIcon,
   SwarmIcon,
   ToolsIcon,
 };

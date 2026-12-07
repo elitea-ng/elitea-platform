@@ -302,6 +302,13 @@
       "issue": 3340,
       "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
+    },
+    {
+      "file": "services/elitea-main/internal/api/v2/mcp/builder_execute.go",
+      "function": "Handler.ConfirmChangeset",
+      "reason": "no_principal_guard",
+      "count": 1,
+      "note": "The permission resolution of a principal the authentication middleware already admitted names no user id; no credential is checked or refused here."
     }
   ],
   "noPrincipalGuards": {
@@ -381,6 +388,7 @@
     "services/elitea-main/internal/api/v2/indexing/start_handler.go": 4,
     "services/elitea-main/internal/api/v2/localturns/route.go": 2,
     "services/elitea-main/internal/api/v2/mandateattachments/handler.go": 1,
+    "services/elitea-main/internal/api/v2/mcp/builder_execute.go": 1,
     "services/elitea-main/internal/api/v2/mcp/patstatus.go": 1,
     "services/elitea-main/internal/api/v2/memories/handler.go": 1,
     "services/elitea-main/internal/api/v2/microsoftlogin/handler.go": 1,

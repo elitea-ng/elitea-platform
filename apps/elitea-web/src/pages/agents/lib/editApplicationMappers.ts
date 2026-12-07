@@ -1,6 +1,7 @@
 import type { ApplicationCreationInput, ApplicationVersionDraft } from '@/entities/application-form';
 import type { VersionSummary } from '@/entities/version';
 import { toAgentLlmSettings, toLlmSettingsBody, type AgentLlmSettings } from '@/shared/api/agentLlmSettings';
+import { normalizeInternalToolNames } from '@/shared/api/runtimeCapabilities';
 import type { ApplicationDetail, ApplicationVersionDetail, ApplicationVersionSummary, VersionWriteRequest } from '@/shared/api/generated/model';
 import { soulWriteField } from '@/shared/lib/agentSoulDraft';
 
@@ -367,10 +368,7 @@ export function toVersionDraft(
 ): ApplicationVersionDraft {
   const metaRecord: Record<string, unknown> = version.meta ?? {};
   const stepLimit = typeof metaRecord['step_limit'] === 'number' ? metaRecord['step_limit'] : 25;
-  const internalToolsRaw = metaRecord['internal_tools'];
-  const internalTools = Array.isArray(internalToolsRaw)
-    ? internalToolsRaw.filter((entry): entry is string => typeof entry === 'string')
-    : [];
+  const internalTools = normalizeInternalToolNames(metaRecord['internal_tools']);
   return {
     name: version.name,
     agentType: version.agent_type === 'pipeline' ? 'pipeline' : undefined,

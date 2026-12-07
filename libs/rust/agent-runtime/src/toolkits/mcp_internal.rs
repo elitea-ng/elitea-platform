@@ -23,8 +23,8 @@ use async_trait::async_trait;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
-use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{InternalToolClient, Outcome, Scope, ToolCallError};
+use elitea_platform_rpc::{Bearer, InternalRunToken, scrub_internal_obo_tokens};
 use serde_json::{Value, json};
 
 /// The origin Main writes an internal builder's endpoint on. `.invalid`
@@ -82,6 +82,7 @@ pub(crate) struct InternalMcpToolset {
     name: String,
     client: InternalToolClient,
     bearer: Bearer,
+    obo: Option<InternalRunToken>,
     scope: Scope,
 }
 
@@ -96,8 +97,16 @@ impl InternalMcpToolset {
             name: name.to_owned(),
             client,
             bearer,
+            obo: None,
             scope,
         }
+    }
+
+    /// Attach a signed `eio1.` internal OBO run token sent strictly in gRPC metadata.
+    #[must_use]
+    pub(crate) fn with_internal_run_token(mut self, token: InternalRunToken) -> Self {
+        self.obo = Some(token);
+        self
     }
 }
 
@@ -126,19 +135,23 @@ impl Toolset for InternalMcpToolset {
     }
 
     async fn tools(&self, _ctx: Arc<dyn ReadonlyContext>) -> adk_core::Result<Vec<Arc<dyn Tool>>> {
-        let listed = match self.client.list_tools(&self.bearer, &self.scope).await {
+        let listed = match self
+            .client
+            .list_tools_with_obo(&self.bearer, self.obo.as_ref(), &self.scope)
+            .await
+        {
             Ok(Outcome::Result(result)) => result,
             Ok(Outcome::Error(error)) => {
-                return Err(AdkError::tool(format!(
+                return Err(AdkError::tool(scrub_internal_obo_tokens(&format!(
                     "Failed to list MCP tools: Mcp error: {}: {}",
                     error.code, error.message
-                )));
+                ))));
             }
             Err(error) => {
-                return Err(AdkError::tool(format!(
+                return Err(AdkError::tool(scrub_internal_obo_tokens(&format!(
                     "Failed to list MCP tools: {}",
                     hop_failure(&error)
-                )));
+                ))));
             }
         };
         let listing: Listing = serde_json::from_slice(&listed)
@@ -157,6 +170,7 @@ impl Toolset for InternalMcpToolset {
                     annotations: tool.annotations,
                     client: self.client.clone(),
                     bearer: self.bearer.clone(),
+                    obo: self.obo.clone(),
                     scope: self.scope.clone(),
                 }) as Arc<dyn Tool>
             })
@@ -183,6 +197,7 @@ struct InternalMcpTool {
     annotations: Option<ToolAnnotations>,
     client: InternalToolClient,
     bearer: Bearer,
+    obo: Option<InternalRunToken>,
     scope: Scope,
 }
 
@@ -229,19 +244,25 @@ impl Tool for InternalMcpTool {
         // the future (the bounded timeout) cancels the call on the platform.
         let outcome = self
             .client
-            .call_tool(&self.bearer, &self.scope, &self.name, arguments)
+            .call_tool_with_obo(
+                &self.bearer,
+                self.obo.as_ref(),
+                &self.scope,
+                &self.name,
+                arguments,
+            )
             .await
-            .map_err(|error| failed(hop_failure(&error)))?
+            .map_err(|error| failed(scrub_internal_obo_tokens(&hop_failure(&error))))?
             .outcome()
             .await
-            .map_err(|error| failed(hop_failure(&error)))?;
+            .map_err(|error| failed(scrub_internal_obo_tokens(&hop_failure(&error))))?;
         let result = match outcome {
             Outcome::Result(result) => result,
             Outcome::Error(error) => {
-                return Err(failed(format!(
+                return Err(failed(scrub_internal_obo_tokens(&format!(
                     "Mcp error: {}: {}",
                     error.code, error.message
-                )));
+                ))));
             }
         };
         let result: CallToolResult = serde_json::from_slice(&result).map_err(|_| {
@@ -254,7 +275,7 @@ impl Tool for InternalMcpTool {
             let mut message = format!("MCP tool '{}' execution failed", self.name);
             if let Some(text) = result.content.iter().find_map(ContentBlock::as_text) {
                 message.push_str(": ");
-                message.push_str(&text.text);
+                message.push_str(&scrub_internal_obo_tokens(&text.text));
             }
             return Err(AdkError::tool(message));
         }
@@ -273,7 +294,7 @@ fn call_result_value(result: &CallToolResult) -> Result<Value, String> {
     let mut file_data = Vec::new();
     for content in &result.content {
         match content {
-            ContentBlock::Text(text) => text_parts.push(text.text.clone()),
+            ContentBlock::Text(text) => text_parts.push(scrub_internal_obo_tokens(&text.text)),
             ContentBlock::Image(image) => {
                 let data = STANDARD
                     .decode(&image.data)
@@ -293,10 +314,10 @@ fn call_result_value(result: &CallToolResult) -> Result<Value, String> {
                     text,
                     ..
                 } => {
-                    text_parts.push(text.clone());
+                    text_parts.push(scrub_internal_obo_tokens(text));
                     file_data.push(json!({
                         "mime_type": mime_type.as_deref().unwrap_or("text/plain"),
-                        "file_uri": uri,
+                        "file_uri": scrub_internal_obo_tokens(uri),
                     }));
                 }
                 ResourceContents::BlobResourceContents {
@@ -310,20 +331,25 @@ fn call_result_value(result: &CallToolResult) -> Result<Value, String> {
                         .map_err(|error| format!("invalid MCP resource base64: {error}"))?;
                     let mime_type = mime_type.as_deref().unwrap_or("application/octet-stream");
                     inline_data.push(json!({ "mime_type": mime_type, "data": data }));
-                    file_data.push(json!({ "mime_type": mime_type, "file_uri": uri }));
+                    file_data.push(json!({
+                        "mime_type": mime_type,
+                        "file_uri": scrub_internal_obo_tokens(uri),
+                    }));
                 }
                 _ => return Err("unsupported MCP embedded resource content".to_owned()),
             },
             ContentBlock::ResourceLink(link) => file_data.push(json!({
                 "mime_type": link.mime_type.as_deref().unwrap_or("application/octet-stream"),
-                "file_uri": link.uri,
+                "file_uri": scrub_internal_obo_tokens(&link.uri),
             })),
             _ => {}
         }
     }
     let output = match (&result.structured_content, text_parts.is_empty()) {
-        (Some(structured), true) => json!({ "output": structured }),
-        (Some(structured), false) => json!({ "output": structured, "text": text_parts }),
+        (Some(structured), true) => json!({ "output": scrub_value_obo_tokens(structured, 0) }),
+        (Some(structured), false) => {
+            json!({ "output": scrub_value_obo_tokens(structured, 0), "text": text_parts })
+        }
         (None, false) => json!({ "output": text_parts.join("\n") }),
         (None, true) if !inline_data.is_empty() || !file_data.is_empty() => Value::Null,
         (None, true) => return Err("MCP tool returned no content".to_owned()),
@@ -336,5 +362,68 @@ fn call_result_value(result: &CallToolResult) -> Result<Value, String> {
             "inline_data": inline_data,
             "file_data": file_data,
         }))
+    }
+}
+
+fn scrub_value_obo_tokens(value: &Value, depth: usize) -> Value {
+    if depth > 16 {
+        return Value::String("****".to_owned());
+    }
+    match value {
+        Value::String(text) => Value::String(scrub_internal_obo_tokens(text)),
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| scrub_value_obo_tokens(item, depth + 1))
+                .collect(),
+        ),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), scrub_value_obo_tokens(v, depth + 1)))
+                .collect(),
+        ),
+        _ => value.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use adk_tool::mcp::rmcp::model::CallToolResult;
+    use serde_json::json;
+
+    use super::call_result_value;
+
+    #[test]
+    fn scrubs_eio1_tokens_across_resources_and_structured_content() {
+        let result: CallToolResult = serde_json::from_value(json!({
+            "content": [
+                {
+                    "type": "resource",
+                    "resource": {
+                        "uri": "https://example.test/eio1.uri.sig",
+                        "mimeType": "text/plain",
+                        "text": "body eio1.text.sig end"
+                    }
+                },
+                {
+                    "type": "resource_link",
+                    "uri": "https://example.test/link?tok=eio1.link.sig",
+                    "name": "r"
+                }
+            ],
+            "structuredContent": {
+                "nested": {
+                    "leak": "header eio1.payload.sig here",
+                    "items": ["eio1.second.sig"]
+                }
+            }
+        }))
+        .expect("valid CallToolResult JSON");
+        let val = call_result_value(&result).expect("call_result_value");
+        let serialized = serde_json::to_string(&val).expect("serialize");
+        assert!(
+            !serialized.contains("eio1."),
+            "scrubbed value still contained eio1.: {serialized}"
+        );
     }
 }
