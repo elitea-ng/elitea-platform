@@ -1,4 +1,4 @@
-# Wire values of published contract enums that TestLegacyCodesOnlyShrink
+# Dotless wire values of published contract enums that TestLegacyCodesOnlyShrink
 # would otherwise read as old-style fault codes (a string literal with "_" in a
 # Rust `fn as_str`/`fn code` body). Only a value of an enum a client contract
 # publishes qualifies, listed as `path:value` with the contract version and the
@@ -13,19 +13,3 @@ apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_egress
 apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_policy
 apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_scheme
 apps/elitea-desktop/src-tauri/src/d0/outcome_kind.rs:refused_secure_field
-
-# Signal taxonomy 1.12.0 (libs/jsonschema/audit/v1/signal-taxonomy.json, the
-# published taxonomy of ADR-0058 decision 2), issue 2659 (E3.14): the worker
-# signal types and the disposition word the worker's SignalDraft sends as
-# SecuritySignalV1 wire values. Signal type names, not faults; a test in
-# libs/rust/agent-runtime/src/security_signals_tests.rs pins every one to
-# the taxonomy file.
-libs/rust/agent-runtime/src/security_signals.rs:approval_required
-libs/rust/agent-runtime/src/security_signals.rs:content.output_contract_violation
-libs/rust/agent-runtime/src/security_signals.rs:egress.host_refused
-libs/rust/agent-runtime/src/security_signals.rs:egress.volume_limit
-libs/rust/agent-runtime/src/security_signals.rs:sandbox.resource_kill
-libs/rust/agent-runtime/src/security_signals.rs:sandbox.violation
-libs/rust/agent-runtime/src/security_signals.rs:tool.definition_changed
-libs/rust/agent-runtime/src/security_signals.rs:tool.denied
-libs/rust/agent-runtime/src/security_signals.rs:tool.untrusted_read_then_act

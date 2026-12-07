@@ -257,8 +257,9 @@ fn the_policy_and_the_egress_ledger_carry_the_runs_sink() {
 
 /// Every type and disposition the worker sends is a word of the published
 /// signal taxonomy, and each type admits the dispositions the worker pairs
-/// with it (Main's `WorkerSignalTypes`). The names are also listed in
-/// `libs/go/faults/contract-enums.txt`: taxonomy wire values, not faults.
+/// with it (Main's `WorkerSignalTypes`). The fault-code gate
+/// (`libs/go/faults/gate_test.go`) reads the same file to tell these wire
+/// values from fault codes.
 #[test]
 fn every_type_and_disposition_is_in_the_published_taxonomy() {
     let taxonomy: serde_json::Value = serde_json::from_str(include_str!(

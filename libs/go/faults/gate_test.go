@@ -6,6 +6,7 @@ package faults
 
 import (
 	"bufio"
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -200,20 +201,101 @@ func TestLegacyCodesOnlyShrink(t *testing.T) {
 	for _, entry := range Registry() {
 		registered[entry.Code] = true
 	}
+	// A signal type or disposition of the published signal taxonomy is a
+	// wire value, not a fault: the taxonomy file is its one source of truth.
+	dropTaxonomyWords(found, taxonomyWords(t, root))
 	baseline := readBaseline(t)
 	if os.Getenv("FAULTS_WRITE_LEGACY_BASELINE") == "1" {
 		writeBaseline(t, found)
 		t.Skip("legacy-codes.txt rewritten from the tree; review the diff: it must not grow")
 	}
-	for code, where := range found {
-		if !baseline[code] && !registered[code] {
-			t.Errorf("%s: %q is a new unregistered code; add it to libs/go/faults/registry and use the generated constant", where, code)
-		}
+	for _, unregistered := range newUnregisteredCodes(found, baseline, registered) {
+		t.Errorf("%s: %q is a new unregistered code; add it to libs/go/faults/registry and use the generated constant", found[unregistered], unregistered)
 	}
 	for code := range baseline {
 		if _, ok := found[code]; !ok {
 			t.Errorf("legacy-codes.txt lists %q, which no source raises any more; delete the line", code)
 		}
+	}
+}
+
+// newUnregisteredCodes answers the codes in found (code to where) that are
+// neither in the baseline nor registered, sorted.
+func newUnregisteredCodes(found map[string]string, baseline, registered map[string]bool) []string {
+	var out []string
+	for code := range found {
+		if !baseline[code] && !registered[code] {
+			out = append(out, code)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// dropTaxonomyWords removes from found (code to where) every word of the
+// published signal taxonomy.
+func dropTaxonomyWords(found map[string]string, taxonomy map[string]bool) {
+	for code := range found {
+		if taxonomy[code] {
+			delete(found, code)
+		}
+	}
+}
+
+// taxonomyPath is the published signal taxonomy (ADR-0058 decision 2).
+const taxonomyPath = "libs/jsonschema/audit/v1/signal-taxonomy.json"
+
+// taxonomyWords answers every signal type and disposition of the published
+// signal taxonomy: wire values a Rust `as_str` may return without being a
+// fault code.
+func taxonomyWords(t *testing.T, root string) map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(taxonomyPath)))
+	if err != nil {
+		t.Fatalf("read %s: %v", taxonomyPath, err)
+	}
+	var taxonomy struct {
+		Types []struct {
+			Type         string   `json:"type"`
+			Dispositions []string `json:"dispositions"`
+		} `json:"types"`
+	}
+	if err := json.Unmarshal(raw, &taxonomy); err != nil {
+		t.Fatalf("parse %s: %v", taxonomyPath, err)
+	}
+	words := map[string]bool{}
+	for _, entry := range taxonomy.Types {
+		words[entry.Type] = true
+		for _, disposition := range entry.Dispositions {
+			words[disposition] = true
+		}
+	}
+	if len(words) == 0 {
+		t.Fatalf("%s has no signal types", taxonomyPath)
+	}
+	return words
+}
+
+// A word of the published signal taxonomy passes the legacy-code gate; a
+// made-up dotted word next to it still fails.
+func TestLegacyCodeGateAcceptsOnlyTaxonomyWords(t *testing.T) {
+	taxonomy := taxonomyWords(t, repositoryRoot(t))
+	for _, word := range []string{"egress.host_refused", "tool.untrusted_read_then_act", "approval_required"} {
+		if !taxonomy[word] {
+			t.Errorf("%q is not read from %s", word, taxonomyPath)
+		}
+	}
+	found := map[string]string{
+		"egress.host_refused":     "libs/rust/example.rs",
+		"approval_required":       "libs/rust/example.rs",
+		"egress.made_up_reason":   "libs/rust/example.rs",
+		"sandbox.not_in_taxonomy": "libs/rust/example.rs",
+	}
+	dropTaxonomyWords(found, taxonomy)
+	got := newUnregisteredCodes(found, map[string]bool{}, map[string]bool{})
+	want := []string{"egress.made_up_reason", "sandbox.not_in_taxonomy"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("unregistered codes = %v, want %v", got, want)
 	}
 }
 
