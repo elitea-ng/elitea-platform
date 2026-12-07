@@ -1,0 +1,40 @@
+# The CI trace recorder (ADR-0058 E8.4, issue 2437). CI ONLY.
+#
+# deploy/docker-compose.trace-recorder.yml mounts this file over the
+# collector configuration of the standalone-full stack, for the chat journey
+# (apps/elitea-web/scripts/chat-stream-e2e.sh) alone. It is never in the
+# default compose stack or the chart.
+#
+# It writes every span it receives, as OTLP JSON (one export request per
+# line), to /var/elitea-trace/spans.jsonl. scripts/ci/assert-chat-trace.mjs
+# reads that file. The file exporter does not create its target file, and the
+# distroless image has no shell, so the compose override bind-mounts a file
+# that chat-stream-e2e.sh creates on the host first.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+  batch:
+    # A short timeout, so a span reaches the file within a second of its end.
+    timeout: 1s
+
+exporters:
+  file/recorder:
+    path: /var/elitea-trace/spans.jsonl
+    format: json
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [file/recorder]

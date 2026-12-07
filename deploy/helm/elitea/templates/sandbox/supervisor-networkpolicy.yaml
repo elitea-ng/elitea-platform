@@ -37,15 +37,17 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     {{- /*
-      The metrics listener, from networkPolicies.metricsFrom only. Empty: no
+      The metrics listener, from networkPolicies.metricsFrom and
+      monitoring.scraper only. Empty: no
       rule, so nothing may connect (a rule with an empty `from` would admit
       every source).
     */}}
-    {{- if and (include "elitea-sandbox-supervisor.metricsEnabled" .) .Values.networkPolicies.metricsFrom }}
+    {{- $metricsPeers := include "elitea.monitoring.peers" (dict "ctx" . "from" .Values.networkPolicies.metricsFrom) | fromJsonArray }}
+    {{- if and (include "elitea-sandbox-supervisor.metricsEnabled" .) $metricsPeers }}
     - ports:
         - port: {{ include "elitea-sandbox-supervisor.metricsPort" . }}
           protocol: TCP
       from:
-        {{- toYaml .Values.networkPolicies.metricsFrom | nindent 8 }}
+        {{- toYaml $metricsPeers | nindent 8 }}
     {{- end }}
 {{- end }}
