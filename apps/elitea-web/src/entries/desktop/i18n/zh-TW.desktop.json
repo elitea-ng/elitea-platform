@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "自有模型（雲端）",
   "workspace.settings.modelPinned": "{{model}}（已固定）",
   "workspace.settings.context": "上下文",
-  "workspace.model.own": "代理自有模型（{{model}}）"
+  "workspace.model.own": "代理自有模型（{{model}}）",
+  "workspace.turnError.noSupportRef": "此失敗沒有可用的支援參考編號。請將錯誤代碼、顯示的執行 ID 以及發生時間告知管理員。"
 }
