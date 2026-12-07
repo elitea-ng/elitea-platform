@@ -60,7 +60,6 @@ func SecuritySignalKeys() []string {
 func SecuritySignalPendingKeys() map[string]string {
 	return map[string]string{
 		KeySecuritySignalsContentLevelCeiling: "E7.1a (#2429)",
-		KeySecuritySignalsDefaultIdentityMode: "E0.9b (#2634)",
 	}
 }
 

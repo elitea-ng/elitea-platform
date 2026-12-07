@@ -120,7 +120,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "The store switch. Validated; applied by E0.15a (#2561)."
+              "description": "The store switch. Not honoured yet: false still records every signal and logs a warning at start-up (#3317). A change from true to false between two starts raises platform.control_disabled (store_disabled)."
             },
             "enabledCategories": {
               "type": "array",
@@ -287,7 +287,13 @@
             },
             "exportEnabled": {
               "type": "boolean",
-              "description": "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED, the whole-feature gate of the signal stream on the audit export (ADR-0058 E0.8a, E0.8b). false: no signal leaves on any sink, whatever a sink's own switch says. A main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED entry wins over this value (true here beside a main.env value that is not true is refused): remove it before relying on this key."
+              "description": "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED, the whole-feature gate of the signal stream on the audit export (ADR-0058 E0.8a, E0.8b), default true since E0.9b (#2634). false: no signal leaves on any sink, whatever a sink's own switch says. true: each sink's switch decides (on for a fresh install, off for an upgrade). A main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED entry wins over this value: remove it to let this key decide."
+            },
+            "securityContact": {
+              "type": "string",
+              "maxLength": 254,
+              "pattern": "^$|^[^@\\s<>(),;:\"]+@[^@\\s<>(),;:\"]+$",
+              "description": "ELITEA_SECURITY_SIGNALS_SECURITY_CONTACT, the out-of-band security contact (ADR-0058 decision 2, E0.15b #2641): one plain e-mail address mailed on every floor-type signal, or empty for none."
             },
             "keys": {
               "type": "object",

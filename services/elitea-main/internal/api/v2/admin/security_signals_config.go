@@ -129,7 +129,10 @@ func securitySignalsSection() map[string]any {
 				"The most content a signal export may carry: metadata, a reference, or an excerpt.",
 				signalconfig.ContentLevels(), defaults.ContentLevelCeiling),
 			enumField(signalconfig.KeySecuritySignalsDefaultIdentityMode, "Default Identity Mode",
-				"Whether a new platform sink names people (identified) or uses pseudonyms (pseudonymous).",
+				"Whether a new operator or administrator sink names people (identified) or uses pseudonyms (pseudonymous). "+
+					"The two environment sinks stay identified. Under pseudonymous, switching a sink to identified needs "+
+					"the re-identify permission and a stated reason, and raises platform.sink_changed. "+
+					"Not in force before the sink administration release (#2390): nothing creates a sink or changes its mode yet.",
 				signalconfig.IdentityModes(), defaults.DefaultIdentityMode),
 			enumField(signalconfig.KeySecuritySignalsAddressTruncation, "Address Truncation",
 				"Exports keep /24 of an IPv4 and /48 of an IPv6 address (truncated) or the full address. "+

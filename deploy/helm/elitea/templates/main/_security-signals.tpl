@@ -16,7 +16,9 @@ least 24 hours.
 The key file variables point into the key Secret mounts
 (templates/securitySignals/_keys.tpl, E0.14c #2639) unless a path override
 in main.securitySignals.keys is set. exportEnabled is the whole-feature gate
-of the signal stream on the audit export (E0.8a/E0.8b), default false.
+of the signal stream on the audit export (E0.8a/E0.8b), default true since
+E0.9b (#2634). securityContact is the out-of-band security contact mailed on
+every floor-type signal (E0.15b #2641), empty for none.
 
 A main.env entry of the same name is refused: two writers of one variable
 would leave the effective value to map order.
@@ -32,7 +34,7 @@ would leave the effective value to map order.
 {{- $env := .Values.main.env | default dict -}}
 {{- $mainDir := include "elitea.signalKeys.mainMountPath" . -}}
 {{- $sinks := include "elitea.signalKeys.sinkNames" . -}}
-{{- range $name := list "ELITEA_SECURITY_SIGNALS_ENABLED" "ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES" "ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS" "ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING" "ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE" "ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION" "ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY" "ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL" "ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_BATCH" "ELITEA_SECURITY_SIGNALS_AUTHENTICATED_BUDGET" "ELITEA_SECURITY_SIGNALS_PREAUTH_BUDGET" "ELITEA_SECURITY_SIGNALS_PREAUTH_TABLE_SIZE" "ELITEA_SECURITY_SIGNALS_PREAUTH_PREFIX_KEYS" "ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_KEY" "ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_PREFIX" "ELITEA_SECURITY_SIGNALS_ROW_CAP_KEYS" "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL" "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE" "ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE" "ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE" "ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE" "ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR" "ELITEA_SECURITY_SIGNALS_SINK_NAMES" -}}
+{{- range $name := list "ELITEA_SECURITY_SIGNALS_ENABLED" "ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES" "ELITEA_SECURITY_SIGNALS_COALESCING_WINDOW_SECONDS" "ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING" "ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE" "ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION" "ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY" "ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL" "ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_BATCH" "ELITEA_SECURITY_SIGNALS_AUTHENTICATED_BUDGET" "ELITEA_SECURITY_SIGNALS_PREAUTH_BUDGET" "ELITEA_SECURITY_SIGNALS_PREAUTH_TABLE_SIZE" "ELITEA_SECURITY_SIGNALS_PREAUTH_PREFIX_KEYS" "ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_KEY" "ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_PREFIX" "ELITEA_SECURITY_SIGNALS_ROW_CAP_KEYS" "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL" "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE" "ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE" "ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE" "ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE" "ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR" "ELITEA_SECURITY_SIGNALS_SINK_NAMES" "ELITEA_SECURITY_SIGNALS_SECURITY_CONTACT" -}}
 {{- if hasKey $env $name -}}
 {{- fail (printf "main.env.%s is set by main.securitySignals (ADR-0058 E0.10b): remove it from main.env and set the main.securitySignals key instead." $name) -}}
 {{- end -}}
@@ -59,17 +61,20 @@ ELITEA_SECURITY_SIGNALS_ROW_CAP_PER_PREFIX: {{ int ($r.perPrefix | default 100) 
 ELITEA_SECURITY_SIGNALS_ROW_CAP_KEYS: {{ int ($r.trackedKeys | default 16384) | toString | quote }}
 ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL: {{ printf "%ds" (int ($w.intervalSeconds | default 5)) | quote }}
 ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE: {{ printf "%ds" (int (ternary 10 $w.graceSeconds (kindIs "invalid" $w.graceSeconds))) | quote }}
-{{- /* The export gate. A main.env entry of the same name (the way the #2335
-       upgrade note said to set it before this key existed) still wins and is
-       rendered by the env map; exportEnabled: true beside a main.env entry
-       that is not "true" is refused. */}}
+{{- /* The export gate, on unless set to false. A main.env entry of the same
+       name (the way the #2335 upgrade note said to set it before this key
+       existed) still wins and is rendered by the env map; this line is then
+       left out, so the variable has one writer. exportEnabled: false beside
+       a main.env entry that is not "false" is refused: the operator turned
+       the export off and the old entry would keep it on. */}}
 {{- if hasKey $env "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED" }}
-{{- if and (eq (toString $s.exportEnabled) "true") (ne (get $env "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED" | toString) "true") }}
-{{- fail "main.securitySignals.exportEnabled is true but main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED says otherwise: remove the main.env entry and keep main.securitySignals.exportEnabled (ADR-0058 E0.8b)." }}
+{{- if and (eq (toString $s.exportEnabled) "false") (ne (get $env "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED" | toString) "false") }}
+{{- fail "main.securitySignals.exportEnabled is false but main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED says otherwise: remove the main.env entry and keep main.securitySignals.exportEnabled (ADR-0058 E0.9b)." }}
 {{- end }}
 {{- else }}
-ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED: {{ ternary "true" "false" (eq (toString $s.exportEnabled) "true") | quote }}
+ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED: {{ ternary "false" "true" (eq (toString $s.exportEnabled) "false") | quote }}
 {{- end }}
+ELITEA_SECURITY_SIGNALS_SECURITY_CONTACT: {{ $s.securityContact | default "" | quote }}
 ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE: {{ $k.hmacKeyFile | default (printf "%s/hmac-key.json" $mainDir) | quote }}
 ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE: {{ $k.signingKeyFile | default (printf "%s/signing-key.json" $mainDir) | quote }}
 ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE: {{ $k.gatewayPublicKeysFile | default (printf "%s/gateway-public-keys.json" $mainDir) | quote }}

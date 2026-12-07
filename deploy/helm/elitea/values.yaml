@@ -4875,10 +4875,11 @@ main:
   # Admin key, so the value here is the value. Do not also set these
   # variables in main.env: the render refuses that.
   securitySignals:
-    # The store switch (ELITEA_SECURITY_SIGNALS_ENABLED). Validated and
-    # recorded. Nothing turns the store off yet: E0.15a (#2561) applies it,
-    # together with platform.control_disabled for the change. false only
-    # logs a warning at start-up today.
+    # The store switch (ELITEA_SECURITY_SIGNALS_ENABLED). NOT HONOURED YET:
+    # false does not stop recording, every signal is still recorded, and
+    # elitea-main logs a warning at start-up. Applying it is #3317. When it
+    # goes from true to false between two starts, the start-up comparison
+    # (E0.15b #2641) raises platform.control_disabled (store_disabled).
     enabled: true
     # The recorded categories (ELITEA_SECURITY_SIGNALS_ENABLED_CATEGORIES,
     # boot default of the section key enabled_categories). Empty: every
@@ -4961,13 +4962,22 @@ main:
     # The whole-feature gate of the signal stream on the audit export
     # (ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED, ADR-0058 E0.8a/E0.8b). false:
     # no signal leaves on any sink, whatever a sink's own switch says
-    # (main.auditExport.signals.enabled for the environment sinks). true:
-    # each sink's switch decides. Default false until E0.9b (#2634). A
-    # main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED from before this key
-    # existed still wins over this key, also over false here (true here
-    # beside a main.env value that is not "true" is refused): remove such an
-    # entry before relying on this key to turn the export off.
-    exportEnabled: false
+    # (main.auditExport.signals.enabled for the environment sinks). true
+    # (the default since E0.9b #2634): each sink's switch decides, which is
+    # on for a fresh install and off for an upgrade until an operator turns
+    # it on. A main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED from before
+    # this key existed still wins over this key: remove such an entry to let
+    # this key decide. false here beside such an entry that is not "false"
+    # is refused.
+    exportEnabled: true
+    # The out-of-band security contact
+    # (ELITEA_SECURITY_SIGNALS_SECURITY_CONTACT, ADR-0058 decision 2, E0.15b
+    # #2641): one plain e-mail address that receives a mail for every
+    # floor-type signal (type, severity, time, project id and ids; no
+    # content), independent of notification routes. Empty: no mail. Needs
+    # outbound e-mail configured. elitea-main refuses to start on a value
+    # that is not one address.
+    securityContact: ""
     # The security signal keys (ADR-0058 decision 7, E0.14). The chart never
     # renders key material. A pre-install/pre-upgrade hook Job
     # (templates/securitySignals/, Argo CD PreSync) runs elitea-key-bootstrap,

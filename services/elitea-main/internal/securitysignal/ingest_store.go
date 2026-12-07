@@ -651,7 +651,10 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 		if err != nil {
 			return Row{}, Outcome{}, err
 		}
-		err = writeReference(ctx, sp, p.in.NoticeReference, row.ID, 0, at)
+		if err := writeReference(ctx, sp, p.in.NoticeReference, row.ID, 0, at); err != nil {
+			return Row{}, Outcome{}, err
+		}
+		err = i.queueContactMail(ctx, sp, p, row, e)
 		return row, Outcome{Withheld: withheld, WindowID: d.windowID, Dropped: notes.drops}, err
 	}()
 	if err == nil {
@@ -789,6 +792,9 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 	for n, j := range appendOf {
 		rowOf[j] = appended[n]
 		if err := writeReference(ctx, sp, freshPrepared[j].in.NoticeReference, appended[n].ID, 0, at); err != nil {
+			return fail(err)
+		}
+		if err := i.queueContactMail(ctx, sp, freshPrepared[j], appended[n], entries[j]); err != nil {
 			return fail(err)
 		}
 	}

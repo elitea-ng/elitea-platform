@@ -324,9 +324,7 @@ func TestSignalStreamIsBehindTheExportGate(t *testing.T) {
 				EnvOTLPEndpoint: h.otlpURL, EnvWebhookURL: h.hookURL, EnvWebhookKeysFile: keys,
 				EnvEgressAllowlist: "127.0.0.1",
 			}
-			if enabled {
-				env[EnvSecuritySignals] = "true"
-			}
+			env[EnvSecuritySignals] = strconv.FormatBool(enabled)
 			cfg, err := ConfigFromEnv(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
 			if err != nil {
 				t.Fatal(err)

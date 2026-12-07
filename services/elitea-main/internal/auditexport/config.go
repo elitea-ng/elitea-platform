@@ -42,8 +42,10 @@ const (
 	EnvMaxPermanent = "ELITEA_AUDIT_EXPORT_MAX_PERMANENT_ATTEMPTS"
 	EnvMetricsAddr  = "ELITEA_AUDIT_EXPORT_METRICS_ADDR"
 	// EnvSecuritySignals is the whole-feature gate of the signal stream
-	// (main.securitySignals.exportEnabled, ADR-0058 E0.8a): default false,
-	// and with it false no signal leaves on any sink.
+	// (main.securitySignals.exportEnabled, ADR-0058 E0.8a): default true
+	// since E0.9b (#2634), and with it false no signal leaves on any sink.
+	// Each sink's own switch still decides with it on (signals_switch.go):
+	// on for a fresh install, off for an upgrade until an operator says.
 	EnvSecuritySignals = "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED"
 	// EnvExpiryGrace is how long retention waits for an enabled sink that
 	// has not received an expired row before it deletes the row anyway,
@@ -88,7 +90,7 @@ type Config struct {
 	// first run.
 	RunStepsFromBeginning bool
 	// SecuritySignals exports the security signal ledger (the gate
-	// EnvSecuritySignals, default false).
+	// EnvSecuritySignals, default true).
 	SecuritySignals bool
 	// SignalsEnabled is ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED: the signal
 	// switch of the environment sinks when set, nil when unset (the sink
@@ -241,6 +243,9 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	default:
 		return fail(EnvRunStepsFrom, "must be now or beginning")
 	}
+	// The signal gate is on unless stated false (E0.9b #2634); with export
+	// off (above) it stays false, as nothing is exported.
+	cfg.SecuritySignals = true
 	if v := get(EnvSecuritySignals); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {

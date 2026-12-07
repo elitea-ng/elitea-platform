@@ -1589,7 +1589,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// confidence or above, floor-type and derived signals, to the holders of
 	// security.signals.view, bell and email, cap 20) seeded once (issue 2408,
 	// ADR-0058 E5.6a). No permission.
-	require.EqualValues(t, 338, Head(shared))
+	//
+	// 339: shared/0339_security_contact_mail_outbox.sql, the table
+	// elitea_runtime.security_contact_mail_outbox: one row per new ledger
+	// row of a floor type while the security contact is set, leased by the
+	// contact mail dispatcher and deleted once its mail was sent or its
+	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
+	// only. No permission.
+	require.EqualValues(t, 339, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

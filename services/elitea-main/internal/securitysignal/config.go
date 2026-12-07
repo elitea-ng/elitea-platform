@@ -26,6 +26,10 @@ import (
 	"time"
 )
 
+// SecurityContactEnv is the out-of-band security contact address
+// (main.securitySignals.securityContact); unset or empty: no contact mail.
+const SecurityContactEnv = "ELITEA_SECURITY_SIGNALS_SECURITY_CONTACT"
+
 // The environment variables of the boot configuration. Each is set by the
 // chart key named in its comment (deploy/helm/elitea values main.securitySignals).
 const (
@@ -173,10 +177,10 @@ const (
 
 // Config is the boot configuration, read and validated.
 type Config struct {
-	// Enabled is the store switch. Read and validated; nothing turns the
-	// store off before E0.15b (#2641), whose start-up digest raises
-	// platform.control_disabled (store_disabled) when it changes
-	// (StoreSwitchPending).
+	// Enabled is the store switch. Read and validated, and the start-up
+	// digest (boot_digest.go, E0.15b #2641) raises platform.control_disabled
+	// (store_disabled) when it goes off between boots; nothing turns the
+	// store off yet: #3317 (StoreSwitchPending).
 	Enabled bool
 	// EnabledCategories are the boot default of the section key
 	// enabled_categories, sorted, platform included.
@@ -205,10 +209,10 @@ type Config struct {
 	WindowSweepGrace    time.Duration
 }
 
-// StoreSwitchPending names the story that applies the store switch: the
-// switch is only a chart value, and seeing it change between boots needs
-// that story's start-up digest. The category switch is applied by ingest.
-const StoreSwitchPending = "E0.15b (#2641)"
+// StoreSwitchPending names the issue that applies the store switch: nothing
+// does yet, so false still records every signal. The start-up digest of
+// E0.15b (#2641) sees it change and raises store_disabled.
+const StoreSwitchPending = "#3317"
 
 // DefaultConfig is the boot configuration with nothing set.
 func DefaultConfig() Config {
