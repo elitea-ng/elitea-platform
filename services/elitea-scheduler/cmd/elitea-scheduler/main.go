@@ -388,6 +388,7 @@ func healthMetricsHandler(metrics *observability.Provider) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body bytes.Buffer
 		budgetwriteback.WriteMetricsText(&body)
+		securitysignalretention.WriteMetricsText(&body)
 		if err := metrics.WriteTextContext(r.Context(), &body); err != nil {
 			http.Error(w, "metrics unavailable", http.StatusInternalServerError)
 			return

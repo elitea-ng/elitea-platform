@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/budgetwriteback"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/securitysignalretention"
 )
 
 // The hand-written families of the health port: a rename is a breaking
@@ -23,6 +24,8 @@ var schedulerHandWrittenGolden = map[string]string{
 	"budget_writeback_dropped_total":   "counter",
 	"budget_writeback_num_ack_pending": "gauge",
 	"budget_writeback_num_redelivered": "gauge",
+	// ADR-0058 E0.16b (issue 2642).
+	"elitea_security_signal_partition_delete_unconfirmed_total": "counter",
 }
 
 // The server series, the same names as every other Go service's HTTP port.
@@ -150,19 +153,30 @@ func TestTheHealthPortServesTheServerSeries(t *testing.T) {
 	}
 	// The golden list: every hand-written family the scheduler writes, and
 	// what this scrape shows of it (the gauges only once a consumer is seen).
-	if len(budgetwriteback.MetricFamilies) != len(schedulerHandWrittenGolden) {
-		t.Fatalf("the write-back families are %v, the golden list %v", budgetwriteback.MetricFamilies, schedulerHandWrittenGolden)
+	handWritten := map[string]string{}
+	for name, kind := range budgetwriteback.MetricFamilies {
+		handWritten[name] = kind
+	}
+	for name, kind := range securitysignalretention.MetricFamilies {
+		handWritten[name] = kind
+	}
+	if len(handWritten) != len(schedulerHandWrittenGolden) {
+		t.Fatalf("the hand-written families are %v, the golden list %v", handWritten, schedulerHandWrittenGolden)
 	}
 	for name, kind := range schedulerHandWrittenGolden {
-		if budgetwriteback.MetricFamilies[name] != kind {
-			t.Errorf("hand-written %s: %q, golden %q", name, budgetwriteback.MetricFamilies[name], kind)
+		if handWritten[name] != kind {
+			t.Errorf("hand-written %s: %q, golden %q", name, handWritten[name], kind)
 		}
 	}
 	if types["budget_writeback_dropped_total"] != "counter" {
 		t.Error("the scrape lacks budget_writeback_dropped_total")
 	}
+	if types["elitea_security_signal_partition_delete_unconfirmed_total"] != "counter" {
+		t.Error("the scrape lacks elitea_security_signal_partition_delete_unconfirmed_total")
+	}
 	for name := range types {
-		if strings.HasPrefix(name, "budget_writeback_") && schedulerHandWrittenGolden[name] == "" {
+		if (strings.HasPrefix(name, "budget_writeback_") || strings.HasPrefix(name, "elitea_security_signal_")) &&
+			schedulerHandWrittenGolden[name] == "" {
 			t.Errorf("%s is not in the golden list", name)
 		}
 	}
