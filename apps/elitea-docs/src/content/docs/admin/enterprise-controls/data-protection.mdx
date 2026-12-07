@@ -1,9 +1,105 @@
 ---
 title: "Data protection"
-description: "How security signals limit personal data and stored content: what an excerpt may hold and how it is masked before it leaves Elitea."
+description: "For privacy officers: how people are told that security events are recorded, every field that can identify a person and what limits it, the identity modes and their limit, erasure and its exceptions, legal holds, and excerpts."
 ---
 
-A security signal describes an event without its content by default (the `metadata` content level). This page describes the controls that apply when a signal carries more than metadata. It grows with the privacy stories of ADR-0058 section 7.
+This page is for privacy officers. It says how Elitea tells people that security events are recorded, which fields of an exported event can identify a person and what limits each one, what the identity modes protect and what they do not, how erasure and legal holds work together, and what an excerpt may hold. It follows ADR-0058 section 7.
+
+Pseudonymous data is still personal data. The controls on this page lower the risk at a receiver. They do not replace a legal basis for the processing.
+
+## The sign-in security notice
+
+Both sign-in pages (the password page and the single sign-on page) show one sentence under the form. By default it reads:
+
+> Security events on this system are recorded and may be reported to your organisation's security team.
+
+- **Who owns the wording.** The sentence is configuration, and your organisation's legal function owns it. Change it in the admin console: **Configuration**, section **Security Signals**, field **Sign-in Security Notice** (`disclosure_text`). Each save is a `config.changed` security audit event that names the key.
+- **The rule.** Plain text, at most 500 characters, one paragraph, no markup. A save with an angle bracket, a line break or more than 500 characters is refused. The page shows the text as text: it cannot add a link, a style or a script.
+- **Empty shows nothing.** Save an empty value to show no notice.
+- **It is never dropped silently.** If the stored value cannot be read, or a stored value breaks the rule, the pages show the default sentence. A saved change shows within 15 seconds.
+- **Where it shows.** On the two sign-in pages that Elitea serves. The web, desktop and mobile apps all open these pages to sign in. The sentence is in English only, like the rest of the sign-in pages.
+
+## Fields that can identify a person
+
+The export envelope (the [audit event schema](/reference/audit-event-schema)) marks every property that can identify a person with `"x-personal": true`. This table lists each marked property, what it holds, and the control that limits it. A continuous integration test reads the list from the schema, so a newly marked property fails the docs build until it is in this table.
+
+| Field | What it holds | What limits it |
+| --- | --- | --- |
+| `tenant.project_id` | The project of the event. A personal project belongs to one person. | Not replaced in any mode: it is a join key (see [What pseudonymous mode does not protect](#what-pseudonymous-mode-does-not-protect)). Deleting a project deletes its signal partition. |
+| `actor.id` | The user id, a principal reference or an agent reference of whoever acted. | On a pseudonymous sink a person is a pseudonym. A person whose data is erased or pending erasure is `unknown` on every sink. |
+| `actor.email` | The e-mail address of the actor of an `admin_audit` event. | Dropped on a pseudonymous sink. The stored copy is a standing exception (`centry.audit_events`, below). |
+| `actor.chain` | The actor chain of a delegated call, as references, some of them users. | On a pseudonymous sink each user element is a pseudonym and any other element a keyed form. |
+| `target.id` | The target of the event. A target of type `user` is a person; a signal names a person target by their surrogate. | On a pseudonymous sink a person target is a pseudonym. |
+| `target.name` | The target's name: for a person, an account name; otherwise a device, token or group name. | Dropped on a pseudonymous sink. |
+| `correlation.correlation_id` | The run (execution) id. | Not replaced in any mode: it is a join key. The run's records follow their retention classes. |
+| `correlation.conversation_id` | The conversation the signal was reported in. | Not replaced in any mode: it is a join key. |
+| `signal.provenance.author` | The surrogate of the person who uploaded the content, wrote the skill or sent the message. | A pseudonym on a pseudonymous sink. After erasure the surrogate resolves to nobody. |
+| `signal.dedup_key` | A keyed hash that groups repeats of one finding. It covers the person's surrogate. | Keyed with the deployment key, so it cannot be recomputed from a user id. Re-keyed for each pseudonymous sink. |
+| `signal.folded` | Up to 20 event, run and conversation ids of the signals a summary replaced. | Not replaced in any mode: they are join keys. |
+| `details.execution_id` | The run of a `security_audit` decision. | Not replaced in any mode. The `security_audit` retention class. |
+| `details.invocation_id` | The invocation of a `security_audit` decision inside a run. | Not replaced in any mode. The `security_audit` retention class. |
+| `details.elevation.user_id` | The person elevated, or who signed in, on an `admin.elevation` event. | Dropped on a pseudonymous sink. |
+| `details.run_id` | The run of a `run_step` event. | Not replaced in any mode. The `step_record` retention class. |
+| `details.retrieval.query` | The query text of a retrieval step, as the agent or the person wrote it. | Sent as written in every mode. The `step_record` retention class. Leave the `run_step` stream off a sink that must not receive it. |
+
+**Client addresses.** The JSON envelope carries no client address. An `access.*` signal keeps the address in the ledger, shortened to its /24 (IPv4) or /48 (IPv6) after the ledger delay. An export format with an address field sends the shortened form unless `address_truncation` is `full`, and sends no address on a pseudonymous sink. A shortened address is still personal data: a /48 may be one organisation or one site. See [Client addresses on signals](/admin/enterprise-controls/audit-evidence-and-retention#client-addresses-on-signals).
+
+**What the ledger holds.** The signal ledger never holds a user id or an e-mail address. It names a person by a random surrogate, and the only link from the surrogate to the person is one mapping row. See [People in the signal ledger](/admin/enterprise-controls/audit-evidence-and-retention#people-in-the-signal-ledger-surrogates-and-keyed-digests).
+
+## Identity modes
+
+Each export sink has an identity mode:
+
+- `identified`: a person is sent as their user id, and as their e-mail address where the stream has it.
+- `pseudonymous`: a person is sent as a pseudonym, a keyed hash under the sink's own key. The same person has the same pseudonym on one sink and a different one on every other sink. The e-mail address and person names are dropped.
+
+The mode applies to every stream on the sink (`security_audit`, `admin_audit`, `run_step` and `security_signal`), not only to signals. The [pseudonymous identity mode](/reference/audit-event-schema#pseudonymous-identity-mode) section of the schema reference lists every field it changes.
+
+**The defaults.**
+
+- A platform sink is `identified` by default. A security team acts on an account, and joins an event to the identity provider's logs by user.
+- The two environment sinks (OTLP and the signed webhook) stay `identified`, so an upgrade does not change what an existing receiver gets.
+- No signal leaves Elitea until the operator turns the signal export on (`main.securitySignals.exportEnabled`).
+
+**How to change it.** The deployment default is the key `default_identity_mode` of the **Security Signals** configuration section, set at install time by the chart value `main.securitySignals.defaultIdentityMode`. A deployment under a works council agreement sets it to `pseudonymous`. A later release applies this default to new sinks (E0.9b); until then it is stored and validated. A sink's own mode is set on its sink record.
+
+## What pseudonymous mode does not protect
+
+These values are the same bytes on every sink, in every mode:
+
+- `event_id`;
+- `chain.hash` and the other `chain.*` fields;
+- the correlation ids (`correlation.correlation_id`, `correlation.conversation_id`, `correlation.trace_id`, `correlation.span_id`, `correlation.parent_span_id`);
+- the run and conversation ids in `signal.folded`;
+- `tenant.project_id`.
+
+They must be: a receiver removes duplicates by `event_id`, and an analyst opens a run from its correlation id. They are also join keys. A receiver that also holds an identified sink of the same deployment, has access to the admin console, or knows the conversation id of one case can join the pseudonymous stream to the people in it. Two pseudonymous sinks can be joined to each other on `event_id`, though neither learns a name from that.
+
+**Pseudonymous mode protects only against a receiver that has no identified source of the same deployment.** It does not make the data anonymous.
+
+## Erasure and its standing exceptions
+
+Deleting a person's account erases their security signals: the surrogate mapping row is deleted, and the signals then resolve to nobody, in every mode. This is erasure for signals only. Other stores can still name the person until their retention ends. [Erasure and standing exceptions](/admin/enterprise-controls/erasure-and-standing-exceptions) is the single list, with the retention class or setting that ends each exception and the default number of days. The stores it covers:
+
+- `gateway.llm_request_logs` and `gateway.guardrail_verdicts`: the user id in clear, joined to a signal by `event_id`. The `gateway_request_log` retention class ends it.
+- `elitea_runtime.egress_run_summaries`: keyed by the run, so it resolves through the run.
+- `elitea_runtime.run_steps`: the chained actor of each run, kept by design. The `step_record` retention class ends it.
+- `elitea_identity.security_audit_events`: the principal of each security audit event, in a hash chain that refuses every delete. Kept by design.
+- `centry.audit_events`: the e-mail address on admin audit rows written so far. The `admin_audit` retention class ends it.
+- `elitea_runtime.approval_ledger`, `elitea_runtime.audit_export_dead_letters` and `centry.notifications`: closed. The account delete removes the person from them.
+- Client telemetry window and `elitea_runtime.security_signal_reviews`: not built yet. Each is erased by the account delete once it exists.
+
+Copies that an export sink already received are the controller's to erase. Elitea cannot reach into a sink.
+
+## A legal hold wins over erasure
+
+A legal hold wins over erasure. While an active `user` hold names a person, deleting their account still removes the account, but the data the hold covers is kept until the hold is released. The person's signal mapping row is kept and marked as pending erasure. It serves the hold and nothing else: no sink, notification or identified export resolves it. On the first pass after the last such hold is released, the erasure finishes. A `project` or `agent` hold does not delay erasure: the held rows stay, and resolve to nobody.
+
+**A `user` hold keeps other people's signals too.** The ledger is kept and deleted by whole epochs. The platform partition holds every user's sign-in signals, so a `user` hold that pins an epoch of the platform partition also keeps the signals of every other person in that weekly epoch. The platform partition's epochs are one week long to bound this. See [Place and release a legal hold](/admin/enterprise-controls/audit-evidence-and-retention#place-and-release-a-legal-hold).
+
+## Two parties, or one person twice
+
+The `excerpt` content level needs two decisions: the platform administrator allows it, and the project's administrator turns it on for the project. In a deployment with one administrator, both are the same person, and the control is one decision made twice. Turning it on raises a `platform.sink_changed` signal, which reaches the security contact. If two-party control matters to you, give the two roles to different people.
 
 ## Excerpt level
 

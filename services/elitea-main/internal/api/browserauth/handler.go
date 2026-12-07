@@ -53,6 +53,9 @@ type loginPage struct {
 	Style  template.CSS
 	Script template.JS
 	Brand  loginBrand
+	// Disclosure is the security notice under the form (disclosure.go); ""
+	// shows none.
+	Disclosure string
 }
 
 type Flow interface {
@@ -96,6 +99,9 @@ type Config struct {
 	// Brand supplies the resolved brand pack the login page renders
 	// (branding.go). Nil renders the default presentation.
 	Brand BrandSource
+	// Disclosure supplies the security notice under the form
+	// (disclosure.go). Nil shows the default sentence.
+	Disclosure DisclosureSource
 }
 
 type Handler struct {
@@ -111,6 +117,7 @@ type Handler struct {
 	// reauthenticateTemplate is the password prompt (reauthenticate.go).
 	reauthenticateTemplate *template.Template
 	brand                  BrandSource
+	disclosure             *disclosureNotice
 }
 
 func NewHandler(
@@ -160,6 +167,7 @@ func NewHandler(
 		loginTemplate:          loginTemplate,
 		reauthenticateTemplate: reauthenticateTemplate,
 		brand:                  config.Brand,
+		disclosure:             newDisclosureNotice(config.Disclosure),
 	}, nil
 }
 
@@ -248,11 +256,12 @@ func (h *Handler) renderForm(writer http.ResponseWriter, request *http.Request) 
 	brand := h.loginBrand(request.Context())
 	var body bytes.Buffer
 	if err := h.loginTemplate.Execute(&body, loginPage{
-		Target: target,
-		Error:  hasQueryKey(request.URL.Query(), "error"),
-		Style:  authPageStyle(),
-		Script: authPageScript(),
-		Brand:  brand,
+		Target:     target,
+		Error:      hasQueryKey(request.URL.Query(), "error"),
+		Style:      authPageStyle(),
+		Script:     authPageScript(),
+		Brand:      brand,
+		Disclosure: h.disclosure.Text(request.Context()),
 	}); err != nil {
 		writeProblem(writer, http.StatusServiceUnavailable)
 		return

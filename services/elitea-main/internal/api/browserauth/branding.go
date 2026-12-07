@@ -367,12 +367,15 @@ func RenderLoginPreview(pack *v2branding.Pack) ([]byte, error) {
 	if pack != nil {
 		brand = loginBrandFromPack(pack)
 	}
+	// The preview shows the default security notice, so the layout matches
+	// the live page before any save.
 	var body bytes.Buffer
 	if err := page.Execute(&body, loginPage{
-		Target: "preview",
-		Style:  authPageStyle(),
-		Script: authPageScript(),
-		Brand:  brand,
+		Target:     "preview",
+		Style:      authPageStyle(),
+		Script:     authPageScript(),
+		Brand:      brand,
+		Disclosure: DefaultDisclosureText,
 	}); err != nil {
 		return nil, err
 	}
