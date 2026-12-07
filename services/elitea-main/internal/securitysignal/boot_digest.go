@@ -5,8 +5,9 @@ package securitysignal
 //
 // A chart value is not a database write, so changing one produces no
 // config.changed event, yet it can switch detection or a sink off. At
-// start-up Main fingerprints the effective configuration of the ADR (every
-// ELITEA_SECURITY_SIGNALS_* and ELITEA_AUDIT_EXPORT_* variable it reads) and
+// start-up Main fingerprints the effective configuration of the ADR (the
+// variables cmd/elitea-main lists: every ELITEA_SECURITY_SIGNALS_* one and
+// the ELITEA_AUDIT_EXPORT_* ones that change what leaves) and
 // compares the result with the one the last boot stored in
 // centry.platform_config (section security_signals_boot, key config_digest):
 //
@@ -121,8 +122,12 @@ type BootDigestResult struct {
 	HMACKeyRotated bool
 	// StoreDisabled: the store switch went from on to off.
 	StoreDisabled bool
-	// Raised counts the signals ingested.
+	// Raised counts the signals stored (a duplicate event id is not counted).
 	Raised int
+	// Deferred: the deployment key could not be read while the stored digest
+	// was keyed, so nothing was compared or stored; the next start with the
+	// key compares against the last keyed digest, so no change is lost.
+	Deferred bool
 
 	// controlBlind and sinkBlind: a secret of that plane was compared as
 	// present or absent only.
@@ -153,6 +158,9 @@ type bootDigestDoc struct {
 	Digest    string            `json:"digest"`
 	HMACKeyID string            `json:"hmac_key_id"`
 	Keys      map[string]string `json:"keys"`
+	// Generation counts the stored changes; it seeds the event ids, so a
+	// value changed back and forth is a new change every time.
+	Generation int64 `json:"generation"`
 }
 
 const bootDigestVersion = 1
@@ -209,11 +217,25 @@ ON CONFLICT (section, key) DO NOTHING`, BootDigestSection, BootDigestKey, string
 		if readable && stored.Digest == current.Digest {
 			return nil
 		}
+		if readable && stored.HMACKeyID != "" && current.HMACKeyID == "" {
+			// Without the key, secrets compare by presence only: storing
+			// that as the baseline would hide a secret or key replaced
+			// meanwhile. The missing key shows on posture and its metric.
+			res.Deferred = true
+			return nil
+		}
+		if readable {
+			current.Generation = stored.Generation + 1
+		}
+		next, err := json.Marshal(current)
+		if err != nil {
+			return fmt.Errorf("encode the digest: %w", err)
+		}
 		tag, err := tx.Exec(ctx, `
 UPDATE centry.platform_config
    SET value = $3::text::jsonb, updated_at = now() AT TIME ZONE 'UTC', updated_by = 'elitea-main'
  WHERE section = $1 AND key = $2 AND value = $4::text::jsonb`,
-			BootDigestSection, BootDigestKey, string(encoded), string(raw))
+			BootDigestSection, BootDigestKey, string(next), string(raw))
 		if err != nil {
 			return fmt.Errorf("store the digest: %w", err)
 		}
@@ -228,11 +250,19 @@ UPDATE centry.platform_config
 			return nil
 		}
 		compareBootDigests(stored, current, &res)
-		for _, in := range bootSignals(res, current.Digest, now()) {
-			if _, err := i.Ingest(ctx, tx, in); err != nil {
+		// The id seed holds the generation and both digests: a value turned
+		// off, back on and off again is a new change each time, never a
+		// duplicate; two replicas swapping the same generation race on the
+		// update above, and only one raises.
+		seed := strconv.FormatInt(current.Generation, 10) + "\x00" + stored.Digest + "\x00" + current.Digest
+		for _, in := range bootSignals(res, seed, now()) {
+			_, outcome, err := i.IngestWithOutcome(ctx, tx, in)
+			if err != nil {
 				return fmt.Errorf("raise %s: %w", in.Type, err)
 			}
-			res.Raised++
+			if !outcome.Duplicate {
+				res.Raised++
+			}
 		}
 		return nil
 	})

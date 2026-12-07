@@ -5,8 +5,9 @@ package auditexport
 // the default identified for existing sink rows, the mode source reads it
 // for the next batch, and the subject resolver gives one surrogate per user
 // and creates none for a deleted account, and an erasure applies to the
-// next batch. E0.9b (issue 2634): a mode change is audited and raises
-// platform.sink_changed in its transaction, and under a pseudonymous
+// next batch. E0.9b (issue 2634): a mode change is audited, a change to
+// identified raises platform.sink_changed in its transaction and a change to
+// pseudonymous (a narrowing) raises nothing, and under a pseudonymous
 // deployment default a change to identified without the re-identify
 // permission or without a reason is refused and changes nothing.
 
@@ -252,15 +253,9 @@ func TestIdentityModeChangeIsAuditedAndRaisesSinkChanged(t *testing.T) {
 	if n := identityAuditEvents(t, pool); n != 1 {
 		t.Fatalf("%d audit events of the change, want 1", n)
 	}
-	signals := signaltest.SignalsOf(t, pool, securitysignal.TypeSinkChanged)
-	if len(signals) != 1 {
-		t.Fatalf("%d platform.sink_changed rows, want 1", len(signals))
-	}
-	if signals[0].Severity != securitysignal.SeverityHigh {
-		t.Fatalf("platform.sink_changed severity %q, want high", signals[0].Severity)
-	}
-	if change, _ := signals[0].Label(securitysignal.LabelChange); change != SinkChangeIdentityPseudonymous {
-		t.Fatalf("change label %q", change)
+	// A narrowing raises nothing.
+	if n := sinkChangedRows(t, pool); n != 0 {
+		t.Fatalf("%d platform.sink_changed rows for a change to pseudonymous, want 0", n)
 	}
 	// Setting the mode the sink has writes nothing.
 	if _, err := svc.SetIdentityMode(ctx, id, IdentityPseudonymous, admin, ""); err != nil {
@@ -276,8 +271,15 @@ func TestIdentityModeChangeIsAuditedAndRaisesSinkChanged(t *testing.T) {
 	if n := identityAuditEvents(t, pool); n != 2 {
 		t.Fatalf("%d audit events after two changes, want 2", n)
 	}
-	if n := sinkChangedRows(t, pool); n < 1 {
-		t.Fatal("no platform.sink_changed after the change to identified")
+	signals := signaltest.SignalsOf(t, pool, securitysignal.TypeSinkChanged)
+	if len(signals) != 1 {
+		t.Fatalf("%d platform.sink_changed rows after the change to identified, want 1", len(signals))
+	}
+	if signals[0].Severity != securitysignal.SeverityHigh {
+		t.Fatalf("platform.sink_changed severity %q, want high", signals[0].Severity)
+	}
+	if change, _ := signals[0].Label(securitysignal.LabelChange); change != SinkChangeIdentityIdentified {
+		t.Fatalf("change label %q", change)
 	}
 }
 

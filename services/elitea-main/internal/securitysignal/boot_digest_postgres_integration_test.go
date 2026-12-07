@@ -354,3 +354,145 @@ func TestNoContactQueuesNoMail(t *testing.T) {
 		t.Fatalf("%d mail rows with no contact set", n)
 	}
 }
+
+// A value turned off, back on and off again raises every time: the event id
+// seed holds both digests, so the third change is no duplicate of the first.
+func TestBootDigestRaisesARepeatedChangeEveryTime(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	clock := newTestClock(time.Date(2026, 12, 7, 8, 0, 0, 0, time.UTC))
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), Now: clock.Now})
+	boot(t, ing, pool, baseBoot())
+	for n, b := range []bootConfig{baseBoot().with(CoalescingWindowEnv, "600"), baseBoot(), baseBoot().with(CoalescingWindowEnv, "600")} {
+		clock.Set(time.Date(2026, 12, 7, 9+n, 0, 0, 0, time.UTC))
+		if res := boot(t, ing, pool, b); !res.Swapped || res.Raised != 1 {
+			t.Fatalf("change %d: %+v", n, res)
+		}
+	}
+	if got := len(signalsOf(t, pool, TypeControlDisabled)); got != 3 {
+		t.Fatalf("%d platform.control_disabled for three changes, want 3", got)
+	}
+}
+
+// Without the deployment key, a start after a keyed digest compares and
+// stores nothing; the next start with the key raises what changed.
+func TestBootDigestDefersWithoutTheKey(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	keys := &rotatingKeys{keys: []DigestKey{{ID: "dk-1", Secret: bytes.Repeat([]byte("a"), 32), Created: time.Unix(1, 0)}}}
+	ing := NewIngester(IngesterConfig{Keys: keys})
+	boot(t, ing, pool, baseBoot())
+	before := storedDigest(t, pool)
+
+	keys.mu.Lock()
+	saved := keys.keys
+	keys.keys = nil
+	keys.mu.Unlock()
+	replaced := baseBoot()
+	replaced.files[bootWebhookKeys] = plantedSecret + "-replaced"
+	res := boot(t, ing, pool, replaced)
+	if !res.Deferred || res.Swapped || bootSignalCount(t, pool) != 0 {
+		t.Fatalf("a start without the key: %+v, %d signals", res, bootSignalCount(t, pool))
+	}
+	if !bytes.Equal(before, storedDigest(t, pool)) {
+		t.Fatal("a start without the key replaced the keyed digest")
+	}
+
+	keys.mu.Lock()
+	keys.keys = saved
+	keys.mu.Unlock()
+	res = boot(t, ing, pool, replaced)
+	if !res.Swapped || !slices.Contains(res.SinkKeys, "ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE#content") {
+		t.Fatalf("the next start with the key: %+v", res)
+	}
+}
+
+// failingContactMailer fails until ok is set.
+type failingContactMailer struct {
+	mu   sync.Mutex
+	ok   bool
+	sent int
+}
+
+func (f *failingContactMailer) SendContactMail(context.Context, ContactMail) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.ok {
+		return errors.New("relay unavailable")
+	}
+	f.sent++
+	return nil
+}
+
+func outboxRows(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.security_contact_mail_outbox`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// waitLease waits out a lease of the shortened step.
+func waitLease() { time.Sleep(50 * time.Millisecond) }
+
+func TestContactMailFailedSendIsRetriedThenAbandoned(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), ContactMail: true})
+	boot(t, ing, pool, baseBoot())
+	boot(t, ing, pool, baseBoot().with(CoalescingWindowEnv, "300"))
+	if n := outboxRows(t, pool); n != 1 {
+		t.Fatalf("%d mail rows, want 1", n)
+	}
+	mailer := &failingContactMailer{}
+	d := &ContactMailDispatcher{DB: pool, Mailer: mailer, LeaseStep: time.Millisecond}
+
+	if sent, failed, err := d.Dispatch(context.Background()); err != nil || sent != 0 || failed != 1 {
+		t.Fatalf("a failed send: %d sent, %d failed, %v", sent, failed, err)
+	}
+	if n := outboxRows(t, pool); n != 1 {
+		t.Fatalf("a failed send deleted the row (%d left)", n)
+	}
+	waitLease()
+	mailer.mu.Lock()
+	mailer.ok = true
+	mailer.mu.Unlock()
+	if sent, _, err := d.Dispatch(context.Background()); err != nil || sent != 1 {
+		t.Fatalf("the retry: %d sent, %v", sent, err)
+	}
+	if n := outboxRows(t, pool); n != 0 || mailer.sent != 1 {
+		t.Fatalf("after the retry: %d rows, %d mails", n, mailer.sent)
+	}
+
+	// A mail that never goes out is dropped after its last attempt.
+	boot(t, ing, pool, baseBoot().with(CoalescingWindowEnv, "900"))
+	down := &failingContactMailer{}
+	d = &ContactMailDispatcher{DB: pool, Mailer: down, LeaseStep: time.Millisecond}
+	for range MaxContactMailAttempts {
+		if _, _, err := d.Dispatch(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		waitLease()
+	}
+	if n := outboxRows(t, pool); n != 0 {
+		t.Fatalf("%d rows after the last attempt, want the mail dropped", n)
+	}
+	// A cancelled context leases nothing.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if sent, failed, err := d.Dispatch(ctx); sent+failed != 0 || err != nil {
+		t.Fatalf("a cancelled pass: %d sent, %d failed, %v", sent, failed, err)
+	}
+}
+
+// A mail that cannot be queued never fails the signal it belongs to.
+func TestContactMailQueueFailureKeepsTheSignal(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), ContactMail: true})
+	boot(t, ing, pool, baseBoot())
+	if _, err := pool.Exec(context.Background(), `DROP TABLE elitea_runtime.security_contact_mail_outbox`); err != nil {
+		t.Fatal(err)
+	}
+	res := boot(t, ing, pool, baseBoot().with(CoalescingWindowEnv, "300"))
+	if !res.Swapped || res.Raised != 1 || len(signalsOf(t, pool, TypeControlDisabled)) != 1 {
+		t.Fatalf("with no outbox the signal was not stored: %+v", res)
+	}
+}

@@ -3,8 +3,9 @@
 **What changes.**
 
 - At every start of the server, elitea-main compares the signal and export
-  configuration (every `ELITEA_SECURITY_SIGNALS_*` and `ELITEA_AUDIT_EXPORT_*`
-  variable; key and headers files by an HMAC of their content) with the one
+  configuration (every `ELITEA_SECURITY_SIGNALS_*` variable and the
+  `ELITEA_AUDIT_EXPORT_*` variables that change where audit data goes; key
+  and headers files by an HMAC of their content) with the one
   stored at the last start, in `centry.platform_config` section
   `security_signals_boot`. A change raises `platform.control_disabled`
   (`helm_value_changed`, `store_disabled`, `hmac_key_rotated`) or

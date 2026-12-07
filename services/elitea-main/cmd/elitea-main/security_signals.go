@@ -448,11 +448,24 @@ func securitySignalEraser() admin.SignalEraser {
 	return securitysignal.NewEraser(securitysignal.ErasureConfig{})
 }
 
+// bootDigestSinkVariables are the ELITEA_AUDIT_EXPORT_* variables that
+// change where audit data leaves to or how much of it leaves: the
+// destinations, their credentials, the egress allowlist and the stream
+// switches. Tuning values (batch size, interval, attempts, the metrics
+// address, the expiry grace) change neither and are left out, so changing
+// them raises no floor signal.
+var bootDigestSinkVariables = []string{
+	auditexport.EnvOTLPEndpoint, auditexport.EnvOTLPProtocol, auditexport.EnvOTLPHeadersFile,
+	auditexport.EnvWebhookURL, auditexport.EnvWebhookKeysFile, auditexport.EnvEgressAllowlist,
+	auditexport.EnvAuditEvents, auditexport.EnvAuditEventsFrom, auditexport.EnvRunSteps, auditexport.EnvRunStepsFrom,
+	auditexport.EnvSignalsEnabled,
+}
+
 // bootDigestVariables are the variables the start-up digest covers
 // (ADR-0058 E0.15b): every main.securitySignals variable, the key files and
-// directory (their content as a secret), the security contact, and every
-// ELITEA_AUDIT_EXPORT_* variable of the two environment sinks (the headers
-// and webhook key files as secrets). The deployment HMAC key file's content
+// directory (their content as a secret), the security contact, the export
+// gate, and the ELITEA_AUDIT_EXPORT_* variables of bootDigestSinkVariables
+// (the headers and webhook key files as secrets). The deployment HMAC key file's content
 // is covered by its key id (hmac_key_rotated), so only its path enters.
 func bootDigestVariables() []securitysignal.BootVariable {
 	var out []securitysignal.BootVariable
@@ -472,7 +485,8 @@ func bootDigestVariables() []securitysignal.BootVariable {
 	add(keys.SinkKeysDirEnv, securitysignal.BootSecretDir)
 	add(keys.SinkNamesEnv, securitysignal.BootValue)
 	add(securitysignal.SecurityContactEnv, securitysignal.BootValue)
-	for _, name := range auditexport.EnvNames {
+	add(auditexport.EnvSecuritySignals, securitysignal.BootValue)
+	for _, name := range bootDigestSinkVariables {
 		kind := securitysignal.BootValue
 		if name == auditexport.EnvOTLPHeadersFile || name == auditexport.EnvWebhookKeysFile {
 			kind = securitysignal.BootSecretFile

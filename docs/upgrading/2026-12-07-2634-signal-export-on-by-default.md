@@ -12,11 +12,13 @@
 - The chart no longer refuses `exportEnabled: true` beside a
   `main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` entry. Such an entry, from
   the #2335 upgrade note, still wins and is rendered once.
-- The console key `security_signals.default_identity_mode` is now applied: a
-  new operator or administrator sink starts `pseudonymous` when it is
-  `pseudonymous`, and a change of a sink to `identified` then needs the
-  permission `security.signals.reidentify` and a stated reason. The two
-  environment sinks stay `identified`.
+- The rules for the console key `security_signals.default_identity_mode`
+  are built in but not in force yet: nothing creates a sink or changes its
+  mode before the sink administration release (#2390). From then on, a new
+  operator or administrator sink starts `pseudonymous` when the key is
+  `pseudonymous`, and a change to `identified` needs the permission
+  `security.signals.reidentify` and a stated reason. The two environment
+  sinks stay `identified`.
 
 **Who is affected.** Every install that left `exportEnabled` unset (it was
 `false`). A fresh install now exports signals by default. An upgraded install

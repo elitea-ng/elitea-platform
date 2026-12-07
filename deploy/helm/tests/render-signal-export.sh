@@ -97,13 +97,15 @@ refuses() { # refuses <what> <pattern> <args...>
 }
 refuses "a main.env switch beside the value" "main.auditExport.signals.enabled" \
   --set main.auditExport.signals.enabled=true --set-string main.env.ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED=false
+refuses "exportEnabled false beside a main.env gate that is not false" "main.securitySignals.exportEnabled" \
+  --set main.securitySignals.exportEnabled=false --set-string main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED=true
 refuses "a main.env security contact" "main.env.ELITEA_SECURITY_SIGNALS_SECURITY_CONTACT" \
   --set-string main.env.ELITEA_SECURITY_SIGNALS_SECURITY_CONTACT=soc@example.test
 refuses "a security contact that is not one address" "securityContact" \
   --set-string 'main.securitySignals.securityContact=Security <soc@example.test>'
 refuses "a string switch" "signals" --set-string main.auditExport.signals.enabled=yes
 refuses "an unknown key under signals" "bogus" --set main.auditExport.signals.bogus=true
-ok "a main.env switch, a main.env contact, a contact that is no address, a non-boolean switch and an unknown key are refused"
+ok "a main.env switch, a main.env gate overriding exportEnabled false, a main.env contact, a contact that is no address, a non-boolean switch and an unknown key are refused"
 
 # The way the #2335 upgrade note set the gate before the chart key existed
 # keeps working: a main.env entry alone is rendered once, with its value.

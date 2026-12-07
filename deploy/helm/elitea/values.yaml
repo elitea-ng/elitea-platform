@@ -4967,7 +4967,8 @@ main:
     # on for a fresh install and off for an upgrade until an operator turns
     # it on. A main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED from before
     # this key existed still wins over this key: remove such an entry to let
-    # this key decide.
+    # this key decide. false here beside such an entry that is not "false"
+    # is refused.
     exportEnabled: true
     # The out-of-band security contact
     # (ELITEA_SECURITY_SIGNALS_SECURITY_CONTACT, ADR-0058 decision 2, E0.15b

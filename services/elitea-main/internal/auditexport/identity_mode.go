@@ -19,9 +19,12 @@ package auditexport
 // default a change to identified is a deliberate act on one sink: it needs
 // security.signals.reidentify and a stated reason, and is refused (changing
 // nothing) without either. Every change writes a config.changed security
-// audit event in the transaction of the change, marked so that the audit
-// observer (securitysignal.InstallAuditSignals) raises platform.sink_changed
-// (high) in the same transaction; the stated reason is kept in the admin
+// audit event in the transaction of the change. A change to identified (a
+// widening) is marked so that the audit observer
+// (securitysignal.InstallAuditSignals) raises platform.sink_changed (high)
+// in the same transaction; a change to pseudonymous narrows what the
+// receiver gets and raises nothing, as every narrowing
+// (securityaudit/sink_widened.go); the stated reason is kept in the admin
 // audit row of the change, never in the security audit event, which carries
 // codes only (ADR-0059 decision 6).
 //
@@ -214,11 +217,9 @@ const (
 	sinkResourceType              = "audit_export_sink"
 )
 
-// The platform.sink_changed change kinds of a sink's identity.
-const (
-	SinkChangeIdentityIdentified   = "identity_mode_identified"
-	SinkChangeIdentityPseudonymous = "identity_mode_pseudonymous"
-)
+// SinkChangeIdentityIdentified is the platform.sink_changed change kind of
+// a sink widened to identified.
+const SinkChangeIdentityIdentified = "identity_mode_identified"
 
 const sinkRecordSQL = `
 SELECT id::text, name, origin, COALESCE(project_id, 0), identity_mode, COALESCE(pseudonym_key_id, '')
@@ -294,13 +295,12 @@ UPDATE elitea_runtime.audit_export_sinks
  WHERE id::text = $1`, record.ID, mode); err != nil {
 			return fmt.Errorf("set the identity mode: %w", err)
 		}
-		change := SinkChangeIdentityPseudonymous
-		if mode == IdentityIdentified {
-			change = SinkChangeIdentityIdentified
-		}
+
 		event := sinkIdentityEvent(ActionSinkIdentityModeChanged, record, actor, reason,
 			"mode:"+mode, "previous_mode:"+record.Mode)
-		securityaudit.MarkSinkWidened(&event, change)
+		if mode == IdentityIdentified {
+			securityaudit.MarkSinkWidened(&event, SinkChangeIdentityIdentified)
+		}
 		if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
 			return fmt.Errorf("append the audit event: %w", err)
 		}

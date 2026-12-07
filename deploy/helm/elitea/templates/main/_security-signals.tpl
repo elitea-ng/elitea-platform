@@ -64,8 +64,14 @@ ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE: {{ printf "%ds" (int (ternary 10 $w.
 {{- /* The export gate, on unless set to false. A main.env entry of the same
        name (the way the #2335 upgrade note said to set it before this key
        existed) still wins and is rendered by the env map; this line is then
-       left out, so the variable has one writer. */}}
-{{- if not (hasKey $env "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED") }}
+       left out, so the variable has one writer. exportEnabled: false beside
+       a main.env entry that is not "false" is refused: the operator turned
+       the export off and the old entry would keep it on. */}}
+{{- if hasKey $env "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED" }}
+{{- if and (eq (toString $s.exportEnabled) "false") (ne (get $env "ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED" | toString) "false") }}
+{{- fail "main.securitySignals.exportEnabled is false but main.env.ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED says otherwise: remove the main.env entry and keep main.securitySignals.exportEnabled (ADR-0058 E0.9b)." }}
+{{- end }}
+{{- else }}
 ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED: {{ ternary "false" "true" (eq (toString $s.exportEnabled) "false") | quote }}
 {{- end }}
 ELITEA_SECURITY_SIGNALS_SECURITY_CONTACT: {{ $s.securityContact | default "" | quote }}
