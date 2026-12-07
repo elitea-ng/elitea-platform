@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/peer"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
 
 // errNoIdentity is a peer certificate that names no single workload identity.
@@ -25,6 +26,18 @@ var errNoIdentity = errors.New("the client certificate names no single workload 
 // spiffe:// URI of a certificate with exactly one URI SAN.
 type Allowlist struct {
 	identities map[string]struct{}
+	// signals receives each refusal as an edge identity refusal (ADR-0058
+	// E2.4c, #2362); nil publishes nothing.
+	signals *signalpub.Publisher
+}
+
+// WithSignals returns the allowlist publishing each refusal it answers
+// (Unauthenticated: peer_unverified; PermissionDenied: peer_not_allowed) as
+// an access.authn_failed, folded per reason and client key per second on the
+// volume stream. The publish never blocks and never changes the answer.
+func (a Allowlist) WithSignals(p *signalpub.Publisher) Allowlist {
+	a.signals = p
+	return a
 }
 
 // ParseAllowlist parses a comma-separated identity list (GATEWAY_GRPC_CLIENTS).
@@ -60,9 +73,12 @@ func validIdentity(value string) bool {
 }
 
 // authorize admits the verified peer of ctx when its identity is listed.
-func (a Allowlist) authorize(ctx context.Context) error {
+// method is the called method (its route in a refusal's signal). Every
+// refusal it answers goes through refused, which publishes its signal.
+func (a Allowlist) authorize(ctx context.Context, method string) error {
 	identity, err := verifiedPeerIdentity(ctx)
 	if err != nil {
+		a.refused(ctx, signalpub.EdgeReasonPeerUnverified, method)
 		return gatewaycodes.Refusal{
 			GRPCCode:  codes.Unauthenticated,
 			ErrorCode: gatewaycodes.CodeUnauthenticated,
@@ -72,6 +88,7 @@ func (a Allowlist) authorize(ctx context.Context) error {
 		}.GRPCStatus("").Err()
 	}
 	if _, ok := a.identities[identity]; !ok {
+		a.refused(ctx, signalpub.EdgeReasonPeerNotAllowed, method)
 		return gatewaycodes.Refusal{
 			GRPCCode:  codes.PermissionDenied,
 			ErrorCode: gatewaycodes.CodeForbidden,
@@ -83,10 +100,28 @@ func (a Allowlist) authorize(ctx context.Context) error {
 	return nil
 }
 
+// refused publishes the signal of one refusal: the reason, the method and
+// the client key of the socket peer. It holds no certificate or identity
+// text.
+func (a Allowlist) refused(ctx context.Context, reason, method string) {
+	if a.signals == nil {
+		return
+	}
+	remote := ""
+	if info, ok := peer.FromContext(ctx); ok && info != nil && info.Addr != nil {
+		remote = info.Addr.String()
+	}
+	a.signals.PublishEdgeRefusal(signalpub.EdgePlaneGRPC, reason, method, remote)
+}
+
 // UnaryInterceptor and StreamInterceptor run authorize before any handler.
 func (a Allowlist) UnaryInterceptor() grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, request any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		if err := a.authorize(ctx); err != nil {
+	return func(ctx context.Context, request any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		method := ""
+		if info != nil {
+			method = info.FullMethod
+		}
+		if err := a.authorize(ctx, method); err != nil {
 			return nil, err
 		}
 		return handler(ctx, request)
@@ -94,8 +129,12 @@ func (a Allowlist) UnaryInterceptor() grpc.UnaryServerInterceptor {
 }
 
 func (a Allowlist) StreamInterceptor() grpc.StreamServerInterceptor {
-	return func(server any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-		if err := a.authorize(stream.Context()); err != nil {
+	return func(server any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		method := ""
+		if info != nil {
+			method = info.FullMethod
+		}
+		if err := a.authorize(stream.Context(), method); err != nil {
 			return err
 		}
 		return handler(server, stream)

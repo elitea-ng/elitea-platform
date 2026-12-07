@@ -372,7 +372,8 @@
                 "attachment",
                 "skill",
                 "participant_message",
-                "subagent_brief"
+                "subagent_brief",
+                "egress"
               ],
               "description": "Where the content came from."
             },
