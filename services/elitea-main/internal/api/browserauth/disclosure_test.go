@@ -102,7 +102,9 @@ func TestSignInPagesShowTheDefaultWhenNothingIsConfiguredOrTheStoreFails(t *test
 func TestSignInPagesShowNoParagraphWhenTheNoticeIsEmptied(t *testing.T) {
 	for name, render := range signInPages {
 		body := render(t, &disclosureStub{text: ""})
-		if strings.Contains(body, "security-notice") {
+		// The page inlines auth.css, whose `.security-notice` rule is always
+		// there: look for the paragraph itself, not the class name.
+		if strings.Contains(body, `<p class="security-notice"`) || strings.Contains(body, `data-testid="security-notice"`) {
 			t.Errorf("%s shows a notice paragraph for an emptied setting", name)
 		}
 	}
