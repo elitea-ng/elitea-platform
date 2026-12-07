@@ -61,7 +61,7 @@ export interface HttpConfig {
 
 /** @public Wave-1 surface: consumed by S4/S6 endpoint modules and R2. */
 export type HttpFailure =
-  | { kind: 'http'; status: number; url: string; body: unknown }
+  | { kind: 'http'; status: number; url: string; body: unknown; /** `X-Elitea-Support-Ref`, else the body's `support_ref` (supportRef.ts). */ supportRef?: string | undefined }
   /** `refusal` is the server's own name for the check that refused it (see `credentialRefusalCode`); absent when the 401 named nothing. */
   | { kind: 'auth'; status: number; url: string; refusal?: string | undefined }
   | { kind: 'network'; url: string; message: string; cause: unknown }
@@ -138,6 +138,7 @@ import {
   sessionExpiredLoginUrl,
   surfacedRefusalBody,
 } from './reauth-policy';
+import { httpFailure } from './supportRef';
 
 /* ── behaviour 1: credentials resolution ─────────────────────────────────── */
 
@@ -246,7 +247,7 @@ async function toResult<T>(response: Response, read: Pick<HttpRequestOptions, 'b
     }
   }
   if (!response.ok) {
-    return failure({ kind: 'http', status: response.status, url: response.url, body });
+    return failure(httpFailure(response, body));
   }
   return { ok: true, status: response.status, data: body as T, headers: response.headers };
 }
@@ -280,7 +281,7 @@ async function expiredSessionRefusal<T>(
 async function authRefusal<T>(response: Response): Promise<HttpResult<T>> {
   const resourceAuth = await surfacedRefusalBody(response);
   if (resourceAuth !== undefined) {
-    return failure({ kind: 'http', status: response.status, url: response.url, body: resourceAuth });
+    return failure(httpFailure(response, resourceAuth));
   }
   return sessionFailure<T>(response);
 }
@@ -296,7 +297,6 @@ async function sessionFailure<T>(response: Response): Promise<HttpResult<T>> {
 }
 
 /* ── factory ─────────────────────────────────────────────────────────────── */
-
 export function createHttpClient(cfg: HttpConfig): HttpClient {
   if (typeof cfg.baseUrl !== 'string' || cfg.baseUrl === '') {
     throw new TypeError('http: HttpConfig.baseUrl is required'); // programmer error
@@ -339,7 +339,7 @@ export function createHttpClient(cfg: HttpConfig): HttpClient {
       // failure — surface its body instead of burning it on a re-auth.
       const resourceAuth = await surfacedRefusalBody(response);
       if (resourceAuth !== undefined) {
-        return failure({ kind: 'http', status: response.status, url: response.url, body: resourceAuth });
+        return failure(httpFailure(response, resourceAuth));
       }
       // Behaviour 2: a real 401 is the PRIMARY signal, redirect-sniff the
       // secondary one; both funnel into the same single-flight re-auth.

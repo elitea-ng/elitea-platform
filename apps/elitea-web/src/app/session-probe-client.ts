@@ -7,6 +7,7 @@
  */
 import { buildExpiryLoginUrl } from '@/shared/api/auth/login-redirect';
 import { createHttpClient, type HttpClient } from '@/shared/api/http';
+import { clientTraceContextEnabled } from '@/shared/config';
 
 /**
  * THE PRIMARY SESSION CHECK, and the only client in this app that navigates.
@@ -24,6 +25,7 @@ import { createHttpClient, type HttpClient } from '@/shared/api/http';
 export function createProbeClient(navigate: (url: string) => void): HttpClient {
   return createHttpClient({
     baseUrl: '/',
+    tracingEnabled: clientTraceContextEnabled(),
     onSessionExpired: (loginUrl) => {
       navigate(buildExpiryLoginUrl(loginUrl, window.location.pathname + window.location.search));
     },

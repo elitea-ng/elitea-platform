@@ -16961,6 +16961,28 @@ components:
         The Users tab's list. Source — internal/api/v2/analytics/handler.go's
         Users.
 
+    AnalyticsUserDailyPoint:
+      type: object
+      required: [date, llm]
+      properties:
+        date:
+          type: string
+          description: The UTC day, YYYY-MM-DD.
+        llm:
+          type: integer
+          description: >
+            The person's completed model calls that day, with the calls of
+            unattended runs left out (the Users tab's filter).
+        tool:
+          type: integer
+          description: >
+            The person's tool calls that day. ABSENT when
+            tool_dimension_available is false, so an unrecorded series is not
+            drawn as zero.
+      description: >
+        One UTC day of one person's activity
+        (internal/domain/analytics/types.go UserDailyPoint, ADR-0058 E10.6).
+
     AnalyticsDetailEnvelope:
       type: object
       # `kpis` is NOT required, and never was emitted: all three detail branches
@@ -16970,7 +16992,12 @@ components:
       # contract asserted a block no server has ever sent.
       required: [entity_name, daily_usage]
       properties:
-        entity_name: { type: string }
+        entity_name:
+          type: string
+          description: >
+            The entity's display name. On the users detail branch: the
+            person's name, else their email; empty only when the identity
+            table is absent on the database.
         kpis: { $ref: '#/components/schemas/AnalyticsKpis' }
         users:
           type: array
@@ -16980,43 +17007,70 @@ components:
               NOTE(W2): always empty in the current stub
               (internal/api/v2/analytics/handler.go:83, 108) — Channel-B
               fixture required before elements are typed (M1).
+        agent_dimension_available:
+          type: boolean
+          description: >
+            Present on the agents and users detail branches. On the users
+            branch it decides whether an `agents` key appears at all: false
+            when the request log carries no execution id (shared migration
+            0100) or the project's window has no call attributable to an
+            agent run. It does NOT mean "the person used no agent".
         agents:
           type: array
-          items:
-            type: object
-            x-elitea-passthrough: >-
-              NOTE(W2): always empty (analytics/handler.go:109, 133) — see users.
+          items: { $ref: '#/components/schemas/AgentAnalytics' }
+          description: >
+            The users detail branch publishes the agents the person's model
+            calls were made for when agent_dimension_available is true, and NO
+            key at all when it is false; present and empty is a measurement
+            (the person ran no agent). The tools detail branch answers an
+            empty array here.
         tool_dimension_available:
           type: boolean
           description: >
-            Present on the agents and tools detail branches. It is READ rather
-            than hardcoded false since issue 618 gave the dimension a producer,
-            and it decides whether a `tools` key appears at all.
+            Present on the agents, tools and users detail branches. It is READ
+            rather than hardcoded false since issue 618 gave the dimension a
+            producer, and it decides whether a `tools` key appears at all.
         tools:
           type: array
           items: { $ref: '#/components/schemas/ToolAnalytics' }
           description: >
-            The agents detail branch publishes the window's tool rows when
-            tool_dimension_available is true, and NO key at all when it is
-            false. They are the PROJECT's tools, not the requested agent's:
+            Published when tool_dimension_available is true, and NO key at all
+            when it is false. On the agents detail branch they are the
+            PROJECT's tools, not the requested agent's:
             elitea_runtime.tool_call_records carries the project and the
             producing row, not the agent that composed the turn, so a per-agent
             split would need a correlation that does not exist and is not faked.
-            The users detail branch still answers an empty array here — its own
-            sibling lists are unbuilt.
+            On the users detail branch they are the tools run for the person
+            (actor_user_id); an agent turn's inner tool call records no person
+            and is not counted there.
         daily_usage:
           type: array
-          items:
-            type: object
-            x-elitea-passthrough: >-
-              NOTE(W2): always empty (analytics/handler.go:85, 110, 135) — see users.
+          items: { $ref: '#/components/schemas/AnalyticsUserDailyPoint' }
+          description: >
+            One row per UTC day with activity on the users detail branch
+            (analytics/handler.go usersDetail, domain UserDailyPoint). The
+            agents and tools detail branches answer an empty array.
       description: >
-        NOTE(W2): detail envelope, internal/api/v2/analytics/handler.go:76-87
-        (agents: users+tools), :101-112 (tools: users+agents), :126-137
-        (users: agents+tools). The pair of sibling arrays differs per entity,
-        so the three sibling arrays (users/agents/tools) are declared
-        optional; daily_usage is required — every variant emits it (:85,
-        :110, :135).
+        NOTE(W2): detail envelope of internal/api/v2/analytics/handler.go:
+        agents (users+tools), tools (users+agents), users (agents+tools,
+        ADR-0058 E10.6). The pair of sibling arrays differs per entity, so the
+        three sibling arrays (users/agents/tools) are declared optional;
+        daily_usage is required — every variant emits it.
+      example:
+        entity_name: Ada Lovelace
+        agent_dimension_available: false
+        tool_dimension_available: true
+        tools:
+          - toolkit_id: "3"
+            toolkit_name: ""
+            tool_name: list_issues
+            run_count: 2
+            error_count: 0
+            avg_duration_ms: 200.0
+            error_rate: 0.0
+        daily_usage:
+          - { date: "2026-08-19", llm: 0, tool: 1 }
+          - { date: "2026-08-20", llm: 2, tool: 1 }
 
     # ---- Public applications / marketplace -------------------------------------
     PublicApplicationTag:
@@ -35794,6 +35848,13 @@ paths:
         `params.set('user_id', String(userId))`) — so the SPA's detail calls
         DO receive the detail envelope. Without user_id the handler falls
         through to the {items} list shape.
+
+        The detail (ADR-0058 E10.6) is the person's own activity in the
+        window: model calls per UTC day, the tools run for them, the agents
+        their calls were made for, and their display name. A dimension this
+        deployment did not record for the window is stated with a false
+        `*_dimension_available` flag and no list key, never as an empty list.
+        A `user_id` that is not a positive integer answers 400 `bad_user_id`.
       tags: [analytics]
       parameters:
         - name: user_id
@@ -35816,6 +35877,7 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/AnalyticsDetailEnvelope'
                   - $ref: '#/components/schemas/AnalyticsUsersList'
+        '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
 

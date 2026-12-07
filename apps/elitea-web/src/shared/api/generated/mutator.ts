@@ -122,6 +122,11 @@ export class EliteaApiError extends Error {
     this.failure = failure;
     this.request = request;
   }
+
+  /** The server's support reference for this failure (`X-Elitea-Support-Ref`, ADR-0058 E8.13a), shown and copied only. */
+  get supportRef(): string | undefined {
+    return this.failure.kind === 'http' ? this.failure.supportRef : undefined;
+  }
 }
 
 /** A write as the mutator received it: enough to send it again. */

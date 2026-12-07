@@ -41,13 +41,12 @@ import { DetailHeader } from './components/DetailHeader';
  * revision of this file called the shared component here too, which
  * silently reshaped the baseline's per-type breakdown into that generic
  * events-vs-errors chart and introduced an `errors` series the baseline
- * User Detail chart never had (this unit's confirmed finding). Like every
- * other array on `AnalyticsDetailEnvelope`, `daily_usage` is a
- * `zod.looseObject({})` the Go handler hardcodes to `[]` today (see
- * `lib/looseRecord.ts`'s header) — reading `llm`/`tool`/`chat`/`agent`
- * fields off it is exactly as speculative/forward-compatible as the shared
- * component reading `events`/`errors` off the same kind of row for its own
- * screens; neither is backed by a real populated field yet.
+ * User Detail chart never had (this unit's confirmed finding). Since
+ * ADR-0058 E10.6 (issue 2478) the server fills `daily_usage` with `llm`
+ * and, when tool calls are recorded, `tool`; it sends no `chat`/`agent`
+ * count, so only the series present in the rows are drawn
+ * (`presentSeries`). `tools`/`agents` are absent when the dimension is not
+ * recorded, which the lists show as such rather than as "No tool usage".
  *
  * DROPPED vs. the baseline: the "Models Used" card. Unlike the
  * users/tools/agents siblings (real, if currently-empty,
@@ -140,6 +139,31 @@ export function dailyActivityPoints(rows: readonly Readonly<Record<string, unkno
   }));
 }
 
+interface DailySeries {
+  readonly key: Exclude<keyof DailyActivityPoint, 'date'>;
+  readonly axis: 'left' | 'right';
+  readonly label: () => string;
+  readonly color: (theme: Theme) => string;
+}
+
+/** The four series, in the baseline's order, axes and colours. */
+const DAILY_SERIES: readonly DailySeries[] = [
+  { key: 'llm', axis: 'left', label: () => t('analytics.userDetail.seriesLlm', 'LLM'), color: (theme) => theme.vars.palette.status.draft },
+  { key: 'tool', axis: 'left', label: () => t('analytics.userDetail.seriesTool', 'Tool'), color: (theme) => theme.vars.palette.status.published },
+  { key: 'chat', axis: 'right', label: () => t('analytics.userDetail.seriesChat', 'Chat Msg'), color: (theme) => theme.vars.palette.status.userApproval },
+  { key: 'agent', axis: 'right', label: () => t('analytics.userDetail.seriesAgent', 'Agent'), color: (theme) => theme.vars.palette.status.onModeration },
+];
+
+/**
+ * The series the server actually sent. A series no row carries is not
+ * recorded (the server omits `tool` when the tool dimension is not recorded,
+ * and sends no `chat`/`agent` count at all), so it is not drawn: a line at
+ * zero would claim a measurement nobody made (issue 2478).
+ */
+export function presentSeries(rows: readonly Readonly<Record<string, unknown>>[]): ReadonlySet<string> {
+  return new Set(DAILY_SERIES.filter((series) => rows.some((row) => typeof row[series.key] === 'number')).map((series) => series.key));
+}
+
 interface DailyActivityChartProps {
   readonly rows: readonly Readonly<Record<string, unknown>>[];
 }
@@ -155,6 +179,7 @@ function DailyActivityChart({ rows }: DailyActivityChartProps): ReactNode {
   const axisStroke = theme.vars.palette.text.primary;
   const axisTickStyle = { fill: axisStroke, fontSize: theme.typography.labelSmall.fontSize };
   const points = useMemo(() => dailyActivityPoints(rows), [rows]);
+  const present = useMemo(() => presentSeries(rows), [rows]);
 
   if (points.length === 0) return null;
 
@@ -199,46 +224,19 @@ function DailyActivityChart({ rows }: DailyActivityChartProps): ReactNode {
               tickLine={{ stroke: axisStroke }}
             />
             <RechartsTooltip content={<ChartTooltip />} />
-            <Area
-              yAxisId="left"
-              type="monotone"
-              dataKey="llm"
-              name={t('analytics.userDetail.seriesLlm', 'LLM')}
-              stroke={theme.vars.palette.status.draft}
-              fill={theme.vars.palette.status.draft}
-              fillOpacity={0.15}
-              strokeWidth={2}
-            />
-            <Area
-              yAxisId="left"
-              type="monotone"
-              dataKey="tool"
-              name={t('analytics.userDetail.seriesTool', 'Tool')}
-              stroke={theme.vars.palette.status.published}
-              fill={theme.vars.palette.status.published}
-              fillOpacity={0.1}
-              strokeWidth={2}
-            />
-            <Area
-              yAxisId="right"
-              type="monotone"
-              dataKey="chat"
-              name={t('analytics.userDetail.seriesChat', 'Chat Msg')}
-              stroke={theme.vars.palette.status.userApproval}
-              fill={theme.vars.palette.status.userApproval}
-              fillOpacity={0.1}
-              strokeWidth={2}
-            />
-            <Area
-              yAxisId="right"
-              type="monotone"
-              dataKey="agent"
-              name={t('analytics.userDetail.seriesAgent', 'Agent')}
-              stroke={theme.vars.palette.status.onModeration}
-              fill={theme.vars.palette.status.onModeration}
-              fillOpacity={0.1}
-              strokeWidth={2}
-            />
+            {DAILY_SERIES.filter((series) => present.has(series.key)).map((series) => (
+              <Area
+                key={series.key}
+                yAxisId={series.axis}
+                type="monotone"
+                dataKey={series.key}
+                name={series.label()}
+                stroke={series.color(theme)}
+                fill={series.color(theme)}
+                fillOpacity={series.key === 'llm' ? 0.15 : 0.1}
+                strokeWidth={2}
+              />
+            ))}
           </AreaChart>
         </ResponsiveContainer>
       </Box>
@@ -249,13 +247,15 @@ function DailyActivityChart({ rows }: DailyActivityChartProps): ReactNode {
 interface DotListProps {
   readonly title: string;
   readonly subtitle: string;
-  readonly rows: readonly Readonly<Record<string, unknown>>[];
+  /** `undefined` when the server says the dimension is not recorded for the window. */
+  readonly rows: readonly Readonly<Record<string, unknown>>[] | undefined;
   readonly nameField: string;
   readonly countField: string;
   readonly emptyText: string;
+  readonly unavailableText: string;
 }
 
-function DotList({ title, subtitle, rows, nameField, countField, emptyText }: DotListProps): ReactNode {
+function DotList({ title, subtitle, rows = [], nameField, countField, emptyText }: Omit<DotListProps, 'unavailableText'>): ReactNode {
   return (
     <Box sx={cardSx}>
       <Typography
@@ -305,6 +305,22 @@ function DotList({ title, subtitle, rows, nameField, countField, emptyText }: Do
   );
 }
 
+/**
+ * A dimension the server did not record (its key absent, its
+ * `*_dimension_available` flag false) shows its own "not recorded" text;
+ * "No tool usage" is kept for a recorded, empty list (issue 2478).
+ */
+function DimensionList({ unavailableText, ...props }: DotListProps): ReactNode {
+  if (props.rows !== undefined) return <DotList {...props} />;
+  return (
+    <DotList
+      {...props}
+      subtitle=""
+      emptyText={unavailableText}
+    />
+  );
+}
+
 function AnalyticsUserDetailedImpl({
   projectId,
   userId,
@@ -318,9 +334,6 @@ function AnalyticsUserDetailedImpl({
   if (isFetching) return <DetailLoading />;
   if (data === undefined) return <DetailEmpty />;
 
-  const tools = data.tools ?? [];
-  const agents = data.agents ?? [];
-
   return (
     <Box sx={contentSx}>
       <DetailHeader
@@ -330,21 +343,23 @@ function AnalyticsUserDetailedImpl({
       <AnalyticsKpiRow kpis={data.kpis} />
       <DailyActivityChart rows={data.daily_usage} />
       <Box sx={listsGridSx}>
-        <DotList
+        <DimensionList
           title={t('analytics.userDetail.toolsTitle', 'Tools Used')}
-          subtitle={t('analytics.userDetail.toolsSubtitle', '{{count}} tools', { count: tools.length })}
-          rows={tools}
+          subtitle={t('analytics.userDetail.toolsSubtitle', '{{count}} tools', { count: data.tools?.length ?? 0 })}
+          rows={data.tools}
           nameField="tool_name"
-          countField="calls"
+          countField="run_count"
           emptyText={t('analytics.userDetail.toolsEmpty', 'No tool usage')}
+          unavailableText={t('analytics.userDetail.toolsNotRecorded', 'Tool calls are not recorded for this period.')}
         />
-        <DotList
+        <DimensionList
           title={t('analytics.userDetail.agentsTitle', 'Agents Used')}
-          subtitle={t('analytics.userDetail.agentsSubtitle', '{{count}} agents', { count: agents.length })}
-          rows={agents}
-          nameField="entity_name"
-          countField="runs"
+          subtitle={t('analytics.userDetail.agentsSubtitle', '{{count}} agents', { count: data.agents?.length ?? 0 })}
+          rows={data.agents}
+          nameField="name"
+          countField="run_count"
           emptyText={t('analytics.userDetail.agentsEmpty', 'No agent activity')}
+          unavailableText={t('analytics.userDetail.agentsNotRecorded', 'Agent runs are not recorded for model calls in this period.')}
         />
       </Box>
     </Box>

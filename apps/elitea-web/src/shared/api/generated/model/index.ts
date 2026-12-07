@@ -203,6 +203,7 @@ export * from "./analyticsRunUser.zod";
 export * from "./analyticsToolsList.zod";
 export * from "./analyticsUsageEstimate.zod";
 export * from "./analyticsUsageFigures.zod";
+export * from "./analyticsUserDailyPoint.zod";
 export * from "./analyticsUsersList.zod";
 export * from "./appealAgentWorkforceProposalBody.zod";
 export * from "./application.zod";
