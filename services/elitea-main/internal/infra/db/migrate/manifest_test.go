@@ -1529,6 +1529,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// insert raises platform.chain_broken (issue 2395, ADR-0058 E4.8a). No
 	// permission.
 	//
+	// 323: shared/0323_security_signal_trace_id.sql, the nullable column
+	// elitea_runtime.security_signals.trace_id (a W3C trace id, checked to
+	// its form, no default, not backfilled): a queryable copy of
+	// correlation.trace_id outside the chained form, which the append-only
+	// trigger of 0294 does not cover (issue 2696, ADR-0058 E8.24). No table,
+	// no index, no trigger, no permission (0317, 0319, 0321 and 0322 are
+	// taken by open pull requests).
+	//
 	// 324: shared/0324_audit_export_sink_identity_mode.sql, the columns
 	// elitea_runtime.audit_export_sinks.identity_mode (identified or
 	// pseudonymous, default identified) and pseudonym_key_id (nullable, a

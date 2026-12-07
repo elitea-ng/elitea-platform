@@ -693,6 +693,11 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if route != "" || len(routeDrops) > 0 {
 		in.API = ""
 	}
+	if in.TraceID == "" {
+		// ADR-0058 E8.24: a producer that named no trace id gets the
+		// request's, when ctx carries a valid span; never a made-up one.
+		in.TraceID = spanTraceID(ctx)
+	}
 	in, drops := sanitize(in)
 	if route != "" {
 		in.API = route

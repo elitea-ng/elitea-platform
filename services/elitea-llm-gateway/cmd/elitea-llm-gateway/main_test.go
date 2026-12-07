@@ -72,6 +72,7 @@ func TestMainWiring(t *testing.T) {
 		{"rt.CloseRealtimeSessions(", "live realtime sessions are never closed on shutdown — http.Server.Shutdown neither closes nor waits for a hijacked connection, so every rolling deploy would leave sessions running until the pod is killed and their last turn unbilled"},
 		{"govStore.Start(", "the recovery reconciler is inert until Start binds its context — CheckBudget would silently skip recovery"},
 		{"makeReadyzHandler(", "the NATS circuit-breaker /readyz handler is never mounted — a pod with a dead budget-enforcement path stays in the load-balancer rotation"},
+		{"runModelCatalogueSync(", "the model catalogue is never loaded — every model label of gateway_model_requests_total and gateway_tokens_total stays \"other\" for the life of the process (ADR-0058 E8.22, #2694)"},
 		{"budgetPendingOpts(", "the boot-window decision is never taken — no spend route is refused while enforcement is configured and unwired ([human decision] 2026-10-16)"},
 		{"llmproxy.WithBudgetEnforcementPending(", "the boot window before the recovery loop installs the gate is served unmetered — /readyz says not ready, but /llm shares the listener and the default mTLS chart probes with tcpSocket, so every request in the window ran with no budget check, no rate limit and no billing (live 4.45.1)"},
 		{"budgetEnforcementUnwired(", "the /readyz gate for a NATS that never connected is never computed — a pod that boots during a NATS outage serves /llm unmetered, for the life of the process, while reporting ready (issue #304)"},

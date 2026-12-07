@@ -35,6 +35,8 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 )
 
 const (
@@ -202,8 +204,24 @@ func (s *streamSettler) relayed(deltaBytes int64) {
 	if deltaBytes <= 0 {
 		return
 	}
+	s.noteFirstToken()
 	s.relayedChunks++
 	s.relayedBytes += deltaBytes
+}
+
+// noteFirstToken records time to first token (ADR-0058 E8.22) at the first
+// content chunk the caller received: relayed runs after a write of content
+// succeeds, in every SSE dialect, so this is the one place it is measured.
+// A buffered response never reaches it and records none; a request with no
+// admission time (no request log middleware) records none either.
+func (s *streamSettler) noteFirstToken() {
+	if s.firstToken {
+		return
+	}
+	s.firstToken = true
+	if !s.admittedAt.IsZero() {
+		metrics.ObserveFirstToken(s.provider, time.Since(s.admittedAt))
+	}
 }
 
 // relayedResponses records the Responses events written to the caller. It
