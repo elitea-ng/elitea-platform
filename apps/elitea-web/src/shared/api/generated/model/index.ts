@@ -1131,6 +1131,7 @@ export * from "./removeUserModeRoleHeaders.zod";
 export * from "./removeUserModeRoleParams.zod";
 export * from "./replaceLegacyPermissionsHeaders.zod";
 export * from "./reportClientErrorHeaders.zod";
+export * from "./reportCspViolationBody.zod";
 export * from "./requestWorkspaceHandoffReclaimHeaders.zod";
 export * from "./requestWorkspaceSegmentUploadHeaders.zod";
 export * from "./resetBrandingSettingsHeaders.zod";

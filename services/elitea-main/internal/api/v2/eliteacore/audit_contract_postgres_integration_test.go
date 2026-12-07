@@ -84,12 +84,15 @@ func TestAuditReadsAnswerTheShapeOfTheirContractExamples(t *testing.T) {
 
 	from := baseInstant.Format(time.RFC3339)
 	to := baseInstant.Add(5 * time.Minute).Format(time.RFC3339)
+	// The fixtures sit at baseInstant, outside the reads' 30-day default
+	// window; this test is about the answer's shape, so it names the window.
+	window := "date_from=" + from + "&date_to=" + to
 	queries := map[string]string{
-		"listAuditSpans":          "?limit=50",
-		"listAuditTraces":         "?limit=50",
+		"listAuditSpans":          "?limit=50&" + window,
+		"listAuditTraces":         "?limit=50&" + window,
 		"getAuditSpanHeatmap":     "?date_from=" + from + "&date_to=" + to,
 		"getAuditTraceHeatmap":    "?date_from=" + from + "&date_to=" + to,
-		"listProjectUserActivity": "?project_id=42",
+		"listProjectUserActivity": "?project_id=42&" + window,
 	}
 	bodies := map[string]map[string]any{}
 	for operationID, path := range auditReadOperations {

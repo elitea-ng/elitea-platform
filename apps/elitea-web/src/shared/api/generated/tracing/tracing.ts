@@ -401,11 +401,12 @@ export const getReportCspViolationUrl = () => {
  * Reports are aggregated per client key per second, capped per key
  * and per network prefix and per replica, and coalesced; the type is
  * in no detection rule count. NOTE(W2):
- * internal/api/v2/telemetry/csp.go:311.
+ * internal/api/v2/telemetry/csp.go:339.
  * @summary Report a content security policy violation
  */
 export const reportCspViolation = async (
-  reportCspViolationBody: CspReportLegacy | CspReportList,
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<reportCspViolationResponse> => {
   return eliteaFetch<reportCspViolationResponse>(getReportCspViolationUrl(), {
@@ -416,7 +417,8 @@ export const reportCspViolation = async (
 };
 
 export const getReportCspViolationQueryKey = (
-  reportCspViolationBody?: CspReportLegacy | CspReportList,
+  reportCspViolationBody?:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
 ) => {
   return ["POST", `/telemetry/csp`, reportCspViolationBody] as const;
 };
@@ -425,7 +427,8 @@ export const getReportCspViolationQueryOptions = <
   TData = Awaited<ReturnType<typeof reportCspViolation>>,
   TError = unknown,
 >(
-  reportCspViolationBody: CspReportLegacy | CspReportList,
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -464,7 +467,8 @@ export function useReportCspViolation<
   TData = Awaited<ReturnType<typeof reportCspViolation>>,
   TError = unknown,
 >(
-  reportCspViolationBody: CspReportLegacy | CspReportList,
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -491,7 +495,8 @@ export function useReportCspViolation<
   TData = Awaited<ReturnType<typeof reportCspViolation>>,
   TError = unknown,
 >(
-  reportCspViolationBody: CspReportLegacy | CspReportList,
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -518,7 +523,8 @@ export function useReportCspViolation<
   TData = Awaited<ReturnType<typeof reportCspViolation>>,
   TError = unknown,
 >(
-  reportCspViolationBody: CspReportLegacy | CspReportList,
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -541,7 +547,8 @@ export function useReportCspViolation<
   TData = Awaited<ReturnType<typeof reportCspViolation>>,
   TError = unknown,
 >(
-  reportCspViolationBody: CspReportLegacy | CspReportList,
+  reportCspViolationBody:
+    CspReportLegacy | CspReportList | CspReportLegacy | CspReportList,
   options?: {
     query?: Partial<
       UseQueryOptions<

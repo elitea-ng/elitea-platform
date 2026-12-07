@@ -70,7 +70,7 @@ export const CspReportLegacy = zod
     }),
   })
   .describe(
-    "The legacy report object a browser posts as `application/csp-report`. Only the three members below are read; the others a browser sends (the page address, the referrer, the sample, the original policy) are ignored and never stored. NOTE(W2): internal/api/v2/telemetry/csp.go:151.",
+    "The legacy report object a browser posts as `application/csp-report`. Only the three members below are read; the others a browser sends (the page address, the referrer, the sample, the original policy) are ignored and never stored. NOTE(W2): internal/api/v2/telemetry/csp.go:171.",
   );
 
 export type CspReportLegacy = zod.input<typeof CspReportLegacy>;

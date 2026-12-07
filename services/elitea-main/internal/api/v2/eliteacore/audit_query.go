@@ -94,6 +94,38 @@ func parseAuditRequest(w http.ResponseWriter, r *http.Request) (auditFilters, bo
 	return filters, true
 }
 
+// auditDefaultWindow is the window the Audit Trail listings and the project
+// activity read apply when a request names neither date_from nor date_to
+// (ADR-0058 E11.6a, issue 2486): the 30 days up to the next UTC midnight. Without it such a read
+// counted and grouped the whole retained history (up to 365 days). An
+// explicit date, either bound, is taken as it is; the response states the
+// window it applied.
+const auditDefaultWindow = 30 * 24 * time.Hour
+
+// auditWindow is the window a read applied, as the response states it. A
+// bound is null when the request left that side open.
+type auditWindow struct {
+	DateFrom *time.Time `json:"date_from"`
+	DateTo   *time.Time `json:"date_to"`
+}
+
+// defaultAuditWindow fills both bounds with the default window ending at
+// now (UTC) when neither is given, and returns the window either way; given
+// bounds are returned as they were parsed.
+func defaultAuditWindow(from, to **time.Time, now time.Time) auditWindow {
+	if *from == nil && *to == nil {
+		// Anchored to UTC days, not to the instant: the window ends at the
+		// next UTC midnight, so every page an offset-paginated caller reads
+		// during one day gets the same window. A caller paging across
+		// midnight pins the stated window on its follow-up pages.
+		y, m, d := now.UTC().Date()
+		end := time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC)
+		start := end.Add(-auditDefaultWindow)
+		*from, *to = &start, &end
+	}
+	return auditWindow{DateFrom: *from, DateTo: *to}
+}
+
 // reversedDateRange reports a window whose start is later than its end. A
 // missing bound is an open window, never a reversed one, and an equal start and
 // end is an empty window, not an invalid one.

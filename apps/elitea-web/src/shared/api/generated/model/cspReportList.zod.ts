@@ -56,7 +56,7 @@ export const CspReportList = zod
     }),
   )
   .describe(
-    "The Reporting API list a browser posts as `application/reports+json`; entries of another type are ignored, at most 16 entries are read. NOTE(W2): internal/api/v2/telemetry/csp.go:160.",
+    "The Reporting API list a browser posts as `application/reports+json`; entries of another type are ignored, at most 16 entries are read. NOTE(W2): internal/api/v2/telemetry/csp.go:180.",
   );
 
 export type CspReportList = zod.input<typeof CspReportList>;
