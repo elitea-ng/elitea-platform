@@ -78,6 +78,9 @@ import type {
   AgentToolkitPin,
   AgentToolkitPinRequest,
   AuditChainVerification,
+  AuditExportChainLink,
+  AuditExportChainReanchorRequest,
+  AuditExportChainState,
   AuditHeatmap,
   AuditSpan,
   AuditSpanPage,
@@ -16630,6 +16633,451 @@ export function useGetSecuritySignal<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getGetSecuritySignalQueryOptions(signalId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listAuditChainStateResponse200 = {
+  data: AuditExportChainState;
+  status: 200;
+};
+
+export type listAuditChainStateResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listAuditChainStateResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listAuditChainStateResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listAuditChainStateResponseSuccess =
+  listAuditChainStateResponse200 & {
+    headers: Headers;
+  };
+export type listAuditChainStateResponseError = (
+  | listAuditChainStateResponse401
+  | listAuditChainStateResponse403
+  | listAuditChainStateResponse503
+) & {
+  headers: Headers;
+};
+
+export type listAuditChainStateResponse =
+  listAuditChainStateResponseSuccess | listAuditChainStateResponseError;
+
+export const getListAuditChainStateUrl = () => {
+  return `/admin/audit_export/chain_state`;
+};
+
+/**
+ * The open and re-anchored breaks of the audit export chains, and the positions the export cannot vouch for (ADR-0058 section 6, story E4.15a), at most 500: the open breaks first, then the rest, newest first. A broken row with acknowledged_at_sequence null is open: every later event of its partition carries chain.status. Gated on `security.signals.manage` in the administration mode.
+ * @summary List the audit export chain breaks
+ */
+export const listAuditChainState = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listAuditChainStateResponse> => {
+  return eliteaFetch<listAuditChainStateResponse>(getListAuditChainStateUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAuditChainStateQueryKey = () => {
+  return [`/admin/audit_export/chain_state`] as const;
+};
+
+export const getListAuditChainStateQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAuditChainState>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof listAuditChainState>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAuditChainStateQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAuditChainState>>
+  > = ({ signal }) => listAuditChainState({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAuditChainState>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListAuditChainStateQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAuditChainState>>
+>;
+export type ListAuditChainStateQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useListAuditChainState<
+  TData = Awaited<ReturnType<typeof listAuditChainState>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditChainState>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditChainState>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditChainState>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditChainState<
+  TData = Awaited<ReturnType<typeof listAuditChainState>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditChainState>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditChainState>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditChainState>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditChainState<
+  TData = Awaited<ReturnType<typeof listAuditChainState>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditChainState>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the audit export chain breaks
+ */
+
+export function useListAuditChainState<
+  TData = Awaited<ReturnType<typeof listAuditChainState>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditChainState>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListAuditChainStateQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type reanchorAuditChainResponse201 = {
+  data: AuditExportChainLink;
+  status: 201;
+};
+
+export type reanchorAuditChainResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type reanchorAuditChainResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type reanchorAuditChainResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type reanchorAuditChainResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type reanchorAuditChainResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type reanchorAuditChainResponseSuccess =
+  reanchorAuditChainResponse201 & {
+    headers: Headers;
+  };
+export type reanchorAuditChainResponseError = (
+  | reanchorAuditChainResponse400
+  | reanchorAuditChainResponse401
+  | reanchorAuditChainResponse403
+  | reanchorAuditChainResponse409
+  | reanchorAuditChainResponse503
+) & {
+  headers: Headers;
+};
+
+export type reanchorAuditChainResponse =
+  reanchorAuditChainResponseSuccess | reanchorAuditChainResponseError;
+
+export const getReanchorAuditChainUrl = () => {
+  return `/admin/audit_export/chain_reanchor`;
+};
+
+/**
+ * Acknowledges the open break of one stream partition at a position between the break and the chain head (ADR-0058 section 6, story E4.15a). One signed link row is written, signed with the checkpoint key; the acknowledger is stored as a subject surrogate. Events from the break to the acknowledged position keep their chain.status, events after it carry none, and every sink receives a chain.link event with its own delivery_seq. A new break after it is recorded and marked again. A re-anchor is a detection-weakening change: it raises platform.control_disabled (change chain_reanchored) in the same transaction, and the admin audit row holds the stated reason. Gated on `security.signals.manage` in the administration mode; refused under an elevation. Without the signing key nothing is written and the route answers 503.
+ * @summary Re-anchor an audit export chain after a break
+ */
+export const reanchorAuditChain = async (
+  auditExportChainReanchorRequest: AuditExportChainReanchorRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<reanchorAuditChainResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<reanchorAuditChainResponse>(getReanchorAuditChainUrl(), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(auditExportChainReanchorRequest),
+  });
+};
+
+export const getReanchorAuditChainQueryKey = (
+  auditExportChainReanchorRequest?: AuditExportChainReanchorRequest,
+) => {
+  return [
+    "POST",
+    `/admin/audit_export/chain_reanchor`,
+    auditExportChainReanchorRequest,
+  ] as const;
+};
+
+export const getReanchorAuditChainQueryOptions = <
+  TData = Awaited<ReturnType<typeof reanchorAuditChain>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  auditExportChainReanchorRequest: AuditExportChainReanchorRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reanchorAuditChain>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getReanchorAuditChainQueryKey(auditExportChainReanchorRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof reanchorAuditChain>>
+  > = ({ signal }) =>
+    reanchorAuditChain(auditExportChainReanchorRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof reanchorAuditChain>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReanchorAuditChainQueryResult = NonNullable<
+  Awaited<ReturnType<typeof reanchorAuditChain>>
+>;
+export type ReanchorAuditChainQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useReanchorAuditChain<
+  TData = Awaited<ReturnType<typeof reanchorAuditChain>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  auditExportChainReanchorRequest: AuditExportChainReanchorRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reanchorAuditChain>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reanchorAuditChain>>,
+          TError,
+          Awaited<ReturnType<typeof reanchorAuditChain>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReanchorAuditChain<
+  TData = Awaited<ReturnType<typeof reanchorAuditChain>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  auditExportChainReanchorRequest: AuditExportChainReanchorRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reanchorAuditChain>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reanchorAuditChain>>,
+          TError,
+          Awaited<ReturnType<typeof reanchorAuditChain>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReanchorAuditChain<
+  TData = Awaited<ReturnType<typeof reanchorAuditChain>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  auditExportChainReanchorRequest: AuditExportChainReanchorRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reanchorAuditChain>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Re-anchor an audit export chain after a break
+ */
+
+export function useReanchorAuditChain<
+  TData = Awaited<ReturnType<typeof reanchorAuditChain>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  auditExportChainReanchorRequest: AuditExportChainReanchorRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reanchorAuditChain>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getReanchorAuditChainQueryOptions(
+    auditExportChainReanchorRequest,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

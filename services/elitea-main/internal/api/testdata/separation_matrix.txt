@@ -86,6 +86,8 @@ allowed allowed refused refused refused refused allowed    allowed    write   PO
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/admin/agent_identities/{id}:revoke -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/admin/agent_identities/{id}:suspend -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/agent_registry -
+allowed allowed refused refused refused refused restricted restricted write   POST /api/v2/admin/audit_export/chain_reanchor -
+allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/audit_export/chain_state -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/auth_users/{mode} -
 allowed allowed refused refused refused refused flagged    flagged    write   POST /api/v2/admin/auth_users/{mode} action delete
 allowed allowed refused refused refused refused flagged    flagged    write   POST /api/v2/admin/auth_users/{mode} action set_admin_role

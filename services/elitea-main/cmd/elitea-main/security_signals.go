@@ -18,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
+	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	v2telemetry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
@@ -211,6 +212,21 @@ func exportChainCheck(s *securitySignals) auditexport.ChainCheck {
 		check.Signer = s.keys.Signer()
 	}
 	return check
+}
+
+// auditChainHandler serves the audit export chain state and re-anchor
+// (ADR-0058 E4.15a, issue 2571). The link is signed with the mounted
+// signing key (the checkpoint key); without the security signal subsystem
+// or the key a re-anchor is refused and nothing is written.
+func auditChainHandler(pool *pgxpool.Pool, s *securitySignals) *v2auditchain.Handler {
+	if pool == nil {
+		return nil
+	}
+	svc := &auditexport.ReanchorService{DB: pool}
+	if s != nil && s.keys != nil {
+		svc.Signer = s.keys.Signer()
+	}
+	return v2auditchain.NewHandler(svc)
 }
 
 // securitySignalOverridesCache is the cache an admin save drops, or nil.
