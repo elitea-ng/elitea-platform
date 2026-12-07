@@ -23,3 +23,9 @@ func Classify(resp *http.Response) string {
 	}
 	return ""
 }
+
+// Codes is a table, not a writer: the literal 401 is no call argument.
+var Codes = []int{200, 401, 404}
+
+// Sized passes 401 to a call that writes no status.
+func Sized() []byte { return make([]byte, 401) }

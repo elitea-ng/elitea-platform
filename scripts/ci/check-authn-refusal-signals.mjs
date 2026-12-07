@@ -6,41 +6,50 @@
 // and services/elitea-subapp-host and finds every writer of an authentication
 // refusal:
 //
-//   - HTTP 401: http.StatusUnauthorized anywhere but a comparison or a case,
-//     or the literal 401 passed as a call argument;
-//   - gRPC Unauthenticated: codes.Unauthenticated anywhere but a comparison
-//     or a case;
+//   - HTTP 401: http.StatusUnauthorized (under the file's import name of
+//     net/http) anywhere but a comparison or a case label, or the literal 401
+//     passed to a writer call (WriteHeader, Error, write..., render...);
+//   - gRPC Unauthenticated: codes.Unauthenticated (under the file's import
+//     name of grpc/codes) anywhere but a comparison or a case label;
 //   - the runtime planes' in-band code: an identifier that names
-//     AUTHENTICATION_FAILED, anywhere but a comparison or a case;
+//     AUTHENTICATION_FAILED, anywhere but a comparison or a case label;
 //   - the gateway edge identity refusal, which answers 403, not 401: a call
 //     of writeIdentityRefusal or the literal "invalid identity signature".
 //
 // A writer passes when
 //
-//   1. its enclosing top-level function calls a signal entry point
-//      (SIGNAL_CALLS), or calls a function of the same package that does,
-//      followed through the package (Main's authentication middleware writes
-//      every refusal through two layers before the signal), or the writer
-//      calls a refusal callback parameter and every caller of its function
-//      raises a signal; or
+//   1. a signal call sits in the writer's own block or in a block that
+//      encloses it (a sibling branch does not count): a signal entry point
+//      (SIGNAL_CALLS), or a call of a function of the same package that
+//      raises a signal, followed through the package (Main's authentication
+//      middleware writes every refusal through two layers before the
+//      signal). A method is followed only through its own receiver
+//      (h.refused from another method of h's type), so two types' methods
+//      of the same name do not mix. A writer that calls a refusal callback
+//      parameter passes when every caller of its function signals; or
 //   2. it is a no-principal guard: the if that holds it tests a principal
 //      read from the request context (PRINCIPAL_READS), so the request already
 //      passed the authentication middleware, which raised the signal of any
 //      refusal. The guards are counted per file in the exemption file
 //      (noPrincipalGuards), so a new guard is a reviewed change of a count; or
 //   3. the exemption file names its file and function with a reason from the
-//      closed set (REASONS) and a note; a tracked_gap entry also names the
-//      open issue that adds the signal.
+//      closed set (REASONS), a note and the count of writers it covers (a
+//      writer added later to the function changes the count, so it is
+//      reviewed too); a tracked_gap entry also names the open issue that
+//      adds the signal.
 //
 // A function on the exemption file's helpers list builds a refusal for its
 // callers (a status mapping that a signalling caller writes): its own writers
 // are not checked, and every call of it is checked as a writer instead. A
 // helper that signals on some calls only names them with signalledWhen, a
-// pattern over the call's text.
+// pattern over the call's last argument (trimmed; a gofmt trailing comma is
+// not part of it).
 //
 // An exemption or a helper that names a function the file no longer has, an
-// exemption that covers no failing writer, and a guard count that differs
-// from the tree fail the run, so the list cannot rot.
+// exemption that covers no failing writer or another number of writers than
+// its count, and a guard count that differs from the tree fail the run, so the
+// list cannot rot. A call site that two patterns find (a helper that is also a
+// writer pattern) is one writer.
 //
 // Tests, generated code (*.pb.go, gen/), testdata and test-double packages
 // (a directory whose name ends in "test", such as spitest) are not read: a
@@ -196,10 +205,10 @@ function matchBrace(code, open) {
 /** The top-level functions of stripped code: name, body start and end offsets. */
 export function functions(code) {
   const out = [];
-  const re = /^func\s+(?:\(\s*(?:\w+\s+)?\*?\s*(\w+)(?:\[[^\]]*\])?\s*\)\s*)?(\w+)/gm;
+  const re = /^func\s+(?:\(\s*(?:(\w+)\s+)?\*?\s*(\w+)(?:\[[^\]]*\])?\s*\)\s*)?(\w+)/gm;
   let m;
   while ((m = re.exec(code)) !== null) {
-    const name = m[1] ? `${m[1]}.${m[2]}` : m[2];
+    const name = m[2] ? `${m[2]}.${m[3]}` : m[3];
     let k = re.lastIndex;
     let paren = 0;
     let open = -1;
@@ -220,7 +229,7 @@ export function functions(code) {
     }
     if (open === -1) continue;
     const close = matchBrace(code, open);
-    out.push({ name, simple: m[2], method: Boolean(m[1]), start: m.index, open, close });
+    out.push({ name, simple: m[3], method: Boolean(m[2]), type: m[2] ?? "", recv: m[1] ?? "", start: m.index, open, close });
     re.lastIndex = close;
   }
   return out;
@@ -252,31 +261,85 @@ export function isComparison(code, at, len) {
   const before = code.slice(Math.max(0, at - 40), at).replace(/\s+$/, "");
   const after = code.slice(at + len, at + len + 40).replace(/^\s+/, "");
   if (/(?:==|!=)$/.test(before) || /^(?:==|!=)/.test(after)) return true;
-  if (/^\s*case\b/.test(lineText(code, at))) return true;
+  // A case label: only the part before the clause's colon. A writer after
+  // the colon on the same line (case x: return http.StatusUnauthorized) is a
+  // writer. A label that wraps to the next line has no colon here.
+  const line = lineText(code, at);
+  if (/^\s*case\b/.test(line)) {
+    const colon = caseColon(line);
+    const col = at - (code.lastIndexOf("\n", at - 1) + 1);
+    if (colon === -1 || col < colon) return true;
+  }
   return false;
 }
 
-const KIND_PATTERNS = [
-  { kind: "http_401", re: /\bhttp\.StatusUnauthorized\b/g },
-  { kind: "http_401", re: /[(,]\s*(401)\s*[,)]/g, group: 1 },
-  { kind: "grpc_unauthenticated", re: /\bcodes\.Unauthenticated\b/g },
-  { kind: "inband_authentication_failed", re: /\b\w*AUTHENTICATION_FAILED\b/g },
-  { kind: "gateway_identity", re: /(?<![.\w])writeIdentityRefusal\(/g, call: true },
-];
+/** The column of the colon that ends a case label on its line, or -1. */
+function caseColon(line) {
+  let depth = 0;
+  for (let k = line.indexOf("case") + 4; k < line.length; k++) {
+    const ch = line[k];
+    if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) depth--;
+    else if (ch === ":" && depth === 0 && line[k + 1] !== "=") return k;
+  }
+  return -1;
+}
+
+/** The name a file imports a package under ("." for a dot import). */
+export function importName(src, importPath, fallback) {
+  const escaped = importPath.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const m = new RegExp(`^\\s*(?:import\\s+)?([A-Za-z_]\\w*|\\.)?\\s*"${escaped}"\\s*$`, "m").exec(src);
+  return m?.[1] ?? fallback;
+}
+
+const qualified = (name, ident) => (name === "." ? `(?<![.\\w])${ident}\\b` : `\\b${name}\\.${ident}\\b`);
+
+/** Calls that write a status: the literal 401 counts only as their argument. */
+const WRITER_CALL = /^(?:WriteHeader|Error|Errorf|[Ww]rite\w*|[Rr]ender\w*|[Rr]espond\w*|[Rr]eply\w*|[Ff]ail\w*|[Rr]efuse\w*|[Ss]tatus\w*|\w*[Ee]rror)$/;
+
+/** The name of the call whose argument list holds offset, or "". */
+function enclosingCall(code, offset) {
+  let depth = 0;
+  for (let k = offset - 1; k >= 0; k--) {
+    const ch = code[k];
+    if (")]}".includes(ch)) depth++;
+    else if ("([{".includes(ch)) {
+      if (depth > 0) {
+        depth--;
+        continue;
+      }
+      if (ch !== "(") return "";
+      return /([A-Za-z_]\w*)\s*$/.exec(code.slice(Math.max(0, k - 80), k))?.[1] ?? "";
+    }
+  }
+  return "";
+}
+
+function kindPatterns(src) {
+  const http = importName(src, "net/http", "http");
+  const codes = importName(src, "google.golang.org/grpc/codes", "codes");
+  return [
+    { kind: "http_401", re: new RegExp(qualified(http, "StatusUnauthorized"), "g") },
+    { kind: "http_401", re: /[(,]\s*(401)\s*[,)]/g, group: 1, writerCall: true },
+    { kind: "grpc_unauthenticated", re: new RegExp(qualified(codes, "Unauthenticated"), "g") },
+    { kind: "inband_authentication_failed", re: /\b\w*AUTHENTICATION_FAILED\b/g },
+    { kind: "gateway_identity", re: /(?<![.\w])writeIdentityRefusal\(/g, call: true },
+  ];
+}
 
 const GATEWAY_IDENTITY_TEXT = "invalid identity signature";
 
 /** The writer sites of one file: kind, offset, line. */
-export function writerSites(code, strings) {
+export function writerSites(code, strings, src = code) {
   const sites = [];
-  for (const p of KIND_PATTERNS) {
-    p.re.lastIndex = 0;
+  for (const p of kindPatterns(src)) {
     let m;
     while ((m = p.re.exec(code)) !== null) {
       const at = p.group ? m.index + m[0].indexOf(m[p.group]) : m.index;
       const len = p.group ? m[p.group].length : m[0].length;
       if (p.call && /^func\s/.test(lineText(code, at).trim())) continue;
       if (!p.call && isComparison(code, at, len)) continue;
+      if (p.writerCall && !WRITER_CALL.test(enclosingCall(code, at))) continue;
       sites.push({ kind: p.kind, offset: at, line: lineOf(code, at) });
     }
   }
@@ -331,7 +394,8 @@ const IDENT = /\b[A-Za-z_]\w*\b/g;
  * a field or method of such a variable, such as principal.OwningUserID(), or
  * from a call of a function of the same package that reads the principal:
  * followed one level). A value computed with the principal as an argument
- * (a verification result) is not a principal read.
+ * (a verification result) is not a principal read, and a variable reassigned
+ * from anything else stops holding the principal.
  */
 export function isNoPrincipalGuard(code, fn, offset, readsPrincipal = (text) => PRINCIPAL_READS.some((re) => re.test(text))) {
   const { header, start } = enclosingIfHeader(code, fn.open, offset);
@@ -344,8 +408,13 @@ export function isNoPrincipalGuard(code, fn, offset, readsPrincipal = (text) => 
     if (!m) continue;
     const rhs = m[2];
     const head = /^(?:[\w.]+\(\s*)*&?([A-Za-z_]\w*)/.exec(rhs.trim());
+    const lhs = (m[1].match(IDENT) ?? []).filter((id) => id !== "_");
     if (readsPrincipal(rhs) || (head && tainted.has(head[1]))) {
-      for (const id of m[1].match(IDENT) ?? []) if (id !== "_") tainted.add(id);
+      for (const id of lhs) tainted.add(id);
+    } else {
+      // Reassigned from something else (a token check reusing ok): the
+      // variable no longer holds the principal.
+      for (const id of lhs) tainted.delete(id);
     }
   }
   return [...ids].some((id) => tainted.has(id));
@@ -362,6 +431,17 @@ function pkgKey(rel) {
 /** The pattern of a call of fn (a method by its selector, a function by name). */
 function callPattern(simple, method, flags = "") {
   return method ? new RegExp(`\\.${simple}\\(`, flags) : new RegExp(`(?<![.\\w])${simple}\\(`, flags);
+}
+
+/**
+ * Does text (from caller's body) call callee? A function by its name; a
+ * method only through the caller's own receiver, from a method of the same
+ * type, so Server.Authorize does not match an unrelated x.Authorize(.
+ */
+export function callsIn(text, caller, callee) {
+  if (!callee.method) return new RegExp(`(?<![.\\w])${callee.simple}\\(`).test(text);
+  if (!caller?.method || !caller.recv || caller.type !== callee.type) return false;
+  return new RegExp(`(?<![.\\w])${caller.recv}\\.${callee.simple}\\(`).test(text);
 }
 
 /**
@@ -383,7 +463,7 @@ function signallingFunctions(pkg, isHelper = () => false) {
     for (const x of all) {
       if (on.has(x.fn)) continue;
       for (const callee of on) {
-        if (callee !== x.fn && callPattern(callee.simple, callee.method).test(x.body)) {
+        if (callee !== x.fn && callsIn(x.body, x.fn, callee)) {
           on.add(x.fn);
           changed = true;
           break;
@@ -392,6 +472,101 @@ function signallingFunctions(pkg, isHelper = () => false) {
     }
   }
   return on;
+}
+
+/**
+ * The text of the block that opens at open, with every nested block's
+ * content blanked (braces kept): what the block itself runs. A nested if
+ * with no else whose body does not return falls through to what follows (a
+ * conditional signal such as "if a credential was presented, signal"): its
+ * own text is kept. The block that holds skip (the writer's path) is
+ * blanked; the caller reads it separately.
+ */
+function ownText(code, open, close, skip = -1) {
+  // The nested blocks of this level, grouped into if/else chains.
+  const blocks = [];
+  for (let k = open + 1; k < close; k++) {
+    if (code[k] !== "{") continue;
+    const end = matchBrace(code, k);
+    const header = code.slice(code.lastIndexOf("\n", k - 1) + 1, k).trim();
+    const chained = blocks.length > 0 && /^\}\s*else\b/.test(header) && blocks[blocks.length - 1].end < k;
+    blocks.push({ k, end, header, chain: chained ? blocks[blocks.length - 1].chain : blocks.length });
+    k = end;
+  }
+  const onPath = new Set(blocks.filter((b) => skip > b.k && skip < b.end).map((b) => b.chain));
+  let out = "";
+  let from = open + 1;
+  for (const b of blocks) {
+    const inner = ownText(code, b.k, b.end);
+    const fallsThrough =
+      !onPath.has(b.chain) && /^(?:\}\s*else\b.*|if\b.*)$/.test(b.header) && !/\b(?:return|panic|continue|break|goto)\b/.test(inner);
+    out += code.slice(from, b.k) + "{" + (fallsThrough ? inner : code.slice(b.k + 1, b.end).replace(/[^\n]/g, " ")) + "}";
+    from = b.end + 1;
+  }
+  return out + code.slice(from, close);
+}
+
+/**
+ * A helper call whose results are assigned (caller, err := helper(...)) is
+ * written where the next if tests one of them: the signal may sit in that
+ * if's own block, before its return.
+ */
+function signalledInResultCheck(code, fn, offset, signals) {
+  const lineStart = code.lastIndexOf("\n", offset - 1) + 1;
+  const m = /^\s*([\w\s,]+?)\s*:?=\s*$/.exec(code.slice(lineStart, offset).replace(/[\w.]+$/, ""));
+  if (!m) return false;
+  const vars = new Set((m[1].match(IDENT) ?? []).filter((id) => id !== "_"));
+  const rest = code.slice(offset, fn.close);
+  const next = /\n\s*if\b([^{\n]*)\{/.exec(rest);
+  if (!next || !(next[1].match(IDENT) ?? []).some((id) => vars.has(id))) return false;
+  const open = offset + next.index + next[0].length - 1;
+  return signals(ownText(code, open, matchBrace(code, open)));
+}
+
+/**
+ * Rule 1, per writer: a signal call in the writer's block or an enclosing
+ * block of its function, or in a conditional block there that falls
+ * through (ownText). A signal in a sibling branch that returns, or in the
+ * writer's own if/else chain, does not cover it.
+ */
+export function signalledInBlock(code, fn, offset, signals) {
+  let k = offset;
+  for (;;) {
+    let depth = 0;
+    let open = -1;
+    for (let j = k - 1; j >= fn.open; j--) {
+      if (code[j] === "}") depth++;
+      else if (code[j] === "{") {
+        if (depth === 0) {
+          open = j;
+          break;
+        }
+        depth--;
+      }
+    }
+    if (open === -1) return false;
+    if (signals(ownText(code, open, matchBrace(code, open), offset))) return true;
+    if (open <= fn.open) return false;
+    k = open;
+  }
+}
+
+/** The last argument of a call's text (callee(a, b, c,) gives "c"). */
+export function lastArgument(call) {
+  const args = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of call.slice(call.indexOf("(") + 1, call.lastIndexOf(")"))) {
+    if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) depth--;
+    if (ch === "," && depth === 0) {
+      args.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  args.push(cur);
+  const kept = args.map((a) => a.trim()).filter((a) => a !== "");
+  return kept.length ? kept[kept.length - 1] : "";
 }
 
 /**
@@ -408,11 +583,10 @@ function writesThroughSignallingParameter(code, fn, offset, pkg) {
   const lineStart = code.lastIndexOf("\n", offset - 1) + 1;
   const call = /^\s*([A-Za-z_]\w*)\(/.exec(code.slice(lineStart, offset + 1));
   if (!call || !params.has(call[1])) return false;
-  const re = callPattern(fn.simple, fn.method);
   const callers = [];
   for (const g of pkg.files) {
     for (const other of g.fns) {
-      if (other !== fn && re.test(g.code.slice(other.open, other.close))) callers.push(other);
+      if (other !== fn && callsIn(g.code.slice(other.open, other.close), other, fn)) callers.push(other);
     }
   }
   return callers.length > 0 && callers.every((c) => pkg.signalling.has(c));
@@ -431,8 +605,9 @@ export function scan(files, exemptions, repoRoot = REPO_ROOT) {
 
   const parsed = files.map((abs) => {
     const rel = path.relative(repoRoot, abs).split(path.sep).join("/");
-    const { code, strings } = strip(fs.readFileSync(abs, "utf8"));
-    return { rel, code, strings, fns: functions(code) };
+    const src = fs.readFileSync(abs, "utf8");
+    const { code, strings } = strip(src);
+    return { rel, src, code, strings, fns: functions(code) };
   });
   const byPkg = new Map();
   for (const f of parsed) {
@@ -463,16 +638,18 @@ export function scan(files, exemptions, repoRoot = REPO_ROOT) {
     for (const g of pkg.files) {
       for (const fn of g.fns) {
         if (/^[A-Z]/.test(fn.simple) || pkg.signalling.has(fn)) continue;
-        if (direct(g.code.slice(fn.open, fn.close))) readers.push(callPattern(fn.simple, fn.method));
+        if (direct(g.code.slice(fn.open, fn.close))) readers.push(fn);
       }
     }
-    pkg.readsPrincipal = (text) => direct(text) || readers.some((re) => re.test(text));
+    pkg.readsPrincipalFor = (caller) => (text) => direct(text) || readers.some((r) => callsIn(text, caller, r));
+    const signalling = [...pkg.signalling];
+    pkg.signalsFor = (caller) => (text) => SIGNAL_CALLS.some((re) => re.test(text)) || signalling.some((c) => c !== caller && callsIn(text, caller, c));
   }
 
   const sites = [];
   for (const f of parsed) {
     const pkg = byPkg.get(pkgKey(f.rel));
-    const raw = writerSites(f.code, f.strings);
+    const raw = writerSites(f.code, f.strings, f.src);
     // A call of a helper is a writer: in its own package by name, elsewhere
     // in its service (an exported function) through any package qualifier.
     for (const h of helpers) {
@@ -483,26 +660,31 @@ export function scan(files, exemptions, repoRoot = REPO_ROOT) {
       if (pkgKey(h.file) === pkgKey(f.rel)) re = callPattern(simple, method, "g");
       else if (!method && /^[A-Z]/.test(simple) && serviceOf(h.file) === serviceOf(f.rel)) re = new RegExp(`\\b[A-Za-z_]\\w*\\.${simple}\\(`, "g");
       else continue;
-      // signalledWhen: a call whose text matches signals inside the helper
-      // (the sealed break-glass refusal records its audit row only when
-      // its audited argument is true).
+      // signalledWhen: a call whose last argument matches signals inside the
+      // helper (the sealed break-glass refusal records its audit row only
+      // when its audited argument is true).
       const when = typeof h.signalledWhen === "string" ? new RegExp(h.signalledWhen) : null;
       let m;
       while ((m = re.exec(f.code)) !== null) {
         if (/^func\s/.test(lineText(f.code, m.index).trim())) continue;
         const call = f.code.slice(m.index, closeParen(f.code, m.index + m[0].length - 1) + 1);
-        raw.push({ kind: `helper ${h.function}`, offset: m.index, line: lineOf(f.code, m.index), signalled: Boolean(when?.test(call)) });
+        raw.push({ kind: `helper ${h.function}`, offset: m.index, line: lineOf(f.code, m.index), signalled: Boolean(when?.test(lastArgument(call))) });
       }
     }
-    raw.sort((a, b) => a.offset - b.offset);
+    raw.sort((a, b) => a.offset - b.offset || Number(b.signalled ?? false) - Number(a.signalled ?? false));
+    const at = new Set();
     for (const s of raw) {
+      // One call site is one writer, whichever patterns found it.
+      if (at.has(s.offset)) continue;
+      at.add(s.offset);
       const fn = f.fns.find((x) => s.offset > x.open && s.offset < x.close) ?? null;
       if (fn && helperSet.has(`${f.rel}#${fn.name}`)) continue;
       const site = { file: f.rel, line: s.line, kind: s.kind, function: fn ? fn.name : "(top level)", status: "uncovered" };
       if (s.signalled) site.status = "signal";
-      else if (fn && pkg.signalling.has(fn)) site.status = "signal";
+      else if (fn && signalledInBlock(f.code, fn, s.offset, pkg.signalsFor(fn))) site.status = "signal";
+      else if (fn && s.kind.startsWith("helper ") && signalledInResultCheck(f.code, fn, s.offset, pkg.signalsFor(fn))) site.status = "signal";
       else if (fn && writesThroughSignallingParameter(f.code, fn, s.offset, pkg)) site.status = "signal";
-      else if (fn && isNoPrincipalGuard(f.code, fn, s.offset, pkg.readsPrincipal)) site.status = "guard";
+      else if (fn && isNoPrincipalGuard(f.code, fn, s.offset, pkg.readsPrincipalFor(fn))) site.status = "guard";
       sites.push(site);
     }
   }
@@ -530,6 +712,11 @@ export function scan(files, exemptions, repoRoot = REPO_ROOT) {
     const covered = sites.filter((s) => s.file === e.file && s.function === e.function && s.status === "uncovered");
     if (covered.length === 0) {
       errors.push(`exemptions: ${label} covers no unsignalled writer (it signals now, or the writer is gone); remove the entry`);
+    } else if (e.count !== covered.length) {
+      errors.push(
+        `exemptions: ${label} covers ${covered.length} unsignalled writer(s), the entry counts ${JSON.stringify(e.count)}; ` +
+          "a writer added to an exempt function is reviewed by changing the count",
+      );
     }
     for (const s of covered) s.status = `exempt:${e.reason}`;
   }

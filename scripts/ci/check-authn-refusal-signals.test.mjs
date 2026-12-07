@@ -9,15 +9,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { EXEMPTIONS_FILE, REASONS, REPO_ROOT, ROOTS, goFiles, scan } from "./check-authn-refusal-signals.mjs";
+import { EXEMPTIONS_FILE, REASONS, REPO_ROOT, ROOTS, goFiles, lastArgument, scan } from "./check-authn-refusal-signals.mjs";
 import { reaches, TIERS_FILE } from "./tier-changes.mjs";
 
 const FIXTURES = "scripts/ci/fixtures/authn-refusal";
 const fixture = (rel) => path.join(REPO_ROOT, FIXTURES, rel);
 const fixtureRel = (rel) => `${FIXTURES}/${rel}`;
 const run = (rel, exemptions = {}) => scan([fixture(rel)], exemptions);
-const exempt = (rel, fn, reason = "upstream_status_mapping") => ({
-  exemptions: [{ file: fixtureRel(rel), function: fn, reason, note: "fixture" }],
+const exempt = (rel, fn, reason = "upstream_status_mapping", count = 1) => ({
+  exemptions: [{ file: fixtureRel(rel), function: fn, reason, count, note: "fixture" }],
 });
 
 /** The uncovered writer errors (not the exemption file's own errors). */
@@ -75,7 +75,7 @@ test("an exemption that names a function that no longer exists fails the run", (
 test("an exemption that covers no unsignalled writer, a reason outside the closed set or a missing note fails", () => {
   assert.match(run("http/signalled.go", exempt("http/signalled.go", "Refuse")).errors.join("\n"), /covers no unsignalled writer/);
   assert.match(run("http/uncovered.go", exempt("http/uncovered.go", "Refuse", "looks_fine")).errors.join("\n"), /not one of/);
-  const noNote = { exemptions: [{ file: fixtureRel("http/uncovered.go"), function: "Refuse", reason: "prompt_not_refusal" }] };
+  const noNote = { exemptions: [{ file: fixtureRel("http/uncovered.go"), function: "Refuse", reason: "prompt_not_refusal", count: 1 }] };
   assert.match(run("http/uncovered.go", noNote).errors.join("\n"), /has no note/);
   assert.deepEqual([...REASONS].sort(), [
     "legacy_contract_status",
@@ -89,7 +89,7 @@ test("an exemption that covers no unsignalled writer, a reason outside the close
 });
 
 test("a tracked_gap exemption must name the open issue that adds the signal", () => {
-  const entry = { file: fixtureRel("http/uncovered.go"), function: "Refuse", reason: "tracked_gap", note: "fixture" };
+  const entry = { file: fixtureRel("http/uncovered.go"), function: "Refuse", reason: "tracked_gap", count: 1, note: "fixture" };
   assert.match(run("http/uncovered.go", { exemptions: [entry] }).errors.join("\n"), /tracked_gap without "issue"/);
   assert.match(run("http/uncovered.go", { exemptions: [{ ...entry, issue: "#1" }] }).errors.join("\n"), /tracked_gap without "issue"/);
   assert.deepEqual(run("http/uncovered.go", { exemptions: [{ ...entry, issue: 3340 }] }).errors, []);
@@ -110,7 +110,7 @@ test("a writer helper makes each of its calls a writer; a stale helper entry fai
   assert.equal(errors.length, 1, errors.join("\n"));
   assert.match(errors[0], /http\/helper\.go:14: helper unauthorized writer in Deny/);
   // A helper that signals on some calls names them: a matching call passes.
-  assert.deepEqual(run("http/helper.go", { helpers: [{ ...helpers[0], signalledWhen: "\\(w\\)$" }] }).errors, []);
+  assert.deepEqual(run("http/helper.go", { helpers: [{ ...helpers[0], signalledWhen: "^w$" }] }).errors, []);
   assert.equal(run("http/helper.go", { helpers: [{ ...helpers[0], signalledWhen: "never" }] }).errors.length, 1);
   const stale = [{ file: fixtureRel("http/helper.go"), function: "forbidden", note: "fixture helper" }];
   assert.match(run("http/helper.go", { helpers: stale }).errors.join("\n"), /helper .* names a function that does not exist/);
@@ -142,4 +142,54 @@ test("a change under the gateway or the sub-application host starts a job that r
   }
   assert.match(workflow("ci-go.yml"), /run: node scripts\/ci\/check-authn-refusal-signals\.mjs/);
   assert.match(workflow("ci-gateway.yml"), /run: node scripts\/ci\/check-authn-refusal-signals\.mjs/);
+});
+
+test("an exemption's count must equal the writers it covers, so a writer added to an exempt function is reviewed", () => {
+  assert.deepEqual(run("http/branches.go", exempt("http/branches.go", "Mixed")).errors, []);
+  const wrong = run("http/branches.go", exempt("http/branches.go", "Mixed", "upstream_status_mapping", 2)).errors.join("\n");
+  assert.match(wrong, /covers 1 unsignalled writer\(s\), the entry counts 2/);
+  const noCount = { exemptions: [{ file: fixtureRel("http/uncovered.go"), function: "Refuse", reason: "upstream_status_mapping", note: "fixture" }] };
+  assert.match(run("http/uncovered.go", noCount).errors.join("\n"), /the entry counts undefined/);
+});
+
+test("a signal in another branch does not cover a writer; a conditional signal that falls through does", () => {
+  const { errors, sites } = run("http/branches.go");
+  assert.equal(writerErrors(errors).length, 1, errors.join("\n"));
+  assert.match(errors[0], /http\/branches\.go:19: http_401 writer in Mixed/);
+  assert.equal(sites.filter((s) => s.status === "signal").length, 2);
+});
+
+test("a variable reassigned from a token check no longer holds the principal: its 401 is no guard", () => {
+  const { errors, sites } = run("http/reassigned.go");
+  assert.equal(sites.filter((s) => s.status === "guard").length, 0, JSON.stringify(sites));
+  assert.match(errors.join("\n"), /http\/reassigned\.go:17: http_401 writer in Verify/);
+});
+
+test("a writer after a case label's colon on the same line is a writer", () => {
+  const { errors } = run("http/caseclause.go.txt");
+  assert.match(errors.join("\n"), /caseclause\.go\.txt:14: http_401 writer in StatusOf/);
+});
+
+test("a method is followed only through its own receiver: another type's method of the same name does not signal", () => {
+  const { errors } = run("http/collision.go");
+  assert.equal(writerErrors(errors).length, 1, errors.join("\n"));
+  assert.match(errors[0], /http\/collision\.go:31: http_401 writer in Handler\.Serve/);
+});
+
+test("grpc/codes under another import name is still found", () => {
+  assert.match(run("grpc/alias.go").errors.join("\n"), /grpc\/alias\.go:11: grpc_unauthenticated writer in Refuse/);
+});
+
+test("one call site that a helper and a writer pattern both find is one writer", () => {
+  const helpers = [{ file: fixtureRel("gateway/helper.go"), function: "writeIdentityRefusal", note: "fixture helper" }];
+  const { errors, sites } = run("gateway/helper.go", { helpers });
+  assert.equal(sites.length, 1, JSON.stringify(sites));
+  assert.equal(errors.length, 1, errors.join("\n"));
+  assert.match(errors[0], /gateway\/helper\.go:12:/);
+});
+
+test("signalledWhen reads the call's last argument, past a gofmt trailing comma", () => {
+  assert.equal(lastArgument("h.refuse(w, r, attempt, cause, true)"), "true");
+  assert.equal(lastArgument("h.refuse(\n\tw, r,\n\tsealedAttempt{}, cause,\n\ttrue,\n)"), "true");
+  assert.equal(lastArgument("h.refuse(w, f(a, true), false)"), "false");
 });

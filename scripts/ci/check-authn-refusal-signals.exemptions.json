@@ -50,7 +50,7 @@
       "file": "services/elitea-main/internal/api/browserauth/sealed.go",
       "function": "SealedHandler.refuse",
       "note": "Writes the sealed break-glass refusal page; with audited true it records the refusal, whose audit row becomes access.break_glass_refused (ADR-0059). Calls with audited false raise nothing.",
-      "signalledWhen": ",\\s*true\\s*\\)$"
+      "signalledWhen": "^true$"
     },
     {
       "file": "services/elitea-subapp-host/internal/spi/platform.go",
@@ -63,120 +63,140 @@
       "file": "services/elitea-llm-gateway/internal/llmproxy/checkconnection_cloud.go",
       "function": "signedBedrockControlPlaneRequest",
       "reason": "upstream_status_mapping",
+      "count": 1,
       "note": "Check connection: a Bedrock credential that cannot sign a request is reported to the administrator as a rejected provider credential; no caller is refused."
     },
     {
       "file": "services/elitea-llm-gateway/internal/llmproxy/checkconnection_cloud.go",
       "function": "mintVertexAccessToken",
       "reason": "upstream_status_mapping",
+      "count": 3,
       "note": "Check connection: Google refused or could not load the Vertex service-account credential; the probe reports the provider's answer, no caller is refused."
     },
     {
       "file": "services/elitea-llm-gateway/internal/llmproxy/checkconnection_model.go",
       "function": "probeBedrockConverse",
       "reason": "upstream_status_mapping",
+      "count": 1,
       "note": "Check connection: a Bedrock credential that cannot sign the probe is reported as a rejected provider credential; no caller is refused."
     },
     {
       "file": "services/elitea-llm-gateway/internal/llmproxy/httpio.go",
       "function": "statusAndType",
       "reason": "upstream_status_mapping",
+      "count": 1,
       "note": "Maps a provider's HTTP status to the gateway's error type; the provider refused the provider key, not the caller."
     },
     {
       "file": "services/elitea-llm-gateway/internal/llmproxy/httpio.go",
       "function": "grpcCodeForHTTPStatus",
       "reason": "upstream_status_mapping",
+      "count": 1,
       "note": "Maps an HTTP status to a gRPC code for the bridge; the HTTP writer is checked."
     },
     {
       "file": "services/elitea-main/internal/providerhost/proxy/proxy.go",
       "function": "HTTPStatus",
       "reason": "upstream_status_mapping",
+      "count": 1,
       "note": "Maps a provider host's gRPC code to an HTTP status; the provider host answered, not a caller credential check here."
     },
     {
       "file": "services/elitea-main/internal/transport/modelgrpc/server.go",
       "function": "CodeForHTTPStatus",
       "reason": "upstream_status_mapping",
+      "count": 1,
       "note": "Maps an HTTP status to a gRPC code (named in issue 2364); the HTTP writer is checked."
     },
     {
       "file": "services/elitea-main/internal/transport/runtimegrpc/control/server.go",
       "function": "safeRuntimeError",
       "reason": "upstream_status_mapping",
+      "count": 1,
       "note": "Maps a domain error to the in-band runtime code; ErrCommandAuthentication comes only from the command verifier, whose caller signals it (E2.4b #2361)."
     },
     {
       "file": "services/elitea-main/internal/transport/grpcauth/allowlist.go",
       "function": "Allowlist.Authorize",
       "reason": "mtls_peer_precondition",
+      "count": 1,
       "note": "A connection without a verified client certificate; the mutual-TLS handshake of the internal listener already requires one (named in issue 2364)."
     },
     {
       "file": "services/elitea-main/internal/api/middleware/project.go",
       "function": "requireRuntimePrincipal",
       "reason": "no_principal_guard",
+      "count": 1,
       "note": "A user in the context with no recorded authentication provenance: the authentication middleware ran and decided; this is a defensive check of a claim no authentication path made."
     },
     {
       "file": "services/elitea-main/internal/api/v2/sharedchat/handler.go",
       "function": "Handler.View",
       "reason": "prompt_not_refusal",
+      "count": 1,
       "note": "A locked shared link asks for its password (named in issue 2364); a wrong password is signalled by the unlock route."
     },
     {
       "file": "services/elitea-main/internal/api/v2/configurations/check_connection_oauth.go",
       "function": "Handler.answerSignInRequest",
       "reason": "prompt_not_refusal",
+      "count": 1,
       "note": "Check connection tells the administrator that the MCP server wants an OAuth sign-in, with its metadata; no caller is refused."
     },
     {
       "file": "services/elitea-main/internal/api/v2/auth/session.go",
       "function": "writeSessionExpired",
       "reason": "session_probe",
+      "count": 1,
       "note": "The session probe reports a signed-out or expired browser state and points to sign-in; it guards no resource. The middleware signals refused sessions on protected routes (E2.2 #2358)."
     },
     {
       "file": "services/elitea-main/internal/api/v2/secrets/admin.go",
       "function": "Handler.AdminHide",
       "reason": "legacy_contract_status",
+      "count": 1,
       "note": "The kept contract answer of the earlier runtime for a route that has nothing to hide in administration mode; no credential is checked or refused."
     },
     {
       "file": "services/elitea-main/internal/infra/db/repos/applications.go",
       "function": "createApplicationTx",
       "reason": "no_principal_guard",
+      "count": 1,
       "note": "The author id comes from the authenticated principal of the calling handler, which already refused a request without one; zero means a caller passed no principal."
     },
     {
       "file": "services/elitea-main/internal/infra/db/repos/applications.go",
       "function": "ApplicationsRepo.CreateVersion",
       "reason": "no_principal_guard",
+      "count": 1,
       "note": "The author id comes from the authenticated principal of the calling handler, which already refused a request without one; zero means a caller passed no principal."
     },
     {
       "file": "services/elitea-main/internal/infra/db/repos/skills.go",
       "function": "SkillsRepo.Create",
       "reason": "no_principal_guard",
+      "count": 1,
       "note": "The author id comes from the authenticated principal of the calling handler, which already refused a request without one; zero means a caller passed no principal."
     },
     {
       "file": "services/elitea-main/internal/infra/db/repos/skills.go",
       "function": "SkillsRepo.CreateVersion",
       "reason": "no_principal_guard",
+      "count": 1,
       "note": "The author id comes from the authenticated principal of the calling handler, which already refused a request without one; zero means a caller passed no principal."
     },
     {
       "file": "services/elitea-main/internal/infra/db/repos/skills_package_files.go",
       "function": "SkillsRepo.ImportPluginPackages",
       "reason": "no_principal_guard",
+      "count": 1,
       "note": "The author id comes from the authenticated principal of the calling handler, which already refused a request without one; zero means a caller passed no principal."
     },
     {
       "file": "services/elitea-main/internal/api/v2/auth/tokens.go",
       "function": "Handler.TokenCreate",
       "reason": "no_principal_guard",
+      "count": 1,
       "note": "The token store refuses a principal that became inactive after the authentication middleware admitted the request (which signals an inactive principal itself); the window is the length of one request."
     },
     {
@@ -184,6 +204,7 @@
       "function": "SealedHandler.submit",
       "reason": "tracked_gap",
       "issue": 3341,
+      "count": 2,
       "note": "The sealed break-glass refusals of a client outside the allowed ranges and of a limited attempt record nothing, so they raise no signal."
     },
     {
@@ -191,6 +212,7 @@
       "function": "ContentServer.ResolveCodeWorkspace",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -198,6 +220,7 @@
       "function": "ContentServer.readCodeWorkspaceContent",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -205,6 +228,7 @@
       "function": "ContentServer.GetInput",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -212,6 +236,7 @@
       "function": "ContentServer.GetEliteaClientToken",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -219,6 +244,7 @@
       "function": "ContentServer.GetApplicationVersion",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -226,6 +252,7 @@
       "function": "ContentServer.GetAttachmentObject",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -233,6 +260,7 @@
       "function": "ContentServer.claimedDocument",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -240,6 +268,7 @@
       "function": "ContentServer.RedeemCredential",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -247,6 +276,7 @@
       "function": "ContentServer.ExecuteHTTPAction",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -254,6 +284,7 @@
       "function": "ContentServer.RegisterSavedChildScope",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -261,6 +292,7 @@
       "function": "ContentServer.PutToolkitDiscoveryResult",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     },
     {
@@ -268,13 +300,15 @@
       "function": "ContentServer.GetToolkitDiscoveryResult",
       "reason": "tracked_gap",
       "issue": 3340,
+      "count": 1,
       "note": "Runtime content plane: Unauthenticated for a call without a verified worker certificate or without the execution claim; no refusal sink on this plane yet."
     }
   ],
   "noPrincipalGuards": {
     "services/elitea-main/internal/api/middleware/central_fallback.go": 1,
-    "services/elitea-main/internal/api/middleware/project_authorization.go": 1,
-    "services/elitea-main/internal/api/middleware/rbac.go": 1,
+    "services/elitea-main/internal/api/middleware/project_authorization.go": 2,
+    "services/elitea-main/internal/api/middleware/rbac.go": 3,
+    "services/elitea-main/internal/api/middleware/rbac_personal_project.go": 1,
     "services/elitea-main/internal/api/nativeauth/assembler_key.go": 1,
     "services/elitea-main/internal/api/nativeauth/devices.go": 2,
     "services/elitea-main/internal/api/production_runtime.go": 1,
