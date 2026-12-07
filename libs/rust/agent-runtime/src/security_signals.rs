@@ -151,8 +151,9 @@ impl Confidence {
 }
 
 /// A destination host that passed the host grammar: a DNS name (ASCII
-/// letters, digits, `-` and `.`) or an IP literal, at most
-/// [`MAX_HOST_BYTES`]. Never a URL, a path or a query.
+/// letters, digits, `-` and `.`, lowercased) or an IP literal in its
+/// canonical form without brackets, at most [`MAX_HOST_BYTES`]. Never a URL,
+/// a path or a query.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BoundedHost(Box<str>);
 
@@ -167,8 +168,8 @@ impl BoundedHost {
             .strip_prefix('[')
             .and_then(|rest| rest.strip_suffix(']'))
             .unwrap_or(host);
-        if literal.parse::<std::net::IpAddr>().is_ok() {
-            return Some(Self(host.into()));
+        if let Ok(address) = literal.parse::<std::net::IpAddr>() {
+            return Some(Self(address.to_string().into()));
         }
         host.bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')

@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 # render-otel-collector-mtls.sh — the collector can require a client
 # certificate (ADR-0058 §11, E8.6b1, #2440). otelCollector.mtls.enabled is
-# "auto" by default (E8.6b3, #2688): on where it can work (the cert-manager
-# API and an issuer), else plaintext with the install NOTES saying why. An
+# "auto" by default (E8.6b3, #2688): on where it is known to work (the
+# cert-manager API, and an issuer the chart creates or issuerRef names), else
+# plaintext with the install NOTES saying why. An
 # explicit true behaves as before E8.6b3 and never falls back to plaintext.
 #
 #   0. values.yaml ships "auto"; the three upgrade cases:
 #      a. explicit true with the pre-E8.6b3 issuer (certManager.issuers
-#         .internal, create false, issuerRef empty) renders byte for byte
-#         what "auto" renders with the API, and its Certificates name that
-#         issuer (the existing mTLS assertions below run on this render);
+#         .internal, create false, issuerRef empty) renders mTLS and its
+#         Certificates name that issuer (the existing mTLS assertions below
+#         run on this render); "auto" with the API but neither
+#         certManager.issuers.create nor issuerRef.name stays plaintext
+#         (that issuer is not known to exist); "auto" with the API and
+#         create, or with issuerRef.name, renders byte for byte what
+#         explicit true renders with the same values;
 #      b. explicit true with no issuer name at all fails, naming
 #         otelCollector.mtls.issuerRef;
 #      c. "auto" without the cert-manager API renders plaintext (the default
@@ -76,10 +81,25 @@ then ok "values.yaml: otelCollector.mtls.enabled is auto"
 else bad "values.yaml: otelCollector.mtls.enabled is not auto"; fi
 # a. explicit true with the old-style issuer: unchanged, on, that issuer.
 render "${FULL[@]}" "${MTLS[@]}" > "$TMP/explicit.yaml"
+if grep -q "client_ca_file" "$TMP/explicit.yaml"; then
+  ok "explicit true with certManager.issuers.internal renders mTLS"
+else bad "explicit true with certManager.issuers.internal does not render mTLS"; fi
 render "${FULL[@]}" --api-versions cert-manager.io/v1 > "$TMP/auto-api.yaml"
-if cmp -s "$TMP/explicit.yaml" "$TMP/auto-api.yaml" && grep -q "client_ca_file" "$TMP/explicit.yaml"; then
-  ok "explicit true with certManager.issuers.internal renders mTLS, the same bytes as auto with the API"
-else bad "explicit true with certManager.issuers.internal does not render mTLS as auto does with the API"; fi
+if ! grep -q "client_ca_file" "$TMP/auto-api.yaml"; then
+  ok "auto with the API but no issuer known to exist (no create, no issuerRef.name) stays plaintext"
+else bad "auto turned mTLS on for an issuer nothing says exists"; fi
+CREATE=(--api-versions cert-manager.io/v1 --set certManager.issuers.create=true)
+render "${FULL[@]}" "${CREATE[@]}" > "$TMP/auto-create.yaml"
+render "${FULL[@]}" "${CREATE[@]}" --set otelCollector.mtls.enabled=true > "$TMP/true-create.yaml"
+if cmp -s "$TMP/auto-create.yaml" "$TMP/true-create.yaml" && grep -q "client_ca_file" "$TMP/auto-create.yaml"; then
+  ok "auto with the API and certManager.issuers.create renders mTLS, the same bytes as explicit true"
+else bad "auto with the API and certManager.issuers.create does not render what explicit true does"; fi
+REF=(--api-versions cert-manager.io/v1 --set otelCollector.mtls.issuerRef.name=elitea-internal-ca --set otelCollector.mtls.issuerRef.kind=ClusterIssuer)
+render "${FULL[@]}" "${REF[@]}" > "$TMP/auto-ref.yaml"
+render "${FULL[@]}" "${REF[@]}" --set otelCollector.mtls.enabled=true > "$TMP/true-ref.yaml"
+if cmp -s "$TMP/auto-ref.yaml" "$TMP/true-ref.yaml" && grep -q "client_ca_file" "$TMP/auto-ref.yaml"; then
+  ok "auto with the API and otelCollector.mtls.issuerRef.name renders mTLS, the same bytes as explicit true"
+else bad "auto with the API and issuerRef.name does not render what explicit true does"; fi
 if "$PYTHON" - "$TMP/explicit.yaml" <<'PY'
 import sys, yaml
 certs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d.get("kind") == "Certificate"

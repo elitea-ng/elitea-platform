@@ -283,17 +283,25 @@ where
             {
                 continue;
             }
-            let value = self.redact_value(value);
+            // A cause array is parsed before redaction, then each element is
+            // redacted on its own, so a redactor that rewrites the text can
+            // never turn the array into a plain string.
+            let value = if key == "cause"
+                && let Some(causes) = cause_array(&value)
+            {
+                Value::Array(
+                    causes
+                        .into_iter()
+                        .map(|cause| self.redact_value(cause))
+                        .collect(),
+                )
+            } else {
+                self.redact_value(value)
+            };
             line.push(b',');
             push_json(&mut line, &Value::String(key.to_owned()));
             line.push(b':');
-            if key == "cause"
-                && let Some(array) = cause_array(&value)
-            {
-                push_json(&mut line, &array);
-            } else {
-                push_json(&mut line, &value);
-            }
+            push_json(&mut line, &value);
         }
         line.extend_from_slice(b"}\n");
         let mut writer = self.make_writer.make_writer_for(metadata);
@@ -307,19 +315,17 @@ fn push_json(line: &mut Vec<u8>, value: &Value) {
     }
 }
 
-fn cause_array(value: &Value) -> Option<Value> {
+fn cause_array(value: &Value) -> Option<Vec<Value>> {
     let Value::String(text) = value else {
         return None;
     };
     if !text.starts_with('[') {
         return None;
     }
-    let parsed: Value = serde_json::from_str(text).ok()?;
-    parsed
-        .as_array()?
-        .iter()
-        .all(Value::is_string)
-        .then_some(parsed)
+    let Ok(Value::Array(causes)) = serde_json::from_str::<Value>(text) else {
+        return None;
+    };
+    causes.iter().all(Value::is_string).then_some(causes)
 }
 
 /// `YYYY-MM-DDTHH:MM:SS.ffffffZ`.

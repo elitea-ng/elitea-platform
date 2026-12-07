@@ -9,10 +9,14 @@ otelCollector.mtls.enabled takes three values (E8.6b3):
           issuer of that name brought by the operator). The render fails
           without the cert-manager.io/v1 API or without any issuer name; it
           never falls back to plaintext.
-  "auto"  the default: on where mTLS can work (the cluster serves the
-          cert-manager.io/v1 API and an issuer is named: create, issuerRef,
-          or certManager.issuers.internal.name, the same issuer every other
-          mTLS hop of the chart uses), else off, and NOTES.txt says why.
+  "auto"  the default: on where mTLS is known to work (the cluster serves
+          the cert-manager.io/v1 API and the issuer is known to exist: the
+          chart creates it with certManager.issuers.create, or
+          otelCollector.mtls.issuerRef.name names one), else off, and
+          NOTES.txt says why. The default certManager.issuers.internal.name
+          alone does not count: nothing says that issuer exists, and a
+          Certificate against a missing issuer never becomes ready. An
+          operator who brings that issuer sets true.
   false   off.
 
 Every helper here renders NOTHING while it is off, so such a render is
@@ -64,15 +68,19 @@ true
 
 {{/*
 "true" while the "auto" default can turn mTLS on: the cluster serves the
-cert-manager.io/v1 API and an issuer is named (elitea.otelMtlsIssuerName).
-Without either, mTLS could not have worked, so "auto" stays plaintext.
+cert-manager.io/v1 API, and the chart creates the issuer
+(certManager.issuers.create) or otelCollector.mtls.issuerRef.name names one.
+Otherwise mTLS is not known to work, so "auto" stays plaintext.
 `helm template` without a cluster passes --api-versions cert-manager.io/v1.
 */}}
 {{- define "elitea.otelMtlsAutoReady" -}}
-{{- if and (include "elitea.otelMtlsIssuerName" .) (.Capabilities.APIVersions.Has "cert-manager.io/v1") -}}true{{- end -}}
+{{- $c := .Values.otelCollector | default dict -}}
+{{- $created := dig "issuers" "create" false (.Values.certManager | default dict) -}}
+{{- $named := dig "mtls" "issuerRef" "name" "" $c -}}
+{{- if and (.Capabilities.APIVersions.Has "cert-manager.io/v1") (or $created $named) -}}true{{- end -}}
 {{- end }}
 
-{{/* "true" while the "auto" default is held off (no cert-manager API or no issuer): NOTES.txt explains. */}}
+{{/* "true" while the "auto" default is held off (no cert-manager API, or no issuer known to exist): NOTES.txt explains. */}}
 {{- define "elitea.otelMtlsHeld" -}}
 {{- $c := .Values.otelCollector | default dict -}}
 {{- if and $c.enabled (eq (include "elitea.otelMtlsMode" .) "auto") (not (include "elitea.otelMtlsAutoReady" .)) -}}true{{- end -}}

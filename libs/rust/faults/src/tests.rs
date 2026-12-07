@@ -477,6 +477,33 @@ fn the_redactor_runs_over_the_message_and_every_string_field() {
     assert_eq!(lines[0]["note"], "span [REDACTED]");
 }
 
+/// A redactor that masks a whole quoted span, as a rule that matches the
+/// quotes around a secret would; run over the raw cause text it would break
+/// the JSON array.
+fn quote_masking_redactor(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains("\"planted-secret\"") {
+        std::borrow::Cow::Owned(text.replace("\"planted-secret\"", "[REDACTED]"))
+    } else {
+        planted_redactor(text)
+    }
+}
+
+#[test]
+fn a_cause_array_stays_an_array_with_each_element_redacted() {
+    let buffer = Captured::default();
+    let layer = OperatorJsonLayer::new(buffer.clone()).with_redactor(quote_masking_redactor);
+    let lines = captured_lines(layer, &buffer, || {
+        tracing::warn!(
+            cause = r#"["connect planted-secret","planted-secret"]"#,
+            "failed"
+        );
+    });
+    assert_eq!(
+        lines[0]["cause"],
+        serde_json::json!(["connect [REDACTED]", "[REDACTED]"])
+    );
+}
+
 static NUMERIC_REDACTIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 fn counting_redactor(text: &str) -> std::borrow::Cow<'_, str> {

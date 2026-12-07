@@ -230,8 +230,16 @@ fn signal_publisher_parts(
 )> {
     let sender = super::signal_publisher::installed_sender()?;
     let (command, identity, fence) = run.signal_claim();
-    let binding =
-        super::signal_publisher::SignalFrameBinding::new(identity.clone(), fence.clone()).ok()?;
+    let Ok(binding) =
+        super::signal_publisher::SignalFrameBinding::new(identity.clone(), fence.clone())
+    else {
+        // Data-free: the claim's identity and fence stay out of the log.
+        tracing::warn!(
+            event = "security_signal_binding_refused",
+            "the run's claim could not bind a security signal frame; this run sends no signals"
+        );
+        return None;
+    };
     Some((
         crate::protocol::egress::run_egress(command),
         binding,

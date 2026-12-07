@@ -189,6 +189,10 @@ func TestLegacyCodesOnlyShrink(t *testing.T) {
 			t.Errorf("contract-enums.txt lists %q, which that source does not hold any more; delete the line", pair)
 		}
 	}
+	// A signal type or disposition of the published signal taxonomy, in the
+	// one file that maps the taxonomy to Rust, is a wire value, not a fault:
+	// the taxonomy file is its one source of truth.
+	dropTaxonomyWords(pairs, taxonomyWords(t, root))
 	found := map[string]string{}
 	for pair := range pairs {
 		if contractEnums[pair] {
@@ -201,9 +205,6 @@ func TestLegacyCodesOnlyShrink(t *testing.T) {
 	for _, entry := range Registry() {
 		registered[entry.Code] = true
 	}
-	// A signal type or disposition of the published signal taxonomy is a
-	// wire value, not a fault: the taxonomy file is its one source of truth.
-	dropTaxonomyWords(found, taxonomyWords(t, root))
 	baseline := readBaseline(t)
 	if os.Getenv("FAULTS_WRITE_LEGACY_BASELINE") == "1" {
 		writeBaseline(t, found)
@@ -232,12 +233,17 @@ func newUnregisteredCodes(found map[string]string, baseline, registered map[stri
 	return out
 }
 
-// dropTaxonomyWords removes from found (code to where) every word of the
-// published signal taxonomy.
-func dropTaxonomyWords(found map[string]string, taxonomy map[string]bool) {
-	for code := range found {
-		if taxonomy[code] {
-			delete(found, code)
+// taxonomyHome is the one Rust file whose `as_str` bodies return the signal
+// taxonomy's wire values; a taxonomy word anywhere else is still a code.
+const taxonomyHome = "libs/rust/agent-runtime/src/security_signals.rs"
+
+// dropTaxonomyWords removes from pairs ("path:code") every word of the
+// published signal taxonomy found in taxonomyHome.
+func dropTaxonomyWords(pairs, taxonomy map[string]bool) {
+	for pair := range pairs {
+		at := strings.LastIndex(pair, ":")
+		if pair[:at] == taxonomyHome && taxonomy[pair[at+1:]] {
+			delete(pairs, pair)
 		}
 	}
 }
@@ -276,24 +282,31 @@ func taxonomyWords(t *testing.T, root string) map[string]bool {
 	return words
 }
 
-// A word of the published signal taxonomy passes the legacy-code gate; a
-// made-up dotted word next to it still fails.
+// A word of the published signal taxonomy passes the legacy-code gate only in
+// the file that maps the taxonomy to Rust; a made-up dotted word next to it,
+// or a taxonomy word in any other file, still fails.
 func TestLegacyCodeGateAcceptsOnlyTaxonomyWords(t *testing.T) {
 	taxonomy := taxonomyWords(t, repositoryRoot(t))
-	for _, word := range []string{"egress.host_refused", "tool.untrusted_read_then_act", "approval_required"} {
+	for _, word := range []string{"egress.host_refused", "tool.untrusted_read_then_act", "tool.denied", "approval_required"} {
 		if !taxonomy[word] {
 			t.Errorf("%q is not read from %s", word, taxonomyPath)
 		}
 	}
-	found := map[string]string{
-		"egress.host_refused":     "libs/rust/example.rs",
-		"approval_required":       "libs/rust/example.rs",
-		"egress.made_up_reason":   "libs/rust/example.rs",
-		"sandbox.not_in_taxonomy": "libs/rust/example.rs",
+	pairs := map[string]bool{
+		taxonomyHome + ":egress.host_refused":            true,
+		taxonomyHome + ":approval_required":              true,
+		taxonomyHome + ":egress.made_up_reason":          true,
+		taxonomyHome + ":sandbox.not_in_taxonomy":        true,
+		"libs/rust/elsewhere/src/example.rs:tool.denied": true,
 	}
-	dropTaxonomyWords(found, taxonomy)
+	dropTaxonomyWords(pairs, taxonomy)
+	found := map[string]string{}
+	for pair := range pairs {
+		at := strings.LastIndex(pair, ":")
+		found[pair[at+1:]] = pair[:at]
+	}
 	got := newUnregisteredCodes(found, map[string]bool{}, map[string]bool{})
-	want := []string{"egress.made_up_reason", "sandbox.not_in_taxonomy"}
+	want := []string{"egress.made_up_reason", "sandbox.not_in_taxonomy", "tool.denied"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("unregistered codes = %v, want %v", got, want)
 	}

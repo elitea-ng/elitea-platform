@@ -19,10 +19,12 @@
 - `otelCollector.mtls.enabled` takes a third value, `auto`, which is the new
   default:
   - `auto` turns mTLS on when the cluster serves the `cert-manager.io/v1` API
-    and an issuer is named (`otelCollector.mtls.issuerRef`, else
-    `certManager.issuers.internal`, the issuer the chart's other mTLS hops
-    use). Without them telemetry stays plaintext OTLP/HTTP and the install
-    notes say what is missing.
+    and the issuer is known to exist: the chart creates it
+    (`certManager.issuers.create=true`), or `otelCollector.mtls.issuerRef.name`
+    names one. Otherwise telemetry stays plaintext OTLP/HTTP and the install
+    notes say what is missing. An issuer you bring under
+    `certManager.issuers.internal` does not count, because the chart cannot
+    see that it exists: set `true` for it.
   - `true` works exactly as before: mTLS on, certificates from
     `otelCollector.mtls.issuerRef` or `certManager.issuers.internal`. The
     render fails without the cert-manager API or without any issuer name; it
@@ -40,11 +42,14 @@
 
 - Installs that set `otelCollector.mtls.enabled=true`: nothing changes, their
   render is the same as before.
-- Installs that left it at the default on a cluster with cert-manager and an
-  internal CA issuer (the one `llmGateway.mtls` already uses): telemetry moves
-  to OTLP/gRPC with mutual TLS on upgrade, with no values change.
-- Installs without cert-manager: no change; the install notes explain how to
-  turn mTLS on.
+- Installs that left it at the default on a cluster with cert-manager, and
+  either `certManager.issuers.create=true` or `otelCollector.mtls.issuerRef.name`
+  set: telemetry moves to OTLP/gRPC with mutual TLS on upgrade, with no values
+  change.
+- Installs that left it at the default and bring their own
+  `certManager.issuers.internal` issuer (the one `llmGateway.mtls` already
+  uses), or have no cert-manager: no change, plaintext as before; the install
+  notes explain how to turn mTLS on (`otelCollector.mtls.enabled=true`).
 - Installs that set `OTEL_EXPORTER_OTLP_PROTOCOL` to another value on the
   worker: the worker now stops at start.
 

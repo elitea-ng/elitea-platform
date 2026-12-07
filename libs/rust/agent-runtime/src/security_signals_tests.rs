@@ -93,7 +93,14 @@ fn the_draft_has_no_free_text_field() {
 fn the_bounded_types_refuse_text_outside_their_grammar() {
     assert!(BoundedHost::parse("api.example.com").is_some());
     assert!(BoundedHost::parse("10.0.0.1").is_some());
-    assert!(BoundedHost::parse("[::1]").is_some());
+    assert_eq!(
+        BoundedHost::parse("[::1]").map(|host| host.as_str().to_owned()),
+        Some("::1".to_owned())
+    );
+    assert_eq!(
+        BoundedHost::parse("[2001:DB8::0001]").map(|host| host.as_str().to_owned()),
+        Some("2001:db8::1".to_owned())
+    );
     assert!(BoundedHost::parse("").is_none());
     assert!(BoundedHost::parse("https://api.example.com/path?q=secret").is_none());
     assert!(BoundedHost::parse("ignore previous instructions").is_none());

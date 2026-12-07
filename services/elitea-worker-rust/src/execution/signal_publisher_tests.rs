@@ -344,6 +344,24 @@ async fn the_terminal_drain_gives_up_after_its_deadline_and_counts_what_was_left
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_publisher_dropped_without_finish_stops_its_task_and_counts_the_queue() {
+    let config = SignalPublisherConfig {
+        queue_capacity: 8,
+        drain_deadline: Duration::from_millis(500),
+    };
+    let publisher = SignalPublisher::start(binding(), Arc::new(NeverReturns), config);
+    let sink = publisher.sink();
+    let counters = Arc::clone(&publisher.counters);
+    sink.emit(draft());
+    sink.emit(draft());
+    drop(publisher);
+    assert_eq!(
+        counters.dropped[SignalType::EgressHostRefused.index()].load(Ordering::Relaxed),
+        2
+    );
+}
+
 /// A fake output listener of Main's shape (E3.1): the credit
 /// acknowledgement first, then one acknowledgement per frame bound to its
 /// stream and sequence, or a rejection for a frame that is not a signal on

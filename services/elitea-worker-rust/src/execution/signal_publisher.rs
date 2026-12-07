@@ -300,9 +300,15 @@ impl SignalFrameSender for GrpcSignalSender {
 /// every execution with the no-op sink.
 static SENDER: OnceLock<Arc<dyn SignalFrameSender>> = OnceLock::new();
 
-/// Install the process's signal sender. The first install wins.
+/// Install the process's signal sender. The first install wins; a later
+/// install is refused and logged, so a second wiring is never silent.
 pub fn install_sender(sender: Arc<dyn SignalFrameSender>) {
-    let _first = SENDER.set(sender);
+    if SENDER.set(sender).is_err() {
+        tracing::warn!(
+            event = "security_signal_sender_already_installed",
+            "a security signal sender was already installed; the later one is ignored"
+        );
+    }
 }
 
 /// The process's signal sender, if one was installed.
@@ -448,11 +454,19 @@ impl SignalPublisher {
             SignalDrain::Drained
         } else {
             self.task.abort();
+            // Wait for the abort to land so the task can no longer settle a
+            // draft after the queue is counted as dropped.
+            let _cancelled = (&mut self.task).await;
             self.counters.abandon_queued();
             SignalDrain::GaveUp
         };
         let unreported = self.counters.take_pending();
         if unreported > 0 {
+            tracing::warn!(
+                event = "security_signals_unreported",
+                unreported,
+                "security signals were dropped after the last frame and could not be reported"
+            );
             for kind in SignalType::ALL {
                 let dropped = self.dropped(kind);
                 if dropped > 0 {
@@ -460,12 +474,24 @@ impl SignalPublisher {
                         event = "security_signals_dropped",
                         signal_type = kind.as_str(),
                         dropped,
-                        "security signals were dropped and could not be reported in a later frame"
+                        "security signals this run dropped, cumulative for the type"
                     );
                 }
             }
         }
         outcome
+    }
+}
+
+impl Drop for SignalPublisher {
+    /// A publisher dropped without `finish` stops its
+    /// task and counts what was still queued as dropped, so no task outlives
+    /// the run.
+    fn drop(&mut self) {
+        if !self.task.is_finished() {
+            self.task.abort();
+            self.counters.abandon_queued();
+        }
     }
 }
 

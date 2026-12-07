@@ -8683,11 +8683,12 @@ otelCollector:
 
   # OTLP over gRPC with mTLS (ADR-0058 §11). Every exporter, Go and Rust,
   # speaks it (E8.6b3). `enabled` takes three values:
-  #   "auto"  the default: on where mTLS can work (the cluster serves the
-  #           cert-manager.io/v1 API and an issuer is named: issuerRef below,
-  #           or certManager.issuers.internal, which the chart's other mTLS
-  #           hops use too), else plaintext OTLP/HTTP and the install NOTES
-  #           say why;
+  #   "auto"  the default: on where mTLS is known to work (the cluster
+  #           serves the cert-manager.io/v1 API, and the chart creates the
+  #           issuer with certManager.issuers.create or issuerRef.name below
+  #           names one), else plaintext OTLP/HTTP and the install NOTES say
+  #           why. An issuer certManager.issuers.internal.name you bring
+  #           yourself needs true;
   #   true    on, as before; the render FAILS without the cert-manager API or
   #           without any issuer name, never falling back to plaintext;
   #   false   off (plaintext OTLP/HTTP): the rollback.

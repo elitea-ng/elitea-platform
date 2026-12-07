@@ -11,8 +11,9 @@
 //! The cost stays off the hot path: the patterns are compiled once, a
 //! `RegexSet` decides in one pass whether any pattern matches, and only then
 //! is each matching pattern applied. A string is scanned up to
-//! `MAX_SCANNED_BYTES`; a longer one is cut there and marked
-//! `[truncated]`, because a tail that was not scanned is never written.
+//! `MAX_SCANNED_BYTES`; a longer one is cut back to the last delimiter
+//! before that bound and marked `[truncated]`, because a tail that was not
+//! scanned, or a token cut in part, is never written.
 //! Numbers, booleans and empty strings never reach this pass
 //! (`elitea_faults::OperatorJsonLayer`).
 
@@ -101,7 +102,7 @@ pub(crate) fn redact(text: &str) -> Cow<'_, str> {
         while !text.is_char_boundary(end) {
             end -= 1;
         }
-        (&text[..end], true)
+        (cut_at_delimiter(&text[..end]), true)
     } else {
         (text, false)
     };
@@ -129,6 +130,20 @@ pub(crate) fn redact(text: &str) -> Cow<'_, str> {
         out.push_str(TRUNCATED);
     }
     Cow::Owned(out)
+}
+
+/// `text` cut back to its last delimiter, so a token that straddles the scan
+/// bound is never written in part: a partial secret could slip past a rule
+/// that only matches it whole. With no delimiter nothing is kept.
+fn cut_at_delimiter(text: &str) -> &str {
+    text.rfind(|character: char| {
+        character.is_whitespace()
+            || matches!(
+                character,
+                ',' | ';' | '"' | '\'' | '&' | '(' | ')' | '[' | ']' | '{' | '}'
+            )
+    })
+    .map_or("", |index| &text[..index])
 }
 
 /// One match with its secret group replaced (the whole match when the group
@@ -212,5 +227,14 @@ mod tests {
         let redacted = redact(&long);
         assert!(redacted.ends_with(TRUNCATED));
         assert!(redacted.len() <= MAX_SCANNED_BYTES + TRUNCATED.len());
+    }
+
+    #[test]
+    fn a_token_across_the_scan_bound_is_not_written_in_part() {
+        // Words up to 8 bytes before the bound, then a token across it.
+        let head = "a ".repeat((MAX_SCANNED_BYTES - 8) / 2);
+        let text = format!("{head}key=sk-straddlingtheboundary tail");
+        let redacted = redact(&text);
+        assert_eq!(redacted, format!("{}{TRUNCATED}", head.trim_end()));
     }
 }
