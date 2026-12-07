@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EffectiveTelemetryLevel, TelemetryReport } from '@elitea/client-core/telemetry';
 
-import { createReporter, REPORTS_PER_MINUTE, REPORTS_PER_SESSION, type SendOutcome } from './reporter';
+import { createReporter, FINGERPRINT_WINDOW_MS, REPORTS_PER_MINUTE, REPORTS_PER_SESSION, type SendOutcome } from './reporter';
 import { toRouteTemplate } from './routeTemplate';
 
 function rig(level: EffectiveTelemetryLevel = 'errors', outcome: SendOutcome = 'sent') {
@@ -60,7 +60,12 @@ describe('client error reporter (ADR-0058 E9.3)', () => {
     for (let i = 0; i < 10; i++) reporter.report(errorWith('same'), { source: 'boundary' });
     await vi.runAllTimersAsync();
     expect(sent).toHaveLength(1);
-    advance(61_000);
+    // Still inside the window: nothing.
+    advance(FINGERPRINT_WINDOW_MS - 1);
+    reporter.report(errorWith('same'), { source: 'boundary' });
+    await vi.runAllTimersAsync();
+    expect(sent).toHaveLength(1);
+    advance(1);
     reporter.report(errorWith('same'), { source: 'boundary' });
     await vi.runAllTimersAsync();
     expect(sent).toHaveLength(2);
