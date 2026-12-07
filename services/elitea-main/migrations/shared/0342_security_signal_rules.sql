@@ -14,7 +14,9 @@
 --       derived.authn_spray); responses is reserved for the response
 --       bindings of E5.14 (issues 2416 and 2676) and is empty until then.
 --       notify_route_id names the notification route a firing goes to;
---       deleting the route clears it. updated_by is the user id of the
+--       deleting the route clears it (the foreign key below, added when
+--       the routes table of 0338 exists; the rules API checks the route
+--       in its transaction either way). updated_by is the user id of the
 --       author; the account delete clears it (securitysignal.Eraser, in
 --       the delete's transaction), so no row names a deleted person. The
 --       change itself stays in the audit trail.
@@ -43,8 +45,25 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.security_signal_rules (
     min_confidence  text CHECK (min_confidence IS NULL OR min_confidence IN ('low', 'medium', 'high')),
     params          jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(params) = 'object'),
     responses       jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(responses) = 'object'),
-    notify_route_id bigint REFERENCES elitea_runtime.security_signal_notification_routes (id)
-                    ON DELETE SET NULL,
+    notify_route_id bigint,
     updated_by      bigint CHECK (updated_by IS NULL OR updated_by > 0),
     updated_at      timestamptz NOT NULL DEFAULT now()
 );
+
+-- A corpus without the routes (0338, held back with the ledger by the
+-- ledger's migration test) skips the foreign key, as 0338 skips its index.
+DO $$
+BEGIN
+    IF to_regclass('elitea_runtime.security_signal_notification_routes') IS NULL THEN
+        RAISE NOTICE '0342: security_signal_notification_routes absent, no route foreign key to add';
+        RETURN;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                    WHERE conname = 'security_signal_rules_notify_route_fk'
+                      AND conrelid = 'elitea_runtime.security_signal_rules'::regclass) THEN
+        ALTER TABLE elitea_runtime.security_signal_rules
+            ADD CONSTRAINT security_signal_rules_notify_route_fk FOREIGN KEY (notify_route_id)
+            REFERENCES elitea_runtime.security_signal_notification_routes (id) ON DELETE SET NULL;
+    END IF;
+END
+$$;

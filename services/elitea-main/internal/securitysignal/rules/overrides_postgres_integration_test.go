@@ -218,7 +218,7 @@ func TestAWeakeningRuleChangeRaisesControlDisabled(t *testing.T) {
 		f.update(t, fixtureRunBurst, step.in)
 		got := controlDisabledChanges(t, f.pool)
 		added := got[len(seen):]
-		if !slices.Equal(added, step.want) && !(len(added) == 0 && len(step.want) == 0) {
+		if (len(added) != 0 || len(step.want) != 0) && !slices.Equal(added, step.want) {
 			t.Fatalf("%s raised %v, want %v", step.name, added, step.want)
 		}
 		seen = got

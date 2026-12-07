@@ -721,16 +721,26 @@ func TestAgentBreaker_GuardrailBlockRateTripsAndCountsARunOnce(t *testing.T) {
 	}
 
 	store := newBreakerTestStore(t, pool)
-	// The default install: no tier has a value, so neither agent trips.
-	for _, app := range []int64{31, 32} {
-		observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: app}, breaker.DefaultWindowRuns)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if trip, ok := breaker.Evaluate(breaker.DefaultSettings(), observation); ok {
-			t.Fatalf("agent %d tripped on the default settings: %+v", app, trip)
-		}
+	settings := breaker.DefaultSettings()
+	for _, tier := range agentlifecycle.Tiers {
+		current := settings.Tiers[tier]
+		current.Rules.GuardrailBlockRatePercent = 50
+		settings.Tiers[tier] = current
 	}
+	// The pass ingests the ended runs into the breaker's own copy, then
+	// judges each agent it touched.
+	metrics := breaker.NewMetrics()
+	pass := &breaker.Pass{Store: store, Metrics: metrics,
+		Settings: func(context.Context) (breaker.Settings, error) { return settings, nil }}
+	summary, err := pass.Run(ctx)
+	if err != nil {
+		t.Fatalf("pass: %v (%s)", err, summary.String())
+	}
+	if summary.Evaluated != 2 || summary.Tripped != 1 || metrics.Trips(breaker.RuleGuardrailBlockRate) != 1 {
+		t.Fatalf("summary = %s", summary.String())
+	}
+	// Agent 32: 20 runs, 10 blocked; several blocks in one run count once,
+	// and the other outcomes count none.
 	observation, err := store.Observe(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: 32}, breaker.DefaultWindowRuns)
 	if err != nil {
 		t.Fatal(err)
@@ -744,22 +754,15 @@ func TestAgentBreaker_GuardrailBlockRateTripsAndCountsARunOnce(t *testing.T) {
 	if len(observation.Blocked) != 20 || blocked != 10 {
 		t.Fatalf("agent 32 window: %d runs, %d blocked; want 20 and 10", len(observation.Blocked), blocked)
 	}
-
-	settings := breaker.DefaultSettings()
-	for _, tier := range agentlifecycle.Tiers {
-		current := settings.Tiers[tier]
-		current.Rules.GuardrailBlockRatePercent = 50
-		settings.Tiers[tier] = current
-	}
-	metrics := breaker.NewMetrics()
-	pass := &breaker.Pass{Store: store, Metrics: metrics,
-		Settings: func(context.Context) (breaker.Settings, error) { return settings, nil }}
-	summary, err := pass.Run(ctx)
-	if err != nil {
-		t.Fatalf("pass: %v (%s)", err, summary.String())
-	}
-	if summary.Tripped != 1 || metrics.Trips(breaker.RuleGuardrailBlockRate) != 1 {
-		t.Fatalf("summary = %s", summary.String())
+	// The default install: no tier has a value, so neither window trips.
+	for _, app := range []int64{31, 32} {
+		window, err := store.ObserveWindow(ctx, breaker.AgentKey{ProjectID: 1, ApplicationID: app}, breaker.DefaultWindowRuns)
+		if err != nil || len(window.Outcomes) != 20 {
+			t.Fatalf("agent %d window: %+v, %v", app, window, err)
+		}
+		if trip, ok := breaker.Evaluate(breaker.DefaultSettings(), window); ok {
+			t.Fatalf("agent %d tripped on the default settings: %+v", app, trip)
+		}
 	}
 	repo, err := NewExecutionSuspensionRepository(pool)
 	if err != nil {

@@ -177,6 +177,13 @@ ON CONFLICT (rule_id) DO UPDATE SET
 
 const deleteOverrideSQL = `DELETE FROM elitea_runtime.security_signal_rules WHERE rule_id = $1`
 
+// routeExistsSQL checks the named route in the change's transaction and
+// holds it against a concurrent delete until commit, so the check stands
+// on a database where 0342 found no routes table to reference.
+const routeExistsSQL = `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_notification_routes
+                WHERE id = $1 FOR KEY SHARE)`
+
 // Update replaces the override of one rule and answers the rule as it now
 // is. It refuses an unregistered rule (ErrUnknownRule), a value outside the
 // bounds (ErrOverrideOutOfBounds) and a route that does not exist
@@ -207,6 +214,15 @@ func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, a
 		minConfidence = &c
 	}
 	err = m.change(ctx, r, authorID, ActionRuleUpdated, o, func(tx pgx.Tx) error {
+		if in.NotifyRouteID != nil {
+			var exists bool
+			if err := tx.QueryRow(ctx, routeExistsSQL, *in.NotifyRouteID).Scan(&exists); err != nil {
+				return fmt.Errorf("security signal rules: read the route: %w", err)
+			}
+			if !exists {
+				return fmt.Errorf("%w: %d", ErrNotifyRoute, *in.NotifyRouteID)
+			}
+		}
 		_, err := tx.Exec(ctx, upsertOverrideSQL, r.ID, in.Enabled, in.Threshold, in.WindowSeconds, minConfidence,
 			string(paramsJSON), in.NotifyRouteID, authorID)
 		if isForeignKeyViolation(err) {
