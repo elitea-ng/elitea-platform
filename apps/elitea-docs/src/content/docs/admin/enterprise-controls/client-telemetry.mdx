@@ -3,7 +3,7 @@ title: "Client telemetry"
 description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, and the outcome kinds the desktop app records."
 ---
 
-The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route is in place, and the reporters in each app come in later releases, so no app sends a report yet.
+The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the web application's reporter and the desktop app's crash dumps are in place; the mobile app's reporter and the Settings control that lets a person choose come in later releases.
 
 ## The policy
 
@@ -104,6 +104,40 @@ Main's metrics listener serves four counters. Their only label is `reason`, from
 | `client_telemetry_reports_refused_total` | `unauthenticated`, `forbidden`, `rate_limited`, `too_large`, `invalid`, `level` |
 | `client_telemetry_fields_scrubbed_total` | none |
 | `client_telemetry_fields_dropped_total` | `too_long`, `not_route_template`, `breadcrumb_type`, `breadcrumb_excess`, `invalid`, `secret` |
+
+## The web application's reporter
+
+The web application reports an error when its level allows it: the `web` policy, with the person's saved choice applied (capped at the policy's level). The web default is `default_on` at `errors`, so a browser reports from this release; set **Web Application** to `default_off` or `forbidden` to stop it. Nothing is sent before the policy has been read. It reports a render error (both the page-wide error screen and the error inside one page), an uncaught error and an unhandled promise rejection.
+
+- Each report goes through the scrubber described above before it leaves the browser. It names the route template (`/chat/:conversationId`), never the address the person was on.
+- One report per distinct error (its class, message and first stack frame) per minute, at most 5 a minute and 20 per page load. A `403` answer stops reporting until the page is loaded again.
+- The reporter never shows anything and never raises an error of its own.
+
+In the desktop app, the same code reports the webview's errors under the **desktop** policy, never the web one: the desktop app answers the level, and it keeps a copy of the latest report without sending it a second time.
+
+## Desktop crash dumps
+
+A crash of the desktop app's host writes a crash dump on the device: one scrubbed report per crash, at most 64 KiB, readable only by the person's account, the newest five kept, in `crash-dumps/` under the app's data folder. At level `off` a dump never leaves the device.
+
+When the level is `errors`, the next start sends each dump that was not sent yet, once, with the device's session, and marks it sent. The level is resolved on the device:
+
+| Desktop policy | Level |
+| --- | --- |
+| `forbidden`, or no policy received yet | `off`, whatever the person chose |
+| `default_off` | `off` until the person turns it on; then their choice, at most the policy's level |
+| `default_on` | the policy's level until the person turns it off; their choice never exceeds the policy's level |
+| `required` | the policy's level; the person cannot turn it off |
+
+## Content security policy reports
+
+A browser that enforces the deployment's content security policy can post a report of what it blocked to `POST /api/v2/telemetry/csp` (the response header that names this address comes in a later release). The route takes no credential, so it treats every report as untrusted:
+
+- It always answers `204` with no body, reads at most 8 KiB, and accepts the legacy `application/csp-report` object and the Reporting API list (`application/reports+json`).
+- It reads only the effective directive (kept only when it is a known directive name), the blocked host (a host name or address, or one of `inline`, `eval`, `data`, `blob`, `self`) and the disposition. It never reads or stores the page address, the referrer, the code sample or the policy text.
+- Each valid report becomes one `device.csp_violation` [security signal](/reference/security-signal-types) with the directive and the blocked host as labels. Reports are aggregated per client address per second, capped per address, per network and per replica, and repeats are coalesced, so a flood from one address writes a handful of rows.
+- The type is in no detection rule count: a report proves nothing about who sent it. It informs a review, and a notification route can still deliver it.
+
+Counters on Main's metrics listener: `client_telemetry_csp_reports_accepted_total`, `client_telemetry_csp_reports_refused_total` (`reason`: `media_type`, `too_large`, `malformed`, `route_cap`) and `client_telemetry_csp_reports_fields_dropped_total` (`reason`: `directive`, `blocked_host`).
 
 ## Desktop outcome kinds
 
