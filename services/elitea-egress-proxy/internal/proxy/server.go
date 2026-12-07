@@ -173,7 +173,7 @@ func (s *Server) Runs() *Runs { return s.runs }
 
 // Serve accepts proxy connections on ln until Shutdown.
 func (s *Server) Serve(ln net.Listener) error {
-	err := s.httpSrv.Serve(newLimitListener(ln, s.opts.MaxConnections, s.opts.Metrics, s.opts.Signals))
+	err := s.httpSrv.Serve(newLimitListener(ln, s.opts.MaxConnections, s.opts.Metrics))
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
@@ -1011,11 +1011,10 @@ type limitListener struct {
 	net.Listener
 	sem     chan struct{}
 	metrics *Metrics
-	signals *Signals
 }
 
-func newLimitListener(ln net.Listener, max int, m *Metrics, signals *Signals) net.Listener {
-	return &limitListener{Listener: ln, sem: make(chan struct{}, max), metrics: m, signals: signals}
+func newLimitListener(ln net.Listener, max int, m *Metrics) net.Listener {
+	return &limitListener{Listener: ln, sem: make(chan struct{}, max), metrics: m}
 }
 
 const overLimitResponse = "HTTP/1.1 503 Service Unavailable\r\n" + RefusalHeader + ": " + ReasonProxyConnectionLimit +
@@ -1037,7 +1036,6 @@ func (l *limitListener) Accept() (net.Conn, error) {
 			}}, nil
 		default:
 			l.metrics.refusal(ReasonProxyConnectionLimit)
-			l.signals.record(refusal{reason: ReasonProxyConnectionLimit, peer: c.RemoteAddr().String()})
 			go func() {
 				_ = c.SetDeadline(time.Now().Add(time.Second))
 				_, _ = io.WriteString(c, overLimitResponse)

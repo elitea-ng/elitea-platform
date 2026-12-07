@@ -3,6 +3,7 @@ package proxy
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -176,6 +177,12 @@ func TestTheRunlessTableIsBounded(t *testing.T) {
 func TestEveryRefusalReasonHasASignalType(t *testing.T) {
 	for _, reason := range allReasons {
 		typ, ok := refusalsignal.TypeOf(reason)
+		if slices.Contains(refusalsignal.Unsignalled, reason) {
+			if ok {
+				t.Errorf("reason %s is not a policy refusal, yet has type %s", reason, typ)
+			}
+			continue
+		}
 		if !ok {
 			t.Errorf("reason %s has no signal type", reason)
 			continue
@@ -191,8 +198,24 @@ func TestEveryRefusalReasonHasASignalType(t *testing.T) {
 			t.Errorf("reason %s: %s, want %s", reason, typ, want)
 		}
 	}
-	if len(refusalsignal.Reasons()) != len(allReasons) {
-		t.Errorf("the signal table holds %d reasons, the proxy %d", len(refusalsignal.Reasons()), len(allReasons))
+	if len(refusalsignal.Reasons())+len(refusalsignal.Unsignalled) != len(allReasons) {
+		t.Errorf("the signal table holds %d reasons and %d unsignalled, the proxy %d",
+			len(refusalsignal.Reasons()), len(refusalsignal.Unsignalled), len(allReasons))
+	}
+}
+
+// Shutting down refuses nothing about the request: a draining refusal is
+// counted on the proxy's metrics and raises no signal.
+func TestADrainingRefusalRaisesNoSignal(t *testing.T) {
+	h, signals, _, captured := newSignalHarness(t)
+	h.srv.SetDraining()
+	h.expectRefused("example.com:443", basic(h.token("exec-drain", []string{"example.com"}, time.Hour)), 503, ReasonDraining)
+	signals.Flush(true)
+	if got := captured.all(); len(got) != 0 {
+		t.Fatalf("a draining refusal raised %+v", got)
+	}
+	if h.metrics.RefusalCount(ReasonDraining) != 1 {
+		t.Fatalf("the draining refusal was not counted: %d", h.metrics.RefusalCount(ReasonDraining))
 	}
 }
 
@@ -212,6 +235,6 @@ func TestClientKey(t *testing.T) {
 
 func TestANilSignalsRecordsNothing(t *testing.T) {
 	var signals *Signals
-	signals.record(refusal{reason: ReasonDraining})
+	signals.record(refusal{reason: ReasonHostNotAllowed})
 	signals.Flush(true)
 }

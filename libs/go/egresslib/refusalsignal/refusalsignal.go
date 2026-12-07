@@ -6,7 +6,13 @@
 //
 // The reasons are the proxy's fixed set (services/elitea-egress-proxy
 // internal/proxy/metrics.go); the proxy's tests fail when a reason of its
-// own has no row here.
+// own is neither a row here nor in Unsignalled.
+//
+// Only POLICY refusals are signals. The proxy shutting down (draining) and
+// the proxy at its connection capacity (proxy-connection-limit) refuse
+// nothing about the request: a rolling deploy or a busy replica would raise
+// a burst of signals that mean nothing. Both stay visible in the proxy's
+// egress_proxy_refusals_total.
 package refusalsignal
 
 // Type is a security signal type of an egress proxy refusal.
@@ -26,7 +32,6 @@ const (
 
 // reasons maps every proxy refusal reason to its type.
 var reasons = map[string]Type{
-	"proxy-connection-limit": HostRefused,
 	"token-missing":          TokenInvalid,
 	"token-invalid":          TokenInvalid,
 	"token-expired":          TokenInvalid,
@@ -39,7 +44,6 @@ var reasons = map[string]Type{
 	"address-not-public":     HostRefused,
 	"run-connection-limit":   VolumeLimit,
 	"run-byte-limit":         VolumeLimit,
-	"draining":               HostRefused,
 	"sni-mismatch":           HostRefused,
 	"sni-missing":            HostRefused,
 	"not-tls":                HostRefused,
@@ -48,14 +52,17 @@ var reasons = map[string]Type{
 	"client-hello-malformed": HostRefused,
 }
 
+// Unsignalled are the proxy's refusal reasons that raise no signal.
+var Unsignalled = []string{"draining", "proxy-connection-limit"}
+
 // TypeOf answers the type of a refusal reason, and false for a reason that
-// is not one of the proxy's.
+// raises no signal (Unsignalled, or not one of the proxy's).
 func TypeOf(reason string) (Type, bool) {
 	t, ok := reasons[reason]
 	return t, ok
 }
 
-// Reasons lists every known reason (in no order), for tests.
+// Reasons lists every reason that raises a signal (in no order), for tests.
 func Reasons() []string {
 	out := make([]string, 0, len(reasons))
 	for r := range reasons {

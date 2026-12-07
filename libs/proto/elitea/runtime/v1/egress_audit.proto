@@ -76,7 +76,8 @@ message ReportRunSummaryResponseV1 {
 // egress.host_refused, egress.volume_limit and egress.token_invalid).
 enum EgressSignalTypeV1 {
   EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED = 0;
-  // Any refusal other than the two below: a host, port, address or SNI.
+  // Any other policy refusal: a host, port, address or SNI. The proxy
+  // shutting down (draining) or at its connection capacity raises no signal.
   EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED = 1;
   // run-byte-limit or run-connection-limit.
   EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT = 2;

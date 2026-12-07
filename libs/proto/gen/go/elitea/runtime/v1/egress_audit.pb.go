@@ -27,7 +27,8 @@ type EgressSignalTypeV1 int32
 
 const (
 	EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED EgressSignalTypeV1 = 0
-	// Any refusal other than the two below: a host, port, address or SNI.
+	// Any other policy refusal: a host, port, address or SNI. The proxy
+	// shutting down (draining) or at its connection capacity raises no signal.
 	EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED EgressSignalTypeV1 = 1
 	// run-byte-limit or run-connection-limit.
 	EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT EgressSignalTypeV1 = 2

@@ -1,8 +1,9 @@
 package proxy
 
-// Refusal signals (ADR-0058 section 3, story E3.6): every refusal also
-// becomes a security signal while the run is live, not only an entry of the
-// run summary at its end.
+// Refusal signals (ADR-0058 section 3, story E3.6): every policy refusal
+// also becomes a security signal while the run is live, not only an entry of
+// the run summary at its end. Draining and the proxy's connection capacity
+// raise none (refusalsignal.Unsignalled).
 //
 // The proxy aggregates before it sends: one signal per refusal reason per
 // run per window (SignalWindow by default). A refusal whose run is unknown
