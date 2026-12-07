@@ -55,7 +55,7 @@ VALUES ($1, $2, $3, 'approved', 'incident', 'R2.1b: the standing set', $1, $4, $
 func applyAccessTables(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, name := range []string{"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql",
-		"0141_native_auth.sql", "0269_admin_elevations.sql", "0280_admin_elevation_requests.sql",
+		"0141_native_auth.sql", "0333_native_device_assembler_keys.sql", "0269_admin_elevations.sql", "0280_admin_elevation_requests.sql",
 		"0283_admin_elevation_items.sql", "0284_admin_provisional_grants.sql"} {
 		file, err := migrations.Files.ReadFile("shared/" + name)
 		if err != nil {

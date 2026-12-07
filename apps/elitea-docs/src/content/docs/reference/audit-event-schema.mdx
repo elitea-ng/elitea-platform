@@ -245,7 +245,7 @@ The signal stream is off until `ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED` is `true
 - **Order.** Each chain partition (the platform partition `0` and one per project) has its own position per sink. Inside a partition, events go out in chain order (`chain.sequence`), at least once; a receiver reorders on `chain.sequence` and deduplicates on `event_id`. Partitions are served in turn, one batch each, so a busy project cannot hold back the platform partition.
 - **Chain fields.** `chain.partition`, `chain.sequence`, `chain.prev_hash` and `chain.hash` are those of the ledger row, so a receiver can check the chain it received. The epoch link rows are chain records and are not sent.
 - **`delivery_seq`.** A signal event takes the next `delivery_seq` of the sink, shared with the other streams, so a gap means a lost event whichever partition it came from.
-- **Actor.** A person actor (`user`, `principal`) is exported as the user id, the identified mode and the only mode so far. A person whose data was erased, or whose erasure is pending, is exported as `unknown`. Other actor types (an agent, a system component) are exported as stored.
+- **Actor.** On an identified sink (the default) a person actor (`user`, `principal`) is exported as the user id. On a pseudonymous sink it is a pseudonym; see [Pseudonymous identity mode](#pseudonymous-identity-mode). A person whose data was erased, or whose erasure is pending, is exported as `unknown`. Other actor types (an agent, a system component) are exported as stored.
 - **Client address.** An `access.*` signal whose ledger row still holds a client address carries it to the formats that have an address field (OCSF `src_endpoint.ip`), in the form the Security Signals key `address_truncation` gives: the /24 or /48 by default, or the address the ledger holds when it is `full`. The setting is read for every batch, so a change applies from the next one. The Elitea JSON envelope never carries an address. No other type carries one, an erased person's rows no longer hold one, and a signal whose person may not be named in the export (erased, pending erasure or withheld) carries none either. The keyed digest of the client key is not exported.
 - **A refused event.** An event the receiver refuses as malformed on repeated passes is dead-lettered under the stream `security_signal`, like the other streams, and the next events go on. An outage is retried without limit.
 - **First start.** A sink starts each existing partition at its current end; a partition that appears afterwards is sent from its first row.
@@ -280,6 +280,37 @@ In its OCSF form a security signal is an event of **OCSF 1.1.0**, and every even
 A `chain.checkpoint` event is a Detection Finding at severity `info`, with `finding_info.types` `["chain.checkpoint"]`. `signal.confidence` maps to `confidence_id` (`low` 1, `medium` 2, `high` 3) on a Detection Finding. A derived finding lists its contributing events (`signal.folded`) in `finding_info.related_events`. Severity maps to `severity_id`: `info` 1 to `critical` 5. The envelope's own fields (`source`, `event_type`, `actor`, `tenant`, `signal`, `target`, `correlation`, `chain`, `delivery_seq`, `details`) travel in `unmapped` as the envelope holds them, so the OCSF form loses no evidence.
 
 `metadata.product` is `{"name": "Elitea", "vendor_name": "Elitea"}` on every deployment, whatever its brand, because an OCSF parser keys on the product. The OCSF schema is vendored for the classes in use, at `libs/jsonschema/audit/v1/ocsf/1.1.0/`. The class table and the mapper are in `services/elitea-main/internal/securitysignal/ocsf`.
+
+### What a signal never carries
+
+A `security_signal` event holds identifiers, enumerations, keyed digests, counts and bounded labels. It never holds the text of a prompt, a model answer, a tool result or a retrieved document, and never a secret, not even a secret the control blocked. Content that a control looked at is represented by its keyed digest (`signal.provenance.digest`, `signal.evidence.digest`) and by a content-free locator (`signal.locator`), never by an excerpt. A free-text value that a caller chose (a host name, a toolkit name, a label, the login typed into a failed sign-in) is checked against its field's grammar at ingest and dropped when it fails, so it cannot add a field to a CEF, syslog or HEC line. A value that passes its grammar but holds a credential (any finding of the [platform secret rules](/admin/enterprise-controls/content-controls), the rules the `secrets` guardrail and the excerpt masker use) is dropped whole at ingest too, counted as a grammar drop, and never partly masked. A typed login is never stored as text. A continuous integration test proves this on every change to a producer, to ingest or to a sink; see [What a signal never carries, and how it is proven](/admin/enterprise-controls/audit-evidence-and-retention#what-a-signal-never-carries-and-how-it-is-proven).
+
+## Pseudonymous identity mode
+
+Each sink record has an identity mode: `identified` (the default, and the mode of every existing sink after an upgrade) or `pseudonymous`. The mode applies to **every source on the sink** (`security_audit`, `admin_audit`, `run_step` and `security_signal`), not only to signals. The sink record is read for every batch, with a cache of a few seconds, so a change applies from the next batch. The record is found by the sink's name, whatever its origin (operator, administrator or project). Only a sink that has no record at all (an environment sink before its first relay pass) reads as `identified`. A failed or timed-out read of the record, or a mode value outside the two above, sends nothing for that batch, as a transient failure; the cache keeps the last mode it read successfully and never falls back to `identified`.
+
+On a pseudonymous sink, each event is sent as a copy in which:
+
+| Field | Identified | Pseudonymous |
+|---|---|---|
+| `actor.id` of a person (`security_audit` principal `user:<id>` or a bare user id, `admin_audit` and `run_step` user, `security_signal` person actor) | the user id | the person's pseudonym |
+| `actor.chain[]` (`security_audit`) | as stored | each user element: the person's pseudonym; any other element (an agent or broker actor): a keyed form of the string |
+| `actor.id` of any other `security_audit` principal | as stored | a keyed form of the string |
+| `actor.email` (`admin_audit`) | the email | dropped |
+| `target.id` of type `user` (`security_audit`, `admin_audit`), person target of a signal | the user id, or the surrogate for a signal | the person's pseudonym; `target.name` is dropped |
+| `target.name` of any other type (`security_audit`, `admin_audit`, `run_step`), such as a device, token or group name | the name | dropped (the type and id stay) |
+| `details.elevation.user_id` (`admin.elevation`) | the user id | dropped |
+| `signal.provenance.author` | the surrogate | the person's pseudonym |
+| `signal.dedup_key`, `signal.provenance.digest`, `signal.evidence.digest` | the ledger value | re-keyed for this sink |
+| client address (formats with an address field) | as set by `address_truncation` | not sent |
+
+A pseudonym is `<key id>:<64 hex>`: HMAC-SHA256 under the sink's own pseudonym key over a purpose label and the person's subject surrogate (or the string, or the ledger value). The key id prefix makes a key rotation visible. The same person has the same pseudonym in all four sources of one sink and a different one on every other sink. A surrogate is never sent. A person the export may not name (erased, pending erasure, or a deleted account) is `unknown`. Surrogates are read for every batch, with no cache, so an erasure applies from the next batch.
+
+**Join keys are not replaced.** `event_id`, `chain.*`, the `correlation.*` ids (`correlation_id`, `conversation_id`, `trace_id`, `span_id`, `parent_span_id`), the run and conversation ids in `signal.folded` and `tenant.project_id` are the same bytes on every sink: a receiver deduplicates on `event_id` and an analyst opens a run from its correlation id. They also let anyone holding an identified source of the same deployment, console access or the conversation id of one case join the pseudonymous stream to the people in it, and let two pseudonymous sinks be joined to each other on `event_id`. **The mode protects only against a receiver that has no identified source of the same deployment.**
+
+**The chain cannot be recomputed by the receiver.** The hashes of the `security_audit`, `admin_audit` and `run_step` chains cover the user id, so a receiver of a pseudonymous sink cannot recompute them from the payload. It relies on `delivery_seq`, the signed checkpoints and the verify route.
+
+**The key.** An operator sink's key is a mounted file named after the sink, in the directory `ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR`, with the sink listed in `ELITEA_SECURITY_SIGNALS_SINK_NAMES`. The record's `pseudonym_key_id` pins one key id of that file; empty means the newest. A pseudonymous sink whose key is missing, unreadable, or not the pinned id **sends nothing**: its events stay pending, `elitea_audit_export_failed_total{kind="transient"}` and the lag and backlog alerts move, and it never falls back to `identified`.
 
 ## Example
 

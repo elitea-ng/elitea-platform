@@ -15,6 +15,7 @@ import type { ProcessTurnEvent } from './processTypes';
 import type { SubAgentFinishedPayload, SubAgentInnerEvent, SubAgentStartedPayload } from './subAgentIpc';
 import type { ProjectInstructionsFields } from './threadInstructionsIpc';
 import type { ChangedFile, TurnChanges } from './turnChanges';
+import type { TurnErrorPayload } from './turnError';
 import type { ThinkingDeltaPayload, ThinkingEndPayload, TurnModel } from './turnModel';
 import { exchangeCommands, steeringCommands, type ExchangeCommands, type SteeringCommands, type SteeringEvent } from './steeringIpc';
 import { threadForkCommands, threadSkillCommands, type ThreadForkCommands, type ThreadSkillCommands } from './threadForkIpc';
@@ -26,6 +27,7 @@ export type { ContextMeter } from './contextMeter';
 export type { AttachedImage, CustomCommand, TurnCommand, TurnImagePick, TurnMode, TurnModeChoice, TurnStartRequest } from './turnStart';
 export type { ThreadForkRequest } from './threadForkIpc';
 export type { ChainEndedPayload } from './unattendedIpc';
+export type { TurnErrorPayload } from './turnError';
 
 export { openedFolders, type Workspace } from './workspace';
 
@@ -203,21 +205,6 @@ export type AgentEvent =
   | (EventBase & { kind: 'done'; payload: TurnDonePayload })
   /** After `done`: the turn's commit did not land after its retries; `turn_commit_retry` sends it again. */
   | (EventBase & { kind: 'commit_failed'; payload: { execution_id: string; code: string; message: string } });
-
-/**
- * A turn's failure (IPC.md `error`). A gateway refusal that maps to a blocked notice kind (ADR-0058 E6.5) has a neutral
- * `message` and, when the gateway sent them, the guardrail `stage` and the support `reference` (32 lower-case hex
- * characters); a throttle has its `retry_after` in seconds. `execution_id` is the turn's, for the guardrail notices
- * route. All of them are optional: an older host sends `{code, message}` only.
- */
-export interface TurnErrorPayload {
-  code: string;
-  message: string;
-  stage?: string;
-  reference?: string;
-  retry_after?: number;
-  execution_id?: string;
-}
 
 export type AgentEventHandler = (event: AgentEvent) => void;
 

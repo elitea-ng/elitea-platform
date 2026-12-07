@@ -4,7 +4,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { ErrorTrace } from './ErrorTrace';
-import { FailureReference } from './FailureReference';
+import { FailureReference } from '@/shared/ui/FailureReference';
 
 describe('ErrorTrace', () => {
   it('renders typed authorization, policy, and validation refusals with refusal status and reason', () => {

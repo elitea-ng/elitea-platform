@@ -344,6 +344,7 @@ func resolveSignalActors(ctx context.Context, db RowQuerier, events []Event) err
 			dropClientAddress(&events[i])
 			continue
 		}
+		surrogate := actor.ID
 		id, ok := resolved[actor.ID]
 		if !ok {
 			userID, err := securitysignal.Resolve(ctx, db, actor.ID, securitysignal.PurposeExport)
@@ -360,6 +361,8 @@ func resolveSignalActors(ctx context.Context, db RowQuerier, events []Event) err
 		actor.ID = id
 		if id == "unknown" {
 			dropClientAddress(&events[i])
+		} else {
+			actor.subject = surrogate
 		}
 	}
 	return nil

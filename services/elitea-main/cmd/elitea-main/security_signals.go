@@ -154,6 +154,16 @@ func exportLossSignaller(s *securitySignals) auditexport.LossSignaller {
 	return s.ingester.IngestExportLoss
 }
 
+// securitySignalPseudonymKeys are the per-sink pseudonym keys of the
+// operator sinks (ADR-0058 E0.9a), or nil: a pseudonymous sink then sends
+// nothing.
+func securitySignalPseudonymKeys(s *securitySignals) auditexport.PseudonymKeySource {
+	if s == nil || s.keys == nil {
+		return nil
+	}
+	return s.keys
+}
+
 // exportChainCheck is what the export's chain continuity check (ADR-0058
 // E4.8a) raises platform.chain_broken with and verifies epoch links with.
 // Without the ingester a break is still recorded and marked, and logged as

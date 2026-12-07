@@ -1,0 +1,41 @@
+---
+# Source: elitea/templates/otelCollector/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: elitea-otel-collector-config
+  labels:
+    helm.sh/chart: otel-collector-0.1.0
+    app.kubernetes.io/name: otel-collector
+    app.kubernetes.io/instance: elitea
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  otel-collector-config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+    
+    processors:
+      batch: {}
+    
+    exporters:
+      # debug only — see deploy/otel-collector-config.yaml for why the file
+      # exporter was dropped (it needs its target file to pre-exist, and this
+      # distroless image has no shell to create one from).
+      debug:
+        verbosity: detailed
+    
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [batch]
+          exporters: [debug]
+    
+
+

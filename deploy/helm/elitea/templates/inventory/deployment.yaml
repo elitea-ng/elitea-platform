@@ -179,6 +179,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if include "elitea.otelMtlsClients" . }}
+            # The OTLP client certificate (templates/otelCollector/certificates.yaml),
+            # one per pod: the host and the engine container share it.
+            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "inventory") | nindent 12 }}
+            {{- end }}
             - name: engine-socket
               mountPath: {{ .Values.inventory.engine.socketDir }}
             {{- with (include "elitea.provider.mtlsVolumeMount" (dict "ctx" . "provider" "inventory") | trim) }}{{- . | nindent 12 }}{{- end }}
@@ -270,6 +275,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if include "elitea.otelMtlsClients" . }}
+            # The OTLP client certificate (templates/otelCollector/certificates.yaml),
+            # one per pod: the host and the engine container share it.
+            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "inventory") | nindent 12 }}
+            {{- end }}
             # Shallow clones of the repositories being ingested (removed after
             # each run). Ephemeral by design: the graph lives in PostgreSQL,
             # never here, and a replica that dies mid-ingestion loses only
@@ -290,6 +300,9 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if include "elitea.otelMtlsClients" . }}
+        {{- include "elitea.otelClientVolume" (dict "ctx" . "component" "inventory") | nindent 8 }}
+        {{- end }}
         - name: scratch
           emptyDir:
             sizeLimit: {{ .Values.inventory.scratch.sizeLimit | quote }}

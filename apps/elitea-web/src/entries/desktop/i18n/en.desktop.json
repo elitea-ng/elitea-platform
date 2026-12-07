@@ -1352,5 +1352,6 @@
   "desktop.folders.v1.read": "The agent can read and search the files in it. Its file tools cannot create, change or delete files there.",
   "desktop.folders.v1.steer": "Content that the agent reads there can steer what it asks to run. In a trusted folder, after such a read, the app asks about each command that no rule of yours allows, for the rest of the turn.",
   "desktop.folders.v1.title": "Allow this folder to work with {{path}}?",
-  "workspace.settings.additionalFolders": "Additional folders"
+  "workspace.settings.additionalFolders": "Additional folders",
+  "workspace.turnError.noSupportRef": "No support reference is available for this failure. Give your administrator the error code, the execution ID when it is shown, and the time it happened."
 }

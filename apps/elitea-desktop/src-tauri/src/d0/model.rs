@@ -312,6 +312,33 @@ pub(crate) struct RefusalDetail {
 /// The adk error metadata key the detail travels under.
 const DETAIL_KEY: &str = "elitea.refusal_notice";
 
+/// The adk error metadata key a model call's support reference travels
+/// under (ADR-0058 E8.13b). Only this host's code sets it.
+const SUPPORT_REF_KEY: &str = "elitea.support_ref";
+
+/// `error` carrying the support reference of the answer that failed
+/// (unchanged when there is none).
+fn attach_support_ref(mut error: AdkError, support_ref: Option<String>) -> AdkError {
+    if let Some(support_ref) = support_ref {
+        error
+            .details
+            .metadata
+            .insert(SUPPORT_REF_KEY.into(), json!(support_ref));
+    }
+    error
+}
+
+/// The support reference an adk error carries; a value that is not a plain
+/// identifier is dropped.
+pub(crate) fn support_ref_of_error(error: &AdkError) -> Option<String> {
+    error
+        .details
+        .metadata
+        .get(SUPPORT_REF_KEY)
+        .and_then(Value::as_str)
+        .and_then(super::api::safe_support_ref)
+}
+
 /// A wait the notice can show: whole seconds, above 0, within an int32.
 fn shown_wait(secs: u64) -> Option<u32> {
     u32::try_from(secs)
@@ -532,8 +559,11 @@ impl GatewayModel {
                 self.events
                     .model_usage(self.lane, &self.request.model_name, usage);
             }
+            // The reference of the answer this call got, if any (ADR-0058
+            // E8.13b): the turn's failure carries the last call's.
+            let support_ref = reader.support_ref.take();
             let Some(code) = failure.retry else {
-                return Err(*failure.error);
+                return Err(attach_support_ref(*failure.error, support_ref));
             };
             let asked = failure.wait;
             if retries >= MODEL_RETRIES || first_try.elapsed() >= RETRY_WINDOW {
@@ -542,7 +572,10 @@ impl GatewayModel {
                     self.execution_id
                 );
                 // The last refusal's reference and wait stay with the code.
-                return Err(failure.notice.attach(model_error(code, &gave_up(retries))));
+                return Err(attach_support_ref(
+                    failure.notice.attach(model_error(code, &gave_up(retries))),
+                    support_ref,
+                ));
             }
             retries += 1;
             // The gateway's `Retry-After` when it names a longer wait.
@@ -633,6 +666,9 @@ impl GatewayModel {
             response = self.post(&bearer, body).await?;
         }
         let status = response.status().as_u16();
+        // The answer's support reference (ADR-0058 E8.13b), kept for a
+        // refusal and for a stream that fails after it opened.
+        reader.support_ref = super::api::support_ref_header(response.headers());
         if !(200..300).contains(&status) {
             let wait = retry_after(response.headers());
             let body = tokio::time::timeout(super::api::API_TIMEOUT, response.bytes())
@@ -1390,6 +1426,8 @@ struct StreamReader<'a> {
     /// What went to the webview, in UTF-16 code units ([`ModelRetry`]).
     text_units: usize,
     thinking_units: usize,
+    /// The support reference of the answer being read (ADR-0058 E8.13b).
+    support_ref: Option<String>,
 }
 
 impl<'a> StreamReader<'a> {
@@ -1406,6 +1444,7 @@ impl<'a> StreamReader<'a> {
             done: false,
             text_units: 0,
             thinking_units: 0,
+            support_ref: None,
         }
     }
 
@@ -1629,6 +1668,27 @@ impl<'a> StreamReader<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-0058 E8.13b: a model call's support reference rides on the adk
+    /// error as metadata; text never stands in for it, and a value that is
+    /// not a plain identifier is dropped.
+    #[test]
+    fn a_model_failure_carries_its_support_reference() {
+        let error = attach_support_ref(
+            model_error("model_gateway.unavailable", "down"),
+            Some("sr-gw-1".to_owned()),
+        );
+        assert_eq!(support_ref_of_error(&error).as_deref(), Some("sr-gw-1"));
+        let none = attach_support_ref(model_error("model_gateway.unavailable", "down"), None);
+        assert_eq!(support_ref_of_error(&none), None);
+        let text = model_error("model_gateway.unavailable", "down [support_ref sr-1]");
+        assert_eq!(support_ref_of_error(&text), None);
+        let forged = attach_support_ref(
+            model_error("model_gateway.unavailable", "down"),
+            Some("<b>x</b>".to_owned()),
+        );
+        assert_eq!(support_ref_of_error(&forged), None);
+    }
     use crate::d0::events::VecEmitter;
 
     fn model_request() -> ModelRequest {

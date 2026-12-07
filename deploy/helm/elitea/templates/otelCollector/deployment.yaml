@@ -67,6 +67,13 @@ spec:
               mountPath: /etc/otel-collector-config.yaml
               subPath: otel-collector-config.yaml
               readOnly: true
+            {{- if include "elitea.otelMtls" . }}
+            # The gRPC receiver's server pair and the CA every client
+            # certificate must chain to (templates/otelCollector/certificates.yaml).
+            - name: tls
+              mountPath: {{ include "otel-collector.tlsMountPath" . }}
+              readOnly: true
+            {{- end }}
             {{- with .Values.otelCollector.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -76,6 +83,14 @@ spec:
         - name: config
           configMap:
             name: {{ include "otel-collector.fullname" . }}-config
+        {{- if include "elitea.otelMtls" . }}
+        - name: tls
+          secret:
+            secretName: {{ include "otel-collector.serverSecretName" . }}
+            # otelCollector.mtls.defaultMode (0444: the contrib image runs as
+            # uid 10001 and the pod sets no fsGroup).
+            defaultMode: {{ include "otel-collector.secretMode" . }}
+        {{- end }}
         {{- with .Values.otelCollector.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

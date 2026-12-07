@@ -15,6 +15,8 @@ package guardrail
 //	gitlab-token                vendor prefix and entropy                 high when entropy holds
 //	slack-token                 vendor prefix and entropy                 high when entropy holds
 //	slack-webhook               vendor host and entropy of the path       high when entropy holds
+//	llm-provider-key            vendor prefix (sk-ant-, sk-proj-,         high when entropy holds;
+//	                            sk-svcacct-, sk-admin-) and entropy       a bare sk- key is low
 //	private-key                 a PEM private key header is deterministic high
 //	aws-secret-access-key       none: 40 characters after a key name      low
 //	connection-string-password  none: any password in a URL               low
@@ -48,6 +50,7 @@ var secretValidators = map[string]secretValidator{
 	"gitlab-token":              prefixEntropy("", 3.5, "glpat-", "gldt-", "glptt-", "glrt-"),
 	"slack-token":               prefixEntropy("", 3.0, "xoxa-", "xoxb-", "xoxp-", "xoxo-", "xoxs-", "xoxr-"),
 	"slack-webhook":             prefixEntropy("", 3.5, "https://hooks.slack.com/services/", "https://hooks.slack.com/workflows/"),
+	"llm-provider-key":          prefixEntropy("", 4.0, "sk-ant-", "sk-proj-", "sk-svcacct-", "sk-admin-"),
 	"private-key":               func(string) bool { return true },
 }
 

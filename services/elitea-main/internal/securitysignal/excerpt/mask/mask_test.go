@@ -27,6 +27,7 @@ var (
 	slackTok    = "xoxb" + "-" + "1234567890-abcdefghij"
 	slackHook   = "https://hooks.slack" + ".com/services/" + "T0000000/B0000000/abcdefghijklmnopqrstuvwx"
 	jwtTok      = "eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlMTIzNA"
+	providerKey = "sk-" + "ant-api03-" + "Q7f2Lk9xTq3Vb8NwR4mZp6Yc1Hd5Jg0Ks"
 )
 
 // secretVectors holds one planted secret per rule id of the rule set.
@@ -41,6 +42,7 @@ var secretVectors = []struct {
 	{"gitlab-token", "gl " + gitlabTok + " used", gitlabTok, "gl [secret] used"},
 	{"slack-token", "slack " + slackTok + " used", slackTok, "slack [secret] used"},
 	{"slack-webhook", "post to " + slackHook + " now", slackHook, "post to [secret] now"},
+	{"llm-provider-key", "key " + providerKey + " used", providerKey, "key [secret] used"},
 	{"connection-string-password", "dsn postgres://admin:Zq7Wv9Pass@db/app", "Zq7Wv9Pass", "dsn postgres://admin:[secret]@db/app"},
 	{"password-assignment", "password=Hunter2Strong; next", "Hunter2Strong", "password=[secret]; next"},
 	{"jwt", "bearer " + jwtTok + " ok", jwtTok, "bearer [secret] ok"},
@@ -416,4 +418,64 @@ func TestThePackageNeverLogs(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestContainsSecret pins what signal ingest refuses (grammar.go keptValue):
+// a finding of the secret rules anywhere in a value, and nothing that only
+// looks random. The non-matches are the values a signal legitimately
+// carries: ids, digests, keyed digests, trace ids and long names.
+func TestContainsSecret(t *testing.T) {
+	for _, v := range secretVectors {
+		if !ContainsSecret(v.text) {
+			t.Errorf("%s: ContainsSecret missed the planted value", v.rule)
+		}
+	}
+	matches := []string{
+		"here is my key " + providerKey + " please use it",
+		"sk-" + "proj-" + strings.Repeat("Ab3dE", 10),
+		"sk-" + strings.Repeat("Ab3dE9", 8),                       // a key with no vendor prefix
+		"key " + asFullWidth(ghToken) + " used",                   // a key in full-width forms
+		"key " + ghToken[:10] + "\u200b" + ghToken[10:] + " used", // a key split by a zero-width space
+		"label:" + ghToken,
+		strings.Repeat("x", MaxInputBytes+1),
+		"\xff\xfe",
+	}
+	for _, m := range matches {
+		if !ContainsSecret(m) {
+			t.Errorf("ContainsSecret(%.40q) = false, want true", m)
+		}
+	}
+	nonMatches := []string{
+		"",
+		"3f2504e0-4f89-41d3-9a0c-0305e82c3301", // uuid
+		strings.Repeat("9f86d081884c7d65", 4),  // hex digest (sha-256)
+		"dk1:" + strings.Repeat("9f86d081884c7d65", 4),                     // keyed digest
+		"k2026:" + strings.Repeat("a1b2c3d4e5f60718", 4),                   // pseudonym
+		"4bf92f3577b34da6a3ce929d0e0e4736",                                 // trace id
+		"00f067aa0ba902b7",                                                 // span id
+		"sharepoint_document_library_synchronisation_toolkit_for_projects", // long lowercase toolkit name
+		"sk-learn-classification-toolkit-for-tabular-data",                 // a name with the prefix
+		"sk-learn-2024-classification-toolkit-for-tabular-data",            // a hyphenated name with a digit
+		"task-0123456789abcdef0123456789abcdef0123",                        // the prefix inside a word
+		"reason:policy_denied",
+		"audit_event:01J9Z3K4M5N6P7Q8R9S0T1V2W3",
+		"password_reset_requested",
+	}
+	for _, n := range nonMatches {
+		if ContainsSecret(n) {
+			t.Errorf("ContainsSecret(%q) = true, want false", n)
+		}
+	}
+}
+
+// asFullWidth writes the printable ASCII of s in its full-width forms.
+func asFullWidth(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r > ' ' && r <= '~' {
+			r += 0xFEE0
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }

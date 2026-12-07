@@ -420,7 +420,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	breakGlassMetrics := newBreakGlassMetrics(pool)
 	auditExport, closeAuditExport, err := auditExportAtBoot(ctx, os.LookupEnv, credentialAdmission, pool,
 		safetyMetrics, breakGlassMetrics, securitySignalMetrics(installedSecuritySignals.Load()),
-		exportLossSignaller(installedSecuritySignals.Load()), exportChainCheck(installedSecuritySignals.Load()), logger)
+		exportLossSignaller(installedSecuritySignals.Load()),
+		securitySignalPseudonymKeys(installedSecuritySignals.Load()),
+		exportChainCheck(installedSecuritySignals.Load()), logger)
 	if err != nil {
 		return err
 	}

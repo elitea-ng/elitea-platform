@@ -1,0 +1,100 @@
+---
+# Source: elitea/templates/otelCollector/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elitea-otel-collector
+  labels:
+    helm.sh/chart: otel-collector-0.1.0
+    app.kubernetes.io/name: otel-collector
+    app.kubernetes.io/instance: elitea
+    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: otel-collector
+      app.kubernetes.io/instance: elitea
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: otel-collector
+        app.kubernetes.io/instance: elitea
+      annotations:
+        # Roll the pod when the collector config changes — the binary reads
+        # its pipeline config once at start, same reasoning as
+        # templates/scheduler/deployment.yaml's checksum
+        # annotation.
+        checksum/config: 9835104c16ae592b3f8c0a961d631208703bb6232f44f8751540b96794c8481f
+    spec:
+      serviceAccountName: elitea-otel-collector
+      # Nothing in this pod calls the Kubernetes API (#2953).
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          matchLabelKeys:
+            - pod-template-hash
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: otel-collector
+              app.kubernetes.io/instance: elitea
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          matchLabelKeys:
+            - pod-template-hash
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: otel-collector
+              app.kubernetes.io/instance: elitea
+      terminationGracePeriodSeconds: 30
+      
+      containers:
+        - name: otel-collector
+          image: "otel/opentelemetry-collector-contrib:0.114.0"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          args:
+            - "--config=/etc/otel-collector-config.yaml"
+          
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+              protocol: TCP
+            - name: otlp-http
+              containerPort: 4318
+              protocol: TCP
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otel-collector-config.yaml
+              subPath: otel-collector-config.yaml
+              readOnly: true
+          resources:
+            limits:
+              cpu: 500m
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 128Mi
+      volumes:
+        - name: config
+          configMap:
+            name: elitea-otel-collector-config
+
+

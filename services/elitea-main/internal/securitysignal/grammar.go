@@ -30,6 +30,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/net/idna"
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/excerpt/mask"
 )
 
 // Fields whose values ingest validates; the bounded label set of the
@@ -50,6 +52,9 @@ const (
 	FieldAccount        = "account"
 	FieldAPI            = "api"
 	FieldSourceService  = "src_endpoint.svc_name"
+	FieldExecutionID    = "correlation.execution_id"
+	FieldActorID        = "actor.id"
+	FieldClientKey      = "client_key"
 )
 
 // Reasons of a dropped value.
@@ -503,6 +508,21 @@ func routeForm(p string) string {
 	return p
 }
 
+// keptValue wraps a grammar: a value that passes it is still refused when
+// it holds a finding of the platform secret rules (mask.ContainsSecret, the
+// rule set of the excerpt masker and the gateway's secrets detector). A
+// signal never carries a secret (ADR-0058 section 7): such a value is
+// dropped whole and counted as a grammar drop, never partly masked.
+func keptValue(grammar func(string) (string, bool)) func(string) (string, bool) {
+	return func(s string) (string, bool) {
+		norm, ok := grammar(s)
+		if !ok || mask.ContainsSecret(norm) {
+			return "", false
+		}
+		return norm, true
+	}
+}
+
 // sanitize applies the grammars to the producer's string fields. It returns
 // the input with every failing value removed and the drops, in field order.
 func sanitize(in Input) (Input, []FieldDrop) {
@@ -512,7 +532,10 @@ func sanitize(in Input) (Input, []FieldDrop) {
 		if *v == "" {
 			return
 		}
-		if norm, ok := grammar(*v); ok {
+		// Every kept value must also hold no credential (keptValue): the
+		// grammars admit a sentence of letters, digits and spaces, which
+		// can carry a key.
+		if norm, ok := keptValue(grammar)(*v); ok {
 			*v = norm
 			return
 		}
@@ -539,7 +562,7 @@ func sanitize(in Input) (Input, []FieldDrop) {
 	if len(in.Labels) > 0 {
 		kept := make([]string, 0, len(in.Labels))
 		for _, l := range in.Labels {
-			norm, ok := Name(l)
+			norm, ok := keptValue(Name)(l)
 			switch {
 			case !ok:
 				drop(FieldLabels, DropGrammar)
@@ -569,10 +592,10 @@ func sanitize(in Input) (Input, []FieldDrop) {
 		// target is dropped (one drop), so no id is kept with no type or a
 		// type with no id. A failing release alone is dropped by itself.
 		c := *tg
-		if _, ok := ID(c.Type, 64); c.Type != "" && !ok {
+		if _, ok := keptValue(idOf(64))(c.Type); c.Type != "" && !ok {
 			in.Target = nil
 			drop(FieldTargetType, DropGrammar)
-		} else if _, ok := ID(c.ID, 128); c.ID != "" && !ok {
+		} else if _, ok := keptValue(idOf(128))(c.ID); c.ID != "" && !ok {
 			in.Target = nil
 			drop(FieldTargetID, DropGrammar)
 		} else {
@@ -586,8 +609,25 @@ func sanitize(in Input) (Input, []FieldDrop) {
 		in.SourceService = ""
 		drop(FieldSourceService, DropGrammar)
 	}
+	// The strings shape-checked before sanitize (checkInputShape) are kept
+	// as they are unless they hold a credential: dropped whole, a grammar
+	// drop, like every other kept value. A non-person actor without an id
+	// is stored as "unknown".
+	for _, f := range []struct {
+		field string
+		v     *string
+	}{
+		{FieldExecutionID, &in.ExecutionID},
+		{FieldActorID, &in.Actor.ID},
+		{FieldClientKey, &in.ClientKey},
+	} {
+		if *f.v != "" && mask.ContainsSecret(*f.v) {
+			*f.v = ""
+			drop(f.field, DropGrammar)
+		}
+	}
 	if in.AccountIdentifier != "" {
-		if _, ok := AccountIdentifier(in.AccountIdentifier); !ok {
+		if _, ok := keptValue(AccountIdentifier)(in.AccountIdentifier); !ok {
 			in.AccountIdentifier = ""
 			in.AccountIsTarget = false
 			drop(FieldAccount, DropGrammar)

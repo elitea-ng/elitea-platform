@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "独自のモデル (クラウド)",
   "workspace.settings.modelPinned": "{{model}} (固定)",
   "workspace.settings.context": "コンテキスト",
-  "workspace.model.own": "エージェント独自のモデル ({{model}})"
+  "workspace.model.own": "エージェント独自のモデル ({{model}})",
+  "workspace.turnError.noSupportRef": "この失敗にはサポート参照番号がありません。エラーコード、表示されている場合は実行 ID、発生時刻を管理者に伝えてください。"
 }

@@ -1511,7 +1511,11 @@ impl NativeAgentRun {
             return Err(NativeAgentRuntimeError::invalid_state());
         }
         match self.events.next().await {
-            Some(Ok(event)) => Ok(Some(event)),
+            Some(Ok(event)) => {
+                // ADR-0058 E8.9: tool calls by tool class and outcome class.
+                crate::metrics::observe_tool_results(&event);
+                Ok(Some(event))
+            }
             Some(Err(error)) => {
                 self.complete = true;
                 Err(NativeAgentRuntimeError::event_failed(error))

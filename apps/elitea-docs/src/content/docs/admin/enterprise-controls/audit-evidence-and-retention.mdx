@@ -569,6 +569,23 @@ The account lookup compares emails ignoring case through an index on the lower-c
 
 Route templates, blocked hosts of browser policy reports and egress hosts use the same grammars when the signals that carry them are added; a route is kept only when it is one of the templates of Elitea's own router.
 
+### What a signal never carries, and how it is proven
+
+A signal carries identifiers, enumerations, keyed digests, counts and bounded labels. It never carries a prompt, a model answer, a tool result, a retrieved document or a secret. Content a control inspected appears only as a keyed digest and a content-free locator. The rule is also tested, so that a producer that later adds a free-text field fails continuous integration instead of leaking content into a SIEM.
+
+The proof is a journey test in the Go test job, which runs against PostgreSQL and the secured NATS server on every change under `services/elitea-main`, and on every change to a registered producer outside it (the gateway's signal publisher and guardrail verdict producer today; worker and egress producers are added as they land). It:
+
+1. creates three markers for each run: a prompt, a tool result and a fake provider key. They are random, and the key is never a real credential;
+2. runs every registered Main producer with the markers in every input it sees, stores one signal of every registry type through ingest with the markers in every free string field, and stores signals whose host name and typed login hold CEF and syslog metacharacters (`|`, `=`, `\`), line breaks, NUL, ESC and an over-long value;
+3. exports everything to a test OTLP receiver and a test signed webhook receiver through the real sinks;
+4. searches every row of every security signal table, every message of the NATS streams the producers write, and every body both receivers recorded, as bytes, for each marker in its raw, JSON-escaped and URL-escaped forms, its random part alone, and the key's prefix.
+
+Any match fails the test and names the place. The test also fails when a receiver recorded no event from a producer, so an empty export never passes. A hostile value must be dropped or escaped, and every hostile event must have the same structure as a clean control event: no extra field, and the same type and severity. A second test registers a deliberately leaking producer and checks that the search names each place it leaked to. A third test fails when the ingest input gains a field that nobody has classified as either content-free or tested with the markers.
+
+The gateway's producers run in another module, so the markers do not pass through the gateway itself. The journey replays the gateway's wire bodies from the shared wire file (`services/elitea-main/internal/securitysignal/testdata/gateway-signal-wire.json`) and proves what Main stores, streams and exports from exactly those bytes. The gateway's own tests hold its encoder to that file byte for byte, so a gateway change that adds a field to the wire changes the file, and both sides' tests run on it.
+
+A CI guard (`scripts/ci/check-signal-producer-paths.mjs`) checks that every producer path listed in `scripts/ci/signal-producer-paths.json` is in the path filter of the job that runs the journey.
+
 ### The author of untrusted content
 
 When a signal is about untrusted content (an attachment, a skill, another participant's message), the ingest step names the person who put that content into the platform from Elitea's own records, not from what a producer or a client says:

@@ -124,7 +124,7 @@ func TestMetricsListenerServesTheOTelInstrumentsWithAndWithoutAnExporter(t *test
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 			_, closeFn, err := auditExportAtBoot(ctx, lookup, profile.Admission{}, testCase.pool,
-				breaker.NewMetrics(), nil, nil, nil, auditexport.ChainCheck{}, slog.New(slog.DiscardHandler))
+				breaker.NewMetrics(), nil, nil, nil, nil, auditexport.ChainCheck{}, slog.New(slog.DiscardHandler))
 			if err != nil {
 				t.Fatalf("auditExportAtBoot: %v", err)
 			}

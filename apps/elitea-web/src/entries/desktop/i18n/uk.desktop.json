@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Власна модель (хмара)",
   "workspace.settings.modelPinned": "{{model}} (закріплена)",
   "workspace.settings.context": "Контекст",
-  "workspace.model.own": "Власна модель агента ({{model}})"
+  "workspace.model.own": "Власна модель агента ({{model}})",
+  "workspace.turnError.noSupportRef": "Для цього збою немає коду для підтримки. Повідомте адміністратору код помилки, ідентифікатор виконання, якщо він показаний, і час, коли це сталося."
 }
