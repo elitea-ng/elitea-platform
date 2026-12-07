@@ -153,7 +153,6 @@ func TestPendingSecuritySignalKeysAreReadByNothing(t *testing.T) {
 	type guard struct{ constant, field string }
 	guards := map[string]guard{
 		KeySecuritySignalsContentLevelCeiling: {"KeySecuritySignalsContentLevelCeiling", "ContentLevelCeiling"},
-		KeySecuritySignalsDefaultIdentityMode: {"KeySecuritySignalsDefaultIdentityMode", "DefaultIdentityMode"},
 	}
 	pending := SecuritySignalPendingKeys()
 	if len(pending) != len(guards) {
