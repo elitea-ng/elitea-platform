@@ -133,7 +133,7 @@ func TestSupportRefAndTraceContextExtractedFromGRPCMetadata(t *testing.T) {
 		t.Fatalf("log support_ref = %v, want sr-fedcba9876543210", logEntry["support_ref"])
 	}
 
-	spans := sr.Ended()
+	spans := endedWithServerSpan(t, sr)
 	if len(spans) == 0 {
 		t.Fatal("expected at least one ended OTel span")
 	}
@@ -193,7 +193,7 @@ func TestUnauthorizedCallerRejectedBeforeMetadataAndCarriesErrorInfo(t *testing.
 		info.GetMetadata()["provider"] == "" || info.GetMetadata()["error_code"] == "" {
 		t.Fatalf("unexpected ErrorInfo: %+v", info)
 	}
-	for _, span := range sr.Ended() {
+	for _, span := range endedWithServerSpan(t, sr) {
 		if got, _ := spanAttr(span, "elitea.support_ref"); got == "sr-forged-by-unauthorized" {
 			t.Fatal("unauthorized caller's support_ref reached an OTel span")
 		}
@@ -314,7 +314,7 @@ func TestPolicyRefusalOverGRPCAttachesProviderReasonErrorCodeAndSupportRef(t *te
 		t.Fatalf("expected refusal log line with error_code=%s, got:\n%s", gatewaycodes.CodeModelNotPermitted, logBuf.String())
 	}
 
-	spans := sr.Ended()
+	spans := endedWithServerSpan(t, sr)
 	if len(spans) == 0 {
 		t.Fatal("expected ended OTel span")
 	}
@@ -405,7 +405,7 @@ func TestStreamingAnthropicPreStreamRefusalAttachesProviderReasonErrorCodeAndSup
 		t.Errorf("trailer %s = %v, want [sr-streamanth12345]", TrailerSupportRefKey, got)
 	}
 
-	spans := sr.Ended()
+	spans := endedWithServerSpan(t, sr)
 	if len(spans) == 0 {
 		t.Fatal("expected ended OTel span")
 	}
@@ -418,5 +418,26 @@ func TestStreamingAnthropicPreStreamRefusalAttachesProviderReasonErrorCodeAndSup
 	}
 	if c, _ := spanAttr(span, "elitea.error_code"); c != gatewaycodes.CodeEgressNotAllowed {
 		t.Errorf("span elitea.error_code = %q, want %s", c, gatewaycodes.CodeEgressNotAllowed)
+	}
+}
+
+// endedWithServerSpan waits, up to 5 s, for a server span to end, then answers every
+// ended span. The stats handler ends the call's server span after the
+// response is written, so the client can return before the span is
+// recorded; reading right after the call is a race.
+func endedWithServerSpan(t *testing.T, recorder *tracetest.SpanRecorder) []sdktrace.ReadOnlySpan {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		spans := recorder.Ended()
+		for _, span := range spans {
+			if span.SpanKind() == trace.SpanKindServer {
+				return spans
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no server span ended within 5 s")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
