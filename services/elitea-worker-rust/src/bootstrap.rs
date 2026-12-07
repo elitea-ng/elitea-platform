@@ -218,6 +218,9 @@ impl ProductionTransportBundle {
             async { command_bus.await.map_err(|error| map_nats_error(&error)) },
         )?;
 
+        // ADR-0058 E8.23: the pool's connection gauges on the metrics
+        // listener.
+        crate::metrics::global().attach_agentstate_pool(&agentstate);
         let workspace_store_channel = control.clone();
         let control = AgentControlClient::from_channel(control, profiles.control)
             .map_err(|error| map_agent_control_error(&error))?
