@@ -1,7 +1,7 @@
 import type { AppStateStatus } from 'react-native';
 
 import { CLIENT_VERSION_HEADER, getClientVersion } from '@/api/clientVersion';
-import { ApiError, parseRetryAfter } from '@/api/errors';
+import { ApiError, parseRetryAfter, supportRefOf } from '@/api/errors';
 import { classifySessionFailure, sessionBearerToken, shouldReplay } from '@/api/middleware';
 import { isSameOrigin } from '@/api/paths';
 import { EventStreamParser, type SseEvent } from '@elitea/client-core/stream';
@@ -159,6 +159,8 @@ export class ResumableStream {
   private status: StreamStatus | null = null;
   /** The last `retry:` value the server sent on any connection of this stream. */
   private serverRetryMs: number | null = null;
+  /** The support reference of the response that last opened this stream (ADR-0058 E8.13c). */
+  private openedSupportRef: string | undefined = undefined;
 
   constructor(options: ResumableStreamOptions) {
     this.opts = {
@@ -181,6 +183,15 @@ export class ResumableStream {
 
   get currentStatus(): StreamStatus | null {
     return this.status;
+  }
+
+  /**
+   * The support reference (`X-Elitea-Support-Ref`) of the HTTP response that
+   * last opened this stream: an error the stream reports once open carries no
+   * headers, so a failure frame is named by the request that opened it.
+   */
+  get supportRef(): string | undefined {
+    return this.openedSupportRef;
   }
 
   /** Starts the stream (idempotent). The returned promise settles when it closes. */
@@ -372,6 +383,7 @@ export class ResumableStream {
         return await this.classifyStatus(response, token, workspaceId);
       }
 
+      this.openedSupportRef = supportRefOf(response);
       this.setStatus({ status: 'open' });
       this.authRetries = 0;
       openedAt = this.opts.now();
@@ -436,6 +448,6 @@ export class ResumableStream {
       return { kind: 'retry', retryAfterMs: parseRetryAfter(response.headers.get('Retry-After')), opened: false };
     }
     if (status === 408 || status >= 500) return { kind: 'retry', opened: false };
-    return { kind: 'final', error: new ApiError('http', `HTTP ${status}`, { status }) };
+    return { kind: 'final', error: new ApiError('http', `HTTP ${status}`, { status, supportRef: supportRefOf(response) }) };
   }
 }

@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Son propre modèle (cloud)",
   "workspace.settings.modelPinned": "{{model}} (épinglé)",
   "workspace.settings.context": "Contexte",
-  "workspace.model.own": "Modèle propre à l’agent ({{model}})"
+  "workspace.model.own": "Modèle propre à l’agent ({{model}})",
+  "workspace.turnError.noSupportRef": "Aucune référence d’assistance n’est disponible pour cet échec. Donnez à votre administrateur le code d’erreur, l’ID d’exécution s’il est affiché et l’heure à laquelle il s’est produit."
 }

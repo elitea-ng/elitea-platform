@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "مدل خودش (ابر)",
   "workspace.settings.modelPinned": "{{model}} (سنجاق‌شده)",
   "workspace.settings.context": "زمینه",
-  "workspace.model.own": "مدل خود عامل ({{model}})"
+  "workspace.model.own": "مدل خود عامل ({{model}})",
+  "workspace.turnError.noSupportRef": "برای این خطا مرجع پشتیبانی در دسترس نیست. کد خطا، شناسه اجرا در صورت نمایش، و زمان وقوع آن را به مدیر خود بدهید."
 }

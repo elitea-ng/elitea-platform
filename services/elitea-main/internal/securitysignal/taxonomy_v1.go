@@ -83,7 +83,7 @@ var taxonomyV1 = []Type{
 	{
 		Name: "content.exfil_url", Title: "Output URL carrying data to a host outside the allowlist",
 		// The gateway's exfil_url detector (E3.11a, issue 2383, taxonomy
-		// 1.11.0) can also warn and mask, like every guardrail detector: a
+		// 1.12.0) can also warn and mask, like every guardrail detector: a
 		// warned or masked URL is medium, as flagged.
 		Dispositions: []Disposition{flagged, blocked, warned, masked},
 		Severity: []SeverityRow{
@@ -135,8 +135,14 @@ var taxonomyV1 = []Type{
 	one("resource.rate_limited", "Rate limit or throttle refused or delayed a call", SeverityInfo, throttled, rejected),
 	one("resource.budget_exceeded", "Budget refused a call", SeverityLow, blocked),
 	one("resource.cap_reached", "Run cap stopped a run", SeverityLow, blocked),
-	one("resource.breaker_tripped", "Breaker tripped", SeverityHigh, suspended),
-	one("resource.suspended", "Suspension started", SeverityHigh, suspended),
+	// Each trip and each suspension start or end is a distinct fact: a
+	// window would fold a second scope's start or a second rule's trip
+	// (taxonomy 1.11.0, ADR-0058 E3.7b and E3.7c).
+	{
+		Name: "resource.breaker_tripped", Title: "Breaker tripped",
+		Dispositions: []Disposition{suspended}, Severity: uniform(SeverityHigh, suspended), NoCoalesce: true,
+	},
+	resourceSuspendedType(),
 
 	// egress.*: outbound network.
 	one("egress.host_refused", "Outbound host, port, address or SNI refused", SeverityMedium, blocked),
@@ -184,7 +190,7 @@ var taxonomyV1 = []Type{
 var detectorsV1 = []Detector{}
 
 // builtinSets is every set of types the platform registers, in order.
-var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1, promptAttackRuleTypesV1, injectionAuthorTypesV1, identityRuleTypesV1}
+var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1, promptAttackRuleTypesV1, injectionAuthorTypesV1, identityRuleTypesV1, runtimeSafetyTypesV1}
 
 // builtinDetectors is every set of declared detectors.
 var builtinDetectors = [][]Detector{detectorsV1, gatewayGuardrailDetectors(), gatewayRefusalDetectors()}

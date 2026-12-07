@@ -66,12 +66,13 @@ var WorkerSignalTypes = []string{
 // signal.
 const WorkerSourceService = "elitea-worker"
 
-// The labels a worker signal's structured fields become.
+// The labels a worker signal's structured fields become. The tool label is
+// the runtime safety signals' LabelTool, and LabelToolkitType is their
+// LabelToolkit (runtime_safety_signals.go).
 const (
 	LabelHost        = "host:"
 	LabelPort        = "port:"
-	LabelTool        = "tool:"
-	LabelToolkitType = "toolkit:"
+	LabelToolkitType = LabelToolkit
 	LabelCount       = "count:"
 )
 

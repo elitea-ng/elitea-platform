@@ -1,4 +1,4 @@
-# Gateway output detector for URLs that carry data; taxonomy 1.11.0; client contract 1.86 (#2383, ADR-0058)
+# Gateway output detector for URLs that carry data; taxonomy 1.12.0; client contract 1.86 (#2383, ADR-0058)
 
 **What changes.**
 
@@ -10,7 +10,7 @@
   entry and in the prompt-injection slot.
 - A verdict of the detector becomes a `content.exfil_url` security signal
   with the detector class `exfil-url` (`medium` confidence). The signal
-  taxonomy moves to 1.11.0: the class is declared, and `content.exfil_url`
+  taxonomy moves to 1.12.0: the class is declared, and `content.exfil_url`
   accepts the dispositions `warned` and `masked` (both `medium`) besides
   `flagged` and `blocked`.
 - The run view's verdict `detector_type` enum gains `exfil_url` (client

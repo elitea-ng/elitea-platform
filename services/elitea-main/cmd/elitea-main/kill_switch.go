@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	v2safety "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/safety"
@@ -14,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // killSwitch is the composed kill switch (ADR-0041 decision 1, #1493): one
@@ -57,6 +59,7 @@ func startKillSwitchSelfTest(
 	pool *pgxpool.Pool,
 	ks killSwitch,
 	recorder audit.Recorder,
+	failed selfTestFailureFunc,
 	logger *slog.Logger,
 ) error {
 	selfTest, err := safety.NewSelfTest(ks.service, ks.gate, safety.SelfTestOptions{
@@ -64,7 +67,7 @@ func startKillSwitchSelfTest(
 			state, err := platformconfig.LoadMaintenance(ctx, pool)
 			return state.Enabled, err
 		},
-		Record: killSwitchSelfTestRecorder(recorder, logger),
+		Record: killSwitchSelfTestRecorder(recorder, failed, logger),
 	})
 	if err != nil {
 		return fmt.Errorf("compose the kill switch self-test: %w", err)
@@ -87,8 +90,22 @@ func startKillSwitchSelfTest(
 // killSwitchSelfTestRecorder writes each pass to centry.audit_events as a
 // `schedule` event (the system tab of the audit trail), action
 // safety.kill_switch.selftest, with is_error set on a failure.
-func killSwitchSelfTestRecorder(recorder audit.Recorder, logger *slog.Logger) safety.SelfTestRecorder {
+//
+// A failed pass, a synthetic suspension that could not be resumed, and one
+// an earlier pass left active also raise platform.kill_switch_selftest_failed
+// at high (ADR-0058 E3.7c): the self-test's own suspension starts at info,
+// so a self-test that does not end cleanly must not be quiet.
+func killSwitchSelfTestRecorder(recorder audit.Recorder, failed selfTestFailureFunc, logger *slog.Logger) safety.SelfTestRecorder {
 	return func(ctx context.Context, result safety.SelfTestResult) {
+		if failed != nil {
+			for _, reason := range result.Failures() {
+				if err := failed(ctx, securitysignal.SelfTestFailure{
+					SuspensionID: result.SuspensionID, Reason: reason, At: time.Now().UTC(),
+				}); err != nil {
+					logger.Warn("kill switch self-test failure signal not stored", "reason", reason, "err", err)
+				}
+			}
+		}
 		duration := float64(result.Duration.Milliseconds())
 		event := audit.Event{
 			Timestamp:  time.Now().UTC(),
@@ -113,5 +130,21 @@ func killSwitchSelfTestRecorder(recorder audit.Recorder, logger *slog.Logger) sa
 			return
 		}
 		logger.Info("kill switch self-test passed", "stop_latency", result.StopLatency)
+	}
+}
+
+// selfTestFailureFunc stores the signal of one self-test failure.
+type selfTestFailureFunc func(ctx context.Context, failure securitysignal.SelfTestFailure) error
+
+// selfTestFailureSignaller ingests a self-test failure in its own
+// transaction, or is nil when the signals are not installed.
+func selfTestFailureSignaller(s *securitySignals, pool *pgxpool.Pool) selfTestFailureFunc {
+	if s == nil || s.ingester == nil || pool == nil {
+		return nil
+	}
+	return func(ctx context.Context, failure securitysignal.SelfTestFailure) error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			return s.ingester.IngestSelfTestFailure(ctx, tx, failure)
+		})
 	}
 }

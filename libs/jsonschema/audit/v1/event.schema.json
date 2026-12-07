@@ -42,7 +42,7 @@
         "suspension",
         "security_signal"
       ],
-      "description": "Which evidence stream produced the event. security_audit is the security audit outbox; admin_audit is centry.audit_events (the HTTP access audit behind the admin Audit Trail); run_step is one step record of an agent or pipeline run (ADR-0042 decision 1); approval and suspension are reserved for ADR-0042 evidence added later; security_signal is one row of the security signal ledger (ADR-0058)."
+      "description": "Which evidence stream produced the event. security_audit is the security audit outbox; admin_audit is centry.audit_events (the HTTP access audit behind the admin Audit Trail); run_step is one step record of an agent or pipeline run (ADR-0042 decision 1); approval and suspension are reserved sources that no exporter emits: approvals and suspensions reach a SIEM as the security signals tool.approval_rejected and resource.suspended (source security_signal); security_signal is one row of the security signal ledger (ADR-0058)."
     },
     "event_type": {
       "type": "string",
@@ -527,7 +527,7 @@
     },
     "details": {
       "type": "object",
-      "description": "Source-specific fields. The shape is fixed per source; approval and suspension add theirs later."
+      "description": "Source-specific fields. The shape is fixed per source. The reserved sources approval and suspension are never emitted, so they have no shape."
     }
   },
   "allOf": [

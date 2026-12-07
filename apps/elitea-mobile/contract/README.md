@@ -191,6 +191,13 @@ Reduced motion shows the still only and downloads nothing else.
 |---|---|
 | Audit Trail export (ADR-0058 E5.17, issue 2419) | `exportAuditTrail` enters the spec. It is not a `client` operation: the app has no admin audit surface, and only the version line of the generated file changes (generated only, no UI). |
 
+## Client contract 1.83
+
+| Area | What |
+|---|---|
+| Client error reports (ADR-0058 E9.1b, issue 2697) | `reportClientError` (`POST /telemetry/client`) receives a report the shared scrubber of `libs/ts/client-core` produced; the server scrubs it again and refuses a forbidden kind. Not regenerated here: the mobile reporter is E9.5 and adds the operation to `client-operations.json` then. |
+| Desktop assembler key (ADR-0058 E9.10a, issue 2556) | Desktop only: an `ios` or `android` device is refused (`assembler_key_desktop_only`). Nothing changes for the app. |
+
 ## Client contract 1.79
 
 | Area | What |

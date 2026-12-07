@@ -697,8 +697,15 @@ impl TurnEvents {
         );
     }
 
-    pub fn error(&self, code: &str, message: &str) {
-        self.send("error", json!({ "code": code, "message": message }));
+    /// A turn's failure. `support_ref`: the platform's support reference of
+    /// the call that failed (ADR-0058 E8.13b), absent for a failure on this
+    /// computer alone (an older page ignores it).
+    pub fn error(&self, code: &str, message: &str, support_ref: Option<&str>) {
+        let mut payload = json!({ "code": code, "message": message });
+        if let Some(support_ref) = support_ref {
+            payload["support_ref"] = json!(support_ref);
+        }
+        self.send("error", payload);
     }
 
     /// A local turn's failure, with what a gateway refusal lets the page
@@ -711,6 +718,7 @@ impl TurnEvents {
         message: &str,
         notice: &super::model::RefusalDetail,
         execution_id: &str,
+        support_ref: Option<&str>,
     ) {
         let mut payload = json!({ "code": code, "message": message });
         if let Some(stage) = notice.stage {
@@ -724,6 +732,9 @@ impl TurnEvents {
         }
         if !execution_id.is_empty() {
             payload["execution_id"] = json!(execution_id);
+        }
+        if let Some(support_ref) = support_ref {
+            payload["support_ref"] = json!(support_ref);
         }
         self.send("error", payload);
     }
@@ -812,6 +823,35 @@ impl EventEmitter for VecEmitter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR-0058 E8.13b: the `error` event carries the failed call's
+    /// support reference, and has no such field when there is none.
+    #[test]
+    fn the_error_event_carries_the_support_reference() {
+        let emitter = Arc::new(VecEmitter::default());
+        let events = TurnEvents::new("t".into(), emitter.clone());
+        events.error("local_work_disabled", "off", Some("sr-0123456789abcdef"));
+        events.error("workspace_busy", "busy", None);
+        events.refusal_error(
+            "model_gateway.unavailable",
+            "down",
+            &super::super::model::RefusalDetail::default(),
+            "exec-1",
+            Some("sr-model-1"),
+        );
+        let errors: Vec<Value> = emitter
+            .all()
+            .into_iter()
+            .filter(|event| event.kind == "error")
+            .map(|event| event.payload)
+            .collect();
+        assert_eq!(errors.len(), 3);
+        assert_eq!(errors[0]["support_ref"], "sr-0123456789abcdef");
+        assert_eq!(errors[0]["code"], "local_work_disabled");
+        assert!(errors[1].get("support_ref").is_none());
+        assert_eq!(errors[2]["support_ref"], "sr-model-1");
+        assert_eq!(errors[2]["execution_id"], "exec-1");
+    }
 
     #[test]
     fn a_context_phase_change_is_sent_at_once() {
