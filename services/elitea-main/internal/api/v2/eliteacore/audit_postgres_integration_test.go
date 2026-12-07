@@ -36,6 +36,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,6 +47,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
@@ -143,14 +147,29 @@ func decodeOK[T any](t *testing.T, recorder *httptest.ResponseRecorder, what str
 	return decoded
 }
 
+// withSeedWindow adds a window around every seeded row when the query names
+// no date: the reads default to the last 30 days (ADR-0058 E11.6a) and the
+// fixtures are anchored at baseInstant, months ago. The default window has
+// its own tests, which call auditGet directly.
+func withSeedWindow(query string) string {
+	if strings.Contains(query, "date_from=") || strings.Contains(query, "date_to=") {
+		return query
+	}
+	window := "date_from=2000-01-01&date_to=2100-01-01"
+	if query == "" {
+		return window
+	}
+	return query + "&" + window
+}
+
 func readSpans(t *testing.T, router chi.Router, query string) auditSpanListing {
 	t.Helper()
-	return decodeOK[auditSpanListing](t, auditGet(t, router, "/elitea_core/audit/administration?"+query), "GET audit")
+	return decodeOK[auditSpanListing](t, auditGet(t, router, "/elitea_core/audit/administration?"+withSeedWindow(query)), "GET audit")
 }
 
 func readTraces(t *testing.T, router chi.Router, query string) auditTraceListing {
 	t.Helper()
-	return decodeOK[auditTraceListing](t, auditGet(t, router, "/elitea_core/audit_traces/administration?"+query), "GET audit_traces")
+	return decodeOK[auditTraceListing](t, auditGet(t, router, "/elitea_core/audit_traces/administration?"+withSeedWindow(query)), "GET audit_traces")
 }
 
 /* ── fixture ───────────────────────────────────────────────────────────── */
@@ -978,4 +997,282 @@ func newAuditPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	return pool
+}
+
+/* ── default window (ADR-0058 E11.6a, issue 2486) ──────────────────────── */
+
+type auditWindowBody struct {
+	DateFrom *time.Time `json:"date_from"`
+	DateTo   *time.Time `json:"date_to"`
+	Total    int        `json:"total"`
+	Rows     []struct {
+		Action string `json:"action"`
+	} `json:"rows"`
+}
+
+// A request without dates reads the last 30 days and says so; a request
+// with dates gets them back unchanged.
+func TestAuditReadsDefaultToThirtyDaysAndStateTheWindow(t *testing.T) {
+	pool := newAuditPool(t)
+	now := time.Now().UTC()
+	for _, row := range []struct {
+		action string
+		at     time.Time
+	}{{"recent", now.Add(-24 * time.Hour)}, {"old", now.Add(-40 * 24 * time.Hour)}} {
+		if _, err := pool.Exec(context.Background(), `
+INSERT INTO centry.audit_events (timestamp, user_id, project_id, event_type, action, is_error)
+VALUES ($1, 7, 8801, 'api', $2, false)`, row.at, row.action); err != nil {
+			t.Fatal(err)
+		}
+	}
+	router := auditRouter(eliteacore.NewHandler(pool))
+	router.Get("/elitea_core/project_user_activity/{mode}", eliteacore.NewHandler(pool).ProjectUserActivity)
+
+	for _, path := range []string{
+		"/elitea_core/audit/administration?limit=50",
+		"/elitea_core/audit_traces/administration?limit=50",
+		"/elitea_core/project_user_activity/administration?project_id=8801",
+	} {
+		before := time.Now().UTC()
+		body := decodeOK[auditWindowBody](t, auditGet(t, router, path), path)
+		after := time.Now().UTC()
+		if body.DateFrom == nil || body.DateTo == nil {
+			t.Fatalf("%s: no window in the response", path)
+		}
+		if got := body.DateTo.Sub(*body.DateFrom); got != 30*24*time.Hour {
+			t.Fatalf("%s: default window is %s, want 30 days", path, got)
+		}
+		nextMidnight := func(at time.Time) time.Time {
+			y, m, d := at.Date()
+			return time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC)
+		}
+		if end := body.DateTo.UTC(); !end.Equal(nextMidnight(before)) && !end.Equal(nextMidnight(after)) {
+			t.Fatalf("%s: default window ends at %s, not at the next UTC midnight after the read", path, body.DateTo)
+		}
+		if strings.HasPrefix(path, "/elitea_core/audit/") && (body.Total != 1 || body.Rows[0].Action != "recent") {
+			t.Fatalf("%s: the default window returned %d rows, want only the recent one", path, body.Total)
+		}
+	}
+
+	from, to := "2025-01-02T03:04:05Z", "2025-02-03T04:05:06Z"
+	for _, path := range []string{
+		"/elitea_core/audit/administration?limit=50&date_from=" + from + "&date_to=" + to,
+		"/elitea_core/audit_traces/administration?limit=50&date_from=" + from + "&date_to=" + to,
+		"/elitea_core/project_user_activity/administration?project_id=8801&date_from=" + from + "&date_to=" + to,
+	} {
+		body := decodeOK[auditWindowBody](t, auditGet(t, router, path), path)
+		if body.DateFrom == nil || body.DateTo == nil ||
+			body.DateFrom.UTC().Format(time.RFC3339) != from || body.DateTo.UTC().Format(time.RFC3339) != to {
+			t.Fatalf("%s: window %v to %v, want the request's dates unchanged", path, body.DateFrom, body.DateTo)
+		}
+	}
+	// One date given: the other side stays open.
+	body := decodeOK[auditWindowBody](t, auditGet(t, router, "/elitea_core/audit/administration?date_from="+from), "one-sided")
+	if body.DateTo != nil || body.Total != 2 {
+		t.Fatalf("one-sided window: date_to %v, total %d; want an open end and both rows", body.DateTo, body.Total)
+	}
+}
+
+/* ── index use on a trail of 200 000 rows (ADR-0058 E11.6a) ────────────── */
+
+// queryRecorder keeps every statement that reads centry.audit_events.
+type queryRecorder struct {
+	mu      sync.Mutex
+	queries []recordedQuery
+}
+
+type recordedQuery struct {
+	sql  string
+	args []any
+}
+
+func (r *queryRecorder) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, "centry.audit_events") {
+		r.mu.Lock()
+		r.queries = append(r.queries, recordedQuery{sql: data.SQL, args: data.Args})
+		r.mu.Unlock()
+	}
+	return ctx
+}
+
+func (r *queryRecorder) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func (r *queryRecorder) take() []recordedQuery {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.queries
+	r.queries = nil
+	return out
+}
+
+// planNodes flattens an EXPLAIN (FORMAT JSON) plan.
+func planNodes(node map[string]any, into *[]map[string]any) {
+	*into = append(*into, node)
+	if children, ok := node["Plans"].([]any); ok {
+		for _, child := range children {
+			if m, ok := child.(map[string]any); ok {
+				planNodes(m, into)
+			}
+		}
+	}
+}
+
+// explainIndexes plans the recorded query and returns the indexes it reads
+// on centry.audit_events, failing on a sequential scan of the table.
+func explainIndexes(t *testing.T, pool *pgxpool.Pool, query recordedQuery) []string {
+	t.Helper()
+	var raw []byte
+	if err := pool.QueryRow(context.Background(), "EXPLAIN (FORMAT JSON) "+query.sql, query.args...).Scan(&raw); err != nil {
+		t.Fatalf("explain: %v", err)
+	}
+	var plans []map[string]any
+	if err := json.Unmarshal(raw, &plans); err != nil || len(plans) == 0 {
+		t.Fatalf("decode the plan: %v", err)
+	}
+	var nodes []map[string]any
+	planNodes(plans[0]["Plan"].(map[string]any), &nodes)
+	var indexes []string
+	for _, node := range nodes {
+		// A Bitmap Index Scan node names its index but no relation (the
+		// Bitmap Heap Scan above it carries the relation), so indexes are
+		// taken by name: every audit_events index is called ix_audit_events_*.
+		if name, ok := node["Index Name"].(string); ok && strings.HasPrefix(name, "ix_audit_events_") {
+			indexes = append(indexes, name)
+		}
+		if node["Relation Name"] == "audit_events" && node["Node Type"] == "Seq Scan" {
+			t.Fatalf("a sequential scan of centry.audit_events in:\n%s\nplan: %s", query.sql, raw)
+		}
+	}
+	return indexes
+}
+
+func TestTheActivityReadsUseTheCompositeIndexes(t *testing.T) {
+	pool := newAuditPool(t)
+	ctx := context.Background()
+	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "shared", "0345_audit_events_erasure_and_indexes.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(migration)); err != nil {
+		t.Fatalf("apply 0345: %v", err)
+	}
+	// 200 000 rows over a year: 50 projects, 500 people.
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, user_id, project_id, event_type, action, is_error, duration_ms)
+SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
+       1 + g % 500, 1 + g % 50, 'api', 'seeded', false, 3
+  FROM generate_series(1, 200000) AS g`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `ANALYZE centry.audit_events`); err != nil {
+		t.Fatal(err)
+	}
+
+	recorder := &queryRecorder{}
+	config := pool.Config().Copy()
+	config.ConnConfig.Tracer = recorder
+	traced, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer traced.Close()
+	router := auditRouter(eliteacore.NewHandler(traced))
+	router.Get("/elitea_core/project_user_activity/{mode}", eliteacore.NewHandler(traced).ProjectUserActivity)
+
+	for _, read := range []struct {
+		path  string
+		index string
+	}{
+		{"/elitea_core/project_user_activity/administration?project_id=7", "ix_audit_events_project_ts"},
+		{"/elitea_core/audit/administration?limit=50&project_id=7", "ix_audit_events_project_ts"},
+		{"/elitea_core/audit/administration?limit=50&user_id=42", "ix_audit_events_user_ts"},
+	} {
+		if recorder := auditGet(t, router, read.path); recorder.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", read.path, recorder.Code)
+		}
+		queries := recorder.take()
+		if len(queries) == 0 {
+			t.Fatalf("%s: no query of centry.audit_events was recorded", read.path)
+		}
+		for _, query := range queries {
+			if indexes := explainIndexes(t, pool, query); !slices.Contains(indexes, read.index) {
+				t.Fatalf("%s: the plan reads %v, want %s:\n%s", read.path, indexes, read.index, query.sql)
+			}
+		}
+	}
+}
+
+/* ── a deleted person's email (ADR-0058 E11.1c, issue 2710) ────────────── */
+
+// After a user is deleted, the Audit Trail, its traces, the per-user
+// listing and the project activity name the person by id only: no read
+// returns their email, also not from a row where they are the target.
+func TestAuditReadsReturnNoEmailOfADeletedUser(t *testing.T) {
+	pool := newAuditPool(t)
+	ctx := context.Background()
+	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "shared", "0345_audit_events_erasure_and_indexes.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(migration)); err != nil {
+		t.Fatalf("apply 0345: %v", err)
+	}
+	const email = "gone@autotest.local"
+	gone := seedAccount(t, pool, email)
+	keeper := seedAccount(t, pool, "keeper@autotest.local")
+	now := time.Now().UTC()
+	for i, row := range []struct {
+		userID     int64
+		userEmail  string
+		entityType string
+		entityID   any
+		entityName string
+	}{
+		{gone, email, "", nil, ""},
+		{gone, email, "project", int64(8801), "project 8801"},
+		{keeper, "keeper@autotest.local", "user", gone, email},
+	} {
+		if _, err := pool.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, user_id, user_email, project_id, event_type, action, is_error,
+                                 entity_type, entity_id, entity_name, trace_id)
+VALUES ($1, $2, $3, 8801, 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''), $7)`,
+			now.Add(-time.Duration(i)*time.Minute), row.userID, row.userEmail, row.entityType, row.entityID,
+			row.entityName, fmt.Sprintf("%032d", i+1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	router := auditRouter(eliteacore.NewHandler(pool))
+	router.Get("/elitea_core/project_user_activity/{mode}", eliteacore.NewHandler(pool).ProjectUserActivity)
+	paths := []string{
+		"/elitea_core/audit/administration?limit=50",
+		fmt.Sprintf("/elitea_core/audit/administration?limit=50&user_id=%d", gone),
+		"/elitea_core/audit_traces/administration?limit=50",
+		"/elitea_core/project_user_activity/administration?project_id=8801",
+	}
+	if body := auditGet(t, router, paths[0]).Body.String(); !strings.Contains(body, email) {
+		t.Fatal("the fixture's target row does not show the email before the delete")
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := audit.ErasePerson(ctx, tx, gone, email); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, gone); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		recorder := auditGet(t, router, path)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", path, recorder.Code)
+		}
+		if strings.Contains(recorder.Body.String(), email) {
+			t.Fatalf("%s still returns the deleted user's email", path)
+		}
+	}
 }

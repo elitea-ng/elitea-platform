@@ -5365,6 +5365,8 @@ export const getListAdminPublishedAgentsResponseMock = (
 
 export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
   total: 4,
+  date_from: "2026-11-04T09:10:00.000Z",
+  date_to: "2026-12-04T09:10:00.000Z",
   rows: [
     {
       id: 48213,
@@ -5451,6 +5453,8 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
 
 export const getListAuditTracesResponseMock = (): AuditTracePage => ({
   total: 4,
+  date_from: "2026-11-04T09:10:00.000Z",
+  date_to: "2026-12-04T09:10:00.000Z",
   rows: [
     {
       trace_id: "0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0",
@@ -5655,6 +5659,8 @@ export const getGetAuditTraceHeatmapResponseMock = (): AuditHeatmap => ({
 
 export const getListProjectUserActivityResponseMock =
   (): ProjectUserActivity => ({
+    date_from: "2026-11-04T09:10:00.000Z",
+    date_to: "2026-12-04T09:10:00.000Z",
     rows: [
       { user_id: 12, user_email: "ana.lopez@example.com", event_count: 41 },
       { user_id: 3, user_email: "compliance@example.com", event_count: 9 },
@@ -5680,6 +5686,7 @@ export const getVerifyAuditChainResponseMock = (): AuditChainVerification => ({
   truncated: false,
   next_from: null,
   unchained: 42,
+  erased: 0,
   break: null,
 });
 

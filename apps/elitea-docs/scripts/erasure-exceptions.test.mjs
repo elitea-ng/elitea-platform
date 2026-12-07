@@ -95,9 +95,13 @@ describe('erasure and standing exceptions page', () => {
     assert.deepEqual(daysIn(rowOf('`centry.notification_tombstones`')), [Number(tombstones[1])]);
   });
 
-  it('gives the admin audit trail the seeded admin_audit maximum', () => {
-    const seed = read(`${SHARED}0195_retention_policy.sql`).match(/\('admin_audit',\s*'platform',\s*\d+,\s*(\d+),/);
-    assert.ok(seed, 'the admin_audit seed row was not found in 0195');
-    assert.deepEqual(daysIn(rowOf('`centry.audit_events`')), [Number(seed[1])]);
+  it('closes the admin audit trail exception with the e-mail erasure', () => {
+    // ADR-0058 E11.1c (issue 2710, shared 0345): the account delete erases
+    // the person's e-mail from every admin audit row.
+    const row = rowOf('`centry.audit_events`');
+    assert.match(row, /Closed by E11\.1b \(#2709\) and E11\.1c \(#2710\)/);
+    assert.doesNotMatch(row, /Standing exception/);
+    assert.ok(read(`${SHARED}0345_audit_events_erasure_and_indexes.sql`).includes('centry.audit_events_erase_person'),
+      'shared 0345 no longer defines the erasure the row describes');
   });
 });
