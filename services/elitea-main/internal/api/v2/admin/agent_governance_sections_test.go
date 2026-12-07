@@ -22,8 +22,8 @@ import (
 // agentGovernanceSections are the fifteen sections of the pair.
 var agentGovernanceSections = []string{
 	"agent_lifecycle", "agents", "ai_disclosure", "approval_policy", "approvals", "browser", "catalogue",
-	"credential_review", "delegation", "notifications", "platform_preamble", "proactivity", "remote_agents",
-	"run_caps", "worker_egress",
+	"credential_review", "delegation", "notifications", "platform_preamble", "proactivity",
+	"remote_agents", "run_caps", "worker_egress",
 }
 
 // The sections of other areas the pair never opens: the guardrails (llm.*),

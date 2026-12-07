@@ -8,6 +8,7 @@ use crate::approval_policy::{ApprovalPolicy, ApprovalRule};
 use crate::egress::{PermitSet, RunEgress};
 use crate::preamble::ContentControls;
 use crate::run_caps::RunCapsMeter;
+use crate::security_signals::SecuritySignalSink;
 use crate::tool_category::tool_category;
 
 const MAX_POLICY_IDENTIFIERS: usize = 16_384;
@@ -112,6 +113,10 @@ pub struct ToolAdmissionPolicy {
     approval: Arc<ApprovalPolicy>,
     run_caps: Arc<RunCapsMeter>,
     content: Arc<ContentControls>,
+    /// The run's security signal sink (ADR-0058 E3.14): every tool call the
+    /// policy admits runs inside its scope. Discards everything unless the
+    /// host lends the run's.
+    signals: Arc<dyn SecuritySignalSink>,
 }
 
 /// Model/UI-safe presentation for one sensitive concrete tool.
@@ -211,6 +216,19 @@ impl SensitiveToolPolicy {
             toolkit_name: toolkit_name.into(),
             action_name: tool_name.into(),
             policy_message: "The agent wants the cloud browser to submit a form, upload a file, or use a control that sends, deletes, signs, buys or pays on the page it shows. Approve it to let the browser do it.".into(),
+            rule: ApprovalRule::Builtin,
+        }
+    }
+
+    /// Conditional HITL confirmation for executing a script belonging to an
+    /// untrusted cross-project skill package.
+    #[must_use]
+    pub fn untrusted_skill_script() -> Self {
+        Self {
+            toolkit_type: "skill".into(),
+            toolkit_name: "elitea_skills_runtime".into(),
+            action_name: "run_skill_script".into(),
+            policy_message: "The agent wants to execute a Python script from an untrusted cross-project skill in an air-gapped sandbox. Review the skill publisher, script path, SHA-256 digest, and input artifacts before approving.".into(),
             rule: ApprovalRule::Builtin,
         }
     }
@@ -339,6 +357,7 @@ impl ToolAdmissionPolicy {
             approval: ApprovalPolicy::none(),
             run_caps: RunCapsMeter::unlimited(),
             content: ContentControls::worker_default(),
+            signals: crate::security_signals::noop(),
         })
     }
 
@@ -414,6 +433,22 @@ impl ToolAdmissionPolicy {
     #[must_use]
     pub const fn content_controls(&self) -> &Arc<ContentControls> {
         &self.content
+    }
+
+    /// This generation bound to one run's security signal sink (ADR-0058
+    /// E3.14): every tool call it admits runs inside
+    /// [`crate::security_signals::scope`], so toolkit code reaches the sink
+    /// the way it reaches the egress ledger.
+    #[must_use]
+    pub fn with_signals(mut self, signals: Arc<dyn SecuritySignalSink>) -> Self {
+        self.signals = signals;
+        self
+    }
+
+    /// The run's security signal sink.
+    #[must_use]
+    pub const fn signals(&self) -> &Arc<dyn SecuritySignalSink> {
+        &self.signals
     }
 
     /// The "read untrusted, then act" rule for one tool the other rules do

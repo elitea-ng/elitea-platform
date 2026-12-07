@@ -26,7 +26,7 @@ use std::fmt;
 
 mod operator_stream;
 
-pub use operator_stream::OperatorJsonLayer;
+pub use operator_stream::{OperatorJsonLayer, Redactor, TraceIdSource, TraceIds};
 
 #[cfg(any(test, feature = "logtest"))]
 pub mod logtest;

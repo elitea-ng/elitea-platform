@@ -1635,7 +1635,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// no row runs with its code defaults and a reset deletes the row (issue
 	// 2415, ADR-0058 E5.13a). 0346 belongs to other open work. No
 	// permission.
-	require.EqualValues(t, 348, Head(shared))
+	//
+	// 351: shared/0351_markdown_images_default.sql, the two rows of the
+	// markdown_images section of centry.platform_config (mode allowlist,
+	// hosts empty) on a fresh install only (elitea_runtime.is_fresh_install()
+	// and no row of the section); an upgrade gets nothing (issue 2658,
+	// ADR-0058 E3.13). 0346, 0349 and 0350 belong to other open work. No
+	// table, no permission.
+	require.EqualValues(t, 351, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

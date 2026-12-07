@@ -90,7 +90,7 @@ init, runtime = pod['initContainers'][0], pod['containers'][0]
 assert init['image'] == runtime['image']
 assert init['args'] == ['--prepare-material','/run/projected-material','/run/elitea-sandbox']
 assert runtime['args'] == ['--config','/run/elitea-sandbox/deno.json','--config','/run/elitea-sandbox/rust.json']
-assert runtime['volumeMounts'] == [{'name':'private-material','mountPath':'/run/elitea-sandbox','readOnly':True}]
+assert runtime['volumeMounts'] == [{'name':'private-material','mountPath':'/run/elitea-sandbox','readOnly':True},{'name':'tmp','mountPath':'/tmp'}]
 for container in [init, runtime]:
     assert container['securityContext']['allowPrivilegeEscalation'] is False
     assert container['securityContext']['readOnlyRootFilesystem'] is True
@@ -98,6 +98,7 @@ for container in [init, runtime]:
 assert not any('hostPath' in v for v in pod['volumes'])
 assert pod['volumes'][0]['secret']['defaultMode'] == 0o440
 assert pod['volumes'][1]['emptyDir']['medium'] == 'Memory'
+assert pod['volumes'][2]['emptyDir']['sizeLimit'] == '256Mi'
 assert service['spec']['type'] == 'ClusterIP'
 assert [p['port'] for p in service['spec']['ports']] == [9446,9447]
 PYTEST
@@ -188,6 +189,7 @@ assert runtime['args'] == ['--config','/run/elitea-sandbox/deno.json','--config'
 assert runtime['resources']['limits']['memory'] == '1Gi'
 assert runtime['volumeMounts'] == [
     dict(name='private-material',mountPath='/run/elitea-sandbox',readOnly=True),
+    dict(name='tmp',mountPath='/tmp'),
     dict(name='content-deno',mountPath='/run/elitea-sandbox-content/deno'),
     dict(name='content-preparation',mountPath='/run/elitea-sandbox-content/preparation'),
 ]
@@ -199,7 +201,7 @@ assert staging['args'] == [
     'set -eu; umask 077; for directory; do mkdir -p "$directory"; chmod 0700 "$directory"; done',
     'prepare-content-staging','/run/elitea-sandbox-content/deno/private','/run/elitea-sandbox-content/preparation/private',
 ]
-assert staging['volumeMounts'] == runtime['volumeMounts'][1:]
+assert staging['volumeMounts'] == runtime['volumeMounts'][2:]
 assert pod['securityContext']['runAsUser'] == 10001
 for container in [material,staging,runtime]:
     assert container['securityContext']['allowPrivilegeEscalation'] is False
@@ -207,6 +209,7 @@ for container in [material,staging,runtime]:
     assert container['securityContext']['capabilities']['drop'] == ['ALL']
 assert not any('hostPath' in v for v in pod['volumes'])
 assert pod['volumes'][2:] == [
+    dict(name='tmp',emptyDir=dict(medium='Memory',sizeLimit='256Mi')),
     dict(name='content-deno',emptyDir=dict(medium='Memory',sizeLimit='256Mi')),
     dict(name='content-preparation',emptyDir=dict(medium='Memory',sizeLimit='256Mi')),
 ]
@@ -299,14 +302,15 @@ assert len(set(runtime['args'][1::2])) == count
 assert [p['containerPort'] for p in runtime['ports'] if p['name'].startswith('profile-')] == list(range(9446, 9446+count))
 # The metrics port (ADR-0058 E8.19, on by default) is the only other port.
 assert [p['name'] for p in runtime['ports'] if not p['name'].startswith('profile-')] == ['metrics']
-staging = runtime['volumeMounts'][1:]
+staging = runtime['volumeMounts'][2:]
 assert len(staging) == count
 assert len(set(m['name'] for m in staging)) == count
 assert len(set(m['mountPath'] for m in staging)) == count
 assert pod['initContainers'][1]['volumeMounts'] == staging
 assert pod['initContainers'][1]['args'][2:] == [m['mountPath']+'/private' for m in staging]
-assert len(pod['volumes']) == 2+count
-assert all(v['emptyDir']==dict(medium='Memory',sizeLimit='1Mi') for v in pod['volumes'][2:])
+assert len(pod['volumes']) == 3+count
+assert pod['volumes'][2] == dict(name='tmp',emptyDir=dict(medium='Memory',sizeLimit='256Mi'))
+assert all(v['emptyDir']==dict(medium='Memory',sizeLimit='1Mi') for v in pod['volumes'][3:])
 services = [d for d in docs if d['kind']=='Service']
 assert len(services) == 1+count
 assert len(set(d['metadata']['name'] for d in services)) == 1+count

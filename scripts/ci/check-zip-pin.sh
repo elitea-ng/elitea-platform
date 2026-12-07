@@ -112,6 +112,7 @@ libs/rust/vendor/zavora-slide-opc/Cargo.toml
 libs/rust/vendor/zavora-slide-xlsx/Cargo.toml
 libs/rust/vendor/zavora-xlsx/Cargo.toml
 services/elitea-doc-extractor/Cargo.toml
+services/elitea-worker-rust/Cargo.toml
 "
 
 # (c) The vendored crates whose patch entry carries the zip-9 fix. Each one

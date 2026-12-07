@@ -230,6 +230,37 @@ message AgentExecutionInputV1 {
   // index, search-only overflow, and delegation depth ceiling). Absent for
   // direct agent/pipeline turns and plain-LLM adhoc turns.
   OrchestratorConfigV1 orchestrator_config = 79;
+  // Frozen skill manifests & metadata populated from skill_versions /
+  // skill_version_files at admission (RFC PR 7+ progressive skill loading
+  // and air-gapped script execution).
+  repeated SkillExecutionItemV1 skill_items = 80;
+}
+
+// One frozen file entry inside a skill version package manifest.
+message SkillFileManifestEntryV1 {
+  string path = 1;
+  uint64 size_bytes = 2;
+  bool is_text = 3;
+  string sha256 = 4;
+  reserved 5 to 15;
+}
+
+// Frozen turn skill record resolved from skill_versions + skill_version_files
+// and skill_trust at admission. Never contains mutable head or credentials.
+message SkillExecutionItemV1 {
+  int64 skill_id = 1;
+  int64 skill_version_id = 2;
+  int64 publisher_project_id = 3;
+  string name = 4;
+  string description = 5;
+  string instructions = 6;
+  string source_scope = 7;
+  string trust_state = 8;
+  string manifest_sha256 = 9;
+  bool disable_model_invocation = 10;
+  string argument_hint = 11;
+  repeated SkillFileManifestEntryV1 files_manifest = 12;
+  reserved 13 to 20;
 }
 
 // Configuration for an unpinned Orchestrator turn, frozen at admission by Main.
@@ -626,4 +657,22 @@ message AgentExecutionResultV1 {
   // file is worse than no chunk, because nothing downstream can tell.
   repeated AgentExecutionAttachmentContentV1 attachment_contents = 16;
   reserved 17 to 31;
+  // Validated assistant output attachments produced during the turn (for
+  // example by air-gapped run_skill_script execution), uploaded by the Worker
+  // to conversation-scoped artifact keys before terminal emission.
+  repeated AgentExecutionOutputAttachmentV1 output_attachments = 32;
+}
+
+// Validated assistant attachment item linked transactionally onto the
+// assistant response message group inside persistCurrentAgentTerminal.
+message AgentExecutionOutputAttachmentV1 {
+  string item_id = 1;
+  string name = 2;
+  string bucket = 3;
+  string attachment_type = 4;
+  bytes content = 5;
+  string media_type = 6;
+  uint64 size_bytes = 7;
+  string sha256 = 8;
+  reserved 9 to 15;
 }

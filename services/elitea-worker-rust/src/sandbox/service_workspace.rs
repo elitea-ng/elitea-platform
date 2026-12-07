@@ -48,12 +48,15 @@ impl<R: Ed25519PublicKeyResolver + 'static> SupervisorService<R> {
     ) -> Result<Response<HydrateSandboxWorkspaceResponseV1>, Status> {
         let peer = authenticated_peer(&request)?;
         let input = request.into_inner();
+        let job = PreparedJob::from_transport(&input.prepared_job_json)
+            .map_err(|_| Status::invalid_argument("The repository prepared request is invalid."))?;
+        if input.skill_script.is_some() {
+            return self.hydrate_skill_script_chunk(&peer, &input, &job);
+        }
         let selected_mode = mode(&input)?;
         let grant = input.grant.as_ref().ok_or_else(|| {
             Status::unauthenticated("A current repository job grant is required.")
         })?;
-        let job = PreparedJob::from_transport(&input.prepared_job_json)
-            .map_err(|_| Status::invalid_argument("The repository prepared request is invalid."))?;
         let root = &job
             .workspace()
             .ok_or_else(|| {
@@ -133,6 +136,81 @@ impl<R: Ed25519PublicKeyResolver + 'static> SupervisorService<R> {
             },
         };
         Ok(Response::new(output))
+    }
+
+    fn hydrate_skill_script_chunk(
+        &self,
+        peer: &str,
+        input: &HydrateSandboxWorkspaceRequestV1,
+        job: &PreparedJob,
+    ) -> Result<Response<HydrateSandboxWorkspaceResponseV1>, Status> {
+        if !self.supervisor.has_admission_policy() {
+            return Err(Status::failed_precondition(
+                "Preparation-only supervisors do not accept skill execution inputs.",
+            ));
+        }
+        let spec_proto = input
+            .skill_script
+            .as_ref()
+            .ok_or_else(|| Status::invalid_argument("Skill-script specification is required."))?;
+        let Some(spec) = job.skill_script() else {
+            return Err(Status::invalid_argument(
+                "Skill-script specification presence does not match PreparedJob.",
+            ));
+        };
+        if job.workspace().is_some()
+            || !input.control_json.is_empty()
+            || !input.descriptor_json.is_empty()
+            || input.read_grant.is_some()
+        {
+            return Err(Status::invalid_argument(
+                "Skill script hydration cannot be combined with repository compiled fields.",
+            ));
+        }
+        let grant = input.grant.as_ref().ok_or_else(|| {
+            Status::unauthenticated("A current skill-script job grant is required.")
+        })?;
+        let now = chrono::Utc::now().timestamp_millis();
+        let authority = self
+            .verifier
+            .verify_skill_script(grant, peer, job, spec_proto, now)
+            .map_err(|_| {
+                Status::permission_denied(
+                    "The skill-script grant does not authorize chunk staging.",
+                )
+            })?;
+        if input.workspace_manifest_json.len() > 4 * 1024 * 1024 {
+            return Err(Status::invalid_argument(
+                "Hydration chunk payload exceeds its bound.",
+            ));
+        }
+        let chunk: crate::sandbox::skill_script::SkillHydrationChunk =
+            serde_json::from_slice(&input.workspace_manifest_json)
+                .map_err(|_| Status::invalid_argument("Skill hydration chunk is invalid."))?;
+        let (expected_sha256, expected_size) =
+            crate::sandbox::skill_script_runtime::expected_hydrated_entry(
+                job,
+                spec,
+                &chunk.target,
+                &chunk.path,
+            )
+            .map_err(|_| {
+                Status::invalid_argument("Hydration chunk does not match signed job manifest.")
+            })?;
+        let ready = self
+            .supervisor
+            .stage_skill_chunk(authority.scope(), &chunk, &expected_sha256, expected_size)
+            .map_err(|error| service_error(&error))?;
+        Ok(Response::new(HydrateSandboxWorkspaceResponseV1 {
+            status: SandboxJobStatusV1::Pending.into(),
+            cursor: Some(WorkspaceHydrationCursorV1 {
+                revision: 1,
+                manifest_sha256: hex_bytes(&spec.manifest_sha256)?,
+                next_file_index: input.file_index,
+                file_count: input.file_index,
+                ready,
+            }),
+        }))
     }
 }
 fn hex_bytes(value: &str) -> Result<Vec<u8>, Status> {
@@ -226,5 +304,33 @@ mod tests {
         ] {
             assert!(mode(&refused).is_err());
         }
+    }
+
+    #[tokio::test]
+    async fn hydrate_skill_script_chunk_rejects_supervisor_without_admission_policy() {
+        let supervisor = super::super::code_owner::tests::no_io_supervisor();
+        assert!(!supervisor.has_admission_policy());
+        let service = SupervisorService::new(
+            crate::protocol::sandbox_grant::GrantVerifier::new(
+                super::super::code_owner::tests::NoKeys,
+                "spiffe://elitea.local/sandbox".into(),
+            )
+            .unwrap(),
+            supervisor,
+        );
+        let job = PreparedJob::new(
+            crate::sandbox::request::Language::Python,
+            "print(1)".into(),
+            std::collections::BTreeMap::new(),
+            format!("sha256:{}", "a".repeat(64)),
+            "python-v1".into(),
+            15,
+        )
+        .unwrap();
+        let req = HydrateSandboxWorkspaceRequestV1::default();
+        let err = service
+            .hydrate_skill_script_chunk("spiffe://elitea.local/worker", &req, &job)
+            .unwrap_err();
+        assert_eq!(err.code(), tonic::Code::FailedPrecondition);
     }
 }

@@ -19,10 +19,12 @@ package internaltoolgrpc
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -71,13 +73,15 @@ type OBOValidator interface {
 }
 
 // Server implements runtimev1.InternalToolServiceServer over the public
-// HTTP handler (and an optional internal-only handler for Stage 3 admit_launch).
+// HTTP handler (and optional internal-only handlers for Stage 3 admit_launch
+// and frozen-manifest ReadSkillFile).
 type Server struct {
 	runtimev1.UnimplementedInternalToolServiceServer
-	handler      http.Handler
-	admitHandler http.Handler
-	oboValidator OBOValidator
-	logger       *slog.Logger
+	handler          http.Handler
+	admitHandler     http.Handler
+	skillFileHandler http.Handler
+	oboValidator     OBOValidator
+	logger           *slog.Logger
 }
 
 // NewServer builds the service over handler, elitea-main's public handler.
@@ -101,6 +105,13 @@ func (s *Server) WithAdmitLaunchHandler(handler http.Handler) *Server {
 // WithInternalOBO attaches an eio1. internal OBO verifier to InternalToolService.
 func (s *Server) WithInternalOBO(validator OBOValidator) *Server {
 	s.oboValidator = validator
+	return s
+}
+
+// WithSkillFileHandler attaches the internal-only frozen ReadSkillFile handler
+// served strictly over mTLS gRPC (never mounted on the public router).
+func (s *Server) WithSkillFileHandler(handler http.Handler) *Server {
+	s.skillFileHandler = handler
 	return s
 }
 
@@ -478,6 +489,126 @@ func (s *Server) AdmitDelegatedLaunch(
 		RequiredToolkitTypes:  dto.RequiredToolkitTypes,
 		RequiredDataClasses:   dto.RequiredDataClasses,
 	}, nil
+}
+
+// ReadSkillFile reads a bounded verified slice of a frozen skill package file
+// strictly over mTLS gRPC against the turn's manifest_sha256.
+func (s *Server) ReadSkillFile(
+	ctx context.Context,
+	request *runtimev1.ReadSkillFileRequestV1,
+) (*runtimev1.ReadSkillFileResponseV1, error) {
+	if s.skillFileHandler == nil {
+		return nil, status.Error(codes.FailedPrecondition, "skill file read handler is not configured")
+	}
+	if request.GetProjectId() <= 0 || request.GetSkillId() <= 0 || request.GetSkillVersionId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "project_id, skill_id, and skill_version_id must be positive")
+	}
+	manifest := strings.TrimSpace(request.GetManifestSha256())
+	if len(manifest) != 64 || !isHexSHA256(manifest) {
+		return nil, status.Error(codes.InvalidArgument, "manifest_sha256 must be a 64-character lowercase hex SHA-256")
+	}
+	rawPath := strings.TrimSpace(request.GetPath())
+	cleanPath, err := cleanRelativePath(rawPath)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	q := url.Values{}
+	q.Set("manifest_sha256", manifest)
+	if request.GetOffsetBytes() > 0 {
+		q.Set("offset_bytes", strconv.FormatUint(request.GetOffsetBytes(), 10))
+	}
+	if request.GetMaxBytes() > 0 {
+		q.Set("max_bytes", strconv.FormatUint(uint64(request.GetMaxBytes()), 10))
+	}
+	if request.GetAllowBinary() {
+		q.Set("allow_binary", "1")
+	}
+	fullPath := "/api/v2/elitea_core/skill_file_internal/prompt_lib/" +
+		strconv.FormatInt(request.GetProjectId(), 10) + "/" +
+		strconv.FormatInt(request.GetSkillId(), 10) + "/" +
+		strconv.FormatInt(request.GetSkillVersionId(), 10) + "/" +
+		cleanPath
+	httpRequest, err := platformcall.NewRequest(ctx, http.MethodGet, fullPath, q, nil)
+	if err != nil {
+		return nil, err
+	}
+	httpRequest.Header.Set("Accept", "application/json")
+	writer := platformcall.NewBuffer(maxAnswerBytes)
+	if aborted := platformcall.Serve(s.skillFileHandler, writer, httpRequest, s.logger); aborted {
+		if ctxErr := platformcall.ContextStatus(ctx); ctxErr != nil {
+			return nil, ctxErr
+		}
+		return nil, status.Error(codes.Unavailable, "the skill file read broke")
+	}
+	if ctxErr := platformcall.ContextStatus(ctx); ctxErr != nil {
+		return nil, ctxErr
+	}
+	if !platformcall.Success(writer.Status()) {
+		return nil, refuse(ctx, writer.Status(), writer.Body())
+	}
+	if writer.TooLarge() {
+		return nil, status.Errorf(codes.ResourceExhausted, "the skill file response exceeds %d bytes", maxAnswerBytes)
+	}
+	var dto struct {
+		Path           string `json:"path"`
+		ManifestSHA256 string `json:"manifest_sha256"`
+		FileSHA256     string `json:"file_sha256"`
+		ContentType    string `json:"content_type"`
+		IsText         bool   `json:"is_text"`
+		TotalSizeBytes uint64 `json:"total_size_bytes"`
+		OffsetBytes    uint64 `json:"offset_bytes"`
+		ContentBase64  string `json:"content_base64"`
+		EOF            bool   `json:"eof"`
+		Truncated      bool   `json:"truncated"`
+	}
+	if err := json.Unmarshal(writer.Body(), &dto); err != nil {
+		return nil, status.Error(codes.Internal, "the skill file response is not valid JSON")
+	}
+	decodedContent, err := base64.StdEncoding.DecodeString(dto.ContentBase64)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "the skill file response carries invalid base64 content")
+	}
+	return &runtimev1.ReadSkillFileResponseV1{
+		Path:           dto.Path,
+		ManifestSha256: dto.ManifestSHA256,
+		FileSha256:     dto.FileSHA256,
+		ContentType:    dto.ContentType,
+		IsText:         dto.IsText,
+		TotalSizeBytes: dto.TotalSizeBytes,
+		OffsetBytes:    dto.OffsetBytes,
+		Content:        decodedContent,
+		Eof:            dto.EOF,
+		Truncated:      dto.Truncated,
+	}, nil
+}
+
+func isHexSHA256(value string) bool {
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func cleanRelativePath(raw string) (string, error) {
+	if raw == "" || len(raw) > 1024 || strings.HasPrefix(raw, "/") || strings.ContainsRune(raw, '\\') ||
+		strings.ContainsRune(raw, '\x00') || strings.ContainsAny(raw, "\r\n\u2028\u2029?#") {
+		return "", errors.New("invalid skill file path")
+	}
+	lower := strings.ToLower(raw)
+	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || strings.Contains(lower, "%00") ||
+		strings.Contains(lower, "%2e") || strings.Contains(lower, "%3f") || strings.Contains(lower, "%23") {
+		return "", errors.New("encoded path separators are forbidden")
+	}
+	segments := strings.Split(raw, "/")
+	for _, seg := range segments {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", errors.New("path traversal or empty segment is forbidden")
+		}
+	}
+	return raw, nil
 }
 
 // request builds one in-process POST.

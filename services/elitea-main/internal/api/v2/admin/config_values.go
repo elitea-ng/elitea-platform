@@ -333,6 +333,12 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
 		return
 	}
+	// The clients' image host list: its mode and host grammar (ADR-0058
+	// E3.13).
+	if reason := validateMarkdownImagesValues(section.id, body.Values); reason != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+		return
+	}
 	// The agents ceilings' range and tool keys (ADR-0050 decision 3).
 	if reason := validateAgentToolsValues(section.id, body.Values); reason != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
@@ -634,6 +640,12 @@ func (h *Handler) storeSectionValues(
 	if err != nil {
 		return err
 	}
+	// The markdown_images section as stored before the save: its audit event
+	// says whether the save widened the list.
+	imagesPrior, err := readMarkdownImagesPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
 
 	// Sorted so the statement order is deterministic — two admins saving the
 	// same section concurrently take row locks in the same order and cannot
@@ -673,6 +685,12 @@ func (h *Handler) storeSectionValues(
 	// Every security_signals save is one config.changed event (ADR-0058
 	// decision 8); a failed append rolls the save back.
 	if err := recordSecuritySignalsTx(ctx, tx, section, prior, values, author); err != nil {
+		return err
+	}
+	// Every markdown_images save is one config.changed event; a widening one
+	// raises platform.control_disabled (ADR-0058 E3.13). A failed append
+	// rolls the save back.
+	if err := recordMarkdownImagesTx(ctx, tx, section, imagesPrior, values, author); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

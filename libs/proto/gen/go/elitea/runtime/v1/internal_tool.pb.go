@@ -1290,6 +1290,222 @@ func (x *AdmitDelegatedLaunchResponseV1) GetRequiredDataClasses() []string {
 	return nil
 }
 
+type ReadSkillFileRequestV1 struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId      int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	SkillId        int64                  `protobuf:"varint,2,opt,name=skill_id,json=skillId,proto3" json:"skill_id,omitempty"`
+	SkillVersionId int64                  `protobuf:"varint,3,opt,name=skill_version_id,json=skillVersionId,proto3" json:"skill_version_id,omitempty"`
+	ManifestSha256 string                 `protobuf:"bytes,4,opt,name=manifest_sha256,json=manifestSha256,proto3" json:"manifest_sha256,omitempty"`
+	Path           string                 `protobuf:"bytes,5,opt,name=path,proto3" json:"path,omitempty"`
+	OffsetBytes    uint64                 `protobuf:"varint,6,opt,name=offset_bytes,json=offsetBytes,proto3" json:"offset_bytes,omitempty"`
+	MaxBytes       uint32                 `protobuf:"varint,7,opt,name=max_bytes,json=maxBytes,proto3" json:"max_bytes,omitempty"`
+	AllowBinary    bool                   `protobuf:"varint,8,opt,name=allow_binary,json=allowBinary,proto3" json:"allow_binary,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ReadSkillFileRequestV1) Reset() {
+	*x = ReadSkillFileRequestV1{}
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadSkillFileRequestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadSkillFileRequestV1) ProtoMessage() {}
+
+func (x *ReadSkillFileRequestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadSkillFileRequestV1.ProtoReflect.Descriptor instead.
+func (*ReadSkillFileRequestV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ReadSkillFileRequestV1) GetProjectId() int64 {
+	if x != nil {
+		return x.ProjectId
+	}
+	return 0
+}
+
+func (x *ReadSkillFileRequestV1) GetSkillId() int64 {
+	if x != nil {
+		return x.SkillId
+	}
+	return 0
+}
+
+func (x *ReadSkillFileRequestV1) GetSkillVersionId() int64 {
+	if x != nil {
+		return x.SkillVersionId
+	}
+	return 0
+}
+
+func (x *ReadSkillFileRequestV1) GetManifestSha256() string {
+	if x != nil {
+		return x.ManifestSha256
+	}
+	return ""
+}
+
+func (x *ReadSkillFileRequestV1) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ReadSkillFileRequestV1) GetOffsetBytes() uint64 {
+	if x != nil {
+		return x.OffsetBytes
+	}
+	return 0
+}
+
+func (x *ReadSkillFileRequestV1) GetMaxBytes() uint32 {
+	if x != nil {
+		return x.MaxBytes
+	}
+	return 0
+}
+
+func (x *ReadSkillFileRequestV1) GetAllowBinary() bool {
+	if x != nil {
+		return x.AllowBinary
+	}
+	return false
+}
+
+type ReadSkillFileResponseV1 struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Path           string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	ManifestSha256 string                 `protobuf:"bytes,2,opt,name=manifest_sha256,json=manifestSha256,proto3" json:"manifest_sha256,omitempty"`
+	FileSha256     string                 `protobuf:"bytes,3,opt,name=file_sha256,json=fileSha256,proto3" json:"file_sha256,omitempty"`
+	ContentType    string                 `protobuf:"bytes,4,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	IsText         bool                   `protobuf:"varint,5,opt,name=is_text,json=isText,proto3" json:"is_text,omitempty"`
+	TotalSizeBytes uint64                 `protobuf:"varint,6,opt,name=total_size_bytes,json=totalSizeBytes,proto3" json:"total_size_bytes,omitempty"`
+	OffsetBytes    uint64                 `protobuf:"varint,7,opt,name=offset_bytes,json=offsetBytes,proto3" json:"offset_bytes,omitempty"`
+	Content        []byte                 `protobuf:"bytes,8,opt,name=content,proto3" json:"content,omitempty"`
+	Eof            bool                   `protobuf:"varint,9,opt,name=eof,proto3" json:"eof,omitempty"`
+	Truncated      bool                   `protobuf:"varint,10,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ReadSkillFileResponseV1) Reset() {
+	*x = ReadSkillFileResponseV1{}
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadSkillFileResponseV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadSkillFileResponseV1) ProtoMessage() {}
+
+func (x *ReadSkillFileResponseV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadSkillFileResponseV1.ProtoReflect.Descriptor instead.
+func (*ReadSkillFileResponseV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ReadSkillFileResponseV1) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ReadSkillFileResponseV1) GetManifestSha256() string {
+	if x != nil {
+		return x.ManifestSha256
+	}
+	return ""
+}
+
+func (x *ReadSkillFileResponseV1) GetFileSha256() string {
+	if x != nil {
+		return x.FileSha256
+	}
+	return ""
+}
+
+func (x *ReadSkillFileResponseV1) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *ReadSkillFileResponseV1) GetIsText() bool {
+	if x != nil {
+		return x.IsText
+	}
+	return false
+}
+
+func (x *ReadSkillFileResponseV1) GetTotalSizeBytes() uint64 {
+	if x != nil {
+		return x.TotalSizeBytes
+	}
+	return 0
+}
+
+func (x *ReadSkillFileResponseV1) GetOffsetBytes() uint64 {
+	if x != nil {
+		return x.OffsetBytes
+	}
+	return 0
+}
+
+func (x *ReadSkillFileResponseV1) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *ReadSkillFileResponseV1) GetEof() bool {
+	if x != nil {
+		return x.Eof
+	}
+	return false
+}
+
+func (x *ReadSkillFileResponseV1) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 var File_elitea_runtime_v1_internal_tool_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
@@ -1399,14 +1615,38 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"grant_json\x18\t \x01(\fR\tgrantJson\x124\n" +
 	"\x16required_toolkit_types\x18\n" +
 	" \x03(\tR\x14requiredToolkitTypes\x122\n" +
-	"\x15required_data_classes\x18\v \x03(\tR\x13requiredDataClassesJ\x04\b\f\x10\x102\xc3\x05\n" +
+	"\x15required_data_classes\x18\v \x03(\tR\x13requiredDataClassesJ\x04\b\f\x10\x10\"\xa2\x02\n" +
+	"\x16ReadSkillFileRequestV1\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x19\n" +
+	"\bskill_id\x18\x02 \x01(\x03R\askillId\x12(\n" +
+	"\x10skill_version_id\x18\x03 \x01(\x03R\x0eskillVersionId\x12'\n" +
+	"\x0fmanifest_sha256\x18\x04 \x01(\tR\x0emanifestSha256\x12\x12\n" +
+	"\x04path\x18\x05 \x01(\tR\x04path\x12!\n" +
+	"\foffset_bytes\x18\x06 \x01(\x04R\voffsetBytes\x12\x1b\n" +
+	"\tmax_bytes\x18\a \x01(\rR\bmaxBytes\x12!\n" +
+	"\fallow_binary\x18\b \x01(\bR\vallowBinaryJ\x04\b\t\x10\x10\"\xd0\x02\n" +
+	"\x17ReadSkillFileResponseV1\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12'\n" +
+	"\x0fmanifest_sha256\x18\x02 \x01(\tR\x0emanifestSha256\x12\x1f\n" +
+	"\vfile_sha256\x18\x03 \x01(\tR\n" +
+	"fileSha256\x12!\n" +
+	"\fcontent_type\x18\x04 \x01(\tR\vcontentType\x12\x17\n" +
+	"\ais_text\x18\x05 \x01(\bR\x06isText\x12(\n" +
+	"\x10total_size_bytes\x18\x06 \x01(\x04R\x0etotalSizeBytes\x12!\n" +
+	"\foffset_bytes\x18\a \x01(\x04R\voffsetBytes\x12\x18\n" +
+	"\acontent\x18\b \x01(\fR\acontent\x12\x10\n" +
+	"\x03eof\x18\t \x01(\bR\x03eof\x12\x1c\n" +
+	"\ttruncated\x18\n" +
+	" \x01(\bR\ttruncatedJ\x04\b\v\x10\x102\xab\x06\n" +
 	"\x13InternalToolService\x12h\n" +
 	"\tListTools\x12,.elitea.runtime.v1.InternalToolListRequestV1\x1a-.elitea.runtime.v1.InternalToolListResponseV1\x12f\n" +
 	"\bCallTool\x12,.elitea.runtime.v1.InternalToolCallRequestV1\x1a*.elitea.runtime.v1.InternalToolCallFrameV10\x01\x12o\n" +
 	"\rInvokeToolkit\x12..elitea.runtime.v1.InternalToolInvokeRequestV1\x1a,.elitea.runtime.v1.InternalToolInvokeFrameV10\x01\x12u\n" +
 	"\x12SearchCapabilities\x12..elitea.runtime.v1.SearchCapabilitiesRequestV1\x1a/.elitea.runtime.v1.SearchCapabilitiesResponseV1\x12u\n" +
 	"\x12DescribeCapability\x12..elitea.runtime.v1.DescribeCapabilityRequestV1\x1a/.elitea.runtime.v1.DescribeCapabilityResponseV1\x12{\n" +
-	"\x14AdmitDelegatedLaunch\x120.elitea.runtime.v1.AdmitDelegatedLaunchRequestV1\x1a1.elitea.runtime.v1.AdmitDelegatedLaunchResponseV1BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
+	"\x14AdmitDelegatedLaunch\x120.elitea.runtime.v1.AdmitDelegatedLaunchRequestV1\x1a1.elitea.runtime.v1.AdmitDelegatedLaunchResponseV1\x12f\n" +
+	"\rReadSkillFile\x12).elitea.runtime.v1.ReadSkillFileRequestV1\x1a*.elitea.runtime.v1.ReadSkillFileResponseV1BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_elitea_runtime_v1_internal_tool_proto_rawDescOnce sync.Once
@@ -1420,7 +1660,7 @@ func file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP() []byte {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescData
 }
 
-var file_elitea_runtime_v1_internal_tool_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_elitea_runtime_v1_internal_tool_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_elitea_runtime_v1_internal_tool_proto_goTypes = []any{
 	(*InternalToolScopeV1)(nil),            // 0: elitea.runtime.v1.InternalToolScopeV1
 	(*InternalToolRefusalV1)(nil),          // 1: elitea.runtime.v1.InternalToolRefusalV1
@@ -1439,6 +1679,8 @@ var file_elitea_runtime_v1_internal_tool_proto_goTypes = []any{
 	(*DescribeCapabilityResponseV1)(nil),   // 14: elitea.runtime.v1.DescribeCapabilityResponseV1
 	(*AdmitDelegatedLaunchRequestV1)(nil),  // 15: elitea.runtime.v1.AdmitDelegatedLaunchRequestV1
 	(*AdmitDelegatedLaunchResponseV1)(nil), // 16: elitea.runtime.v1.AdmitDelegatedLaunchResponseV1
+	(*ReadSkillFileRequestV1)(nil),         // 17: elitea.runtime.v1.ReadSkillFileRequestV1
+	(*ReadSkillFileResponseV1)(nil),        // 18: elitea.runtime.v1.ReadSkillFileResponseV1
 }
 var file_elitea_runtime_v1_internal_tool_proto_depIdxs = []int32{
 	0,  // 0: elitea.runtime.v1.InternalToolListRequestV1.scope:type_name -> elitea.runtime.v1.InternalToolScopeV1
@@ -1454,14 +1696,16 @@ var file_elitea_runtime_v1_internal_tool_proto_depIdxs = []int32{
 	10, // 10: elitea.runtime.v1.InternalToolService.SearchCapabilities:input_type -> elitea.runtime.v1.SearchCapabilitiesRequestV1
 	13, // 11: elitea.runtime.v1.InternalToolService.DescribeCapability:input_type -> elitea.runtime.v1.DescribeCapabilityRequestV1
 	15, // 12: elitea.runtime.v1.InternalToolService.AdmitDelegatedLaunch:input_type -> elitea.runtime.v1.AdmitDelegatedLaunchRequestV1
-	4,  // 13: elitea.runtime.v1.InternalToolService.ListTools:output_type -> elitea.runtime.v1.InternalToolListResponseV1
-	7,  // 14: elitea.runtime.v1.InternalToolService.CallTool:output_type -> elitea.runtime.v1.InternalToolCallFrameV1
-	9,  // 15: elitea.runtime.v1.InternalToolService.InvokeToolkit:output_type -> elitea.runtime.v1.InternalToolInvokeFrameV1
-	12, // 16: elitea.runtime.v1.InternalToolService.SearchCapabilities:output_type -> elitea.runtime.v1.SearchCapabilitiesResponseV1
-	14, // 17: elitea.runtime.v1.InternalToolService.DescribeCapability:output_type -> elitea.runtime.v1.DescribeCapabilityResponseV1
-	16, // 18: elitea.runtime.v1.InternalToolService.AdmitDelegatedLaunch:output_type -> elitea.runtime.v1.AdmitDelegatedLaunchResponseV1
-	13, // [13:19] is the sub-list for method output_type
-	7,  // [7:13] is the sub-list for method input_type
+	17, // 13: elitea.runtime.v1.InternalToolService.ReadSkillFile:input_type -> elitea.runtime.v1.ReadSkillFileRequestV1
+	4,  // 14: elitea.runtime.v1.InternalToolService.ListTools:output_type -> elitea.runtime.v1.InternalToolListResponseV1
+	7,  // 15: elitea.runtime.v1.InternalToolService.CallTool:output_type -> elitea.runtime.v1.InternalToolCallFrameV1
+	9,  // 16: elitea.runtime.v1.InternalToolService.InvokeToolkit:output_type -> elitea.runtime.v1.InternalToolInvokeFrameV1
+	12, // 17: elitea.runtime.v1.InternalToolService.SearchCapabilities:output_type -> elitea.runtime.v1.SearchCapabilitiesResponseV1
+	14, // 18: elitea.runtime.v1.InternalToolService.DescribeCapability:output_type -> elitea.runtime.v1.DescribeCapabilityResponseV1
+	16, // 19: elitea.runtime.v1.InternalToolService.AdmitDelegatedLaunch:output_type -> elitea.runtime.v1.AdmitDelegatedLaunchResponseV1
+	18, // 20: elitea.runtime.v1.InternalToolService.ReadSkillFile:output_type -> elitea.runtime.v1.ReadSkillFileResponseV1
+	14, // [14:21] is the sub-list for method output_type
+	7,  // [7:14] is the sub-list for method input_type
 	7,  // [7:7] is the sub-list for extension type_name
 	7,  // [7:7] is the sub-list for extension extendee
 	0,  // [0:7] is the sub-list for field type_name
@@ -1491,7 +1735,7 @@ func file_elitea_runtime_v1_internal_tool_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_internal_tool_proto_rawDesc), len(file_elitea_runtime_v1_internal_tool_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

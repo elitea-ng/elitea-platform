@@ -8755,15 +8755,23 @@ otelCollector:
     grpcPort: 4317
     httpPort: 4318
 
-  # OTLP over gRPC with mTLS (ADR-0058 §11). Off by default in this release:
-  # turn it on only once every exporter speaks OTLP/gRPC with a client
-  # certificate (the upgrade notes say when). On, the chart:
+  # OTLP over gRPC with mTLS (ADR-0058 §11). Every exporter, Go and Rust,
+  # speaks it (E8.6b3). `enabled` takes three values:
+  #   "auto"  the default: on where mTLS is known to work (the cluster
+  #           serves the cert-manager.io/v1 API, and the chart creates the
+  #           issuer with certManager.issuers.create or issuerRef.name below
+  #           names one), else plaintext OTLP/HTTP and the install NOTES say
+  #           why. An issuer certManager.issuers.internal.name you bring
+  #           yourself needs true;
+  #   true    on, as before; the render FAILS without the cert-manager API or
+  #           without any issuer name, never falling back to plaintext;
+  #   false   off (plaintext OTLP/HTTP): the rollback.
+  # On, the chart:
   #   * issues the collector's server certificate and one client certificate
   #     per exporting component (main, scheduler, llmGateway, worker,
   #     deepwiki, inventory, vector, egressProxy; the DeepWiki and Inventory
   #     host and engine containers share their pod's) from the INTERNAL
-  #     issuer (certManager.issuers.internal, or issuerRef below). Needs
-  #     cert-manager: the render fails without the cert-manager.io/v1 API;
+  #     issuer (certManager.issuers.internal, or issuerRef below);
   #   * makes the gRPC receiver REQUIRE a client certificate that chains to
   #     the internal CA (templates/otelCollector/_tls.tpl);
   #   * points every component at https://<collector>:<grpcPort> and sets
@@ -8777,7 +8785,7 @@ otelCollector:
   # the Go exporters read a renewed pair on their next connection, and a Rust
   # exporter at its next restart (renewBefore leaves a month for one).
   mtls:
-    enabled: false
+    enabled: auto
     # Empty: certManager.issuers.internal. {name, kind} to name another issuer.
     issuerRef: {}
     duration: 2160h     # 90d

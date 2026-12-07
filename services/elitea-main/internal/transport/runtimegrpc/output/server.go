@@ -990,6 +990,9 @@ func agentExecutionResultDomainFor(result *runtimev1.AgentExecutionResultV1, cre
 		AttachmentContents: outputapp.AcceptedAgentExecutionAttachmentContents(
 			agentExecutionAttachmentContentsDomain(result.GetAttachmentContents()),
 		),
+		OutputAttachments: outputapp.AcceptedAgentExecutionOutputAttachments(
+			agentExecutionOutputAttachmentsDomain(result.GetOutputAttachments()),
+		),
 	}
 	if err := mapped.Validate(); err != nil {
 		return outputapp.AgentExecutionResult{}, err
@@ -1040,6 +1043,28 @@ func agentExecutionAttachmentContentsDomain(
 			// rule clones what it keeps, so nothing that reaches a transaction
 			// still points at protobuf-owned memory.
 			Content: entry.GetContent(),
+		})
+	}
+	return mapped
+}
+
+func agentExecutionOutputAttachmentsDomain(
+	entries []*runtimev1.AgentExecutionOutputAttachmentV1,
+) []outputapp.AgentExecutionOutputAttachment {
+	if len(entries) == 0 {
+		return nil
+	}
+	mapped := make([]outputapp.AgentExecutionOutputAttachment, 0, len(entries))
+	for _, entry := range entries {
+		mapped = append(mapped, outputapp.AgentExecutionOutputAttachment{
+			ItemID:         entry.GetItemId(),
+			Name:           entry.GetName(),
+			Bucket:         entry.GetBucket(),
+			AttachmentType: entry.GetAttachmentType(),
+			Content:        entry.GetContent(),
+			MediaType:      entry.GetMediaType(),
+			SizeBytes:      entry.GetSizeBytes(),
+			SHA256:         entry.GetSha256(),
 		})
 	}
 	return mapped

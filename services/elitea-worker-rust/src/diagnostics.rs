@@ -10,6 +10,15 @@
 //! `tenant_id`, the project ids, `command_id`, …). `ELITEA_RUST_LOG` sets the
 //! one level for the crates in `OWNED_TARGETS`, as before.
 //!
+//! The common log schema (ADR-0058 section 11, E8.11a): a line inside a span
+//! whose OpenTelemetry context is valid also carries `trace_id` (32
+//! lowercase hex) and `span_id` (16 lowercase hex) after `span`, so it joins
+//! its trace; a line outside any span, or with trace export off, has neither
+//! key. `execution_id` and the project ids are the run span's fields. Every
+//! message and string field passes the shared secret patterns first
+//! (`log_redaction`); the `traceparent` and `tracestate` values are never
+//! logged.
+//!
 //! Span timing (`close time.busy=… time.idle=…`) goes to OpenTelemetry only.
 //! For local performance evidence start the process with
 //! `ELITEA_RUST_SPAN_TIMING=stderr`: a compact text layer then writes the span
@@ -26,6 +35,8 @@
 
 pub(crate) mod cycle;
 pub(crate) mod failure;
+pub(crate) mod log_redaction;
+pub(crate) mod otlp;
 #[cfg(test)]
 mod runtime_log_safety_tests;
 
@@ -122,6 +133,18 @@ pub enum DiagnosticInitError {
     InvalidTraceLevel,
     InvalidFailureDiagnostics,
     ExporterUnavailable,
+    /// `OTEL_EXPORTER_OTLP_PROTOCOL` (or the traces one) is neither
+    /// `http/protobuf` nor `grpc` (ADR-0058 E8.6b3).
+    OtlpProtocolInvalid,
+    /// The OTLP/gRPC endpoint has no `https` or `http` scheme, or no host.
+    OtlpEndpointInvalid,
+    /// One of the client certificate and key variables is set without the
+    /// other.
+    OtlpClientPairIncomplete,
+    /// A certificate variable is set beside a plaintext `http` endpoint.
+    OtlpCertificatesWithPlaintext,
+    /// A certificate file named by a variable cannot be read.
+    OtlpCertificateUnreadable,
     SubscriberUnavailable,
 }
 
@@ -141,6 +164,21 @@ impl fmt::Display for DiagnosticInitError {
             Self::ExporterUnavailable => {
                 formatter.write_str("the OpenTelemetry trace exporter could not be configured")
             }
+            Self::OtlpProtocolInvalid => formatter.write_str(
+                "OTEL_EXPORTER_OTLP_PROTOCOL (or OTEL_EXPORTER_OTLP_TRACES_PROTOCOL) must be http/protobuf (the default) or grpc",
+            ),
+            Self::OtlpEndpointInvalid => formatter.write_str(
+                "the OTLP/gRPC endpoint (OTEL_EXPORTER_OTLP_TRACES_ENDPOINT or OTEL_EXPORTER_OTLP_ENDPOINT) must be https://host:port (TLS) or http://host:port (plaintext)",
+            ),
+            Self::OtlpClientPairIncomplete => formatter.write_str(
+                "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE and OTEL_EXPORTER_OTLP_CLIENT_KEY must be set together (the client certificate and its key); set both, or neither for a server-authenticated connection",
+            ),
+            Self::OtlpCertificatesWithPlaintext => formatter.write_str(
+                "the OTLP/gRPC endpoint is plaintext http, but OTEL_EXPORTER_OTLP_CERTIFICATE, OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE or OTEL_EXPORTER_OTLP_CLIENT_KEY is set: use an https endpoint for TLS, or unset them",
+            ),
+            Self::OtlpCertificateUnreadable => formatter.write_str(
+                "a file named by OTEL_EXPORTER_OTLP_CERTIFICATE, OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE or OTEL_EXPORTER_OTLP_CLIENT_KEY cannot be read",
+            ),
             Self::SubscriberUnavailable => {
                 formatter.write_str("the structured tracing subscriber could not be installed")
             }
@@ -299,7 +337,26 @@ where
 {
     let directive = tracing_directive(configured)?;
     let filter = EnvFilter::try_new(directive).map_err(|_| DiagnosticInitError::InvalidLogLevel)?;
-    Ok(elitea_faults::OperatorJsonLayer::new(writer).with_filter(filter))
+    Ok(elitea_faults::OperatorJsonLayer::new(writer)
+        .with_redactor(log_redaction::redact)
+        .with_trace_ids(current_trace_ids)
+        .with_filter(filter))
+}
+
+/// The OpenTelemetry ids of the event's span, for the operator stream's
+/// `trace_id` and `span_id`; `None` with no valid context (trace export off,
+/// or no OpenTelemetry layer in `dispatch`).
+fn current_trace_ids(
+    id: &tracing::span::Id,
+    dispatch: &tracing::Dispatch,
+) -> Option<elitea_faults::TraceIds> {
+    let context = tracing_opentelemetry::get_otel_context(id, dispatch)?;
+    let span = context.span();
+    let span_context = span.span_context();
+    span_context.is_valid().then(|| elitea_faults::TraceIds {
+        trace_id: span_context.trace_id().to_bytes(),
+        span_id: span_context.span_id().to_bytes(),
+    })
 }
 
 /// Span close lines (`time.busy`, `time.idle`) in compact text, and nothing
@@ -372,19 +429,29 @@ fn build_trace_provider() -> Result<Option<SdkTracerProvider>, DiagnosticInitErr
     ) {
         return Ok(None);
     }
-    // Do not let the exporter construct its implicit reqwest client. Its
-    // fallback path calls `Client::new()` after a builder error, which panics
-    // when the process trust-store path is temporarily unavailable. The
-    // worker owns startup failure classification and must keep it fallible.
-    let http_client = reqwest_mcp::Client::builder()
-        .build()
-        .map_err(|_| DiagnosticInitError::ExporterUnavailable)?;
-    let exporter = opentelemetry_otlp::SpanExporter::builder()
-        .with_http()
-        .with_http_client(http_client)
-        .with_protocol(Protocol::HttpBinary)
-        .build()
-        .map_err(|_| DiagnosticInitError::ExporterUnavailable)?;
+    // ADR-0058 E8.6b3: OTLP/gRPC (with mutual TLS when the certificate
+    // variables say so) or OTLP/HTTP, the default. A misconfigured gRPC
+    // exporter fails the start naming the variables (otlp.rs).
+    let settings = otlp::OtlpSettings::from_process();
+    let exporter = match otlp::protocol(&settings)? {
+        otlp::OtlpProtocol::Grpc => otlp::grpc_exporter(&settings)?,
+        otlp::OtlpProtocol::HttpProtobuf => {
+            // Do not let the exporter construct its implicit reqwest client.
+            // Its fallback path calls `Client::new()` after a builder error,
+            // which panics when the process trust-store path is temporarily
+            // unavailable. The worker owns startup failure classification and
+            // must keep it fallible.
+            let http_client = reqwest_mcp::Client::builder()
+                .build()
+                .map_err(|_| DiagnosticInitError::ExporterUnavailable)?;
+            opentelemetry_otlp::SpanExporter::builder()
+                .with_http()
+                .with_http_client(http_client)
+                .with_protocol(Protocol::HttpBinary)
+                .build()
+                .map_err(|_| DiagnosticInitError::ExporterUnavailable)?
+        }
+    };
     let resource = Resource::builder()
         .with_service_name(OTEL_SERVICE_NAME)
         .build();
@@ -1117,6 +1184,75 @@ mod tests {
         assert!(super::install_tracing_subscriber().is_err());
         super::install_trace_context_propagator();
         assert_eq!(global_injection(), headers);
+        logtest::child_ran();
+    }
+
+    const TRACE_FIELDS_CHILD_ENV: &str = "ELITEA_DIAGNOSTICS_TRACE_FIELDS_CHILD";
+
+    /// ADR-0058 E8.11a: with the production log layer and a tracer, a run's
+    /// line carries `trace_id`, `span_id` and `execution_id`; a line outside
+    /// any span carries neither id.
+    #[test]
+    fn a_run_line_carries_its_trace_and_span_ids_and_a_line_outside_none() {
+        let output = logtest::run_child(
+            "diagnostics::tests::trace_fields_child",
+            TRACE_FIELDS_CHILD_ENV,
+        );
+        let lines = output.operator_lines();
+        let outside = lines
+            .iter()
+            .find(|line| line["msg"] == "outside any span")
+            .unwrap_or_else(|| panic!("{}", output.stdout));
+        assert!(outside.get("trace_id").is_none(), "{outside:?}");
+        assert!(outside.get("span_id").is_none(), "{outside:?}");
+
+        let inside = lines
+            .iter()
+            .find(|line| line["msg"] == "inside the run")
+            .unwrap_or_else(|| panic!("{}", output.stdout));
+        assert_eq!(inside["trace_id"], "4bf92f3577b34da6a3ce929d0e0e4736");
+        let span_id = inside["span_id"].as_str().expect("span_id");
+        assert_eq!(span_id.len(), 16);
+        assert!(
+            span_id
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
+            "{span_id}"
+        );
+        assert_ne!(span_id, "0000000000000000");
+        assert_eq!(inside["execution_id"], "exec-trace-2");
+        assert!(
+            !output.stdout.contains("00f067aa0ba902b7-01"),
+            "the traceparent value is never logged"
+        );
+    }
+
+    #[test]
+    fn trace_fields_child() {
+        if !logtest::is_child(TRACE_FIELDS_CHILD_ENV) {
+            return;
+        }
+        let provider = super::SdkTracerProvider::builder().build();
+        let tracer = provider.tracer("elitea-worker-test");
+        tracing_subscriber::registry()
+            .with(log_layer(Some("info"), std::io::stdout).expect("operator stream"))
+            .with(tracing_opentelemetry::layer().with_tracer(tracer))
+            .init();
+        tracing::info!("outside any span");
+        let span = tracing::info_span!(
+            "agent.delivery",
+            execution_id = "exec-trace-2",
+            support_ref = "exec-trace-2"
+        );
+        assert!(super::attach_command_trace_parent(
+            &span,
+            "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+            ""
+        ));
+        {
+            let _entered = span.enter();
+            tracing::info!("inside the run");
+        }
         logtest::child_ran();
     }
 

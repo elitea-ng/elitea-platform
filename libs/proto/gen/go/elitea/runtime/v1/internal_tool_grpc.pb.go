@@ -25,6 +25,7 @@ const (
 	InternalToolService_SearchCapabilities_FullMethodName   = "/elitea.runtime.v1.InternalToolService/SearchCapabilities"
 	InternalToolService_DescribeCapability_FullMethodName   = "/elitea.runtime.v1.InternalToolService/DescribeCapability"
 	InternalToolService_AdmitDelegatedLaunch_FullMethodName = "/elitea.runtime.v1.InternalToolService/AdmitDelegatedLaunch"
+	InternalToolService_ReadSkillFile_FullMethodName        = "/elitea.runtime.v1.InternalToolService/ReadSkillFile"
 )
 
 // InternalToolServiceClient is the client API for InternalToolService service.
@@ -82,6 +83,10 @@ type InternalToolServiceClient interface {
 	// acyclicity/depth, and delegation policy inside an admission transaction
 	// before the Worker executes a Stage 3 capability launch.
 	AdmitDelegatedLaunch(ctx context.Context, in *AdmitDelegatedLaunchRequestV1, opts ...grpc.CallOption) (*AdmitDelegatedLaunchResponseV1, error)
+	// ReadSkillFile reads a bounded UTF-8 slice of a skill package file
+	// verified against the turn's frozen manifest_sha256 and actor/project RBAC
+	// (never reads mutable head).
+	ReadSkillFile(ctx context.Context, in *ReadSkillFileRequestV1, opts ...grpc.CallOption) (*ReadSkillFileResponseV1, error)
 }
 
 type internalToolServiceClient struct {
@@ -170,6 +175,16 @@ func (c *internalToolServiceClient) AdmitDelegatedLaunch(ctx context.Context, in
 	return out, nil
 }
 
+func (c *internalToolServiceClient) ReadSkillFile(ctx context.Context, in *ReadSkillFileRequestV1, opts ...grpc.CallOption) (*ReadSkillFileResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadSkillFileResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_ReadSkillFile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InternalToolServiceServer is the server API for InternalToolService service.
 // All implementations must embed UnimplementedInternalToolServiceServer
 // for forward compatibility.
@@ -225,6 +240,10 @@ type InternalToolServiceServer interface {
 	// acyclicity/depth, and delegation policy inside an admission transaction
 	// before the Worker executes a Stage 3 capability launch.
 	AdmitDelegatedLaunch(context.Context, *AdmitDelegatedLaunchRequestV1) (*AdmitDelegatedLaunchResponseV1, error)
+	// ReadSkillFile reads a bounded UTF-8 slice of a skill package file
+	// verified against the turn's frozen manifest_sha256 and actor/project RBAC
+	// (never reads mutable head).
+	ReadSkillFile(context.Context, *ReadSkillFileRequestV1) (*ReadSkillFileResponseV1, error)
 	mustEmbedUnimplementedInternalToolServiceServer()
 }
 
@@ -252,6 +271,9 @@ func (UnimplementedInternalToolServiceServer) DescribeCapability(context.Context
 }
 func (UnimplementedInternalToolServiceServer) AdmitDelegatedLaunch(context.Context, *AdmitDelegatedLaunchRequestV1) (*AdmitDelegatedLaunchResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AdmitDelegatedLaunch not implemented")
+}
+func (UnimplementedInternalToolServiceServer) ReadSkillFile(context.Context, *ReadSkillFileRequestV1) (*ReadSkillFileResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReadSkillFile not implemented")
 }
 func (UnimplementedInternalToolServiceServer) mustEmbedUnimplementedInternalToolServiceServer() {}
 func (UnimplementedInternalToolServiceServer) testEmbeddedByValue()                             {}
@@ -368,6 +390,24 @@ func _InternalToolService_AdmitDelegatedLaunch_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InternalToolService_ReadSkillFile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadSkillFileRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).ReadSkillFile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_ReadSkillFile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).ReadSkillFile(ctx, req.(*ReadSkillFileRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // InternalToolService_ServiceDesc is the grpc.ServiceDesc for InternalToolService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -390,6 +430,10 @@ var InternalToolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AdmitDelegatedLaunch",
 			Handler:    _InternalToolService_AdmitDelegatedLaunch_Handler,
+		},
+		{
+			MethodName: "ReadSkillFile",
+			Handler:    _InternalToolService_ReadSkillFile_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

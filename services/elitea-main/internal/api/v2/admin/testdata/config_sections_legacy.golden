@@ -54,6 +54,8 @@ GET	/api/v2/admin/plugin_config_values/administration/ai_disclosure	403
 PUT	/api/v2/admin/plugin_config_values/administration/ai_disclosure	403
 GET	/api/v2/admin/plugin_config_values/administration/platform_preamble	403
 PUT	/api/v2/admin/plugin_config_values/administration/platform_preamble	403
+GET	/api/v2/admin/plugin_config_values/administration/markdown_images	403
+PUT	/api/v2/admin/plugin_config_values/administration/markdown_images	403
 GET	/api/v2/admin/plugin_config_values/administration/circuit_breaker	403
 PUT	/api/v2/admin/plugin_config_values/administration/circuit_breaker	403
 GET	/api/v2/admin/plugin_config_values/administration/session_policy	403
@@ -149,6 +151,8 @@ GET	/api/v2/admin/plugin_config_values/administration/ai_disclosure	500
 PUT	/api/v2/admin/plugin_config_values/administration/ai_disclosure	500
 GET	/api/v2/admin/plugin_config_values/administration/platform_preamble	500
 PUT	/api/v2/admin/plugin_config_values/administration/platform_preamble	500
+GET	/api/v2/admin/plugin_config_values/administration/markdown_images	500
+PUT	/api/v2/admin/plugin_config_values/administration/markdown_images	500
 GET	/api/v2/admin/plugin_config_values/administration/circuit_breaker	500
 PUT	/api/v2/admin/plugin_config_values/administration/circuit_breaker	500
 GET	/api/v2/admin/plugin_config_values/administration/session_policy	500
