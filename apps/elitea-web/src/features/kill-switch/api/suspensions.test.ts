@@ -6,9 +6,9 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { breakerSummary, type ExecutionSuspensionRow } from './suspensions';
+import { breakerSummary, type ExecutionSuspensionRow, type SuspensionBreakerDetail } from './suspensions';
 
-function breakerRow(breaker: ExecutionSuspensionRow['breaker']): ExecutionSuspensionRow {
+function breakerRow(breaker: SuspensionBreakerDetail | null): ExecutionSuspensionRow {
   return {
     id: 21,
     scope: 'agent',
