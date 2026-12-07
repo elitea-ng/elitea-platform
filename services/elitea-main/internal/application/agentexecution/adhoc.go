@@ -313,6 +313,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		input.OrchestratorConfig = orchConfig
 	}
 	input.InvokedSkills, input.AppliedSkills = skills.invoked, skills.applied
+	input.SkillItems = skills.items
 	input.ContextSettings = contextSettings
 	// #1831: this turn writes its question under QuestionID.
 	questionMessageID := request.QuestionID

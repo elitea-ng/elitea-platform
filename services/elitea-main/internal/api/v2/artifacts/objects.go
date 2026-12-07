@@ -1,6 +1,7 @@
 package artifacts
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -562,7 +564,7 @@ func (h *Handler) UploadObject(w http.ResponseWriter, r *http.Request) {
 	}
 	projectIDStr := chi.URLParam(r, "projectID")
 	bucket := chi.URLParam(r, "bucket")
-	bucketRow, ok := h.requireBucketForUpload(w, r, projectID, bucket)
+	bucketRow, needsCreateBucket, ok := h.requireBucketForMultipartUpload(w, r, projectID, bucket)
 	if !ok {
 		return
 	}
@@ -633,6 +635,13 @@ func (h *Handler) UploadObject(w http.ResponseWriter, r *http.Request) {
 	// The system-bucket rule, on the key the part names (system_buckets.go).
 	if !h.allowUploadKey(w, r, projectID, bucketRow, filename) {
 		return
+	}
+
+	if needsCreateBucket {
+		bucketRow, ok = h.ensureSystemAttachmentBucket(w, r, projectID, bucket, policy)
+		if !ok {
+			return
+		}
 	}
 
 	if !overwrite {
@@ -1049,9 +1058,26 @@ func (h *Handler) streamObject(w http.ResponseWriter, r *http.Request, ref stora
 	// as the read deadline above.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(artifactStreamDeadline))
 
+	const sniffBytes = 512
+	var reader io.Reader = body
+	var prefix []byte
+	if rng == nil || rng.Start == 0 {
+		bufReader := bufio.NewReaderSize(body, sniffBytes)
+		prefix, _ = bufReader.Peek(sniffBytes)
+		reader = bufReader
+	} else {
+		prefix = h.objectSniffPrefix(r.Context(), ref, sniffBytes)
+	}
+
 	contentType := info.ContentType
 	if contentType == "" {
 		contentType = mimeFromExtension(key)
+	}
+	if isActiveObjectDownload(contentType, key, prefix) {
+		contentType = "application/octet-stream"
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "sandbox")
+		w.Header().Set("Content-Disposition", safeObjectAttachmentDisposition(path.Base(key)))
 	}
 	w.Header().Set("Content-Type", contentType)
 	// An object is an authenticated, per-user answer: no shared cache may keep
@@ -1093,8 +1119,85 @@ func (h *Handler) streamObject(w http.ResponseWriter, r *http.Request, ref stora
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", rng.Start, rng.Start+info.Size-1, total))
 	}
 	w.WriteHeader(status)
-	_, _ = io.Copy(w, body)
+	_, _ = io.Copy(w, reader)
 	return "", ""
+}
+
+func (h *Handler) objectSniffPrefix(ctx context.Context, ref storage.ObjectRef, limit int) []byte {
+	body, _, err := h.store.Get(ctx, ref, &storage.ByteRange{Start: 0, End: int64(limit - 1)})
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = body.Close() }()
+	prefix, _ := io.ReadAll(io.LimitReader(body, int64(limit)))
+	return prefix
+}
+
+var activeObjectTypes = []string{
+	"text/html", "application/xhtml", "image/svg", "text/xml", "application/xml",
+	"text/javascript", "application/javascript", "application/ecmascript", "text/ecmascript",
+	"application/x-javascript", "text/css", "multipart/",
+}
+
+func isActiveMediaType(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	mediaType, _, err := mime.ParseMediaType(raw)
+	if err != nil {
+		mediaType = strings.TrimSpace(strings.Split(raw, ";")[0])
+	}
+	lowered := strings.ToLower(mediaType)
+	for _, prefix := range activeObjectTypes {
+		if strings.HasPrefix(lowered, prefix) {
+			return true
+		}
+	}
+	return strings.HasSuffix(lowered, "+xml")
+}
+
+func isActiveObjectDownload(declared, key string, prefix []byte) bool {
+	if isActiveMediaType(declared) {
+		return true
+	}
+	if extType := mime.TypeByExtension(strings.ToLower(path.Ext(key))); isActiveMediaType(extType) {
+		return true
+	}
+	if len(prefix) > 0 {
+		sniffed := http.DetectContentType(prefix)
+		if isActiveMediaType(sniffed) {
+			return true
+		}
+		trimmed := strings.ToLower(strings.TrimSpace(string(prefix)))
+		if strings.Contains(trimmed, "<svg") || strings.Contains(trimmed, "<html") || strings.Contains(trimmed, "<!doctype html") || strings.Contains(trimmed, "<script") {
+			return true
+		}
+	}
+	return false
+}
+
+func safeObjectAttachmentDisposition(name string) string {
+	if name == "" || name == "." || name == "/" {
+		name = "download"
+	}
+	var fallback strings.Builder
+	for _, r := range name {
+		if r < 0x20 || r > 0x7e || r == '"' || r == '\\' || r == '%' || r == ';' {
+			fallback.WriteByte('_')
+			continue
+		}
+		fallback.WriteRune(r)
+	}
+	var encoded strings.Builder
+	for _, b := range []byte(name) {
+		if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') ||
+			strings.IndexByte("!#$&+-.^_`|~", b) >= 0 {
+			encoded.WriteByte(b)
+			continue
+		}
+		fmt.Fprintf(&encoded, "%%%02X", b)
+	}
+	return fmt.Sprintf(`attachment; filename="%s"; filename*=UTF-8''%s`, fallback.String(), encoded.String())
 }
 
 func (h *Handler) DownloadObject(w http.ResponseWriter, r *http.Request) {

@@ -778,3 +778,57 @@ func TestUploadObject_ResponseHasUpdatedAt(t *testing.T) {
 		t.Fatalf("overwrite: created %v (want %v) updated %v (want after %v)", c2, c1, u2, u1)
 	}
 }
+
+func TestDownloadObject_HardensActiveXSSContentTypesWithoutBreakingSafeObjects(t *testing.T) {
+	h, _, store := newObjectTestHandler(t)
+	r := newObjectTestRouter(h)
+
+	seedWithType := func(key, mediaType string, body []byte) {
+		t.Helper()
+		store.seedContent("1", "reports", key, body, mediaType)
+	}
+
+	seedWithType("evil.html", "text/html", []byte("<html><script>alert(1)</script></html>"))
+	seedWithType("polyglot.bin", "application/octet-stream", []byte("<!doctype html><script>alert(1)</script>"))
+	seedWithType("badge.svg", "image/svg+xml", []byte("<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>"))
+	seedWithType("feed.xml", "application/xml", []byte("<?xml version='1.0'?><root/>"))
+	seedWithType("app.js", "text/javascript", []byte("alert(1)"))
+	seedWithType("chart.png", "image/png", []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"))
+	seedWithType("data.json", "application/json", []byte(`{"ok":true}`))
+
+	for _, activeKey := range []string{"evil.html", "polyglot.bin", "badge.svg", "feed.xml", "app.js"} {
+		req := httptest.NewRequest(http.MethodGet, "/objects/1/reports/"+activeKey, nil)
+		rr := httptest.NewRecorder()
+		r.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s status = %d: %s", activeKey, rr.Code, rr.Body.String())
+		}
+		if got := rr.Header().Get("Content-Type"); got != "application/octet-stream" {
+			t.Fatalf("%s Content-Type = %q, want application/octet-stream", activeKey, got)
+		}
+		if got := rr.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Fatalf("%s X-Content-Type-Options = %q, want nosniff", activeKey, got)
+		}
+		if got := rr.Header().Get("Content-Security-Policy"); got != "sandbox" {
+			t.Fatalf("%s CSP = %q, want sandbox", activeKey, got)
+		}
+		if got := rr.Header().Get("Content-Disposition"); !bytes.Contains([]byte(got), []byte("attachment;")) {
+			t.Fatalf("%s Content-Disposition = %q, want attachment", activeKey, got)
+		}
+	}
+
+	for key, wantCT := range map[string]string{
+		"chart.png": "image/png",
+		"data.json": "application/json",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/objects/1/reports/"+key, nil)
+		rr := httptest.NewRecorder()
+		r.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s status = %d: %s", key, rr.Code, rr.Body.String())
+		}
+		if got := rr.Header().Get("Content-Type"); got != wantCT {
+			t.Fatalf("%s Content-Type = %q, want %q", key, got, wantCT)
+		}
+	}
+}

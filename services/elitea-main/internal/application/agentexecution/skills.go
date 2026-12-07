@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 )
 
 const (
@@ -20,6 +22,7 @@ type currentSkillProjection struct {
 	invoked        json.RawMessage
 	applied        json.RawMessage
 	attached       json.RawMessage
+	items          []*runtimev1.SkillExecutionItemV1
 }
 
 type currentSkillCandidate struct {
@@ -67,6 +70,7 @@ func projectAdhocSkills(userInput string, picks []map[string]any) (currentSkillP
 	}
 	return currentSkillProjection{
 		userInput: cleanedInput, invoked: encodedInvoked, applied: encodedApplied, attached: []byte(`[]`),
+		items: buildSkillExecutionItems(nil, invoked, nil),
 	}, nil
 }
 
@@ -162,6 +166,7 @@ func projectCurrentApplicationSkills(
 	return currentSkillProjection{
 		userInput: cleanedInput, versionDetails: encodedVersion,
 		invoked: encodedInvoked, applied: encodedApplied, attached: encodedAttached,
+		items: buildSkillExecutionItems(disclosable, invoked, nil),
 	}, nil
 }
 
@@ -313,7 +318,11 @@ func nullableCurrentSkillDescription(original any, resolved string) any {
 }
 
 func currentSkillAuthorityProjection(projected, source map[string]any) map[string]any {
-	for _, key := range []string{"id", "revision", "scope", "trust"} {
+	for _, key := range []string{
+		"id", "revision", "scope", "trust",
+		"publisher_project_id", "manifest_sha256",
+		"disable_model_invocation", "argument_hint", "files_manifest",
+	} {
 		if value, ok := source[key]; ok {
 			projected[key] = value
 		}

@@ -16682,7 +16682,7 @@ export const getListAuditChainStateUrl = () => {
 };
 
 /**
- * The open and re-anchored breaks of the audit export chains, and the positions the export cannot vouch for (ADR-0058 section 6, story E4.15a), newest first, at most 500. A broken row with acknowledged_at_sequence null is open: every later event of its partition carries chain.status. Gated on `security.signals.manage` in the administration mode.
+ * The open and re-anchored breaks of the audit export chains, and the positions the export cannot vouch for (ADR-0058 section 6, story E4.15a), at most 500: the open breaks first, then the rest, newest first. A broken row with acknowledged_at_sequence null is open: every later event of its partition carries chain.status. Gated on `security.signals.manage` in the administration mode.
  * @summary List the audit export chain breaks
  */
 export const listAuditChainState = async (

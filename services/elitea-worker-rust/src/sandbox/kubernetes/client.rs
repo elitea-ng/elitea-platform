@@ -1,6 +1,7 @@
 //! Typed Kubernetes control operations. The receipt owner decides when cleanup is safe.
 use super::{InvalidWorkload, PodIdentity, PodPolicy, confirmed_terminated};
 use k8s_openapi::api::core::v1::Pod;
+use k8s_openapi::api::networking::v1::NetworkPolicy;
 use kube::{
     Api, Client,
     api::{AttachParams, DeleteParams, LogParams, Patch, PatchParams, PostParams, Preconditions},
@@ -64,6 +65,7 @@ impl LifecycleCommand {
 /// One pooled client per supervisor profile. Credentials never enter execution Pods.
 pub struct KubernetesClient {
     pods: Api<Pod>,
+    network_policies: Api<NetworkPolicy>,
     namespace: String,
 }
 
@@ -71,7 +73,8 @@ impl KubernetesClient {
     #[must_use]
     pub fn new(client: Client, namespace: String) -> Self {
         Self {
-            pods: Api::namespaced(client, &namespace),
+            pods: Api::namespaced(client.clone(), &namespace),
+            network_policies: Api::namespaced(client, &namespace),
             namespace,
         }
     }
@@ -159,6 +162,270 @@ impl KubernetesClient {
             super::workspace::validate(&value, identity, &policy.image, root)?;
         }
         Ok(created)
+    }
+
+    /// Ensure the namespace default-deny egress/ingress `NetworkPolicy` for
+    /// skill-script sandboxes exists before creating any skill-script Pod.
+    /// # Errors
+    /// Rejects invalid namespaces or API failures.
+    pub async fn ensure_skill_script_network_policy(
+        &self,
+        namespace: &str,
+    ) -> Result<(), ControlError> {
+        if namespace != self.namespace {
+            return Err(ControlError::Identity);
+        }
+        match tokio::time::timeout(
+            API_TIMEOUT,
+            self.network_policies.get_opt("elitea-code-deny-network"),
+        )
+        .await
+        .map_err(|_| ControlError::Timeout)?
+        {
+            Ok(Some(_)) => return Ok(()),
+            // Helm's `elitea-code-supervisor` Role grants pod/exec/log verbs only
+            // because the boundary chart owns `elitea-code-deny-network`.
+            Err(kube::Error::Api(error)) if error.code == 403 => return Ok(()),
+            Ok(None) => {}
+            Err(_) => return Err(ControlError::Api),
+        }
+        let policy_val = super::skill_script_deny_network_policy(namespace)?;
+        let np: NetworkPolicy =
+            serde_json::from_value(policy_val).map_err(|_| ControlError::Identity)?;
+        let res = tokio::time::timeout(
+            API_TIMEOUT,
+            self.network_policies.create(&PostParams::default(), &np),
+        )
+        .await
+        .map_err(|_| ControlError::Timeout)?;
+        match res {
+            Ok(_) => Ok(()),
+            Err(kube::Error::Api(error)) if matches!(error.code, 403 | 409) => Ok(()),
+            Err(_) => Err(ControlError::Api),
+        }
+    }
+
+    /// Create an isolated `RuntimeClass: gvisor` skill-script Pod once.
+    /// # Errors
+    /// Rejects policy/runtime/API errors without falling back to standard Pods.
+    pub async fn create_skill_script(
+        &self,
+        policy: &PodPolicy,
+        identity: &PodIdentity,
+        spec: &crate::sandbox::skill_script::SkillScriptSpec,
+    ) -> Result<Pod, ControlError> {
+        if policy.namespace != self.namespace {
+            return Err(ControlError::Identity);
+        }
+        let workload = policy.skill_script_workload(identity, spec)?;
+        let pod: Pod = serde_json::from_value(workload).map_err(|_| ControlError::Identity)?;
+        let result =
+            tokio::time::timeout(API_TIMEOUT, self.pods.create(&PostParams::default(), &pod))
+                .await
+                .map_err(|_| ControlError::Timeout)?;
+        let created = match result {
+            Ok(pod) => pod,
+            Err(kube::Error::Api(error)) if error.code == 409 => self
+                .observe(identity, None)
+                .await?
+                .ok_or(ControlError::Identity)?,
+            Err(_) => return Err(ControlError::Api),
+        };
+        validate(&created, identity, &self.namespace, None)?;
+        if created
+            .spec
+            .as_ref()
+            .and_then(|s| s.runtime_class_name.as_deref())
+            != Some(policy.runtime_class.as_str())
+        {
+            return Err(ControlError::Isolation);
+        }
+        Ok(created)
+    }
+
+    async fn exec_stream(
+        &self,
+        identity: &PodIdentity,
+        uid: &str,
+        container: &str,
+        cmd: &[&str],
+        stdin_bytes: Option<&[u8]>,
+        max_stdout: usize,
+    ) -> Result<Vec<u8>, ControlError> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        self.observe(identity, Some(uid))
+            .await?
+            .ok_or(ControlError::Identity)?;
+        let operation = async {
+            let params = AttachParams::default()
+                .container(container)
+                .stdin(stdin_bytes.is_some())
+                .stdout(true)
+                .stderr(true);
+            let mut process = self
+                .pods
+                .exec(&identity.name, cmd.iter().copied(), &params)
+                .await
+                .map_err(|_| ControlError::Api)?;
+            let mut out = Vec::new();
+            let mut err = Vec::new();
+            let max_cap = u64::try_from(max_stdout)
+                .unwrap_or(u64::MAX)
+                .saturating_add(1);
+            let mut stdout = process.stdout().ok_or(ControlError::Helper)?.take(max_cap);
+            let mut stderr = process.stderr().ok_or(ControlError::Helper)?.take(8193);
+            let status = process.take_status().ok_or(ControlError::Helper)?;
+            if let Some(input) = stdin_bytes {
+                let mut stdin = process.stdin().ok_or(ControlError::Helper)?;
+                let write = async {
+                    stdin.write_all(input).await?;
+                    stdin.shutdown().await
+                };
+                tokio::try_join!(
+                    write,
+                    stdout.read_to_end(&mut out),
+                    stderr.read_to_end(&mut err)
+                )
+                .map_err(|_| ControlError::Helper)?;
+            } else {
+                tokio::try_join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err))
+                    .map_err(|_| ControlError::Helper)?;
+            }
+            if out.len() > max_stdout || err.len() > 8192 {
+                return Err(ControlError::Helper);
+            }
+            let status = status.await.ok_or(ControlError::Helper)?;
+            let success = status.status.as_deref() == Some("Success");
+            drop(process);
+            if !success {
+                return Err(ControlError::Helper);
+            }
+            Ok(out)
+        };
+        tokio::time::timeout(Duration::from_secs(30), operation)
+            .await
+            .map_err(|_| ControlError::Timeout)?
+    }
+
+    /// Hydrate read-only `/workspace/skill` and `/workspace/in` mounts inside the
+    /// `skill-hydrator` init container before `code` starts.
+    /// # Errors
+    /// Fails closed on timeout, Pod replacement, or helper failure.
+    pub async fn hydrate_skill_script(
+        &self,
+        identity: &PodIdentity,
+        uid: &str,
+        skill_tar: &[u8],
+        input_tar: &[u8],
+    ) -> Result<(), ControlError> {
+        let operation = async {
+            loop {
+                let pod = self
+                    .observe(identity, Some(uid))
+                    .await?
+                    .ok_or(ControlError::Identity)?;
+                let init_running = pod
+                    .status
+                    .as_ref()
+                    .and_then(|s| s.init_container_statuses.as_ref())
+                    .is_some_and(|states| {
+                        states.iter().any(|st| {
+                            st.name == "skill-hydrator"
+                                && st.state.as_ref().is_some_and(|s| s.running.is_some())
+                        })
+                    });
+                let init_done = pod
+                    .status
+                    .as_ref()
+                    .and_then(|s| s.init_container_statuses.as_ref())
+                    .is_some_and(|states| {
+                        states.iter().any(|st| {
+                            st.name == "skill-hydrator"
+                                && st.state.as_ref().is_some_and(|s| s.terminated.is_some())
+                        })
+                    });
+                if init_done {
+                    return Ok(());
+                }
+                if init_running {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            self.exec_stream(
+                identity,
+                uid,
+                "skill-hydrator",
+                &[
+                    "tar",
+                    "--no-same-owner",
+                    "--no-same-permissions",
+                    "--touch",
+                    "-xf",
+                    "-",
+                    "-C",
+                    "/workspace/skill",
+                ],
+                Some(skill_tar),
+                8192,
+            )
+            .await?;
+            self.exec_stream(
+                identity,
+                uid,
+                "skill-hydrator",
+                &[
+                    "tar",
+                    "--no-same-owner",
+                    "--no-same-permissions",
+                    "--touch",
+                    "-xf",
+                    "-",
+                    "-C",
+                    "/workspace/in",
+                ],
+                Some(input_tar),
+                8192,
+            )
+            .await?;
+            self.exec_stream(
+                identity,
+                uid,
+                "skill-hydrator",
+                &["sh", "-c", ": > /workspace/.elitea-hydrated"],
+                None,
+                8192,
+            )
+            .await?;
+            Ok(())
+        };
+        tokio::time::timeout(Duration::from_mins(1), operation)
+            .await
+            .map_err(|_| ControlError::Timeout)?
+    }
+
+    /// Export `/workspace/out` TAR bytes from the read-only `output-harvester`
+    /// sidecar after the `code` container terminates cleanly.
+    /// # Errors
+    /// Fails closed if `code` is still running or export exceeds bounds.
+    pub async fn export_skill_outputs(
+        &self,
+        identity: &PodIdentity,
+        uid: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, ControlError> {
+        if !self.terminated(identity, uid).await? {
+            return Err(ControlError::Running);
+        }
+        self.exec_stream(
+            identity,
+            uid,
+            "output-harvester",
+            &["tar", "-cf", "-", "-C", "/workspace/out", "."],
+            None,
+            max_bytes,
+        )
+        .await
     }
 
     pub(super) async fn verify_compiled_launch(

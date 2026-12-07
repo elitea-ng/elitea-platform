@@ -154,3 +154,74 @@ fn check_skills_runs_the_plans_admission_and_names_the_refused_skill() {
         1
     );
 }
+
+#[test]
+fn stage1_hides_disable_model_invocation_and_renders_package_hints() {
+    let manifest_sha = "a".repeat(64);
+    let mut plan = InstructionPlan {
+        run_id: "run-pkg".to_owned(),
+        ..InstructionPlan::default()
+    };
+    plan.add_skills(&[
+        json!({
+            "id": "skill:1",
+            "name": "HiddenHelper",
+            "revision": content_digest("Hidden body"),
+            "scope": "project:1",
+            "description": "Should stay hidden from Stage 1",
+            "instructions": "Hidden body",
+            "disable_model_invocation": true,
+            "files_manifest": [{"path":"scripts/run.py","size_bytes":10,"is_text":true,"sha256":"b".repeat(64)}],
+        }),
+        json!({
+            "id": "skill:2",
+            "name": "ChartMaker",
+            "revision": content_digest("Use scripts/plot.py"),
+            "scope": "project:1",
+            "description": "Builds PNG plots",
+            "instructions": "Use scripts/plot.py",
+            "trust": "trusted",
+            "argument_hint": "--csv path",
+            "manifest_sha256": manifest_sha,
+            "files_manifest": [
+                {"path":"references/style.md","size_bytes":10,"is_text":true,"sha256":"c".repeat(64)},
+                {"path":"scripts/plot.py","size_bytes":20,"is_text":true,"sha256":"d".repeat(64)}
+            ],
+        }),
+        json!({
+            "id": "skill:4",
+            "name": "EmptyTrustPkg",
+            "revision": content_digest("Empty trust body"),
+            "scope": "project:1",
+            "description": "Should fail closed to untrusted",
+            "instructions": "Empty trust body",
+            "trust": "",
+            "files_manifest": [{"path":"scripts/empty.py","size_bytes":12,"is_text":true,"sha256":"f".repeat(64)}],
+        }),
+        json!({
+            "id": "skill:3",
+            "name": "ForeignSkill",
+            "revision": content_digest("Untrusted body"),
+            "scope": "project:999",
+            "description": "Secret publisher hint",
+            "instructions": "Untrusted body",
+            "trust": "untrusted",
+            "argument_hint": "ignored untrusted hint",
+            "files_manifest": [{"path":"scripts/ext.py","size_bytes":15,"is_text":true,"sha256":"e".repeat(64)}],
+        }),
+    ])
+    .unwrap();
+    let rendered = plan.render_for_test(None, "scope".into()).unwrap();
+    assert!(!rendered.contains("HiddenHelper"));
+    assert!(!rendered.contains("Should stay hidden"));
+    assert!(
+        rendered
+            .contains("ChartMaker [argument_hint=\"--csv path\", file_count=2, has_scripts=true]")
+    );
+    assert!(rendered.contains("ForeignSkill"));
+    assert!(!rendered.contains("Secret publisher hint"));
+    assert!(!rendered.contains("ignored untrusted hint"));
+    assert!(rendered.contains("(file_count=1, has_scripts=true)"));
+    assert!(rendered.contains("EmptyTrustPkg\" (written in another project, untrusted)"));
+    assert!(!rendered.contains("Should fail closed to untrusted"));
+}

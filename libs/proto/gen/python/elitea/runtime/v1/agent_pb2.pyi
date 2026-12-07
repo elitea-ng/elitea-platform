@@ -38,7 +38,7 @@ class AgentExecutionCommandV1(_message.Message):
     def __init__(self, request_entry_id: _Optional[str] = ..., client_stream_id: _Optional[str] = ..., client_message_id: _Optional[str] = ..., sio_event: _Optional[str] = ...) -> None: ...
 
 class AgentExecutionInputV1(_message.Message):
-    __slots__ = ("schema_revision", "llm", "chat_history", "user_input", "thread_id", "checkpoint_id", "debug", "tools", "application", "internal_tools", "steps_limit", "mcp_tokens", "ignored_mcp_servers", "user_declined_mcp_servers", "should_continue", "hitl_resume", "hitl_action", "hitl_value", "hitl_decisions", "execution_generation", "is_regenerate", "meta", "conversation_id", "persona", "context_settings", "supports_vision", "return_chat_history", "invoked_skills", "applied_skills", "auto_approve_sensitive_actions", "attached_skills", "input_attachments", "parallel_reconcile", "parallel_terminal_errors", "exception_handling_enabled", "debug_mode", "next_input_suggestion", "toolkit_guardrails", "truncated_content", "project_context", "model_context_limits", "summary_model", "platform_preamble", "unattended_grant", "mcp_token_references", "model_reasoning", "chat_history_refs", "context_view", "floor", "tool_envelope", "current_message_id", "recalled_memory", "subagent_policy", "recalled_memory_tag", "orchestrator_config")
+    __slots__ = ("schema_revision", "llm", "chat_history", "user_input", "thread_id", "checkpoint_id", "debug", "tools", "application", "internal_tools", "steps_limit", "mcp_tokens", "ignored_mcp_servers", "user_declined_mcp_servers", "should_continue", "hitl_resume", "hitl_action", "hitl_value", "hitl_decisions", "execution_generation", "is_regenerate", "meta", "conversation_id", "persona", "context_settings", "supports_vision", "return_chat_history", "invoked_skills", "applied_skills", "auto_approve_sensitive_actions", "attached_skills", "input_attachments", "parallel_reconcile", "parallel_terminal_errors", "exception_handling_enabled", "debug_mode", "next_input_suggestion", "toolkit_guardrails", "truncated_content", "project_context", "model_context_limits", "summary_model", "platform_preamble", "unattended_grant", "mcp_token_references", "model_reasoning", "chat_history_refs", "context_view", "floor", "tool_envelope", "current_message_id", "recalled_memory", "subagent_policy", "recalled_memory_tag", "orchestrator_config", "skill_items")
     SCHEMA_REVISION_FIELD_NUMBER: _ClassVar[int]
     LLM_FIELD_NUMBER: _ClassVar[int]
     CHAT_HISTORY_FIELD_NUMBER: _ClassVar[int]
@@ -94,6 +94,7 @@ class AgentExecutionInputV1(_message.Message):
     SUBAGENT_POLICY_FIELD_NUMBER: _ClassVar[int]
     RECALLED_MEMORY_TAG_FIELD_NUMBER: _ClassVar[int]
     ORCHESTRATOR_CONFIG_FIELD_NUMBER: _ClassVar[int]
+    SKILL_ITEMS_FIELD_NUMBER: _ClassVar[int]
     schema_revision: str
     llm: bytes
     chat_history: bytes
@@ -149,7 +150,48 @@ class AgentExecutionInputV1(_message.Message):
     subagent_policy: SubAgentPolicyV1
     recalled_memory_tag: str
     orchestrator_config: OrchestratorConfigV1
-    def __init__(self, schema_revision: _Optional[str] = ..., llm: _Optional[bytes] = ..., chat_history: _Optional[bytes] = ..., user_input: _Optional[bytes] = ..., thread_id: _Optional[str] = ..., checkpoint_id: _Optional[str] = ..., debug: _Optional[bool] = ..., tools: _Optional[bytes] = ..., application: _Optional[bytes] = ..., internal_tools: _Optional[bytes] = ..., steps_limit: _Optional[int] = ..., mcp_tokens: _Optional[bytes] = ..., ignored_mcp_servers: _Optional[bytes] = ..., user_declined_mcp_servers: _Optional[bytes] = ..., should_continue: _Optional[bool] = ..., hitl_resume: _Optional[bool] = ..., hitl_action: _Optional[str] = ..., hitl_value: _Optional[str] = ..., hitl_decisions: _Optional[bytes] = ..., execution_generation: _Optional[str] = ..., is_regenerate: _Optional[bool] = ..., meta: _Optional[bytes] = ..., conversation_id: _Optional[str] = ..., persona: _Optional[str] = ..., context_settings: _Optional[bytes] = ..., supports_vision: _Optional[bool] = ..., return_chat_history: _Optional[bool] = ..., invoked_skills: _Optional[bytes] = ..., applied_skills: _Optional[bytes] = ..., auto_approve_sensitive_actions: _Optional[bool] = ..., attached_skills: _Optional[bytes] = ..., input_attachments: _Optional[bytes] = ..., parallel_reconcile: _Optional[bytes] = ..., parallel_terminal_errors: _Optional[bytes] = ..., exception_handling_enabled: _Optional[bool] = ..., debug_mode: _Optional[bool] = ..., next_input_suggestion: _Optional[bytes] = ..., toolkit_guardrails: _Optional[bytes] = ..., truncated_content: _Optional[bytes] = ..., project_context: _Optional[_Union[ProjectContextSnapshotV1, _Mapping]] = ..., model_context_limits: _Optional[_Union[ModelContextLimitsV1, _Mapping]] = ..., summary_model: _Optional[_Union[SummaryModelSnapshotV1, _Mapping]] = ..., platform_preamble: _Optional[_Union[PlatformPreambleSnapshotV1, _Mapping]] = ..., unattended_grant: _Optional[_Union[UnattendedGrantV1, _Mapping]] = ..., mcp_token_references: _Optional[_Iterable[_Union[McpTokenReferenceV1, _Mapping]]] = ..., model_reasoning: _Optional[_Union[ModelReasoningV1, _Mapping]] = ..., chat_history_refs: _Optional[_Iterable[_Union[ChatHistoryRefV1, _Mapping]]] = ..., context_view: _Optional[_Union[ContextViewV1, _Mapping]] = ..., floor: _Optional[_Union[AgentFloorV1, _Mapping]] = ..., tool_envelope: _Optional[_Union[AgentToolEnvelopeV1, _Mapping]] = ..., current_message_id: _Optional[str] = ..., recalled_memory: _Optional[_Iterable[_Union[RecalledMemoryEntryV1, _Mapping]]] = ..., subagent_policy: _Optional[_Union[SubAgentPolicyV1, _Mapping]] = ..., recalled_memory_tag: _Optional[str] = ..., orchestrator_config: _Optional[_Union[OrchestratorConfigV1, _Mapping]] = ...) -> None: ...
+    skill_items: _containers.RepeatedCompositeFieldContainer[SkillExecutionItemV1]
+    def __init__(self, schema_revision: _Optional[str] = ..., llm: _Optional[bytes] = ..., chat_history: _Optional[bytes] = ..., user_input: _Optional[bytes] = ..., thread_id: _Optional[str] = ..., checkpoint_id: _Optional[str] = ..., debug: _Optional[bool] = ..., tools: _Optional[bytes] = ..., application: _Optional[bytes] = ..., internal_tools: _Optional[bytes] = ..., steps_limit: _Optional[int] = ..., mcp_tokens: _Optional[bytes] = ..., ignored_mcp_servers: _Optional[bytes] = ..., user_declined_mcp_servers: _Optional[bytes] = ..., should_continue: _Optional[bool] = ..., hitl_resume: _Optional[bool] = ..., hitl_action: _Optional[str] = ..., hitl_value: _Optional[str] = ..., hitl_decisions: _Optional[bytes] = ..., execution_generation: _Optional[str] = ..., is_regenerate: _Optional[bool] = ..., meta: _Optional[bytes] = ..., conversation_id: _Optional[str] = ..., persona: _Optional[str] = ..., context_settings: _Optional[bytes] = ..., supports_vision: _Optional[bool] = ..., return_chat_history: _Optional[bool] = ..., invoked_skills: _Optional[bytes] = ..., applied_skills: _Optional[bytes] = ..., auto_approve_sensitive_actions: _Optional[bool] = ..., attached_skills: _Optional[bytes] = ..., input_attachments: _Optional[bytes] = ..., parallel_reconcile: _Optional[bytes] = ..., parallel_terminal_errors: _Optional[bytes] = ..., exception_handling_enabled: _Optional[bool] = ..., debug_mode: _Optional[bool] = ..., next_input_suggestion: _Optional[bytes] = ..., toolkit_guardrails: _Optional[bytes] = ..., truncated_content: _Optional[bytes] = ..., project_context: _Optional[_Union[ProjectContextSnapshotV1, _Mapping]] = ..., model_context_limits: _Optional[_Union[ModelContextLimitsV1, _Mapping]] = ..., summary_model: _Optional[_Union[SummaryModelSnapshotV1, _Mapping]] = ..., platform_preamble: _Optional[_Union[PlatformPreambleSnapshotV1, _Mapping]] = ..., unattended_grant: _Optional[_Union[UnattendedGrantV1, _Mapping]] = ..., mcp_token_references: _Optional[_Iterable[_Union[McpTokenReferenceV1, _Mapping]]] = ..., model_reasoning: _Optional[_Union[ModelReasoningV1, _Mapping]] = ..., chat_history_refs: _Optional[_Iterable[_Union[ChatHistoryRefV1, _Mapping]]] = ..., context_view: _Optional[_Union[ContextViewV1, _Mapping]] = ..., floor: _Optional[_Union[AgentFloorV1, _Mapping]] = ..., tool_envelope: _Optional[_Union[AgentToolEnvelopeV1, _Mapping]] = ..., current_message_id: _Optional[str] = ..., recalled_memory: _Optional[_Iterable[_Union[RecalledMemoryEntryV1, _Mapping]]] = ..., subagent_policy: _Optional[_Union[SubAgentPolicyV1, _Mapping]] = ..., recalled_memory_tag: _Optional[str] = ..., orchestrator_config: _Optional[_Union[OrchestratorConfigV1, _Mapping]] = ..., skill_items: _Optional[_Iterable[_Union[SkillExecutionItemV1, _Mapping]]] = ...) -> None: ...
+
+class SkillFileManifestEntryV1(_message.Message):
+    __slots__ = ("path", "size_bytes", "is_text", "sha256")
+    PATH_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    IS_TEXT_FIELD_NUMBER: _ClassVar[int]
+    SHA256_FIELD_NUMBER: _ClassVar[int]
+    path: str
+    size_bytes: int
+    is_text: bool
+    sha256: str
+    def __init__(self, path: _Optional[str] = ..., size_bytes: _Optional[int] = ..., is_text: _Optional[bool] = ..., sha256: _Optional[str] = ...) -> None: ...
+
+class SkillExecutionItemV1(_message.Message):
+    __slots__ = ("skill_id", "skill_version_id", "publisher_project_id", "name", "description", "instructions", "source_scope", "trust_state", "manifest_sha256", "disable_model_invocation", "argument_hint", "files_manifest")
+    SKILL_ID_FIELD_NUMBER: _ClassVar[int]
+    SKILL_VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    PUBLISHER_PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    INSTRUCTIONS_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_SCOPE_FIELD_NUMBER: _ClassVar[int]
+    TRUST_STATE_FIELD_NUMBER: _ClassVar[int]
+    MANIFEST_SHA256_FIELD_NUMBER: _ClassVar[int]
+    DISABLE_MODEL_INVOCATION_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENT_HINT_FIELD_NUMBER: _ClassVar[int]
+    FILES_MANIFEST_FIELD_NUMBER: _ClassVar[int]
+    skill_id: int
+    skill_version_id: int
+    publisher_project_id: int
+    name: str
+    description: str
+    instructions: str
+    source_scope: str
+    trust_state: str
+    manifest_sha256: str
+    disable_model_invocation: bool
+    argument_hint: str
+    files_manifest: _containers.RepeatedCompositeFieldContainer[SkillFileManifestEntryV1]
+    def __init__(self, skill_id: _Optional[int] = ..., skill_version_id: _Optional[int] = ..., publisher_project_id: _Optional[int] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., instructions: _Optional[str] = ..., source_scope: _Optional[str] = ..., trust_state: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., disable_model_invocation: _Optional[bool] = ..., argument_hint: _Optional[str] = ..., files_manifest: _Optional[_Iterable[_Union[SkillFileManifestEntryV1, _Mapping]]] = ...) -> None: ...
 
 class OrchestratorConfigV1(_message.Message):
     __slots__ = ("enabled", "capability_index_json", "search_only_mode", "total_capabilities", "max_delegation_depth")
@@ -392,7 +434,7 @@ class AgentExecutionAttachmentContentV1(_message.Message):
     def __init__(self, item_id: _Optional[str] = ..., content: _Optional[bytes] = ...) -> None: ...
 
 class AgentExecutionResultV1(_message.Message):
-    __slots__ = ("input_bundle_id", "input_bundle_digest", "request_entry_id", "request_immutable_version", "request_content_digest", "terminal_state", "result_artifact", "attachment_contents")
+    __slots__ = ("input_bundle_id", "input_bundle_digest", "request_entry_id", "request_immutable_version", "request_content_digest", "terminal_state", "result_artifact", "attachment_contents", "output_attachments")
     INPUT_BUNDLE_ID_FIELD_NUMBER: _ClassVar[int]
     INPUT_BUNDLE_DIGEST_FIELD_NUMBER: _ClassVar[int]
     REQUEST_ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
@@ -401,6 +443,7 @@ class AgentExecutionResultV1(_message.Message):
     TERMINAL_STATE_FIELD_NUMBER: _ClassVar[int]
     RESULT_ARTIFACT_FIELD_NUMBER: _ClassVar[int]
     ATTACHMENT_CONTENTS_FIELD_NUMBER: _ClassVar[int]
+    OUTPUT_ATTACHMENTS_FIELD_NUMBER: _ClassVar[int]
     input_bundle_id: str
     input_bundle_digest: _common_pb2.DigestV1
     request_entry_id: str
@@ -409,4 +452,25 @@ class AgentExecutionResultV1(_message.Message):
     terminal_state: AgentExecutionTerminalStateV1
     result_artifact: AgentExecutionArtifactReferenceV1
     attachment_contents: _containers.RepeatedCompositeFieldContainer[AgentExecutionAttachmentContentV1]
-    def __init__(self, input_bundle_id: _Optional[str] = ..., input_bundle_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., request_entry_id: _Optional[str] = ..., request_immutable_version: _Optional[str] = ..., request_content_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., terminal_state: _Optional[_Union[AgentExecutionTerminalStateV1, str]] = ..., result_artifact: _Optional[_Union[AgentExecutionArtifactReferenceV1, _Mapping]] = ..., attachment_contents: _Optional[_Iterable[_Union[AgentExecutionAttachmentContentV1, _Mapping]]] = ...) -> None: ...
+    output_attachments: _containers.RepeatedCompositeFieldContainer[AgentExecutionOutputAttachmentV1]
+    def __init__(self, input_bundle_id: _Optional[str] = ..., input_bundle_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., request_entry_id: _Optional[str] = ..., request_immutable_version: _Optional[str] = ..., request_content_digest: _Optional[_Union[_common_pb2.DigestV1, _Mapping]] = ..., terminal_state: _Optional[_Union[AgentExecutionTerminalStateV1, str]] = ..., result_artifact: _Optional[_Union[AgentExecutionArtifactReferenceV1, _Mapping]] = ..., attachment_contents: _Optional[_Iterable[_Union[AgentExecutionAttachmentContentV1, _Mapping]]] = ..., output_attachments: _Optional[_Iterable[_Union[AgentExecutionOutputAttachmentV1, _Mapping]]] = ...) -> None: ...
+
+class AgentExecutionOutputAttachmentV1(_message.Message):
+    __slots__ = ("item_id", "name", "bucket", "attachment_type", "content", "media_type", "size_bytes", "sha256")
+    ITEM_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    BUCKET_FIELD_NUMBER: _ClassVar[int]
+    ATTACHMENT_TYPE_FIELD_NUMBER: _ClassVar[int]
+    CONTENT_FIELD_NUMBER: _ClassVar[int]
+    MEDIA_TYPE_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    SHA256_FIELD_NUMBER: _ClassVar[int]
+    item_id: str
+    name: str
+    bucket: str
+    attachment_type: str
+    content: bytes
+    media_type: str
+    size_bytes: int
+    sha256: str
+    def __init__(self, item_id: _Optional[str] = ..., name: _Optional[str] = ..., bucket: _Optional[str] = ..., attachment_type: _Optional[str] = ..., content: _Optional[bytes] = ..., media_type: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ...) -> None: ...
