@@ -9,6 +9,9 @@
   policy (`desktop_policy`, default `default_off`) with the person's choice,
   never above the policy's level. At `errors`, the next start sends each
   unsent dump once to `POST /api/v2/telemetry/client` and marks it sent.
+- A new managed key on macOS, `telemetry_level` (`off`, `errors`,
+  `errors_and_performance`) in a Custom Settings payload: it beats the
+  person's choice and locks it; `forbidden` and `required` still win.
 - Three new host commands for the app's own pages: `telemetry_level`,
   `telemetry_set_level` and `telemetry_webview_error` (keeps the latest
   webview error; sends nothing).

@@ -70,8 +70,10 @@ async function webLevel(): Promise<EffectiveTelemetryLevel> {
 }
 
 async function desktopLevel(invoke: HostInvoke): Promise<EffectiveTelemetryLevel> {
-  const answer = await invoke<unknown>('telemetry_level');
-  return answer === 'errors' || answer === 'errors_and_performance' ? answer : 'off';
+  // `{level, locked}`: the host applies the desktop policy, the managed level and the choice.
+  const answer = await invoke<{ level?: unknown } | null>('telemetry_level');
+  const level = answer?.level;
+  return level === 'errors' || level === 'errors_and_performance' ? level : 'off';
 }
 
 /** The desktop's operating system, the platform a desktop report names. */

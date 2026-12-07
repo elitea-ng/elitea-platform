@@ -238,26 +238,38 @@ mod tests {
         use crate::telemetry::{Level, resolve_level};
         let policy = |policy: &str, level: &str| serde_json::json!({"client_telemetry": {"policy": policy, "level": level}});
         let off = policy("default_off", "errors");
-        assert_eq!(resolve_level(Some(&off), None), Level::Off);
-        assert_eq!(resolve_level(Some(&off), Some("errors")), Level::Errors);
-        let on = policy("default_on", "errors");
-        assert_eq!(resolve_level(Some(&on), None), Level::Errors);
-        assert_eq!(resolve_level(Some(&on), Some("off")), Level::Off);
+        assert_eq!(resolve_level(Some(&off), None, None), Level::Off);
         assert_eq!(
-            resolve_level(Some(&on), Some("errors_and_performance")),
+            resolve_level(Some(&off), None, Some("errors")),
+            Level::Errors
+        );
+        let on = policy("default_on", "errors");
+        assert_eq!(resolve_level(Some(&on), None, None), Level::Errors);
+        assert_eq!(resolve_level(Some(&on), None, Some("off")), Level::Off);
+        assert_eq!(
+            resolve_level(Some(&on), None, Some("errors_and_performance")),
             Level::Errors,
             "a choice above the policy's level is capped"
         );
         let forbidden = policy("forbidden", "errors");
-        assert_eq!(resolve_level(Some(&forbidden), Some("errors")), Level::Off);
         assert_eq!(
-            resolve_level(None, Some("errors")),
+            resolve_level(Some(&forbidden), None, Some("errors")),
+            Level::Off
+        );
+        assert_eq!(
+            resolve_level(None, None, Some("errors")),
             Level::Off,
             "no policy: off"
         );
         let required = policy("required", "errors");
-        assert_eq!(resolve_level(Some(&required), Some("off")), Level::Errors);
+        assert_eq!(
+            resolve_level(Some(&required), None, Some("off")),
+            Level::Errors
+        );
         let unknown = policy("sometimes", "errors");
-        assert_eq!(resolve_level(Some(&unknown), Some("errors")), Level::Off);
+        assert_eq!(
+            resolve_level(Some(&unknown), None, Some("errors")),
+            Level::Off
+        );
     }
 }

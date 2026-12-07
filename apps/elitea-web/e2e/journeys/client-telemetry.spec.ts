@@ -6,14 +6,30 @@
  * test reads exactly what the page sent. An uncaught error carrying a URL
  * with a query and a token-like value is thrown in the page: one report
  * arrives, scrubbed. A repeat of the same error inside a minute sends none.
+ *
+ * The render case: a real conversation is opened with its message list
+ * served by the test, the answer's `content` an object instead of text. The
+ * message renderer throws while React renders, the error screen (the route's
+ * error component or the app-wide boundary, both report) catches it, and one
+ * report arrives that holds neither the conversation's text nor its id.
  */
-import { test, expect, type Request } from '@playwright/test';
+import { test, expect, type Page, type Request } from '@playwright/test';
 
-import { BASE_URL } from '../../../playwright.config';
+import { BASE_URL } from '../../playwright.config';
+import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteConversation } from '../fixtures/api';
 
 const MARKER_QUERY = 'marker-query-2460';
 
-test('an uncaught error becomes one scrubbed report', async ({ page }) => {
+const CONVERSATION_TEXT = 'conversation-text-marker-2460';
+
+/** The body of one recorded report, as an object; fails the test when there is none. */
+function bodyOf(request: Request | undefined): Record<string, unknown> {
+  if (request === undefined) throw new Error('no report was recorded');
+  return request.postDataJSON() as Record<string, unknown>;
+}
+
+/** The web policy made `default_on` at `errors`, and every report recorded and answered 202. */
+async function interceptReports(page: Page): Promise<Request[]> {
   await page.route('**/elitea_core/platform_settings/prompt_lib*', async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as Record<string, unknown>;
@@ -24,6 +40,58 @@ test('an uncaught error becomes one scrubbed report', async ({ page }) => {
     reports.push(route.request());
     await route.fulfill({ status: 202, json: { accepted: true } });
   });
+  return reports;
+}
+
+test.describe('a render error', () => {
+  let conversationId = '';
+
+  test.beforeEach(async ({ request }) => {
+    conversationId = await createConversation(request, `${AUTOTEST_PREFIX}client-telemetry-${Date.now()}`);
+  });
+
+  test.afterEach(async ({ request }) => {
+    if (conversationId !== '') await deleteConversation(request, conversationId);
+  });
+
+  test('reaches the report route once, with no conversation text', async ({ page }) => {
+    const reports = await interceptReports(page);
+    await page.route(new RegExp(`/elitea_core/messages/prompt_lib/${DEFAULT_PROJECT_ID}/${conversationId}\\b`), (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            { id: '9201', uid: '00000000-0000-4000-8000-000000002460', role: 'user', content: CONVERSATION_TEXT, conversation_id: conversationId, created_at: '2026-12-07T10:00:00Z' },
+            // Not text: the renderer throws while React renders it.
+            { id: '9202', uid: '00000000-0000-4000-8000-000000002461', role: 'assistant', content: { text: CONVERSATION_TEXT }, conversation_id: conversationId, created_at: '2026-12-07T10:00:01Z', metadata: {} },
+          ],
+          total: 2,
+          page: 0,
+          page_size: 50,
+          total_pages: 1,
+        }),
+      }),
+    );
+    await page.route(/\/elitea_core\/message_traces\/prompt_lib\//, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rows: [], total: 0 }) }),
+    );
+
+    await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
+    await expect(page.getByRole('alert').first()).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => reports.length, { timeout: 15_000 }).toBe(1);
+
+    const sent = bodyOf(reports[0]);
+    const raw = JSON.stringify(sent);
+    expect(raw).not.toContain(CONVERSATION_TEXT);
+    expect(raw).not.toContain(conversationId);
+    expect(sent['platform']).toBe('web');
+    expect(String(sent['route'] ?? '')).not.toContain('?');
+  });
+});
+
+test('an uncaught error becomes one scrubbed report', async ({ page }) => {
+  const reports = await interceptReports(page);
 
   const settingsRead = page.waitForResponse('**/elitea_core/platform_settings/prompt_lib*');
   await page.goto(`${BASE_URL}/`);
@@ -41,7 +109,7 @@ test('an uncaught error becomes one scrubbed report', async ({ page }) => {
     expect(reports.length).toBeGreaterThan(0);
   }).toPass({ timeout: 15_000 });
 
-  const sent = reports[0]?.postDataJSON() as Record<string, unknown>;
+  const sent = bodyOf(reports[0]);
   expect(sent['error_class']).toBe('TypeError');
   expect(sent['platform']).toBe('web');
   const raw = JSON.stringify(sent);
@@ -59,5 +127,5 @@ test('an uncaught error becomes one scrubbed report', async ({ page }) => {
     }, 0);
   });
   await expect.poll(() => reports.length, { timeout: 15_000 }).toBe(before + 1);
-  expect((reports.at(-1)?.postDataJSON() as Record<string, unknown>)['error_class']).toBe('RangeError');
+  expect(bodyOf(reports.at(-1))['error_class']).toBe('RangeError');
 });

@@ -2042,8 +2042,8 @@ the level is not `off` (README, "Crash reports").
 
 | Command | Arguments | Result |
 | --- | --- | --- |
-| `telemetry_level` | — | `"off"`, `"errors"` or `"errors_and_performance"`: the desktop policy's `client_telemetry` with the person's choice applied (`forbidden` or no policy is `off`). |
-| `telemetry_set_level` | `{level}` | the effective level after saving the person's choice (`off`, `errors`, `errors_and_performance`), which the policy may cap. Rejects another string. |
+| `telemetry_level` | — | `{level, locked}`: `level` is `"off"`, `"errors"` or `"errors_and_performance"`, from the desktop policy's `client_telemetry`, the managed `telemetry_level` and the person's choice (`forbidden` or no policy is `off`); `locked` is `"forbidden"`, `"required"`, `"managed"` (the Settings control is shown locked, with that reason) or `null`. |
+| `telemetry_set_level` | `{level}` | the new `{level, locked}` after saving the person's choice (`off`, `errors`, `errors_and_performance`), which the policy may cap. Rejects another string, and any change while `locked` is set. |
 | `telemetry_webview_error` | `{report}` | `null`. Keeps the report, scrubbed, as the latest webview error. Sends nothing: the web reporter already sent it. |
 
 ## Context compaction settings (`src/compaction_settings.rs`, `src/d0/idle.rs`)

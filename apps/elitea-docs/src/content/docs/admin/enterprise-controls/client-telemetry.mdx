@@ -123,10 +123,12 @@ When the level is `errors`, the next start sends each dump that was not sent yet
 
 | Desktop policy | Level |
 | --- | --- |
-| `forbidden`, or no policy received yet | `off`, whatever the person chose |
-| `default_off` | `off` until the person turns it on; then their choice, at most the policy's level |
-| `default_on` | the policy's level until the person turns it off; their choice never exceeds the policy's level |
-| `required` | the policy's level; the person cannot turn it off |
+| `forbidden`, or no policy received yet | `off`, whatever the person or the device management chose |
+| `default_off` | the managed `telemetry_level` when the device management set one; otherwise `off` until the person turns it on, then their choice, at most the policy's level |
+| `default_on` | the managed `telemetry_level` when set; otherwise the policy's level until the person turns it off, their choice never above the policy's level |
+| `required` | the policy's level; neither the person nor the device management can turn it off |
+
+When the level comes from `forbidden`, `required` or a managed value, the app's level control is locked and says why ([Client telemetry level](/admin/managed-devices#client-telemetry-level) on a Mac).
 
 ## Content security policy reports
 

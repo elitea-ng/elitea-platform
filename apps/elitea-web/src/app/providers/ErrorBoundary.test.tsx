@@ -5,15 +5,13 @@ import type { Mock, MockInstance } from 'vitest';
 
 import { http as mswHttp, HttpResponse } from 'msw';
 
+import { configureGeneratedClient } from '@/shared/api/generated/mutator';
 import { createHttpClient } from '@/shared/api/http';
 import { resetSupportRefForTests } from '@/shared/api/supportRef';
+import { configureClientTelemetry } from '@/shared/telemetry';
 import { server } from '@/test/setup';
 
-import { reportClientError } from '@/shared/telemetry';
-
 import { AppErrorBoundary } from './ErrorBoundary';
-
-vi.mock('@/shared/telemetry', () => ({ reportClientError: vi.fn() }));
 
 function Bomb(): never {
   throw new Error('boom from a child component');
@@ -166,17 +164,40 @@ describe('AppErrorBoundary', () => {
       clock.mockRestore();
     }
   });
-  it('hands a caught render error to the client error reporter (ADR-0058 E9.3)', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const boom = new Error('render failed');
-    function Thrower(): never {
-      throw boom;
+  it('reports a caught render error once, scrubbed, to the report route (ADR-0058 E9.3)', async () => {
+    // The real location for the requests (the beforeEach stub has no origin).
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    let settingsRead = false;
+    const posted: unknown[] = [];
+    server.use(
+      mswHttp.get('*/api/v2/elitea_core/platform_settings/prompt_lib', () => {
+        settingsRead = true;
+        return HttpResponse.json({ client_telemetry: { policy: 'default_on', level: 'errors' } });
+      }),
+      mswHttp.post('*/api/v2/telemetry/client', async ({ request }) => {
+        posted.push(await request.json());
+        return HttpResponse.json({ accepted: true }, { status: 202 });
+      }),
+    );
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    configureClientTelemetry();
+    await waitFor(() => expect(settingsRead).toBe(true));
+    // The level is applied when the settings answer resolves.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    function Leaky(): never {
+      throw new TypeError('render failed for https://app.example.com/chat/7?q=private-text in /Users/alice/app.ts');
     }
     render(
       <AppErrorBoundary>
-        <Thrower />
+        <Leaky />
       </AppErrorBoundary>,
     );
-    expect(reportClientError).toHaveBeenCalledWith(boom, expect.objectContaining({ source: 'boundary' }));
+
+    await waitFor(() => expect(posted).toHaveLength(1));
+    const body = JSON.stringify(posted[0]);
+    expect(body).toContain('TypeError');
+    expect(body).not.toContain('private-text');
+    expect(body).not.toContain('alice');
   });
 });

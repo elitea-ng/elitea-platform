@@ -302,11 +302,38 @@ impl Level {
     }
 }
 
+/// Why the Settings control is locked: the policy forbids or requires
+/// reporting, or the device management set the level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Locked {
+    Forbidden,
+    Required,
+    Managed,
+}
+
+/// The effective level and whether the person may change it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct Resolved {
+    pub level: Level,
+    /// `None`: the person's choice applies; otherwise why it does not.
+    pub locked: Option<Locked>,
+}
+
 /// The level from the stored `client_policy` (its `client_telemetry`, the
-/// desktop kind's entry) and the person's saved choice. An unknown policy
-/// reads as `forbidden`, an unknown level as `errors`.
+/// desktop kind's entry), the device management's `telemetry_level`
+/// (`managed::telemetry_level`) and the person's saved choice, in the order
+/// of the client-core resolver: `forbidden` first (nothing turns it on, a
+/// managed level included), then `required`, then the managed level (it
+/// beats the person's choice), then the choice capped at the policy's level,
+/// then the policy's default. An unknown policy reads as `forbidden`, an
+/// unknown level as `errors`, an unknown managed value as unset.
 #[must_use]
-pub fn resolve_level(client_policy: Option<&Value>, choice: Option<&str>) -> Level {
+pub fn resolve(
+    client_policy: Option<&Value>,
+    managed: Option<&str>,
+    choice: Option<&str>,
+) -> Resolved {
     let entry = client_policy.and_then(|p| p.get("client_telemetry"));
     let policy = entry
         .and_then(|e| e.get("policy"))
@@ -318,14 +345,44 @@ pub fn resolve_level(client_policy: Option<&Value>, choice: Option<&str>) -> Lev
         .and_then(Level::parse)
         .filter(|l| *l != Level::Off)
         .unwrap_or(Level::Errors);
+    let locked = |level, why| Resolved {
+        level,
+        locked: Some(why),
+    };
     match policy {
-        "required" => level,
-        "default_on" | "default_off" => match choice.and_then(Level::parse) {
-            Some(chosen) => chosen.min(level),
-            None if policy == "default_on" => level,
-            None => Level::Off,
-        },
-        _ => Level::Off,
+        "required" => locked(level, Locked::Required),
+        "default_on" | "default_off" => {
+            if let Some(managed) = managed.and_then(Level::parse) {
+                return locked(managed, Locked::Managed);
+            }
+            let level = match choice.and_then(Level::parse) {
+                Some(chosen) => chosen.min(level),
+                None if policy == "default_on" => level,
+                None => Level::Off,
+            };
+            Resolved {
+                level,
+                locked: None,
+            }
+        }
+        _ => locked(Level::Off, Locked::Forbidden),
+    }
+}
+
+/// [`resolve`]'s level alone.
+#[cfg(test)]
+#[must_use]
+pub fn resolve_level(
+    client_policy: Option<&Value>,
+    managed: Option<&str>,
+    choice: Option<&str>,
+) -> Level {
+    resolve(client_policy, managed, choice).level
+}
+
+impl serde::Serialize for Level {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -568,21 +625,27 @@ impl WebviewErrors {
 
 // ---- commands ------------------------------------------------------------
 
-/// The effective level for this device (the stored policy and the saved
-/// choice); `off` while either cannot be read.
-fn current_level(auth: &crate::auth::AuthService) -> Level {
+/// The effective level for this device (the stored policy, the managed
+/// level and the saved choice); `off` while the policy cannot be read.
+fn current(auth: &crate::auth::AuthService) -> Resolved {
     let choice = auth
         .settings_files()
         .settings()
         .ok()
         .and_then(|s| s.telemetry_level);
-    resolve_level(auth.stored_policy().as_ref(), choice.as_deref())
+    resolve(
+        auth.stored_policy().as_ref(),
+        crate::managed::telemetry_level().as_deref(),
+        choice.as_deref(),
+    )
 }
 
-/// `telemetry_level`: the effective level, as the web reporter reads it.
+/// `telemetry_level`: the effective level and whether the Settings control
+/// is locked (`{level, locked}`, `locked` one of `forbidden`, `required`,
+/// `managed`, or `null`), as the web reporter and the Settings control read it.
 #[tauri::command]
-pub fn telemetry_level(state: tauri::State<'_, crate::commands::AppState>) -> String {
-    current_level(&state.auth).as_str().to_owned()
+pub fn telemetry_level(state: tauri::State<'_, crate::commands::AppState>) -> Resolved {
+    current(&state.auth)
 }
 
 /// `telemetry_set_level`: save the person's choice (`off`, `errors`,
@@ -591,20 +654,27 @@ pub fn telemetry_level(state: tauri::State<'_, crate::commands::AppState>) -> St
 ///
 /// # Errors
 ///
-/// Another level string, or the settings file could not be written.
+/// Another level string, a locked level (the policy forbids or requires
+/// reporting, or the device management set it), or the settings file could
+/// not be written.
 #[tauri::command]
 pub fn telemetry_set_level(
     state: tauri::State<'_, crate::commands::AppState>,
     level: String,
-) -> Result<String, crate::error::HostError> {
+) -> Result<Resolved, crate::error::HostError> {
     let chosen = Level::parse(&level).ok_or_else(|| {
         crate::error::HostError::Internal(format!("unknown telemetry level {level:?}"))
     })?;
+    if let Some(why) = current(&state.auth).locked {
+        return Err(crate::error::HostError::Internal(format!(
+            "the telemetry level is locked ({why:?})"
+        )));
+    }
     let files = state.auth.settings_files();
     let mut settings = files.settings()?;
     settings.telemetry_level = Some(chosen.as_str().to_owned());
     files.save_settings(&settings)?;
-    Ok(current_level(&state.auth).as_str().to_owned())
+    Ok(current(&state.auth))
 }
 
 /// `telemetry_webview_error`: keep the webview's latest scrubbed report.
@@ -620,7 +690,7 @@ pub async fn upload_at_start(
     http: crate::net::SharedHttp,
     data_dir: PathBuf,
 ) {
-    let level = current_level(&auth);
+    let level = current(&auth).level;
     if level == Level::Off {
         return;
     }
