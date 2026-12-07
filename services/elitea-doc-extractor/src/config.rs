@@ -16,8 +16,11 @@
 //! | `ELITEA_EXTRACTOR_SLOT_WAIT_MILLIS` | the longest a further request waits for a slot before `RESOURCE_EXHAUSTED`; separate from the extraction timeout, so queueing is never reported as exhaustion | `600000` (10 min) |
 //! | `RUST_LOG` | log filter (stderr) | `info` |
 //!
-//! There is no network setting: the process opens no connection, and it
-//! exports no spans (the sidecar crate's telemetry is not linked).
+//! The only network setting is span export (ADR-0058 E8.5): the
+//! OpenTelemetry variables `OTEL_EXPORTER_OTLP_ENDPOINT` (or
+//! `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`), `OTEL_SDK_DISABLED` and the
+//! sampler's. With no endpoint the process creates no exporter and opens no
+//! connection.
 //!
 //! MEMORY. Extraction expands a document several times over in memory. When
 //! the process runs under a cgroup v2 memory limit, the input cap is lowered

@@ -70,6 +70,7 @@ import type {
   ListAnalyticsAgentsParams,
   ListAnalyticsToolsParams,
   ListAnalyticsUsersParams,
+  N400Response,
   N401Response,
   N403Response,
   N500Response,
@@ -572,6 +573,11 @@ export type getAnalyticsUserDetailResponse200 = {
   status: 200;
 };
 
+export type getAnalyticsUserDetailResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
 export type getAnalyticsUserDetailResponse401 = {
   data: N401Response;
   status: 401;
@@ -587,7 +593,9 @@ export type getAnalyticsUserDetailResponseSuccess =
     headers: Headers;
   };
 export type getAnalyticsUserDetailResponseError = (
-  getAnalyticsUserDetailResponse401 | getAnalyticsUserDetailResponse403
+  | getAnalyticsUserDetailResponse400
+  | getAnalyticsUserDetailResponse401
+  | getAnalyticsUserDetailResponse403
 ) & {
   headers: Headers;
 };
@@ -623,6 +631,13 @@ export const getGetAnalyticsUserDetailUrl = (
  * `params.set('user_id', String(userId))`) — so the SPA's detail calls
  * DO receive the detail envelope. Without user_id the handler falls
  * through to the {items} list shape.
+ *
+ * The detail (ADR-0058 E10.6) is the person's own activity in the
+ * window: model calls per UTC day, the tools run for them, the agents
+ * their calls were made for, and their display name. A dimension this
+ * deployment did not record for the window is stated with a false
+ * `*_dimension_available` flag and no list key, never as an empty list.
+ * A `user_id` that is not a positive integer answers 400 `bad_user_id`.
  * @summary Detailed analytics for a specific user within a project
  */
 export const getAnalyticsUserDetail = async (
@@ -651,7 +666,7 @@ export const getGetAnalyticsUserDetailQueryKey = (
 
 export const getGetAnalyticsUserDetailQueryOptions = <
   TData = Awaited<ReturnType<typeof getAnalyticsUserDetail>>,
-  TError = N401Response | N403Response,
+  TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
   params?: GetAnalyticsUserDetailParams,
@@ -692,11 +707,12 @@ export const getGetAnalyticsUserDetailQueryOptions = <
 export type GetAnalyticsUserDetailQueryResult = NonNullable<
   Awaited<ReturnType<typeof getAnalyticsUserDetail>>
 >;
-export type GetAnalyticsUserDetailQueryError = N401Response | N403Response;
+export type GetAnalyticsUserDetailQueryError =
+  N400Response | N401Response | N403Response;
 
 export function useGetAnalyticsUserDetail<
   TData = Awaited<ReturnType<typeof getAnalyticsUserDetail>>,
-  TError = N401Response | N403Response,
+  TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
   params: undefined | GetAnalyticsUserDetailParams,
@@ -724,7 +740,7 @@ export function useGetAnalyticsUserDetail<
 };
 export function useGetAnalyticsUserDetail<
   TData = Awaited<ReturnType<typeof getAnalyticsUserDetail>>,
-  TError = N401Response | N403Response,
+  TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
   params?: GetAnalyticsUserDetailParams,
@@ -752,7 +768,7 @@ export function useGetAnalyticsUserDetail<
 };
 export function useGetAnalyticsUserDetail<
   TData = Awaited<ReturnType<typeof getAnalyticsUserDetail>>,
-  TError = N401Response | N403Response,
+  TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
   params?: GetAnalyticsUserDetailParams,
@@ -776,7 +792,7 @@ export function useGetAnalyticsUserDetail<
 
 export function useGetAnalyticsUserDetail<
   TData = Awaited<ReturnType<typeof getAnalyticsUserDetail>>,
-  TError = N401Response | N403Response,
+  TError = N400Response | N401Response | N403Response,
 >(
   projectId: string,
   params?: GetAnalyticsUserDetailParams,

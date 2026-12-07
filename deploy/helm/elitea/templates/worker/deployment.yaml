@@ -357,6 +357,11 @@ spec:
               {{- end }}
             - name: RUST_LOG
               value: {{ $x.logLevel | quote }}
+            # Span export (ADR-0058 E8.5): the worker's collector setting,
+            # through the pod's network namespace the two containers share.
+            # One span per Extract call, never a log line or document text;
+            # with no collector, OTEL_SDK_DISABLED and no exporter at all.
+            {{- include "elitea.otelEnv" . | trim | nindent 12 }}
           # timeoutSeconds covers the probe's own 2 s answer budget plus the
           # exec start-up (values.yaml, worker.extractor.probes). The probe
           # runs as this container's uid, which the service serves

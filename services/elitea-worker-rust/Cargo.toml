@@ -51,6 +51,8 @@ elitea-model-rpc = { path = "../../libs/rust/model-rpc" }
 # MCP tool categories: elitea.runtime.v1 services on the same listener and
 # channel (#1359 U5).
 elitea-platform-rpc = { path = "../../libs/rust/platform-rpc" }
+# The trace-context layer of the worker's gRPC clients (ADR-0058 E8.6a2).
+elitea-trace-grpc = { path = "../../libs/rust/trace-grpc" }
 # The pure agent runtime shared with the desktop host (ADR-0029). Its own
 # serde_json uses default features; its digests are order-explicit
 # (`canonical`), so neither this crate's `arbitrary_precision` nor a

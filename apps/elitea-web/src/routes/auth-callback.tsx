@@ -25,7 +25,7 @@ import { useEffect, useState } from 'react';
 
 import { completeAuthCallback, createVerifySession } from '@/shared/api/auth';
 import { createHttpClient } from '@/shared/api/http';
-import { getConfig } from '@/shared/config';
+import { clientTraceContextEnabled, getConfig } from '@/shared/config';
 import { t } from '@/shared/i18n';
 
 import { pickParams } from './-search/params';
@@ -58,7 +58,7 @@ function AuthCallbackPage() {
     // No `reauthenticate`: a re-auth-capable client would open a re-auth
     // popup from inside THIS popup (verify-session.ts's own guard throws
     // if misconfigured — this call site must never trip it).
-    const client = createHttpClient({ baseUrl: config.config.vite_server_url });
+    const client = createHttpClient({ baseUrl: config.config.vite_server_url, tracingEnabled: clientTraceContextEnabled() });
     const verifySession = createVerifySession(client);
     const search = authState ? `?auth_state=${encodeURIComponent(authState)}` : '';
 

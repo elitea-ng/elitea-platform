@@ -738,6 +738,7 @@ export default function table(ctx) {
           VITE_SOCKET_SERVER: "",
           VITE_SOCKET_PATH: "/socket.io",
           VITE_PUBLIC_PROJECT_ID: d("VITE_PUBLIC_PROJECT_ID", "99"),
+          VITE_CLIENT_TRACE_CONTEXT: d("VITE_CLIENT_TRACE_CONTEXT", "false"),
           ELITEA_WEB_CONFIG_JS: path.join(web, "html", "config.js"),
         },
         setup: "mkdir -p html/docs tmp/body tmp/proxy tmp/fastcgi tmp/uwsgi tmp/scgi",

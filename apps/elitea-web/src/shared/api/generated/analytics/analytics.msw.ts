@@ -240,93 +240,24 @@ export const getGetAnalyticsUserDetailResponseAnalyticsDetailEnvelopeMock = (
   overrideResponse: Partial<AnalyticsDetailEnvelope> = {},
 ): AnalyticsDetailEnvelope => ({
   ...{
-    entity_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    kpis: faker.helpers.arrayElement([
+    entity_name: "Ada Lovelace",
+    agent_dimension_available: false,
+    tool_dimension_available: true,
+    tools: [
       {
-        ai_active_users: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        active_project_members: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        total_project_users: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        adoption_rate: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        llm_calls: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        total_tokens: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        unique_users: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        tool_runs: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        chat_msgs: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        agent_runs: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        total_cost: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
+        toolkit_id: "3",
+        toolkit_name: "",
+        tool_name: "list_issues",
+        run_count: 2,
+        error_count: 0,
+        avg_duration_ms: 200,
+        error_rate: 0,
       },
-      undefined,
-    ]),
-    users: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({})),
-      undefined,
-    ]),
-    agents: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({})),
-      undefined,
-    ]),
-    tool_dimension_available: faker.helpers.arrayElement([
-      faker.datatype.boolean(),
-      undefined,
-    ]),
-    tools: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        toolkit_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        toolkit_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        run_count: faker.number.int(),
-        error_count: faker.number.int(),
-        avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
-        error_rate: faker.number.float({ fractionDigits: 2 }),
-      })),
-      undefined,
-    ]),
-    daily_usage: Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({})),
+    ],
+    daily_usage: [
+      { date: "2026-08-19", llm: 0, tool: 1 },
+      { date: "2026-08-20", llm: 2, tool: 1 },
+    ],
   },
   ...overrideResponse,
 });
@@ -388,93 +319,24 @@ export const getGetAnalyticsToolDetailResponseAnalyticsDetailEnvelopeMock = (
   overrideResponse: Partial<AnalyticsDetailEnvelope> = {},
 ): AnalyticsDetailEnvelope => ({
   ...{
-    entity_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    kpis: faker.helpers.arrayElement([
+    entity_name: "Ada Lovelace",
+    agent_dimension_available: false,
+    tool_dimension_available: true,
+    tools: [
       {
-        ai_active_users: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        active_project_members: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        total_project_users: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        adoption_rate: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        llm_calls: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        total_tokens: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        unique_users: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        tool_runs: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        chat_msgs: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        agent_runs: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        total_cost: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
+        toolkit_id: "3",
+        toolkit_name: "",
+        tool_name: "list_issues",
+        run_count: 2,
+        error_count: 0,
+        avg_duration_ms: 200,
+        error_rate: 0,
       },
-      undefined,
-    ]),
-    users: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({})),
-      undefined,
-    ]),
-    agents: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({})),
-      undefined,
-    ]),
-    tool_dimension_available: faker.helpers.arrayElement([
-      faker.datatype.boolean(),
-      undefined,
-    ]),
-    tools: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        toolkit_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        toolkit_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        run_count: faker.number.int(),
-        error_count: faker.number.int(),
-        avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
-        error_rate: faker.number.float({ fractionDigits: 2 }),
-      })),
-      undefined,
-    ]),
-    daily_usage: Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({})),
+    ],
+    daily_usage: [
+      { date: "2026-08-19", llm: 0, tool: 1 },
+      { date: "2026-08-20", llm: 2, tool: 1 },
+    ],
   },
   ...overrideResponse,
 });
@@ -548,93 +410,24 @@ export const getGetAnalyticsAgentDetailResponseAnalyticsDetailEnvelopeMock = (
   overrideResponse: Partial<AnalyticsDetailEnvelope> = {},
 ): AnalyticsDetailEnvelope => ({
   ...{
-    entity_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    kpis: faker.helpers.arrayElement([
+    entity_name: "Ada Lovelace",
+    agent_dimension_available: false,
+    tool_dimension_available: true,
+    tools: [
       {
-        ai_active_users: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        active_project_members: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        total_project_users: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        adoption_rate: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        llm_calls: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        total_tokens: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        unique_users: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        tool_runs: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        chat_msgs: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        agent_runs: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
-        total_cost: faker.helpers.arrayElement([
-          faker.number.float({ fractionDigits: 2 }),
-          undefined,
-        ]),
+        toolkit_id: "3",
+        toolkit_name: "",
+        tool_name: "list_issues",
+        run_count: 2,
+        error_count: 0,
+        avg_duration_ms: 200,
+        error_rate: 0,
       },
-      undefined,
-    ]),
-    users: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({})),
-      undefined,
-    ]),
-    agents: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({})),
-      undefined,
-    ]),
-    tool_dimension_available: faker.helpers.arrayElement([
-      faker.datatype.boolean(),
-      undefined,
-    ]),
-    tools: faker.helpers.arrayElement([
-      Array.from(
-        { length: faker.number.int({ min: 1, max: 10 }) },
-        (_, i) => i + 1,
-      ).map(() => ({
-        toolkit_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        toolkit_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-        run_count: faker.number.int(),
-        error_count: faker.number.int(),
-        avg_duration_ms: faker.number.float({ fractionDigits: 2 }),
-        error_rate: faker.number.float({ fractionDigits: 2 }),
-      })),
-      undefined,
-    ]),
-    daily_usage: Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({})),
+    ],
+    daily_usage: [
+      { date: "2026-08-19", llm: 0, tool: 1 },
+      { date: "2026-08-20", llm: 2, tool: 1 },
+    ],
   },
   ...overrideResponse,
 });

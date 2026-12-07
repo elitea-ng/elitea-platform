@@ -159,10 +159,12 @@ describe('useAnalyticsUserDetailQuery (API-010) — the one baseline detail call
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useAnalyticsUserDetailQuery('7', 'u1', RANGE), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(capturedSearch).toBe('?user_id=u1');
-    // No date_from/date_to — GetAnalyticsUserDetailParams has no such field
-    // (see useAnalytics.ts's header: the detail branch never reads them).
-    expect(capturedSearch).not.toContain('date_from');
+    // user_id selects the detail branch; the selected range travels with it
+    // (issue 2478: without it the server answered its default window).
+    const params = new URLSearchParams(capturedSearch);
+    expect(params.get('user_id')).toBe('u1');
+    expect(params.get('date_from')).toBe(RANGE.dateFrom);
+    expect(params.get('date_to')).toBe(RANGE.dateTo);
   });
 
   it('does not fire until both projectId and userId are defined', () => {

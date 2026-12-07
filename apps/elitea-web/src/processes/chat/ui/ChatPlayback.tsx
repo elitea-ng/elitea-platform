@@ -22,12 +22,12 @@ import { useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
-import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 
 import { conversationApi } from '@/entities/conversation';
 import { PlaybackChatBox } from '@/features/chat-messages';
 import { t } from '@/shared/i18n';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { useSelectedProject } from '@/widgets/app-shell';
 
 export interface ChatPlaybackProps {
@@ -81,21 +81,11 @@ export function ChatPlayback({ conversationId }: ChatPlaybackProps): ReactNode {
         {...(projectId !== undefined ? { projectId } : {})}
         toastError={setErrorMessage}
       />
-      {/* A local Snackbar: this app has no global toast host. */}
-      <Snackbar
-        open={errorMessage !== undefined}
-        autoHideDuration={6000}
+      {/* A local toast: this app has no global toast host. */}
+      <ErrorToast
+        message={errorMessage}
         onClose={() => setErrorMessage(undefined)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-      >
-        <Alert
-          severity="error"
-          onClose={() => setErrorMessage(undefined)}
-          variant="filled"
-        >
-          {errorMessage}
-        </Alert>
-      </Snackbar>
+      />
     </Box>
   );
 }

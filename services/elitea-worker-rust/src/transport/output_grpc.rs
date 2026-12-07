@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use elitea_trace_grpc::TraceClient;
 use prost::Message;
 use ring::digest;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot, watch};
@@ -169,7 +170,8 @@ impl TonicOutputStream {
             .metadata_mut()
             .insert("x-elitea-producer-id", producer);
 
-        let mut client = ExecutionOutputServiceClient::new(channel)
+        // A span per stream, its trace context on the request (ADR-0058 E8.6a2).
+        let mut client = ExecutionOutputServiceClient::new(TraceClient::new(channel))
             .max_encoding_message_size(config.max_frame_bytes)
             .max_decoding_message_size(MAX_ACK_BYTES);
         let response = client

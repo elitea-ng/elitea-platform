@@ -14,6 +14,8 @@ testing = ["tonic/server", "tonic/router", "dep:tokio", "dep:tokio-stream"]
 
 [dependencies]
 bytes = "1.12.1"
+# The trace-context layer of every internal gRPC client (ADR-0058 E8.6a2).
+elitea-trace-grpc = { path = "../trace-grpc" }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 prost = "0.14.4"
 # No TLS feature here: the caller builds the mutual-TLS `Channel` with the

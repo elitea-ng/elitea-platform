@@ -2,8 +2,10 @@
 #
 # elitea-doc-extractor (ADR-0030 I1): the document extraction sidecar of the
 # Rust indexing worker. One binary on a distroless base; it serves
-# elitea.extract.v1 on a Unix socket in a directory shared with the worker
-# and opens no network connection of its own. No shell, no Python.
+# elitea.extract.v1 on a Unix socket in a directory shared with the worker.
+# Its one network client is the OTLP span exporter, which exists only while
+# the deployment names a collector (ADR-0058 E8.5); without one it opens no
+# network connection. No shell, no Python.
 #
 # Build from the repository root (the context must be the root: the build
 # script compiles libs/proto/elitea/extract/v1, and libs/rust holds the path
@@ -17,7 +19,8 @@
 # them in step.
 
 # Debian 13 (trixie) throughout (#1094). The runtime keeps glibc and CA roots
-# and has NO system OpenSSL; this binary links no TLS at all. libgcc_s comes
+# and has NO system OpenSSL; the span exporter's TLS is rustls, linked
+# into the binary. libgcc_s comes
 # from distroless cc-debian13 with its package record and licence, as the
 # engines' images do.
 FROM gcr.io/distroless/cc-debian13:nonroot AS runtime-cc

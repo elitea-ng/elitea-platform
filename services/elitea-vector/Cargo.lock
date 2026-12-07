@@ -516,12 +516,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-trace-grpc"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "http-body",
+ "opentelemetry",
+ "pin-project-lite",
+ "tower",
+ "tracing",
+ "tracing-opentelemetry",
+]
+
+[[package]]
 name = "elitea-vector"
 version = "0.1.0"
 dependencies = [
  "arc-swap",
  "async-trait",
  "elitea-engine-sidecar",
+ "elitea-trace-grpc",
  "elitea-vector-index",
  "futures-util",
  "moka",

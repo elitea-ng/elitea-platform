@@ -704,6 +704,8 @@ services:
       # app installs its no-op socket client.
       VITE_SOCKET_SERVER: ""
       VITE_SOCKET_PATH: "/socket.io"
+      # "true" sends W3C trace context from the browser (ADR-0058 E8.13a); off by default.
+      VITE_CLIENT_TRACE_CONTEXT: "${VITE_CLIENT_TRACE_CONTEXT:-false}"
       # NOT "1", for the reason docker-compose.standalone-full.yml gives at its
       # elitea-web service: the SPA treats the selected project as PUBLIC when
       # it equals this value, and the working project a developer uses here is
