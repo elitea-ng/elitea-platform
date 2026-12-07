@@ -1596,7 +1596,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// contact mail dispatcher and deleted once its mail was sent or its
 	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
 	// only. No permission.
-	require.EqualValues(t, 339, Head(shared))
+	//
+	// 341: shared/0341_security_signal_notification_cursor.sql, the table
+	// elitea_runtime.security_signal_notification_cursor (one row, the
+	// high-water mark of the notification dispatcher, seeded at migration
+	// time) and the index security_signals_recorded_id on (recorded_at, id)
+	// that the dispatcher's poll reads, skipped on a corpus without the
+	// ledger (issue 2671, ADR-0058 E5.6b). 0340 belongs to other open work.
+	// No permission.
+	require.EqualValues(t, 341, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

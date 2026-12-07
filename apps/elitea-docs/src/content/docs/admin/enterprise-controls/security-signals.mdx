@@ -35,6 +35,28 @@ A signal's `signal_id` is the event id of its audit envelope. The detail respons
 - the run, conversation and trace ids, so you can follow the evidence
 - for a signal derived by a correlation rule, the ids of the signals that triggered it, in `contributing_signal_ids`
 
+### Counts over time
+
+`GET /api/v2/admin/security_signals/aggregates` (central, `security.signals.view`) and `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}/aggregates` (that project only, for its admins) return counts for a time range:
+
+- a series of counts per time bucket, by category and severity
+- the projects, agents and sources with the most signals (the top 10 of each)
+- the number of `high` and `critical` signals in the range
+
+The range is `since` to `until` (RFC 3339). By default it is the 24 hours before now, and it can be at most 90 days. The `bucket` is one of `15m`, `1h` (the default), `6h` or `1d`; any other value falls back to `1h`. On the central route, `project_id` narrows the counts to one project (`0` is the platform's own signals). The project route takes no `project_id`: it counts its own project only.
+
+### Look up a notice reference
+
+When the platform refuses a request, the notice the person sees carries a reference: 32 hexadecimal characters. Many equal refusals in a short time are folded into one window, and each folded refusal still gets its own reference. To see what a reference points at, use `GET /api/v2/admin/security_signals/references/{reference}` (central) or `GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}/references/{reference}` (one project). The answer says what the reference resolved to:
+
+| `resolved_to` | Meaning |
+| --- | --- |
+| `signal` | The refusal is its own signal, returned in `signal`. |
+| `window_summary` | The refusal was folded into a window that has closed. `signal` is the window's summary signal and `window` holds its count and times. |
+| `open_window` | The refusal was folded into a window that is still open. `window` holds the count so far; the summary is written when the window closes. |
+
+An unknown reference, an expired one (its window was deleted by retention) and a reference of another project all get the same `404` answer. A signal's event id is not a reference: the route refuses it with `400` before it looks anything up.
+
 ### What a read never shows
 
 The ledger holds no content and no user ids. In a response, a person (as actor, target or provenance author) appears only as a subject surrogate. These routes return the surrogate as stored and never resolve it. Turning a surrogate back into a person is a separate, audited action that needs `security.signals.reidentify`. Reads change nothing, so they write no admin audit row.
@@ -54,4 +76,14 @@ A route's channels are `bell`, `email`, `email_digest` and `web_push`. `mobile_p
 
 A route can narrow itself to certain categories or projects. Its recipients are one of three kinds: the holders of a permission, the holders of named administration roles, or named users. A suspended user never receives notifications, and neither does a platform principal (a role the built-in record marks unassignable, such as the legacy `system` role). The default route can be edited but not disabled, and it always keeps the floor types and the derived signals. When a user account is deleted, that user is removed from every route that names them, along with their delivery records.
 
-The route editor in the admin console and the delivery itself (the bell, the e-mail and the hourly cap) arrive in later releases. In this release the route store and its matching are in place, and nothing is sent yet.
+### Bell delivery and the rate cap
+
+Every replica of elitea-main checks the ledger every 5 seconds for new signals, and one replica at a time does the work. Each new signal is matched against the routes. For a route that lists the `bell` channel, each recipient gets one notification in the in-app bell (see [Notifications](/menus/settings/notifications)). A signal is never notified twice to the same recipient by the same route, even after a restart or when two replicas run at once. Signals that were already in the ledger when you upgraded are not notified.
+
+The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only when that person can still be named. If the person's account was erased, or is waiting to be erased, the notification says "a person". A recipient who holds `security.signals.view` gets a link to the signal in the admin console. Anyone else named on a route gets the signal's project and no link to the central view.
+
+The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour, which links to the signal list. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
+
+To run a delivery pass at once, for example while you investigate a missed notification, call `POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run` (needs `platform.operations.manage`). It runs the same pass as the background loop and returns counts only: the signals examined, the notifications and notices written, and the deliveries suppressed.
+
+E-mail, the digest, web push and mobile push delivery, and the route editor in the admin console, arrive in later releases. A route that lists only those channels sends nothing yet.

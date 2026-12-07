@@ -14,6 +14,7 @@ import { createStorage } from '@/shared/lib/storage';
 import type { NormalizedNotification } from '../api/normalize';
 import { parseNotificationMessage } from './routes';
 import { runFinishedText } from './runFinished';
+import { securitySignalText } from './securitySignal';
 
 const KEY = 'desktop.systemNotifications';
 
@@ -64,6 +65,7 @@ function kindTitle(eventType: string): string {
  */
 export function systemNoticeText(notification: NormalizedNotification): { readonly title: string; readonly body: string } {
   if (notification.eventType === 'run_finished') return runFinishedText(notification.meta?.outcome);
+  if (notification.eventType === 'security_signal') return securitySignalText(notification.meta);
   const body = parseNotificationMessage(notification.meta?.message)
     .map((segment) => segment.text)
     .join('');

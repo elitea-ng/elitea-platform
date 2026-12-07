@@ -401,6 +401,7 @@ func actionRows() []Action {
 		// Answers 405: maintenance is authored in the Maintenance section.
 		put(admin("/maintenance/{mode}"), PlatformMaintenanceManage),
 		post(admin("/background_jobs/administration/pat_expiry_notices:run"), PlatformOperationsManage),
+		post(admin("/background_jobs/administration/security_signal_notifications:run"), PlatformOperationsManage),
 		post(admin("/background_jobs/administration/{kind}/{jobID}:cancel"), PlatformOperationsManage),
 		put(admin("/platform_routines/administration/{id}"), ConfigurationSchedulingSchedulesEdit),
 		put(admin("/native_clients/administration/{clientID}"), ConfigurationNativeClients),

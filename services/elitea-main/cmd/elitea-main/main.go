@@ -469,6 +469,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalAddressSweeper()
+	// The notification delivery engine of the signal routes (ADR-0058
+	// E5.6b): joined before the pool closes, like the window sweeper. The
+	// router's run-now route runs the same dispatcher.
+	signalNotifier, stopSignalNotifier, err := startSignalNotificationDispatcher(ctx, pool, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSignalNotifier()
 	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
 	// after pool.Close, so its final drain runs after the HTTP servers
 	// stopped and before the pool closes. The request-path producers (E2.x,
@@ -3319,6 +3327,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
+		// The notification dispatcher, for the operator's run-now (E5.6b).
+		SecuritySignalNotifier: notificationRunner(signalNotifier),
 		// The access refusal signals of the request path (ADR-0058 E2.6a
 		// access.authz_denied, E2.9 access.escalation_refused).
 		AccessRefusals: accessRefusalSignals(signalBuffer),

@@ -162,6 +162,8 @@ const HREF_RESOLVERS: Record<NotificationEventType, HrefResolver> = {
   // Rendered by `../ui/RunFinishedMessage.tsx`, which opens its own target (`./runFinished.ts`).
   run_finished: noHref,
   agent_heartbeat: chatHref,
+  // Rendered by `../ui/SecuritySignalMessage.tsx`, which builds its own target (`./securitySignal.ts`).
+  security_signal: noHref,
 };
 
 /**
