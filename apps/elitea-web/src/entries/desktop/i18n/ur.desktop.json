@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "اپنا ماڈل (کلاؤڈ)",
   "workspace.settings.modelPinned": "{{model}} (پن شدہ)",
   "workspace.settings.context": "سیاق",
-  "workspace.model.own": "ایجنٹ کا اپنا ماڈل ({{model}})"
+  "workspace.model.own": "ایجنٹ کا اپنا ماڈل ({{model}})",
+  "workspace.turnError.noSupportRef": "کوئی سپورٹ حوالہ نہیں ہے: پلیٹ فارم کے کسی جواب نے اس ناکامی کی نشاندہی نہیں کی۔ اپنے منتظم کو ایرر کوڈ اور اس کے ہونے کا وقت بتائیں۔"
 }

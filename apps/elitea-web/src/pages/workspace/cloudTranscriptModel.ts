@@ -169,15 +169,18 @@ export function turnViewOf(message: ChatMessage): TurnView {
 }
 
 /**
- * A failed answer's error: its code and text, the run the notices route is asked for, and the failure frame's blocked
- * notice (ADR-0058 E6.4), which the transcript shows in place of the text.
+ * A failed answer's error: its code and text, the run the notices route is asked for, the reference the web chat's
+ * failure details show for it (its task, else its thread: ADR-0058 E8.13a/b), and the failure frame's blocked notice
+ * (ADR-0058 E6.4), which the transcript shows in place of the text.
  */
 function errorOf(message: ChatMessage, exception: unknown): NonNullable<TurnView['error']> {
   const runId = message.executionId ?? message.taskId;
+  const supportRef = message.taskId ?? message.threadId;
   return {
     code: message.failureCode ?? 'error',
     message: typeof exception === 'string' ? exception : JSON.stringify(exception),
     ...(runId === undefined ? {} : { execution_id: runId }),
+    ...(supportRef === undefined ? {} : { support_ref: supportRef }),
     ...(message.blockedNotice === undefined ? {} : { notices: [message.blockedNotice] }),
   };
 }

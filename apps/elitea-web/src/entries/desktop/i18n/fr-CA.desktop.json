@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Son propre modèle (nuage)",
   "workspace.settings.modelPinned": "{{model}} (fixé)",
   "workspace.settings.context": "Contexte",
-  "workspace.model.own": "Modèle propre à l’agent ({{model}})"
+  "workspace.model.own": "Modèle propre à l’agent ({{model}})",
+  "workspace.turnError.noSupportRef": "Il n’y a pas de référence de soutien : aucune réponse de la plateforme n’a identifié cet échec. Donnez à votre administrateur le code d’erreur et l’heure où il s’est produit."
 }

@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "نموذجه الخاص (السحابة)",
   "workspace.settings.modelPinned": "{{model}} (مثبّت)",
   "workspace.settings.context": "السياق",
-  "workspace.model.own": "نموذج الوكيل الخاص ({{model}})"
+  "workspace.model.own": "نموذج الوكيل الخاص ({{model}})",
+  "workspace.turnError.noSupportRef": "لا يوجد مرجع دعم: لم تُسمِّ أي إجابة من المنصة هذا الفشل. أعطِ المسؤول رمز الخطأ ووقت حدوثه."
 }

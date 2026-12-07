@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Собственная модель (облако)",
   "workspace.settings.modelPinned": "{{model}} (закреплена)",
   "workspace.settings.context": "Контекст",
-  "workspace.model.own": "Собственная модель агента ({{model}})"
+  "workspace.model.own": "Собственная модель агента ({{model}})",
+  "workspace.turnError.noSupportRef": "Нет кода для поддержки: ни один ответ платформы не обозначил этот сбой. Сообщите администратору код ошибки и время, когда она произошла."
 }

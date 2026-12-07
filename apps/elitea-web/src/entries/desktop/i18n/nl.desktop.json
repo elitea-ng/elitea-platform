@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Eigen model (cloud)",
   "workspace.settings.modelPinned": "{{model}} (vastgezet)",
   "workspace.settings.context": "Context",
-  "workspace.model.own": "Eigen model van de agent ({{model}})"
+  "workspace.model.own": "Eigen model van de agent ({{model}})",
+  "workspace.turnError.noSupportRef": "Er is geen supportreferentie: geen antwoord van het platform heeft deze fout benoemd. Geef uw beheerder de foutcode en het tijdstip waarop het gebeurde."
 }

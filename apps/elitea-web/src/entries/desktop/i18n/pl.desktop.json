@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Własny model (chmura)",
   "workspace.settings.modelPinned": "{{model}} (przypięty)",
   "workspace.settings.context": "Kontekst",
-  "workspace.model.own": "Własny model agenta ({{model}})"
+  "workspace.model.own": "Własny model agenta ({{model}})",
+  "workspace.turnError.noSupportRef": "Brak numeru referencyjnego wsparcia: żadna odpowiedź platformy nie wskazała tego błędu. Podaj administratorowi kod błędu i czas jego wystąpienia."
 }

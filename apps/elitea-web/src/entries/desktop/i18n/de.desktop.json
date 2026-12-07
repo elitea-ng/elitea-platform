@@ -1138,5 +1138,6 @@
   "workspace.settings.modelCloud": "Eigenes Modell (Cloud)",
   "workspace.settings.modelPinned": "{{model}} (festgelegt)",
   "workspace.settings.context": "Kontext",
-  "workspace.model.own": "Eigenes Modell des Agents ({{model}})"
+  "workspace.model.own": "Eigenes Modell des Agents ({{model}})",
+  "workspace.turnError.noSupportRef": "Es gibt keine Support-Referenz: Keine Antwort der Plattform hat diesen Fehler benannt. Nennen Sie Ihrem Administrator den Fehlercode und den Zeitpunkt."
 }

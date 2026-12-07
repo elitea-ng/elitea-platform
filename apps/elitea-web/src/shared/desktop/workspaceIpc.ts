@@ -208,7 +208,8 @@ export type AgentEvent =
  * A turn's failure (IPC.md `error`). A gateway refusal that maps to a blocked notice kind (ADR-0058 E6.5) has a neutral
  * `message` and, when the gateway sent them, the guardrail `stage` and the support `reference` (32 lower-case hex
  * characters); a throttle has its `retry_after` in seconds. `execution_id` is the turn's, for the guardrail notices
- * route. All of them are optional: an older host sends `{code, message}` only.
+ * route. `support_ref` is the failed call's support reference (E8.13b). All of them are optional: an older host sends
+ * `{code, message}` only.
  */
 export interface TurnErrorPayload {
   code: string;
@@ -217,6 +218,11 @@ export interface TurnErrorPayload {
   reference?: string;
   retry_after?: number;
   execution_id?: string;
+  /**
+   * The platform's support reference of the call that failed (ADR-0058 E8.13b): a platform answer's
+   * `X-Elitea-Support-Ref`, or the model call's. Absent for a failure on the computer alone, and from an older host.
+   */
+  support_ref?: string;
 }
 
 export type AgentEventHandler = (event: AgentEvent) => void;
