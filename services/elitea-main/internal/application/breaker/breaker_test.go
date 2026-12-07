@@ -635,3 +635,28 @@ func TestRecoveryNeverResumesABlockRateSuspension(t *testing.T) {
 		t.Fatalf("summary %s resumed %v err %v", summary.String(), store.resumed, err)
 	}
 }
+
+// blockedReaderStore records what each pass told it about reading blocks.
+type blockedReaderStore struct {
+	*fakeStore
+	told []bool
+}
+
+func (s *blockedReaderStore) ReadBlocked(on bool) { s.told = append(s.told, on) }
+
+// The store reads guardrail blocks only in a pass where some tier sets the
+// rule: an install that leaves it off reads no verdicts.
+func TestPassReadsBlocksOnlyWhenTheRuleIsOn(t *testing.T) {
+	store := &blockedReaderStore{fakeStore: &fakeStore{observations: map[AgentKey]Observation{}}}
+	for _, settings := range []Settings{DefaultSettings(), withBlockRate(30, agentlifecycle.TierMedium)} {
+		if _, err := (&Pass{Store: store, Settings: func(context.Context) (Settings, error) { return settings, nil }}).Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(store.told) != 2 || store.told[0] || !store.told[1] {
+		t.Fatalf("told %v, want [false true]", store.told)
+	}
+	if DefaultSettings().GuardrailBlockRateOn() {
+		t.Fatal("the default settings turn the rule on")
+	}
+}

@@ -28,6 +28,11 @@ type OverrideCache struct {
 	freshUntil time.Time
 	refreshing bool
 	pool       Querier
+	// started numbers each read at its start; applied is the number of the
+	// read whose rows are held. A read that started before the held one
+	// (a background read in flight while a save reloaded) is dropped, so
+	// it never puts back the rows from before the save.
+	started, applied uint64
 }
 
 var _ Overrides = (*OverrideCache)(nil)
@@ -74,24 +79,36 @@ func (c *OverrideCache) Prime(ctx context.Context, pool Querier) error {
 
 // Reload reads the table now (a save on this replica). On failure the held
 // copy stays and is read again at the next signal.
-func (c *OverrideCache) Reload(ctx context.Context) error {
-	c.mu.RLock()
+func (c *OverrideCache) Reload(ctx context.Context) error { return c.load(ctx, false) }
+
+// load reads the table; background marks the read refreshInBackground
+// started, which alone clears refreshing.
+func (c *OverrideCache) load(ctx context.Context, background bool) error {
+	c.mu.Lock()
 	pool := c.pool
-	c.mu.RUnlock()
+	c.started++
+	read := c.started
+	c.mu.Unlock()
 	if pool == nil {
 		return nil
 	}
 	rows, err := LoadOverrides(ctx, pool)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.refreshing = false
+	if background {
+		c.refreshing = false
+	}
+	if read < c.applied {
+		// A newer read already applied its rows.
+		return nil
+	}
 	if err != nil {
 		// Tried again after a short wait, not by every signal.
 		c.freshUntil = c.now().Add(overrideRefreshBackoff)
 		c.logger.Warn("security signal rule overrides: read failed; the last good copy stays in force", "err", err)
 		return err
 	}
-	c.rows, c.freshUntil = rows, c.now().Add(c.ttl)
+	c.rows, c.freshUntil, c.applied = rows, c.now().Add(c.ttl), read
 	return nil
 }
 
@@ -141,6 +158,6 @@ func (c *OverrideCache) refreshInBackground() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), overrideRefreshTimeout)
 		defer cancel()
-		_ = c.Reload(ctx)
+		_ = c.load(ctx, true)
 	}()
 }

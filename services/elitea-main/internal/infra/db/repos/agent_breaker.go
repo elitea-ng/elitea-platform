@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -56,9 +57,18 @@ type AgentBreaker struct {
 	// settleGrace is how long a settled run waits before IngestRuns copies
 	// it (breaker.IngestSettleGrace).
 	settleGrace time.Duration
+	// readBlocked is set by each pass (breaker.BlockedReader): whether the
+	// window reads the guardrail block of each run.
+	readBlocked atomic.Bool
 }
 
-var _ breaker.Store = (*AgentBreaker)(nil)
+var (
+	_ breaker.Store         = (*AgentBreaker)(nil)
+	_ breaker.BlockedReader = (*AgentBreaker)(nil)
+)
+
+// ReadBlocked implements breaker.BlockedReader.
+func (b *AgentBreaker) ReadBlocked(on bool) { b.readBlocked.Store(on) }
 
 // NewAgentBreaker builds the store.
 func NewAgentBreaker(pool *pgxpool.Pool, appender securityaudit.Appender) (*AgentBreaker, error) {
@@ -365,8 +375,11 @@ WHERE tenant_project_id = $1 AND application_id = $2`, key.ProjectID, key.Applic
 	}
 
 	if window > 0 {
-		rows, err := b.pool.Query(ctx, windowRunsSQL, key.ProjectID, key.ApplicationID, resumedAt, window,
-			guardrailoutcome.Blocked)
+		query, args := windowRunsUnblockedSQL, []any{key.ProjectID, key.ApplicationID, resumedAt, window}
+		if b.readBlocked.Load() {
+			query, args = windowRunsSQL, append(args, guardrailoutcome.Blocked)
+		}
+		rows, err := b.pool.Query(ctx, query, args...)
 		if err != nil {
 			return observation, fmt.Errorf("agent breaker: read the agent's window: %w", err)
 		}
@@ -412,6 +425,17 @@ const windowRunsSQL = `
 SELECT r.state,
        EXISTS (SELECT 1 FROM gateway.guardrail_verdicts AS v
                WHERE v.execution_id = r.execution_id AND v.outcome = $5) AS blocked
+FROM elitea_runtime.agent_breaker_runs AS r
+WHERE r.project_id = $1 AND r.application_id = $2 AND r.state <> 'CANCELLED' AND NOT r.cap_reached
+  AND r.admitted_at > COALESCE($3::timestamptz, '-infinity'::timestamptz)
+ORDER BY r.settled_at DESC
+LIMIT $4`
+
+// windowRunsUnblockedSQL is windowRunsSQL without the verdict probe, for a
+// pass in which no tier sets guardrail_block_rate: every run reads as not
+// blocked.
+const windowRunsUnblockedSQL = `
+SELECT r.state, false AS blocked
 FROM elitea_runtime.agent_breaker_runs AS r
 WHERE r.project_id = $1 AND r.application_id = $2 AND r.state <> 'CANCELLED' AND NOT r.cap_reached
   AND r.admitted_at > COALESCE($3::timestamptz, '-infinity'::timestamptz)
@@ -636,7 +660,7 @@ func breakerOverrideReasons(raw []byte) []string {
 // by agent_breaker_runs_agent), never the whole window.
 const recoverableTripsSQL = `
 WITH held AS (
-    SELECT s.id, s.project_id, s.scope_key::bigint AS application_id, s.detail->>'rule' AS rule
+    SELECT s.id, s.project_id, s.scope_key::bigint AS application_id, COALESCE(s.detail->>'rule', '') AS rule
     FROM elitea_runtime.execution_suspensions AS s
     WHERE s.scope = 'agent' AND s.source = 'breaker' AND s.resumed_at IS NULL
       AND s.resume_requires <> 'two_person'

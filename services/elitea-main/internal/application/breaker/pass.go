@@ -72,6 +72,15 @@ type Store interface {
 	Resume(ctx context.Context, suspensionID int64, reason string) error
 }
 
+// BlockedReader is a Store that reads each window run's guardrail block
+// only when told to. Each pass tells it whether any tier sets
+// guardrail_block_rate, so an install that leaves the rule off reads no
+// guardrail verdicts, and a failing verdict read cannot stop the other
+// rules.
+type BlockedReader interface {
+	ReadBlocked(on bool)
+}
+
 // HeldAgent is an agent a breaker error_rate suspension holds.
 type HeldAgent struct {
 	Key          AgentKey
@@ -151,6 +160,9 @@ func (p *Pass) run(ctx context.Context) (Summary, error) {
 	summary.Enabled = settings.Enabled
 	if !settings.Enabled {
 		return summary, nil
+	}
+	if reader, ok := p.Store.(BlockedReader); ok {
+		reader.ReadBlocked(settings.GuardrailBlockRateOn())
 	}
 
 	candidates := map[AgentKey]bool{}
@@ -288,6 +300,9 @@ func (p *Pass) recover(ctx context.Context, settings Settings, logger *slog.Logg
 	}
 	window := settings.Tier(agentlifecycle.TierLow).Rules.ErrorRateWindowRuns
 	for _, agent := range held {
+		// RecoverableTrips answers error_rate stops only (its SQL filters
+		// on the rule, as before E3.10); this guard keeps a store that
+		// answered more, or a stop with no rule, from being lifted.
 		if agent.Rule != RuleErrorRate {
 			continue
 		}

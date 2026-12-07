@@ -179,6 +179,18 @@ func (s Settings) Tier(tier agentlifecycle.Tier) TierSettings {
 	return s.Tiers[agentlifecycle.TierLow]
 }
 
+// GuardrailBlockRateOn reports whether any tier sets guardrail_block_rate.
+// The rule is per tier only (no registry override tightens it), so when it
+// is false no agent can trip on it and the store need not read blocks.
+func (s Settings) GuardrailBlockRateOn() bool {
+	for _, tier := range s.Tiers {
+		if tier.Rules.GuardrailBlockRatePercent > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // TierKey is the section key of one tier's field.
 func TierKey(tier agentlifecycle.Tier, suffix string) string { return string(tier) + "_" + suffix }
 

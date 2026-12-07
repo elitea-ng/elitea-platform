@@ -291,7 +291,11 @@ func (m *Manager) change(ctx context.Context, r Rule, authorID int64, action str
 		return fmt.Errorf("security signal rules: commit: %w", err)
 	}
 	if m.cache != nil {
-		if err := m.cache.Reload(ctx); err != nil {
+		// The change is committed: a client that hung up does not cancel
+		// this replica's reload of it.
+		reloadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), overrideRefreshTimeout)
+		defer cancel()
+		if err := m.cache.Reload(reloadCtx); err != nil {
 			// The save is committed; this replica applies it at the next
 			// read, the others within the TTL.
 			m.logger.WarnContext(ctx, "security signal rules: reload after a save failed", "rule", r.ID, "err", err)

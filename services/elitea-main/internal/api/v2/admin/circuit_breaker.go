@@ -108,7 +108,8 @@ func circuitBreakerSection() map[string]any {
 				"title": title + " Tier: Blocked by Guardrails (%)",
 				"description": "Trips when a guardrail blocked more than this percentage of the window's runs (a run " +
 					"counts once, however many of its requests were blocked). The storm limit applies, and a trip " +
-					"is never resumed automatically. 0 turns the rule off.",
+					"is never resumed automatically. Set per tier only: an agent's registry record does not change it. " +
+					"0 turns the rule off.",
 				"section": section,
 				"default": rules.Rules.GuardrailBlockRatePercent,
 				"minimum": 0,

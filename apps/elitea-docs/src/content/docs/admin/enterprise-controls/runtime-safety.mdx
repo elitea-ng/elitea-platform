@@ -196,7 +196,7 @@ Open **Configuration › Circuit Breaker** (permission `configuration.governance
 
 The routine reads the section at each pass, so a change applies within one minute. Change the routine's schedule, or turn it off, in **Admin › Schedules & Tasks**. It does not run while maintenance mode is on.
 
-**One agent.** The agent's registry record can set tighter limits than its tier. It cannot set looser limits. Use the registry API with the field `circuit_breaker`:
+**One agent.** The agent's registry record can set tighter limits than its tier. It cannot set looser limits. `guardrail_block_rate` is set per tier only: the registry record has no field for it. Use the registry API with the field `circuit_breaker`:
 
 ```bash
 curl -sS -X PUT "$ELITEA/api/v2/elitea_core/agent_registry/prompt_lib/12/31" \
