@@ -45,6 +45,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -637,10 +638,16 @@ type prepared struct {
 	window time.Duration
 }
 
+// ProvenanceKindEgress is the provenance kind of an egress.* signal: the
+// refused destination in url_host and nothing else (ADR-0058 E3.5b #2374,
+// E3.5d #2376). The egress endpoint field planned by E3.4 (#2372) replaces
+// it.
+const ProvenanceKindEgress = "egress"
+
 var (
 	roles           = []string{"", "subject", "affected"}
 	origins         = []string{OriginServer, OriginClient, OriginClientAttested}
-	provenanceKinds = []string{"user_turn", "tool_result", "retrieval", "attachment", "skill", "participant_message", "subagent_brief"}
+	provenanceKinds = []string{"user_turn", "tool_result", "retrieval", "attachment", "skill", "participant_message", "subagent_brief", ProvenanceKindEgress}
 	callerAttrib    = []string{"", AttributionResolved, AttributionUnresolved, AttributionStaleLease, AttributionReconciled}
 )
 
@@ -879,6 +886,12 @@ func checkInputShape(in Input) error {
 		if !slices.Contains(provenanceKinds, p.Kind) || p.AuthorUserID < 0 {
 			return bad("provenance")
 		}
+		if p.Kind == ProvenanceKindEgress && !strings.HasPrefix(in.Type, "egress.") {
+			return bad("provenance (kind egress only on an egress.* type)")
+		}
+		if p.Kind == ProvenanceKindEgress && !egressProvenanceOnly(p) {
+			return bad("provenance (kind egress holds url_host only)")
+		}
 		if p.Digest != "" && p.Content != nil {
 			return bad("provenance (a digest or content, not both)")
 		}
@@ -993,3 +1006,12 @@ func plainText(s string) bool {
 
 // formatID is a positive id in decimal.
 func formatID(id int64) string { return strconv.FormatInt(id, 10) }
+
+// egressProvenanceOnly reports whether an egress provenance names its
+// destination (url_host) and no content: no toolkit, MCP server, document,
+// source record, author, self_supplied, digest, content or claim.
+func egressProvenanceOnly(p *InputProvenance) bool {
+	return p.URLHost != "" && p.Toolkit == "" && p.MCPServer == "" && p.DocumentID == "" &&
+		p.SourceRecordID == "" && p.AuthorUserID == 0 && p.SelfSupplied == nil && p.Digest == "" &&
+		p.Content == nil && p.Claimed == nil
+}

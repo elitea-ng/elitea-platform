@@ -368,7 +368,7 @@ var checkConnectionProviders = map[string]checkConnectionProvider{
 // response body to the caller — see the package doc above.
 func (h *Handler) CheckConnection(w http.ResponseWriter, r *http.Request) {
 	if !h.verifyIdentity(r.Header) {
-		writeIdentityRefusal(w)
+		h.refuseIdentity(w, r)
 		return
 	}
 
