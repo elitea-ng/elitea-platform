@@ -456,7 +456,8 @@ func readBootSecret(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	// Read only: a Close error cannot lose data.
+	defer func() { _ = f.Close() }()
 	return io.ReadAll(io.LimitReader(f, maxBootSecretBytes))
 }
 
