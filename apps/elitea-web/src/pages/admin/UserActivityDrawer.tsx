@@ -19,16 +19,18 @@
  * Filter bar and results block come from `./AuditDrawerParts`, the heatmap from
  * `./AuditHeatmap`, the state from `./useUserActivityDrawer` — all shared with
  * `./ProjectActivityDrawer`. What is local is the heading and the absence of a
- * per-member strip, which has no meaning for a single person.
+ * per-member strip, which has no meaning for a single person. The panel, its
+ * header and its body are the shared `ResizableDrawer` (ADR-0062 decision 4).
  *
  * ## What it covers, said on screen
  *
  * The audit middleware records administrative mutations and refused requests
  * on administrative surfaces, not chats, agent runs or model calls. For an
  * ordinary user the drawer is therefore usually empty, and an empty table
- * reads as "this person did nothing". The heading says what it covers and
- * links to the page that says what it does not (ADR-0058 E10.4a). The search
- * placeholder names exactly the fields the server searches.
+ * reads as "this person did nothing". The first line of the body says what
+ * it covers and links to the page that says what it does not (ADR-0058
+ * E10.4a). The search placeholder names exactly the fields the server
+ * searches.
  *
  * Above the rows, the activity summary strip (ADR-0058 E10.4b,
  * `./UserActivitySummaryStrip`) shows what an ordinary user does use: their
@@ -43,10 +45,8 @@
  * agent run). That is the reference's behaviour too, and the Spans tab is the
  * strictly per-user view for anyone who needs it.
  */
-import CloseIcon from '@mui/icons-material/Close';
 import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
 import Box from '@mui/material/Box';
-import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
 import Link from '@mui/material/Link';
 import Tooltip from '@mui/material/Tooltip';
@@ -54,6 +54,7 @@ import Typography from '@mui/material/Typography';
 
 import { docsLink } from '@/shared/brand';
 import { t } from '@/shared/i18n';
+import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
 import { AuditDrawerFilters, AuditDrawerResults } from './AuditDrawerParts';
 import { AuditHeatmap } from './AuditHeatmap';
@@ -64,6 +65,22 @@ import { useUserActivityDrawer } from './useUserActivityDrawer';
 /** Users and roles › User activity: what the drawer covers and what it does not. */
 const USER_ACTIVITY_DOCS_PATH = 'admin/users-and-roles#user-activity';
 
+// The results take the height that is left and scroll inside it. This is the
+// flex column `AuditDrawerResults` was a direct child of before: it renders a
+// fragment, the tabs and then a `flex: 1; minHeight: 0` box with the table,
+// so that box still fills this one and scrolls inside it. The gap is the
+// 0.75rem the old column had between the tabs and the table. `minHeight` is a
+// size, not spacing (check 10 counts margin, padding and gap only): it keeps
+// rows readable in a short window (a 200% zoom), where the body scrolls
+// instead of the table shrinking to nothing.
+const resultsSx = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 1.5,
+  flex: 1,
+  minHeight: '20rem',
+} as const;
+
 export interface UserActivityDrawerProps {
   /** The user to describe, or `null` when the drawer is closed. */
   readonly user: AdminUserRow | null;
@@ -72,11 +89,12 @@ export interface UserActivityDrawerProps {
 
 export function UserActivityDrawer({ user, onClose }: UserActivityDrawerProps) {
   return (
-    <Drawer
-      anchor="right"
+    <ResizableDrawer
       open={user !== null}
       onClose={onClose}
-      slotProps={{ paper: { sx: { width: { xs: '100%', md: '75vw' } } } }}
+      width={{ xs: '100%', md: '75vw' }}
+      modal
+      aria-label={t('pages.admin.users.activity.heading', 'User activity')}
     >
       {/*
         Keyed on the user id, for the same reason the project drawer is keyed on
@@ -86,7 +104,7 @@ export function UserActivityDrawer({ user, onClose }: UserActivityDrawerProps) {
         rest.
       */}
       {user !== null ? <UserActivityContent key={user.id} user={user} onClose={onClose} /> : null}
-    </Drawer>
+    </ResizableDrawer>
   );
 }
 
@@ -100,74 +118,59 @@ function UserActivityContent({
   const state = useUserActivityDrawer(user.id);
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        padding: '1rem 1.25rem',
-        gap: '0.75rem',
-      }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
-        <Box>
-          <Typography variant="headingSmall" component="h2">
-            {t('pages.admin.users.activity.heading', 'User activity')}
-          </Typography>
-          {/*
-            Name OR email, never both padded together: system users have an
-            email and an empty name, and `"  (ID: 7)"` is what the reference
-            rendered for them.
-          */}
-          <Typography variant="bodyMedium" color="text.secondary">
-            {`${user.name || user.email} (ID: ${user.id})`}
-          </Typography>
-          <ActivityScope />
-        </Box>
-        <Box sx={{ display: 'flex', gap: '0.25rem' }}>
+    <>
+      {/*
+        Name OR email, never both padded together: system users have an
+        email and an empty name, and `"  (ID: 7)"` is what the reference
+        rendered for them.
+      */}
+      <ResizableDrawerHeader
+        title={t('pages.admin.users.activity.heading', 'User activity')}
+        subtitle={`${user.name || user.email} (ID: ${user.id})`}
+        actions={
           <Tooltip title={t('pages.admin.users.activity.refresh', 'Refresh')}>
             <IconButton
-              size="small"
+              color="tertiary"
               onClick={state.onRefresh}
               aria-label={t('pages.admin.users.activity.refresh', 'Refresh')}
             >
               <RefreshOutlinedIcon fontSize="small" />
             </IconButton>
           </Tooltip>
-          <IconButton
-            size="small"
-            onClick={onClose}
-            aria-label={t('pages.admin.users.activity.close', 'Close')}
-          >
-            <CloseIcon fontSize="small" />
-          </IconButton>
+        }
+        onClose={onClose}
+      />
+
+      <ResizableDrawerBody>
+        <ActivityScope />
+
+        <UserActivitySummaryStrip
+          userId={user.id}
+          dateFrom={state.appliedRange.dateFrom}
+          dateTo={state.appliedRange.dateTo}
+        />
+
+        <AuditDrawerFilters
+          state={state}
+          searchPlaceholder={t('pages.admin.users.activity.searchFields', 'Search action, entity, route, email')}
+          searchTestId="user-activity-search"
+        />
+
+        <AuditHeatmap
+          heatmap={state.heatmap}
+          isFetching={state.isHeatmapFetching}
+          viewMode={state.viewMode}
+          onCellSelect={state.onCellSelect}
+        />
+
+        <Box sx={resultsSx}>
+          <AuditDrawerResults
+            state={state}
+            errorMessage={t('pages.admin.users.activity.loadError', 'Failed to load this user’s activity.')}
+          />
         </Box>
-      </Box>
-
-      <UserActivitySummaryStrip
-        userId={user.id}
-        dateFrom={state.appliedRange.dateFrom}
-        dateTo={state.appliedRange.dateTo}
-      />
-
-      <AuditDrawerFilters
-        state={state}
-        searchPlaceholder={t('pages.admin.users.activity.searchFields', 'Search action, entity, route, email')}
-        searchTestId="user-activity-search"
-      />
-
-      <AuditHeatmap
-        heatmap={state.heatmap}
-        isFetching={state.isHeatmapFetching}
-        viewMode={state.viewMode}
-        onCellSelect={state.onCellSelect}
-      />
-
-      <AuditDrawerResults
-        state={state}
-        errorMessage={t('pages.admin.users.activity.loadError', 'Failed to load this user’s activity.')}
-      />
-    </Box>
+      </ResizableDrawerBody>
+    </>
   );
 }
 

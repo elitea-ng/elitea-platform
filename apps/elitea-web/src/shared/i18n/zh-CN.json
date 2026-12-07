@@ -1805,7 +1805,6 @@
   "pages.admin.users.bulkInvite.title": "批量邀请",
   "pages.admin.users.bulkInvite.users": "用户",
   "pages.admin.users.bulkInvite.usersPlaceholder": "按名称或邮箱搜索",
-  "pages.admin.users.activity.close": "关闭",
   "pages.admin.users.activity.heading": "用户活动",
   "pages.admin.users.activity.loadError": "加载此用户的活动失败。",
   "pages.admin.users.activity.refresh": "刷新",
