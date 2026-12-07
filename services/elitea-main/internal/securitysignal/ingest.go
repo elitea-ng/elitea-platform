@@ -637,10 +637,17 @@ type prepared struct {
 	window time.Duration
 }
 
+// ProvenanceKindEgress is the provenance of an egress refusal: the refused
+// destination, not content. It is accepted on an egress.* type only, with
+// url_host (the refused host and port) and no content field (no toolkit,
+// MCP server, document, source record, author, digest or content). The
+// egress endpoint field of the envelope (#2372) replaces it.
+const ProvenanceKindEgress = "egress"
+
 var (
 	roles           = []string{"", "subject", "affected"}
 	origins         = []string{OriginServer, OriginClient, OriginClientAttested}
-	provenanceKinds = []string{"user_turn", "tool_result", "retrieval", "attachment", "skill", "participant_message", "subagent_brief"}
+	provenanceKinds = []string{"user_turn", "tool_result", "retrieval", "attachment", "skill", "participant_message", "subagent_brief", ProvenanceKindEgress}
 	callerAttrib    = []string{"", AttributionResolved, AttributionUnresolved, AttributionStaleLease, AttributionReconciled}
 )
 
@@ -881,6 +888,13 @@ func checkInputShape(in Input) error {
 		}
 		if p.Digest != "" && p.Content != nil {
 			return bad("provenance (a digest or content, not both)")
+		}
+		if p.Kind == ProvenanceKindEgress && categoryOf(in.Type) != "egress" {
+			return bad("provenance (egress kind on an egress type only)")
+		}
+		if p.Kind == ProvenanceKindEgress && (p.URLHost == "" || p.Toolkit != "" || p.MCPServer != "" || p.DocumentID != "" ||
+			p.SourceRecordID != "" || p.AuthorUserID != 0 || p.SelfSupplied != nil || p.Digest != "" || p.Content != nil || p.Claimed != nil) {
+			return bad("provenance (egress kind carries url_host only)")
 		}
 	}
 	if ev := in.Evidence; ev != nil && ev.Digest != "" && ev.Content != nil {

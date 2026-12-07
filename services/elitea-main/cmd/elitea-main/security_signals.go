@@ -23,10 +23,12 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/egresssink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/reportsink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/egressaudit"
 	signalreport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/securitysignal"
 )
 
@@ -422,6 +424,20 @@ func securitySignalReportSink(s *securitySignals, db securitysignal.TxBeginner) 
 		return nil
 	}
 	sink, err := reportsink.New(s.ingester, db)
+	if err != nil {
+		return nil
+	}
+	return sink
+}
+
+// egressSignalSink is the store of the egress proxy's ReportSignals
+// (ADR-0058 E3.6): the one ingester, in its own transaction per batch. Nil
+// (ReportSignals unimplemented) without an ingester or a database.
+func egressSignalSink(s *securitySignals, db securitysignal.TxBeginner) egressaudit.SignalIngester {
+	if s == nil || s.ingester == nil || nilTxBeginner(db) {
+		return nil
+	}
+	sink, err := egresssink.New(s.ingester, db)
 	if err != nil {
 		return nil
 	}

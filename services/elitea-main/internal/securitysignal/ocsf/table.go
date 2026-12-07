@@ -181,8 +181,8 @@ var Pending = map[TypeAttribute]int{
 	{"resource.cap_reached", "src_endpoint"}:     2377,
 	{"egress.host_refused", "dst_endpoint"}:      2372,
 	{"egress.host_refused", "src_endpoint"}:      2372,
-	{"egress.volume_limit", "dst_endpoint"}:      2376,
-	{"egress.volume_limit", "src_endpoint"}:      2376,
-	{"egress.token_invalid", "dst_endpoint"}:     2376,
-	{"egress.token_invalid", "src_endpoint"}:     2376,
+	{"egress.volume_limit", "dst_endpoint"}:      2372,
+	{"egress.volume_limit", "src_endpoint"}:      2372,
+	{"egress.token_invalid", "dst_endpoint"}:     2372,
+	{"egress.token_invalid", "src_endpoint"}:     2372,
 }

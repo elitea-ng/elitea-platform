@@ -58,6 +58,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/commandbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/control"
+	egressauditgrpc "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/vectorintrospection"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/workloadauth"
@@ -275,6 +276,11 @@ type Dependencies struct {
 	// Config.EgressAuditClients is set: the summaries are never held in a
 	// replica's memory.
 	EgressAuditStore egressaudit.Store
+	// EgressSignals stores the proxy's refusal signals
+	// (EgressAuditService.ReportSignals, ADR-0058 E3.6; the composition
+	// root's securitysignal/egresssink). nil leaves ReportSignals
+	// unimplemented: the proxy drops and counts its signals.
+	EgressSignals egressauditgrpc.SignalIngester
 	// ConversationActivity publishes the conversation activity frames
 	// (client contract 1.12) when a turn is admitted, its result projects,
 	// it settles or it is stopped (conversation_activity.go). nil (no

@@ -44,6 +44,8 @@ type Server struct {
 
 	reporter Reporter
 	clients  grpcauth.Allowlist
+	// signals stores ReportSignals (WithSignals); nil answers Unimplemented.
+	signals SignalIngester
 }
 
 // NewServer answers only the identities in clients.

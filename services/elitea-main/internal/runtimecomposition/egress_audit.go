@@ -69,6 +69,9 @@ func newEgressAudit(config Config, dependencies Dependencies) (*egressaudit.Serv
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct the egress audit service: %w", err)
 		}
+		if dependencies.EgressSignals != nil {
+			server.WithSignals(dependencies.EgressSignals)
+		}
 	}
 	merger.Start()
 	return server, merger, nil

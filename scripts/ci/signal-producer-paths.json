@@ -9,6 +9,15 @@
         "services/elitea-llm-gateway/internal/signalpub/**",
         "services/elitea-llm-gateway/internal/guardrail/signal.go"
       ]
+    },
+    {
+      "name": "egress-proxy",
+      "note": "The egress proxy's refusal signals (ADR-0058 E3.6): the aggregation, the reporter that sends them over EgressAuditService.ReportSignals and the reason-to-type table it shares with Main; the journey drives Main's ReportSignals service with marker texts in every field the proxy sends.",
+      "paths": [
+        "services/elitea-egress-proxy/internal/proxy/signals.go",
+        "services/elitea-egress-proxy/internal/audit/**",
+        "libs/go/egresslib/refusalsignal/**"
+      ]
     }
   ]
 }
