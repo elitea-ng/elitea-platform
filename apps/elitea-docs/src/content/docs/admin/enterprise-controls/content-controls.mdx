@@ -790,7 +790,7 @@ The platform setting **Markdown Image Hosts** (`markdown_images`) has two keys:
 
 ### Configure
 
-Under **Configuration › Markdown Image Hosts**, an administrator with the agent governance permission (`agents.governance.manage`, or `configuration.governance` on the legacy path) sets **Mode** and **Allowed Hosts**. A save applies to the next platform settings read of each client. Before you switch an upgraded deployment to `allowlist`, list the hosts your users' answers show images from (an internal wiki, a diagram service), or those images become links.
+Under **Configuration › Markdown Image Hosts**, an administrator with `platform.config.manage` (or `runtime.plugins`) sets **Mode** and **Allowed Hosts**; `platform.config.view` shows them. A save applies to the next platform settings read of each client. Before you switch an upgraded deployment to `allowlist`, list the hosts your users' answers show images from (an internal wiki, a diagram service), or those images become links.
 
 ### Evidence
 

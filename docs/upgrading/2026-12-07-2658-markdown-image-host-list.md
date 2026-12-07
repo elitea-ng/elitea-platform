@@ -5,9 +5,10 @@
 - A new platform setting, **Configuration › Markdown Image Hosts**
   (`markdown_images`), with `mode` (`allowlist` or `open`) and `hosts` (at
   most 64 entries: an exact host, a host with a port, or `*.domain`, which
-  never matches an IP address; no scheme, path or CIDR block). It is in the
-  agent governance permission pair (`agents.governance.view` and
-  `agents.governance.manage`); no new permission.
+  never matches an IP address; no scheme, path or CIDR block). It is a
+  platform section: `platform.config.view` reads it and
+  `platform.config.manage` (or `runtime.plugins`) saves it; no new
+  permission and no grant migration.
 - The platform settings route (`GET /api/v2/elitea_core/platform_settings/prompt_lib`)
   answers `markdown_image_mode` and `markdown_image_hosts` (client contract
   1.92, additive). In `allowlist` mode the list also holds the object store's

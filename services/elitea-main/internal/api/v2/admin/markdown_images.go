@@ -27,7 +27,7 @@ func markdownImagesSection() map[string]any {
 	defaults := platformconfig.DefaultMarkdownImageSettings()
 	return map[string]any{
 		"id":     section,
-		"access": agentGovernanceAccess(),
+		"access": platformConfigAccess(adminaccess.AreaPlatform),
 		"title":  "Markdown Image Hosts",
 		"description": "Which hosts the web and desktop clients load an image from when an answer or a message " +
 			"shows one in markdown. An image address in model output can carry data out: the browser fetches it " +
@@ -35,10 +35,9 @@ func markdownImagesSection() map[string]any {
 			"object store's public host; any other image shows as a link. Open loads images from any host. New " +
 			"installs start with Allowlist and no hosts; an upgraded deployment keeps Open until you change it. " +
 			"The mobile app never loads a remote image from an answer, whatever this says.",
-		"order":               10,
-		"icon":                "image",
-		"always_visible":      true,
-		"required_permission": adminaccess.ConfigurationGovernance,
+		"order":          10,
+		"icon":           "image",
+		"always_visible": true,
 		"fields": []map[string]any{
 			{
 				"key":         platformconfig.KeyMarkdownImagesMode,

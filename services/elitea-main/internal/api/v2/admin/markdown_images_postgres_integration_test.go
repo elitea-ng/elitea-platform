@@ -45,7 +45,7 @@ func TestMarkdownImagesSaveIsCheckedStoredAndAudited(t *testing.T) {
 	applySecurityAuditOutbox(t, context.Background(), pool)
 	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool,
-		admin.WithPermissionResolver(grantingResolver(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage))), &principal)
+		admin.WithPermissionResolver(grantingResolver(adminaccess.PlatformConfigView, adminaccess.PlatformConfigManage))), &principal)
 	const target = "/admin/plugin_config_values/administration/markdown_images"
 	save := func(values map[string]any) int {
 		t.Helper()
