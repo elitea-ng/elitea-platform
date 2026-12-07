@@ -19,7 +19,7 @@ func TestNormalizeClampsEveryColumnToItsDeclaredWidth(t *testing.T) {
 		Action:       strings.Repeat("a", 900),
 		HTTPMethod:   strings.Repeat("M", 30),
 		HTTPRoute:    strings.Repeat("/", 900),
-		ActorLabel:   strings.Repeat("u", 400),
+		ActorLabel:   "system:" + strings.Repeat("u", 400), // an allowed prefix: clamped, not dropped
 		EntityType:   strings.Repeat("t", 100),
 		EntityName:   strings.Repeat("n", 400),
 		TraceID:      strings.Repeat("f", 64),
