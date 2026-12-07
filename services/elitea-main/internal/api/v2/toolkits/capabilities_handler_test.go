@@ -41,13 +41,13 @@ func getCapabilities(t *testing.T, opts ...toolkits.Option) toolkits.RuntimeCapa
 var (
 	// Still skipped by internal_tools.rs's PLATFORM_INTERNAL_TOOLS.
 	rustSkippedInternalTools = []string{
-		"image_generation", "internal_mcp", "swarm",
+		"image_generation", "swarm",
 	}
 	// Served natively since the planner / Smart Tools Selection / attachments
 	// port (libs/rust/agent-runtime planner.rs and lazy_tools.rs, the
-	// worker's attachment_tools.rs).
+	// worker's attachment_tools.rs) and unified internal_mcp builder bridge.
 	rustServedInternalTools = []string{
-		"planner", "lazy_tools_mode", "attachments", "data_analysis",
+		"internal_mcp", "planner", "lazy_tools_mode", "attachments", "data_analysis",
 		"skills_builder", "project_context_builder", "subagents",
 	}
 )

@@ -12,7 +12,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 )
 
-const platformApplications = "mcp_elitea_internal_applications"
+const platformApplications = "mcp_elitea_internal_builder"
 
 type platformCatalogStub struct {
 	tools map[string][]ClientPlatformTool

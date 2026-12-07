@@ -144,7 +144,7 @@ async fn authorized_claim_redeems_under_its_scope_and_claim_metadata() {
         *captured.lock().expect("captured call"),
         [expected_call(
             "elitea-client-token",
-            &["workspace", "browser"]
+            &["workspace", "browser", "internal-run-token"]
         )]
     );
 }
@@ -173,6 +173,47 @@ async fn exact_child_identity_uses_the_claim_bound_platform_call_once() {
     assert_eq!(
         *captured.lock().expect("captured call"),
         [expected_call("applications/31/versions/41", &[])]
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn runtime_context_parses_valid_internal_run_token_and_rejects_malformed() {
+    let valid_raw = serde_json::json!({
+        "schema_version": "elitea.runtime.elitea-client-token.v1",
+        "project_id": 17,
+        "token": TOKEN,
+        "internal_run_token": "eio1.payload.sig"
+    })
+    .to_string();
+    let (client, _) = fake_client(ok(&valid_raw), Duration::from_secs(1), 32 * 1_024);
+    let context = client
+        .redeem(&test_runtime_context_authority())
+        .await
+        .expect("valid internal_run_token should redeem");
+    assert_eq!(
+        context
+            .internal_run_token()
+            .expect("internal_run_token")
+            .expose(),
+        "eio1.payload.sig"
+    );
+
+    let invalid_raw = serde_json::json!({
+        "schema_version": "elitea.runtime.elitea-client-token.v1",
+        "project_id": 17,
+        "token": TOKEN,
+        "internal_run_token": "not-an-eio1-token"
+    })
+    .to_string();
+    let (bad_client, _) = fake_client(ok(&invalid_raw), Duration::from_secs(1), 32 * 1_024);
+    let err = bad_client
+        .redeem(&test_runtime_context_authority())
+        .await
+        .err()
+        .expect("non-eio1 internal_run_token must fail closed");
+    assert!(
+        matches!(err, RuntimeContextError::AuthorizationFailed(_)),
+        "unexpected error: {err:?}"
     );
 }
 
