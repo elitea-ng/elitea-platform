@@ -168,7 +168,7 @@ where
         // ADR-0058 E8.9: the run's duration under the outcome class
         // finish_after_stream_owned notes.
         let operation: OwnedFuture<AgentAuthorizedLifecycleCompletion> =
-            Box::pin(crate::metrics::time_run(
+            Box::pin(crate::metrics::time_run(Box::pin(
                 execute_owned(
                     run,
                     native_factory,
@@ -180,7 +180,7 @@ where
                     terminal_recovery,
                 )
                 .instrument(span.clone()),
-            ));
+            )));
         Box::pin(async move {
             let completion = operation.await;
             match completion.disposition() {

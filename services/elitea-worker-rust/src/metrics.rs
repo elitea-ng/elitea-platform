@@ -23,6 +23,7 @@
 use std::cell::Cell;
 use std::future::Future;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -439,24 +440,27 @@ pub(crate) fn record_claim(record: ClaimRecord, reply: &str, now_unix_millis: i6
 /// Meter one sandbox submission: a start, and a failure by reason when it
 /// fails (ADR-0058 E8.9). Each public submission entry point wraps itself in
 /// this exactly once.
-pub(crate) async fn meter_sandbox<T, F>(submission: F) -> Result<T, SandboxCallError>
+///
+/// The submission comes boxed, so this wrapper (and the one below) holds a
+/// pointer, never a copy of the submission future: a debug build would
+/// otherwise keep several copies of it on the stack while it is built, inside
+/// recursive sub-agent and pipeline execution with a bounded stack.
+pub(crate) async fn meter_sandbox<T, F>(submission: Pin<Box<F>>) -> Result<T, SandboxCallError>
 where
-    F: Future<Output = Result<T, SandboxCallError>>,
+    F: Future<Output = Result<T, SandboxCallError>> + ?Sized,
 {
     meter_sandbox_on(global(), submission).await
 }
 
 async fn meter_sandbox_on<T, F>(
     metrics: &WorkerMetrics,
-    submission: F,
+    submission: Pin<Box<F>>,
 ) -> Result<T, SandboxCallError>
 where
-    F: Future<Output = Result<T, SandboxCallError>>,
+    F: Future<Output = Result<T, SandboxCallError>> + ?Sized,
 {
     metrics.sandbox_started();
-    // Boxed: the compiled-snapshot submission is a large future, and its
-    // callers already box it to keep it off the stack.
-    let result = Box::pin(submission).await;
+    let result = submission.await;
     if let Err(error) = &result {
         metrics.sandbox_failed(sandbox_failure(error));
     }
@@ -589,11 +593,14 @@ pub(crate) fn note_run_outcome(outcome: OutcomeClass) {
 /// lifecycle noted (`other` when it noted none: a run closed for recovery).
 /// A run whose future is dropped before it ends (worker shutdown, an aborted
 /// task) is recorded too, as `other`, so every timed run is counted once.
-pub(crate) async fn time_run<F: Future>(run: F) -> F::Output {
+///
+/// The run comes boxed, so the timer holds a pointer, never a copy of the run
+/// future: runs nest (a sub-agent, a pipeline) on a bounded stack.
+pub(crate) async fn time_run<F: Future + ?Sized>(run: Pin<Box<F>>) -> F::Output {
     time_run_on(global(), run).await
 }
 
-async fn time_run_on<F: Future>(metrics: &WorkerMetrics, run: F) -> F::Output {
+async fn time_run_on<F: Future + ?Sized>(metrics: &WorkerMetrics, run: Pin<Box<F>>) -> F::Output {
     let mut guard = RunTimer {
         metrics,
         started: Instant::now(),
@@ -760,14 +767,18 @@ mod tests {
     #[tokio::test]
     async fn a_sandbox_submission_is_metered_once_whatever_fails() {
         let metrics = WorkerMetrics::new();
-        let ok: Result<u8, SandboxCallError> = meter_sandbox_on(&metrics, async { Ok(1) }).await;
+        let ok: Result<u8, SandboxCallError> =
+            meter_sandbox_on(&metrics, Box::pin(async { Ok(1) })).await;
         assert!(ok.is_ok());
         // An authorization refusal before any supervisor call is still a failure.
-        let refused: Result<u8, SandboxCallError> =
-            meter_sandbox_on(&metrics, async { Err(SandboxCallError::Rejected) }).await;
+        let refused: Result<u8, SandboxCallError> = meter_sandbox_on(
+            &metrics,
+            Box::pin(async { Err(SandboxCallError::Rejected) }),
+        )
+        .await;
         assert!(refused.is_err());
         let invalid: Result<u8, SandboxCallError> =
-            meter_sandbox_on(&metrics, async { Err(SandboxCallError::Invalid) }).await;
+            meter_sandbox_on(&metrics, Box::pin(async { Err(SandboxCallError::Invalid) })).await;
         assert!(invalid.is_err());
         assert_eq!(metrics.sandbox_starts.get(), 3);
         assert_eq!(
@@ -785,7 +796,7 @@ mod tests {
         let metrics = WorkerMetrics::new();
         let other = OutcomeClass::Other.index();
         {
-            let run = time_run_on(&metrics, std::future::pending::<()>());
+            let run = time_run_on(&metrics, Box::pin(std::future::pending::<()>()));
             let mut run = std::pin::pin!(run);
             // Poll once so the run has started, then drop it unfinished.
             let pending = std::future::poll_fn(|cx| {
@@ -795,7 +806,11 @@ mod tests {
             assert!(pending);
         }
         assert_eq!(metrics.run_duration[other].count(), 1);
-        time_run_on(&metrics, async { note_run_outcome(OutcomeClass::Ok) }).await;
+        time_run_on(
+            &metrics,
+            Box::pin(async { note_run_outcome(OutcomeClass::Ok) }),
+        )
+        .await;
         assert_eq!(metrics.run_duration[OutcomeClass::Ok.index()].count(), 1);
         assert_eq!(
             metrics.run_duration[other].count(),
@@ -808,7 +823,10 @@ mod tests {
     async fn a_timed_run_records_the_noted_outcome() {
         let metrics = global();
         let before = metrics.run_duration[OutcomeClass::Cancelled.index()].count();
-        time_run(async { note_run_outcome(OutcomeClass::Cancelled) }).await;
+        time_run(Box::pin(async {
+            note_run_outcome(OutcomeClass::Cancelled)
+        }))
+        .await;
         assert_eq!(
             metrics.run_duration[OutcomeClass::Cancelled.index()].count(),
             before + 1

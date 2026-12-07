@@ -154,13 +154,13 @@ impl SandboxClient {
     ) -> Result<SandboxOutcome, SandboxCallError> {
         // ADR-0058 E8.9: each public submission entry point is metered once,
         // so an authorization refusal or an invalid job counts as a failure.
-        crate::metrics::meter_sandbox(async move {
+        crate::metrics::meter_sandbox(Box::pin(async move {
             if job.dependency_bundle_root().is_some() {
                 return Err(SandboxCallError::Invalid);
             }
             self.submit_authorized(control, authorization, job, None)
                 .await
-        })
+        }))
         .await
     }
 
@@ -174,7 +174,7 @@ impl SandboxClient {
         job: &PreparedJob,
         bundle: &DependencyBundle,
     ) -> Result<SandboxOutcome, SandboxCallError> {
-        crate::metrics::meter_sandbox(async move {
+        crate::metrics::meter_sandbox(Box::pin(async move {
             let root = job
                 .dependency_bundle_root()
                 .ok_or(SandboxCallError::Invalid)?;
@@ -187,7 +187,7 @@ impl SandboxClient {
                 .await?;
             self.submit_authorized(control, authorization, job, Some((content, bundle)))
                 .await
-        })
+        }))
         .await
     }
 
@@ -220,7 +220,7 @@ impl SandboxClient {
         bundle: Option<&DependencyBundle>,
         intent: &[u8],
     ) -> Result<SandboxOutcome, SandboxCallError> {
-        crate::metrics::meter_sandbox(async move {
+        crate::metrics::meter_sandbox(Box::pin(async move {
             if intent.is_empty() || intent.len() > 16 * 1024 {
                 return Err(SandboxCallError::Invalid);
             }
@@ -251,7 +251,7 @@ impl SandboxClient {
             let grant = response.grant.ok_or(SandboxCallError::Rejected)?;
             self.submit_content_granted_with_intent(grant, job, content, Some(intent))
                 .await
-        })
+        }))
         .await
     }
 

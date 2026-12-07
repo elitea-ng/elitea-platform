@@ -78,7 +78,7 @@ impl SandboxClient {
         intent: Option<&[u8]>,
     ) -> Result<SandboxOutcome, SandboxCallError> {
         // ADR-0058 E8.9: the compiled-snapshot submission is metered here, once.
-        crate::metrics::meter_sandbox(async move {
+        crate::metrics::meter_sandbox(Box::pin(async move {
             if intent.is_some_and(|bytes| bytes.is_empty() || bytes.len() > 16 * 1024) {
                 return Err(SandboxCallError::Invalid);
             }
@@ -155,7 +155,7 @@ impl SandboxClient {
             ))
             .await?;
             decode_execution(response)
-        })
+        }))
         .await
     }
 
