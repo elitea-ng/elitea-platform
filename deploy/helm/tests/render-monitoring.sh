@@ -140,18 +140,19 @@ fi
 
 # ── 3. The per-component override wins, both directions ──────────────────────
 echo "== the per-component override =="
-declare -A KEY=(
-  [elitea-worker]=worker.metrics.podMonitor.enabled
-  [elitea-vector]=vector.metrics.podMonitor.enabled
-  [elitea-egress-proxy]=egressProxy.metrics.podMonitor.enabled
-  [elitea-sandbox-supervisor]=sandboxKubernetes.supervisor.metrics.podMonitor.enabled
-  [elitea-nats]=nats.metrics.podMonitor.enabled
-  [elitea-scheduler]=scheduler.metrics.podMonitor.enabled
-  [elitea-llm-gateway]=llmGateway.metrics.podMonitor.enabled
-  [elitea-main-safety]=main.safetyAlerts.podMonitor.enabled
+OVERRIDES=(
+  elitea-worker=worker.metrics.podMonitor.enabled
+  elitea-vector=vector.metrics.podMonitor.enabled
+  elitea-egress-proxy=egressProxy.metrics.podMonitor.enabled
+  elitea-sandbox-supervisor=sandboxKubernetes.supervisor.metrics.podMonitor.enabled
+  elitea-nats=nats.metrics.podMonitor.enabled
+  elitea-scheduler=scheduler.metrics.podMonitor.enabled
+  elitea-llm-gateway=llmGateway.metrics.podMonitor.enabled
+  elitea-main-safety=main.safetyAlerts.podMonitor.enabled
 )
-for name in "${!KEY[@]}"; do
-  key="${KEY[$name]}"
+for pair in "${OVERRIDES[@]}"; do
+  name="${pair%%=*}"
+  key="${pair#*=}"
   # Switch on, component false: only this one is missing.
   if render "ov-off-$name" "${API[@]}" "${SCRAPER[@]}" --set "$key=false"; then
     if has_monitor "$TMP/ov-off-$name.yaml" "$name"; then

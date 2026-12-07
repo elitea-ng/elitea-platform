@@ -806,7 +806,9 @@ def pod_ports(docs, selector):
             continue
         labels = d["spec"]["template"]["metadata"].get("labels") or {}
         if all(labels.get(k) == v for k, v in selector.items()):
-            for c in d["spec"]["template"]["spec"]["containers"]:
+            # Native sidecars (the engines) are init containers.
+            pod = d["spec"]["template"]["spec"]
+            for c in (pod.get("initContainers") or []) + pod["containers"]:
                 for p in c.get("ports") or []:
                     ports[p["name"]] = p["containerPort"]
     return ports
