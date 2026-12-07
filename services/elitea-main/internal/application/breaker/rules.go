@@ -11,13 +11,16 @@
 //     summary status error);
 //   - spend (gateway.llm_request_logs by execution_id).
 //
-// Four rules, authored by the platform administrator per risk tier in the
+// Five rules, authored by the platform administrator per risk tier in the
 // circuit_breaker platform-config section:
 //
-//	error_rate           more than P % of the last N ended runs failed
-//	spend_per_hour       the agent's spend in the last hour is over a ceiling
-//	tool_failure_streak  one tool failed N times in a row inside one run
-//	runs_per_hour        more runs ended in the last hour than a ceiling
+//	error_rate            more than P % of the last N ended runs failed
+//	spend_per_hour        the agent's spend in the last hour is over a ceiling
+//	tool_failure_streak   one tool failed N times in a row inside one run
+//	runs_per_hour         more runs ended in the last hour than a ceiling
+//	guardrail_block_rate  more than P % of the last N ended runs had a
+//	                      request blocked by a guardrail (ADR-0058 E3.10;
+//	                      off by default)
 //
 // An agent's registry record may carry an override that only tightens the
 // tier default (CheckOverride; the routine applies the tighter of the two
@@ -46,31 +49,39 @@ const (
 	RuleSpendPerHour      Rule = "spend_per_hour"
 	RuleToolFailureStreak Rule = "tool_failure_streak"
 	RuleRunsPerHour       Rule = "runs_per_hour"
+	// RuleGuardrailBlockRate trips when more than a percentage of the
+	// agent's window of ended runs were blocked by a guardrail (ADR-0058
+	// decision 5, story E3.10).
+	RuleGuardrailBlockRate Rule = "guardrail_block_rate"
 )
 
 // AllRules lists the rules in the order the routine checks them: the two
-// that measure the agent itself first, then the two a failing dependency
+// that measure the agent itself first, then the three a failing dependency
 // can also cause.
-var AllRules = []Rule{RuleSpendPerHour, RuleRunsPerHour, RuleToolFailureStreak, RuleErrorRate}
+var AllRules = []Rule{RuleSpendPerHour, RuleRunsPerHour, RuleToolFailureStreak, RuleErrorRate, RuleGuardrailBlockRate}
 
 // dependencySensitive reports whether a failing dependency (a model
-// provider outage, a down external API) can trip the rule for many agents
-// at once. The storm limit applies to these rules only.
+// provider outage, a down external API, one wrongly configured guardrail
+// row that blocks every request) can trip the rule for many agents at once.
+// The storm limit applies to these rules only.
 func (r Rule) dependencySensitive() bool {
-	return r == RuleErrorRate || r == RuleToolFailureStreak
+	return r == RuleErrorRate || r == RuleToolFailureStreak || r == RuleGuardrailBlockRate
 }
 
 // Bounds of the limits. A zero limit is off.
 const (
 	MinErrorRatePercent = 1
 	MaxErrorRatePercent = 99
-	MinWindowRuns       = 5
-	MaxWindowRuns       = 200
-	MinToolStreak       = 2
-	MaxToolStreak       = 100
-	MaxRunsPerHour      = 1_000_000
-	MaxSpendPerHourUSD  = 1_000_000
-	MaxStormLimit       = 10_000
+	// The guardrail block rate has the error rate's bounds.
+	MinGuardrailBlockRatePercent = 1
+	MaxGuardrailBlockRatePercent = 99
+	MinWindowRuns                = 5
+	MaxWindowRuns                = 200
+	MinToolStreak                = 2
+	MaxToolStreak                = 100
+	MaxRunsPerHour               = 1_000_000
+	MaxSpendPerHourUSD           = 1_000_000
+	MaxStormLimit                = 10_000
 )
 
 // Defaults. See DefaultSettings for why.
@@ -98,6 +109,11 @@ type Rules struct {
 	ToolFailureStreak int
 	// RunsPerHour trips when more runs than this ended in the last hour.
 	RunsPerHour int
+	// GuardrailBlockRatePercent trips when more than this percentage of the
+	// last ErrorRateWindowRuns ended runs were blocked: a run is blocked
+	// when at least one guardrail verdict of its execution has the outcome
+	// blocked. It needs a full window, like the error rate.
+	GuardrailBlockRatePercent int
 }
 
 // TierSettings are one tier's rules and its resume requirement.
@@ -133,6 +149,9 @@ type Settings struct {
 //     effects. The limit is far below the 200 tool calls of a run cap.
 //   - spend_per_hour and runs_per_hour: off. A ceiling depends on the
 //     install's prices and traffic; no default fits every install.
+//   - guardrail_block_rate: off. How often a guardrail blocks depends on
+//     the install's guardrail rows and its users; an install that wants
+//     the platform to stop such an agent sets a percentage per tier.
 //   - resume: low and medium any_admin, high governance_role, critical
 //     two_person.
 func DefaultSettings() Settings {
@@ -158,6 +177,18 @@ func (s Settings) Tier(tier agentlifecycle.Tier) TierSettings {
 		return found
 	}
 	return s.Tiers[agentlifecycle.TierLow]
+}
+
+// GuardrailBlockRateOn reports whether any tier sets guardrail_block_rate.
+// The rule is per tier only (no registry override tightens it), so when it
+// is false no agent can trip on it and the store need not read blocks.
+func (s Settings) GuardrailBlockRateOn() bool {
+	for _, tier := range s.Tiers {
+		if tier.Rules.GuardrailBlockRatePercent > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // TierKey is the section key of one tier's field.
@@ -192,6 +223,10 @@ func SettingsFromValues(values platformconfig.Values) Settings {
 		}
 		if n, ok := values.Int(TierKey(tier, platformconfig.KeyBreakerRunsPerHourSfx)); ok && n >= 0 && n <= MaxRunsPerHour {
 			current.Rules.RunsPerHour = int(n)
+		}
+		if n, ok := values.Int(TierKey(tier, platformconfig.KeyBreakerGuardrailBlockRatePercentSfx)); ok &&
+			(n == 0 || (n >= MinGuardrailBlockRatePercent && n <= MaxGuardrailBlockRatePercent)) {
+			current.Rules.GuardrailBlockRatePercent = int(n)
 		}
 		if requires := safety.ResumeRequirement(values.String(TierKey(tier, platformconfig.KeyBreakerResumeRequiresSfx), "")); requires.Valid() {
 			current.ResumeRequires = requires
@@ -242,6 +277,10 @@ func ValidateValues(values map[string]any) string {
 			return reason
 		}
 		if reason := integer(TierKey(tier, platformconfig.KeyBreakerRunsPerHourSfx), 1, MaxRunsPerHour, true); reason != "" {
+			return reason
+		}
+		if reason := integer(TierKey(tier, platformconfig.KeyBreakerGuardrailBlockRatePercentSfx),
+			MinGuardrailBlockRatePercent, MaxGuardrailBlockRatePercent, true); reason != "" {
 			return reason
 		}
 		key := TierKey(tier, platformconfig.KeyBreakerSpendPerHourUSDSfx)

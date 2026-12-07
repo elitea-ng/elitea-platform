@@ -75,9 +75,10 @@ spec:
             summary: "The agent circuit breaker stopped an agent (rule {{ "{{" }} $labels.rule {{ "}}" }})"
             description: "The {{ "{{" }} $labels.rule {{ "}}" }} rule tripped in the last 10 minutes. The agent stays stopped until an administrator resumes it. See Admin > Kill switch for the agent, the observed value and the limit, and the security audit event agent.breaker.tripped."
         # More agents would have tripped in one pass than the storm limit
-        # allows, so the breaker stopped none of them on error_rate or
-        # tool_failure_streak. A shared dependency (a model provider, an
-        # external API) is the likely cause.
+        # allows, so the breaker stopped none of them on error_rate,
+        # tool_failure_streak or guardrail_block_rate. A shared dependency (a
+        # model provider, an external API) or one guardrail row that blocks
+        # many agents is the likely cause.
         - alert: EliteaAgentBreakerStorm
           expr: |
             (sum (increase(elitea_breaker_storms_total[10m])) > 0)
@@ -86,8 +87,8 @@ spec:
           labels:
             severity: critical
           annotations:
-            summary: "Many agents are failing at the same time"
-            description: "A circuit breaker pass found more failing agents than the storm limit and stopped none of them. Examine the model providers and the external tools the agents use. The elitea-main WARN log \"breaker: storm\" gives the count."
+            summary: "Many agents are failing or being blocked at the same time"
+            description: "A circuit breaker pass found more agents over their error, tool failure or guardrail block limits than the storm limit and stopped none of them. Examine the model providers and the external tools the agents use, and any guardrail row changed recently. The elitea-main WARN log \"breaker: storm\" gives the count."
         # The breaker pass fails again and again: no agent is protected.
         - alert: EliteaAgentBreakerPassFailing
           expr: sum (increase(elitea_breaker_pass_failures_total[15m])) >= 5

@@ -39,6 +39,40 @@ A signal's `signal_id` is the event id of its audit envelope. The detail respons
 
 The ledger holds no content and no user ids. In a response, a person (as actor, target or provenance author) appears only as a subject surrogate. These routes return the surrogate as stored and never resolve it. Turning a surrogate back into a person is a separate, audited action that needs `security.signals.reidentify`. Reads change nothing, so they write no admin audit row.
 
+## Detection rules
+
+A **detection rule** watches the raw signals and raises a derived signal (type `derived.*`) when a pattern repeats: for example, several prompt attacks in one run, or failed sign-ins for unusually many accounts. The rules are part of the platform release. An administrator cannot add one or delete one, but can tune each rule or turn it off.
+
+| Route | Permission | What it does |
+| --- | --- | --- |
+| `GET /api/v2/admin/security_signal_rules` | `security.signals.view` | Lists every rule with its defaults, its stored override, the values in effect, the bounds of each value and when it last fired |
+| `PUT /api/v2/admin/security_signal_rules/{rule_id}` | `security.signals.manage` | Stores an override of the rule |
+| `POST /api/v2/admin/security_signal_rules/{rule_id}/reset` | `security.signals.manage` | Removes the override: the defaults apply again |
+
+There is no delete route. A rule that is turned off is still listed.
+
+An override body names `enabled` (required) and any of these values. A value that is not given keeps the default.
+
+| Field | Bounds | Meaning |
+| --- | --- | --- |
+| `threshold` | 1 to 10000 | How many distinct members (runs, accounts, projects) in one window raise the derived signal |
+| `window_seconds` | 60 to 604800, whole seconds | The length of the counting window. For a rule with a baseline, the window must divide the baseline period. |
+| `min_confidence` | `low`, `medium` or `high` | The lowest confidence of a raw signal that counts |
+| `params.multiple` | 1 to 100 | Only for a rule with a baseline: how many times its usual rate the window must reach |
+| `notify_route_id` | an existing notification route | The route of the rule's derived signals (stored now, used when routing per rule arrives) |
+
+A value outside the bounds is refused with HTTP 400 and nothing is stored. The override row keeps its author's user id for operations; the API does not return it, and when the author's account is deleted the id is cleared in the same transaction (the override stays, and the change stays in the audit trail). Every replica applies a change within 15 seconds, and the replica that stored it applies it at once.
+
+**Each change is audited.** An update or a reset writes one `config.changed` security audit event (actions `config.security_signal_rules.updated` and `config.security_signal_rules.reset`) in the same transaction as the change, with the rule and every changed value as reasons, and an admin audit row. A change that makes a rule detect less raises a `high` [`platform.control_disabled`](/admin/enterprise-controls/audit-evidence-and-retention#detection-weakening-changes-and-floor-types) signal in the same transaction, one per kind:
+
+| Change | `change:` label |
+| --- | --- |
+| The rule is turned off | `rule_disabled` |
+| A higher threshold, a shorter window or a higher baseline multiple | `rule_threshold_raised` |
+| A higher minimum confidence | `rule_confidence_raised` |
+
+A change that makes a rule detect more (a lower threshold, a longer window, a lower confidence, turning the rule on) raises nothing. A reset is judged the same way, from the values before to the defaults. Under a break-glass elevation the update and the reset are refused.
+
 ## Notification routes
 
 A notification route decides who hears about a signal, and through which channels. Every deployment starts with one route: the **default route**. The default route cannot be deleted, and there can never be a second one.

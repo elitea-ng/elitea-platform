@@ -39,6 +39,10 @@ type Observation struct {
 	// are left out: a person's stop or a cap's stop is not a failure of the
 	// agent.
 	Outcomes []string
+	// Blocked is, for each entry of Outcomes, whether a guardrail blocked
+	// the run (at least one verdict of its execution has the outcome
+	// blocked, however many). Missing entries are not blocked.
+	Blocked []bool
 	// RunsLastHour counts its runs that ended in the last hour, in any
 	// terminal state.
 	RunsLastHour int
@@ -63,10 +67,12 @@ type Trip struct {
 	Observed  float64
 	Threshold float64
 	Unit      string
-	// WindowRuns and FailedRuns are set for error_rate, WindowSeconds for
-	// the hourly rules, ToolName and ExecutionID for tool_failure_streak.
+	// WindowRuns and FailedRuns are set for error_rate, WindowRuns and
+	// BlockedRuns for guardrail_block_rate, WindowSeconds for the hourly
+	// rules, ToolName and ExecutionID for tool_failure_streak.
 	WindowRuns    int
 	FailedRuns    int
+	BlockedRuns   int
 	WindowSeconds int
 	ToolName      string
 	ExecutionID   string
@@ -134,9 +140,34 @@ func Evaluate(settings Settings, o Observation) (Trip, bool) {
 				trip.WindowRuns, trip.FailedRuns = window, failed
 				return trip, true
 			}
+		case RuleGuardrailBlockRate:
+			window := rules.ErrorRateWindowRuns
+			if rules.GuardrailBlockRatePercent <= 0 || window <= 0 || len(o.Outcomes) < window {
+				continue
+			}
+			blocked := countBlocked(o.Blocked, window)
+			// "More than P % of N", as for the error rate.
+			if blocked*100 > rules.GuardrailBlockRatePercent*window {
+				trip.Rule, trip.Unit = rule, UnitPercent
+				trip.Observed = math.Round(float64(blocked)*1000/float64(window)) / 10
+				trip.Threshold = float64(rules.GuardrailBlockRatePercent)
+				trip.WindowRuns, trip.BlockedRuns = window, blocked
+				return trip, true
+			}
 		}
 	}
 	return Trip{}, false
+}
+
+// countBlocked counts the blocked runs among the first window entries.
+func countBlocked(blocked []bool, window int) int {
+	n := 0
+	for i := 0; i < window && i < len(blocked); i++ {
+		if blocked[i] {
+			n++
+		}
+	}
+	return n
 }
 
 func roundCents(usd float64) float64 { return math.Round(usd*100) / 100 }
@@ -158,6 +189,9 @@ func (t Trip) Reason() string {
 	case RuleRunsPerHour:
 		return fmt.Sprintf("Circuit breaker: %s runs ended in the last hour, over the limit of %s.",
 			number(t.Observed), number(t.Threshold))
+	case RuleGuardrailBlockRate:
+		return fmt.Sprintf("Circuit breaker: a guardrail blocked %d of the last %d runs (%s %%), over the limit of %s %%.",
+			t.BlockedRuns, t.WindowRuns, number(t.Observed), number(t.Threshold))
 	}
 	return "Circuit breaker: a rule tripped."
 }
@@ -171,7 +205,11 @@ func (t Trip) Detail() map[string]any {
 	}
 	if t.WindowRuns > 0 {
 		detail["window_runs"] = t.WindowRuns
-		detail["failed_runs"] = t.FailedRuns
+		if t.Rule == RuleGuardrailBlockRate {
+			detail["blocked_runs"] = t.BlockedRuns
+		} else {
+			detail["failed_runs"] = t.FailedRuns
+		}
 	}
 	if t.WindowSeconds > 0 {
 		detail["window_seconds"] = t.WindowSeconds
@@ -197,7 +235,9 @@ func (t Trip) AuditReasons(suspensionID int64) []string {
 		"resume_requires:" + string(t.ResumeRequires),
 		"suspension:" + strconv.FormatInt(suspensionID, 10),
 	}
-	if t.WindowRuns > 0 {
+	if t.WindowRuns > 0 && t.Rule == RuleGuardrailBlockRate {
+		reasons = append(reasons, "window_runs:"+strconv.Itoa(t.WindowRuns), "blocked_runs:"+strconv.Itoa(t.BlockedRuns))
+	} else if t.WindowRuns > 0 {
 		reasons = append(reasons, "window_runs:"+strconv.Itoa(t.WindowRuns), "failed_runs:"+strconv.Itoa(t.FailedRuns))
 	}
 	if t.WindowSeconds > 0 {

@@ -59,6 +59,7 @@ export interface SuspensionBreakerDetail {
   readonly tier?: string;
   readonly window_runs?: number;
   readonly failed_runs?: number;
+  readonly blocked_runs?: number;
   readonly window_seconds?: number;
   readonly tool_name?: string;
   readonly execution_id?: string;
@@ -77,6 +78,8 @@ function breakerRuleLabel(rule: string): string {
       return t('features.killSwitch.breaker.rule.toolFailureStreak', 'Same tool failing in a row');
     case 'runs_per_hour':
       return t('features.killSwitch.breaker.rule.runsPerHour', 'Runs per hour');
+    case 'guardrail_block_rate':
+      return t('features.killSwitch.breaker.rule.guardrailBlockRate', 'Runs blocked by guardrails');
     default:
       return rule;
   }

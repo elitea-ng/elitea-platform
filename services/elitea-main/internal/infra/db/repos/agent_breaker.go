@@ -25,11 +25,13 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -55,9 +57,18 @@ type AgentBreaker struct {
 	// settleGrace is how long a settled run waits before IngestRuns copies
 	// it (breaker.IngestSettleGrace).
 	settleGrace time.Duration
+	// readBlocked is set by each pass (breaker.BlockedReader): whether the
+	// window reads the guardrail block of each run.
+	readBlocked atomic.Bool
 }
 
-var _ breaker.Store = (*AgentBreaker)(nil)
+var (
+	_ breaker.Store         = (*AgentBreaker)(nil)
+	_ breaker.BlockedReader = (*AgentBreaker)(nil)
+)
+
+// ReadBlocked implements breaker.BlockedReader.
+func (b *AgentBreaker) ReadBlocked(on bool) { b.readBlocked.Store(on) }
 
 // NewAgentBreaker builds the store.
 func NewAgentBreaker(pool *pgxpool.Pool, appender securityaudit.Appender) (*AgentBreaker, error) {
@@ -364,20 +375,27 @@ WHERE tenant_project_id = $1 AND application_id = $2`, key.ProjectID, key.Applic
 	}
 
 	if window > 0 {
-		rows, err := b.pool.Query(ctx, `
-SELECT state FROM elitea_runtime.agent_breaker_runs
-WHERE project_id = $1 AND application_id = $2 AND state <> 'CANCELLED' AND NOT cap_reached
-  AND admitted_at > COALESCE($3::timestamptz, '-infinity'::timestamptz)
-ORDER BY settled_at DESC
-LIMIT $4`, key.ProjectID, key.ApplicationID, resumedAt, window)
+		query, args := windowRunsUnblockedSQL, []any{key.ProjectID, key.ApplicationID, resumedAt, window}
+		if b.readBlocked.Load() {
+			query, args = windowRunsSQL, append(args, guardrailoutcome.Blocked)
+		}
+		rows, err := b.pool.Query(ctx, query, args...)
 		if err != nil {
 			return observation, fmt.Errorf("agent breaker: read the agent's window: %w", err)
 		}
-		states, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		type windowRun struct {
+			State   string
+			Blocked bool
+		}
+		runs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[windowRun])
 		if err != nil {
 			return observation, fmt.Errorf("agent breaker: read the agent's window: %w", err)
 		}
-		observation.Outcomes = states
+		observation.Blocked = make([]bool, 0, len(runs))
+		for _, run := range runs {
+			observation.Outcomes = append(observation.Outcomes, run.State)
+			observation.Blocked = append(observation.Blocked, run.Blocked)
+		}
 	}
 
 	err = b.pool.QueryRow(ctx, `
@@ -394,6 +412,35 @@ LIMIT 1`, key.ProjectID, key.ApplicationID, resumedAt).Scan(
 	}
 	return observation, nil
 }
+
+// windowRunsSQL reads one agent's window: its latest ended runs (newest
+// first, at most $4) that started after its last resume ($3), without
+// cancelled runs and runs a run cap stopped, and for each whether a
+// guardrail blocked it (ADR-0058 E3.10): at least one verdict of its
+// execution with the outcome $5 (blocked). One probe per run of
+// idx_guardrail_verdicts_execution (execution_id, occurred_at), the window's
+// executions only; EXISTS counts a run with several blocked verdicts once,
+// and a flagged, warned, masked or error_closed verdict is not a block.
+const windowRunsSQL = `
+SELECT r.state,
+       EXISTS (SELECT 1 FROM gateway.guardrail_verdicts AS v
+               WHERE v.execution_id = r.execution_id AND v.outcome = $5) AS blocked
+FROM elitea_runtime.agent_breaker_runs AS r
+WHERE r.project_id = $1 AND r.application_id = $2 AND r.state <> 'CANCELLED' AND NOT r.cap_reached
+  AND r.admitted_at > COALESCE($3::timestamptz, '-infinity'::timestamptz)
+ORDER BY r.settled_at DESC
+LIMIT $4`
+
+// windowRunsUnblockedSQL is windowRunsSQL without the verdict probe, for a
+// pass in which no tier sets guardrail_block_rate: every run reads as not
+// blocked.
+const windowRunsUnblockedSQL = `
+SELECT r.state, false AS blocked
+FROM elitea_runtime.agent_breaker_runs AS r
+WHERE r.project_id = $1 AND r.application_id = $2 AND r.state <> 'CANCELLED' AND NOT r.cap_reached
+  AND r.admitted_at > COALESCE($3::timestamptz, '-infinity'::timestamptz)
+ORDER BY r.settled_at DESC
+LIMIT $4`
 
 // Trip implements breaker.Store: the suspension (which cancels the agent's
 // runs in flight, behind the admission fence) and the
@@ -613,7 +660,7 @@ func breakerOverrideReasons(raw []byte) []string {
 // by agent_breaker_runs_agent), never the whole window.
 const recoverableTripsSQL = `
 WITH held AS (
-    SELECT s.id, s.project_id, s.scope_key::bigint AS application_id
+    SELECT s.id, s.project_id, s.scope_key::bigint AS application_id, COALESCE(s.detail->>'rule', '') AS rule
     FROM elitea_runtime.execution_suspensions AS s
     WHERE s.scope = 'agent' AND s.source = 'breaker' AND s.resumed_at IS NULL
       AND s.resume_requires <> 'two_person'
@@ -635,7 +682,7 @@ marked AS (
             AND e.event_type = 'execution.failed'
             AND ` + platformRefusalHeldSQL + `)
 )
-SELECT id, project_id, application_id FROM held ORDER BY id`
+SELECT id, project_id, application_id, rule FROM held ORDER BY id`
 
 // RecoverableTrips implements breaker.Store.
 func (b *AgentBreaker) RecoverableTrips(ctx context.Context) ([]breaker.HeldAgent, error) {
@@ -646,10 +693,14 @@ func (b *AgentBreaker) RecoverableTrips(ctx context.Context) ([]breaker.HeldAgen
 	defer rows.Close()
 	var out []breaker.HeldAgent
 	for rows.Next() {
-		var held breaker.HeldAgent
-		if err := rows.Scan(&held.SuspensionID, &held.Key.ProjectID, &held.Key.ApplicationID); err != nil {
+		var (
+			held breaker.HeldAgent
+			rule string
+		)
+		if err := rows.Scan(&held.SuspensionID, &held.Key.ProjectID, &held.Key.ApplicationID, &rule); err != nil {
 			return nil, fmt.Errorf("agent breaker: scan a held agent: %w", err)
 		}
+		held.Rule = breaker.Rule(rule)
 		out = append(out, held)
 	}
 	if err := rows.Err(); err != nil {
