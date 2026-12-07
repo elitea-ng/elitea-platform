@@ -214,12 +214,15 @@ UPDATE elitea_runtime.security_signal_notification_cursor
    SET high_water = greatest(high_water, $1), updated_at = clock_timestamp()
  WHERE id = 1`
 	// The committed rows after a position, in recorded order. Epoch link
-	// rows are chain records, never signals. The index of shared 0341 on
-	// (recorded_at, id) serves it.
+	// rows are chain records, never signals: they are never notified. The
+	// plain recorded_at bound is for the BRIN index of shared 0341, which
+	// a row comparison cannot use; the ledger is append-only, so a poll of
+	// the newest minutes reads a few block ranges and sorts one page.
 	pageSQL = `
 SELECT s.id, s.event_id::text, s.project_id, s.recorded_at, s.canonical
   FROM elitea_runtime.security_signals AS s
- WHERE (s.recorded_at, s.id) > ($1::timestamptz, $2::bigint)
+ WHERE s.recorded_at >= $1::timestamptz
+   AND (s.recorded_at, s.id) > ($1::timestamptz, $2::bigint)
    AND s.signal_type <> 'chain.epoch_link'
  ORDER BY s.recorded_at, s.id
  LIMIT $3`

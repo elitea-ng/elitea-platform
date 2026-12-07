@@ -13,11 +13,17 @@
 --       in the console and the export, and a burst of old notifications
 --       would bury the new ones. No column can hold a user id.
 --
---   security_signals_recorded_id
---       The poll reads the ledger in (recorded_at, id) order after a
---       position; without the index every pass, every five seconds, would
---       scan the ledger. A corpus without the ledger (0294) skips it, as
---       0338 skips its index.
+--   security_signals_recorded_brin
+--       The poll reads the ledger's newest rows after a position; without
+--       an index every pass, every five seconds, would scan the ledger. It
+--       is a BRIN index on recorded_at: the ledger is append-only, so the
+--       newest minutes are a few block ranges, and the index is tiny. It is
+--       deliberately NOT a btree on (recorded_at, id): such an index hands
+--       the address sweep (0311) its ORDER BY for free, and the planner
+--       then walks it instead of the sweep's small partial index
+--       security_signals_address_pending, filtering the whole ledger. A
+--       BRIN index gives no order, so the sweep keeps its index. A corpus
+--       without the ledger (0294) skips it, as 0338 skips its index.
 --
 -- No permission, no grant. Idempotent. No BEGIN/COMMIT: the ledgered runner
 -- wraps the file.
@@ -40,7 +46,7 @@ BEGIN
         RAISE NOTICE '0341: security_signals absent, no notification poll index to add';
         RETURN;
     END IF;
-    CREATE INDEX IF NOT EXISTS security_signals_recorded_id
-        ON elitea_runtime.security_signals (recorded_at, id);
+    CREATE INDEX IF NOT EXISTS security_signals_recorded_brin
+        ON elitea_runtime.security_signals USING brin (recorded_at);
 END
 $$;

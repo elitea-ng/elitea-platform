@@ -1600,8 +1600,9 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 341: shared/0341_security_signal_notification_cursor.sql, the table
 	// elitea_runtime.security_signal_notification_cursor (one row, the
 	// high-water mark of the notification dispatcher, seeded at migration
-	// time) and the index security_signals_recorded_id on (recorded_at, id)
-	// that the dispatcher's poll reads, skipped on a corpus without the
+	// time) and the BRIN index security_signals_recorded_brin on
+	// recorded_at that the dispatcher's poll reads (not a btree, which
+	// would take the address sweep's plan from its partial index), skipped on a corpus without the
 	// ledger (issue 2671, ADR-0058 E5.6b). 0340 belongs to other open work.
 	// No permission.
 	require.EqualValues(t, 341, Head(shared))

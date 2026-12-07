@@ -370,3 +370,64 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 		}
 	}
 }
+
+// appendPlatformAt appends one floor-type platform signal with an appender
+// whose rotation clock reads at, and returns its row.
+func appendPlatformAt(t *testing.T, pool *pgxpool.Pool, at time.Time) securitysignal.Row {
+	t.Helper()
+	ctx := context.Background()
+	var row securitysignal.Row
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var err error
+		row, err = securitysignal.NewAppenderWithClock(nil, func() time.Time { return at }).Append(ctx, tx, securitysignal.Entry{
+			EventID: uuid.NewString(), Time: time.Now(), Actor: securitysignal.Actor{Type: "system", ID: "elitea-main"},
+			Signal: securitysignal.Signal{
+				Type: "platform.control_disabled", TaxonomyVersion: securitysignal.TaxonomyVersion, Category: "platform",
+				Severity: "high", Origin: securitysignal.OriginServer,
+			},
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("append a platform signal: %v", err)
+	}
+	return row
+}
+
+// An epoch link row (a chain record, written when the platform partition
+// rotates) is never read as a signal: it is not examined, not delivered
+// and not notified.
+func TestAnEpochLinkIsNeverNotified(t *testing.T) {
+	pool := newCorpusPool(t)
+	auditor := createUser(t, pool, "bell-link@autotest.local", false)
+	assignRole(t, pool, auditor, "security_auditor", "administration")
+
+	first := appendPlatformAt(t, pool, time.Now())
+	// At the platform partition's boundary the appender writes the epoch
+	// link before the signal.
+	second := appendPlatformAt(t, pool, securitysignal.EpochBoundary(securitysignal.PlatformPartition, first.RecordedAt))
+	if second.Epoch != first.Epoch+1 {
+		t.Fatalf("the partition did not rotate: epochs %d and %d", first.Epoch, second.Epoch)
+	}
+	var link string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT event_id::text FROM elitea_runtime.security_signals WHERE signal_type = 'chain.epoch_link'`).Scan(&link); err != nil {
+		t.Fatalf("read the epoch link: %v", err)
+	}
+
+	res := runOnce(t, newDispatcher(t, pool, 0))
+	if res.Examined != 2 {
+		t.Fatalf("the pass examined %d rows, want the 2 signals and not the link", res.Examined)
+	}
+	if rows := bellRows(t, pool, `meta->>'signal_id' = $1`, link); len(rows) != 0 {
+		t.Fatalf("the epoch link was notified to %v", recipientsOf(rows))
+	}
+	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_deliveries WHERE signal_event_id = $1::uuid`, link); n != 0 {
+		t.Fatalf("%d delivery rows for the epoch link", n)
+	}
+	for _, row := range []securitysignal.Row{first, second} {
+		if rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, row.EventID, auditor); len(rows) != 1 {
+			t.Fatalf("signal %s reached the auditor %d times, want 1", row.EventID, len(rows))
+		}
+	}
+}

@@ -293,6 +293,8 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"auditexport/signals.go":                  "the export relay filters signal_type <> chain.epoch_link",
 		"auditexport/chaincheck_sources.go":       "the chain check reads a link row's hash as a predecessor; never exported",
 		"api/v2/security/store.go":                "the signal read API filters signal_type <> chain.epoch_link",
+		"api/v2/security/aggregate_store.go":      "the aggregates filter signal_type <> chain.epoch_link",
+		"securitysignal/notify/dispatch.go":       "the notification poll filters signal_type <> chain.epoch_link",
 	}
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

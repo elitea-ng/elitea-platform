@@ -4,8 +4,8 @@
 
 - Shared migration 0341 adds the table
   `elitea_runtime.security_signal_notification_cursor` (one row) and the
-  index `security_signals_recorded_id` on the signal ledger. Building the
-  index reads the whole ledger once.
+  BRIN index `security_signals_recorded_brin` on the signal ledger.
+  Building it reads the whole ledger once; the index itself is small.
 - elitea-main now delivers the notification routes to the in-app bell:
   every replica polls the ledger every 5 seconds, one at a time. Bell rows
   use the new notification event type `security_signal`.
