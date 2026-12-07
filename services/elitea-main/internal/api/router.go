@@ -973,6 +973,10 @@ type RouterConfig struct {
 	// production composition); tests set a fake. With neither, the routes
 	// answer 503.
 	SecuritySignalStore v2security.Store
+	// SecuritySignalRules is the service of the security signal rules API
+	// (ADR-0058 E5.13a): the evaluator's rules and their overrides. Nil
+	// answers 503.
+	SecuritySignalRules v2security.RuleService
 	// SuspensionService is the kill switch service behind it. The Marketplace
 	// yank uses it to suspend the agents that hold a yanked version when a
 	// platform administrator asks (ADR-0051 decision 4). nil leaves the yank
@@ -3854,6 +3858,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					view := central(v2security.PermissionView)
 					r.With(view).Get(v2security.AdminListPath, signals.AdminList)
 					r.With(view).Get(v2security.AdminDetailPath, signals.AdminDetail)
+					// The rules API (ADR-0058 E5.13a, issue 2415): the list
+					// behind security.signals.view, the update and the reset
+					// behind security.signals.manage (`deny` under an
+					// elevation, the action table). No delete route exists.
+					// A nil service answers 503.
+					v2security.NewRulesHandler(cfg.SecuritySignalRules).
+						MountAdmin(r, view, central(v2security.PermissionManage))
 				}
 
 				// The audit export chains (ADR-0058 section 6, E4.15a, issue

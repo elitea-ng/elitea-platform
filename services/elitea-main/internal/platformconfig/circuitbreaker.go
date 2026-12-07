@@ -21,4 +21,8 @@ const (
 	KeyBreakerToolFailureStreakSfx = "tool_failure_streak"
 	KeyBreakerRunsPerHourSfx       = "runs_per_hour"
 	KeyBreakerResumeRequiresSfx    = "resume_requires"
+	// KeyBreakerGuardrailBlockRatePercentSfx is the fifth rule (ADR-0058
+	// E3.10): the percentage of the error-rate window's runs a guardrail
+	// blocked. 0 (the default) is off.
+	KeyBreakerGuardrailBlockRatePercentSfx = "guardrail_block_rate_percent"
 )

@@ -17,9 +17,10 @@ type Received struct {
 }
 
 // Sink receives every accepted report after the server's checks. It must not
-// block the request for long and must not log the report's text. E9.1c
-// (issue 2698) supplies the collector forwarder and the bounded recent
-// window; until then the route uses NopSink.
+// block the request for long and must not log the report's text. The
+// default sink (E9.1c, issue 2698, composed in cmd/elitea-main) is Sinks of
+// the collector Forwarder and the recent WindowSink; an unwired route uses
+// NopSink.
 //
 // A report is not a security signal: no sink writes it to the signal ledger.
 type Sink interface {

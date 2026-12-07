@@ -354,14 +354,16 @@ spec:
 {{/*
   elitea.scaling.podMonitor — a Prometheus Operator PodMonitor for a
   component's metrics port, rendered only where monitoring.coreos.com/v1 is
-  served and <component>.metrics.podMonitor.enabled (the default). The same
+  served and the monitoring switch is on for the component
+  (elitea.monitoring.on: <component>.metrics.podMonitor.enabled when set,
+  else monitoring.enabled, default true). The same
   shape as the scheduler's (templates/scheduler/monitoring.yaml). Takes (dict
   "ctx" $ "v" <values> "name" <object name> "labels" <labels> "selector"
   <selector labels> "port" <container port NAME> "path" <path>).
 */}}
 {{- define "elitea.scaling.podMonitor" -}}
 {{- $m := .v.metrics | default dict -}}
-{{- if and (.ctx.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") (dig "podMonitor" "enabled" true $m) }}
+{{- if include "elitea.monitoring.on" (dict "ctx" .ctx "pm" (dig "podMonitor" dict $m)) }}
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
@@ -393,7 +395,7 @@ spec:
 */}}
 {{- define "elitea.scaling.scraped" -}}
 {{- $m := .v.metrics | default dict -}}
-{{- if or (and (.ctx.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") (dig "podMonitor" "enabled" true $m)) (dig "scrapeAnnotations" false $m) (dig "scrapedExternally" false $m) -}}true{{- end -}}
+{{- if or (include "elitea.monitoring.on" (dict "ctx" .ctx "pm" (dig "podMonitor" dict $m))) (dig "scrapeAnnotations" false $m) (dig "scrapedExternally" false $m) -}}true{{- end -}}
 {{- end }}
 
 {{/*

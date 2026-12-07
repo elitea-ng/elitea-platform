@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.88
+ * client contract:    1.96
  * operations sha256:  3b16d463604c39d25805f34d22ddeb65bc46eb4214b85a3795bf38ed7bc981b6
  */
 export interface paths {

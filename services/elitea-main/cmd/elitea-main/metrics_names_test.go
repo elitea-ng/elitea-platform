@@ -43,6 +43,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/pgxstats"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
@@ -354,6 +355,12 @@ func TestMetricsListenerNamesMatchTheGoldenList(t *testing.T) {
 	}
 	for _, instrument := range instruments {
 		recordInstrument(t, meter, instrument)
+	}
+	// The pool statistics (ADR-0058 E8.23) are instruments of package
+	// pgxstats, which the source scan does not read: registered here the
+	// way registerPoolMetrics registers them.
+	if _, err := pgxstats.Register(otel.MeterProvider(), pgxstats.Pool{Name: mainPoolName, Stat: func() pgxstats.Stat { return staticPoolStat{} }}); err != nil {
+		t.Fatalf("register the pool statistics: %v", err)
 	}
 
 	got := familyLines(t, composedMetricsBody(t, otel))

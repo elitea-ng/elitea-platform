@@ -19,12 +19,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
+	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/egresssink"
@@ -71,7 +73,11 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 		return nil, err
 	}
 	now := time.Now
-	evaluator, err := rules.New(rules.Config{Now: now, Logger: logger})
+	// The administrator overrides of the rules (ADR-0058 E5.13a, #2415):
+	// a per-replica copy of the rules table, primed before the server
+	// serves (primeSecuritySignalOverrides) and reloaded by a save.
+	ruleOverrides := rules.NewOverrideCache(rules.OverrideCacheConfig{Now: now, Logger: logger})
+	evaluator, err := rules.New(rules.Config{Now: now, Logger: logger, Overrides: ruleOverrides})
 	if err != nil {
 		panic(fmt.Sprintf("security signal rules: %v", err))
 	}
@@ -122,6 +128,7 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 	uninstallSafety := safety.InstallSignalHook(securitysignal.SafetySignals(ingester))
 	return &securitySignals{
 		keys: keySet, ingester: ingester, overrides: overrides, config: cfg, rules: evaluator, contact: contact,
+		ruleOverrides: ruleOverrides,
 		uninstall: func() {
 			uninstallSafety()
 			uninstallDelegation()
@@ -141,6 +148,8 @@ type securitySignals struct {
 	overrides *signalconfig.SeverityOverrideCache
 	config    securitysignal.Config
 	rules     *rules.Evaluator
+	// ruleOverrides is the evaluator's copy of the rules table (E5.13a).
+	ruleOverrides *rules.OverrideCache
 	// contact is the security contact address, "" for none (E0.15b).
 	contact   string
 	uninstall func()
@@ -232,12 +241,35 @@ func securitySignalOverridesCache(s *securitySignals) admin.SectionInvalidator {
 // and the first signal reads them again on its own transaction (and is
 // refused with the reason severity_overrides if that read fails too).
 func primeSecuritySignalOverrides(ctx context.Context, s *securitySignals, pool *pgxpool.Pool, logger *slog.Logger) {
-	if s == nil || s.overrides == nil || pool == nil {
+	if s == nil || pool == nil {
 		return
 	}
-	if err := s.overrides.Prime(ctx, pool); err != nil {
-		logger.Warn("security signal severity overrides not read at start-up", "err", err)
+	if s.overrides != nil {
+		if err := s.overrides.Prime(ctx, pool); err != nil {
+			logger.Warn("security signal severity overrides not read at start-up", "err", err)
+		}
 	}
+	// The rule overrides (E5.13a): until a read succeeds every rule runs
+	// with its code defaults; the next signal after the backoff reads again.
+	if s.ruleOverrides != nil {
+		if err := s.ruleOverrides.Prime(ctx, pool); err != nil {
+			logger.Warn("security signal rule overrides not read at start-up", "err", err)
+		}
+	}
+}
+
+// securitySignalRules is the rules API's service over the evaluator and its
+// override cache (ADR-0058 E5.13a), or nil when signals are not installed or
+// there is no database: the routes then answer 503.
+func securitySignalRules(s *securitySignals, pool *pgxpool.Pool, logger *slog.Logger) v2security.RuleService {
+	if s == nil || s.rules == nil || pool == nil {
+		return nil
+	}
+	manager, err := rules.NewManager(pool, s.rules, s.ruleOverrides, logger)
+	if err != nil {
+		return nil
+	}
+	return manager
 }
 
 // installedSecuritySignals is what main installed, for run.
@@ -494,10 +526,12 @@ func egressSignalSink(s *securitySignals, db securitysignal.TxBeginner) egresssi
 
 // securitySignalEraser is the erasure the admin account delete runs in its
 // transaction (ADR-0058 E0.7d1). It needs no key, so it is wired whether or
-// not the signal keys are present: a deleted person is always erased. The
-// client telemetry window (decision 12) has no cleaner until epic E9.
+// not the signal keys are present: a deleted person is always erased. It
+// clears the person's entries of the client telemetry window (decision 12,
+// E9.1c) in the same transaction; the cleaner writes through that
+// transaction, so it needs no pool of its own.
 func securitySignalEraser() admin.SignalEraser {
-	return securitysignal.NewEraser(securitysignal.ErasureConfig{})
+	return securitysignal.NewEraser(securitysignal.ErasureConfig{Telemetry: repos.NewClientTelemetryRecent(nil)})
 }
 
 // bootDigestSinkVariables are the ELITEA_AUDIT_EXPORT_* variables that

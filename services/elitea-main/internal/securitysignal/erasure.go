@@ -19,9 +19,13 @@ package securitysignal
 //     every signal that names the person's surrogate as actor, target or
 //     author are cleared. Both happen hold or not: the user id goes with the
 //     account, and a note must hold no personal data.
-//  3. The client telemetry window (decision 12, epic E9) clears the user's
-//     entries through TelemetryWindowCleaner; nothing implements it yet.
-//  4. With an active `user` hold the mapping row is KEPT and marked
+//  3. The detection rule overrides (elitea_runtime.security_signal_rules,
+//     shared 0348, when the table exists): the author id is cleared, hold
+//     or not. The change stays in the audit trail.
+//  4. The client telemetry window (decision 12, epic E9) clears the user's
+//     entries through TelemetryWindowCleaner (repos.ClientTelemetryRecent,
+//     E9.1c, shared 0347).
+//  5. With an active `user` hold the mapping row is KEPT and marked
 //     erasure_pending: it serves the hold and nothing else (Resolve), and
 //     the clear client keys on the person's access.* rows stay with the
 //     held rows as evidence until the release. The elitea-scheduler pass
@@ -52,7 +56,8 @@ var ErrErasureFailed = errors.New("security signal erasure failed")
 
 // TelemetryWindowCleaner clears deleted users' entries of the recent client
 // telemetry window (ADR-0058 decision 12) in the account-delete
-// transaction. Epic E9 implements it; until then the eraser has none.
+// transaction. repos.ClientTelemetryRecent implements it (E9.1c); Main
+// wires it into the eraser.
 type TelemetryWindowCleaner interface {
 	ClearUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) error
 }
@@ -115,7 +120,7 @@ func (c ReviewColumns) reviewerRowsSQL() string {
 type ErasureConfig struct {
 	// Reviews overrides DefaultReviewColumns (tests).
 	Reviews *ReviewColumns
-	// Telemetry clears the client telemetry window; nil until E9.
+	// Telemetry clears the client telemetry window; nil clears nothing.
 	Telemetry TelemetryWindowCleaner
 }
 
@@ -142,6 +147,8 @@ type Erasure struct {
 	Erased, Pending int
 	// NotesCleared and ReviewersReplaced count review rows.
 	NotesCleared, ReviewersReplaced int64
+	// RuleAuthorsCleared counts rule override rows whose author was cleared.
+	RuleAuthorsCleared int64
 }
 
 // The active user holds of one person, locked against a concurrent release
@@ -164,6 +171,15 @@ const selectSubjectExistsSQL = `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_subjects WHERE user_id = $1)`
 
 const tablePresentSQL = `SELECT to_regclass($1::text) IS NOT NULL`
+
+// ruleOverridesTable and clearRuleAuthorsSQL: the deleted users stop being
+// the author of a rule override (shared 0348).
+const (
+	ruleOverridesTable  = "elitea_runtime.security_signal_rules"
+	clearRuleAuthorsSQL = `
+UPDATE elitea_runtime.security_signal_rules SET updated_by = NULL
+ WHERE updated_by = ANY($1::bigint[])`
+)
 
 // erasureDeferred reports whether active holds of these scopes keep the
 // mapping row: only a `user` hold does. A `project` or `agent` hold keeps
@@ -205,6 +221,9 @@ func (e *Eraser) EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (Er
 		if err := e.eraseOne(ctx, tx, id, reviews, holdsTable, &out); err != nil {
 			return out, err
 		}
+	}
+	if err := clearRuleAuthors(ctx, tx, userIDs, &out); err != nil {
+		return out, err
 	}
 	if e.telemetry != nil {
 		if err := e.telemetry.ClearUsers(ctx, tx, userIDs); err != nil {
@@ -303,5 +322,23 @@ func (e *Eraser) eraseReviews(ctx context.Context, tx pgx.Tx, userID int64, out 
 		return fmt.Errorf("%w: clear triage notes: %w", ErrErasureFailed, err)
 	}
 	out.NotesCleared += tag.RowsAffected()
+	return nil
+}
+
+// clearRuleAuthors clears the deleted users as authors of rule overrides.
+// Before shared 0348 there is no table and nothing to clear.
+func clearRuleAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Erasure) error {
+	var present bool
+	if err := tx.QueryRow(ctx, tablePresentSQL, ruleOverridesTable).Scan(&present); err != nil {
+		return fmt.Errorf("%w: rule overrides table: %w", ErrErasureFailed, err)
+	}
+	if !present {
+		return nil
+	}
+	tag, err := tx.Exec(ctx, clearRuleAuthorsSQL, userIDs)
+	if err != nil {
+		return fmt.Errorf("%w: clear rule authors: %w", ErrErasureFailed, err)
+	}
+	out.RuleAuthorsCleared += tag.RowsAffected()
 	return nil
 }

@@ -394,7 +394,8 @@ spec:
         {{- with $np.probeFrom }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-    {{- $adminFrom := concat ($np.probeFrom | default list) ($np.metricsFrom | default list) }}
+    {{- $scrapeFrom := include "elitea.monitoring.peers" (dict "ctx" .ctx "from" $np.metricsFrom) | fromJsonArray }}
+    {{- $adminFrom := concat ($np.probeFrom | default list) $scrapeFrom }}
     {{- with $adminFrom }}
     - ports:
         - port: {{ $.adminPort }}
@@ -404,12 +405,12 @@ spec:
     {{- end }}
     {{- /* The engine's metrics port: the scraper only, never the probe peers.
            Without metricsFrom, no rule (an empty `from` admits everyone). */}}
-    {{- if and $enginePort $np.metricsFrom }}
+    {{- if and $enginePort $scrapeFrom }}
     - ports:
         - port: {{ $enginePort }}
           protocol: TCP
       from:
-        {{- toYaml $np.metricsFrom | nindent 8 }}
+        {{- toYaml $scrapeFrom | nindent 8 }}
     {{- end }}
 {{- end }}
 

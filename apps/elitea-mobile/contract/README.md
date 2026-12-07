@@ -179,6 +179,18 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.96
+
+| Area | What |
+|---|---|
+| Security signal rules (ADR-0058 E5.13a, issue 2415) and the breaker's fifth rule (E3.10, issue 2382) | Three admin operations enter the spec (`listSecuritySignalRules`, `updateSecuritySignalRule`, `resetSecuritySignalRule`). They are not `client` operations. A breaker suspension's `rule` may be `guardrail_block_rate`, and its detail gains `blocked_runs`; the app shows no breaker detail. The generated client changes only in its contract header and the suspension description. |
+
+## Client contract 1.91
+
+| Area | What |
+|---|---|
+| Audit Trail erasure and default window (issues 2710 and 2486) | Admin reads only: `verifyAuditChain` gains `erased`, and `listAuditSpans`, `listAuditTraces` and `listProjectUserActivity` gain `date_from` / `date_to` (the window applied; 30 days when the request names no date). None is a `client` operation: the generated client changes only in its contract header. |
+
 ## Client contract 1.88
 
 | Area | What |

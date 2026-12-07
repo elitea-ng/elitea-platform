@@ -28,7 +28,7 @@ The export envelope (the [audit event schema](/reference/audit-event-schema)) ma
 | --- | --- | --- |
 | `tenant.project_id` | The project of the event. A personal project belongs to one person. | Not replaced in any mode: it is a join key (see [What pseudonymous mode does not protect](#what-pseudonymous-mode-does-not-protect)). Deleting a project deletes its signal partition. |
 | `actor.id` | The user id, a principal reference or an agent reference of whoever acted. | On a pseudonymous sink a person is a pseudonym. A person whose data is erased or pending erasure is `unknown` on every sink. |
-| `actor.email` | The e-mail address of the actor of an `admin_audit` event. | Dropped on a pseudonymous sink. The stored copy is a standing exception (`centry.audit_events`, below). |
+| `actor.email` | The e-mail address of the actor of an `admin_audit` event. | Dropped on a pseudonymous sink. Resolved from the account when the event is read, so a deleted person has none; the account delete also erases the copy older rows stored (`centry.audit_events`, below). |
 | `actor.chain` | The actor chain of a delegated call, as references, some of them users. | On a pseudonymous sink each user element is a pseudonym and any other element a keyed form. |
 | `target.id` | The target of the event. A target of type `user` is a person; a signal names a person target by their surrogate. | On a pseudonymous sink a person target is a pseudonym. |
 | `target.name` | The target's name: for a person, an account name; otherwise a device, token or group name. | Dropped on a pseudonymous sink. |
@@ -87,9 +87,8 @@ Deleting a person's account erases their security signals: the surrogate mapping
 - `elitea_runtime.egress_run_summaries`: keyed by the run, so it resolves through the run.
 - `elitea_runtime.run_steps`: the chained actor of each run, kept by design. The `step_record` retention class ends it.
 - `elitea_identity.security_audit_events`: the principal of each security audit event, in a hash chain that refuses every delete. Kept by design.
-- `centry.audit_events`: the e-mail address on admin audit rows written so far. The `admin_audit` retention class ends it.
-- `elitea_runtime.approval_ledger`, `elitea_runtime.audit_export_dead_letters` and `centry.notifications`: closed. The account delete removes the person from them.
-- Client telemetry window and `elitea_runtime.security_signal_reviews`: not built yet. Each is erased by the account delete once it exists.
+- `centry.audit_events`, `elitea_runtime.approval_ledger`, `elitea_runtime.audit_export_dead_letters`, `centry.notifications` and the Client telemetry window (`elitea_runtime.client_telemetry_recent`, at most 5 000 reports and 7 days): closed. The account delete removes the person from them (from the admin audit rows, their e-mail address; the rows stay with the user id).
+- `elitea_runtime.security_signal_reviews`: not built yet. It is erased by the account delete once it exists.
 
 Copies that an export sink already received are the controller's to erase. Elitea cannot reach into a sink.
 

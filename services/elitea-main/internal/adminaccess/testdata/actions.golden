@@ -181,6 +181,8 @@ POST	/api/v2/admin/scim_clients/administration/{id}/rotate	-	critical	true	seale
 POST	/api/v2/admin/scim_group_bindings/administration	-	critical	true	deny	never
 DELETE	/api/v2/admin/scim_group_bindings/administration/{id}	-	critical	true	deny	never
 PUT	/api/v2/admin/scim_group_bindings/administration/{id}	-	critical	true	deny	never
+PUT	/api/v2/admin/security_signal_rules/{rule_id}	-	none	false	deny	allowed
+POST	/api/v2/admin/security_signal_rules/{rule_id}/reset	-	none	false	deny	allowed
 POST	/api/v2/admin/toolkit_types/administration/bulk	-	none	false	allow	allowed
 PUT	/api/v2/admin/toolkit_types/administration/{type}	-	none	false	allow	allowed
 DELETE	/api/v2/admin/toolkit_types/administration/{type}/projects/{projectID}	-	none	false	allow	allowed

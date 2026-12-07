@@ -342,6 +342,11 @@ func actionRows() []Action {
 			outcome(ClassifySuspensionScope, OutcomePlatform).dangerous(),
 		post(admin("/execution_suspensions"), SafetySuspend).outcome(ClassifySuspensionScope, OutcomeScoped),
 		post(admin("/execution_suspensions/{suspension_id}:resume"), SafetySuspend),
+		// The security signal rules (ADR-0058 E5.13a): every action of
+		// security.signals.manage is `deny` under an elevation (decision 8
+		// rule 7). There is no delete route.
+		put(admin("/security_signal_rules/{rule_id}"), SecuritySignalsManage).elevation(deny),
+		post(admin("/security_signal_rules/{rule_id}/reset"), SecuritySignalsManage).elevation(deny),
 		post(admin("/connector_inventory/requests"), ConnectorApprove),
 		post(admin("/connector_requests/{requestID}/approve"), ConnectorApprove),
 		post(admin("/connector_requests/{requestID}/reject"), ConnectorApprove),

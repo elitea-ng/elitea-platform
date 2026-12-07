@@ -1,4 +1,4 @@
--- 0343_audit_chain_links.sql — the signed acknowledgement of an export chain
+-- 0350_audit_chain_links.sql — the signed acknowledgement of an export chain
 -- break, and the per-position record of which ones each sink received
 -- (ADR-0058 section 6 "Export sinks", re-anchor; story E4.15a, issue 2571).
 --

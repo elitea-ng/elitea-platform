@@ -55,6 +55,7 @@ var Classes = map[int]Class{
 var typeClasses = map[string]int{
 	// Detection Finding.
 	"resource.breaker_tripped":                 ClassDetectionFinding,
+	"resource.cap_reached":                     ClassDetectionFinding, // #3316: a stop Main decided, no inbound call
 	"resource.suspended":                       ClassDetectionFinding,
 	"access.cross_tenant":                      ClassDetectionFinding,
 	"access.escalation_refused":                ClassDetectionFinding,
@@ -75,7 +76,6 @@ var typeClasses = map[string]int{
 	"access.delegation_refused": ClassAPIActivity,
 	"resource.rate_limited":     ClassAPIActivity,
 	"resource.budget_exceeded":  ClassAPIActivity,
-	"resource.cap_reached":      ClassAPIActivity,
 }
 
 var categoryClasses = map[string]int{
@@ -175,14 +175,13 @@ type TypeAttribute struct {
 // can only shrink: table_test.go fails on an entry whose attribute has a
 // source, and on a missing attribute with no entry.
 //
-// resource.cap_reached (produced by E3.7a, #2377) has no inbound call: the
-// wall and spend caps are Main's own cancels, the worker's cap a settled
-// frame. Its class is decided in #3316.
+// resource.cap_reached (produced by E3.7a, #2377) is not here: it has no
+// inbound call (the wall and spend caps are Main's own cancels, the
+// worker's cap a settled frame), so #3316 classed it as a Detection Finding
+// like resource.breaker_tripped instead of API Activity.
 var Pending = map[TypeAttribute]int{
 	{"resource.rate_limited", "src_endpoint"}:    2567,
 	{"resource.budget_exceeded", "src_endpoint"}: 2567,
-	{"resource.cap_reached", "api"}:              3316,
-	{"resource.cap_reached", "src_endpoint"}:     3316,
 	{"egress.host_refused", "dst_endpoint"}:      2372,
 	{"egress.host_refused", "src_endpoint"}:      2372,
 	{"egress.volume_limit", "dst_endpoint"}:      2372,

@@ -13,6 +13,8 @@ Audit Trail is a read-only view over what happened on the deployment — there i
   </Step>
   <Step title="Filter">
     Narrow by date range (with quick presets like 30 minutes, today, yesterday, 7 days, or 30 days, plus an explicit From/To), event type, project, user, or errors-only. The type filter lists the [event types](/reference/audit-event-schema#audit-trail-event-types) of the tab, and only types the platform writes.
+
+    **Default window: the last 30 days.** The page always sends its date range. A read of the Audit Trail rows, its traces or a project's activity that names no date at all (an API call, a script) covers the last 30 days, not the whole retained history, and the answer states the window it applied in `date_from` and `date_to`. The window runs to the next UTC midnight, so every page read during one UTC day gets the same window; a script paging across midnight sends the stated dates back. Give either date to choose the window yourself: a date you give is used as it is, and the other side stays open. **Export** applies no default window.
   </Step>
   <Step title="Use the heatmap">
     A calendar-style heatmap shows activity density over time, so a spike is visible before you drill into individual events. For a window of more than 30 days each column is one day in your browser's time zone, from your local midnight, so a column's count matches its date label.
@@ -30,7 +32,7 @@ Audit Trail is a read-only view over what happened on the deployment — there i
 - **Partially verified** means the rows checked so far hold, but the chain is longer than one check. Click **Continue** to check the next part. It never reads as verified until the newest row is reached.
 - **Chain broken** names the first position that does not verify, the row there, and why: a missing row, a row whose link is wrong, or a row whose content was changed. No row content is shown.
 
-Rows written before the chain existed are counted but not checked.
+Rows written before the chain existed are counted but not checked. Rows whose e-mail was erased when the person's account was deleted are counted separately: their link to the chain is checked, their content cannot be (see [Erasure of a deleted person's e-mail](/admin/enterprise-controls/audit-evidence-and-retention#erasure-of-a-deleted-persons-e-mail)).
 
 <Screenshot id="admin-audit-heatmap" alt="Audit Trail page with heatmap and filtered table" />
 
@@ -116,18 +118,18 @@ A row is written for every change made on the audited areas of the platform: the
 
 ### Browser sign-in and session end
 
-A browser session that signs in through single sign-on (OIDC or SAML) or as the sealed break-glass account is recorded from start to end. The platform writes these rows within about a minute of the change, so a fresh sign-in can take that long to appear. Each row has the type `session`, names the person, and is a trace of its own.
+A browser session is recorded from start to end, whichever way it signed in: single sign-on (OIDC or SAML), Form sign-in (user name and password), or the sealed break-glass account. The platform writes these rows within about a minute of the change, so a fresh sign-in can take that long to appear. Each row has the type `session`, names the person, and is a trace of its own.
 
 | Action | When | The entity name shows |
 |---|---|---|
-| `session.start` | Someone signed in. The row's time is the sign-in. | `provider=oidc`, `provider=saml` or `provider=sealed`. If a single sign-on went through an identity provider configured under **Authentication**, it adds `idp=` and that provider's key, for example `provider=oidc idp=corporate_sso`. |
+| `session.start` | Someone signed in. The row's time is the sign-in. | `provider=oidc`, `provider=saml`, `provider=form` or `provider=sealed`. If a single sign-on went through an identity provider configured under **Authentication**, it adds `idp=` and that provider's key, for example `provider=oidc idp=corporate_sso`. |
 | `session.logout` | The person signed out. | The same as the start. |
-| `session.revoke` | An administrator or a deactivation ended the person's sessions. | The same as the start. |
-| `session.expire` | The session passed its idle timeout or its absolute lifetime. | The same as the start, then `reason=idle` or `reason=absolute`. |
+| `session.revoke` | An administrator or a deactivation ended the person's sessions, Form sessions included. | The same as the start. |
+| `session.expire` | The session passed its idle timeout or its absolute lifetime. A Form session has only its absolute lifetime (the cookie lifetime), so it always shows `reason=absolute`. | The same as the start, then `reason=idle` or `reason=absolute`. |
 
 The duration of an end row is the age of the session. A row names the session by a reference number, never by its cookie. It never holds a token, a code, a state value or a query string. A provider configured by environment variables has no key, so its rows show the plane only, as do sessions that started before this release. A refused sign-in starts no session and writes no row; refusals are security signals.
 
-Form sign-ins (user name and password) are not recorded as `session` rows yet.
+A Form session is the same session for its whole life: entering the password again at the password prompt replaces the cookie but writes no second `session.start`, and the session keeps its reference number. A Form sign-in has no identity provider row, so its rows never show `idp=`. Form sessions that were signed in before this release have no `session.start` row; their sign-out or expiry is recorded.
 
 A platform test drives every administration change it can list (the routes that check an administration permission, the central project-settings override, and the write paths of the role separation matrix) as an administrator, and fails when one writes no row. A new administration change mounted outside the audited areas therefore fails the build instead of going unrecorded.
 

@@ -97,6 +97,33 @@ func (v *ChainVerifier) Checked() int64 { return v.checked }
 // Next is the partition sequence the verifier expects next.
 func (v *ChainVerifier) Next() int64 { return v.next }
 
+// CheckLink verifies only the link of a row whose content cannot be
+// recomputed (a recorded erasure, ADR-0058 E11.1c): its position and its
+// prev_hash must continue the chain, and its STORED hash becomes the anchor
+// the next row must link to. The next row's own content hash is still
+// recomputed, so a forged stored hash here is a break there. The row is not
+// counted in Checked.
+func (v *ChainVerifier) CheckLink(row StoredRow) *Break {
+	fail := func(format string, args ...any) *Break {
+		return &Break{Seq: row.Seq, PartitionSeq: row.PartitionSeq, Reason: fmt.Sprintf(format, args...)}
+	}
+	if row.PartitionKey != v.partitionKey {
+		return fail("row belongs to partition %q", row.PartitionKey)
+	}
+	if row.PartitionSeq != v.next {
+		return &Break{Seq: row.Seq, PartitionSeq: v.next, Reason: fmt.Sprintf("row missing: next stored row is partition_seq %d", row.PartitionSeq)}
+	}
+	if len(row.PrevHash) != len(Hash{}) || len(row.Hash) != len(Hash{}) {
+		return fail("hash length is wrong")
+	}
+	if !bytes.Equal(row.PrevHash, v.prev[:]) {
+		return fail("prev_hash does not match the previous row's hash")
+	}
+	copy(v.prev[:], row.Hash)
+	v.next++
+	return nil
+}
+
 // Check verifies one row against the chain so far.
 func (v *ChainVerifier) Check(row StoredRow) *Break {
 	fail := func(format string, args ...any) *Break {

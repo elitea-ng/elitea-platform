@@ -98,12 +98,15 @@ type auditSpan struct {
 }
 
 // AuditTrail serves `GET /elitea_core/audit/{mode}` — the flat span listing.
+// With no date given it reads the last 30 days (auditDefaultWindow) and
+// says so in `date_from` / `date_to`.
 func (h *Handler) AuditTrail(w http.ResponseWriter, r *http.Request) {
 	limit, offset := auditPagination(r)
 	filters, ok := parseAuditRequest(w, r)
 	if !ok {
 		return
 	}
+	window := defaultAuditWindow(&filters.dateFrom, &filters.dateTo, time.Now())
 	query := r.URL.Query()
 
 	rows, total, err := h.listAuditSpans(r.Context(), filters, spanListing{
@@ -116,7 +119,9 @@ func (h *Handler) AuditTrail(w http.ResponseWriter, r *http.Request) {
 		auditReadFailed(w, "audit trail")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "total": total})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"rows": rows, "total": total, "date_from": window.DateFrom, "date_to": window.DateTo,
+	})
 }
 
 type spanListing struct {
@@ -269,6 +274,7 @@ func (h *Handler) AuditTraces(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	window := defaultAuditWindow(&filters.dateFrom, &filters.dateTo, time.Now())
 	query := r.URL.Query()
 
 	rows, total, err := h.listAuditTraces(r.Context(), filters, spanListing{
@@ -281,7 +287,9 @@ func (h *Handler) AuditTraces(w http.ResponseWriter, r *http.Request) {
 		auditReadFailed(w, "audit traces")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "total": total})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"rows": rows, "total": total, "date_from": window.DateFrom, "date_to": window.DateTo,
+	})
 }
 
 // traceDurationConditions applies duration_min/duration_max to the AGGREGATED

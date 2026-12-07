@@ -33,7 +33,7 @@ fn only_exact_broker_policy_and_capability_select_the_broker_profile() {
 fn fixed_broker_assets_keep_their_measured_interface() {
     assert_eq!(
         digest(Profile::Broker.template().as_bytes()),
-        "5f8a53e9c6848459c04478eeb596af69059c45a32a1d6fdf3d54a64a8ad52503"
+        "ddb06bbfc4b044aa25fc3601c58c30841f50794db3ab619a8fc969fe57da9253"
     );
     let expected = [
         (
@@ -78,7 +78,7 @@ fn fixed_broker_assets_keep_their_measured_interface() {
     );
     assert_eq!(
         value["dependencies"]["serde_json"].as_str(),
-        Some("=1.0.151")
+        Some("=1.0.157")
     );
 }
 
@@ -88,7 +88,7 @@ fn ordinary_profile_keeps_original_template_wrapper_and_source_set() {
     assert_eq!(Profile::Legacy.sources().len(), 1);
     assert_eq!(
         digest(Profile::Legacy.template().as_bytes()),
-        "62dba802c39f989d2ba12b9e04a15056fd1b87dffd3578c003df728d4e482e06"
+        "219c26a8dd0a8141f9a3edb2b4a3894974a4352ba08177cbdf81e4b1ac96468a"
     );
     assert_eq!(
         digest(Profile::Legacy.wrapper().as_bytes()),
