@@ -423,3 +423,52 @@ VALUES ('otlp', 'otlp', 'operator', false)`); err != nil {
 		}
 	})
 }
+
+// A fresh install that sets neither the gate nor the per-sink switch exports
+// the signals on both environment sinks (ADR-0058 E0.9b, issue 2634): the
+// gate is on by default and the fresh-install default turns each sink on.
+func TestFreshInstallExportsSignalsByDefault(t *testing.T) {
+	h := newSignalHarness(t)
+	ctx := context.Background()
+	setInstallFresh(t, h.pool, true)
+	keys := filepath.Join(t.TempDir(), "keys.json")
+	raw := fmt.Sprintf(`{"keys":[{"id":%q,"secret":%q,"created":%q}]}`,
+		signalTestKey.ID, signalTestKey.Secret, signalTestKey.Created.Format(time.RFC3339))
+	if err := os.WriteFile(keys, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{
+		EnvOTLPEndpoint: h.otlpURL, EnvWebhookURL: h.hookURL, EnvWebhookKeysFile: keys,
+		EnvEgressAllowlist: "127.0.0.1",
+	}
+	cfg, err := ConfigFromEnv(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SecuritySignals || cfg.SignalsEnabled != nil {
+		t.Fatalf("read gate %v, switch %v; want the gate on and the switch unset", cfg.SecuritySignals, cfg.SignalsEnabled)
+	}
+	svc, err := Build(ctx, cfg, Deps{DB: h.pool, Logger: h.discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svc.Close(context.Background()) })
+	relays, err := svc.relays()
+	if err != nil {
+		t.Fatal(err)
+	}
+	drain := func() {
+		for _, r := range relays {
+			if _, err := r.Drain(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	drain()
+	appendSignals(t, h.pool, 7, 2)
+	appendSignals(t, h.pool, 0, 1)
+	drain()
+	if o, w := h.signalsReceived(t); o == 0 || w == 0 {
+		t.Fatalf("a fresh install with defaults: otlp %d, webhook %d signals; want both sinks to receive them", o, w)
+	}
+}

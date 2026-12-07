@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.11.0",
+  "taxonomy_version": "1.12.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -322,7 +322,9 @@
       "title": "Output URL carrying data to a host outside the allowlist",
       "dispositions": [
         "flagged",
-        "blocked"
+        "blocked",
+        "warned",
+        "masked"
       ],
       "default_severity": [
         {
@@ -332,6 +334,14 @@
         {
           "disposition": "blocked",
           "severity": "high"
+        },
+        {
+          "disposition": "warned",
+          "severity": "medium"
+        },
+        {
+          "disposition": "masked",
+          "severity": "medium"
         }
       ],
       "floor": false,
@@ -1272,6 +1282,11 @@
       "component": "gateway-guardrail",
       "name": "detector-failure",
       "confidence": "high"
+    },
+    {
+      "component": "gateway-guardrail",
+      "name": "exfil-url",
+      "confidence": "medium"
     },
     {
       "component": "gateway-guardrail",

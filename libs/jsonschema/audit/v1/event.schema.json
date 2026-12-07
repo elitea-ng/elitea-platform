@@ -375,7 +375,7 @@
                 "subagent_brief",
                 "egress"
               ],
-              "description": "Where the content came from."
+              "description": "Where the content came from; egress is an egress refusal's destination (url_host only, no content)."
             },
             "toolkit": {
               "type": "string",

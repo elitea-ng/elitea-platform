@@ -82,7 +82,8 @@ tpl = sup['spec']['template']
 c = tpl['spec']['containers'][0]
 assert c['args'] == ['--config', '/run/elitea-sandbox/workspace.json',
                      '--config', '/run/elitea-sandbox/browser.json'], c['args']
-assert {p['name']: p['containerPort'] for p in c['ports']} == {'profile-0': 9470, 'profile-1': 9471}
+# The two profile ports and the supervisor's metrics port (on by default, #2691).
+assert {p['name']: p['containerPort'] for p in c['ports']} == {'profile-0': 9470, 'profile-1': 9471, 'metrics': 9465}, c['ports']
 assert 'checksum/browser-profile' in tpl['metadata']['annotations']
 assert 'checksum/workspace-profile' in tpl['metadata']['annotations']
 sources = next(v for v in tpl['spec']['volumes'] if v['name'] == 'projected-material')['projected']['sources']
@@ -98,7 +99,7 @@ assert ('NetworkPolicy', 'elitea-browser-session-egress') not in named
 # Alone: the profile is index 0 and the RuntimeClass grant still renders.
 c = alone_named['Deployment', 'elitea-sandbox-supervisor']['spec']['template']['spec']['containers'][0]
 assert c['args'] == ['--config', '/run/elitea-sandbox/browser.json'], c['args']
-assert c['ports'] == [dict(name='profile-0', containerPort=9471)]
+assert [(p['name'], p['containerPort']) for p in c['ports']] == [('profile-0', 9471), ('metrics', 9465)], c['ports']
 role = alone_named['ClusterRole', 'elitea-sandbox-runtimeclass-platform']
 assert role['rules'][0]['resourceNames'] == ['gvisor']
 assert ('ConfigMap', 'elitea-sandbox-workspace-profile') not in alone_named

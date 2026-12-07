@@ -174,6 +174,12 @@ func (f *StreamFilter) Finish(ctx context.Context) (string, *Verdict) {
 func (f *StreamFilter) evaluate(ctx context.Context, final bool) (string, *Verdict) {
 	text := f.tail + f.pending
 	base := len(f.tail)
+	if !final {
+		// The text may continue: a detector may report a match that the
+		// text ends inside as pending (Finding.Pending), and the cut below
+		// holds it back.
+		ctx = context.WithValue(ctx, streamOpenEndKey{}, true)
+	}
 	res := f.p.run(ctx, text, liveDetector, true)
 	if res.blocked != nil {
 		f.done = true
@@ -262,6 +268,17 @@ func (f *StreamFilter) evaluate(ctx context.Context, final bool) (string, *Verdi
 	}
 	f.tail = ctxText
 	return out, nil
+}
+
+// streamOpenEndKey marks the context of a stream window that is not the
+// last: the text the detectors read may continue with the next delta.
+type streamOpenEndKey struct{}
+
+// streamOpenEnd reports whether the text a detector reads may continue (a
+// window of a stream that is not the last).
+func streamOpenEnd(ctx context.Context) bool {
+	open, _ := ctx.Value(streamOpenEndKey{}).(bool)
+	return open
 }
 
 // runeFloor moves i back to the start of the rune it falls in.

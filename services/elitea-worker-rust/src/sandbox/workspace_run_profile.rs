@@ -322,6 +322,10 @@ pub async fn run(
         )
         .map_err(|_| StartupError("configure the TLS listener"))?
         .concurrency_limit_per_connection(64)
+        // ADR-0058 E8.19: count every call by the code it answers.
+        .layer(crate::supervisor_metrics::RequestMetricsLayer::new(
+            crate::supervisor_metrics::ProfileKind::Workspace,
+        ))
         .add_service(Arc::clone(&supervisor).into_service())
         .serve_with_incoming_shutdown(
             tokio_stream::wrappers::TcpListenerStream::new(listener),
@@ -374,7 +378,7 @@ mod tests {
         .await;
         assert!(matches!(
             runs.start(&launch()).await,
-            Err(BackendError::Refused)
+            Err(BackendError::Isolation)
         ));
         assert_eq!(creates.load(std::sync::atomic::Ordering::SeqCst), 0);
         *class.lock().unwrap() = Some("runsc");

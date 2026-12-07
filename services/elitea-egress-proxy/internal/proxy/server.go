@@ -88,6 +88,9 @@ type Options struct {
 
 	Logger  *slog.Logger
 	Metrics *Metrics
+	// Signals aggregates every refusal into security signals (signals.go);
+	// nil records none.
+	Signals *Signals
 	// Now replaces time.Now, for tests.
 	Now func() time.Time
 	// TracerProvider starts the connection spans (trace.go); nil uses the
@@ -241,6 +244,9 @@ type record struct {
 	reason      string
 	start       time.Time
 	up, down    int64
+	// peer is the client's address (net/http's RemoteAddr): the client key
+	// of a refusal signal whose run is unknown. Never logged.
+	peer string
 }
 
 func (s *Server) log(rec *record) {
@@ -267,6 +273,7 @@ func (s *Server) refuse(w http.ResponseWriter, rec *record, status int, reason, 
 	rec.outcome = OutcomeRefused
 	rec.reason = reason
 	s.opts.Metrics.refusal(reason)
+	s.signal(rec)
 	h := w.Header()
 	h.Set(RefusalHeader, reason)
 	h.Set("Content-Type", "text/plain; charset=utf-8")
@@ -278,10 +285,19 @@ func (s *Server) refuse(w http.ResponseWriter, rec *record, status int, reason, 
 	_, _ = io.WriteString(w, "elitea-egress-proxy: "+msg+"\n")
 }
 
+// signal records the refusal of rec as a security signal. It never blocks
+// on the network (signals.go).
+func (s *Server) signal(rec *record) {
+	s.opts.Signals.record(refusal{
+		reason: rec.reason, executionID: rec.executionID, projectID: rec.projectID,
+		host: rec.host, port: rec.port, peer: rec.peer,
+	})
+}
+
 // ServeHTTP handles one proxy request.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	span := s.startConnectionSpan(r)
-	rec := &record{start: s.opts.Now(), mode: r.Method}
+	rec := &record{start: s.opts.Now(), mode: r.Method, peer: r.RemoteAddr}
 	defer s.finish(rec, span)
 
 	if s.draining.Load() {
@@ -432,6 +448,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.runs.refused(claims, hp, reason)
 			rec.outcome, rec.reason = OutcomeRefused, reason
 			s.opts.Metrics.refusal(reason)
+			s.signal(rec)
 		})
 		return
 	}

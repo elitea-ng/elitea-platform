@@ -64,6 +64,11 @@ const (
 	// signals are recorded and shown but feed no rule, alert or default
 	// notification route.
 	DetectorInjectionHeuristic = "injection-heuristic"
+	// DetectorExfilURL: the output exfiltration URL detector (the gateway's
+	// exfil_url type, ADR-0058 E3.11a, issue 2383). A URL that carries data
+	// to a host outside the row's list is a fact of its syntax, but whether
+	// the data is stolen is not: medium.
+	DetectorExfilURL = "exfil-url"
 )
 
 // DetectorClass is one declared detector class and its confidence.
@@ -84,6 +89,7 @@ func DetectorClasses() []DetectorClass {
 		{DetectorClassifier, ConfidenceMedium},
 		{DetectorFailure, ConfidenceHigh},
 		{DetectorInjectionHeuristic, ConfidenceLow},
+		{DetectorExfilURL, ConfidenceMedium},
 	}
 }
 
@@ -109,6 +115,9 @@ const (
 	// SignalJailbreak: a prompt attack in the caller's own turn, or anywhere
 	// in a request no trusted assembler built.
 	SignalJailbreak = "content.jailbreak"
+	// SignalExfilURL: an answer holds a URL that carries data to a host
+	// outside the allowed list (E3.11a).
+	SignalExfilURL = "content.exfil_url"
 )
 
 // The origins of a guardrail signal (ADR-0058 decision 1, signal.origin).
@@ -159,6 +168,7 @@ const (
 	DetectorTypeLlamaGuard         = "llama_guard"
 	DetectorTypePresidio           = "presidio"
 	DetectorTypeInjectionHeuristic = "injection_heuristic"
+	DetectorTypeExfilURL           = "exfil_url"
 	DetectorTypeAgentScope         = "agent_scope"
 )
 
@@ -167,7 +177,7 @@ func DetectorTypes() []string {
 	return []string{
 		DetectorTypeRegex, DetectorTypeSecrets, DetectorTypePersonalData, DetectorTypeHTTP,
 		DetectorTypeAzureContentSafety, DetectorTypeBedrockGuardrails, DetectorTypeModelArmor,
-		DetectorTypeLlamaGuard, DetectorTypePresidio, DetectorTypeInjectionHeuristic, DetectorTypeAgentScope,
+		DetectorTypeLlamaGuard, DetectorTypePresidio, DetectorTypeInjectionHeuristic, DetectorTypeExfilURL, DetectorTypeAgentScope,
 	}
 }
 
@@ -290,6 +300,7 @@ func IsErrorOutcome(outcome string) bool { return outcome == ErrorOpen || outcom
 //     content.policy_violation;
 //   - the secrets and personal_data class is the validated one when the
 //     verdict's confidence label is high, else the pattern one;
+//   - exfil_url is content.exfil_url from its own class (E3.11a);
 //   - injection_heuristic labels every finding prompt_injection, so its
 //     verdicts are prompt attacks; a row of it without that label (never
 //     written) is content.policy_violation from its own class;
@@ -325,6 +336,8 @@ func MapVerdict(detectorType string, labels []string, outcome string) (SignalMap
 		m.Type, m.Detector = SignalPII, DetectorClassifier
 	case DetectorTypeInjectionHeuristic:
 		m.Type, m.Detector = SignalPolicyViolation, DetectorInjectionHeuristic
+	case DetectorTypeExfilURL:
+		m.Type, m.Detector = SignalExfilURL, DetectorExfilURL
 	case DetectorTypeHTTP, DetectorTypeAzureContentSafety, DetectorTypeBedrockGuardrails,
 		DetectorTypeModelArmor, DetectorTypeLlamaGuard:
 		m.Type, m.Detector = SignalPolicyViolation, DetectorClassifier

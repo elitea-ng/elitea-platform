@@ -49,6 +49,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/extract"
@@ -215,6 +216,10 @@ type Dependencies struct {
 	// buffer of the security signals (securitysignal.RuntimeRefusalSignals),
 	// set by cmd/elitea-main. Nil sends nothing; it never changes an answer.
 	RuntimeRefusals runtimesignal.Sink
+	// WorkerSignals stores the worker's security signal frames on the output
+	// plane (ADR-0058 E3.1, #2369): securitysignal.WorkerSignals, set by
+	// cmd/elitea-main. Nil refuses every signal frame.
+	WorkerSignals runtimesignal.WorkerSignalStore
 	// Outages is the readiness monitor's per-dependency outage tracker. A
 	// runner's failure that belongs to a dependency it reports lost is logged
 	// at DEBUG; nil means no outage is ever reported, so failures stay ERROR
@@ -275,6 +280,11 @@ type Dependencies struct {
 	// Config.EgressAuditClients is set: the summaries are never held in a
 	// replica's memory.
 	EgressAuditStore egressaudit.Store
+	// EgressSignals stores the proxy's refusal signals
+	// (EgressAuditService.ReportSignals, ADR-0058 E3.6; the composition
+	// root's securitysignal/egresssink). nil leaves ReportSignals
+	// unimplemented: the proxy drops and counts its signals.
+	EgressSignals egresssignal.Store
 	// ConversationActivity publishes the conversation activity frames
 	// (client contract 1.12) when a turn is admitted, its result projects,
 	// it settles or it is stopped (conversation_activity.go). nil (no
@@ -1999,6 +2009,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		return nil, outputServerErr
 	}
 	outputServer.WithRefusalSignals(dependencies.RuntimeRefusals)
+	outputServer.WithSecuritySignals(dependencies.WorkerSignals)
 
 	contentRepository, err := storage.NewPostgresContentRepository(dependencies.ContentPool)
 	if err != nil {

@@ -130,6 +130,7 @@ impl<R: Ed25519PublicKeyResolver + 'static> SupervisorService<R> {
         let _owners_guard = job_owners.serve_guard();
         let shutdown_owners = Arc::clone(&job_owners);
         let supervisor = Arc::clone(&self.supervisor);
+        let profile = supervisor.profile_kind();
         // Responses are bounded by their own contracts; the largest is a
         // node-code recovery observation of at most MAX_CODE_RECOVERY_WIRE.
         let service = SandboxSupervisorServiceServer::new(self)
@@ -144,6 +145,8 @@ impl<R: Ed25519PublicKeyResolver + 'static> SupervisorService<R> {
             )?
             .concurrency_limit_per_connection(32)
             .timeout(Duration::from_secs(3665))
+            // ADR-0058 E8.19: count every call by the code it answers.
+            .layer(crate::supervisor_metrics::RequestMetricsLayer::new(profile))
             .add_service(service)
             .serve_with_incoming_shutdown(
                 tokio_stream::wrappers::TcpListenerStream::new(listener),

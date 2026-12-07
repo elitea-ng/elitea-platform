@@ -22,6 +22,13 @@ type Finding struct {
 	// (typeConfidence). Never derived from the content's text beyond the
 	// detector's own validation.
 	Confidence string
+	// Pending marks a match that is not complete yet: the text the stream
+	// holds ends inside it, and the next delta decides whether it is a
+	// finding (exfil_url.go). It is reported only on a window of a stream
+	// (streamOpenEnd). A pending match is neither a finding nor a verdict:
+	// the stream only holds its text back (and releases it masked if it
+	// outgrows the hold).
+	Pending bool
 }
 
 // Env is what a detector may use at run time. The gateway builds it per

@@ -235,7 +235,8 @@ func TestRunStepsSinks(t *testing.T) {
 	}
 }
 
-// The signal export gate (ADR-0058 E0.8a) is false unless stated, and the
+// The signal export gate (ADR-0058 E0.8a) is true unless stated false
+// (E0.9b #2634), and the
 // expiry grace (E4.9) is 72 hours unless stated, within its bounds.
 func TestSignalGateAndExpiryGraceFromEnv(t *testing.T) {
 	base := map[string]string{EnvOTLPEndpoint: "http://collector:4318"}
@@ -243,7 +244,7 @@ func TestSignalGateAndExpiryGraceFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.SecuritySignals || cfg.ExpiryGrace != DefaultExpiryGrace || DefaultExpiryGrace != 72*time.Hour {
+	if !cfg.SecuritySignals || cfg.ExpiryGrace != DefaultExpiryGrace || DefaultExpiryGrace != 72*time.Hour {
 		t.Fatalf("defaults: signals %v grace %v", cfg.SecuritySignals, cfg.ExpiryGrace)
 	}
 	with := func(k, v string) map[string]string {
@@ -252,6 +253,9 @@ func TestSignalGateAndExpiryGraceFromEnv(t *testing.T) {
 			out[key] = value
 		}
 		return out
+	}
+	if off, err := ConfigFromEnv(env(with(EnvSecuritySignals, "false"))); err != nil || off.SecuritySignals {
+		t.Fatalf("gate false: %v %v", off.SecuritySignals, err)
 	}
 	cfg, err = ConfigFromEnv(env(with(EnvSecuritySignals, "true")))
 	if err != nil || !cfg.SecuritySignals {

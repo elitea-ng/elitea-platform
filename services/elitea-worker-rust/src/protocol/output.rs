@@ -534,12 +534,17 @@ fn validate_restored_agent_payload(
         // class this file exists to prevent. ToolkitCallTool support remains
         // a Rust parity gate. A frame carrying it here
         // is malformed for an agent execution, not merely unhandled.
+        // A SecuritySignal frame (ADR-0058 E3.1, #2369) travels on its own
+        // `<execution_id>:<generation>:signals` stream with its own sequence;
+        // it is never part of an agent's output stream, so restoring one as
+        // agent output is malformed too.
         Some(
             execution_output_frame_v1::Payload::ConfigurationValidation(_)
             | execution_output_frame_v1::Payload::ToolkitAvailableTools(_)
             | execution_output_frame_v1::Payload::IndexIngest(_)
             | execution_output_frame_v1::Payload::ToolkitExecuteRead(_)
-            | execution_output_frame_v1::Payload::ToolkitCallTool(_),
+            | execution_output_frame_v1::Payload::ToolkitCallTool(_)
+            | execution_output_frame_v1::Payload::SecuritySignal(_),
         )
         | None => Err(malformed_restored_output()),
     }

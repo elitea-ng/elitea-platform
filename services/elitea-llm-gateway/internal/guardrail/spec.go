@@ -77,7 +77,7 @@ const (
 
 // DetectorTypes lists the detector types this gateway runs.
 func DetectorTypes() []string {
-	return []string{TypeRegex, TypeSecrets, TypePersonalData, TypeInjectionHeuristic, TypeHTTP, TypeAzureContentSafety, TypeBedrockGuardrails, TypeModelArmor, TypeLlamaGuard, TypePresidio}
+	return []string{TypeRegex, TypeSecrets, TypePersonalData, TypeInjectionHeuristic, TypeExfilURL, TypeHTTP, TypeAzureContentSafety, TypeBedrockGuardrails, TypeModelArmor, TypeLlamaGuard, TypePresidio}
 }
 
 // Bounds. elitea-main refuses a row outside them on write; the gateway refuses
@@ -195,6 +195,15 @@ func ParseRow(name string, data map[string]any) (*Row, error) {
 	if err := checkRowScopes(row); err != nil {
 		return nil, err
 	}
+	if row.Stage == StageInput {
+		for i, d := range row.Detectors {
+			if d.Type == TypeExfilURL {
+				// The detector reads answers: a request has no URL a
+				// browser would fetch from it.
+				return nil, fmt.Errorf("guardrail.detectors[%d]: type %q applies to output rows only", i, TypeExfilURL)
+			}
+		}
+	}
 
 	if v, present := g["timeout_ms"]; present && v != nil {
 		ms, ok := wholeNumber(v)
@@ -282,6 +291,8 @@ func parseDetector(obj map[string]any) (*Detector, error) {
 		d.impl, err = newPersonalDataDetector(obj)
 	case TypeInjectionHeuristic:
 		d.impl, err = newInjectionHeuristicDetector(obj)
+	case TypeExfilURL:
+		d.impl, err = newExfilURLDetector(obj)
 	case TypeHTTP:
 		d.impl, err = newHTTPDetector(obj)
 	case TypeLlamaGuard:

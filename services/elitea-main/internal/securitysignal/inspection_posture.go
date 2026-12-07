@@ -63,6 +63,7 @@ var promptAttackDetectors = map[string]detectorDeclaration{
 	"personal_data":        {ConfidenceLow, false},
 	"presidio":             {ConfidenceMedium, false},
 	"injection_heuristic":  {ConfidenceLow, true},
+	"exfil_url":            {ConfidenceMedium, false},
 	"http":                 {ConfidenceMedium, true},
 	"llama_guard":          {ConfidenceMedium, true},
 	"azure_content_safety": {ConfidenceMedium, true},

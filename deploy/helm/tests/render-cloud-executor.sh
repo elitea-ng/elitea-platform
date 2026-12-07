@@ -84,7 +84,10 @@ assert profile['backend'] == dict(kind='kubernetes', namespace='code-execution',
 supervisor = named['Deployment', 'elitea-sandbox-supervisor']['spec']['template']
 pod = supervisor['spec']
 assert pod['containers'][0]['args'] == ['--config', '/run/elitea-sandbox/workspace.json']
-assert pod['containers'][0]['ports'] == [dict(name='profile-0', containerPort=9470)]
+# The profile port, then the supervisor's read-only metrics port (on by
+# default, #2691; render-sandbox-supervisor-metrics.sh pins its shape).
+assert pod['containers'][0]['ports'][0] == dict(name='profile-0', containerPort=9470), pod['containers'][0]['ports']
+assert [p['name'] for p in pod['containers'][0]['ports']] == ['profile-0', 'metrics'], pod['containers'][0]['ports']
 assert 'checksum/workspace-profile' in supervisor['metadata']['annotations']
 sources = pod['volumes'][0]['projected']['sources']
 assert pod['volumes'][0]['projected']['defaultMode'] == 0o440
@@ -117,7 +120,7 @@ import sys, yaml
 docs = list(filter(None, yaml.safe_load_all(open(sys.argv[1]))))
 pod = next(d for d in docs if d['kind'] == 'Deployment')['spec']['template']['spec']
 assert pod['containers'][0]['args'] == ['--config', '/run/elitea-sandbox/deno.json', '--config', '/run/elitea-sandbox/workspace.json']
-assert [p['name'] for p in pod['containers'][0]['ports']] == ['profile-0', 'profile-1']
+assert [p['name'] for p in pod['containers'][0]['ports']] == ['profile-0', 'profile-1', 'metrics'], pod['containers'][0]['ports']
 services = {d['metadata']['name']: d for d in docs if d['kind'] == 'Service'}
 assert services['elitea-sandbox-workspace']['spec']['ports'][0]['targetPort'] == 'profile-1'
 PY

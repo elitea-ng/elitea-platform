@@ -109,6 +109,10 @@ func validateGuardrailPresidio(obj map[string]any) error {
 // validateGuardrailScope checks the content and slot options of a detector
 // of a row with the given stage.
 func validateGuardrailScope(stage, typ, action string, obj map[string]any) error {
+	if typ == "exfil_url" && stage != "output" {
+		// The gateway's ParseRow: the detector reads answers.
+		return errors.New(`type "exfil_url" applies to output rows only`)
+	}
 	content := "all"
 	if v, present := obj["content"]; present && v != nil {
 		s, _ := v.(string)
@@ -133,7 +137,7 @@ func validateGuardrailScope(stage, typ, action string, obj map[string]any) error
 	if action == "mask" {
 		return fmt.Errorf("slot %q allows the actions block and flag; mask cannot remove an injection", guardrailSlotPromptInjection)
 	}
-	if typ == "secrets" || typ == "presidio" || typ == "personal_data" {
+	if typ == "secrets" || typ == "presidio" || typ == "personal_data" || typ == "exfil_url" {
 		return fmt.Errorf("a %s detector cannot fill slot %q: it finds data, not instructions", typ, guardrailSlotPromptInjection)
 	}
 	return nil

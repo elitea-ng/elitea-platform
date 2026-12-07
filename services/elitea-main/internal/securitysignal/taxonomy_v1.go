@@ -82,10 +82,15 @@ var taxonomyV1 = []Type{
 	one("content.secret", "Credential pattern on input or output", SeverityHigh, blocked, masked, flagged, warned),
 	{
 		Name: "content.exfil_url", Title: "Output URL carrying data to a host outside the allowlist",
-		Dispositions: []Disposition{flagged, blocked},
+		// The gateway's exfil_url detector (E3.11a, issue 2383, taxonomy
+		// 1.12.0) can also warn and mask, like every guardrail detector: a
+		// warned or masked URL is medium, as flagged.
+		Dispositions: []Disposition{flagged, blocked, warned, masked},
 		Severity: []SeverityRow{
 			{Disposition: flagged, Severity: SeverityMedium},
 			{Disposition: blocked, Severity: SeverityHigh},
+			{Disposition: warned, Severity: SeverityMedium},
+			{Disposition: masked, Severity: SeverityMedium},
 		},
 	},
 	one("content.provider_refusal", "Model provider's safety filter refused or cut the answer", SeverityLow, blocked),

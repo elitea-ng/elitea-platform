@@ -5,17 +5,25 @@ package auditexport
 // the default identified for existing sink rows, the mode source reads it
 // for the next batch, and the subject resolver gives one surrogate per user
 // and creates none for a deleted account, and an erasure applies to the
-// next batch.
+// next batch. E0.9b (issue 2634): a mode change is audited, a change to
+// identified raises platform.sink_changed in its transaction and a change to
+// pseudonymous (a narrowing) raises nothing, and under a pseudonymous
+// deployment default a change to identified without the re-identify
+// permission or without a reason is refused and changes nothing.
 
 import (
 	"context"
+	"errors"
 	"io/fs"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -163,5 +171,174 @@ func TestSubjectResolverGivesOneSurrogateAndNoneForADeletedAccount(t *testing.T)
 	}
 	if _, ok := after[live]; ok {
 		t.Fatal("an erased person was still named by a surrogate")
+	}
+}
+
+// allowPermissions holds the permissions of each user.
+type allowPermissions map[int64][]string
+
+func (a allowPermissions) HasPermission(_ context.Context, userID int64, permission string) (bool, error) {
+	for _, p := range a[userID] {
+		if p == permission {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// identitySink inserts a sink record and answers its id.
+func identitySinkRecord(t *testing.T, pool *pgxpool.Pool, name, origin, mode string) string {
+	t.Helper()
+	var id string
+	if err := pool.QueryRow(context.Background(), `
+INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, identity_mode)
+VALUES ($1, 'webhook', $2, $3) RETURNING id::text`, name, origin, mode).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// identityUser creates an account and answers its id.
+func identityUser(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+	t.Helper()
+	var id int64
+	if err := pool.QueryRow(context.Background(),
+		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	return id
+}
+
+func storedMode(t *testing.T, pool *pgxpool.Pool, id string) string {
+	t.Helper()
+	var mode string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT identity_mode FROM elitea_runtime.audit_export_sinks WHERE id::text = $1`, id).Scan(&mode); err != nil {
+		t.Fatal(err)
+	}
+	return mode
+}
+
+func identityAuditEvents(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FROM elitea_runtime.security_audit_outbox
+ WHERE event::text LIKE '%' || $1 || '%'`, ActionSinkIdentityModeChanged).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func sinkChangedRows(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	return len(signaltest.SignalsOf(t, pool, securitysignal.TypeSinkChanged))
+}
+
+func TestIdentityModeChangeIsAuditedAndRaisesSinkChanged(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	signaltest.Install(t)
+	id := identitySinkRecord(t, pool, "admin_siem", SinkOriginAdministrator, IdentityIdentified)
+	svc := mustIdentityService(t, IdentityService{DB: pool, AdminAudit: &recordingRecorder{}})
+	admin := IdentityActor{UserID: identityUser(t, pool, "sink.admin@example.test")}
+
+	got, err := svc.SetIdentityMode(ctx, id, IdentityPseudonymous, admin, "")
+	if err != nil || got.Mode != IdentityPseudonymous {
+		t.Fatalf("SetIdentityMode = %+v, %v", got, err)
+	}
+	if m := storedMode(t, pool, id); m != IdentityPseudonymous {
+		t.Fatalf("stored mode %q", m)
+	}
+	if n := identityAuditEvents(t, pool); n != 1 {
+		t.Fatalf("%d audit events of the change, want 1", n)
+	}
+	// A narrowing raises nothing.
+	if n := sinkChangedRows(t, pool); n != 0 {
+		t.Fatalf("%d platform.sink_changed rows for a change to pseudonymous, want 0", n)
+	}
+	// Setting the mode the sink has writes nothing.
+	if _, err := svc.SetIdentityMode(ctx, id, IdentityPseudonymous, admin, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := identityAuditEvents(t, pool); n != 1 {
+		t.Fatalf("a no-op change wrote an audit event (%d)", n)
+	}
+	// Back to identified under the identified default: no permission needed.
+	if got, err := svc.SetIdentityMode(ctx, id, IdentityIdentified, admin, ""); err != nil || got.Mode != IdentityIdentified {
+		t.Fatalf("back to identified: %+v, %v", got, err)
+	}
+	if n := identityAuditEvents(t, pool); n != 2 {
+		t.Fatalf("%d audit events after two changes, want 2", n)
+	}
+	signals := signaltest.SignalsOf(t, pool, securitysignal.TypeSinkChanged)
+	if len(signals) != 1 {
+		t.Fatalf("%d platform.sink_changed rows after the change to identified, want 1", len(signals))
+	}
+	if signals[0].Severity != securitysignal.SeverityHigh {
+		t.Fatalf("platform.sink_changed severity %q, want high", signals[0].Severity)
+	}
+	if change, _ := signals[0].Label(securitysignal.LabelChange); change != SinkChangeIdentityIdentified {
+		t.Fatalf("change label %q", change)
+	}
+}
+
+func TestIdentifiedUnderAPseudonymousDefaultNeedsPermissionAndReason(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	signaltest.Install(t)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('security_signals', 'default_identity_mode', '"pseudonymous"'::jsonb, now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`); err != nil {
+		t.Fatal(err)
+	}
+	if mode, err := DeploymentDefaultIdentityMode(ctx, pool); err != nil || mode != IdentityPseudonymous {
+		t.Fatalf("deployment default %q, %v", mode, err)
+	}
+	id := identitySinkRecord(t, pool, "admin_siem", SinkOriginAdministrator, IdentityPseudonymous)
+	holder := identityUser(t, pool, "reidentify.holder@example.test")
+	other := identityUser(t, pool, "no.permission@example.test")
+	admin := &recordingRecorder{}
+	svc := mustIdentityService(t, IdentityService{DB: pool, Permissions: allowPermissions{holder: {securitysignal.PermissionReidentify}}, AdminAudit: admin})
+
+	refused := []struct {
+		name   string
+		actor  int64
+		reason string
+		want   error
+	}{
+		{"without the permission", other, "incident 4711 needs the account", ErrReidentifyForbidden},
+		{"without a reason", holder, "", ErrReidentifyNeedsReason},
+		{"with a blank reason", holder, "   ", ErrReidentifyNeedsReason},
+	}
+	for _, c := range refused {
+		if _, err := svc.SetIdentityMode(ctx, id, IdentityIdentified, IdentityActor{UserID: c.actor}, c.reason); !errors.Is(err, c.want) {
+			t.Fatalf("%s: %v, want %v", c.name, err, c.want)
+		}
+		if m := storedMode(t, pool, id); m != IdentityPseudonymous {
+			t.Fatalf("%s: the refused change set the mode to %q", c.name, m)
+		}
+		if n := identityAuditEvents(t, pool); n != 0 {
+			t.Fatalf("%s: a refused change wrote %d audit events", c.name, n)
+		}
+		if n := sinkChangedRows(t, pool); n != 0 {
+			t.Fatalf("%s: a refused change raised %d platform.sink_changed", c.name, n)
+		}
+	}
+
+	got, err := svc.SetIdentityMode(ctx, id, IdentityIdentified, IdentityActor{UserID: holder}, "incident 4711 needs the account")
+	if err != nil || got.Mode != IdentityIdentified {
+		t.Fatalf("an allowed change: %+v, %v", got, err)
+	}
+	if n := identityAuditEvents(t, pool); n != 1 {
+		t.Fatalf("%d audit events, want 1", n)
+	}
+	if n := sinkChangedRows(t, pool); n != 1 {
+		t.Fatalf("%d platform.sink_changed rows, want 1", n)
+	}
+	// The admin audit row holds the reason; the refused attempts recorded none.
+	if len(admin.events) != 1 || !strings.Contains(admin.events[0].Action, "incident 4711 needs the account") {
+		t.Fatalf("admin audit rows %+v, want one with the reason", admin.events)
 	}
 }

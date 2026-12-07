@@ -98,9 +98,9 @@ type WeakeningKind struct {
 var weakeningCatalog = []WeakeningKind{
 	{Kind: ChangeGuardrailRowDisabled, Owner: "E0.10c (#2636)"},
 	{Kind: ChangeFailModeOpen, Owner: "E0.10c (#2636)"},
-	// The store switch is only a chart value today; seeing it change
-	// between boots needs the start-up digest.
-	{Kind: ChangeStoreDisabled, Owner: "E0.15b (#2641)", WiredBy: "E0.15b (#2641)"},
+	// The store switch is a chart value: the start-up digest
+	// (boot_digest.go) raises it when the switch goes off between boots.
+	{Kind: ChangeStoreDisabled, Owner: "E0.15b (#2641)"},
 	{Kind: ChangeCategoryDisabled, Owner: "E0.15a (#2561)"},
 	{Kind: ChangeSeverityLowered, Owner: "E0.15a (#2561)"},
 	{Kind: ChangeRuleDisabled, Owner: "E5.13a (#2415)", WiredBy: "E5.13a (#2415)"},
@@ -114,8 +114,8 @@ var weakeningCatalog = []WeakeningKind{
 	{Kind: ChangeRetentionShortened, Owner: "E0.15a (#2561)"},
 	{Kind: ChangeReconcileWindowShortened, Owner: "E1.9b (#2649)"},
 	{Kind: ChangeCoalescingWidened, Owner: "E0.15a (#2561)"},
-	{Kind: ChangeHMACKeyRotated, Owner: "E0.15b (#2641)", WiredBy: "E0.15b (#2641)"},
-	{Kind: ChangeHelmValueChanged, Owner: "E0.15b (#2641)", WiredBy: "E0.15b (#2641)"},
+	{Kind: ChangeHMACKeyRotated, Owner: "E0.15b (#2641)"},
+	{Kind: ChangeHelmValueChanged, Owner: "E0.15b (#2641)"},
 	{Kind: ChangeBreakGlassApprovalOff, Owner: "ADR-0059 R2.4 (#2518)", Administration: true},
 }
 

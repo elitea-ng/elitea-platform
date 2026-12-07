@@ -1,10 +1,22 @@
 from google.protobuf.internal import containers as _containers
+from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from collections.abc import Iterable as _Iterable, Mapping as _Mapping
 from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
+
+class EgressSignalTypeV1(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED: _ClassVar[EgressSignalTypeV1]
+    EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED: _ClassVar[EgressSignalTypeV1]
+    EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT: _ClassVar[EgressSignalTypeV1]
+    EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID: _ClassVar[EgressSignalTypeV1]
+EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED: EgressSignalTypeV1
+EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED: EgressSignalTypeV1
+EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT: EgressSignalTypeV1
+EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID: EgressSignalTypeV1
 
 class EgressHostReachedV1(_message.Message):
     __slots__ = ("host", "port", "connections", "bytes_up", "bytes_down")
@@ -63,3 +75,45 @@ class ReportRunSummaryRequestV1(_message.Message):
 class ReportRunSummaryResponseV1(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
+
+class EgressSignalV1(_message.Message):
+    __slots__ = ("event_id", "type", "reason", "host", "port", "execution_id", "project_id", "client_key", "count", "first_seen_unix_ms", "last_seen_unix_ms")
+    EVENT_ID_FIELD_NUMBER: _ClassVar[int]
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    REASON_FIELD_NUMBER: _ClassVar[int]
+    HOST_FIELD_NUMBER: _ClassVar[int]
+    PORT_FIELD_NUMBER: _ClassVar[int]
+    EXECUTION_ID_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    CLIENT_KEY_FIELD_NUMBER: _ClassVar[int]
+    COUNT_FIELD_NUMBER: _ClassVar[int]
+    FIRST_SEEN_UNIX_MS_FIELD_NUMBER: _ClassVar[int]
+    LAST_SEEN_UNIX_MS_FIELD_NUMBER: _ClassVar[int]
+    event_id: str
+    type: EgressSignalTypeV1
+    reason: str
+    host: str
+    port: int
+    execution_id: str
+    project_id: int
+    client_key: str
+    count: int
+    first_seen_unix_ms: int
+    last_seen_unix_ms: int
+    def __init__(self, event_id: _Optional[str] = ..., type: _Optional[_Union[EgressSignalTypeV1, str]] = ..., reason: _Optional[str] = ..., host: _Optional[str] = ..., port: _Optional[int] = ..., execution_id: _Optional[str] = ..., project_id: _Optional[int] = ..., client_key: _Optional[str] = ..., count: _Optional[int] = ..., first_seen_unix_ms: _Optional[int] = ..., last_seen_unix_ms: _Optional[int] = ...) -> None: ...
+
+class ReportSignalsRequestV1(_message.Message):
+    __slots__ = ("replica_id", "signals")
+    REPLICA_ID_FIELD_NUMBER: _ClassVar[int]
+    SIGNALS_FIELD_NUMBER: _ClassVar[int]
+    replica_id: str
+    signals: _containers.RepeatedCompositeFieldContainer[EgressSignalV1]
+    def __init__(self, replica_id: _Optional[str] = ..., signals: _Optional[_Iterable[_Union[EgressSignalV1, _Mapping]]] = ...) -> None: ...
+
+class ReportSignalsResponseV1(_message.Message):
+    __slots__ = ("accepted", "refused")
+    ACCEPTED_FIELD_NUMBER: _ClassVar[int]
+    REFUSED_FIELD_NUMBER: _ClassVar[int]
+    accepted: int
+    refused: int
+    def __init__(self, accepted: _Optional[int] = ..., refused: _Optional[int] = ...) -> None: ...

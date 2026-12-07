@@ -1590,13 +1590,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// security.signals.view, bell and email, cap 20) seeded once (issue 2408,
 	// ADR-0058 E5.6a). No permission.
 	//
+	// 339: shared/0339_security_contact_mail_outbox.sql, the table
+	// elitea_runtime.security_contact_mail_outbox: one row per new ledger
+	// row of a floor type while the security contact is set, leased by the
+	// contact mail dispatcher and deleted once its mail was sent or its
+	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
+	// only. No permission.
+	//
 	// 340: shared/0340_form_session_lifecycle.sql, the columns user_id,
 	// created_at, ended_at, end_reason, start_audited_at and end_audited_at
 	// of elitea_auth.form_sessions with their NOT VALID CHECKs, the backfill
 	// that gives each live signed-in row its person and marks its start
 	// audited, and the partial index form_sessions_audit_owed: the session
-	// lifecycle relay's Form arm (issue 3290, ADR-0058 E10.3b). 0339 belongs
-	// to other open work. No table, no permission.
+	// lifecycle relay's Form arm (issue 3290, ADR-0058 E10.3b). No table, no
+	// permission.
 	require.EqualValues(t, 340, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

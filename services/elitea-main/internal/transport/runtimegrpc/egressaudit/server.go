@@ -21,6 +21,7 @@ import (
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/egressaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 )
 
@@ -44,6 +45,8 @@ type Server struct {
 
 	reporter Reporter
 	clients  grpcauth.Allowlist
+	// signals stores ReportSignals (WithSignals); nil answers Unimplemented.
+	signals egresssignal.Store
 }
 
 // NewServer answers only the identities in clients.
