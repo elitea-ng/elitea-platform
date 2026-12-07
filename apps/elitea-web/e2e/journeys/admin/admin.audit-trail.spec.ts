@@ -439,7 +439,7 @@ adminTest('J29e: the export holds exactly the filtered rows, and is itself a row
   const lines = file.trim().split(/\r?\n/);
   expect(lines[0]).toContain('user_email');
   expect(lines).toHaveLength(5);
-  for (const action of [SEEDED_ROOT_ACTION, SEEDED_SECOND_TRACE, SEEDED_LLM_SPAN, SEEDED_ERROR_SPAN]) {
+  for (const action of [SEEDED_ROOT_ACTION, SEEDED_SECOND_TRACE, SEEDED_HOLD_SPAN, SEEDED_ERROR_SPAN]) {
     expect(file).toContain(action);
   }
 
