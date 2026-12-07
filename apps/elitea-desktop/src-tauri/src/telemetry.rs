@@ -272,8 +272,15 @@ pub fn scrub_report(input: &Value) -> Value {
 
 // ---- level -------------------------------------------------------------
 
+/// The level names, in [`Level`] order: the wire values of the client
+/// telemetry contract (`ClientTelemetry.level`, the stored choice, the
+/// managed key). One list, read by [`Level::parse`], [`Level::as_str`] and
+/// `managed::normalize_telemetry_level`; serde's `snake_case` names agree.
+pub const LEVEL_NAMES: [&str; 3] = ["off", "errors", "errors_and_performance"];
+
 /// The effective level: what a report may be sent at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Level {
     Off,
     Errors,
@@ -281,24 +288,21 @@ pub enum Level {
 }
 
 impl Level {
+    const ALL: [Self; 3] = [Self::Off, Self::Errors, Self::ErrorsAndPerformance];
+
     /// The level a stored or sent string names; `None` for another string.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "off" => Some(Self::Off),
-            "errors" => Some(Self::Errors),
-            "errors_and_performance" => Some(Self::ErrorsAndPerformance),
-            _ => None,
-        }
+        LEVEL_NAMES
+            .iter()
+            .position(|name| *name == text)
+            .map(|at| Self::ALL[at])
     }
 
+    /// The level's wire name ([`LEVEL_NAMES`]).
     #[must_use]
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::Errors => "errors",
-            Self::ErrorsAndPerformance => "errors_and_performance",
-        }
+        LEVEL_NAMES[self as usize]
     }
 }
 
@@ -378,12 +382,6 @@ pub fn resolve_level(
     choice: Option<&str>,
 ) -> Level {
     resolve(client_policy, managed, choice).level
-}
-
-impl serde::Serialize for Level {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.as_str())
-    }
 }
 
 // ---- crash dumps -------------------------------------------------------

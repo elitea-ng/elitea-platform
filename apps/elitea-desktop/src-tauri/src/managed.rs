@@ -79,7 +79,7 @@ pub fn telemetry_level() -> Option<String> {
 /// level names, trimmed; anything else is unset.
 pub fn normalize_telemetry_level(raw: &str) -> Option<String> {
     let level = raw.trim();
-    ["off", "errors", "errors_and_performance"]
+    crate::telemetry::LEVEL_NAMES
         .contains(&level)
         .then(|| level.to_owned())
 }

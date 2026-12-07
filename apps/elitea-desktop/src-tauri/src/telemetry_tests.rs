@@ -196,3 +196,16 @@ fn the_webview_hook_keeps_one_latest_scrubbed_report() {
     );
     assert!(!latest.to_string().contains("alice"));
 }
+
+#[test]
+fn every_level_name_round_trips_and_matches_serde() {
+    for name in LEVEL_NAMES {
+        let level = Level::parse(name).expect("a listed name parses");
+        assert_eq!(level.as_str(), name);
+        assert_eq!(
+            serde_json::to_value(level).expect("serializes"),
+            Value::from(name)
+        );
+    }
+    assert_eq!(Level::parse("verbose"), None);
+}
