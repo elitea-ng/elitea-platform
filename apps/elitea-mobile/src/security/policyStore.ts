@@ -13,6 +13,7 @@ import {
   dataControlsFrom,
   getPolicyState,
   setPolicy,
+  telemetrySettingFrom,
   tightenControls,
   type ClientPolicy,
   type DataControls,
@@ -70,6 +71,8 @@ export function policyFrom(raw: Record<string, unknown>): Partial<ClientPolicy> 
   if (maxMb !== undefined) out.offline_max_mb = maxMb;
   const support = normalizeSupportContact(raw.support_contact);
   if (support !== null) out.support_contact = support;
+  const telemetry = telemetrySettingFrom(raw.client_telemetry);
+  if (telemetry !== null) out.client_telemetry = telemetry;
   return { ...out, ...dataControlsFrom(raw) };
 }
 

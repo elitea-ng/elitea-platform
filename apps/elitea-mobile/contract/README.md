@@ -207,7 +207,7 @@ Reduced motion shows the still only and downloads nothing else.
 
 | Area | What |
 |---|---|
-| Client error reports (ADR-0058 E9.1b, issue 2697) | `reportClientError` (`POST /telemetry/client`) receives a report the shared scrubber of `libs/ts/client-core` produced; the server scrubs it again and refuses a forbidden kind. Not regenerated here: the mobile reporter is E9.5 and adds the operation to `client-operations.json` then. |
+| Client error reports (ADR-0058 E9.1b, issue 2697) | `reportClientError` (`POST /telemetry/client`) receives a report the shared scrubber of `libs/ts/client-core` produced; the server scrubs it again and refuses a forbidden kind. The mobile reporter (E9.5, issue 2462) declares it in `client-operations.json` and posts with the session's API client (`src/telemetry/reporter.ts`); the generated client gains the operation and the `ClientErrorReport` schemas, with no contract bump. |
 | Desktop assembler key (ADR-0058 E9.10a, issue 2556) | Desktop only: an `ios` or `android` device is refused (`assembler_key_desktop_only`). Nothing changes for the app. |
 
 ## Client contract 1.79
