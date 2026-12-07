@@ -179,7 +179,19 @@ impl AuthCredentials {
 #[async_trait]
 impl Credentials for AuthCredentials {
     async fn bearer(&self) -> Result<Bearer, ApiError> {
+        // The assembler key is registered for the signed-in device before
+        // the host's requests go out (a no-op once it is, ADR-0058 E9.10b).
+        self.0.ensure_assembler_key().await;
         self.current().await
+    }
+
+    fn assembler_signature(
+        &self,
+        execution_id: &str,
+        body: &[u8],
+        part_kinds: &str,
+    ) -> Option<String> {
+        self.0.assembler_signature(execution_id, body, part_kinds)
     }
 
     /// The connected origin and the sign-in session (`session_epoch`).

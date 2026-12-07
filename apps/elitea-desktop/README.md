@@ -231,6 +231,31 @@ precedence: the `ELITEA_DESKTOP_CLIENT_ID` environment variable at run time,
   on every keychain read. The keychain item older builds wrote is never read
   (reading it is what prompted); see "Upgrading from a keychain build".
 
+- **The assembler key is the one secret in the OS keystore** (ADR-0058,
+  `src-tauri/src/assembler_key.rs`). A signed release build makes one
+  Ed25519 key per device on the first sign-in, keeps its private half in the
+  macOS Keychain or the Windows Credential Manager (never in
+  `credentials.json` or any other file), registers the public half with the
+  deployment (`PUT /api/v2/auth/native/devices/{device_id}/assembler_key`,
+  with a proof that it holds the key), registers it again when the session
+  names another device, and deletes it on sign-out, on wipe and when the
+  session ends (a revoked device). Each local-turn model request then carries
+  `X-Elitea-Part-Kinds` (the kind of every message: `user_turn`,
+  `tool_result`, `envelope`) and `X-Elitea-Assembler-Signature`, an Ed25519
+  signature over the device id, the execution id, the SHA-256 of the exact
+  body bytes sent and the part kinds (vector:
+  `conformance/nativeclient/assembler-signature.json`). Nothing reads the
+  key back: no host command, event, log line or serialised struct carries
+  it. Only a release build marked signed at build time
+  (`ELITEA_DESKTOP_SIGNED_RELEASE=1`, set by the packaging workflow for a
+  build signed with a stable identity) has a key: a debug or ad-hoc build
+  would get a new code identity on every build and a keychain prompt on every
+  read. Such a build, Linux (no keystore backend yet) and a keystore that
+  refuses have no key and send unsigned requests, which the gateway treats
+  as caller text. The key proves which binary built a request, not who wrote
+  its parts: you still control the local tools and files. On macOS the
+  Keychain may ask once to let the app keep the key.
+
 - **Local tools cannot read the app's own data or your credentials.** The
   config, data, log and cache directories the app resolves once at launch
   (wherever `XDG_*` or the platform puts them; one that cannot be resolved

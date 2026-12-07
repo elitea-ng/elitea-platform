@@ -59,6 +59,9 @@ use super::api::{ApiError, Bearer, Credentials};
 use super::catalogue::ReasoningReplay;
 use super::events::{CallUsage, TurnEvents, UsageLane};
 use super::recorder::{self, Recorder};
+use crate::assembler_key::{
+    PART_ENVELOPE, PART_KINDS_HEADER, PART_TOOL_RESULT, PART_USER_TURN, SIGNATURE_HEADER,
+};
 use crate::compaction_settings::CacheTtl;
 
 const TOOL_CALL_LIMITS: ToolCallLimits = ToolCallLimits {
@@ -626,20 +629,37 @@ impl GatewayModel {
         Ok((user_text(&answer), calls, usage))
     }
 
-    /// The request, up to the response's head.
-    async fn post(&self, bearer: &Bearer, body: &Value) -> Result<reqwest::Response, CallFailure> {
+    /// The request, up to the response's head. `body` is the serialised
+    /// request, sent as it is: a device with a registered assembler key
+    /// signs exactly these bytes and the request's part kinds (ADR-0058
+    /// E9.10b, `crate::assembler_key`); without one neither header is sent
+    /// and the request is otherwise the same.
+    async fn post(
+        &self,
+        bearer: &Bearer,
+        body: &[u8],
+        part_kinds: &str,
+    ) -> Result<reqwest::Response, CallFailure> {
         // No whole-call timeout: an answer may stream for many minutes. The
         // response head must come within `API_TIMEOUT`, and then each chunk
         // within `STREAM_IDLE_TIMEOUT` of the one before.
-        let send = self
+        let mut request = self
             .http
             .post(format!("{}{CHAT_COMPLETIONS_ROUTE}", bearer.origin))
             .bearer_auth(&bearer.token)
             .header(PROJECT_HEADER, self.project_id.to_string())
             .header(EXECUTION_HEADER, &self.execution_id)
             .header("Accept", "text/event-stream")
-            .json(body)
-            .send();
+            .header(reqwest::header::CONTENT_TYPE, "application/json");
+        if let Some(signature) =
+            self.credentials
+                .assembler_signature(&self.execution_id, body, part_kinds)
+        {
+            request = request
+                .header(PART_KINDS_HEADER, part_kinds)
+                .header(SIGNATURE_HEADER, signature);
+        }
+        let send = request.body(body.to_vec()).send();
         match tokio::time::timeout(super::api::API_TIMEOUT, send).await {
             Ok(Ok(response)) => Ok(response),
             Ok(Err(_)) | Err(_) => Err(CallFailure::retry(
@@ -652,8 +672,17 @@ impl GatewayModel {
     /// One call: the request, then its stream fed to `reader` until
     /// `[DONE]` or its end. A failure says whether another call may mend it.
     async fn call(&self, body: &Value, reader: &mut StreamReader<'_>) -> Result<(), CallFailure> {
+        // Serialised once, as `RequestBuilder::json` would: the bytes signed
+        // are the bytes sent (no compression follows).
+        let bytes = serde_json::to_vec(body).map_err(|_| {
+            CallFailure::fatal(model_error(
+                "model_gateway.invalid_request",
+                "the model request is malformed",
+            ))
+        })?;
+        let kinds = part_kinds(body).join(",");
         let bearer = self.credentials.bearer().await.map_err(sign_in_failure)?;
-        let mut response = self.post(&bearer, body).await?;
+        let mut response = self.post(&bearer, &bytes, &kinds).await?;
         // A token the gateway refuses (a long turn outlived it, or it was
         // rotated elsewhere) is renewed once; nothing ran, so the same call
         // is made again at once.
@@ -663,7 +692,7 @@ impl GatewayModel {
                 .refreshed()
                 .await
                 .map_err(sign_in_failure)?;
-            response = self.post(&bearer, body).await?;
+            response = self.post(&bearer, &bytes, &kinds).await?;
         }
         let status = response.status().as_u16();
         // The answer's support reference (ADR-0058 E8.13b), kept for a
@@ -1149,6 +1178,35 @@ pub(super) fn request_body_in(
         body.remove("temperature");
     }
     Ok(Value::Object(body))
+}
+
+/// The kind of every message of a body [`request_body_in`] laid out, in
+/// order: the claim the desktop signs (`X-Elitea-Part-Kinds`, ADR-0058
+/// E9.10b). A tool message, and the image a tool returned (`name:
+/// tool_image`), is a `tool_result`; a user message the person wrote is a
+/// `user_turn`; everything the host assembled around them (the system
+/// message, the turn's context message, the model's own earlier answers)
+/// is an `envelope`. It is a claim: a hostile local process cannot make it
+/// true, which is why the gateway marks it `claimed`.
+pub(crate) fn part_kinds(body: &Value) -> Vec<&'static str> {
+    body.get("messages")
+        .and_then(Value::as_array)
+        .map(|messages| {
+            messages
+                .iter()
+                .map(|message| {
+                    let name = message.get("name").and_then(Value::as_str);
+                    match message.get("role").and_then(Value::as_str) {
+                        Some("tool") => PART_TOOL_RESULT,
+                        Some("user") if name == Some("tool_image") => PART_TOOL_RESULT,
+                        Some("user") if name == Some(HOST_CONTEXT_NAME) => PART_ENVELOPE,
+                        Some("user") => PART_USER_TURN,
+                        _ => PART_ENVELOPE,
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The model's answer in `responses` as one adk content (what the session
@@ -1664,6 +1722,10 @@ impl<'a> StreamReader<'a> {
         Ok((vec![response], completed, self.usage))
     }
 }
+
+#[cfg(test)]
+#[path = "assembler_signing_tests.rs"]
+mod assembler_signing_tests;
 
 #[cfg(test)]
 mod tests {

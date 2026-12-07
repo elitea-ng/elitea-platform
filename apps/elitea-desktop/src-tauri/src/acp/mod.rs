@@ -156,15 +156,20 @@ async fn start(dirs: AppDirs) -> Result<(), String> {
     // Read again at every use: the app may rotate the refresh token while
     // this process runs, and a stale copy would spend a used one.
     let credentials = CredentialsFile::rereading(dirs.config.clone());
-    let auth = Arc::new(AuthService::new(AuthConfig {
-        store: Arc::new(credentials.slot(crate::SESSION_SLOT)),
-        pending_revokes: Arc::new(credentials.slot(crate::PENDING_REVOKE_SLOT)),
-        files: SettingsFiles::new(dirs.config.clone()),
-        tokens: TokenEndpoint::shared(http.clone(), version),
-        opener: Arc::new(NoBrowser),
-        build_client_id: crate::BUILD_CLIENT_ID,
-        runtime_client_id: std::env::var("ELITEA_DESKTOP_CLIENT_ID").ok(),
-    }));
+    let auth = Arc::new(
+        AuthService::new(AuthConfig {
+            store: Arc::new(credentials.slot(crate::SESSION_SLOT)),
+            pending_revokes: Arc::new(credentials.slot(crate::PENDING_REVOKE_SLOT)),
+            files: SettingsFiles::new(dirs.config.clone()),
+            tokens: TokenEndpoint::shared(http.clone(), version),
+            opener: Arc::new(NoBrowser),
+            build_client_id: crate::BUILD_CLIENT_ID,
+            runtime_client_id: std::env::var("ELITEA_DESKTOP_CLIENT_ID").ok(),
+        })
+        // The same assembler key as the app (ADR-0058 E9.10b): the agent signs
+        // its local-turn model requests too.
+        .with_assembler_keys(crate::assembler_key::AssemblerKeys::os()),
+    );
     let state = auth.state().map_err(|error| error.to_string())?;
     if !state.signed_in {
         return Err(format!(

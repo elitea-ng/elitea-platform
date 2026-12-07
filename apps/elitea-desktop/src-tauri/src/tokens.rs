@@ -169,6 +169,42 @@ impl TokenEndpoint {
         sent.is_ok_and(|r| r.status().as_u16() == 200)
     }
 
+    /// Register the device's assembler key (ADR-0058 E9.10a/b):
+    /// `PUT {origin}/api/v2/auth/native/devices/{device_id}/assembler_key`
+    /// with the device's access token and `{public_key, proof}`. True on
+    /// 200. A device id that is not a plain identifier is not sent.
+    pub async fn register_assembler_key(
+        &self,
+        origin: &str,
+        access_token: &str,
+        device_id: &str,
+        registration: &crate::assembler_key::Registration,
+    ) -> bool {
+        if device_id.is_empty()
+            || !device_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return false;
+        }
+        let sent = self
+            .http
+            .client()
+            .await
+            .put(format!(
+                "{}/api/v2/auth/native/devices/{}/assembler_key",
+                origin.trim_end_matches('/'),
+                device_id.to_ascii_lowercase()
+            ))
+            .timeout(self.timeout)
+            .bearer_auth(access_token)
+            .header(CLIENT_VERSION_HEADER, &self.client_version)
+            .json(registration)
+            .send()
+            .await;
+        sent.is_ok_and(|r| r.status().as_u16() == 200)
+    }
+
     async fn post_token(&self, endpoint: &str, form: &[(&str, &str)]) -> TokenOutcome {
         let Ok(response) = self
             .http

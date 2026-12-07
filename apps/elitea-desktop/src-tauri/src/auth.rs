@@ -16,6 +16,7 @@ use serde_json::Value;
 use tokio::sync::{Mutex, oneshot};
 use url::Url;
 
+use crate::assembler_key::AssemblerKeys;
 use crate::discovery;
 use crate::error::HostError;
 use crate::loopback::LoopbackListener;
@@ -116,6 +117,11 @@ pub struct AuthService {
     /// a refresh): with the origin, it names whose session a token is of,
     /// so work started under one session is never finished under another.
     epoch: std::sync::atomic::AtomicU64,
+    /// The device's assembler key (ADR-0058 E9.10b, `assembler_key.rs`):
+    /// none unless [`Self::with_assembler_keys`] gave the OS keystore.
+    assembler: AssemblerKeys,
+    /// One registration of the assembler key at a time.
+    assembler_gate: Mutex<()>,
 }
 
 pub struct AuthConfig {
@@ -145,7 +151,17 @@ impl AuthService {
             sign_in_deadline: SIGN_IN_DEADLINE,
             sign_in_cancel: std::sync::Mutex::new(None),
             epoch: std::sync::atomic::AtomicU64::new(0),
+            assembler: AssemblerKeys::none(),
+            assembler_gate: Mutex::new(()),
         }
+    }
+
+    /// The service with `keys` as the device's assembler key (the app and the
+    /// ACP agent give the OS keystore, `AssemblerKeys::os`).
+    #[must_use]
+    pub(crate) fn with_assembler_keys(mut self, keys: AssemblerKeys) -> Self {
+        self.assembler = keys;
+        self
     }
 
     /// Which sign-in session this is: changes on every sign-out, wipe,
@@ -324,6 +340,9 @@ impl AuthService {
                         .await;
                     return Err(error);
                 }
+                // The new device session's assembler key (best effort: a
+                // failure leaves requests unsigned, never the sign-in failed).
+                self.ensure_assembler_key().await;
                 self.state()
             }
             other => Err(map_exchange_failure(&other, &client_id)),
@@ -686,13 +705,81 @@ impl AuthService {
         self.wipe_locked().await
     }
 
-    /// [`Self::wipe`] for a caller that already holds `refresh_gate`.
+    /// [`Self::wipe`] for a caller that already holds `refresh_gate`. The
+    /// assembler key goes with the session: deleted from the keystore, so
+    /// the next sign-in makes and registers a new one.
     async fn wipe_locked(&self) -> Result<(), HostError> {
         self.next_epoch();
+        self.assembler.forget();
         *self.cached.lock().await = None;
         *self.unsaved.lock().await = None;
         self.store.clear()?;
         self.files.clear_policy()
+    }
+}
+
+impl AuthService {
+    // ---- assembler key (ADR-0058 E9.10b) -------------------------------
+
+    /// Register the device's assembler key when the signed-in device does
+    /// not have it yet: after a sign-in, at launch, and before a request once
+    /// the session names another device. A build without a key, a keystore
+    /// that refuses and a registration the deployment does not take leave
+    /// requests unsigned; a failed registration is tried again later.
+    pub async fn ensure_assembler_key(&self) {
+        if !self.assembler.available() {
+            return;
+        }
+        let _gate = self.assembler_gate.lock().await;
+        let Some(device_id) = self.device_id() else {
+            return;
+        };
+        // Cheap when the key is registered: compared in memory.
+        let Some(registration) = self.assembler.registration(&device_id) else {
+            return;
+        };
+        let origin = match self.state() {
+            Ok(HostState {
+                signed_in: true,
+                origin: Some(origin),
+                ..
+            }) => origin,
+            _ => return,
+        };
+        let token = match self.access_token().await {
+            Ok(Some(token)) => token,
+            _ => {
+                self.assembler.registration_failed(&device_id);
+                return;
+            }
+        };
+        if self
+            .tokens
+            .register_assembler_key(&origin, &token.token, &device_id, &registration)
+            .await
+        {
+            self.assembler.registered(&device_id);
+            log::info!("the assembler key is registered for this device");
+        } else {
+            self.assembler.registration_failed(&device_id);
+            log::info!(
+                "the assembler key was not registered; model requests stay unsigned until it is"
+            );
+        }
+    }
+
+    /// The assembler signature of one local-turn model request (unpadded
+    /// base64url), or `None` without a key registered for the signed-in
+    /// device. `body` is the exact bytes sent.
+    pub fn assembler_signature(
+        &self,
+        execution_id: &str,
+        body: &[u8],
+        part_kinds: &str,
+    ) -> Option<String> {
+        let device_id = self.device_id()?;
+        self.assembler
+            .sign(&device_id, execution_id, body, part_kinds)
     }
 }
 

@@ -982,3 +982,188 @@ async fn a_cancelled_sign_in_stops_waiting_and_stores_nothing() {
     // Cancelling with nothing waiting is harmless.
     h.service.cancel_sign_in();
 }
+
+/// A deployment with the assembler key route of E9.10a as the server serves
+/// it: the device's access token, exactly `{public_key, proof}`, the proof
+/// an Ed25519 signature by the key over `elitea-assembler-key-v1`, the
+/// lower-case device id and the key as unpadded base64url; 404 and a
+/// revoked refresh once `revoked` is set (revoking the device deletes its
+/// key on the server). Every accepted key is pushed to `registered`.
+fn assembler_deployment(
+    revoked: Arc<std::sync::atomic::AtomicBool>,
+    registered: Arc<std::sync::Mutex<Vec<String>>>,
+) -> Box<Handler> {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    Box::new(move |req, form| {
+        let gone = revoked.load(Ordering::SeqCst);
+        if req.path == "/api/v2/auth/native/devices/dev-1/assembler_key" {
+            assert_eq!(req.method, "PUT");
+            if gone {
+                return Some(Res::json(404, &json!({"error": "not_found"})));
+            }
+            assert!(
+                req.headers["authorization"].starts_with("Bearer access-for-"),
+                "the device credential registers the key"
+            );
+            let body: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_str(&req.body).expect("a JSON object");
+            let mut members: Vec<&str> = body.keys().map(String::as_str).collect();
+            members.sort_unstable();
+            assert_eq!(members, ["proof", "public_key"], "no unknown member");
+            let public_key = body["public_key"].as_str().unwrap();
+            let key: [u8; 32] = URL_SAFE_NO_PAD
+                .decode(public_key)
+                .unwrap()
+                .try_into()
+                .unwrap();
+            let proof: [u8; 64] = URL_SAFE_NO_PAD
+                .decode(body["proof"].as_str().unwrap())
+                .unwrap()
+                .try_into()
+                .unwrap();
+            let message = format!("elitea-assembler-key-v1\ndev-1\n{public_key}");
+            if ed25519_dalek::VerifyingKey::from_bytes(&key)
+                .unwrap()
+                .verify_strict(
+                    message.as_bytes(),
+                    &ed25519_dalek::Signature::from_bytes(&proof),
+                )
+                .is_err()
+            {
+                return Some(Res::json(400, &json!({"error": "assembler_key_invalid"})));
+            }
+            registered.lock().unwrap().push(public_key.to_owned());
+            return Some(Res::json(
+                200,
+                &json!({"key_id": "0123456789abcdef", "registered_at": "2026-12-07T10:00:00Z"}),
+            ));
+        }
+        if req.path == "/api/v2/auth/native/token" {
+            return Some(match form.get("grant_type").map(String::as_str) {
+                Some("authorization_code") => Res::json(200, &tokens("refresh-1")),
+                Some("refresh_token") if gone => {
+                    Res::json(401, &json!({"error": "device_revoked"}))
+                }
+                Some("refresh_token") => Res::json(200, &tokens("refresh-2")),
+                _ => Res::json(400, &json!({"error": "unsupported_grant_type"})),
+            });
+        }
+        if req.path == "/api/v2/auth/native/revoke" {
+            return Some(Res::json(200, &json!({})));
+        }
+        None
+    })
+}
+
+/// ADR-0058 E9.10b, through the real sign-in: the first sign-in makes the
+/// device's key, keeps it in the (in-memory) keystore and registers it; a
+/// signature is made only once it is registered; sign-out deletes it and the
+/// next sign-in registers a new one; a device revoked on the server ends the
+/// session and the key with it. No log line holds key bytes.
+#[tokio::test]
+async fn sign_in_registers_the_assembler_key_and_sign_out_or_a_revoke_deletes_it() {
+    crate::testutil::capture_log();
+    let revoked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let registered = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let server = deployment(assembler_deployment(revoked.clone(), registered.clone())).await;
+    let mut h = harness(approve_with(server.origin.clone()));
+    let keystore = Arc::new(crate::assembler_key::testing::MemoryStore::default());
+    h.service = AuthService::new(AuthConfig {
+        store: h.credentials.clone(),
+        pending_revokes: h.pending.clone(),
+        files: SettingsFiles::new(h.dir.clone()),
+        tokens: TokenEndpoint::new("0.1.0").unwrap(),
+        opener: h.browser.clone(),
+        build_client_id: None,
+        runtime_client_id: None,
+    })
+    .with_deadline(Duration::from_secs(10))
+    .with_assembler_keys(crate::assembler_key::testing::keys(&keystore))
+    .into();
+    h.service.connect(&server.origin).await.unwrap();
+    assert_eq!(
+        h.service.assembler_signature("exec-1", b"{}", "user_turn"),
+        None
+    );
+
+    h.service.sign_in().await.unwrap();
+    assert!(keystore.holds(), "the key is in the keystore");
+    let first = registered.lock().unwrap().clone();
+    assert_eq!(first.len(), 1, "registered once after the sign-in");
+    assert!(
+        h.service
+            .assembler_signature("exec-1", b"{}", "user_turn")
+            .is_some()
+    );
+    // Registered: a later call (launch, before a request) sends nothing.
+    h.service.ensure_assembler_key().await;
+    assert_eq!(registered.lock().unwrap().len(), 1);
+    // The key is never in the credentials file.
+    let record = keystore.item.lock().unwrap().clone().unwrap();
+    let seed = record.rsplit('\n').next().unwrap().to_owned();
+    assert!(!h.credentials.raw().unwrap().contains(&seed));
+
+    assert!(sign_out_and_deliver(&h.service).await);
+    assert!(!keystore.holds(), "sign-out deletes the key");
+    assert_eq!(
+        h.service.assembler_signature("exec-2", b"{}", "user_turn"),
+        None
+    );
+
+    h.service.sign_in().await.unwrap();
+    let both = registered.lock().unwrap().clone();
+    assert_eq!(both.len(), 2, "the new sign-in registers a key");
+    assert_ne!(both[0], both[1], "a new key");
+
+    // The device is revoked on the server: its key is gone there, the next
+    // refresh ends the session here, and the key is deleted with it.
+    revoked.store(true, Ordering::SeqCst);
+    assert_eq!(h.service.refresh().await.unwrap(), RefreshResult::Ended);
+    assert!(!keystore.holds(), "an ended session deletes the key");
+    assert_eq!(
+        h.service.assembler_signature("exec-3", b"{}", "user_turn"),
+        None
+    );
+
+    // No log line of the run holds a key's seed.
+    let logs = crate::testutil::LOG.lock().unwrap().clone();
+    assert!(
+        logs.iter().all(|line| !line.contains(&seed)),
+        "a log line holds key bytes"
+    );
+    assert!(
+        logs.iter()
+            .any(|line| line.contains("assembler key is registered")),
+        "the capture saw the sign-in's log lines"
+    );
+}
+
+/// A wipe deletes the assembler key too.
+#[tokio::test]
+async fn a_wipe_deletes_the_assembler_key() {
+    let server = deployment(assembler_deployment(Arc::default(), Arc::default())).await;
+    let mut h = harness(approve_with(server.origin.clone()));
+    let keystore = Arc::new(crate::assembler_key::testing::MemoryStore::default());
+    h.service = AuthService::new(AuthConfig {
+        store: h.credentials.clone(),
+        pending_revokes: h.pending.clone(),
+        files: SettingsFiles::new(h.dir.clone()),
+        tokens: TokenEndpoint::new("0.1.0").unwrap(),
+        opener: h.browser.clone(),
+        build_client_id: None,
+        runtime_client_id: None,
+    })
+    .with_deadline(Duration::from_secs(10))
+    .with_assembler_keys(crate::assembler_key::testing::keys(&keystore))
+    .into();
+    h.service.connect(&server.origin).await.unwrap();
+    h.service.sign_in().await.unwrap();
+    assert!(keystore.holds());
+    h.service.wipe().await.unwrap();
+    assert!(!keystore.holds());
+    assert_eq!(
+        h.service.assembler_signature("exec", b"{}", "user_turn"),
+        None
+    );
+}

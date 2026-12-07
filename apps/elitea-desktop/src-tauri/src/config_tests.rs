@@ -328,6 +328,91 @@ fn source(path: &str) -> String {
     std::fs::read_to_string(format!("{}/{path}", env!("CARGO_MANIFEST_DIR"))).expect("source")
 }
 
+/// The assembler key (ADR-0058 E9.10b) is not readable through any host
+/// command: no registered command names it, and no `#[tauri::command]`
+/// function anywhere takes or returns key material (asserted on the command
+/// list and the signatures read from the source, as the allowlist test
+/// below reads them).
+#[test]
+fn no_registered_command_returns_or_accepts_assembler_key_material() {
+    let lib = source("src/lib.rs");
+    let start = lib.find("generate_handler![").expect("generate_handler");
+    let end = start + lib[start..].find(']').expect("end of generate_handler");
+    let registered: Vec<String> = lib[start + "generate_handler![".len()..end]
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| entry.rsplit("::").next().unwrap_or(entry).to_lowercase())
+        .collect();
+    assert!(registered.len() > 100, "{registered:?}");
+    let forbidden = [
+        "assembler",
+        "keystore",
+        "keychain",
+        "private",
+        "signing",
+        "seed",
+        "_key",
+        "signature",
+    ];
+    for command in &registered {
+        for word in forbidden {
+            assert!(!command.contains(word), "{command} names {word}");
+        }
+    }
+    // Every command function's signature (its arguments and its answer).
+    let mut files = vec![std::path::PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src"
+    ))];
+    let mut signatures = 0;
+    while let Some(path) = files.pop() {
+        if path.is_dir() {
+            for entry in std::fs::read_dir(&path).expect("dir") {
+                files.push(entry.expect("entry").path());
+            }
+            continue;
+        }
+        // This file names the words it looks for.
+        if path.extension().is_none_or(|ext| ext != "rs")
+            || path
+                .file_name()
+                .is_some_and(|name| name == "config_tests.rs")
+        {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).expect("source");
+        for (at, _) in text.match_indices("#[tauri::command") {
+            let rest = &text[at..];
+            let signature = &rest[..rest.find('{').unwrap_or(rest.len())];
+            signatures += 1;
+            for word in [
+                "AssemblerKey",
+                "assembler_key",
+                "SigningKey",
+                "Registration",
+            ] {
+                assert!(
+                    !signature.contains(word),
+                    "a host command takes or returns {word}: {}\n{signature}",
+                    path.display()
+                );
+            }
+        }
+    }
+    assert!(
+        signatures > 100,
+        "the scan found the command functions ({signatures})"
+    );
+    // The key's module is crate-private and has no command of its own.
+    let module = source("src/assembler_key.rs");
+    assert!(!module.contains("tauri::command"));
+    assert!(
+        lib.contains("\nmod assembler_key;"),
+        "the module is private to the crate"
+    );
+}
+
 /// Every command the app registers is in the build's allowlist and granted
 /// to the window: a command missing from either is refused when the page
 /// calls it, which no unit test of the command would notice.

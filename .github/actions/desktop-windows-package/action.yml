@@ -145,6 +145,9 @@ runs:
         AZURE_SIGNING_ENDPOINT: ${{ steps.plan.outputs.signer == 'trusted' && inputs.azure-signing-endpoint || '' }}
         AZURE_SIGNING_ACCOUNT: ${{ steps.plan.outputs.signer == 'trusted' && inputs.azure-signing-account || '' }}
         AZURE_SIGNING_PROFILE: ${{ steps.plan.outputs.signer == 'trusted' && inputs.azure-signing-profile || '' }}
+        # Only a signed build holds the desktop assembler key (ADR-0058
+        # E9.10b, src-tauri/src/assembler_key.rs).
+        ELITEA_DESKTOP_SIGNED_RELEASE: ${{ (steps.plan.outputs.signer == 'pfx' || steps.plan.outputs.signer == 'trusted') && '1' || '' }}
       run: |
         set -euo pipefail
         node scripts/tauri-brand.mjs
