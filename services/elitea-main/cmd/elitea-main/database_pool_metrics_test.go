@@ -103,3 +103,28 @@ func TestEveryRuntimePoolNameIsAValidLabel(t *testing.T) {
 		t.Errorf("the main pool label %q is refused", mainPoolName)
 	}
 }
+
+// TestReopenedPoolReplacesItsExport: a runtime pool opened again under the
+// same name is exported once, with the new pool's values; stopping the old
+// export does not stop the new one.
+func TestReopenedPoolReplacesItsExport(t *testing.T) {
+	otel, err := observability.NewLocalMetrics(droppedInstruments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopOld := registerPoolMetrics(otel.MeterProvider(), "runtime_reopen_test", lazyPool(t, 3))
+	stopNew := registerPoolMetrics(otel.MeterProvider(), "runtime_reopen_test", lazyPool(t, 7))
+	defer stopNew()
+
+	body := scrapeLocal(t, otel)
+	if n := strings.Count(body, `db_pool_max_connections{pool="runtime_reopen_test"}`); n != 1 {
+		t.Fatalf("the reopened pool is exported %d times, want 1:\n%s", n, body)
+	}
+	if !strings.Contains(body, `db_pool_max_connections{pool="runtime_reopen_test"} 7`) {
+		t.Fatalf("the export does not read the new pool:\n%s", body)
+	}
+	stopOld()
+	if !strings.Contains(scrapeLocal(t, otel), `db_pool_max_connections{pool="runtime_reopen_test"} 7`) {
+		t.Fatal("stopping the replaced export stopped the new one")
+	}
+}

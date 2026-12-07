@@ -23,12 +23,15 @@ package llmproxy
 // sees the channel closed, and that happens before the relay closes its own
 // channel, so a reader that reads the context handle after its channel
 // closed still reads it after the provider's close (the rule of the money
-// path in CLAUDE.md is kept). The relay never drops a chunk and never stops
-// early: a reader that stops reading blocks the relay exactly as it would
-// have blocked the provider.
+// path in CLAUDE.md is kept). Until the provider context is cancelled the
+// relay drops no chunk. After the cancellation (every exit of the handler
+// cancels it), it stops forwarding and drains the provider channel until the
+// provider closes it: a reader that has gone cannot block the relay, and the
+// span still ends. A chunk the provider sends after the cancellation was
+// already unreliable (bifrost sends it in a select against the cancelled
+// context).
 
 import (
-	"context"
 	"net/http"
 	"slices"
 
@@ -103,8 +106,10 @@ func providerAttr(provider string) string {
 	return metrics.Other
 }
 
-// start opens the span when the parent span records, else returns nil.
-func (r *tracedRouter) start(ctx context.Context, call providerCall) trace.Span {
+// start opens the span when the parent span records, else returns nil. It
+// takes the concrete pointer so a nil context is seen as nil (as an
+// interface it would not be).
+func (r *tracedRouter) start(ctx *schemas.BifrostContext, call providerCall) trace.Span {
 	if ctx == nil || !trace.SpanFromContext(ctx).IsRecording() {
 		return nil
 	}
@@ -171,14 +176,32 @@ func (r *tracedRouter) traceStream(ctx *schemas.BifrostContext, call providerCal
 		return in, bErr
 	}
 	out := make(chan *schemas.BifrostStreamChunk, cap(in))
+	done := ctx.Done()
 	go func() {
 		defer close(out)
 		var last *schemas.BifrostError
+		forwarding := true
 		for chunk := range in {
 			if chunk != nil && chunk.BifrostError != nil {
 				last = chunk.BifrostError
 			}
-			out <- chunk
+			if !forwarding {
+				continue
+			}
+			// The provider context is the gateway's own (newStreamContext):
+			// every exit of the handler cancels it, also when the handler
+			// stopped reading out. Once it is cancelled, the relay stops
+			// forwarding and drains in until the provider closes it, so the
+			// relay never blocks on a reader that is gone, and the span ends.
+			// A chunk sent after the cancellation was already unreliable
+			// (stream_drain.go, accumulatedUsage), and out still closes only
+			// after in closed, so the context handle is read after the
+			// provider finished, as before.
+			select {
+			case out <- chunk:
+			case <-done:
+				forwarding = false
+			}
 		}
 		endProviderSpan(ctx, span, last)
 	}()

@@ -236,8 +236,9 @@ fi
 # ── 8. The guard ─────────────────────────────────────────────────────────────
 echo "== the guard =="
 WANT_MSG="monitoring.enabled is true, networkPolicies.enabled is true and the Prometheus Operator API (monitoring.coreos.com/v1) is served, but no scraper is named"
-if "$HELM" template elitea "$CHART" -n elitea "${FULL[@]}" "${API[@]}" --set-json 'monitoring.scraper=[]' \
-    --set-json 'networkPolicies.metricsFrom=[]' > /dev/null 2> "$TMP/guard.err"; then
+NO_SCRAPER=(--set-json 'monitoring.scraper=[]' --set-json 'networkPolicies.metricsFrom=[]'
+  --set-json 'networkPolicies.main.metricsFrom=[]' --set-json 'egressProxy.networkPolicy.adminFrom=[]')
+if "$HELM" template elitea "$CHART" -n elitea "${FULL[@]}" "${API[@]}" "${NO_SCRAPER[@]}" > /dev/null 2> "$TMP/guard.err"; then
   fail "the guard: no scraper with the policies on and the Operator served rendered"
 elif grep -qF "$WANT_MSG" "$TMP/guard.err"; then
   ok "the guard refuses the switch on with no scraper"
@@ -245,11 +246,21 @@ else
   fail "the guard refused with another message: $(tail -2 "$TMP/guard.err" | tr '\n' ' ')"
 fi
 # The same shape with a reason not to refuse: each renders.
+# Each of the lists that admitted the scraper before the switch counts, and
+# a values file with every PodMonitor off is left alone.
+ALL_OFF="--set monitoring.enabled=true --set main.safetyAlerts.podMonitor.enabled=false --set main.auditExport.metrics.podMonitor.enabled=false"
+for c in scheduler llmGateway deepwiki inventory vector egressProxy worker nats; do
+  ALL_OFF="$ALL_OFF --set $c.metrics.podMonitor.enabled=false"
+done
+ALL_OFF="$ALL_OFF --set sandboxKubernetes.supervisor.metrics.podMonitor.enabled=false"
 for args in "--set monitoring.enabled=false" "--set networkPolicies.enabled=false --set networkPolicies.externallyManaged=true" \
-    "--set-json networkPolicies.metricsFrom=[{\"podSelector\":{}}]"; do
+    "--set-json networkPolicies.metricsFrom=[{\"podSelector\":{}}]" \
+    "--set-json networkPolicies.main.metricsFrom=[{\"podSelector\":{}}]" \
+    "--set-json egressProxy.networkPolicy.adminFrom=[{\"podSelector\":{}}]" \
+    "$ALL_OFF"; do
   # shellcheck disable=SC2086
-  if "$HELM" template elitea "$CHART" -n elitea "${FULL[@]}" "${API[@]}" --set-json 'monitoring.scraper=[]' $args > /dev/null 2> "$TMP/guard-ok.err"; then
-    ok "the guard admits: $args"
+  if "$HELM" template elitea "$CHART" -n elitea "${FULL[@]}" "${API[@]}" "${NO_SCRAPER[@]}" $args > /dev/null 2> "$TMP/guard-ok.err"; then
+    ok "the guard admits: ${args:0:80}"
   elif grep -qF "$WANT_MSG" "$TMP/guard-ok.err"; then
     fail "the guard refused a render it must admit: $args"
   else

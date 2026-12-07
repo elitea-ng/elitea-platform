@@ -52,16 +52,56 @@ true
 
 {{/*
   elitea.monitoring.guard: refuses a render in which the switch is on, the
-  NetworkPolicies are on and the Operator is served, but no scraper is
-  named. Every metrics port would then refuse the Prometheus pods, and each
-  PodMonitor would be a target that is always down. A scraper is named by
-  monitoring.scraper, or by networkPolicies.metricsFrom (the list that
-  admitted the scraper before the switch existed).
+  NetworkPolicies are on, the Operator is served and at least one PodMonitor
+  of this chart renders, but no scraper is named. Every metrics port would
+  then refuse the Prometheus pods, and each PodMonitor would be a target that
+  is always down. A scraper is named by monitoring.scraper, or by a list that
+  admitted the scraper before the switch existed: networkPolicies.metricsFrom,
+  networkPolicies.main.metricsFrom, or egressProxy.networkPolicy.adminFrom
+  while the proxy runs. nats.networkPolicy.metricsFrom does not count: its
+  default admits every namespace, so it would hide the missing scraper of
+  every other component.
 */}}
 {{- define "elitea.monitoring.guard" -}}
-{{- $mon := .Values.monitoring | default dict -}}
-{{- $np := .Values.networkPolicies | default dict -}}
-{{- if and (eq (include "elitea.monitoring.switch" .) "true") $np.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") (not $mon.scraper) (not $np.metricsFrom) -}}
+{{- $v := .Values -}}
+{{- $mon := $v.monitoring | default dict -}}
+{{- $np := $v.networkPolicies | default dict -}}
+{{- $named := or $mon.scraper $np.metricsFrom (dig "main" "metricsFrom" list $np) (and (dig "enabled" false ((index $v "egressProxy") | default dict)) (dig "networkPolicy" "adminFrom" list ((index $v "egressProxy") | default dict))) -}}
+{{- if and (eq (include "elitea.monitoring.switch" .) "true") $np.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") (not $named) (include "elitea.monitoring.anyPodMonitor" .) -}}
 {{- fail "monitoring.enabled is true, networkPolicies.enabled is true and the Prometheus Operator API (monitoring.coreos.com/v1) is served, but no scraper is named: every metrics port would refuse Prometheus. Set monitoring.scraper to the NetworkPolicyPeer entries of your Prometheus pods (for example a namespaceSelector and a podSelector), or set monitoring.enabled=false." -}}
 {{- end -}}
+{{- end }}
+
+{{/*
+  elitea.monitoring.anyPodMonitor: "true" when the switch (or an override)
+  turns on the PodMonitor of at least one component that runs. A values file
+  that turned every PodMonitor off scrapes in its own way, and the guard
+  leaves it alone.
+*/}}
+{{- define "elitea.monitoring.anyPodMonitor" -}}
+{{- $v := .Values -}}
+{{- $pms := list -}}
+{{- if dig "enabled" false ((index $v "main") | default dict) -}}
+{{- $pms = append $pms (dig "safetyAlerts" "podMonitor" dict ((index $v "main") | default dict)) -}}
+{{- $pms = append $pms (dig "auditExport" "metrics" "podMonitor" dict ((index $v "main") | default dict)) -}}
+{{- end -}}
+{{- range $c := list "scheduler" "llmGateway" "deepwiki" "inventory" "vector" "egressProxy" -}}
+{{- if dig "enabled" false ((index $v $c) | default dict) -}}
+{{- $pms = append $pms (dig "metrics" "podMonitor" dict ((index $v $c) | default dict)) -}}
+{{- end -}}
+{{- end -}}
+{{- if and (dig "enabled" false ((index $v "worker") | default dict)) (dig "metrics" "enabled" false ((index $v "worker") | default dict)) -}}
+{{- $pms = append $pms (dig "metrics" "podMonitor" dict ((index $v "worker") | default dict)) -}}
+{{- end -}}
+{{- if and (dig "enabled" false ((index $v "sandboxKubernetes") | default dict)) (dig "supervisor" "enabled" false ((index $v "sandboxKubernetes") | default dict)) -}}
+{{- $pms = append $pms (dig "supervisor" "metrics" "podMonitor" dict ((index $v "sandboxKubernetes") | default dict)) -}}
+{{- end -}}
+{{- if and (dig "enabled" false ((index $v "nats") | default dict)) (dig "promExporter" "enabled" false ((index $v "nats") | default dict)) -}}
+{{- $pms = append $pms (dig "metrics" "podMonitor" dict ((index $v "nats") | default dict)) -}}
+{{- end -}}
+{{- $any := false -}}
+{{- range $pm := $pms -}}
+{{- if include "elitea.monitoring.on" (dict "ctx" $ "pm" $pm) -}}{{- $any = true -}}{{- end -}}
+{{- end -}}
+{{- if $any -}}true{{- end -}}
 {{- end }}

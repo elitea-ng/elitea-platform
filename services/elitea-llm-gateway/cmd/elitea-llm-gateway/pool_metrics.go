@@ -15,8 +15,8 @@ const gatewayPoolName = "gateway"
 // libs/go/observability/pgxstats, which elitea-main and the scheduler
 // export, so one dashboard reads every service's pool. This module serves a
 // hand-written /metrics, so it writes them itself from pgxpool.Stat; the
-// names must not drift from pgxstats.Families (pool_metrics_test.go holds
-// that).
+// names must not drift from pgxstats.Families
+// (TestMetricsRoute_ServesThePoolStatistics in metrics_test.go holds that).
 const (
 	metricPoolAcquired     = "db_pool_acquired_connections"
 	metricPoolIdle         = "db_pool_idle_connections"

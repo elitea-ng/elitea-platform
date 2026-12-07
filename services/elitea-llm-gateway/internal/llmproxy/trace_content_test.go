@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -231,5 +232,53 @@ func TestProviderSpanCostsNothingWithoutARecordingParent(t *testing.T) {
 	out, _ := router.ChatCompletionStreamRequest(ctx, plantedChatRequest())
 	if out != in {
 		t.Fatal("a relay was started with no recording parent span")
+	}
+}
+
+// TestStreamRelayEndsWhenTheReaderLeavesAndTheProviderIsCancelled: the
+// handler stops reading the relay and cancels the provider context (a
+// disconnect, an early settle). The relay must not block on its send: it
+// drains the provider channel, closes the relay and ends the span.
+func TestStreamRelayEndsWhenTheReaderLeavesAndTheProviderIsCancelled(t *testing.T) {
+	sr := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(sr))
+	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+
+	in := make(chan *schemas.BifrostStreamChunk) // unbuffered: the relay's out is too
+	router := newTracedRouter(&fakeRouter{streamChan: in}, tp)
+	parentCtx, parent := tp.Tracer("test").Start(context.Background(), "request")
+	ctx, cancel := schemas.NewBifrostContextWithCancel(parentCtx)
+	t.Cleanup(cancel)
+
+	out, bErr := router.ChatCompletionStreamRequest(ctx, plantedChatRequest())
+	if bErr != nil {
+		t.Fatalf("unexpected error: %v", bErr)
+	}
+	// The provider sends one chunk that nobody reads, then the gateway
+	// cancels the provider context; the provider sends one more and closes.
+	in <- &schemas.BifrostStreamChunk{}
+	cancel()
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		in <- &schemas.BifrostStreamChunk{}
+		close(in)
+	}()
+	select {
+	case <-sent:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the relay stopped reading the provider channel after the cancellation")
+	}
+	deadline := time.After(5 * time.Second)
+	for open := true; open; {
+		select {
+		case _, open = <-out:
+		case <-deadline:
+			t.Fatal("the relay never closed")
+		}
+	}
+	parent.End()
+	if n := len(providerSpans(sr)); n != 1 {
+		t.Fatalf("provider spans = %d, want 1 after the cancelled stream", n)
 	}
 }

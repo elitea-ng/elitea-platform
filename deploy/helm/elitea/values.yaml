@@ -2283,10 +2283,14 @@ monitoring:
   # every metrics port's NetworkPolicy rule, after the component's own list
   # (networkPolicies.metricsFrom, networkPolicies.main.metricsFrom,
   # nats.networkPolicy.metricsFrom, egressProxy.networkPolicy.adminFrom),
-  # and to no other port. With enabled true, networkPolicies.enabled true and
-  # the Operator served, the render stops when neither this list nor
-  # networkPolicies.metricsFrom names a scraper: every PodMonitor would be a
-  # target that is always down.
+  # and to no other port. With enabled true, networkPolicies.enabled true,
+  # the Operator served and a PodMonitor on, the render stops when no scraper
+  # is named (this list, networkPolicies.metricsFrom,
+  # networkPolicies.main.metricsFrom, or egressProxy.networkPolicy.adminFrom
+  # while the proxy runs): every PodMonitor would be a target that is always
+  # down. enabled false also makes a component count as not scraped for its
+  # alert rules and a keda-prometheus source, unless its own podMonitor,
+  # scrapeAnnotations or scrapedExternally says otherwise.
   scraper: []
 
 # NetworkPolicies for the pods this chart renders (default-deny). They need a

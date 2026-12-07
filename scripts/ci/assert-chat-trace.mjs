@@ -17,7 +17,8 @@
 //
 // The recorder flushes in batches: the command retries for --wait seconds
 // (default 30) while the trace is not yet complete. A marker failure never
-// waits.
+// waits. When the trace looks complete, it waits SETTLE_MS more and checks
+// the whole file again, so a span that reached the file late is searched too.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +26,11 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 export const PROVIDER_SPAN = 'llm.provider_call';
+
+// How long to wait after the trace looks complete before the last check:
+// past the recorder's batch timeout (1s, deploy/otel-collector-recorder.yaml)
+// with a margin.
+export const SETTLE_MS = 3000;
 
 // The services, by the service.name of their resource. A service matches
 // when its name contains the fragment.
@@ -170,13 +176,20 @@ async function main() {
   const handoff = JSON.parse(fs.readFileSync(args.handoff, 'utf8'));
   const markers = [...(handoff.markers ?? []), ...args.markers];
   const deadline = Date.now() + args.wait * 1000;
+  const read = () => (fs.existsSync(args.spans) ? fs.readFileSync(args.spans, 'utf8') : '');
   let problems;
   for (;;) {
-    const text = fs.existsSync(args.spans) ? fs.readFileSync(args.spans, 'utf8') : '';
-    problems = assertChatTrace(text, { traceId: handoff.traceId, markers });
+    problems = assertChatTrace(read(), { traceId: handoff.traceId, markers });
     const markerFailure = problems.some((p) => p.includes('planted marker'));
     if (problems.length === 0 || markerFailure || Date.now() >= deadline) break;
     await new Promise((r) => setTimeout(r, 2000));
+  }
+  if (problems.length === 0) {
+    // The trace looks complete, but the recorder batches (1s): a span that
+    // ended last may not be in the file yet. Wait past the batch timeout and
+    // check the whole file again, so a late span is searched for markers too.
+    await new Promise((r) => setTimeout(r, SETTLE_MS));
+    problems = assertChatTrace(read(), { traceId: handoff.traceId, markers });
   }
   for (const p of problems) console.error(`::error::${p}`);
   if (problems.length > 0) process.exit(1);
