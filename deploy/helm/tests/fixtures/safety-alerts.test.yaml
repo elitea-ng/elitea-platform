@@ -53,8 +53,8 @@ tests:
         exp_alerts:
           - exp_labels: {severity: critical}
             exp_annotations:
-              summary: "Many agents are failing at the same time"
-              description: "A circuit breaker pass found more failing agents than the storm limit and stopped none of them. Examine the model providers and the external tools the agents use. The elitea-main WARN log \"breaker: storm\" gives the count."
+              summary: "Many agents are failing or being blocked at the same time"
+              description: "A circuit breaker pass found more agents over their error, tool failure or guardrail block limits than the storm limit and stopped none of them. Examine the model providers and the external tools the agents use, and any guardrail row changed recently. The elitea-main WARN log \"breaker: storm\" gives the count."
   # A platform stop is critical after a minute; the scheduled self-test's own
   # platform stop never alerts. Two replicas report the same count: one alert.
   - interval: 1m

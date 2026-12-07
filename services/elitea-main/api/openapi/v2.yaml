@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.91"
+  x-elitea-client-contract: "1.96"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -207,6 +207,12 @@ components:
         envelope). Never a blocked-notice reference. An id the caller's
         partition does not hold answers 404.
       schema: { type: string, format: uuid }
+    SecuritySignalRuleId:
+      name: rule_id
+      in: path
+      required: true
+      description: The rule's id, the derived signal type it writes (derived.*).
+      schema: { type: string, maxLength: 128, pattern: '^derived\.[a-z][a-z0-9_]*$' }
     SecuritySignalSince:
       name: since
       in: query
@@ -13351,15 +13357,16 @@ components:
       properties:
         rule:
           type: string
-          description: One of error_rate, spend_per_hour, tool_failure_streak, runs_per_hour.
+          description: One of error_rate, spend_per_hour, tool_failure_streak, runs_per_hour, guardrail_block_rate.
         observed: { type: number }
         threshold: { type: number }
         unit:
           type: string
           description: One of percent, usd, failures, runs.
         tier: { type: string, description: The agent's risk tier when the breaker tripped. }
-        window_runs: { type: integer, format: int64, description: error_rate only. }
+        window_runs: { type: integer, format: int64, description: error_rate and guardrail_block_rate only. }
         failed_runs: { type: integer, format: int64, description: error_rate only. }
+        blocked_runs: { type: integer, format: int64, description: 'guardrail_block_rate only: the runs of the window that a guardrail blocked.' }
         window_seconds: { type: integer, format: int64, description: spend_per_hour and runs_per_hour only. }
         tool_name: { type: string, description: tool_failure_streak only. }
         execution_id: { type: string, description: 'tool_failure_streak only: the run.' }
@@ -13629,6 +13636,218 @@ components:
               conversation_id: null
               trace_id: null
         next_cursor: MTc2NTA5NDU2NDExODMwMC40MTI
+
+    SecuritySignalRuleSettings:
+      type: object
+      description: The tunable values of one security signal rule.
+      required: [enabled, threshold, window_seconds, min_confidence, multiple]
+      properties:
+        enabled: { type: boolean }
+        threshold:
+          type: integer
+          description: Distinct members (runs, projects, accounts) the rule needs in its window; the floor of a rule with a baseline.
+        window_seconds: { type: integer, format: int64 }
+        min_confidence:
+          type: string
+          description: One of low, medium, high.
+        multiple:
+          type: number
+          nullable: true
+          description: The baseline multiple of a rule with a baseline (derived.authn_spray); null for any other rule.
+      example:
+        enabled: true
+        threshold: 5
+        window_seconds: 3600
+        min_confidence: medium
+        multiple: null
+
+    SecuritySignalRuleOverride:
+      type: object
+      description: >
+        The administrator's override of one rule as stored. A null value
+        keeps the code default. It names no author: the audit trail does.
+      required: [enabled, threshold, window_seconds, min_confidence, multiple, notify_route_id, updated_at]
+      properties:
+        enabled: { type: boolean }
+        threshold: { type: integer, nullable: true }
+        window_seconds: { type: integer, format: int64, nullable: true }
+        min_confidence: { type: string, nullable: true, description: 'One of low, medium, high.' }
+        multiple: { type: number, nullable: true }
+        notify_route_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: The notification route a firing of the rule goes to.
+        updated_at: { type: string, format: date-time }
+      example:
+        enabled: true
+        threshold: 8
+        window_seconds: 3600
+        min_confidence: null
+        multiple: null
+        notify_route_id: null
+        updated_at: '2026-12-07T10:15:02.418Z'
+
+    SecuritySignalRuleBounds:
+      type: object
+      description: The bounds an override value must be within.
+      required: [min_threshold, max_threshold, min_window_seconds, max_window_seconds, min_multiple, max_multiple]
+      properties:
+        min_threshold: { type: integer }
+        max_threshold: { type: integer }
+        min_window_seconds: { type: integer, format: int64 }
+        max_window_seconds: { type: integer, format: int64 }
+        min_multiple: { type: number }
+        max_multiple: { type: number }
+      example:
+        min_threshold: 1
+        max_threshold: 10000
+        min_window_seconds: 60
+        max_window_seconds: 604800
+        min_multiple: 1
+        max_multiple: 100
+
+    SecuritySignalRule:
+      type: object
+      description: >
+        One security signal correlation rule (ADR-0058 decision 5): its code
+        defaults, the values in effect and the stored override. deletable
+        is always false: rules are defined in code and never deleted.
+      required: [rule_id, title, types, notify_only, defaults, effective, override, last_fired_at, bounds, deletable]
+      properties:
+        rule_id:
+          type: string
+          description: The derived signal type the rule writes.
+        title: { type: string }
+        types:
+          type: array
+          description: The raw signal types the rule counts.
+          items: { type: string }
+        notify_only:
+          type: boolean
+          description: The rule notifies and starts no automatic response.
+        defaults: { $ref: '#/components/schemas/SecuritySignalRuleSettings' }
+        effective: { $ref: '#/components/schemas/SecuritySignalRuleSettings' }
+        override:
+          allOf:
+            - $ref: '#/components/schemas/SecuritySignalRuleOverride'
+          nullable: true
+          description: The stored override; null when the rule runs with its code defaults.
+        last_fired_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: The newest fire of the last seven days; null when none.
+        bounds: { $ref: '#/components/schemas/SecuritySignalRuleBounds' }
+        deletable:
+          type: boolean
+          description: Always false.
+      example:
+        rule_id: derived.repeated_prompt_attack
+        title: One person attempts a jailbreak in many runs
+        types: [content.jailbreak]
+        notify_only: false
+        defaults:
+          enabled: true
+          threshold: 5
+          window_seconds: 3600
+          min_confidence: medium
+          multiple: null
+        effective:
+          enabled: true
+          threshold: 8
+          window_seconds: 3600
+          min_confidence: medium
+          multiple: null
+        override:
+          enabled: true
+          threshold: 8
+          window_seconds: null
+          min_confidence: null
+          multiple: null
+          notify_route_id: null
+          updated_at: '2026-12-07T10:15:02.418Z'
+        last_fired_at: '2026-12-06T16:40:11.902Z'
+        bounds:
+          min_threshold: 1
+          max_threshold: 10000
+          min_window_seconds: 60
+          max_window_seconds: 604800
+          min_multiple: 1
+          max_multiple: 100
+        deletable: false
+
+    SecuritySignalRuleList:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items: { $ref: '#/components/schemas/SecuritySignalRule' }
+      example:
+        rules:
+          - rule_id: derived.admin_membership_spread
+            title: One actor writes central memberships into many projects, or gives one account many
+            types: [access.admin_membership_granted]
+            notify_only: false
+            defaults:
+              enabled: true
+              threshold: 6
+              window_seconds: 86400
+              min_confidence: medium
+              multiple: null
+            effective:
+              enabled: true
+              threshold: 6
+              window_seconds: 86400
+              min_confidence: medium
+              multiple: null
+            override: null
+            last_fired_at: null
+            bounds:
+              min_threshold: 1
+              max_threshold: 10000
+              min_window_seconds: 60
+              max_window_seconds: 604800
+              min_multiple: 1
+              max_multiple: 100
+            deletable: false
+
+    SecuritySignalRuleUpdate:
+      type: object
+      description: >
+        The whole override of one rule. enabled is required; an absent or
+        null value keeps the code default.
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        threshold: { type: integer, nullable: true, minimum: 1, maximum: 10000 }
+        window_seconds: { type: integer, format: int64, nullable: true, minimum: 60, maximum: 604800 }
+        min_confidence:
+          type: string
+          nullable: true
+          description: One of low, medium, high.
+        params:
+          type: object
+          nullable: true
+          additionalProperties: false
+          description: Rule-specific values.
+          properties:
+            multiple:
+              type: number
+              nullable: true
+              minimum: 1
+              maximum: 100
+              description: The baseline multiple; only a rule with a baseline takes one.
+        notify_route_id: { type: integer, format: int64, nullable: true, minimum: 1 }
+      example:
+        enabled: true
+        threshold: 8
+        window_seconds: null
+        min_confidence: null
+        params: null
+        notify_route_id: null
 
     SecuritySignalDetail:
       type: object
@@ -33347,6 +33566,127 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/security_signal_rules:
+    get:
+      operationId: listSecuritySignalRules
+      summary: List the security signal correlation rules
+      description: >
+        The security signal rules (ADR-0058 decision 5, story E5.13a): every
+        rule registered in code, with its code defaults, the values in
+        effect, the administrator's override and the newest fire of the last
+        seven days. Rules are defined in code and never deleted: there is no
+        delete route, and a reset removes only the override. Gated on
+        `security.signals.view` in the administration mode.
+      tags: [admin]
+      responses:
+        '200':
+          description: Every rule, sorted by id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalRuleList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The rules table could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The rules are not available (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signal_rules/{rule_id}:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalRuleId'
+    put:
+      operationId: updateSecuritySignalRule
+      summary: Tune one security signal rule
+      description: >
+        Replaces the override of one rule (ADR-0058 story E5.13a): enabled,
+        and the threshold, window, minimum confidence, baseline multiple and
+        notification route, each null for the code default. A value outside
+        the rule's bounds is refused. The change writes a config.changed
+        security audit event; raising the threshold or the baseline
+        multiple, shortening the window, raising the minimum confidence or
+        disabling the rule also raises platform.control_disabled with the
+        change kind rule_threshold_raised, rule_confidence_raised or
+        rule_disabled. Gated on `security.signals.manage` in the
+        administration mode, and refused under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalRuleUpdate' }
+      responses:
+        '200':
+          description: The rule as it now is
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalRule' }
+        '400':
+          description: A malformed body, a value outside the rule's bounds, or a notification route that does not exist
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No rule with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The change could not be written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The rules are not available (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signal_rules/{rule_id}/reset:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalRuleId'
+    post:
+      operationId: resetSecuritySignalRule
+      summary: Reset one security signal rule to its code defaults
+      description: >
+        Removes the override of one rule (ADR-0058 story E5.13a); the rule
+        itself stays. The reset writes a config.changed security audit event,
+        and a reset that makes the rule need more or surer signals than the
+        override did raises platform.control_disabled like an update. Gated
+        on `security.signals.manage` in the administration mode, and refused
+        under a break-glass elevation.
+      tags: [admin]
+      responses:
+        '200':
+          description: The rule as it now is
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalRule' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No rule with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The change could not be written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The rules are not available (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /admin/connector_requests:
     get:
       operationId: listAdminConnectorRequests

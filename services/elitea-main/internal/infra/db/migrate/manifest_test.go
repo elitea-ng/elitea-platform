@@ -1627,7 +1627,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// for the account delete's erasure and one on (received_at, id) for the
 	// trim (issue 2698, ADR-0058 E9.1c). 0346 belongs to other open work.
 	// No permission.
-	require.EqualValues(t, 347, Head(shared))
+	//
+	// 348: shared/0348_security_signal_rules.sql, the table
+	// elitea_runtime.security_signal_rules: one row per tuned correlation
+	// rule (enabled, threshold, window, minimum confidence, params, the
+	// reserved responses, the notification route, the author); a rule with
+	// no row runs with its code defaults and a reset deletes the row (issue
+	// 2415, ADR-0058 E5.13a). 0346 belongs to other open work. No
+	// permission.
+	require.EqualValues(t, 348, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
