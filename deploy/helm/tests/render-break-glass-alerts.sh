@@ -43,26 +43,26 @@ kinds() { { grep -E '^kind: ' || true; } | sort | tr '\n' ' '; }
 
 fail() { echo "render-break-glass-alerts: $*" >&2; exit 1; }
 
-got="$(render --api-versions monitoring.coreos.com/v1 | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' | kinds)"
 [ "$got" = "kind: PrometheusRule " ] || fail "default render: want one PrometheusRule and no PodMonitor, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 \
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' \
   --set-string main.env.ELITEA_AUDIT_EXPORT_WEBHOOK_URL=https://siem.example.invalid/events | kinds)"
 [ "$got" = "kind: PrometheusRule " ] || fail "with the audit exporter: want the rule, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 --set-string main.env.ELITEA_AUDIT_EXPORT_METRICS_ADDR= | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set-string main.env.ELITEA_AUDIT_EXPORT_METRICS_ADDR= | kinds)"
 [ -z "$got" ] || fail "with the listener off: want nothing, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 --set main.safetyAlerts.podMonitor.enabled=false | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set main.safetyAlerts.podMonitor.enabled=false | kinds)"
 [ -z "$got" ] || fail "with nothing scraping the listener: want nothing, got '$got'"
 
 got="$(render | kinds)"
 [ -z "$got" ] || fail "without the Operator API: want nothing, got '$got'"
 
-got="$(render --api-versions monitoring.coreos.com/v1 --set main.breakGlass.alerts.enabled=false | kinds)"
+got="$(render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set main.breakGlass.alerts.enabled=false | kinds)"
 [ -z "$got" ] || fail "with the alerts off: want nothing, got '$got'"
 
-render --api-versions monitoring.coreos.com/v1 --set main.breakGlass.alerts.labels.release=prom > "$TMP/render.yaml"
+render --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' --set main.breakGlass.alerts.labels.release=prom > "$TMP/render.yaml"
 python3 - "$TMP/render.yaml" "$TMP/rules.yaml" <<'PY'
 import sys, yaml
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]

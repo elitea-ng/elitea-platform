@@ -1,0 +1,7 @@
+{{- if .Values.vector.enabled }}
+{{- /* Scrapes elitea-vector's GET /metrics (ADR-0058 E8.10) on its health
+       port (ADR-0058 E8.14), where the Operator is served and the monitoring
+       switch is on for elitea-vector (vector.metrics.podMonitor.enabled, else
+       monitoring.enabled; elitea.monitoring.on). */ -}}
+{{- include "elitea.scaling.podMonitor" (dict "ctx" . "v" .Values.vector "name" (include "elitea-vector.fullname" .) "labels" (include "elitea-vector.labels" .) "selector" (include "elitea-vector.selectorLabels" .) "port" "health" "path" "/metrics") }}
+{{- end }}

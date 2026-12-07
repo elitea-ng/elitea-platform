@@ -62,7 +62,7 @@ func TestMarkdownImagesWideningRaisesControlDisabled(t *testing.T) {
 	const action = signalconfig.ActionMarkdownImagesConfigChanged
 	pool := securitysignal.LedgerPoolForTest(t)
 	securitysignal.InstallAuditSignalsForTest(t, nil)
-	// The fresh-install state (shared 0346), whatever the template holds.
+	// The fresh-install state (shared 0351), whatever the template holds.
 	if _, err := pool.Exec(t.Context(), `
 DELETE FROM centry.platform_config WHERE section = 'markdown_images';
 INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES

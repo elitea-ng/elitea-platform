@@ -26,7 +26,7 @@ import (
 //     wildcard matches names under the domain, never the domain itself and
 //     never an IP address.
 //
-// A fresh install gets `allowlist` with no hosts (shared 0346). An upgrade
+// A fresh install gets `allowlist` with no hosts (shared 0351). An upgrade
 // gets no row and keeps `open`.
 //
 // The web client applies the list (story E3.11b, issue 2384); the mobile app

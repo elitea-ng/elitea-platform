@@ -1896,7 +1896,6 @@
   "pages.admin.users.bulkInvite.title": "Bulk invite",
   "pages.admin.users.bulkInvite.users": "Users",
   "pages.admin.users.bulkInvite.usersPlaceholder": "Search by name or email",
-  "pages.admin.users.activity.close": "Close",
   "pages.admin.users.activity.heading": "User activity",
   "pages.admin.users.activity.loadError": "Failed to load this user’s activity.",
   "pages.admin.users.activity.refresh": "Refresh",
@@ -2464,6 +2463,8 @@
   "shared.ui.outputContractField.type.regex": "Regular expression",
   "shared.ui.radioButtonGroup.groupLabel": "Options",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "Full screen view",
+  "shared.ui.resizableDrawer.close": "Close",
+  "shared.ui.resizableDrawer.resize": "Resize {{name}}",
   "shared.ui.secretField.createSecret": "Create new secret",
   "shared.ui.secretField.hideValue": "Hide value",
   "shared.ui.secretField.modeToggleLabel": "Value type",
@@ -5150,6 +5151,7 @@
   "features.killSwitch.agent.breakerStopped": "Stopped by circuit breaker",
   "features.killSwitch.breaker.limit": "limit",
   "features.killSwitch.breaker.rule.errorRate": "Error rate",
+  "features.killSwitch.breaker.rule.guardrailBlockRate": "Runs blocked by guardrails",
   "features.killSwitch.breaker.rule.runsPerHour": "Runs per hour",
   "features.killSwitch.breaker.rule.spendPerHour": "Spend per hour",
   "features.killSwitch.breaker.rule.toolFailureStreak": "Same tool failing in a row",
@@ -8543,5 +8545,6 @@
   "pages.admin.users.activity.summary.tooWide": "The summary covers at most 90 days. Choose a shorter range.",
   "pages.admin.users.activity.summary.accountGone": "This account no longer exists. Reload the Users page.",
   "pages.admin.users.activity.summary.dayLabel": "{{date}}: {{calls}} model calls, {{runs}} runs that called a model",
-  "pages.admin.users.activity.summary.unavailable": "The activity summary is not available on this deployment: it has no gateway request log."
+  "pages.admin.users.activity.summary.unavailable": "The activity summary is not available on this deployment: it has no gateway request log.",
+  "pages.admin.audit.verify.erased": "{{count}} rows of deleted users had their email erased: their link holds, their content is not checked."
 }

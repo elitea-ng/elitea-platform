@@ -55,8 +55,18 @@ jobs:
         working-directory: services/elitea-llm-gateway
     steps:
       - uses: actions/checkout@v7
-      # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
+      # eng-runner: caches and TMPDIR on the work volume, and node (none in
+      # its image) for the refusal-signal scan. Does nothing on hosted.
       - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
+
+      # Every authentication refusal writer raises its security signal or is
+      # on the reviewed exemption list (ADR-0058 E2.5, issue 2364): the same
+      # scan as ci-go.yml, which a gateway-only change does not start.
+      - name: Authentication refusals raise their signal
+        working-directory: .
+        run: node scripts/ci/check-authn-refusal-signals.mjs
 
       # The gateway must be TESTED on the toolchain it SHIPS (#506). The pin
       # below and services/elitea-llm-gateway/Containerfile are two files that

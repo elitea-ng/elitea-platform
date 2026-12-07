@@ -183,8 +183,8 @@ func NewPostgresSuggestions(pool registry.Querier) *PostgresSuggestions {
 }
 
 // RecentActions reads at most limit rows of the person, newest first, and
-// groups them. The predicate is on user_id (ix_audit_events_user_id) and the
-// time, and the inner LIMIT bounds the rows scanned for the grouping.
+// groups them. The predicate is on user_id and the time (ix_audit_events_user_ts,
+// shared 0345), and the inner LIMIT bounds the rows scanned for the grouping.
 func (p *PostgresSuggestions) RecentActions(ctx context.Context, userID int64, since time.Time, limit int) (RecentActions, error) {
 	var found bool
 	if err := p.pool.QueryRow(ctx,

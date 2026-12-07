@@ -43,8 +43,13 @@
     "elitea/status-chip": "error",
     // R-T14: Dialog and Switch go through their shared/ui wrappers; ADR-0062
     // decision 4: a table is GridTable from shared/ui (DataGrid is not counted,
-    // D35 keeps two tables on it).
-    // A type-only import is not counted.
+    // D35 keeps two tables on it); a side panel is ResizableDrawer from
+    // shared/ui (the app's left rail, widgets/sidebar, is counted too: the
+    // ratchet stops growth and asks for no rewrite).
+    // A type-only import is not counted. A deeper path such as
+    // `@mui/material/Drawer/Drawer` is not listed: MUI 9's package `exports`
+    // map has `./Drawer` and no deeper entry, so tsc fails such an import
+    // (TS2307) before the ratchet could count it.
     "no-restricted-imports": [
       "error",
       {
@@ -84,6 +89,24 @@
             "importNames": ["default", "Table"],
             "allowTypeImports": true,
             "message": "[mui-table] use GridTable from shared/ui/grid-table; if it is not enough, extend GridTable in shared/ui"
+          },
+          {
+            "name": "@mui/material",
+            "importNames": ["Drawer", "SwipeableDrawer"],
+            "allowTypeImports": true,
+            "message": "[mui-drawer] use ResizableDrawer from shared/ui/ResizableDrawer; if it is not enough, extend ResizableDrawer in shared/ui"
+          },
+          {
+            "name": "@mui/material/Drawer",
+            "importNames": ["default", "Drawer"],
+            "allowTypeImports": true,
+            "message": "[mui-drawer] use ResizableDrawer from shared/ui/ResizableDrawer; if it is not enough, extend ResizableDrawer in shared/ui"
+          },
+          {
+            "name": "@mui/material/SwipeableDrawer",
+            "importNames": ["default", "SwipeableDrawer"],
+            "allowTypeImports": true,
+            "message": "[mui-drawer] use ResizableDrawer from shared/ui/ResizableDrawer; if it is not enough, extend ResizableDrawer in shared/ui"
           }
         ]
       }

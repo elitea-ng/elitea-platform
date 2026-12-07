@@ -1,4 +1,4 @@
--- 0346: the image host list of a new install (ADR-0058 section 3, story
+-- 0351: the image host list of a new install (ADR-0058 section 3, story
 -- E3.13, issue 2658).
 --
 -- `markdown_images` in centry.platform_config says which hosts a client may
@@ -43,8 +43,8 @@ BEGIN
     END IF;
     INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
     VALUES
-        ('markdown_images', 'mode', '"allowlist"'::jsonb, now() AT TIME ZONE 'UTC', 'migration 0346'),
-        ('markdown_images', 'hosts', '[]'::jsonb, now() AT TIME ZONE 'UTC', 'migration 0346')
+        ('markdown_images', 'mode', '"allowlist"'::jsonb, now() AT TIME ZONE 'UTC', 'migration 0351'),
+        ('markdown_images', 'hosts', '[]'::jsonb, now() AT TIME ZONE 'UTC', 'migration 0351')
     ON CONFLICT (section, key) DO NOTHING;
 END
 $$;

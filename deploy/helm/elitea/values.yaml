@@ -818,8 +818,22 @@ nats:
       resources:
         requests: {cpu: 50m, memory: 64Mi}
         limits: {memory: 128Mi}
+    # The UPSTREAM chart's PodMonitor, rendered without a check for the
+    # Operator's API: keep it off. The chart's own PodMonitor of the exporter
+    # (templates/nats/podmonitor.yaml) is nats.metrics.podMonitor below; it
+    # does not render while this one is on.
     podMonitor:
       enabled: false
+
+  # The chart's PodMonitor of the exporter (ADR-0058 E8.14): port
+  # prom-metrics, path /metrics. Rendered only where monitoring.coreos.com/v1
+  # is served and nats.promExporter.enabled. enabled null (the default)
+  # follows monitoring.enabled; true or false wins over it.
+  metrics:
+    podMonitor:
+      enabled: null
+      interval: 30s
+      labels: {}
 
   # The config reloader sidecar: same Autopilot-minimum requests.
   reloader:
@@ -2253,6 +2267,31 @@ platform:
   # names a project, which is what every reference deployment here uses.
   aiProjectId: ""
 
+
+# The monitoring switch (ADR-0058 E8.14, templates/_monitoring.tpl).
+monitoring:
+  # Turns every PodMonitor of this chart on or off at once: elitea-main's
+  # metrics listener, the scheduler, the LLM gateway, the DeepWiki and
+  # Inventory hosts, the worker, elitea-vector, the egress proxy, the
+  # sandbox supervisor and the NATS exporter. A PodMonitor renders only
+  # where the Prometheus Operator's monitoring.coreos.com/v1 API is served.
+  # A component's own <component>.metrics.podMonitor.enabled wins over this
+  # switch when it is true or false; null follows it.
+  enabled: true
+  # The Prometheus pods, as NetworkPolicyPeer entries (for example a
+  # namespaceSelector and a podSelector). They are added to the peers of
+  # every metrics port's NetworkPolicy rule, after the component's own list
+  # (networkPolicies.metricsFrom, networkPolicies.main.metricsFrom,
+  # nats.networkPolicy.metricsFrom, egressProxy.networkPolicy.adminFrom),
+  # and to no other port. With enabled true, networkPolicies.enabled true,
+  # the Operator served and a PodMonitor on, the render stops when no scraper
+  # is named (this list, networkPolicies.metricsFrom,
+  # networkPolicies.main.metricsFrom, or egressProxy.networkPolicy.adminFrom
+  # while the proxy runs): every PodMonitor would be a target that is always
+  # down. enabled false also makes a component count as not scraped for its
+  # alert rules and a keda-prometheus source, unless its own podMonitor,
+  # scrapeAnnotations or scrapedExternally says otherwise.
+  scraper: []
 
 # NetworkPolicies for the pods this chart renders (default-deny). They need a
 # CNI that enforces NetworkPolicy (Calico, Cilium, etc.); on one that does not,
@@ -4827,7 +4866,9 @@ main:
       # a scrape path an alert could never fire, so the rules need the
       # PodMonitor.
       podMonitor:
-        enabled: true
+        # null follows monitoring.enabled (default true); true or false
+        # wins over it (ADR-0058 E8.14).
+        enabled: null
         interval: 30s
         labels: {}
       prometheusRule:
@@ -4853,7 +4894,9 @@ main:
   # stays active are warnings. Route them to your on-call.
   safetyAlerts:
     podMonitor:
-      enabled: true
+      # null follows monitoring.enabled (default true); true or false
+      # wins over it (ADR-0058 E8.14).
+      enabled: null
       interval: 30s
       labels: {}
     prometheusRule:
@@ -5759,11 +5802,14 @@ scheduler:
     # prometheus.io/scrape|port|path pod annotations, for an annotation-based
     # Prometheus scrape (no Operator).
     scrapeAnnotations: false
-    # A PodMonitor for the Prometheus Operator. ON by default, rendered only
-    # where monitoring.coreos.com/v1 exists. Set false only if something else
-    # scrapes the health port (scrapeAnnotations, or your own monitor).
+    # A PodMonitor for the Prometheus Operator. ON by default (it follows
+    # monitoring.enabled), rendered only where monitoring.coreos.com/v1
+    # exists. Set false only if something else scrapes the health port
+    # (scrapeAnnotations, or your own monitor).
     podMonitor:
-      enabled: true
+      # null follows monitoring.enabled (default true); true or false
+      # wins over it (ADR-0058 E8.14).
+      enabled: null
       interval: 30s
       # Extra labels for the Prometheus' podMonitorSelector, for example
       # release: kube-prometheus-stack.
@@ -6444,7 +6490,9 @@ llmGateway:
     scrapedExternally: false
     # A PodMonitor, rendered only where monitoring.coreos.com/v1 is served.
     podMonitor:
-      enabled: true
+      # null follows monitoring.enabled (default true); true or false
+      # wins over it (ADR-0058 E8.14).
+      enabled: null
       interval: 30s
       labels: {}
     # The gateway's security alerts (ADR-0058 E1.10b, #2650;
@@ -6905,7 +6953,9 @@ deepwiki:
     scrapeAnnotations: false
     scrapedExternally: false
     podMonitor:
-      enabled: true
+      # null follows monitoring.enabled (default true); true or false
+      # wins over it (ADR-0058 E8.14).
+      enabled: null
       interval: 30s
       labels: {}
 
@@ -7287,7 +7337,9 @@ inventory:
     scrapeAnnotations: false
     scrapedExternally: false
     podMonitor:
-      enabled: true
+      # null follows monitoring.enabled (default true); true or false
+      # wins over it (ADR-0058 E8.14).
+      enabled: null
       interval: 30s
       labels: {}
 
@@ -7403,7 +7455,9 @@ egressProxy:
   # Prometheus pods there; with no peer named, no PodMonitor renders.
   metrics:
     podMonitor:
-      enabled: true
+      # null follows monitoring.enabled (default true); true or false
+      # wins over it (ADR-0058 E8.14).
+      enabled: null
       interval: 30s
       # Extra labels, e.g. the release label your Prometheus selects on.
       labels: {}
@@ -7589,9 +7643,21 @@ vector:
     # does not change. The Rust clients (the worker, the engines) dial `name`
     # and spread through the server's connection age.
     grpcName: elitea-vector-grpc
-  # The plain-HTTP health listener (/healthz, /readyz). Probe-only: it is not
-  # on the Service, and the NetworkPolicy admits nobody to it.
+  # The plain-HTTP health listener (/healthz, /readyz and GET /metrics,
+  # ADR-0058 E8.10). It is not on the Service; the NetworkPolicy admits
+  # networkPolicies.probeFrom, and networkPolicies.metricsFrom and
+  # monitoring.scraper for /metrics.
   healthPort: 9471
+  # The PodMonitor of /metrics on the health port
+  # (templates/vector/monitoring.yaml, ADR-0058 E8.14), rendered only where
+  # monitoring.coreos.com/v1 is served.
+  metrics:
+    podMonitor:
+      # null follows monitoring.enabled (default true); true or false
+      # wins over it.
+      enabled: null
+      interval: 30s
+      labels: {}
 
   # ADDITIONAL client-certificate identities admitted as ADMINISTRATOR without
   # a token (Delete, DropProject, Count, ListIndexes only), in the canonical
@@ -7907,12 +7973,20 @@ worker:
   # address (ELITEA_WORKER_METRICS_ADDR), plain HTTP, counts only: commands
   # claimed and claim failures, queue wait, run duration by outcome class,
   # tool calls by tool class and outcome, sandbox starts and failures by
-  # reason. The NetworkPolicy admits networkPolicies.metricsFrom on this port
-  # and nothing else; with metricsFrom empty nothing can scrape it. The
-  # PodMonitor is a later change.
+  # reason. The NetworkPolicy admits networkPolicies.metricsFrom and
+  # monitoring.scraper on this port and nothing else; with both empty nothing
+  # can scrape it. The PodMonitor (templates/worker/monitoring.yaml, ADR-0058
+  # E8.14) renders while the port is declared and monitoring.coreos.com/v1 is
+  # served.
   metrics:
     enabled: true
     port: 9464
+    podMonitor:
+      # null follows monitoring.enabled (default true); true or false
+      # wins over it.
+      enabled: null
+      interval: 30s
+      labels: {}
   # The rollout: by default a new worker starts before the old one drains
   # (maxSurge 1), so commands keep flowing. maxSurge 0 / maxUnavailable 1
   # stops the old worker first: no surge pod to fit, and commands wait in the
@@ -9079,13 +9153,21 @@ sandboxKubernetes:
     # only: profile requests by profile kind and gRPC code, active sandboxes,
     # sandbox start duration, start failures by reason, the process start
     # time. A listener of its own; the profile ports stay mutual TLS. The
-    # NetworkPolicy admits networkPolicies.metricsFrom on this port and
-    # nothing else; with metricsFrom empty nothing can scrape it. The
-    # PodMonitor is a later change. The port must differ from every profile
-    # port. On by default: off would look like a healthy, quiet supervisor.
+    # NetworkPolicy admits networkPolicies.metricsFrom and monitoring.scraper
+    # on this port and nothing else; with both empty nothing can scrape it.
+    # The PodMonitor (templates/sandbox/supervisor-monitoring.yaml, ADR-0058
+    # E8.14) renders while the port is declared and monitoring.coreos.com/v1
+    # is served. The port must differ from every profile port. On by
+    # default: off would look like a healthy, quiet supervisor.
     metrics:
       enabled: true
       port: 9465
+      podMonitor:
+        # null follows monitoring.enabled (default true); true or false
+        # wins over it.
+        enabled: null
+        interval: 30s
+        labels: {}
     resources:
       requests:
         cpu: 100m

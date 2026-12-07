@@ -57,7 +57,7 @@ spec:
             matchLabels:
               sandbox.elitea.ai/kind: browser-session
         {{- end }}
-    {{- $adminPeers := concat ($n.adminFrom | default list) (.Values.networkPolicies.probeFrom | default list) }}
+    {{- $adminPeers := include "elitea.monitoring.peers" (dict "ctx" . "from" (concat ($n.adminFrom | default list) (.Values.networkPolicies.probeFrom | default list))) | fromJsonArray }}
     {{- if $adminPeers }}
     - ports:
         - port: {{ $e.adminPort }}

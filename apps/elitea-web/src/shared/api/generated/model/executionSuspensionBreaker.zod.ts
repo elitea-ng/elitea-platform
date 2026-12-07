@@ -47,7 +47,7 @@ export const ExecutionSuspensionBreaker = zod
     rule: zod
       .string()
       .describe(
-        "One of error_rate, spend_per_hour, tool_failure_streak, runs_per_hour.",
+        "One of error_rate, spend_per_hour, tool_failure_streak, runs_per_hour, guardrail_block_rate.",
       ),
     observed: zod.number(),
     threshold: zod.number(),
@@ -56,8 +56,17 @@ export const ExecutionSuspensionBreaker = zod
       .string()
       .optional()
       .describe("The agent's risk tier when the breaker tripped."),
-    window_runs: zod.int().optional().describe("error_rate only."),
+    window_runs: zod
+      .int()
+      .optional()
+      .describe("error_rate and guardrail_block_rate only."),
     failed_runs: zod.int().optional().describe("error_rate only."),
+    blocked_runs: zod
+      .int()
+      .optional()
+      .describe(
+        "guardrail_block_rate only: the runs of the window that a guardrail blocked.",
+      ),
     window_seconds: zod
       .int()
       .optional()

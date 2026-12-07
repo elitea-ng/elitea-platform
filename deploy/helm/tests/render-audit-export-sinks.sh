@@ -62,7 +62,7 @@ scheduler_value() { render templates/scheduler/configmap.yaml "${@:2}" | grep -E
   || fail "Main's ConfigMap names the grace more than once"
 echo "render-audit-export-sinks: the grace reaches Main and the scheduler"
 
-render templates/main/audit-export-monitoring.yaml --api-versions monitoring.coreos.com/v1 \
+render templates/main/audit-export-monitoring.yaml --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' \
   --set-string main.env.ELITEA_AUDIT_EXPORT_WEBHOOK_URL=https://siem.example.invalid/events > "$TMP/render.yaml"
 
 python3 - "$TMP/render.yaml" "$TMP/rules.yaml" <<'PY'

@@ -1,8 +1,8 @@
 package platformconfig_test
 
-// Shared 0346 and the markdown image host list's audit (ADR-0058 E3.13,
+// Shared 0351 and the markdown image host list's audit (ADR-0058 E3.13,
 // issue 2658) against a real PostgreSQL. The database is built from the
-// bootstrap schema and every migration but 0346, set up as one of four
+// bootstrap schema and every migration but 0351, set up as one of four
 // installs, then upgraded by the real runner, as a deployment is:
 //
 //   - a fresh database (the untouched bootstrap seed account only) gets
@@ -41,7 +41,7 @@ import (
 
 const (
 	markdownImagesDatabaseURLEnv = "ELITEA_TEST_DATABASE_URL"
-	markdownImagesMigration      = "shared/0346_markdown_images_default.sql"
+	markdownImagesMigration      = "shared/0351_markdown_images_default.sql"
 	markdownImagesBootstrap      = "../infra/db/migrations/001_initial.sql"
 )
 
@@ -79,7 +79,7 @@ var (
 )
 
 // newPreMarkdownImagesPool is a database built from the bootstrap schema and
-// every migration but 0346.
+// every migration but 0351.
 func newPreMarkdownImagesPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	databaseURL := testpg.DSN(os.Getenv(markdownImagesDatabaseURLEnv))
@@ -106,7 +106,7 @@ func newPreMarkdownImagesPool(t *testing.T) *pgxpool.Pool {
 		})
 	})
 	if preMarkdownImagesErr != nil {
-		t.Fatalf("build the pre-0346 template: %v", preMarkdownImagesErr)
+		t.Fatalf("build the pre-0351 template: %v", preMarkdownImagesErr)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -144,21 +144,21 @@ func newPreMarkdownImagesPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// applyMarkdownImagesMigration applies 0346 through the ledgered runner, then
+// applyMarkdownImagesMigration applies 0351 through the ledgered runner, then
 // executes the file once more, so every case also proves it idempotent.
 func applyMarkdownImagesMigration(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply 0346: %v", err)
+		t.Fatalf("apply 0351: %v", err)
 	}
 	body, err := fs.ReadFile(platformmigrations.Files, markdownImagesMigration)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, string(body)); err != nil {
-		t.Fatalf("re-apply 0346: %v", err)
+		t.Fatalf("re-apply 0351: %v", err)
 	}
 }
 

@@ -112,14 +112,14 @@ export const PlatformSettings = zod
       .string()
       .optional()
       .describe(
-        "Client contract 1.92 (ADR-0058 E3.13, issue 2658). The mode of the image host list: `allowlist` or `open`. In `allowlist` a client loads a markdown image only from the deployment's own origin and the hosts in `markdown_image_hosts`, and shows any other image as a link; in `open` it loads images from any host. A deployment that never saved the setting is `open`; a fresh install starts in `allowlist`. While the setting cannot be read the server answers `allowlist`. Written by the admin Configuration page's Markdown Image Hosts section (`markdown_images`) and added after the project overlay, so a project's settings cannot change it. A client must treat a value it does not know as `allowlist`. Optional for the same reason as mcp_in_menu_enabled.",
+        "Client contract 1.98 (ADR-0058 E3.13, issue 2658). The mode of the image host list: `allowlist` or `open`. In `allowlist` a client loads a markdown image only from the deployment's own origin and the hosts in `markdown_image_hosts`, and shows any other image as a link; in `open` it loads images from any host. A deployment that never saved the setting is `open`; a fresh install starts in `allowlist`. While the setting cannot be read the server answers `allowlist`. Written by the admin Configuration page's Markdown Image Hosts section (`markdown_images`) and added after the project overlay, so a project's settings cannot change it. A client must treat a value it does not know as `allowlist`. Optional for the same reason as mcp_in_menu_enabled.",
       ),
     markdown_image_hosts: zod
       .array(zod.string())
       .max(platformSettingsMarkdownImageHostsMax)
       .optional()
       .describe(
-        "Client contract 1.92 (ADR-0058 E3.13, issue 2658). The effective image host list: in `allowlist` mode the hosts the administrator configured, then the public hosts of the object store that artifact links name; empty in `open` mode. Each entry is an exact host (`images.example.com`), a host and port (`images.example.com:8443`, that port only), or `*.example.com`, which matches host names under example.com, never example.com itself and never an IP address. Hosts are lower case and in their ASCII (xn--) form; a client compares the image URL's host the same way. The deployment's own origin is never listed and is always allowed. Optional for the same reason as mcp_in_menu_enabled.",
+        "Client contract 1.98 (ADR-0058 E3.13, issue 2658). The effective image host list: in `allowlist` mode the hosts the administrator configured, then the public hosts of the object store that artifact links name; empty in `open` mode. Each entry is an exact host (`images.example.com`), a host and port (`images.example.com:8443`, that port only), or `*.example.com`, which matches host names under example.com, never example.com itself and never an IP address. Hosts are lower case and in their ASCII (xn--) form; a client compares the image URL's host the same way. The deployment's own origin is never listed and is always allowed. Optional for the same reason as mcp_in_menu_enabled.",
       ),
   })
   .describe(

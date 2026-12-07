@@ -121,6 +121,15 @@ func TestANativeRevokeLimiterRefusalGivesOneThrottledSignal(t *testing.T) {
 	requireOne(t, sink.Refusals(), accesssignal.KindAuthnThrottled, "", nativeapi.SignalStageRevoke)
 }
 
+func TestANativeRevokeForAnUnknownClientGivesOneSignal(t *testing.T) {
+	sink := &accesssignaltest.Recorder{}
+	body := "token=x&client_id=dev.elitea.nobody"
+	if rec := postNative(signalRouter(t), sink, nativeapi.RevokePath, body); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status %d, want 401", rec.Code)
+	}
+	requireOne(t, sink.Refusals(), accesssignal.KindAuthnFailed, nativeapi.SignalReasonInvalidClient, "")
+}
+
 func TestNoNativeSignalHoldsWhatTheCallerSent(t *testing.T) {
 	sink := &accesssignaltest.Recorder{}
 	router := signalRouter(t)

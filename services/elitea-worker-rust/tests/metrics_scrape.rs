@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use elitea_worker_rust::metrics::{OutcomeClass, SandboxFailure, ToolClass, WorkerMetrics, start};
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 
@@ -95,6 +96,12 @@ async fn scrape(address: std::net::SocketAddr) -> String {
 #[tokio::test]
 async fn a_scrape_lists_the_golden_families_and_counts_what_was_driven() {
     let metrics = WorkerMetrics::new();
+    // The agentstate pool (ADR-0058 E8.23). A lazy pool opens no connection
+    // until a query asks for one, so its gauges read zero.
+    let pool = PgPoolOptions::new()
+        .max_connections(3)
+        .connect_lazy_with(PgConnectOptions::new().host("127.0.0.1").port(1));
+    metrics.attach_agentstate_pool(&pool);
     let (address, server) = start(Some("127.0.0.1:0"), &metrics)
         .await
         .expect("bind")
@@ -108,6 +115,8 @@ async fn a_scrape_lists_the_golden_families_and_counts_what_was_driven() {
         empty
             .contains("elitea_worker_tool_calls_total{tool_class=\"mcp\",outcome=\"timeout\"} 0\n")
     );
+    assert!(empty.contains("db_pool_total_connections{pool=\"agentstate\"} 0\n"));
+    assert!(empty.contains("db_pool_idle_connections{pool=\"agentstate\"} 0\n"));
 
     // A fake claim, a run and a tool call, at the worker's choke-point API.
     metrics.command_claimed(Some(Duration::from_millis(40)));
@@ -164,4 +173,13 @@ fn no_series_carries_an_identity_label() {
             );
         }
     }
+}
+
+#[test]
+fn no_pool_series_is_written_before_the_pool_is_attached() {
+    let metrics = WorkerMetrics::new();
+    let body = metrics.registry().encode();
+    assert!(body.contains("# TYPE db_pool_total_connections gauge\n"));
+    assert!(!body.contains("db_pool_total_connections{"));
+    assert!(!body.contains("db_pool_idle_connections{"));
 }

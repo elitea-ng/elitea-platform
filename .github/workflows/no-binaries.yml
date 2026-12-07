@@ -221,7 +221,10 @@ jobs:
           # check-signal-producer-paths.mjs holds the registered signal
           # producer paths inside the no-content journey's job filter; it
           # runs above.
-          for t in check-retention-classes check-guardrail-outcomes check-weakening-kinds check-envelope-vectors check-grpc-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          # check-authn-refusal-signals.mjs holds every authentication
+          # refusal writer to a signal or a reviewed exemption; ci-go.yml and
+          # ci-gateway.yml run it over the tree, its fixtures run here.
+          for t in check-authn-refusal-signals check-retention-classes check-guardrail-outcomes check-weakening-kinds check-envelope-vectors check-grpc-trace assert-chat-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

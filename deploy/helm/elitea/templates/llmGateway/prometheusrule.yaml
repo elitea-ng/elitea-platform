@@ -31,9 +31,10 @@
        it (natsBootstrap.securitySignals.maxBytes and
        natsBootstrap.securitySignalsVolume.maxBytes), one arm per stream. It
        renders only where the exporter is SCRAPED: the bundled exporter with
-       its PodMonitor (nats.promExporter.enabled and
-       nats.promExporter.podMonitor.enabled; the PodMonitor is off by
-       default), or streamNearlyFull.exporterScrapedExternally when your own
+       a PodMonitor (nats.promExporter.enabled, and the chart's
+       templates/nats/podmonitor.yaml under the monitoring switch or the
+       upstream nats.promExporter.podMonitor.enabled), or
+       streamNearlyFull.exporterScrapedExternally when your own
        scrape covers it. An exporter nothing scrapes could never fire it. A
        stream whose maxBytes is not above 0 has no limit and no arm. */ -}}
 {{- $metrics := .Values.llmGateway.metrics | default dict }}
@@ -57,7 +58,7 @@
 {{- $dropped := $rule.evidenceDropped | default dict }}
 {{- $stream := $rule.streamNearlyFull | default dict }}
 {{- $streamArms := list }}
-{{- $bundledScraped := and .Values.nats.enabled (dig "promExporter" "enabled" false .Values.nats) (dig "promExporter" "podMonitor" "enabled" false .Values.nats) }}
+{{- $bundledScraped := and .Values.nats.enabled (dig "promExporter" "enabled" false .Values.nats) (or (dig "promExporter" "podMonitor" "enabled" false .Values.nats) (include "elitea.monitoring.on" (dict "ctx" . "pm" (dig "metrics" "podMonitor" dict .Values.nats)))) }}
 {{- if and (dig "enabled" true $stream) (or $bundledScraped (dig "exporterScrapedExternally" false $stream)) }}
 {{- $fraction := toString $stream.fraction }}
 {{- if or (not (regexMatch "^0?\\.[0-9]+$" $fraction)) (le (float64 $fraction) 0.0) }}

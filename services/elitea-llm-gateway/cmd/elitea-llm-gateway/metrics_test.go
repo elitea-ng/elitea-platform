@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/pgxstats"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
@@ -499,5 +500,59 @@ func TestMetricsRoute_ServesTheRequestLogDroppedCounter(t *testing.T) {
 	// the route must show at least this recorder's drops.
 	if got := read() - before; got < recorder.Dropped() {
 		t.Fatalf("/metrics moved by %d, want at least the %d the recorder dropped", got, recorder.Dropped())
+	}
+}
+
+// fixedPoolStat is a pool's statistics with fixed values.
+type fixedPoolStat struct{}
+
+func (fixedPoolStat) AcquiredConns() int32                { return 2 }
+func (fixedPoolStat) IdleConns() int32                    { return 1 }
+func (fixedPoolStat) TotalConns() int32                   { return 3 }
+func (fixedPoolStat) MaxConns() int32                     { return 9 }
+func (fixedPoolStat) EmptyAcquireCount() int64            { return 4 }
+func (fixedPoolStat) EmptyAcquireWaitTime() time.Duration { return 250 * time.Millisecond }
+func (fixedPoolStat) CanceledAcquireCount() int64         { return 1 }
+
+// TestMetricsRoute_ServesThePoolStatistics: the gateway exports its pool
+// gauges (ADR-0058 E8.23) over HTTP, under the names elitea-main and the
+// scheduler export (package pgxstats), with the pool label only.
+func TestMetricsRoute_ServesThePoolStatistics(t *testing.T) {
+	srv := httptest.NewServer(makeMetricsHandler(gatewayMetrics(poolStatMetrics(func() poolStat { return fixedPoolStat{} })...)))
+	t.Cleanup(srv.Close)
+
+	status, body := scrape(t, srv.URL+"/metrics")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", status, body)
+	}
+	for _, family := range pgxstats.Families {
+		if !strings.Contains(body, "# TYPE "+family+" ") {
+			t.Errorf("scrape lacks the pool family %s (the name must match package pgxstats):\n%s", family, body)
+		}
+	}
+	for _, line := range []string{
+		`db_pool_acquired_connections{pool="gateway"} 2`,
+		`db_pool_max_connections{pool="gateway"} 9`,
+		`db_pool_acquire_waits_total{pool="gateway"} 4`,
+		`db_pool_acquire_wait_seconds_total{pool="gateway"} 0.25`,
+		`db_pool_canceled_acquires_total{pool="gateway"} 1`,
+	} {
+		if !strings.Contains(body, line+"\n") {
+			t.Errorf("scrape lacks %q:\n%s", line, body)
+		}
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if !strings.HasPrefix(line, "db_pool_") {
+			continue
+		}
+		series, _, _ := strings.Cut(line, " ")
+		if _, labels, _ := strings.Cut(series, "{"); labels != `pool="gateway"}` {
+			t.Errorf("pool series %q carries labels other than pool", line)
+		}
+	}
+
+	// No database pool: no pool family is listed (and none is UNPUBLISHED).
+	if got := poolMetrics(nil); len(got) != 0 {
+		t.Fatalf("poolMetrics(nil) = %d entries, want none", len(got))
 	}
 }
