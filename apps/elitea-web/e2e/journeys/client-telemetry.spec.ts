@@ -8,10 +8,13 @@
  * arrives, scrubbed. A repeat of the same error inside a minute sends none.
  *
  * The render case: a real conversation is opened with its message list
- * served by the test, the answer's `content` an object instead of text. The
- * message renderer throws while React renders, the error screen (the route's
- * error component or the app-wide boundary, both report) catches it, and one
- * report arrives that holds neither the conversation's text nor its id.
+ * served by the test, the answer's `message_items` an object instead of a
+ * list. The page's row adapter passes `message_items` through as served (it
+ * coerces only `content`, so a non-text `content` never throws), and turning
+ * the rows into the chat history spreads them while React renders the chat
+ * box: a TypeError in every engine. The error screen (the route's error
+ * component or the app-wide boundary, both report) catches it, and one report
+ * arrives that holds neither the conversation's text nor its id.
  */
 import { test, expect, type Page, type Request } from '@playwright/test';
 
@@ -63,8 +66,8 @@ test.describe('a render error', () => {
         body: JSON.stringify({
           items: [
             { id: '9201', uid: '00000000-0000-4000-8000-000000002460', role: 'user', content: CONVERSATION_TEXT, conversation_id: conversationId, created_at: '2026-12-07T10:00:00Z' },
-            // Not text: the renderer throws while React renders it.
-            { id: '9202', uid: '00000000-0000-4000-8000-000000002461', role: 'assistant', content: { text: CONVERSATION_TEXT }, conversation_id: conversationId, created_at: '2026-12-07T10:00:01Z', metadata: {} },
+            // Not a list: spreading it into the chat history throws while React renders.
+            { id: '9202', uid: '00000000-0000-4000-8000-000000002461', role: 'assistant', content: CONVERSATION_TEXT, message_items: { text: CONVERSATION_TEXT }, conversation_id: conversationId, created_at: '2026-12-07T10:00:01Z', metadata: {} },
           ],
           total: 2,
           page: 0,
@@ -84,7 +87,8 @@ test.describe('a render error', () => {
     const sent = bodyOf(reports[0]);
     const raw = JSON.stringify(sent);
     expect(raw).not.toContain(CONVERSATION_TEXT);
-    expect(raw).not.toContain(conversationId);
+    // The id is a short number, so look for it where a leak would put it: in a path.
+    expect(raw).not.toContain(`/${conversationId}`);
     expect(sent['platform']).toBe('web');
     expect(String(sent['route'] ?? '')).not.toContain('?');
   });
