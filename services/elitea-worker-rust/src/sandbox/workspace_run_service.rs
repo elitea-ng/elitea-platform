@@ -70,6 +70,10 @@ pub enum BackendError {
     Unavailable,
     #[error("the container backend refused the run")]
     Refused,
+    /// The runtime does not isolate the run (a RuntimeClass that is not
+    /// gVisor or Kata, or none): refused before any container exists.
+    #[error("the runtime does not isolate the run")]
+    Isolation,
     #[error("the exec timed out")]
     Timeout,
 }
@@ -149,8 +153,22 @@ fn backend_status(error: BackendError) -> Status {
             Status::permission_denied("The workspace run belongs to another claim.")
         }
         BackendError::Refused => Status::failed_precondition("The workspace run was refused."),
+        BackendError::Isolation => {
+            Status::failed_precondition("The workspace run's runtime does not isolate it.")
+        }
         BackendError::Timeout => Status::deadline_exceeded("The workspace run did not answer."),
         BackendError::Unavailable => Status::unavailable("The container backend is unavailable."),
+    }
+}
+
+/// The start-failure reason of a backend error.
+const fn start_failure(error: BackendError) -> StartFailure {
+    match error {
+        BackendError::Isolation => StartFailure::Isolation,
+        BackendError::Unavailable | BackendError::Timeout => StartFailure::Runtime,
+        BackendError::NotFound | BackendError::Conflict | BackendError::Refused => {
+            StartFailure::Invalid
+        }
     }
 }
 
@@ -339,9 +357,9 @@ impl<R: Ed25519PublicKeyResolver + Send + Sync + 'static> WorkspaceRunService
                 binding: binding.clone(),
             })
             .await
-            .map_err(backend_status)
-            .inspect_err(|status| {
-                metrics.start_failed(profile, StartFailure::from_code(status.code()));
+            .map_err(|error| {
+                metrics.start_failed(profile, start_failure(error));
+                backend_status(error)
             })?;
         if created {
             metrics.sandbox_started(profile, started.elapsed());
@@ -717,5 +735,25 @@ mod tests {
             ""
         );
         assert_eq!(failure_code(b""), "");
+    }
+}
+
+#[cfg(test)]
+mod start_failure_tests {
+    use super::{BackendError, StartFailure, start_failure};
+
+    /// A RuntimeClass that does not isolate is its own reason, never a
+    /// malformed request.
+    #[test]
+    fn an_isolation_refusal_is_counted_as_isolation() {
+        assert_eq!(
+            start_failure(BackendError::Isolation),
+            StartFailure::Isolation
+        );
+        assert_eq!(start_failure(BackendError::Refused), StartFailure::Invalid);
+        assert_eq!(
+            start_failure(BackendError::Unavailable),
+            StartFailure::Runtime
+        );
     }
 }

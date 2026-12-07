@@ -170,6 +170,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: status.podIP
+            # On an IPv6 pod this is a bare literal plus :port, which
+            # elitea_metrics::parse_address accepts (libs/rust/metrics tests).
             - name: ELITEA_SUPERVISOR_METRICS_ADDR
               value: {{ printf "$(ELITEA_POD_IP):%d" (include "elitea-sandbox-supervisor.metricsPort" . | int) | quote }}
           {{- end }}

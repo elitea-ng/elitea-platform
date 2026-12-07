@@ -198,7 +198,9 @@ fn binding_of(pod: &Pod) -> Option<RunBinding> {
 impl WorkspaceRunBackend for KubernetesWorkspaceRuns {
     async fn start(&self, launch: &WorkspaceRunLaunch) -> Result<bool, BackendError> {
         // Fail-closed, before any Pod exists: never a run on runc.
-        self.isolating().await.map_err(|_| BackendError::Refused)?;
+        self.isolating()
+            .await
+            .map_err(|_| BackendError::Isolation)?;
         let pod: Pod =
             serde_json::from_value(self.pod(launch)?).map_err(|_| BackendError::Refused)?;
         let created =
@@ -489,11 +491,11 @@ pub(crate) mod tests {
             ));
             assert!(matches!(
                 runs.start(&launch()).await,
-                Err(BackendError::Refused)
+                Err(BackendError::Isolation)
             ));
             assert!(matches!(
                 backend(client).start(&launch()).await,
-                Err(BackendError::Refused)
+                Err(BackendError::Isolation)
             ));
             assert_eq!(creates.load(Ordering::SeqCst), 0, "{handler}");
         }
@@ -553,7 +555,7 @@ pub(crate) mod tests {
         ));
         assert!(matches!(
             runs.start(&launch()).await,
-            Err(BackendError::Refused)
+            Err(BackendError::Isolation)
         ));
         assert_eq!(reads.load(Ordering::SeqCst), 1, "the refusal is reused");
         *class.lock().unwrap() = Some("runsc");

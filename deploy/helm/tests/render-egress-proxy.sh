@@ -497,7 +497,11 @@ egress_monitor() { grep -A3 '^kind: PodMonitor' "$1" | grep -c 'name: elitea-egr
 helm template t "$chart" "${base[@]}" -f "$fixture" > "$work/no-api.yaml"
 helm template t "$chart" "${base[@]}" "${api[@]}" > "$work/proxy-off.yaml"
 helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" --set egressProxy.metrics.podMonitor.enabled=false > "$work/monitor-off.yaml"
-for case in no-api proxy-off monitor-off; do
+# The policy on and no admin peer: every scrape would be refused, so no
+# PodMonitor (a target that is always down would page for nothing).
+helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" --set-json 'egressProxy.networkPolicy.adminFrom=[]' \
+  --set-json 'networkPolicies.probeFrom=[]' > "$work/no-peer.yaml"
+for case in no-api proxy-off monitor-off no-peer; do
   if [ "$(egress_monitor "$work/$case.yaml")" = 0 ]; then
     note "$case: no proxy PodMonitor"
   else

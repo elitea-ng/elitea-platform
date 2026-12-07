@@ -257,7 +257,9 @@ impl DockerSupervisor {
             .inspect_err(|error| self.start_failed(error))?;
         let scope = authorization.scope();
         let (_permit, lease) = match admitted {
-            Admitted::Terminal(record) => return self.terminal(scope, record).await,
+            // The permit is held while the terminal receipt is read, as
+            // before admission moved out (the capacity bounds that work too).
+            Admitted::Terminal(_permit, record) => return self.terminal(scope, record).await,
             Admitted::OwnedElsewhere => return Ok(Reconciliation::OwnedElsewhere),
             Admitted::Owned(permit, lease) => (permit, lease),
         };
@@ -279,7 +281,7 @@ impl DockerSupervisor {
         let scope = authorization.scope();
         let record = self.ledger.reserve(scope).await?;
         if !matches!(record.phase, Phase::Reserved | Phase::Dispatched) {
-            return Ok(Admitted::Terminal(record));
+            return Ok(Admitted::Terminal(permit, record));
         }
         Ok(
             match self
@@ -976,8 +978,9 @@ pub(crate) const fn start_failure(error: &SupervisorError) -> StartFailure {
 
 /// An execution request's admission.
 enum Admitted<'a> {
-    /// The job already has a terminal receipt.
-    Terminal(JobRecord),
+    /// The job already has a terminal receipt; the permit is held while it
+    /// is answered.
+    Terminal(tokio::sync::SemaphorePermit<'a>, JobRecord),
     /// Another supervisor holds the job's lease.
     OwnedElsewhere,
     /// This process owns the job, holding a capacity permit.

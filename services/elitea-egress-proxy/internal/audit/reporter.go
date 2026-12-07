@@ -184,9 +184,10 @@ func (r *Reporter) Close(ctx context.Context) {
 		select {
 		case queued := <-r.queue:
 			if ctx.Err() != nil {
-				r.dropped.Add(1)
 				if queued.signals != nil {
 					r.signalsDropped.Add(int64(len(queued.signals.GetSignals())))
+				} else {
+					r.dropped.Add(1)
 				}
 				continue
 			}
@@ -200,8 +201,9 @@ func (r *Reporter) Close(ctx context.Context) {
 	}
 }
 
-// Delivered and Dropped are the counters of reports (run summaries and
-// signal batches), for metrics and tests.
+// Delivered and Dropped count run summaries only, for metrics and tests;
+// signal batches have their own counters, so a signal drop (an older Main,
+// a full queue) never reads as a lost run summary.
 func (r *Reporter) Delivered() int64 { return r.delivered.Load() }
 func (r *Reporter) Dropped() int64   { return r.dropped.Load() }
 
@@ -224,7 +226,6 @@ func (r *Reporter) SubmitSignals(signals []proxy.Signal) {
 		select {
 		case r.queue <- item{signals: request}:
 		default:
-			r.dropped.Add(1)
 			r.signalsDropped.Add(int64(len(request.GetSignals())))
 			r.logger.Warn("egress_proxy.signals_dropped", "signals", len(request.GetSignals()), "reason", "queue-full")
 		}
@@ -295,7 +296,6 @@ func (r *Reporter) deliverSignals(request *runtimev1.ReportSignalsRequestV1) {
 		response, err = r.client.ReportSignals(ctx, request)
 		cancel()
 		if err == nil {
-			r.delivered.Add(1)
 			r.signalsDelivered.Add(int64(response.GetAccepted()))
 			if refused := response.GetRefused(); refused > 0 {
 				r.signalsDropped.Add(int64(refused))
@@ -306,7 +306,6 @@ func (r *Reporter) deliverSignals(request *runtimev1.ReportSignalsRequestV1) {
 			break
 		}
 	}
-	r.dropped.Add(1)
 	r.signalsDropped.Add(int64(len(request.GetSignals())))
 	r.logger.Warn("egress_proxy.signals_dropped", "signals", len(request.GetSignals()), "reason", "delivery-failed",
 		"code", status.Code(err).String())

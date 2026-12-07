@@ -238,3 +238,21 @@ func TestANilSignalsRecordsNothing(t *testing.T) {
 	signals.record(refusal{reason: ReasonHostNotAllowed})
 	signals.Flush(true)
 }
+
+// A run Main would refuse (no project, an id outside its grammar) is keyed
+// by the client instead, and a refusal with neither raises no signal.
+func TestARefusalMainWouldRefuseIsKeyedByTheClientOrCounted(t *testing.T) {
+	signals := NewSignals(time.Minute, time.Now)
+	var got []Signal
+	signals.SetSink(func(s []Signal) { got = append(got, s...) })
+	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-1", projectID: 0, host: "a.example", peer: "203.0.113.9:4000"})
+	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "a b", projectID: 7, host: "b.example", peer: "203.0.113.9:4000"})
+	signals.record(refusal{reason: ReasonHostNotAllowed, executionID: "exec-2", projectID: 0, host: "c.example", peer: "not an address"})
+	signals.Flush(true)
+	if len(got) != 1 || got[0].ExecutionID != "" || got[0].ProjectID != 0 || got[0].ClientKey != "203.0.113.9" || got[0].Count != 2 {
+		t.Fatalf("%+v", got)
+	}
+	if signals.Unkeyed() != 1 {
+		t.Fatalf("unkeyed %d", signals.Unkeyed())
+	}
+}

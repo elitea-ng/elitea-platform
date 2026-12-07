@@ -326,7 +326,8 @@ egressProxy:
     issuerRef: {name: elitea-runtime-ca, kind: Issuer}
   # Only with the Prometheus Operator: the proxy's PodMonitor scrapes /metrics
   # on the admin port, which the proxy's NetworkPolicy admits only from
-  # adminFrom. Name your Prometheus pods here, or the scrape is refused.
+  # adminFrom. Name your Prometheus pods here; with no peer named, no
+  # PodMonitor renders.
   metrics:
     podMonitor:
       enabled: true          # the default; rendered only when the operator API exists

@@ -27,6 +27,7 @@ package securitysignal
 import (
 	"net"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -93,11 +94,17 @@ func egressURLHost(host string, port int) string {
 	if host == "" {
 		return ""
 	}
-	if port <= 0 || port > 65535 {
-		return host
-	}
 	if len(host) > 1 && host[0] == '[' && host[len(host)-1] == ']' {
 		host = host[1 : len(host)-1]
+	}
+	if port <= 0 || port > 65535 {
+		// The proxy sends a bare IPv6 literal (SplitHostPort strips the
+		// brackets), and a token refusal carries no port: write it in
+		// brackets, the form URLHost answers for it.
+		if strings.Contains(host, ":") {
+			return "[" + host + "]"
+		}
+		return host
 	}
 	return net.JoinHostPort(host, strconv.Itoa(port))
 }

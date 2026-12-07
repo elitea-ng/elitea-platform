@@ -72,8 +72,9 @@ func TestAHangingClientDelaysNoRefusalAndCountsTheDrops(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("SubmitSignals blocked on a hanging client")
 	}
-	if r.Dropped() != 3 || r.SignalsDropped() != 3 {
-		t.Fatalf("dropped %d reports, %d signals", r.Dropped(), r.SignalsDropped())
+	// A signal drop never counts as a lost run summary.
+	if r.Dropped() != 0 || r.SignalsDropped() != 3 {
+		t.Fatalf("dropped %d summaries, %d signals", r.Dropped(), r.SignalsDropped())
 	}
 }
 
@@ -110,15 +111,15 @@ func TestSignalsAreDeliveredAndAnOlderMainIsNotRetried(t *testing.T) {
 	for r.SignalsDelivered() < 2 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if r.SignalsDelivered() != 2 || r.Delivered() != 1 {
-		t.Fatalf("delivered %d signals in %d reports", r.SignalsDelivered(), r.Delivered())
+	if r.SignalsDelivered() != 2 || r.Delivered() != 0 {
+		t.Fatalf("delivered %d signals, %d summaries", r.SignalsDelivered(), r.Delivered())
 	}
 	r.Close(context.Background())
 
 	old := &unimplementedClient{}
 	r = New(old, "replica-a", time.Second, nil)
 	r.deliverSignals(r.signalRequests([]proxy.Signal{refusalSignal(0)})[0])
-	if old.calls != 1 || r.SignalsDropped() != 1 {
+	if old.calls != 1 || r.SignalsDropped() != 1 || r.Dropped() != 0 {
 		t.Fatalf("calls %d, dropped %d", old.calls, r.SignalsDropped())
 	}
 }

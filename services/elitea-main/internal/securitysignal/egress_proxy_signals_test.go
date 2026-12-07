@@ -41,6 +41,15 @@ func TestDeriveEgressProxySignal(t *testing.T) {
 	if in, _ := DeriveEgressProxySignal(s); in.Provenance.URLHost != "[2001:db8::1]:443" {
 		t.Fatalf("%+v", in.Provenance)
 	}
+	// The proxy's form: a bare literal, with and without a port.
+	s.Host = "2001:db8::1"
+	if in, _ := DeriveEgressProxySignal(s); in.Provenance.URLHost != "[2001:db8::1]:443" {
+		t.Fatalf("%+v", in.Provenance)
+	}
+	s.Port = 0
+	if in, _ := DeriveEgressProxySignal(s); in.Provenance.URLHost != "[2001:db8::1]" {
+		t.Fatalf("%+v", in.Provenance)
+	}
 	s.Host = ""
 	if in, _ := DeriveEgressProxySignal(s); in.Provenance != nil {
 		t.Fatalf("a signal without a host has provenance %+v", in.Provenance)

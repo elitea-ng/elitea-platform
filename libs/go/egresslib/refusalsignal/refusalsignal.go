@@ -70,3 +70,23 @@ func Reasons() []string {
 	}
 	return out
 }
+
+// MaxIDBytes bounds an execution or replica id on the wire.
+const MaxIDBytes = 128
+
+// ValidID is the id grammar elitea-main accepts for an execution or replica
+// id in a signal: 1 to MaxIDBytes of [A-Za-z0-9._:-]. The proxy checks it
+// before it aggregates, so it never sends a signal Main would refuse.
+func ValidID(id string) bool {
+	if id == "" || len(id) > MaxIDBytes {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == ':' || c == '-'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}

@@ -34,7 +34,6 @@ const (
 	MaxSignals      = 256
 	maxSignalCount  = 1 << 40
 	maxClientKeyLen = 64
-	maxIDBytes      = 128
 	maxHostBytes    = 253 + 2 // a bracketed IPv6 literal fits
 )
 
@@ -172,20 +171,8 @@ func signalType(t runtimev1.EgressSignalTypeV1) refusalsignal.Type {
 	return ""
 }
 
-// validID is the id grammar of the egress audit service.
-func validID(id string) bool {
-	if id == "" || len(id) > maxIDBytes {
-		return false
-	}
-	for i := 0; i < len(id); i++ {
-		c := id[i]
-		ok := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == ':' || c == '-'
-		if !ok {
-			return false
-		}
-	}
-	return true
-}
+// validID is the id grammar the proxy checks too (refusalsignal.ValidID).
+func validID(id string) bool { return refusalsignal.ValidID(id) }
 
 func validText(text string, limit int) bool {
 	if text == "" || len(text) > limit {

@@ -67,6 +67,7 @@ func run() (code int) {
 	// elitea-main's EgressAuditService.ReportSignals with the summaries.
 	signals := proxy.NewSignals(proxy.SignalWindow, time.Now)
 	metrics.Gauge("egress_proxy_signal_overflow", "Refusals not aggregated into a signal because the aggregation table was full.", signals.Overflow)
+	metrics.Gauge("egress_proxy_signal_unkeyed", "Refusals that raised no signal: neither a valid run nor a parsable client address.", signals.Unkeyed)
 
 	srv, err := proxy.New(proxy.Options{
 		Keys:                  keys,

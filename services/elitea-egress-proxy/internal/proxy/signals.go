@@ -91,6 +91,9 @@ type Signals struct {
 	sink    func([]Signal)
 
 	overflow atomic.Int64
+	// unkeyed counts refusals with neither a run Main would accept nor a
+	// client key (an unparsable peer address).
+	unkeyed atomic.Int64
 }
 
 // NewSignals builds the aggregation; a window of 0 is SignalWindow, a nil
@@ -119,6 +122,10 @@ func (s *Signals) SetSink(sink func([]Signal)) {
 
 // Overflow is the number of refusals whose key did not fit a full table.
 func (s *Signals) Overflow() int64 { return s.overflow.Load() }
+
+// Unkeyed is the number of refusals that raised no signal because they had
+// neither a valid run nor a client key; Main would refuse such a signal.
+func (s *Signals) Unkeyed() int64 { return s.unkeyed.Load() }
 
 // refusal is what the server knows of one refusal.
 type refusal struct {
@@ -152,8 +159,10 @@ func (s *Signals) record(r refusal) {
 	defer s.mu.Unlock()
 	var entry *signalEntry
 	// A token refusal never has a run (the token did not verify), so it is
-	// always keyed by the client.
-	if r.executionID != "" && typ != refusalsignal.TokenInvalid {
+	// always keyed by the client. A run Main would not accept (an id outside
+	// its grammar, no project) is keyed by the client too, so the refusal is
+	// still a signal Main stores.
+	if typ != refusalsignal.TokenInvalid && refusalsignal.ValidID(r.executionID) && r.projectID > 0 {
 		key := runSignalKey{executionID: r.executionID, reason: r.reason}
 		entry = s.runs[key]
 		if entry == nil {
@@ -169,6 +178,10 @@ func (s *Signals) record(r refusal) {
 		}
 	} else {
 		clientKey := ClientKey(r.peer)
+		if clientKey == "" {
+			s.unkeyed.Add(1)
+			return
+		}
 		key := runlessSignalKey{reason: r.reason, clientKey: clientKey}
 		entry = s.runless[key]
 		if entry == nil {

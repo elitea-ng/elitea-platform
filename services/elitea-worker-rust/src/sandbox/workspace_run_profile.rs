@@ -378,7 +378,7 @@ mod tests {
         .await;
         assert!(matches!(
             runs.start(&launch()).await,
-            Err(BackendError::Refused)
+            Err(BackendError::Isolation)
         ));
         assert_eq!(creates.load(std::sync::atomic::Ordering::SeqCst), 0);
         *class.lock().unwrap() = Some("runsc");

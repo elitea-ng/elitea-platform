@@ -7365,9 +7365,10 @@ egressProxy:
 
   # The Prometheus Operator PodMonitor of the proxy's GET /metrics on the
   # admin port (templates/egressProxy/monitoring.yaml), rendered only when
-  # the cluster serves monitoring.coreos.com/v1. The NetworkPolicy admits
-  # the admin port only from networkPolicy.adminFrom: name the Prometheus
-  # pods there, or the scrape is refused.
+  # the cluster serves monitoring.coreos.com/v1 and the scrape can pass: the
+  # NetworkPolicy admits the admin port only from networkPolicy.adminFrom
+  # (and networkPolicies.probeFrom), so with the policy on, name the
+  # Prometheus pods there; with no peer named, no PodMonitor renders.
   metrics:
     podMonitor:
       enabled: true
