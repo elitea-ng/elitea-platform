@@ -107,7 +107,7 @@ func startBrowserSessionLifecycle(
 		Def: routines.Definition{
 			ID:              browsersession.LifecycleRoutineID,
 			Owner:           routines.OwnerMain,
-			Description:     "Records browser session expiry and writes session start, expiry, logout and revocation audit events.",
+			Description:     "Records browser and Form session expiry and writes session start, expiry, logout and revocation audit events.",
 			DefaultSchedule: browsersession.LifecycleDefaultSchedule,
 			MinInterval:     15 * time.Second,
 		},

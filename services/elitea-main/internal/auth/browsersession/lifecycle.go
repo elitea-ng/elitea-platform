@@ -23,8 +23,9 @@ package browsersession
 //	event_type  session
 //	action      session.start | session.expire | session.logout | session.revoke
 //	entity_type browser_session
-//	entity_id   browser_sessions.ref (never the id: that is the cookie value)
-//	entity_name provider=<oidc|saml|sealed> [idp=<provider key>] [reason=<idle|absolute>]
+//	entity_id   browser_sessions.ref or form_sessions.ref (never the id or
+//	            the id hash: the id is the cookie value)
+//	entity_name provider=<oidc|saml|sealed|form> [idp=<provider key>] [reason=<idle|absolute>]
 //	user_id     the person; no email is stored (ADR-0058 E11.1b, issue
 //	            2709): readers resolve the account's current email
 //	timestamp   created_at for a start, ended_at for an end
@@ -46,11 +47,24 @@ package browsersession
 // identity provider row, that row's key (idp_id, shared 0314, ADR-0058
 // E10.3; a sealed sign-in and an environment-configured provider have none).
 //
-// WHAT IT DOES NOT SEE. The Form plane keeps its sessions in
-// elitea_auth.form_sessions (shared 0153), not in this table, so a Form
-// sign-in, sign-out or expiry has no event here. The store accepts the
-// provider `form`, and the relay would record such a row, but no Form code
-// path writes one.
+// THE FORM ARM (ADR-0058 E10.3b, issue 3290). The Form plane keeps its
+// sessions in elitea_auth.form_sessions (shared 0153), not in
+// browser_sessions, so the pass has a second arm over that table with the
+// same rule. Shared 0340 gives a Form row its person (user_id), its sign-in
+// time (created_at), its end (ended_at, end_reason) and the two marks. The
+// Form store (internal/infra/authsession) writes the person at the sign-in,
+// keeps the sign-in time and start mark across a rotation of the same
+// session, and stamps a sign-out (logout) instead of deleting the row; this
+// pass stamps an expiry (absolute, at expires_at) when it finds one, and
+// writes session.start, session.logout and session.expire with
+// entity_name provider=form [reason=absolute], keyed by form_sessions.ref,
+// marks in the same transaction. A row without a person (the pre-login row
+// of a login begin) is never recorded. The retention sweep
+// (elitea-scheduler authstateretention) deletes a Form row only once it
+// owes no event. A Form sign-in has no identity provider row, so it never
+// carries idp. The store also accepts the provider `form` in
+// browser_sessions, and the first arm would record such a row, but no Form
+// code path writes one.
 
 import (
 	"context"
@@ -119,7 +133,7 @@ func NewLifecycle(pool *pgxpool.Pool, bounds BoundsSource) (*Lifecycle, error) {
 	return &Lifecycle{pool: pool, bounds: bounds, now: time.Now}, nil
 }
 
-// LifecycleResult is what one pass did.
+// LifecycleResult is what one pass did, over both arms.
 type LifecycleResult struct {
 	Expired int64
 	Events  int64
@@ -136,28 +150,47 @@ func (l *Lifecycle) Pass(ctx context.Context) (LifecycleResult, error) {
 		}
 		bounds = read
 	}
-	for round := 0; round < lifecycleMaxRounds; round++ {
-		n, err := l.markExpired(ctx, bounds)
-		if err != nil {
-			return result, err
+	expired, err := l.repeat(func() (int64, error) { return l.markExpired(ctx, bounds) })
+	result.Expired += expired
+	if err != nil {
+		return result, err
+	}
+	expired, err = l.repeat(func() (int64, error) { return l.markFormExpired(ctx) })
+	result.Expired += expired
+	if err != nil {
+		return result, err
+	}
+	for _, arm := range []string{relaySQL, relayFormSQL} {
+		for round := 0; round < lifecycleMaxRounds; round++ {
+			rows, events, err := l.relay(ctx, arm)
+			if err != nil {
+				return result, err
+			}
+			result.Events += events
+			// The stop rule counts rows taken, not events: a row can owe two.
+			if rows < lifecycleBatch {
+				break
+			}
 		}
-		result.Expired += n
+	}
+	return result, nil
+}
+
+// repeat runs a batched stamp until a batch moves fewer rows than the batch
+// size, up to lifecycleMaxRounds batches, and answers the rows moved.
+func (l *Lifecycle) repeat(batch func() (int64, error)) (int64, error) {
+	var total int64
+	for round := 0; round < lifecycleMaxRounds; round++ {
+		n, err := batch()
+		if err != nil {
+			return total, err
+		}
+		total += n
 		if n < lifecycleBatch {
 			break
 		}
 	}
-	for round := 0; round < lifecycleMaxRounds; round++ {
-		rows, events, err := l.relay(ctx)
-		if err != nil {
-			return result, err
-		}
-		result.Events += events
-		// The stop rule counts rows taken, not events: a row can owe two.
-		if rows < lifecycleBatch {
-			break
-		}
-	}
-	return result, nil
+	return total, nil
 }
 
 // markExpiredSQL stamps live rows past a deadline under the bounds, with the
@@ -204,6 +237,32 @@ func (l *Lifecycle) markExpired(ctx context.Context, bounds Bounds) (int64, erro
 		lifecycleBatch)
 	if err != nil {
 		return 0, fmt.Errorf("browsersession: stamp expired sessions: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// markFormExpiredSQL stamps authenticated Form rows past expires_at (shared
+// 0340). A Form session has one deadline, expires_at, set at the sign-in;
+// the row ends at it, with the reason absolute. A row a sign-out already
+// ended keeps that end.
+const markFormExpiredSQL = `
+WITH picked AS (
+    SELECT id_hash
+    FROM elitea_auth.form_sessions
+    WHERE user_id IS NOT NULL AND ended_at IS NULL AND expires_at <= $1::timestamptz
+    ORDER BY expires_at
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE elitea_auth.form_sessions AS s
+SET ended_at = s.expires_at, end_reason = 'absolute'
+FROM picked
+WHERE s.id_hash = picked.id_hash AND s.ended_at IS NULL`
+
+func (l *Lifecycle) markFormExpired(ctx context.Context) (int64, error) {
+	tag, err := l.pool.Exec(ctx, markFormExpiredSQL, l.now().UTC(), lifecycleBatch)
+	if err != nil {
+		return 0, fmt.Errorf("browsersession: stamp expired Form sessions: %w", err)
 	}
 	return tag.RowsAffected(), nil
 }
@@ -258,8 +317,59 @@ WITH picked AS (
 )
 SELECT (SELECT count(*) FROM marked), (SELECT count(*) FROM written)`
 
-func (l *Lifecycle) relay(ctx context.Context) (rows, events int64, err error) {
-	err = l.pool.QueryRow(ctx, relaySQL, lifecycleBatch).Scan(&rows, &events)
+// relayFormSQL is relaySQL over elitea_auth.form_sessions (shared 0340):
+// the rows that name a person, the plane `form`, no identity provider, and
+// an end of logout or absolute. A row live before 0340 has no sign-in time;
+// its start was marked by the migration, and its end has duration 0.
+const relayFormSQL = `
+WITH picked AS (
+    SELECT id_hash, ref, user_id, created_at, ended_at, end_reason,
+           start_audited_at IS NULL AS owes_start,
+           ended_at IS NOT NULL AND end_audited_at IS NULL AS owes_end
+    FROM elitea_auth.form_sessions
+    WHERE user_id IS NOT NULL
+      AND (start_audited_at IS NULL OR (ended_at IS NOT NULL AND end_audited_at IS NULL))
+    ORDER BY COALESCE(ended_at, created_at)
+    LIMIT $1
+    FOR UPDATE SKIP LOCKED
+), events AS (
+    SELECT COALESCE(created_at, clock_timestamp()) AS at, ref, user_id, 'session.start' AS action,
+           'provider=form' AS name,
+           0::double precision AS duration_ms
+    FROM picked WHERE owes_start
+    UNION ALL
+    SELECT ended_at, ref, user_id,
+           CASE end_reason
+               WHEN 'logout' THEN 'session.logout'
+               WHEN 'revoked' THEN 'session.revoke'
+               ELSE 'session.expire'
+           END,
+           'provider=form'
+               || CASE WHEN end_reason IN ('idle', 'absolute') THEN ' reason=' || end_reason ELSE '' END,
+           GREATEST(EXTRACT(EPOCH FROM (ended_at - COALESCE(created_at, ended_at))) * 1000, 0)::double precision
+    FROM picked WHERE owes_end
+), written AS (
+    INSERT INTO centry.audit_events
+        (timestamp, user_id, project_id, event_type, action,
+         is_error, duration_ms, entity_type, entity_id, entity_name)
+    SELECT at, user_id, NULL, 'session', action,
+           FALSE, duration_ms, 'browser_session', ref, name
+    FROM events
+    ORDER BY at
+    RETURNING 1
+), marked AS (
+    UPDATE elitea_auth.form_sessions AS s
+    SET start_audited_at = CASE WHEN picked.owes_start THEN clock_timestamp() ELSE s.start_audited_at END,
+        end_audited_at = CASE WHEN picked.owes_end THEN clock_timestamp() ELSE s.end_audited_at END
+    FROM picked
+    WHERE s.id_hash = picked.id_hash
+    RETURNING 1
+)
+SELECT (SELECT count(*) FROM marked), (SELECT count(*) FROM written)`
+
+// relay runs one batch of an arm (relaySQL or relayFormSQL).
+func (l *Lifecycle) relay(ctx context.Context, arm string) (rows, events int64, err error) {
+	err = l.pool.QueryRow(ctx, arm, lifecycleBatch).Scan(&rows, &events)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, 0, nil
 	}

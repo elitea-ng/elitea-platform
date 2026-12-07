@@ -1579,7 +1579,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.audit_export_checkpoints: what each sink's last signed
 	// chain checkpoint of a partition vouched for (issue 2663, ADR-0058
 	// E4.8b). No index beyond its key, no permission.
-	require.EqualValues(t, 337, Head(shared))
+	//
+	// 340: shared/0340_form_session_lifecycle.sql, the columns user_id,
+	// created_at, ended_at, end_reason, start_audited_at and end_audited_at
+	// of elitea_auth.form_sessions with their CHECKs, the backfill that marks
+	// every existing row's start audited (and a lapsed row's end), and the
+	// partial index form_sessions_audit_owed: the session lifecycle relay's
+	// Form arm (issue 3290, ADR-0058 E10.3b). 0338 and 0339 belong to other
+	// open work. No table, no permission.
+	require.EqualValues(t, 340, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
