@@ -162,5 +162,15 @@ WHERE NOT EXISTS (
 -- newest first with a keyset cursor on (occurred_at, id) when no project is
 -- named. The ledger's indexes all lead with a filter column, so without this
 -- one every unfiltered page would sort the whole ledger.
-CREATE INDEX IF NOT EXISTS security_signals_time_id
-    ON elitea_runtime.security_signals (occurred_at DESC, id DESC);
+-- A corpus without the ledger (0294) skips the index, as 0323 skips its
+-- column.
+DO $$
+BEGIN
+    IF to_regclass('elitea_runtime.security_signals') IS NULL THEN
+        RAISE NOTICE '0329: security_signals absent, no read API index to add';
+        RETURN;
+    END IF;
+    CREATE INDEX IF NOT EXISTS security_signals_time_id
+        ON elitea_runtime.security_signals (occurred_at DESC, id DESC);
+END
+$$;
