@@ -2610,6 +2610,7 @@ name = "elitea-engine-sidecar"
 version = "0.1.0"
 dependencies = [
  "elitea-engine-core",
+ "elitea-metrics",
  "elitea-trace-grpc",
  "hyper-util",
  "opentelemetry",
@@ -2767,7 +2768,11 @@ dependencies = [
 name = "elitea-metrics"
 version = "0.1.0"
 dependencies = [
+ "http",
+ "http-body",
+ "pin-project-lite",
  "tokio",
+ "tower",
 ]
 
 [[package]]

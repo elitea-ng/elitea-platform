@@ -14,7 +14,7 @@ import (
 // operator control with no route is one nobody can read.
 func TestHealthMuxServesTheWriteBackMetrics(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	srv := httptest.NewServer(newHealthMux(ok, budgetwriteback.NewStatus()))
+	srv := httptest.NewServer(newHealthMux(ok, budgetwriteback.NewStatus(), nil))
 	defer srv.Close()
 
 	resp, err := http.Get(srv.URL + "/metrics")
