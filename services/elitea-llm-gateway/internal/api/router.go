@@ -36,6 +36,10 @@ func NewRouter(h *llmproxy.Handler) http.Handler {
 // supported bootstrap posture) pays only the request counters.
 func NewRouterWithLog(h *llmproxy.Handler, recorder *requestlog.Recorder) http.Handler {
 	r := chi.NewRouter()
+	// ADR-0058 E8.4: the request's support reference, FIRST, so the request
+	// log, every later middleware and the 404 and 405 answers see it. It is
+	// server-generated and never read from the request (llmproxy/supportref.go).
+	r.Use(llmproxy.SupportRefScope)
 	// The labelled request metrics (ADR-0058 E1.10a) are counted by the same
 	// middleware, with the route class of the pinned route list.
 	r.Use(requestlog.MiddlewareWithClasses(recorder, RouteClass))

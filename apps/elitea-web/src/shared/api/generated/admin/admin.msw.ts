@@ -142,6 +142,8 @@ import type {
   SecuritySignalDetail,
   SecuritySignalList,
   SecuritySignalReferenceResolution,
+  SecuritySignalRule,
+  SecuritySignalRuleList,
   SendBrandingTestEmail200,
   SystemInfo,
   UserActivitySummary,
@@ -2947,6 +2949,126 @@ export const getResolveSecuritySignalReferenceResponseMock =
     },
   });
 
+export const getListSecuritySignalRulesResponseMock =
+  (): SecuritySignalRuleList => ({
+    rules: [
+      {
+        rule_id: "derived.admin_membership_spread",
+        title:
+          "One actor writes central memberships into many projects, or gives one account many",
+        types: ["access.admin_membership_granted"],
+        notify_only: false,
+        defaults: {
+          enabled: true,
+          threshold: 6,
+          window_seconds: 86400,
+          min_confidence: "medium",
+          multiple: null,
+        },
+        effective: {
+          enabled: true,
+          threshold: 6,
+          window_seconds: 86400,
+          min_confidence: "medium",
+          multiple: null,
+        },
+        override: null,
+        last_fired_at: null,
+        bounds: {
+          min_threshold: 1,
+          max_threshold: 10000,
+          min_window_seconds: 60,
+          max_window_seconds: 604800,
+          min_multiple: 1,
+          max_multiple: 100,
+        },
+        deletable: false,
+      },
+    ],
+  });
+
+export const getUpdateSecuritySignalRuleResponseMock =
+  (): SecuritySignalRule => ({
+    rule_id: "derived.repeated_prompt_attack",
+    title: "One person attempts a jailbreak in many runs",
+    types: ["content.jailbreak"],
+    notify_only: false,
+    defaults: {
+      enabled: true,
+      threshold: 5,
+      window_seconds: 3600,
+      min_confidence: "medium",
+      multiple: null,
+    },
+    effective: {
+      enabled: true,
+      threshold: 8,
+      window_seconds: 3600,
+      min_confidence: "medium",
+      multiple: null,
+    },
+    override: {
+      enabled: true,
+      threshold: 8,
+      window_seconds: null,
+      min_confidence: null,
+      multiple: null,
+      notify_route_id: null,
+      updated_at: "2026-12-07T10:15:02.418Z",
+    },
+    last_fired_at: "2026-12-06T16:40:11.902Z",
+    bounds: {
+      min_threshold: 1,
+      max_threshold: 10000,
+      min_window_seconds: 60,
+      max_window_seconds: 604800,
+      min_multiple: 1,
+      max_multiple: 100,
+    },
+    deletable: false,
+  });
+
+export const getResetSecuritySignalRuleResponseMock =
+  (): SecuritySignalRule => ({
+    rule_id: "derived.repeated_prompt_attack",
+    title: "One person attempts a jailbreak in many runs",
+    types: ["content.jailbreak"],
+    notify_only: false,
+    defaults: {
+      enabled: true,
+      threshold: 5,
+      window_seconds: 3600,
+      min_confidence: "medium",
+      multiple: null,
+    },
+    effective: {
+      enabled: true,
+      threshold: 8,
+      window_seconds: 3600,
+      min_confidence: "medium",
+      multiple: null,
+    },
+    override: {
+      enabled: true,
+      threshold: 8,
+      window_seconds: null,
+      min_confidence: null,
+      multiple: null,
+      notify_route_id: null,
+      updated_at: "2026-12-07T10:15:02.418Z",
+    },
+    last_fired_at: "2026-12-06T16:40:11.902Z",
+    bounds: {
+      min_threshold: 1,
+      max_threshold: 10000,
+      min_window_seconds: 60,
+      max_window_seconds: 604800,
+      min_multiple: 1,
+      max_multiple: 100,
+    },
+    deletable: false,
+  });
+
 export const getListAdminConnectorRequestsResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequestList, object>> = {},
 ): ConnectorRequestList => ({
@@ -5452,6 +5574,8 @@ export const getListAdminPublishedAgentsResponseMock = (
 
 export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
   total: 4,
+  date_from: "2026-11-04T09:10:00.000Z",
+  date_to: "2026-12-04T09:10:00.000Z",
   rows: [
     {
       id: 48213,
@@ -5538,6 +5662,8 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
 
 export const getListAuditTracesResponseMock = (): AuditTracePage => ({
   total: 4,
+  date_from: "2026-11-04T09:10:00.000Z",
+  date_to: "2026-12-04T09:10:00.000Z",
   rows: [
     {
       trace_id: "0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0",
@@ -5742,6 +5868,8 @@ export const getGetAuditTraceHeatmapResponseMock = (): AuditHeatmap => ({
 
 export const getListProjectUserActivityResponseMock =
   (): ProjectUserActivity => ({
+    date_from: "2026-11-04T09:10:00.000Z",
+    date_to: "2026-12-04T09:10:00.000Z",
     rows: [
       { user_id: 12, user_email: "ana.lopez@example.com", event_count: 41 },
       { user_id: 3, user_email: "compliance@example.com", event_count: 9 },
@@ -5767,6 +5895,7 @@ export const getVerifyAuditChainResponseMock = (): AuditChainVerification => ({
   truncated: false,
   next_from: null,
   unchained: 42,
+  erased: 0,
   break: null,
 });
 
@@ -7852,6 +7981,84 @@ export const getResolveSecuritySignalReferenceMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getResolveSecuritySignalReferenceResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListSecuritySignalRulesMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRuleList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecuritySignalRuleList> | SecuritySignalRuleList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signal_rules",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListSecuritySignalRulesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateSecuritySignalRuleMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRule
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<SecuritySignalRule> | SecuritySignalRule),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/admin/security_signal_rules/:ruleId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateSecuritySignalRuleResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getResetSecuritySignalRuleMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRule
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<SecuritySignalRule> | SecuritySignalRule),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signal_rules/:ruleId/reset",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getResetSecuritySignalRuleResponseMock(),
         { status: 200 },
       );
     },
@@ -10235,6 +10442,9 @@ export const getAdminMock = () => [
   getGetSecuritySignalMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
+  getListSecuritySignalRulesMockHandler(),
+  getUpdateSecuritySignalRuleMockHandler(),
+  getResetSecuritySignalRuleMockHandler(),
   getListAdminConnectorRequestsMockHandler(),
   getGetAdminConnectorRequestMockHandler(),
   getApproveConnectorRequestMockHandler(),

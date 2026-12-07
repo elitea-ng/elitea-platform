@@ -972,6 +972,10 @@ type RouterConfig struct {
 	// security signal routes (ADR-0058 E5.6b, issue 2671), for the
 	// operator's run-now. nil answers 503 there.
 	SecuritySignalNotifier v2security.NotificationRunner
+	// SecuritySignalRules is the service of the security signal rules API
+	// (ADR-0058 E5.13a): the evaluator's rules and their overrides. Nil
+	// answers 503.
+	SecuritySignalRules v2security.RuleService
 	// SuspensionService is the kill switch service behind it. The Marketplace
 	// yank uses it to suspend the agents that hold a yanked version when a
 	// platform administrator asks (ADR-0051 decision 4). nil leaves the yank
@@ -3864,6 +3868,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// (E5.2b, issue 2668), on the same gate.
 					r.With(view).Get(v2security.AdminAggregatePath, signals.AdminAggregate)
 					r.With(view).Get(v2security.AdminReferencePath, signals.AdminReference)
+					// The rules API (ADR-0058 E5.13a, issue 2415): the list
+					// behind security.signals.view, the update and the reset
+					// behind security.signals.manage (`deny` under an
+					// elevation, the action table). No delete route exists.
+					// A nil service answers 503.
+					v2security.NewRulesHandler(cfg.SecuritySignalRules).
+						MountAdmin(r, view, central(v2security.PermissionManage))
 				}
 
 				// The cross-project agent registry (ADR-0040 decision 1),

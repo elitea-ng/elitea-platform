@@ -2,7 +2,7 @@ package notify_test
 
 // The delivery engine of the notification routes (ADR-0058 E5.6b, issue
 // 2671) against a database built from the whole migration history (shared
-// 0338 seeds the default route, 0341 the high-water mark): a high signal of
+// 0338 seeds the default route, 0349 the high-water mark): a high signal of
 // medium confidence reaches the default recipients on the bell exactly once
 // (twice RunOnce, two dispatchers at once); with no Security auditor the
 // super_admin and admin holders are its recipients; a high signal of low

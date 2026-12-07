@@ -425,7 +425,7 @@ func TestPassSpendCandidates(t *testing.T) {
 func TestPassResumesAnAgentWhoseWindowNoLongerTrips(t *testing.T) {
 	cleared, stillBad := AgentKey{1, 20}, AgentKey{1, 21}
 	store := &fakeStore{
-		held: []HeldAgent{{Key: cleared, SuspensionID: 7}, {Key: stillBad, SuspensionID: 8}},
+		held: []HeldAgent{{Key: cleared, SuspensionID: 7, Rule: RuleErrorRate}, {Key: stillBad, SuspensionID: 8, Rule: RuleErrorRate}},
 		observations: map[AgentKey]Observation{
 			// Two runs are left once the refusals are out: under the window.
 			cleared:  {Suspended: true, Outcomes: []string{StateFailed, StateSucceeded}},
@@ -450,4 +450,213 @@ func failedOutcomes(n int) []string {
 		out[i] = StateFailed
 	}
 	return out
+}
+
+// blockedRuns is a window of total succeeded runs whose first blocked a
+// guardrail blocked.
+func blockedRuns(blocked, total int) ([]string, []bool) {
+	states := make([]string, total)
+	flags := make([]bool, total)
+	for i := range total {
+		states[i] = StateSucceeded
+		flags[i] = i < blocked
+	}
+	return states, flags
+}
+
+func withBlockRate(percent int, tiers ...agentlifecycle.Tier) Settings {
+	settings := DefaultSettings()
+	for _, tier := range tiers {
+		current := settings.Tiers[tier]
+		current.Rules.GuardrailBlockRatePercent = percent
+		settings.Tiers[tier] = current
+	}
+	return settings
+}
+
+// The fifth rule (ADR-0058 E3.10): more than P % of a full window blocked
+// trips; exactly P %, or a window that is not full, does not.
+func TestEvaluateGuardrailBlockRate(t *testing.T) {
+	settings := withBlockRate(50, agentlifecycle.TierHigh)
+	key := AgentKey{ProjectID: 3, ApplicationID: 9}
+	at := func(blocked, total int) (Trip, bool) {
+		states, flags := blockedRuns(blocked, total)
+		return Evaluate(settings, Observation{Key: key, Tier: agentlifecycle.TierHigh, Outcomes: states, Blocked: flags})
+	}
+	if trip, ok := at(10, 20); ok {
+		t.Fatalf("exactly 50 %% of 20 tripped: %+v", trip)
+	}
+	if trip, ok := at(19, 19); ok {
+		t.Fatalf("a window that is not full tripped: %+v", trip)
+	}
+	trip, ok := at(11, 20)
+	if !ok || trip.Rule != RuleGuardrailBlockRate || trip.BlockedRuns != 11 || trip.WindowRuns != 20 ||
+		trip.Observed != 55 || trip.Threshold != 50 || trip.Unit != UnitPercent || trip.ResumeRequires != safety.ResumeGovernanceRole {
+		t.Fatalf("trip = %+v ok=%v", trip, ok)
+	}
+	if !strings.Contains(trip.Reason(), "a guardrail blocked 11 of the last 20 runs (55 %)") {
+		t.Errorf("reason = %q", trip.Reason())
+	}
+	detail := trip.Detail()
+	if detail["rule"] != "guardrail_block_rate" || detail["observed"] != 55.0 || detail["threshold"] != 50.0 ||
+		detail["unit"] != UnitPercent || detail["window_runs"] != 20 || detail["blocked_runs"] != 11 {
+		t.Errorf("detail = %v", detail)
+	}
+	if _, hasFailed := detail["failed_runs"]; hasFailed {
+		t.Errorf("a block-rate detail names failed runs: %v", detail)
+	}
+	reasons := strings.Join(trip.AuditReasons(5), " ")
+	for _, want := range []string{"rule:guardrail_block_rate", "observed:55", "threshold:50", "window_runs:20", "blocked_runs:11"} {
+		if !strings.Contains(reasons, want) {
+			t.Errorf("audit reasons %q lack %q", reasons, want)
+		}
+	}
+	// Failed runs are not blocked runs: the error rate stays the error
+	// rate's, checked first.
+	states, flags := blockedRuns(20, 20)
+	for i := range 11 {
+		states[i] = StateFailed
+	}
+	trip, ok = Evaluate(settings, Observation{Key: key, Tier: agentlifecycle.TierHigh, Outcomes: states, Blocked: flags})
+	if !ok || trip.Rule != RuleErrorRate {
+		t.Fatalf("trip = %+v, want error_rate first", trip)
+	}
+}
+
+// A tier with no value never trips, and the default settings trip no agent
+// whose every run was blocked.
+func TestGuardrailBlockRateOffByDefault(t *testing.T) {
+	states, flags := blockedRuns(20, 20)
+	for _, tier := range agentlifecycle.Tiers {
+		if got := DefaultSettings().Tier(tier).Rules.GuardrailBlockRatePercent; got != 0 {
+			t.Errorf("%s default block rate = %d, want 0 (off)", tier, got)
+		}
+		if trip, ok := Evaluate(DefaultSettings(), Observation{Tier: tier, Outcomes: states, Blocked: flags}); ok {
+			t.Errorf("%s: the default settings tripped %+v", tier, trip)
+		}
+	}
+	// Set on the high tier only: the low tier has no value.
+	settings := withBlockRate(10, agentlifecycle.TierHigh)
+	if trip, ok := Evaluate(settings, Observation{Tier: agentlifecycle.TierLow, Outcomes: states, Blocked: flags}); ok {
+		t.Fatalf("a tier with no value tripped %+v", trip)
+	}
+	// The stored section with no key is the default too.
+	if got := SettingsFromValues(platformconfig.Values{}).Tier(agentlifecycle.TierCritical).Rules.GuardrailBlockRatePercent; got != 0 {
+		t.Fatalf("an empty section gave block rate %d", got)
+	}
+}
+
+func TestGuardrailBlockRateValues(t *testing.T) {
+	for _, tc := range []struct {
+		values map[string]any
+		want   string
+	}{
+		{map[string]any{"high_guardrail_block_rate_percent": float64(0)}, ""},
+		{map[string]any{"high_guardrail_block_rate_percent": float64(40)}, ""},
+		{map[string]any{"low_guardrail_block_rate_percent": 12.5}, "whole number"},
+		{map[string]any{"low_guardrail_block_rate_percent": "40"}, "whole number"},
+		{map[string]any{"medium_guardrail_block_rate_percent": float64(100)}, `"medium_guardrail_block_rate_percent" must be 0 (off) or from 1 to 99`},
+		{map[string]any{"critical_guardrail_block_rate_percent": float64(-1)}, "critical_guardrail_block_rate_percent"},
+	} {
+		got := ValidateValues(tc.values)
+		if (tc.want == "") != (got == "") || (tc.want != "" && !strings.Contains(got, tc.want)) {
+			t.Errorf("ValidateValues(%v) = %q, want %q", tc.values, got, tc.want)
+		}
+	}
+	s := SettingsFromValues(platformconfig.Values{
+		"high_guardrail_block_rate_percent":     float64(30),
+		"low_guardrail_block_rate_percent":      float64(100), // out of range: default kept
+		"medium_guardrail_block_rate_percent":   12.5,         // not whole: default kept
+		"critical_guardrail_block_rate_percent": "20",         // wrong type: default kept
+	})
+	if got := s.Tier(agentlifecycle.TierHigh).Rules.GuardrailBlockRatePercent; got != 30 {
+		t.Errorf("high = %d, want 30", got)
+	}
+	for _, tier := range []agentlifecycle.Tier{agentlifecycle.TierLow, agentlifecycle.TierMedium, agentlifecycle.TierCritical} {
+		if got := s.Tier(tier).Rules.GuardrailBlockRatePercent; got != 0 {
+			t.Errorf("%s = %d, want the default 0 for a bad stored value", tier, got)
+		}
+	}
+}
+
+// One bad guardrail row can block every agent: more agents over the block
+// rate than the storm limit trip none and count a storm.
+func TestPassStormLimitCoversGuardrailBlockRate(t *testing.T) {
+	settings := withBlockRate(50, agentlifecycle.TierLow)
+	settings.StormLimit = 2
+	store := &fakeStore{observations: map[AgentKey]Observation{}}
+	states, flags := blockedRuns(20, 20)
+	for i := range 3 {
+		key := AgentKey{1, int64(40 + i)}
+		store.touched = append(store.touched, key)
+		store.observations[key] = Observation{Tier: agentlifecycle.TierLow, Outcomes: states, Blocked: flags}
+	}
+	metrics := NewMetrics()
+	summary, err := (&Pass{Store: store, Settings: func(context.Context) (Settings, error) { return settings, nil }, Metrics: metrics}).Run(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !summary.Storm || summary.Tripped != 0 || len(store.trips) != 0 || metrics.Storms() != 1 {
+		t.Fatalf("summary %s trips %+v", summary.String(), store.trips)
+	}
+	// Under the limit, each trips with source breaker and the rule name.
+	settings.StormLimit = 5
+	store.trips = nil
+	summary, err = (&Pass{Store: store, Settings: func(context.Context) (Settings, error) { return settings, nil }, Metrics: NewMetrics()}).Run(t.Context())
+	if err != nil || summary.Tripped != 3 {
+		t.Fatalf("summary %s err %v", summary.String(), err)
+	}
+	for _, trip := range store.trips {
+		if trip.Rule != RuleGuardrailBlockRate {
+			t.Fatalf("trip %+v, want guardrail_block_rate", trip)
+		}
+	}
+}
+
+// A block-rate suspension is never lifted by the recovery pass, even when
+// its window no longer trips; an error_rate one whose window now trips the
+// block rate stays too.
+func TestRecoveryNeverResumesABlockRateSuspension(t *testing.T) {
+	blockRate, errorRateNowBlocked := AgentKey{1, 50}, AgentKey{1, 51}
+	states, flags := blockedRuns(20, 20)
+	store := &fakeStore{
+		held: []HeldAgent{
+			{Key: blockRate, SuspensionID: 30, Rule: RuleGuardrailBlockRate},
+			{Key: errorRateNowBlocked, SuspensionID: 31, Rule: RuleErrorRate},
+		},
+		observations: map[AgentKey]Observation{
+			blockRate:           {Suspended: true, Outcomes: []string{StateSucceeded}},
+			errorRateNowBlocked: {Suspended: true, Outcomes: states, Blocked: flags},
+		},
+	}
+	settings := withBlockRate(50, agentlifecycle.TierLow)
+	summary, err := (&Pass{Store: store, Settings: func(context.Context) (Settings, error) { return settings, nil }}).Run(t.Context())
+	if err != nil || summary.Recovered != 0 || len(store.resumed) != 0 {
+		t.Fatalf("summary %s resumed %v err %v", summary.String(), store.resumed, err)
+	}
+}
+
+// blockedReaderStore records what each pass told it about reading blocks.
+type blockedReaderStore struct {
+	*fakeStore
+	told []bool
+}
+
+func (s *blockedReaderStore) ReadBlocked(on bool) { s.told = append(s.told, on) }
+
+// The store reads guardrail blocks only in a pass where some tier sets the
+// rule: an install that leaves it off reads no verdicts.
+func TestPassReadsBlocksOnlyWhenTheRuleIsOn(t *testing.T) {
+	store := &blockedReaderStore{fakeStore: &fakeStore{observations: map[AgentKey]Observation{}}}
+	for _, settings := range []Settings{DefaultSettings(), withBlockRate(30, agentlifecycle.TierMedium)} {
+		if _, err := (&Pass{Store: store, Settings: func(context.Context) (Settings, error) { return settings, nil }}).Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(store.told) != 2 || store.told[0] || !store.told[1] {
+		t.Fatalf("told %v, want [false true]", store.told)
+	}
+	if DefaultSettings().GuardrailBlockRateOn() {
+		t.Fatal("the default settings turn the rule on")
+	}
 }

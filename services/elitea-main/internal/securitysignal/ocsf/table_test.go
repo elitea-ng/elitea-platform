@@ -181,3 +181,23 @@ func TestClassForCoversCategoriesOnlyWhereTheADRDoes(t *testing.T) {
 		t.Errorf("egress.x: class %d", class)
 	}
 }
+
+// TestCapReachedIsADetectionFinding pins #3316: a run cap stop is a
+// decision Main made (the wall cap at lease renewal, the spend cap in its
+// routine, the worker's cap in a settled frame), not a refused inbound
+// call, so it has no api or src_endpoint to name and nothing is pending.
+func TestCapReachedIsADetectionFinding(t *testing.T) {
+	if class, ok := ClassFor("resource.cap_reached"); !ok || class != ClassDetectionFinding {
+		t.Fatalf("resource.cap_reached: class %d, want %d", class, ClassDetectionFinding)
+	}
+	for key := range Pending {
+		if key.Type == "resource.cap_reached" {
+			t.Errorf("Pending still names resource.cap_reached/%s", key.Attribute)
+		}
+	}
+	for key := range TypeSources {
+		if key.Type == "resource.cap_reached" {
+			t.Errorf("TypeSources names resource.cap_reached/%s", key.Attribute)
+		}
+	}
+}

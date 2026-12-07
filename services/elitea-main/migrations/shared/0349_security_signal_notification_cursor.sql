@@ -1,4 +1,4 @@
--- 0341_security_signal_notification_cursor.sql — the high-water mark of the
+-- 0349_security_signal_notification_cursor.sql — the high-water mark of the
 -- security signal notification dispatcher and the index its poll reads
 -- (ADR-0058 decision 9, story E5.6b, issue 2671).
 --
@@ -43,7 +43,7 @@ ON CONFLICT (id) DO NOTHING;
 DO $$
 BEGIN
     IF to_regclass('elitea_runtime.security_signals') IS NULL THEN
-        RAISE NOTICE '0341: security_signals absent, no notification poll index to add';
+        RAISE NOTICE '0349: security_signals absent, no notification poll index to add';
         RETURN;
     END IF;
     CREATE INDEX IF NOT EXISTS security_signals_recorded_brin

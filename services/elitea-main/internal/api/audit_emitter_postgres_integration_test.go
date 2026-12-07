@@ -442,6 +442,9 @@ func newAuditEmitterPool(t *testing.T) *pgxpool.Pool {
 	for _, migration := range []string{
 		"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0141_native_auth.sql",
 		"0333_native_device_assembler_keys.sql",
+		// The deactivation hook also ends the person's Form sessions
+		// (ADR-0058 E10.3b).
+		"0153_form_auth_state.sql", "0266_form_session_ref.sql", "0340_form_session_lifecycle.sql",
 		"0268_admin_audit_role_use.sql", "0275_admin_audit_elevation_flag.sql",
 		// 0336 adds actor_label, the recorder's column for a non-user caller
 		// (ADR-0058 E11.1b); with no chain here it adds the column only.

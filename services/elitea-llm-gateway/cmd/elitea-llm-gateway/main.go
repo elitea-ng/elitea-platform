@@ -104,10 +104,10 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
-		propagation.TraceContext{},
-		propagation.Baggage{},
-	))
+	// ADR-0058 section 11: W3C traceparent and tracestate only. Baggage is
+	// never read or written, so no caller can attach key-value data that
+	// every later hop carries on.
+	otel.SetTextMapPropagator(propagation.TraceContext{})
 	obsProvider, err := observability.New(ctx, observability.ConfigFromEnv("elitea-llm-gateway", ""))
 	if err != nil {
 		logger.Error("FATAL: failed to initialize observability", "err", err)
@@ -470,10 +470,14 @@ func main() {
 
 	// Mounted here, after the limiter exists, so both can report its state.
 	natsConfigured := cfg.NATSURL != ""
-	mux.Handle("/metrics", makeMetricsHandler(gatewayMetrics(append(
+	metricsExtra := append(
 		rateLimitsMetric(policyLimiter, natsConfigured, rateRules(policyStore)),
 		signalKeysMetric(signalKeys),
-		signalSignMetric(signalSigner))...)))
+		signalSignMetric(signalSigner))
+	// ADR-0058 E8.23: the pool statistics, pool="gateway" (none without a
+	// database pool).
+	metricsExtra = append(metricsExtra, poolMetrics(pool)...)
+	mux.Handle("/metrics", makeMetricsHandler(gatewayMetrics(metricsExtra...)))
 	// /readyz reads the LIVE enforcement plane (plane, plane.unwired), not the
 	// store this goroutine saw at boot: the monitor's NATS recovery can install
 	// enforcement while the process runs, and a pod that recovers must return
@@ -603,7 +607,9 @@ func main() {
 	logger.Info("first-party engines configured", "engines", cfg.FirstPartyEngines)
 	handlerOpts = append(handlerOpts, llmproxy.WithFirstPartyEngines(cfg.FirstPartyEngines))
 	handler := llmproxy.NewHandler(
-		llmproxy.NewBifrostRouter(srv.Core()),
+		// ADR-0058 E8.4: one span per provider call, a child of the
+		// request span; bounded attributes only (provider_span.go).
+		llmproxy.NewTracedRouter(llmproxy.NewBifrostRouter(srv.Core())),
 		logger,
 		[]byte(cfg.IdentitySecret),
 		handlerOpts...,
@@ -1197,6 +1203,9 @@ type gatewayMetric struct {
 	// samples, when set, writes one labelled line per sample in place of
 	// the single unlabelled value of v.
 	samples func() []metricSample
+	// floatSamples, when set, is samples with a float value (the pool
+	// families, ADR-0058 E8.23: the acquire wait time is in seconds).
+	floatSamples func() []floatSample
 	// family, when set, is a labelled family of internal/metrics (a
 	// counter or a histogram, ADR-0058 E1.10a) that writes its own HELP,
 	// TYPE and series; v is unused.
@@ -1208,6 +1217,12 @@ type metricSample struct {
 	// labels is the rendered label set, such as `key="gateway_signing"`.
 	labels string
 	value  int
+}
+
+// floatSample is one labelled line of a gatewayMetric with a float value.
+type floatSample struct {
+	labels string
+	value  float64
 }
 
 // metricSignalKeyState is the name of the security signal key gauge.
@@ -1536,6 +1551,12 @@ func makeMetricsHandler(metrics []gatewayMetric) http.HandlerFunc {
 			if m.samples != nil {
 				for _, sample := range m.samples() {
 					b.WriteString(m.name + "{" + sample.labels + "} " + strconv.Itoa(sample.value) + "\n")
+				}
+				continue
+			}
+			if m.floatSamples != nil {
+				for _, sample := range m.floatSamples() {
+					b.WriteString(m.name + "{" + sample.labels + "} " + strconv.FormatFloat(sample.value, 'g', -1, 64) + "\n")
 				}
 				continue
 			}

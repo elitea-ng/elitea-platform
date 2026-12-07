@@ -120,10 +120,33 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The project the journey runs (PLAYWRIGHT_PROJECT, set again below); the
+# trace recorder is for the chat-stream project only.
+PLAYWRIGHT_PROJECT_FOR_TRACE="${PLAYWRIGHT_PROJECT:-chat-stream}"
+
 run_stack() {
   STANDALONE_PROJECT="$PROJECT" STANDALONE_PORT="$PORT" MOCK_LLM_CHUNK_DELAY_MS="$DELAY_MS" \
     "${REPO_ROOT}/deploy/scripts/standalone-stack.sh" "$@"
 }
+
+# The CI trace recorder (ADR-0058 E8.4, issue 2437): on the compose backend,
+# deploy/docker-compose.trace-recorder.yml makes the stack's collector write
+# every span to CHAT_TRACE_RECORDER_FILE, and after the journey
+# scripts/ci/assert-chat-trace.mjs checks the trace chat.trace.spec.ts made.
+# The file exporter does not create its file and the collector image has no
+# shell, so the file is made here, writable by the collector's user. The
+# native backend knows only the overlays of its own table, so it gets no
+# recorder (CHAT_TRACE_RECORDER=0 turns it off on compose too). Every
+# run_stack call must see the same overlays, so this comes first.
+TRACE_RECORDER=0
+if [ "${E2E_STACK:-compose}" != "native" ] && [ "${CHAT_TRACE_RECORDER:-1}" = "1" ] && [ "$PLAYWRIGHT_PROJECT_FOR_TRACE" = "chat-stream" ]; then
+  CHAT_TRACE_RECORDER_FILE="${CHAT_TRACE_RECORDER_FILE:-$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/chat-trace-spans.XXXXXX")}"
+  : > "$CHAT_TRACE_RECORDER_FILE"
+  chmod 0666 "$CHAT_TRACE_RECORDER_FILE"
+  export CHAT_TRACE_RECORDER_FILE
+  export STANDALONE_OVERLAY="${STANDALONE_OVERLAY:+${STANDALONE_OVERLAY} }${REPO_ROOT}/deploy/docker-compose.trace-recorder.yml"
+  TRACE_RECORDER=1
+fi
 
 echo "→ Runtime PKI + secrets (idempotent)…"
 run_stack certs
@@ -409,4 +432,17 @@ else
   E2E_CHAT_MODEL="${E2E_CHAT_MODEL:-}" \
   PWTEST_SHARD_WEIGHTS="${PWTEST_SHARD_WEIGHTS:-}" \
     npx playwright test --project="$PLAYWRIGHT_PROJECT" --workers=1 $SHARD_ARGS $REPEAT_ARGS
+fi
+
+# ── The trace of one chat turn (ADR-0058 E8.4, issue 2437) ───────────────────
+# chat.trace.spec.ts wrote the trace id it started its turn with and the
+# marker it planted. A shard that did not run the spec has no handoff.
+TRACE_HANDOFF="${WEB_DIR}/playwright-results/chat-trace-handoff.json"
+if [ -f "$TRACE_HANDOFF" ]; then
+  if [ "$TRACE_RECORDER" = "1" ]; then
+    echo "→ Asserting the chat turn's trace in the recorder's spans…"
+    node "${REPO_ROOT}/scripts/ci/assert-chat-trace.mjs" --spans "$CHAT_TRACE_RECORDER_FILE" --handoff "$TRACE_HANDOFF"
+  else
+    echo "→ chat.trace.spec.ts ran, but this backend has no trace recorder: the trace is not asserted here"
+  fi
 fi

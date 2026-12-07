@@ -56,7 +56,10 @@ func applyAccessTables(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, name := range []string{"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql",
 		"0141_native_auth.sql", "0333_native_device_assembler_keys.sql", "0269_admin_elevations.sql", "0280_admin_elevation_requests.sql",
-		"0283_admin_elevation_items.sql", "0284_admin_provisional_grants.sql"} {
+		"0283_admin_elevation_items.sql", "0284_admin_provisional_grants.sql",
+		// The deactivation hook ends the person's Form sessions too
+		// (ADR-0058 E10.3b).
+		"0153_form_auth_state.sql", "0266_form_session_ref.sql", "0340_form_session_lifecycle.sql"} {
 		file, err := migrations.Files.ReadFile("shared/" + name)
 		if err != nil {
 			t.Fatalf("read shared %s: %v", name, err)

@@ -3,9 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/pgxstats"
 )
 
 // databaseMaxConnsEnv sizes the scheduler's PostgreSQL pool, under the name
@@ -32,4 +36,25 @@ func databasePoolConfig(dsn string, lookup func(string) (string, bool)) (*pgxpoo
 	}
 	config.MaxConns = int32(parsed)
 	return config, nil
+}
+
+// schedulerPoolName is the pool label of the scheduler's pool (ADR-0058
+// E8.23).
+const schedulerPoolName = "scheduler"
+
+// registerPoolMetrics exports the pool's statistics (the db_pool_* families
+// of package pgxstats) on the provider's meter, which the health port's
+// /metrics serves. It returns the function that stops the export. A failure
+// is logged and exports nothing: the pool still serves.
+func registerPoolMetrics(metrics *observability.Provider, pool *pgxpool.Pool) func() {
+	mp := metrics.MeterProvider()
+	if mp == nil || pool == nil {
+		return func() {}
+	}
+	reg, err := pgxstats.Register(mp, pgxstats.Pool{Name: schedulerPoolName, Stat: func() pgxstats.Stat { return pool.Stat() }})
+	if err != nil {
+		slog.Warn("database pool statistics are not exported", "pool", schedulerPoolName, "err", err)
+		return func() {}
+	}
+	return func() { _ = reg.Unregister() }
 }

@@ -56,6 +56,15 @@ describe('erasure and standing exceptions page', () => {
     assert.doesNotMatch(row, /Standing exception/);
   });
 
+  it('lists the client telemetry window as closed, cleared on account delete and not kept by a hold', () => {
+    const row = rowOf('Client telemetry window');
+    assert.match(row, /Closed by E9\.1c \(#2698\)/);
+    assert.match(row, /A legal hold does not keep them/);
+    assert.match(row, /5 000 entries/);
+    assert.match(row, /7 days/);
+    assert.doesNotMatch(row, /Standing exception|Not built yet/);
+  });
+
   it('gives the gateway tables the seeded gateway_request_log maximum', () => {
     const seed = read(`${SHARED}0195_retention_policy.sql`).match(/\('gateway_request_log',\s*'platform',\s*\d+,\s*(\d+),/);
     assert.ok(seed, 'the gateway_request_log seed row was not found in 0195');
@@ -86,9 +95,13 @@ describe('erasure and standing exceptions page', () => {
     assert.deepEqual(daysIn(rowOf('`centry.notification_tombstones`')), [Number(tombstones[1])]);
   });
 
-  it('gives the admin audit trail the seeded admin_audit maximum', () => {
-    const seed = read(`${SHARED}0195_retention_policy.sql`).match(/\('admin_audit',\s*'platform',\s*\d+,\s*(\d+),/);
-    assert.ok(seed, 'the admin_audit seed row was not found in 0195');
-    assert.deepEqual(daysIn(rowOf('`centry.audit_events`')), [Number(seed[1])]);
+  it('closes the admin audit trail exception with the e-mail erasure', () => {
+    // ADR-0058 E11.1c (issue 2710, shared 0345): the account delete erases
+    // the person's e-mail from every admin audit row.
+    const row = rowOf('`centry.audit_events`');
+    assert.match(row, /Closed by E11\.1b \(#2709\) and E11\.1c \(#2710\)/);
+    assert.doesNotMatch(row, /Standing exception/);
+    assert.ok(read(`${SHARED}0345_audit_events_erasure_and_indexes.sql`).includes('centry.audit_events_erase_person'),
+      'shared 0345 no longer defines the erasure the row describes');
   });
 });

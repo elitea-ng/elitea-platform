@@ -1,0 +1,35 @@
+{{- /*
+  The NATS exporter's PodMonitor (ADR-0058 E8.14), under the monitoring
+  switch: nats.metrics.podMonitor.enabled when set, else monitoring.enabled,
+  and only where monitoring.coreos.com/v1 is served (elitea.monitoring.on).
+
+  The upstream nats chart has its own PodMonitor
+  (nats.promExporter.podMonitor.enabled, false here), which it renders
+  without a check for the Operator's API. When an operator turns that one
+  on, this one does not render: two PodMonitors on one port would double
+  every sum().
+*/ -}}
+{{- $n := .Values.nats }}
+{{- if and $n.enabled (dig "promExporter" "enabled" false $n) (not (dig "promExporter" "podMonitor" "enabled" false $n)) }}
+{{- $metrics := $n.metrics | default dict }}
+{{- if include "elitea.monitoring.on" (dict "ctx" . "pm" (dig "podMonitor" dict $metrics)) }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "elitea-nats.fullname" . }}
+  namespace: {{ include "elitea-nats.namespace" . }}
+  labels:
+    {{- include "elitea-nats.labels" . | nindent 4 }}
+    {{- with (dig "podMonitor" "labels" dict $metrics) }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "elitea-nats.serverSelectorLabels" . | nindent 6 }}
+  podMetricsEndpoints:
+    - port: prom-metrics
+      path: /metrics
+      interval: {{ dig "podMonitor" "interval" "30s" $metrics }}
+{{- end }}
+{{- end }}

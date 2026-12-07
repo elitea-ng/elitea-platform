@@ -40,6 +40,10 @@ const BROKEN: AuditChainVerification = {
   break: { partition_seq: 812, row_id: 90412, reason: 'hash does not match the event content' },
 };
 
+// The `erased` example: rows of deleted people whose email was erased
+// (ADR-0058 E11.1c, issue 2710).
+const ERASED: AuditChainVerification = { ...HOLDS, from: 1, checked: 6507, pruned_through: 0, unchained: 0, erased: 3 };
+
 let asked: URL[] = [];
 
 function answer(...bodies: AuditChainVerification[]): void {
@@ -107,6 +111,27 @@ describe('Admin › Audit Trail › Verify integrity', () => {
     );
     expect(asked[1]?.searchParams.get('from')).toBe('100001');
     expect(screen.queryByTestId('admin-audit-verify-continue')).not.toBeInTheDocument();
+  });
+
+  it('counts the erased rows apart from the rows that verified', async () => {
+    setActions(['audit_trail_view']);
+    answer(ERASED);
+    const user = userEvent.setup();
+    renderAdminRoute(<AuditChainVerify />);
+    await user.click(await screen.findByTestId('admin-audit-verify'));
+
+    const result = await screen.findByTestId('admin-audit-verify-result');
+    expect(result).toHaveTextContent('Verified: 6507 rows hold');
+    expect(result).toHaveTextContent('3 rows of deleted users had their email erased');
+  });
+
+  it('says nothing about erasure when no row was erased', async () => {
+    setActions(['audit_trail_view']);
+    answer({ ...HOLDS, erased: 0 });
+    const user = userEvent.setup();
+    renderAdminRoute(<AuditChainVerify />);
+    await user.click(await screen.findByTestId('admin-audit-verify'));
+    expect(await screen.findByTestId('admin-audit-verify-result')).not.toHaveTextContent('erased');
   });
 
   it('names the first break, never as verified', async () => {

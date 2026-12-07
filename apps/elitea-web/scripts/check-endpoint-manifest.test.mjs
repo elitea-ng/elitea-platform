@@ -1040,11 +1040,15 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // page calls them yet (the console is E5.3/E5.4a, issues 2405 and 2406; the project view E5.11,
 // issue 2413), so MANIFEST_ENTRY_COUNT is unchanged.
 // 644 -> 645 (unified builder changeset confirmation): confirmBuilderChangeset.
-// 645 -> 649 (issue 2668, ADR-0058 E5.2b, 2026-12-07): getSecuritySignalAggregates,
+// 645 -> 648 (issue 2415, ADR-0058 E5.13a, 2026-12-07): listSecuritySignalRules,
+// updateSecuritySignalRule and resetSecuritySignalRule, the security signal rules API. Admin
+// routes with no page yet (the rules screen is a later story), so MANIFEST_ENTRY_COUNT is
+// unchanged.
+// 648 -> 652 (issue 2668, ADR-0058 E5.2b, 2026-12-07): getSecuritySignalAggregates,
 // getProjectSecuritySignalAggregates, resolveSecuritySignalReference and
 // resolveProjectSecuritySignalReference, the overview's counts and the notice reference lookup.
 // No page calls them yet (the overview is E5.3, issue 2405), so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 649;
+const GENERATED_OPERATION_COUNT = 652;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

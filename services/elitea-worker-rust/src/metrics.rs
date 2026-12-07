@@ -15,7 +15,12 @@
 //! - sandbox starts and failures by reason — metered once at each public
 //!   submission entry point of `sandbox::client` (plain, with dependencies,
 //!   whole code, compiled snapshot), so an authorization refusal or an
-//!   invalid job counts as a failure too.
+//!   invalid job counts as a failure too;
+//! - the `agentstate` `PostgreSQL` pool's open and idle connections
+//!   (ADR-0058 E8.23), read at scrape time under the family names the Go
+//!   services use (`db_pool_total_connections`, `db_pool_idle_connections`)
+//!   with the one label `pool="agentstate"`. No sample is written before
+//!   bootstrap attaches the pool.
 //!
 //! No series carries a user, project, run, execution, tenant or agent: the
 //! registry refuses those label names (`elitea_metrics::FORBIDDEN_LABELS`).
@@ -179,6 +184,10 @@ impl SandboxFailure {
 const OUTCOME_LABEL: &[&str] = &["outcome"];
 const TOOL_LABELS: &[&str] = &["tool_class", "outcome"];
 const REASON_LABEL: &[&str] = &["reason"];
+const POOL_LABEL: &[&str] = &["pool"];
+
+/// The pool label value of the worker's `agentstate` pool.
+pub const AGENTSTATE_POOL: &str = "agentstate";
 
 /// Every worker series, with its pre-built handles.
 pub struct WorkerMetrics {
@@ -190,6 +199,7 @@ pub struct WorkerMetrics {
     tool_calls: Vec<Counter>,
     sandbox_starts: Counter,
     sandbox_failures: Vec<Counter>,
+    agentstate_pool: Arc<OnceLock<sqlx::PgPool>>,
 }
 
 impl Default for WorkerMetrics {
@@ -261,6 +271,27 @@ impl WorkerMetrics {
                 )
             })
             .collect();
+        let agentstate_pool: Arc<OnceLock<sqlx::PgPool>> = Arc::new(OnceLock::new());
+        let pool = Arc::clone(&agentstate_pool);
+        registry.gauge_fn(
+            "db_pool_total_connections",
+            "Open connections of the pool: acquired, idle and being opened.",
+            POOL_LABEL,
+            &[AGENTSTATE_POOL],
+            Arc::new(move || pool.get().map(|pool| f64::from(pool.size()))),
+        );
+        let pool = Arc::clone(&agentstate_pool);
+        registry.gauge_fn(
+            "db_pool_idle_connections",
+            "Idle connections of the pool.",
+            POOL_LABEL,
+            &[AGENTSTATE_POOL],
+            Arc::new(move || {
+                pool.get()
+                    .and_then(|pool| u32::try_from(pool.num_idle()).ok())
+                    .map(f64::from)
+            }),
+        );
         Self {
             registry: Arc::new(registry),
             commands_claimed,
@@ -270,7 +301,14 @@ impl WorkerMetrics {
             tool_calls,
             sandbox_starts,
             sandbox_failures,
+            agentstate_pool,
         }
+    }
+
+    /// Export the `agentstate` pool's connection gauges. The first pool
+    /// attached is kept; a later call changes nothing.
+    pub fn attach_agentstate_pool(&self, pool: &sqlx::PgPool) {
+        let _ = self.agentstate_pool.set(pool.clone());
     }
 
     /// The registry the listener serves.

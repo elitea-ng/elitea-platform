@@ -1597,15 +1597,54 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// attempts ran out (issue 2641, ADR-0058 E0.15b). Ids and enumerations
 	// only. No permission.
 	//
-	// 341: shared/0341_security_signal_notification_cursor.sql, the table
+	// 340: shared/0340_form_session_lifecycle.sql, the columns user_id,
+	// created_at, ended_at, end_reason, start_audited_at and end_audited_at
+	// of elitea_auth.form_sessions with their NOT VALID CHECKs, the backfill
+	// that gives each live signed-in row its person and marks its start
+	// audited, and the partial index form_sessions_audit_owed: the session
+	// lifecycle relay's Form arm (issue 3290, ADR-0058 E10.3b). No table, no
+	// permission.
+	//
+	// 345: shared/0345_audit_events_erasure_and_indexes.sql, the recorded
+	// chain exception for a deleted person's email: the tables
+	// elitea_runtime.audit_events_chain_erasures (one row per chained audit
+	// row whose hashed user_email or entity_name was erased, with the residual
+	// hash of the row after it, ON DELETE CASCADE with its link) and
+	// audit_events_erasure_pending (people deleted under an active user legal
+	// hold), the append-only trigger that admits that erasure under
+	// elitea.audit_erasure, and the functions centry.audit_events_erase_person,
+	// audit_events_erase_people, audit_events_finish_erasure and
+	// audit_events_erase_orphans, the catch-up (issue 2710, ADR-0058 E11.1c); and the indexes ix_audit_events_project_ts and
+	// ix_audit_events_user_ts in place of ix_audit_events_project_id,
+	// ix_audit_events_user_id and ix_audit_events_model_name (issue 2486,
+	// ADR-0058 E11.6a). 0341 to 0344 belong to other open work. No
+	// permission.
+	//
+	// 347: shared/0347_client_telemetry_recent.sql, the table
+	// elitea_runtime.client_telemetry_recent: the bounded recent window of
+	// scrubbed client error reports (at most 5 000 rows and 7 days, trimmed
+	// on insert by repos.ClientTelemetryRecent), with an index on user_id
+	// for the account delete's erasure and one on (received_at, id) for the
+	// trim (issue 2698, ADR-0058 E9.1c). 0346 belongs to other open work.
+	// No permission.
+	//
+	// 348: shared/0348_security_signal_rules.sql, the table
+	// elitea_runtime.security_signal_rules: one row per tuned correlation
+	// rule (enabled, threshold, window, minimum confidence, params, the
+	// reserved responses, the notification route, the author); a rule with
+	// no row runs with its code defaults and a reset deletes the row (issue
+	// 2415, ADR-0058 E5.13a). 0346 belongs to other open work. No
+	// permission.
+	//
+	// 349: shared/0349_security_signal_notification_cursor.sql, the table
 	// elitea_runtime.security_signal_notification_cursor (one row, the
 	// high-water mark of the notification dispatcher, seeded at migration
 	// time) and the BRIN index security_signals_recorded_brin on
 	// recorded_at that the dispatcher's poll reads (not a btree, which
-	// would take the address sweep's plan from its partial index), skipped on a corpus without the
-	// ledger (issue 2671, ADR-0058 E5.6b). 0340 belongs to other open work.
-	// No permission.
-	require.EqualValues(t, 341, Head(shared))
+	// would take the address sweep's plan from its partial index), skipped
+	// on a corpus without the ledger (issue 2671, ADR-0058 E5.6b). No
+	// permission.
+	require.EqualValues(t, 349, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

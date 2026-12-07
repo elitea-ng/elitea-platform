@@ -73,6 +73,12 @@ func (c Config) grpcTarget() (target string, secure bool, err error) {
 	if raw == "" {
 		raw = strings.TrimSpace(c.OTLPEndpoint)
 	}
+	return grpcTargetOf(raw)
+}
+
+// grpcTargetOf is grpcTarget for one endpoint value.
+func grpcTargetOf(raw string) (target string, secure bool, err error) {
+	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", false, nil
 	}
@@ -212,4 +218,54 @@ func buildTraceExporter(ctx context.Context, cfg Config) (sdktrace.SpanExporter,
 		return nil, "", fmt.Errorf("observability: create OTLP trace exporter: %w", err)
 	}
 	return exporter, endpoint, nil
+}
+
+// CollectorLogs is the LogsConfig of a log export to the deployment's own
+// collector (ADR-0058 §12: client error reports, E9.1c), with the same
+// transport rules as the gRPC trace exporter: OTLP over gRPC, mutual TLS
+// from the certificate variables when the endpoint is https, plaintext only
+// for an explicit http endpoint with no certificate variable set (the
+// compose stacks).
+//
+// The endpoint is the generic OTEL_EXPORTER_OTLP_ENDPOINT, never the traces
+// endpoint (that one names a traces path). ok is false, with no error, when
+// the SDK is disabled, no endpoint is set or the protocol is not grpc: an
+// internal hop is never added over HTTP, so the caller forwards nothing.
+// A certificate mismatch is an error, as it is for traces.
+func (c Config) CollectorLogs(scopeName string) (cfg LogsConfig, ok bool, err error) {
+	if !c.Enabled {
+		return LogsConfig{}, false, nil
+	}
+	protocol, err := c.protocol()
+	if err != nil {
+		return LogsConfig{}, false, err
+	}
+	if protocol != ProtocolGRPC {
+		return LogsConfig{}, false, nil
+	}
+	target, secure, err := grpcTargetOf(c.OTLPEndpoint)
+	if err != nil || target == "" {
+		return LogsConfig{}, false, err
+	}
+	cfg = LogsConfig{
+		ServiceName:    c.ServiceName,
+		ServiceVersion: c.ServiceVersion,
+		Protocol:       LogsProtocolGRPC,
+		ScopeName:      scopeName,
+	}
+	if !secure {
+		if caFile, certFile, keyFile := c.tlsFiles(); caFile != "" || certFile != "" || keyFile != "" {
+			return LogsConfig{}, false, fmt.Errorf("observability: the OTLP/gRPC endpoint is plaintext http, but %s, %s or %s is set: use an https endpoint for TLS, or unset them",
+				EnvCertificate, EnvClientCertificate, EnvClientKey)
+		}
+		cfg.Endpoint = "http://" + target
+		return cfg, true, nil
+	}
+	conf, err := c.grpcClientTLS()
+	if err != nil {
+		return LogsConfig{}, false, err
+	}
+	cfg.Endpoint = "https://" + target
+	cfg.TLS = conf
+	return cfg, true, nil
 }
