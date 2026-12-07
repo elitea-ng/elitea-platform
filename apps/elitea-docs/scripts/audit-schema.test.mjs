@@ -37,6 +37,16 @@ describe('audit event schema page', () => {
     assert.ok(PAGE_TEXT.includes('target.release_id'), 'the reference page does not mention target.release_id');
   });
 
+  it('states that approval and suspension are reserved sources no exporter emits', () => {
+    // ADR-0058 E3.7c (#2379): approvals and suspensions reach a SIEM as
+    // signals, never as their own sources.
+    for (const text of [SCHEMA.properties.source.description, PAGE_TEXT]) {
+      assert.match(text, /reserved sources that no exporter emits/);
+      assert.ok(text.includes('tool.approval_rejected') && text.includes('resource.suspended'), 'the signals that carry approvals and suspensions are not named');
+    }
+    assert.doesNotMatch(SCHEMA.properties.details.description, /add theirs later/);
+  });
+
   it('names delivery_seq and the checkpoint event', () => {
     assert.ok(PAGE_TEXT.includes('delivery_seq'), 'the reference page does not mention delivery_seq');
     assert.ok(PAGE_TEXT.includes('chain.checkpoint'), 'the reference page does not document chain.checkpoint');

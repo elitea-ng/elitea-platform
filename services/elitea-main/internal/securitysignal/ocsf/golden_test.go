@@ -74,7 +74,7 @@ func validEnvelope(t *testing.T, schema *jsonschema.Schema, e auditexport.Event)
 func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n int) auditexport.Event {
 	value := row.Value
 	if typ.Attribute != nil && value == securitysignal.AnyValue {
-		value = "other"
+		value = anyRowValue(typ, row.Disposition)
 	}
 	severity, err := typ.DefaultSeverity(row.Disposition, value)
 	if err != nil {
@@ -584,4 +584,18 @@ func TestAFailedSignInForAKnownAccountNamesItAsTheUser(t *testing.T) {
 	if out.ClassUID != ClassAuthentication || out.User == nil || out.User.UID != "s_target" || out.StatusID != statusFailure {
 		t.Fatalf("class %d user %+v status %d", out.ClassUID, out.User, out.StatusID)
 	}
+}
+
+// anyRowValue is a value an event of the AnyValue row of disposition can
+// carry: "other" for an open attribute, else a value of the closed set with
+// no row of its own (resource.suspended's start: manual).
+func anyRowValue(typ securitysignal.Type, disposition securitysignal.Disposition) string {
+	for _, v := range typ.Attribute.Values {
+		if !slices.ContainsFunc(typ.Severity, func(r securitysignal.SeverityRow) bool {
+			return r.Disposition == disposition && r.Value == v
+		}) {
+			return v
+		}
+	}
+	return "other"
 }

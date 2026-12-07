@@ -21,6 +21,7 @@ import (
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -113,9 +114,13 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 	// A refused delegation the worker reports (ADR-0058 E2.7, #2366), in the
 	// transaction that accepts its frame.
 	uninstallDelegation := delegationnotice.InstallRefusalHook(securitysignal.DelegationRefusedSignals(ingester))
+	// Cap stops and suspension starts and ends (ADR-0058 E3.7a, E3.7c), in
+	// the transaction that records them.
+	uninstallSafety := safety.InstallSignalHook(securitysignal.SafetySignals(ingester))
 	return &securitySignals{
 		keys: keySet, ingester: ingester, overrides: overrides, config: cfg, rules: evaluator, contact: contact,
 		uninstall: func() {
+			uninstallSafety()
 			uninstallDelegation()
 			uninstallHook()
 			uninstallAudit()

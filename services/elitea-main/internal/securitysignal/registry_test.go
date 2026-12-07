@@ -35,6 +35,7 @@ var recordedTypes = []string{
 	"platform.control_disabled", "platform.sink_changed", "platform.sink_test",
 	"platform.inspection_disabled", "platform.chain_broken", "platform.export_degraded",
 	"platform.signal_dropped", "platform.llm_route_changed",
+	"platform.kill_switch_selftest_failed",
 }
 
 // retiredTypes is the recorded names that no producer emits any more.
@@ -78,15 +79,20 @@ var wantSeverity = map[string][]sev{
 		{rejected, "role_self_assignment", SeverityHigh},
 		{rejected, otherValue, SeverityMedium},
 	},
-	"access.evidence_read":           {{observed, "", SeverityLow}},
-	"access.cross_tenant":            {{rejected, "", SeverityMedium}},
-	"access.credential_denied":       {{rejected, "", SeverityMedium}},
-	"access.delegation_refused":      {{rejected, "", SeverityMedium}},
-	"resource.rate_limited":          {{throttled, "", SeverityInfo}, {rejected, "", SeverityInfo}},
-	"resource.budget_exceeded":       {{blocked, "", SeverityLow}},
-	"resource.cap_reached":           {{blocked, "", SeverityLow}},
-	"resource.breaker_tripped":       {{suspended, "", SeverityHigh}},
-	"resource.suspended":             {{suspended, "", SeverityHigh}},
+	"access.evidence_read":      {{observed, "", SeverityLow}},
+	"access.cross_tenant":       {{rejected, "", SeverityMedium}},
+	"access.credential_denied":  {{rejected, "", SeverityMedium}},
+	"access.delegation_refused": {{rejected, "", SeverityMedium}},
+	"resource.rate_limited":     {{throttled, "", SeverityInfo}, {rejected, "", SeverityInfo}},
+	"resource.budget_exceeded":  {{blocked, "", SeverityLow}},
+	"resource.cap_reached":      {{blocked, "", SeverityLow}},
+	"resource.breaker_tripped":  {{suspended, "", SeverityHigh}},
+	// Taxonomy 1.11.0 (E3.7c, #2379): a start is high but for the
+	// scheduled self-test; an end (observed) never pages.
+	"resource.suspended": {
+		{suspended, otherValue, SeverityHigh}, {suspended, "self_test", SeverityInfo},
+		{observed, otherValue, SeverityInfo},
+	},
 	"egress.host_refused":            {{blocked, "", SeverityMedium}},
 	"egress.volume_limit":            {{blocked, "", SeverityMedium}},
 	"egress.token_invalid":           {{rejected, "", SeverityHigh}},
@@ -101,12 +107,13 @@ var wantSeverity = map[string][]sev{
 		{observed, ChangeBreakGlassApprovalOff, SeverityCritical},
 		{observed, otherValue, SeverityHigh},
 	},
-	"platform.sink_changed":        {{observed, "", SeverityHigh}},
-	"platform.sink_test":           {{observed, "", SeverityInfo}},
-	"platform.inspection_disabled": {{observed, "", SeverityMedium}},
-	"platform.chain_broken":        {{observed, "", SeverityCritical}},
-	"platform.export_degraded":     {{observed, "", SeverityHigh}},
-	"platform.signal_dropped":      {{observed, "", SeverityHigh}},
+	"platform.sink_changed":                {{observed, "", SeverityHigh}},
+	"platform.sink_test":                   {{observed, "", SeverityInfo}},
+	"platform.inspection_disabled":         {{observed, "", SeverityMedium}},
+	"platform.chain_broken":                {{observed, "", SeverityCritical}},
+	"platform.export_degraded":             {{observed, "", SeverityHigh}},
+	"platform.signal_dropped":              {{observed, "", SeverityHigh}},
+	"platform.kill_switch_selftest_failed": {{observed, "", SeverityHigh}},
 	// ADR-0059 decision 8 (R1.6, #2510): one row per rating value.
 	"access.admin_role_changed": {
 		{observed, "default", SeverityMedium}, {observed, "raised", SeverityHigh}, {observed, "break_glass", SeverityCritical},
@@ -176,6 +183,15 @@ func TestSeverityTableCoversEveryRowOfEveryType(t *testing.T) {
 			value := w.v
 			if w.v == otherValue {
 				value = "some_other_code"
+				// A closed set: a value of the set with no row of its own.
+				if typ.Attribute != nil && len(typ.Attribute.Values) > 0 {
+					for _, v := range typ.Attribute.Values {
+						if !slices.ContainsFunc(typ.Severity, func(row SeverityRow) bool { return row.Disposition == w.d && row.Value == v }) {
+							value = v
+							break
+						}
+					}
+				}
 			}
 			got, err := r.DefaultSeverity(typ.Name, w.d, value)
 			if err != nil {
@@ -290,7 +306,7 @@ func TestFloorTypes(t *testing.T) {
 	want := []string{
 		"access.break_glass_activated", "access.break_glass_refused", "access.break_glass_review_overdue",
 		"platform.chain_broken", "platform.control_disabled", "platform.export_degraded",
-		"platform.inspection_disabled", "platform.llm_route_changed", "platform.signal_dropped",
+		"platform.inspection_disabled", "platform.kill_switch_selftest_failed", "platform.llm_route_changed", "platform.signal_dropped",
 		"platform.sink_changed",
 	}
 	if !slices.Equal(floor, want) {
