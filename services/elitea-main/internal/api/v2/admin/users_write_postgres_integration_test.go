@@ -948,7 +948,8 @@ func newAdminUsersPool(t *testing.T) *pgxpool.Pool {
 	// A suspension revokes the account's browser sessions and native device
 	// sessions in the same transaction (ADR-0025 WP3): the real migrations,
 	// not a copy of them.
-	for _, migration := range []string{"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0141_native_auth.sql"} {
+	for _, migration := range []string{"0117_browser_sessions.sql", "0200_browser_session_lifecycle.sql", "0141_native_auth.sql",
+		"0333_native_device_assembler_keys.sql"} {
 		file := filepath.Join("..", "..", "..", "..", "migrations", "shared", migration)
 		sql, err := os.ReadFile(file)
 		if err != nil {
