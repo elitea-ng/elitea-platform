@@ -9,8 +9,15 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability/servermetrics"
+	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps/echo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
+	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi/spitest"
 )
 
 // The admin port's /readyz is the readiness the provider service's Health
@@ -151,5 +158,182 @@ func TestWaitIdleWaitsForTheRunsAndCancelsNothing(t *testing.T) {
 	defer cancelLong()
 	if err := manager.WaitIdle(long); err != nil {
 		t.Fatalf("WaitIdle after the run ended: %v", err)
+	}
+}
+
+// The hand-written admin series (an autoscaler reads them): their names are
+// a contract, so a rename fails here (ADR-0058 E8.8).
+var hostHandWrittenFamilies = map[string]string{
+	spi.MetricInvocationsInFlight: "gauge",
+	spi.MetricInvocationSlots:     "gauge",
+	spi.MetricSlotRefusals:        "counter",
+}
+
+// The server series of package servermetrics, on both of the host's servers.
+var hostServerFamilies = map[string]string{
+	"http_server_requests_total":           "counter",
+	"http_server_errors_total":             "counter",
+	"http_server_request_duration_seconds": "histogram",
+	"rpc_server_requests_total":            "counter",
+	"rpc_server_errors_total":              "counter",
+	"rpc_server_duration_seconds":          "histogram",
+}
+
+// scrapedFamilies parses a text exposition: family name to type, and family
+// name to the label names its samples carry.
+func scrapedFamilies(t *testing.T, body string) (map[string]string, map[string]map[string]bool) {
+	t.Helper()
+	types := map[string]string{}
+	labels := map[string]map[string]bool{}
+	for _, line := range strings.Split(body, "\n") {
+		if rest, ok := strings.CutPrefix(line, "# TYPE "); ok {
+			name, kind, _ := strings.Cut(rest, " ")
+			if _, twice := types[name]; twice {
+				t.Fatalf("%s is declared twice", name)
+			}
+			types[name] = kind
+			labels[name] = map[string]bool{}
+		}
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		series, _, _ := strings.Cut(line, " ")
+		metric, set, _ := strings.Cut(series, "{")
+		family := metric
+		for _, suffix := range []string{"_bucket", "_sum", "_count"} {
+			if base, ok := strings.CutSuffix(metric, suffix); ok && types[base] == "histogram" {
+				family = base
+			}
+		}
+		if _, ok := types[family]; !ok {
+			t.Fatalf("sample %q has no TYPE line", line)
+		}
+		for _, pair := range strings.Split(strings.TrimSuffix(set, "}"), ",") {
+			if name, _, ok := strings.Cut(pair, "="); ok && name != "le" {
+				labels[family][name] = true
+			}
+		}
+	}
+	return types, labels
+}
+
+func adminScrape(t *testing.T, admin http.Handler) string {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	admin.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("/metrics: %d %s", recorder.Code, recorder.Body)
+	}
+	return recorder.Body.String()
+}
+
+// The host's two servers expose the request, error and duration series
+// (ADR-0058 E8.8) on the admin port: one successful and one failing request
+// on each moves them, the hand-written series keep their names, and no
+// series carries an identity, host or target label.
+func TestTheAdminPortServesTheServerSeries(t *testing.T) {
+	provider, err := observability.NewLocalMetrics(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := spi.SettingsFromEnv("ELITEA_ECHO_", env(map[string]string{"ELITEA_ECHO_IDENTITY_SECRET": sharedSecret}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claim atomic.Bool
+	server, err := spi.NewServer(s, echo.App(0), nil,
+		spi.WithMetrics(provider),
+		spi.WithStore(claimLostStore{spi.NewMemoryStore()}),
+		spi.WithReadiness(func(context.Context) map[string]bool { return map[string]bool{"owner_claim": claim.Load()} }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Stop)
+	admin := spi.AdminHandler(server)
+
+	// Before anything was served, every error series is already there.
+	l := spitest.Start(t, server)
+	first := adminScrape(t, admin)
+	for _, line := range []string{
+		`http_server_errors_total{http_route="/readyz"} 0`,
+		`rpc_server_errors_total{rpc_grpc_status_code="UNAVAILABLE",rpc_method="elitea.subapp.v1.ProviderService/Invoke"} 0`,
+	} {
+		if !strings.Contains(first, line+"\n") {
+			t.Fatalf("the first scrape lacks %q:\n%s", line, first)
+		}
+	}
+
+	// HTTP: one 200 and one 503.
+	for _, path := range []string{"/healthz", "/readyz"} {
+		recorder := httptest.NewRecorder()
+		admin.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+	}
+	// gRPC: one OK call and one the server fails (Unavailable: the claim is lost).
+	ctx, cancel := context.WithTimeout(signedContext(spi.Identity{ProjectID: "1", UserID: "7"}), 10*time.Second)
+	defer cancel()
+	if _, err := l.Provider().Health(ctx, &subappv1.HealthRequest{}); err != nil {
+		t.Fatalf("Health: %v", err)
+	}
+	stream, err := l.Provider().Invoke(ctx, &subappv1.InvokeRequest{Toolkit: "Echo", Tool: "echo", RequestJson: []byte(`{"parameters":{"query":"hi"}}`)})
+	if err == nil {
+		_, err = stream.Recv()
+	}
+	if status.Code(err) != codes.Unavailable {
+		t.Fatalf("Invoke without the claim: %v, want Unavailable", err)
+	}
+
+	want := []string{
+		`http_server_requests_total{http_method="GET",http_route="/healthz",http_status_code="200"} 1`,
+		`http_server_requests_total{http_method="GET",http_route="/readyz",http_status_code="503"} 1`,
+		`http_server_errors_total{http_route="/readyz"} 1`,
+		`http_server_request_duration_seconds_count{http_method="GET",http_route="/readyz",http_status_code="503"} 1`,
+		`rpc_server_requests_total{rpc_grpc_status_code="OK",rpc_method="elitea.subapp.v1.ProviderService/Health"} 1`,
+		`rpc_server_errors_total{rpc_grpc_status_code="UNAVAILABLE",rpc_method="elitea.subapp.v1.ProviderService/Invoke"} 1`,
+		`rpc_server_duration_seconds_count{rpc_grpc_status_code="UNAVAILABLE",rpc_method="elitea.subapp.v1.ProviderService/Invoke"} 1`,
+	}
+	// The server ends a call's record after its status reached the client.
+	var body string
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		body = adminScrape(t, admin)
+		missing := ""
+		for _, line := range want {
+			if !strings.Contains(body, line+"\n") {
+				missing = line
+				break
+			}
+		}
+		if missing == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("/metrics lacks %q:\n%s", missing, body)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	types, labels := scrapedFamilies(t, body)
+	for name, kind := range hostHandWrittenFamilies {
+		if types[name] != kind {
+			t.Errorf("the hand-written family %s is %q, want %q", name, types[name], kind)
+		}
+	}
+	for name, kind := range hostServerFamilies {
+		if types[name] != kind {
+			t.Errorf("the server family %s is %q, want %q", name, types[name], kind)
+		}
+	}
+	for family, names := range labels {
+		for name := range names {
+			for _, forbidden := range servermetrics.ForbiddenLabels {
+				if name == forbidden || strings.HasPrefix(name, forbidden+"_") {
+					t.Errorf("%s carries the label %s", family, name)
+				}
+			}
+		}
 	}
 }
