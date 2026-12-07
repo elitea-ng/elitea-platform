@@ -12,6 +12,15 @@
 // filters on the expiry column, so an expired row is already absent to it.
 // What the sweeper adds is that the tables stop growing.
 //
+// A Form session row that still owes a session audit event is kept (shared
+// 0340, ADR-0058 E10.3b): elitea-main's lifecycle relay
+// (main.browser_session_audit) records a Form sign-in, sign-out and expiry
+// from the row, and marks it when it has. So an expired Form row goes only
+// when it names no person (a pre-login row) or both its start and its end
+// are marked. On a database where elitea-main has not applied 0340 yet, the
+// row has no marks to wait for, and the statement of the previous release
+// runs.
+//
 // It honours the maintenance gate like the audit and sync sweepers: an
 // operator who froze writes for maintenance gets no deletes from here either.
 package authstateretention
@@ -62,6 +71,10 @@ type step struct {
 	sql  string
 	// grace is how long past its expiry a row is kept.
 	grace time.Duration
+	// column, when set, is a column sql needs. A table without it (an
+	// older elitea-main schema) runs unmarkedSQL instead.
+	column      string
+	unmarkedSQL string
 }
 
 // Each statement takes $1 (the cutoff) and $2 (the batch size), deletes at
@@ -73,13 +86,27 @@ var steps = []step{
 		sql: `
 			WITH doomed AS (
 			    SELECT id_hash FROM elitea_auth.form_sessions
+			    WHERE expires_at < $1
+			      AND (user_id IS NULL
+			           OR (start_audited_at IS NOT NULL AND ended_at IS NOT NULL
+			               AND end_audited_at IS NOT NULL))
+			    ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED
+			), gone AS (
+			    DELETE FROM elitea_auth.form_sessions AS victim
+			    USING doomed WHERE victim.id_hash = doomed.id_hash RETURNING 1
+			)
+			SELECT count(*) FROM gone`,
+		grace:  expiryGrace,
+		column: "end_audited_at",
+		unmarkedSQL: `
+			WITH doomed AS (
+			    SELECT id_hash FROM elitea_auth.form_sessions
 			    WHERE expires_at < $1 ORDER BY expires_at LIMIT $2 FOR UPDATE SKIP LOCKED
 			), gone AS (
 			    DELETE FROM elitea_auth.form_sessions AS victim
 			    USING doomed WHERE victim.id_hash = doomed.id_hash RETURNING 1
 			)
 			SELECT count(*) FROM gone`,
-		grace: expiryGrace,
 	},
 	{
 		name: "elitea_auth.form_login_transactions",
@@ -121,6 +148,15 @@ var steps = []step{
 		grace: BrowserSessionGrace,
 	},
 }
+
+// probeSQL answers whether the table $1 exists and whether it has the
+// column $2 (false for an empty $2).
+const probeSQL = `
+SELECT to_regclass($1::text) IS NOT NULL,
+       EXISTS (
+           SELECT 1 FROM pg_attribute
+           WHERE attrelid = to_regclass($1::text) AND attname = $2::text
+             AND attnum > 0 AND NOT attisdropped)`
 
 // Sweeper runs the passes.
 type Sweeper struct {
@@ -176,13 +212,17 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 	}
 	now := s.now().UTC()
 	for _, current := range steps {
-		var present bool
-		if err := s.store.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, current.name).Scan(&present); err != nil {
+		var present, hasColumn bool
+		if err := s.store.QueryRow(ctx, probeSQL, current.name, current.column).Scan(&present, &hasColumn); err != nil {
 			return stats, errors.Join(errors.New("authstateretention: probe "+current.name), err)
 		}
 		if !present {
 			stats.Absent = append(stats.Absent, current.name)
 			continue
+		}
+		statement := current.sql
+		if current.column != "" && !hasColumn {
+			statement = current.unmarkedSQL
 		}
 		cutoff := now.Add(-current.grace)
 		drained := false
@@ -191,7 +231,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 				return stats, err
 			}
 			var deleted int64
-			if err := s.store.QueryRow(ctx, current.sql, cutoff, s.cfg.BatchSize).Scan(&deleted); err != nil {
+			if err := s.store.QueryRow(ctx, statement, cutoff, s.cfg.BatchSize).Scan(&deleted); err != nil {
 				return stats, errors.Join(errors.New("authstateretention: "+current.name), err)
 			}
 			stats.Deleted[current.name] += deleted

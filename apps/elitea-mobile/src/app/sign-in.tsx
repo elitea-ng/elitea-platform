@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { assessDiscovery } from '@/api/discovery';
-import { devSignInEnabled, signInWithPat, type DevSignInResult } from '@/auth/devSignIn';
+import { devSignInEnabled, signInWithPat, type DevSignInError } from '@/auth/devSignIn';
 import { signInWithWorkspace, type NativeSignInError } from '@/auth/nativeAuth';
+import { SupportReference } from '@/components/SupportReference';
 import { identity } from '@/config/identity';
 import { useDesign } from '@/design/DesignProvider';
 import { displayHost } from '@/features/connect/connectFlow';
@@ -15,9 +16,7 @@ import { refreshWorkspaceInfo, useWorkspaceInfo } from '@/state/workspaceInfo';
 import { useBrandTheme } from '@/theme/brandStore';
 import { Button, Text, TextField } from '@/ui';
 
-type SignInError = Extract<DevSignInResult, { ok: false }>['error'];
-
-const ERROR_TEXT: Record<SignInError, string> = {
+const ERROR_TEXT: Record<DevSignInError, string> = {
   empty: 'Paste a personal access token.',
   disabled: 'Developer sign-in is not available in this build.',
   not_connected: 'Choose a workspace first.',
@@ -85,6 +84,8 @@ function useNativeSignIn(): NativeSignInState {
   const info = useWorkspaceInfo();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The support reference the workspace's refusal named (issue 3320), shown with Copy under the error.
+  const [supportRef, setSupportRef] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const mounted = useRef(true);
 
@@ -106,11 +107,16 @@ function useNativeSignIn(): NativeSignInState {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setSupportRef(null);
     const result = await signInWithWorkspace();
     if (!mounted.current) return;
     setBusy(false);
     // On success the root layout's guards route to the signed-in area.
-    if (!result.ok) setError(NATIVE_ERROR_TEXT[result.error]);
+    if (!result.ok) {
+      const text = NATIVE_ERROR_TEXT[result.error];
+      setError(text);
+      setSupportRef(text === null ? null : (result.supportRef ?? null));
+    }
   };
 
   if (current === null) return loading ? { kind: 'loading' } : { kind: 'unloaded', onRetry: () => void load() };
@@ -124,13 +130,14 @@ function useNativeSignIn(): NativeSignInState {
           : `This workspace needs a different version of ${identity.displayName}.`,
     };
   }
-  return { kind: 'ready', busy, error, onSignIn: () => void onSignIn() };
+  return { kind: 'ready', busy, error, supportRef, onSignIn: () => void onSignIn() };
 }
 
 function DevPatForm() {
   const { colors } = useDesign();
   const [token, setToken] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [supportRef, setSupportRef] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(true);
 
@@ -146,12 +153,16 @@ function DevPatForm() {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setSupportRef(null);
     const submitted = token;
     setToken('');
     const result = await signInWithPat(submitted);
     if (!mounted.current) return;
     setBusy(false);
-    if (!result.ok) setError(ERROR_TEXT[result.error]);
+    if (!result.ok) {
+      setError(ERROR_TEXT[result.error]);
+      setSupportRef(result.supportRef ?? null);
+    }
     // On success the root layout's guards route to the signed-in area.
   };
 
@@ -172,6 +183,7 @@ function DevPatForm() {
         onChangeText={(text) => {
           setToken(text);
           setError(null);
+          setSupportRef(null);
         }}
         onBlur={() => {
           if (!busy) setToken('');
@@ -188,6 +200,7 @@ function DevPatForm() {
         returnKeyType="go"
         error={error}
       />
+      {error ? <SupportReference supportRef={supportRef} /> : null}
       <Button title="Sign in with token" variant="tonal" loading={busy} onPress={() => void onSubmit()} />
     </View>
   );

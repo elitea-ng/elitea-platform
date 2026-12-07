@@ -25,7 +25,8 @@ interface HarnessWindow {
   __harness: {
     setGuardrailNotices: (answer: unknown) => void;
     guardrailNoticeReads: string[];
-    playCloudRefusal: (notice: Record<string, unknown>, content?: string) => void;
+    /** Resolves once the frames reached the turn's stream (it waits for the send to open it). */
+    playCloudRefusal: (notice: Record<string, unknown>, content?: string) => Promise<void>;
     playLocalRefusal: (payload: Record<string, unknown>) => void;
   };
   __copied: string[];
@@ -64,7 +65,7 @@ const harness = (page: Page) => ({
   setNotices: (answer: unknown) => page.evaluate((value) => { (window as unknown as HarnessWindow).__harness.setGuardrailNotices(value); }, answer),
   reads: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.guardrailNoticeReads),
   playCloudRefusal: (notice: Readonly<Record<string, unknown>>) =>
-    page.evaluate(([value, text]) => { (window as unknown as HarnessWindow).__harness.playCloudRefusal(value, text); }, [notice, FAILURE_TEXT] as const),
+    page.evaluate(([value, text]) => (window as unknown as HarnessWindow).__harness.playCloudRefusal(value, text), [notice, FAILURE_TEXT] as const),
   playLocalRefusal: (payload: Record<string, unknown>) => page.evaluate((value) => { (window as unknown as HarnessWindow).__harness.playLocalRefusal(value); }, payload),
   copied: () => page.evaluate(() => (window as unknown as HarnessWindow).__copied),
 });

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { normalizeSupportContact } from '@elitea/client-core/support';
+import type { TelemetryPolicySetting } from '@elitea/client-core/telemetry';
 
 import { registerWipeHook } from '@/security/endSession';
 import { getManagedConfig, subscribeManagedConfig, type ManagedConfig } from '@/security/managedConfig';
@@ -35,6 +36,13 @@ export interface ClientPolicy {
   allow_system_surfaces: boolean;
   /** Client contract 1.45: the workspace's IT support line, or null (src/security/supportContact.ts). */
   support_contact: string | null;
+  /**
+   * Client contract 1.79 (ADR-0058 §12): the client telemetry policy of this
+   * device's kind (`policy`, `level`), from the token response only. Null (no
+   * server policy yet, or a server before 1.79) reads as `forbidden`
+   * (src/telemetry/level.ts): nothing is reported.
+   */
+  client_telemetry: TelemetryPolicySetting | null;
 }
 
 /** What a notification may show on the lock screen. */
@@ -117,6 +125,7 @@ export const STRICT_DEFAULTS: Readonly<ClientPolicy> = Object.freeze({
   offline_attachments: false,
   ...DATA_CONTROL_DEFAULTS,
   support_contact: null,
+  client_telemetry: null,
 });
 
 export interface PolicyState {
@@ -165,6 +174,18 @@ export function getPolicyState(): PolicyState {
   return state;
 }
 
+/**
+ * The `client_telemetry` entry of a server policy, as two strings or nothing:
+ * the values themselves are judged by `resolveTelemetryLevel` (an unknown
+ * policy reads as `forbidden`, an unknown level as `errors`).
+ */
+export function telemetrySettingFrom(raw: unknown): TelemetryPolicySetting | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { policy, level } = raw as { policy?: unknown; level?: unknown };
+  if (typeof policy !== 'string') return null;
+  return Object.freeze({ policy, ...(typeof level === 'string' ? { level } : {}) });
+}
+
 /** Replaces the policy (B4: from the server). Unknown/invalid values keep the strict default. */
 export function setPolicy(policy: Partial<ClientPolicy>, source: PolicySource): void {
   const next: ClientPolicy = { ...STRICT_DEFAULTS };
@@ -182,6 +203,7 @@ export function setPolicy(policy: Partial<ClientPolicy>, source: PolicySource): 
   if (typeof policy.offline_attachments === 'boolean') next.offline_attachments = policy.offline_attachments;
   Object.assign(next, dataControlsFrom(policy as Record<string, unknown>));
   next.support_contact = normalizeSupportContact(policy.support_contact);
+  next.client_telemetry = telemetrySettingFrom(policy.client_telemetry);
   unfloored = { policy: next, source };
   state = withFloor(next, source);
   for (const listener of [...listeners]) listener();
