@@ -62,7 +62,16 @@ pub(crate) const PART_ENVELOPE: &str = "envelope";
 /// (`ELITEA_DESKTOP_SIGNED_RELEASE=1` at build time). Every other build has
 /// no key.
 pub(crate) const SIGNED_RELEASE: bool =
-    !cfg!(debug_assertions) && matches!(option_env!("ELITEA_DESKTOP_SIGNED_RELEASE"), Some("1"));
+    !cfg!(debug_assertions) && is_one(option_env!("ELITEA_DESKTOP_SIGNED_RELEASE"));
+
+/// Whether a build-time variable is exactly `1`, compared byte by byte (a
+/// constant cannot match on or compare a `str`).
+const fn is_one(value: Option<&str>) -> bool {
+    match value {
+        Some(value) => matches!(value.as_bytes(), [b'1']),
+        None => false,
+    }
+}
 
 /// How long a failed registration for one device, or a keystore that did not
 /// answer, waits before it is tried again (an older deployment without the

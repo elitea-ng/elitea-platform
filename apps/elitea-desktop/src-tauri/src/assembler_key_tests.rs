@@ -320,3 +320,18 @@ fn the_key_type_has_no_debug_serialize_or_clone_and_no_log_line_holds_key_bytes(
     assert!(production.contains("pub(crate) fn sign("));
     assert!(!production.contains("pub fn sign("));
 }
+
+#[test]
+fn only_exactly_one_marks_a_signed_release() {
+    assert!(super::is_one(Some("1")));
+    for value in [
+        None,
+        Some(""),
+        Some("0"),
+        Some("11"),
+        Some("true"),
+        Some(" 1"),
+    ] {
+        assert!(!super::is_one(value), "{value:?}");
+    }
+}
