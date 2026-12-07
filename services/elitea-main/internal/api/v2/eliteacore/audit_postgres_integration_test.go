@@ -1129,14 +1129,14 @@ func explainIndexes(t *testing.T, pool *pgxpool.Pool, query recordedQuery) []str
 	planNodes(plans[0]["Plan"].(map[string]any), &nodes)
 	var indexes []string
 	for _, node := range nodes {
-		if node["Relation Name"] != "audit_events" {
-			continue
-		}
-		if node["Node Type"] == "Seq Scan" {
-			t.Fatalf("a sequential scan of centry.audit_events in:\n%s\nplan: %s", query.sql, raw)
-		}
-		if name, ok := node["Index Name"].(string); ok {
+		// A Bitmap Index Scan node names its index but no relation (the
+		// Bitmap Heap Scan above it carries the relation), so indexes are
+		// taken by name: every audit_events index is called ix_audit_events_*.
+		if name, ok := node["Index Name"].(string); ok && strings.HasPrefix(name, "ix_audit_events_") {
 			indexes = append(indexes, name)
+		}
+		if node["Relation Name"] == "audit_events" && node["Node Type"] == "Seq Scan" {
+			t.Fatalf("a sequential scan of centry.audit_events in:\n%s\nplan: %s", query.sql, raw)
 		}
 	}
 	return indexes

@@ -139,14 +139,18 @@ func TestTheErasureSettingAdmitsOnlyANullEmailOrEntityName(t *testing.T) {
 		t.Fatalf("erasure record after entity_name = %v", got)
 	}
 
-	// The record is written by the erasure path only and goes only with its link.
+	// The record is written by the erasure path only and goes only with its
+	// link. The row it is forged for is another chained row with no record,
+	// so only the guard can refuse it (not a missing row or a key conflict).
+	other := insertPersonRow(t, pool, "POST /other", 3, "", "", 0, "")
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.audit_events_chain_erasures (audit_id, erased_columns)
-SELECT audit_id, ARRAY['user_email'] FROM elitea_runtime.audit_events_chain WHERE audit_id <> $1 LIMIT 1`, v1); err == nil {
-		t.Fatal("an erasure record was written outside the erasure path")
+INSERT INTO elitea_runtime.audit_events_chain_erasures (audit_id, erased_columns) VALUES ($1, ARRAY['user_email'])`,
+		other); err == nil || !strings.Contains(err.Error(), "erasure path only") {
+		t.Fatalf("an erasure record written outside the erasure path: err = %v, want the guard's refusal", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.audit_events_chain_erasures WHERE audit_id = $1`, v1); err == nil {
-		t.Fatal("an erasure record was deleted while its link is stored")
+	if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.audit_events_chain_erasures WHERE audit_id = $1`, v1); err == nil ||
+		!strings.Contains(err.Error(), "only with its link") {
+		t.Fatalf("an erasure record deleted while its link is stored: err = %v, want the guard's refusal", err)
 	}
 	if report := verify(t, pool, 0, 0); report.Break != nil || report.Erased != 1 {
 		t.Fatalf("chain after the erasure: %+v (break %+v)", report, report.Break)
@@ -200,12 +204,7 @@ func TestAnErasedV1RowIsReportedAsErasedAndTheChainContinues(t *testing.T) {
 	pastTheGuard(t, pool, `UPDATE centry.audit_events SET user_email = NULL WHERE id = $1`, erased)
 
 	// Forging the stored hash of the row after the erased one is still a break.
-	if _, err := pool.Exec(ctx, `
-ALTER TABLE elitea_runtime.audit_events_chain DISABLE TRIGGER audit_events_chain_append_only;
-UPDATE elitea_runtime.audit_events_chain SET hash = prev_hash WHERE audit_id = $1;
-ALTER TABLE elitea_runtime.audit_events_chain ENABLE TRIGGER audit_events_chain_append_only`, after); err != nil {
-		t.Fatal(err)
-	}
+	forgeStoredHash(t, pool, after)
 	if report := verify(t, pool, 0, 0); report.Break == nil || report.Break.Seq != after ||
 		!strings.Contains(report.Break.Reason, "hash does not match") {
 		t.Fatalf("forged hash after the erased row: break %+v", report.Break)
@@ -232,12 +231,7 @@ func TestAForgedHashOfTheErasedRowBreaksAtTheNextRow(t *testing.T) {
 	}
 	// The erased row's content is not recomputed, but the next row links to
 	// the hash it was written with: a rewritten stored hash breaks there.
-	if _, err := pool.Exec(ctx, `
-ALTER TABLE elitea_runtime.audit_events_chain DISABLE TRIGGER audit_events_chain_append_only;
-UPDATE elitea_runtime.audit_events_chain SET hash = prev_hash WHERE audit_id = $1;
-ALTER TABLE elitea_runtime.audit_events_chain ENABLE TRIGGER audit_events_chain_append_only`, erased); err != nil {
-		t.Fatal(err)
-	}
+	forgeStoredHash(t, pool, erased)
 	if report := verify(t, pool, 0, 0); report.Break == nil || report.Break.Seq != after ||
 		!strings.Contains(report.Break.Reason, "prev_hash") {
 		t.Fatalf("forged stored hash of the erased row: break %+v", report.Break)
@@ -365,5 +359,24 @@ func TestTheAuditIndexesAfter0345AndTheChainStillVerifies(t *testing.T) {
 	}
 	if report := verify(t, pool, 0, 0); report.Break != nil || report.Checked != 3 || report.Erased != 0 {
 		t.Fatalf("chain after 0345: %+v (break %+v)", report, report.Break)
+	}
+}
+
+// forgeStoredHash rewrites a link's stored hash past the chain's own guard,
+// one statement per Exec (an Exec with arguments is a single prepared
+// statement).
+func forgeStoredHash(t *testing.T, pool *pgxpool.Pool, auditID int64) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.audit_events_chain DISABLE TRIGGER audit_events_chain_append_only`); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.audit_events_chain ENABLE TRIGGER audit_events_chain_append_only`); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.audit_events_chain SET hash = prev_hash WHERE audit_id = $1`, auditID); err != nil {
+		t.Fatal(err)
 	}
 }
