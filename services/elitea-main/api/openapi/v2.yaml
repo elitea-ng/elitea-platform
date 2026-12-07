@@ -10057,8 +10057,10 @@ components:
           nullable: true
           description: >-
             The window end the read applied: the request's `date_to`, or the
-            time of the read when the request named neither date. Null when
-            the request left the end open.
+            next UTC midnight after the read when the request named neither
+            date (so the window is the same for every page read that UTC
+            day; a caller paging across midnight sends the stated window
+            back). Null when the request left the end open.
 
     AuditTrace:
       type: object
@@ -10124,8 +10126,10 @@ components:
           nullable: true
           description: >-
             The window end the read applied: the request's `date_to`, or the
-            time of the read when the request named neither date. Null when
-            the request left the end open.
+            next UTC midnight after the read when the request named neither
+            date (so the window is the same for every page read that UTC
+            day; a caller paging across midnight sends the stated window
+            back). Null when the request left the end open.
 
     AuditHeatmapPoint:
       type: object
@@ -10207,8 +10211,10 @@ components:
           nullable: true
           description: >-
             The window end the read applied: the request's `date_to`, or the
-            time of the read when the request named neither date. Null when
-            the request left the end open.
+            next UTC midnight after the read when the request named neither
+            date (so the window is the same for every page read that UTC
+            day; a caller paging across midnight sends the stated window
+            back). Null when the request left the end open.
 
     UserActivityDay:
       type: object
@@ -10281,9 +10287,10 @@ components:
           format: int64
           description: >-
             Rows whose hashed email was erased with the person's account
-            (ADR-0058 E11.1c). Their link is checked, their content cannot
-            be; not counted in `checked`. Absent from a server before
-            client contract 1.91.
+            (ADR-0058 E11.1c). Their link and their content after the
+            erasure are checked, their original content cannot be; not
+            counted in `checked`. Absent from a server before client
+            contract 1.91.
         break:
           allOf:
             - $ref: '#/components/schemas/AuditChainBreak'
@@ -49889,11 +49896,12 @@ paths:
 
         `erased` counts the rows whose hashed email was removed when the
         person's account was deleted (ADR-0058 E11.1c, shared migration
-        0345: the recorded chain exception). Their content hash cannot be
-        recomputed, so the walk checks only that their link continues the
-        chain and that the next row links to their stored hash; they are not
-        counted in `checked`. A later change of another column of an erased
-        row is not detected by content.
+        0345: the recorded chain exception). Their original content hash
+        cannot be recomputed, so the walk checks that their link continues
+        the chain, that the next row links to their stored hash, and that
+        their content now matches the residual hash their erasure record
+        stored; they are not counted in `checked`. A later change of another
+        column of an erased row is therefore still a break.
       tags: [admin]
       parameters:
         - name: from

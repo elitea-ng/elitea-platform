@@ -148,6 +148,18 @@ INSERT INTO elitea_runtime.audit_events_chain_erasures (audit_id, erased_columns
 		other); err == nil || !strings.Contains(err.Error(), "erasure path only") {
 		t.Fatalf("an erasure record written outside the erasure path: err = %v, want the guard's refusal", err)
 	}
+	// The setting alone does not let a session write one either: only the
+	// trigger, from inside the erasing UPDATE.
+	if err := underErasure(t, pool, `
+INSERT INTO elitea_runtime.audit_events_chain_erasures (audit_id, erased_columns, residual_hash)
+VALUES ($1, ARRAY['user_email'], sha256(''::bytea))`, other); err == nil || !strings.Contains(err.Error(), "erasure path only") {
+		t.Fatalf("an erasure record written under the setting outside the trigger: err = %v, want the guard's refusal", err)
+	}
+	if err := underErasure(t, pool, `
+UPDATE elitea_runtime.audit_events_chain_erasures SET residual_hash = sha256(''::bytea) WHERE audit_id = $1`, v1); err == nil ||
+		!strings.Contains(err.Error(), "erasure path only") {
+		t.Fatalf("an erasure record rewritten under the setting outside the trigger: err = %v, want the guard's refusal", err)
+	}
 	if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.audit_events_chain_erasures WHERE audit_id = $1`, v1); err == nil ||
 		!strings.Contains(err.Error(), "only with its link") {
 		t.Fatalf("an erasure record deleted while its link is stored: err = %v, want the guard's refusal", err)
@@ -202,6 +214,18 @@ func TestAnErasedV1RowIsReportedAsErasedAndTheChainContinues(t *testing.T) {
 		t.Fatalf("an erased row given a new email: break %+v", report.Break)
 	}
 	pastTheGuard(t, pool, `UPDATE centry.audit_events SET user_email = NULL WHERE id = $1`, erased)
+
+	// Another column of the erased row changed later: its content no longer
+	// matches the residual hash of its erasure record.
+	pastTheGuard(t, pool, `UPDATE centry.audit_events SET action = 'POST /forged' WHERE id = $1`, erased)
+	if report := verify(t, pool, 0, 0); report.Break == nil || report.Break.Seq != erased ||
+		!strings.Contains(report.Break.Reason, "erasure record") {
+		t.Fatalf("an erased row with another column changed: break %+v", report.Break)
+	}
+	pastTheGuard(t, pool, `UPDATE centry.audit_events SET action = 'POST /erased' WHERE id = $1`, erased)
+	if report := verify(t, pool, 0, 0); report.Break != nil || report.Erased != 1 {
+		t.Fatalf("the restored erased row: %+v (break %+v)", report, report.Break)
+	}
 
 	// Forging the stored hash of the row after the erased one is still a break.
 	forgeStoredHash(t, pool, after)
@@ -378,5 +402,55 @@ func forgeStoredHash(t *testing.T, pool *pgxpool.Pool, auditID int64) {
 	}()
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.audit_events_chain SET hash = prev_hash WHERE audit_id = $1`, auditID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The address is matched as a whole address: deleting al@x.io leaves the
+// rows of val@x.io and al@x.io.uk alone, and erases it where it ends a
+// sentence or sits in a list.
+func TestTheErasureMatchesWholeAddressesOnly(t *testing.T) {
+	pool := newChainPool(t, 4)
+	ctx := context.Background()
+	var whole, sentence, list, prefixed, suffixed, otherEmail int64
+	chainV1Rows(t, pool, func() {
+		whole = insertPersonRow(t, pool, "POST /whole", 3, "", "invitation", 1, "AL@x.io")
+		sentence = insertPersonRow(t, pool, "POST /sentence", 3, "", "invitation", 2, "invited al@x.io.")
+		list = insertPersonRow(t, pool, "POST /list", 3, "", "invitation", 3, "bo@x.io, al@x.io; cy@x.io")
+		prefixed = insertPersonRow(t, pool, "POST /prefixed", 3, "", "invitation", 4, "invited val@x.io")
+		suffixed = insertPersonRow(t, pool, "POST /suffixed", 3, "", "invitation", 5, "invited al@x.io.uk")
+		otherEmail = insertPersonRow(t, pool, "POST /other", 8, "val@x.io", "", 0, "")
+	})
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ErasePeople(ctx, tx, []Person{{UserID: 7, Email: "al@x.io"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if result.Rows != 3 || len(result.Deferred) != 0 {
+		t.Fatalf("ErasePeople = %+v, want 3 rows, none deferred", result)
+	}
+	for id, wantErased := range map[int64]bool{whole: true, sentence: true, list: true, prefixed: false, suffixed: false} {
+		var name *string
+		if err := pool.QueryRow(ctx, `SELECT entity_name FROM centry.audit_events WHERE id = $1`, id).Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		if (name == nil) != wantErased {
+			t.Fatalf("row %d: entity_name %v, want erased %v", id, name, wantErased)
+		}
+	}
+	var email *string
+	if err := pool.QueryRow(ctx, `SELECT user_email FROM centry.audit_events WHERE id = $1`, otherEmail).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	if email == nil {
+		t.Fatal("another person's address that contains the erased one was erased")
+	}
+	if report := verify(t, pool, 0, 0); report.Break != nil || report.Erased != 3 {
+		t.Fatalf("chain after the erasure: %+v (break %+v)", report, report.Break)
 	}
 }

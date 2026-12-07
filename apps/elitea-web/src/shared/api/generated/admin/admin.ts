@@ -35032,11 +35032,12 @@ export const getVerifyAuditChainUrl = (params?: VerifyAuditChainParams) => {
  *
  * `erased` counts the rows whose hashed email was removed when the
  * person's account was deleted (ADR-0058 E11.1c, shared migration
- * 0345: the recorded chain exception). Their content hash cannot be
- * recomputed, so the walk checks only that their link continues the
- * chain and that the next row links to their stored hash; they are not
- * counted in `checked`. A later change of another column of an erased
- * row is not detected by content.
+ * 0345: the recorded chain exception). Their original content hash
+ * cannot be recomputed, so the walk checks that their link continues
+ * the chain, that the next row links to their stored hash, and that
+ * their content now matches the residual hash their erasure record
+ * stored; they are not counted in `checked`. A later change of another
+ * column of an erased row is therefore still a break.
  * @summary Verify the audit trail's hash chain
  */
 export const verifyAuditChain = async (

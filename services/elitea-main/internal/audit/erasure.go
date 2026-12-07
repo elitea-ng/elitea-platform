@@ -8,8 +8,9 @@ package audit
 // them a recorded exception: centry.audit_events_erase_person nulls the
 // email under a transaction-local setting the append-only trigger admits,
 // and the trigger writes an erasure record per chained row whose hashed
-// content changed. VerifyChain checks the link of such a row, not its
-// content, and counts it in ChainReport.Erased.
+// content changed, with the hash of the row's content after the erasure.
+// VerifyChain checks the link of such a row and that residual hash, and
+// counts it in ChainReport.Erased.
 //
 // A `user` legal hold wins over the erasure: the person is recorded as
 // pending and their rows keep the email until the last hold that names them
@@ -68,6 +69,65 @@ func ErasePerson(ctx context.Context, tx ErasureDB, userID int64, email string) 
 	if err := tx.QueryRow(ctx, `SELECT erased, deferred FROM centry.audit_events_erase_person($1, $2)`,
 		userID, emailArg).Scan(&out.Rows, &out.Deferred); err != nil {
 		return out, fmt.Errorf("audit erasure: erase the person's rows: %w", err)
+	}
+	return out, nil
+}
+
+// Person names one account to erase: its id and the email it had (empty
+// for none).
+type Person struct {
+	UserID int64
+	Email  string
+}
+
+// PeopleErasure is what ErasePeople did.
+type PeopleErasure struct {
+	// Rows counts the audit rows whose email was removed.
+	Rows int64
+	// Deferred lists the people an active `user` legal hold names: nothing
+	// was changed for them and the erasure runs when the hold is released.
+	Deferred []int64
+}
+
+// erasePeopleInstalledSQL: shared 0345 with the batch form.
+const erasePeopleInstalledSQL = `
+SELECT to_regprocedure('centry.audit_events_erase_people(bigint[],text[])') IS NOT NULL`
+
+// ErasePeople is ErasePerson for several people in one scan of the audit
+// table (the admin bulk delete): one statement whatever the number of
+// people, with the erasure path checked once.
+func ErasePeople(ctx context.Context, tx ErasureDB, people []Person) (PeopleErasure, error) {
+	var out PeopleErasure
+	if tx == nil {
+		return out, errors.New("audit erasure needs a transaction")
+	}
+	ids := make([]int64, 0, len(people))
+	emails := make([]*string, 0, len(people))
+	for _, person := range people {
+		if person.UserID <= 0 {
+			continue
+		}
+		ids = append(ids, person.UserID)
+		if person.Email == "" {
+			emails = append(emails, nil)
+		} else {
+			email := person.Email
+			emails = append(emails, &email)
+		}
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var installed bool
+	if err := tx.QueryRow(ctx, erasePeopleInstalledSQL).Scan(&installed); err != nil {
+		return out, fmt.Errorf("audit erasure: check the erasure path: %w", err)
+	}
+	if !installed {
+		return out, nil
+	}
+	if err := tx.QueryRow(ctx, `SELECT erased, deferred FROM centry.audit_events_erase_people($1::bigint[], $2::text[])`,
+		ids, emails).Scan(&out.Rows, &out.Deferred); err != nil {
+		return out, fmt.Errorf("audit erasure: erase the people's rows: %w", err)
 	}
 	return out, nil
 }

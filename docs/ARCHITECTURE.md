@@ -181,9 +181,13 @@ the transaction-local setting `elitea.audit_erasure`, which the append-only
 trigger admits for exactly those two columns turning NULL, and the trigger
 writes an `elitea_runtime.audit_events_chain_erasures` row for each chained
 row whose hashed content changed. The verifier (`internal/audit/chain.go`)
-checks only the link of such a row (its `prev_hash`, and the next row
-linking to its stored hash) and counts it as `erased`; a later change of
-another column of an erased row is not detected by content. An active
+checks the link of such a row (its `prev_hash`, and the next row linking to
+its stored hash) plus the record's `residual_hash` (sha256 of the canonical
+form after the erasure, so another column changed later is a break), and
+counts it as `erased`. The record's guard admits writes only from inside
+the trigger (`pg_trigger_depth() > 1`). Addresses match as whole addresses,
+and one held by another living account is not matched by value; a bulk
+delete erases all its people in one scan (`audit_events_erase_people`). An active
 `user` legal hold defers the erasure (`elitea_runtime.audit_events_erasure_pending`)
 until the release of the last hold that names the person. Accounts deleted
 without this path (before 0345, or by an old replica mid-rollout) are caught

@@ -1294,3 +1294,62 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 		t.Fatalf("contended catch-up: locked %v, people %d; want false, 0", locked, people)
 	}
 }
+
+// An address re-registered after an old-way delete belongs to the new
+// account: the catch-up erases the deleted person's own rows and target
+// rows by id, and matches the address by value nowhere, so the new
+// account's trail keeps it.
+func TestTheErasureCatchUpLeavesAReRegisteredAddressAlone(t *testing.T) {
+	pool := newPATExpiryCorpusPool(t)
+	ctx := context.Background()
+	const (
+		keep   = "a14-admin@autotest.local"
+		victim = "a14-editor@autotest.local"
+	)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 'A14 Editor')`, keep, victim); err != nil {
+		t.Fatal(err)
+	}
+	other, person := userID(t, pool, keep), userID(t, pool, victim)
+	seedAuditFormsRows(t, pool, person, other, victim, keep)
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, person); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Newcomer')`, victim); err != nil {
+		t.Fatal(err)
+	}
+	newcomer := userID(t, pool, victim)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email)
+VALUES (now(), 'api', 'newcomer own', false, $1, $2)`, newcomer, victim); err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		locked bool
+		people int32
+		erased int64
+	)
+	if err := pool.QueryRow(ctx, `SELECT locked, people, erased FROM centry.audit_events_erase_orphans(10)`).
+		Scan(&locked, &people, &erased); err != nil {
+		t.Fatal(err)
+	}
+	// v1 own, v2 own, v3 own by user id; v1 target and v3 target by target id.
+	if !locked || people != 1 || erased != 5 {
+		t.Fatalf("catch-up: locked %v, people %d, erased %d; want true, 1, 5", locked, people, erased)
+	}
+	// Left: the newcomer's own row and the invitation row naming the address.
+	if got := auditRowsNaming(t, pool, victim); got != 2 {
+		t.Fatalf("%d rows name the re-registered address, want the newcomer's row and the invitation", got)
+	}
+	var email *string
+	if err := pool.QueryRow(ctx, `SELECT user_email FROM centry.audit_events WHERE action = 'newcomer own'`).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	if email == nil {
+		t.Fatal("the newcomer's own row lost its address to the old account's catch-up")
+	}
+	if report := verifyAuditChainSQL(t, pool); report.Break != nil {
+		t.Fatalf("chain after the catch-up: %+v (break %+v)", report, report.Break)
+	}
+}

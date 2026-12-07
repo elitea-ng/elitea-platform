@@ -55,7 +55,7 @@ export const ProjectUserActivity = zod.object({
     .datetime({ offset: true })
     .nullish()
     .describe(
-      "The window end the read applied: the request's `date_to`, or the time of the read when the request named neither date. Null when the request left the end open.",
+      "The window end the read applied: the request's `date_to`, or the next UTC midnight after the read when the request named neither date (so the window is the same for every page read that UTC day; a caller paging across midnight sends the stated window back). Null when the request left the end open.",
     ),
 });
 

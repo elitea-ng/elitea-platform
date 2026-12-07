@@ -1033,17 +1033,21 @@ VALUES ($1, 7, 8801, 'api', $2, false)`, row.at, row.action); err != nil {
 		"/elitea_core/audit_traces/administration?limit=50",
 		"/elitea_core/project_user_activity/administration?project_id=8801",
 	} {
-		before := time.Now()
+		before := time.Now().UTC()
 		body := decodeOK[auditWindowBody](t, auditGet(t, router, path), path)
-		after := time.Now()
+		after := time.Now().UTC()
 		if body.DateFrom == nil || body.DateTo == nil {
 			t.Fatalf("%s: no window in the response", path)
 		}
 		if got := body.DateTo.Sub(*body.DateFrom); got != 30*24*time.Hour {
 			t.Fatalf("%s: default window is %s, want 30 days", path, got)
 		}
-		if body.DateTo.Before(before.Add(-time.Second)) || body.DateTo.After(after.Add(time.Second)) {
-			t.Fatalf("%s: default window ends at %s, not at the time of the read", path, body.DateTo)
+		nextMidnight := func(at time.Time) time.Time {
+			y, m, d := at.Date()
+			return time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC)
+		}
+		if end := body.DateTo.UTC(); !end.Equal(nextMidnight(before)) && !end.Equal(nextMidnight(after)) {
+			t.Fatalf("%s: default window ends at %s, not at the next UTC midnight after the read", path, body.DateTo)
 		}
 		if strings.HasPrefix(path, "/elitea_core/audit/") && (body.Total != 1 || body.Rows[0].Action != "recent") {
 			t.Fatalf("%s: the default window returned %d rows, want only the recent one", path, body.Total)

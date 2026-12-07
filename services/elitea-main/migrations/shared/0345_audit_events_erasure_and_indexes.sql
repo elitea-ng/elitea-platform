@@ -13,9 +13,13 @@
 --   elitea_runtime.audit_events_chain_erasures
 --                     one row per chained audit row whose hashed content was
 --                     erased: audit_id, erased_columns (a subset of
---                     user_email and entity_name), erased_at. Written only by
---                     the append-only trigger below, in the erasing
---                     transaction. It goes with the row's link when
+--                     user_email and entity_name), residual_hash (sha256 of
+--                     the row's canonical form after the erasure, so a later
+--                     change of any other column is still detected) and
+--                     erased_at. Written only by the append-only trigger
+--                     below (a direct write is refused: the guard requires
+--                     the trigger depth of the erasing UPDATE), in the
+--                     erasing transaction. It goes with the row's link when
 --                     retention deletes the link (ON DELETE CASCADE); no
 --                     other path deletes or edits it.
 --   elitea_runtime.audit_events_erasure_pending
@@ -122,16 +126,20 @@ ELSE
         erased_columns text[] NOT NULL
                        CHECK (cardinality(erased_columns) >= 1
                               AND erased_columns <@ ARRAY['entity_name', 'user_email']::text[]),
+        residual_hash  bytea NOT NULL CHECK (length(residual_hash) = 32),
         erased_at      timestamptz NOT NULL DEFAULT clock_timestamp()
     );
     COMMENT ON TABLE elitea_runtime.audit_events_chain_erasures IS
-        'ADR-0058 E11.1c: the recorded chain exception. A chained audit row whose hashed user_email or entity_name was erased; the verifier checks its link, not its content, and counts it as erased.';
+        'ADR-0058 E11.1c: the recorded chain exception. A chained audit row whose hashed user_email or entity_name was erased; the verifier checks its link and its residual_hash (the canonical form after the erasure), and counts it as erased.';
 END IF;
 END
 $$;
 
--- The record is written by the append-only trigger only, under the erasure
--- setting; it is deleted only with its link (the retention prune).
+-- The record is written by the append-only trigger only: under the erasure
+-- setting AND from inside a trigger (pg_trigger_depth() > 1: the guard
+-- fires for the trigger's own INSERT), so a session that merely sets the
+-- setting cannot write or rewrite one. It is deleted only with its link
+-- (the retention prune).
 CREATE OR REPLACE FUNCTION elitea_runtime.audit_events_chain_erasures_guard()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -144,7 +152,7 @@ BEGIN
         END IF;
         RETURN OLD;
     END IF;
-    IF coalesce(current_setting('elitea.audit_erasure', true), '') <> 'on' THEN
+    IF coalesce(current_setting('elitea.audit_erasure', true), '') <> 'on' OR pg_trigger_depth() < 2 THEN
         RAISE EXCEPTION 'an audit chain erasure record is written by the erasure path only'
             USING ERRCODE = 'integrity_constraint_violation';
     END IF;
@@ -236,10 +244,14 @@ IF to_regclass('elitea_runtime.audit_events_chain') IS NOT NULL
             RAISE EXCEPTION 'the audit chain erasure record (shared 0345) is not installed'
                 USING ERRCODE = 'integrity_constraint_violation';
         END IF;
-        INSERT INTO elitea_runtime.audit_events_chain_erasures AS x (audit_id, erased_columns)
-        VALUES (OLD.id, erased)
+        -- residual_hash: the content after the erasure, so the verifier
+        -- still checks every other column of the row.
+        INSERT INTO elitea_runtime.audit_events_chain_erasures AS x (audit_id, erased_columns, residual_hash)
+        VALUES (OLD.id, erased,
+                sha256(convert_to(centry.audit_event_canonical(NEW, link_key, link_seq), 'UTF8')))
         ON CONFLICT (audit_id) DO UPDATE
            SET erased_columns = ARRAY(SELECT DISTINCT c FROM unnest(x.erased_columns || EXCLUDED.erased_columns) AS c ORDER BY c),
+               residual_hash = EXCLUDED.residual_hash,
                erased_at = clock_timestamp();
         RETURN NEW;
     END
@@ -256,38 +268,75 @@ DROP INDEX IF EXISTS centry.ix_audit_events_user_id;
 END
 $$;
 
--- The erasure of one person's audit rows, under the erasure setting, which
--- is cleared again before returning so the rest of the caller's
--- transaction is not admitted. p_email may be NULL (an account with no
--- email): then only the person's own rows and their target rows that hold
--- an address are erased.
-CREATE OR REPLACE FUNCTION elitea_runtime.audit_events_erase_rows(p_user bigint, p_email text)
+-- The erasure of the audit rows of a set of people in ONE scan of the
+-- table, under the erasure setting, which is cleared again before
+-- returning so the rest of the caller's transaction is not admitted.
+-- p_users and p_emails are parallel; an email may be NULL (an account with
+-- no email): then only the person's own rows and their target rows that
+-- hold an address are erased.
+--
+-- What is matched. The person's own rows (user_id) and the rows that
+-- target them (entity type `user`, their id) by id. Their address
+-- elsewhere only as a whole address: user_email equal to it, or entity_name
+-- holding it between non-address characters (deleting al@x.io leaves
+-- val@x.io and al@x.io.uk alone). An address a living account other than
+-- the people erased now holds is not matched by value at all: it is that
+-- account's (an address re-registered after an old delete).
+CREATE OR REPLACE FUNCTION elitea_runtime.audit_events_erase_rows(p_users bigint[], p_emails text[])
 RETURNS bigint
 LANGUAGE plpgsql
 AS $fn$
 DECLARE
-    v_email text := nullif(lower(btrim(coalesce(p_email, ''))), '');
-    n       bigint;
+    v_emails text[];
+    v_re     text;
+    n        bigint;
 BEGIN
-    IF to_regclass('centry.audit_events') IS NULL THEN
+    IF to_regclass('centry.audit_events') IS NULL OR coalesce(cardinality(p_users), 0) = 0 THEN
         RETURN 0;
+    END IF;
+    SELECT array_agg(DISTINCT m.e) INTO v_emails
+      FROM (SELECT nullif(lower(btrim(coalesce(x, ''))), '') AS e FROM unnest(p_emails) AS x) m
+     WHERE m.e IS NOT NULL;
+    IF v_emails IS NOT NULL AND to_regclass('public.auth_core__user') IS NOT NULL THEN
+        SELECT array_agg(e) INTO v_emails
+          FROM unnest(v_emails) AS e
+         WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__user u
+                            WHERE lower(u.email) = e AND NOT (u.id = ANY (p_users)));
+    END IF;
+    IF v_emails IS NOT NULL THEN
+        -- Every character but letters, digits and @ escaped, so the address
+        -- is matched literally; the boundaries are the characters an
+        -- address cannot continue with (a trailing full stop ends it).
+        SELECT '(^|[^a-z0-9._%+-])('
+               || string_agg(regexp_replace(e, '([^a-z0-9@])', '\\\1', 'g'), '|')
+               || ')($|[^a-z0-9.-]|\.($|[^a-z0-9-]))'
+          INTO v_re FROM unnest(v_emails) AS e;
     END IF;
     PERFORM set_config('elitea.audit_erasure', 'on', true);
     UPDATE centry.audit_events AS e
        SET user_email = CASE
-               WHEN e.user_id = p_user OR (v_email IS NOT NULL AND lower(e.user_email) = v_email) THEN NULL
+               WHEN e.user_id = ANY (p_users) OR lower(e.user_email) = ANY (v_emails) THEN NULL
                ELSE e.user_email END,
            entity_name = CASE
-               WHEN v_email IS NOT NULL AND strpos(lower(e.entity_name), v_email) > 0 THEN NULL
-               WHEN e.entity_type = 'user' AND e.entity_id = p_user AND strpos(e.entity_name, '@') > 0 THEN NULL
+               WHEN e.entity_type = 'user' AND e.entity_id = ANY (p_users) AND strpos(e.entity_name, '@') > 0 THEN NULL
+               WHEN v_re IS NOT NULL AND lower(e.entity_name) ~ v_re THEN NULL
                ELSE e.entity_name END
-     WHERE (e.user_id = p_user AND e.user_email IS NOT NULL)
-        OR (e.entity_type = 'user' AND e.entity_id = p_user AND strpos(e.entity_name, '@') > 0)
-        OR (v_email IS NOT NULL AND (lower(e.user_email) = v_email OR strpos(lower(e.entity_name), v_email) > 0));
+     WHERE (e.user_id = ANY (p_users) AND e.user_email IS NOT NULL)
+        OR (e.entity_type = 'user' AND e.entity_id = ANY (p_users) AND strpos(e.entity_name, '@') > 0)
+        OR (v_emails IS NOT NULL AND lower(e.user_email) = ANY (v_emails))
+        OR (v_re IS NOT NULL AND strpos(e.entity_name, '@') > 0 AND lower(e.entity_name) ~ v_re);
     GET DIAGNOSTICS n = ROW_COUNT;
     PERFORM set_config('elitea.audit_erasure', '', true);
     RETURN n;
 END
+$fn$;
+
+-- One person: the array form with one element.
+CREATE OR REPLACE FUNCTION elitea_runtime.audit_events_erase_rows(p_user bigint, p_email text)
+RETURNS bigint
+LANGUAGE sql
+AS $fn$
+    SELECT elitea_runtime.audit_events_erase_rows(ARRAY[p_user], ARRAY[p_email]);
 $fn$;
 
 CREATE OR REPLACE FUNCTION centry.audit_events_erase_person(p_user bigint, p_email text,
@@ -308,6 +357,39 @@ BEGIN
         RETURN;
     END IF;
     erased := elitea_runtime.audit_events_erase_rows(p_user, p_email);
+END
+$fn$;
+
+-- The account delete of several people at once (the admin bulk delete):
+-- the held ones go to the pending table, the rest are erased in one scan.
+-- deferred lists the held user ids.
+CREATE OR REPLACE FUNCTION centry.audit_events_erase_people(p_users bigint[], p_emails text[],
+                                                            OUT erased bigint, OUT deferred bigint[])
+LANGUAGE plpgsql
+AS $fn$
+DECLARE
+    v_users  bigint[] := ARRAY[]::bigint[];
+    v_emails text[] := ARRAY[]::text[];
+    i        integer;
+BEGIN
+    erased := 0;
+    deferred := ARRAY[]::bigint[];
+    IF coalesce(cardinality(p_users), 0) = 0 THEN
+        RETURN;
+    END IF;
+    FOR i IN 1 .. cardinality(p_users) LOOP
+        CONTINUE WHEN p_users[i] IS NULL OR p_users[i] <= 0;
+        IF elitea_runtime.audit_events_user_held(p_users[i]) THEN
+            INSERT INTO elitea_runtime.audit_events_erasure_pending AS p (user_id, email)
+            VALUES (p_users[i], nullif(btrim(coalesce(p_emails[i], '')), ''))
+            ON CONFLICT (user_id) DO UPDATE SET email = coalesce(EXCLUDED.email, p.email);
+            deferred := deferred || p_users[i];
+        ELSE
+            v_users := v_users || p_users[i];
+            v_emails := v_emails || p_emails[i];
+        END IF;
+    END LOOP;
+    erased := elitea_runtime.audit_events_erase_rows(v_users, v_emails);
 END
 $fn$;
 
@@ -353,6 +435,9 @@ IF to_regclass('centry.audit_events') IS NOT NULL THEN
     -- empties as those rows age out (no current writer stores one).
     CREATE INDEX IF NOT EXISTS ix_audit_events_stored_email
         ON centry.audit_events (user_id) WHERE user_email IS NOT NULL;
+    -- The target branch: rows naming a user target by an address.
+    CREATE INDEX IF NOT EXISTS ix_audit_events_user_target_named
+        ON centry.audit_events (entity_id) WHERE entity_type = 'user' AND strpos(entity_name, '@') > 0;
 END IF;
 END
 $$;
@@ -362,8 +447,10 @@ CREATE OR REPLACE FUNCTION centry.audit_events_erase_orphans(p_limit integer,
 LANGUAGE plpgsql
 AS $fn$
 DECLARE
-    v_user  bigint;
-    v_email text;
+    v_user   bigint;
+    v_users  bigint[] := ARRAY[]::bigint[];
+    v_emails text[] := ARRAY[]::text[];
+    v_email  text;
 BEGIN
     locked := false;
     people := 0;
@@ -384,7 +471,7 @@ BEGIN
             UNION
             SELECT DISTINCT e.entity_id::bigint
               FROM centry.audit_events e
-             WHERE e.entity_type = 'user' AND e.entity_id IS NOT NULL AND strpos(e.entity_name, '@') > 0
+             WHERE e.entity_type = 'user' AND strpos(e.entity_name, '@') > 0 AND e.entity_id IS NOT NULL
                AND NOT EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = e.entity_id)
             UNION
             SELECT p.user_id FROM elitea_runtime.audit_events_erasure_pending p
@@ -404,9 +491,12 @@ BEGIN
              WHERE e.user_id = v_user AND e.user_email IS NOT NULL
              ORDER BY e.timestamp DESC, e.id DESC
              LIMIT 1;
-            erased := erased + elitea_runtime.audit_events_erase_rows(v_user, v_email);
+            v_users := v_users || v_user;
+            v_emails := v_emails || v_email;
         END IF;
         people := people + 1;
     END LOOP;
+    -- The batch in one scan of the table.
+    erased := erased + elitea_runtime.audit_events_erase_rows(v_users, v_emails);
 END
 $fn$;

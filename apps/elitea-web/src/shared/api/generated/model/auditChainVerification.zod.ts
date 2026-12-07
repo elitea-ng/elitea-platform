@@ -75,7 +75,7 @@ export const AuditChainVerification = zod
       .int()
       .optional()
       .describe(
-        "Rows whose hashed email was erased with the person's account (ADR-0058 E11.1c). Their link is checked, their content cannot be; not counted in `checked`. Absent from a server before client contract 1.91.",
+        "Rows whose hashed email was erased with the person's account (ADR-0058 E11.1c). Their link and their content after the erasure are checked, their original content cannot be; not counted in `checked`. Absent from a server before client contract 1.91.",
       ),
     break: zod
       .union([AuditChainBreak, zod.null()])

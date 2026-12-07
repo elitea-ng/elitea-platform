@@ -11,7 +11,10 @@
 - The Audit Trail rows and traces (`GET /api/v2/elitea_core/audit/administration`,
   `.../audit_traces/administration`) and the project activity read
   (`.../project_user_activity/administration`) read the last 30 days when a
-  request names neither `date_from` nor `date_to`. Before, such a request
+  request names neither `date_from` nor `date_to`: the 30 days up to the
+  next UTC midnight, so every page read during one UTC day gets the same
+  window. A script that pages across midnight sends the stated
+  `date_from`/`date_to` back on its follow-up pages. Before, such a request
   counted the whole retained history (up to 365 days). The responses carry
   the window applied in `date_from` and `date_to` (client contract 1.91). A
   date the request gives is used as it is. The admin pages always send a

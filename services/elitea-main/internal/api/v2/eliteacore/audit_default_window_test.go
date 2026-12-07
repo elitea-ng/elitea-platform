@@ -19,8 +19,15 @@ func TestDefaultAuditWindowFillsOnlyAnEmptyWindow(t *testing.T) {
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.FixedZone("x", 3600))
 	var from, to *time.Time
 	window := defaultAuditWindow(&from, &to, now)
-	if from == nil || to == nil || !to.Equal(now) || to.Sub(*from) != auditDefaultWindow {
+	// 12:00 at UTC+1 is 11:00 UTC on 7 December: the window ends at the next
+	// UTC midnight, and a later read the same UTC day states the same one.
+	if want := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC); from == nil || to == nil || !to.Equal(want) ||
+		to.Sub(*from) != auditDefaultWindow {
 		t.Fatalf("empty window became %v to %v", from, to)
+	}
+	var laterFrom, laterTo *time.Time
+	if defaultAuditWindow(&laterFrom, &laterTo, now.Add(12*time.Hour)); !laterTo.Equal(*to) || !laterFrom.Equal(*from) {
+		t.Fatalf("a later read the same UTC day got %v to %v, want %v to %v", laterFrom, laterTo, from, to)
 	}
 	if window.DateTo.Location() != time.UTC || !window.DateFrom.Equal(*from) {
 		t.Fatalf("the stated window %v to %v is not the applied UTC window", window.DateFrom, window.DateTo)
