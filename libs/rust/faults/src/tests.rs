@@ -391,27 +391,21 @@ fn captured_lines(
         .collect()
 }
 
-fn fixed_ids(_: &tracing_core::span::Id, _: &tracing_core::Dispatch) -> Option<TraceIds> {
-    Some(TraceIds {
-        trace_id: [
-            0x4b, 0xf9, 0x2f, 0x35, 0x77, 0xb3, 0x4d, 0xa6, 0xa3, 0xce, 0x92, 0x9d, 0x0e, 0x0e,
-            0x47, 0x36,
-        ],
-        span_id: [0x00, 0xf0, 0x67, 0xaa, 0x0b, 0xa9, 0x02, 0xb7],
-    })
-}
-
-fn zero_ids(_: &tracing_core::span::Id, _: &tracing_core::Dispatch) -> Option<TraceIds> {
-    Some(TraceIds {
-        trace_id: [0; 16],
-        span_id: [0; 8],
-    })
-}
+/// The ids the test's trace id source hands the layer.
+const FIXED_TRACE: [u8; 16] = [
+    0x4b, 0xf9, 0x2f, 0x35, 0x77, 0xb3, 0x4d, 0xa6, 0xa3, 0xce, 0x92, 0x9d, 0x0e, 0x0e, 0x47, 0x36,
+];
+const FIXED_SPAN: [u8; 8] = [0x00, 0xf0, 0x67, 0xaa, 0x0b, 0xa9, 0x02, 0xb7];
 
 #[test]
 fn a_line_inside_a_traced_span_carries_its_ids_and_a_line_outside_has_none() {
     let buffer = Captured::default();
-    let layer = OperatorJsonLayer::new(buffer.clone()).with_trace_ids(fixed_ids);
+    let layer = OperatorJsonLayer::new(buffer.clone()).with_trace_ids(|_, _| {
+        Some(TraceIds {
+            trace_id: FIXED_TRACE,
+            span_id: FIXED_SPAN,
+        })
+    });
     let lines = captured_lines(layer, &buffer, || {
         tracing::info!("outside any span");
         let run = tracing::info_span!("run", execution_id = "exec-9");
@@ -441,7 +435,12 @@ fn a_line_inside_a_traced_span_carries_its_ids_and_a_line_outside_has_none() {
 #[test]
 fn an_invalid_context_writes_no_ids() {
     let buffer = Captured::default();
-    let layer = OperatorJsonLayer::new(buffer.clone()).with_trace_ids(zero_ids);
+    let layer = OperatorJsonLayer::new(buffer.clone()).with_trace_ids(|_, _| {
+        Some(TraceIds {
+            trace_id: [0; 16],
+            span_id: [0; 8],
+        })
+    });
     let lines = captured_lines(layer, &buffer, || {
         let run = tracing::info_span!("run");
         let _run = run.enter();

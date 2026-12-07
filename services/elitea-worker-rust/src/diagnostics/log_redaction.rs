@@ -91,13 +91,6 @@ fn rules() -> Option<&'static Rules> {
     RULES.get_or_init(compile).as_ref()
 }
 
-/// Whether the shared rules compiled (a test pins it; the worker logs
-/// unredacted strings only if they did not, which the test prevents).
-#[must_use]
-pub(crate) fn rules_compiled() -> bool {
-    rules().is_some()
-}
-
 /// The redaction pass the operator stream applies to each string.
 pub(crate) fn redact(text: &str) -> Cow<'_, str> {
     let Some(rules) = rules() else {
@@ -121,7 +114,7 @@ pub(crate) fn redact(text: &str) -> Cow<'_, str> {
         };
     }
     let mut out = scanned.to_owned();
-    for index in matched.iter() {
+    for index in &matched {
         if let Some(pattern) = rules.patterns.get(index)
             && let Cow::Owned(replaced) = pattern
                 .regex
@@ -179,8 +172,9 @@ mod tests {
 
     #[test]
     fn every_shared_rule_compiles() {
-        assert!(rules_compiled());
-        let rules = rules().expect("rules");
+        // The worker logs unredacted strings only if the rules did not
+        // compile, which this test prevents.
+        let rules = rules().expect("the shared rules compile");
         let file: RuleFile = serde_json::from_str(RULES_JSON).expect("rules file");
         assert_eq!(rules.patterns.len(), file.rules.len());
         assert_ne!(rules.patterns.len(), 0);

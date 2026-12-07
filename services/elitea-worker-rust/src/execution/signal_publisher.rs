@@ -338,11 +338,10 @@ impl Counters {
     }
 
     fn settle(&self, kind: SignalType) {
-        let _previous = self.queued[kind.index()].fetch_update(
-            Ordering::Relaxed,
-            Ordering::Relaxed,
-            |queued| queued.checked_sub(1),
-        );
+        let _previous =
+            self.queued[kind.index()].try_update(Ordering::Relaxed, Ordering::Relaxed, |queued| {
+                queued.checked_sub(1)
+            });
     }
 
     /// Move every unsettled draft into the dropped counters.
@@ -442,13 +441,15 @@ impl SignalPublisher {
     /// type and count only.
     pub async fn finish(mut self) -> SignalDrain {
         self.drain.notify_one();
-        let outcome = match tokio::time::timeout(self.drain_deadline, &mut self.task).await {
-            Ok(_) => SignalDrain::Drained,
-            Err(_) => {
-                self.task.abort();
-                self.counters.abandon_queued();
-                SignalDrain::GaveUp
-            }
+        let outcome = if tokio::time::timeout(self.drain_deadline, &mut self.task)
+            .await
+            .is_ok()
+        {
+            SignalDrain::Drained
+        } else {
+            self.task.abort();
+            self.counters.abandon_queued();
+            SignalDrain::GaveUp
         };
         let unreported = self.counters.take_pending();
         if unreported > 0 {

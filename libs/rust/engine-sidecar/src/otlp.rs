@@ -51,6 +51,7 @@ impl OtlpSettings {
     }
 
     /// The variables `read` returns.
+    #[must_use]
     pub fn from_lookup(read: impl Fn(&str) -> Option<String>) -> Self {
         Self {
             protocol: read(PROTOCOL),
@@ -64,7 +65,7 @@ impl OtlpSettings {
     }
 
     /// The first set, non-blank value.
-    fn first<'a>(values: [&'a Option<String>; 2]) -> Option<&'a str> {
+    fn first(values: [&Option<String>; 2]) -> Option<&str> {
         values
             .into_iter()
             .flatten()

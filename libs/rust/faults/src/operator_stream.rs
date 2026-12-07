@@ -220,7 +220,8 @@ where
         let leaf = context
             .event_scope(event)
             .and_then(|mut scope| scope.next())
-            .map(|span| span.id());
+            .as_ref()
+            .map(tracing_subscriber::registry::SpanRef::id);
         let ids = match (self.trace_ids, leaf) {
             (Some(source), Some(id)) => self
                 .dispatch

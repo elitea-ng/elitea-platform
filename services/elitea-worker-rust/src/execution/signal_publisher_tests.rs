@@ -1,10 +1,9 @@
 use std::future::Future;
 use std::pin::pin;
 use std::sync::Mutex;
-use std::task::{Context, Poll, Waker};
+use std::task::{Context, Waker};
 
 use elitea_agent_runtime::security_signals::{Confidence, Disposition, NoopSink};
-use prost::Message as _;
 
 use super::*;
 

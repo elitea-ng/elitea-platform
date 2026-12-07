@@ -243,12 +243,13 @@ async fn a_client_certificate_from_another_authority_is_refused_and_nothing_is_r
     .await
     .expect("export within the deadline");
     assert!(outcome.is_err(), "the handshake refuses a stranger");
-    assert!(
+    assert_eq!(
         received
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .spans
-            .is_empty()
+            .spans,
+        [] as [String; 0],
+        "nothing reaches the collector"
     );
 }
 
@@ -275,11 +276,12 @@ async fn an_exporter_without_a_client_certificate_is_refused_and_nothing_is_rece
         outcome.is_err(),
         "the collector requires a client certificate"
     );
-    assert!(
+    assert_eq!(
         received
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .spans
-            .is_empty()
+            .spans,
+        [] as [String; 0],
+        "nothing reaches the collector"
     );
 }
