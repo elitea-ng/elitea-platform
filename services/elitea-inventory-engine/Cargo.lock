@@ -1428,6 +1428,7 @@ name = "elitea-engine-sidecar"
 version = "0.1.0"
 dependencies = [
  "elitea-engine-core",
+ "elitea-trace-grpc",
  "hyper-util",
  "opentelemetry",
  "opentelemetry-otlp",
@@ -1567,6 +1568,7 @@ name = "elitea-platform-rpc"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "elitea-trace-grpc",
  "futures-util",
  "prost",
  "protoc-bin-vendored",
@@ -1594,6 +1596,19 @@ dependencies = [
  "tonic",
  "tracing",
  "zeroize",
+]
+
+[[package]]
+name = "elitea-trace-grpc"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "http-body",
+ "opentelemetry",
+ "pin-project-lite",
+ "tower",
+ "tracing",
+ "tracing-opentelemetry",
 ]
 
 [[package]]

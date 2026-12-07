@@ -54,6 +54,10 @@ services:
       ELITEA_EGRESS_PROXY_AUDIT_CERT_FILE: /etc/elitea-egress-proxy/audit/audit-client.crt
       ELITEA_EGRESS_PROXY_AUDIT_KEY_FILE: /etc/elitea-egress-proxy/audit/audit-client.key
       ELITEA_EGRESS_PROXY_REPLICA_ID: egress-proxy
+      # Traces (ADR-0058 E8.5): one span per proxied connection, carrying only
+      # its mode class, outcome and refusal reason (never the host or the
+      # token), to standalone-full's collector on the default network.
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
     volumes:
       - type: bind
         source: ./certs/egress-proxy

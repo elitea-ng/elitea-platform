@@ -1,0 +1,35 @@
+[package]
+name = "elitea-trace-grpc"
+description = "The one trace-context layer of the platform's Rust gRPC clients and servers (ADR-0058 section 11, E8.6a2): W3C traceparent and tracestate between the platform's own services, a span per call."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The OpenTelemetry API only, and no tonic: the layers work on `http`
+# requests, so every tonic version and every transport (TCP with mutual TLS,
+# a Unix socket) takes them, and nothing here can export a span or open a
+# connection. A process exports spans only through its own tracing setup
+# (the worker's diagnostics, the engines' `elitea-engine-sidecar` telemetry).
+[dependencies]
+http = "1.5.0"
+http-body = "1.1.0"
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
+pin-project-lite = "0.2.17"
+tower = { version = "0.5.3", default-features = false }
+tracing = "0.1.44"
+tracing-opentelemetry = { version = "0.34.0", default-features = false }
+
+[dev-dependencies]
+# The propagation test: a tonic client and server in one process, and spans
+# recorded in memory.
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "testing"] }
+prost = "0.14.4"
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "time"] }
+tokio-stream = { version = "0.1.19", default-features = false, features = ["net"] }
+tonic = { version = "0.14.6", default-features = false, features = ["channel", "codegen", "router", "server"] }
+tonic-prost = "0.14.6"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
+
+[lints]
+workspace = true

@@ -7,6 +7,7 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use elitea_trace_grpc::TraceServerLayer;
 use elitea_vector::auth::{
     Authenticator, CachePolicy, CachingIntrospector, GrpcIntrospector, unix_now,
 };
@@ -172,6 +173,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     // termination grace period).
     Server::builder()
         .max_connection_age(config.max_connection_age)
+        // A span per call (ADR-0058 section 11, E8.6a2), parented only by a
+        // caller whose client certificate the handshake verified.
+        .layer(TraceServerLayer::new(
+            elitea_vector::service::TRACED_METHODS,
+            tls::verified_client_certificate,
+        ))
         .add_service(
             VectorServiceServer::new(service)
                 .max_decoding_message_size(MAX_MESSAGE_BYTES)
