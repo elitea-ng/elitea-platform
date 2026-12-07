@@ -59,6 +59,7 @@ type PipelineDraftStore interface {
 	Create(ctx context.Context, session PipelineDraftSession) (PipelineDraftSession, error)
 	Get(ctx context.Context, projectID, userID int64, draftID string, now time.Time) (*PipelineDraftSession, error)
 	CompareAndSwap(ctx context.Context, projectID, userID int64, draftID string, expectedRevision int, nextDoc json.RawMessage, now time.Time) (*PipelineDraftSession, error)
+	CompareAndSwapWithTarget(ctx context.Context, projectID, userID int64, draftID string, expectedRevision int, nextDoc json.RawMessage, applicationID, versionID *int64, now time.Time) (*PipelineDraftSession, error)
 	SweepExpired(ctx context.Context, projectID int64, now time.Time, limit int) (int64, error)
 }
 
@@ -132,11 +133,23 @@ func (m *MemoryPipelineDraftStore) Get(_ context.Context, projectID, userID int6
 }
 
 func (m *MemoryPipelineDraftStore) CompareAndSwap(
+	ctx context.Context,
+	projectID, userID int64,
+	draftID string,
+	expectedRevision int,
+	nextDoc json.RawMessage,
+	now time.Time,
+) (*PipelineDraftSession, error) {
+	return m.CompareAndSwapWithTarget(ctx, projectID, userID, draftID, expectedRevision, nextDoc, nil, nil, now)
+}
+
+func (m *MemoryPipelineDraftStore) CompareAndSwapWithTarget(
 	_ context.Context,
 	projectID, userID int64,
 	draftID string,
 	expectedRevision int,
 	nextDoc json.RawMessage,
+	applicationID, versionID *int64,
 	now time.Time,
 ) (*PipelineDraftSession, error) {
 	id, ok := validDraftID(draftID)
@@ -160,6 +173,14 @@ func (m *MemoryPipelineDraftStore) CompareAndSwap(
 	}
 	row.Revision++
 	row.DocJSON = append(json.RawMessage(nil), nextDoc...)
+	if applicationID != nil && *applicationID > 0 {
+		v := *applicationID
+		row.ApplicationID = &v
+	}
+	if versionID != nil && *versionID > 0 {
+		v := *versionID
+		row.VersionID = &v
+	}
 	row.UpdatedAt = now.UTC()
 	row.ExpiresAt = now.UTC().Add(PipelineDraftTTL)
 	m.rows[id] = row
@@ -275,6 +296,18 @@ func (s *PostgresPipelineDraftStore) CompareAndSwap(
 	nextDoc json.RawMessage,
 	now time.Time,
 ) (*PipelineDraftSession, error) {
+	return s.CompareAndSwapWithTarget(ctx, projectID, userID, draftID, expectedRevision, nextDoc, nil, nil, now)
+}
+
+func (s *PostgresPipelineDraftStore) CompareAndSwapWithTarget(
+	ctx context.Context,
+	projectID, userID int64,
+	draftID string,
+	expectedRevision int,
+	nextDoc json.RawMessage,
+	applicationID, versionID *int64,
+	now time.Time,
+) (*PipelineDraftSession, error) {
 	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
 	if !ok {
 		return nil, errors.New("invalid project id")
@@ -292,25 +325,35 @@ func (s *PostgresPipelineDraftStore) CompareAndSwap(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if applicationID != nil && *applicationID <= 0 {
+		applicationID = nil
+	}
+	if versionID != nil && *versionID <= 0 {
+		versionID = nil
+	}
 	nowUTC := now.UTC()
 	nextExpiry := nowUTC.Add(PipelineDraftTTL)
 	updateQuery := fmt.Sprintf(`
 UPDATE %s.pipeline_draft_sessions
 SET doc_json = $1::jsonb,
     revision = revision + 1,
-    updated_at = $2,
-    expires_at = $3
-WHERE id = $4::uuid
-  AND project_id = $5
-  AND user_id = $6
-  AND revision = $7
-  AND revision < $8
-  AND expires_at > $2
+    application_id = COALESCE($2::bigint, application_id),
+    version_id = COALESCE($3::bigint, version_id),
+    updated_at = $4,
+    expires_at = $5
+WHERE id = $6::uuid
+  AND project_id = $7
+  AND user_id = $8
+  AND revision = $9
+  AND revision < $10
+  AND expires_at > $4
 RETURNING id::text, project_id, user_id, revision, doc_json, trigger_type,
           application_id, version_id, created_at, updated_at, expires_at`, schema)
 
 	updated, err := scanPipelineDraftSession(tx.QueryRow(ctx, updateQuery,
 		[]byte(nextDoc),
+		applicationID,
+		versionID,
 		nowUTC,
 		nextExpiry,
 		id,

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,10 +19,33 @@ import (
 
 type stubPipelineToolkitExecutor struct {
 	toolkits []map[string]any
+	err      error
+	status   int
 }
 
-func (s *stubPipelineToolkitExecutor) Execute(_ context.Context, _ int64, _ int64, _ internalToolkitOperation, _ map[string]any) (internalApplicationExecution, error) {
-	return jsonExecution(http.StatusOK, map[string]any{"rows": s.toolkits})
+func (s *stubPipelineToolkitExecutor) Execute(_ context.Context, _ int64, _ int64, _ internalToolkitOperation, args map[string]any) (internalApplicationExecution, error) {
+	if s.err != nil {
+		return internalApplicationExecution{}, s.err
+	}
+	if s.status >= http.StatusBadRequest {
+		return jsonExecution(s.status, map[string]any{"error": "toolkit list failed"})
+	}
+	offset := 0
+	if off, ok := integerArg(args["offset"]); ok && off > 0 {
+		offset = int(off)
+	}
+	limit := len(s.toolkits)
+	if lim, ok := integerArg(args["limit"]); ok && lim > 0 {
+		limit = int(lim)
+	}
+	if offset >= len(s.toolkits) {
+		return jsonExecution(http.StatusOK, map[string]any{"rows": []map[string]any{}})
+	}
+	end := offset + limit
+	if end > len(s.toolkits) {
+		end = len(s.toolkits)
+	}
+	return jsonExecution(http.StatusOK, map[string]any{"rows": s.toolkits[offset:end]})
 }
 
 type stubPipelineAppExecutor struct {
@@ -31,6 +55,7 @@ type stubPipelineAppExecutor struct {
 	patched      []map[string]any
 	newVersions  []map[string]any
 	instructions string
+	agentTypes   map[int64]string
 }
 
 func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ int64, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
@@ -44,14 +69,24 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ int64, _ int64, o
 		if instr == "" {
 			instr = "entry_point: step1\nstate:\n  query: str\n  out: str\nnodes:\n  - id: step1\n    type: state_modifier\n    template: \"{{ query }}\"\n    output: [out]\n    transition: END\n"
 		}
+		appID := int64(501)
+		if idArg, ok := integerArg(args["application_id"]); ok && idArg > 0 {
+			appID = idArg
+		}
+		agentType := "pipeline"
+		if s.agentTypes != nil {
+			if at, ok := s.agentTypes[appID]; ok {
+				agentType = at
+			}
+		}
 		return jsonExecution(http.StatusOK, map[string]any{
-			"id":          int64(501),
+			"id":          appID,
 			"name":        "ExistingPipe",
 			"description": "Existing pipeline",
 			"version_details": map[string]any{
 				"id":                  int64(601),
 				"name":                "base",
-				"agent_type":          "pipeline",
+				"agent_type":          agentType,
 				"instructions":        instr,
 				"instructions_sha256": instructionsSHA256(instr),
 			},
@@ -126,7 +161,8 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		},
 	}}
 
-	h := NewHandler(nil, nil, &stubPipelineStartUseCase{}, perms,
+	startStub := &stubPipelineStartUseCase{}
+	h := NewHandler(nil, nil, startStub, perms,
 		WithPipelineDraftStore(draftStore),
 		WithBuilderChangesetStore(csStore),
 		WithBuilderAuditRecorder(auditRec),
@@ -279,14 +315,18 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		t.Fatalf("expected 64-hex instructions_sha256, got %q", sha)
 	}
 
-	// 6. save_pipeline (create) -> links builder_changesets & emits audit.Event
+	// 6. save_pipeline (create) -> links builder_changesets, persists application_id/version_id on draft, & emits audit.Event
 	isErr, saveRes := call("save_pipeline", map[string]any{
 		"draft_id":          draftID,
 		"expected_revision": 4,
 		"mode":              "create",
 	})
-	if isErr || saveRes["status"] != "saved" || saveRes["application_id"] != float64(701) {
+	if isErr || saveRes["status"] != "saved" || saveRes["application_id"] != float64(701) || saveRes["version_id"] != float64(801) {
 		t.Fatalf("save_pipeline create failed: isErr=%v res=%+v", isErr, saveRes)
+	}
+	savedSess, err := draftStore.Get(context.Background(), 7, 41, draftID, time.Now().UTC())
+	if err != nil || savedSess.ApplicationID == nil || *savedSess.ApplicationID != 701 || savedSess.VersionID == nil || *savedSess.VersionID != 801 {
+		t.Fatalf("expected saved application_id=701 & version_id=801 persisted on draft session, got sess=%+v err=%v", savedSess, err)
 	}
 	csID, _ := saveRes["changeset_id"].(string)
 	cs, _ := csStore.Get(context.Background(), 7, csID)
@@ -296,6 +336,27 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 	if len(auditRec.events) != 1 || auditRec.events[0].Action != "builder_apply:pipeline:save_create" {
 		t.Fatalf("expected builder_apply audit event, got %+v", auditRec.events)
 	}
+
+	// 6b. run_pipeline(draft_id=...) without explicit application_id resolves persisted target IDs!
+	var observedTool Tool
+	h.pipelineRunHook = func(_ context.Context, _ string, _ int64, _ int64, tool Tool, _ string) map[string]any {
+		observedTool = tool
+		return map[string]any{
+			"isError": false,
+			"content": []map[string]any{{"type": "text", "text": "ETL batch completed"}},
+		}
+	}
+	isErrDraftRun, draftRunRes := call("run_pipeline", map[string]any{
+		"draft_id": draftID,
+		"task":     "Run created draft",
+	})
+	if isErrDraftRun || draftRunRes["application_id"] != float64(701) || draftRunRes["version_id"] != float64(801) || draftRunRes["output"] != "ETL batch completed" {
+		t.Fatalf("expected run_pipeline(draft_id) to resolve (701, 801) and return output, got isErr=%v res=%+v", isErrDraftRun, draftRunRes)
+	}
+	if observedTool.applicationID != 701 || observedTool.applicationVersionID != 801 {
+		t.Fatalf("expected runner to receive (701, 801), got (%d, %d)", observedTool.applicationID, observedTool.applicationVersionID)
+	}
+	h.pipelineRunHook = nil
 
 	// 7. Clone existing pipeline into a draft -> modify -> save_pipeline update_draft (creates backup version)
 	isErr, cloneRes := call("draft_pipeline_init", map[string]any{
@@ -330,7 +391,8 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	draftStore := NewMemoryPipelineDraftStore()
 	csStore := NewMemoryBuilderChangesetStore()
 	apps := &stubPipelineAppExecutor{
-		apps: []map[string]any{{"id": 501, "name": "RealAgent"}},
+		apps:       []map[string]any{{"id": 501, "name": "RealAgent"}},
+		agentTypes: map[int64]string{901: "classic"},
 	}
 	toolkits := &stubPipelineToolkitExecutor{
 		toolkits: []map[string]any{{"id": 11, "name": "real_jira"}},
@@ -425,6 +487,8 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		{"jinja_dunder_blocked", map[string]any{"id": "n1", "type": "state_modifier", "template": "{{ query.__class__ }}", "output": []any{"query"}}},
 		{"jinja_unclosed_tag", map[string]any{"id": "n1", "type": "state_modifier", "template": "{% if query %}ok", "output": []any{"query"}}},
 		{"jinja_undeclared_var", map[string]any{"id": "n1", "type": "router", "condition": "{% if missing_var %}END{% else %}END{% endif %}", "routes": []any{}}},
+		{"jinja_filter_arg_undeclared_var", map[string]any{"id": "n1", "type": "state_modifier", "template": "{{ query | default(undeclared_fallback) }}", "output": []any{"query"}}},
+		{"jinja_filter_trailing_clause_undeclared_var", map[string]any{"id": "n1", "type": "router", "condition": "{% if query | length > undeclared_limit %}END{% else %}END{% endif %}", "routes": []any{}}},
 		{"fstring_undeclared_var", map[string]any{"id": "n1", "type": "llm", "input_mapping": map[string]any{"prompt": map[string]any{"type": "fstring", "value": "Hi {ghost_var}"}}}},
 		{"code_unbalanced_brace", map[string]any{"id": "n1", "type": "code", "language": "python", "code": map[string]any{"type": "fixed", "value": "def f():\n  x = (1 + 2"}}},
 		{"hallucinated_toolkit", map[string]any{"id": "n1", "type": "toolkit", "toolkit_name": "fake_github", "tool": "list_issues"}},
@@ -555,4 +619,210 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 	if rErr, _ := callAs("41", []string{OBOOpRun}, "save_pipeline", map[string]any{"draft_id": draftID, "expected_revision": rev, "mode": "create"}); !rErr {
 		t.Fatal("OBO run-only token must refuse save_pipeline")
 	}
+
+	// 7. SEC-W4C-02: Jinja {# comment #} ignored cleanly while Python triple-quoted code strings succeed.
+	validCommentAndTripleQuote := `entry_point: mod
+state:
+  query: str
+nodes:
+  - id: mod
+    type: state_modifier
+    template: "{# {{ hidden_comment_var }} #}{{ query | trim }}"
+    output: [query]
+    transition: py
+  - id: py
+    type: code
+    language: python
+    code:
+      type: fixed
+      value: |
+        doc = """docstring with "quotes" and (unclosed [delims"""
+        alt = '''single triple with (unclosed'''
+        return {"query": state["query"]}
+    output: [query]
+    transition: END
+`
+	if _, comRes := callAs("41", nil, "validate_pipeline_yaml", map[string]any{"yaml": validCommentAndTripleQuote}); comRes["ok"] != true {
+		t.Fatalf("Jinja comment + Python triple-quoted strings should validate cleanly, got %+v", comRes)
+	}
+
+	// 8. W4C-03: save_pipeline refuses overwriting a classic agent in update_draft & new_version modes.
+	_, cInit := callAs("41", nil, "draft_pipeline_init", map[string]any{
+		"name":  "ClassicOverwriteAttempt",
+		"state": map[string]any{"query": "str"},
+	})
+	cDraftID := cInit["draft_id"].(string)
+	_, _ = callAs("41", nil, "add_or_update_nodes", map[string]any{
+		"draft_id": cDraftID, "expected_revision": 1,
+		"nodes": []any{map[string]any{"id": "step1", "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}, "transition": "END"}},
+	})
+	_, _ = callAs("41", nil, "connect_edges", map[string]any{
+		"draft_id": cDraftID, "expected_revision": 2, "entry_point": "step1", "edges": []any{},
+	})
+	for _, saveMode := range []string{"update_draft", "new_version"} {
+		clErr, clRes := callAs("41", nil, "save_pipeline", map[string]any{
+			"draft_id": cDraftID, "expected_revision": 3, "mode": saveMode, "application_id": 901, "version_id": 601,
+		})
+		if !clErr || clRes["status"] != "invalid" || !strings.Contains(fmt.Sprint(clRes["message"]), "not pipeline") {
+			t.Fatalf("expected save_pipeline(%s) on classic agent 901 to be refused, got isErr=%v %+v", saveMode, clErr, clRes)
+		}
+	}
+
+	// 9. W4C-04: connect_edges refuses raw credential material.
+	ceErr, ceRes := callAs("41", nil, "connect_edges", map[string]any{
+		"draft_id": cDraftID, "expected_revision": 3, "entry_point": "step1",
+		"edges": []any{map[string]any{"from": "step1", "to": "END", "kind": "transition", "route_key": "Authorization: Bearer sk-secret1234567890"}},
+	})
+	if !ceErr || ceRes["code"] != ErrCodeCredentialsViaForm {
+		t.Fatalf("expected connect_edges secret refusal, got isErr=%v %+v", ceErr, ceRes)
+	}
+}
+
+func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
+	draftStore := NewMemoryPipelineDraftStore()
+	csStore := NewMemoryBuilderChangesetStore()
+	apps := &stubPipelineAppExecutor{
+		apps: []map[string]any{{"id": 501, "name": "RealAgent"}},
+	}
+	// Create 150 toolkits so target toolkit #145 sits beyond limit=100!
+	manyToolkits := make([]map[string]any, 150)
+	for i := range manyToolkits {
+		manyToolkits[i] = map[string]any{"id": i + 1, "name": fmt.Sprintf("tk_%03d", i)}
+	}
+	toolkits := &stubPipelineToolkitExecutor{toolkits: manyToolkits}
+	perms := &rolePermissionResolver{permsByUser: map[string][]string{
+		"41": {
+			"models.applications.applications.list",
+			"models.applications.application.details",
+			"models.applications.applications.create",
+			"models.applications.versions.create",
+			"models.applications.version.update",
+			"models.chat.messages.create",
+		},
+	}}
+	oversizedOutput := strings.Repeat("A", maxRunPipelineOutputRunes+250)
+	startStub := &stubPipelineStartUseCase{}
+
+	h := NewHandler(nil, nil, startStub, perms,
+		WithPipelineDraftStore(draftStore),
+		WithBuilderChangesetStore(csStore),
+	)
+	h.internalApplications = apps
+	h.internalToolkits = toolkits
+	h.pipelineRunHook = func(_ context.Context, _ string, _ int64, _ int64, _ Tool, _ string) map[string]any {
+		return map[string]any{
+			"isError": false,
+			"content": []map[string]any{{"type": "text", "text": oversizedOutput}},
+		}
+	}
+
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+		})
+	})
+	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
+
+	call := func(toolName string, args map[string]any) (bool, map[string]any) {
+		payload, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+			"params": map[string]any{"name": toolName, "arguments": args},
+		})
+		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(payload))))
+	}
+
+	_, initRes := call("draft_pipeline_init", map[string]any{"name": "RacePipe", "state": map[string]any{"query": "str"}})
+	draftID := initRes["draft_id"].(string)
+
+	// Paginated toolkit lookup beyond limit=100 accepts tk_145 cleanly.
+	bErr, bRes := call("add_or_update_nodes", map[string]any{
+		"draft_id": draftID, "expected_revision": 1,
+		"nodes": []any{map[string]any{
+			"id": "call_tk", "type": "toolkit", "toolkit_name": "tk_145", "tool": "fetch", "transition": "END",
+		}},
+	})
+	if bErr || bRes["revision"] != float64(2) {
+		t.Fatalf("expected paginated toolkit tk_145 beyond 100 to succeed, got isErr=%v %+v", bErr, bRes)
+	}
+	_, _ = call("connect_edges", map[string]any{"draft_id": draftID, "expected_revision": 2, "entry_point": "call_tk", "edges": []any{}})
+
+	// Fail closed when toolkit executor errors (instead of silently passing).
+	toolkits.status = http.StatusInternalServerError
+	failErr, _ := call("add_or_update_nodes", map[string]any{
+		"draft_id": draftID, "expected_revision": 3,
+		"nodes": []any{map[string]any{
+			"id": "call_tk2", "type": "toolkit", "toolkit_name": "tk_145", "tool": "fetch", "transition": "END",
+		}},
+	})
+	if !failErr {
+		t.Fatal("expected toolkit lookup error to fail closed")
+	}
+	toolkits.status = 0
+
+	// SEC-W4C-01: Concurrent 8-goroutine save_pipeline at expected_revision=3 -> exactly 1 created, 7 conflicts!
+	var wins atomic.Int32
+	var conflicts atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			isErr, res := call("save_pipeline", map[string]any{
+				"draft_id": draftID, "expected_revision": 3, "mode": "create",
+			})
+			if !isErr && res["status"] == "saved" {
+				wins.Add(1)
+			} else if isErr && res["status"] == "conflict" {
+				conflicts.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if wins.Load() != 1 || conflicts.Load() != 7 || len(apps.created) != 1 {
+		t.Fatalf("expected exactly 1 save win, 7 conflicts, 1 created app; got wins=%d conflicts=%d created=%d", wins.Load(), conflicts.Load(), len(apps.created))
+	}
+
+	// W4C-04: run_pipeline output truncation bound on draft_id run.
+	runErr, runRes := call("run_pipeline", map[string]any{"draft_id": draftID, "task": "run oversized"})
+	if runErr || runRes["status"] != "completed" || runRes["truncated"] != true {
+		t.Fatalf("expected completed truncated run_pipeline response, got isErr=%v %+v", runErr, runRes)
+	}
+	outStr, _ := runRes["output"].(string)
+	if len([]rune(outStr)) > maxRunPipelineOutputRunes {
+		t.Fatalf("run_pipeline output exceeded %d runes: %d", maxRunPipelineOutputRunes, len([]rune(outStr)))
+	}
+
+	// SEC-W4C-01: post-save CAS failure is explicitly surfaced (never discarded).
+	h.pipelineDrafts = &failingTargetCASStore{PipelineDraftStore: draftStore}
+	_, initRes2 := call("draft_pipeline_init", map[string]any{"name": "CASFailPipe", "state": map[string]any{"query": "str"}})
+	d2 := initRes2["draft_id"].(string)
+	_, _ = call("add_or_update_nodes", map[string]any{
+		"draft_id": d2, "expected_revision": 1,
+		"nodes": []any{map[string]any{"id": "step1", "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}, "transition": "END"}},
+	})
+	_, _ = call("connect_edges", map[string]any{"draft_id": d2, "expected_revision": 2, "entry_point": "step1", "edges": []any{}})
+	casFailErr, casFailRes := call("save_pipeline", map[string]any{"draft_id": d2, "expected_revision": 3, "mode": "create"})
+	if !casFailErr || casFailRes["status"] != "conflict" {
+		t.Fatalf("expected post-save CAS error to surface explicitly as conflict, got isErr=%v %+v", casFailErr, casFailRes)
+	}
+}
+
+type failingTargetCASStore struct {
+	PipelineDraftStore
+}
+
+func (f *failingTargetCASStore) CompareAndSwapWithTarget(
+	ctx context.Context,
+	projectID, userID int64,
+	draftID string,
+	expectedRevision int,
+	nextDoc json.RawMessage,
+	applicationID, versionID *int64,
+	now time.Time,
+) (*PipelineDraftSession, error) {
+	if applicationID != nil || versionID != nil {
+		return nil, ErrDraftRevisionConflict
+	}
+	return f.PipelineDraftStore.CompareAndSwapWithTarget(ctx, projectID, userID, draftID, expectedRevision, nextDoc, applicationID, versionID, now)
 }

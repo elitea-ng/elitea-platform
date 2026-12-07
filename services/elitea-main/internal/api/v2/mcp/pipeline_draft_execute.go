@@ -21,6 +21,9 @@ import (
 
 const (
 	maxAddOrUpdateNodesResponseChars = 1480
+	maxLookupPageSize                = 100
+	maxLookupPages                   = 20
+	maxRunPipelineOutputRunes        = 16 * 1024
 )
 
 func (h *Handler) executeGetPipelineDocs(actorPermissions []string, args map[string]any) (internalApplicationExecution, error) {
@@ -367,14 +370,6 @@ func (h *Handler) executeAddOrUpdateNodes(
 			}
 		}
 
-		// Lazily fetch visible project toolkits & apps only if batch references them.
-		var projectToolkits []map[string]any
-		var toolkitsLoaded bool
-		var toolkitsErr error
-		var projectApps []map[string]any
-		var appsLoaded bool
-		var appsErr error
-
 		for _, n := range batchMap {
 			id, _ := n["id"].(string)
 			nt, _ := n["type"].(string)
@@ -391,24 +386,17 @@ func (h *Handler) executeAddOrUpdateNodes(
 			tempReport := PipelineValidationReport{OK: true}
 			validateSingleNodeSemantics(id, nt, n, allNodesMap, fanoutOwned[id], localVars, stateReducers, doc.Name, sess.ApplicationID, true, &tempReport)
 			for _, iss := range tempReport.Errors {
-				// During batch add_or_update_nodes before connect_edges, allow deferred target nodes
-				// when a node references a node not yet added or allows empty routes on decision/router/map/parallel?
-				// Wait: `map` / `parallel` / `decision` / `router` without targets should only fail missing targets
-				// if non-empty target doesn't exist; wait—if a user adds worker node in the same batch it IS in allNodesMap!
-				// If they add `map` before `worker`, defer R_EDGE_TARGET_MISSING until connect_edges if they haven't wired edges yet?
-				// Even better: require worker/branch targets to exist if specified, or add worker in same/prior batch!
 				batchErrors = append(batchErrors, iss.Message)
 			}
 
-			// Verify referenced toolkit_name / agent tool against actual project resources (no hallucinated IDs).
+			// Verify referenced toolkit_name / agent tool against actual project resources (fail-closed + paginated).
 			if nt == "toolkit" || nt == "mcp" {
 				tkName, _ := n["toolkit_name"].(string)
 				if tkName != "" && (h.internalToolkits != nil || h.pool != nil) {
-					if !toolkitsLoaded {
-						projectToolkits, toolkitsErr = h.findToolkits(ctx, projectID, actorID, "", 100)
-						toolkitsLoaded = true
-					}
-					if toolkitsErr == nil && !projectToolkitExists(tkName, projectToolkits) {
+					exists, tkErr := h.verifyProjectToolkitExists(ctx, projectID, actorID, tkName)
+					if tkErr != nil {
+						batchErrors = append(batchErrors, fmt.Sprintf("node %q could not verify toolkit_name %q: %v", id, tkName, tkErr))
+					} else if !exists {
 						batchErrors = append(batchErrors, fmt.Sprintf("node %q references unknown toolkit_name %q; call builder_find('toolkit') first", id, tkName))
 					}
 				}
@@ -416,19 +404,10 @@ func (h *Handler) executeAddOrUpdateNodes(
 			if nt == "agent" {
 				toolAlias, _ := n["tool"].(string)
 				if toolAlias != "" && h.internalApplications != nil {
-					if !appsLoaded {
-						agentsList, errA := h.findApplications(ctx, projectID, actorID, "agent", "", 100)
-						pipesList, errP := h.findApplications(ctx, projectID, actorID, "pipeline", "", 100)
-						if errA != nil {
-							appsErr = errA
-						} else if errP != nil {
-							appsErr = errP
-						} else {
-							projectApps = append(agentsList, pipesList...)
-						}
-						appsLoaded = true
-					}
-					if appsErr == nil && !projectApplicationExists(toolAlias, projectApps) {
+					exists, appErr := h.verifyProjectApplicationExists(ctx, projectID, actorID, toolAlias)
+					if appErr != nil {
+						batchErrors = append(batchErrors, fmt.Sprintf("node %q could not verify agent/pipeline %q: %v", id, toolAlias, appErr))
+					} else if !exists {
 						batchErrors = append(batchErrors, fmt.Sprintf("node %q references unknown agent/pipeline %q; call builder_find('agent'|'pipeline') first", id, toolAlias))
 					}
 				}
@@ -504,6 +483,72 @@ func boundedStringsList(in []string, maxItems, maxRunes int) []string {
 	return out
 }
 
+func (h *Handler) verifyProjectToolkitExists(ctx context.Context, projectID, actorID int64, tkName string) (bool, error) {
+	rows, err := h.findToolkitsPage(ctx, projectID, actorID, tkName, maxLookupPageSize, 0, true)
+	if err != nil {
+		return false, err
+	}
+	if projectToolkitExists(tkName, rows) {
+		return true, nil
+	}
+	seen := make(map[string]struct{}, maxLookupPageSize)
+	for p := 0; p < maxLookupPages; p++ {
+		page, pageErr := h.findToolkitsPage(ctx, projectID, actorID, "", maxLookupPageSize, p*maxLookupPageSize, true)
+		if pageErr != nil {
+			return false, pageErr
+		}
+		if projectToolkitExists(tkName, page) {
+			return true, nil
+		}
+		newRows := 0
+		for _, row := range page {
+			key := fmt.Sprintf("%v|%v", row["id"], row["name"])
+			if _, dup := seen[key]; !dup {
+				seen[key] = struct{}{}
+				newRows++
+			}
+		}
+		if len(page) < maxLookupPageSize || newRows == 0 {
+			break
+		}
+	}
+	return false, nil
+}
+
+func (h *Handler) verifyProjectApplicationExists(ctx context.Context, projectID, actorID int64, alias string) (bool, error) {
+	for _, entityType := range []string{"agent", "pipeline"} {
+		rows, err := h.findApplicationsPage(ctx, projectID, actorID, entityType, alias, maxLookupPageSize, 0, true)
+		if err != nil {
+			return false, err
+		}
+		if projectApplicationExists(alias, rows) {
+			return true, nil
+		}
+		seen := make(map[string]struct{}, maxLookupPageSize)
+		for p := 0; p < maxLookupPages; p++ {
+			page, pageErr := h.findApplicationsPage(ctx, projectID, actorID, entityType, "", maxLookupPageSize, p*maxLookupPageSize, true)
+			if pageErr != nil {
+				return false, pageErr
+			}
+			if projectApplicationExists(alias, page) {
+				return true, nil
+			}
+			newRows := 0
+			for _, row := range page {
+				key := fmt.Sprintf("%v|%v", row["id"], row["name"])
+				if _, dup := seen[key]; !dup {
+					seen[key] = struct{}{}
+					newRows++
+				}
+			}
+			if len(page) < maxLookupPageSize || newRows == 0 {
+				break
+			}
+		}
+	}
+	return false, nil
+}
+
 func projectToolkitExists(toolkitName string, toolkits []map[string]any) bool {
 	targetKey := normalizeLegacyKey(toolkitName)
 	for _, tk := range toolkits {
@@ -549,6 +594,14 @@ func (h *Handler) executeConnectEdges(
 ) (internalApplicationExecution, error) {
 	if h.pipelineDrafts == nil {
 		return internalApplicationExecution{}, errors.New("pipeline draft store unavailable")
+	}
+	if field, smuggled := ContainsCredentialMaterial(args); smuggled {
+		return jsonExecution(http.StatusForbidden, map[string]any{
+			"status":  "refused",
+			"code":    ErrCodeCredentialsViaForm,
+			"field":   field,
+			"message": "Credentials are entered by the user in the credential form (use {{secret.NAME}} references), never passed to connect_edges.",
+		})
 	}
 	draftID, _ := args["draft_id"].(string)
 	expectedRev64, okRev := integerArg(args["expected_revision"])
@@ -968,7 +1021,7 @@ func (h *Handler) executeSavePipeline(
 	var snapEntityID *int64
 	var snapVersionID *int64
 
-	if mode == "update_draft" {
+	if mode == "update_draft" || mode == "new_version" {
 		snap, status, err := h.readBuilderState(ctx, projectID, actorID, "pipeline", targetAppID, targetVerID, "")
 		if err != nil {
 			return internalApplicationExecution{}, err
@@ -976,24 +1029,42 @@ func (h *Handler) executeSavePipeline(
 		if status != http.StatusOK {
 			return jsonExecution(status, snap.ErrorBody)
 		}
-		beforeState = snap.State
-		rawSHA = snap.RawSHA
-		if doc.BaseRawSHA != "" && rawSHA != "" && !strings.EqualFold(doc.BaseRawSHA, rawSHA) {
-			return jsonExecution(http.StatusConflict, map[string]any{
-				"status":           "conflict",
-				"message":          "Target pipeline instructions changed externally since draft init.",
-				"current_revision": snap.Revision,
+		if agentType, _ := snap.State["agent_type"].(string); agentType != "" && agentType != "pipeline" {
+			return jsonExecution(http.StatusBadRequest, map[string]any{
+				"status":  "invalid",
+				"message": fmt.Sprintf("application %d is of agent_type %q, not pipeline", targetAppID, agentType),
 			})
 		}
-		snapEntityID = snap.EntityID
-		snapVersionID = snap.VersionID
-		if snapVersionID == nil {
-			return internalNotificationBadRequest("could not resolve target version_id")
+		if mode == "update_draft" {
+			beforeState = snap.State
+			rawSHA = snap.RawSHA
+			if doc.BaseRawSHA != "" && rawSHA != "" && !strings.EqualFold(doc.BaseRawSHA, rawSHA) {
+				return jsonExecution(http.StatusConflict, map[string]any{
+					"status":           "conflict",
+					"message":          "Target pipeline instructions changed externally since draft init.",
+					"current_revision": snap.Revision,
+				})
+			}
+			snapEntityID = snap.EntityID
+			snapVersionID = snap.VersionID
+			if snapVersionID == nil {
+				return internalNotificationBadRequest("could not resolve target version_id")
+			}
+		} else {
+			snapEntityID = appIDPtr
+			snapVersionID = verIDPtr
 		}
 	} else if appIDPtr != nil {
 		snapEntityID = appIDPtr
 		snapVersionID = verIDPtr
 	}
+
+	// Pre-mutation atomic CAS on draft session serializes concurrent save_pipeline calls on expected_revision.
+	claimedSess, casClaimErr := h.pipelineDrafts.CompareAndSwap(ctx, projectID, actorID, sess.ID, int(expectedRev64), sess.DocJSON, now)
+	if casClaimErr != nil {
+		return draftStoreErrorExecution(casClaimErr)
+	}
+	sess = claimedSess
 
 	beforeRaw, _ := json.Marshal(beforeState)
 	afterRaw, _ := json.Marshal(afterState)
@@ -1001,27 +1072,32 @@ func (h *Handler) executeSavePipeline(
 	if err != nil {
 		return internalApplicationExecution{}, err
 	}
-	csID, err := newChangesetID()
-	if err != nil {
-		return internalApplicationExecution{}, err
-	}
-	cs, err := h.builderChangesets.Put(ctx, BuilderChangeset{
-		ID:          csID,
-		ProjectID:   projectID,
-		UserID:      actorID,
-		Fingerprint: fp,
-		EntityType:  "pipeline",
-		Op:          "save_" + mode,
-		EntityID:    snapEntityID,
-		VersionID:   snapVersionID,
-		BeforeJSON:  beforeRaw,
-		AfterJSON:   afterRaw,
-		RawSHA:      rawSHA,
-		CreatedAt:   now,
-		ExpiresAt:   now.Add(BuilderChangesetTTL),
-	})
-	if err != nil {
-		return internalApplicationExecution{}, err
+	var cs BuilderChangeset
+	if existingCS, findErr := h.builderChangesets.FindPendingByFingerprint(ctx, projectID, actorID, fp, now); findErr == nil && existingCS != nil {
+		cs = *existingCS
+	} else {
+		csID, err := newChangesetID()
+		if err != nil {
+			return internalApplicationExecution{}, err
+		}
+		cs, err = h.builderChangesets.Put(ctx, BuilderChangeset{
+			ID:          csID,
+			ProjectID:   projectID,
+			UserID:      actorID,
+			Fingerprint: fp,
+			EntityType:  "pipeline",
+			Op:          "save_" + mode,
+			EntityID:    snapEntityID,
+			VersionID:   snapVersionID,
+			BeforeJSON:  beforeRaw,
+			AfterJSON:   afterRaw,
+			RawSHA:      rawSHA,
+			CreatedAt:   now,
+			ExpiresAt:   now.Add(BuilderChangesetTTL),
+		})
+		if err != nil {
+			return internalApplicationExecution{}, err
+		}
 	}
 	claimed, err := h.builderChangesets.ClaimApply(ctx, projectID, actorID, cs.ID, now)
 	if err != nil {
@@ -1148,13 +1224,28 @@ func (h *Handler) executeSavePipeline(
 		})
 	}
 
-	// Update draft BaseRawSHA via CAS so subsequent edits in the same draft session don't trip optimistic lock.
-	doc.BaseRawSHA = report.InstructionsSHA256
-	if updatedBytes, mErr := json.Marshal(&doc); mErr == nil {
-		if swapped, casErr := h.pipelineDrafts.CompareAndSwap(ctx, projectID, actorID, sess.ID, sess.Revision, updatedBytes, time.Now().UTC()); casErr == nil {
-			sess = swapped
-		}
+	// Persist BaseRawSHA and saved application_id/version_id onto pipeline_draft_sessions via CAS.
+	var savedAppPtr, savedVerPtr *int64
+	if savedAppID > 0 {
+		v := savedAppID
+		savedAppPtr = &v
 	}
+	if savedVerID > 0 {
+		v := savedVerID
+		savedVerPtr = &v
+	}
+	doc.BaseRawSHA = report.InstructionsSHA256
+	updatedBytes, mErr := json.Marshal(&doc)
+	if mErr != nil {
+		return internalApplicationExecution{}, mErr
+	}
+	swapped, casErr := h.pipelineDrafts.CompareAndSwapWithTarget(
+		ctx, projectID, actorID, sess.ID, sess.Revision, updatedBytes, savedAppPtr, savedVerPtr, time.Now().UTC(),
+	)
+	if casErr != nil {
+		return draftStoreErrorExecution(casErr)
+	}
+	sess = swapped
 
 	resp := map[string]any{
 		"status":              "saved",
@@ -1265,17 +1356,23 @@ func (h *Handler) executeRunPipeline(
 		return internalNotificationBadRequest("invalid project id")
 	}
 
-	outcome := h.runAgentToolWithObserver(ctx, schema, projectID, actorID, Tool{
+	var outcome map[string]any
+	tool := Tool{
 		Name:                 appName,
 		applicationID:        appID,
 		applicationVersionID: *snap.VersionID,
-	}, task, nil)
+	}
+	if h.pipelineRunHook != nil {
+		outcome = h.pipelineRunHook(ctx, schema, projectID, actorID, tool, task)
+	} else {
+		outcome = h.runAgentToolWithObserver(ctx, schema, projectID, actorID, tool, task, nil)
+	}
 
 	if outcome["isError"] == true {
 		msg := ToolExecutionUnavailableReason
 		if content, ok := outcome["content"].([]map[string]any); ok && len(content) > 0 {
 			if text, _ := content[0]["text"].(string); text != "" {
-				msg = text
+				msg = truncateUTF8(text, maxRunPipelineOutputRunes)
 			}
 		}
 		return jsonExecution(http.StatusUnprocessableEntity, map[string]any{
@@ -1289,12 +1386,20 @@ func (h *Handler) executeRunPipeline(
 	if content, ok := outcome["content"].([]map[string]any); ok && len(content) > 0 {
 		outputText, _ = content[0]["text"].(string)
 	}
-	return jsonExecution(http.StatusOK, map[string]any{
+	truncated := len([]rune(outputText)) > maxRunPipelineOutputRunes
+	if truncated {
+		outputText = truncateUTF8(outputText, maxRunPipelineOutputRunes)
+	}
+	resp := map[string]any{
 		"status":         "completed",
 		"application_id": appID,
 		"version_id":     *snap.VersionID,
 		"output":         outputText,
-	})
+	}
+	if truncated {
+		resp["truncated"] = true
+	}
+	return jsonExecution(http.StatusOK, resp)
 }
 
 func draftStoreErrorExecution(err error) (internalApplicationExecution, error) {

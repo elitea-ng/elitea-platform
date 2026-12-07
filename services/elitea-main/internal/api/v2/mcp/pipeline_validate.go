@@ -35,6 +35,7 @@ var (
 	fstringVarPattern       = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 	jinjaTagNamePattern     = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)`)
 	jinjaIdentPattern       = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\b`)
+	jinjaFilterCallPattern  = regexp.MustCompile(`\|\s*[A-Za-z_][A-Za-z0-9_]*`)
 )
 
 // PipelineDraftDoc is the canonical JSON document stored in `pipeline_draft_sessions.doc_json`.
@@ -598,12 +599,29 @@ func validateCodeSyntax(language, src string) string {
 	default:
 		return fmt.Sprintf("unsupported code language %q (use python, javascript, typescript, or rust)", language)
 	}
-	// Check balanced (), [], {} outside single/double quotes and line comments.
+	// Check balanced (), [], {} outside single/double/triple quotes and line comments.
 	var stack []byte
 	var quote byte
+	var tripleQuote byte
 	escaped := false
+	isPython := language == "" || language == "python"
 	for i := 0; i < len(src); i++ {
 		ch := src[i]
+		if tripleQuote != 0 {
+			if escaped {
+				escaped = false
+				continue
+			}
+			if ch == '\\' {
+				escaped = true
+				continue
+			}
+			if ch == tripleQuote && i+2 < len(src) && src[i+1] == tripleQuote && src[i+2] == tripleQuote {
+				tripleQuote = 0
+				i += 2
+			}
+			continue
+		}
 		if quote != 0 {
 			if escaped {
 				escaped = false
@@ -618,7 +636,7 @@ func validateCodeSyntax(language, src string) string {
 			}
 			continue
 		}
-		if (language == "" || language == "python") && ch == '#' {
+		if isPython && ch == '#' {
 			nl := strings.IndexByte(src[i:], '\n')
 			if nl < 0 {
 				break
@@ -636,8 +654,12 @@ func validateCodeSyntax(language, src string) string {
 		}
 		switch ch {
 		case '\'', '"':
-			// Skip Python triple-quote blocks cleanly by consuming matching quote pairs
-			quote = ch
+			if isPython && i+2 < len(src) && src[i+1] == ch && src[i+2] == ch {
+				tripleQuote = ch
+				i += 2
+			} else {
+				quote = ch
+			}
 		case '(', '[', '{':
 			stack = append(stack, ch)
 		case ')', ']', '}':
@@ -650,6 +672,12 @@ func validateCodeSyntax(language, src string) string {
 			}
 			stack = stack[:len(stack)-1]
 		}
+	}
+	if tripleQuote != 0 {
+		return "unclosed triple-quoted string literal in code"
+	}
+	if quote != 0 {
+		return "unclosed string literal in code"
 	}
 	if len(stack) > 0 {
 		return fmt.Sprintf("unclosed delimiter %q in code", stack[len(stack)-1])
@@ -1198,6 +1226,13 @@ func validateJinjaInputVars(nodeID, field, tmpl string, knownVars map[string]str
 		case '%':
 			closeMarker = "%}"
 			isStmt = true
+		case '#':
+			closeIdx := strings.Index(tmpl[pos+2:], "#}")
+			if closeIdx < 0 {
+				return
+			}
+			i = pos + 2 + closeIdx + 2
+			continue
 		default:
 			i = pos + 1
 			continue
@@ -1222,10 +1257,9 @@ func validateJinjaInputVars(nodeID, field, tmpl string, knownVars map[string]str
 				}
 			}
 		}
-		expr := stripQuotedStrings(rawExpr)
-		if pipeIdx := strings.IndexByte(expr, '|'); pipeIdx >= 0 {
-			expr = expr[:pipeIdx]
-		}
+		// Strip quoted string literals first, then strip only Jinja filter names (`| filter`)
+		// while preserving filter arguments and trailing boolean/comparison expressions.
+		expr := jinjaFilterCallPattern.ReplaceAllString(stripQuotedStrings(rawExpr), " ")
 		for _, m := range jinjaIdentPattern.FindAllStringSubmatchIndex(expr, -1) {
 			name := expr[m[2]:m[3]]
 			if m[2] > 0 && expr[m[2]-1] == '.' {

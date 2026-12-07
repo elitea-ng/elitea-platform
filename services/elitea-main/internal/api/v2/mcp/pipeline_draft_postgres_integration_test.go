@@ -71,6 +71,17 @@ func TestPostgresPipelineDraftSessionsCASAndTTLSweep(t *testing.T) {
 		t.Fatalf("expected 1 CAS win and 7 conflicts, got wins=%d conflicts=%d", wins.Load(), conflicts.Load())
 	}
 
+	appID := int64(701)
+	verID := int64(801)
+	swappedTarget, err := store.CompareAndSwapWithTarget(
+		ctx, 1, 41, draftID, 2,
+		json.RawMessage(`{"name":"PGPipe","trigger":"chat","state":{},"nodes":[{"id":"n1","type":"state_modifier"}]}`),
+		&appID, &verID, now.Add(2*time.Second),
+	)
+	if err != nil || swappedTarget.Revision != 3 || swappedTarget.ApplicationID == nil || *swappedTarget.ApplicationID != appID || swappedTarget.VersionID == nil || *swappedTarget.VersionID != verID {
+		t.Fatalf("expected CompareAndSwapWithTarget to persist application_id=%d version_id=%d rev=3, got sess=%+v err=%v", appID, verID, swappedTarget, err)
+	}
+
 	// Expired draft sessions are swept in bounded batches without removing active drafts.
 	expiredID := uuid.NewString()
 	_, err = store.Create(ctx, mcp.PipelineDraftSession{

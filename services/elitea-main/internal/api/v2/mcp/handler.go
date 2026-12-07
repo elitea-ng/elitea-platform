@@ -245,6 +245,7 @@ type Handler struct {
 	pipelineDrafts    PipelineDraftStore
 	builderAudit      audit.Recorder
 	builderSessions   builderSessionTracker
+	pipelineRunHook   func(context.Context, string, int64, int64, Tool, string) map[string]any
 }
 
 // Option configures an MCP handler without weakening the required constructor
