@@ -64,6 +64,12 @@ export interface TurnError {
   /** The run cap a `CAP_REACHED` failure stopped at, when the server named it. */
   cap?: string;
   /**
+   * The server's support reference of the request the failure came with
+   * (ADR-0058 E8.13c): the refused request's `X-Elitea-Support-Ref`, or, for
+   * a failure frame, the response that opened the stream. Display only.
+   */
+  supportRef?: string;
+  /**
    * The blocked notice of the failure (client contract 1.72), shown at once:
    * the failure frame's `response_metadata.blocked_notice`, or the cap stop.
    * It has no reference yet; the route's notice of its kind adds it.

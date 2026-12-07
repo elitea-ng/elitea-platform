@@ -94,4 +94,8 @@ describe('a refused cloud answer (ADR-0058 E6.4)', () => {
     expect(error?.execution_id).toBe('task-9');
     expect(error?.message).toBe('refused by entry-x');
   });
+
+  it('names no task or thread id as a support reference: they name no request in the logs (ADR-0058 E8.13b)', () => {
+    expect(turnViewOf(failed({ taskId: 'task-9', threadId: 'thread-1' })).error).not.toHaveProperty('support_ref');
+  });
 });

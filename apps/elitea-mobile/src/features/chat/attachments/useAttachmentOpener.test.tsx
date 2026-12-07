@@ -7,6 +7,7 @@ import type { ChatAttachment } from '@/features/chat/messageModel';
 
 jest.mock('expo-file-system', () => ({ File: jest.fn(), Directory: jest.fn(), Paths: { cache: 'file:///cache' } }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'r' }));
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const PDF = new TextEncoder().encode('%PDF-1.7');
@@ -25,6 +26,7 @@ function harness(bytes: Uint8Array | Error) {
   const deleted: string[] = [];
   const previewed: string[] = [];
   const alerts: string[] = [];
+  const supportRefs: (string | undefined)[] = [];
   const deps = {
     download: jest.fn(async () => {
       if (bytes instanceof Error) throw bytes;
@@ -36,9 +38,12 @@ function harness(bytes: Uint8Array | Error) {
       return { uri, delete: () => deleted.push(uri) };
     }),
     preview: jest.fn(async (uri: string) => void previewed.push(uri)),
-    alert: (message: string) => alerts.push(message),
+    alert: (message: string, supportRef: string | undefined) => {
+      alerts.push(message);
+      supportRefs.push(supportRef);
+    },
   };
-  return { deps, written, deleted, previewed, alerts };
+  return { deps, written, deleted, previewed, alerts, supportRefs };
 }
 
 describe('useAttachmentOpener', () => {
@@ -70,8 +75,17 @@ describe('useAttachmentOpener', () => {
     const { result } = await renderHook(() => useAttachmentOpener(7, CONV, h.deps));
     await act(async () => result.current.open(attachment('a.pdf')));
     expect(h.alerts).toEqual(["You don't have access to download this file."]);
+    expect(h.supportRefs).toEqual([undefined]);
     expect(h.written).toEqual([]);
     expect(result.current.opening).toBeNull();
+  });
+
+  it("passes the refused download's support reference to the alert (ADR-0058 E8.13c)", async () => {
+    const h = harness(new DownloadError('unreachable', 'sr-dl-1'));
+    const { result } = await renderHook(() => useAttachmentOpener(7, CONV, h.deps));
+    await act(async () => result.current.open(attachment('a.pdf')));
+    expect(h.alerts).toEqual(["The workspace didn't answer. Try again."]);
+    expect(h.supportRefs).toEqual(['sr-dl-1']);
   });
 
   function fakeAppState() {

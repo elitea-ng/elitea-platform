@@ -37,6 +37,13 @@ export class ApiError extends Error {
   readonly reason?: SessionInvalidReason;
   /** Parsed `Retry-After`, in milliseconds. */
   readonly retryAfterMs?: number;
+  /**
+   * The server's support reference of the request that failed (ADR-0058
+   * E8.13c): the `X-Elitea-Support-Ref` header, else the body's `support_ref`.
+   * Display only: shown with a Copy action, never logged or sent anywhere.
+   * Absent when no answer arrived (a network failure has none).
+   */
+  readonly supportRef?: string;
 
   constructor(
     kind: ApiErrorKind,
@@ -46,6 +53,7 @@ export class ApiError extends Error {
       code?: string;
       reason?: SessionInvalidReason;
       retryAfterMs?: number;
+      supportRef?: string;
       cause?: unknown;
     } = {},
   ) {
@@ -56,7 +64,47 @@ export class ApiError extends Error {
     this.code = details.code;
     this.reason = details.reason;
     this.retryAfterMs = details.retryAfterMs;
+    this.supportRef = details.supportRef;
   }
+}
+
+/** The header every answer of the platform names its request with (ADR-0058 §11). */
+export const SUPPORT_REF_HEADER = 'X-Elitea-Support-Ref';
+const MAX_SUPPORT_REF_LENGTH = 128;
+const SAFE_SUPPORT_REF = /^[A-Za-z0-9_.:-]+$/;
+
+/** `value` when it can be shown and copied as a reference: a plain identifier of at most 128 characters. */
+export function safeSupportRef(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (trimmed === '' || trimmed.length > MAX_SUPPORT_REF_LENGTH || !SAFE_SUPPORT_REF.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+/**
+ * The support reference of an answer: its `X-Elitea-Support-Ref` header (a
+ * 5xx from a proxy in front of the platform has no JSON body, but the header
+ * still names the request the platform answered), else the body's
+ * `support_ref`. Undefined when neither is a plain identifier.
+ */
+export function supportRefOf(response: { headers: Pick<Headers, 'get'> }, body?: unknown): string | undefined {
+  const header = safeSupportRef(response.headers.get(SUPPORT_REF_HEADER));
+  if (header !== undefined) return header;
+  if (body !== null && typeof body === 'object' && 'support_ref' in body) {
+    return safeSupportRef((body as { support_ref: unknown }).support_ref);
+  }
+  return undefined;
+}
+
+/** The line a person reads a support reference in, with the web's wording ("Support ref: …"). */
+export function supportRefLine(supportRef: string): string {
+  return `Support ref: ${supportRef}`;
+}
+
+/** The support reference a thrown failure carries (an `ApiError`, or an error that keeps one), if any. */
+export function supportRefOfError(error: unknown): string | undefined {
+  if (error === null || typeof error !== 'object' || !('supportRef' in error)) return undefined;
+  return safeSupportRef((error as { supportRef: unknown }).supportRef);
 }
 
 export function isApiError(value: unknown): value is ApiError {
@@ -95,5 +143,6 @@ export async function unwrap<T>(
     status: response.status,
     code: errorCodeOf(error),
     retryAfterMs: parseRetryAfter(response.headers.get('Retry-After')),
+    supportRef: supportRefOf(response, error),
   });
 }
