@@ -832,3 +832,30 @@ The envelope and the built-in preamble are always on. The rule is in **Configura
 
 - Give each production agent its risk tier, so the rule applies to the agents that need it.
 - Train the people who approve to read the arguments of the call, not only its name.
+
+## Desktop assembler key
+
+### The risk
+
+A Local work turn of the desktop app calls the gateway itself, so the gateway reads every part of it as the caller's own text (see [Untrusted content at the gateway](#untrusted-content-at-the-gateway)). To trust the desktop as an assembler later, Elitea first needs a way to tell a request that the desktop app built from one any other program sent with the same session.
+
+### What is enforced
+
+Each desktop device can register one Ed25519 public key, its **assembler key** (ADR-0058 section 3). The private half stays on the device.
+
+- **Registration.** The desktop app calls `PUT /api/v2/auth/native/devices/{device_id}/assembler_key` with the public key and a signature by the key over the device id and the key, which proves it holds the private half. Only the device's own session may call it: a personal access token or a browser session is refused (403 `assembler_key_native_session_required`), a mobile device is refused (403 `assembler_key_desktop_only`), and any other device, the caller's own other devices included, answers 404 as if it did not exist. A second registration replaces the key at once; there is one key per device and no history.
+- **Reading.** `GET` on the same address answers the key id (the first 8 bytes of the key's SHA-256, in hexadecimal) and when it was registered, never the key. Nobody else can read it.
+- **Removal.** Revoking the device deletes its key in the same step: a revocation by the person or an administrator, a refresh token that was used twice, sign-out, deactivating the person, and the idle expiry of the device's session.
+- **Audit.** Each registration writes an audit event that names the device and the key id, never the key.
+
+The gateway does not yet check a signature with this key, so registering one changes no request. The desktop app registers its key in a later release, which is also when the gateway starts to use it.
+
+### Evidence
+
+- The audit events `Native device assembler key registered` and `Native device assembler key replaced`, with the key id.
+- The device's row in the native session store; the key row goes with it.
+
+### Customer responsibility
+
+- The key proves that a request came from a program that holds the device's private key, and no more. A program the person runs on the same device, with the same access to where the key is kept, can sign too. How the desktop app keeps the key (the operating system's key store, and on macOS the app's own access group) is the limit of what the key proves.
+- Revoke a device you no longer trust: that removes its key as well as its session.

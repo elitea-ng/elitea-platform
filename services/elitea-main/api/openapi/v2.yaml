@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.80"
+  x-elitea-client-contract: "1.83"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -25228,6 +25228,124 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/NativeDevice'
+    NativeAssemblerKeyRegistration:
+      type: object
+      description: >-
+        A desktop assembler key registration (ADR-0058 E9.10a). NOTE(W2):
+        internal/api/nativeauth/assembler_key.go:48.
+      required: [public_key, proof]
+      additionalProperties: false
+      properties:
+        public_key:
+          type: string
+          description: The 32-byte Ed25519 public key, base64url (padding optional).
+        proof:
+          type: string
+          description: >-
+            The Ed25519 signature (64 bytes, base64url) by the key over
+            `elitea-assembler-key-v1`, the device id in lower case and the
+            key as unpadded base64url, joined by newlines.
+    NativeAssemblerKey:
+      type: object
+      description: >-
+        A device's assembler key, by id only. NOTE(W2):
+        internal/api/nativeauth/assembler_key.go:54.
+      required: [key_id, registered_at]
+      properties:
+        key_id:
+          type: string
+          pattern: '^[0-9a-f]{16}$'
+          description: The hex of the first 8 bytes of SHA-256 of the key.
+        registered_at: { type: string, format: date-time }
+        replaced:
+          type: boolean
+          description: A registration replaced the device's previous key (PUT only; absent otherwise).
+    ClientErrorReport:
+      type: object
+      description: >-
+        A client error report (ADR-0058 decision 12): no conversation
+        content, no path below the home directory, no screenshot. Members
+        outside this shape are ignored. NOTE(W2):
+        internal/api/v2/telemetry/report.go:52.
+      required: [error_class, message, app_version, platform]
+      properties:
+        error_class: { type: string, maxLength: 128 }
+        message:
+          type: string
+          maxLength: 1024
+          description: The error message after the client's scrubbing, at most 1 KiB.
+        stack:
+          type: string
+          maxLength: 8192
+          description: The stack, symbolicated where possible, at most 8 KiB.
+        app_version: { type: string, maxLength: 64 }
+        platform:
+          type: string
+          description: The client platform (web, macos, windows, linux, ios, android), lower case.
+        os_version: { type: string, maxLength: 64 }
+        route:
+          type: string
+          maxLength: 256
+          description: >-
+            The route template of the page (`/chat/:conversationId`), never a
+            full URL; a value that is not template-shaped is dropped.
+        support_reference:
+          type: string
+          description: The support reference of the failed call, 32 lower-case hex characters.
+        level:
+          type: string
+          description: >-
+            The level the client reports at, errors or
+            errors_and_performance; absent reads as errors. Another value is
+            400, a level above the policy's is 403.
+        breadcrumbs:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ClientErrorBreadcrumb'
+    ClientErrorBreadcrumb:
+      type: object
+      description: >-
+        What happened before the error, never what was said. A breadcrumb of
+        another type is dropped. NOTE(W2): internal/api/v2/telemetry/report.go:68.
+      required: [type]
+      properties:
+        type:
+          type: string
+          description: navigation, request, lifecycle or error.
+        at: { type: string, description: 'When, as an ISO 8601 time.' }
+        route:
+          type: string
+          description: >-
+            A navigation's page route template, or a request's API route
+            template (kept only when it is one of the server's routes).
+        method: { type: string, description: 'GET, HEAD, POST, PUT, PATCH, DELETE or OPTIONS.' }
+        status: { type: integer, minimum: 100, maximum: 599 }
+        code: { type: string, description: A stable error code. }
+    ClientErrorReportAccepted:
+      type: object
+      description: NOTE(W2) internal/api/v2/telemetry/handler.go:150.
+      required: [accepted, dropped_fields]
+      properties:
+        accepted: { type: boolean }
+        dropped_fields:
+          type: integer
+          minimum: 0
+          description: How many fields the server's checks dropped.
+    ClientTelemetryError:
+      type: object
+      description: >-
+        A refusal of the client telemetry route. NOTE(W2):
+        internal/api/v2/telemetry/handler.go:163.
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: >-
+            telemetry_forbidden, telemetry_level_not_allowed,
+            telemetry_invalid_report, telemetry_report_too_large,
+            telemetry_rate_limited or invalid_client_version.
+        error_description: { type: string }
     NativeAdminDevice:
       description: NOTE(W2) internal/api/nativeauth/devices.go:52 (`AdminDevice`).
       allOf:
@@ -28186,6 +28304,121 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '404':
           description: Not one of the caller's devices.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NativeOAuthError'
+  /auth/native/devices/{device_id}/assembler_key:
+    parameters:
+      - name: device_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: registerNativeAssemblerKey
+      summary: Register or replace the desktop device's assembler key
+      description: |
+        Registers the Ed25519 public key the desktop signs its local-turn
+        model requests with (ADR-0058 section 3, issue 2556, E9.10a), or
+        replaces the device's key at once (one key per device, no history).
+        The caller must be the device itself: a native device session whose
+        access token is anchored on `device_id`, on a desktop platform
+        (macos, windows, linux). `proof` is an Ed25519 signature by the key
+        over the UTF-8 text
+        `elitea-assembler-key-v1\n<device_id in lower case>\n<public_key as unpadded base64url>`;
+        it shows the caller holds the key's private half, not which binary
+        holds it. A personal access token or a browser session is 403
+        `assembler_key_native_session_required`; another device, the
+        caller's other devices included, is 404; a mobile device is 403
+        `assembler_key_desktop_only`. Revoking the device deletes the key.
+        Answers 404 while no native client is registered.
+        NOTE(W2): internal/api/nativeauth/assembler_key.go:107.
+      tags: [auth, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NativeAssemblerKeyRegistration'
+            example:
+              public_key: A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg
+              proof: 2CKs5w4tG3Gj2p9dZ6bP8xG0kQe9vR1mN4cL7sT2uY5wA3hF6jK8nM1pQ4rS7tV0xZ3bC6eG9iL2oN5qT8wY1A
+      responses:
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '200':
+          description: The key is registered; `replaced` says it replaced the previous one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NativeAssemblerKey'
+              example:
+                key_id: 3b1f0c2a9d4e5f67
+                registered_at: '2026-12-07T10:00:00Z'
+                replaced: false
+        '400':
+          description: >-
+            `assembler_key_invalid`: the key is not 32 bytes of base64url or
+            the proof does not verify; or, for a native client,
+            `X-Client-Version` does not parse.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NativeOAuthError'
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: >-
+            `assembler_key_native_session_required` (not a native device
+            session) or `assembler_key_desktop_only` (a mobile device).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NativeOAuthError'
+        '404':
+          description: Not the caller's own device, or no native client is registered.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NativeOAuthError'
+    get:
+      operationId: getNativeAssemblerKey
+      summary: Read the desktop device's assembler key id
+      description: |
+        The key id and registration time of the caller's own desktop
+        device's assembler key, never key material (no private key exists on
+        the server). The same caller rules as the registration: only the
+        device whose access token makes the call, so nothing can be
+        enumerated. 404 `assembler_key_not_registered` when the device has
+        no key. NOTE(W2): internal/api/nativeauth/assembler_key.go:151.
+      tags: [auth, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      responses:
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '400': { $ref: '#/components/responses/InvalidClientVersion' }
+        '200':
+          description: The device's key id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NativeAssemblerKey'
+              example:
+                key_id: 3b1f0c2a9d4e5f67
+                registered_at: '2026-12-07T10:00:00Z'
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: >-
+            `assembler_key_native_session_required` or
+            `assembler_key_desktop_only`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NativeOAuthError'
+        '404':
+          description: >-
+            Not the caller's own device, no key registered, or no native
+            client is registered.
           content:
             application/json:
               schema:
@@ -56734,6 +56967,116 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+
+  # ==========================================================================
+  # CLIENT TELEMETRY (ADR-0058 section 12, issue 2697, E9.1b)
+  #
+  # internal/api/v2/telemetry. Error reports from the three clients; not the
+  # legacy tracing ingest below, which stays for traces.
+  # ==========================================================================
+  /telemetry/client:
+    post:
+      operationId: reportClientError
+      summary: Report a client error
+      description: |
+        One error report from the web application, the desktop or the
+        mobile app (ADR-0058 section 12). The client scrubs the report first
+        (libs/ts/client-core); the server validates it, rate-limits the
+        sender and scrubs every free-text field again: home-directory paths
+        become `~`, URL queries and fragments are removed, bearer tokens,
+        JWTs, long opaque tokens and credential parameters are replaced, and
+        a field that still holds a credential of the platform secret rules
+        is dropped. A field over its bound, a route that is not a route
+        template and a breadcrumb outside the allowlist are dropped and
+        counted; the report is kept (`dropped_fields`).
+
+        WHO MAY SEND. A browser session (web) or a native device session (the
+        kind of its platform). A personal access token and every other
+        credential, and a kind whose `client_telemetry` policy is
+        `forbidden`, are refused with 403 `telemetry_forbidden`; the kind
+        comes from the credential, never from the body. `level` (absent reads
+        as `errors`) above the policy's level is 403
+        `telemetry_level_not_allowed`.
+
+        BOUNDS. Body 16 KiB (413), message 1 KiB, stack 8 KiB, error class
+        128 bytes, versions 64 bytes, route 256 bytes, 20 breadcrumbs (the
+        newest kept). Rate limit per user and per client address (429 with
+        `Retry-After`). The report is never echoed and never a security
+        signal. NOTE(W2): internal/api/v2/telemetry/handler.go:204.
+      tags: [tracing, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientErrorReport'
+            example:
+              error_class: TypeError
+              message: "Cannot read properties of undefined (reading 'id')"
+              stack: "TypeError: Cannot read properties of undefined (reading 'id')\n    at ChatBox (https://app.example.com/assets/index-3f2a9c4e.js:120:15)"
+              app_version: 1.4.0
+              platform: web
+              os_version: '18.2'
+              route: /chat/:conversationId
+              support_reference: 0123456789abcdef0123456789abcdef
+              level: errors
+              breadcrumbs:
+                - type: navigation
+                  at: '2026-12-07T10:00:00Z'
+                  route: /chat/:conversationId
+                - type: request
+                  at: '2026-12-07T10:00:01Z'
+                  method: POST
+                  route: /api/v2/chat/:id
+                  status: 500
+                  code: rate_limited
+      responses:
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '202':
+          description: Accepted; `dropped_fields` fields failed the server's checks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientErrorReportAccepted'
+              example:
+                accepted: true
+                dropped_fields: 0
+        '400':
+          description: >-
+            `telemetry_invalid_report`: not one report object, a required
+            field absent or not a string, or an unknown `level`; or, for a
+            native client, `X-Client-Version` does not parse.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientTelemetryError'
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: >-
+            `telemetry_forbidden` (no client kind, or the kind's policy is
+            forbidden) or `telemetry_level_not_allowed`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientTelemetryError'
+        '413':
+          description: '`telemetry_report_too_large`: the body is over 16 KiB.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientTelemetryError'
+        '429':
+          description: '`telemetry_rate_limited`: too many reports this minute.'
+          headers:
+            Retry-After:
+              description: Seconds until a report is accepted again.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientTelemetryError'
 
   # ==========================================================================
   # TRACING (issue #250)

@@ -46,6 +46,7 @@ import { HttpResponse, delay, http } from "msw";
 import type { RequestHandlerOptions } from "msw";
 
 import type {
+  NativeAssemblerKey,
   NativeDeviceList,
   NativeTokenResponse,
   Permission,
@@ -224,6 +225,18 @@ export const getListNativeDevicesResponseMock = (
     current: faker.datatype.boolean(),
   })),
   ...overrideResponse,
+});
+
+export const getRegisterNativeAssemblerKeyResponseMock =
+  (): NativeAssemblerKey => ({
+    key_id: "3b1f0c2a9d4e5f67",
+    registered_at: "2026-12-07T10:00:00Z",
+    replaced: false,
+  });
+
+export const getGetNativeAssemblerKeyResponseMock = (): NativeAssemblerKey => ({
+  key_id: "3b1f0c2a9d4e5f67",
+  registered_at: "2026-12-07T10:00:00Z",
 });
 
 export const getPermissionListResponseMock = (): Permission[] =>
@@ -464,6 +477,58 @@ export const getRevokeNativeDeviceMockHandler = (
   );
 };
 
+export const getRegisterNativeAssemblerKeyMockHandler = (
+  overrideResponse?:
+    | NativeAssemblerKey
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<NativeAssemblerKey> | NativeAssemblerKey),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/auth/native/devices/:deviceId/assembler_key",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRegisterNativeAssemblerKeyResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetNativeAssemblerKeyMockHandler = (
+  overrideResponse?:
+    | NativeAssemblerKey
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<NativeAssemblerKey> | NativeAssemblerKey),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/auth/native/devices/:deviceId/assembler_key",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetNativeAssemblerKeyResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getPermissionListMockHandler = (
   overrideResponse?:
     | Permission[]
@@ -674,6 +739,8 @@ export const getAuthMock = () => [
   getRevokeNativeTokenMockHandler(),
   getListNativeDevicesMockHandler(),
   getRevokeNativeDeviceMockHandler(),
+  getRegisterNativeAssemblerKeyMockHandler(),
+  getGetNativeAssemblerKeyMockHandler(),
   getPermissionListMockHandler(),
   getAdministrationPermissionListMockHandler(),
   getListPersonalTokensMockHandler(),

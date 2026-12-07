@@ -1,9 +1,9 @@
 ---
 title: "Client telemetry"
-description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app removes before upload, and the outcome kinds the desktop app records."
+description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, and the outcome kinds the desktop app records."
 ---
 
-The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the receiving route and the reporters in each app come in later releases, so no app sends a report yet.
+The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route is in place, and the reporters in each app come in later releases, so no app sends a report yet.
 
 ## The policy
 
@@ -64,6 +64,46 @@ Every app passes a report through the same shared scrubber (`@elitea/client-core
 | A breadcrumb of another type, or a breadcrumb's other fields | Dropped |
 
 Then the bounds apply: the message is cut at 1 KiB and the stack at 8 KiB (never inside a character), the newest 20 breadcrumbs are kept, and the whole report stays under 16 KiB (the oldest breadcrumbs go first, then the stack). A support reference that is not 32 lower-case hexadecimal characters is dropped.
+
+## What the server does with a report
+
+Reports arrive at `POST /api/v2/telemetry/client`. The server checks every report itself, whatever the app did, in this order.
+
+1. **Who sent it.** The caller must be signed in (401 otherwise) with a browser session or a desktop or mobile app session. A personal access token, and any other credential that names no kind of client, is refused with 403 `telemetry_forbidden`. So is a kind whose policy is `forbidden`: a desktop session is refused when the desktop policy is `forbidden`, even if the web policy is `default_on`. The other three policies all accept a report, because the app decides within the policy. The kind comes from the session, never from the report.
+2. **How often.** Each person may send 30 reports a minute and each client address 120, counted on each server replica. Above that the answer is 429 with `Retry-After`. The per-address limit needs the trusted proxy ranges that also serve SCIM and native sign-in; without them only the per-person limit applies.
+3. **How big.** A body over 16 KiB is refused with 413.
+4. **Its shape.** The body must be one report object with `error_class`, `message`, `app_version` and `platform` as text (400 `telemetry_invalid_report` otherwise). `level` is optional: absent is `errors`, any value but `errors` or `errors_and_performance` is 400, and a level above the policy's level is 403 `telemetry_level_not_allowed`. Other members are ignored.
+5. **Each field.** A field that fails a check is dropped and counted, and the report is kept. The answer, 202, says how many fields were dropped (`dropped_fields`).
+
+| Field | Check | When it fails |
+| --- | --- | --- |
+| Error class, message, stack, app and OS version | At most 128 bytes, 1 KiB, 8 KiB, 64 and 64 bytes; then the server scrubber (below) | Dropped |
+| Platform | Lower-case letters, digits, `_` and `-`, at most 32 | `unknown` |
+| Support reference | 32 lower-case hexadecimal characters | Dropped |
+| Route, and the route of a `navigation` breadcrumb | A route template: a path from `/` of at most 256 bytes whose every segment is a word or a parameter (`:name`, `{name}`), with no query, fragment or address. A segment that looks like a value is refused: a UUID, digits only, 16 or more hexadecimal characters, or 20 or more characters that mix letters and digits | Dropped |
+| Route of a `request` breadcrumb | One of this server's own API route templates (`/api/v2/agents/:id` matches `/api/v2/agents/{agentID}`) | Dropped |
+| Breadcrumbs | At most 20 (the newest kept), of the four types; time, method, status and code checked as above | The breadcrumb, or the one field, dropped |
+
+The server holds no table of the web application's own page routes, so a page route is checked by its shape. An API route is checked against the server's own route table.
+
+### The server scrubber
+
+The server applies the app's rules again to the error class, message, stack and versions, with the same results: a home-directory path becomes `~`, an address loses its query and fragment, an `Authorization` value, a bearer token and a credential parameter become `[redacted]`, a JSON Web Token `[jwt]`, a long opaque token `[token]`. A report the app already scrubbed comes through unchanged. Both scrubbers are tested against one shared table of cases, so a difference between them fails the build.
+
+The server then reads each scrubbed field with the platform's secret rules, the same rules that the guardrails and the handoff check use (an access key id, a private key block, a provider key and similar). A field that still holds one is dropped, not cut, and counted.
+
+The server never logs a report and never echoes it in an answer. A report is not a security signal and is not stored with them. What happens to an accepted report next (forwarding to the telemetry collector and the recent window of the admin console) comes in a later release; until then an accepted report is counted and discarded.
+
+### Counters
+
+Main's metrics listener serves four counters. Their only label is `reason`, from a fixed list.
+
+| Counter | `reason` |
+| --- | --- |
+| `client_telemetry_reports_accepted_total` | none |
+| `client_telemetry_reports_refused_total` | `unauthenticated`, `forbidden`, `rate_limited`, `too_large`, `invalid`, `level` |
+| `client_telemetry_fields_scrubbed_total` | none |
+| `client_telemetry_fields_dropped_total` | `too_long`, `not_route_template`, `breadcrumb_type`, `breadcrumb_excess`, `invalid`, `secret` |
 
 ## Desktop outcome kinds
 
