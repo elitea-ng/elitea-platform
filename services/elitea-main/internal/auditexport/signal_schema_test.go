@@ -2,9 +2,11 @@ package auditexport
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -352,5 +354,164 @@ func TestChainStatusValidatesWithAndWithout(t *testing.T) {
 	security.Chain = &Chain{Partition: "0", Sequence: 2, PrevHash: strings.Repeat("a", 64), Hash: strings.Repeat("b", 64), Status: "broken_since=2"}
 	if err := validate(t, schema, security); err != nil {
 		t.Fatalf("an admin_audit event with chain.status was refused: %v", err)
+	}
+}
+
+// ── Personal fields (ADR-0058 decision 7, E0.13 issue 2340) ──────────────────
+//
+// A property of the envelope that can identify a person carries
+// "x-personal": true. The data protection page
+// (apps/elitea-docs/src/content/docs/admin/enterprise-controls/data-protection.mdx)
+// lists every marked property with the control that limits it, and its docs
+// test reads the list from the schema, so the marker is the contract between
+// the two. These rules are the test's own: they decide which properties must
+// carry the marker, so a new property that names a person cannot be added
+// without it.
+
+// personalSchemaPaths are the envelope paths that identify a person
+// although their name alone does not say so.
+var personalSchemaPaths = map[string]string{
+	"tenant.project_id":           "a personal project identifies its owner",
+	"actor.id":                    "a user id or a principal reference",
+	"actor.chain":                 "the actor chain holds user references",
+	"target.id":                   "a target of type user is a person",
+	"target.name":                 "a target's name can be a person's name or account",
+	"correlation.correlation_id":  "the run (execution) id",
+	"signal.provenance.author":    "the author's subject surrogate",
+	"signal.dedup_key":            "a keyed tag that includes the subject surrogate",
+	"signal.folded":               "run and conversation ids of folded signals",
+	"details.retrieval.query":     "free text a person or an agent asked",
+	"correlation.conversation_id": "the conversation id",
+}
+
+// personalNamePattern matches property names that identify a person
+// wherever they appear: user, run, execution, invocation and conversation
+// ids, an email, an author, a client address or a client key.
+var personalNamePattern = regexp.MustCompile(`^(?:[a-z0-9]+_)*(?:user_id|run_id|execution_id|invocation_id|conversation_id|email|author|address|ip|client_key)$`)
+
+// schemaProperty is one property of the envelope at its dotted path.
+type schemaProperty struct {
+	path   string
+	name   string
+	schema map[string]any
+}
+
+// envelopeProperties walks the schema as an event is shaped: properties
+// nest, `$ref` into `$defs` is followed (so `details.elevation.user_id` is
+// found under its envelope path), and allOf/anyOf/oneOf/if/then/else and
+// array items add no path segment. `$defs` is reached only through a
+// `$ref`.
+func envelopeProperties(t *testing.T, root map[string]any) []schemaProperty {
+	t.Helper()
+	defs, _ := root["$defs"].(map[string]any)
+	var out []schemaProperty
+	seen := map[string]bool{}
+	var walk func(node map[string]any, path string, depth int)
+	walk = func(node map[string]any, path string, depth int) {
+		if depth > 32 {
+			t.Fatalf("the schema walk at %q is too deep: a $ref cycle?", path)
+		}
+		if ref, ok := node["$ref"].(string); ok {
+			name, found := strings.CutPrefix(ref, "#/$defs/")
+			def, _ := defs[name].(map[string]any)
+			if !found || def == nil {
+				t.Fatalf("%s: unresolved $ref %q", path, ref)
+			}
+			walk(def, path, depth+1)
+		}
+		if props, ok := node["properties"].(map[string]any); ok {
+			for name, raw := range props {
+				child, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
+				childPath := name
+				if path != "" {
+					childPath = path + "." + name
+				}
+				key := childPath + "\x00" + fmt.Sprint(child)
+				if !seen[key] {
+					seen[key] = true
+					out = append(out, schemaProperty{path: childPath, name: name, schema: child})
+				}
+				walk(child, childPath, depth+1)
+			}
+		}
+		for _, key := range []string{"items", "if", "then", "else", "not"} {
+			if child, ok := node[key].(map[string]any); ok {
+				walk(child, path, depth+1)
+			}
+		}
+		for _, key := range []string{"allOf", "anyOf", "oneOf"} {
+			if list, ok := node[key].([]any); ok {
+				for _, raw := range list {
+					if child, ok := raw.(map[string]any); ok {
+						walk(child, path, depth+1)
+					}
+				}
+			}
+		}
+	}
+	walk(root, "", 0)
+	return out
+}
+
+func loadSchemaDocument(t *testing.T) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(schemaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func TestEveryPersonalPropertyCarriesTheMarker(t *testing.T) {
+	properties := envelopeProperties(t, loadSchemaDocument(t))
+	if len(properties) < 100 {
+		t.Fatalf("the walk found %d properties: did it stop following $ref?", len(properties))
+	}
+	found := map[string]bool{}
+	for _, p := range properties {
+		marker, has := p.schema["x-personal"]
+		if has && marker != true {
+			t.Errorf("%s: x-personal is %v; mark a personal property with true and leave the others unmarked", p.path, marker)
+		}
+		_, listed := personalSchemaPaths[p.path]
+		if listed {
+			found[p.path] = true
+		}
+		if (listed || personalNamePattern.MatchString(p.name)) && marker != true {
+			t.Errorf("%s can identify a person but has no \"x-personal\": true", p.path)
+		}
+	}
+	for path, why := range personalSchemaPaths {
+		if !found[path] {
+			t.Errorf("%s (%s) is not in the schema any more: update personalSchemaPaths and the data protection page", path, why)
+		}
+	}
+}
+
+// The marker is an annotation: the golden events still validate and the
+// schema still compiles (signalFixtureNames above and the source fixtures
+// of event_test.go run on the same schema file).
+func TestTheMarkedSchemaStillValidatesTheGoldenEvents(t *testing.T) {
+	schema := compileSchema(t)
+	for _, name := range signalFixtureNames {
+		if err := validate(t, schema, loadSignalFixture(t, name)); err != nil {
+			t.Errorf("%s does not validate against the marked schema: %v", name, err)
+		}
+	}
+	marked := 0
+	for _, p := range envelopeProperties(t, loadSchemaDocument(t)) {
+		if p.schema["x-personal"] == true {
+			marked++
+		}
+	}
+	if marked < len(personalSchemaPaths) {
+		t.Errorf("%d properties are marked personal, fewer than the %d listed paths", marked, len(personalSchemaPaths))
 	}
 }

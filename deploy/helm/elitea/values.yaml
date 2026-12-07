@@ -6584,6 +6584,17 @@ deepwiki:
     # `legacy` (the retired Python engine) is refused; see docs/UPGRADING.md.
     runner: native
     socketDir: /run/deepwiki
+    # The engine's Prometheus endpoint (ADR-0058 E8.10): GET /metrics on the
+    # pod address (ELITEA_ENGINE_METRICS_ADDR), plain HTTP, counts only:
+    # engine RPCs by method and status code, in-flight calls, model calls by
+    # operation and outcome, the container's memory figures. The NetworkPolicy
+    # admits networkPolicies.metricsFrom on this port and nothing else; with
+    # metricsFrom empty nothing can scrape it. Must differ from the host's
+    # ports (admin.port, platformGrpc.port): the two containers share the pod
+    # address.
+    metrics:
+      enabled: true
+      port: 9464
     # The Rust-native engine (services/elitea-deepwiki-engine). One
     # distroless binary: its probe is the binary itself
     # (`elitea-deepwiki-engine healthcheck`), and the migrate Job runs its
@@ -6982,6 +6993,17 @@ inventory:
     # (`legacy`, the Python engine, is refused.)
     runner: native
     socketDir: /run/inventory
+    # The engine's Prometheus endpoint (ADR-0058 E8.10): GET /metrics on the
+    # pod address (ELITEA_ENGINE_METRICS_ADDR), plain HTTP, counts only:
+    # engine RPCs by method and status code, in-flight calls, model calls by
+    # operation and outcome, the container's memory figures. The NetworkPolicy
+    # admits networkPolicies.metricsFrom on this port and nothing else; with
+    # metricsFrom empty nothing can scrape it. Must differ from the host's
+    # ports (admin.port, platformGrpc.port): the two containers share the pod
+    # address.
+    metrics:
+      enabled: true
+      port: 9464
     # (engine.callbackCa is gone, #1359 U2: the model origin is always the
     # platform listener, whose runtime CA the chart mounts itself. The render
     # refuses the old key.)
@@ -8600,12 +8622,10 @@ worker:
 otelCollector:
   # Telemetry. Safe to disable.
   enabled: true
-  # otel-collector — receives OTLP traces from elitea-main, elitea-scheduler
-  # (libs/go/observability) and elitea-main's tracing ingest proxy
-  # (internal/api/v2/tracing). See Chart.yaml / deploy/otel-collector-config.yaml
-  # for the debug/file-exporter scope boundary (issue #250): swap `config` below
-  # for a real sink (otlp/otlphttp exporter to Tempo, a vendor backend, ...) when
-  # an environment needs traces to outlive the pod.
+  # otel-collector — receives OTLP traces from every service
+  # (libs/go/observability, the Rust services' diagnostics) and elitea-main's
+  # tracing ingest proxy (internal/api/v2/tracing). It keeps nothing: set
+  # `exporters` below to send traces (and metrics or logs) to a backend.
 
   # Used only while autoscaling is off.
   replicaCount: 1
@@ -8663,14 +8683,15 @@ otelCollector:
   #   * makes the gRPC receiver REQUIRE a client certificate that chains to
   #     the internal CA (templates/otelCollector/_tls.tpl);
   #   * points every component at https://<collector>:<grpcPort> and sets
-  #     OTEL_EXPORTER_OTLP_CERTIFICATE, OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE
-  #     and OTEL_EXPORTER_OTLP_CLIENT_KEY to the mounted Secret;
+  #     OTEL_EXPORTER_OTLP_PROTOCOL=grpc, OTEL_EXPORTER_OTLP_CERTIFICATE,
+  #     OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE and OTEL_EXPORTER_OTLP_CLIENT_KEY
+  #     to the mounted Secret;
   #   * keeps the plain HTTP port for elitea-main's browser-trace relay only
   #     (ELITEA_TRACING_COLLECTOR_ENDPOINT), and the NetworkPolicy admits that
   #     port from elitea-main alone.
   # cert-manager renews the Secrets in place; the collector reloads its files,
-  # an exporter picks up a renewed pair at its next restart (renewBefore
-  # leaves a month for one).
+  # the Go exporters read a renewed pair on their next connection, and a Rust
+  # exporter at its next restart (renewBefore leaves a month for one).
   mtls:
     enabled: false
     # Empty: certManager.issuers.internal. {name, kind} to name another issuer.
@@ -8691,37 +8712,69 @@ otelCollector:
     # runs inside the same process (the worker's in-process toolkits).
     defaultMode: 0444
 
+  # Where the collector sends what it receives (ADR-0058 §11, E8.15): a map
+  # of named OTLP exporters, rendered into the collector config
+  # (templates/otelCollector/_pipelines.tpl), so pointing the platform at a
+  # backend is a values change. Each entry:
+  #   protocol   grpc (default; the collector's `otlp` exporter) or http
+  #              (`otlphttp`)
+  #   endpoint   host:port for grpc, a base URL for http (required)
+  #   signals    which pipelines feed it: any of traces, metrics, logs
+  #              (required)
+  #   headers    [{name, secretName, secretKey}]: each value comes from a
+  #              Secret through an env var, never inline in the ConfigMap;
+  #              read at start, so restart the collector after a rotation
+  #   tls        insecure, insecureSkipVerify, caFile, certFile, keyFile,
+  #              serverNameOverride (files: mount them with extraVolumes).
+  #              Unset means TLS with the system roots, even for a gRPC
+  #              host:port: a backend without TLS needs insecure: true
+  #   settings   any other exporter key as the collector spells it
+  #              (compression, timeout, sending_queue, retry_on_failure)
+  # Example:
+  #   exporters:
+  #     tempo:
+  #       endpoint: tempo.observability:4317
+  #       signals: [traces]
+  #       tls:
+  #         insecure: true
+  #     vendor:
+  #       protocol: http
+  #       endpoint: https://otlp.vendor.example
+  #       signals: [traces, metrics, logs]
+  #       headers:
+  #         - name: Authorization
+  #           secretName: otlp-vendor
+  #           secretKey: authorization
+  # Pipelines: traces always (to the `nop` exporter while no exporter lists
+  # traces: services send spans here whether or not a backend is set);
+  # metrics and logs only while an exporter lists them, so a logs sender is
+  # refused rather than silently dropped when no backend takes logs. No
+  # service sends OTLP metrics or logs by default (metrics are scraped, logs
+  # go to stdout); the pipelines are for an operator's own senders, the
+  # optional OTLP log export and later client telemetry.
+  exporters: {}
+
+  # The first processor of every pipeline: refuses data before the
+  # container's memory limit is reached (percentages of that limit).
+  memoryLimiter:
+    checkInterval: 1s
+    limitPercentage: 80
+    spikeLimitPercentage: 25
+
+  # Troubleshooting only: adds the `debug` exporter to the traces pipeline.
+  # It writes every span in detail to the collector log, so leave it off in
+  # production.
+  debug:
+    enabled: false
+    verbosity: detailed
+
   # The collector's own config (mounted at /etc/otel-collector-config.yaml).
-  # Identical in shape to deploy/otel-collector-config.yaml so the compose and
-  # Helm paths stay in sync; kept as an inline string here (rather than a
-  # `.Files.Get` reference to that file) because Helm charts must be
-  # self-contained artifacts independent of the monorepo layout they happen to
-  # ship from.
-  config: |
-    receivers:
-      otlp:
-        protocols:
-          grpc:
-            endpoint: 0.0.0.0:4317
-          http:
-            endpoint: 0.0.0.0:4318
-
-    processors:
-      batch: {}
-
-    exporters:
-      # debug only — see deploy/otel-collector-config.yaml for why the file
-      # exporter was dropped (it needs its target file to pre-exist, and this
-      # distroless image has no shell to create one from).
-      debug:
-        verbosity: detailed
-
-    service:
-      pipelines:
-        traces:
-          receivers: [otlp]
-          processors: [batch]
-          exporters: [debug]
+  # Empty (the default): generated from exporters, memoryLimiter and debug
+  # above. Set: replaces the generated config entirely (the escape hatch);
+  # exporters' header Secrets still reach the container as env vars
+  # (OTELCOL_HEADER_<EXPORTER>_<INDEX>). deploy/otel-collector-config.yaml is
+  # the compose stacks' copy, with the same pipeline names.
+  config: ""
 
   serviceAccount:
     create: true

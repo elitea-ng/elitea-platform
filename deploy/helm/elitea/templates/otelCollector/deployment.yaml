@@ -54,6 +54,12 @@ spec:
           {{- end }}
           args:
             - "--config=/etc/otel-collector-config.yaml"
+          {{- with include "otel-collector.headerEnv" . }}
+          # otelCollector.exporters[*].headers: each value from its Secret,
+          # referenced in the config as ${env:NAME} (templates/otelCollector/_pipelines.tpl).
+          env:
+            {{- . | trim | nindent 12 }}
+          {{- end }}
           {{- include "elitea.scaling.preStop" $preStop | nindent 10 }}
           ports:
             - name: otlp-grpc

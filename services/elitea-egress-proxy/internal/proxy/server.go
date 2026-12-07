@@ -1036,6 +1036,8 @@ func (l *limitListener) Accept() (net.Conn, error) {
 			}}, nil
 		default:
 			l.metrics.refusal(ReasonProxyConnectionLimit)
+			// Refused before it was served: counted, no duration.
+			l.metrics.finished(OutcomeRefused, -1)
 			go func() {
 				_ = c.SetDeadline(time.Now().Add(time.Second))
 				_, _ = io.WriteString(c, overLimitResponse)

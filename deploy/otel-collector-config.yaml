@@ -1,14 +1,23 @@
-# OTEL collector for the local/dev compose stacks (issue #250).
+# OTEL collector for the local/dev compose stacks (issue #250, ADR-0058 §11
+# E8.15).
 #
-# Scope boundary from the issue: no Grafana/Tempo/backend-storage deployment —
-# a collector with debug/file exporters is enough to prove the ingest path
-# end-to-end; a real trace sink is a per-environment deploy decision, made by
-# swapping this file (or the ConfigMap it becomes in deploy/helm) for one with
-# an `otlp`/`otlphttp` exporter pointed at that sink.
+# The same shape as the chart's generated config
+# (deploy/helm/elitea/templates/otelCollector/_pipelines.tpl): one `otlp`
+# receiver, `memory_limiter` then `batch`, and the pipelines `traces`,
+# `metrics` and `logs` (scripts/ci/otel-collector-validate.mjs holds the
+# pipeline names to the chart's).
+#
+# DEV ONLY: every pipeline here exports to `debug`, which writes every record
+# in detail to the collector log. The chart ships no `debug` in any default
+# pipeline; a deployment sets otelCollector.exporters to reach a backend.
+# The file exporter is not used: it needs its target file to already exist
+# (verified against otel/opentelemetry-collector-contrib:0.114.0: "open
+# /path: no such file or directory"), and the distroless image has no shell
+# to create one.
 #
 # Receives OTLP/HTTP (and OTLP/gRPC) from:
-#   - elitea-main's own spans (libs/go/observability, OTEL_EXPORTER_OTLP_ENDPOINT)
-#   - elitea-scheduler's own spans (same)
+#   - every service's own spans (libs/go/observability and the Rust services'
+#     diagnostics, OTEL_EXPORTER_OTLP_ENDPOINT)
 #   - elitea-main's tracing ingest routes (internal/api/v2/tracing), which
 #     proxy browser/worker-originated collect/otlp payloads here
 #
@@ -23,15 +32,14 @@ receivers:
         endpoint: 0.0.0.0:4318
 
 processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
   batch: {}
 
 exporters:
-  # debug only — the file exporter needs its target file to already exist
-  # (it does not create it, verified against otel/opentelemetry-collector-
-  # contrib:0.114.0: "open /path: no such file or directory" on every path
-  # tried, distroless image with no shell to pre-create one from). debug
-  # alone satisfies the issue's scope boundary ("collector with debug/file
-  # exporter is enough" — either one, not both) without that fragility.
+  # Dev stacks only (see the header).
   debug:
     verbosity: detailed
 
@@ -39,5 +47,13 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [batch]
+      processors: [memory_limiter, batch]
+      exporters: [debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
       exporters: [debug]

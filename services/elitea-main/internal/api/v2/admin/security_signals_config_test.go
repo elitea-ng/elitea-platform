@@ -16,6 +16,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
@@ -76,6 +77,7 @@ func TestSecuritySignalsSectionDeclaresEveryKeyWithItsDefault(t *testing.T) {
 		signalconfig.KeySecuritySignalsContentLevelCeiling: "metadata",
 		signalconfig.KeySecuritySignalsDefaultIdentityMode: "identified",
 		signalconfig.KeySecuritySignalsAddressTruncation:   "truncated",
+		signalconfig.KeySecuritySignalsDisclosureText:      platformconfig.DefaultSecurityDisclosureText,
 	}
 	var keys []string
 	for _, field := range section.Fields {
@@ -111,6 +113,10 @@ func TestSecuritySignalsSectionRefusesInvalidValuesNamingTheKey(t *testing.T) {
 			signalconfig.KeySecuritySignalsSeverityOverrides},
 		"floor lowered": {map[string]any{signalconfig.KeySecuritySignalsSeverityOverrides: []any{"platform.control_disabled=low"}},
 			signalconfig.KeySecuritySignalsSeverityOverrides},
+		"notice too long": {map[string]any{signalconfig.KeySecuritySignalsDisclosureText: strings.Repeat("a", 501)},
+			signalconfig.KeySecuritySignalsDisclosureText},
+		"notice markup": {map[string]any{signalconfig.KeySecuritySignalsDisclosureText: `<a href="x">y</a>`},
+			signalconfig.KeySecuritySignalsDisclosureText},
 	} {
 		recorder := configDo(t, router, http.MethodPut, securitySignalsValuesPath, map[string]any{"values": tc.values})
 		if recorder.Code != http.StatusBadRequest {

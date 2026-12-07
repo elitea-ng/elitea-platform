@@ -205,17 +205,52 @@ fn parse_address_takes_ip_literals_only() {
 }
 
 #[test]
-fn a_gauge_goes_up_and_down_and_is_typed_gauge() {
+fn gauges_go_up_and_down_and_read_at_scrape() {
     let mut registry = Registry::new();
-    let open = registry.gauge("x_open", "Open now.", OUTCOME, &["ok"]);
-    assert!(registry.encode().contains("x_open{outcome=\"ok\"} 0\n"));
-    open.inc();
-    open.inc();
-    open.dec();
+    let in_flight = registry.gauge("x_in_flight", "In flight.", &[], &[]);
+    let figure = Arc::new(std::sync::atomic::AtomicU64::new(7));
+    let read = Arc::clone(&figure);
+    registry.gauge_fn(
+        "x_limit_bytes",
+        "A figure read at scrape.",
+        &[],
+        &[],
+        Arc::new(move || {
+            let value = read.load(std::sync::atomic::Ordering::Relaxed);
+            (value != 0).then(|| f64::from(u32::try_from(value).unwrap_or(u32::MAX)))
+        }),
+    );
+    registry.counter_fn(
+        "x_kills_total",
+        "A count kept elsewhere.",
+        &[],
+        &[],
+        Arc::new(|| None),
+    );
+    registry
+        .validate()
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(registry.encode().contains("x_in_flight 0\n"));
+    in_flight.inc();
+    in_flight.inc();
+    in_flight.dec();
     let text = registry.encode();
-    assert!(text.contains("# TYPE x_open gauge\n"), "{text}");
-    assert!(text.contains("x_open{outcome=\"ok\"} 1\n"), "{text}");
-    open.set(-2);
-    assert_eq!(open.get(), -2);
-    assert_eq!(registry.validate(), Ok(()));
+    assert!(
+        text.contains("# TYPE x_in_flight gauge\nx_in_flight 1\n"),
+        "{text}"
+    );
+    assert!(text.contains("x_limit_bytes 7\n"), "{text}");
+    // An unknown figure keeps its family and writes no sample.
+    assert!(text.contains("# TYPE x_kills_total counter\n"), "{text}");
+    assert!(!text.contains("\nx_kills_total "), "{text}");
+    figure.store(0, std::sync::atomic::Ordering::Relaxed);
+    assert!(!registry.encode().contains("\nx_limit_bytes "));
+    assert_eq!(
+        registry
+            .families()
+            .iter()
+            .map(|family| family.kind)
+            .collect::<Vec<_>>(),
+        [Kind::Gauge, Kind::Gauge, Kind::Counter]
+    );
 }

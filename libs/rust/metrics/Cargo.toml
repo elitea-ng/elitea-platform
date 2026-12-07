@@ -1,15 +1,25 @@
 [package]
 name = "elitea-metrics"
-description = "The Prometheus text endpoint of the platform's Rust processes (ADR-0058 §11, E8.9): a registry of closed-label counters, gauges and histograms, the text encoder, and a bounded read-only GET /metrics listener."
+description = "The Prometheus text endpoint of the platform's Rust processes (ADR-0058 §11, E8.9, E8.10): a registry of closed-label counters, gauges and histograms, the text encoder, a bounded read-only GET /metrics listener, and (feature grpc) the server series of a gRPC server."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+default = []
+# The server series of a tonic gRPC server (`grpc`, E8.10): a tower layer on
+# `http` requests and a body wrapper, no tonic and no transport.
+grpc = ["dep:http", "dep:http-body", "dep:pin-project-lite", "dep:tower"]
+
 [dependencies]
+http = { version = "1.5.0", optional = true }
+http-body = { version = "1.1.0", optional = true }
+pin-project-lite = { version = "0.2.17", optional = true }
 # The listener only: TCP, timeouts, the connection cap. No HTTP stack: the
 # endpoint answers one request line and closes.
 tokio = { version = "1.54.1", features = ["io-util", "net", "rt", "sync", "time"] }
+tower = { version = "0.5.3", default-features = false, optional = true }
 
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }

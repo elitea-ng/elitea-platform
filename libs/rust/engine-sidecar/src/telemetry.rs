@@ -151,12 +151,12 @@ fn install(service_name: &'static str, export: Export) -> Telemetry {
                 .boxed(),
         }
     });
-    if tracing_subscriber::registry()
-        .with(otel)
-        .with(fmt)
-        .try_init()
-        .is_err()
-    {
+    let subscriber = tracing_subscriber::registry().with(otel).with(fmt);
+    // The model-call counters of the metrics endpoint (ADR-0058 E8.10): a
+    // layer with its own filter, which sees the model spans and nothing else.
+    #[cfg(feature = "metrics")]
+    let subscriber = subscriber.with(crate::metrics::model_layer());
+    if subscriber.try_init().is_err() {
         // Already installed (a test, or a second call): keep the first.
         if let Some(provider) = provider {
             let _ = provider.shutdown();

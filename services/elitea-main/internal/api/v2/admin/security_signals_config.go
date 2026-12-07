@@ -18,7 +18,9 @@ package admin
 // coalescing window through a per-replica cache
 // (signalconfig.SeverityOverrideCache) that a save on this replica drops at
 // once and that other replicas read again within 15 seconds. A save that
-// records less raises platform.control_disabled (ADR-0058 E0.15a). Each
+// records less raises platform.control_disabled (ADR-0058 E0.15a). The
+// sign-in security notice (disclosure_text, ADR-0058 E0.13) is read by the
+// sign-in pages within 15 seconds (browserauth.DisclosureSource). Each
 // other field names the story that applies it.
 
 import (
@@ -134,6 +136,18 @@ func securitySignalsSection() map[string]any {
 					"Switching to full raises platform.sink_changed. A truncated address is still personal data. "+
 					"The ledger keeps the clear address only until the address sweeper truncates it.",
 				signalconfig.AddressTruncations(), defaults.AddressTruncation),
+			{
+				"key":   signalconfig.KeySecuritySignalsDisclosureText,
+				"type":  "string",
+				"title": "Sign-in Security Notice",
+				"description": fmt.Sprintf("The sentence both sign-in pages show under the form, telling people that "+
+					"security events are recorded. Plain text, at most %d characters, no markup. Empty shows no "+
+					"notice. Your organisation's legal function owns the wording. If the stored value cannot be "+
+					"read, the pages show the default sentence.", platformconfig.MaxSecurityDisclosureTextRunes),
+				"section":   section,
+				"default":   defaults.DisclosureText,
+				"maxLength": platformconfig.MaxSecurityDisclosureTextRunes,
+			},
 		},
 	}
 }

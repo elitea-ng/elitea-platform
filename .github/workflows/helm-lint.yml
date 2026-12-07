@@ -362,13 +362,16 @@ jobs:
       # Observability (ADR-0058 §11): the collector's client-certificate
       # switch (#2440: off renders the goldens byte for byte, on renders the
       # tls block, the certificates and every exporter's mount and variables),
-      # and the worker's metrics port and its NetworkPolicy rule (#2443).
-      - name: Collector mTLS and worker metrics render
+      # and the worker's metrics port and its NetworkPolicy rule (#2443), and
+      # the collector's pipelines from otelCollector.exporters (#2453: three
+      # pipelines, no debug exporter, headers from Secrets, the escape hatch).
+      - name: Collector mTLS, pipelines and worker metrics render
         if: ${{ !cancelled() }}
         run: |
           python3 -c "import yaml" 2>/dev/null \
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-otel-collector-mtls.sh
+          bash deploy/helm/tests/render-otel-collector.sh
           bash deploy/helm/tests/render-worker-metrics.sh
           # The sandbox supervisor's metrics port and its scraper-only
           # NetworkPolicy rule (ADR-0058 E8.19, #2691).
@@ -902,6 +905,29 @@ jobs:
         run: node --test scripts/ci/otel-collector-mtls.test.mjs
       - name: The collector refuses an export without a client certificate
         run: node scripts/ci/otel-collector-mtls.mjs
+
+  # The collector config the chart generates is one the pinned collector
+  # accepts (#2453): `validate` from otelCollector.image on the render with no
+  # exporter, one OTLP exporter and all three signals, and on the compose
+  # copy, whose pipeline names must be the chart's. Hosted: it needs docker.
+  otel-collector-validate:
+    name: OTel collector config validates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v4.3.1
+      - name: Build the chart dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/helm/elitea/build-deps.sh
+      - name: Unit tests of the validation script
+        run: node --test scripts/ci/otel-collector-validate.test.mjs
+      - name: The rendered and compose configs validate
+        run: node scripts/ci/otel-collector-validate.mjs
 
   template:
     name: Helm Template (${{ matrix.chart }})

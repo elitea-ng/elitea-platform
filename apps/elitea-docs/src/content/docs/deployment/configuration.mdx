@@ -264,7 +264,7 @@ elitea-main is the single public edge. It applies these response rules on every 
 
 ## Observability
 
-Traces flow over OpenTelemetry to the chart's own `otelCollector` (on by default, `otel/opentelemetry-collector-contrib`). The shipped pipeline exports to `debug` (log-only) — swap the `otelCollector.config` exporter for a real sink (an OTLP/HTTP endpoint, a vendor backend) before relying on traces outliving the pod. There is no bundled Langfuse or third-party APM integration.
+Traces flow over OpenTelemetry to the chart's own `otelCollector` (on by default, `otel/opentelemetry-collector-contrib`). The collector keeps nothing itself: name a backend in `otelCollector.exporters` (see [Collector pipelines and exporters](#collector-pipelines-and-exporters)) before relying on traces outliving the pod. The chart bundles no Grafana, Tempo, Loki or Prometheus, and no Langfuse or third-party APM integration.
 
 The collector runs as non-root on a read-only root filesystem (`otelCollector.securityContext`). An exporter or extension that writes files (`file`, `file_storage`) needs a writable directory for its path: mount one with `otelCollector.extraVolumes` and `otelCollector.extraVolumeMounts` (an `emptyDir`, or a PVC to keep the files).
 
@@ -276,13 +276,57 @@ The chart sets each component's `OTEL_EXPORTER_OTLP_ENDPOINT` (elitea-main, the 
 
 The worker has no free-form env block, so it always gets this value. The document extractor, the sidecar container in the worker pod, gets the same value as the worker and reaches the collector through the pod's network.
 
+### Collector pipelines and exporters
+
+The chart generates the collector's configuration from values, so pointing the platform at a backend is a values change:
+
+- One `otlp` receiver (gRPC 4317, HTTP 4318).
+- The processors `memory_limiter` (first, so the collector refuses data before it reaches its memory limit) and `batch`.
+- The pipelines `traces`, `metrics` and `logs`. `traces` is always there, because every service sends its spans to the collector; while no exporter takes traces it ends in the `nop` exporter, which drops them. `metrics` and `logs` exist only while an exporter lists them. No service sends OTLP metrics or logs by default (metrics are scraped from `/metrics`, logs go to stdout): the two pipelines are for your own OTLP senders and the optional OTLP export of audit evidence. A logs pipeline is never rendered without a backend, so a sender of logs is refused rather than having its records accepted and dropped.
+- No pipeline exports to `debug`, which writes every record in detail to the collector log. `otelCollector.debug.enabled` adds it to the traces pipeline for troubleshooting only.
+
+Each entry of `otelCollector.exporters` is one backend:
+
+```yaml
+otelCollector:
+  exporters:
+    tempo:
+      endpoint: tempo.observability:4317   # host:port (grpc) or a base URL (http)
+      signals: [traces]
+      tls:
+        insecure: true                     # an in-cluster backend without TLS
+    vendor:
+      protocol: http                       # grpc (default) or http
+      endpoint: https://otlp.vendor.example
+      signals: [traces, metrics, logs]
+      headers:
+        - name: Authorization
+          secretName: otlp-vendor          # the value comes from this Secret key
+          secretKey: authorization
+      tls:
+        caFile: /etc/otel-backend/ca.crt   # mount it with extraVolumes
+      settings:
+        compression: gzip
+```
+
+| Key | Meaning |
+|---|---|
+| `protocol` | `grpc` (the collector's `otlp` exporter, the default) or `http` (`otlphttp`). |
+| `endpoint` | Required. `host:port` for gRPC, a base URL for HTTP. |
+| `signals` | Required. Which pipelines feed it: any of `traces`, `metrics`, `logs`. |
+| `headers` | `name`, `secretName`, `secretKey`. The value is read from the Secret into an environment variable of the collector (`OTELCOL_HEADER_<EXPORTER>_<INDEX>`), and the configuration names only that variable, so the value never appears in the ConfigMap. A header with an inline `value`, or a header name repeated within one exporter (names compare case-insensitively), is refused. The collector reads the Secret at start, so after you rotate the value restart it with `kubectl rollout restart deployment/elitea-otel-collector` (or your `otelCollector.fullnameOverride`); the chart cannot see a Secret change and does not roll the pod. |
+| `tls` | `insecure`, `insecureSkipVerify`, `caFile`, `certFile`, `keyFile`, `serverNameOverride`. Mount the files with `otelCollector.extraVolumes` and `extraVolumeMounts`. Without `tls`, the collector connects with TLS and verifies the backend against the system roots, even for a bare gRPC `host:port`. A backend that listens without TLS needs `insecure: true`, otherwise every export fails its handshake. |
+| `settings` | Any other exporter setting as the collector spells it (`compression`, `timeout`, `sending_queue`, `retry_on_failure`). |
+
+`otelCollector.memoryLimiter` sets the limiter (`checkInterval` 1s, `limitPercentage` 80, `spikeLimitPercentage` 25, of the container's memory limit). `otelCollector.config` stays as an escape hatch: when set, it replaces the generated configuration entirely (the header Secrets above still reach the container, and the header rules still apply). A bad value (no `signals` or `signals` that is not a list, an unknown signal, protocol or TLS key, a missing endpoint, a malformed or repeated header) fails the render and names the key. The compose stacks use `deploy/otel-collector-config.yaml`, with the same pipeline names and `debug` as their only exporter.
+
 ### Client certificates to the collector
 
 Telemetry from a service to the collector is an internal hop, so the collector can require OTLP over gRPC with a client certificate. `otelCollector.mtls.enabled` turns it on; it is `false` in this release, and stays off until every exporter of the platform speaks OTLP/gRPC with a certificate (a later release turns the default on). With it on:
 
 - The chart issues the collector's server certificate and one client certificate per exporting component (elitea-main, the scheduler, the LLM gateway, the worker, DeepWiki, Inventory, elitea-vector and the egress proxy; the DeepWiki and Inventory host and engine containers share their pod's), all from the internal issuer (`certManager.issuers.internal`, or `otelCollector.mtls.issuerRef`). It needs cert-manager: without the `cert-manager.io/v1` API the render fails and names `certManager.issuers.create`.
 - The collector's gRPC receiver (4317) requires a client certificate that chains to that CA. The collector re-reads its server certificate every `otelCollector.mtls.reloadInterval` (1h); it reads the client CA at start, so a new internal CA needs a collector restart.
-- Every component exports to `https://<collector fullname>:4317`, with `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` and `OTEL_EXPORTER_OTLP_CLIENT_KEY` pointing at its Secret, mounted at `otelCollector.mtls.clientMountPath` (`/etc/elitea/otel-client`).
+- Every component exports to `https://<collector fullname>:4317` with `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, and `OTEL_EXPORTER_OTLP_CERTIFICATE`, `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` and `OTEL_EXPORTER_OTLP_CLIENT_KEY` pointing at its Secret, mounted at `otelCollector.mtls.clientMountPath` (`/etc/elitea/otel-client`).
 - The plain HTTP port (4318) stays for elitea-main's browser-trace relay alone, through `ELITEA_TRACING_COLLECTOR_ENDPOINT`. The relay forwards what a signed-in browser posted; it is not a service exporting its own telemetry. The collector's NetworkPolicy admits 4317 from the exporting pods and 4318 from elitea-main only.
 
 | Value | Default | Meaning |
@@ -294,11 +338,29 @@ Telemetry from a service to the collector is an internal hop, so the collector c
 | `otelCollector.mtls.clientMountPath` | `/etc/elitea/otel-client` | Where each exporting container mounts its certificate. |
 | `otelCollector.mtls.defaultMode` | `0444` | File mode of the mounted certificate Secrets. The pods run as non-root without an `fsGroup`, so the read bit for other users is the one that reaches them. Set `podSecurityContext.fsGroup` and lower this to `0440` to tighten it. |
 
-With `global.otelEndpoint` set, the components export to that collector instead, so the chart gives them no client certificate, none of the three variables and no relay override; the bundled collector still requires a certificate from anything that reaches it.
+With `global.otelEndpoint` set, the components export to that collector instead, so the chart gives them no client certificate, none of these variables and no relay override; the bundled collector still requires a certificate from anything that reaches it.
 
-With the switch on, the chart reads `otelCollector.config` and writes it back with the TLS block added, so its comments and key order are not kept in the rendered ConfigMap (values are).
+With the switch on, the chart adds the TLS block to the configuration (the generated one, or `otelCollector.config` when you set it). Your `otelCollector.config` is read and written back, so its comments and key order are not kept in the rendered ConfigMap (values are).
 
-cert-manager renews each Secret in place. The collector reloads its files; an exporting pod picks up its renewed pair at its next restart, so roll the workloads within `renewBefore` of a renewal (any upgrade does).
+cert-manager renews each Secret in place. The collector reloads its files. The Go services (elitea-main, the scheduler, the LLM gateway, the sub-application hosts and the egress proxy) read their client certificate again on every new connection to the collector, so a renewed pair needs no restart. The Rust services read theirs at start: roll those workloads within `renewBefore` of a renewal (any upgrade does).
+
+### OTLP over gRPC from the Go services
+
+The Go services choose their trace exporter from the standard OpenTelemetry variables, as every other OTLP SDK does:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` | `http/protobuf` (OTLP over HTTP, the signal path `/v1/traces` appended to the endpoint) or `grpc`. `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` wins when set. Any other value stops the service at start with a message that names the variable. |
+| `OTEL_EXPORTER_OTLP_CERTIFICATE` | unset | gRPC: the CA file the collector's certificate must chain to. Unset: the system roots. |
+| `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` / `OTEL_EXPORTER_OTLP_CLIENT_KEY` | unset | gRPC: the client certificate and its key (PEM files), presented to a collector that requires one. |
+
+With `grpc`, the endpoint (`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, else `OTEL_EXPORTER_OTLP_ENDPOINT`) names the collector and its scheme decides the transport: `https://host:port` is TLS, `http://host:port` is plaintext (the compose stacks). The service stops at start, naming the variables to fix, when:
+
+- only one of the client certificate and the key is set, or either file cannot be read;
+- a certificate variable is set next to a plaintext `http` endpoint;
+- the endpoint has no `http` or `https` scheme.
+
+A connection whose TLS handshake fails is reported as an export error; the exporter never retries it without TLS. The compose stacks set none of these variables and keep OTLP/HTTP.
 
 ### Trace sampling and the caller's trace
 
@@ -334,7 +396,8 @@ A run continues the trace of the request that started it. When elitea-main admit
 
 The internal gRPC calls carry the trace on, each as a client span in the caller and a server span in the service it calls:
 
-- the worker to elitea-main: every elitea-main listener continues a trace the worker sends, and the worker sends it on its model calls today;
+- the worker to elitea-main: every elitea-main listener continues a trace the worker sends;
+- a model call, from the worker or from the DeepWiki and Inventory engines, to elitea-main's model service: the run span, then the model request span (`agent.model.request` in the worker, `engine.model.request` in an engine), then the call's client span, whose `traceparent` (and `tracestate`) goes to elitea-main as gRPC metadata. elitea-main then calls the LLM gateway in the same trace. Embedding batches the engines send in parallel stay children of the caller's span. With trace export off, a model call carries no trace metadata;
 - elitea-main to the LLM gateway, the DeepWiki and Inventory hosts, elitea-vector, and the code sandbox and browser view supervisors;
 - the sub-application host and elitea-main, both ways;
 - the egress proxy to elitea-main;
@@ -344,7 +407,7 @@ The internal gRPC calls carry the trace on, each as a client span in the caller 
 
 A listener reads trace context only from a caller that presented a client certificate signed by the listener's client CA, and only `traceparent` and `tracestate`. A caller with such a certificate that the listener's allowlist then refuses still has its refused call recorded as a span in the trace it sent; nothing it asked for runs. Baggage is never read or sent. A call names its span after the gRPC method only when the service knows that method; a call to any other method name gets no span. Health checks get no span. These spans add no metrics series, and elitea-main no longer writes the `rpc_client_*` series for its calls to the LLM gateway (bounded gRPC metrics come in a later release). The LLM gateway does not yet record its own span for a call: its work shows under elitea-main's client span.
 
-The Rust services follow the same rules. elitea-vector continues a trace only from a caller whose client certificate the handshake verified, so a caller with a bearer token alone starts its own trace. The engine's listener is a Unix socket in a directory only the pod's own containers reach, and it continues the host's trace. A Rust span carries the gRPC method and the status code (none when the connection itself failed) and no other attribute taken from the request: no peer address, no metadata, no message. The tracing library adds where in the service's own code the span was opened (`code.*`, `thread.*`, `target`, `level`, `busy_ns`, `idle_ns`). The gRPC hop spans are exported whatever `RUST_LOG` says, so quieting the log lines does not stop them; an engine's other spans follow `RUST_LOG`.
+The Rust services follow the same rules, and the worker installs the W3C trace context propagator (no baggage) as its process-wide one. elitea-vector continues a trace only from a caller whose client certificate the handshake verified, so a caller with a bearer token alone starts its own trace. The engine's listener is a Unix socket in a directory only the pod's own containers reach, and it continues the host's trace. A Rust span carries the gRPC method and the status code (none when the connection itself failed) and no other attribute taken from the request: no peer address, no metadata, no message. The tracing library adds where in the service's own code the span was opened (`code.*`, `thread.*`, `target`, `level`, `busy_ns`, `idle_ns`). The gRPC hop spans are exported whatever `RUST_LOG` says, so quieting the log lines does not stop them; an engine's other spans follow `RUST_LOG`.
 
 Two services record spans of their own without carrying a caller's trace:
 
@@ -396,6 +459,35 @@ The sandbox supervisor serves Prometheus text on `GET /metrics` at `ELITEA_SUPER
 | `elitea_sandbox_supervisor_start_time_seconds` | gauge | none (the process start time; `changes(...)` over a window counts the process restarts) |
 
 `profile` is `execution`, `preparation`, `workspace` or `browser`. `code` is the gRPC code name in snake case (`ok`, `invalid_argument`, `resource_exhausted`, ...); a streaming call that fails after its first message counts as `ok`. `reason` is `capacity`, `invalid`, `ledger`, `runtime`, `content`, `isolation` or `other`; `isolation` is a workspace run or browser session refused because its runtime does not isolate it (a code run refused for that reason counts as `runtime`). A preparation profile resolves in one step and records no start duration. A profile that fails stops the whole supervisor, so a process restart is the only restart there is. Every series exists at zero from the first scrape, and no series is labelled by user, project, run, execution, tenant, agent, session or job.
+
+### Server series of the other services
+
+The scheduler, the sub-application host (DeepWiki, Inventory) and the egress proxy add the request rate, error rate and duration of their servers to the `GET /metrics` they already serve: the scheduler on its health port, the host and the egress proxy on their admin ports. Their hand-written families keep their names (`elitea_budget_writeback_*`, the host's in-flight, slot and refusal series, `egress_proxy_*`) and come first. Each kind of server has the same three families in every service, so one dashboard reads them all:
+
+| Server | Requests | Errors | Duration (histogram) |
+|---|---|---|---|
+| HTTP (scheduler health port, host admin port) | `http_server_requests_total{http_method,http_route,http_status_code}` | `http_server_errors_total{http_route}` (5xx answers) | `http_server_request_duration_seconds{http_method,http_route,http_status_code}` |
+| gRPC (host callback server; elitea-vector and the engines, below) | `rpc_server_requests_total{rpc_method,rpc_grpc_status_code}` | `rpc_server_errors_total{rpc_method,rpc_grpc_status_code}` (server-side codes: `UNKNOWN`, `DEADLINE_EXCEEDED`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, `DATA_LOSS`) | `rpc_server_duration_seconds{rpc_method}` |
+| Egress proxy connections | `proxy_server_connections_total{outcome}` | `proxy_server_errors_total{reason}` (the refusal reasons and `upstream-error`) | `proxy_server_connection_duration_seconds{outcome}` (the whole life of a tunnel, not a latency: long tunnels land in the top bucket) |
+
+`http_route` is the route pattern the service registered, or `unmatched`; `http_method` is a standard method or `_OTHER`; `rpc_method` is a method the server serves (a call to any other method, and the gRPC health service, is not recorded); `outcome` and `reason` are the egress proxy's closed lists. The gRPC series have the same labels in the Go and the Rust servers, every status code of every method exists at zero from the first scrape, and every error series does too. A request whose handler panics counts as a 500. No series is labelled by user, project, run, execution, token, host or destination.
+
+### Vector service and engine metrics
+
+elitea-vector serves `GET /metrics` on its health port (`vector.healthPort`, 9471, `ELITEA_VECTOR_HEALTH_ADDR`), beside `/healthz` and `/readyz`: no new port and no setting. It adds the gRPC server series above per `VectorService` method, `rpc_server_in_flight_requests`, `elitea_vector_qdrant_request_duration_seconds{operation}` and `elitea_vector_qdrant_request_errors_total{operation}` (`operation` is the Qdrant call: `query`, `scroll`, `upsert_points`, `count` and the others the service makes, or `other`), and `elitea_vector_ready` (1 when the readiness check, made at each scrape, passes, else 0). The NetworkPolicy admits `networkPolicies.metricsFrom` to the health port, beside `networkPolicies.probeFrom`.
+
+The DeepWiki and Inventory engine sidecars serve `GET /metrics` at `ELITEA_ENGINE_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `deepwiki.engine.metrics.port` and `inventory.engine.metrics.port` (9464; it must differ from the host's `admin.port` and `platformGrpc.port`, and the render refuses a collision) and declares the engine container port `engine-metrics`; `<provider>.engine.metrics.enabled: false` turns it off. The provider NetworkPolicy admits that port from `networkPolicies.metricsFrom` only, so with `metricsFrom` empty nothing can scrape it.
+
+| Series | Type | Labels |
+|---|---|---|
+| `rpc_server_requests_total`, `rpc_server_errors_total`, `rpc_server_duration_seconds` | as above | per `elitea.engine.v1.EngineService` method |
+| `rpc_server_in_flight_requests` | gauge | none |
+| `elitea_engine_model_requests_total` | counter | `operation` (`embedding`, `chat`, `other`), `outcome` (`responded`, `stream_opened`, `failed`, `unknown`) |
+| `elitea_engine_model_request_errors_total` | counter | `operation` (calls that failed before any response; a stream that breaks after it opened counts as `stream_opened`, not as an error) |
+| `elitea_engine_memory_limit_bytes`, `elitea_engine_memory_usage_bytes` | gauge | none (the container's cgroup `memory.max` and `memory.current`; no sample when unlimited or not cgroup v2) |
+| `elitea_engine_oom_kills_total` | counter | none (cgroup `memory.events`) |
+
+The model series count the calls the engine process makes itself. DeepWiki generates a wiki in a worker child process, whose model calls are not in these counters. No vector or engine series is labelled by space, collection, project, repository, document, model or user. The document extractor has no metrics endpoint.
 
 ## Export audit evidence to a SIEM
 
