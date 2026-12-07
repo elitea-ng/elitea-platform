@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "Botão",
   "shared.ui.radioButtonGroup.groupLabel": "Opções",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "Visualização em tela cheia",
+  "shared.ui.resizableDrawer.close": "Fechar",
+  "shared.ui.resizableDrawer.resize": "Redimensionar {{name}}",
   "shared.ui.secretField.createSecret": "Criar novo segredo",
   "shared.ui.secretField.hideValue": "Ocultar valor",
   "shared.ui.secretField.modeToggleLabel": "Tipo de valor",

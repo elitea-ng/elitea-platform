@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "بٹن",
   "shared.ui.radioButtonGroup.groupLabel": "آپشنز",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "فل اسکرین منظر",
+  "shared.ui.resizableDrawer.close": "بند کریں",
+  "shared.ui.resizableDrawer.resize": "{{name}} کا سائز تبدیل کریں",
   "shared.ui.secretField.createSecret": "نیا سیکرٹ بنائیں",
   "shared.ui.secretField.hideValue": "قدر چھپائیں",
   "shared.ui.secretField.modeToggleLabel": "قدر کی قسم",

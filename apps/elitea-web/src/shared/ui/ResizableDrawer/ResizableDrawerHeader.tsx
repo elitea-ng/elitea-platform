@@ -109,7 +109,8 @@ export function ResizableDrawerHeader({
       </Box>
       <Box sx={actionsSx}>
         {isEmpty(actions) ? null : actions}
-        <IconButton color="tertiary" onClick={onClose} aria-label={t('shared.ui.resizableDrawer.close', 'Close')}>
+        {/* Wrapped: the screen often passes the drawer's `onClose`, whose first parameter is a reason, not the click event. */}
+        <IconButton color="tertiary" onClick={() => onClose()} aria-label={t('shared.ui.resizableDrawer.close', 'Close')}>
           <CloseIcon fontSize="small" />
         </IconButton>
       </Box>

@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "زر",
   "shared.ui.radioButtonGroup.groupLabel": "الخيارات",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "عرض ملء الشاشة",
+  "shared.ui.resizableDrawer.close": "إغلاق",
+  "shared.ui.resizableDrawer.resize": "تغيير حجم {{name}}",
   "shared.ui.secretField.createSecret": "إنشاء سر جديد",
   "shared.ui.secretField.hideValue": "إخفاء القيمة",
   "shared.ui.secretField.modeToggleLabel": "نوع القيمة",

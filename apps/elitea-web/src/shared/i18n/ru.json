@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "Кнопка",
   "shared.ui.radioButtonGroup.groupLabel": "Параметры",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "Полноэкранный вид",
+  "shared.ui.resizableDrawer.close": "Закрыть",
+  "shared.ui.resizableDrawer.resize": "Изменить размер: {{name}}",
   "shared.ui.secretField.createSecret": "Создать новый секрет",
   "shared.ui.secretField.hideValue": "Скрыть значение",
   "shared.ui.secretField.modeToggleLabel": "Тип значения",

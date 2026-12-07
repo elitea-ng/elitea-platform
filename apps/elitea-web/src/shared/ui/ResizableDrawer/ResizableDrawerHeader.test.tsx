@@ -23,6 +23,8 @@ describe('ResizableDrawerHeader', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Refresh', 'Close']);
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+    // Not the click event: the drawer's `onClose` reads its first parameter as a reason.
+    expect(onClose).toHaveBeenCalledWith();
   });
 
   it('pads itself on the scale and draws its rule in the border role', () => {

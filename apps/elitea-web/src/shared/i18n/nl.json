@@ -2358,6 +2358,8 @@
   "shared.ui.oneClickButton.title": "Knop",
   "shared.ui.radioButtonGroup.groupLabel": "Opties",
   "shared.ui.resizableCodeMirrorEditor.fullScreen": "Volledigschermweergave",
+  "shared.ui.resizableDrawer.close": "Sluiten",
+  "shared.ui.resizableDrawer.resize": "Grootte van {{name}} wijzigen",
   "shared.ui.secretField.createSecret": "Nieuw secret maken",
   "shared.ui.secretField.hideValue": "Waarde verbergen",
   "shared.ui.secretField.modeToggleLabel": "Waardetype",
