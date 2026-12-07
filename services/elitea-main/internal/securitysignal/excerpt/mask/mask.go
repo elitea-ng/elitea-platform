@@ -443,3 +443,41 @@ func apply(text string, reps []replacement) string {
 	b.WriteString(text[last:])
 	return b.String()
 }
+
+// ContainsSecret reports whether text holds a finding of the platform
+// secret rules (the rule set Mask and the gateway's secrets detector use;
+// the personal data rules are not applied). Signal ingest calls it on every
+// string field it keeps (ADR-0058 section 7, issue 2339), so ingest and the
+// content controls agree on what a credential looks like and a new rule
+// lands in one place. It reads the look-alike fold too, as Mask does. It
+// fails closed: a text over MaxInputBytes, a text that is not valid UTF-8
+// or a rule set that does not load reports true.
+func ContainsSecret(text string) bool {
+	if len(text) > MaxInputBytes || !utf8.ValidString(text) {
+		return true
+	}
+	rules, err := loadSecretRules()
+	if err != nil {
+		return true
+	}
+	if secretIn(rules, text) {
+		return true
+	}
+	// A key in full-width forms or split by invisible characters is read
+	// through the look-alike fold, as Mask and the gateway read it.
+	ft, ok := foldLookalikes(text)
+	return ok && secretIn(rules, ft.text)
+}
+
+// secretIn reports whether text holds a finding of rules.
+func secretIn(rules []secretRule, text string) bool {
+	for _, r := range rules {
+		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
+			start, end := m[2*r.secretGroup], m[2*r.secretGroup+1]
+			if start >= 0 && end > start && !allowed(r.allow, text[start:end]) {
+				return true
+			}
+		}
+	}
+	return false
+}

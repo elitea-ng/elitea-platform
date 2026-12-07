@@ -65,6 +65,11 @@ jobs:
       - name: Upgrade notes are one file per change
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-upgrading-notes.mjs
+      # Every registered security signal producer path starts the Go shard
+      # job that runs the no-content journey (ADR-0058 E0.12, issue 2339).
+      - name: Signal producer paths run the no-content journey
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-signal-producer-paths.mjs
       # The untrusted-content envelope vectors are the grammar the worker's
       # writer and the gateway's parser share: they change only with a higher
       # grammar_version and a matching lock (ADR-0058 decision 3, issue 2563).
@@ -213,7 +218,10 @@ jobs:
           # lock and grammar version; it runs above.
           # check-grpc-trace.mjs holds every Go gRPC server and client to the
           # trace option; it runs above.
-          for t in check-retention-classes check-guardrail-outcomes check-weakening-kinds check-envelope-vectors check-grpc-trace check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          # check-signal-producer-paths.mjs holds the registered signal
+          # producer paths inside the no-content journey's job filter; it
+          # runs above.
+          for t in check-retention-classes check-guardrail-outcomes check-weakening-kinds check-envelope-vectors check-grpc-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -87,6 +88,9 @@ func TestProviderMetricsAreServedByTheGatewayComposition(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Read the body to its end: a streamed answer is then complete on
+		// the wire before the test looks at the metrics.
+		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
 		return resp.StatusCode
 	}
@@ -99,13 +103,36 @@ func TestProviderMetricsAreServedByTheGatewayComposition(t *testing.T) {
 		t.Fatalf("the failed request answered %d, want 502", code)
 	}
 
-	status, after := scrape(t, srv.URL+"/metrics")
+	wants := map[string]float64{
+		streamed: 1, failed: 1, latency: 2, knownModel: 1, unknownModel: 1, firstToken: 1,
+	}
+	// The handler records a stream's final outcome just after its last
+	// chunk, which can be after the client read the end of the body: scrape
+	// until every expected delta is reached, or 5 s pass, then assert.
+	var (
+		status int
+		after  string
+	)
+	deadline := time.Now().Add(5 * time.Second)
+	poll := time.NewTicker(10 * time.Millisecond)
+	defer poll.Stop()
+	for {
+		status, after = scrape(t, srv.URL+"/metrics")
+		reached := status == http.StatusOK
+		for series, want := range wants {
+			if seriesValue(t, after, series)-seriesValue(t, before, series) < want {
+				reached = false
+			}
+		}
+		if reached || time.Now().After(deadline) {
+			break
+		}
+		<-poll.C
+	}
 	if status != http.StatusOK {
 		t.Fatalf("GET /metrics = %d", status)
 	}
-	for series, want := range map[string]float64{
-		streamed: 1, failed: 1, latency: 2, knownModel: 1, unknownModel: 1, firstToken: 1,
-	} {
+	for series, want := range wants {
 		if got := seriesValue(t, after, series) - seriesValue(t, before, series); got != want {
 			t.Errorf("%s moved by %v, want %v", series, got, want)
 		}

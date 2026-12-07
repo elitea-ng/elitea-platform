@@ -289,6 +289,7 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"securitysignal/reconcile.go":             "anti-join on event_id; filters signal_type <> chain.epoch_link",
 		"securitysignal/address_sweep.go":         "truncates client_key; filters signal_type <> chain.epoch_link",
 		"securitysignal/signaltest/signaltest.go": "test fixture",
+		"securitysignal/signaltest/producers.go":  "test fixture; event lookups filter signal_type <> chain.epoch_link",
 		"auditexport/signals.go":                  "the export relay filters signal_type <> chain.epoch_link",
 		"auditexport/chaincheck_sources.go":       "the chain check reads a link row's hash as a predecessor; never exported",
 	}

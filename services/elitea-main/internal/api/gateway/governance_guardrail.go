@@ -56,7 +56,7 @@ var (
 var guardrailSecretRuleIDs = []string{
 	"aws-access-key-id", "aws-secret-access-key", "private-key", "github-token",
 	"github-fine-grained-token", "gitlab-token", "slack-token", "slack-webhook",
-	"connection-string-password", "password-assignment", "jwt",
+	"llm-provider-key", "connection-string-password", "password-assignment", "jwt",
 }
 
 // validateGuardrailData refuses a guardrail entry the gateway would reject.
