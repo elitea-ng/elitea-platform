@@ -57,8 +57,11 @@ const actionsSx = { display: 'flex', alignItems: 'center', gap: 0.5, flexShrink:
 
 // `overflow: auto`, not `scroll`: a body that fits shows no empty scrollbar
 // tracks. `minHeight: 0` lets the body shrink inside the paper's column, so
-// the body scrolls and the header stays.
+// the body scrolls and the header stays. `position: relative` makes the body
+// the containing block of what it scrolls: without it, visually hidden text
+// in the content is placed in the paper and gives it a second scrollbar.
 const bodySx = {
+  position: 'relative',
   display: 'flex',
   flexDirection: 'column',
   gap: 1.5,

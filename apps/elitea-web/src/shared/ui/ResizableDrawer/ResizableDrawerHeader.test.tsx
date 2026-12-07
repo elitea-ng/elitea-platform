@@ -71,5 +71,7 @@ describe('ResizableDrawerBody', () => {
     ]);
     expect(body.overflow).toBe('auto');
     expect(body.minHeight).toBe('0px');
+    // The containing block of visually hidden text inside, so the paper gets no second scrollbar.
+    expect(body.position).toBe('relative');
   });
 });
