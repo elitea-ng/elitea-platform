@@ -1805,7 +1805,6 @@
   "pages.admin.users.bulkInvite.title": "Invito collettivo",
   "pages.admin.users.bulkInvite.users": "Utenti",
   "pages.admin.users.bulkInvite.usersPlaceholder": "Cerca per nome o email",
-  "shared.ui.resizableDrawer.close": "Chiudi",
   "pages.admin.users.activity.heading": "Attività degli utenti",
   "pages.admin.users.activity.loadError": "Impossibile caricare l’attività di questo utente.",
   "pages.admin.users.activity.refresh": "Aggiorna",

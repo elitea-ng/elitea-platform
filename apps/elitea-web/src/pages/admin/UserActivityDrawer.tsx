@@ -27,9 +27,10 @@
  * The audit middleware records administrative mutations and refused requests
  * on administrative surfaces, not chats, agent runs or model calls. For an
  * ordinary user the drawer is therefore usually empty, and an empty table
- * reads as "this person did nothing". The first line of the body says what it
- * covers and links to the page that says what it does not (ADR-0058 E10.4a). The search
- * placeholder names exactly the fields the server searches.
+ * reads as "this person did nothing". The first line of the body says what
+ * it covers and links to the page that says what it does not (ADR-0058
+ * E10.4a). The search placeholder names exactly the fields the server
+ * searches.
  *
  * Above the rows, the activity summary strip (ADR-0058 E10.4b,
  * `./UserActivitySummaryStrip`) shows what an ordinary user does use: their
@@ -64,8 +65,13 @@ import { useUserActivityDrawer } from './useUserActivityDrawer';
 /** Users and roles › User activity: what the drawer covers and what it does not. */
 const USER_ACTIVITY_DOCS_PATH = 'admin/users-and-roles#user-activity';
 
-// The results take the height that is left and scroll inside it. `minHeight`
-// keeps rows readable in a short window (a 200% zoom): the body scrolls then,
+// The results take the height that is left and scroll inside it. This is the
+// flex column `AuditDrawerResults` was a direct child of before: it renders a
+// fragment, the tabs and then a `flex: 1; minHeight: 0` box with the table,
+// so that box still fills this one and scrolls inside it. The gap is the
+// 0.75rem the old column had between the tabs and the table. `minHeight` is a
+// size, not spacing (check 10 counts margin, padding and gap only): it keeps
+// rows readable in a short window (a 200% zoom), where the body scrolls
 // instead of the table shrinking to nothing.
 const resultsSx = {
   display: 'flex',

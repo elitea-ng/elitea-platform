@@ -1805,7 +1805,6 @@
   "pages.admin.users.bulkInvite.title": "批次邀請",
   "pages.admin.users.bulkInvite.users": "使用者",
   "pages.admin.users.bulkInvite.usersPlaceholder": "按名稱或郵箱搜尋",
-  "shared.ui.resizableDrawer.close": "關閉",
   "pages.admin.users.activity.heading": "使用者活動",
   "pages.admin.users.activity.loadError": "載入此使用者的活動失敗。",
   "pages.admin.users.activity.refresh": "重新整理",

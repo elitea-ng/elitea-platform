@@ -1805,7 +1805,6 @@
   "pages.admin.users.bulkInvite.title": "Massen-Einladung",
   "pages.admin.users.bulkInvite.users": "Benutzer",
   "pages.admin.users.bulkInvite.usersPlaceholder": "Nach Name oder E-Mail suchen",
-  "shared.ui.resizableDrawer.close": "Schließen",
   "pages.admin.users.activity.heading": "Benutzeraktivität",
   "pages.admin.users.activity.loadError": "Die Aktivität dieses Benutzers konnte nicht geladen werden.",
   "pages.admin.users.activity.refresh": "Aktualisieren",
