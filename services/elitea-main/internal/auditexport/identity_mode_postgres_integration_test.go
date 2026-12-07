@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"strings"
 	"testing"
 	"time"
 
@@ -285,8 +286,9 @@ func TestIdentifiedUnderAPseudonymousDefaultNeedsPermissionAndReason(t *testing.
 	ctx := context.Background()
 	signaltest.Install(t)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.platform_config (section, key, value) VALUES ('security_signals', 'default_identity_mode', '"pseudonymous"'::jsonb)
-ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('security_signals', 'default_identity_mode', '"pseudonymous"'::jsonb, now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at`); err != nil {
 		t.Fatal(err)
 	}
 	if mode, err := DeploymentDefaultIdentityMode(ctx, pool); err != nil || mode != IdentityPseudonymous {
@@ -295,7 +297,8 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
 	id := identitySinkRecord(t, pool, "admin_siem", SinkOriginAdministrator, IdentityPseudonymous)
 	holder := identityUser(t, pool, "reidentify.holder@example.test")
 	other := identityUser(t, pool, "no.permission@example.test")
-	svc := &IdentityService{DB: pool, Permissions: allowPermissions{holder: {securitysignal.PermissionReidentify}}}
+	admin := &recordingRecorder{}
+	svc := &IdentityService{DB: pool, Permissions: allowPermissions{holder: {securitysignal.PermissionReidentify}}, AdminAudit: admin}
 
 	refused := []struct {
 		name   string
@@ -332,13 +335,8 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
 	if n := sinkChangedRows(t, pool); n != 1 {
 		t.Fatalf("%d platform.sink_changed rows, want 1", n)
 	}
-	var adminRows int
-	if err := pool.QueryRow(ctx, `
-SELECT count(*) FROM centry.audit_events
- WHERE entity_type = 'audit_export_sink' AND action LIKE '%incident 4711 needs the account%'`).Scan(&adminRows); err != nil {
-		t.Fatal(err)
-	}
-	if adminRows != 1 {
-		t.Fatalf("%d admin audit rows with the reason, want 1", adminRows)
+	// The admin audit row holds the reason; the refused attempts recorded none.
+	if len(admin.events) != 1 || !strings.Contains(admin.events[0].Action, "incident 4711 needs the account") {
+		t.Fatalf("admin audit rows %+v, want one with the reason", admin.events)
 	}
 }

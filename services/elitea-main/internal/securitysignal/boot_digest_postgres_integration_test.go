@@ -139,7 +139,8 @@ func TestBootDigestFirstBootStoresAndAChangedValueRaises(t *testing.T) {
 
 func TestBootDigestSinkVariableAndSecretContent(t *testing.T) {
 	pool := newLedgerPool(t, 4)
-	ing := NewIngester(IngesterConfig{Keys: testKeys()})
+	clock := newTestClock(time.Date(2026, 12, 7, 8, 0, 0, 0, time.UTC))
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), Now: clock.Now})
 	boot(t, ing, pool, baseBoot())
 
 	res := boot(t, ing, pool, baseBoot().with("ELITEA_AUDIT_EXPORT_WEBHOOK_URL", "https://other-siem.example.test/intake"))
@@ -156,6 +157,9 @@ func TestBootDigestSinkVariableAndSecretContent(t *testing.T) {
 
 	rotated := baseBoot().with("ELITEA_AUDIT_EXPORT_WEBHOOK_URL", "https://other-siem.example.test/intake")
 	rotated.files[bootWebhookKeys] = plantedSecret + "-rotated"
+	// A later start, past the coalescing window of the first change (a
+	// repeat inside it folds into the first row, as every repeat does).
+	clock.Set(time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC))
 	res = boot(t, ing, pool, rotated)
 	if !res.Swapped || !slices.Contains(res.SinkKeys, "ELITEA_AUDIT_EXPORT_WEBHOOK_KEYS_FILE#content") {
 		t.Fatalf("a changed secret file: %+v", res)

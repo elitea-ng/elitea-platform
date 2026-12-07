@@ -44,10 +44,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -176,6 +178,11 @@ type IdentityService struct {
 	// ProjectCeiling reads a project's identity ceiling; nil means the
 	// default ceiling (pseudonymous) for every project (E4.13 stores it).
 	ProjectCeiling func(ctx context.Context, tx pgx.Tx, projectID int64) (string, error)
+	// AdminAudit records the admin audit row of a change, with the stated
+	// reason, after the change committed (the Recorder gives the row its
+	// trace identity and chain fields; it cannot join the transaction).
+	// nil records none.
+	AdminAudit audit.Recorder
 }
 
 // Actions of the config.changed events of a sink's identity.
@@ -238,7 +245,10 @@ func (s *IdentityService) SetIdentityMode(ctx context.Context, sinkID, mode stri
 	if err != nil {
 		return SinkRecord{}, err
 	}
-	var out SinkRecord
+	var (
+		out         SinkRecord
+		adminAction string
+	)
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		record, err := readSinkRecord(ctx, tx, sinkID)
 		if err != nil {
@@ -269,16 +279,14 @@ UPDATE elitea_runtime.audit_export_sinks
 		if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
 			return fmt.Errorf("append the audit event: %w", err)
 		}
-		if err := recordIdentityAdminAudit(ctx, tx, actor, record,
-			fmt.Sprintf("set the identity mode of export sink %s from %s to %s", record.Name, record.Mode, mode), reason); err != nil {
-			return err
-		}
+		adminAction = fmt.Sprintf("set the identity mode of export sink %s from %s to %s", record.Name, record.Mode, mode)
 		out.Mode = mode
 		return nil
 	})
 	if err != nil {
 		return SinkRecord{}, err
 	}
+	s.recordAdminAudit(ctx, actor, out, adminAction, reason)
 	return out, nil
 }
 
@@ -346,7 +354,10 @@ func (s *IdentityService) RotatePseudonymKey(ctx context.Context, sinkID string,
 	if err != nil {
 		return SinkRecord{}, err
 	}
-	var out SinkRecord
+	var (
+		out         SinkRecord
+		adminAction string
+	)
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		record, err := readSinkRecord(ctx, tx, sinkID)
 		if err != nil {
@@ -373,10 +384,7 @@ UPDATE elitea_runtime.audit_export_sinks
 		if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
 			return fmt.Errorf("append the audit event: %w", err)
 		}
-		if err := recordIdentityAdminAudit(ctx, tx, actor, record,
-			fmt.Sprintf("rotated the pseudonym key of export sink %s to %s", record.Name, next), reason); err != nil {
-			return err
-		}
+		adminAction = fmt.Sprintf("rotated the pseudonym key of export sink %s to %s", record.Name, next)
 		out = record
 		out.KeyID = next
 		return nil
@@ -384,6 +392,7 @@ UPDATE elitea_runtime.audit_export_sinks
 	if err != nil {
 		return SinkRecord{}, err
 	}
+	s.recordAdminAudit(ctx, actor, out, adminAction, reason)
 	return out, nil
 }
 
@@ -426,23 +435,24 @@ func sinkIdentityEvent(action string, record SinkRecord, actor IdentityActor, re
 // maxAdminAuditAction bounds the admin audit row's action text.
 const maxAdminAuditAction = 512
 
-// recordIdentityAdminAudit writes the admin audit row of a change, with the
-// stated reason (the text stays in the admin audit, ADR-0059 decision 6).
-func recordIdentityAdminAudit(ctx context.Context, tx pgx.Tx, actor IdentityActor, record SinkRecord, action, reason string) error {
+// recordAdminAudit records the admin audit row of a committed change, with
+// the stated reason (the text stays in the admin audit, ADR-0059 decision
+// 6). action "" (nothing changed) records nothing.
+func (s *IdentityService) recordAdminAudit(ctx context.Context, actor IdentityActor, record SinkRecord, action, reason string) {
+	if s.AdminAudit == nil || action == "" {
+		return
+	}
 	if reason != "" {
 		action += "; reason: " + reason
 	}
 	if utf8.RuneCountInString(action) > maxAdminAuditAction {
 		action = string([]rune(action)[:maxAdminAuditAction])
 	}
-	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.audit_events
-    (timestamp, user_id, event_type, action, status_code, is_error, entity_type, entity_name)
-VALUES (clock_timestamp(), $1, 'api', $2, 200, false, $3, $4)`,
-		int32(actor.UserID), action, sinkResourceType, record.Name); err != nil {
-		return fmt.Errorf("record the admin audit row: %w", err)
-	}
-	return nil
+	status := int32(200)
+	s.AdminAudit.Record(ctx, audit.Event{
+		Timestamp: time.Now().UTC(), UserID: audit.ID(actor.UserID), EventType: audit.EventTypeAPI,
+		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: record.Name,
+	})
 }
 
 const deploymentDefaultSQL = `SELECT value FROM centry.platform_config WHERE section = $1 AND key = $2`

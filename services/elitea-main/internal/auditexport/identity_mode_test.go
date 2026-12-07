@@ -10,12 +10,14 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
@@ -52,12 +54,11 @@ func TestDefaultIdentityModeBySinkOrigin(t *testing.T) {
 }
 
 // fakeIdentityDB is one sink record behind a fake transaction: the reads,
-// the updates and the admin audit insert the service makes.
+// and the updates the service makes.
 type fakeIdentityDB struct {
-	record     SinkRecord
-	committed  bool
-	updates    []string
-	adminAudit []string
+	record    SinkRecord
+	committed bool
+	updates   []string
 }
 
 func (f *fakeIdentityDB) Begin(context.Context) (pgx.Tx, error) {
@@ -70,7 +71,6 @@ type fakeIdentityTx struct {
 	pending SinkRecord
 	done    bool
 	updates []string
-	audit   []string
 }
 
 func (t *fakeIdentityTx) Commit(context.Context) error {
@@ -81,7 +81,6 @@ func (t *fakeIdentityTx) Commit(context.Context) error {
 	t.db.record = t.pending
 	t.db.committed = true
 	t.db.updates = append(t.db.updates, t.updates...)
-	t.db.adminAudit = append(t.db.adminAudit, t.audit...)
 	return nil
 }
 
@@ -115,8 +114,6 @@ func (t *fakeIdentityTx) Exec(_ context.Context, sql string, args ...any) (pgcon
 	case strings.Contains(sql, "SET pseudonym_key_id"):
 		t.pending.KeyID = args[1].(string)
 		t.updates = append(t.updates, "pseudonym_key_id")
-	case strings.Contains(sql, "INSERT INTO centry.audit_events"):
-		t.audit = append(t.audit, args[1].(string))
 	default:
 		return pgconn.CommandTag{}, errors.New("unexpected statement")
 	}
@@ -141,6 +138,18 @@ func (r fakeRow) Scan(dest ...any) error {
 		}
 	}
 	return nil
+}
+
+// recordingRecorder records the admin audit rows the service hands it.
+type recordingRecorder struct {
+	mu     sync.Mutex
+	events []audit.Event
+}
+
+func (r *recordingRecorder) Record(_ context.Context, e audit.Event) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, e)
 }
 
 type recordingAppender struct{ events []securityaudit.SecurityEvent }
@@ -171,7 +180,8 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 	pk := fixedPseudonymKeys{"siem-eu": {older, newer}}
 	db := &fakeIdentityDB{record: SinkRecord{ID: sinkID, Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityPseudonymous, KeyID: "k1"}}
 	appender := &recordingAppender{}
-	svc := &IdentityService{DB: db, Keys: FilePseudonymKeyStore{Keys: pk}, Appender: appender}
+	admin := &recordingRecorder{}
+	svc := &IdentityService{DB: db, Keys: FilePseudonymKeyStore{Keys: pk}, Appender: appender, AdminAudit: admin}
 
 	pseudonymOf := func(keyID string) string {
 		inner := &lastBatchSink{}
@@ -209,8 +219,9 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 			t.Fatalf("the security audit event carries the reason text: %q", r)
 		}
 	}
-	if len(db.adminAudit) != 1 || !strings.Contains(db.adminAudit[0], "suspected key exposure") {
-		t.Fatalf("the admin audit row: %q", db.adminAudit)
+	if len(admin.events) != 1 || !strings.Contains(admin.events[0].Action, "suspected key exposure") ||
+		admin.events[0].EntityType != sinkResourceType || admin.events[0].UserID == nil || *admin.events[0].UserID != 7 {
+		t.Fatalf("the admin audit row: %+v", admin.events)
 	}
 
 	after := pseudonymOf(db.record.KeyID)

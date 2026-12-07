@@ -195,8 +195,8 @@ func (i *Ingester) CheckBootDigest(ctx context.Context, db TxBeginner, cfg BootD
 			BootDigestSection, BootDigestKey).Scan(&raw)
 		if errors.Is(err, pgx.ErrNoRows) {
 			tag, err := tx.Exec(ctx, `
-INSERT INTO centry.platform_config (section, key, value, updated_by)
-VALUES ($1, $2, $3::text::jsonb, 'elitea-main')
+INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
+VALUES ($1, $2, $3::text::jsonb, now() AT TIME ZONE 'UTC', 'elitea-main')
 ON CONFLICT (section, key) DO NOTHING`, BootDigestSection, BootDigestKey, string(encoded))
 			res.FirstBoot = err == nil && tag.RowsAffected() == 1
 			return err
@@ -211,7 +211,7 @@ ON CONFLICT (section, key) DO NOTHING`, BootDigestSection, BootDigestKey, string
 		}
 		tag, err := tx.Exec(ctx, `
 UPDATE centry.platform_config
-   SET value = $3::text::jsonb, updated_at = now(), updated_by = 'elitea-main'
+   SET value = $3::text::jsonb, updated_at = now() AT TIME ZONE 'UTC', updated_by = 'elitea-main'
  WHERE section = $1 AND key = $2 AND value = $4::text::jsonb`,
 			BootDigestSection, BootDigestKey, string(encoded), string(raw))
 		if err != nil {
