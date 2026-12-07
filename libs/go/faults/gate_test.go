@@ -178,7 +178,24 @@ func TestEveryRegisteredCodeIsUsed(t *testing.T) {
 // lines as it migrates codes; the file can only shrink.
 func TestLegacyCodesOnlyShrink(t *testing.T) {
 	root := repositoryRoot(t)
-	found := legacyCodes(t, root)
+	pairs := legacyCodes(t, root)
+	// contract-enums.txt exempts single path:value pairs (a published
+	// contract enum's dotless wire value, not a fault); every other literal
+	// in the same file still counts. A stale pair fails.
+	contractEnums := readList(t, "contract-enums.txt")
+	for pair := range contractEnums {
+		if !pairs[pair] {
+			t.Errorf("contract-enums.txt lists %q, which that source does not hold any more; delete the line", pair)
+		}
+	}
+	found := map[string]string{}
+	for pair := range pairs {
+		if contractEnums[pair] {
+			continue
+		}
+		at := strings.LastIndex(pair, ":")
+		found[pair[at+1:]] = pair[:at]
+	}
 	registered := map[string]bool{}
 	for _, entry := range Registry() {
 		registered[entry.Code] = true
@@ -207,9 +224,11 @@ var (
 	legacyCodeOK = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$`)
 )
 
-func legacyCodes(t *testing.T, root string) map[string]string {
+// legacyCodes answers every old-style code literal as "path:code", the path
+// relative to the repository root.
+func legacyCodes(t *testing.T, root string) map[string]bool {
 	t.Helper()
-	found := map[string]string{}
+	found := map[string]bool{}
 	for _, file := range sourceFiles(t, root, ".rs") {
 		if strings.Contains(file, "_tests.rs") || strings.Contains(file, "/tests/") || strings.Contains(file, "/vendor/") || strings.Contains(file, "/target/") {
 			continue
@@ -224,7 +243,7 @@ func legacyCodes(t *testing.T, root string) map[string]string {
 			for _, m := range stringLit.FindAllStringSubmatch(body, -1) {
 				if legacyCodeOK.MatchString(m[1]) && strings.ContainsAny(m[1], "._") {
 					rel, _ := filepath.Rel(root, file)
-					found[m[1]] = rel
+					found[filepath.ToSlash(rel)+":"+m[1]] = true
 				}
 			}
 		}
@@ -239,7 +258,7 @@ func legacyCodes(t *testing.T, root string) map[string]string {
 		}
 		for _, m := range goReasonLit.FindAllStringSubmatch(string(raw), -1) {
 			rel, _ := filepath.Rel(root, file)
-			found[m[1]] = rel
+			found[filepath.ToSlash(rel)+":"+m[1]] = true
 		}
 	}
 	return found

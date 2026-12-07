@@ -109,6 +109,7 @@ GET /api/v2/elitea_core/admin/administration
 GET /api/v2/elitea_core/admin_published_agents/administration
 GET /api/v2/elitea_core/audit/{mode}
 GET /api/v2/elitea_core/audit_chain_verify/administration
+GET /api/v2/elitea_core/audit_export/administration
 GET /api/v2/elitea_core/audit_heatmap/{mode}
 GET /api/v2/elitea_core/audit_trace_heatmap/{mode}
 GET /api/v2/elitea_core/audit_traces/{mode}

@@ -81,6 +81,10 @@ export interface AdminAuditTrailPageState {
   readonly activePreset: string | null;
   readonly traceFilter: string | null;
   readonly cellFilter: AuditCellFilter | null;
+  /** The applied filters every read is drawn over; the export sends them too. */
+  readonly filters: AuditQueryFilters;
+  /** The table's sort as the export sends it. */
+  readonly exportSort: { readonly field: string; readonly direction: 'asc' | 'desc' };
 
   readonly spanRows: readonly AuditSpanRow[];
   readonly traceRows: readonly AuditTraceRow[];
@@ -190,6 +194,8 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
     [appliedFilters, tab, search, traceFilter, cellFilter, refreshToken],
   );
 
+  const exportSort = useMemo(() => ({ field: sortField, direction: sortDirection }), [sortField, sortDirection]);
+
   const listParams = useMemo(
     () => ({
       ...filters,
@@ -268,6 +274,8 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
     activePreset,
     traceFilter,
     cellFilter,
+    filters,
+    exportSort,
 
     spanRows: spansQuery.data?.rows ?? [],
     traceRows: tracesQuery.data?.rows ?? [],
@@ -296,7 +304,18 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
       setCellFilter(null);
       setPage(0);
     }, [draftFilters]),
-    onRefresh: useCallback(() => setRefreshToken((previous) => previous + 1), []),
+    onRefresh: useCallback(() => {
+      // A relative preset ("30m", "Today") is re-run against the clock, so
+      // Refresh shows the rows written since and "Today" moves at midnight;
+      // a hand-picked range stays where it is (ADR-0058 E10.7).
+      const range = activePreset === null ? undefined : presetRange(activePreset, new Date());
+      if (range) {
+        const move = (previous: AuditDraftFilters) => ({ ...previous, dateFrom: range.from, dateTo: range.to });
+        setDraftFilters(move);
+        setAppliedFilters(move);
+      }
+      setRefreshToken((previous) => previous + 1);
+    }, [activePreset]),
     onTraceSelect: useCallback((traceId: string) => {
       setTraceFilter(traceId);
       setPage(0);

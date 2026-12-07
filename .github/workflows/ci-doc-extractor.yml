@@ -9,6 +9,11 @@ name: CI — elitea-doc-extractor
 #   * fmt, Clippy (all + pedantic, deny), rustdoc with warnings denied;
 #   * the crate's tests: the service over a REAL Unix socket with generated
 #     PDF/DOCX/XLSX/PPTX fixtures, every skip reason, the protocol refusals;
+#     and span export (tests/trace_export.rs, ADR-0058 E8.5): the binary
+#     sends one span per Extract call to an in-test OTLP receiver with no
+#     planted file name, content type or document text in it, and creates no
+#     exporter without an endpoint. The OTLP exporter is the binary's one
+#     network client (README "Network");
 #   * the reason this crate exists, held as a gate: its lock resolves
 #     `smallvec >= 1.16` (the PDF backend's floor), which the worker's lock
 #     cannot (kube-client caps it `< 1.16`). A future dependency that drags

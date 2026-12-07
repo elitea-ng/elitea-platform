@@ -79,6 +79,7 @@ import type {
   AgentToolkitPinRequest,
   AuditChainVerification,
   AuditHeatmap,
+  AuditSpan,
   AuditSpanPage,
   AuditTracePage,
   BackgroundJobListResponse,
@@ -142,6 +143,7 @@ import type {
   ExecutionSuspensionList,
   ExecutionSuspensionResume,
   ExportAccessReviewParams,
+  ExportAuditTrailParams,
   ExportEntitlementsParams,
   ExternalAgentIdentity,
   ExternalAgentIdentityCreate,
@@ -34678,6 +34680,258 @@ export function useVerifyAuditChain<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getVerifyAuditChainQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type exportAuditTrailResponse200TextCsv = {
+  data: string;
+  status: 200;
+};
+
+export type exportAuditTrailResponse200ApplicationJson = {
+  data: AuditSpan[];
+  status: 200;
+};
+
+export type exportAuditTrailResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type exportAuditTrailResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type exportAuditTrailResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type exportAuditTrailResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type exportAuditTrailResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type exportAuditTrailResponseSuccess = (
+  | exportAuditTrailResponse200TextCsv
+  | exportAuditTrailResponse200ApplicationJson
+) & {
+  headers: Headers;
+};
+export type exportAuditTrailResponseError = (
+  | exportAuditTrailResponse400
+  | exportAuditTrailResponse401
+  | exportAuditTrailResponse403
+  | exportAuditTrailResponse500
+  | exportAuditTrailResponse503
+) & {
+  headers: Headers;
+};
+
+export type exportAuditTrailResponse =
+  exportAuditTrailResponseSuccess | exportAuditTrailResponseError;
+
+export const getExportAuditTrailUrl = (params?: ExportAuditTrailParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/elitea_core/audit_export/administration?${stringifiedParams}`
+    : `/elitea_core/audit_export/administration`;
+};
+
+/**
+ * The rows `listAuditSpans` returns for the same filters, as one file
+ * (ADR-0058 E5.17): a CSV with a header row, or a JSON array of
+ * `AuditSpan`. The filters, the sort and the e-mail resolution are the
+ * listing's; `view=traces` applies `duration_min` and `duration_max` to
+ * the whole trace, as `listAuditTraces` does, and exports the spans of
+ * the traces that match. At most 100 000 rows, from one read-only
+ * snapshot, streamed; `X-Audit-Export-Truncated` is `true` when the
+ * filters match more, and `X-Audit-Export-Total` says how many.
+ *
+ * Every export first writes an Audit Trail row of its own (action
+ * `audit.export`, entity type `audit_trail`; the entity name holds the
+ * format, the row count and the filters, naming the free-text filters
+ * without their text). When that row cannot be written the route
+ * answers 503 and sends nothing. A CSV text cell that starts with `=`,
+ * `+`, `-`, `@`, a tab or a carriage return gets a leading `'`. Gated on
+ * `models.admin.audit_trail.view`, the permission of the reads.
+ * @summary Export the filtered Audit Trail rows
+ */
+export const exportAuditTrail = async (
+  params?: ExportAuditTrailParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<exportAuditTrailResponse> => {
+  return eliteaFetch<exportAuditTrailResponse>(getExportAuditTrailUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getExportAuditTrailQueryKey = (
+  params?: ExportAuditTrailParams,
+) => {
+  return [
+    `/elitea_core/audit_export/administration`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getExportAuditTrailQueryOptions = <
+  TData = Awaited<ReturnType<typeof exportAuditTrail>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ExportAuditTrailParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAuditTrail>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getExportAuditTrailQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof exportAuditTrail>>
+  > = ({ signal }) => exportAuditTrail(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof exportAuditTrail>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ExportAuditTrailQueryResult = NonNullable<
+  Awaited<ReturnType<typeof exportAuditTrail>>
+>;
+export type ExportAuditTrailQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useExportAuditTrail<
+  TData = Awaited<ReturnType<typeof exportAuditTrail>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: undefined | ExportAuditTrailParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAuditTrail>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportAuditTrail>>,
+          TError,
+          Awaited<ReturnType<typeof exportAuditTrail>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExportAuditTrail<
+  TData = Awaited<ReturnType<typeof exportAuditTrail>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ExportAuditTrailParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAuditTrail>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportAuditTrail>>,
+          TError,
+          Awaited<ReturnType<typeof exportAuditTrail>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExportAuditTrail<
+  TData = Awaited<ReturnType<typeof exportAuditTrail>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ExportAuditTrailParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAuditTrail>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Export the filtered Audit Trail rows
+ */
+
+export function useExportAuditTrail<
+  TData = Awaited<ReturnType<typeof exportAuditTrail>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params?: ExportAuditTrailParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAuditTrail>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getExportAuditTrailQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

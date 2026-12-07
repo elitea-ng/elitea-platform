@@ -65,6 +65,7 @@ import type {
   AgentToolkitPin,
   AuditChainVerification,
   AuditHeatmap,
+  AuditSpan,
   AuditSpanPage,
   AuditTracePage,
   BackgroundJobListResponse,
@@ -5151,6 +5152,23 @@ export const getGetPlatformSettingsResponseMock = (
   moderation_enabled: faker.datatype.boolean(),
   mcp_enabled: faker.datatype.boolean(),
   support_chat_enabled: faker.datatype.boolean(),
+  client_telemetry: faker.helpers.arrayElement([
+    {
+      ...{
+        policy: faker.helpers.arrayElement([
+          "forbidden",
+          "default_off",
+          "default_on",
+          "required",
+        ] as const),
+        level: faker.helpers.arrayElement([
+          "errors",
+          "errors_and_performance",
+        ] as const),
+      },
+    },
+    undefined,
+  ]),
   mcp_in_menu_enabled: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
@@ -5553,28 +5571,45 @@ export const getGetUserActivitySummaryResponseMock =
     ],
   });
 
-export const getVerifyAuditChainResponseMock = (
-  overrideResponse: Partial<Extract<AuditChainVerification, object>> = {},
-): AuditChainVerification => ({
-  ok: faker.datatype.boolean(),
-  partition: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  from: faker.number.int(),
-  checked: faker.number.int(),
-  head_seq: faker.number.int(),
-  pruned_through: faker.number.int(),
-  truncated: faker.datatype.boolean(),
-  next_from: faker.helpers.arrayElement([faker.number.int(), null]),
-  unchained: faker.number.int(),
-  break: faker.helpers.arrayElement([
-    {
-      partition_seq: faker.number.int(),
-      row_id: faker.helpers.arrayElement([faker.number.int(), null]),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    },
-    null,
-  ]),
-  ...overrideResponse,
+export const getVerifyAuditChainResponseMock = (): AuditChainVerification => ({
+  ok: true,
+  partition: "0",
+  from: 1201,
+  checked: 5310,
+  head_seq: 6510,
+  pruned_through: 1200,
+  truncated: false,
+  next_from: null,
+  unchained: 42,
+  break: null,
 });
+
+export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
+  faker.helpers.arrayElement([
+    "id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id\n48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,\n",
+    [
+      {
+        id: 48207,
+        timestamp: "2026-12-04T09:02:55.031Z",
+        user_id: 3,
+        user_email: "compliance@example.com",
+        project_id: 42,
+        event_type: "legal_hold",
+        action: "legal_hold.create",
+        http_method: "POST",
+        http_route: "/api/v2/admin/legal_holds",
+        status_code: 201,
+        duration_ms: 18.4,
+        is_error: false,
+        entity_name: "project 42",
+        tool_name: null,
+        model_name: null,
+        trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+        span_id: "00f067aa0ba902b7",
+        parent_span_id: null,
+      },
+    ],
+  ]);
 
 export const getListCredentialUseGrantsResponseMock = (
   overrideResponse: Partial<
@@ -9572,6 +9607,37 @@ export const getVerifyAuditChainMockHandler = (
   );
 };
 
+export const getExportAuditTrailMockHandler = (
+  overrideResponse?:
+    | string
+    | AuditSpan[]
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<string | AuditSpan[]> | string | AuditSpan[]),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/audit_export/administration",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getExportAuditTrailResponseMock();
+      return typeof resolvedBody === "string"
+        ? HttpResponse.text(resolvedBody, {
+            status: 200,
+            headers: { "Content-Type": "text/csv" },
+          })
+        : HttpResponse.json(resolvedBody, { status: 200 });
+    },
+    options,
+  );
+};
+
 export const getListCredentialUseGrantsMockHandler = (
   overrideResponse?:
     | CredentialUseGrantListResponse
@@ -9951,6 +10017,7 @@ export const getAdminMock = () => [
   getListProjectUserActivityMockHandler(),
   getGetUserActivitySummaryMockHandler(),
   getVerifyAuditChainMockHandler(),
+  getExportAuditTrailMockHandler(),
   getListCredentialUseGrantsMockHandler(),
   getProposeCredentialUseGrantMockHandler(),
   getApproveCredentialUseGrantMockHandler(),

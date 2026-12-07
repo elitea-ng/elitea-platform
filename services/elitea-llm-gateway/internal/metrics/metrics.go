@@ -38,6 +38,17 @@ type Label struct {
 	// as "other" rather than as the raw string; the family's caller makes
 	// that unreachable.
 	Exhaustive bool
+	// Admit, when set, admits a value outside Values: a set bounded by
+	// configuration rather than by code (the model catalogue of
+	// gateway_models, ADR-0058 E8.22). Admit must answer from a bounded set;
+	// anything it refuses is counted as "other". Values admitted this way
+	// are not seeded at zero.
+	Admit func(value string) bool
+}
+
+// admits reports whether v is a value of l's closed set.
+func (l Label) admits(v string) bool {
+	return slices.Contains(l.Values, v) || (l.Admit != nil && v != "" && v != Other && l.Admit(v))
 }
 
 // Family is one metric family: a counter or a histogram.
@@ -74,7 +85,7 @@ func (f *Family) key(values []string) string {
 	parts := make([]string, len(values))
 	for n, l := range f.Labels {
 		parts[n] = Other
-		if slices.Contains(l.Values, values[n]) {
+		if l.admits(values[n]) {
 			parts[n] = values[n]
 		}
 	}

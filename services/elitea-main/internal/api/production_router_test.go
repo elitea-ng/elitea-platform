@@ -2004,6 +2004,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/attachments/prompt_lib/{projectID}/{conversationID}/{name}",
 		"GET /api/v2/elitea_core/audit/{mode}",
 		"GET /api/v2/elitea_core/audit_chain_verify/administration",
+		"GET /api/v2/elitea_core/audit_export/administration",
 		"GET /api/v2/elitea_core/audit_heatmap/{mode}",
 		"GET /api/v2/elitea_core/audit_trace_heatmap/{mode}",
 		"GET /api/v2/elitea_core/audit_traces/{mode}",

@@ -580,6 +580,225 @@ func TestUserActivitySurvivesMissingIdentityTables(t *testing.T) {
 	}
 }
 
+/* ── one person's detail (ADR-0058 E10.6, issue 2478) ──────────────────── */
+
+// userDetailDays decodes daily_usage into date -> point.
+func userDetailDays(t *testing.T, body map[string]any) map[string]map[string]any {
+	t.Helper()
+	rows, ok := body["daily_usage"].([]any)
+	if !ok {
+		t.Fatalf("daily_usage = %#v, want an array", body["daily_usage"])
+	}
+	days := map[string]map[string]any{}
+	for _, row := range rows {
+		point, _ := row.(map[string]any)
+		date, _ := point["date"].(string)
+		days[date] = point
+	}
+	return days
+}
+
+// The detail used to be a stub of empty lists: a person with model calls on two
+// days read as having done nothing. It now counts their calls per UTC day,
+// names them, and says the tool dimension is not recorded on a database that
+// has no tool-call table rather than showing an empty list.
+func TestUserDetailCountsThePersonsCallsPerDay(t *testing.T) {
+	pool, router := newUsageEnvironment(t)
+
+	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"admin"}, 8: {"viewer"}})
+	today := usageNow.Add(-3 * time.Hour)
+	yesterday := usageNow.Add(-27 * time.Hour)
+	plantRequest(t, pool, usageProjectID, 7, today, "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, 7, today.Add(time.Minute), "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, 7, yesterday, "gpt-4o", "openai", 10, 5)
+	// Someone else's call, the same person in another project, and a call
+	// outside the window: none of them is this person's activity here.
+	plantRequest(t, pool, usageProjectID, 8, today, "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageOtherID, 7, today, "gpt-4o", "openai", 10, 5)
+	plantRequest(t, pool, usageProjectID, 7, usageNow.Add(-30*24*time.Hour), "gpt-4o", "openai", 10, 5)
+
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %v", status, body)
+	}
+	if body["entity_name"] != "User 7" {
+		t.Fatalf("entity_name = %v, want the display name", body["entity_name"])
+	}
+	days := userDetailDays(t, body)
+	if len(days) != 2 {
+		t.Fatalf("daily_usage = %v, want two days", body["daily_usage"])
+	}
+	wantNumber(t, days["2026-08-20"], "llm", "2")
+	wantNumber(t, days["2026-08-19"], "llm", "1")
+	if _, present := days["2026-08-20"]["tool"]; present {
+		t.Fatalf("an unrecorded tool series is reported as a count: %v", days["2026-08-20"])
+	}
+	if body["tool_dimension_available"] != false {
+		t.Fatalf("tool_dimension_available = %v with no tool-call table", body["tool_dimension_available"])
+	}
+	if _, present := body["tools"]; present {
+		t.Fatalf("tools is present for an unrecorded dimension: %v", body["tools"])
+	}
+	if _, present := body["agents"]; present && body["agent_dimension_available"] != true {
+		t.Fatalf("agents is present while agent_dimension_available is %v", body["agent_dimension_available"])
+	}
+}
+
+// plantToolCallRecords creates the tool-call table and the migration ledger row
+// the availability rule reads. The column lists are shared migration 0119's and
+// the migration kernel's (0001).
+func plantToolCallRecords(t *testing.T, pool *pgxpool.Pool, recordingSince time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	for _, ddl := range []string{
+		`CREATE SCHEMA IF NOT EXISTS elitea_runtime`,
+		`CREATE TABLE IF NOT EXISTS elitea_runtime.schema_migrations (
+			target_kind TEXT NOT NULL, target_id TEXT NOT NULL, version BIGINT NOT NULL,
+			name TEXT NOT NULL, checksum BYTEA NOT NULL, applied_at TIMESTAMPTZ NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS elitea_runtime.tool_call_records (
+			id BIGSERIAL PRIMARY KEY, project_id BIGINT NOT NULL, source TEXT NOT NULL,
+			source_ref TEXT NOT NULL, toolkit_id BIGINT, toolkit_name TEXT, toolkit_type TEXT,
+			tool_name TEXT NOT NULL, started_at TIMESTAMPTZ NOT NULL, finished_at TIMESTAMPTZ,
+			is_error BOOLEAN NOT NULL DEFAULT false, actor_user_id BIGINT, execution_id TEXT)`,
+	} {
+		if _, err := pool.Exec(ctx, ddl); err != nil {
+			t.Fatalf("create tool-call table: %v", err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.schema_migrations (target_kind, target_id, version, name, checksum, applied_at)
+VALUES ('shared', 'shared', 119, '0119_tool_call_records', decode(repeat('00', 32), 'hex'), $1)`,
+		recordingSince); err != nil {
+		t.Fatalf("plant ledger row: %v", err)
+	}
+}
+
+func plantToolCall(t *testing.T, pool *pgxpool.Pool, projectID int, actor any, tool, ref string, at time.Time) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.tool_call_records
+    (project_id, source, source_ref, toolkit_id, tool_name, started_at, finished_at, actor_user_id)
+VALUES ($1, 'explicit_run', $2, 3, $3, $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::bigint)`,
+		projectID, ref, tool, at, actor); err != nil {
+		t.Fatalf("plant tool call: %v", err)
+	}
+}
+
+// A person with tool-call records gets them in `tools`, and the daily series
+// carries their tool calls per day beside their model calls. Another person's
+// calls and an agent turn's actorless call are not theirs.
+func TestUserDetailListsThePersonsToolCalls(t *testing.T) {
+	pool, router := newUsageEnvironment(t)
+
+	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"admin"}})
+	plantToolCallRecords(t, pool, usageNow.Add(-60*24*time.Hour))
+	today := usageNow.Add(-2 * time.Hour)
+	yesterday := usageNow.Add(-26 * time.Hour)
+	plantRequest(t, pool, usageProjectID, 7, today, "gpt-4o", "openai", 1, 1)
+	plantToolCall(t, pool, usageProjectID, 7, "list_issues", "run-1", today)
+	plantToolCall(t, pool, usageProjectID, 7, "list_issues", "run-2", yesterday)
+	plantToolCall(t, pool, usageProjectID, 8, "create_issue", "run-3", today)
+	plantToolCall(t, pool, usageProjectID, nil, "search", "41:run-a", today)
+	plantToolCall(t, pool, usageOtherID, 7, "list_issues", "run-4", today)
+
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %v", status, body)
+	}
+	if body["tool_dimension_available"] != true {
+		t.Fatalf("tool_dimension_available = %v, want true", body["tool_dimension_available"])
+	}
+	tools, ok := body["tools"].([]any)
+	if !ok || len(tools) != 1 {
+		t.Fatalf("tools = %#v, want the person's one tool", body["tools"])
+	}
+	tool, _ := tools[0].(map[string]any)
+	if tool["tool_name"] != "list_issues" {
+		t.Fatalf("tool = %v", tool)
+	}
+	wantNumber(t, tool, "run_count", "2")
+
+	days := userDetailDays(t, body)
+	if len(days) != 2 {
+		t.Fatalf("daily_usage = %v, want two days (one with tool calls only)", body["daily_usage"])
+	}
+	wantNumber(t, days["2026-08-20"], "llm", "1")
+	wantNumber(t, days["2026-08-20"], "tool", "1")
+	wantNumber(t, days["2026-08-19"], "llm", "0")
+	wantNumber(t, days["2026-08-19"], "tool", "1")
+}
+
+// The detail names only a person the project knows. An account with no
+// activity here and no membership gets no entity_name, so the route cannot be
+// walked id by id to read every account's name or email. A member with no
+// activity in the window is still named.
+func TestUserDetailNamesOnlyAPersonTheProjectKnows(t *testing.T) {
+	pool, router := newUsageEnvironment(t)
+
+	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"viewer"}})
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES (9, 'stranger@example.com', 'Stranger')`); err != nil {
+		t.Fatalf("plant stranger: %v", err)
+	}
+	// The stranger is active, but in ANOTHER project.
+	plantRequest(t, pool, usageOtherID, 9, usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
+
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=9", usageProjectID))
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %v", status, body)
+	}
+	if body["entity_name"] != "" {
+		t.Fatalf("entity_name = %v for an account this project does not know", body["entity_name"])
+	}
+
+	_, member := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	if member["entity_name"] != "User 7" {
+		t.Fatalf("entity_name = %v for a member with no activity, want User 7", member["entity_name"])
+	}
+}
+
+// Attributed traffic but no chat projection: no execution maps to an agent,
+// so the agent dimension is NOT RECORDED, never "this person used no agent".
+func TestUserDetailAgentsUnrecordedWithoutTheChatProjection(t *testing.T) {
+	pool, router := newUsageEnvironment(t)
+	ctx := context.Background()
+	for _, ddl := range []string{
+		`ALTER TABLE gateway.llm_request_logs ADD COLUMN IF NOT EXISTS execution_id TEXT`,
+		`CREATE SCHEMA IF NOT EXISTS elitea_runtime`,
+		`CREATE TABLE IF NOT EXISTS elitea_runtime.execution_jobs (
+			execution_id TEXT NOT NULL, generation INTEGER NOT NULL DEFAULT 1,
+			capability_id TEXT NOT NULL, resource_project_id BIGINT, projection_project_id BIGINT)`,
+	} {
+		if _, err := pool.Exec(ctx, ddl); err != nil {
+			t.Fatalf("schema: %v", err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.execution_jobs (execution_id, capability_id, resource_project_id, projection_project_id)
+VALUES ('exec-1', 'agent.execute.application.v1', $1, $1)`, usageProjectID); err != nil {
+		t.Fatalf("plant execution: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO gateway.llm_request_logs
+    (project_id, user_id, occurred_at, route, method, status,
+     duration_ms, provider, model, streaming, prompt_tokens, completion_tokens, execution_id)
+VALUES ($1, 7, $2, '/llm/v1/chat/completions', 'POST', 200, 120, 'openai', 'gpt-4o', false, 1, 1, 'exec-1')`,
+		usageProjectID, usageNow.Add(-time.Hour)); err != nil {
+		t.Fatalf("plant attributed call: %v", err)
+	}
+
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%d?user_id=7", usageProjectID))
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %v", status, body)
+	}
+	if body["agent_dimension_available"] != false {
+		t.Fatalf("agent_dimension_available = %v with no chat projection", body["agent_dimension_available"])
+	}
+	if _, present := body["agents"]; present {
+		t.Fatalf("agents is present for an unrecorded dimension: %v", body["agents"])
+	}
+}
+
 /* ── what is still refused ─────────────────────────────────────────────── */
 
 // Agents and tools have no producer, and that must arrive as a FINAL answer.

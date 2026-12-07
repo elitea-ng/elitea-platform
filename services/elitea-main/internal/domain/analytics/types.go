@@ -304,6 +304,37 @@ type ToolBreakdown struct {
 	Truncated bool `json:"truncated"`
 }
 
+// UserDetail is one person's activity in one project over the window: the
+// Users tab's detail screen (ADR-0058 E10.6, issue 2478).
+//
+// Each dimension says whether it was recorded, the way the Agents and Tools
+// tabs do: Tools.Available false means "this deployment cannot say", never
+// "this person ran no tool", and the same for Agents.
+type UserDetail struct {
+	// EntityName is the person's display name, else their email. Empty only
+	// when the identity table is absent on this database.
+	EntityName string
+	// Daily holds one point per UTC day on which the person made a completed
+	// model call or a tool call, in day order.
+	Daily []UserDailyPoint
+	// Tools is the person's own tool calls (actor_user_id) in the project.
+	Tools ToolBreakdown
+	// Agents is the agents the person's model calls were made for.
+	Agents AgentBreakdown
+}
+
+// UserDailyPoint is one UTC day of one person's activity.
+type UserDailyPoint struct {
+	Date string `json:"date"`
+	// LLM counts the person's completed model calls that day, with the calls
+	// of unattended runs left out (the Users tab's own filter).
+	LLM int64 `json:"llm"`
+	// Tool counts the person's tool calls that day. Nil (and absent from the
+	// JSON) when the tool dimension is not recorded for the window, so a chart
+	// never draws an unrecorded series as a line at zero.
+	Tool *int64 `json:"tool,omitempty"`
+}
+
 // UserActivity is one member's LLM usage in the window.
 //
 // Email is empty when the identity tables are absent — the same guarded read as

@@ -36,6 +36,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
+use elitea_trace_grpc::TraceClient;
 use moka::future::Cache;
 use sha2::{Digest as _, Sha256};
 use tonic::transport::Channel;
@@ -537,7 +538,7 @@ pub fn unix_now() -> i64 {
 /// elitea-main's `TokenIntrospectionService` over mTLS.
 pub struct GrpcIntrospector {
     /// Swapped when the client certificate rotates ([`crate::tls`]).
-    client: ArcSwap<TokenIntrospectionServiceClient<Channel>>,
+    client: ArcSwap<TokenIntrospectionServiceClient<TraceClient<Channel>>>,
     timeout: Duration,
     health: Arc<IntrospectionHealth>,
 }
@@ -547,7 +548,10 @@ impl GrpcIntrospector {
     #[must_use]
     pub fn new(channel: Channel, timeout: Duration) -> Self {
         Self {
-            client: ArcSwap::from_pointee(TokenIntrospectionServiceClient::new(channel)),
+            // A span per call, its trace context on the request (E8.6a2).
+            client: ArcSwap::from_pointee(TokenIntrospectionServiceClient::new(TraceClient::new(
+                channel,
+            ))),
             timeout,
             health: Arc::new(IntrospectionHealth::default()),
         }
@@ -594,7 +598,9 @@ impl GrpcIntrospector {
     /// finish on the old one.
     pub fn replace_channel(&self, channel: Channel) {
         self.client
-            .store(Arc::new(TokenIntrospectionServiceClient::new(channel)));
+            .store(Arc::new(TokenIntrospectionServiceClient::new(
+                TraceClient::new(channel),
+            )));
     }
 }
 

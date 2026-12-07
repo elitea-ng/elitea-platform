@@ -1028,9 +1028,11 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // reads that were served but not in the contract. Admin routes stay out of the manifest
 // and the page keeps its hand-written client until E10.5b (issue 2708), so
 // MANIFEST_ENTRY_COUNT is unchanged.
-// 635 -> 636 (issue 2707, ADR-0058 E10.4b, 2026-12-06): getUserActivitySummary, the User
+// 635 -> 636 (issue 2419, ADR-0058 E5.17, 2026-12-06): exportAuditTrail, the Audit Trail
+// export. Admin routes stay out of the manifest, so MANIFEST_ENTRY_COUNT is unchanged.
+// 636 -> 637 (issue 2707, ADR-0058 E10.4b, 2026-12-06): getUserActivitySummary, the User
 // activity drawer's summary strip. An admin route, so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 636;
+const GENERATED_OPERATION_COUNT = 637;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

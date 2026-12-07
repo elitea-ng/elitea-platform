@@ -1,0 +1,41 @@
+---
+title: "Erasure and standing exceptions"
+description: "What deleting a user account erases, which stores still hold the person afterwards, and the retention class or setting that ends each exception."
+---
+
+This page is for privacy officers and auditors. It says what Elitea erases when an administrator deletes a user account, and lists every other store that can still name the person afterwards. Each such store is a **standing exception** until the retention class or setting in its row removes the data, or until the story in its row closes it.
+
+## What erasure does for security signals
+
+Deleting an account (the admin **Users** page's delete action, or `POST /api/v2/admin/auth_users/administration` with `action: delete`) erases the person's security signals in the same database transaction as the account delete. Elitea deletes the person's surrogate mapping row. The signals stay in the ledger and the chain still verifies, but the surrogate on them resolves to nobody: not in the console, not in an identified export, not in a notification. The clear client addresses on the rows that name the person are cleared too. See [Erasure of a deleted person's signals](/admin/enterprise-controls/audit-evidence-and-retention#erasure-of-a-deleted-persons-signals).
+
+The signals themselves are kept for the `security_signal` retention class: 400 days by default.
+
+This is erasure **for signals only**. The table below lists the other stores.
+
+## A legal hold wins over erasure
+
+A legal hold wins over erasure. While an active `user` hold names the person, the account is still deleted, but the data the hold covers is kept until the hold is released: the signal mapping row (marked as pending erasure), the person on approval ledger rows, and their notifications. A `project` hold keeps the notifications and approval ledger rows of its project. On the first pass after the release, the scheduler finishes the erasure. Export dead letters are the one exception: a hold does not keep them, because they are only a refused copy of a source row that the hold already keeps.
+
+## Copies at export sinks
+
+Copies that an export sink (your SIEM, an OTLP collector or a webhook receiver) already received are the controller's to erase. Elitea cannot reach into a sink. Erase the person there under your own procedure.
+
+## Other stores that hold the person
+
+Defaults are the values a fresh install uses. Change them on the Data retention page or with the setting the row names.
+
+| Store | What it holds after the account delete | Status | What ends it |
+| --- | --- | --- | --- |
+| `gateway.llm_request_logs` | The user id in clear on every model request. A signal's `event_id` and execution id still join to these rows, so the signal resolves to the person through them. The rows are not rewritten: they are the gateway's busiest table and have no index by user. | Standing exception | The `gateway_request_log` retention class: 92 days by default. |
+| `gateway.guardrail_verdicts` | The user id in clear on every guardrail verdict, joined to a signal by `event_id` and execution id, as above. | Standing exception | The `gateway_request_log` retention class: 92 days by default. |
+| `elitea_runtime.egress_run_summaries` | No user id. It is keyed by execution id, and resolves to the person through the run while the run's step records exist. | Standing exception | Deleted 30 days after the last report of the run by default. |
+| `elitea_runtime.run_steps` and `elitea_runtime.run_step_heads` | The chained `actor_user_id` of each run, which the run's execution id joins to. Kept by design: the record is hash-chained evidence of the run. | By design | The `step_record` retention class (keep forever by default; set a maximum to end it). |
+| `elitea_identity.security_audit_events` | The principal of each security audit event, in a hash chain. The store refuses every delete. Kept by design. | By design | Never deleted. The exported outbox copy follows the `security_audit` class. |
+| `centry.audit_events` | The e-mail address in clear on admin audit rows written so far, hashed into the admin audit chain. The audit trail and export already resolve the address at read time (E11.1a, #2481). | Standing exception until E11.1b (#2709) and E11.1c (#2710) | The `admin_audit` retention class: 365 days by default. |
+| `elitea_runtime.approval_ledger` | Nothing: the account delete replaces the person with `actor_kind` `erased` and no user id, in its transaction. A `user` hold defers this until its release. | Closed by E11.4 (#2484) | Not an exception. |
+| `elitea_runtime.audit_export_dead_letters` | Nothing: the account delete deletes every dead letter that names the person, in its transaction. A legal hold does not keep them. | Closed by E11.3 (#2483) | Not an exception. |
+| `centry.notifications` | Nothing: the account delete deletes the person's notifications, read or not, and removes them as the sender of other people's mentions, in its transaction. A hold defers this until its release. Read notifications also expire after `NOTIFICATION_RETENTION_DAYS`, 90 days by default. | Closed by E11.5b (#2712) | Not an exception. |
+| `centry.notification_tombstones` | The user id and the id of each deleted notification, so the apps can drop it. No content. | Standing exception | `SYNC_TOMBSTONE_RETENTION_DAYS`: 97 days by default. |
+| Client telemetry window | Not built yet (epic E9). When it exists, the account delete clears the person's entries in its transaction. | Not built yet | Not an exception once built. |
+| `elitea_runtime.security_signal_reviews` | Not built yet (E5.5a, #2407). When it exists, the account delete replaces a reviewer's user id with their surrogate and clears the triage notes on the person's signals, in its transaction. | Not built yet | Not an exception once built. |

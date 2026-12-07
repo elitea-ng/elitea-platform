@@ -14,6 +14,7 @@ import {
   blockedNoticesOf,
   blockedNoticeText,
   fillBlockedNoticeMessage,
+  gatewayRefusalNotice,
   parseBlockedNotice,
   parseBlockedNotices,
   type BlockedNotice,
@@ -263,5 +264,44 @@ describe('blockedNoticeText', () => {
     for (const source of sources) {
       assert.doesNotMatch(source, forbidden, source);
     }
+  });
+});
+
+describe('gatewayRefusalNotice (a desktop local turn, ADR-0058 E6.5)', () => {
+  const reference = '3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c';
+
+  it("maps exactly the codes of the caller contract's notice_kinds table, to its kinds", () => {
+    const contractPath = fileURLToPath(new URL('../../../../../conformance/llm-caller/contract.json', import.meta.url));
+    const contract = JSON.parse(readFileSync(contractPath, 'utf8')) as {
+      notice_kinds: { codes: Record<string, string> };
+      refusals: { code: string }[];
+    };
+    const table = contract.notice_kinds.codes;
+    assert.ok(Object.keys(table).length > 0);
+    for (const [code, kind] of Object.entries(table)) assert.equal(gatewayRefusalNotice({ code })?.kind, kind, code);
+    for (const { code } of contract.refusals) assert.equal(gatewayRefusalNotice({ code }) !== undefined, Object.hasOwn(table, code), code);
+  });
+
+  it('maps each gateway refusal code to its kind', () => {
+    const kind = (code: string) => gatewayRefusalNotice({ code })?.kind;
+    assert.equal(kind('model_gateway.guardrail_blocked'), 'guardrail');
+    assert.equal(kind('model_gateway.rate_limited'), 'rate_limited');
+    assert.equal(kind('model_gateway.member_budget_exhausted'), 'budget_exceeded');
+    assert.equal(kind('model_gateway.project_budget_exhausted'), 'budget_exceeded');
+    assert.equal(kind('model_gateway.budget_exhausted'), 'budget_exceeded');
+    assert.equal(kind('model_gateway.forbidden'), 'access_denied');
+    for (const code of ['model_gateway.unavailable', 'model_gateway.rejected', 'MODEL_RATE_LIMITED', 'toString', '__proto__', '']) {
+      assert.equal(gatewayRefusalNotice({ code }), undefined, code);
+    }
+  });
+
+  it('keeps the stage, reference and wait that fit, and never a control name', () => {
+    assert.deepEqual(gatewayRefusalNotice({ code: 'model_gateway.guardrail_blocked', stage: 'input', reference }), { kind: 'guardrail', stage: 'input', reference, reported: false });
+    assert.deepEqual(gatewayRefusalNotice({ code: 'model_gateway.rate_limited', retry_after: 30, reference }), { kind: 'rate_limited', retryAfter: 30, reference, reported: false });
+    // An older gateway: the code alone.
+    assert.deepEqual(gatewayRefusalNotice({ code: 'model_gateway.guardrail_blocked' }), { kind: 'guardrail', reported: false });
+    // Values that do not fit are dropped, not the notice.
+    assert.deepEqual(gatewayRefusalNotice({ code: 'model_gateway.guardrail_blocked', stage: 'input'.repeat(500), reference: 'NOT-A-REFERENCE' }), { kind: 'guardrail', reported: false });
+    assert.deepEqual(gatewayRefusalNotice({ code: 'model_gateway.forbidden', stage: 'input', retry_after: 5 }), { kind: 'access_denied', reported: false });
   });
 });

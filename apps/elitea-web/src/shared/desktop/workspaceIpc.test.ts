@@ -144,6 +144,13 @@ describe('tauriWorkspaceIpc', () => {
     const event: AgentEvent = { turn_id: 't', seq: 1, kind: 'error', payload: { code: 'x', message: 'boom' } };
     callbacks[0]?.({ event: 'agent://event', id: 42, payload: event });
     expect(seen).toEqual([event]);
+    // A refusal's notice fields (ADR-0058 E6.5) pass through as the host sent them.
+    const refused: AgentEvent = {
+      turn_id: 't', seq: 2, kind: 'error',
+      payload: { code: 'model_gateway.guardrail_blocked', message: 'the model gateway refused the request', stage: 'input', reference: '3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c', execution_id: 'exec-1' },
+    };
+    callbacks[0]?.({ event: 'agent://event', id: 42, payload: refused });
+    expect(seen).toEqual([event, refused]);
 
     off?.();
     expect(invoke).toHaveBeenCalledWith('plugin:event|unlisten', { event: 'agent://event', eventId: 42 });

@@ -47,6 +47,25 @@ tests:
       - eval_time: 15m
         alertname: EliteaSecuritySignalHighSeverity
         exp_alerts: []
+  # A baseline-only install (ADR-0058 E1.12, #2353): the built-in secrets
+  # detector flags a provider key with a valid checksum at high confidence,
+  # and content.secret is high for every disposition, so the alert fires;
+  # the baseline injection heuristic is low confidence and never does.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_security_signals_total{category="content",type="content.secret",severity="high",confidence="high",disposition="flagged",component="gateway"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1'
+      - series: 'elitea_security_signals_total{category="content",type="content.prompt_injection",severity="medium",confidence="low",disposition="flagged",component="gateway"}'
+        values: '0 0 0 0 0 4 4 4 4 4 4 4 4 4 4'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: EliteaSecuritySignalHighSeverity
+        exp_alerts:
+          - exp_labels: {severity: warning, type: content.secret}
+            exp_annotations:
+              summary: "A high or critical security signal of type content.secret"
+              description: "elitea-main recorded a high or critical content.secret signal of medium or high confidence in the last 5m. The runbook says how to find the signal in the ledger and what to check."
+              runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalhighseverity"
   # A series that appears late, already at 1 (an overridden severity's first
   # signal, or a restart between scrapes): the `unless ... offset` arm fires.
   # A late low-confidence series still does not.
@@ -67,13 +86,16 @@ tests:
               runbook_url: "https://elitea-ng.github.io/elitea-platform/deployment/security-signals-runbook/#eliteasecuritysignalhighseverity"
   # EliteaSecuritySignalsDropped fires on the FIRST dropped signal (0 -> 1)
   # and on a series that appears late; a value removed from a stored signal
-  # (field_*) never fires.
+  # (field_*) never fires, nor does a category an administrator switched
+  # off (rejected_category_disabled, raised as platform.control_disabled).
   - interval: 1m
     input_series:
       - series: 'elitea_security_signals_dropped_total{reason="buffer_full_authed"}'
         values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
       - series: 'elitea_security_signals_dropped_total{reason="field_grammar"}'
         values: '0 0 0 0 0 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5'
+      - series: 'elitea_security_signals_dropped_total{reason="rejected_category_disabled"}'
+        values: '0 0 0 0 0 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9'
       - series: 'elitea_security_signals_dropped_total{reason="rejected_key_missing"}'
         values: '_ _ _ _ _ 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3'
       - series: 'elitea_security_signals_dropped_total{reason="ingest_error"}'

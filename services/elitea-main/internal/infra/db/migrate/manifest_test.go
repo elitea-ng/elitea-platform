@@ -1513,7 +1513,47 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// project_id nullable (a platform notification) and created_at /
 	// updated_at as timestamptz read as UTC (issue 2485, ADR-0058 E11.5a).
 	// No table, no index, no permission.
-	require.EqualValues(t, 316, Head(shared))
+	//
+	// 318: shared/0318_guardrail_baseline_row.sql, the three baseline
+	// guardrail rows of gateway.governance_config (secrets on input and
+	// output, the heuristic injection detector in the prompt_injection slot,
+	// all flag), inserted only on a fresh install with no guardrail row
+	// (issue 2353, ADR-0058 E1.12). No table, no column, no permission.
+	//
+	// 320: shared/0320_audit_export_chain_state.sql, the nullable columns
+	// last_chain_sequence and last_chain_hash on
+	// elitea_runtime.audit_export_cursors (written with the position, where
+	// one position covers one chain) and the table
+	// elitea_runtime.audit_export_chain_state: one row per chain break or
+	// unverifiable position per stream and chain partition, whose first
+	// insert raises platform.chain_broken (issue 2395, ADR-0058 E4.8a). No
+	// permission.
+	//
+	// 323: shared/0323_security_signal_trace_id.sql, the nullable column
+	// elitea_runtime.security_signals.trace_id (a W3C trace id, checked to
+	// its form, no default, not backfilled): a queryable copy of
+	// correlation.trace_id outside the chained form, which the append-only
+	// trigger of 0294 does not cover (issue 2696, ADR-0058 E8.24). No table,
+	// no index, no trigger, no permission (0317, 0319, 0321 and 0322 are
+	// taken by open pull requests).
+	//
+	// 325: shared/0325_notification_retention_and_erasure.sql, the hold tests
+	// centry.notification_held and centry.notification_user_held and two
+	// partial indexes on centry.notifications (seen rows by age, rows whose
+	// meta names a sender) for the age retention and the account delete
+	// (issue 2712, ADR-0058 E11.5b). 0324 belongs to other open work. No
+	// table, no permission.
+	//
+	// 327: shared/0327_security_signal_permissions.sql, the six security
+	// signal permissions: five to the administration super_admin and admin,
+	// security.signals.project.view to the default-mode admin and to the
+	// admin role of every project with saved overrides, and the Security
+	// auditor's three (security.signals.view, .project.view,
+	// runs.evidence.read) under the three seed cases of 0263; creates
+	// elitea_auth.admin_role_seeds with 0263's definition if absent.
+	// security.signals.reidentify is granted to no role (issue 2403, ADR-0058
+	// E5.1). No other table (0326 belongs to other open work).
+	require.EqualValues(t, 327, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

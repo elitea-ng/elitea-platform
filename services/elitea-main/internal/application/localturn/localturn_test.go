@@ -103,6 +103,10 @@ func TestValidCommitRules(t *testing.T) {
 		"HITL without id": func(r *CommitRequest) {
 			r.HITLExchanges = []HITLExchange{{Kind: "k", Decision: "approve"}}
 		},
+		"negative signal contract": func(r *CommitRequest) {
+			negative := int64(-1)
+			r.SignalContract = &negative
+		},
 		"HITL host that is not a host name": func(r *CommitRequest) {
 			r.HITLExchanges = []HITLExchange{{InterruptID: "i", Kind: "browser_submit", Decision: "approve", Host: "https://x.example"}}
 		},
@@ -113,6 +117,39 @@ func TestValidCommitRules(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+}
+
+// TestCommitSignalContractIsOptional (ADR-0058 E9.8a): a commit without
+// signal_contract (a desktop from before) is valid exactly as before, and the
+// contract of the outcome enumeration and any later one are accepted.
+func TestCommitSignalContractIsOptional(t *testing.T) {
+	base := CommitRequest{
+		ProjectID: 1, ActorUserID: 2, ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
+		UserMessage: "q", AssistantMessage: "a",
+	}
+	if !validCommit(base) || signalContract(base.SignalContract) != 0 {
+		t.Fatal("a commit without signal_contract is valid and stores none")
+	}
+	for _, contract := range []int64{0, SignalContractOutcomeKinds, 7} {
+		request := base
+		request.SignalContract = &contract
+		if !validCommit(request) || signalContract(request.SignalContract) != contract {
+			t.Errorf("signal_contract %d refused or not kept", contract)
+		}
+	}
+	without, err := commitDigest(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, _ := commitDigest(withSignalContract(base, SignalContractOutcomeKinds))
+	if without != with {
+		t.Error("the signal contract is not part of the commit's identity: a retry with it replays the first commit")
+	}
+}
+
+func withSignalContract(request CommitRequest, contract int64) CommitRequest {
+	request.SignalContract = &contract
+	return request
 }
 
 // A retry that sends an absent list where the first attempt sent an empty one

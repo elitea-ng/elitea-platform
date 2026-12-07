@@ -288,6 +288,10 @@ type Grant struct {
 	UserEmail  string
 	ClientID   string
 	DeviceName string
+	// Platform is the device session's platform (ios, android, macos,
+	// windows, linux, other): the token response's client telemetry entry
+	// follows it.
+	Platform string
 	// Redelivered is true when the grace window returned an existing pair.
 	Redelivered bool
 }
@@ -458,6 +462,7 @@ func (s *Store) createFamily(
 		UserEmail:        email,
 		ClientID:         clientID,
 		DeviceName:       deviceName,
+		Platform:         platform,
 	}, nil
 }
 
@@ -522,6 +527,7 @@ type familyRow struct {
 	tokenID         *int64
 	clientID        string
 	deviceName      string
+	platform        string
 	lastRefreshedAt time.Time
 	idleSeconds     int64
 	expiresAt       *time.Time
@@ -624,6 +630,7 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 				UserEmail:        family.ownerEmail,
 				ClientID:         family.clientID,
 				DeviceName:       family.deviceName,
+				Platform:         family.platform,
 				Redelivered:      true,
 			}, outcome, nil
 		}
@@ -682,6 +689,7 @@ func (s *Store) Refresh(ctx context.Context, request RefreshRequest) (Grant, Ref
 		UserEmail:        family.ownerEmail,
 		ClientID:         family.clientID,
 		DeviceName:       family.deviceName,
+		Platform:         family.platform,
 	}, outcome, nil
 }
 
@@ -704,7 +712,7 @@ func (s *Store) redeliverable(
 func lockFamily(ctx context.Context, tx pgx.Tx, sessionID string) (familyRow, error) {
 	var family familyRow
 	err := tx.QueryRow(ctx, `
-		SELECT s.id::text, s.user_id, s.token_id, s.client_id, s.device_name, s.last_refreshed_at,
+		SELECT s.id::text, s.user_id, s.token_id, s.client_id, s.device_name, s.platform, s.last_refreshed_at,
 		       s.idle_timeout_seconds, s.expires_at, s.revoked_at,
 		       (owner.id IS NOT NULL AND owner.suspended = false) AS owner_active,
 		       COALESCE(owner.email, '')
@@ -712,7 +720,7 @@ func lockFamily(ctx context.Context, tx pgx.Tx, sessionID string) (familyRow, er
 		LEFT JOIN public.auth_core__user AS owner ON owner.id = s.user_id
 		WHERE s.id = $1
 		FOR UPDATE OF s`, sessionID).Scan(
-		&family.id, &family.userID, &family.tokenID, &family.clientID, &family.deviceName,
+		&family.id, &family.userID, &family.tokenID, &family.clientID, &family.deviceName, &family.platform,
 		&family.lastRefreshedAt, &family.idleSeconds, &family.expiresAt, &family.revokedAt,
 		&family.ownerActive, &family.ownerEmail)
 	if errors.Is(err, pgx.ErrNoRows) {

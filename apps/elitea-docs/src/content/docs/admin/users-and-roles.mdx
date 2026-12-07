@@ -258,12 +258,29 @@ Six built-in roles of the central administration mode hold a set of permissions 
 
 | Role | Display name | Permissions | Cannot |
 |---|---|---|---|
-| `super_admin` | Global administrator | Every administration permission except `configuration.service_descriptors`, which no upgrade grants. Alone among the assignable roles it holds `admin.auth.users.super_admin` and `identity.sso.trust.manage`. | Hold `security.signals.reidentify`; that permission goes to no built-in role. |
-| `admin` | Platform administrator | Every administration permission except `admin.auth.users.super_admin`, `identity.sso.trust.manage` and `configuration.service_descriptors`. | Make a global administrator, or change whom an identity provider vouches for. |
+| `super_admin` | Global administrator | Every administration permission except `configuration.service_descriptors` and `security.signals.reidentify`, which no upgrade grants. Alone among the assignable roles it holds `admin.auth.users.super_admin` and `identity.sso.trust.manage`. | Hold `security.signals.reidentify`; that permission goes to no built-in role. |
+| `admin` | Platform administrator | Every administration permission except `admin.auth.users.super_admin`, `identity.sso.trust.manage`, `configuration.service_descriptors` and `security.signals.reidentify`. | Make a global administrator, or change whom an identity provider vouches for. |
 | `llm_manager` | LLM manager | `llm.catalogue.view`, `llm.catalogue.manage`, `llm.policy.view`, `llm.policy.manage`, `llm.usage.view`, `llm.alerts.manage`, `models.admin.project_budgets.view`, `models.admin.project_budgets.edit`, `projects.projects.projects.view` | Manage users, roles, identity providers, SCIM, tokens, project members, branding, e-mail, maintenance, retention, the kill switch, the agent registry, delegation reviews, worker egress or guardrails. |
 | `project_administrator` | Project administrator (all projects) | `projects.projects.projects.view`, `projects.projects.projects.edit`, `projects.projects.project.create`, `projects.projects.project.delete`, `projects.members.manage`, `projects.settings.view`, `projects.settings.manage`, `configuration.users.users.view`, `configuration.roles.roles.view`, `configuration.roles.user_project_permissions.view`, `invites.bulkusers`, `invites.bulkprojects`, `admin.moderation`, `admin.moderation.edit`, `models.admin.project_budgets.view` | Change platform configuration or LLM settings, identity providers or SCIM bindings, edit the project role matrix, assign administrative roles, suspend or delete users, or configure the credentials, models and toolkits of a project. It cannot read project content without a membership, and cannot give itself one. It can still add a second account, or another project administrator, to a project: that is detected, not prevented: see [A second account is detected, not prevented](/admin/roles/project-administrator#a-second-account-is-detected-not-prevented). |
-| `security_auditor` | Security auditor | `models.admin.audit_trail.view`, `access.roles.view`, `access.breakglass.review`, and the security signal permissions when security signals ship | Use any route that writes or approves, other than attesting a break-glass review. Never `security.signals.reidentify`. |
+| `security_auditor` | Security auditor | `models.admin.audit_trail.view`, `access.roles.view`, `access.breakglass.review`, `security.signals.view`, `security.signals.project.view`, `runs.evidence.read` | Use any route that writes or approves, other than attesting a break-glass review. Never `security.signals.reidentify`. |
 | `emergency_access` | Emergency access | `access.breakglass.request` | Anything else: the role only lets its holder ask for a break-glass elevation. |
+
+### Security signal permissions
+
+Six permissions govern the security signal ledger (ADR-0058). Each is a row of its own; there is no wildcard.
+
+| Permission | Allows | Held by default by |
+|---|---|---|
+| `security.signals.view` | Read signals of every project and of the platform. | `super_admin`, `admin`, `security_auditor` |
+| `security.signals.project.view` | Read the signals of one project. | `super_admin`, `admin`, `security_auditor`, and the `admin` role of every project |
+| `security.signals.review` | Change a signal's triage state and run a response action. | `super_admin`, `admin` |
+| `security.signals.manage` | Edit detection rules, severities and notification routes. | `super_admin`, `admin` |
+| `security.export.manage` | Create, edit, test and delete export sinks. | `super_admin`, `admin` |
+| `security.signals.reidentify` | Resolve a pseudonym to the person behind it, with a stated reason. | **Nobody** |
+
+**Nobody holds `security.signals.reidentify` by default,** the global administrator included. Only a holder of `super_admin` can add it, and only to a custom administration role, which you then assign to the few people who may resolve pseudonyms. An `admin` who tries to add it is refused, because nobody adds a permission they do not hold (see [No escalation](#no-escalation)). Adding it is recorded as a role change.
+
+`security.signals.project.view` is also a project permission. The upgrade gives it to the project `admin` role, including the `admin` role of a project whose permissions were customised. No built-in role other than `super_admin` and `admin` holds `security.signals.review`, `security.signals.manage` or `security.export.manage`. The routes that use these permissions arrive with the Security signals pages; until then the permissions open nothing.
 
 ### What each role cannot do
 

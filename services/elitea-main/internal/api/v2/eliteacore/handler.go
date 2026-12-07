@@ -68,6 +68,12 @@ type Handler struct {
 	// auditAccountsPresent remembers that the account table exists, so the
 	// audit reads probe for it once (audit_identity.go).
 	auditAccountsPresent atomic.Bool
+	// The Audit Trail export (audit_export.go): its row cap (0 is
+	// auditExportDefaultCap), and the read and the audit row, nil for the
+	// database. Tests replace them.
+	auditExportCap    int
+	auditExportRead   func(context.Context, auditExportRequest, func(int64) error, func(auditSpan) error) error
+	auditExportRecord func(context.Context, auditExportRecord) error
 	// listingsOnce and listingsBackfill build the Marketplace listings of
 	// versions published before they existed (marketplace_read.go).
 	listingsOnce     sync.Once
@@ -566,6 +572,12 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 	//
 	// This is NOT a claim that enforcement is on. See WithCostBudgets.
 	defaults["cost_budgets_enabled"] = h.costBudgets
+
+	// The client telemetry policy of the caller's own kind (ADR-0058 §12,
+	// E9.1a): web for a browser. Added rather than overlaid, like every key
+	// above: a project's `environment_settings` row must not be able to turn
+	// on reporting the platform administrator forbade.
+	defaults["client_telemetry"] = h.clientTelemetryEntry(r.Context())
 
 	writeJSON(w, http.StatusOK, defaults)
 }

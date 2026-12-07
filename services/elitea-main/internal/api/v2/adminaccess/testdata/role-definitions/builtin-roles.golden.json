@@ -6,7 +6,7 @@
       "built_in": true,
       "status": "built_in",
       "locked": true,
-      "permission_count": 81,
+      "permission_count": 87,
       "areas": [
         {
           "id": "people_access",
@@ -221,7 +221,7 @@
       "built_in": true,
       "status": "built_in",
       "locked": true,
-      "permission_count": 79,
+      "permission_count": 85,
       "areas": [
         {
           "id": "people_access",
@@ -546,7 +546,7 @@
       "built_in": true,
       "status": "built_in",
       "locked": true,
-      "permission_count": 3,
+      "permission_count": 6,
       "areas": [
         {
           "id": "people_access",

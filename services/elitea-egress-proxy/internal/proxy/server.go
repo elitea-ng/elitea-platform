@@ -38,6 +38,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/addrcheck"
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/runtoken"
 )
@@ -88,6 +90,9 @@ type Options struct {
 	Metrics *Metrics
 	// Now replaces time.Now, for tests.
 	Now func() time.Time
+	// TracerProvider starts the connection spans (trace.go); nil uses the
+	// process's global provider. Tests set it.
+	TracerProvider trace.TracerProvider
 
 	// The ClientHello peek bounds; zero means ClientHelloTimeout and
 	// ClientHelloMaxBytes. Tests lower them.
@@ -275,8 +280,9 @@ func (s *Server) refuse(w http.ResponseWriter, rec *record, status int, reason, 
 
 // ServeHTTP handles one proxy request.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	span := s.startConnectionSpan(r)
 	rec := &record{start: s.opts.Now(), mode: r.Method}
-	defer s.log(rec)
+	defer s.finish(rec, span)
 
 	if s.draining.Load() {
 		w.Header().Set("Connection", "close")

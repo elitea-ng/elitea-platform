@@ -133,7 +133,9 @@ func (c Closure) Key() string {
 }
 
 // The notification event types of delegation drift. The message in the meta
-// is what the bell shows.
+// is what the bell shows. Writers use the constants of the one list
+// (application/notifications, issue 2713); these copies name the same values
+// for the domain and its tests, and event_types_test.go checks they agree.
 const (
 	NotifyStale       = "delegation_grant_stale"
 	NotifyClosureGrew = "delegation_closure_grew"

@@ -42,6 +42,7 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
 import auditEventTypes from '../auditEventTypes.json';
+import { viewerTimeZone } from '../auditTimeZone';
 
 /**
  * The event-type vocabulary of `centry.audit_events` and the tab each type is
@@ -281,7 +282,9 @@ export function useAuditHeatmap(
   filters: AuditQueryFilters,
   options: { enabled?: boolean } = {},
 ): UseQueryResult<AuditHeatmap, unknown> {
-  const wire = wireFilters(filters);
+  // Day buckets follow the viewer's zone, as their labels do (E10.7).
+  const zone = viewerTimeZone();
+  const wire = { ...wireFilters(filters), ...(zone ? { tz: zone } : {}) };
   const ready = (options.enabled ?? true) && Boolean(filters.dateFrom) && Boolean(filters.dateTo);
   const spans = useGetAuditSpanHeatmap(wire, {
     query: {

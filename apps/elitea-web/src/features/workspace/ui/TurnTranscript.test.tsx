@@ -145,8 +145,13 @@ describe('TurnTranscript', () => {
     await userEvent.setup().click(screen.getByTestId('turn-error-retry'));
     expect(onRetryTurn).toHaveBeenCalledTimes(1);
     rerender(<TurnTranscript view={failed('model_gateway.member_budget_exhausted')} busy={false} onRetryTurn={onRetryTurn} />);
-    expect(screen.getByText('failed: model_gateway.member_budget_exhausted')).toBeInTheDocument();
+    // A budget refusal is a blocked notice (ADR-0058 E6.5), still without Retry.
+    expect(screen.getByTestId('blocked-notice')).toHaveTextContent('The usage budget for this work is used up.');
     expect(screen.queryByTestId('turn-error-retry')).toBeNull();
+    // A throttle keeps its Retry beside its notice.
+    rerender(<TurnTranscript view={failed('model_gateway.rate_limited')} busy={false} onRetryTurn={onRetryTurn} />);
+    expect(screen.getByTestId('blocked-notice')).toHaveAttribute('data-kind', 'rate_limited');
+    expect(screen.getByTestId('turn-error-retry')).toBeInTheDocument();
     rerender(<TurnTranscript view={{ phase: 'running', items: [], approvals: [], retrying: { attempt: 3, max_attempts: 25, message: 'x' } }} busy />);
     expect(screen.getByTestId('turn-retrying')).toHaveTextContent('retrying (3 of 25)');
   });
@@ -274,5 +279,42 @@ describe('TurnTranscript', () => {
     renderWithTheme(<TurnTranscript view={{ phase: null, items: [failed, passed], approvals: [] }} busy={false} toolOffer={offer} />);
     expect(screen.getAllByTestId("tool-offer").map((node) => node.textContent)).toEqual(["sandbox_unavailable"]);
     expect(offer).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a local turn refused by the gateway (ADR-0058 E6.5)', () => {
+    const reference = '3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c';
+    const refused = (error: Record<string, unknown>) => ({ phase: 'error' as const, items: [], approvals: [], error: { message: 'the model gateway refused the request', ...error } as { code: string; message: string } });
+
+    it('shows the kind, the stage and the reference of a guardrail block, and no generic error', () => {
+      renderWithTheme(<TurnTranscript view={refused({ code: 'model_gateway.guardrail_blocked', stage: 'input', reference })} busy={false} />);
+      const notice = screen.getByTestId('blocked-notice');
+      expect(notice).toHaveAttribute('data-kind', 'guardrail');
+      expect(notice).toHaveTextContent('Your message was blocked by a content guardrail.');
+      expect(screen.getByTestId('blocked-notice-reference')).toHaveTextContent(`Reference for your administrator: ${reference}`);
+      expect(screen.getByTestId('blocked-notice-copy')).toBeInTheDocument();
+      expect(screen.queryByText('the model gateway refused the request')).toBeNull();
+    });
+
+    it('shows a notice without stage or reference for an older gateway, and drops values that do not fit', () => {
+      const { rerender } = renderWithTheme(<TurnTranscript view={refused({ code: 'model_gateway.guardrail_blocked' })} busy={false} />);
+      expect(screen.getByTestId('blocked-notice')).toHaveTextContent('This was blocked by a content guardrail.');
+      expect(screen.queryByTestId('blocked-notice-copy')).toBeNull();
+      rerender(<TurnTranscript view={refused({ code: 'model_gateway.guardrail_blocked', stage: 'x'.repeat(300), reference: '<b>zq</b>' })} busy={false} />);
+      expect(screen.getByTestId('blocked-notice')).toHaveTextContent('This was blocked by a content guardrail.');
+      expect(screen.getByTestId('turn-transcript').textContent).not.toContain('zq');
+    });
+
+    it("shows the page's notices (the route's answer, with the control's name) in place of the code's", () => {
+      const notices = [{ kind: 'guardrail' as const, stage: 'input' as const, policy: 'Customer data', reference, reported: true }];
+      renderWithTheme(<TurnTranscript view={refused({ code: 'model_gateway.guardrail_blocked', stage: 'input', reference, notices })} busy={false} />);
+      expect(screen.getByTestId('blocked-notice')).toHaveTextContent('Control: Customer data');
+      expect(screen.getAllByTestId('blocked-notice')).toHaveLength(1);
+    });
+
+    it('keeps the generic error for a failure that is no refusal of a control', () => {
+      renderWithTheme(<TurnTranscript view={refused({ code: 'model_gateway.unavailable', message: 'the model gateway is unavailable' })} busy={false} />);
+      expect(screen.queryByTestId('blocked-notice')).toBeNull();
+      expect(screen.getByText('the model gateway is unavailable')).toBeInTheDocument();
+    });
   });
 });

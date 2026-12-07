@@ -1150,21 +1150,14 @@ async fn a_workspace_with_a_running_turn_cannot_be_removed() {
     assert!(h.folder.path().exists(), "the folder itself is untouched");
 }
 
-/// Issue 2012: a content guardrail's block (HTTP 400 `guardrail_blocked`) is its
-/// own refusal code on a Local work turn, not the generic rejection, so the
-/// turn says a guardrail blocked the message. The body, which names the
-/// guardrail, is not echoed.
-#[tokio::test]
-async fn a_guardrail_block_is_its_own_refusal_on_a_local_turn() {
+/// The `error` event of a local turn whose model call the gateway refused
+/// with `body` (HTTP 400).
+async fn refused_turn_error(body: Value) -> Value {
     let server = serve({
         let inner = platform(agent_details(), &[]);
         move |req: &Req| {
             if req.path == "/llm/v1/chat/completions" {
-                return Res::json(
-                    400,
-                    &json!({"error": {"type": "guardrail_error", "code": "guardrail_blocked",
-                    "message": "content guardrail \"zq-private-name\" detector \"secrets\" blocked the content (stage input)"}}),
-                );
+                return Res::json(400, &body);
             }
             inner(req)
         }
@@ -1173,16 +1166,82 @@ async fn a_guardrail_block_is_its_own_refusal_on_a_local_turn() {
     let h = harness(server, allowed(), UiDecision::AllowOnce).await;
     h.host.start(request(&h.workspace_id)).await.unwrap();
     let events = until_done(&h).await;
-    let error = events.iter().find(|e| e.kind == "error").unwrap();
-    assert_eq!(error.payload["code"], "model_gateway.guardrail_blocked");
-    let text = error.payload.to_string();
+    events
+        .iter()
+        .find(|e| e.kind == "error")
+        .unwrap()
+        .payload
+        .clone()
+}
+
+/// Issue 2012 and ADR-0058 E6.5: a content guardrail's block (HTTP 400
+/// `guardrail_blocked`) is its own refusal code on a Local work turn, and the
+/// `error` event carries the gateway's stage and support reference, so the page
+/// builds the one blocked notice. The host writes no sentence that names a
+/// guardrail, and nothing of the body (which an older gateway filled with the
+/// guardrail's name) is echoed.
+#[tokio::test]
+async fn a_guardrail_block_passes_its_code_stage_and_reference_on_a_local_turn() {
+    let reference = "3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c";
+    let error = refused_turn_error(json!({"error": {"type": "guardrail_error", "code": "guardrail_blocked",
+        "message": "content guardrail \"zq-private-name\" blocked the request (stage input, reference 3f2a9c4e8b1d6a7f0e5c2b9d4a8f1e6c)",
+        "stage": "input", "reference": reference}}))
+    .await;
+    assert_eq!(error["code"], "model_gateway.guardrail_blocked");
+    assert_eq!(error["stage"], "input");
+    assert_eq!(error["reference"], reference);
     assert!(
-        text.contains("content guardrail of the platform blocked"),
-        "{text}"
+        error["execution_id"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty()),
+        "{error}"
+    );
+    assert_eq!(error.get("retry_after"), None);
+    let message = error["message"].as_str().unwrap_or_default();
+    assert!(
+        !message.contains("guardrail"),
+        "no sentence names a guardrail: {message}"
     );
     assert!(
-        !text.contains("zq-private-name"),
-        "the guardrail's name is not echoed: {text}"
+        !message.contains("[notice"),
+        "the detail leaves the message: {message}"
+    );
+    assert!(
+        !error.to_string().contains("zq-private-name"),
+        "the body is not echoed: {error}"
+    );
+}
+
+/// A refusal from a gateway before ADR-0058 E6.2 (no `stage`, no `reference`)
+/// still gives the code, and no stage or reference.
+#[tokio::test]
+async fn an_older_gateways_guardrail_block_gives_the_code_alone() {
+    let error = refused_turn_error(json!({"error": {"type": "guardrail_error", "code": "guardrail_blocked",
+        "message": "content guardrail \"zq-private-name\" detector \"secrets\" blocked the content (stage input)"}}))
+    .await;
+    assert_eq!(error["code"], "model_gateway.guardrail_blocked");
+    assert_eq!(error.get("stage"), None);
+    assert_eq!(error.get("reference"), None);
+    assert!(!error.to_string().contains("zq-private-name"), "{error}");
+}
+
+/// A hostile body (a reference that is not 32 hex characters, a very long
+/// stage) is dropped, not echoed.
+#[tokio::test]
+async fn a_hostile_refusal_body_is_dropped_not_echoed() {
+    let long_stage = format!("input{}", "x".repeat(20_000));
+    let error = refused_turn_error(
+        json!({"error": {"type": "guardrail_error", "code": "guardrail_blocked",
+        "message": "m", "stage": long_stage, "reference": "<b>zq-not-a-reference</b>"}}),
+    )
+    .await;
+    assert_eq!(error["code"], "model_gateway.guardrail_blocked");
+    assert_eq!(error.get("stage"), None);
+    assert_eq!(error.get("reference"), None);
+    let text = error.to_string();
+    assert!(
+        !text.contains("zq-not-a-reference") && !text.contains("xxxx"),
+        "{text}"
     );
 }
 
@@ -1225,6 +1284,12 @@ async fn a_model_refusal_is_committed_as_a_failed_turn() {
     let body: Value = serde_json::from_str(&commit.body).unwrap();
     assert_eq!(body["assistant_message"]["is_error"], true);
     assert_eq!(body["assistant_message"]["content"], "");
+    // The record keeps the reason, which a reload or another client reads
+    // without the live event (the event's message is the neutral line).
+    assert_eq!(
+        body["assistant_message"]["error"],
+        "your budget for this period is used up"
+    );
 }
 
 /// A model stream cut off before its finish reason: what the model said so
@@ -6575,6 +6640,54 @@ async fn a_forbidden_rule_reaches_the_model_with_its_justification() {
     );
 }
 
+/// ADR-0058 E9.8a: a local tool call the person rejects gets a `local_step`
+/// record `{v, tool, outcome_kind: rejected}` in the commit, with nothing of
+/// its arguments; a call that ran gets none; and the commit says it carries
+/// the outcome enumeration (`signal_contract: 1`).
+#[tokio::test]
+async fn a_rejected_local_tool_is_a_local_step_in_the_commit() {
+    let inner = platform(agent_details(), &[]);
+    let calls = AtomicUsize::new(0);
+    let server = serve(move |req: &Req| {
+        if req.path == "/llm/v1/chat/completions" {
+            return match calls.fetch_add(1, Ordering::SeqCst) {
+                0 => tool_call(
+                    "call-reset",
+                    "run_command",
+                    &json!({"command": "git reset --hard"}),
+                ),
+                1 => tool_call("call-tree", "list_tree", &json!({})),
+                _ => sse(&[
+                    json!({"choices": [{"delta": {"content": "Done."}, "finish_reason": "stop"}]}),
+                ]),
+            };
+        }
+        inner(req)
+    })
+    .await;
+    let h = harness(server, allowed(), UiDecision::Deny).await;
+    h.host.start(request(&h.workspace_id)).await.unwrap();
+    until_done(&h).await;
+    let commit = &seen(
+        &h.server,
+        &format!("/local_turn_commit/prompt_lib/1/{EXECUTION}"),
+    )[0];
+    let body: Value = serde_json::from_str(&commit.body).unwrap();
+    assert_eq!(body["signal_contract"], 1, "{body}");
+    let rejected = &body["tool_calls"]["call-reset"];
+    assert_eq!(
+        rejected[super::outcome_kind::LOCAL_STEP_KEY],
+        json!({"v": 1, "tool": "run_command", "outcome_kind": "rejected"}),
+        "{rejected}"
+    );
+    assert!(
+        body["tool_calls"]["call-tree"]
+            .get(super::outcome_kind::LOCAL_STEP_KEY)
+            .is_none(),
+        "a local call that ran has no step record: {body}"
+    );
+}
+
 /// A bypass turn asks nothing: a command a rule would ask about runs, and
 /// a forbidden one is still refused inline.
 #[tokio::test]
@@ -6626,6 +6739,24 @@ async fn a_bypass_turn_asks_nothing_and_keeps_forbidden_rules() {
     assert_eq!(bodies.len(), 3);
     assert!(!bodies[1].to_string().contains("forbidden_by_rule"));
     assert!(bodies[2].to_string().contains("forbidden_by_rule"));
+    // ADR-0058 E9.8a: the rule's refusal is a `local_step` with
+    // `refused_policy`; the command that ran has none.
+    let commit = &seen(
+        &h.server,
+        &format!("/local_turn_commit/prompt_lib/1/{EXECUTION}"),
+    )[0];
+    let body: Value = serde_json::from_str(&commit.body).unwrap();
+    assert_eq!(
+        body["tool_calls"]["call-publish"][super::outcome_kind::LOCAL_STEP_KEY],
+        json!({"v": 1, "tool": "run_command", "outcome_kind": "refused_policy"}),
+        "{body}"
+    );
+    assert!(
+        body["tool_calls"]["call-reset"]
+            .get(super::outcome_kind::LOCAL_STEP_KEY)
+            .is_none(),
+        "{body}"
+    );
     // The folder's session leaves bypass mode with the turn.
     let (session, _) = h.host.process_session(&h.workspace_id).expect("session");
     assert_eq!(

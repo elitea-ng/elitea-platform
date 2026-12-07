@@ -36,11 +36,10 @@ import { DndContext, pointerWithin } from '@dnd-kit/core';
 import { useNavigate } from '@tanstack/react-router';
 
 import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined';
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Snackbar from '@mui/material/Snackbar';
 
 import { t } from '@/shared/i18n';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 import { ARCHIVED_PATH, ChatRailProvider, openConversationId, PINNED_GROUP, useChatRail, useChatRailFilter, useRailDemand, type ChatRail } from '../model/chatRail';
 import { useChatDisclosures } from '../model/useChatDisclosures';
@@ -201,11 +200,7 @@ function ChatsList(props: ChatsSectionProps & { readonly rail: ChatRail }): Reac
         <TailRows empty={empty} searching={searching} pathname={pathname} />
       </Box>
       <DragPreview drag={drag} />
-      <Snackbar open={errors.shown !== undefined} autoHideDuration={6000} onClose={errors.dismiss} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}>
-        <Alert severity="error" variant="filled" onClose={errors.dismiss}>
-          {errors.shown}
-        </Alert>
-      </Snackbar>
+      <ErrorToast message={errors.shown} onClose={errors.dismiss} />
     </DndContext>
   );
 }

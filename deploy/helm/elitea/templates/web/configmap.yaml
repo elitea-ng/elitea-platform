@@ -23,7 +23,7 @@ metadata:
     {{- include "elitea-web.labels" . | nindent 4 }}
 data:
   # Whole .Values.web.env map (same reasoning as the `main:` block). Note that
-  # only the five keys docker-entrypoint.sh reads reach the browser; extra keys
+  # only the six keys docker-entrypoint.sh reads reach the browser; extra keys
   # set here are present in the container but never emitted into config.js.
   {{- range $key, $value := $env }}
   {{ $key }}: {{ $value | quote }}

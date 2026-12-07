@@ -72,7 +72,7 @@ const OTEL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 /// Elitea-owned crates whose events are reviewed for field safety. The Worker
 /// and the libraries it hosts (ADR-0027) share one level; every other crate
 /// stays off.
-pub(crate) const OWNED_TARGETS: [&str; 6] = [
+pub(crate) const OWNED_TARGETS: [&str; 7] = [
     "elitea_worker_rust",
     "elitea_agent_runtime",
     "elitea_vector_index",
@@ -82,6 +82,11 @@ pub(crate) const OWNED_TARGETS: [&str; 6] = [
     // FU-299: fault lines take the caller's target; listed because it links
     // `tracing` (every hosted crate that does is owned).
     "elitea_faults",
+    // ADR-0058 E8.6a2: the gRPC hop spans of the worker's clients (artifact
+    // store, internal tools, output stream, extractor). Field-safe: a span
+    // carries the method and the status code name only. Unlisted, the filter
+    // would drop them and the worker's hops would never reach a collector.
+    "elitea_trace_grpc",
 ];
 
 /// The Worker's safe cause renderers for `elitea_faults::fault!` (FU-299).
@@ -569,19 +574,42 @@ mod tests {
             .expect("build reqwest client with the selected provider");
     }
 
+    /// Asserts `directive` is exactly one `<crate>=<level>` per owned crate, in
+    /// `OWNED_TARGETS` order, and nothing else. Built from the list so adding
+    /// a target does not need a second hand-written copy here.
+    fn assert_crate_scoped(directive: &str, level: &str) {
+        let parts: Vec<&str> = directive.split(',').collect();
+        assert_eq!(
+            parts.len(),
+            OWNED_TARGETS.len(),
+            "one directive per owned crate: {directive}"
+        );
+        for (part, target) in parts.iter().zip(OWNED_TARGETS) {
+            let (name, lvl) = part
+                .split_once('=')
+                .unwrap_or_else(|| panic!("directive {part:?} is not <crate>=<level>"));
+            assert_eq!(name, target, "directive {part:?} names an unowned crate");
+            assert_eq!(lvl, level, "directive {part:?} has the wrong level");
+        }
+        assert!(
+            parts.contains(&format!("elitea_worker_rust={level}").as_str()),
+            "the worker's own crate is always scoped: {directive}"
+        );
+    }
+
     #[test]
     fn tracing_level_is_crate_scoped_and_rejects_directives() {
-        assert_eq!(
-            tracing_directive(None).expect("default tracing directive"),
-            "elitea_worker_rust=info,elitea_agent_runtime=info,elitea_vector_index=info,elitea_connectors=info,elitea_workspace_store=info,elitea_faults=info"
+        assert_crate_scoped(
+            &tracing_directive(None).expect("default tracing directive"),
+            "info",
         );
-        assert_eq!(
-            tracing_directive(Some(" DEBUG ")).expect("debug tracing directive"),
-            "elitea_worker_rust=debug,elitea_agent_runtime=debug,elitea_vector_index=debug,elitea_connectors=debug,elitea_workspace_store=debug,elitea_faults=debug"
+        assert_crate_scoped(
+            &tracing_directive(Some(" DEBUG ")).expect("debug tracing directive"),
+            "debug",
         );
-        assert_eq!(
-            trace_directive(Some("warn")).expect("warn trace directive"),
-            "elitea_worker_rust=warn,elitea_agent_runtime=warn,elitea_vector_index=warn,elitea_connectors=warn,elitea_workspace_store=warn,elitea_faults=warn"
+        assert_crate_scoped(
+            &trace_directive(Some("warn")).expect("warn trace directive"),
+            "warn",
         );
         assert_eq!(
             tracing_directive(Some("trace,hyper=trace")),

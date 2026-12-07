@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.76"
+  x-elitea-client-contract: "1.81"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -377,6 +377,17 @@ components:
       required: false
       schema: { type: number }
       description: The duration bound in milliseconds (exclusive), applied as `duration_min` is.
+    AuditHeatmapZone:
+      name: tz
+      in: query
+      required: false
+      schema: { type: string, maxLength: 64, example: America/New_York }
+      description: >-
+        The viewer's IANA time zone. When the bucket is one day (a window of
+        more than 30 days), each bucket is a local day in this zone and its
+        `x` is that day's local midnight; shorter buckets stay on the UTC grid.
+        Without it day buckets start at UTC midnight. A name that is not an
+        IANA zone answers 400.
     AuditLimit:
       name: limit
       in: query
@@ -7809,7 +7820,20 @@ components:
             digest}` only, `screenshot` as `{taken, mime, bytes, width,
             height}`), stored the same way (toolkit `browser`); a
             `browser_type` call's `tool_inputs` hold `text_chars` and
-            `text_digest` instead of the text.
+            `text_digest` instead of the text. Client contract 1.79 (ADR-0058
+            E9.8a): `computer_step` and `browser_step` gain `outcome_kind`,
+            a closed enumeration beside the free-text `outcome`: `ok`,
+            `declined` (the person declined a hand-over or a request),
+            `refused_secure_field`, `refused_policy` (a policy or rule
+            denial: the computer app deny list, a denied chord or menu item,
+            a local tool `denied`), `refused_scheme`, `refused_egress`,
+            `rejected` (the person or a rule rejected the call) or `failed`
+            (any other failure). A refused local tool call (files, shell)
+            carries `local_step`, `{v, tool, outcome_kind}` only, stored the
+            same way (toolkit `local`); a local call that ran has none. An
+            `outcome_kind` outside the enumeration is dropped from the stored
+            record and counted, never refused. Adding a value is additive;
+            removing one is breaking.
           additionalProperties:
             type: object
             additionalProperties: true
@@ -7886,6 +7910,17 @@ components:
             still stored; a consult in a cloud agent's turn answers 400
             `invalid_local_turn`. Part of the commit's identity: a retried
             commit sends the same list.
+        signal_contract:
+          type: integer
+          minimum: 0
+          description: >-
+            Client contract 1.79 (ADR-0058 E9.8a). What the commit's step
+            records can report: `1` when every `computer_step`,
+            `browser_step` and refused local call's `local_step` carries an
+            `outcome_kind`. Absent is a desktop from before: its commit is
+            accepted exactly as before and yields no device signal. A
+            negative value answers 400 `invalid_local_turn`. Not part of the
+            commit's identity.
     LocalTurnCommitted:
       type: object
       description: >-
@@ -16247,6 +16282,19 @@ components:
         moderation_enabled: { type: boolean }
         mcp_enabled: { type: boolean }
         support_chat_enabled: { type: boolean }
+        client_telemetry:
+          allOf:
+            - $ref: '#/components/schemas/ClientTelemetry'
+          description: >-
+            Client contract 1.79 (ADR-0058 §12). The client telemetry policy
+            of the caller's own kind, from its credential: `web` for a browser
+            session and for a caller with no client kind, the desktop or
+            mobile entry for a native session (the desktop build of the web
+            application runs under the desktop policy), and `forbidden` for a
+            native session of another platform or while the setting cannot
+            be read. Added after the
+            project overlay, so a project's settings cannot change it.
+            Optional for the same reason as mcp_in_menu_enabled.
         mcp_in_menu_enabled:
           type: boolean
           description: >
@@ -16976,6 +17024,28 @@ components:
         The Users tab's list. Source — internal/api/v2/analytics/handler.go's
         Users.
 
+    AnalyticsUserDailyPoint:
+      type: object
+      required: [date, llm]
+      properties:
+        date:
+          type: string
+          description: The UTC day, YYYY-MM-DD.
+        llm:
+          type: integer
+          description: >
+            The person's completed model calls that day, with the calls of
+            unattended runs left out (the Users tab's filter).
+        tool:
+          type: integer
+          description: >
+            The person's tool calls that day. ABSENT when
+            tool_dimension_available is false, so an unrecorded series is not
+            drawn as zero.
+      description: >
+        One UTC day of one person's activity
+        (internal/domain/analytics/types.go UserDailyPoint, ADR-0058 E10.6).
+
     AnalyticsDetailEnvelope:
       type: object
       # `kpis` is NOT required, and never was emitted: all three detail branches
@@ -16985,7 +17055,12 @@ components:
       # contract asserted a block no server has ever sent.
       required: [entity_name, daily_usage]
       properties:
-        entity_name: { type: string }
+        entity_name:
+          type: string
+          description: >
+            The entity's display name. On the users detail branch: the
+            person's name, else their email; empty only when the identity
+            table is absent on the database.
         kpis: { $ref: '#/components/schemas/AnalyticsKpis' }
         users:
           type: array
@@ -16995,43 +17070,70 @@ components:
               NOTE(W2): always empty in the current stub
               (internal/api/v2/analytics/handler.go:83, 108) — Channel-B
               fixture required before elements are typed (M1).
+        agent_dimension_available:
+          type: boolean
+          description: >
+            Present on the agents and users detail branches. On the users
+            branch it decides whether an `agents` key appears at all: false
+            when the request log carries no execution id (shared migration
+            0100) or the project's window has no call attributable to an
+            agent run. It does NOT mean "the person used no agent".
         agents:
           type: array
-          items:
-            type: object
-            x-elitea-passthrough: >-
-              NOTE(W2): always empty (analytics/handler.go:109, 133) — see users.
+          items: { $ref: '#/components/schemas/AgentAnalytics' }
+          description: >
+            The users detail branch publishes the agents the person's model
+            calls were made for when agent_dimension_available is true, and NO
+            key at all when it is false; present and empty is a measurement
+            (the person ran no agent). The tools detail branch answers an
+            empty array here.
         tool_dimension_available:
           type: boolean
           description: >
-            Present on the agents and tools detail branches. It is READ rather
-            than hardcoded false since issue 618 gave the dimension a producer,
-            and it decides whether a `tools` key appears at all.
+            Present on the agents, tools and users detail branches. It is READ
+            rather than hardcoded false since issue 618 gave the dimension a
+            producer, and it decides whether a `tools` key appears at all.
         tools:
           type: array
           items: { $ref: '#/components/schemas/ToolAnalytics' }
           description: >
-            The agents detail branch publishes the window's tool rows when
-            tool_dimension_available is true, and NO key at all when it is
-            false. They are the PROJECT's tools, not the requested agent's:
+            Published when tool_dimension_available is true, and NO key at all
+            when it is false. On the agents detail branch they are the
+            PROJECT's tools, not the requested agent's:
             elitea_runtime.tool_call_records carries the project and the
             producing row, not the agent that composed the turn, so a per-agent
             split would need a correlation that does not exist and is not faked.
-            The users detail branch still answers an empty array here — its own
-            sibling lists are unbuilt.
+            On the users detail branch they are the tools run for the person
+            (actor_user_id); an agent turn's inner tool call records no person
+            and is not counted there.
         daily_usage:
           type: array
-          items:
-            type: object
-            x-elitea-passthrough: >-
-              NOTE(W2): always empty (analytics/handler.go:85, 110, 135) — see users.
+          items: { $ref: '#/components/schemas/AnalyticsUserDailyPoint' }
+          description: >
+            One row per UTC day with activity on the users detail branch
+            (analytics/handler.go usersDetail, domain UserDailyPoint). The
+            agents and tools detail branches answer an empty array.
       description: >
-        NOTE(W2): detail envelope, internal/api/v2/analytics/handler.go:76-87
-        (agents: users+tools), :101-112 (tools: users+agents), :126-137
-        (users: agents+tools). The pair of sibling arrays differs per entity,
-        so the three sibling arrays (users/agents/tools) are declared
-        optional; daily_usage is required — every variant emits it (:85,
-        :110, :135).
+        NOTE(W2): detail envelope of internal/api/v2/analytics/handler.go:
+        agents (users+tools), tools (users+agents), users (agents+tools,
+        ADR-0058 E10.6). The pair of sibling arrays differs per entity, so the
+        three sibling arrays (users/agents/tools) are declared optional;
+        daily_usage is required — every variant emits it.
+      example:
+        entity_name: Ada Lovelace
+        agent_dimension_available: false
+        tool_dimension_available: true
+        tools:
+          - toolkit_id: "3"
+            toolkit_name: ""
+            tool_name: list_issues
+            run_count: 2
+            error_count: 0
+            avg_duration_ms: 200.0
+            error_rate: 0.0
+        daily_usage:
+          - { date: "2026-08-19", llm: 0, tool: 1 }
+          - { date: "2026-08-20", llm: 2, tool: 1 }
 
     # ---- Public applications / marketplace -------------------------------------
     PublicApplicationTag:
@@ -24661,6 +24763,51 @@ components:
             address, a phone number or an https address among it is a link);
             empty means none. A device's managed `support_contact` wins over
             it. A server before 1.45 sends none.
+        client_telemetry:
+          $ref: '#/components/schemas/ClientPublicTelemetry'
+    ClientPublicTelemetry:
+      type: object
+      description: >-
+        Client contract 1.79 (ADR-0058 §12). The client telemetry policy of the
+        two native kinds, so an app can show its consent screen before
+        sign-in. The discovery document is anonymous and cached, so it cannot
+        name the caller's own kind: a signed-in app reads its own entry from
+        the token response's `client_policy.client_telemetry`, and the web
+        application from the platform settings. A saved change reaches this
+        document within its existing cache lifetime. Only the two enums per
+        kind; nothing else is ever added here. A server before 1.79 sends
+        none.
+      required: [desktop, mobile]
+      additionalProperties: false
+      properties:
+        desktop:
+          $ref: '#/components/schemas/ClientTelemetry'
+        mobile:
+          $ref: '#/components/schemas/ClientTelemetry'
+    ClientTelemetry:
+      type: object
+      description: >-
+        Client contract 1.79 (ADR-0058 §12). One client kind's telemetry
+        policy, the `client_telemetry` admin Configuration section. `policy`:
+        `forbidden` (send nothing, hide the control with its reason),
+        `default_off` (off until the person turns it on), `default_on` (on at
+        `level` until the person turns it off) or `required` (on at `level`;
+        the person cannot turn it off). `level` is what a policy that turns
+        reporting on uses: `errors` or `errors_and_performance` (accepted, but
+        no performance payload is defined yet, so clients send errors only).
+        A managed device's level (MDM) applies under the same rules. Treat an
+        unknown policy as `forbidden` and an unknown level as `errors`.
+        NOTE(W2): internal/platformconfig/clienttelemetry.go
+        (`ClientTelemetry`).
+      required: [policy, level]
+      additionalProperties: false
+      properties:
+        policy:
+          type: string
+          enum: [forbidden, default_off, default_on, required]
+        level:
+          type: string
+          enum: [errors, errors_and_performance]
     NativeOAuthError:
       type: object
       description: >-
@@ -24811,6 +24958,19 @@ components:
             the apps show in About and Settings; empty means none. The same
             value as the discovery document's `client_policy.support_contact`.
             A device's managed `support_contact` wins over it.
+        client_telemetry:
+          allOf:
+            - $ref: '#/components/schemas/ClientTelemetry'
+          description: >-
+            Client contract 1.79 (ADR-0058 §12). The client telemetry policy
+            of this device's own kind, which the server takes from the
+            platform recorded on the device session at sign-in (macos,
+            windows, linux: desktop; ios, android: mobile), not from any
+            per-request value. That platform is what the device declared when
+            it signed in: the policy is the consent rule an honest build
+            applies, and the server's own checks bound what a report holds.
+            Absent for a device of another platform, and from a server
+            before 1.79.
     LocalWorkPolicy:
       type: object
       description: >-
@@ -35809,6 +35969,13 @@ paths:
         `params.set('user_id', String(userId))`) — so the SPA's detail calls
         DO receive the detail envelope. Without user_id the handler falls
         through to the {items} list shape.
+
+        The detail (ADR-0058 E10.6) is the person's own activity in the
+        window: model calls per UTC day, the tools run for them, the agents
+        their calls were made for, and their display name. A dimension this
+        deployment did not record for the window is stated with a false
+        `*_dimension_available` flag and no list key, never as an empty list.
+        A `user_id` that is not a positive integer answers 400 `bad_user_id`.
       tags: [analytics]
       parameters:
         - name: user_id
@@ -35831,6 +35998,7 @@ paths:
                 oneOf:
                   - $ref: '#/components/schemas/AnalyticsDetailEnvelope'
                   - $ref: '#/components/schemas/AnalyticsUsersList'
+        '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
 
@@ -48598,6 +48766,7 @@ paths:
         - $ref: '#/components/parameters/AuditDateTo'
         - $ref: '#/components/parameters/AuditDurationMin'
         - $ref: '#/components/parameters/AuditDurationMax'
+        - $ref: '#/components/parameters/AuditHeatmapZone'
       responses:
         '200':
           description: The counts per band and bucket
@@ -48624,8 +48793,8 @@ paths:
         '400':
           description: >-
             date_from or date_to is missing, date_to is not after date_from
-            (`invalid_date_range` when it is earlier), or the window is too
-            wide to chart
+            (`invalid_date_range` when it is earlier), the window is too
+            wide to chart, or `tz` is not an IANA time zone
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -48659,6 +48828,7 @@ paths:
         - $ref: '#/components/parameters/AuditDateTo'
         - $ref: '#/components/parameters/AuditDurationMin'
         - $ref: '#/components/parameters/AuditDurationMax'
+        - $ref: '#/components/parameters/AuditHeatmapZone'
       responses:
         '200':
           description: The counts per band and bucket
@@ -48685,8 +48855,8 @@ paths:
         '400':
           description: >-
             date_from or date_to is missing, date_to is not after date_from
-            (`invalid_date_range` when it is earlier), or the window is too
-            wide to chart
+            (`invalid_date_range` when it is earlier), the window is too
+            wide to chart, or `tz` is not an IANA time zone
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -48850,6 +49020,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuditChainVerification'
+              examples:
+                holds:
+                  summary: The whole chain after the prune anchor verifies
+                  value: { ok: true, partition: '0', from: 1201, checked: 5310, head_seq: 6510, pruned_through: 1200, truncated: false, next_from: null, unchained: 42, break: null }
+                partial:
+                  summary: The row bound stopped the walk; what it checked holds
+                  value: { ok: true, partition: '0', from: 1, checked: 100000, head_seq: 250000, pruned_through: 0, truncated: true, next_from: 100001, unchained: 0, break: null }
+                broken:
+                  summary: A stored row was changed after it was written
+                  value: { ok: false, partition: '0', from: 1, checked: 811, head_seq: 6510, pruned_through: 0, truncated: false, next_from: null, unchained: 0, break: { partition_seq: 812, row_id: 90412, reason: 'hash does not match the event content' } }
         '400':
           description: A from below 1 or a limit outside 1 to 1000000
           content:
@@ -48860,6 +49040,118 @@ paths:
         '500': { $ref: '#/components/responses/500' }
         '503':
           description: This deployment has no database, or migration 0206 has not run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /elitea_core/audit_export/administration:
+    get:
+      operationId: exportAuditTrail
+      summary: Export the filtered Audit Trail rows
+      description: |
+        The rows `listAuditSpans` returns for the same filters, as one file
+        (ADR-0058 E5.17): a CSV with a header row, or a JSON array of
+        `AuditSpan`. The filters, the sort and the e-mail resolution are the
+        listing's; `view=traces` applies `duration_min` and `duration_max` to
+        the whole trace, as `listAuditTraces` does, and exports the spans of
+        the traces that match. At most 100 000 rows, from one read-only
+        snapshot, streamed; `X-Audit-Export-Truncated` is `true` when the
+        filters match more, and `X-Audit-Export-Total` says how many.
+
+        Every export first writes an Audit Trail row of its own (action
+        `audit.export`, entity type `audit_trail`; the entity name holds the
+        format, the row count and the filters, naming the free-text filters
+        without their text). When that row cannot be written the route
+        answers 503 and sends nothing. A CSV text cell that starts with `=`,
+        `+`, `-`, `@`, a tab or a carriage return gets a leading `'`. Gated on
+        `models.admin.audit_trail.view`, the permission of the reads.
+      tags: [admin]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [csv, json], default: csv }
+          description: The file format.
+        - name: view
+          in: query
+          required: false
+          schema: { type: string, enum: [spans, traces], default: spans }
+          description: "`traces`: the duration filters apply to the whole trace."
+        - name: sort_by
+          in: query
+          required: false
+          schema: { type: string, default: timestamp }
+          description: The sort column, as `listAuditSpans` accepts it.
+        - $ref: '#/components/parameters/AuditSortOrder'
+        - $ref: '#/components/parameters/AuditSearch'
+        - $ref: '#/components/parameters/AuditTab'
+        - $ref: '#/components/parameters/AuditEventType'
+        - $ref: '#/components/parameters/AuditHTTPMethod'
+        - $ref: '#/components/parameters/AuditIsError'
+        - $ref: '#/components/parameters/AuditUserID'
+        - $ref: '#/components/parameters/AuditProjectID'
+        - $ref: '#/components/parameters/AuditTraceID'
+        - $ref: '#/components/parameters/AuditEntityName'
+        - $ref: '#/components/parameters/AuditAction'
+        - $ref: '#/components/parameters/AuditDateFrom'
+        - $ref: '#/components/parameters/AuditDateTo'
+        - $ref: '#/components/parameters/AuditDurationMin'
+        - $ref: '#/components/parameters/AuditDurationMax'
+      responses:
+        '200':
+          description: The filtered rows as an attachment
+          headers:
+            X-Audit-Export-Rows:
+              description: The number of rows the file holds.
+              schema: { type: integer, format: int64 }
+            X-Audit-Export-Total:
+              description: The number of rows the filters match.
+              schema: { type: integer, format: int64 }
+            X-Audit-Export-Truncated:
+              description: "`true` when the file was cut at 100 000 rows."
+              schema: { type: string, enum: ['true', 'false'] }
+            Content-Disposition:
+              description: '`attachment; filename="audit-trail-<UTC time>.<format>"`'
+              schema: { type: string }
+          content:
+            text/csv:
+              schema: { type: string }
+              example: |
+                id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id
+                48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AuditSpan' }
+              example:
+                - id: 48207
+                  timestamp: '2026-12-04T09:02:55.031Z'
+                  user_id: 3
+                  user_email: compliance@example.com
+                  project_id: 42
+                  event_type: legal_hold
+                  action: legal_hold.create
+                  http_method: POST
+                  http_route: /api/v2/admin/legal_holds
+                  status_code: 201
+                  duration_ms: 18.4
+                  is_error: false
+                  entity_name: project 42
+                  tool_name: null
+                  model_name: null
+                  trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+                  span_id: 00f067aa0ba902b7
+                  parent_span_id: null
+        '400':
+          description: A format or view that is not valid, or `invalid_date_range`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: The export's audit row could not be written, or the deployment has no database; nothing was sent
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

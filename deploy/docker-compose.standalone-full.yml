@@ -1433,6 +1433,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
       AUDIT_RETENTION_DAYS: "365"
       SYNC_TOMBSTONE_RETENTION_DAYS: "97"
+      NOTIFICATION_RETENTION_DAYS: "90"
     depends_on:
       postgres:
         condition: service_healthy
@@ -1935,6 +1936,8 @@ services:
       # produce connection errors.
       VITE_SOCKET_SERVER: ""
       VITE_SOCKET_PATH: "/socket.io"
+      # "true" sends W3C trace context from the browser (ADR-0058 E8.13a); off by default.
+      VITE_CLIENT_TRACE_CONTEXT: "${VITE_CLIENT_TRACE_CONTEXT:-false}"
       # NOT "1". isPublicAgentsProject compares the selected project against this
       # value, and the seeded working project IS 1 — so setting both to 1 renders
       # the PUBLIC view on every agents/pipelines/skills page and makes the

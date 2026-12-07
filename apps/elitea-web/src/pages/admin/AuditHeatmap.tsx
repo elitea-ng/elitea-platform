@@ -31,7 +31,7 @@ import type { Theme } from '@mui/material/styles';
 import { t } from '@/shared/i18n';
 
 import type { AuditHeatmap as AuditHeatmapData, AuditViewMode } from './api/adminAuditApi';
-import { findDurationBand, formatBucket } from './auditFormat';
+import { bucketEnd, findDurationBand, formatBucket } from './auditFormat';
 import type { AuditCellFilter } from './useAdminAuditTrailPage';
 
 /** At most this many column labels, thinned evenly — more than this overlaps. */
@@ -53,6 +53,8 @@ export interface AuditHeatmapProps {
 
 interface HeatmapCell {
   readonly bucket: number;
+  /** Where the bucket ends, epoch seconds. */
+  readonly end: number;
   readonly count: number | null;
   readonly alpha: number;
 }
@@ -84,6 +86,7 @@ function buildRows(heatmap: AuditHeatmapData): { rows: HeatmapRow[]; buckets: nu
     bandLabel: series.id,
     cells: series.data.map((point) => ({
       bucket: point.x,
+      end: bucketEnd(point.x, heatmap.metadata?.interval_seconds ?? 0),
       count: point.y,
       alpha: cellAlpha(point.y, max),
     })),
@@ -251,11 +254,11 @@ const HeatmapBandRow = memo(function HeatmapBandRow({
               sx={(theme) => cellSx(theme, cell.alpha)}
               onClick={() =>
                 onCellSelect({
-                  // The bucket's own width, taken from the server's metadata
-                  // rather than guessed — it is what makes the drill-down land
-                  // on exactly the rows the cell counted.
+                  // The bucket's own width (the server's interval, or the
+                  // local day) — it is what makes the drill-down land on
+                  // exactly the rows the cell counted.
                   dateFrom: new Date(cell.bucket * 1000),
-                  dateTo: new Date((cell.bucket + intervalSeconds) * 1000),
+                  dateTo: new Date(cell.end * 1000),
                   bandLabel: row.bandLabel,
                   timeLabel,
                   durationMin: band.min,

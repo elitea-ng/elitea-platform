@@ -76,7 +76,8 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 	signalconfig.SetBootDefaults(&cfg)
 	if !cfg.Enabled && !oneShot {
 		// The store switch is validated and recorded; nothing applies it
-		// before E0.15a (#2561), which raises platform.control_disabled.
+		// before E0.15b (#2641), whose start-up digest raises
+		// platform.control_disabled when it changes.
 		logger.Warn("security signal store switch is off in the chart, which is not applied yet: signals are still recorded",
 			"chart_key", securitysignal.ChartKey(securitysignal.EnabledEnv), "applied_by", securitysignal.StoreSwitchPending)
 	}
@@ -151,6 +152,22 @@ func exportLossSignaller(s *securitySignals) auditexport.LossSignaller {
 		return nil
 	}
 	return s.ingester.IngestExportLoss
+}
+
+// exportChainCheck is what the export's chain continuity check (ADR-0058
+// E4.8a) raises platform.chain_broken with and verifies epoch links with.
+// Without the ingester a break is still recorded and marked, and logged as
+// not raised; without keys every signed link reads as unverifiable, never
+// as verified.
+func exportChainCheck(s *securitySignals) auditexport.ChainCheck {
+	if s == nil {
+		return auditexport.ChainCheck{}
+	}
+	check := auditexport.ChainCheck{Signal: s.ingester.IngestChainBreak}
+	if s.keys != nil {
+		check.Keys = s.keys
+	}
+	return check
 }
 
 // securitySignalOverridesCache is the cache an admin save drops, or nil.
