@@ -1,0 +1,33 @@
+package telemetry
+
+import (
+	"context"
+	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/clienttelemetry"
+)
+
+// Received is one accepted report and what the server knows of its sender.
+// The kind comes from the credential, never from the body.
+type Received struct {
+	Report     Report
+	Kind       clienttelemetry.Kind
+	UserID     int64
+	ReceivedAt time.Time
+}
+
+// Sink receives every accepted report after the server's checks. It must not
+// block the request for long and must not log the report's text. E9.1c
+// (issue 2698) supplies the collector forwarder and the bounded recent
+// window; until then the route uses NopSink.
+//
+// A report is not a security signal: no sink writes it to the signal ledger.
+type Sink interface {
+	Accept(ctx context.Context, received Received)
+}
+
+// NopSink accepts and forgets every report.
+type NopSink struct{}
+
+// Accept does nothing.
+func (NopSink) Accept(context.Context, Received) {}
