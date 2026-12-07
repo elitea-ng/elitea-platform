@@ -257,9 +257,10 @@ pub fn run() {
                 build_client_id: BUILD_CLIENT_ID,
                 runtime_client_id: std::env::var("ELITEA_DESKTOP_CLIENT_ID").ok(),
             })
-            // The device's assembler key in the OS keystore, on a signed
-            // release build only (ADR-0058 E9.10b, src/assembler_key.rs).
-            .with_assembler_keys(assembler_key::AssemblerKeys::os());
+            // The device's assembler key, in the same owner-only credentials
+            // file, on a signed release build only (ADR-0058 E9.10b,
+            // src/assembler_key.rs).
+            .with_assembler_keys(assembler_key::AssemblerKeys::in_credentials(&credentials));
             let auth = Arc::new(auth);
             {
                 let auth = auth.clone();

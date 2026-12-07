@@ -168,7 +168,9 @@ async fn start(dirs: AppDirs) -> Result<(), String> {
         })
         // The same assembler key as the app (ADR-0058 E9.10b): the agent signs
         // its local-turn model requests too.
-        .with_assembler_keys(crate::assembler_key::AssemblerKeys::os()),
+        .with_assembler_keys(crate::assembler_key::AssemblerKeys::in_credentials(
+            &credentials,
+        )),
     );
     let state = auth.state().map_err(|error| error.to_string())?;
     if !state.signed_in {

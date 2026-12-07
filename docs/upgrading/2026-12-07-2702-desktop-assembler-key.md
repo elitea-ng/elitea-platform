@@ -3,8 +3,9 @@
 **What changes.**
 
 - A signed release build of the desktop app makes one Ed25519 key per
-  device on the first sign-in, keeps its private half in the OS keystore
-  (the macOS Keychain, the Windows Credential Manager) and registers the
+  device on the first sign-in, keeps it in the owner-only credentials file
+  beside the device session (`credentials.json`, slot `assembler-key`;
+  never the OS keychain) and registers the
   public half with `PUT /api/v2/auth/native/devices/{device_id}/assembler_key`
   (the route of #2556). It registers again when the session names another
   device, and deletes the key on sign-out, on wipe and when the device
@@ -15,15 +16,12 @@
   device id, the execution id, the SHA-256 of the exact body and the part
   kinds). The gateway does not check them yet (a later release, #2573); a
   request without them is handled exactly as before.
-- Debug and ad-hoc builds, Linux builds (no keystore backend yet) and a
-  keystore that refuses get no key and send unsigned requests.
-- The key is never written to `credentials.json`, never logged and never
-  readable through any app command.
+- Debug and ad-hoc builds get no key and send unsigned requests.
+- The key is never logged and never readable through any app command. The
+  file's permissions protect it, as they protect the refresh token.
 
-**Who is affected.** People on the signed macOS and Windows desktop app.
-On macOS the Keychain may ask once to let the app keep its key. A dismissed
-prompt is asked again after ten minutes, not on every request; requests
-are unsigned meanwhile.
+**Who is affected.** People on the signed desktop app. Nothing asks them
+anything: there is no keychain prompt.
 
 **What to do.**
 

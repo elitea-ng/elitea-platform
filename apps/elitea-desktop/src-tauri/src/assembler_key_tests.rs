@@ -1,7 +1,8 @@
 //! The assembler key's custody (ADR-0058 E9.10b): generated on the first
-//! registration, kept in the keystore, deleted on sign-out and wipe, and
-//! never readable or printable. The real keystore is never touched: every
-//! test runs on the in-memory one.
+//! registration, kept in the credentials file's slot, deleted on sign-out
+//! and wipe, and never readable or printable. Most tests run on an in-memory
+//! slot; the cross-process ones on a real credentials file in a temporary
+//! directory.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -10,8 +11,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signature, VerifyingKey};
 
-use super::testing::{MemoryStore, expire_backoff, keys};
+use super::testing::{MemoryStore, expire_backoff, in_file, keys};
 use super::{AssemblerKeys, proof_message, signed_string};
+use crate::credentials_file::CredentialsFile;
 
 const DEVICE: &str = "3F2A9C1E-7B4D-4E8A-9C2F-1D6B5A4E3C21";
 const OTHER_DEVICE: &str = "9b1c2d3e-4f5a-4b6c-8d7e-0f1a2b3c4d5e";
@@ -56,7 +58,7 @@ fn register(keys: &AssemblerKeys, device: &str) -> String {
 }
 
 #[test]
-fn the_first_registration_makes_a_key_and_keeps_it_in_the_keystore() {
+fn the_first_registration_makes_a_key_and_keeps_it_in_the_slot() {
     let store = Arc::new(MemoryStore::default());
     let keys = keys(&store);
     assert!(keys.available());
@@ -64,7 +66,7 @@ fn the_first_registration_makes_a_key_and_keeps_it_in_the_keystore() {
     // No key is registered yet: nothing is signed.
     assert_eq!(keys.sign(DEVICE, "exec-1", b"{}", "user_turn"), None);
     let public_key = register(&keys, DEVICE);
-    assert!(store.holds(), "the key is written to the keystore");
+    assert!(store.holds(), "the key is written to the slot");
     // Registered: nothing more to register for the same device, in either case.
     assert!(keys.registration(DEVICE).is_none());
     assert!(keys.registration(&DEVICE.to_ascii_lowercase()).is_none());
@@ -82,10 +84,10 @@ fn the_first_registration_makes_a_key_and_keeps_it_in_the_keystore() {
 }
 
 #[test]
-fn a_new_process_reads_the_registered_key_from_the_keystore() {
+fn a_new_process_reads_the_registered_key_from_the_record() {
     let store = Arc::new(MemoryStore::default());
     let public_key = register(&keys(&store), DEVICE);
-    // The next launch: the keystore record names the device, so nothing is
+    // The next launch: the record names the device, so nothing is
     // registered again and requests are signed with the same key.
     let relaunched = keys(&store);
     assert!(relaunched.registration(DEVICE).is_none());
@@ -123,7 +125,7 @@ fn sign_out_and_wipe_delete_the_key_and_a_new_sign_in_registers_a_new_one() {
     let keys = keys(&store);
     let first = register(&keys, DEVICE);
     keys.forget();
-    assert!(!store.holds(), "the keystore item is deleted");
+    assert!(!store.holds(), "the record is deleted");
     assert_eq!(keys.sign(DEVICE, "exec-4", b"x", "user_turn"), None);
     // A new process sees no key either.
     assert_eq!(
@@ -137,87 +139,12 @@ fn sign_out_and_wipe_delete_the_key_and_a_new_sign_in_registers_a_new_one() {
 }
 
 #[test]
-fn a_build_without_a_keystore_has_no_key() {
+fn a_build_without_a_slot_has_no_key() {
     let keys = AssemblerKeys::none();
     assert!(!keys.available());
     assert!(keys.registration(DEVICE).is_none());
     assert_eq!(keys.sign(DEVICE, "exec-5", b"x", "user_turn"), None);
     keys.forget();
-}
-
-#[test]
-fn a_keystore_that_refuses_gives_no_key_and_no_signature() {
-    let store = Arc::new(MemoryStore::default());
-    store.refuse.store(true, Ordering::SeqCst);
-    let keys = keys(&store);
-    assert!(keys.registration(DEVICE).is_none());
-    assert_eq!(keys.sign(DEVICE, "exec-6", b"x", "user_turn"), None);
-    // Once it answers again, the key is made (after the wait).
-    store.refuse.store(false, Ordering::SeqCst);
-    expire_backoff(&keys);
-    register(&keys, DEVICE);
-}
-
-/// A keystore that does not answer (the person dismissed the macOS
-/// Keychain's prompt) is not asked again on every request: the request
-/// path's check is answered from memory until the wait is over.
-#[test]
-fn a_keystore_that_refuses_is_not_asked_again_on_every_request() {
-    let store = Arc::new(MemoryStore::default());
-    store.refuse.store(true, Ordering::SeqCst);
-    let keys = keys(&store);
-    assert!(keys.wants_registration(DEVICE));
-    assert!(keys.registration(DEVICE).is_none());
-    let reads = store.reads.load(Ordering::SeqCst);
-    for _ in 0..5 {
-        assert!(!keys.wants_registration(DEVICE), "waiting");
-        assert!(keys.registration(DEVICE).is_none());
-    }
-    assert_eq!(store.reads.load(Ordering::SeqCst), reads, "no further read");
-    expire_backoff(&keys);
-    assert!(keys.wants_registration(DEVICE));
-}
-
-/// A delete the keystore refused is retried through a read after the same
-/// wait, not on every request.
-#[test]
-fn a_refused_delete_waits_before_the_keystore_is_read_again() {
-    let store = Arc::new(MemoryStore::default());
-    let keys = keys(&store);
-    register(&keys, DEVICE);
-    store.refuse.store(true, Ordering::SeqCst);
-    keys.forget();
-    assert!(!keys.wants_registration(DEVICE));
-    assert_eq!(keys.sign(DEVICE, "exec-7", b"x", "user_turn"), None);
-}
-
-/// The app and the ACP agent each keep the key in memory over the same
-/// keystore item: the keystore is the source of truth, so the second
-/// process adopts the key the first one made or registered instead of
-/// making another.
-#[test]
-fn a_second_process_adopts_the_key_another_one_made_or_registered() {
-    let store = Arc::new(MemoryStore::default());
-    let app = keys(&store);
-    let agent = keys(&store);
-    // The app made a key and is registering it.
-    let made = app.registration(DEVICE).expect("a registration");
-    // The agent starts meanwhile: it proposes the same key, never a second.
-    let proposed = agent.registration(DEVICE).expect("a registration");
-    assert_eq!(made.public_key, proposed.public_key);
-    app.registered(DEVICE, &made.public_key);
-    // A third process starting now finds it registered.
-    let later = keys(&store);
-    assert!(later.registration(DEVICE).is_none());
-    let signed = later
-        .sign(DEVICE, "exec-8", b"x", "user_turn")
-        .expect("signed with the shared key");
-    verifying_key(&made.public_key)
-        .verify_strict(
-            signed_string(DEVICE, "exec-8", b"x", "user_turn").as_bytes(),
-            &signature(&signed),
-        )
-        .expect("the registered key");
 }
 
 /// An accepted registration of a key this process no longer holds (deleted
@@ -245,7 +172,7 @@ fn a_failed_registration_waits_before_it_is_tried_again() {
 }
 
 #[test]
-fn a_malformed_keystore_record_is_replaced_by_a_new_key() {
+fn a_malformed_record_is_replaced_by_a_new_key() {
     let store = Arc::new(MemoryStore::default());
     *store.item.lock().unwrap() = Some("not a record".into());
     let keys = keys(&store);
@@ -298,7 +225,7 @@ fn the_key_type_has_no_debug_serialize_or_clone_and_no_log_line_holds_key_bytes(
             );
         }
     }
-    // Every log line of the module names only the keystore's error text.
+    // Every log line of the module names only the credentials file's error.
     let mut logs = 0;
     for (at, _) in production.match_indices("log::") {
         let call = &production[at..];
@@ -311,8 +238,8 @@ fn the_key_type_has_no_debug_serialize_or_clone_and_no_log_line_holds_key_bytes(
             );
         }
         assert!(
-            call.contains("error.0"),
-            "a log line names only the keystore's error: {call}"
+            call.contains("{error}"),
+            "a log line names only the credentials file's error: {call}"
         );
     }
     assert!(logs > 0, "the scan found the module's log lines");
@@ -322,7 +249,143 @@ fn the_key_type_has_no_debug_serialize_or_clone_and_no_log_line_holds_key_bytes(
 }
 
 #[test]
-fn only_exactly_one_marks_a_signed_release() {
+fn a_credentials_file_that_refuses_gives_no_key_and_no_signature() {
+    let store = Arc::new(MemoryStore::default());
+    store.refuse.store(true, Ordering::SeqCst);
+    let keys = keys(&store);
+    assert!(keys.registration(DEVICE).is_none());
+    assert_eq!(keys.sign(DEVICE, "exec-6", b"x", "user_turn"), None);
+    // Once it answers again, the key is made (after the wait).
+    store.refuse.store(false, Ordering::SeqCst);
+    expire_backoff(&keys);
+    register(&keys, DEVICE);
+}
+
+/// A credentials file that refuses is not read again on every request: the
+/// request path's check is answered from memory until the registration wait
+/// is over.
+#[test]
+fn a_refused_credentials_file_is_not_read_again_on_every_request() {
+    let store = Arc::new(MemoryStore::default());
+    store.refuse.store(true, Ordering::SeqCst);
+    let keys = keys(&store);
+    assert!(keys.wants_registration(DEVICE));
+    assert!(keys.registration(DEVICE).is_none());
+    let reads = store.reads.load(Ordering::SeqCst);
+    for _ in 0..5 {
+        assert!(!keys.wants_registration(DEVICE), "waiting");
+        assert!(keys.registration(DEVICE).is_none());
+    }
+    assert_eq!(store.reads.load(Ordering::SeqCst), reads, "no further read");
+    expire_backoff(&keys);
+    assert!(keys.wants_registration(DEVICE));
+}
+
+/// A delete the file refused leaves the record: this process forgets the
+/// key, and the next registration reads the record again instead of making
+/// a second key.
+#[test]
+fn a_refused_delete_leaves_the_record_to_the_next_read() {
+    let store = Arc::new(MemoryStore::default());
+    let keys = keys(&store);
+    let first = register(&keys, DEVICE);
+    store.refuse.store(true, Ordering::SeqCst);
+    keys.forget();
+    assert_eq!(keys.sign(DEVICE, "exec-7", b"x", "user_turn"), None);
+    store.refuse.store(false, Ordering::SeqCst);
+    assert_eq!(
+        register(&keys, OTHER_DEVICE),
+        first,
+        "the same key, read again"
+    );
+}
+
+/// The app (served from memory) and the ACP agent (reading the file every
+/// time) over one credentials file: the record is the source of truth, so
+/// the second process adopts the key the first one made or registered.
+#[test]
+fn a_second_process_adopts_the_key_another_one_made_or_registered() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = in_file(&CredentialsFile::new(dir.path().to_path_buf()));
+    let agent = in_file(&CredentialsFile::rereading(dir.path().to_path_buf()));
+    // The app made a key and is registering it.
+    let made = app.registration(DEVICE).expect("a registration");
+    // The agent asks meanwhile: it proposes the same key, never a second.
+    let proposed = agent.registration(DEVICE).expect("a registration");
+    assert_eq!(made.public_key, proposed.public_key);
+    app.registered(DEVICE, &made.public_key);
+    // A process starting now finds it registered and signs with it.
+    let later = in_file(&CredentialsFile::new(dir.path().to_path_buf()));
+    assert!(later.registration(DEVICE).is_none());
+    let signed = later
+        .sign(DEVICE, "exec-8", b"x", "user_turn")
+        .expect("signed with the shared key");
+    verifying_key(&made.public_key)
+        .verify_strict(
+            signed_string(DEVICE, "exec-8", b"x", "user_turn").as_bytes(),
+            &signature(&signed),
+        )
+        .expect("the registered key");
+}
+
+/// Two processes that both find no key at once make one key between them:
+/// the record is read and written under the credentials file's lock.
+#[test]
+fn two_processes_racing_for_the_first_key_make_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let barrier = Arc::new(std::sync::Barrier::new(2));
+    let handles: Vec<_> = [false, true]
+        .into_iter()
+        .map(|rereading| {
+            let dir = dir.path().to_path_buf();
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                let file = if rereading {
+                    CredentialsFile::rereading(dir)
+                } else {
+                    CredentialsFile::new(dir)
+                };
+                let keys = in_file(&file);
+                barrier.wait();
+                keys.registration(DEVICE)
+                    .expect("a registration")
+                    .public_key
+            })
+        })
+        .collect();
+    let keys: Vec<String> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    assert_eq!(keys[0], keys[1], "one key between the two");
+}
+
+/// The record is a slot of the owner-only credentials file, beside the
+/// session, and never anywhere else.
+#[cfg(unix)]
+#[test]
+fn the_key_lives_in_the_owner_only_credentials_file() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().unwrap();
+    let file = CredentialsFile::new(dir.path().to_path_buf());
+    register(&in_file(&file), DEVICE);
+    let path = file.path();
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "{path:?}");
+    let slots: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(slots.contains_key(super::ASSEMBLER_KEY_SLOT));
+    let names: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert!(
+        names.iter().all(|n| n == crate::credentials_file::FILE_NAME
+            || n == crate::credentials_file::LOCK_FILE_NAME),
+        "{names:?}"
+    );
+}
+
+/// Only a build marked signed with exactly `1` holds a key.
+#[test]
+fn only_exactly_one_marks_a_signed_release_and_an_unsigned_build_has_no_key() {
     assert!(super::is_one(Some("1")));
     for value in [
         None,
@@ -334,4 +397,8 @@ fn only_exactly_one_marks_a_signed_release() {
     ] {
         assert!(!super::is_one(value), "{value:?}");
     }
+    // A test build has debug assertions: never a key from the real file.
+    let dir = tempfile::tempdir().unwrap();
+    let keys = AssemblerKeys::in_credentials(&CredentialsFile::new(dir.path().to_path_buf()));
+    assert!(!keys.available());
 }

@@ -1150,7 +1150,7 @@ fn assembler_deployment(
 }
 
 /// ADR-0058 E9.10b, through the real sign-in: the first sign-in makes the
-/// device's key, keeps it in the (in-memory) keystore and registers it; a
+/// device's key, keeps it in its (in-memory) credentials slot and registers it; a
 /// signature is made only once it is registered; sign-out deletes it and the
 /// next sign-in registers a new one; a device revoked on the server ends the
 /// session and the key with it. No log line holds key bytes.
@@ -1161,7 +1161,7 @@ async fn sign_in_registers_the_assembler_key_and_sign_out_or_a_revoke_deletes_it
     let registered = Arc::new(std::sync::Mutex::new(Vec::new()));
     let server = deployment(assembler_deployment(revoked.clone(), registered.clone())).await;
     let mut h = harness(approve_with(server.origin.clone()));
-    let keystore = Arc::new(crate::assembler_key::testing::MemoryStore::default());
+    let key_slot = Arc::new(crate::assembler_key::testing::MemoryStore::default());
     h.service = AuthService::new(AuthConfig {
         store: h.credentials.clone(),
         pending_revokes: h.pending.clone(),
@@ -1172,7 +1172,7 @@ async fn sign_in_registers_the_assembler_key_and_sign_out_or_a_revoke_deletes_it
         runtime_client_id: None,
     })
     .with_deadline(Duration::from_secs(10))
-    .with_assembler_keys(crate::assembler_key::testing::keys(&keystore))
+    .with_assembler_keys(crate::assembler_key::testing::keys(&key_slot))
     .into();
     h.service.connect(&server.origin).await.unwrap();
     assert_eq!(
@@ -1181,7 +1181,7 @@ async fn sign_in_registers_the_assembler_key_and_sign_out_or_a_revoke_deletes_it
     );
 
     h.service.sign_in().await.unwrap();
-    assert!(keystore.holds(), "the key is in the keystore");
+    assert!(key_slot.holds(), "the key is in its slot");
     let first = registered.lock().unwrap().clone();
     assert_eq!(first.len(), 1, "registered once after the sign-in");
     assert!(
@@ -1192,13 +1192,13 @@ async fn sign_in_registers_the_assembler_key_and_sign_out_or_a_revoke_deletes_it
     // Registered: a later call (launch, before a request) sends nothing.
     h.service.ensure_assembler_key().await;
     assert_eq!(registered.lock().unwrap().len(), 1);
-    // The key is never in the credentials file.
-    let record = keystore.item.lock().unwrap().clone().unwrap();
+    // The key is never in the session's slot (only in its own).
+    let record = key_slot.item.lock().unwrap().clone().unwrap();
     let seed = record.rsplit('\n').next().unwrap().to_owned();
     assert!(!h.credentials.raw().unwrap().contains(&seed));
 
     assert!(sign_out_and_deliver(&h.service).await);
-    assert!(!keystore.holds(), "sign-out deletes the key");
+    assert!(!key_slot.holds(), "sign-out deletes the key");
     assert_eq!(
         h.service.assembler_signature("exec-2", b"{}", "user_turn"),
         None
@@ -1213,7 +1213,7 @@ async fn sign_in_registers_the_assembler_key_and_sign_out_or_a_revoke_deletes_it
     // refresh ends the session here, and the key is deleted with it.
     revoked.store(true, Ordering::SeqCst);
     assert_eq!(h.service.refresh().await.unwrap(), RefreshResult::Ended);
-    assert!(!keystore.holds(), "an ended session deletes the key");
+    assert!(!key_slot.holds(), "an ended session deletes the key");
     assert_eq!(
         h.service.assembler_signature("exec-3", b"{}", "user_turn"),
         None
@@ -1237,7 +1237,7 @@ async fn sign_in_registers_the_assembler_key_and_sign_out_or_a_revoke_deletes_it
 async fn a_wipe_deletes_the_assembler_key() {
     let server = deployment(assembler_deployment(Arc::default(), Arc::default())).await;
     let mut h = harness(approve_with(server.origin.clone()));
-    let keystore = Arc::new(crate::assembler_key::testing::MemoryStore::default());
+    let key_slot = Arc::new(crate::assembler_key::testing::MemoryStore::default());
     h.service = AuthService::new(AuthConfig {
         store: h.credentials.clone(),
         pending_revokes: h.pending.clone(),
@@ -1248,13 +1248,13 @@ async fn a_wipe_deletes_the_assembler_key() {
         runtime_client_id: None,
     })
     .with_deadline(Duration::from_secs(10))
-    .with_assembler_keys(crate::assembler_key::testing::keys(&keystore))
+    .with_assembler_keys(crate::assembler_key::testing::keys(&key_slot))
     .into();
     h.service.connect(&server.origin).await.unwrap();
     h.service.sign_in().await.unwrap();
-    assert!(keystore.holds());
+    assert!(key_slot.holds());
     h.service.wipe().await.unwrap();
-    assert!(!keystore.holds());
+    assert!(!key_slot.holds());
     assert_eq!(
         h.service.assembler_signature("exec", b"{}", "user_turn"),
         None

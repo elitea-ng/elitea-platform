@@ -43,8 +43,8 @@ base64 = "0.23"
 # per-device Ed25519 key that signs local-turn model requests. Safe Rust
 # (BSD-3-Clause); its private key zeroes itself when dropped.
 ed25519-dalek = "3.0"
-# Zeroes the buffers that hold the assembler key's seed (the keystore
-# record) when they are dropped. Already in the tree through ed25519-dalek.
+# Zeroes the buffers that hold the assembler key's seed (its record
+# in the credentials file) when dropped. Already in the tree through ed25519-dalek.
 zeroize = "1"
 bytes = "1"
 percent-encoding = "2"
@@ -151,10 +151,6 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 # a binary plist). Already in the tree through tauri-codegen (MIT); `Value`
 # only, no serde.
 plist = { version = "1.10", default-features = false }
-# The assembler key's custody in the macOS Keychain (src/assembler_key.rs,
-# ADR-0058 E9.10b): the Apple backend only, on security-framework (already
-# in the tree). A safe wrapper: the FFI stays out of this crate.
-keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
 
 # The pane's Windows driver (ADR-0048 decision 6, #1593): the cloud
 # browser's CDP driver (elitea-browser-session, the #1594 mapping) over
@@ -171,9 +167,6 @@ elitea-browser-session = { path = "../../../libs/rust/browser-session" }
 # tauri-plugin-notification.
 windows = { version = "0.62.2", features = ["ApplicationModel"] }
 tauri-winrt-notification = "0.8.1"
-# The assembler key's custody in the Windows Credential Manager
-# (src/assembler_key.rs, ADR-0058 E9.10b): the Windows backend only.
-keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }
 
 # The pane's Linux driver (ADR-0048 decision 6, #1593): the shared page
 # script and WebDriver over WebKitGTK, in browser-driver-linux (safe Rust,

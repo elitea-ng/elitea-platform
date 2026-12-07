@@ -7,26 +7,29 @@
 //! the request, never who wrote its parts, because the person still controls
 //! the local tools and files.
 //!
-//! Custody: the private key lives in the OS keystore (the macOS Keychain,
-//! the Windows Credential Manager), never in `credentials.json` or any other
-//! file. Only a release build that the packaging workflow signed with a
-//! stable code identity holds one ([`SIGNED_RELEASE`]): a debug or ad-hoc
-//! build gets a new identity on every build, and macOS would ask for the
-//! login password on every keychain read (the reason the session moved to
-//! `credentials.json`). Such a build, a platform with no keystore backend
-//! (Linux) and a keystore that refuses get no key, register nothing and send
-//! unsigned requests, which the gateway reads as caller text.
+//! Custody: the key's seed lives where the device session does, in the
+//! owner-only credentials file (`credentials_file.rs`, slot
+//! `assembler-key`): `0700` directory, `0600` file, atomic replace, one
+//! cross-process lock. Never the OS keychain: an ad-hoc-signed build was
+//! asked for the login password on every keychain read, which is why the
+//! session left it (`config_tests::no_keychain_crate_is_linked`). The file's
+//! permissions are the protection, as for the refresh token. Only a release
+//! build that the packaging workflow signed with a stable code identity
+//! holds a key ([`SIGNED_RELEASE`]): an unsigned build attests nothing. Such
+//! a build registers nothing and sends unsigned requests, which the gateway
+//! reads as caller text.
 //!
 //! Lifecycle: generated on the first sign-in, its public half registered with
 //! `PUT /api/v2/auth/native/devices/{device_id}/assembler_key` (E9.10a) with
 //! a proof of possession, registered again when the session names another
-//! device, and deleted from the keystore on sign-out and on wipe. The record
-//! in the keystore also names the device the key was registered for, so a
-//! launch does not register it again.
+//! device, and deleted on sign-out and on wipe. The record also names the
+//! device the key was registered for, so a launch does not register it
+//! again. The app and the ACP agent share the slot: the record is read again
+//! under the file's lock before a key is made, so only one key is ever made.
 //!
 //! The private key never leaves this module: no host command, event, log line
 //! or serialised struct carries it. [`AssemblerKey`] has no `Debug`,
-//! `Serialize` or `Clone`, and the only thing done with it outside a keystore
+//! `Serialize` or `Clone`, and the only thing done with it outside a record
 //! write is [`AssemblerKeys::sign`], which answers a signature.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -38,6 +41,12 @@ use ed25519_dalek::{Signer as _, SigningKey};
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
 use zeroize::{Zeroize as _, Zeroizing};
+
+use crate::credentials_file::CredentialsFile;
+use crate::store::SecretStore;
+
+/// The credentials file's slot that holds the key's record.
+pub(crate) const ASSEMBLER_KEY_SLOT: &str = "assembler-key";
 
 /// The request header with the ordered kinds of the request's parts.
 pub(crate) const PART_KINDS_HEADER: &str = "X-Elitea-Part-Kinds";
@@ -73,13 +82,13 @@ const fn is_one(value: Option<&str>) -> bool {
     }
 }
 
-/// How long a failed registration for one device, or a keystore that did not
-/// answer, waits before it is tried again (an older deployment without the
-/// route answers 404 every time; a person who dismissed the keystore's
-/// prompt is not asked again on every request).
+/// How long a failed registration for one device waits before it is tried
+/// again: a registration the deployment refused (an older deployment without
+/// the route answers 404 every time), or a credentials file that could not
+/// be read or written.
 const REGISTRATION_BACKOFF: Duration = Duration::from_secs(10 * 60);
 
-/// The keystore record's format line.
+/// The record's format line.
 const RECORD_VERSION: &str = "v1";
 
 /// What a registration sends: the public key and the proof, both unpadded
@@ -110,26 +119,14 @@ impl AssemblerKey {
     }
 }
 
-/// The keystore record: the key's seed and the device it was registered
-/// for ("" when it was not registered yet).
+/// The record: the key's seed and the device it was registered for (""
+/// when it was not registered yet).
 struct StoredKey {
     key: AssemblerKey,
     registered_for: String,
 }
 
-/// Why the keystore did not answer.
-#[derive(Debug)]
-struct KeyStoreError(String);
-
-/// Where the key is kept: the OS keystore in the app, an in-memory store in
-/// tests. Private to this module: nothing else reads a record.
-trait KeyStore: Send + Sync {
-    fn load(&self) -> Result<Option<Zeroizing<String>>, KeyStoreError>;
-    fn save(&self, record: &str) -> Result<(), KeyStoreError>;
-    fn delete(&self) -> Result<(), KeyStoreError>;
-}
-
-/// The keystore record of `stored`. It holds the seed: zeroed when dropped.
+/// The record of `stored`. It holds the seed: zeroed when dropped.
 fn encode_record(stored: &StoredKey) -> Zeroizing<String> {
     let mut seed = stored.key.signing.to_bytes();
     let record = format!(
@@ -162,70 +159,11 @@ fn decode_record(record: &str) -> Option<StoredKey> {
     })
 }
 
-/// The OS keystore (macOS Keychain, Windows Credential Manager), one item
-/// named after the brand's identifier.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-struct OsKeyStore {
-    service: String,
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-impl OsKeyStore {
-    const ACCOUNT: &'static str = "assembler-key";
-
-    fn entry(&self) -> Result<keyring::Entry, KeyStoreError> {
-        keyring::Entry::new(&self.service, Self::ACCOUNT).map_err(|e| KeyStoreError(e.to_string()))
-    }
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-impl KeyStore for OsKeyStore {
-    fn load(&self) -> Result<Option<Zeroizing<String>>, KeyStoreError> {
-        match self.entry()?.get_password() {
-            Ok(record) => Ok(Some(Zeroizing::new(record))),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(KeyStoreError(error.to_string())),
-        }
-    }
-
-    fn save(&self, record: &str) -> Result<(), KeyStoreError> {
-        self.entry()?
-            .set_password(record)
-            .map_err(|e| KeyStoreError(e.to_string()))
-    }
-
-    fn delete(&self) -> Result<(), KeyStoreError> {
-        match self.entry()?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(KeyStoreError(error.to_string())),
-        }
-    }
-}
-
-/// The OS keystore of a build that may hold a key, else none.
-fn os_store() -> Option<Arc<dyn KeyStore>> {
-    if !SIGNED_RELEASE {
-        return None;
-    }
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        Some(Arc::new(OsKeyStore {
-            service: format!("{}.assembler", crate::brand::identifier()),
-        }))
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        None
-    }
-}
-
 /// What is known of the key in this process.
 #[derive(Default)]
 struct State {
-    /// The key as last read from (or written to) the keystore.
+    /// The key as last read from (or written to) the record.
     stored: Option<StoredKey>,
-    /// When the keystore last did not answer a read.
-    load_failed: Option<Instant>,
     /// The last failed registration: the device and when.
     failed: Option<(String, Instant)>,
 }
@@ -238,37 +176,38 @@ impl State {
         })
     }
 
-    /// Whether a recent failure (of the keystore, or of a registration for
-    /// `device_id`) holds the next try back.
+    /// Whether a recent failure for `device_id` holds the next try back.
     fn backed_off(&self, device_id: &str) -> bool {
-        let recent = |at: &Instant| at.elapsed() < REGISTRATION_BACKOFF;
-        self.load_failed.as_ref().is_some_and(recent)
-            || self
-                .failed
-                .as_ref()
-                .is_some_and(|(device, at)| device == device_id && recent(at))
+        self.failed
+            .as_ref()
+            .is_some_and(|(device, at)| device == device_id && at.elapsed() < REGISTRATION_BACKOFF)
     }
 }
 
-/// The device's assembler key, behind its keystore. One per process (the
-/// app's and the ACP agent's [`crate::auth::AuthService`]), both over the
-/// same keystore item: the keystore is the source of truth, read again
-/// before a key is made or registered.
+/// The device's assembler key, behind its slot of the credentials file. One
+/// per process (the app's and the ACP agent's
+/// [`crate::auth::AuthService`]), both over the same slot: the record is the
+/// source of truth, read again under the file's lock before a key is made
+/// or registered.
 ///
 /// Only [`Self::registration`], [`Self::registered`] and [`Self::forget`]
-/// touch the keystore (a blocking call that may wait on the person: the
-/// caller runs them off the async runtime). [`Self::sign`], on the request
-/// path, reads memory only.
+/// touch the file (blocking calls that may wait on the other process's
+/// lock: the caller runs them off the async runtime). [`Self::sign`], on the
+/// request path, reads memory only.
 pub(crate) struct AssemblerKeys {
-    store: Option<Arc<dyn KeyStore>>,
+    store: Option<Arc<dyn SecretStore>>,
     state: Mutex<State>,
 }
 
 impl AssemblerKeys {
-    /// The keys of this build: the OS keystore on a signed release build on
-    /// macOS or Windows, none otherwise.
-    pub(crate) fn os() -> Self {
-        Self::with_store(os_store())
+    /// The keys of this build: the credentials file's `assembler-key` slot on
+    /// a signed release build, none otherwise.
+    pub(crate) fn in_credentials(credentials: &Arc<CredentialsFile>) -> Self {
+        if !SIGNED_RELEASE {
+            return Self::none();
+        }
+        let slot: Arc<dyn SecretStore> = Arc::new(credentials.slot(ASSEMBLER_KEY_SLOT));
+        Self::with_store(Some(slot))
     }
 
     /// No key: a build or a process that never holds one.
@@ -276,7 +215,7 @@ impl AssemblerKeys {
         Self::with_store(None)
     }
 
-    fn with_store(store: Option<Arc<dyn KeyStore>>) -> Self {
+    fn with_store(store: Option<Arc<dyn SecretStore>>) -> Self {
         Self {
             store,
             state: Mutex::new(State::default()),
@@ -302,51 +241,40 @@ impl AssemblerKeys {
         self.store.is_some() && !state.registered_for(&device_id) && !state.backed_off(&device_id)
     }
 
-    /// Read the keystore's record into `state`. A keystore that does not
-    /// answer leaves `state` as it was and holds the next read back for
-    /// [`REGISTRATION_BACKOFF`].
-    fn reload(&self, state: &mut State) -> bool {
-        let Some(store) = self.store.as_ref() else {
-            return false;
-        };
-        match store.load() {
-            Ok(record) => {
-                state.stored = record
-                    .as_deref()
-                    .map(String::as_str)
-                    .and_then(decode_record);
-                state.load_failed = None;
-                true
-            }
-            Err(error) => {
-                state.load_failed = Some(Instant::now());
-                log::warn!(
-                    "the device keystore did not answer for the assembler key: {}",
-                    error.0
-                );
-                false
-            }
-        }
-    }
-
     /// What to register for `device_id`, or `None` when the key is already
-    /// registered for it, the build has no key, the keystore refuses, or a
-    /// recent failure holds the try back. The keystore is read first (another
-    /// process of this app may have made or registered the key); a device
-    /// with no key there gets a new one, written to the keystore first.
-    /// Blocking: it may wait on the keystore.
+    /// registered for it, the build has no key, the credentials file refuses,
+    /// or a recent failure holds the try back. The record is read again
+    /// under the file's lock (the other process may have made or registered
+    /// the key), and a device with no key there gets a new one, written
+    /// before the lock is released: of two processes, only one makes a key.
+    /// Blocking: it may wait on the lock.
     pub(crate) fn registration(&self, device_id: &str) -> Option<Registration> {
         let device_id = device_id.to_ascii_lowercase();
         let store = self.store.as_ref()?;
+        if !self.wants_registration(&device_id) {
+            return None;
+        }
+        // The file's lock first, then this process's state: a request being
+        // signed never waits on the other process's lock.
+        let read = store.lock_exclusive().and_then(|lock| {
+            let record = store.load()?.map(Zeroizing::new);
+            Ok((lock, record))
+        });
         let mut state = self.state();
-        if state.registered_for(&device_id) || state.backed_off(&device_id) {
-            return None;
-        }
-        if !self.reload(&mut state) {
-            return None;
-        }
+        let (lock, record) = match read {
+            Ok(read) => read,
+            Err(error) => {
+                state.failed = Some((device_id, Instant::now()));
+                log::warn!("could not read the assembler key from the credentials file: {error}");
+                return None;
+            }
+        };
+        state.stored = record
+            .as_deref()
+            .map(String::as_str)
+            .and_then(decode_record);
         if state.registered_for(&device_id) {
-            return None; // registered by another process of this app
+            return None; // registered by the other process
         }
         if state.stored.is_none() {
             let fresh = StoredKey {
@@ -354,12 +282,13 @@ impl AssemblerKeys {
                 registered_for: String::new(),
             };
             if let Err(error) = store.save(&encode_record(&fresh)) {
-                state.load_failed = Some(Instant::now());
-                log::warn!("the device keystore refused the assembler key: {}", error.0);
+                state.failed = Some((device_id, Instant::now()));
+                log::warn!("could not write the assembler key to the credentials file: {error}");
                 return None;
             }
             state.stored = Some(fresh);
         }
+        drop(lock);
         let stored = state.stored.as_ref()?;
         let public_key = stored.key.public_key();
         let message = proof_message(&device_id, &public_key);
@@ -368,9 +297,9 @@ impl AssemblerKeys {
     }
 
     /// The registration of `public_key` for `device_id` was accepted:
-    /// requests are signed from now on, and the keystore record names the
-    /// device. Nothing changes when the key in memory is no longer that one
-    /// (deleted or replaced meanwhile). Blocking: it writes the keystore.
+    /// requests are signed from now on, and the record names the device.
+    /// Nothing changes when the key in memory is no longer that one (deleted
+    /// or replaced meanwhile). Blocking: it writes the credentials file.
     pub(crate) fn registered(&self, device_id: &str, public_key: &str) {
         let device_id = device_id.to_ascii_lowercase();
         let mut state = self.state();
@@ -390,8 +319,7 @@ impl AssemblerKeys {
             // Signing goes on in this process; the next launch registers the
             // key once more.
             log::warn!(
-                "could not note the assembler key's registration in the keystore: {}",
-                error.0
+                "could not note the assembler key's registration in the credentials file: {error}"
             );
         }
     }
@@ -424,22 +352,17 @@ impl AssemblerKeys {
         Some(URL_SAFE_NO_PAD.encode(stored.key.signing.sign(message.as_bytes()).to_bytes()))
     }
 
-    /// Delete the key (sign-out, wipe, an ended session): from the keystore
-    /// and from this process. The next sign-in makes and registers a new
-    /// one. Blocking: it writes the keystore.
+    /// Delete the key (sign-out, wipe, an ended session): from the
+    /// credentials file and from this process. The next sign-in makes and
+    /// registers a new one. Blocking: it writes the credentials file.
     pub(crate) fn forget(&self) {
         let mut state = self.state();
         *state = State::default();
         if let Some(store) = &self.store
-            && let Err(error) = store.delete()
+            && let Err(error) = store.clear()
         {
-            log::warn!(
-                "could not delete the assembler key from the keystore: {}",
-                error.0
-            );
-            // The item may still be there: the next registration reads the
-            // keystore again, after the usual wait.
-            state.load_failed = Some(Instant::now());
+            // The next registration reads the record again and finds it.
+            log::warn!("could not delete the assembler key from the credentials file: {error}");
         }
     }
 }
@@ -476,16 +399,18 @@ pub(crate) fn signed_string(
 #[path = "assembler_key_tests.rs"]
 mod tests;
 
-/// An in-memory keystore for the tests of other modules (auth, signing).
+/// An in-memory credentials slot for the tests of other modules (auth,
+/// signing).
 #[cfg(test)]
 pub(crate) mod testing {
-    use super::{AssemblerKeys, KeyStore, KeyStoreError, REGISTRATION_BACKOFF};
+    use super::{AssemblerKeys, REGISTRATION_BACKOFF};
+    use crate::error::HostError;
+    use crate::store::SecretStore;
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
-    use zeroize::Zeroizing;
 
-    /// The keystore's one item; `refuse` makes every call fail; `reads`
-    /// counts the reads asked of it.
+    /// The slot's value; `refuse` makes every call fail; `reads` counts the
+    /// reads asked of it.
     #[derive(Default)]
     pub(crate) struct MemoryStore {
         pub(crate) item: Mutex<Option<String>>,
@@ -494,34 +419,34 @@ pub(crate) mod testing {
     }
 
     impl MemoryStore {
-        fn check(&self) -> Result<(), KeyStoreError> {
+        fn check(&self) -> Result<(), HostError> {
             if self.refuse.load(std::sync::atomic::Ordering::SeqCst) {
-                Err(KeyStoreError("refused".into()))
+                Err(HostError::Credentials("refused".into()))
             } else {
                 Ok(())
             }
         }
 
-        /// Whether the store holds an item.
+        /// Whether the slot holds a value.
         pub(crate) fn holds(&self) -> bool {
             self.item.lock().unwrap().is_some()
         }
     }
 
-    impl KeyStore for MemoryStore {
-        fn load(&self) -> Result<Option<Zeroizing<String>>, KeyStoreError> {
+    impl SecretStore for MemoryStore {
+        fn load(&self) -> Result<Option<String>, HostError> {
             self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.check()?;
-            Ok(self.item.lock().unwrap().clone().map(Zeroizing::new))
+            Ok(self.item.lock().unwrap().clone())
         }
 
-        fn save(&self, record: &str) -> Result<(), KeyStoreError> {
+        fn save(&self, secret: &str) -> Result<(), HostError> {
             self.check()?;
-            *self.item.lock().unwrap() = Some(record.to_owned());
+            *self.item.lock().unwrap() = Some(secret.to_owned());
             Ok(())
         }
 
-        fn delete(&self) -> Result<(), KeyStoreError> {
+        fn clear(&self) -> Result<(), HostError> {
             self.check()?;
             *self.item.lock().unwrap() = None;
             Ok(())
@@ -530,8 +455,14 @@ pub(crate) mod testing {
 
     /// Keys over `store`.
     pub(crate) fn keys(store: &Arc<MemoryStore>) -> AssemblerKeys {
-        let store: Arc<dyn KeyStore> = store.clone();
+        let store: Arc<dyn SecretStore> = store.clone();
         AssemblerKeys::with_store(Some(store))
+    }
+
+    /// Keys over a real credentials file slot (signed release or not).
+    pub(crate) fn in_file(file: &Arc<crate::credentials_file::CredentialsFile>) -> AssemblerKeys {
+        let slot: Arc<dyn SecretStore> = Arc::new(file.slot(super::ASSEMBLER_KEY_SLOT));
+        AssemblerKeys::with_store(Some(slot))
     }
 
     /// Keys over a store that holds the conformance vector's key, registered
@@ -551,13 +482,11 @@ pub(crate) mod testing {
         keys
     }
 
-    /// Let the waits of `keys` run out (a test cannot sleep ten minutes).
+    /// Let the registration waits of `keys` run out (a test cannot sleep ten
+    /// minutes).
     pub(crate) fn expire_backoff(keys: &AssemblerKeys) {
         let long_ago = Instant::now().checked_sub(REGISTRATION_BACKOFF);
         let mut state = keys.state();
-        if let Some(at) = state.load_failed.as_mut() {
-            *at = long_ago.unwrap_or(*at);
-        }
         if let Some((_, at)) = state.failed.as_mut() {
             *at = long_ago.unwrap_or(*at);
         }

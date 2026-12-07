@@ -167,7 +167,7 @@ runs:
         APPLE_API_ISSUER: ${{ steps.plan.outputs.sign == 'true' && inputs.apple-api-issuer || '' }}
         # Only a build signed with the stable identity holds the desktop
         # assembler key (ADR-0058 E9.10b, src-tauri/src/assembler_key.rs):
-        # an unsigned or debug build would get a keychain prompt on every read.
+        # an unsigned or debug build attests nothing, so it holds no key.
         ELITEA_DESKTOP_SIGNED_RELEASE: ${{ steps.plan.outputs.sign == 'true' && '1' || '' }}
       run: |
         set -euo pipefail

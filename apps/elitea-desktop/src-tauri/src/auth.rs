@@ -118,8 +118,8 @@ pub struct AuthService {
     /// so work started under one session is never finished under another.
     epoch: std::sync::atomic::AtomicU64,
     /// The device's assembler key (ADR-0058 E9.10b, `assembler_key.rs`):
-    /// none unless [`Self::with_assembler_keys`] gave the OS keystore.
-    /// Shared with the blocking tasks that call the keystore.
+    /// none unless [`Self::with_assembler_keys`] gave the credentials file's
+    /// slot. Shared with the blocking tasks that read and write it.
     assembler: Arc<AssemblerKeys>,
     /// One registration of the assembler key at a time.
     assembler_gate: Mutex<()>,
@@ -158,7 +158,7 @@ impl AuthService {
     }
 
     /// The service with `keys` as the device's assembler key (the app and the
-    /// ACP agent give the OS keystore, `AssemblerKeys::os`).
+    /// ACP agent give the credentials file, `AssemblerKeys::in_credentials`).
     #[must_use]
     pub(crate) fn with_assembler_keys(mut self, keys: AssemblerKeys) -> Self {
         self.assembler = Arc::new(keys);
@@ -707,7 +707,7 @@ impl AuthService {
     }
 
     /// [`Self::wipe`] for a caller that already holds `refresh_gate`. The
-    /// assembler key goes with the session: deleted from the keystore, so
+    /// assembler key goes with the session: deleted from the credentials file, so
     /// the next sign-in makes and registers a new one.
     async fn wipe_locked(&self) -> Result<(), HostError> {
         self.next_epoch();
@@ -724,7 +724,7 @@ impl AuthService {
 
     /// Register the device's assembler key when the signed-in device does
     /// not have it yet: after a sign-in, at launch, and before a request once
-    /// the session names another device. A build without a key, a keystore
+    /// the session names another device. A build without a key, a credentials file
     /// that refuses and a registration the deployment does not take leave
     /// requests unsigned; a failed registration is tried again later.
     pub async fn ensure_assembler_key(&self) {
@@ -735,13 +735,13 @@ impl AuthService {
             return;
         };
         // Cheap when the key is registered or a failure is being waited out:
-        // compared in memory, no keystore call.
+        // compared in memory, no file access.
         if !self.assembler.wants_registration(&device_id) {
             return;
         }
         let _gate = self.assembler_gate.lock().await;
-        // The keystore is a blocking call that may wait on the person (the
-        // macOS Keychain's prompt): off the async runtime.
+        // The credentials file is blocking I/O that may wait on the other
+        // process's lock: off the async runtime.
         let keys = self.assembler.clone();
         let device = device_id.clone();
         let Some(registration) = tokio::task::spawn_blocking(move || keys.registration(&device))
@@ -761,7 +761,7 @@ impl AuthService {
         };
         // No token (offline, the deployment unavailable): nothing was sent,
         // so no wait is started; the next request tries again with the key
-        // the keystore already holds.
+        // the credentials file already holds.
         let Ok(Some(token)) = self.access_token().await else {
             return;
         };
@@ -785,7 +785,7 @@ impl AuthService {
         }
     }
 
-    /// Delete the assembler key from the keystore (off the async runtime)
+    /// Delete the assembler key from the credentials file (off the async runtime)
     /// and from this process.
     async fn forget_assembler_key(&self) {
         if !self.assembler.available() {
