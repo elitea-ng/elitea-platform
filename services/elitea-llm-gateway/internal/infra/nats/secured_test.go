@@ -25,9 +25,10 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	m := s.Material(natsconn.IdentityGateway)
 	ctx := context.Background()
 
-	// The breaker threshold is raised above the PublishDelta attempts below, so
-	// a slow first write is retried rather than tripping the breaker after 3.
-	c, err := Connect(ctx, Config{URL: s.URL(), TLSCAFile: m.CAFile, TLSCertFile: m.CertFile, TLSKeyFile: m.KeyFile, CBFailureThreshold: 10})
+	// The breaker is not under test here. Its threshold is raised far above
+	// what retryOnDeadline can attempt, so a slow first write is retried
+	// rather than tripping the breaker (the production threshold is 3).
+	c, err := Connect(ctx, Config{URL: s.URL(), TLSCAFile: m.CAFile, TLSCertFile: m.CertFile, TLSKeyFile: m.KeyFile, CBFailureThreshold: 1000})
 	if err != nil {
 		t.Fatalf("Connect as the gateway: %v\nserver log:\n%s", err, s.Log())
 	}
@@ -40,14 +41,10 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	// after a lost ack is then suppressed, not counted twice. Only a deadline
 	// is retried; any other error fails at once.
 	warm := BudgetSubject("project", "warmup", 1700000000)
-	var warmErr error
-	for attempt := 0; attempt < 5; attempt++ {
-		_, _, warmErr = c.IncrBudgetIdempotent(ctx, warm, "warmup.1", 1)
-		if warmErr == nil || !strings.Contains(warmErr.Error(), context.DeadlineExceeded.Error()) {
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	warmErr := retryOnDeadline(func() error {
+		_, _, err := c.IncrBudgetIdempotent(ctx, warm, "warmup.1", 1)
+		return err
+	})
 	if warmErr != nil {
 		t.Fatalf("IncrBudgetIdempotent warm-up: %v\nserver log:\n%s", warmErr, s.Log())
 	}
@@ -63,14 +60,10 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	// under test) may follow a write that landed. The message id makes the retry
 	// safe, but a retry after a landed write reports applied=false, so what is
 	// asserted is the counter, not which attempt applied it.
-	var idemErr error
-	for attempt := 0; attempt < 5; attempt++ {
-		_, _, idemErr = c.IncrBudgetIdempotent(ctx, subject, "recovery.1", 100)
-		if idemErr == nil || !strings.Contains(idemErr.Error(), context.DeadlineExceeded.Error()) {
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	idemErr := retryOnDeadline(func() error {
+		_, _, err := c.IncrBudgetIdempotent(ctx, subject, "recovery.1", 100)
+		return err
+	})
 	if idemErr != nil {
 		t.Fatalf("IncrBudgetIdempotent: %v\nserver log:\n%s", idemErr, s.Log())
 	}
@@ -87,14 +80,10 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	// so a timed-out write may have landed and a retry on the asserted key
 	// could count twice. Only a deadline is retried.
 	rlWarm := RateLimitSubject(RateKindRequests, "warmup", WindowStart(time.Now()))
-	var rlWarmErr error
-	for attempt := 0; attempt < 5; attempt++ {
-		_, rlWarmErr = c.IncrRateLimit(ctx, rlWarm, 1)
-		if rlWarmErr == nil || !strings.Contains(rlWarmErr.Error(), context.DeadlineExceeded.Error()) {
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	rlWarmErr := retryOnDeadline(func() error {
+		_, err := c.IncrRateLimit(ctx, rlWarm, 1)
+		return err
+	})
 	if rlWarmErr != nil {
 		t.Fatalf("IncrRateLimit warm-up: %v\nserver log:\n%s", rlWarmErr, s.Log())
 	}
@@ -111,14 +100,10 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	// unavailable: context deadline exceeded"). Warm the bucket on its own
 	// key: a Create that timed out may still have landed, so retrying the
 	// asserted key could read back "exists". Only a deadline is retried.
-	var coolErr error
-	for attempt := 0; attempt < 5; attempt++ {
-		_, coolErr = c.TryAlertCooldown(ctx, "warmup.cooldown")
-		if coolErr == nil || !strings.Contains(coolErr.Error(), context.DeadlineExceeded.Error()) {
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	coolErr := retryOnDeadline(func() error {
+		_, err := c.TryAlertCooldown(ctx, "warmup.cooldown")
+		return err
+	})
 	if coolErr != nil {
 		t.Fatalf("TryAlertCooldown warm-up: %v\nserver log:\n%s", coolErr, s.Log())
 	}
@@ -132,8 +117,8 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	// creates its file store (a 1 GiB reservation), which can exceed the
 	// production OpTimeout (150ms, pinned on purpose) on a slow runner: seen
 	// in CI as "context deadline exceeded" with no permission violation. Only
-	// a deadline is retried, a bounded number of times (below the breaker
-	// threshold set above); any other error fails at once.
+	// a deadline is retried (retryOnDeadline, under the breaker threshold set
+	// above); any other error fails at once.
 	//
 	// A publish the chart's permissions DENY also surfaces as a deadline (the
 	// server drops it and the JetStream ack never comes), so a denial IS
@@ -141,15 +126,9 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	// Fatalf below fires, and s.RequireNoViolations reads the server's own
 	// permissions-violation log. Proven with the gateway's
 	// gateway.budget.delta grant removed from the rendered nats.conf.
-	var publishErr error
-	for attempt := 0; attempt < 5; attempt++ {
-		publishErr = c.PublishDelta(ctx, "evt-1", []byte(`{"event_id":"evt-1"}`))
-		// mapErr wraps the cause with %v, so the deadline is only in the text.
-		if publishErr == nil || !strings.Contains(publishErr.Error(), context.DeadlineExceeded.Error()) {
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	publishErr := retryOnDeadline(func() error {
+		return c.PublishDelta(ctx, "evt-1", []byte(`{"event_id":"evt-1"}`))
+	})
 	if publishErr != nil {
 		t.Fatalf("PublishDelta: %v\nserver log:\n%s", publishErr, s.Log())
 	}
@@ -246,6 +225,37 @@ func TestSecuredGatewayWithoutBootstrapNamesTheJob(t *testing.T) {
 		t.Fatalf("Connect before the bootstrap: %v; want an error naming nats-bootstrap", err)
 	}
 	s.RequireNoViolations(t, natsconn.IdentityGateway)
+}
+
+// warmUpBound is how long retryOnDeadline keeps retrying in total. The first
+// write to each of the gateway's streams and its KV bucket on a fresh server
+// creates that asset's file store; on a loaded runner that has outlasted the
+// production OpTimeout (150ms, pinned on purpose) several times in a row,
+// which a fixed count of short retries did not cover (CI: "IncrRateLimit
+// warm-up: nats: unavailable: context deadline exceeded" with JetStream up).
+// Connect has already read every asset's stream info, so each asset exists;
+// only its first write is slow.
+const warmUpBound = 30 * time.Second
+
+// retryOnDeadline runs op until it returns nil or an error that is not a
+// deadline, or until warmUpBound has passed, and answers the last error.
+// mapErr wraps the cause with %v, so the deadline is only in the text. Each
+// attempt is bounded by the client's OpTimeout; the pause between attempts
+// grows from 50ms to 1s so a slow file store gets room without the loop
+// spinning.
+func retryOnDeadline(op func() error) error {
+	stop := time.Now().Add(warmUpBound)
+	pause := 50 * time.Millisecond
+	for {
+		err := op()
+		if err == nil || !strings.Contains(err.Error(), context.DeadlineExceeded.Error()) || time.Now().After(stop) {
+			return err
+		}
+		time.Sleep(pause)
+		if pause < time.Second {
+			pause *= 2
+		}
+	}
 }
 
 func dialAs(t *testing.T, s *natstest.Server, identity string) *nats.Conn {
