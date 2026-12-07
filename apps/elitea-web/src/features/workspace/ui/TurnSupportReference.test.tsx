@@ -1,7 +1,7 @@
 /**
  * The support reference in a desktop turn's error (ADR-0058 E8.13b, issue 2450): the host's `error` event carries
- * the failed call's `support_ref`; the transcript shows it in the shared failure details with Copy. A failure no
- * platform answer named shows no reference line, no empty field, and says why.
+ * the failed call's `support_ref`; the transcript shows it in the shared failure details with Copy. A failure without
+ * one shows no reference line, no empty field, and says that none is available.
  */
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -45,7 +45,19 @@ describe('a failed desktop turn and its support reference', () => {
     const details = screen.getByTestId('failure-reference');
     expect(details).not.toHaveTextContent('Support ref');
     expect(details).toHaveTextContent('Error code: workspace_busy');
-    expect(screen.getByTestId('failure-reference-no-support-ref')).toHaveTextContent('There is no support reference');
+    expect(screen.getByTestId('failure-reference-no-support-ref')).toHaveTextContent('No support reference is available');
+  });
+
+  it("shows a gateway refusal's support reference under its blocked notice, and nothing extra without one", () => {
+    renderFailure({ code: 'model_gateway.rate_limited', message: 'the model gateway refused the request', support_ref: 'sr-gw-9' });
+    expect(screen.getByTestId('turn-blocked-notices')).toBeInTheDocument();
+    expect(screen.getByTestId('failure-reference')).toHaveTextContent('Support ref: sr-gw-9');
+  });
+
+  it('adds no details to a blocked notice that came without a support reference', () => {
+    renderFailure({ code: 'model_gateway.rate_limited', message: 'the model gateway refused the request' });
+    expect(screen.getByTestId('turn-blocked-notices')).toBeInTheDocument();
+    expect(screen.queryByTestId('failure-reference')).toBeNull();
   });
 
   it('drops a reference that is not a plain identifier', () => {

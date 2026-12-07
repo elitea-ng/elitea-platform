@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (سنجاق‌شده)",
   "workspace.settings.context": "زمینه",
   "workspace.model.own": "مدل خود عامل ({{model}})",
-  "workspace.turnError.noSupportRef": "مرجع پشتیبانی وجود ندارد: هیچ پاسخی از پلتفرم این خطا را نام‌گذاری نکرد. کد خطا و زمان وقوع آن را به مدیر خود بدهید."
+  "workspace.turnError.noSupportRef": "برای این خطا مرجع پشتیبانی در دسترس نیست. کد خطا، شناسه اجرا در صورت نمایش، و زمان وقوع آن را به مدیر خود بدهید."
 }

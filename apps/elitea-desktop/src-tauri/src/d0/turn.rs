@@ -190,6 +190,16 @@ impl From<ApiError> for TurnError {
     }
 }
 
+/// The committed answer's error line with the failed call's support
+/// reference (ADR-0058 E8.13b), so a reload or another client, which has no
+/// live `error` event, still shows it.
+fn with_support_ref(recorded: String, support_ref: Option<&str>) -> String {
+    match support_ref {
+        Some(support_ref) => format!("{recorded} (support reference: {support_ref})"),
+        None => recorded,
+    }
+}
+
 /// `code`, plus `HTTP <status>` when the platform answered: what the log
 /// says of a failure (never a message, a prompt or a body).
 fn log_reason(code: &str, status: Option<u16>) -> String {
@@ -3866,7 +3876,10 @@ impl AgentHost {
             assistant["is_error"] = json!(true);
             // The record keeps the reason (and the reference): a reload or
             // another client has no live event to build the notice from.
-            let recorded = recorded_refusal(&error.code, &error.message, &error.notice);
+            let recorded = with_support_ref(
+                recorded_refusal(&error.code, &error.message, &error.notice),
+                error.support_ref.as_deref(),
+            );
             assistant["error"] = json!(recorded.chars().take(4000).collect::<String>());
         }
         // The turn's screenshot uploads (the project's opt-in) ran beside
@@ -8536,6 +8549,11 @@ mod tests {
             Some("sr-gw-2")
         );
         assert_eq!(model("boom").support_ref, None);
+        assert_eq!(
+            with_support_ref("the platform answered HTTP 502".into(), Some("sr-1")),
+            "the platform answered HTTP 502 (support reference: sr-1)"
+        );
+        assert_eq!(with_support_ref("offline".into(), None), "offline");
         let overflow = model_failure(&elitea_agent_runtime::context_management::context_overflow());
         assert_eq!(overflow.code, "context_overflow");
         assert!(

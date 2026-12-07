@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (épinglé)",
   "workspace.settings.context": "Contexte",
   "workspace.model.own": "Modèle propre à l’agent ({{model}})",
-  "workspace.turnError.noSupportRef": "Il n’y a pas de référence d’assistance : aucune réponse de la plateforme n’a identifié cet échec. Donnez à votre administrateur le code d’erreur et l’heure à laquelle il s’est produit."
+  "workspace.turnError.noSupportRef": "Aucune référence d’assistance n’est disponible pour cet échec. Donnez à votre administrateur le code d’erreur, l’ID d’exécution s’il est affiché et l’heure à laquelle il s’est produit."
 }

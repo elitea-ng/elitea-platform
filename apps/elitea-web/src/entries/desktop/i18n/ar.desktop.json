@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (مثبّت)",
   "workspace.settings.context": "السياق",
   "workspace.model.own": "نموذج الوكيل الخاص ({{model}})",
-  "workspace.turnError.noSupportRef": "لا يوجد مرجع دعم: لم تُسمِّ أي إجابة من المنصة هذا الفشل. أعطِ المسؤول رمز الخطأ ووقت حدوثه."
+  "workspace.turnError.noSupportRef": "لا يتوفر مرجع دعم لهذا الفشل. أعطِ المسؤول رمز الخطأ ومعرّف التنفيذ عند ظهوره ووقت حدوثه."
 }

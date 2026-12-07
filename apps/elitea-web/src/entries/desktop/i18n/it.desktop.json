@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (fissato)",
   "workspace.settings.context": "Contesto",
   "workspace.model.own": "Modello proprio dell’agente ({{model}})",
-  "workspace.turnError.noSupportRef": "Non c’è un riferimento per l’assistenza: nessuna risposta della piattaforma ha identificato questo errore. Comunica all’amministratore il codice di errore e l’ora in cui si è verificato."
+  "workspace.turnError.noSupportRef": "Non è disponibile alcun riferimento per l’assistenza per questo errore. Comunica all’amministratore il codice di errore, l’ID di esecuzione se visualizzato e l’ora in cui si è verificato."
 }

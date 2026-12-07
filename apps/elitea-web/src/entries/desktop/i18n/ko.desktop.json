@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (고정)",
   "workspace.settings.context": "컨텍스트",
   "workspace.model.own": "에이전트 자체 모델 ({{model}})",
-  "workspace.turnError.noSupportRef": "지원 참조가 없습니다. 이 실패를 식별한 플랫폼 응답이 없습니다. 관리자에게 오류 코드와 발생 시간을 알려 주세요."
+  "workspace.turnError.noSupportRef": "이 실패에 사용할 수 있는 지원 참조가 없습니다. 관리자에게 오류 코드, 표시된 경우 실행 ID, 발생 시간을 알려 주세요."
 }

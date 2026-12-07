@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (przypięty)",
   "workspace.settings.context": "Kontekst",
   "workspace.model.own": "Własny model agenta ({{model}})",
-  "workspace.turnError.noSupportRef": "Brak numeru referencyjnego wsparcia: żadna odpowiedź platformy nie wskazała tego błędu. Podaj administratorowi kod błędu i czas jego wystąpienia."
+  "workspace.turnError.noSupportRef": "Dla tego błędu nie ma numeru referencyjnego wsparcia. Podaj administratorowi kod błędu, identyfikator wykonania, jeśli jest widoczny, oraz czas wystąpienia."
 }

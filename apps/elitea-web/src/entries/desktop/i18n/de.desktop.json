@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (festgelegt)",
   "workspace.settings.context": "Kontext",
   "workspace.model.own": "Eigenes Modell des Agents ({{model}})",
-  "workspace.turnError.noSupportRef": "Es gibt keine Support-Referenz: Keine Antwort der Plattform hat diesen Fehler benannt. Nennen Sie Ihrem Administrator den Fehlercode und den Zeitpunkt."
+  "workspace.turnError.noSupportRef": "Für diesen Fehler ist keine Support-Referenz verfügbar. Nennen Sie Ihrem Administrator den Fehlercode, die Ausführungs-ID, sofern angezeigt, und den Zeitpunkt."
 }

@@ -25,6 +25,7 @@ import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { RunBriefCard } from '@/entities/run-brief';
+import { turnSupportRef } from '@/shared/desktop/turnError';
 import { t } from '@/shared/i18n';
 import { classifyRuntimeFailure, delegationRefusalExplainsFailure, refusalCategoryTitle, refusalFallbackMessage } from '@/shared/lib/runtimeFailure';
 import { Markdown } from '@/shared/ui/Markdown';
@@ -279,6 +280,7 @@ function TurnError({ error, onRetry }: { error: NonNullable<TurnView['error']>; 
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'flex-start' }}>
         <TurnBlockedNotices notices={notices} />
+        {turnSupportRef(error) !== undefined && <TurnSupportReference error={error} />}
         {retryAction(error.code, onRetry)}
       </Box>
     );

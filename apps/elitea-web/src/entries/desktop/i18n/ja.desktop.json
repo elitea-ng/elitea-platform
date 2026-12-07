@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (固定)",
   "workspace.settings.context": "コンテキスト",
   "workspace.model.own": "エージェント独自のモデル ({{model}})",
-  "workspace.turnError.noSupportRef": "サポート参照番号はありません。この失敗を示すプラットフォームの応答がありませんでした。エラーコードと発生時刻を管理者に伝えてください。"
+  "workspace.turnError.noSupportRef": "この失敗にはサポート参照番号がありません。エラーコード、表示されている場合は実行 ID、発生時刻を管理者に伝えてください。"
 }

@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (מקובע)",
   "workspace.settings.context": "הקשר",
   "workspace.model.own": "המודל של הסוכן עצמו ({{model}})",
-  "workspace.turnError.noSupportRef": "אין מזהה תמיכה: אף תשובה של הפלטפורמה לא זיהתה את הכשל הזה. מסרו למנהל המערכת את קוד השגיאה ואת השעה שבה היא קרתה."
+  "workspace.turnError.noSupportRef": "אין מזהה תמיכה זמין לכשל הזה. מסרו למנהל המערכת את קוד השגיאה, את מזהה ההרצה אם הוא מוצג, ואת השעה שבה זה קרה."
 }

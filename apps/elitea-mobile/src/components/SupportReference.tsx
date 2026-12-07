@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { safeSupportRef, supportRefLine } from '@/api/errors';
@@ -17,9 +17,16 @@ export { supportRefLine };
 
 export const COPY_SUPPORT_REF = 'Copy';
 export const COPY_SUPPORT_REF_LABEL = 'Copy support reference';
+/** How long "Copied" shows before the button reads Copy again. */
+const COPIED_MS = 2000;
 
 export function SupportReference({ supportRef }: { supportRef?: string | null }) {
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const shown = safeSupportRef(supportRef);
   if (shown === undefined) return null;
   return (
@@ -34,10 +41,14 @@ export function SupportReference({ supportRef }: { supportRef?: string | null })
         size="small"
         accessibilityLabel={COPY_SUPPORT_REF_LABEL}
         onPress={() => {
-          void Clipboard.setStringAsync(shown).then(() => {
-            haptic('copy');
-            setCopied(true);
-          });
+          // A failed write (the app went to the background) leaves the button as it was.
+          Clipboard.setStringAsync(shown).then(
+            () => {
+              haptic('copy');
+              setCopied(true);
+            },
+            () => {},
+          );
         }}
       />
     </View>

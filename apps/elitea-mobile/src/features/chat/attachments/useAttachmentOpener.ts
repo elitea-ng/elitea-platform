@@ -18,7 +18,7 @@ function downloadAlert(title: string, message: string, supportRef: string | unde
     return;
   }
   Alert.alert(title, `${message}\n\n${supportRefLine(supportRef)}`, [
-    { text: 'Copy', onPress: () => void Clipboard.setStringAsync(supportRef) },
+    { text: 'Copy', onPress: () => void Clipboard.setStringAsync(supportRef).catch(() => {}) },
     { text: 'OK', style: 'cancel' },
   ]);
 }

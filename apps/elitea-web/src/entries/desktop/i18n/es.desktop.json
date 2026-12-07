@@ -1139,5 +1139,5 @@
   "workspace.settings.modelPinned": "{{model}} (fijado)",
   "workspace.settings.context": "Contexto",
   "workspace.model.own": "Modelo propio del agente ({{model}})",
-  "workspace.turnError.noSupportRef": "No hay referencia de soporte: ninguna respuesta de la plataforma identificó este fallo. Indique a su administrador el código de error y la hora en que ocurrió."
+  "workspace.turnError.noSupportRef": "No hay ninguna referencia de soporte para este fallo. Indique a su administrador el código de error, el ID de ejecución si se muestra y la hora en que ocurrió."
 }
