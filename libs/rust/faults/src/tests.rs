@@ -337,3 +337,192 @@ fn render_bare_wrapper(error: &(dyn Error + 'static)) -> Option<String> {
         .downcast_ref::<Wrapper<Leaf>>()
         .map(|wrapper| format!(": {wrapper}"))
 }
+
+/// An in-memory writer for the layer: every line it writes lands in the
+/// shared buffer.
+#[derive(Clone, Default)]
+struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Captured {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'writer> tracing_subscriber::fmt::MakeWriter<'writer> for Captured {
+    type Writer = Self;
+
+    fn make_writer(&'writer self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+impl Captured {
+    fn text(&self) -> String {
+        let bytes = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        String::from_utf8(bytes).expect("utf-8")
+    }
+}
+
+/// Lines written into memory, parsed back.
+fn captured_lines(
+    layer: OperatorJsonLayer<Captured>,
+    buffer: &Captured,
+    emit: impl FnOnce(),
+) -> Vec<serde_json::Map<String, serde_json::Value>> {
+    let subscriber = tracing_subscriber::registry().with(layer);
+    tracing::subscriber::with_default(subscriber, emit);
+    buffer
+        .text()
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("one JSON object per line"))
+        .collect()
+}
+
+/// The ids the test's trace id source hands the layer.
+const FIXED_TRACE: [u8; 16] = [
+    0x4b, 0xf9, 0x2f, 0x35, 0x77, 0xb3, 0x4d, 0xa6, 0xa3, 0xce, 0x92, 0x9d, 0x0e, 0x0e, 0x47, 0x36,
+];
+const FIXED_SPAN: [u8; 8] = [0x00, 0xf0, 0x67, 0xaa, 0x0b, 0xa9, 0x02, 0xb7];
+
+#[test]
+fn a_line_inside_a_traced_span_carries_its_ids_and_a_line_outside_has_none() {
+    let buffer = Captured::default();
+    let layer = OperatorJsonLayer::new(buffer.clone()).with_trace_ids(|_, _| {
+        Some(TraceIds {
+            trace_id: FIXED_TRACE,
+            span_id: FIXED_SPAN,
+        })
+    });
+    let lines = captured_lines(layer, &buffer, || {
+        tracing::info!("outside any span");
+        let run = tracing::info_span!("run", execution_id = "exec-9");
+        let _run = run.enter();
+        tracing::info!(trace_id = "spoofed", "inside");
+    });
+    assert_eq!(lines.len(), 2);
+    let outside = &lines[0];
+    assert!(outside.get("trace_id").is_none(), "{outside:?}");
+    assert!(outside.get("span_id").is_none(), "{outside:?}");
+
+    let inside = &lines[1];
+    assert_eq!(inside["trace_id"], "4bf92f3577b34da6a3ce929d0e0e4736");
+    assert_eq!(inside["span_id"], "00f067aa0ba902b7");
+    assert_eq!(inside["execution_id"], "exec-9");
+    // The ids are written once, before the fields: an event field of the
+    // same name is not written (it would be the value a parser keeps).
+    let raw = buffer.text();
+    assert!(!raw.contains("spoofed"), "{raw}");
+    let second = raw.lines().nth(1).expect("second line");
+    let span_at = second.find("\"span\":").expect("span key");
+    let trace_at = second.find("\"trace_id\":").expect("trace_id key");
+    let span_id_at = second.find("\"span_id\":").expect("span_id key");
+    assert!(span_at < trace_at && trace_at < span_id_at, "{second}");
+}
+
+#[test]
+fn an_invalid_context_writes_no_ids() {
+    let buffer = Captured::default();
+    let layer = OperatorJsonLayer::new(buffer.clone()).with_trace_ids(|_, _| {
+        Some(TraceIds {
+            trace_id: [0; 16],
+            span_id: [0; 8],
+        })
+    });
+    let lines = captured_lines(layer, &buffer, || {
+        let run = tracing::info_span!("run");
+        let _run = run.enter();
+        tracing::info!("inside");
+    });
+    assert!(lines[0].get("trace_id").is_none());
+    assert!(lines[0].get("span_id").is_none());
+}
+
+static REDACTIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn planted_redactor(text: &str) -> std::borrow::Cow<'_, str> {
+    REDACTIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if text.contains("planted-secret") {
+        std::borrow::Cow::Owned(text.replace("planted-secret", "[REDACTED]"))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
+#[test]
+fn the_redactor_runs_over_the_message_and_every_string_field() {
+    let buffer = Captured::default();
+    let layer = OperatorJsonLayer::new(buffer.clone()).with_redactor(planted_redactor);
+    let lines = captured_lines(layer, &buffer, || {
+        let run = tracing::info_span!("run", note = "span planted-secret");
+        let _run = run.enter();
+        tracing::info!(detail = "field planted-secret", "message planted-secret");
+    });
+    let text = serde_json::to_string(&lines).expect("json");
+    assert!(!text.contains("planted-secret"), "{text}");
+    assert_eq!(lines[0]["msg"], "message [REDACTED]");
+    assert_eq!(lines[0]["detail"], "field [REDACTED]");
+    assert_eq!(lines[0]["note"], "span [REDACTED]");
+}
+
+/// A redactor that masks a whole quoted span, as a rule that matches the
+/// quotes around a secret would; run over the raw cause text it would break
+/// the JSON array.
+fn quote_masking_redactor(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains("\"planted-secret\"") {
+        std::borrow::Cow::Owned(text.replace("\"planted-secret\"", "[REDACTED]"))
+    } else {
+        planted_redactor(text)
+    }
+}
+
+#[test]
+fn a_cause_array_stays_an_array_with_each_element_redacted() {
+    let buffer = Captured::default();
+    let layer = OperatorJsonLayer::new(buffer.clone()).with_redactor(quote_masking_redactor);
+    let lines = captured_lines(layer, &buffer, || {
+        tracing::warn!(
+            cause = r#"["connect planted-secret","planted-secret"]"#,
+            "failed"
+        );
+    });
+    assert_eq!(
+        lines[0]["cause"],
+        serde_json::json!(["connect [REDACTED]", "[REDACTED]"])
+    );
+}
+
+static NUMERIC_REDACTIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn counting_redactor(text: &str) -> std::borrow::Cow<'_, str> {
+    NUMERIC_REDACTIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::borrow::Cow::Borrowed(text)
+}
+
+#[test]
+fn the_redactor_never_runs_for_a_numeric_only_line() {
+    let buffer = Captured::default();
+    let layer = OperatorJsonLayer::new(buffer.clone()).with_redactor(counting_redactor);
+    let lines = captured_lines(layer, &buffer, || {
+        tracing::info!(frames = 3_u64, ratio = 0.5_f64, accepted = true);
+    });
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0]["frames"], 3);
+    assert_eq!(
+        NUMERIC_REDACTIONS.load(std::sync::atomic::Ordering::Relaxed),
+        0,
+        "numbers, booleans and the empty message never reach the redactor"
+    );
+}

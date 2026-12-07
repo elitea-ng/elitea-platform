@@ -532,6 +532,8 @@ A Worker reports what its own controls refused (a tool gate, an egress guard, a 
 
 **Signals the Worker dropped.** A Worker queues its signals and drops one when its queue is full. The next frame counts the drops since the previous frame, and the main service raises one `platform.signal_dropped` for it, with the count as the label `count:<n>` and as the signal's count.
 
+**How the Worker sends them.** Each run has its own signal queue in the Worker's memory (256 signals) and one task that sends it. A control that refuses something puts its signal on the queue and goes on at once: sending never waits on the network, never slows the run and never fails it. The task sends one frame per signal on the output stream, with the run's claim identity and lease. When the queue is full, the newest signal is dropped and counted by type; a frame that cannot be sent (the main service unreachable, or the frame refused) is dropped and counted the same way. The next frame that goes out carries the count since the previous one (`dropped_before`). When the run ends, the Worker keeps sending what is left for up to 2 seconds, including a signal a control raised during cleanup; what is still queued after that is counted as dropped and written to the Worker's log by type. Signals are not run state: they are never written to disk or replayed, so **a Worker crash loses its queued signals**, and a run taken over by another Worker does not resend them.
+
 ### Sub-application host refusals raise signals
 
 The sub-application host (DeepWiki and Inventory) refuses a call in two places, and reports each refusal to the main service ([above](#how-the-sub-application-host-and-the-scheduler-report-signals)) as one `access.authn_failed`, disposition `rejected`:

@@ -255,3 +255,59 @@ fn drive_context_management() {
     );
     assert!(refused.is_err());
 }
+
+const REDACTION_CHILD_ENV: &str = "ELITEA_DIAGNOSTICS_REDACTION_CHILD";
+
+/// A credential-shaped string the shared rules name (a GitHub token), built
+/// at run time so the source holds no literal token.
+fn planted_token() -> String {
+    format!(
+        "ghp_{}",
+        "Zq9Xw8Vu7T".repeat(4).get(..36).unwrap_or_default()
+    )
+}
+
+/// ADR-0058 E8.11a: a string matching a shared secret rule, in the message
+/// and in a field, never reaches stdout through the production log layer.
+#[test]
+fn a_planted_secret_never_reaches_stdout() {
+    let output = elitea_faults::logtest::run_child(
+        "diagnostics::runtime_log_safety_tests::redaction_child",
+        REDACTION_CHILD_ENV,
+    );
+    let token = planted_token();
+    assert!(!output.stdout.contains(&token), "{}", output.stdout);
+    assert!(!output.stderr.contains(&token), "{}", output.stderr);
+    let lines = output.operator_lines();
+    let line = lines
+        .iter()
+        .find(|line| line["event"] == "redaction_probe")
+        .unwrap_or_else(|| panic!("{}", output.stdout));
+    assert_eq!(
+        line["msg"],
+        format!("calling the forge with {}", super::log_redaction::REDACTED)
+    );
+    assert_eq!(
+        line["detail"],
+        format!("token={}", super::log_redaction::REDACTED)
+    );
+    assert_eq!(line["attempt"], 2, "numbers are written as they are");
+}
+
+#[test]
+fn redaction_child() {
+    if !elitea_faults::logtest::is_child(REDACTION_CHILD_ENV) {
+        return;
+    }
+    tracing_subscriber::registry()
+        .with(super::log_layer(Some("trace"), std::io::stdout).expect("operator stream"))
+        .init();
+    let token = planted_token();
+    tracing::warn!(
+        event = "redaction_probe",
+        detail = %format!("token={token}"),
+        attempt = 2_u64,
+        "calling the forge with {token}"
+    );
+    elitea_faults::logtest::child_ran();
+}
