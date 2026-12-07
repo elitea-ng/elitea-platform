@@ -40,6 +40,12 @@ pub struct Settings {
     /// `local_work_computer_use` is on too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer_use: Option<bool>,
+    /// The person's client telemetry choice (ADR-0058 E9.4a): `off`,
+    /// `errors` or `errors_and_performance`. `None`: not chosen, the policy's
+    /// default applies. Capped at the policy's level when read
+    /// (`telemetry::resolve_level`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub telemetry_level: Option<String>,
 }
 
 /// The default thread-history retention, in days (the Doctor's
@@ -159,6 +165,7 @@ mod tests {
             client_id: None,
             history_retention_days: None,
             computer_use: Some(true),
+            telemetry_level: Some("errors".into()),
         };
         files.save_settings(&settings).unwrap();
         assert_eq!(files.settings().unwrap(), settings);
@@ -221,5 +228,36 @@ mod tests {
             ..Settings::default()
         };
         assert_eq!(history_retention_days(&ninety), 90, "the setting wins");
+    }
+
+    /// The client telemetry level (ADR-0058 E9.4a): `default_off` is `off`,
+    /// `default_on` is the policy's level, the person's choice wins within the
+    /// policy's level, and `forbidden` (or no policy) forces `off`.
+    #[test]
+    fn telemetry_level_follows_the_policy_and_the_choice() {
+        use crate::telemetry::{Level, resolve_level};
+        let policy = |policy: &str, level: &str| serde_json::json!({"client_telemetry": {"policy": policy, "level": level}});
+        let off = policy("default_off", "errors");
+        assert_eq!(resolve_level(Some(&off), None), Level::Off);
+        assert_eq!(resolve_level(Some(&off), Some("errors")), Level::Errors);
+        let on = policy("default_on", "errors");
+        assert_eq!(resolve_level(Some(&on), None), Level::Errors);
+        assert_eq!(resolve_level(Some(&on), Some("off")), Level::Off);
+        assert_eq!(
+            resolve_level(Some(&on), Some("errors_and_performance")),
+            Level::Errors,
+            "a choice above the policy's level is capped"
+        );
+        let forbidden = policy("forbidden", "errors");
+        assert_eq!(resolve_level(Some(&forbidden), Some("errors")), Level::Off);
+        assert_eq!(
+            resolve_level(None, Some("errors")),
+            Level::Off,
+            "no policy: off"
+        );
+        let required = policy("required", "errors");
+        assert_eq!(resolve_level(Some(&required), Some("off")), Level::Errors);
+        let unknown = policy("sometimes", "errors");
+        assert_eq!(resolve_level(Some(&unknown), Some("errors")), Level::Off);
     }
 }

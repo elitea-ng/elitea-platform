@@ -1,0 +1,198 @@
+//! Client error reporting on the desktop host (ADR-0058 E9.4a): the crash
+//! dump, its upload at the next start, the scrubber port against the shared
+//! cases, and the webview error hook.
+
+use std::sync::Arc;
+
+use super::*;
+use crate::testutil::{Res, serve};
+
+const SCRUB_CASES: &str = include_str!("../../../../libs/ts/client-core/test/scrub-cases.json");
+
+/// The panic hook is process-wide: the tests that set it take turns.
+static HOOK: Mutex<()> = Mutex::new(());
+
+/// Panic in a spawned thread with the hook writing into `dir`, then put the
+/// previous hook back.
+fn panic_into(dir: &Path, message: &'static str) {
+    let _turn = HOOK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let target = dir.to_path_buf();
+    std::panic::set_hook(panic_hook(move || Some(target.clone())));
+    let joined = std::thread::spawn(move || panic!("{message}")).join();
+    assert!(joined.is_err(), "the thread panicked");
+    let _ = std::panic::take_hook();
+}
+
+fn dump_files(dir: &Path) -> Vec<PathBuf> {
+    dumps(dir)
+}
+
+/// The dumps whose message holds `marker`: another test's panic while the
+/// hook was set may have written one too.
+fn dumps_with(dir: &Path, marker: &str) -> Vec<PathBuf> {
+    dumps(dir)
+        .into_iter()
+        .filter(|p| std::fs::read_to_string(p).is_ok_and(|t| t.contains(marker)))
+        .collect()
+}
+
+fn accepting() -> impl Fn(&crate::testutil::Req) -> Res + Send + Sync + 'static {
+    |_req| Res::json(202, &serde_json::json!({"accepted": true}))
+}
+
+#[test]
+fn the_scrubber_port_gives_every_shared_case_exactly() {
+    let cases: Value = serde_json::from_str(SCRUB_CASES).expect("scrub-cases.json parses");
+    let list = cases["cases"].as_array().expect("cases");
+    assert_ne!(list.len(), 0);
+    for case in list {
+        let got = scrub_report(&case["input"]);
+        assert_eq!(got, case["expected"], "case {}", case["name"]);
+    }
+}
+
+#[tokio::test]
+async fn a_panic_leaves_a_private_bounded_scrubbed_dump_and_sends_nothing_at_off() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    panic_into(
+        dir.path(),
+        "boom-first while reading /Users/alice/notes.txt from https://api.example.com/x?token=abc123secretvalue",
+    );
+    let files = dumps_with(dir.path(), "boom-first");
+    assert_eq!(files.len(), 1, "{files:?}");
+    let text = std::fs::read_to_string(&files[0]).expect("dump");
+    assert!(text.len() <= MAX_DUMP_BYTES, "bounded");
+    assert!(!text.contains("alice"), "no home directory: {text}");
+    assert!(!text.contains("token=abc"), "no URL query: {text}");
+    assert!(!text.contains("api.example.com/x?"), "no URL query: {text}");
+    let report: Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(report["error_class"], "panic");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = std::fs::metadata(&files[0])
+            .expect("meta")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    let server = serve(accepting()).await;
+    let client = reqwest::Client::new();
+    let sent = upload_pending(
+        &client,
+        dir.path(),
+        Level::Off,
+        &server.origin,
+        "t",
+        "1.0.0",
+    )
+    .await;
+    assert_eq!(sent, 0);
+    assert_eq!(server.seen().len(), 0, "nothing is sent at off");
+}
+
+#[tokio::test]
+async fn at_errors_the_next_start_sends_one_scrubbed_report_once() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    panic_into(dir.path(), "boom-second in C:\\Users\\bob\\app.exe");
+    let server = serve(accepting()).await;
+    let client = reqwest::Client::new();
+
+    let pending = dump_files(dir.path()).len();
+    assert_ne!(pending, 0);
+    let first = upload_pending(
+        &client,
+        dir.path(),
+        Level::Errors,
+        &server.origin,
+        "tok",
+        "1.2.3",
+    )
+    .await;
+    assert_eq!(first, pending);
+    let seen = server.seen();
+    assert_eq!(seen.len(), pending);
+    let ours = seen
+        .iter()
+        .position(|r| r.body.contains("boom-second"))
+        .expect("our report");
+    let req = &seen[ours];
+    assert_eq!(req.method, "POST");
+    assert_eq!(req.path, "/api/v2/telemetry/client");
+    assert_eq!(
+        req.headers.get("authorization").map(String::as_str),
+        Some("Bearer tok")
+    );
+    assert_eq!(
+        req.headers.get("x-client-version").map(String::as_str),
+        Some("1.2.3")
+    );
+    assert!(!req.body.contains("bob"), "{}", req.body);
+    let body: Value = serde_json::from_str(&req.body).expect("json body");
+    assert_eq!(body["error_class"], "panic");
+
+    // A second start: the dump is marked sent, nothing goes again.
+    let second = upload_pending(
+        &client,
+        dir.path(),
+        Level::Errors,
+        &server.origin,
+        "tok",
+        "1.2.3",
+    )
+    .await;
+    assert_eq!(second, 0);
+    assert_eq!(server.seen().len(), pending, "no second request");
+    assert!(dump_files(dir.path()).iter().all(|p| is_sent(p)));
+}
+
+#[test]
+fn only_the_newest_five_dumps_are_kept() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for i in 0..8 {
+        let report = panic_report(&format!("panic {i}"), "");
+        write_dump(dir.path(), &report).expect("write");
+    }
+    assert_eq!(dump_files(dir.path()).len(), KEPT_DUMPS);
+}
+
+#[test]
+fn the_dump_carries_the_fields_the_server_documents() {
+    // The `ClientErrorReport` schema in v2.yaml names the fields the route
+    // reads; a dump carries the required ones under the same names.
+    let spec = include_str!("../../../../services/elitea-main/api/openapi/v2.yaml");
+    let start = spec
+        .find("\n    ClientErrorReport:\n")
+        .expect("ClientErrorReport schema");
+    let schema: String = spec[start..].chars().take(3000).collect();
+    let report = panic_report("m", "s");
+    for field in ["error_class", "message", "app_version", "platform", "stack"] {
+        assert!(schema.contains(field), "{field} is in the report schema");
+        assert_ne!(report.get(field), None, "{field} is in a dump");
+    }
+}
+
+#[test]
+fn the_webview_hook_keeps_one_latest_scrubbed_report() {
+    let errors = Arc::new(WebviewErrors::default());
+    errors.record(&serde_json::json!({"error_class": "TypeError", "message": "first", "app_version": "1", "platform": "macos"}));
+    errors.record(&serde_json::json!({
+        "error_class": "RangeError",
+        "message": "second at /Users/alice/x.ts",
+        "app_version": "1",
+        "platform": "macos",
+        "prompt": "conversation text"
+    }));
+    let latest = errors.latest().expect("latest");
+    assert_eq!(latest["error_class"], "RangeError");
+    assert_eq!(
+        latest.get("prompt"),
+        None,
+        "fields outside the shape are dropped"
+    );
+    assert!(!latest.to_string().contains("alice"));
+}

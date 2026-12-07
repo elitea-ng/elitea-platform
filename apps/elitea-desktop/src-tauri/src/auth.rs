@@ -191,6 +191,12 @@ impl AuthService {
         self.files.policy().ok().flatten()
     }
 
+    /// The settings files, for the client telemetry level (src/telemetry.rs):
+    /// the person's choice lives in `settings.json`.
+    pub fn settings_files(&self) -> &SettingsFiles {
+        &self.files
+    }
+
     pub fn state(&self) -> Result<HostState, HostError> {
         let settings = self.files.settings()?;
         let session = load_session(self.store.as_ref())?;
