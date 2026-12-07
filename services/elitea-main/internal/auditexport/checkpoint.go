@@ -242,8 +242,15 @@ SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
        p.delivery_seq_high, p.length, coalesce(p.chain_status, ''), p.checkpoint_at
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
-  LEFT JOIN elitea_runtime.audit_export_chain_state s
-         ON s.stream = c.stream AND s.partition_key = CASE WHEN c.partition_key = '' THEN '0' ELSE c.partition_key END
+  LEFT JOIN LATERAL (
+        -- One status per partition: a break wins over an unverifiable
+        -- position, then the earliest (the events carry the same one).
+        SELECT st.status, st.broken_since_sequence
+          FROM elitea_runtime.audit_export_chain_state st
+         WHERE st.stream = c.stream
+           AND st.partition_key = CASE WHEN c.partition_key = '' THEN '0' ELSE c.partition_key END
+         ORDER BY st.status = 'broken' DESC, st.since_epoch, st.broken_since_sequence
+         LIMIT 1) s ON true
   LEFT JOIN elitea_runtime.audit_export_checkpoints p
          ON p.stream = c.stream AND p.sink_id = c.sink_id AND p.partition_key = c.partition_key
  WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2 AND c.delivery_seq > 0

@@ -107,8 +107,8 @@ func TestChainCheckpointsVouchForEachSinksDelivery(t *testing.T) {
 	drainUntil(t, relay, 2)
 	// A break in chain_status: recorded by the chain check of E4.8a.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.audit_export_chain_state (stream, partition_key, broken_since_sequence, reason)
-VALUES ($1, '0', 2, 'link_mismatch') ON CONFLICT DO NOTHING`, StreamAdminAudit); err != nil {
+INSERT INTO elitea_runtime.audit_export_chain_state (stream, partition_key, broken_since_sequence, reason, signal_event_id)
+VALUES ($1, '0', 2, 'link_mismatch', 'test-break') ON CONFLICT DO NOTHING`, StreamAdminAudit); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := relay.Checkpoint(ctx); err != nil || n != 2 {

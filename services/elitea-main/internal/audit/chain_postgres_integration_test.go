@@ -507,22 +507,12 @@ func TestTheV3FormHashesNoEmailAndNoDeadColumn(t *testing.T) {
 		}
 		return c
 	}
-	if _, err := pool.Exec(ctx, `
-ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only;
-UPDATE centry.audit_events SET user_email = NULL, tool_name = NULL, model_name = NULL, input_tokens = NULL,
-       output_tokens = NULL, llm_cost = NULL, token_source = NULL, cost_source = NULL WHERE id = $1;
-ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`, id); err != nil {
-		t.Fatal(err)
-	}
+	pastTheGuard(t, pool, `UPDATE centry.audit_events SET user_email = NULL, tool_name = NULL, model_name = NULL, input_tokens = NULL,
+       output_tokens = NULL, llm_cost = NULL, token_source = NULL, cost_source = NULL WHERE id = $1`, id)
 	v3Empty, v1Empty := text("audit_event_canonical_v3"), text("audit_event_canonical_v1")
-	if _, err := pool.Exec(ctx, `
-ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only;
-UPDATE centry.audit_events SET user_email = 'someone@example.com', tool_name = 'tool', model_name = 'model',
+	pastTheGuard(t, pool, `UPDATE centry.audit_events SET user_email = 'someone@example.com', tool_name = 'tool', model_name = 'model',
        input_tokens = 1, output_tokens = 2, llm_cost = 0.5, token_source = 'provider', cost_source = 'catalogue'
- WHERE id = $1;
-ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`, id); err != nil {
-		t.Fatal(err)
-	}
+ WHERE id = $1`, id)
 	v3Set, v1Set := text("audit_event_canonical_v3"), text("audit_event_canonical_v1")
 	if v3Empty != v3Set {
 		t.Fatalf("v3 text changed with the email or a dead column:\n%s\n%s", v3Empty, v3Set)
@@ -532,6 +522,24 @@ ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`, id); e
 	}
 	if v1Empty == v1Set || !strings.Contains(v1Set, "someone@example.com") {
 		t.Fatalf("v1 text must still change with the email:\n%s\n%s", v1Empty, v1Set)
+	}
+}
+
+// pastTheGuard runs one UPDATE with the append-only trigger off (table owner
+// rights), as a tamper or a test fixture would.
+func pastTheGuard(t *testing.T, pool *pgxpool.Pool, update string, args ...any) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only`); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if _, err := pool.Exec(ctx, `ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	if _, err := pool.Exec(ctx, update, args...); err != nil {
+		t.Fatal(err)
 	}
 }
 

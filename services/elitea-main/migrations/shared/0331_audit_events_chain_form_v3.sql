@@ -90,6 +90,32 @@ IF id_seq IS NOT NULL THEN
     EXECUTE format('ALTER SEQUENCE %s AS bigint', id_seq);
 END IF;
 
+-- Cached plans. PostgreSQL 18 keeps the plans of SQL functions for the
+-- session, and a PL/pgSQL function its statement plans; neither is
+-- invalidated by the column type change above. A connection that ran the
+-- chain trigger or a canonical form before this file would then fail every
+-- later audit insert ("type of parameter ... does not match that when
+-- preparing the plan") and every verification ("attribute 1 has wrong
+-- type"), until it reconnects. A no-op ALTER FUNCTION (its own COST) updates
+-- the pg_proc row, which invalidates the function in every session. Every
+-- function that takes the row type, every trigger function of the table and
+-- every function whose body names the table is touched.
+DECLARE
+    f record;
+BEGIN
+    FOR f IN
+        SELECT p.oid::regprocedure AS signature, p.procost
+          FROM pg_proc p
+         WHERE p.prokind = 'f'
+           AND ('centry.audit_events'::regtype = ANY (p.proargtypes::oid[])
+                OR p.oid IN (SELECT t.tgfoid FROM pg_trigger t WHERE t.tgrelid = 'centry.audit_events'::regclass)
+                OR (p.prolang IN (SELECT l.oid FROM pg_language l WHERE l.lanname IN ('sql', 'plpgsql'))
+                    AND p.prosrc LIKE '%audit_events%'))
+    LOOP
+        EXECUTE format('ALTER FUNCTION %s COST %s', f.signature, f.procost);
+    END LOOP;
+END;
+
 -- The ledgered runner always applies 0206 and 0276 first. A test schema
 -- built from a hand-picked list may lack them: the column and the widening
 -- above are applied, and there is no chain to give a form.
