@@ -31,6 +31,7 @@ func newSSOChooser(
 	oidc *v2auth.OIDCHandler,
 	saml *v2auth.SAMLHandler,
 	brand browserauth.BrandSource,
+	disclosure browserauth.DisclosureSource,
 ) *browserauth.SSOChooser {
 	if oidc == nil && saml == nil {
 		return nil
@@ -72,6 +73,7 @@ func newSSOChooser(
 		},
 		FallbackLoginPath: fallback,
 		Brand:             brand,
+		Disclosure:        disclosure,
 		SecureCookies:     os.Getenv("COOKIE_SECURE") != "false",
 	})
 	if err != nil {

@@ -1974,7 +1974,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	//
 	// The routes are under `/auth/`; see auth_paths.go.
 	if cfg.SessionHandler != nil {
-		chooser := newSSOChooser(cfg.OIDCHandler, cfg.SAMLHandler, brandingResolver)
+		// The security notice under the form (ADR-0058 E0.13) is read from
+		// the security_signals section; without a pool it is the default.
+		chooser := newSSOChooser(cfg.OIDCHandler, cfg.SAMLHandler, brandingResolver,
+			platformconfig.NewSecurityDisclosureReader(cfg.Pool))
 		mountSSOBrowserRoutes(r, ssoPaths, cfg.SessionHandler, cfg.OIDCHandler, cfg.SAMLHandler, chooser)
 	}
 
