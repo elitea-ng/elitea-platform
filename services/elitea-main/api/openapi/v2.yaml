@@ -58925,6 +58925,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /elitea_core/builder/changesets/{project_id}/{changeset_id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: changeset_id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9a-fA-F]{32}$'
+    post:
+      operationId: confirmBuilderChangeset
+      summary: Confirm a destructive builder changeset as the owning user
+      description: |
+        NOTE(W3): internal/api/v2/mcp/builder_execute.go (ConfirmChangeset).
+        Records interactive user confirmation for a staged destructive builder changeset
+        before builder_apply executes it. Refuses internal run / OBO tokens.
+      tags: [applications]
+      responses:
+        '200':
+          description: Changeset confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  changeset_id: { type: string }
+                  confirmed_by: { type: integer, format: int64 }
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '409': { $ref: '#/components/responses/409' }
+
   # ==========================================================================
   # SECRETS (issue 151)
   #

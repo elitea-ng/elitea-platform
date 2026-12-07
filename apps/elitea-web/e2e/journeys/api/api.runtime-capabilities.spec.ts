@@ -44,11 +44,12 @@ test.use({ storageState: STORAGE_STATE.admin });
 // are skipped by the Rust worker; the rest it serves natively. `pyodide` (the
 // Python sandbox) is served through the deployment's code sandbox, so its
 // answer follows the deployment: reported, but not fixed either way here.
-const RUST_SKIPPED_INTERNAL_TOOLS = ['image_generation', 'internal_mcp', 'swarm'] as const;
+const RUST_SKIPPED_INTERNAL_TOOLS = ['image_generation', 'swarm'] as const;
 const DEPLOYMENT_DEPENDENT_INTERNAL_TOOLS = ['pyodide'] as const;
 // data_analysis is served by Rust as structured table tools (ADR-0033).
+// internal_mcp is served via unified mcp_elitea_internal_builder.
 // subagents: the runtime's read-only sub-agents (#1226).
-const RUST_SERVED_INTERNAL_TOOLS = ['planner', 'lazy_tools_mode', 'attachments', 'data_analysis', 'subagents'] as const;
+const RUST_SERVED_INTERNAL_TOOLS = ['internal_mcp', 'planner', 'lazy_tools_mode', 'attachments', 'data_analysis', 'subagents'] as const;
 const REPORTED_INTERNAL_TOOLS = [
   ...RUST_SKIPPED_INTERNAL_TOOLS,
   ...DEPLOYMENT_DEPENDENT_INTERNAL_TOOLS,

@@ -46,6 +46,8 @@ type RuntimeContextAccept struct {
 	// refused the project system token (#1122): its authority is its
 	// mandate, and no system-token fallback exists.
 	GovernedRun bool
+	// InternalRunToken: the worker reads the `internal_run_token` eio1. field.
+	InternalRunToken bool
 }
 
 // ResolveAccepting resolves the runtime context with only the optional
@@ -67,7 +69,7 @@ func (s *EliteaClientTokenService) ResolveAccepting(
 	claim ContentClaim,
 	accept RuntimeContextAccept,
 ) (EliteaClientTokenContext, error) {
-	value, authorization, err := s.resolve(ctx, claim, accept.SecretsHeaderValue, accept.GovernedRun)
+	value, authorization, err := s.resolve(ctx, claim, accept.SecretsHeaderValue, accept.GovernedRun, accept.InternalRunToken)
 	if err != nil {
 		return EliteaClientTokenContext{}, err
 	}

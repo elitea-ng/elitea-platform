@@ -10,6 +10,7 @@ import {
 } from '@/security/endSession';
 import { DEVICE_KEYS, REGISTERED_KEYS, SECURE_KEYS, bindWorkspace, boundWorkspace } from '@/security/secureStorage';
 import { __resetRegistryForTests } from '@/security/workspaceRegistry';
+import { setStoredTelemetryLevel, storedTelemetryLevel } from '@/telemetry/levelStore';
 import {
   __resetSessionForTests,
   getBearerToken,
@@ -474,5 +475,32 @@ describe('a database file that could not be deleted', () => {
     expect(resumed).toMatchObject({ workspaceId: OTHER, wiped: true });
     expect(seen).toEqual(['other workspace', 'other workspace']);
     expect(fake.values.has(wsKey(SECURE_KEYS.serverOrigin, OTHER))).toBe(false);
+  });
+});
+
+describe('the error-reporting level (ADR-0058 E9.5)', () => {
+  it('"Log out & wipe" removes the stored level and forgets the one in memory', async () => {
+    signedIn();
+    await setStoredTelemetryLevel('errors');
+    expect(fake.values.get(wsKey(SECURE_KEYS.telemetryLevel))).toBe('errors');
+    expect(await storedTelemetryLevel()).toBe('errors');
+
+    const result = await endSession({ reason: 'user_logout' });
+
+    expect(result.storageWiped).toBe(true);
+    expect(fake.values.has(wsKey(SECURE_KEYS.telemetryLevel))).toBe(false);
+    // Nothing bound any more: no level.
+    expect(await storedTelemetryLevel()).toBeNull();
+    // Bound again (the same slot signed in anew): the old choice is gone from memory too.
+    bindWorkspace(TEST_WORKSPACE);
+    expect(await storedTelemetryLevel()).toBeNull();
+  });
+
+  it('removing a workspace that is not active removes its stored level', async () => {
+    signedIn();
+    fake.values.set(wsKey(SECURE_KEYS.telemetryLevel, OTHER), 'errors');
+    const result = await wipeStoredWorkspace(OTHER, { reason: 'user_logout' });
+    expect(result.wiped).toBe(true);
+    expect(fake.values.has(wsKey(SECURE_KEYS.telemetryLevel, OTHER))).toBe(false);
   });
 });

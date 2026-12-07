@@ -81,26 +81,40 @@ func TestInternalToolsCatalogueAgreesAcrossWebGoRustAndSQL(t *testing.T) {
 	if len(webSet) < 8 {
 		t.Fatalf("parsed only %d names from internalTools.ts (%v) — the `name: '...'` pattern stopped matching, so this gate measured nothing", len(webSet), sortedNames(webSet))
 	}
+	// Legacy separate builder toggles are retired from the UI toggle list and
+	// folded into unified internal_mcp, while retained in backend/SQL compatibility lists.
+	legacyInternalToolAliases := map[string]bool{
+		"skills_builder":          true,
+		"project_context_builder": true,
+	}
+	for legacy := range legacyInternalToolAliases {
+		if webSet[legacy] {
+			t.Errorf("internalTools.ts must not expose retired toggle %q (unified into internal_mcp)", legacy)
+		}
+	}
 
-	// Go map = web − internal_mcp + ask_user.
+	// Go map = web ∪ legacyInternalToolAliases − internal_mcp + ask_user.
 	wantGo := map[string]bool{"ask_user": true}
 	for name := range webSet {
 		if name != "internal_mcp" {
 			wantGo[name] = true
 		}
 	}
+	for name := range legacyInternalToolAliases {
+		wantGo[name] = true
+	}
 	for name := range currentPlatformInternalTools {
 		if !wantGo[name] {
-			t.Errorf("Go forwards %q, which the web list does not author (and it is not ask_user) — either add it to internalTools.ts or remove it here", name)
+			t.Errorf("Go forwards %q, which the web list does not author (and it is not ask_user/legacy alias) — either add it to internalTools.ts or remove it here", name)
 		}
 	}
 	for name := range wantGo {
 		if !currentPlatformInternalTools[name] {
-			t.Errorf("web authors %q but currentPlatformInternalTools does not forward it — every agent that toggles it is refused at start", name)
+			t.Errorf("web/legacy authors %q but currentPlatformInternalTools does not forward it — every agent that toggles it is refused at start", name)
 		}
 	}
 
-	// Rust: skipped ∪ implemented = web list, and the two sets are disjoint.
+	// Rust: skipped ∪ implemented = web ∪ legacyInternalToolAliases, and disjoint.
 	rustSource := readCatalogueFile(t, root, "services", "elitea-worker-rust", "src", "agents", "internal_tools.rs")
 	rustBlock := regexp.MustCompile(`(?s)PLATFORM_INTERNAL_TOOLS: &\[&str\] = &\[(.*?)\];`).FindStringSubmatch(rustSource)
 	if rustBlock == nil {
@@ -122,31 +136,35 @@ func TestInternalToolsCatalogueAgreesAcrossWebGoRustAndSQL(t *testing.T) {
 	if len(implementedSet) != 7 {
 		t.Fatalf("parsed %d implemented internal-tool names from internal_tools.rs (%v) — the constant pattern stopped matching, so this half of the gate measured nothing", len(implementedSet), sortedNames(implementedSet))
 	}
+	expectedRustSet := map[string]bool{}
 	for name := range webSet {
+		expectedRustSet[name] = true
+	}
+	for name := range legacyInternalToolAliases {
+		expectedRustSet[name] = true
+	}
+	for name := range expectedRustSet {
 		if !skippedSet[name] && !implementedSet[name] {
-			t.Errorf("web authors %q but the native runtime neither implements nor skips it — it refuses the WHOLE profile instead", name)
+			t.Errorf("web/legacy authors %q but the native runtime neither implements nor skips it — it refuses the WHOLE profile instead", name)
 		}
 		if skippedSet[name] && implementedSet[name] {
 			t.Errorf("the native runtime both implements and skips %q — the run would warn the tool is unavailable in the same turn it runs", name)
 		}
 	}
 	for name := range skippedSet {
-		if !webSet[name] {
-			t.Errorf("Rust skips %q, which the web list does not author — stale entry", name)
+		if !expectedRustSet[name] {
+			t.Errorf("Rust skips %q, which neither web nor legacy aliases author — stale entry", name)
 		}
 	}
 	for name := range implementedSet {
-		if !webSet[name] {
-			t.Errorf("Rust implements %q, which the web list does not author — the toggle is unreachable", name)
+		if !expectedRustSet[name] {
+			t.Errorf("Rust implements %q, which neither web nor legacy aliases author — the toggle is unreachable", name)
 		}
 	}
 
-	// Every SQL gate site = web + ask_user, and there are exactly as many
-	// sites as the queries carry today: a partial edit that updates an admit
-	// clause but not its paired invalid-participant clause is precisely the
-	// drift this count catches.
+	// Every SQL gate site = web ∪ legacyInternalToolAliases + ask_user.
 	wantSQL := map[string]bool{"ask_user": true}
-	for name := range webSet {
+	for name := range expectedRustSet {
 		wantSQL[name] = true
 	}
 	sqlSource := readCatalogueFile(t, root, "services", "elitea-main", "internal", "db", "queries", "agent_chat.sql")

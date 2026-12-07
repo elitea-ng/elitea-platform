@@ -53,3 +53,29 @@ export function isInternalToolAvailable(
 export function hiddenToolkitTypes(capabilities: RuntimeCapabilities | undefined): ReadonlySet<string> {
   return new Set(capabilities?.hidden_toolkit_types ?? []);
 }
+
+const LEGACY_INTERNAL_MCP_ALIASES: ReadonlySet<string> = new Set([
+  'skills_builder',
+  'project_context_builder',
+  'skill_builder',
+  'elitea_builder',
+]);
+
+/**
+ * Normalizes stored `meta.internal_tools` entries, folding legacy separate
+ * builder aliases into the unified `internal_mcp` toggle without duplicates.
+ */
+export function normalizeInternalToolNames(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const normalizedTools: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const canonical = LEGACY_INTERNAL_MCP_ALIASES.has(entry) ? 'internal_mcp' : entry;
+    if (!seen.has(canonical)) {
+      seen.add(canonical);
+      normalizedTools.push(canonical);
+    }
+  }
+  return normalizedTools;
+}
