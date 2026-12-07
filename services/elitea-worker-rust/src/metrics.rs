@@ -808,7 +808,9 @@ mod tests {
         assert_eq!(metrics.run_duration[other].count(), 1);
         time_run_on(
             &metrics,
-            Box::pin(async { note_run_outcome(OutcomeClass::Ok) }),
+            Box::pin(async {
+                note_run_outcome(OutcomeClass::Ok);
+            }),
         )
         .await;
         assert_eq!(metrics.run_duration[OutcomeClass::Ok.index()].count(), 1);
@@ -824,7 +826,7 @@ mod tests {
         let metrics = global();
         let before = metrics.run_duration[OutcomeClass::Cancelled.index()].count();
         time_run(Box::pin(async {
-            note_run_outcome(OutcomeClass::Cancelled)
+            note_run_outcome(OutcomeClass::Cancelled);
         }))
         .await;
         assert_eq!(
