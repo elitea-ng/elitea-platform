@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.88"
+  x-elitea-client-contract: "1.89"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -287,6 +287,26 @@ components:
       required: false
       description: The next_cursor of the previous page. Opaque.
       schema: { type: string, maxLength: 64 }
+    SecuritySignalReference:
+      name: reference
+      in: path
+      required: true
+      description: >
+        The reference of a blocked notice: 32 hexadecimal characters (128
+        random bits), as the person who was refused quotes it. Never a
+        signal id: a uuid with dashes is refused with 400 before any lookup.
+        A reference of another project, an unknown reference and an expired
+        reference answer the same 404.
+      schema: { type: string, pattern: '^[0-9a-fA-F]{32}$', minLength: 32, maxLength: 32 }
+      example: 7c1e9a40b2d84f6e93a05c1d2e7f8b64
+    SecuritySignalBucket:
+      name: bucket
+      in: query
+      required: false
+      description: >
+        The width of a series bucket: 15m, 1h, 6h or 1d. Any other value
+        reads as the default, 1h.
+      schema: { type: string, default: 1h }
     ConnectorRequestId:
       name: request_id
       in: path
@@ -13638,6 +13658,178 @@ components:
           - 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
           - 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
           - 7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b
+
+    SecuritySignalAggregates:
+      type: object
+      description: >
+        The overview's counts over one time range (ADR-0058 decision 9,
+        story E5.2b): signals over time by category and severity, the top
+        projects, agents and sources, and the open high-severity signals.
+        Counts only: no subject is named.
+      required: [since, until, bucket, series, top_projects, top_agents, top_sources, open_high_severity]
+      properties:
+        since: { type: string, format: date-time, description: The start of the range (inclusive). }
+        until: { type: string, format: date-time, description: The end of the range (exclusive). }
+        bucket: { type: string, description: 'The bucket width used: 15m, 1h, 6h or 1d.' }
+        series:
+          type: array
+          description: One point per bucket, category and severity that holds a signal; an empty bucket has no point.
+          items:
+            type: object
+            required: [bucket_start, category, severity, count]
+            properties:
+              bucket_start: { type: string, format: date-time }
+              category: { type: string }
+              severity: { type: string }
+              count: { type: integer, format: int64 }
+        top_projects:
+          type: array
+          description: At most 10 projects by signal count; project 0 is the platform partition.
+          items:
+            type: object
+            required: [project_id, count]
+            properties:
+              project_id: { type: integer, format: int64 }
+              count: { type: integer, format: int64 }
+        top_agents:
+          type: array
+          description: At most 10 agents (application ids, as the target or as the actor) by signal count.
+          items:
+            type: object
+            required: [agent_id, count]
+            properties:
+              agent_id: { type: integer, format: int64 }
+              count: { type: integer, format: int64 }
+        top_sources:
+          type: array
+          description: >
+            At most 10 sources by signal count: the component of the detector
+            that raised the signal, or the origin (server, client,
+            client_attested) of a signal with no detector.
+          items:
+            type: object
+            required: [source, count]
+            properties:
+              source: { type: string }
+              count: { type: integer, format: int64 }
+        open_high_severity:
+          type: integer
+          format: int64
+          description: The high and critical signals of the range that are not reviewed.
+      example:
+        since: '2026-12-06T10:00:00Z'
+        until: '2026-12-07T10:00:00Z'
+        bucket: 1h
+        series:
+          - bucket_start: '2026-12-07T08:00:00Z'
+            category: prompt
+            severity: high
+            count: 4
+          - bucket_start: '2026-12-07T09:00:00Z'
+            category: access
+            severity: medium
+            count: 2
+        top_projects:
+          - project_id: 7
+            count: 5
+          - project_id: 0
+            count: 1
+        top_agents:
+          - agent_id: 31
+            count: 4
+        top_sources:
+          - source: elitea-llm-gateway
+            count: 4
+          - source: server
+            count: 2
+        open_high_severity: 4
+
+    SecuritySignalWindowSummary:
+      type: object
+      description: A coalescing window that folded equal signals; counts and times, no subject.
+      required: [project_id, type, window_start, window_end, first_seen, last_seen, count, closed_at]
+      properties:
+        project_id: { type: integer, format: int64, description: 0 is the platform partition. }
+        type: { type: string }
+        window_start: { type: string, format: date-time }
+        window_end: { type: string, format: date-time }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        count: { type: integer, format: int64, description: How many signals the window folded. }
+        closed_at: { type: string, format: date-time, nullable: true }
+
+    SecuritySignalReferenceResolution:
+      type: object
+      description: >
+        What a blocked notice reference resolves to (ADR-0058 decision 10,
+        story E5.2b): the signal it was written for, or, for a refusal folded
+        into a coalescing window, that window's summary signal, or the open
+        window while it has no summary yet.
+      required: [resolved_to, signal, window]
+      properties:
+        resolved_to:
+          type: string
+          description: >
+            signal (the signal the reference was written for), window_summary
+            (the summary signal of the window that folded the refusal) or
+            open_window (that window, before its summary is written).
+        signal:
+          allOf:
+            - $ref: '#/components/schemas/SecuritySignalDetail'
+          nullable: true
+        window:
+          allOf:
+            - $ref: '#/components/schemas/SecuritySignalWindowSummary'
+          nullable: true
+      example:
+        resolved_to: window_summary
+        signal:
+          signal_id: 4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b
+          project_id: 7
+          time: '2026-12-07T09:41:12.204518Z'
+          recorded_at: '2026-12-07T09:42:10.118020Z'
+          type: prompt.injection
+          category: prompt
+          severity: high
+          confidence: medium
+          disposition: blocked
+          origin: server
+          actor:
+            type: user
+            id: 3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31
+            role: affected
+          target:
+            type: application
+            id: '31'
+            release_id: '12'
+          count: 49
+          floor: false
+          derived: false
+          correlation:
+            execution_id: null
+            conversation_id: null
+            trace_id: null
+          signal:
+            type: prompt.injection
+            taxonomy_version: 1.12.0
+            category: prompt
+            severity: high
+            confidence: medium
+            disposition: blocked
+            count: 49
+            first_seen: '2026-12-07T09:41:13.002114Z'
+            last_seen: '2026-12-07T09:41:58.730551Z'
+            origin: server
+          contributing_signal_ids: []
+        window:
+          project_id: 7
+          type: prompt.injection
+          window_start: '2026-12-07T09:41:00Z'
+          window_end: '2026-12-07T09:42:00Z'
+          first_seen: '2026-12-07T09:41:12.204518Z'
+          last_seen: '2026-12-07T09:41:58.730551Z'
+          count: 49
+          closed_at: '2026-12-07T09:42:10.118020Z'
 
     ConnectorRequestState:
       type: string
@@ -33272,6 +33464,83 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/security_signals/aggregates:
+    get:
+      operationId: getSecuritySignalAggregates
+      summary: Count the security signals of every project
+      description: >
+        The admin console overview's counts (ADR-0058 decision 9, story
+        E5.2b): signals over time by category and severity, the top projects,
+        agents and sources, and the open high-severity signals, over every
+        project and the platform partition (or the project_id filter). The
+        range defaults to the 24 hours before until (or now) and may not
+        exceed 90 days. Gated on `security.signals.view` in the
+        administration mode.
+      tags: [admin]
+      parameters:
+        - name: project_id
+          in: query
+          required: false
+          description: Only this project's signals; 0 is the platform partition.
+          schema: { type: integer, format: int64, minimum: 0 }
+        - $ref: '#/components/parameters/SecuritySignalSince'
+        - $ref: '#/components/parameters/SecuritySignalUntil'
+        - $ref: '#/components/parameters/SecuritySignalBucket'
+      responses:
+        '200':
+          description: The counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalAggregates' }
+        '400':
+          description: A malformed time, a range over 90 days, or a bad project_id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signals/references/{reference}:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalReference'
+    get:
+      operationId: resolveSecuritySignalReference
+      summary: Resolve a blocked notice reference in any project
+      description: >
+        Turns the reference a refused person quotes into the signal, or into
+        the summary of the coalescing window that folded the refusal
+        (ADR-0058 decisions 4 and 10, story E5.2b). Gated on
+        `security.signals.view` in the administration mode. A signal id is
+        never accepted here.
+      tags: [admin]
+      responses:
+        '200':
+          description: What the reference resolves to
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReferenceResolution' }
+        '400':
+          description: Not a reference (a signal id, or not 32 hexadecimal characters)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No signal holds this reference (unknown or expired)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /admin/connector_requests:
     get:
       operationId: listAdminConnectorRequests
@@ -41041,6 +41310,77 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /elitea_core/security_signals/prompt_lib/{project_id}/aggregates:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectSecuritySignalAggregates
+      summary: Count the security signals of a project
+      description: >
+        The project security view's counts (ADR-0058 decision 9, story
+        E5.2b): the same counts as the central aggregate, over this
+        project's signals only. Requires `security.signals.project.view` in
+        the project.
+      tags: [settings]
+      parameters:
+        - $ref: '#/components/parameters/SecuritySignalSince'
+        - $ref: '#/components/parameters/SecuritySignalUntil'
+        - $ref: '#/components/parameters/SecuritySignalBucket'
+      responses:
+        '200':
+          description: The project's counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalAggregates' }
+        '400':
+          description: A bad project id, a malformed time, a range over 90 days, or a project_id filter
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /elitea_core/security_signals/prompt_lib/{project_id}/references/{reference}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SecuritySignalReference'
+    get:
+      operationId: resolveProjectSecuritySignalReference
+      summary: Resolve a blocked notice reference in a project
+      description: >
+        The project view's reference lookup (ADR-0058 decision 10, story
+        E5.2b): resolves only a reference of this project's signals. A
+        reference of another project answers the same 404 as an unknown one.
+        Requires `security.signals.project.view` in the project.
+      tags: [settings]
+      responses:
+        '200':
+          description: What the reference resolves to
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReferenceResolution' }
+        '400':
+          description: A bad project id, or not a reference (a signal id, or not 32 hexadecimal characters)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No signal of this project holds this reference
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '503':
           description: The ledger cannot be read (no database)
           content:

@@ -153,6 +153,7 @@ import type {
   GetAuditSpanHeatmapParams,
   GetAuditTraceHeatmapParams,
   GetElevationReviewParams,
+  GetSecuritySignalAggregatesParams,
   GetUserActivitySummaryParams,
   GetUserProjectPermissionsParams,
   GlobalUserInviteRefusal,
@@ -248,8 +249,10 @@ import type {
   Role,
   RoleListParams,
   SealedCredentialList,
+  SecuritySignalAggregates,
   SecuritySignalDetail,
   SecuritySignalList,
+  SecuritySignalReferenceResolution,
   SendBrandingTestEmail200,
   SendBrandingTestEmailBody,
   SystemInfo,
@@ -16627,6 +16630,469 @@ export function useGetSecuritySignal<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getGetSecuritySignalQueryOptions(signalId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getSecuritySignalAggregatesResponse200 = {
+  data: SecuritySignalAggregates;
+  status: 200;
+};
+
+export type getSecuritySignalAggregatesResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getSecuritySignalAggregatesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getSecuritySignalAggregatesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getSecuritySignalAggregatesResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getSecuritySignalAggregatesResponseSuccess =
+  getSecuritySignalAggregatesResponse200 & {
+    headers: Headers;
+  };
+export type getSecuritySignalAggregatesResponseError = (
+  | getSecuritySignalAggregatesResponse400
+  | getSecuritySignalAggregatesResponse401
+  | getSecuritySignalAggregatesResponse403
+  | getSecuritySignalAggregatesResponse503
+) & {
+  headers: Headers;
+};
+
+export type getSecuritySignalAggregatesResponse =
+  | getSecuritySignalAggregatesResponseSuccess
+  | getSecuritySignalAggregatesResponseError;
+
+export const getGetSecuritySignalAggregatesUrl = (
+  params?: GetSecuritySignalAggregatesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/security_signals/aggregates?${stringifiedParams}`
+    : `/admin/security_signals/aggregates`;
+};
+
+/**
+ * The admin console overview's counts (ADR-0058 decision 9, story E5.2b): signals over time by category and severity, the top projects, agents and sources, and the open high-severity signals, over every project and the platform partition (or the project_id filter). The range defaults to the 24 hours before until (or now) and may not exceed 90 days. Gated on `security.signals.view` in the administration mode.
+ * @summary Count the security signals of every project
+ */
+export const getSecuritySignalAggregates = async (
+  params?: GetSecuritySignalAggregatesParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getSecuritySignalAggregatesResponse> => {
+  return eliteaFetch<getSecuritySignalAggregatesResponse>(
+    getGetSecuritySignalAggregatesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetSecuritySignalAggregatesQueryKey = (
+  params?: GetSecuritySignalAggregatesParams,
+) => {
+  return [
+    `/admin/security_signals/aggregates`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetSecuritySignalAggregatesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: GetSecuritySignalAggregatesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetSecuritySignalAggregatesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getSecuritySignalAggregates>>
+  > = ({ signal }) =>
+    getSecuritySignalAggregates(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSecuritySignalAggregatesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSecuritySignalAggregates>>
+>;
+export type GetSecuritySignalAggregatesQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useGetSecuritySignalAggregates<
+  TData = Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params: undefined | GetSecuritySignalAggregatesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+          TError,
+          Awaited<ReturnType<typeof getSecuritySignalAggregates>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetSecuritySignalAggregates<
+  TData = Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: GetSecuritySignalAggregatesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+          TError,
+          Awaited<ReturnType<typeof getSecuritySignalAggregates>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetSecuritySignalAggregates<
+  TData = Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: GetSecuritySignalAggregatesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Count the security signals of every project
+ */
+
+export function useGetSecuritySignalAggregates<
+  TData = Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: GetSecuritySignalAggregatesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalAggregates>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetSecuritySignalAggregatesQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type resolveSecuritySignalReferenceResponse200 = {
+  data: SecuritySignalReferenceResolution;
+  status: 200;
+};
+
+export type resolveSecuritySignalReferenceResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type resolveSecuritySignalReferenceResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type resolveSecuritySignalReferenceResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type resolveSecuritySignalReferenceResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type resolveSecuritySignalReferenceResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type resolveSecuritySignalReferenceResponseSuccess =
+  resolveSecuritySignalReferenceResponse200 & {
+    headers: Headers;
+  };
+export type resolveSecuritySignalReferenceResponseError = (
+  | resolveSecuritySignalReferenceResponse400
+  | resolveSecuritySignalReferenceResponse401
+  | resolveSecuritySignalReferenceResponse403
+  | resolveSecuritySignalReferenceResponse404
+  | resolveSecuritySignalReferenceResponse503
+) & {
+  headers: Headers;
+};
+
+export type resolveSecuritySignalReferenceResponse =
+  | resolveSecuritySignalReferenceResponseSuccess
+  | resolveSecuritySignalReferenceResponseError;
+
+export const getResolveSecuritySignalReferenceUrl = (reference: string) => {
+  return `/admin/security_signals/references/${reference}`;
+};
+
+/**
+ * Turns the reference a refused person quotes into the signal, or into the summary of the coalescing window that folded the refusal (ADR-0058 decisions 4 and 10, story E5.2b). Gated on `security.signals.view` in the administration mode. A signal id is never accepted here.
+ * @summary Resolve a blocked notice reference in any project
+ */
+export const resolveSecuritySignalReference = async (
+  reference: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<resolveSecuritySignalReferenceResponse> => {
+  return eliteaFetch<resolveSecuritySignalReferenceResponse>(
+    getResolveSecuritySignalReferenceUrl(reference),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getResolveSecuritySignalReferenceQueryKey = (
+  reference: string,
+) => {
+  return [`/admin/security_signals/references/${reference}`] as const;
+};
+
+export const getResolveSecuritySignalReferenceQueryOptions = <
+  TData = Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  reference: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getResolveSecuritySignalReferenceQueryKey(reference);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof resolveSecuritySignalReference>>
+  > = ({ signal }) =>
+    resolveSecuritySignalReference(reference, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: reference !== null && reference !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ResolveSecuritySignalReferenceQueryResult = NonNullable<
+  Awaited<ReturnType<typeof resolveSecuritySignalReference>>
+>;
+export type ResolveSecuritySignalReferenceQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useResolveSecuritySignalReference<
+  TData = Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  reference: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+          TError,
+          Awaited<ReturnType<typeof resolveSecuritySignalReference>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResolveSecuritySignalReference<
+  TData = Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  reference: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+          TError,
+          Awaited<ReturnType<typeof resolveSecuritySignalReference>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useResolveSecuritySignalReference<
+  TData = Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  reference: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Resolve a blocked notice reference in any project
+ */
+
+export function useResolveSecuritySignalReference<
+  TData = Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  reference: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof resolveSecuritySignalReference>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getResolveSecuritySignalReferenceQueryOptions(
+    reference,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
