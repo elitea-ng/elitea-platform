@@ -46,6 +46,18 @@ import { AuditSpan } from "./auditSpan.zod";
 export const AuditSpanPage = zod.object({
   rows: zod.array(AuditSpan),
   total: zod.int().describe("Every row the filters match."),
+  date_from: zod.iso
+    .datetime({ offset: true })
+    .nullish()
+    .describe(
+      "The window start the read applied (ADR-0058 E11.6a): the request's `date_from`, or 30 days before `date_to` when the request named neither date. Null when the request left the start open. Absent from a server before client contract 1.91.",
+    ),
+  date_to: zod.iso
+    .datetime({ offset: true })
+    .nullish()
+    .describe(
+      "The window end the read applied: the request's `date_to`, or the time of the read when the request named neither date. Null when the request left the end open.",
+    ),
 });
 
 export type AuditSpanPage = zod.input<typeof AuditSpanPage>;

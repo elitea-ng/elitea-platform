@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.91
+
+| Area | What |
+|---|---|
+| Audit Trail erasure and default window (issues 2710 and 2486) | Admin reads only: `verifyAuditChain` gains `erased`, and `listAuditSpans`, `listAuditTraces` and `listProjectUserActivity` gain `date_from` / `date_to` (the window applied; 30 days when the request names no date). None is a `client` operation: the generated client changes only in its contract header. |
+
 ## Client contract 1.88
 
 | Area | What |
