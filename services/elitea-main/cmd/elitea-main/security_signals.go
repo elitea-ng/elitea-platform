@@ -23,7 +23,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimesignal"
@@ -209,11 +208,11 @@ func exportChainCheck(s *securitySignals) auditexport.ChainCheck {
 // (ADR-0058 E4.15a, issue 2571). The link is signed with the mounted
 // signing key (the checkpoint key); without the security signal subsystem
 // or the key a re-anchor is refused and nothing is written.
-func auditChainHandler(pool *pgxpool.Pool, s *securitySignals, recorder audit.Recorder) *v2auditchain.Handler {
+func auditChainHandler(pool *pgxpool.Pool, s *securitySignals) *v2auditchain.Handler {
 	if pool == nil {
 		return nil
 	}
-	svc := &auditexport.ReanchorService{DB: pool, AdminAudit: recorder}
+	svc := &auditexport.ReanchorService{DB: pool}
 	if s != nil && s.keys != nil {
 		svc.Signer = s.keys.Signer()
 	}

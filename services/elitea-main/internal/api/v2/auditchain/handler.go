@@ -13,7 +13,8 @@
 // A re-anchor stops the export marking the events after the acknowledged
 // position, so it is a detection-weakening change: the service raises
 // platform.control_disabled (change chain_reanchored) in its transaction.
-// The admin audit row with the reason is written by the service; the route
+// The request has one admin audit row, written by the audit middleware; the
+// service annotates it with the re-anchor and the stated reason. The route
 // answers the written link.
 package auditchain
 

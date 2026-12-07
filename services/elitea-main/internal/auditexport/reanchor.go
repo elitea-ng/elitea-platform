@@ -92,11 +92,7 @@ type ReanchorService struct {
 	Signer CheckpointSigner
 	// Appender defaults to securityaudit.NewPostgresAppender("elitea-main").
 	Appender auditAppender
-	// AdminAudit records the admin audit row, with the stated reason, after
-	// the re-anchor committed; nil records none (the security audit event is
-	// always written in the transaction).
-	AdminAudit audit.Recorder
-	now        func() time.Time
+	now      func() time.Time
 }
 
 // chainHeadSQL reads a partition's chain head (epoch, sequence) per stream
@@ -245,7 +241,7 @@ func (s *ReanchorService) Reanchor(ctx context.Context, req ReanchorRequest) (Ch
 	if err != nil {
 		return ChainLinkRecord{}, err
 	}
-	s.recordAdminAudit(ctx, req, out)
+	annotateAdminAudit(ctx, req, out)
 	return out, nil
 }
 
@@ -292,21 +288,18 @@ func (s *ReanchorService) appender() (auditAppender, error) {
 	return a, nil
 }
 
-// recordAdminAudit records the admin audit row of a committed re-anchor,
-// with the stated reason.
-func (s *ReanchorService) recordAdminAudit(ctx context.Context, req ReanchorRequest, link ChainLinkRecord) {
-	if s.AdminAudit == nil {
-		return
-	}
-	action := fmt.Sprintf("re-anchored export chain %s partition %s at sequence %d after the break at %d; reason: %s",
-		link.Stream, link.Partition, link.AcknowledgedAtSequence, link.BreakSequence, req.Reason)
-	if utf8.RuneCountInString(action) > maxAdminAuditAction {
-		action = string([]rune(action)[:maxAdminAuditAction])
-	}
-	status := int32(200)
-	s.AdminAudit.Record(ctx, audit.Event{
-		Timestamp: time.Now().UTC(), UserID: audit.ID(req.ActorUserID), EventType: audit.EventTypeAPI,
-		Action: action, StatusCode: &status, EntityType: chainResourceType, EntityName: link.Stream + ":" + link.Partition,
+// annotateAdminAudit gives the request's one admin audit row (written by
+// the audit middleware) the meaning of a committed re-anchor and the stated
+// reason, in the row's reason field. The service records no row of its own,
+// so a re-anchor has exactly one; outside an audited request it is a no-op.
+func annotateAdminAudit(ctx context.Context, req ReanchorRequest, link ChainLinkRecord) {
+	audit.Annotate(ctx, audit.Annotation{
+		Action: fmt.Sprintf("re-anchored export chain %s partition %s at sequence %d after the break at %d",
+			link.Stream, link.Partition, link.AcknowledgedAtSequence, link.BreakSequence),
+		EntityType: chainResourceType,
+		EntityID:   audit.ID(link.ID),
+		EntityName: link.Stream + ":" + link.Partition,
+		Reason:     strings.TrimSpace(req.Reason),
 	})
 }
 

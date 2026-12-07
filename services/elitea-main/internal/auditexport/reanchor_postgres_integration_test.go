@@ -14,7 +14,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -77,8 +76,7 @@ func TestReanchorSignsALinkAndStopsMarkingAfterTheAcknowledgedPosition(t *testin
 	}
 
 	// A missing key refuses and writes nothing; so does a missing reason.
-	recorder := &recordingAudit{}
-	svc := &ReanchorService{DB: pool, Signer: fixedSigner{missing: true}, AdminAudit: recorder}
+	svc := &ReanchorService{DB: pool, Signer: fixedSigner{missing: true}}
 	ack := chainSeqOf(t, pool, ids[5])
 	req := ReanchorRequest{Stream: StreamAdminAudit, Partition: "0", AcknowledgedSequence: ack, Reason: "restored from backup", ActorUserID: user}
 	noReason := req
@@ -108,7 +106,9 @@ func TestReanchorSignsALinkAndStopsMarkingAfterTheAcknowledgedPosition(t *testin
 		}
 	}
 
-	link, err := svc.Reanchor(ctx, req)
+	// The request is audited: the service annotates the middleware's one row.
+	auditedCtx, slot := audit.ContextWithAnnotationSlot(ctx)
+	link, err := svc.Reanchor(auditedCtx, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,17 +132,18 @@ SELECT count(*) FROM elitea_runtime.audit_chain_links l
 	if len(disabled) != 1 {
 		t.Fatalf("%d platform.control_disabled, want 1", len(disabled))
 	}
-	if got, _ := disabled[0].Label("change"); got != securitysignal.ChangeChainReanchored {
+	if got, _ := disabled[0].Label(securitysignal.LabelChange); got != securitysignal.ChangeChainReanchored {
 		t.Fatalf("change label %q", got)
 	}
 	// A floor type: a filter that excludes everything still admits it.
 	if !securitysignal.IsFloorType(securitysignal.TypeControlDisabled) {
 		t.Fatal("platform.control_disabled is not a floor type")
 	}
-	// The admin audit trail holds the re-anchor with its reason.
-	if rows := recorder.all(); len(rows) != 1 || !strings.Contains(rows[0].Action, "restored from backup") ||
-		rows[0].EntityType != "audit_export_chain" {
-		t.Fatalf("admin audit rows %+v", rows)
+	// The request's one admin audit row carries the re-anchor and its
+	// reason; the service records no row of its own (it has no recorder).
+	if a, ok := slot.Read(); !ok || a.Reason != "restored from backup" || a.EntityType != "audit_export_chain" ||
+		a.EntityID == nil || *a.EntityID != link.ID || !strings.Contains(a.Action, "re-anchored export chain admin_audit") {
+		t.Fatalf("admin audit annotation %+v (present %v)", a, ok)
 	}
 	// A second re-anchor of the same break: no open break.
 	if _, err := svc.Reanchor(ctx, req); !errors.Is(err, ErrReanchorNoOpenBreak) {
@@ -216,22 +217,4 @@ SELECT count(*) FROM elitea_runtime.audit_chain_links l
 			t.Fatalf("sequence %d after the new break carries %q", e.Chain.Sequence, e.Chain.Status)
 		}
 	}
-}
-
-// recordingAudit keeps the admin audit rows a service records.
-type recordingAudit struct {
-	mu   sync.Mutex
-	rows []audit.Event
-}
-
-func (r *recordingAudit) Record(_ context.Context, e audit.Event) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.rows = append(r.rows, e)
-}
-
-func (r *recordingAudit) all() []audit.Event {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]audit.Event(nil), r.rows...)
 }
