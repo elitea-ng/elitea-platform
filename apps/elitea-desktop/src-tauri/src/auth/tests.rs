@@ -992,7 +992,9 @@ fn assembler_key_operation(method: &str) -> serde_json::Value {
         env!("CARGO_MANIFEST_DIR"),
         "/../../../services/elitea-main/api/openapi/v2.yaml"
     ))
-    .expect("the contract");
+    .expect("the contract")
+    // A Windows checkout may write the file with CRLF line endings.
+    .replace("\r\n", "\n");
     let start = spec
         .find(ROUTE)
         .expect("the assembler key route in v2.yaml");

@@ -195,7 +195,9 @@ fn a_malformed_record_is_replaced_by_a_new_key() {
 fn the_key_type_has_no_debug_serialize_or_clone_and_no_log_line_holds_key_bytes() {
     let source =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/assembler_key.rs"))
-            .expect("source");
+            .expect("source")
+            // A Windows checkout may write the file with CRLF line endings.
+            .replace("\r\n", "\n");
     let production = source
         .split("#[cfg(test)]")
         .next()

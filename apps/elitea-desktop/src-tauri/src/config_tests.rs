@@ -381,7 +381,10 @@ fn no_registered_command_returns_or_accepts_assembler_key_material() {
         {
             continue;
         }
-        let text = std::fs::read_to_string(&path).expect("source");
+        // A Windows checkout may write the file with CRLF line endings.
+        let text = std::fs::read_to_string(&path)
+            .expect("source")
+            .replace("\r\n", "\n");
         for (at, _) in text.match_indices("#[tauri::command") {
             let rest = &text[at..];
             let signature = &rest[..rest.find('{').unwrap_or(rest.len())];
