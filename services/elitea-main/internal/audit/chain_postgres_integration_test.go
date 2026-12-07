@@ -432,26 +432,30 @@ SELECT centry.audit_event_canonical(e, l.partition_key, l.partition_seq)
 	return canonical
 }
 
-// A fresh database is hashed in the newest form, v3 (shared 0331, ADR-0058
-// E11.1b), from its first position: forms 2 and 3 both start at 1, and the
-// dispatcher takes the newest. v3 keeps the role-use columns of v2.
-func TestAFreshChainIsHashedInFormV3(t *testing.T) {
+// A fresh database: 0276 records form v2 at position 1 and 0331 form v3 at
+// position 2 (the cut-overs are UNIQUE per position, and v2 has hashed no
+// row yet), so the first row is hashed in v2 and every later one in v3,
+// which keeps the role-use columns of v2.
+func TestAFreshChainIsHashedInFormV3FromItsSecondPosition(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
-	for _, form := range []int{2, 3} {
+	for form, want := range map[int]int64{2: 1, 3: 2} {
 		var from int64
 		if err := pool.QueryRow(ctx, `
-SELECT from_seq FROM elitea_runtime.audit_events_chain_forms WHERE partition_key = '0' AND form_version = $1`, form).Scan(&from); err != nil || from != 1 {
-			t.Fatalf("form v%d cut-over on a fresh database: %d, %v; want 1", form, from, err)
+SELECT from_seq FROM elitea_runtime.audit_events_chain_forms WHERE partition_key = '0' AND form_version = $1`, form).Scan(&from); err != nil || from != want {
+			t.Fatalf("form v%d cut-over on a fresh database: %d, %v; want %d", form, from, err, want)
 		}
 	}
-	recordRoleUse(t, pool, "/fresh", 1)
-	if c := canonicalOf(t, pool, 1); !strings.HasPrefix(c, `["elitea.audit_events.v3"`) || !strings.Contains(c, `"llm_manager"`) ||
+	recordRoleUse(t, pool, "/fresh", 2)
+	if c := canonicalOf(t, pool, 1); !strings.HasPrefix(c, `["elitea.audit_events.v2"`) {
+		t.Fatalf("position 1 canonical = %s, want v2", c)
+	}
+	if c := canonicalOf(t, pool, 2); !strings.HasPrefix(c, `["elitea.audit_events.v3"`) || !strings.Contains(c, `"llm_manager"`) ||
 		!strings.Contains(c, `"incident"`) || strings.Contains(c, "INC-42") {
 		t.Fatalf("v3 canonical = %s", c)
 	}
-	if report := verify(t, pool, 0, 0); report.Break != nil || report.Checked != 1 {
-		t.Fatalf("fresh v3 chain: %+v (break %+v)", report, report.Break)
+	if report := verify(t, pool, 0, 0); report.Break != nil || report.Checked != 2 {
+		t.Fatalf("fresh chain: %+v (break %+v)", report, report.Break)
 	}
 }
 
@@ -559,12 +563,13 @@ func TestTheEmailOfAV3RowIsWritableAndOfAV1RowIsNot(t *testing.T) {
 			t.Fatalf("apply %s: %v", file, err)
 		}
 	}
+	// 0276 recorded v2 at 2 and no row was hashed in it, so 0331 puts v3 at 3.
+	insertRow(t, pool, "POST /v2", time.Now().UTC())
 	insertRow(t, pool, "POST /v3", time.Now().UTC())
-	if c := canonicalOf(t, pool, 1); !strings.HasPrefix(c, `["elitea.audit_events.v1"`) {
-		t.Fatalf("position 1 must stay v1: %s", c)
-	}
-	if c := canonicalOf(t, pool, 2); !strings.HasPrefix(c, `["elitea.audit_events.v3"`) {
-		t.Fatalf("position 2 must be v3: %s", c)
+	for seq, tag := range map[int64]string{1: "v1", 2: "v2", 3: "v3"} {
+		if c := canonicalOf(t, pool, seq); !strings.HasPrefix(c, `["elitea.audit_events.`+tag+`"`) {
+			t.Fatalf("position %d must be %s: %s", seq, tag, c)
+		}
 	}
 	rowAt := func(seq int) string {
 		return `(SELECT audit_id FROM elitea_runtime.audit_events_chain WHERE partition_key = '0' AND partition_seq = ` +
@@ -574,10 +579,10 @@ func TestTheEmailOfAV3RowIsWritableAndOfAV1RowIsNot(t *testing.T) {
 		!strings.Contains(err.Error(), "append-only") {
 		t.Fatalf("UPDATE of a v1 row's user_email: err = %v, want the append-only refusal", err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE centry.audit_events SET user_email = NULL WHERE id = `+rowAt(2)); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE centry.audit_events SET user_email = NULL WHERE id = `+rowAt(3)); err != nil {
 		t.Fatalf("UPDATE of a v3 row's user_email: %v", err)
 	}
-	if report := verify(t, pool, 0, 0); report.Break != nil || report.Checked != 2 {
+	if report := verify(t, pool, 0, 0); report.Break != nil || report.Checked != 3 {
 		t.Fatalf("chain after blanking a v3 row's email: %+v (break %+v)", report, report.Break)
 	}
 }

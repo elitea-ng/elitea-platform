@@ -3,7 +3,9 @@
 **What changes.**
 
 - Shared migration 0331 records the Audit Trail chain form
-  `elitea.audit_events.v3` from the chain head's next position. v3 hashes the
+  `elitea.audit_events.v3` from the chain head's next position (one position
+  later when form v2 starts there and has not hashed a row yet, as on a fresh
+  or idle install: each position has one cut-over). v3 hashes the
   fields of v2 without `user_email` and without seven columns nothing writes
   (`tool_name`, `model_name`, `input_tokens`, `output_tokens`, `llm_cost`,
   `token_source`, `cost_source`), and adds the new column `actor_label`.

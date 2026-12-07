@@ -10,8 +10,9 @@
 --
 --   elitea_runtime.audit_events_chain_forms
 --                     one more row: form 3 of partition '0' from the head's
---                     last_seq + 1, with the head row locked, so the cut-over
---                     is exactly one position (0276 says why).
+--                     last_seq + 1 (one later when form 2 starts there and
+--                     has hashed no row yet), with the head row locked, so
+--                     the cut-over is exactly one position (0276 says why).
 --   centry.audit_events.actor_label
 --                     new, nullable varchar(256): the label of a caller that
 --                     is not a user (a SCIM client, "scim:<client name>").
@@ -102,8 +103,18 @@ INSERT INTO elitea_runtime.audit_events_chain_heads (partition_key)
 VALUES ('0')
 ON CONFLICT (partition_key) DO NOTHING;
 PERFORM 1 FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0' FOR UPDATE;
+-- from_seq is the first position after the head AND after every earlier
+-- cut-over of the partition (UNIQUE (partition_key, from_seq)): when form 2
+-- was recorded at last_seq + 1 and no row has been chained since (a fresh
+-- database, or an idle trail), the next row is still hashed in v2 and v3
+-- starts one position later. The dispatcher takes the newest form whose
+-- from_seq is at or below a position, so the order of cut-overs holds. A
+-- re-run finds form 3 recorded and changes nothing.
 INSERT INTO elitea_runtime.audit_events_chain_forms (partition_key, form_version, from_seq)
-SELECT '0', 3, last_seq + 1 FROM elitea_runtime.audit_events_chain_heads WHERE partition_key = '0'
+SELECT '0', 3, greatest(h.last_seq, coalesce(
+           (SELECT max(f.from_seq) FROM elitea_runtime.audit_events_chain_forms f WHERE f.partition_key = '0'), 0)) + 1
+  FROM elitea_runtime.audit_events_chain_heads h
+ WHERE h.partition_key = '0'
 ON CONFLICT (partition_key, form_version) DO NOTHING;
 
 CREATE OR REPLACE FUNCTION centry.audit_event_canonical_v3(e centry.audit_events, partition_key text, partition_seq bigint)
