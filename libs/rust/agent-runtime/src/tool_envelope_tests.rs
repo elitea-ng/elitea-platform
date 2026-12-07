@@ -273,3 +273,50 @@ fn subagent_tools_default_to_read_only_and_only_narrow() {
     assert!(granted.admits_subagent(&reference("create_issue"), false));
     assert!(!granted.admits_subagent(&reference("get_issue"), true));
 }
+
+#[test]
+fn default_core_tools_grant_is_bounded_interactive_only_and_never_widens_explicit_grant() {
+    let interactive_grant =
+        SubAgentGrant::new(ToolEnvelope::none(), kinds()).with_default_core_tools(true);
+    assert!(!interactive_grant.denies_ask_user());
+    assert!(interactive_grant.admits("ask_user", tool("ask_user", true).as_ref()));
+    assert!(interactive_grant.admits("planner", tool("update_plan", false).as_ref()));
+    assert!(interactive_grant.admits("pyodide", tool("run_code", false).as_ref()));
+    assert!(interactive_grant.admits("elitea_instructions", tool("load_skill", false).as_ref()));
+    assert!(interactive_grant.admits("elitea_skills_runtime", tool("list_skills", true).as_ref()));
+    assert!(interactive_grant.admits(
+        "elitea_skills_runtime",
+        tool("read_skill_file", true).as_ref()
+    ));
+    assert!(interactive_grant.admits(
+        "elitea_skills_runtime",
+        tool("run_skill_script", false).as_ref()
+    ));
+    // Non-core write tools and opt-in modules remain denied.
+    assert!(!interactive_grant.admits("gh", tool("create_issue", false).as_ref()));
+    assert!(!interactive_grant.admits("elitea_core", tool("create_toolkit", false).as_ref()));
+    assert!(!interactive_grant.admits("image_generation", tool("generate_image", false).as_ref()));
+
+    let unattended_grant =
+        SubAgentGrant::new(ToolEnvelope::none(), kinds()).with_default_core_tools(false);
+    assert!(unattended_grant.denies_ask_user());
+    assert!(!unattended_grant.admits("ask_user", tool("ask_user", true).as_ref()));
+    assert!(!unattended_grant.admits("ask_user", tool("ask_user", false).as_ref()));
+    assert!(unattended_grant.admits("planner", tool("update_plan", false).as_ref()));
+    assert!(unattended_grant.admits("pyodide", tool("run_code", false).as_ref()));
+
+    // Explicit `subagent_tools` ceiling is never widened by default core tools.
+    let narrowed = envelope(&ToolEnvelopeInput {
+        subagent_tools: vec!["github/get_issue".to_owned()],
+        subagent_tools_set: true,
+        ..ToolEnvelopeInput::default()
+    });
+    let narrowed_grant = SubAgentGrant::new(narrowed, kinds()).with_default_core_tools(true);
+    assert!(narrowed_grant.admits("gh", tool("get_issue", true).as_ref()));
+    assert!(!narrowed_grant.admits("planner", tool("update_plan", false).as_ref()));
+    assert!(!narrowed_grant.admits("pyodide", tool("run_code", false).as_ref()));
+    assert!(!narrowed_grant.admits(
+        "elitea_skills_runtime",
+        tool("run_skill_script", false).as_ref()
+    ));
+}

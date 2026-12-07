@@ -217,6 +217,8 @@ fn build_read_file_context(
         output_attachments: None,
         executor: None,
         receipt_cache: SkillScriptReceiptCache::new(),
+        orchestrator_enabled: false,
+        capability_client: None,
     }
 }
 
@@ -369,6 +371,8 @@ async fn untrusted_skill_script_requires_hitl_and_refuses_unattended() {
         output_attachments: None,
         executor: Some(executor.clone()),
         receipt_cache: SkillScriptReceiptCache::new(),
+        orchestrator_enabled: false,
+        capability_client: None,
     });
     let refused = unattended_tool
         .execute(
@@ -469,6 +473,8 @@ fn build_script_pipeline_fixture() -> ScriptPipelineFixture {
         output_attachments: Some(collector.clone()),
         executor: Some(executor.clone()),
         receipt_cache: SkillScriptReceiptCache::new(),
+        orchestrator_enabled: false,
+        capability_client: None,
     });
     ScriptPipelineFixture {
         tool,
@@ -664,6 +670,8 @@ async fn run_skill_script_blocks_malicious_outputs_before_upload() {
         output_attachments: Some(collector.clone()),
         executor: Some(executor),
         receipt_cache: SkillScriptReceiptCache::new(),
+        orchestrator_enabled: false,
+        capability_client: None,
     });
 
     let res = tool
@@ -771,6 +779,8 @@ async fn cross_turn_input_artifacts_resolve_by_id_and_name_and_stage_clean_filen
         output_attachments: None,
         executor: Some(executor.clone()),
         receipt_cache: SkillScriptReceiptCache::new(),
+        orchestrator_enabled: false,
+        capability_client: None,
     });
 
     let res_by_id = tool

@@ -7,19 +7,21 @@ use std::fmt;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use adk_agent::{LlmAgent, LlmAgentBuilder};
+use adk_agent::LlmAgentBuilder;
 use adk_core::{
     AdkError, Content, Event, Llm, LlmRequest, LlmResponseStream, Part, ReadonlyContext, RunConfig,
     StreamingMode, Tool, ToolExecutionStrategy, Toolset,
 };
 use adk_runner::Runner;
-use adk_session::{CreateRequest, InMemorySessionService, SessionService};
+use adk_session::{CreateRequest, GetRequest, InMemorySessionService, SessionService};
 use async_trait::async_trait;
 use futures::StreamExt as _;
 use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 
-use super::{ChildIdentity, ChildReport, ChildStatus, MAX_RESULT_BYTES, SubAgentHost, TOOL_NAMES};
+use super::{
+    ChildIdentity, ChildPause, ChildReport, ChildStatus, MAX_RESULT_BYTES, SubAgentHost, TOOL_NAMES,
+};
 use crate::text::clip_bytes;
 use crate::tool_envelope::{RequestedTool, SUBAGENT_TOOL_NOT_GRANTED, SubAgentGrant};
 
@@ -282,6 +284,7 @@ struct State {
     status: ChildStatus,
     result: Option<String>,
     error: Option<&'static str>,
+    pause: Option<ChildPause>,
     /// Messages sent while it ran, not yet taken up: it is not settled
     /// until they are.
     pending: usize,
@@ -329,6 +332,14 @@ impl Child {
         if let Some(descendants) = &self.shared.descendants {
             descendants.close_all();
         }
+    }
+
+    pub(super) fn pause(&self) -> Option<ChildPause> {
+        self.shared
+            .state
+            .lock()
+            .ok()
+            .and_then(|state| state.pause.clone())
     }
 
     pub(super) fn report(&self) -> ChildReport {
@@ -406,10 +417,11 @@ impl Child {
         self.close_descendants();
         let stopped = {
             let mut state = self.shared.state.lock().ok()?;
-            let running = state.status == ChildStatus::Running;
+            let running = matches!(state.status, ChildStatus::Running | ChildStatus::Paused);
             if running {
                 state.status = ChildStatus::Cancelled;
                 state.error = Some("subagent_cancelled");
+                state.pause = None;
                 state.pending = 0;
             }
             running
@@ -430,21 +442,28 @@ impl Child {
         if state.status != ChildStatus::Running {
             return false;
         }
-        let (status, text, error) = match outcome {
-            Outcome::Answered(text) => (ChildStatus::Completed, text, None),
-            Outcome::Exhausted(text) => {
-                (ChildStatus::BudgetExhausted, text, Some(BUDGET_EXHAUSTED))
-            }
+        let (status, text, error, pause) = match outcome {
+            Outcome::Answered(text) => (ChildStatus::Completed, text, None, None),
+            Outcome::Paused(pause, text) => (ChildStatus::Paused, text, None, Some(*pause)),
+            Outcome::Exhausted(text) => (
+                ChildStatus::BudgetExhausted,
+                text,
+                Some(BUDGET_EXHAUSTED),
+                None,
+            ),
             Outcome::StepLimit(text) => (
                 ChildStatus::BudgetExhausted,
                 text,
                 Some("subagent_step_limit"),
+                None,
             ),
-            Outcome::Failed(text) => (ChildStatus::Failed, text, Some("subagent_failed")),
+            Outcome::Failed(text) => (ChildStatus::Failed, text, Some("subagent_failed"), None),
+            Outcome::FailedWith(text, code) => (ChildStatus::Failed, text, Some(code), None),
         };
         if let Some(text) = text {
             state.result = Some(clip_bytes(&text, MAX_RESULT_BYTES).to_owned());
         }
+        state.pause = pause;
         if state.pending > 0 && status == ChildStatus::Completed {
             return false;
         }
@@ -467,9 +486,11 @@ impl Child {
 /// How one run of a child ended, with its last text.
 enum Outcome {
     Answered(Option<String>),
+    Paused(Box<ChildPause>, Option<String>),
     Exhausted(Option<String>),
     StepLimit(Option<String>),
     Failed(Option<String>),
+    FailedWith(Option<String>, &'static str),
 }
 
 /// What [`start`] needs.
@@ -692,8 +713,10 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
     if let Some(nested) = &nested {
         builder = builder.toolset(nested.toolset());
     }
+    builder = host.configure_builder(&identity, builder);
     let agent = builder.build().map_err(|_| "subagent_invalid")?;
-    let runner = child_runner(agent, &identity.agent_id).await?;
+    let agent = host.wrap_agent(&identity, Arc::new(agent));
+    let (runner, sessions) = child_runner(agent, &identity.agent_id).await?;
     let (status, _) = watch::channel(ChildStatus::Running);
     let (inbox, messages) = mpsc::unbounded_channel();
     let child = Child {
@@ -703,6 +726,7 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
                 status: ChildStatus::Running,
                 result: None,
                 error: None,
+                pause: None,
                 pending: 0,
             }),
             status,
@@ -721,14 +745,17 @@ pub(super) async fn start(start: Start) -> Result<Child, &'static str> {
             .abort
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let run = tokio::spawn(drive(child.clone(), runner, messages, task, host));
+        let run = tokio::spawn(drive(child.clone(), runner, sessions, messages, task, host));
         *abort = Some(run.abort_handle());
     }
     Ok(child)
 }
 
 /// The child's runner over a session of its own, named by its id.
-async fn child_runner(agent: LlmAgent, agent_id: &str) -> Result<Runner, &'static str> {
+async fn child_runner(
+    agent: Arc<dyn adk_core::Agent>,
+    agent_id: &str,
+) -> Result<(Runner, Arc<InMemorySessionService>), &'static str> {
     let sessions = Arc::new(InMemorySessionService::new());
     sessions
         .create(CreateRequest {
@@ -739,16 +766,17 @@ async fn child_runner(agent: LlmAgent, agent_id: &str) -> Result<Runner, &'stati
         })
         .await
         .map_err(|_| "subagent_session_unavailable")?;
-    Runner::builder()
+    let runner = Runner::builder()
         .app_name(APP_NAME)
-        .agent(Arc::new(agent))
-        .session_service(sessions)
+        .agent(agent)
+        .session_service(Arc::clone(&sessions) as Arc<dyn SessionService>)
         .run_config(RunConfig {
             streaming_mode: StreamingMode::None,
             ..RunConfig::default()
         })
         .build()
-        .map_err(|_| "subagent_invalid")
+        .map_err(|_| "subagent_invalid")?;
+    Ok((runner, sessions))
 }
 
 /// The child's life: its task, then each message sent to it, one run each
@@ -756,13 +784,14 @@ async fn child_runner(agent: LlmAgent, agent_id: &str) -> Result<Runner, &'stati
 async fn drive(
     child: Child,
     runner: Runner,
+    sessions: Arc<InMemorySessionService>,
     mut messages: mpsc::UnboundedReceiver<String>,
     task: String,
     host: Arc<dyn SubAgentHost>,
 ) {
     let mut message = task;
     loop {
-        let outcome = run(&child, &runner, message, host.as_ref()).await;
+        let outcome = run(&child, &runner, &sessions, message, host.as_ref()).await;
         let settled = child.settle(outcome);
         // #1824: a child that answered or ended no longer waits for its own
         // children; they stop before it is reported.
@@ -789,7 +818,13 @@ async fn drive(
     }
 }
 
-async fn run(child: &Child, runner: &Runner, message: String, host: &dyn SubAgentHost) -> Outcome {
+async fn run(
+    child: &Child,
+    runner: &Runner,
+    sessions: &InMemorySessionService,
+    message: String,
+    host: &dyn SubAgentHost,
+) -> Outcome {
     let identity = child.identity();
     let Ok(mut stream) = runner
         .run_str(
@@ -802,6 +837,7 @@ async fn run(child: &Child, runner: &Runner, message: String, host: &dyn SubAgen
         return Outcome::Failed(None);
     };
     let mut last: Option<String> = None;
+    let mut pending_pause: Option<ChildPause> = None;
     while let Some(event) = stream.next().await {
         match event {
             Ok(event) => {
@@ -809,6 +845,32 @@ async fn run(child: &Child, runner: &Runner, message: String, host: &dyn SubAgen
                     last = Some(text);
                 }
                 host.event(identity, &event);
+                if let Some(request) = event.actions.tool_confirmation.as_ref() {
+                    let card = match host.on_pause(identity, &event) {
+                        Ok(card) => card,
+                        Err(code) => return Outcome::FailedWith(last, code),
+                    };
+                    let session_events = sessions
+                        .get(GetRequest {
+                            app_name: APP_NAME.to_owned(),
+                            user_id: USER_ID.to_owned(),
+                            session_id: identity.agent_id.clone(),
+                            num_recent_events: None,
+                            after: None,
+                        })
+                        .await
+                        .map(|session| session.events().all())
+                        .unwrap_or_default();
+                    pending_pause = Some(ChildPause {
+                        tool_name: request.tool_name.clone(),
+                        tool_call_id: request.function_call_id.clone().unwrap_or_default(),
+                        arguments: request.args.clone(),
+                        invocation_id: event.invocation_id.clone(),
+                        confirmation_event: event,
+                        card,
+                        session_events,
+                    });
+                }
             }
             Err(error) => {
                 let text = error.to_string();
@@ -827,6 +889,9 @@ async fn run(child: &Child, runner: &Runner, message: String, host: &dyn SubAgen
                 };
             }
         }
+    }
+    if let Some(pause) = pending_pause {
+        return Outcome::Paused(Box::new(pause), last);
     }
     Outcome::Answered(last)
 }

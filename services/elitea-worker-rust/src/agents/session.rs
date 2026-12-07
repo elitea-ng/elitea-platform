@@ -13,7 +13,7 @@
 pub(crate) use super::model_checkpoint::ValidatedModelCheckpoint;
 
 use std::collections::{BTreeSet, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use adk_rust::agent::LlmAgentBuilder;
 use adk_rust::graph::Checkpointer;
@@ -23,8 +23,8 @@ use adk_rust::session::{
 };
 use adk_rust::{
     AdkError, AdkIdentity, Agent, Content, Event, EventStream, GenerateContentConfig,
-    InvocationContext, Llm, RunConfig, SessionId, ToolConcurrencyConfig, ToolExecutionStrategy,
-    Toolset, UserId,
+    InvocationContext, Llm, LlmRequest, Part, RunConfig, SessionId, ToolConcurrencyConfig,
+    ToolExecutionStrategy, Toolset, UserId,
 };
 use async_trait::async_trait;
 use base64::Engine as _;
@@ -33,7 +33,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 // runtime's, which the desktop uses too (#1909).
 use elitea_agent_runtime::subagents::message_ref::short_message_ref;
 use ring::digest;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use sqlx::PgPool;
 
 use super::application_tools::{
@@ -444,6 +444,9 @@ pub(crate) struct OrdinaryRuntimeBindings {
     /// Immutable Orchestrator Preamble + Stage 1 index prepended before
     /// any conversation/application instructions when Orchestrator mode is active.
     orchestrator_preamble: Option<String>,
+    /// Cloud sub-agent host + interactive pause receiver when sub-agents are bound.
+    subagent_host: Option<Arc<super::subagents::WorkerSubAgents>>,
+    subagent_pause_rx: Option<Arc<super::subagents::SubAgentPauseReceiver>>,
 }
 
 impl OrdinaryRuntimeBindings {
@@ -471,6 +474,8 @@ impl OrdinaryRuntimeBindings {
             egress: elitea_agent_runtime::egress::RunEgress::closed(),
             event_source: None,
             orchestrator_preamble: None,
+            subagent_host: None,
+            subagent_pause_rx: None,
         }
     }
 
@@ -750,6 +755,62 @@ impl OrdinaryRuntimeBindings {
         self
     }
 
+    /// Bind cloud sub-agents with full runtime parity (instruction plan,
+    /// `UntrustedSkillScriptGate`, and interactive HITL pause bubbling).
+    #[must_use]
+    pub(crate) fn with_worker_subagents(
+        mut self,
+        interactive: bool,
+        bind: impl FnOnce(
+            &[Arc<dyn Toolset>],
+            Vec<String>,
+            Option<super::instruction_authority::InstructionPlan>,
+            SensitiveToolCatalog,
+            Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+            Option<super::subagents::SubAgentPauseSignal>,
+        ) -> (Arc<dyn Toolset>, Arc<super::subagents::WorkerSubAgents>),
+    ) -> Self {
+        let mut excluded: Vec<String> = self
+            .sensitive_tools
+            .every_tool_name()
+            .filter(|name| *name != super::skills_runtime::RUN_SKILL_SCRIPT_TOOL_NAME)
+            .chain(self.delegated_authorization.tool_names())
+            .map(ToOwned::to_owned)
+            .collect();
+        if !interactive {
+            excluded.push(ASK_USER_TOOL_NAME.to_owned());
+        }
+        let (pause_tx, pause_rx) = if interactive {
+            let (tx, rx) = super::subagents::subagent_pause_channel();
+            (Some(tx), Some(Arc::new(rx)))
+        } else {
+            (None, None)
+        };
+        let (toolset, host) = bind(
+            &self.toolsets,
+            excluded,
+            Some(self.instruction_plan.clone()),
+            self.sensitive_tools.clone(),
+            self.tool_call_confirmation.clone(),
+            pause_tx,
+        );
+        self.toolsets.push(toolset);
+        self.subagent_host = Some(host);
+        self.subagent_pause_rx = pause_rx;
+        self
+    }
+
+    #[must_use]
+    fn with_existing_subagent_runtime(
+        mut self,
+        host: Option<Arc<super::subagents::WorkerSubAgents>>,
+        rx: Option<Arc<super::subagents::SubAgentPauseReceiver>>,
+    ) -> Self {
+        self.subagent_host = host;
+        self.subagent_pause_rx = rx;
+        self
+    }
+
     fn has_confirmation_guards(&self) -> bool {
         !self.sensitive_tools.is_empty()
             || !self.delegated_authorization.is_empty()
@@ -981,6 +1042,330 @@ impl Agent for DelegatedAuthorizationEventAgent {
                 yield Ok(event);
             }
         }))
+    }
+}
+
+const MAX_RETAINED_SUBAGENT_PAUSE_BYTES: usize = 2 * 1024 * 1024;
+
+struct SubAgentPauseStreamingAgent {
+    inner: Arc<dyn Agent>,
+    rx: Arc<super::subagents::SubAgentPauseReceiver>,
+}
+
+#[async_trait]
+impl Agent for SubAgentPauseStreamingAgent {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn description(&self) -> &str {
+        self.inner.description()
+    }
+
+    fn sub_agents(&self) -> &[Arc<dyn Agent>] {
+        self.inner.sub_agents()
+    }
+
+    async fn run(&self, context: Arc<dyn InvocationContext>) -> adk_rust::Result<EventStream> {
+        let mut rx = self
+            .rx
+            .inner
+            .lock()
+            .await
+            .take()
+            .ok_or_else(|| AdkError::agent("sub-agent pause stream already consumed"))?;
+        let mut root_events = super::driven::DrivenEventStream::new(self.inner.run(context).await?);
+        Ok(Box::pin(async_stream::stream! {
+            let mut wait_args_by_call_id: HashMap<String, Value> = HashMap::new();
+            let mut pending_notices: Vec<super::subagents::SubAgentPauseNotice> = Vec::new();
+            while let Some(item) = root_events.next().await {
+                while let Ok(notice) = rx.try_recv() {
+                    pending_notices.push(notice);
+                }
+                let event = match item {
+                    Ok(event) => event,
+                    Err(error) => {
+                        yield Err(error);
+                        return;
+                    }
+                };
+                for call in event.tool_calls() {
+                    if call.name == elitea_agent_runtime::subagents::WAIT_AGENT
+                        && let Some(call_id) = call.call_id
+                    {
+                        wait_args_by_call_id.insert(call_id.to_owned(), call.args.clone());
+                    }
+                }
+                let paused_wait = event.tool_results().into_iter().find_map(|result| {
+                    if result.name != elitea_agent_runtime::subagents::WAIT_AGENT {
+                        return None;
+                    }
+                    let call_id = result.call_id?;
+                    let pos = pending_notices
+                        .iter()
+                        .position(|n| n.parent_wait_call_id == call_id)?;
+                    let wait_results = result
+                        .response
+                        .get("results")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default();
+                    Some((pos, call_id.to_owned(), wait_results))
+                });
+                if let Some((pos, wait_call_id, wait_results)) = paused_wait {
+                    let notice = pending_notices.remove(pos);
+                    let parent_wait_args = wait_args_by_call_id
+                        .remove(&wait_call_id)
+                        .unwrap_or_else(|| json!({}));
+                    match build_subagent_pause_events(
+                        notice,
+                        &event.invocation_id,
+                        &wait_call_id,
+                        parent_wait_args,
+                        wait_results,
+                    ) {
+                        Ok((call_event, confirm_event)) => {
+                            yield Ok(call_event);
+                            yield Ok(confirm_event);
+                            return;
+                        }
+                        Err(err) => {
+                            yield Err(err);
+                            return;
+                        }
+                    }
+                }
+                yield Ok(event);
+            }
+        }))
+    }
+}
+
+fn build_subagent_pause_events(
+    notice: super::subagents::SubAgentPauseNotice,
+    parent_invocation_id: &str,
+    wait_call_id: &str,
+    parent_wait_args: Value,
+    wait_results: Vec<Value>,
+) -> adk_rust::Result<(Event, Event)> {
+    let child_invocation_id = notice.pause.invocation_id.clone();
+    let branch = format!(
+        "{}.application_{}",
+        super::events::APPLICATION_BRANCH_ROOT,
+        notice.child.ordinal
+    );
+    let retained = super::subagents::RetainedSubagentPause {
+        child_agent_id: notice.child.agent_id.clone(),
+        child_label: notice.child.label.clone(),
+        display_name: notice.child.record.display_name.clone(),
+        model_name: notice.model_name.clone(),
+        system_instruction: notice.system_instruction.clone(),
+        parent_call_id: notice.child.parent_call_id.clone(),
+        parent_wait_call_id: wait_call_id.to_owned(),
+        parent_wait_args,
+        tool_name: notice.pause.tool_name.clone(),
+        tool_call_id: notice.pause.tool_call_id.clone(),
+        arguments: notice.pause.arguments.clone(),
+        confirmation_invocation_id: child_invocation_id.clone(),
+        wait_results,
+        session_events: notice.pause.session_events.clone(),
+    };
+    let encoded_retained = serde_json::to_string(&retained)
+        .map_err(|_| AdkError::agent("failed to encode sub-agent pause state"))?;
+    if encoded_retained.len() > MAX_RETAINED_SUBAGENT_PAUSE_BYTES {
+        return Err(AdkError::agent("sub-agent pause state exceeded size bound"));
+    }
+    let meta_json = json!({
+        "display_name": notice
+            .child
+            .record
+            .display_name
+            .clone()
+            .or_else(|| notice.child.label.clone())
+            .unwrap_or_else(|| "Sub-agent".to_owned()),
+        "model_name": notice.model_name,
+    })
+    .to_string();
+
+    let mut call_event = Event::new(child_invocation_id.clone());
+    elitea_agent_runtime::subagents::WAIT_AGENT.clone_into(&mut call_event.author);
+    call_event.branch.clone_from(&branch);
+    call_event.llm_response.content = Some(Content {
+        role: "model".to_owned(),
+        parts: vec![Part::FunctionCall {
+            name: notice.pause.tool_name.clone(),
+            args: notice.pause.arguments.clone(),
+            id: Some(notice.pause.tool_call_id.clone()),
+            thought_signature: None,
+        }],
+    });
+    call_event.llm_response.turn_complete = true;
+    call_event.provider_metadata.insert(
+        super::events::DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+        parent_invocation_id.to_owned(),
+    );
+    call_event.provider_metadata.insert(
+        super::events::DESCENDANT_PARENT_CALL_KEY.to_owned(),
+        wait_call_id.to_owned(),
+    );
+    call_event.provider_metadata.insert(
+        super::subagents::SUBAGENT_PAUSE_META_KEY.to_owned(),
+        meta_json.clone(),
+    );
+
+    let mut confirm_event = notice.pause.confirmation_event;
+    confirm_event.invocation_id = child_invocation_id;
+    elitea_agent_runtime::subagents::WAIT_AGENT.clone_into(&mut confirm_event.author);
+    confirm_event.branch = branch;
+    confirm_event.actions.state_delta.clear();
+    confirm_event.llm_response.interrupted = true;
+    confirm_event.llm_response.turn_complete = true;
+    confirm_event.provider_metadata.insert(
+        super::events::DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
+        parent_invocation_id.to_owned(),
+    );
+    confirm_event.provider_metadata.insert(
+        super::events::DESCENDANT_PARENT_CALL_KEY.to_owned(),
+        wait_call_id.to_owned(),
+    );
+    confirm_event.provider_metadata.insert(
+        super::subagents::SUBAGENT_PAUSE_META_KEY.to_owned(),
+        meta_json,
+    );
+    confirm_event.provider_metadata.insert(
+        super::subagents::SUBAGENT_RETAINED_PAUSE_KEY.to_owned(),
+        encoded_retained,
+    );
+    Ok((call_event, confirm_event))
+}
+
+struct SubAgentWaitReplayModel {
+    delegate: Arc<dyn Llm>,
+    pending: std::sync::atomic::AtomicBool,
+    wait_call_id: String,
+    wait_args: Value,
+}
+
+#[async_trait]
+impl Llm for SubAgentWaitReplayModel {
+    fn name(&self) -> &str {
+        self.delegate.name()
+    }
+
+    fn schema_adapter(&self) -> &dyn adk_rust::schema_adapter::SchemaAdapter {
+        self.delegate.schema_adapter()
+    }
+
+    fn uses_interactions_api(&self) -> bool {
+        self.delegate.uses_interactions_api()
+    }
+
+    async fn generate_content(
+        &self,
+        request: LlmRequest,
+        stream_response: bool,
+    ) -> adk_rust::Result<adk_rust::LlmResponseStream> {
+        if self
+            .pending
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
+        {
+            let response = adk_rust::LlmResponse {
+                content: Some(Content {
+                    role: "model".to_owned(),
+                    parts: vec![Part::FunctionCall {
+                        name: elitea_agent_runtime::subagents::WAIT_AGENT.to_owned(),
+                        args: self.wait_args.clone(),
+                        id: Some(self.wait_call_id.clone()),
+                        thought_signature: None,
+                    }],
+                }),
+                finish_reason: Some(adk_rust::FinishReason::Stop),
+                turn_complete: true,
+                ..adk_rust::LlmResponse::default()
+            };
+            return Ok(Box::pin(adk_rust::futures::stream::once(async move {
+                Ok(response)
+            })));
+        }
+        let request = super::replay_history::model_history(
+            super::direct_hitl::without_replay_markers(request),
+        )?;
+        self.delegate
+            .generate_content(request, stream_response)
+            .await
+    }
+}
+
+struct SubAgentWaitReplayToolset {
+    inner: Arc<dyn Toolset>,
+    wait_call_id: String,
+    wait_response: Arc<Mutex<Option<Value>>>,
+}
+
+#[async_trait]
+impl Toolset for SubAgentWaitReplayToolset {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    async fn tools(
+        &self,
+        ctx: Arc<dyn adk_rust::ReadonlyContext>,
+    ) -> adk_rust::Result<Vec<Arc<dyn adk_rust::Tool>>> {
+        let tools = self.inner.tools(ctx).await?;
+        Ok(tools
+            .into_iter()
+            .map(|tool| {
+                if tool.name() == elitea_agent_runtime::subagents::WAIT_AGENT {
+                    Arc::new(SubAgentWaitReplayTool {
+                        inner: tool,
+                        wait_call_id: self.wait_call_id.clone(),
+                        wait_response: Arc::clone(&self.wait_response),
+                    }) as Arc<dyn adk_rust::Tool>
+                } else {
+                    tool
+                }
+            })
+            .collect())
+    }
+}
+
+struct SubAgentWaitReplayTool {
+    inner: Arc<dyn adk_rust::Tool>,
+    wait_call_id: String,
+    wait_response: Arc<Mutex<Option<Value>>>,
+}
+
+#[async_trait]
+impl adk_rust::Tool for SubAgentWaitReplayTool {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn description(&self) -> &str {
+        self.inner.description()
+    }
+
+    fn parameters_schema(&self) -> Option<Value> {
+        self.inner.parameters_schema()
+    }
+
+    fn is_read_only(&self) -> bool {
+        self.inner.is_read_only()
+    }
+
+    async fn execute(
+        &self,
+        ctx: Arc<dyn adk_rust::ToolContext>,
+        args: Value,
+    ) -> adk_rust::Result<Value> {
+        if ctx.function_call_id() == self.wait_call_id
+            && let Ok(mut slot) = self.wait_response.lock()
+            && let Some(response) = slot.take()
+        {
+            return Ok(response);
+        }
+        self.inner.execute(ctx, args).await
     }
 }
 
@@ -4737,6 +5122,8 @@ fn build_runtime_agent(
         // Read by the Runner assembly before the runtime is taken apart.
         event_source: _,
         orchestrator_preamble,
+        subagent_host: _,
+        subagent_pause_rx,
     } = runtime;
     let mut delegated_authorization = delegated_authorization;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
@@ -4801,6 +5188,9 @@ fn build_runtime_agent(
             application_tools.clone(),
             application_resume.clone(),
         )
+    });
+    let agent = subagent_pause_rx.map_or(agent.clone(), |rx| {
+        Arc::new(SubAgentPauseStreamingAgent { inner: agent, rx }) as Arc<dyn Agent>
     });
     let projector = AgentEventProjector::with_runtime_catalogs(
         projection,
@@ -4937,6 +5327,8 @@ async fn prepare_direct_resume(
         // Read by the Runner assembly before the runtime is taken apart.
         event_source: _,
         orchestrator_preamble,
+        subagent_host,
+        subagent_pause_rx,
     } = runtime;
     let events = stored.events().all();
     let resolved = match start {
@@ -5041,6 +5433,101 @@ async fn prepare_direct_resume(
                 true,
             )
         }
+        ResolvedDirectHitlStart::SubAgent(sub) => {
+            let owned = super::dispatch_journal::decision_records_owned_by(
+                &events,
+                journal.owner(),
+                &sub.parent_invocation_id,
+                sub.decision.interrupt_id(),
+            )
+            .map_err(|_| {
+                direct_hitl_error(&DirectHitlError::new(DirectHitlErrorCode::CorruptSession))
+            })?;
+            if !owned {
+                return Err(direct_hitl_error(&DirectHitlError::new(
+                    DirectHitlErrorCode::StaleDecision,
+                )));
+            }
+            let host = subagent_host.as_ref().ok_or_else(invalid_configuration)?;
+            let interrupt_id = sub.decision.interrupt_id().to_owned();
+            let child_replay = if sub.decision.is_clarifying_question() {
+                sub.decision.into_clarifying_question_replay()
+            } else {
+                sub.decision.into_direct_replay(&sensitive_tools)
+            }
+            .map_err(|error| direct_hitl_error(&error))?;
+            let (child_model, child_config) = host
+                .bind_child_model_for_resume(
+                    sub.retained.model_name.as_deref(),
+                    &sub.retained.system_instruction,
+                )
+                .map_err(|_| invalid_configuration())?;
+            let (child_replay_model, child_run_input, child_replay_toolsets) = child_replay
+                .bind(child_model)
+                .into_parts(
+                    toolsets.clone(),
+                    None,
+                    super::dispatch_journal::JournalOutcomes::ByRunner,
+                    &sensitive_tools,
+                )
+                .map_err(|error| direct_hitl_error(&error))?;
+            let wait_response = match host
+                .resume_paused(
+                    &sub.retained,
+                    child_replay_model,
+                    child_run_input,
+                    child_replay_toolsets,
+                    child_config,
+                )
+                .await
+                .map_err(|_| invalid_configuration())?
+            {
+                super::subagents::ResumedSubagentOutcome::Settled { wait_response } => {
+                    wait_response
+                }
+                super::subagents::ResumedSubagentOutcome::PausedAgain {
+                    notice,
+                    wait_response,
+                } => {
+                    if let Some(tx) = &host.pause_tx {
+                        tx.send(*notice);
+                    }
+                    wait_response
+                }
+            };
+            let wait_response_slot = Arc::new(Mutex::new(Some(wait_response)));
+            let toolsets = toolsets
+                .into_iter()
+                .map(|toolset| {
+                    if toolset.name() == elitea_agent_runtime::subagents::TOOLSET_NAME {
+                        Arc::new(SubAgentWaitReplayToolset {
+                            inner: toolset,
+                            wait_call_id: sub.retained.parent_wait_call_id.clone(),
+                            wait_response: Arc::clone(&wait_response_slot),
+                        }) as Arc<dyn Toolset>
+                    } else {
+                        toolset
+                    }
+                })
+                .collect();
+            let replay_model: Arc<dyn Llm> = Arc::new(SubAgentWaitReplayModel {
+                delegate: model,
+                pending: std::sync::atomic::AtomicBool::new(true),
+                wait_call_id: sub.retained.parent_wait_call_id.clone(),
+                wait_args: sub.retained.parent_wait_args,
+            });
+            let user_content = Content::new("user").with_text(format!(
+                "{}{} ]",
+                super::direct_hitl::REPLAY_MARKER_PREFIX,
+                interrupt_id
+            ));
+            (
+                replay_model,
+                DirectHitlRunInput::from_parts(user_content, RunConfig::default()),
+                toolsets,
+                false,
+            )
+        }
     };
     Ok(PreparedDirectResume {
         model,
@@ -5061,7 +5548,8 @@ async fn prepare_direct_resume(
         .with_tool_call_confirmation(tool_call_confirmation)
         .with_steering(steering)
         .with_egress(egress)
-        .with_orchestrator_preamble(orchestrator_preamble),
+        .with_orchestrator_preamble(orchestrator_preamble)
+        .with_existing_subagent_runtime(subagent_host, subagent_pause_rx),
         parallel_applications,
     })
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -676,8 +677,10 @@ func reconstructCurrentAgentTrace(
 				entry["tool_output_chunk_v1"] = chunk
 			}
 			if row.isError {
-				if value := stringPointerValue(row.toolOutput); value != nil && value != "" {
-					entry["error"] = value
+				sanitizedOutput := sanitizeToolErrorOutputPointer(row.toolOutput)
+				entry["tool_output"] = stringPointerValue(sanitizedOutput)
+				if value, ok := stringPointerValue(sanitizedOutput).(string); ok && strings.TrimSpace(value) != "" {
+					entry["error"] = extractToolErrorSummary(value)
 				} else {
 					entry["error"] = "error"
 				}
@@ -760,6 +763,23 @@ func currentAgentToolCallToRow(
 		return currentAgentTraceRow{}, err
 	}
 	isError, finishReason := currentAgentToolCallOutcome(entry)
+	toolOutput := currentAgentStringPointer(entry["tool_output"])
+	isCodeTrace := currentAgentMap(currentAgentMap(entry, "metadata"), currentAgentCodeTraceKey) != nil
+	if isError {
+		if toolOutput == nil || strings.TrimSpace(*toolOutput) == "" {
+			if !isCodeTrace {
+				if errText := strings.TrimSpace(currentAgentString(entry["error"])); errText != "" && !strings.EqualFold(errText, "error") {
+					encoded, marshalErr := json.Marshal(map[string]any{"error": sanitizeToolErrorText(errText)})
+					if marshalErr == nil {
+						text := string(encoded)
+						toolOutput = &text
+					}
+				}
+			}
+		} else {
+			toolOutput = sanitizeToolErrorOutputPointer(toolOutput)
+		}
+	}
 	return currentAgentTraceRow{
 		messageGroupID:    messageGroupID,
 		kind:              "tool_call",
@@ -772,7 +792,7 @@ func currentAgentToolCallToRow(
 		hasVisibleContent: true,
 		toolName:          boundedCurrentAgentString(toolName),
 		toolInputs:        toolInputs,
-		toolOutput:        currentAgentStringPointer(entry["tool_output"]),
+		toolOutput:        toolOutput,
 		finishReason:      finishReason,
 		attrs:             attrs,
 	}, nil
@@ -2169,6 +2189,178 @@ func currentAgentNilIfEmpty(value string) any {
 		return nil
 	}
 	return value
+}
+
+var (
+	toolErrorBearerPattern      = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{4,}`)
+	toolErrorTokenPrefixPattern = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[baprs]-[A-Za-z0-9-]+|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})`)
+	toolErrorPEMPattern         = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----`)
+	toolErrorDSNPattern         = regexp.MustCompile(`(?i)\b(?:postgres(?:ql)?|mysql|redis|rediss|amqp|amqps|mongodb(?:\+srv)?)://[^\s"'` + "`" + `<>]+`)
+	toolErrorSecretKVPattern    = regexp.MustCompile(`(?i)\b(password|passwd|pwd|secret|api_key|apikey|token|authorization)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)`)
+	toolErrorURLPattern         = regexp.MustCompile(`(?i)\bhttps?://[^\s"'<>]+`)
+	toolErrorSQLPattern         = regexp.MustCompile(`(?i)\b(?:SELECT\s+.+?\s+FROM\s+|INSERT\s+INTO\s+|UPDATE\s+[a-z0-9_."]+\s+SET\s+|DELETE\s+FROM\s+|CREATE\s+TABLE\s+|ALTER\s+TABLE\s+|DROP\s+TABLE\s+)[^\n;]*`)
+	toolErrorStackLinePattern   = regexp.MustCompile(`(?i)^\s*(?:Traceback \(most recent call last\):|File ".*", line \d+|goroutine \d+ \[|at .+\(.*:\d+.*\)|\d+:\s+0x[0-9a-f]+|stack backtrace:|runtime/debug\.|panic:)`)
+)
+
+const (
+	maxToolErrorOutputBytes  = 16 * 1024
+	maxToolErrorSummaryBytes = 512
+)
+
+func truncateUTF8Bytes(raw string, maxBytes int) string {
+	if len(raw) <= maxBytes {
+		return raw
+	}
+	end := maxBytes
+	for end > 0 && !utf8.RuneStart(raw[end]) {
+		end--
+	}
+	return raw[:end]
+}
+
+func isInternalToolErrorURL(raw string) bool {
+	lower := strings.ToLower(raw)
+	rest := strings.TrimPrefix(strings.TrimPrefix(lower, "https://"), "http://")
+	if idx := strings.IndexAny(rest, "/?#"); idx >= 0 {
+		rest = rest[:idx]
+	}
+	if at := strings.LastIndex(rest, "@"); at >= 0 {
+		rest = rest[at+1:]
+	}
+	host := rest
+	if strings.HasPrefix(rest, "[") {
+		if end := strings.Index(rest, "]"); end >= 0 {
+			host = rest[:end+1]
+		}
+	} else if colon := strings.IndexByte(rest, ':'); colon >= 0 {
+		host = rest[:colon]
+	}
+	if host == "" {
+		return false
+	}
+	if host == "localhost" || host == "127.0.0.1" || host == "[::1]" ||
+		strings.HasPrefix(host, "10.") ||
+		strings.HasPrefix(host, "192.168.") ||
+		strings.HasPrefix(host, "169.254.") ||
+		strings.HasSuffix(host, ".internal") ||
+		strings.HasSuffix(host, ".local") ||
+		strings.HasSuffix(host, ".svc") ||
+		strings.HasSuffix(host, ".cluster.local") {
+		return true
+	}
+	if strings.HasPrefix(host, "172.") {
+		parts := strings.SplitN(strings.TrimPrefix(host, "172."), ".", 2)
+		if len(parts) > 0 && len(parts[0]) == 2 && parts[0] >= "16" && parts[0] <= "31" {
+			return true
+		}
+	}
+	return !strings.Contains(host, ".")
+}
+
+func sanitizeToolErrorText(raw string) string {
+	cleaned := strings.ReplaceAll(raw, "\x00", "")
+	cleaned = toolErrorPEMPattern.ReplaceAllString(cleaned, "[REDACTED_KEY]")
+	cleaned = toolErrorDSNPattern.ReplaceAllString(cleaned, "[REDACTED_DSN]")
+	cleaned = toolErrorBearerPattern.ReplaceAllString(cleaned, "$1 [REDACTED]")
+	cleaned = toolErrorTokenPrefixPattern.ReplaceAllString(cleaned, "[REDACTED]")
+	cleaned = toolErrorSecretKVPattern.ReplaceAllString(cleaned, "$1=[REDACTED]")
+	cleaned = toolErrorURLPattern.ReplaceAllStringFunc(cleaned, func(match string) string {
+		if isInternalToolErrorURL(match) {
+			return "[REDACTED_INTERNAL_URL]"
+		}
+		return match
+	})
+	cleaned = toolErrorSQLPattern.ReplaceAllString(cleaned, "[REDACTED_SQL]")
+
+	lines := strings.Split(cleaned, "\n")
+	filtered := make([]string, 0, len(lines))
+	inStack := false
+	for _, line := range lines {
+		if toolErrorStackLinePattern.MatchString(line) {
+			if !inStack {
+				filtered = append(filtered, "[REDACTED_STACK_TRACE]")
+				inStack = true
+			}
+			continue
+		}
+		inStack = false
+		filtered = append(filtered, line)
+	}
+	out := strings.TrimSpace(strings.Join(filtered, "\n"))
+	return truncateUTF8Bytes(out, maxToolErrorOutputBytes)
+}
+
+func sanitizeToolErrorJSONValue(value any) any {
+	switch typed := value.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(typed))
+		for k, v := range typed {
+			out[strings.ReplaceAll(k, "\x00", "")] = sanitizeToolErrorJSONValue(v)
+		}
+		return out
+	case []any:
+		out := make([]any, len(typed))
+		for i, v := range typed {
+			out[i] = sanitizeToolErrorJSONValue(v)
+		}
+		return out
+	case string:
+		return sanitizeToolErrorText(typed)
+	default:
+		return value
+	}
+}
+
+func sanitizeToolErrorOutputPointer(raw *string) *string {
+	if raw == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*raw)
+	if trimmed == "" {
+		return raw
+	}
+	var parsed any
+	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+		if err := json.Unmarshal([]byte(trimmed), &parsed); err == nil {
+			sanitized := sanitizeToolErrorJSONValue(parsed)
+			if encoded, err := json.Marshal(sanitized); err == nil {
+				text := truncateUTF8Bytes(string(encoded), maxToolErrorOutputBytes)
+				return &text
+			}
+		}
+	}
+	text := sanitizeToolErrorText(*raw)
+	return &text
+}
+
+func extractToolErrorSummary(sanitizedOutput string) string {
+	trimmed := strings.TrimSpace(sanitizedOutput)
+	if trimmed == "" {
+		return "Tool execution failed"
+	}
+	var obj map[string]any
+	if strings.HasPrefix(trimmed, "{") && json.Unmarshal([]byte(trimmed), &obj) == nil {
+		for _, key := range []string{"error", "message", "detail", "details", "reason"} {
+			if msg := extractNestedErrorText(obj[key]); msg != "" {
+				return truncateUTF8Bytes(msg, maxToolErrorSummaryBytes)
+			}
+		}
+	}
+	return truncateUTF8Bytes(trimmed, maxToolErrorSummaryBytes)
+}
+
+func extractNestedErrorText(value any) string {
+	switch typed := value.(type) {
+	case string:
+		return strings.TrimSpace(typed)
+	case map[string]any:
+		for _, key := range []string{"message", "error", "detail", "code"} {
+			if s, ok := typed[key].(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
 }
 
 // CHUNKED TOOL OUTPUT, THE REASSEMBLY HALF (#956).

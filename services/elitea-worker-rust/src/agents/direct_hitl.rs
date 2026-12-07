@@ -68,7 +68,7 @@ const BLOCKED_TOOL_DEFAULT_REASON: &str = "denied by user";
 /// `events::MAX_TOOL_CALLS_PER_MODEL_TURN` so a message the projector admits is
 /// a message the replay can re-emit.
 const MAX_REPLAY_CALLS: usize = 16;
-const REPLAY_MARKER_PREFIX: &str = "[Elitea direct HITL ";
+pub(crate) const REPLAY_MARKER_PREFIX: &str = "[Elitea direct HITL ";
 const REPLAY_APPROVED_TEXT: &str =
     "The pending tool call was approved. Continue the original request.";
 const REPLAY_REJECTED_TEXT: &str =
@@ -589,6 +589,59 @@ impl DirectHitlDecisionSet {
             return Ok(ResolvedDirectHitlStart::StaticTools(self.static_tools));
         }
         let events = session.events().all();
+        if self.decisions.len() == 1 {
+            let interrupt_id = &self.decisions[0].interrupt_id;
+            if let Ok(index) = matching_confirmation_index(&events, interrupt_id)
+                && let Some(raw_retained) = events[index]
+                    .provider_metadata
+                    .get(super::subagents::SUBAGENT_RETAINED_PAUSE_KEY)
+            {
+                let retained: super::subagents::RetainedSubagentPause =
+                    serde_json::from_str(raw_retained)
+                        .map_err(|_| DirectHitlError::new(DirectHitlErrorCode::CorruptSession))?;
+                let expected_parent_call = events[index]
+                    .provider_metadata
+                    .get(DESCENDANT_PARENT_CALL_KEY)
+                    .map(String::as_str);
+                if expected_parent_call != Some(retained.parent_wait_call_id.as_str()) {
+                    return Err(DirectHitlError::new(DirectHitlErrorCode::CorruptSession));
+                }
+                validate_unadvanced_nested_confirmation(&events[index + 1..], &events[index])?;
+                let decision = self
+                    .decisions
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| DirectHitlError::new(DirectHitlErrorCode::InvalidInput))?;
+                let already_resumed = events[index + 1..].iter().any(|later| {
+                    replay_marker(later).is_some_and(|(id, _, _)| id == decision.interrupt_id)
+                        || later.content().is_some_and(|c| {
+                            c.parts.iter().any(|p| {
+                                matches!(
+                                    p,
+                                    Part::FunctionResponse { id: Some(id), .. }
+                                        if id == &retained.parent_wait_call_id
+                                )
+                            })
+                        })
+                });
+                if already_resumed {
+                    return Err(DirectHitlError::new(DirectHitlErrorCode::StaleDecision));
+                }
+                let child_index =
+                    matching_confirmation_index(&retained.session_events, &decision.interrupt_id)?;
+                let resolved_child =
+                    decision.resolve_at(&retained.session_events, child_index, false)?;
+                self.authorization
+                    .validate_resolved(std::slice::from_ref(&resolved_child))?;
+                return Ok(ResolvedDirectHitlStart::SubAgent(Box::new(
+                    ResolvedSubagentHitlResume {
+                        parent_invocation_id: events[index].invocation_id.clone(),
+                        decision: resolved_child,
+                        retained,
+                    },
+                )));
+            }
+        }
         let mut resolved = Vec::with_capacity(self.decisions.len());
         for decision in self.decisions {
             // #973: a child PIPELINE's pause is a graph interrupt, not a
@@ -1243,10 +1296,17 @@ pub(crate) struct ResolvedDirectHitlDecision {
     pipeline: Option<Box<PipelineToolResume>>,
 }
 
+pub(crate) struct ResolvedSubagentHitlResume {
+    pub(crate) parent_invocation_id: String,
+    pub(crate) decision: ResolvedDirectHitlDecision,
+    pub(crate) retained: super::subagents::RetainedSubagentPause,
+}
+
 pub(crate) enum ResolvedDirectHitlStart {
     Direct(Box<ResolvedDirectHitlDecision>),
     Nested(Vec<ResolvedDirectHitlDecision>),
     StaticTools(Vec<super::graph::static_tool_pause::StaticToolDecision>),
+    SubAgent(Box<ResolvedSubagentHitlResume>),
 }
 
 #[derive(Clone)]
@@ -2191,7 +2251,7 @@ impl Llm for DirectHitlReplayModel {
 /// Matched by PREFIX rather than by the one marker this resume wrote: a
 /// message decided one card at a time leaves one marker per decision behind,
 /// and none of them is model-facing content.
-fn without_replay_markers(mut request: LlmRequest) -> LlmRequest {
+pub(crate) fn without_replay_markers(mut request: LlmRequest) -> LlmRequest {
     request.contents.retain(|content| {
         content.role != "user"
             || !matches!(

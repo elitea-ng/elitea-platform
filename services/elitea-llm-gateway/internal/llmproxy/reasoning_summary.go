@@ -1,0 +1,130 @@
+package llmproxy
+
+import (
+	"strings"
+
+	"github.com/maximhq/bifrost/core/schemas"
+)
+
+func isOpenAIResponsesReasoningModel(provider schemas.ModelProvider, model string) bool {
+	if provider != schemas.OpenAI && provider != schemas.Azure {
+		return false
+	}
+	lower := strings.ToLower(strings.TrimSpace(model))
+	if idx := strings.LastIndex(lower, "/"); idx >= 0 {
+		lower = lower[idx+1:]
+	}
+	if strings.Contains(lower, "gpt-5-chat") {
+		return false
+	}
+	return strings.HasPrefix(lower, "gpt-5") ||
+		strings.HasPrefix(lower, "o1") ||
+		strings.HasPrefix(lower, "o3") ||
+		strings.HasPrefix(lower, "o4")
+}
+
+func isGeminiThinkingModel(provider schemas.ModelProvider, model string) bool {
+	if provider != schemas.Gemini && provider != schemas.Vertex {
+		return false
+	}
+	lower := strings.ToLower(strings.TrimSpace(model))
+	if idx := strings.LastIndex(lower, "/"); idx >= 0 {
+		lower = lower[idx+1:]
+	}
+	return strings.Contains(lower, "gemini-2.5") ||
+		strings.Contains(lower, "gemini-3") ||
+		strings.Contains(lower, "-thinking")
+}
+
+func isAdaptiveClaudeModel(model string) bool {
+	lower := strings.ToLower(strings.TrimSpace(model))
+	for _, pat := range []string{
+		"opus-4-6", "opus_4_6", "opus-4.6",
+		"opus-4-7", "opus_4_7", "opus-4.7",
+		"opus-4-8", "opus_4_8", "opus-4.8",
+		"sonnet-4-6", "sonnet_4_6", "sonnet-4.6",
+		"opus-5", "opus_5", "sonnet-5", "sonnet_5", "fable-5", "fable_5",
+	} {
+		if strings.Contains(lower, pat) {
+			return true
+		}
+	}
+	return false
+}
+
+func reasoningActive(effort *string, enabled *bool) bool {
+	if enabled != nil && !*enabled {
+		return false
+	}
+	if effort != nil && (strings.EqualFold(*effort, "none") || strings.EqualFold(*effort, "disabled")) {
+		return false
+	}
+	return true
+}
+
+// applyChatThinkingSummaryDefaults ensures thinking-capable models emit
+// intermediate thought summaries on tool-calling / orchestrator chat turns:
+//   - OpenAI GPT-5.x / o-series tool-calling turns with reasoning enabled route
+//     through Bifrost's Responses adapter with reasoning.summary="auto".
+//   - Gemini thinking models (including fixed_on variants that omit reasoning)
+//     receive an empty ChatReasoning struct so Bifrost enables IncludeThoughts.
+//   - Anthropic / Bedrock adaptive Claude models default display="summarized".
+func applyChatThinkingSummaryDefaults(ctx *schemas.BifrostContext, bifReq *schemas.BifrostChatRequest) {
+	if bifReq == nil {
+		return
+	}
+	if isOpenAIResponsesReasoningModel(bifReq.Provider, bifReq.Model) && bifReq.Params != nil && bifReq.Params.Reasoning != nil {
+		if reasoningActive(bifReq.Params.Reasoning.Effort, bifReq.Params.Reasoning.Enabled) {
+			if len(bifReq.Params.Tools) > 0 && ctx != nil && ctx.Value(schemas.BifrostContextKeyChangeRequestType) == nil {
+				ctx.SetValue(schemas.BifrostContextKeyChangeRequestType, schemas.ResponsesRequest)
+			}
+			if bifReq.Params.Reasoning.Summary == nil {
+				bifReq.Params.Reasoning.Summary = schemas.Ptr("auto")
+			}
+		}
+		return
+	}
+	if isGeminiThinkingModel(bifReq.Provider, bifReq.Model) {
+		if bifReq.Params == nil {
+			bifReq.Params = &schemas.ChatParameters{}
+		}
+		if bifReq.Params.Reasoning == nil {
+			bifReq.Params.Reasoning = &schemas.ChatReasoning{}
+		}
+		return
+	}
+	if (bifReq.Provider == schemas.Anthropic || bifReq.Provider == schemas.Bedrock) &&
+		bifReq.Params != nil && bifReq.Params.Reasoning != nil &&
+		reasoningActive(bifReq.Params.Reasoning.Effort, bifReq.Params.Reasoning.Enabled) &&
+		bifReq.Params.Reasoning.Display == nil &&
+		isAdaptiveClaudeModel(bifReq.Model) {
+		bifReq.Params.Reasoning.Display = schemas.Ptr("summarized")
+	}
+}
+
+func applyResponsesThinkingSummaryDefaults(bifReq *schemas.BifrostResponsesRequest) {
+	if bifReq == nil {
+		return
+	}
+	if isGeminiThinkingModel(bifReq.Provider, bifReq.Model) {
+		if bifReq.Params == nil {
+			bifReq.Params = &schemas.ResponsesParameters{}
+		}
+		if bifReq.Params.Reasoning == nil {
+			bifReq.Params.Reasoning = &schemas.ResponsesParametersReasoning{
+				Summary: schemas.Ptr("auto"),
+			}
+		} else if reasoningActive(bifReq.Params.Reasoning.Effort, nil) && bifReq.Params.Reasoning.Summary == nil {
+			bifReq.Params.Reasoning.Summary = schemas.Ptr("auto")
+		}
+		return
+	}
+	if (isOpenAIResponsesReasoningModel(bifReq.Provider, bifReq.Model) ||
+		bifReq.Provider == schemas.Anthropic ||
+		bifReq.Provider == schemas.Bedrock) &&
+		bifReq.Params != nil && bifReq.Params.Reasoning != nil &&
+		reasoningActive(bifReq.Params.Reasoning.Effort, nil) &&
+		bifReq.Params.Reasoning.Summary == nil {
+		bifReq.Params.Reasoning.Summary = schemas.Ptr("auto")
+	}
+}

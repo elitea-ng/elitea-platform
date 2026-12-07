@@ -896,7 +896,21 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
         1
     );
 
+    assert_eq!(
+        parse_and_verify_admitted_grants(b"", 10).expect("empty grant payload"),
+        Vec::new()
+    );
+    assert_eq!(
+        parse_and_verify_admitted_grants(b"null", 10).expect("null grant payload"),
+        Vec::new()
+    );
+    assert_eq!(
+        parse_and_verify_admitted_grants(b"  null \n", 10)
+            .expect("whitespace-padded null grant payload"),
+        Vec::new()
+    );
     assert!(parse_and_verify_admitted_grants(b"{not-json", 10).is_err());
+    assert!(parse_and_verify_admitted_grants(b"{}", 10).is_err());
 
     let bad_digest_bytes = serde_json::to_vec(&vec![json!({
         "id": 9,

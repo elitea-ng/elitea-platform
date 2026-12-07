@@ -728,14 +728,18 @@ impl OrdinaryNativeAgentAssembler {
             let context = Arc::clone(&context);
             let model_project_id = profile.model_project_id();
             let subagent_models = profile.subagent_policy().clone();
+            let interactive = !(profile.unattended_grant().is_some()
+                || profile
+                    .floor()
+                    .is_some_and(|floor| floor.unattended_tools_only));
             // ADR-0050 decision 3: the agent's `subagent_tools` over its
-            // toolkits (without them a child keeps the read-only rule).
-            // The toolkit types are lent either way, so a `profile.tools`
-            // key can name a toolkit by its type.
+            // toolkits (without them a child keeps the read-only rule plus
+            // monotonic default-on core runtime tools).
             let grant = elitea_agent_runtime::tool_envelope::SubAgentGrant::new(
                 profile.tool_envelope().cloned().unwrap_or_default(),
                 toolkit_kinds.clone(),
-            );
+            )
+            .with_default_core_tools(interactive);
             // ADR-0050 decision 9d (#1614): a brief names only what this
             // agent sees; each spawn goes to the execution's ledger. The
             // messages it may quote carry their short ids (#1831).
@@ -747,9 +751,15 @@ impl OrdinaryNativeAgentAssembler {
             let binding = runtime_context.redemption_binding();
             let ledger = crate::protocol::ephemeral_agents::EphemeralAgentRegistry::global()
                 .ledger(binding.execution_id, binding.generation);
-            runtime.with_subagents(move |toolsets, excluded| {
-                super::subagents::toolset(
-                    super::subagents::WorkerSubAgents {
+            runtime.with_worker_subagents(
+                interactive,
+                move |toolsets,
+                      excluded,
+                      instruction_plan,
+                      sensitive_tools,
+                      tool_call_confirmation,
+                      pause_tx| {
+                    let host = Arc::new(super::subagents::WorkerSubAgents {
                         facade,
                         context,
                         adapter,
@@ -760,13 +770,23 @@ impl OrdinaryNativeAgentAssembler {
                         configs: std::sync::Mutex::default(),
                         view,
                         ledger,
-                    },
-                    excluded,
-                    delegation_root.clone(),
-                    grant,
-                    subagent_models.max_depth,
-                )
-            })
+                        interactive,
+                        instruction_plan,
+                        sensitive_tools,
+                        tool_call_confirmation,
+                        pause_tx,
+                        child_models: std::sync::Mutex::default(),
+                    });
+                    let toolset = super::subagents::toolset_from_arc(
+                        Arc::clone(&host),
+                        excluded,
+                        delegation_root.clone(),
+                        grant,
+                        subagent_models.max_depth,
+                    );
+                    (toolset, host)
+                },
+            )
         } else {
             runtime
         };
@@ -1002,7 +1022,17 @@ impl OrdinaryNativeAgentAssembler {
             .iter()
             .map(|toolset| toolset.name().to_owned())
             .collect();
+        let unattended = profile.unattended_grant().is_some()
+            || profile
+                .floor()
+                .is_some_and(|floor| floor.unattended_tools_only);
         let mut internal_tools = profile.internal_tools();
+        if orchestrator_enabled {
+            if !unattended {
+                internal_tools = internal_tools.with_ask_user();
+            }
+            internal_tools = internal_tools.with_planner();
+        }
         // Bound only when the run has the host and the tool policy consents; a
         // toggle that binds nothing keeps its "not available" notice.
         let data_toolset =
@@ -1024,6 +1054,9 @@ impl OrdinaryNativeAgentAssembler {
                 None => authority,
             }
         });
+        if orchestrator_enabled && code_authority.is_some() {
+            internal_tools = internal_tools.with_code_sandbox();
+        }
         let code_toolset =
             internal_tools.code_sandbox_toolset(code_authority.as_ref(), tool_policy);
         if code_toolset.is_some() {
@@ -1053,13 +1086,24 @@ impl OrdinaryNativeAgentAssembler {
         toolsets.extend(data_toolset);
         toolsets.extend(code_toolset);
         toolsets.extend(image_toolset);
-        toolsets.extend(profile.instruction_plan().toolsets());
-        let admitted_skills = profile.instruction_plan().skills();
-        let untrusted_skill_scripts = if admitted_skills.is_empty() {
+        let instruction_plan = profile
+            .instruction_plan()
+            .clone()
+            .with_orchestrator_skills(orchestrator_enabled);
+        toolsets.extend(instruction_plan.toolsets());
+        let admitted_skills = instruction_plan.skills();
+        let untrusted_skill_scripts = if admitted_skills.is_empty() && !orchestrator_enabled {
             None
         } else {
             let bearer = elitea_platform_rpc::Bearer::new(&context.model_facade_token());
             let channel = self.model_facade.platform_channel();
+            let capability_client = match (channel.as_ref(), bearer.as_ref()) {
+                (Some(ch), Some(b)) => Some((
+                    elitea_platform_rpc::internal_tools::InternalToolClient::new(ch.clone()),
+                    b.clone(),
+                )),
+                _ => None,
+            };
             let reader: Arc<dyn super::skills_runtime::SkillFileReader> =
                 match (channel.as_ref(), bearer.as_ref()) {
                     (Some(ch), Some(b)) => {
@@ -1119,10 +1163,7 @@ impl OrdinaryNativeAgentAssembler {
                 execution_id: context.execution_id().to_owned(),
                 generation: runtime_context.redemption_binding().generation,
                 conversation_id: conversation_id.clone(),
-                unattended: profile.unattended_grant().is_some()
-                    || profile
-                        .floor()
-                        .is_some_and(|floor| floor.unattended_tools_only),
+                unattended,
                 skills: admitted_skills.clone(),
                 reader,
                 artifact_store,
@@ -1131,6 +1172,8 @@ impl OrdinaryNativeAgentAssembler {
                 output_attachments: Some(runtime_context.output_attachments()),
                 executor: skill_executor,
                 receipt_cache: super::skills_runtime::SkillScriptReceiptCache::new(),
+                orchestrator_enabled,
+                capability_client,
             };
             if let Some((skill_toolset, untrusted_catalog)) =
                 super::skills_runtime::build_skill_runtime_toolset(skill_ctx)
@@ -1515,7 +1558,7 @@ impl OrdinaryNativeAgentAssembler {
         )
         .with_internal_tools(internal_tools)
         .with_lazy_tools_index(lazy_tools_index)
-        .with_instruction_plan(profile.instruction_plan().clone())
+        .with_instruction_plan(instruction_plan)
         .with_skipped_application_children(skipped_applications)
         .with_renamed_tools(renamed_tools)
         .with_left_out_toolkits(left_out_toolkits)

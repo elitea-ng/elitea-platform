@@ -3377,3 +3377,127 @@ fn printer_pause_after_completed_llm_turn_projects_and_finishes_cleanly() {
     let err = projection_error(active_tool_projector.project(&printer_pause_event()));
     assert_eq!(err.code(), AgentEventProjectionErrorCode::InvalidState);
 }
+
+#[test]
+fn failed_tool_events_preserve_redacted_descriptive_output() {
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))
+        .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+
+    let start_event = event(
+        "tool-start",
+        1,
+        false,
+        false,
+        vec![Part::FunctionCall {
+            name: "fetch_jira".to_owned(),
+            args: json!({"issue": "EL-1"}),
+            id: Some("call-err-1".to_owned()),
+            thought_signature: None,
+        }],
+    );
+    projector.project(&start_event).expect("start tool call");
+
+    let failed_result = event(
+        "tool-fail",
+        2,
+        false,
+        false,
+        vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                "fetch_jira",
+                json!({
+                    "error": "Request failed (401) calling https://worker.internal:8080/api/v1?token=secret with Authorization: Bearer sk-secretkey123456789\npostgres://dbuser:pw@db.local:5432/app\nSELECT * FROM secret_tokens WHERE id = 1\nTraceback (most recent call last):\n  File \"app.py\", line 42, in run\nSee https://api.github.com/docs for status",
+                    "status_code": 401
+                }),
+            ),
+            id: Some("call-err-1".to_owned()),
+            annotations: None,
+        }],
+    );
+    let projected: Vec<Value> = projector
+        .project(&failed_result)
+        .expect("project failed tool")
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+
+    assert_eq!(projected[0]["type"], "agent_tool_error");
+    assert_eq!(projected[0]["response_metadata"]["finish_reason"], "error");
+    let tool_output = projected[0]["response_metadata"]["tool_output"]
+        .as_str()
+        .expect("failed tool_output must not be null");
+    assert!(
+        tool_output.contains("Request failed (401)"),
+        "descriptive error must survive: {tool_output}"
+    );
+    assert!(
+        tool_output.contains("https://api.github.com/docs"),
+        "public non-internal docs URL should remain visible: {tool_output}"
+    );
+    assert!(
+        tool_output.contains("\"status_code\":401"),
+        "structured fields must survive: {tool_output}"
+    );
+    for leaked in [
+        "sk-secretkey123456789",
+        "worker.internal",
+        "postgres://dbuser:pw@db.local:5432/app",
+        "SELECT * FROM secret_tokens",
+        "File \"app.py\", line 42",
+    ] {
+        assert!(
+            !tool_output.contains(leaked),
+            "sensitive fragment {leaked} leaked into tool_output: {tool_output}"
+        );
+    }
+    assert_status_failed_tool_preserves_description(&mut projector);
+}
+
+fn assert_status_failed_tool_preserves_description(projector: &mut AgentEventProjector) {
+    let start_obj = event(
+        "tool-start-2",
+        3,
+        false,
+        false,
+        vec![Part::FunctionCall {
+            name: "run_query".to_owned(),
+            args: json!({}),
+            id: Some("call-err-2".to_owned()),
+            thought_signature: None,
+        }],
+    );
+    projector.project(&start_obj).expect("start tool call 2");
+    let failed_obj = event(
+        "tool-fail-2",
+        4,
+        false,
+        false,
+        vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                "run_query",
+                json!({
+                    "status": "failed",
+                    "message": "Database permission denied on table orders"
+                }),
+            ),
+            id: Some("call-err-2".to_owned()),
+            annotations: None,
+        }],
+    );
+    let projected_obj: Vec<Value> = projector
+        .project(&failed_obj)
+        .expect("project failed status tool")
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+    assert_eq!(projected_obj[0]["type"], "agent_tool_error");
+    assert_eq!(
+        projected_obj[0]["response_metadata"]["error"],
+        "Database permission denied on table orders"
+    );
+    let tool_output_obj = projected_obj[0]["response_metadata"]["tool_output"]
+        .as_str()
+        .expect("status=failed tool_output");
+    assert!(tool_output_obj.contains("Database permission denied on table orders"));
+}

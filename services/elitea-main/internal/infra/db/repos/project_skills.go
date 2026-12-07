@@ -32,8 +32,9 @@ func NewProjectSkillsRepo(pool *pgxpool.Pool) *ProjectSkillsRepo {
 }
 
 var (
-	_ agentexecutionapp.CurrentProjectSkillResolver = (*ProjectSkillsRepo)(nil)
-	_ agentexecutionapp.CurrentSkillPackageResolver = (*ProjectSkillsRepo)(nil)
+	_ agentexecutionapp.CurrentProjectSkillResolver      = (*ProjectSkillsRepo)(nil)
+	_ agentexecutionapp.CurrentSkillPackageResolver      = (*ProjectSkillsRepo)(nil)
+	_ agentexecutionapp.CurrentVisibleProjectSkillLister = (*ProjectSkillsRepo)(nil)
 )
 
 // ResolveCurrentProjectSkills answers the skills in the order of skillIDs.
@@ -122,6 +123,94 @@ WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
 		}
 		skill.FilesManifest = filesByVersion[skill.BaseVersionID]
 		result = append(result, skill)
+	}
+	return result, nil
+}
+
+// ListActorVisibleProjectSkills lists actor-visible disclosable project skills
+// (excluding disable_model_invocation) with frozen package manifests and trust metadata.
+func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
+	ctx context.Context,
+	projectID int64,
+	limit int,
+) ([]agentexecutionapp.CurrentProjectSkill, error) {
+	if r == nil || r.pool == nil {
+		return nil, errors.New("project skills: no pool")
+	}
+	if projectID <= 0 || limit <= 0 {
+		return nil, nil
+	}
+	schema, err := tenantSchema(fmt.Sprintf("%d", projectID))
+	if err != nil {
+		return nil, err
+	}
+	access, err := foldervisibility.Resolve(ctx, r.pool, schema)
+	if err != nil {
+		return nil, fmt.Errorf("project skills list: folder visibility: %w", err)
+	}
+	predicate := ""
+	args := []any{limit}
+	if access.FolderRestrictions {
+		predicate = " AND " + foldervisibility.ExclusionSQL(schema, "sk.id", "$2", "$3")
+		args = append(args, []string{"skill"}, access.ActorID)
+	}
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instructions, ''),
+       COALESCE(sv.meta -> 'icon_meta', 'null'::jsonb),
+       COALESCE(sv.meta ->> 'parent_project_id', ''),
+       COALESCE(sv.manifest_sha256, ''),
+       COALESCE(sv.frontmatter_json, '{}'::jsonb),
+       COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
+                 WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
+       COALESCE(sv.author_id, 0)::bigint
+FROM %[1]s.skills sk
+JOIN %[1]s.skill_versions sv ON sv.skill_id = sk.id AND sv.name = 'base'
+WHERE COALESCE(sv.instructions, '') <> ''
+  AND LOWER(COALESCE(sv.frontmatter_json ->> 'disable_model_invocation', sv.meta ->> 'disable_model_invocation', sv.meta ->> 'disable-model-invocation', 'false')) <> 'true'%[2]s
+ORDER BY sk.id ASC
+LIMIT $1`, schema, predicate), args...)
+	if err != nil {
+		return nil, fmt.Errorf("project skills list: read: %w", err)
+	}
+	defer rows.Close()
+	result := make([]agentexecutionapp.CurrentProjectSkill, 0, limit)
+	versionIDs := make([]int64, 0, limit)
+	publishers := trustedSkillPublishers(ctx, r.pool)
+	for rows.Next() {
+		var skill agentexecutionapp.CurrentProjectSkill
+		var skillID, versionID int32
+		var icon, frontmatterRaw []byte
+		var parentProject, manifestSHA string
+		var trusted []string
+		if err := rows.Scan(&skillID, &versionID, &skill.Name, &skill.Description, &skill.Instructions, &icon,
+			&parentProject, &manifestSHA, &frontmatterRaw, &trusted, &skill.AuthorID); err != nil {
+			return nil, fmt.Errorf("project skills list: scan: %w", err)
+		}
+		skill.SkillID, skill.BaseVersionID = int64(skillID), int64(versionID)
+		skill.IconMeta = json.RawMessage(icon)
+		skill.ManifestSHA256 = manifestSHA
+		skill.DisableModelInvocation, skill.ArgumentHint = parseSkillFrontmatterFields(frontmatterRaw)
+		if skill.DisableModelInvocation {
+			continue
+		}
+		if publisher, foreign := skilltrust.Foreign(parentProject, projectID); foreign {
+			skill.PublisherProjectID = publisher
+			skill.Untrusted = !skilltrust.Trusted(skill.Instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers)
+		}
+		versionIDs = append(versionIDs, skill.BaseVersionID)
+		result = append(result, skill)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("project skills list: read: %w", err)
+	}
+	if len(versionIDs) > 0 {
+		filesByVersion, err := r.querySkillVersionFiles(ctx, schema, versionIDs)
+		if err != nil {
+			return nil, err
+		}
+		for i := range result {
+			result[i].FilesManifest = filesByVersion[result[i].BaseVersionID]
+		}
 	}
 	return result, nil
 }

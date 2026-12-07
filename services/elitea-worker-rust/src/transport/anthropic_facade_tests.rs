@@ -1864,3 +1864,47 @@ async fn an_unadmitted_tool_use_after_streamed_text_ends_the_turn_cleanly() {
     assert!(completion.starts_with("Hello team!"), "{completion}");
     assert!(completion.contains("`gh`"), "{completion}");
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn claude_opus_4_6_adaptive_thinking_defaults_display_summarized() {
+    let raw = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg\",\"content\":[],\"model\":\"claude-opus-4-6\",\"role\":\"assistant\",\"type\":\"message\",\"usage\":{\"input_tokens\":2,\"output_tokens\":0}}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"Planning\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"sig_1\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Done.\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":5}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    );
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(raw)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("model gateway client");
+    let mut inv = invocation("claude-opus-4-6", Some(ModelReasoningEffort::Auto));
+    inv.reasoning = crate::agents::request::ModelReasoning::parse("budget", true);
+    let bound = client
+        .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, inv)
+        .expect("bound opus-4-6");
+    let _responses = drain(
+        bound
+            .generate_for_test(request("claude-opus-4-6", None))
+            .await
+            .expect("stream"),
+    )
+    .await
+    .expect("ok");
+    let recorded = captured.lock().expect("captured");
+    let body: serde_json::Value = serde_json::from_slice(&recorded[0].body).expect("json");
+    assert_eq!(
+        body["thinking"],
+        serde_json::json!({"type": "adaptive", "display": "summarized"}),
+        "{body}"
+    );
+    assert_eq!(body["output_config"]["effort"], "medium", "{body}");
+}

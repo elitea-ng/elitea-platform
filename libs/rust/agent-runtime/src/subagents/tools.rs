@@ -588,7 +588,7 @@ impl SubAgentTool {
         }
     }
 
-    async fn wait(&self, args: &Value) -> Value {
+    async fn wait(&self, wait_call_id: &str, args: &Value) -> Value {
         let ids = match args.get("agent_ids") {
             // None named: every sub-agent still running, or (none running)
             // every one this turn started, so a spawn and a wait can share
@@ -654,7 +654,20 @@ impl SubAgentTool {
         // Every one settled, or the timeout: those still running say so.
         let all = futures::future::join_all(children.iter().map(Child::settled));
         let _ = tokio::time::timeout(Duration::from_secs(timeout), all).await;
-        json!({"results": children.iter().map(|child| child.report().to_value()).collect::<Vec<_>>()})
+        let results: Vec<Value> = children
+            .iter()
+            .map(|child| {
+                let mut value = child.report().to_value();
+                if let Some(pause) = child.pause() {
+                    self.registry
+                        .host
+                        .paused(child.identity(), &pause, wait_call_id);
+                    value["pause"] = pause.to_summary_value();
+                }
+                value
+            })
+            .collect();
+        json!({"results": results})
     }
 
     fn close(&self, args: &Value) -> Value {
@@ -770,7 +783,7 @@ impl Tool for SubAgentTool {
         Ok(match self.action {
             Action::Spawn => self.spawn(ctx.as_ref(), &args).await,
             Action::Send => self.send(&args),
-            Action::Wait => self.wait(&args).await,
+            Action::Wait => self.wait(ctx.function_call_id(), &args).await,
             Action::Close => self.close(&args),
         })
     }

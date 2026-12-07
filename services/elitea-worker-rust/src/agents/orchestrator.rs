@@ -1075,14 +1075,15 @@ pub(crate) fn parse_and_verify_admitted_grants(
     raw: &[u8],
     expected_callee_id: i64,
 ) -> Result<Vec<(EdgeKey, DelegationGrant)>, String> {
-    if raw.is_empty() {
+    let trimmed = raw.trim_ascii();
+    if trimmed.is_empty() || trimmed == b"null" {
         return Ok(Vec::new());
     }
     let expected_callee = u64::try_from(expected_callee_id)
         .ok()
         .filter(|v| *v > 0)
         .ok_or_else(|| "admitted callee identifier is invalid".to_owned())?;
-    let records: Vec<AdmittedGrantRecord> = serde_json::from_slice(raw)
+    let records: Vec<AdmittedGrantRecord> = serde_json::from_slice(trimmed)
         .map_err(|_| "admitted delegation grant payload is malformed JSON".to_owned())?;
     if records.len() > MAX_GRANT_EDGES {
         return Err("admitted delegation grant list exceeds limit".to_owned());

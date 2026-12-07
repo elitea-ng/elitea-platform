@@ -51,6 +51,7 @@ const REQUEST_CHUNK_BYTES: usize = 64 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
     ChatCompletions,
+    Responses,
     Messages,
     Embeddings,
     ImageGenerate,
@@ -67,6 +68,7 @@ impl Route {
     pub fn path(self) -> &'static str {
         match self {
             Self::ChatCompletions => "/chat/completions",
+            Self::Responses => "/responses",
             Self::Messages => "/messages",
             Self::Embeddings => "/embeddings",
             Self::ImageGenerate => "/images/generations",
@@ -84,6 +86,7 @@ impl Route {
         let path = path.split(['?', '#']).next().unwrap_or_default();
         [
             Self::ChatCompletions,
+            Self::Responses,
             Self::Messages,
             Self::Embeddings,
             Self::ImageGenerate,
@@ -403,6 +406,17 @@ impl Framed for pb::ChatCompletionsResponse {
     }
 }
 
+impl Framed for pb::ResponsesResponse {
+    fn frame(self) -> Frame {
+        use pb::responses_response::Frame as F;
+        match self.frame {
+            Some(F::Head(head)) => Frame::Head(head),
+            Some(F::Data(data)) => Frame::Data(data),
+            None => Frame::Empty,
+        }
+    }
+}
+
 impl Framed for pb::MessagesResponse {
     fn frame(self) -> Frame {
         use pb::messages_response::Frame as F;
@@ -524,6 +538,13 @@ where
                 body: request.body.clone(),
             })?;
             streamed(client.chat_completions(message).await).await
+        }
+        Route::Responses => {
+            let message = request.tonic_request(pb::ResponsesRequest {
+                call: Some(call),
+                body: request.body.clone(),
+            })?;
+            streamed(client.responses(message).await).await
         }
         Route::Messages => {
             let message = request.tonic_request(pb::MessagesRequest {

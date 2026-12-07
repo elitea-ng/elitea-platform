@@ -3245,3 +3245,102 @@ async fn an_unadmitted_tool_call_after_reasoning_alone_is_the_note() {
         "_The agent stopped here: it asked for a tool it does not have (`gh`)._"
     );
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn gpt5_tool_turn_uses_responses_endpoint_and_emits_reasoning_summary_without_history_bloat()
+{
+    let raw = concat!(
+        "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\"}}\n\n",
+        "event: response.reasoning_summary_text.delta\ndata: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"Checking docs\"}\n\n",
+        "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"call_id\":\"call_doc\",\"name\":\"double\",\"arguments\":\"\"}}\n\n",
+        "event: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"output_index\":0,\"delta\":\"{\\\"n\\\":21}\"}\n\n",
+        "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"call_id\":\"call_doc\",\"name\":\"double\",\"arguments\":\"{\\\"n\\\":21}\"}}\n\n",
+        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":10,\"output_tokens\":7,\"total_tokens\":17,\"output_tokens_details\":{\"reasoning_tokens\":3}}}}\n\n",
+    );
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(raw)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("model gateway client");
+    let mut invocation = test_model_facade_invocation();
+    invocation.model_name = "gpt-5.2".to_owned();
+    invocation.reasoning_effort = Some(ModelReasoningEffort::Auto);
+    invocation.reasoning = crate::agents::request::ModelReasoning::parse("effort", false)
+        .map(|reasoning| reasoning.with_off_with_tools(true));
+    let bound = client
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            invocation,
+        )
+        .expect("bound gpt-5.2");
+    let mut req = tool_request(vec![
+        Content::new("user").with_text("start"),
+        Content {
+            role: "model".to_owned(),
+            parts: vec![
+                Part::Thinking {
+                    thinking: "stale prior thought".to_owned(),
+                    signature: None,
+                },
+                Part::Text {
+                    text: "earlier reply".to_owned(),
+                },
+            ],
+        },
+        Content::new("user").with_text("double 21"),
+    ]);
+    req.model = "gpt-5.2".to_owned();
+    let responses = drain(
+        bound
+            .generate_for_test(req)
+            .await
+            .expect("responses stream"),
+    )
+    .await
+    .expect("ok");
+
+    let recorded = captured.lock().expect("captured");
+    assert_eq!(recorded[0].uri.path(), "/llm/v1/responses");
+    let sent: serde_json::Value = serde_json::from_slice(&recorded[0].body).expect("json");
+    assert_eq!(sent["reasoning"]["effort"], "medium", "{sent}");
+    assert_eq!(sent["reasoning"]["summary"], "auto", "{sent}");
+    assert!(
+        !recorded[0]
+            .body
+            .windows(19)
+            .any(|w| w == b"stale prior thought"),
+        "historical thinking must be stripped from Responses input: {sent}"
+    );
+    assert!(
+        responses
+            .iter()
+            .any(|r| r.content.as_ref().is_some_and(|c| {
+                c.parts.iter().any(
+                    |p| matches!(p, Part::Thinking { thinking, .. } if thinking == "Checking docs"),
+                )
+            })),
+        "expected streamed Part::Thinking from reasoning_summary_text.delta: {responses:?}"
+    );
+    let terminal = responses.last().expect("terminal");
+    assert!(!terminal.turn_complete);
+    let calls: Vec<&str> = terminal
+        .content
+        .iter()
+        .flat_map(|c| c.parts.iter())
+        .filter_map(|p| match p {
+            Part::FunctionCall { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(calls, vec!["double"]);
+    assert_eq!(
+        terminal
+            .usage_metadata
+            .as_ref()
+            .and_then(|u| u.thinking_token_count),
+        Some(3)
+    );
+}

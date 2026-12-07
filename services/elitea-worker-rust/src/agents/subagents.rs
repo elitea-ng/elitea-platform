@@ -51,7 +51,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use adk_rust::{GenerateContentConfig, Llm, Toolset};
+use adk_rust::agent::{LlmAgentBuilder, ToolCallConfirmation};
+use adk_rust::{Agent, Event, GenerateContentConfig, Llm, Toolset};
 use async_trait::async_trait;
 use elitea_agent_runtime::delegation::DelegationScope;
 use elitea_agent_runtime::host::{HostError, HostErrorCode};
@@ -60,14 +61,90 @@ use elitea_agent_runtime::subagents::profile::{
     BRIEF_ATTACHMENT_NOT_READABLE, BRIEF_EXCERPT_NOT_VISIBLE, BRIEF_MEMORY_NOT_RECALLED,
 };
 use elitea_agent_runtime::subagents::{
-    Brief, CheckedBrief, ChildIdentity, ChildReport, MAX_CHILD_STEPS, SubAgentConfig, SubAgentHost,
-    SubAgents,
+    Brief, CheckedBrief, ChildIdentity, ChildPause, ChildReport, ChildStatus, MAX_CHILD_STEPS,
+    SubAgentConfig, SubAgentHost, SubAgents,
 };
 use elitea_agent_runtime::tool_envelope::SubAgentGrant;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
 
 use super::assembly::{OrdinaryModelProvider, SummaryModelProfile};
+use super::direct_hitl::DirectHitlRunInput;
+use super::internal_tools::{ASK_USER_TOOL_NAME, InternalToolCatalog};
+use super::sensitive_tools::SensitiveToolCatalog;
 use crate::transport::model_facade::{ModelAdapterKind, ModelFacade, ModelInvocation};
 use crate::transport::runtime_context::ClaimScopedEliteaContext;
+
+/// Private `provider_metadata` key carrying sub-agent identity (`display_name`,
+/// `model_name`, `agent_id`) on descendant pause events, stripped before UI/trace projection.
+pub(crate) const SUBAGENT_PAUSE_META_KEY: &str = "elitea.subagent_pause_meta.v1";
+
+/// Private `provider_metadata` key carrying the JSON-encoded [`RetainedSubagentPause`]
+/// on persisted root confirmation events, stripped before UI/trace projection.
+pub(crate) const SUBAGENT_RETAINED_PAUSE_KEY: &str = "elitea.subagent_retained_pause.v1";
+
+const SUBAGENT_PAUSE_CHANNEL_CAPACITY: usize = 32;
+
+/// Retained pause state for an ephemeral sub-agent awaiting HITL confirmation or clarification.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct RetainedSubagentPause {
+    pub(crate) child_agent_id: String,
+    pub(crate) child_label: Option<String>,
+    pub(crate) display_name: Option<String>,
+    pub(crate) model_name: Option<String>,
+    pub(crate) system_instruction: String,
+    pub(crate) parent_call_id: String,
+    pub(crate) parent_wait_call_id: String,
+    pub(crate) parent_wait_args: Value,
+    pub(crate) tool_name: String,
+    pub(crate) tool_call_id: String,
+    pub(crate) arguments: Value,
+    pub(crate) confirmation_invocation_id: String,
+    pub(crate) wait_results: Vec<Value>,
+    pub(crate) session_events: Vec<Event>,
+}
+
+/// Live signal emitted by `WorkerSubAgents::paused` when `wait_agent` encounters a paused child.
+#[derive(Clone)]
+pub(crate) struct SubAgentPauseNotice {
+    pub(crate) child: ChildIdentity,
+    pub(crate) pause: ChildPause,
+    pub(crate) model_name: Option<String>,
+    pub(crate) system_instruction: String,
+    pub(crate) parent_wait_call_id: String,
+}
+
+#[derive(Clone)]
+pub(crate) struct SubAgentPauseSignal {
+    tx: mpsc::Sender<SubAgentPauseNotice>,
+}
+
+impl SubAgentPauseSignal {
+    pub(crate) fn send(&self, notice: SubAgentPauseNotice) {
+        if let Err(err) = self.tx.try_send(notice) {
+            tracing::warn!(
+                event = "subagent_pause_signal_dropped",
+                error = %err,
+                "sub-agent interactive pause notice dropped"
+            );
+        }
+    }
+}
+
+pub(crate) struct SubAgentPauseReceiver {
+    pub(crate) inner: tokio::sync::Mutex<Option<mpsc::Receiver<SubAgentPauseNotice>>>,
+}
+
+pub(crate) fn subagent_pause_channel() -> (SubAgentPauseSignal, SubAgentPauseReceiver) {
+    let (tx, rx) = mpsc::channel(SUBAGENT_PAUSE_CHANNEL_CAPACITY);
+    (
+        SubAgentPauseSignal { tx },
+        SubAgentPauseReceiver {
+            inner: tokio::sync::Mutex::new(Some(rx)),
+        },
+    )
+}
 
 /// Toolsets a child is never offered, by name.
 pub(crate) const WITHHELD_TOOLSETS: [&str; 3] = [
@@ -216,6 +293,19 @@ pub(crate) struct WorkerSubAgents {
     pub(crate) view: BriefView,
     /// The execution's sub-agent ledger, reported before settlement.
     pub(crate) ledger: Arc<crate::protocol::ephemeral_agents::EphemeralAgentLedger>,
+    /// True when the parent turn is interactive and may surface `ask_user` or
+    /// `UntrustedSkillScriptGate` HITL pauses; false fails closed.
+    pub(crate) interactive: bool,
+    /// Authoritative instruction plan (`load_skill`, `read_project_context`).
+    pub(crate) instruction_plan: Option<super::instruction_authority::InstructionPlan>,
+    /// Sensitive tool catalog governing `run_skill_script` / sensitive tool confirmations.
+    pub(crate) sensitive_tools: SensitiveToolCatalog,
+    /// Optional additional `ToolCallConfirmation` gate (e.g. `UntrustedSkillScriptGate`).
+    pub(crate) tool_call_confirmation: Option<Arc<dyn ToolCallConfirmation>>,
+    /// Channel notifying the root `SubAgentPauseStreamingAgent` when `wait_agent` observes a pause.
+    pub(crate) pause_tx: Option<SubAgentPauseSignal>,
+    /// Model override and system instruction chosen for each child agent id in `bind_model`.
+    pub(crate) child_models: Mutex<HashMap<String, (Option<String>, String)>>,
 }
 
 impl WorkerSubAgents {
@@ -224,7 +314,13 @@ impl WorkerSubAgents {
     pub(crate) fn child_toolsets(toolsets: &[Arc<dyn Toolset>]) -> Vec<Arc<dyn Toolset>> {
         toolsets
             .iter()
-            .filter(|toolset| !WITHHELD_TOOLSETS.contains(&toolset.name()))
+            .filter(|toolset| {
+                let name = toolset
+                    .name()
+                    .strip_suffix("-blocked")
+                    .unwrap_or_else(|| toolset.name());
+                !WITHHELD_TOOLSETS.contains(&name)
+            })
             .cloned()
             .collect()
     }
@@ -253,10 +349,16 @@ impl SubAgentHost for WorkerSubAgents {
     /// catalogue, with its limits); any other name is refused.
     fn bind_model(
         &self,
-        _child: &ChildIdentity,
+        child: &ChildIdentity,
         system_instruction: &str,
         model: Option<&str>,
     ) -> Result<Arc<dyn Llm>, HostError> {
+        if let Ok(mut map) = self.child_models.lock() {
+            map.insert(
+                child.agent_id.clone(),
+                (model.map(str::to_owned), system_instruction.to_owned()),
+            );
+        }
         let (adapter, model_project_id, invocation) = child_invocation(
             &self.invocation,
             self.adapter,
@@ -335,10 +437,507 @@ impl SubAgentHost for WorkerSubAgents {
     }
 
     fn finished(&self, child: &ChildIdentity, report: &ChildReport) {
+        // Postgres CHECK constraint on ephemeral_agents permits only terminal
+        // statuses (`running`, `completed`, `failed`, `budget_exhausted`,
+        // `cancelled`). A child paused for HITL remains `running` until resumed.
+        if report.status == ChildStatus::Paused {
+            return;
+        }
         self.ledger
             .finished(child, report, crate::protocol::run_steps::now_unix_ms());
         self.ledger.lane().finished(child, report);
     }
+
+    fn configure_builder(
+        &self,
+        _child: &ChildIdentity,
+        mut builder: LlmAgentBuilder,
+    ) -> LlmAgentBuilder {
+        if let Some(plan) = &self.instruction_plan {
+            builder = plan.clone().bind_builder(builder);
+        }
+        if self.interactive {
+            builder = builder.require_tool_confirmation(ASK_USER_TOOL_NAME);
+            for tool_name in self.sensitive_tools.tool_names() {
+                builder = builder.require_tool_confirmation(tool_name);
+            }
+        }
+        if let Some(gate) = self
+            .sensitive_tools
+            .untrusted_act_gate(self.tool_call_confirmation.clone())
+        {
+            builder = builder.tool_call_confirmation(gate);
+        }
+        builder
+    }
+
+    fn wrap_agent(&self, _child: &ChildIdentity, mut agent: Arc<dyn Agent>) -> Arc<dyn Agent> {
+        if let Some(plan) = &self.instruction_plan {
+            agent = plan.wrap(agent);
+        }
+        if self.interactive {
+            agent = super::session::clarifying_question_agent(
+                agent,
+                InternalToolCatalog::empty().with_ask_user(),
+            );
+        }
+        agent
+    }
+
+    fn on_pause(
+        &self,
+        _child: &ChildIdentity,
+        event: &Event,
+    ) -> Result<Option<Value>, &'static str> {
+        let tool_name = event
+            .actions
+            .tool_confirmation
+            .as_ref()
+            .map(|req| req.tool_name.as_str())
+            .unwrap_or_default();
+        if !self.interactive {
+            return Err(if tool_name == ASK_USER_TOOL_NAME {
+                "ask_user_unattended"
+            } else {
+                "interactive_pause_unattended"
+            });
+        }
+        let card = super::events::fanout_member_card(event, &self.sensitive_tools)
+            .map_err(|_| "subagent_pause_unsupported")?;
+        Ok(Some(card))
+    }
+
+    fn paused(&self, child: &ChildIdentity, pause: &ChildPause, parent_wait_call_id: &str) {
+        let Some(tx) = &self.pause_tx else {
+            return;
+        };
+        let (model_name, system_instruction) = self
+            .child_models
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&child.agent_id).cloned())
+            .unwrap_or_default();
+        tx.send(SubAgentPauseNotice {
+            child: child.clone(),
+            pause: pause.clone(),
+            model_name,
+            system_instruction,
+            parent_wait_call_id: parent_wait_call_id.to_owned(),
+        });
+    }
+}
+
+/// Outcome of resuming a paused ephemeral sub-agent on its retained session.
+pub(crate) enum ResumedSubagentOutcome {
+    Settled {
+        wait_response: Value,
+    },
+    PausedAgain {
+        notice: Box<SubAgentPauseNotice>,
+        wait_response: Value,
+    },
+}
+
+impl WorkerSubAgents {
+    /// Resume a paused ephemeral sub-agent on a restored `InMemorySessionService`
+    /// using the already-resolved `DirectHitlReplay` parts and return the updated
+    /// `wait_agent` response (or a chained second pause).
+    pub(crate) async fn resume_paused(
+        &self,
+        retained: &RetainedSubagentPause,
+        replay_model: Arc<dyn Llm>,
+        run_input: DirectHitlRunInput,
+        replay_toolsets: Vec<Arc<dyn Toolset>>,
+        generation_config: GenerateContentConfig,
+    ) -> Result<ResumedSubagentOutcome, HostError> {
+        use adk_rust::futures::StreamExt as _;
+
+        const CHILD_APP_NAME: &str = "elitea_subagents";
+        const CHILD_USER_ID: &str = "parent";
+
+        let dummy_child = resumed_child_identity(retained);
+        let (sessions, mut stream) = self
+            .start_resumed_runner(
+                CHILD_APP_NAME,
+                CHILD_USER_ID,
+                retained,
+                &dummy_child,
+                replay_model,
+                run_input,
+                replay_toolsets,
+                generation_config,
+            )
+            .await?;
+
+        let mut last_text: Option<String> = None;
+        let mut steps: u32 = 0;
+        let mut next_pause: Option<ChildPause> = None;
+        let mut child_error: Option<String> = None;
+        while let Some(item) = stream.next().await {
+            match item {
+                Ok(event) => {
+                    steps = steps.saturating_add(1);
+                    if let Some(joined) = resumed_event_text(&event) {
+                        last_text = Some(joined);
+                    }
+                    self.ledger.lane().event(&dummy_child, &event);
+                    if event.actions.tool_confirmation.is_some() {
+                        match self
+                            .capture_resumed_pause(
+                                CHILD_APP_NAME,
+                                CHILD_USER_ID,
+                                retained,
+                                &dummy_child,
+                                &sessions,
+                                event,
+                            )
+                            .await
+                        {
+                            Ok(pause) => next_pause = Some(pause),
+                            Err(code) => {
+                                child_error = Some(code.to_owned());
+                                break;
+                            }
+                        }
+                    }
+                }
+                Err(error) => {
+                    child_error = Some(error.to_string());
+                    break;
+                }
+            }
+        }
+        Ok(self.finish_resumed_outcome(
+            retained,
+            dummy_child,
+            last_text,
+            steps,
+            next_pause,
+            child_error.is_some(),
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn start_resumed_runner(
+        &self,
+        app_name_str: &str,
+        user_id_str: &str,
+        retained: &RetainedSubagentPause,
+        dummy_child: &ChildIdentity,
+        replay_model: Arc<dyn Llm>,
+        run_input: DirectHitlRunInput,
+        replay_toolsets: Vec<Arc<dyn Toolset>>,
+        generation_config: GenerateContentConfig,
+    ) -> Result<
+        (
+            Arc<adk_rust::session::InMemorySessionService>,
+            adk_rust::EventStream,
+        ),
+        HostError,
+    > {
+        use adk_rust::runner::Runner;
+        use adk_rust::session::{
+            AppendEventRequest, CreateRequest, InMemorySessionService, SessionService,
+        };
+        use adk_rust::{RunConfig, StreamingMode};
+
+        let mut builder = LlmAgentBuilder::new(dummy_child.agent_name())
+            .description("A resumed sub-agent")
+            .model(replay_model)
+            .generate_content_config(generation_config)
+            .max_iterations(MAX_CHILD_STEPS)
+            .disallow_transfer_to_parent(true)
+            .disallow_transfer_to_peers(true)
+            .tool_execution_strategy(adk_rust::ToolExecutionStrategy::Auto);
+        for toolset in Self::child_toolsets(&replay_toolsets) {
+            builder = builder.toolset(toolset);
+        }
+        builder = self.configure_builder(dummy_child, builder);
+        let agent = builder.build().map_err(|_| {
+            HostError::new(
+                HostErrorCode::DependencyUnavailable,
+                "resumed sub-agent configuration is invalid",
+            )
+        })?;
+        let agent = self.wrap_agent(dummy_child, Arc::new(agent));
+
+        let sessions = Arc::new(InMemorySessionService::new());
+        sessions
+            .create(CreateRequest {
+                app_name: app_name_str.to_owned(),
+                user_id: user_id_str.to_owned(),
+                session_id: Some(retained.child_agent_id.clone()),
+                state: HashMap::new(),
+            })
+            .await
+            .map_err(|_| {
+                HostError::new(
+                    HostErrorCode::DependencyUnavailable,
+                    "failed to restore sub-agent session",
+                )
+            })?;
+        let app_name = adk_rust::AppName::new(app_name_str).map_err(|_| {
+            HostError::new(HostErrorCode::InvalidInput, "invalid sub-agent app name")
+        })?;
+        let user_id = adk_rust::UserId::new(user_id_str).map_err(|_| {
+            HostError::new(HostErrorCode::InvalidInput, "invalid sub-agent user id")
+        })?;
+        let session_id =
+            adk_rust::SessionId::new(retained.child_agent_id.clone()).map_err(|_| {
+                HostError::new(HostErrorCode::InvalidInput, "invalid sub-agent session id")
+            })?;
+        let identity = adk_rust::AdkIdentity {
+            app_name,
+            user_id: user_id.clone(),
+            session_id: session_id.clone(),
+        };
+        for event in &retained.session_events {
+            let _ = sessions
+                .append_event_for_identity(AppendEventRequest {
+                    identity: identity.clone(),
+                    event: event.clone(),
+                })
+                .await;
+        }
+        let (user_content, run_config) = run_input.into_parts();
+        let runner = Runner::builder()
+            .app_name(app_name_str)
+            .agent(agent)
+            .session_service(Arc::clone(&sessions) as Arc<dyn SessionService>)
+            .run_config(RunConfig {
+                streaming_mode: StreamingMode::None,
+                ..run_config
+            })
+            .build()
+            .map_err(|_| {
+                HostError::new(
+                    HostErrorCode::DependencyUnavailable,
+                    "failed to build resumed sub-agent runner",
+                )
+            })?
+            .with_unanswered_tool_calls_kept(true);
+        let stream = runner
+            .run(user_id, session_id, user_content)
+            .await
+            .map_err(|_| {
+                HostError::new(
+                    HostErrorCode::DependencyUnavailable,
+                    "resumed sub-agent execution failed",
+                )
+            })?;
+        Ok((sessions, stream))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn capture_resumed_pause(
+        &self,
+        app_name: &str,
+        user_id: &str,
+        retained: &RetainedSubagentPause,
+        dummy_child: &ChildIdentity,
+        sessions: &adk_rust::session::InMemorySessionService,
+        event: Event,
+    ) -> Result<ChildPause, &'static str> {
+        use adk_rust::session::{GetRequest, SessionService};
+
+        let Some(request) = event.actions.tool_confirmation.as_ref() else {
+            return Err("subagent_pause_unsupported");
+        };
+        let card = self.on_pause(dummy_child, &event)?;
+        let tool_name = request.tool_name.clone();
+        let tool_call_id = request.function_call_id.clone().unwrap_or_default();
+        let arguments = request.args.clone();
+        let session_events = sessions
+            .get(GetRequest {
+                app_name: app_name.to_owned(),
+                user_id: user_id.to_owned(),
+                session_id: retained.child_agent_id.clone(),
+                num_recent_events: None,
+                after: None,
+            })
+            .await
+            .map(|session| session.events().all())
+            .unwrap_or_default();
+        Ok(ChildPause {
+            tool_name,
+            tool_call_id,
+            arguments,
+            invocation_id: event.invocation_id.clone(),
+            confirmation_event: event,
+            card,
+            session_events,
+        })
+    }
+
+    fn finish_resumed_outcome(
+        &self,
+        retained: &RetainedSubagentPause,
+        dummy_child: ChildIdentity,
+        last_text: Option<String>,
+        steps: u32,
+        next_pause: Option<ChildPause>,
+        has_child_error: bool,
+    ) -> ResumedSubagentOutcome {
+        if let Some(pause) = next_pause {
+            let paused_report = ChildReport {
+                agent_id: retained.child_agent_id.clone(),
+                status: ChildStatus::Paused,
+                result: last_text,
+                error: None,
+                steps,
+                input_tokens: 0,
+                output_tokens: 0,
+            };
+            let wait_response =
+                updated_wait_response(&retained.wait_results, &paused_report, Some(&pause));
+            return ResumedSubagentOutcome::PausedAgain {
+                notice: Box::new(SubAgentPauseNotice {
+                    child: dummy_child,
+                    pause,
+                    model_name: retained.model_name.clone(),
+                    system_instruction: retained.system_instruction.clone(),
+                    parent_wait_call_id: retained.parent_wait_call_id.clone(),
+                }),
+                wait_response,
+            };
+        }
+        let report = if has_child_error {
+            ChildReport {
+                agent_id: retained.child_agent_id.clone(),
+                status: ChildStatus::Failed,
+                result: last_text,
+                error: Some("subagent_failed"),
+                steps,
+                input_tokens: 0,
+                output_tokens: 0,
+            }
+        } else {
+            ChildReport {
+                agent_id: retained.child_agent_id.clone(),
+                status: ChildStatus::Completed,
+                result: last_text,
+                error: None,
+                steps,
+                input_tokens: 0,
+                output_tokens: 0,
+            }
+        };
+        self.finished(&dummy_child, &report);
+        ResumedSubagentOutcome::Settled {
+            wait_response: updated_wait_response(&retained.wait_results, &report, None),
+        }
+    }
+
+    /// Bind the child's `Llm` + admitted `GenerateContentConfig` for resume.
+    pub(crate) fn bind_child_model_for_resume(
+        &self,
+        model_name: Option<&str>,
+        system_instruction: &str,
+    ) -> Result<(Arc<dyn Llm>, GenerateContentConfig), HostError> {
+        let (adapter, model_project_id, invocation) = child_invocation(
+            &self.invocation,
+            self.adapter,
+            self.model_project_id,
+            &self.models,
+            model_name,
+        )
+        .ok_or_else(|| {
+            HostError::new(
+                HostErrorCode::AuthorizationFailed,
+                "the sub-agent's model is not one this run may use",
+            )
+        })?;
+        let invocation = ModelInvocation {
+            system_instruction: system_instruction.to_owned(),
+            max_model_turns: MAX_CHILD_STEPS,
+            ..invocation
+        };
+        let bound = self
+            .facade
+            .bind(adapter, self.context.as_ref(), model_project_id, invocation)
+            .map_err(|_| {
+                HostError::new(
+                    HostErrorCode::DependencyUnavailable,
+                    "the sub-agent's model could not be bound",
+                )
+            })?;
+        let chat = bound.admitted_chat();
+        Ok((chat.model, chat.config))
+    }
+}
+
+fn resumed_child_identity(retained: &RetainedSubagentPause) -> ChildIdentity {
+    let mut record = elitea_agent_runtime::subagents::profile::SpawnRecord::new(
+        &elitea_agent_runtime::subagents::profile::Profile::default(),
+        &elitea_agent_runtime::subagents::profile::Brief::default(),
+    );
+    record.display_name.clone_from(&retained.display_name);
+    ChildIdentity {
+        agent_id: retained.child_agent_id.clone(),
+        parent_call_id: retained.parent_call_id.clone(),
+        ordinal: 0,
+        label: retained.child_label.clone(),
+        record,
+        depth: 1,
+        parent_agent_id: None,
+    }
+}
+
+fn resumed_event_text(event: &Event) -> Option<String> {
+    let content = event.content()?;
+    if !matches!(content.role.as_str(), "model" | "assistant")
+        || content
+            .parts
+            .iter()
+            .any(|p| matches!(p, adk_rust::Part::FunctionCall { .. }))
+    {
+        return None;
+    }
+    let joined: String = content
+        .parts
+        .iter()
+        .filter_map(|p| match p {
+            adk_rust::Part::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    (!joined.is_empty()).then_some(joined)
+}
+
+fn updated_wait_response(
+    previous_results: &[Value],
+    report: &ChildReport,
+    pause: Option<&ChildPause>,
+) -> Value {
+    let mut serialized = report.to_value();
+    if let (Some(pause), Some(obj)) = (pause, serialized.as_object_mut()) {
+        obj.insert(
+            "pause".to_owned(),
+            json!({
+                "tool_name": pause.tool_name,
+                "tool_call_id": pause.tool_call_id,
+                "card": pause.card,
+            }),
+        );
+    }
+    let mut results = Vec::with_capacity(previous_results.len().max(1));
+    let mut replaced = false;
+    for item in previous_results {
+        if item.get("agent_id").and_then(Value::as_str) == Some(report.agent_id.as_str()) {
+            results.push(serialized.clone());
+            replaced = true;
+        } else {
+            results.push(item.clone());
+        }
+    }
+    if !replaced {
+        results.push(serialized);
+    }
+    json!({
+        "results": results,
+        "running": [],
+        "timed_out": false,
+    })
 }
 
 /// What a child's model call binds (#1825): the agent's own model for
@@ -395,8 +994,8 @@ pub(crate) fn child_invocation(
 /// read-only tools.
 /// `max_depth` is the run's frozen `subagents_max_depth` (#1824): with 2 a
 /// child may start children of its own, inside the same budget.
-pub(crate) fn toolset(
-    host: WorkerSubAgents,
+pub(crate) fn toolset_from_arc(
+    host: Arc<WorkerSubAgents>,
     excluded: Vec<String>,
     delegation: DelegationScope,
     grant: SubAgentGrant,
@@ -407,5 +1006,5 @@ pub(crate) fn toolset(
         .with_delegation(delegation)
         .with_grant(grant)
         .with_max_depth(max_depth);
-    SubAgents::new(Arc::new(host), config).toolset()
+    SubAgents::new(host, config).toolset()
 }
