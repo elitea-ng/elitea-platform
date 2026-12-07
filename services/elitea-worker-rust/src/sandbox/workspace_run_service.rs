@@ -70,8 +70,8 @@ pub enum BackendError {
     Unavailable,
     #[error("the container backend refused the run")]
     Refused,
-    /// The runtime does not isolate the run (a RuntimeClass that is not
-    /// gVisor or Kata, or none): refused before any container exists.
+    /// The runtime does not isolate the run (a `RuntimeClass` that is not
+    /// `gVisor` or Kata, or none): refused before any container exists.
     #[error("the runtime does not isolate the run")]
     Isolation,
     #[error("the exec timed out")]
@@ -742,7 +742,7 @@ mod tests {
 mod start_failure_tests {
     use super::{BackendError, StartFailure, start_failure};
 
-    /// A RuntimeClass that does not isolate is its own reason, never a
+    /// A `RuntimeClass` that does not isolate is its own reason, never a
     /// malformed request.
     #[test]
     fn an_isolation_refusal_is_counted_as_isolation() {

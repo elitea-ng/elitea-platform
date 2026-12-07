@@ -92,7 +92,7 @@ pub enum StartFailure {
     /// Dependency content could not be delivered.
     Content,
     /// The runtime's isolation did not meet the profile's requirement: a
-    /// workspace run on a RuntimeClass that does not isolate, or a browser
+    /// workspace run on a `RuntimeClass` that does not isolate, or a browser
     /// session refused for its runtime or engine sandbox. Code runs report a
     /// refused runtime as `Runtime`.
     Isolation,
