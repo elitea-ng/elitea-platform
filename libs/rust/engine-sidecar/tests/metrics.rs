@@ -42,6 +42,7 @@ impl Engine for Echo {
         arguments: Map<String, Value>,
         _context: &Context,
     ) -> Result<Value, EngineError> {
+        tokio::task::yield_now().await;
         Ok(json!({"success": true, "arguments": arguments}))
     }
 }

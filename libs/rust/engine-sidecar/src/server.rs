@@ -415,9 +415,11 @@ pub async fn serve_with_options<E: Engine>(
         ));
     // The server series per RPC, recorded whether or not a listener runs.
     #[cfg(feature = "metrics")]
-    let builder = builder.layer(elitea_metrics::grpc::ServerMetricsLayer::new(
+    let mut builder = builder.layer(elitea_metrics::grpc::ServerMetricsLayer::new(
         crate::metrics::global().server(),
     ));
+    #[cfg(not(feature = "metrics"))]
+    let mut builder = builder;
     builder
         .add_service(with_limit(sidecar, options.max_invoke_bytes))
         .serve_with_incoming_shutdown(UnixListenerStream::new(listener), drained)

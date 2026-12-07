@@ -157,7 +157,9 @@ pub async fn qdrant<T, E>(
     call: impl Future<Output = Result<T, E>>,
 ) -> Result<T, E> {
     let start = Instant::now();
-    let result = call.await;
+    // Boxed: the Qdrant client's futures are large, and this wrapper would
+    // otherwise copy each one into every caller's state machine.
+    let result = Box::pin(call).await;
     global().qdrant_call(operation, start.elapsed(), result.is_ok());
     result
 }

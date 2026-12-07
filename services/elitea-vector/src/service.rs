@@ -272,6 +272,26 @@ impl VectorService {
     }
 }
 
+impl VectorService {
+    /// Write one batch of `points` into `collection`; the number written.
+    async fn upsert_points(
+        &self,
+        collection: &str,
+        points: Vec<PointStruct>,
+    ) -> Result<u64, Status> {
+        let count = points.len() as u64;
+        crate::metrics::qdrant(
+            "upsert_points",
+            self.store
+                .client()
+                .upsert_points(UpsertPointsBuilder::new(collection, points).wait(true)),
+        )
+        .await
+        .map_err(|error| unavailable("upsert_points", &error))?;
+        Ok(count)
+    }
+}
+
 #[tonic::async_trait]
 impl pb::vector_service_server::VectorService for VectorService {
     async fn upsert(
@@ -342,7 +362,7 @@ impl pb::vector_service_server::VectorService for VectorService {
         if self.store.existing(family, &space).await?.is_none() {
             self.limits.check_creatable(&space)?;
         }
-        let collection = self.store.ensure(family, &space).await?;
+        let collection = Box::pin(self.store.ensure(family, &space)).await?;
         let mut upserted: u64 = 0;
         // The header was decided afresh just above. Before every batch the
         // token is re-verified through the claim cache (a revocation ends the
@@ -379,16 +399,7 @@ impl pb::vector_service_server::VectorService for VectorService {
                 .iter()
                 .map(|point| target.point(point))
                 .collect::<Result<Vec<_>, _>>()?;
-            let count = points.len() as u64;
-            crate::metrics::qdrant(
-                "upsert_points",
-                self.store
-                    .client()
-                    .upsert_points(UpsertPointsBuilder::new(&collection, points).wait(true)),
-            )
-            .await
-            .map_err(|error| unavailable("upsert_points", &error))?;
-            upserted += count;
+            upserted += self.upsert_points(&collection, points).await?;
         }
         Ok(Response::new(pb::UpsertResponse {
             upserted,
