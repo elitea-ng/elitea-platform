@@ -46,6 +46,9 @@ export {
   isUserMessage,
 } from './lib/convertMessagesToChatHistory';
 
+// One blocked notice per refusal (ADR-0058 decision 10): the desktop's transcripts use the chat's rules (E6.4, E6.5).
+export { useAnswerBlockedNotices } from './model/useAnswerBlockedNotices';
+
 // Persisted trace steps -> transcript pins (#951) — waived, see budgets-core.mjs.
 export { useConversationTraceSteps } from './model/useConversationTraceSteps';
 

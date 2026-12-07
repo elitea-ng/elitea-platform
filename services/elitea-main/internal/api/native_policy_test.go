@@ -72,3 +72,29 @@ func TestDefaultPublicPolicyMatchesThePlatformDefault(t *testing.T) {
 			v2discovery.DefaultPublicPolicy(), public)
 	}
 }
+
+// TestNativePolicyDiscoveryPublishesTheNativeTelemetryEnums (ADR-0058 §12,
+// E9.1a): the anonymous discovery document carries the desktop and mobile
+// entries of the client_telemetry section, from the same cached policy the
+// token response reads, and never the web entry.
+func TestNativePolicyDiscoveryPublishesTheNativeTelemetryEnums(t *testing.T) {
+	policy := platformconfig.DefaultNativeClientPolicy()
+	policy.Telemetry = platformconfig.ClientTelemetryPolicy{
+		Web: platformconfig.TelemetryRequired, Desktop: platformconfig.TelemetryForbidden,
+		Mobile: platformconfig.TelemetryDefaultOn, Level: platformconfig.TelemetryLevelErrorsAndPerformance,
+	}
+	svc := nativepolicy.NewWithLoader(func(context.Context) (platformconfig.NativeClientPolicy, error) {
+		return policy, nil
+	}, stubNativeClients{})
+	public, _, err := nativePolicyDiscovery{policy: svc}.PublicPolicy(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := v2discovery.PublicClientTelemetry{
+		Desktop: v2discovery.TelemetrySetting{Policy: "forbidden", Level: "errors_and_performance"},
+		Mobile:  v2discovery.TelemetrySetting{Policy: "default_on", Level: "errors_and_performance"},
+	}
+	if public.ClientTelemetry != want {
+		t.Fatalf("discovery client_telemetry = %+v, want %+v", public.ClientTelemetry, want)
+	}
+}

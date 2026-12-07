@@ -41,31 +41,52 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { AgentAnalytics } from "./agentAnalytics.zod";
 import { AnalyticsKpis } from "./analyticsKpis.zod";
+import { AnalyticsUserDailyPoint } from "./analyticsUserDailyPoint.zod";
 import { ToolAnalytics } from "./toolAnalytics.zod";
 
 export const AnalyticsDetailEnvelope = zod
   .object({
-    entity_name: zod.string(),
+    entity_name: zod
+      .string()
+      .describe(
+        "The entity's display name. On the users detail branch: the person's name, else their email; empty only when the identity table is absent on the database.\n",
+      ),
     kpis: AnalyticsKpis.optional(),
     users: zod.array(zod.looseObject({})).optional(),
-    agents: zod.array(zod.looseObject({})).optional(),
+    agent_dimension_available: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Present on the agents and users detail branches. On the users branch it decides whether an `agents` key appears at all: false when the request log carries no execution id (shared migration 0100) or the project\'s window has no call attributable to an agent run. It does NOT mean "the person used no agent".\n',
+      ),
+    agents: zod
+      .array(AgentAnalytics)
+      .optional()
+      .describe(
+        "The users detail branch publishes the agents the person's model calls were made for when agent_dimension_available is true, and NO key at all when it is false; present and empty is a measurement (the person ran no agent). The tools detail branch answers an empty array here.\n",
+      ),
     tool_dimension_available: zod
       .boolean()
       .optional()
       .describe(
-        "Present on the agents and tools detail branches. It is READ rather than hardcoded false since issue 618 gave the dimension a producer, and it decides whether a `tools` key appears at all.\n",
+        "Present on the agents, tools and users detail branches. It is READ rather than hardcoded false since issue 618 gave the dimension a producer, and it decides whether a `tools` key appears at all.\n",
       ),
     tools: zod
       .array(ToolAnalytics)
       .optional()
       .describe(
-        "The agents detail branch publishes the window's tool rows when tool_dimension_available is true, and NO key at all when it is false. They are the PROJECT's tools, not the requested agent's: elitea_runtime.tool_call_records carries the project and the producing row, not the agent that composed the turn, so a per-agent split would need a correlation that does not exist and is not faked. The users detail branch still answers an empty array here — its own sibling lists are unbuilt.\n",
+        "Published when tool_dimension_available is true, and NO key at all when it is false. On the agents detail branch they are the PROJECT's tools, not the requested agent's: elitea_runtime.tool_call_records carries the project and the producing row, not the agent that composed the turn, so a per-agent split would need a correlation that does not exist and is not faked. On the users detail branch they are the tools run for the person (actor_user_id); an agent turn's inner tool call records no person and is not counted there.\n",
       ),
-    daily_usage: zod.array(zod.looseObject({})),
+    daily_usage: zod
+      .array(AnalyticsUserDailyPoint)
+      .describe(
+        "One row per UTC day with activity on the users detail branch (analytics/handler.go usersDetail, domain UserDailyPoint). The agents and tools detail branches answer an empty array.\n",
+      ),
   })
   .describe(
-    "NOTE(W2): detail envelope, internal/api/v2/analytics/handler.go:76-87 (agents: users+tools), :101-112 (tools: users+agents), :126-137 (users: agents+tools). The pair of sibling arrays differs per entity, so the three sibling arrays (users/agents/tools) are declared optional; daily_usage is required — every variant emits it (:85, :110, :135).\n",
+    "NOTE(W2): detail envelope of internal/api/v2/analytics/handler.go: agents (users+tools), tools (users+agents), users (agents+tools, ADR-0058 E10.6). The pair of sibling arrays differs per entity, so the three sibling arrays (users/agents/tools) are declared optional; daily_usage is required — every variant emits it.\n",
   );
 
 export type AnalyticsDetailEnvelope = zod.input<typeof AnalyticsDetailEnvelope>;

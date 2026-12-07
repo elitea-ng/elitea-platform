@@ -164,7 +164,7 @@ INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, even
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
 ON CONFLICT (uuid) DO NOTHING`,
 		reviewNotificationUUID(runfinished.NotificationKey(meta.ChainRootExecutionID)),
-		int32(meta.ProjectID), int32(owner), string(raw), runfinished.EventType); err != nil {
+		int32(meta.ProjectID), int32(owner), string(raw), string(runfinished.EventType)); err != nil {
 		return fmt.Errorf("run finished: write the notification: %w", err)
 	}
 	return nil

@@ -20,7 +20,7 @@ const Path = "/.well-known/elitea-client"
 
 // ClientContract is the client contract version this server speaks
 // (ADR-0025 decision 6). WP5 adds the contract lock that pins it.
-const ClientContract = "1.78"
+const ClientContract = "1.80"
 
 // Deployment kinds (ADR-0025 decision 1). The value is process configuration
 // (ELITEA_DEPLOYMENT_KIND), not an admin setting: it states who operates the
@@ -126,6 +126,29 @@ type PublicPolicy struct {
 	// SupportContact is the IT support line (client contract 1.45), public
 	// so the connect and sign-in screens can show it before a token.
 	SupportContact string `json:"support_contact"`
+
+	// ClientTelemetry is the client telemetry policy of the two native kinds
+	// (client contract 1.79, ADR-0058 §12), so an app can show its consent
+	// screen before sign-in. The document is anonymous and cached, so it
+	// cannot name the caller's own kind: a signed-in app reads its entry from
+	// the token response. Only the two enums per kind, never anything else
+	// (TestPublicClientTelemetryCarriesOnlyTheTwoEnums).
+	ClientTelemetry PublicClientTelemetry `json:"client_telemetry"`
+}
+
+// TelemetrySetting is one kind's client telemetry policy and level, the two
+// enums of the client_telemetry section and nothing more.
+type TelemetrySetting struct {
+	Policy string `json:"policy"`
+	Level  string `json:"level"`
+}
+
+// PublicClientTelemetry is the discovery document's client telemetry: the
+// two native kinds. The web application reads its own entry from the
+// platform settings.
+type PublicClientTelemetry struct {
+	Desktop TelemetrySetting `json:"desktop"`
+	Mobile  TelemetrySetting `json:"mobile"`
 }
 
 // DefaultPublicPolicy is the subset served without a policy source: no device
@@ -138,6 +161,10 @@ func DefaultPublicPolicy() PublicPolicy {
 		AllowShareOut: true, AllowShareIn: true, AllowCloudSTT: false,
 		NotificationPreview: "none", AllowNotificationActions: true, AllowSystemSurfaces: false,
 		LocalWorkAllowed: false, SupportContact: "",
+		ClientTelemetry: PublicClientTelemetry{
+			Desktop: TelemetrySetting{Policy: "default_off", Level: "errors"},
+			Mobile:  TelemetrySetting{Policy: "default_off", Level: "errors"},
+		},
 	}
 }
 

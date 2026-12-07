@@ -77,7 +77,8 @@ func TestTheDaemonRunsTheSweeperAndTheStacksDeclareItsKnob(t *testing.T) {
 		return string(raw)
 	}
 	main := read(filepath.Join("..", "..", "cmd", "elitea-scheduler", "main.go"))
-	for _, fragment := range []string{"syncretention.New(pool, maintenanceSwitch.Active", "syncSweeper.Pass)", "cfg.SyncTombstoneRetentionDays"} {
+	for _, fragment := range []string{"syncretention.New(pool, maintenanceSwitch.Active", "syncSweeper.Pass)", "cfg.SyncTombstoneRetentionDays",
+		"syncretention.NewNotificationSweeper(pool, maintenanceSwitch.Active", "notificationSweeper.Pass)", "cfg.NotificationRetentionDays"} {
 		if !strings.Contains(main, fragment) {
 			t.Errorf("cmd/elitea-scheduler/main.go no longer contains %q", fragment)
 		}
@@ -86,8 +87,10 @@ func TestTheDaemonRunsTheSweeperAndTheStacksDeclareItsKnob(t *testing.T) {
 		filepath.Join("..", "..", "..", "..", "deploy", "helm", "elitea", "values.yaml"),
 		filepath.Join("..", "..", "..", "..", "deploy", "docker-compose.yml"),
 	} {
-		if !strings.Contains(read(path), "SYNC_TOMBSTONE_RETENTION_DAYS:") {
-			t.Errorf("%s does not set SYNC_TOMBSTONE_RETENTION_DAYS", path)
+		for _, knob := range []string{"SYNC_TOMBSTONE_RETENTION_DAYS", "NOTIFICATION_RETENTION_DAYS"} {
+			if !strings.Contains(read(path), knob+":") {
+				t.Errorf("%s does not set %s", path, knob)
+			}
 		}
 	}
 }

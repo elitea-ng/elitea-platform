@@ -81,7 +81,7 @@ var (
 		ModelsAdminProjectBudgetsView,
 	}
 	// securityAuditorSet: three names of ADR-0059 (shared 0263) and three of
-	// ADR-0058 E5.1 (shared 0322).
+	// ADR-0058 E5.1 (shared 0327).
 	securityAuditorSet = []string{
 		ModelsAdminAuditTrailView, AccessRolesView, AccessBreakglassReview,
 		SecuritySignalsView, SecuritySignalsProjectView, RunsEvidenceRead,

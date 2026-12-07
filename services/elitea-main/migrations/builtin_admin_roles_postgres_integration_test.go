@@ -8,9 +8,9 @@ package migrations_test
 // before 0263) and legacy (001_initial.sql with the central roles of
 // testdata/postgres/legacy-rbac-matrix.json, then the corpus before 0263).
 //
-// ADR-0058 story E5.1 (#2403, shared 0322) creates the same seed table and
+// ADR-0058 story E5.1 (#2403, shared 0327) creates the same seed table and
 // the security_auditor role. The order test runs the real file before and
-// after 0263; the other tests here hide 0322 so they measure 0263 alone.
+// after 0263; the other tests here hide 0327 so they measure 0263 alone.
 
 import (
 	"bytes"
@@ -41,7 +41,7 @@ const (
 	builtInRolesFile      = "0263_builtin_admin_roles.sql"
 	builtInRolesMigration = "shared/" + builtInRolesFile
 
-	securityPermissionsFile      = "0322_security_signal_permissions.sql"
+	securityPermissionsFile      = "0327_security_signal_permissions.sql"
 	securityPermissionsMigration = "shared/" + securityPermissionsFile
 )
 
@@ -332,7 +332,7 @@ func TestBuiltInAdminRolesIsANoOpWithoutAuthCore(t *testing.T) {
 
 /* ── harness ───────────────────────────────────────────────────────────── */
 
-// newPoolBefore0263 is the corpus without 0263 and without 0322, the two
+// newPoolBefore0263 is the corpus without 0263 and without 0327, the two
 // files that create the seed table.
 func newPoolBefore0263(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -371,7 +371,7 @@ func assertNoSeedTable(t *testing.T, pool *pgxpool.Pool) {
 	var present bool
 	queryRow(t, pool, `SELECT to_regclass('elitea_auth.admin_role_seeds') IS NOT NULL`, &present)
 	if present {
-		t.Fatal("the corpus without 0263 and 0322 already has the seed table")
+		t.Fatal("the corpus without 0263 and 0327 already has the seed table")
 	}
 }
 

@@ -1,6 +1,6 @@
 package migrations_test
 
-// Shared 0322 (ADR-0058 decision 8, story E5.1, issue 2403): the six security
+// Shared 0327 (ADR-0058 decision 8, story E5.1, issue 2403): the six security
 // signal permissions, the Security auditor's three grants and the seed rows
 // of elitea_auth.admin_role_seeds, beside 0263 (ADR-0059 R0.7), in either
 // order. The grant-parity test of 0263 (builtin_admin_roles_*) runs both
@@ -38,7 +38,7 @@ var (
 	}
 )
 
-// securityPart is the part of a set that 0322 governs: the security.* names
+// securityPart is the part of a set that 0327 governs: the security.* names
 // and runs.evidence.read.
 func securityPart(set []string) []string {
 	out := []string{}
@@ -81,7 +81,7 @@ func TestSecurityPermissionsAreHeldByExactlyTheRolesOfDecision8(t *testing.T) {
 			}
 		}
 		if grant.mode == "developer" && strings.HasPrefix(grant.permission, "security.") {
-			t.Errorf("%s: 0322 seeds nothing to the developer mode", grant)
+			t.Errorf("%s: 0327 seeds nothing to the developer mode", grant)
 		}
 	}
 	var projectRows int
@@ -167,7 +167,7 @@ CREATE SCHEMA IF NOT EXISTS elitea_auth;`)
 	// 0263 after it leaves the role alone too.
 	applyCorpusWithout(t, pool, securityPermissionsFile)
 	if after := roleSet(t, pool, adminaccess.RoleSecurityAuditor); !slices.Equal(after, before) {
-		t.Errorf("0263 after 0322 changed the custom security_auditor to %v", after)
+		t.Errorf("0263 after 0327 changed the custom security_auditor to %v", after)
 	}
 }
 
@@ -175,7 +175,7 @@ CREATE SCHEMA IF NOT EXISTS elitea_auth;`)
 // and no duplicate grant.
 func TestSecurityAuditorExistsOnceInEitherOrder(t *testing.T) {
 	for name, apply := range map[string]func(*testing.T, *pgxpool.Pool){
-		"0322 first": func(t *testing.T, pool *pgxpool.Pool) {
+		"0327 first": func(t *testing.T, pool *pgxpool.Pool) {
 			execMigrationFile(t, pool, securityPermissionsMigration)
 			applyCorpusWithout(t, pool, securityPermissionsFile)
 		},
@@ -222,7 +222,7 @@ func TestSecurityPermissionsReapplyWritesNothing(t *testing.T) {
 	before := count()
 	execMigrationFile(t, pool, securityPermissionsMigration)
 	if after := count(); after != before {
-		t.Fatalf("re-applying 0322 changed %s to %s", before, after)
+		t.Fatalf("re-applying 0327 changed %s to %s", before, after)
 	}
 }
 
@@ -240,20 +240,20 @@ func TestSeedTableStatementIsTheSameInBothFiles(t *testing.T) {
 		t.Fatalf("%s has no seed-table DDL", securityPermissionsMigration)
 	}
 	if theirs := seedTableDDL(t) + ";"; ours != theirs {
-		t.Fatalf("the seed table of 0322 differs from 0263's:\n0322:\n%s\n0263:\n%s", ours, theirs)
+		t.Fatalf("the seed table of 0327 differs from 0263's:\n0327:\n%s\n0263:\n%s", ours, theirs)
 	}
 }
 
-// The table 0322 creates on its own has the columns, constraints and defaults
+// The table 0327 creates on its own has the columns, constraints and defaults
 // of the one 0263 creates.
-func TestSeedTableCreatedBy0322EqualsThe0263Table(t *testing.T) {
+func TestSeedTableCreatedBy0327EqualsThe0263Table(t *testing.T) {
 	alone := newPoolBefore0263(t)
 	execMigrationFile(t, alone, securityPermissionsMigration)
 	first := newPoolBefore0263(t)
 	applyCorpusWithout(t, first, securityPermissionsFile)
 
 	if a, b := seedTableShape(t, alone), seedTableShape(t, first); !slices.Equal(a, b) {
-		t.Fatalf("the seed table differs:\n  0322 alone: %v\n  0263:       %v", a, b)
+		t.Fatalf("the seed table differs:\n  0327 alone: %v\n  0263:       %v", a, b)
 	}
 }
 
@@ -299,6 +299,6 @@ func TestSecurityPermissionsIsANoOpWithoutAuthCore(t *testing.T) {
 	var present bool
 	queryRow(t, pool, `SELECT to_regclass('elitea_auth.admin_role_seeds') IS NOT NULL`, &present)
 	if present {
-		t.Fatal("0322 created the seed table on a database without auth_core")
+		t.Fatal("0327 created the seed table on a database without auth_core")
 	}
 }

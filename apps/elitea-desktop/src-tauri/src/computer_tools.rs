@@ -1168,13 +1168,7 @@ impl ComputerTool {
             Err(Refusal::Declined(value)) => (value, StepOutcome::Declined),
         };
         if let Some(recorder) = &self.context.recorder {
-            self.record(
-                recorder,
-                call_id,
-                parsed.as_ref().ok(),
-                meta,
-                outcome.label(),
-            );
+            self.record(recorder, call_id, parsed.as_ref().ok(), meta, outcome);
         }
         value
     }
@@ -1188,7 +1182,7 @@ impl ComputerTool {
         call_id: &str,
         call: Option<&Call>,
         meta: StepMeta,
-        outcome: &str,
+        outcome: StepOutcome,
     ) {
         let shot = meta.screenshot.as_ref();
         if let Some(thumbnail) = shot.and_then(|shot| {
@@ -1650,6 +1644,17 @@ impl StepOutcome {
             Self::Done => "ok",
             Self::Declined => "declined",
             Self::Refused(code) => code,
+        }
+    }
+
+    /// The record's `outcome_kind` (ADR-0058 E9.8a, contract 1.79), from the
+    /// call's own outcome and error code.
+    fn kind(self) -> crate::d0::outcome_kind::OutcomeKind {
+        use crate::d0::outcome_kind::{OutcomeKind, of_computer};
+        match self {
+            Self::Done => OutcomeKind::Ok,
+            Self::Declined => OutcomeKind::Declined,
+            Self::Refused(code) => of_computer(code),
         }
     }
 }
@@ -2201,13 +2206,14 @@ fn step_record(
     tool: &str,
     call: Option<&Call>,
     meta: &StepMeta,
-    outcome: &str,
+    outcome: StepOutcome,
     text_digest: impl Fn(&str) -> String,
 ) -> Value {
     let mut record = json!({
         "v": 1,
         "tool": tool,
-        "outcome": outcome,
+        "outcome": outcome.label(),
+        "outcome_kind": outcome.kind().as_str(),
     });
     let Some(call) = call else {
         return record;

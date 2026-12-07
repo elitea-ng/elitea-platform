@@ -203,3 +203,31 @@ func TestCommitDecodesTheBody(t *testing.T) {
 		t.Fatalf("two JSON values: status = %d", trailing.Code)
 	}
 }
+
+// TestCommitDecodesTheSignalContract (ADR-0058 E9.8a, contract 1.79): the
+// desktop's `signal_contract: 1` reaches the use case, an absent one stays
+// absent (a desktop from before), and a value that is not an integer is a
+// malformed body.
+func TestCommitDecodesTheSignalContract(t *testing.T) {
+	const path = "/api/v2/elitea_core/local_turn_commit/prompt_lib/1/0123456789abcdef0123456789abcdef"
+	useCase := &fakeUseCase{}
+	h := &handler{useCase: useCase}
+	response := serve(t, h.commit, tokenUser(), path, CommitPath,
+		`{"user_message":{"content":"q"},"assistant_message":{"content":"a"},"signal_contract":1}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", response.Code, response.Body)
+	}
+	if got := useCase.committed.SignalContract; got == nil || *got != localturn.SignalContractOutcomeKinds {
+		t.Fatalf("signal_contract = %v, want 1", got)
+	}
+	response = serve(t, h.commit, tokenUser(), path, CommitPath,
+		`{"user_message":{"content":"q"},"assistant_message":{"content":"a"}}`)
+	if response.Code != http.StatusOK || useCase.committed.SignalContract != nil {
+		t.Fatalf("absent signal_contract: status %d, decoded %v", response.Code, useCase.committed.SignalContract)
+	}
+	response = serve(t, h.commit, tokenUser(), path, CommitPath,
+		`{"user_message":{"content":"q"},"assistant_message":{"content":"a"},"signal_contract":"1"}`)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("a string signal_contract: status = %d, want 400", response.Code)
+	}
+}

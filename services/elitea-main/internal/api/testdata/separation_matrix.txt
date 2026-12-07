@@ -230,6 +230,7 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section browser
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section catalogue
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section circuit_breaker
+allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section client_telemetry
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section cloud_executor
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section credential_review
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section dedicated_banner
@@ -273,6 +274,7 @@ allowed allowed refused refused refused refused restricted restricted write   PU
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section browser
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section catalogue
 allowed allowed allowed refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section circuit_breaker
+allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section client_telemetry
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section cloud_executor
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section credential_review
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section dedicated_banner

@@ -21,7 +21,7 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 
 import { SESSION_INFO_PATH } from '@/shared/api/auth/constants';
 import { createHttpClient } from '@/shared/api/http';
-import { getConfig } from '@/shared/config';
+import { clientTraceContextEnabled, getConfig } from '@/shared/config';
 import { readPersistedProject } from '@/shared/lib/selectedProjectPersistence';
 
 import { createProbeClient } from './session-probe-client';
@@ -104,7 +104,7 @@ async function fetchAuthorSession(
 ): Promise<{ id: string; personalProjectId: string | undefined } | undefined> {
   if (apiBaseUrl === undefined) return undefined;
 
-  const http = createHttpClient({ baseUrl: apiBaseUrl });
+  const http = createHttpClient({ baseUrl: apiBaseUrl, tracingEnabled: clientTraceContextEnabled() });
   const result = await http.get<AuthorProfileResponse>(AUTHOR_PATH);
   if (!result.ok) return undefined;
 
@@ -120,7 +120,7 @@ async function fetchAuthorSession(
 async function fetchPersonalProjectId(apiBaseUrl: string | undefined): Promise<string | undefined> {
   if (apiBaseUrl === undefined) return undefined;
 
-  const http = createHttpClient({ baseUrl: apiBaseUrl });
+  const http = createHttpClient({ baseUrl: apiBaseUrl, tracingEnabled: clientTraceContextEnabled() });
   const result = await http.get<AuthorProfileResponse>(AUTHOR_PATH);
   if (!result.ok) return undefined;
   const id = result.data.personal_project_id;
@@ -172,7 +172,7 @@ async function fetchEnabledPermissions(
 ): Promise<readonly string[] | undefined> {
   if (apiBaseUrl === undefined || projectId === undefined || projectId === '') return undefined;
 
-  const http = createHttpClient({ baseUrl: apiBaseUrl });
+  const http = createHttpClient({ baseUrl: apiBaseUrl, tracingEnabled: clientTraceContextEnabled() });
   const result = await http.get<PermissionEntry[]>(permissionsPath(projectId));
   if (!result.ok || !Array.isArray(result.data)) return undefined;
 

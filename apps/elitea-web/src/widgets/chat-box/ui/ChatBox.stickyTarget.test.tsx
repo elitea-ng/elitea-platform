@@ -29,10 +29,10 @@ import { installTestEventSource, type TestEventSourceRegistry } from '@/shared/a
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { server } from '@/test/setup';
+import { INTEGRATION_TIMEOUT_MS } from '@/test/timeouts';
 
 import ChatBox from './ChatBox';
 
-const INTEGRATION_TIMEOUT_MS = 20_000;
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const UUID = '00000000-0000-4000-8000-000000001625';
 const EVENTS_URL = '/api/v2/executions/2/exec-1625/events';

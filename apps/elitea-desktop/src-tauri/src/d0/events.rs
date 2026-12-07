@@ -700,6 +700,33 @@ impl TurnEvents {
     pub fn error(&self, code: &str, message: &str) {
         self.send("error", json!({ "code": code, "message": message }));
     }
+
+    /// A local turn's failure, with what a gateway refusal lets the page
+    /// show (ADR-0058 E6.5, IPC.md `error`): the stage, the support
+    /// reference and the wait, each only when the refusal had it, and the
+    /// turn's execution id, which the page asks the notices route with.
+    pub(crate) fn refusal_error(
+        &self,
+        code: &str,
+        message: &str,
+        notice: &super::model::RefusalDetail,
+        execution_id: &str,
+    ) {
+        let mut payload = json!({ "code": code, "message": message });
+        if let Some(stage) = notice.stage {
+            payload["stage"] = json!(stage);
+        }
+        if let Some(reference) = &notice.reference {
+            payload["reference"] = json!(reference);
+        }
+        if let Some(secs) = notice.retry_after {
+            payload["retry_after"] = json!(secs);
+        }
+        if !execution_id.is_empty() {
+            payload["execution_id"] = json!(execution_id);
+        }
+        self.send("error", payload);
+    }
 }
 
 /// Collects events, for tests.

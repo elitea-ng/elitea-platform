@@ -573,6 +573,12 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 	// This is NOT a claim that enforcement is on. See WithCostBudgets.
 	defaults["cost_budgets_enabled"] = h.costBudgets
 
+	// The client telemetry policy of the caller's own kind (ADR-0058 §12,
+	// E9.1a): web for a browser. Added rather than overlaid, like every key
+	// above: a project's `environment_settings` row must not be able to turn
+	// on reporting the platform administrator forbade.
+	defaults["client_telemetry"] = h.clientTelemetryEntry(r.Context())
+
 	writeJSON(w, http.StatusOK, defaults)
 }
 

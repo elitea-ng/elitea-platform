@@ -145,6 +145,12 @@ jobs:
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-break-glass.sh
 
+      # Notification retention (issue 2712): the chart value reaches the
+      # scheduler container as NOTIFICATION_RETENTION_DAYS.
+      - name: The notification retention value reaches the scheduler
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-notification-retention.sh
+
       - name: The chart edge publishes /healthz with no authenticating filter
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-edge-healthz.sh

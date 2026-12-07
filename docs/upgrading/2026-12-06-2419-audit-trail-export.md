@@ -1,7 +1,7 @@
 # Audit Trail: export of the filtered rows (#2419, ADR-0058)
 
 **What changed.** `GET /api/v2/elitea_core/audit_export/administration`
-(client contract 1.78) returns the Audit Trail rows of the given filters as a
+(client contract 1.80) returns the Audit Trail rows of the given filters as a
 CSV or JSON file, at most 100 000 rows, and the Audit Trail page gains an
 **Export** button. It is gated on `models.admin.audit_trail.view`, like the
 other Audit Trail reads; no permission or migration is added.

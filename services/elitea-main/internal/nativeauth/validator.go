@@ -53,6 +53,7 @@ func (v *AccessValidator) ValidateToken(ctx context.Context, token string) (auth
 	var (
 		sessionID          string
 		clientID           string
+		platform           string
 		userID             int64
 		tokenID            *int64
 		revokedAt          *time.Time
@@ -65,7 +66,7 @@ func (v *AccessValidator) ValidateToken(ctx context.Context, token string) (auth
 		boundProjectActive *bool
 	)
 	err := v.pool.QueryRow(ctx, `
-		SELECT s.id::text, s.client_id, s.user_id, s.token_id, s.revoked_at, s.expires_at, s.last_seen_at,
+		SELECT s.id::text, s.client_id, s.platform, s.user_id, s.token_id, s.revoked_at, s.expires_at, s.last_seen_at,
 		       a.expires_at,
 		       (owner.id IS NOT NULL AND owner.suspended = false),
 		       COALESCE(owner.email, ''),
@@ -77,7 +78,7 @@ func (v *AccessValidator) ValidateToken(ctx context.Context, token string) (auth
 		LEFT JOIN elitea_identity.token_project_binding AS binding ON binding.token_id = s.token_id
 		LEFT JOIN centry.project AS bound_project ON bound_project.id = binding.project_id
 		WHERE a.token_hash = $1`, HashSecret(token)).Scan(
-		&sessionID, &clientID, &userID, &tokenID, &revokedAt, &expiresAt, &lastSeenAt,
+		&sessionID, &clientID, &platform, &userID, &tokenID, &revokedAt, &expiresAt, &lastSeenAt,
 		&accessExpiresAt, &ownerActive, &email, &projectID, &boundProjectActive)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
@@ -114,6 +115,8 @@ func (v *AccessValidator) ValidateToken(ctx context.Context, token string) (auth
 		AuthType: "token",
 		// The one producer of NativeClientID: read from the session row.
 		NativeClientID: clientID,
+		// The client telemetry kind follows the session row, never a claim.
+		NativePlatform: platform,
 		CredentialKind: auth.CredentialKindNative,
 	}
 	if projectID != nil && *projectID > 0 {

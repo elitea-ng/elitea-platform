@@ -304,7 +304,18 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
       setCellFilter(null);
       setPage(0);
     }, [draftFilters]),
-    onRefresh: useCallback(() => setRefreshToken((previous) => previous + 1), []),
+    onRefresh: useCallback(() => {
+      // A relative preset ("30m", "Today") is re-run against the clock, so
+      // Refresh shows the rows written since and "Today" moves at midnight;
+      // a hand-picked range stays where it is (ADR-0058 E10.7).
+      const range = activePreset === null ? undefined : presetRange(activePreset, new Date());
+      if (range) {
+        const move = (previous: AuditDraftFilters) => ({ ...previous, dateFrom: range.from, dateTo: range.to });
+        setDraftFilters(move);
+        setAppliedFilters(move);
+      }
+      setRefreshToken((previous) => previous + 1);
+    }, [activePreset]),
     onTraceSelect: useCallback((traceId: string) => {
       setTraceFilter(traceId);
       setPage(0);

@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
@@ -543,7 +544,7 @@ func (h *Handler) settleInstall(ctx context.Context, projectID, appID int64) {
 		"project_id": projectID, "application_id": appID, "listing_id": held.ListingID,
 		"version_id": newer.VersionID, "listing_name": newer.ListingName, "version_name": newer.Name,
 	}
-	notifyAll := func(kind, text string) {
+	notifyAll := func(kind notifications.EventType, text string) {
 		meta := map[string]any{"message": text}
 		for k, v := range base {
 			meta[k] = v

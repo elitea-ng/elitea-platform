@@ -57,6 +57,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -67,9 +68,9 @@ import (
 // Notification event types of credential and access review. The web
 // client renders meta.message, so no client change is needed to show them.
 const (
-	CredentialStaleNotificationEventType    = "credential_stale"
-	CredentialRevokedNotificationEventType  = "credential_revoked_stale"
-	PermissionTrimmingNotificationEventType = "permission_trimming_candidates"
+	CredentialStaleNotificationEventType    = notifications.EventTypeCredentialStale
+	CredentialRevokedNotificationEventType  = notifications.EventTypeCredentialRevokedStale
+	PermissionTrimmingNotificationEventType = notifications.EventTypePermissionTrimmingCandidates
 )
 
 // Errors of the credential review store.
@@ -1318,7 +1319,7 @@ WHERE kind = $1 AND credential_id = $2`, string(credential.Kind), credential.Cre
 // notifyCredential writes one centry.notifications row to the
 // credential's owner (else the project's owner). The uuid is derived from
 // the credential and the flag time, so a retried pass does not repeat it.
-func (s *CredentialReview) notifyCredential(ctx context.Context, credential InventoryCredential, at time.Time, eventType, message string) bool {
+func (s *CredentialReview) notifyCredential(ctx context.Context, credential InventoryCredential, at time.Time, eventType notifications.EventType, message string) bool {
 	recipient := derefInt(credential.OwnerID)
 	project := derefInt(credential.ProjectID)
 	if recipient == 0 && project > 0 {
@@ -1340,7 +1341,7 @@ func (s *CredentialReview) notifyCredential(ctx context.Context, credential Inve
 // insertReviewNotification writes one notification. The uuid is supplied
 // (gen_random_uuid() is not the column default on a legacy-created
 // database: chat_mention_notification.go).
-func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key string, projectID, userID int64, eventType string, meta map[string]any) error {
+func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key string, projectID, userID int64, eventType notifications.EventType, meta map[string]any) error {
 	encoded, err := json.Marshal(meta)
 	if err != nil {
 		return err
@@ -1354,7 +1355,7 @@ SELECT COALESCE((SELECT id FROM centry.project WHERE owner_id = $1 ORDER BY id L
 	_, err = pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`, reviewNotificationUUID(key), int32(projectID), int32(userID), encoded, eventType)
+ON CONFLICT (uuid) DO NOTHING`, reviewNotificationUUID(key), int32(projectID), int32(userID), encoded, string(eventType))
 	return err
 }
 

@@ -1,4 +1,4 @@
--- 0322_security_signal_permissions.sql — the six permissions of the security
+-- 0327_security_signal_permissions.sql — the six permissions of the security
 -- signal ledger and the Security auditor's part of them (ADR-0058 decision 8,
 -- story E5.1, issue #2403).
 --
@@ -68,11 +68,11 @@ DECLARE
     has_seed      boolean;
     -- The seed row's seeded_by, declared here so that no grant statement
     -- below carries a dotted literal that is not a permission.
-    this_file     constant text := '0322_security_signal_permissions.sql';
+    this_file     constant text := '0327_security_signal_permissions.sql';
 BEGIN
     IF to_regclass('public.auth_core__role') IS NULL
        OR to_regclass('public.auth_core__role_permission') IS NULL THEN
-        RAISE NOTICE '0322: auth_core tables absent, no security permission to grant';
+        RAISE NOTICE '0327: auth_core tables absent, no security permission to grant';
         RETURN;
     END IF;
 
@@ -147,7 +147,7 @@ BEGIN
         WHERE role.mode = 'administration' AND role.id = found_role
         ON CONFLICT (role_id, permission) DO NOTHING;
     ELSE
-        RAISE NOTICE '0322: the administration role security_auditor already exists and is not built-in; it is left unchanged and gets no grant';
+        RAISE NOTICE '0327: the administration role security_auditor already exists and is not built-in; it is left unchanged and gets no grant';
     END IF;
 
     -- 6. legacyrbac reads the central grants only for a caller with no

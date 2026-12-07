@@ -34,7 +34,7 @@ var preRegistryDeclared = []string{
 
 // grantedToNoRole are registry names that no migration grants, added after
 // the registry and offered by the catalogue so that a role can be given them:
-// security.signals.reidentify (ADR-0058 decision 8, rule 5, shared 0322),
+// security.signals.reidentify (ADR-0058 decision 8, rule 5, shared 0327),
 // which only a super_admin adds, to a custom administration role.
 var grantedToNoRole = []string{"security.signals.reidentify"}
 

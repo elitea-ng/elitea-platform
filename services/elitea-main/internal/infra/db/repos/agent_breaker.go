@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runcaps"
@@ -41,7 +42,7 @@ import (
 // BreakerNotificationEventType is the notification an agent's owners and
 // the project admins get when the breaker stops the agent. The web client
 // renders meta.message.
-const BreakerNotificationEventType = "agent_breaker_tripped"
+const BreakerNotificationEventType = notifications.EventTypeAgentBreakerTripped
 
 // ActionBreakerTripped is the security audit action of a trip.
 const ActionBreakerTripped = "agent.breaker.tripped"

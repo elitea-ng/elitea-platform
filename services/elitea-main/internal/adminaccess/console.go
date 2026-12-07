@@ -163,7 +163,7 @@ var consoleItems = []ConsoleItem{
 	// two, three or five items as the pages merge.
 	// The Overview, Signals, Rules and Export pages of ADR-0058 as tabs of
 	// one item, under the console route /security/signals/. The signal
-	// reads (ADR-0058 E5.1, shared 0322) open it, as does the Export tab's
+	// reads (ADR-0058 E5.1, shared 0327) open it, as does the Export tab's
 	// entitlements.export.
 	later("security-signals", AreaSecurity, SecuritySignalsView, SecuritySignalsProjectView, EntitlementsExport),
 	consoleItem("audit-trail", AreaSecurity, ModelsAdminAuditTrailView),

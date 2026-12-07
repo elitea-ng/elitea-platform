@@ -253,6 +253,14 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		}
 	}
 
+	// The client telemetry enumerations (ADR-0058 §12, E9.1a).
+	if section.id == platformconfig.SectionClientTelemetry {
+		if reason := platformconfig.ValidateClientTelemetryValues(body.Values); reason != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+			return
+		}
+	}
+
 	// The worker egress allowlist's grammar (ADR-0044 decision 2).
 	if section.id == platformconfig.SectionWorkerEgress {
 		if reason := validateWorkerEgressValues(body.Values); reason != "" {
@@ -381,7 +389,9 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		})
 		return
 	}
-	if section.id == platformconfig.SectionNativeClientPolicy {
+	// The nativepolicy cache also holds the client_telemetry section, which
+	// every token response delivers per device kind.
+	if section.id == platformconfig.SectionNativeClientPolicy || section.id == platformconfig.SectionClientTelemetry {
 		h.invalidateNativeClientPolicy()
 	}
 	h.invalidateRunSafety(section.id)

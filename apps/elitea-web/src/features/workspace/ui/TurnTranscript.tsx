@@ -38,6 +38,7 @@ import { SteerMessage } from './SteerMessage';
 import { SubAgentLanes, type SubAgentAvatar } from './SubAgentLanes';
 import { DelegationNotices } from '@/shared/ui/delegation-notices';
 import { ThinkingBlock } from './ThinkingBlock';
+import { TurnBlockedNotices, turnBlockedNotices } from './TurnBlockedNotices';
 import { ToolProcessOutput } from './ToolProcessOutput';
 
 type ToolItem = Extract<TranscriptItem, { type: 'tool' }>;
@@ -256,8 +257,30 @@ function ToolOffer({ item, offer }: { item: ToolItem; offer: TurnTranscriptProps
  */
 const RETRYABLE = new Set(['model_gateway.incomplete_stream', 'model_gateway.unavailable', 'model_gateway.upstream_timeout', 'model_gateway.rate_limited']);
 
-/** The turn's error, with "Retry" when another try may mend it. Typed refusals show a refusal status instead of a generic error. */
+/** "Retry", when another try may mend the failure and the page offers it. */
+function retryAction(code: string, onRetry: (() => void) | undefined): React.JSX.Element | undefined {
+  if (onRetry === undefined || !RETRYABLE.has(code)) return undefined;
+  return (
+    <Button color="inherit" size="small" onClick={onRetry} data-testid="turn-error-retry">
+      {t('workspace.turnError.retry', 'Retry')}
+    </Button>
+  );
+}
+
+/**
+ * The turn's error, with "Retry" when another try may mend it. A refusal of a control shows its blocked notice
+ * (ADR-0058 decision 10) in place of the error; other typed refusals show a refusal status instead of a generic error.
+ */
 function TurnError({ error, onRetry }: { error: NonNullable<TurnView['error']>; onRetry?: (() => void) | undefined }): React.JSX.Element {
+  const notices = turnBlockedNotices(error);
+  if (notices.length > 0) {
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'flex-start' }}>
+        <TurnBlockedNotices notices={notices} />
+        {retryAction(error.code, onRetry)}
+      </Box>
+    );
+  }
   const classification = classifyRuntimeFailure(error.code);
   if (classification.kind === 'refusal') {
     const reason = error.message === error.code ? refusalFallbackMessage(classification.category) : error.message;
@@ -276,14 +299,8 @@ function TurnError({ error, onRetry }: { error: NonNullable<TurnView['error']>; 
       </Alert>
     );
   }
-  const action =
-    onRetry === undefined || !RETRYABLE.has(error.code) ? undefined : (
-      <Button color="inherit" size="small" onClick={onRetry} data-testid="turn-error-retry">
-        {t('workspace.turnError.retry', 'Retry')}
-      </Button>
-    );
   return (
-    <Alert severity="error" action={action}>
+    <Alert severity="error" action={retryAction(error.code, onRetry)}>
       {error.message}
     </Alert>
   );

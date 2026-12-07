@@ -1,6 +1,8 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
+import { recentSupportRef, supportRefOf } from '@/shared/api/supportRef';
 import { t } from '@/shared/i18n';
+import { handleCopy } from '@/shared/lib/clipboard';
 
 export interface AppErrorBoundaryProps {
   children: ReactNode;
@@ -8,6 +10,8 @@ export interface AppErrorBoundaryProps {
 
 interface AppErrorBoundaryState {
   error: Error | null;
+  /** Taken when the error is caught, so a later re-render keeps showing it. */
+  supportRef?: string | undefined;
 }
 
 /**
@@ -40,7 +44,11 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   state: AppErrorBoundaryState = { error: null };
 
   static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
-    return { error };
+    // The crash's own reference, else that of a request that failed just
+    // before it: a render that throws on a failed response no longer holds
+    // that response (ADR-0058 E8.13a). An older failure is not offered, so a
+    // crash unrelated to any request never points at an unrelated one.
+    return { error, supportRef: supportRefOf(error) ?? recentSupportRef() };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
@@ -54,7 +62,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   };
 
   override render(): ReactNode {
-    const { error } = this.state;
+    const { error, supportRef } = this.state;
     if (error !== null) {
       return (
         <main>
@@ -67,6 +75,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
               )}
             </p>
           </div>
+          {supportRef !== undefined && <SupportReferenceFallback supportRef={supportRef} />}
           <button type="button" onClick={this.handleReload}>
             {t('app.errorBoundary.reload', 'Reload')}
           </button>
@@ -75,4 +84,20 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     }
     return this.props.children;
   }
+}
+
+/** The reference, in the same plain markup as the rest of the fallback (no theme here). */
+function SupportReferenceFallback({ supportRef }: { readonly supportRef: string }): ReactNode {
+  return (
+    <section data-testid="error-boundary-support-ref">
+      <h2>{t('app.errorBoundary.supportDetails', 'Details for support')}</h2>
+      <p>
+        {t('app.errorBoundary.supportRef', 'Support reference: {{ref}}', { ref: supportRef })}
+      </p>
+      <p>{t('app.errorBoundary.supportHint', 'If this keeps happening, send this reference to your administrator.')}</p>
+      <button type="button" onClick={() => { void handleCopy(supportRef); }}>
+        {t('app.errorBoundary.copySupportRef', 'Copy reference')}
+      </button>
+    </section>
+  );
 }

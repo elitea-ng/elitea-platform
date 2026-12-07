@@ -10,7 +10,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { server } from '../../../test/setup';
-import { AnalyticsUserDetailed, dailyActivityPoints } from './AnalyticsUserDetailed';
+import { AnalyticsUserDetailed, dailyActivityPoints, presentSeries } from './AnalyticsUserDetailed';
 
 const BASE = '/api/v2';
 const RANGE = { dateFrom: '2026-07-20T00:00:00.000Z', dateTo: '2026-07-27T00:00:00.000Z' };
@@ -53,6 +53,13 @@ describe('dailyActivityPoints', () => {
 
   it('defaults every count field to 0 and the date to "" for rows missing them', () => {
     expect(dailyActivityPoints([{}])).toEqual([{ date: '', llm: 0, tool: 0, chat: 0, agent: 0 }]);
+  });
+});
+
+describe('presentSeries', () => {
+  it('draws only the series the server sent, so an unrecorded series is not a line at zero', () => {
+    expect([...presentSeries([{ date: '2026-07-20', llm: 3 }])]).toEqual(['llm']);
+    expect([...presentSeries([{ date: '2026-07-20', llm: 3, tool: 0 }])]).toEqual(['llm', 'tool']);
   });
 });
 
@@ -145,8 +152,8 @@ describe('AnalyticsUserDetailed', () => {
         HttpResponse.json({
           entity_name: 'a@x.com',
           kpis: ZERO_KPIS,
-          agents: [{ entity_name: 'Agent One', runs: 4 }],
-          tools: [{ tool_name: 'search', calls: 2 }],
+          agents: [{ application_id: '5', name: 'Agent One', run_count: 4, avg_duration_ms: 0, total_tokens: 0, error_rate: 0, priced: false }],
+          tools: [{ toolkit_id: '3', toolkit_name: '', tool_name: 'search', run_count: 2, error_count: 0, avg_duration_ms: 0, error_rate: 0 }],
           daily_usage: [],
         }),
       ),
@@ -166,10 +173,17 @@ describe('AnalyticsUserDetailed', () => {
     expect(queryByText('Models Used')).not.toBeInTheDocument();
   });
 
-  it('renders empty-state text for tools/agents when both are absent', async () => {
+  it('renders empty-state text for tools/agents when both are recorded and empty', async () => {
     server.use(
       http.get(DETAIL_URL, () =>
-        HttpResponse.json({ entity_name: 'a@x.com', kpis: ZERO_KPIS, agents: [], tools: [], daily_usage: [] }),
+        HttpResponse.json({
+          entity_name: 'a@x.com',
+          tool_dimension_available: true,
+          agent_dimension_available: true,
+          agents: [],
+          tools: [],
+          daily_usage: [],
+        }),
       ),
     );
     const { findByText, getByText } = renderScreen(
@@ -185,6 +199,58 @@ describe('AnalyticsUserDetailed', () => {
     await findByText('a@x.com');
     expect(getByText('No tool usage')).toBeInTheDocument();
     expect(getByText('No agent activity')).toBeInTheDocument();
+  });
+
+  it('says a dimension is not recorded instead of showing it as no activity (issue 2478)', async () => {
+    server.use(
+      http.get(DETAIL_URL, () =>
+        HttpResponse.json({
+          entity_name: 'a@x.com',
+          tool_dimension_available: false,
+          agent_dimension_available: false,
+          daily_usage: [{ date: '2026-07-20', llm: 500 }],
+        }),
+      ),
+    );
+    const { findByText, getByText, queryByText } = renderScreen(
+      <AnalyticsUserDetailed
+        projectId="7"
+        userId="u1"
+        userEmail="a@x.com"
+        dateFrom={RANGE.dateFrom}
+        dateTo={RANGE.dateTo}
+        onBack={() => {}}
+      />,
+    );
+    await findByText('a@x.com');
+    expect(getByText('Tool calls are not recorded for this period.')).toBeInTheDocument();
+    expect(getByText('Agent runs are not recorded for model calls in this period.')).toBeInTheDocument();
+    expect(queryByText('No tool usage')).not.toBeInTheDocument();
+    expect(queryByText('No agent activity')).not.toBeInTheDocument();
+  });
+
+  it('sends the screen date range with the detail request', async () => {
+    let asked: URL | undefined;
+    server.use(
+      http.get(DETAIL_URL, ({ request }) => {
+        asked = new URL(request.url);
+        return HttpResponse.json({ entity_name: 'a@x.com', daily_usage: [] });
+      }),
+    );
+    const { findByText } = renderScreen(
+      <AnalyticsUserDetailed
+        projectId="7"
+        userId="41"
+        userEmail="a@x.com"
+        dateFrom={RANGE.dateFrom}
+        dateTo={RANGE.dateTo}
+        onBack={() => {}}
+      />,
+    );
+    await findByText('a@x.com');
+    expect(asked?.searchParams.get('user_id')).toBe('41');
+    expect(asked?.searchParams.get('date_from')).toBe(RANGE.dateFrom);
+    expect(asked?.searchParams.get('date_to')).toBe(RANGE.dateTo);
   });
 
   it('calls onBack when the back button is clicked', async () => {

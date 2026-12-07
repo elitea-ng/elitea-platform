@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Box, Button, Typography } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
+import { supportRefOf } from '@/shared/api/supportRef';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
@@ -10,6 +11,8 @@ interface FailureReferenceProps {
   readonly code: string | undefined;
   readonly supportRef?: string | undefined;
   readonly executionId?: string | undefined;
+  /** The failure itself: a failed request's `X-Elitea-Support-Ref` (ADR-0058 E8.13a) wins over `supportRef`. */
+  readonly error?: unknown;
 }
 
 /** No code and no stored id (a client-side message): there is nothing a log lookup can use but the time. */
@@ -42,13 +45,13 @@ function safeIdentifier(value: string | undefined): string | undefined {
 }
 
 /** Copy public identifiers without copying conversation content or internal traces. */
-export function FailureReference({ messageId, code, supportRef, executionId }: FailureReferenceProps): ReactNode {
+export function FailureReference({ messageId, code, supportRef, executionId, error }: FailureReferenceProps): ReactNode {
   // The welcome message is a client-side placeholder (it carries the index run
   // history's failure as well): its id names nothing a server log could find.
   const trimmedMessageId = safeIdentifier(messageId);
   const realMessageId = trimmedMessageId && trimmedMessageId !== WELCOME_MESSAGE_ID ? trimmedMessageId : undefined;
   const realCode = safeIdentifier(code);
-  const realSupportRef = safeIdentifier(supportRef);
+  const realSupportRef = safeIdentifier(supportRefOf(error) ?? supportRef);
   const realExecutionId = safeIdentifier(executionId);
   const reference = [
     realCode ? `Error code: ${realCode}` : undefined,

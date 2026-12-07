@@ -5151,6 +5151,23 @@ export const getGetPlatformSettingsResponseMock = (
   moderation_enabled: faker.datatype.boolean(),
   mcp_enabled: faker.datatype.boolean(),
   support_chat_enabled: faker.datatype.boolean(),
+  client_telemetry: faker.helpers.arrayElement([
+    {
+      ...{
+        policy: faker.helpers.arrayElement([
+          "forbidden",
+          "default_off",
+          "default_on",
+          "required",
+        ] as const),
+        level: faker.helpers.arrayElement([
+          "errors",
+          "errors_and_performance",
+        ] as const),
+      },
+    },
+    undefined,
+  ]),
   mcp_in_menu_enabled: faker.helpers.arrayElement([
     faker.datatype.boolean(),
     undefined,
@@ -5545,27 +5562,17 @@ export const getListProjectUserActivityResponseMock =
     ],
   });
 
-export const getVerifyAuditChainResponseMock = (
-  overrideResponse: Partial<Extract<AuditChainVerification, object>> = {},
-): AuditChainVerification => ({
-  ok: faker.datatype.boolean(),
-  partition: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  from: faker.number.int(),
-  checked: faker.number.int(),
-  head_seq: faker.number.int(),
-  pruned_through: faker.number.int(),
-  truncated: faker.datatype.boolean(),
-  next_from: faker.helpers.arrayElement([faker.number.int(), null]),
-  unchained: faker.number.int(),
-  break: faker.helpers.arrayElement([
-    {
-      partition_seq: faker.number.int(),
-      row_id: faker.helpers.arrayElement([faker.number.int(), null]),
-      reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    },
-    null,
-  ]),
-  ...overrideResponse,
+export const getVerifyAuditChainResponseMock = (): AuditChainVerification => ({
+  ok: true,
+  partition: "0",
+  from: 1201,
+  checked: 5310,
+  head_seq: 6510,
+  pruned_through: 1200,
+  truncated: false,
+  next_from: null,
+  unchained: 42,
+  break: null,
 });
 
 export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>

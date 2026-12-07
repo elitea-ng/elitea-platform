@@ -77,7 +77,7 @@ const (
 	LegalHoldManage          = "legal_hold.manage"
 
 	// The security signal ledger (ADR-0058 decision 8, story E5.1, shared
-	// 0322). super_admin and admin hold the first five; the Security auditor
+	// 0327). super_admin and admin hold the first five; the Security auditor
 	// holds the two reads and RunsEvidenceRead. No built-in role holds
 	// SecuritySignalsReidentify (ungrantedByMigration): only a super_admin
 	// adds it, to a custom administration role.
@@ -88,7 +88,7 @@ const (
 	SecurityExportManage       = "security.export.manage"
 	SecuritySignalsReidentify  = "security.signals.reidentify"
 	// RunsEvidenceRead reads run step records (shared 0205 grants it to
-	// super_admin and admin; 0322 to the Security auditor).
+	// super_admin and admin; 0327 to the Security auditor).
 	RunsEvidenceRead = "runs.evidence.read"
 
 	// Platform.

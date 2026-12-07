@@ -48,6 +48,7 @@ import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { AuditChainVerify } from './AuditChainVerify';
 import { AuditHeatmap } from './AuditHeatmap';
 import { AuditSpanTable } from './AuditSpanTable';
 import { AuditTraceTable } from './AuditTraceTable';
@@ -90,6 +91,7 @@ export function AdminAuditTrail() {
             data-testid="admin-audit-search"
             sx={{ width: '20rem' }}
           />
+          <AuditChainVerify />
           {/*
             Active drill-downs, each removable. They are shown because they
             change what the tables below contain: a trace filter applied

@@ -15,6 +15,13 @@
 // An ignore without one, or past it, fails: an allowlist entry that outlives its
 // reason is how a scanner stops scanning.
 //
+// FETCH. The advisory database is fetched once by the workflow step before
+// this script (with a bounded retry). cargo-deny 0.20 has no check-only
+// `--disable-fetch`: its global `--offline` disables fetching the database AND
+// the crates. So each workspace first runs `cargo deny fetch index` (the crate
+// fetch `check` would have done online anyway), then `--offline check`, which
+// reads the database already on disk and never clones it again.
+//
 // Workspace crates carry no `license` field, so `-A unlicensed` is passed; the
 // licence allowlist then holds third-party crates only.
 
@@ -59,19 +66,44 @@ export function ignoreProblems(denyToml, today = new Date()) {
   return problems;
 }
 
-export function main({ root = ROOT, run = spawnSync, out = console.log, err = console.error, today = new Date() } = {}) {
+/**
+ * Where cargo-deny keeps the advisory databases when deny.toml names no
+ * `db-path` (it names none): `$CARGO_HOME/advisory-dbs`.
+ */
+export function advisoryDbDir(env = process.env) {
+  const cargoHome = env.CARGO_HOME || path.join(env.HOME || "", ".cargo");
+  return path.join(cargoHome, "advisory-dbs");
+}
+
+/** Whether a fetched advisory database is on disk under `dir`. */
+export function advisoryDbPresent(dir, readdir = fs.readdirSync) {
+  try {
+    return readdir(dir).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export function main({ root = ROOT, run = spawnSync, out = console.log, err = console.error, today = new Date(), dbPresent = () => advisoryDbPresent(advisoryDbDir()) } = {}) {
   const listing = run("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 });
   const { dirs, problems } = workspacesToScan(String(listing.stdout).split("\n").filter(Boolean));
   problems.push(...ignoreProblems(fs.readFileSync(path.join(root, "deny.toml"), "utf8"), today));
+  // Every check runs --offline, so the database must already be on disk.
+  if (!dbPresent()) problems.push(`no advisory database under ${advisoryDbDir()}: run \`cargo deny --manifest-path libs/rust/Cargo.toml fetch db\` first (the workflow's fetch step does)`);
   for (const p of problems) err(`::error::${p}`);
   if (problems.length) return 1;
   let failed = 0;
   for (const dir of dirs) {
     out(`::group::cargo deny ${dir}`);
-    const result = run("cargo", ["deny", "--manifest-path", `${dir}/Cargo.toml`, "--all-features", "check", "-A", "unlicensed", "--hide-inclusion-graph"], {
-      cwd: root,
-      stdio: "inherit",
-    });
+    // The crates (not the advisory database) are fetched online first; the
+    // check then runs --offline, so it reads the database the workflow fetched.
+    let result = run("cargo", ["deny", "--manifest-path", `${dir}/Cargo.toml`, "fetch", "index"], { cwd: root, stdio: "inherit" });
+    if (result.status === 0) {
+      result = run("cargo", ["deny", "--manifest-path", `${dir}/Cargo.toml`, "--all-features", "--offline", "check", "-A", "unlicensed", "--hide-inclusion-graph"], {
+        cwd: root,
+        stdio: "inherit",
+      });
+    }
     out("::endgroup::");
     if (result.status !== 0) {
       failed += 1;

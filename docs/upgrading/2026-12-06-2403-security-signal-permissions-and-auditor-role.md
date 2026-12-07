@@ -1,6 +1,6 @@
 # Access: security signal permissions and the Security auditor's signal reads (#2403, ADR-0058)
 
-**What changed.** Shared migration `0322_security_signal_permissions.sql` adds
+**What changed.** Shared migration `0327_security_signal_permissions.sql` adds
 six permissions and grants them as explicit rows:
 
 - `super_admin` and `admin` (administration mode): `security.signals.view`,

@@ -13,7 +13,7 @@ default = ["server", "telemetry"]
 # tonic, without TLS. Off, the crate is the socket binder and the cgroup
 # reader alone, for a sidecar that speaks another protocol over the socket
 # (elitea-doc-extractor: elitea.extract.v1) and must link no client at all.
-server = ["dep:elitea-engine-core", "dep:hyper-util", "dep:prost", "dep:protoc-bin-vendored", "dep:serde_json", "dep:tokio-stream", "dep:tonic", "dep:tonic-prost", "dep:tonic-prost-build", "dep:tower", "tokio/macros", "tokio/sync", "tokio/time"]
+server = ["dep:elitea-engine-core", "dep:elitea-trace-grpc", "dep:hyper-util", "dep:prost", "dep:protoc-bin-vendored", "dep:serde_json", "dep:tokio-stream", "dep:tonic", "dep:tonic-prost", "dep:tonic-prost-build", "dep:tower", "tokio/macros", "tokio/sync", "tokio/time"]
 # Span export over OTLP (`telemetry`): the OpenTelemetry SDK and its reqwest
 # 0.13 HTTP client. Off, a process has stderr log lines and nothing that can
 # open a network connection.
@@ -21,6 +21,9 @@ telemetry = ["dep:opentelemetry", "dep:opentelemetry-otlp", "dep:opentelemetry_s
 
 [dependencies]
 elitea-engine-core = { path = "../engine-core", optional = true }
+# The server's and the client's trace-context layer (`server`, ADR-0058 E8.6a2):
+# the OpenTelemetry API only, no exporter.
+elitea-trace-grpc = { path = "../trace-grpc", optional = true }
 # The client's connector over the socket (`client`, `healthcheck`).
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"], optional = true }
 prost = { version = "0.14.4", optional = true }

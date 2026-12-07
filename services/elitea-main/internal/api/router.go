@@ -2900,9 +2900,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithPrebuiltMCPCatalogue(prebuiltMCPStore, prebuiltMCPVault),
 					admin.WithIdentityProviders(identityProviderStore, prebuiltMCPVault),
 					admin.WithBranding(brandingResolver),
-					// A save of the native_client_policy section drops the
-					// one cached policy discovery, the token response and the
-					// 426 gate read.
+					// A save of the native_client_policy or client_telemetry
+					// section drops the one cached policy discovery, the token
+					// response and the 426 gate read.
 					admin.WithNativeClientPolicy(nativePolicy),
 					admin.WithSessionPolicyCache(cfg.SessionPolicyCache),
 					admin.WithRunCapsCache(cfg.RunCapsCache),

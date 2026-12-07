@@ -342,7 +342,7 @@ func TestVerifierNamesTheBrokenRow(t *testing.T) {
 	})
 	t.Run("a removed row", func(t *testing.T) {
 		var saved []any
-		values := make([]any, 22)
+		values := make([]any, 23) // every column of the ledger, trace_id (0323) included
 		pointers := make([]any, len(values))
 		for i := range values {
 			pointers[i] = &values[i]

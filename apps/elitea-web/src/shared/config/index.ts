@@ -10,6 +10,7 @@
 export { hasBackendCapability } from './backendCapabilities';
 export type { BackendCapability } from './backendCapabilities';
 export { getConfig } from './get-config';
+export { clientTraceContextEnabled } from './traceContext';
 export type { ConfigResult } from './get-config';
 export type { Config, ConfigKey, RequiredConfigKey } from './schema';
 export { MissingEnvPage } from './ui/MissingEnvPage';

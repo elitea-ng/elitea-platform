@@ -109,7 +109,7 @@ const (
 	// shared 0236).
 	ManageAgentWorkforce Capability = "manage_agent_workforce"
 	// ReadSecuritySignals reads security signals, of every project or of one
-	// (ADR-0058 decision 8, shared 0322).
+	// (ADR-0058 decision 8, shared 0327).
 	ReadSecuritySignals Capability = "read_security_signals"
 	// TriageSecuritySignals changes a signal's triage state and runs a
 	// response action.
@@ -216,7 +216,7 @@ var Capabilities = map[string][]Capability{
 	// Evidence.
 	"runs.evidence.read": {ReadRunEvidence},
 
-	// Security signals (ADR-0058 decision 8, shared 0322). Each is
+	// Security signals (ADR-0058 decision 8, shared 0327). Each is
 	// governance-relevant: a signal names people and what they did, and
 	// reidentify undoes the pseudonym that hides them.
 	adminaccess.SecuritySignalsView:        {ReadSecuritySignals},

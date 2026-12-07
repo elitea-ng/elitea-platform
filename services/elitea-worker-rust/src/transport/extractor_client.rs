@@ -40,6 +40,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
+use elitea_trace_grpc::TraceClient;
 use hyper_util::rt::TokioIo;
 use tokio::net::UnixStream;
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
@@ -359,7 +360,7 @@ impl ExtractorClient {
         if let Some(sidecar) = learned.as_ref() {
             return Ok(*sidecar);
         }
-        let mut client = DocumentExtractServiceClient::new(self.channel.clone());
+        let mut client = DocumentExtractServiceClient::new(TraceClient::new(self.channel.clone()));
         let answer = tokio::time::timeout(
             CAPABILITIES_TIMEOUT,
             client.capabilities(CapabilitiesRequest {}),
@@ -483,7 +484,9 @@ impl ExtractorClient {
             message: Some(extract_request::Message::Header(header)),
         })
         .chain(chunks);
-        let mut client = DocumentExtractServiceClient::new(self.channel.clone())
+        // The worker's own client span per document (ADR-0058 E8.5/E8.6a2);
+        // the extractor reads no trace context.
+        let mut client = DocumentExtractServiceClient::new(TraceClient::new(self.channel.clone()))
             .max_decoding_message_size(MAX_RESPONSE_BYTES);
         let call = client.extract(tokio_stream::iter(messages));
         let response = tokio::time::timeout(deadline, call)

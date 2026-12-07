@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
 
 // @MENTION NOTIFICATIONS (#977).
@@ -67,7 +69,7 @@ import (
 // ChatMentionNotificationEventType is the event type the web already resolves
 // to the conversation (`HREF_RESOLVERS.chat_user_mentioned`). Stated here
 // rather than invented: a new string would render as a blank notification.
-const ChatMentionNotificationEventType = "chat_user_mentioned"
+const ChatMentionNotificationEventType = notifications.EventTypeChatUserMentioned
 
 // MentionNotification is one row to write.
 type MentionNotification struct {
