@@ -6,7 +6,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runcaps"
 )
 
 // RunWallCapRepository cancels an agent run past the whole-run wall cap
@@ -52,10 +56,13 @@ WHERE j.execution_id = $1
   AND COALESCE(j.run_started_at, j.admitted_at)
       <= clock_timestamp() - ($3::bigint
           * CASE WHEN j.run_caps->>'override' = 'max_wall_seconds' THEN 2 ELSE 1 END
-          * interval '1 millisecond')`
+          * interval '1 millisecond')
+RETURNING COALESCE(j.resource_project_id, 0)`
 
 // EnforceWallCap cancels the run when it is past limit and reports whether
-// this call cancelled it. A limit of 0 or less is off.
+// this call cancelled it. A limit of 0 or less is off. The cancel and its
+// resource.cap_reached signal (ADR-0058 E3.7a, the safety signal hook)
+// commit together; a second call finds the run cancelled and adds nothing.
 func (r *RunWallCapRepository) EnforceWallCap(
 	ctx context.Context, executionID string, generation uint64, limit time.Duration,
 ) (bool, error) {
@@ -65,9 +72,25 @@ func (r *RunWallCapRepository) EnforceWallCap(
 	if executionID == "" || generation == 0 {
 		return false, errors.New("run wall cap: execution identity is required")
 	}
-	tag, err := r.pool.Exec(ctx, enforceWallCapSQL, executionID, int64(generation), limit.Milliseconds())
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("enforce the run wall cap: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	var projectID int64
+	err = tx.QueryRow(ctx, enforceWallCapSQL, executionID, int64(generation), limit.Milliseconds()).Scan(&projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("enforce the run wall cap: %w", err)
 	}
-	return tag.RowsAffected() == 1, nil
+	safety.RunCapStopHook(ctx, tx, safety.CapStop{
+		Source: safety.CapStopWallCap, ProjectID: projectID, ExecutionID: executionID,
+		Generation: generation, Cap: runcaps.MaxWallSeconds,
+	})
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("enforce the run wall cap: commit: %w", err)
+	}
+	return true, nil
 }

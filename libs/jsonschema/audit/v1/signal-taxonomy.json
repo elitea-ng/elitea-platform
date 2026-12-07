@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.10.0",
+  "taxonomy_version": "1.11.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -909,6 +909,23 @@
       "window_key": "dedup_key"
     },
     {
+      "type": "platform.kill_switch_selftest_failed",
+      "category": "platform",
+      "title": "Kill switch self-test failed",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": true,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
       "type": "platform.llm_route_changed",
       "category": "platform",
       "title": "Endpoint, credential or keyless identity of a global provider changed",
@@ -1001,8 +1018,8 @@
         }
       ],
       "floor": false,
-      "window_seconds": 60,
-      "window_key": "dedup_key"
+      "window_seconds": 0,
+      "no_coalesce": true
     },
     {
       "type": "resource.budget_exceeded",
@@ -1065,17 +1082,72 @@
       "category": "resource",
       "title": "Suspension started",
       "dispositions": [
-        "suspended"
+        "suspended",
+        "observed"
+      ],
+      "severity_attribute": "source",
+      "severity_attribute_values": [
+        "manual",
+        "breaker",
+        "certification",
+        "self_test",
+        "dismissal"
       ],
       "default_severity": [
         {
           "disposition": "suspended",
+          "value": "manual",
           "severity": "high"
+        },
+        {
+          "disposition": "observed",
+          "value": "manual",
+          "severity": "info"
+        },
+        {
+          "disposition": "suspended",
+          "value": "breaker",
+          "severity": "high"
+        },
+        {
+          "disposition": "observed",
+          "value": "breaker",
+          "severity": "info"
+        },
+        {
+          "disposition": "suspended",
+          "value": "certification",
+          "severity": "high"
+        },
+        {
+          "disposition": "observed",
+          "value": "certification",
+          "severity": "info"
+        },
+        {
+          "disposition": "suspended",
+          "value": "self_test",
+          "severity": "info"
+        },
+        {
+          "disposition": "observed",
+          "value": "self_test",
+          "severity": "info"
+        },
+        {
+          "disposition": "suspended",
+          "value": "dismissal",
+          "severity": "high"
+        },
+        {
+          "disposition": "observed",
+          "value": "dismissal",
+          "severity": "info"
         }
       ],
       "floor": false,
-      "window_seconds": 60,
-      "window_key": "dedup_key"
+      "window_seconds": 0,
+      "no_coalesce": true
     },
     {
       "type": "sandbox.resource_kill",

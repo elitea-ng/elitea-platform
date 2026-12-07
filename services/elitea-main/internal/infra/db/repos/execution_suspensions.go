@@ -327,6 +327,14 @@ RETURNING `+suspensionColumns,
 			return safety.Suspension{}, fmt.Errorf("record the cancelled runs: %w", err)
 		}
 	}
+	// resource.suspended, phase start (ADR-0058 E3.7c): after the insert and
+	// the cancel, in this transaction, under a savepoint. It covers every
+	// writer (the routes, the breaker, the recertification pass, the
+	// dismissal ladder, the self-test); a duplicate start returned above and
+	// signals nothing.
+	safety.RunSuspensionHook(ctx, tx, safety.SuspensionChange{
+		Phase: safety.SuspensionStart, Suspension: created, ActorID: s.ActorID,
+	})
 	return created, nil
 }
 
@@ -354,7 +362,9 @@ WHERE scope = $1 AND COALESCE(project_id, -1) = $2 AND COALESCE(scope_key, '') =
 	return found, nil
 }
 
-// ResumeSuspension stamps an active row.
+// ResumeSuspension stamps an active row. The stamp and its
+// resource.suspended signal (phase end, ADR-0058 E3.7c) commit together; a
+// row already resumed answers ErrNotActive and signals nothing.
 func (r *ExecutionSuspensionRepository) ResumeSuspension(
 	ctx context.Context, record safety.ResumeRecord,
 ) (safety.Suspension, error) {
@@ -362,7 +372,12 @@ func (r *ExecutionSuspensionRepository) ResumeSuspension(
 	if record.Reason != "" {
 		reason = &record.Reason
 	}
-	resumed, err := scanSuspension(r.pool.QueryRow(ctx, `
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return safety.Suspension{}, fmt.Errorf("resume suspension: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	resumed, err := scanSuspension(tx.QueryRow(ctx, `
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $2, resume_reason = $3
 WHERE id = $1 AND resumed_at IS NULL
@@ -382,7 +397,45 @@ RETURNING `+suspensionColumns, record.ID, record.ResumedBy, reason))
 		}
 		return safety.Suspension{}, fmt.Errorf("resume suspension: %w", err)
 	}
+	signalSuspensionEnd(ctx, tx, resumed, record.ResumedBy)
+	if err := tx.Commit(ctx); err != nil {
+		return safety.Suspension{}, fmt.Errorf("resume suspension: commit: %w", err)
+	}
 	return resumed, nil
+}
+
+// signalSuspensionEnds offers the resource.suspended end signal of each
+// suspension a writer other than ResumeSuspension resumed in tx (the
+// dismissal ladder, the recertification approval, the lapse-to-warn pass),
+// in that transaction. actorID is the person who resumed them, 0 for the
+// system. With no hook installed it reads nothing.
+func signalSuspensionEnds(ctx context.Context, tx pgx.Tx, ids []int64, actorID int64) error {
+	if len(ids) == 0 || !safety.SignalHookInstalled() {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT `+suspensionColumns+`
+FROM elitea_runtime.execution_suspensions WHERE id = ANY($1::bigint[]) ORDER BY id`, ids)
+	if err != nil {
+		return fmt.Errorf("read the resumed suspensions: %w", err)
+	}
+	resumed, err := collectSuspensions(rows)
+	if err != nil {
+		return err
+	}
+	for _, s := range resumed {
+		signalSuspensionEnd(ctx, tx, s, actorID)
+	}
+	return nil
+}
+
+// signalSuspensionEnd is the one place a suspension end is signalled
+// (resource.suspended, phase end): every writer that stamps resumed_at
+// calls it, or signalSuspensionEnds, in the stamp's transaction
+// (TestEverySuspensionResumeWriterSignalsTheEnd).
+func signalSuspensionEnd(ctx context.Context, tx pgx.Tx, s safety.Suspension, actorID int64) {
+	safety.RunSuspensionHook(ctx, tx, safety.SuspensionChange{
+		Phase: safety.SuspensionEnd, Suspension: s, ActorID: actorID,
+	})
 }
 
 // ApproveResume records the first person of a system-written two_person

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runcaps"
 )
 
@@ -105,10 +106,24 @@ WHERE agent.execution_id = $1
 
 // presentWorkerCapReached writes the cap's name on the agent response of a
 // run the worker stopped at a cap (a runtime failure Main mapped to
-// CAP_REACHED; persistCurrentAgentRuntimeTerminal wrote the code and text).
+// CAP_REACHED; persistCurrentAgentRuntimeTerminal wrote the code and text),
+// and offers the stop's resource.cap_reached signal (ADR-0058 E3.7a) to the
+// safety signal hook in the same transaction. The projection runs once per
+// output event (markOutputProjected), and the signal's event id is made
+// from the execution, the generation and the cap, so a replayed frame adds
+// no second signal.
 func presentWorkerCapReached(ctx context.Context, tx sqlExecutor, record outputRecord, cap string) error {
 	if !runcaps.Valid(cap) {
 		return nil
 	}
-	return presentCapReachedAgentResponse(ctx, tx, record, cap)
+	if err := presentCapReachedAgentResponse(ctx, tx, record, cap); err != nil {
+		return err
+	}
+	if signalTx, err := approvalTx(tx); err == nil {
+		safety.RunCapStopHook(ctx, signalTx, safety.CapStop{
+			Source: safety.CapStopWorker, ProjectID: record.ResourceProjectID, ExecutionID: record.ExecutionID,
+			Generation: record.Generation, Cap: cap,
+		})
+	}
+	return nil
 }

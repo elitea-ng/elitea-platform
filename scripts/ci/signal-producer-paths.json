@@ -9,6 +9,20 @@
         "services/elitea-llm-gateway/internal/signalpub/**",
         "services/elitea-llm-gateway/internal/guardrail/signal.go"
       ]
+    },
+    {
+      "name": "runtime-safety",
+      "note": "Rejected approvals, run cap stops, breaker trips, suspension starts and ends, and kill switch self-test failures (ADR-0058 E3.7a #2377, E3.7b #2378, E3.7c #2379); registered in the journey as runtime-safety (internal/securitysignal/signaltest/runtime_safety.go).",
+      "paths": [
+        "services/elitea-main/internal/securitysignal/runtime_safety_signals.go",
+        "services/elitea-main/internal/application/safety/signal_hook.go",
+        "services/elitea-main/internal/infra/db/repos/approval_ledger.go",
+        "services/elitea-main/internal/infra/db/repos/agent_breaker.go",
+        "services/elitea-main/internal/infra/db/repos/cap_reached_presentation.go",
+        "services/elitea-main/internal/infra/db/repos/run_wall_cap.go",
+        "services/elitea-main/internal/infra/db/repos/run_caps.go",
+        "services/elitea-main/internal/infra/db/repos/execution_suspensions.go"
+      ]
     }
   ]
 }
