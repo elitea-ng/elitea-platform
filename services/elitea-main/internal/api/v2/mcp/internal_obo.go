@@ -647,10 +647,10 @@ var endpointOperations = map[string]EndpointOperationPolicy{
 	"patch_elitea_core_skill":            {Class: OBOOpBuild},
 
 	// Internal project context & drafts
-	"get_prompt_lib_project-context":             {Class: OBOOpRead},
-	"put_prompt_lib_project-context":             {Class: OBOOpBuild},
-	"delete_prompt_lib_project-context":          {Class: OBOOpBuild},
-	"post_prompt_lib_generate_skill_draft":       {Class: OBOOpBuild},
+	"get_prompt_lib_project-context":                 {Class: OBOOpRead},
+	"put_prompt_lib_project-context":                 {Class: OBOOpBuild},
+	"delete_prompt_lib_project-context":              {Class: OBOOpBuild},
+	"post_prompt_lib_generate_skill_draft":           {Class: OBOOpBuild},
 	"post_prompt_lib_generate_project_context_draft": {Class: OBOOpBuild},
 
 	// Internal toolkits & configurations

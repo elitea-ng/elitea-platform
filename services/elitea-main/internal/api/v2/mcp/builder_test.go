@@ -520,7 +520,7 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 		t.Fatalf("expected ready update proposal, got %+v", goodMap)
 	}
 	applyRes := resultOf(t, postWithSession(
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+goodMap["changeset_id"].(string)+`"}}}` , nil))
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+goodMap["changeset_id"].(string)+`"}}}`, nil))
 	isErrApply, applyMap := decodeBuilderResultText(t, applyRes)
 	if isErrApply || applyMap["backup_version_id"] == nil {
 		t.Fatalf("expected apply with backup_version_id, got %+v", applyMap)

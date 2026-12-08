@@ -604,9 +604,9 @@ WHERE id IN (
 
 func scanChangesetRow(row pgx.Row) (BuilderChangeset, error) {
 	var (
-		cs         BuilderChangeset
-		beforeRaw  []byte
-		afterRaw   []byte
+		cs        BuilderChangeset
+		beforeRaw []byte
+		afterRaw  []byte
 	)
 	err := row.Scan(
 		&cs.ID, &cs.ProjectID, &cs.UserID, &cs.Fingerprint, &cs.EntityType, &cs.Op,

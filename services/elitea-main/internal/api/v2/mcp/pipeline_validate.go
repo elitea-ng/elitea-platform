@@ -20,14 +20,14 @@ import (
 )
 
 const (
-	maxPipelineStateKeys         = 256
-	maxPipelineStaticInterrupts  = 128
-	maxPipelineTemplateBytes     = 64 * 1024
-	maxValidationErrorsReported  = 32
-	maxValidationWarnings        = 16
-	maxValidationMessageRunes    = 240
-	maxBatchNodesPerCall         = 16
-	maxPipelineNodeSnippetBytes  = 64 * 1024
+	maxPipelineStateKeys        = 256
+	maxPipelineStaticInterrupts = 128
+	maxPipelineTemplateBytes    = 64 * 1024
+	maxValidationErrorsReported = 32
+	maxValidationWarnings       = 16
+	maxValidationMessageRunes   = 240
+	maxBatchNodesPerCall        = 16
+	maxPipelineNodeSnippetBytes = 64 * 1024
 )
 
 var (
@@ -949,6 +949,7 @@ func validateSingleNodeSemantics(
 		validateNodeInputMapping(nodeID, node["input_mapping"], false, knownVars, report)
 	case "llm":
 		validateNodeInputMapping(nodeID, node["input_mapping"], false, knownVars, report)
+		validateAllowedInputMappingKeys(nodeID, node["input_mapping"], allowedLLMInputMappingKeys, "R_LLM_INPUT_MAPPING_KEY", "Use only allowed LLM input_mapping keys: system, task, chat_history, messages (use 'task' instead of 'prompt').", report)
 	case "code":
 		lang, _ := node["language"].(string)
 		codeSrc := extractCodeSourceString(node["code"], knownVars, nodeID, report)
@@ -1086,6 +1087,7 @@ func validateSingleNodeSemantics(
 			report.addError("R_PRINTER_TRANSITION", nodeID, "transition", fmt.Sprintf("printer node %q requires 'transition'", nodeID), "")
 		}
 		validateNodeInputMapping(nodeID, node["input_mapping"], false, knownVars, report)
+		validateAllowedInputMappingKeys(nodeID, node["input_mapping"], allowedPrinterInputMappingKeys, "R_PRINTER_INPUT_MAPPING_KEY", "Printer node input_mapping only supports key 'printer'.", report)
 	}
 
 	// Check transition target (for non-router/decision/hitl nodes).
@@ -1117,6 +1119,35 @@ func validateSingleNodeSemantics(
 				report.addError("R_OVERWRITE_CHANNEL", nodeID, "output", fmt.Sprintf("node %q writes %q which has reducer %q; fan-out children and shaping/parallel nodes require overwrite channels", nodeID, key, red), "Remove reducer or use a separate overwrite state key.")
 			}
 		}
+	}
+}
+
+var (
+	allowedLLMInputMappingKeys = map[string]bool{
+		"system":       true,
+		"task":         true,
+		"chat_history": true,
+		"messages":     true,
+	}
+	allowedPrinterInputMappingKeys = map[string]bool{
+		"printer": true,
+	}
+)
+
+func validateAllowedInputMappingKeys(nodeID string, raw any, allowed map[string]bool, rule, suggestion string, report *PipelineValidationReport) {
+	mapping, ok := raw.(map[string]any)
+	if !ok || len(mapping) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(mapping))
+	for k := range mapping {
+		if !allowed[k] {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		report.addError(rule, nodeID, "input_mapping."+k, fmt.Sprintf("node %q input_mapping key %q is not supported", nodeID, k), suggestion)
 	}
 }
 

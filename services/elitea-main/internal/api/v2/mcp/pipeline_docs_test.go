@@ -137,6 +137,19 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 	if !valReport.OK {
 		t.Fatalf("example:etl must pass ValidatePipelineYAML, got errors: %+v", valReport.Errors)
 	}
+	if strings.Contains(etlBody, "prompt:") || !strings.Contains(etlBody, "task:") {
+		t.Fatalf("example:etl llm node must use task: rather than prompt:, got:\n%s", etlBody)
+	}
+
+	// Ensure node:llm uses task: (not prompt:) and node:printer uses printer: (not text:).
+	llmDoc, okLLM := lookupPipelineDoc("node:llm")
+	if !okLLM || strings.Contains(llmDoc.Body, "prompt:") || !strings.Contains(llmDoc.Body, "task:") {
+		t.Fatalf("node:llm doc must show task: rather than prompt:, got:\n%s", llmDoc.Body)
+	}
+	printerDoc, okPrinter := lookupPipelineDoc("node:printer")
+	if !okPrinter || strings.Contains(printerDoc.Body, "text:") || !strings.Contains(printerDoc.Body, "printer:") {
+		t.Fatalf("node:printer doc must show printer: rather than text:, got:\n%s", printerDoc.Body)
+	}
 
 	// 6. Zero pipeline schema injected on non-pipeline turns (builder_find playbook & overview).
 	if overview, _, ok := lookupBuilderRef("overview"); !ok || strings.Contains(overview.Body, "input_mapping") || strings.Contains(overview.Body, "split_out") {

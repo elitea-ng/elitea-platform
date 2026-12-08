@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -1276,6 +1278,10 @@ func (h *Handler) executeSavePipeline(
 	}
 	sess = swapped
 
+	linkedAgents, linkWarnings := h.linkPipelineReferencedAgents(
+		execCtx, projectID, actorID, actorPermissions, savedAppID, savedVerID, doc.Nodes,
+	)
+
 	resp := map[string]any{
 		"status":              "saved",
 		"mode":                mode,
@@ -1289,7 +1295,133 @@ func (h *Handler) executeSavePipeline(
 	if backupVersionID != nil {
 		resp["backup_version_id"] = backupVersionID
 	}
+	if len(linkedAgents) > 0 {
+		resp["linked_agents"] = linkedAgents
+	}
+	if len(linkWarnings) > 0 {
+		resp["link_warnings"] = linkWarnings
+	}
 	return jsonExecution(http.StatusOK, resp)
+}
+
+func (h *Handler) linkPipelineReferencedAgents(
+	ctx context.Context,
+	projectID, actorID int64,
+	actorPermissions []string,
+	savedAppID, savedVerID int64,
+	nodes []map[string]any,
+) ([]string, []string) {
+	if savedAppID <= 0 || savedVerID <= 0 || h.internalApplications == nil {
+		return nil, nil
+	}
+	aliasSet := make(map[string]struct{})
+	for _, node := range nodes {
+		nt, _ := node["type"].(string)
+		if nt != "agent" {
+			continue
+		}
+		if alias, _ := node["tool"].(string); strings.TrimSpace(alias) != "" {
+			aliasSet[strings.TrimSpace(alias)] = struct{}{}
+		}
+	}
+	if len(aliasSet) == 0 {
+		return nil, nil
+	}
+	aliases := make([]string, 0, len(aliasSet))
+	for alias := range aliasSet {
+		aliases = append(aliases, alias)
+	}
+	sort.Strings(aliases)
+
+	const linkPerm = "models.applications.application_relation.patch"
+	if !hasAllPermissions(actorPermissions, linkPerm) {
+		return nil, []string{fmt.Sprintf("skipped linking agent node(s) %s: missing %s", strings.Join(aliases, ", "), linkPerm)}
+	}
+	if allowed, permErr := h.hasPermissionsForActor(ctx, projectID, actorID, linkPerm); permErr != nil || !allowed {
+		return nil, []string{fmt.Sprintf("skipped linking agent node(s) %s: %s refused", strings.Join(aliases, ", "), linkPerm)}
+	}
+
+	var linked, warnings []string
+	for _, alias := range aliases {
+		childAppID, childVerID, alreadyLinked, lookupErr := h.resolveProjectAgentVersionForLink(ctx, projectID, savedAppID, savedVerID, alias)
+		if lookupErr != nil {
+			warnings = append(warnings, truncateUTF8(fmt.Sprintf("failed resolving agent %q for linking: %v", alias, lookupErr), maxValidationMessageRunes))
+			continue
+		}
+		if alreadyLinked {
+			linked = append(linked, alias)
+			continue
+		}
+		if childAppID <= 0 || childVerID <= 0 {
+			warnings = append(warnings, truncateUTF8(fmt.Sprintf("referenced agent %q was not found in project to link", alias), maxValidationMessageRunes))
+			continue
+		}
+		res, execErr := h.internalApplications.Execute(ctx, projectID, actorID, internalUpdateAgentRelation, map[string]any{
+			"application_id":    childAppID,
+			"version_id":        childVerID,
+			"entity_id":         savedAppID,
+			"entity_version_id": savedVerID,
+			"has_relation":      true,
+		})
+		if execErr != nil || res.status >= http.StatusBadRequest {
+			warnings = append(warnings, truncateUTF8(fmt.Sprintf("failed linking agent %q (app=%d ver=%d): status=%d err=%v", alias, childAppID, childVerID, res.status, execErr), maxValidationMessageRunes))
+			continue
+		}
+		linked = append(linked, alias)
+	}
+	return linked, warnings
+}
+
+func (h *Handler) resolveProjectAgentVersionForLink(
+	ctx context.Context,
+	projectID, parentAppID, parentVerID int64,
+	alias string,
+) (int64, int64, bool, error) {
+	if h.pipelineAgentLookup != nil {
+		return h.pipelineAgentLookup(ctx, projectID, parentAppID, parentVerID, alias)
+	}
+	if h.pool == nil {
+		return 0, 0, false, nil
+	}
+	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+	if !ok {
+		return 0, 0, false, errors.New("invalid project id")
+	}
+	var marker int
+	checkQ := fmt.Sprintf(`
+		SELECT 1
+		FROM %[1]s.entity_tool_mapping etm
+		JOIN %[1]s.elitea_tools t ON t.id = etm.tool_id
+		WHERE etm.entity_version_id = $1
+		  AND etm.entity_type IN ('agent', 'application')
+		  AND t.type = 'application'
+		  AND t.name = $2
+		LIMIT 1`, schema)
+	err := h.pool.QueryRow(ctx, checkQ, parentVerID, alias).Scan(&marker)
+	if err == nil {
+		return 0, 0, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, false, err
+	}
+
+	var childAppID, childVerID int64
+	resolveQ := fmt.Sprintf(`
+		SELECT a.id, v.id
+		FROM %[1]s.applications a
+		JOIN %[1]s.application_versions v ON v.application_id = a.id
+		WHERE a.name = $1
+		  AND a.id <> $2
+		ORDER BY (v.status = 'published') DESC, v.id DESC
+		LIMIT 1`, schema)
+	err = h.pool.QueryRow(ctx, resolveQ, alias, parentAppID).Scan(&childAppID, &childVerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, err
+	}
+	return childAppID, childVerID, false, nil
 }
 
 func (h *Handler) executeRunPipeline(

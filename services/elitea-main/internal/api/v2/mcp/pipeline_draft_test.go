@@ -54,6 +54,7 @@ type stubPipelineAppExecutor struct {
 	created      []map[string]any
 	patched      []map[string]any
 	newVersions  []map[string]any
+	relations    []map[string]any
 	instructions string
 	agentTypes   map[int64]string
 }
@@ -118,6 +119,13 @@ func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ int64, _ int64, o
 			"id":         int64(802),
 			"name":       args["name"],
 			"agent_type": "pipeline",
+		})
+	case internalUpdateAgentRelation:
+		s.relations = append(s.relations, args)
+		return jsonExecution(http.StatusCreated, map[string]any{
+			"application_id": args["application_id"],
+			"version_id":     args["version_id"],
+			"has_relation":   args["has_relation"],
 		})
 	default:
 		return jsonExecution(http.StatusOK, map[string]any{"ok": true})
@@ -242,7 +250,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 				"id":   "enrich_item",
 				"type": "llm",
 				"input_mapping": map[string]any{
-					"prompt": map[string]any{"type": "fstring", "value": "Process {item}"},
+					"task": map[string]any{"type": "fstring", "value": "Process {item}"},
 				},
 				"input":  []any{"item"},
 				"output": []any{"summary"},
@@ -489,7 +497,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		{"jinja_undeclared_var", map[string]any{"id": "n1", "type": "router", "condition": "{% if missing_var %}END{% else %}END{% endif %}", "routes": []any{}}},
 		{"jinja_filter_arg_undeclared_var", map[string]any{"id": "n1", "type": "state_modifier", "template": "{{ query | default(undeclared_fallback) }}", "output": []any{"query"}}},
 		{"jinja_filter_trailing_clause_undeclared_var", map[string]any{"id": "n1", "type": "router", "condition": "{% if query | length > undeclared_limit %}END{% else %}END{% endif %}", "routes": []any{}}},
-		{"fstring_undeclared_var", map[string]any{"id": "n1", "type": "llm", "input_mapping": map[string]any{"prompt": map[string]any{"type": "fstring", "value": "Hi {ghost_var}"}}}},
+		{"fstring_undeclared_var", map[string]any{"id": "n1", "type": "llm", "input_mapping": map[string]any{"task": map[string]any{"type": "fstring", "value": "Hi {ghost_var}"}}}},
 		{"code_unbalanced_brace", map[string]any{"id": "n1", "type": "code", "language": "python", "code": map[string]any{"type": "fixed", "value": "def f():\n  x = (1 + 2"}}},
 		{"hallucinated_toolkit", map[string]any{"id": "n1", "type": "toolkit", "toolkit_name": "fake_github", "tool": "list_issues"}},
 		{"hallucinated_agent", map[string]any{"id": "n1", "type": "agent", "tool": "NonExistentAgent", "input_mapping": map[string]any{"task": map[string]any{"type": "variable", "value": "query"}}}},
@@ -882,6 +890,180 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 	}
 	if saveRes["application_id"] != float64(701) || saveRes["version_id"] != float64(801) {
 		t.Fatalf("expected numeric application_id=701 and version_id=801 from string IDs, got %+v", saveRes)
+	}
+}
+
+func TestValidatePipelineYAML_RejectsDisallowedInputMappingKeys(t *testing.T) {
+	badLLM := `
+state:
+  input: str
+  out: str
+entry_point: step1
+nodes:
+  - id: step1
+    type: llm
+    input_mapping:
+      prompt: { type: fstring, value: "Classify {input}" }
+    input: [input]
+    output: [out]
+    transition: END
+`
+	rLLM := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "bad-llm", "chat", badLLM)
+	if rLLM.OK || len(rLLM.Errors) == 0 || rLLM.Errors[0].Rule != "R_LLM_INPUT_MAPPING_KEY" {
+		t.Fatalf("expected R_LLM_INPUT_MAPPING_KEY for llm prompt key, got %+v", rLLM)
+	}
+
+	goodLLM := `
+state:
+  input: str
+  out: str
+entry_point: step1
+nodes:
+  - id: step1
+    type: llm
+    input_mapping:
+      system: { type: fixed, value: "sys" }
+      task: { type: fstring, value: "Classify {input}" }
+    input: [input]
+    output: [out]
+    transition: END
+`
+	if rGood := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-llm", "chat", goodLLM); !rGood.OK {
+		t.Fatalf("expected allowed llm input_mapping keys to pass, got %+v", rGood.Errors)
+	}
+
+	badPrinter := `
+state:
+  summary: str
+entry_point: show
+nodes:
+  - id: show
+    type: printer
+    input_mapping:
+      text: { type: variable, value: summary }
+    transition: END
+`
+	rPrinter := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "bad-printer", "chat", badPrinter)
+	if rPrinter.OK || len(rPrinter.Errors) == 0 || rPrinter.Errors[0].Rule != "R_PRINTER_INPUT_MAPPING_KEY" {
+		t.Fatalf("expected R_PRINTER_INPUT_MAPPING_KEY for printer text key, got %+v", rPrinter)
+	}
+
+	goodPrinter := `
+state:
+  summary: str
+entry_point: show
+nodes:
+  - id: show
+    type: printer
+    input_mapping:
+      printer: { type: variable, value: summary }
+    transition: END
+`
+	if rGoodP := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-printer", "chat", goodPrinter); !rGoodP.OK {
+		t.Fatalf("expected printer key to pass, got %+v", rGoodP.Errors)
+	}
+}
+
+func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
+	setup := func(withRelPerm bool) (*stubPipelineAppExecutor, map[string]any, bool) {
+		t.Helper()
+		draftStore := NewMemoryPipelineDraftStore()
+		csStore := NewMemoryBuilderChangesetStore()
+		apps := &stubPipelineAppExecutor{
+			apps: []map[string]any{{"id": int64(1), "name": "w3a-saved-analyst", "agent_type": "agent"}},
+		}
+		actorPerms := []string{
+			"models.applications.applications.list",
+			"models.applications.application.details",
+			"models.applications.applications.create",
+			"models.applications.versions.create",
+			"models.applications.version.update",
+		}
+		if withRelPerm {
+			actorPerms = append(actorPerms, "models.applications.application_relation.patch")
+		}
+		perms := &rolePermissionResolver{permsByUser: map[string][]string{"41": actorPerms}}
+		h := NewHandler(nil, nil, &stubPipelineStartUseCase{}, perms,
+			WithPipelineDraftStore(draftStore),
+			WithBuilderChangesetStore(csStore),
+		)
+		h.internalApplications = apps
+		h.pipelineAgentLookup = func(_ context.Context, projectID, parentAppID, parentVerID int64, alias string) (int64, int64, bool, error) {
+			if projectID == 7 && parentAppID == 701 && parentVerID == 801 && alias == "w3a-saved-analyst" {
+				return 11, 22, false, nil
+			}
+			return 0, 0, false, nil
+		}
+
+		r := chi.NewRouter()
+		r.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+			})
+		})
+		r.Post("/app/{projectID}/mcp/*", h.Endpoint)
+
+		call := func(name string, args map[string]any) (bool, map[string]any) {
+			b, _ := json.Marshal(map[string]any{
+				"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+				"params": map[string]any{"name": name, "arguments": args},
+			})
+			return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(b))))
+		}
+
+		_, initRes := call("draft_pipeline_init", map[string]any{
+			"name":  "LinkedAgentPipe",
+			"state": map[string]any{"input": "str", "out": "str"},
+		})
+		draftID := initRes["draft_id"].(string)
+		if isErrN, resN := call("add_or_update_nodes", map[string]any{
+			"draft_id": draftID, "expected_revision": 1,
+			"nodes": []any{map[string]any{
+				"id": "call_analyst", "type": "agent", "tool": "w3a-saved-analyst",
+				"input":         []any{"input"},
+				"input_mapping": map[string]any{"task": map[string]any{"type": "variable", "value": "input"}},
+				"output":        []any{"out"},
+			}},
+		}); isErrN {
+			t.Fatalf("add_or_update_nodes failed: %+v", resN)
+		}
+		if isErrC, resC := call("connect_edges", map[string]any{
+			"draft_id": draftID, "expected_revision": 2, "entry_point": "call_analyst",
+			"edges": []any{map[string]any{"from": "call_analyst", "to": "END", "kind": "transition"}},
+		}); isErrC {
+			t.Fatalf("connect_edges failed: %+v", resC)
+		}
+		isErrS, resS := call("save_pipeline", map[string]any{"draft_id": draftID, "expected_revision": 3, "mode": "create"})
+		return apps, resS, isErrS
+	}
+
+	appsWithPerm, resWithPerm, errWithPerm := setup(true)
+	if errWithPerm || resWithPerm["status"] != "saved" {
+		t.Fatalf("expected save_pipeline success with perm, got isErr=%v %+v", errWithPerm, resWithPerm)
+	}
+	if len(appsWithPerm.relations) != 1 {
+		t.Fatalf("expected 1 internalUpdateAgentRelation call, got %+v", appsWithPerm.relations)
+	}
+	rel := appsWithPerm.relations[0]
+	if rel["application_id"] != int64(11) || rel["version_id"] != int64(22) ||
+		rel["entity_id"] != int64(701) || rel["entity_version_id"] != int64(801) || rel["has_relation"] != true {
+		t.Fatalf("unexpected relation args: %+v", rel)
+	}
+	linked, _ := resWithPerm["linked_agents"].([]any)
+	if len(linked) != 1 || linked[0] != "w3a-saved-analyst" {
+		t.Fatalf("expected linked_agents=[w3a-saved-analyst], got %+v", resWithPerm)
+	}
+
+	appsNoPerm, resNoPerm, errNoPerm := setup(false)
+	if errNoPerm || resNoPerm["status"] != "saved" {
+		t.Fatalf("expected save_pipeline success without relation perm, got isErr=%v %+v", errNoPerm, resNoPerm)
+	}
+	if len(appsNoPerm.relations) != 0 {
+		t.Fatalf("expected fail-closed no relation calls when permission missing, got %+v", appsNoPerm.relations)
+	}
+	warnings, _ := resNoPerm["link_warnings"].([]any)
+	if len(warnings) == 0 {
+		t.Fatalf("expected link_warnings when relation permission missing, got %+v", resNoPerm)
 	}
 }
 

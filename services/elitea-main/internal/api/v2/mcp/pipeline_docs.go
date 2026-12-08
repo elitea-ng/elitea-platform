@@ -49,7 +49,7 @@ type pipelineNodeSpecDoc struct {
 var pipelineNodeDocs = map[string]pipelineNodeSpecDoc{
 	"agent": {
 		Summary:  "Invoke a saved agent or sub-pipeline as a node.",
-		Required: "id, type: agent, tool (attached alias), input_mapping ({task: {type, value}, ...})",
+		Required: "id, type: agent, tool (existing project agent/pipeline name; save_pipeline auto-links matching agents when permitted), input_mapping ({task: {type, value}, ...})",
 		Optional: "input, output, transition",
 		YAML: `- id: research
   type: agent
@@ -151,11 +151,11 @@ var pipelineNodeDocs = map[string]pipelineNodeSpecDoc{
 	"llm": {
 		Summary:  "Invoke an LLM step with optional tool_names and structured output.",
 		Required: "id, type: llm",
-		Optional: "input_mapping, input, output, tool_names ({<toolkit>: [<tool>]}), structured_output, output_contract, tool_execution_timeout, transition, settings",
+		Optional: "input_mapping (allowed keys: system, task, chat_history, messages), input, output, tool_names ({<toolkit>: [<tool>]}), structured_output, output_contract, tool_execution_timeout, transition, settings",
 		YAML: `- id: summarize
   type: llm
   input_mapping:
-    prompt: { type: fstring, value: "Summarize: {items}" }
+    task: { type: fstring, value: "Summarize: {items}" }
   input: [items]
   output: [summary]
   transition: END`,
@@ -212,11 +212,11 @@ var pipelineNodeDocs = map[string]pipelineNodeSpecDoc{
 		Summary:    "Deprecated static pause/output node; prefer hitl or state output.",
 		Deprecated: true,
 		Required:   "id, type: printer, transition (<node_id>|END)",
-		Optional:   "input_mapping, final_message",
+		Optional:   "input_mapping (allowed key: printer), final_message",
 		YAML: `- id: show_preview
   type: printer
   input_mapping:
-    text: { type: variable, value: summary }
+    printer: { type: variable, value: summary }
   final_message: "Review output and continue."
   transition: END`,
 	},
@@ -362,7 +362,7 @@ nodes:
   - id: enrich_item
     type: llm
     input_mapping:
-      prompt: { type: fstring, value: "Classify order: {item}" }
+      task: { type: fstring, value: "Classify order: {item}" }
     input: [item]
     output: [enriched_row]
   - id: enrich_map
