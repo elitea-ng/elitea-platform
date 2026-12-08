@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { conversationApi } from '@/entities/conversation';
 import { useUpdateParticipantSettingsMutation } from '@/entities/participant';
+import { useListModelsQuery, type ConfigModel } from '@/shared/api/configurationsApi';
+import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { DEFAULT_MAX_TOKENS, DEFAULT_STEPS_LIMIT, DEFAULT_TEMPERATURE } from '@/shared/lib/constants';
 import type { ChatBoxProps } from '@/widgets/chat-box';
 
@@ -26,11 +28,14 @@ export interface UseChatModelSettingsParams {
   readonly activeConversation: ActiveConversation;
   readonly projectId: string | number | undefined;
   readonly userId: string | undefined;
+  readonly onError?: (message: string) => void;
 }
 
 export interface UseChatModelSettingsResult {
   readonly settings: Readonly<Record<string, unknown>>;
   readonly onSetSettings: (settings: Readonly<Record<string, unknown>>) => void;
+  readonly error: string | undefined;
+  readonly clearError: () => void;
 }
 
 function participantsOf(conversation: ActiveConversation): readonly ParticipantWire[] {
@@ -74,16 +79,78 @@ function positiveProjectId(value: unknown): number | undefined {
  * (UI-PD-2). The send path now takes the project from the resolved default
  * model instead (`resolveSendLlmSettings`).
  */
+interface ResolvedCatalogModel {
+  readonly resolved: ConfigModel | undefined;
+  readonly retired: boolean;
+}
+
+function resolveCatalogModel(
+  items: readonly ConfigModel[],
+  persisted: Readonly<Record<string, unknown>>,
+  projectId: string | number | undefined,
+): ResolvedCatalogModel {
+  if (items.length === 0) return { resolved: undefined, retired: false };
+  const configuredName = persisted['model_name'];
+  const defaultModel = items.find((m) => m.default) ?? items[0];
+  if (typeof configuredName !== 'string' || configuredName === '') {
+    return { resolved: defaultModel, retired: false };
+  }
+  const configuredProject = persisted['model_project_id'];
+  const named = items.filter((m) => m.name === configuredName);
+  if (named.length === 0) {
+    return { resolved: defaultModel, retired: true };
+  }
+  if (configuredProject != null && (typeof configuredProject === 'string' || typeof configuredProject === 'number')) {
+    return { resolved: named.find((m) => String(m.project_id) === String(configuredProject)), retired: false };
+  }
+  const own = projectId === undefined ? undefined : named.find((m) => String(m.project_id) === String(projectId));
+  return { resolved: own ?? named[0], retired: false };
+}
+
+function withoutKeys(
+  record: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
+): Record<string, unknown> {
+  const copy: Record<string, unknown> = { ...record };
+  for (const key of keys) delete copy[key];
+  return copy;
+}
+
+function hasNonEmptyReasoningEffort(settings: Readonly<Record<string, unknown>>): boolean {
+  const effort = settings['reasoning_effort'];
+  return typeof effort === 'string' && effort !== '';
+}
+
+function applyRetiredModelFallback(
+  persisted: Readonly<Record<string, unknown>>,
+  catalogLookup: ResolvedCatalogModel,
+): Record<string, unknown> {
+  if (!catalogLookup.retired || !catalogLookup.resolved) return { ...persisted };
+  const fallbackProject = positiveProjectId(catalogLookup.resolved.project_id);
+  const fallbackSupportsReasoning = Boolean(catalogLookup.resolved['supports_reasoning']);
+  const effective = withoutKeys(persisted, [
+    'model_project_id',
+    ...(fallbackSupportsReasoning ? ['temperature'] : ['reasoning_effort']),
+  ]);
+  effective['model_name'] = catalogLookup.resolved.name;
+  if (fallbackProject !== undefined) effective['model_project_id'] = fallbackProject;
+  return effective;
+}
+
 function initialSettings(
   persisted: Readonly<Record<string, unknown>>,
   conversationMeta: Readonly<Record<string, unknown>> | undefined,
+  catalogLookup: ResolvedCatalogModel,
 ): Readonly<Record<string, unknown>> {
-  const modelProjectId = positiveProjectId(persisted['model_project_id']);
+  const effective = applyRetiredModelFallback(persisted, catalogLookup);
+  const isReasoning = Boolean(catalogLookup.resolved?.['supports_reasoning']) || hasNonEmptyReasoningEffort(effective);
+  const base = isReasoning && effective['temperature'] == null ? withoutKeys(effective, ['temperature']) : effective;
+  const modelProjectId = positiveProjectId(base['model_project_id']);
   const stepsLimit = conversationMeta?.['steps_limit'];
   return {
-    ...persisted,
-    temperature: persisted['temperature'] ?? DEFAULT_TEMPERATURE,
-    max_tokens: persisted['max_tokens'] ?? DEFAULT_MAX_TOKENS,
+    ...base,
+    ...(!isReasoning ? { temperature: base['temperature'] ?? DEFAULT_TEMPERATURE } : {}),
+    max_tokens: base['max_tokens'] ?? DEFAULT_MAX_TOKENS,
     steps_limit: typeof stepsLimit === 'number' ? stepsLimit : DEFAULT_STEPS_LIMIT,
     ...(modelProjectId !== undefined ? { model_project_id: modelProjectId } : {}),
   };
@@ -99,20 +166,32 @@ export function useChatModelSettings({
   activeConversation,
   projectId,
   userId,
+  onError,
 }: UseChatModelSettingsParams): UseChatModelSettingsResult {
   const persisted = savedModelSettings(activeConversation, userId);
   const conversationMeta = activeConversation?.meta;
+  const { data: modelsData } = useListModelsQuery(
+    { projectId: projectId !== undefined ? String(projectId) : '', include_shared: true },
+    { enabled: projectId !== undefined },
+  );
+  const catalogLookup = useMemo(
+    () => resolveCatalogModel(modelsData?.items ?? [], persisted, projectId),
+    [modelsData?.items, persisted, projectId],
+  );
   const seeded = useMemo(
-    () => initialSettings(persisted, conversationMeta),
-    [persisted, conversationMeta],
+    () => initialSettings(persisted, conversationMeta, catalogLookup),
+    [persisted, conversationMeta, catalogLookup],
   );
   const [settings, setSettings] = useState<Readonly<Record<string, unknown>>>(seeded);
+  const [error, setError] = useState<string | undefined>(undefined);
   const { mutateAsync: updateParticipantSettings } = useUpdateParticipantSettingsMutation();
   const { mutateAsync: editConversation } = conversationApi.useEdit();
 
   useEffect(() => {
     setSettings(seeded);
   }, [seeded]);
+
+  const clearError = useCallback(() => setError(undefined), []);
 
   const persist = useCallback(
     async (next: Readonly<Record<string, unknown>>): Promise<void> => {
@@ -149,14 +228,20 @@ export function useChatModelSettings({
 
   const onSetSettings = useCallback(
     (updated: Readonly<Record<string, unknown>>) => {
-      const next = { ...settings, ...updated };
+      const previous = settings;
+      const next = { ...previous, ...updated };
+      setError(undefined);
       setSettings(next);
-      void persist(next).catch((error: unknown) => {
-        console.error('[chat] failed to save model settings', error);
+      void persist(next).catch((err: unknown) => {
+        console.error('[chat] failed to save model settings', err);
+        const message = serverErrorMessage(err, 'Failed to save model settings.');
+        setSettings((current) => (current === next ? previous : current));
+        setError(message);
+        onError?.(message);
       });
     },
-    [settings, persist],
+    [settings, persist, onError],
   );
 
-  return { settings, onSetSettings };
+  return { settings, onSetSettings, error, clearError };
 }

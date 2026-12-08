@@ -39,6 +39,7 @@ function matchesModelProject(projectId: string | number, configuredProject: unkn
 interface ModelLike {
   readonly name: string;
   readonly project_id: string | number;
+  readonly default?: boolean;
 }
 
 interface ModelSelectionKeys {
@@ -49,14 +50,22 @@ interface ModelSelectionKeys {
   readonly selectedModelProjectId: string | number | undefined;
 }
 
+function findFallbackModel<T extends ModelLike>(items: readonly T[], keys: ModelSelectionKeys): T | undefined {
+  const bySelected = keys.selectedModelName
+    ? items.find((m) => m.name === keys.selectedModelName && matchesModelProject(m.project_id, keys.selectedModelProjectId))
+    : undefined;
+  return bySelected ?? items.find((m) => m.default === true) ?? items[0];
+}
+
 /**
  * The model the picker shows.
  *
  * A configured `model_name` with no `model_project_id` names no project. The
  * server resolves such a name in the chat's own project, so prefer that
  * project's model, and fall back to a same-named shared model only when the
- * chat's project has none. Matching the first same-named row of the
- * include_shared list showed a shared copy while the turn ran the project's.
+ * chat's project has none. When `model_name` is absent from `items` altogether
+ * (retired/renamed model), fall back to `selectedModel` / default instead of
+ * leaving a blank picker.
  */
 function findSelectedModel<T extends ModelLike>(items: readonly T[], keys: ModelSelectionKeys): T | undefined {
   const { configuredName, configuredProject, chatProjectId } = keys;
@@ -66,12 +75,18 @@ function findSelectedModel<T extends ModelLike>(items: readonly T[], keys: Model
     // which is often the shared project 1, not the chat's project (UI-PD-2).
     // Match it on the default model's project; a stray configured project id
     // must not hide it.
-    return items.find((m) => m.name === keys.selectedModelName && matchesModelProject(m.project_id, keys.selectedModelProjectId));
+    return findFallbackModel(items, keys);
   }
   if (configuredProject != null) {
-    return items.find((m) => m.name === configuredName && matchesModelProject(m.project_id, configuredProject));
+    const exact = items.find((m) => m.name === configuredName && matchesModelProject(m.project_id, configuredProject));
+    if (exact) return exact;
+    if (items.some((m) => m.name === configuredName)) return undefined;
+    return findFallbackModel(items, keys);
   }
   const named = items.filter((m) => m.name === configuredName);
+  if (named.length === 0) {
+    return findFallbackModel(items, keys);
+  }
   const own = chatProjectId === undefined ? undefined : named.find((m) => String(m.project_id) === String(chatProjectId));
   return own ?? named[0];
 }
@@ -114,7 +129,14 @@ export function useChatBoxModelSelection({
     (model: LLMModel) => {
       const raw = modelsData?.items.find((m) => toLlmModel(m).id === model.id && m.name === model.name);
       if (llm?.onSetSettings) {
-        if (raw) llm.onSetSettings({ model_name: raw.name, model_project_id: raw.project_id });
+        if (raw) {
+          const supportsReasoning = Boolean(raw['supports_reasoning']);
+          llm.onSetSettings({
+            model_name: raw.name,
+            model_project_id: raw.project_id,
+            ...(supportsReasoning ? { temperature: null } : { reasoning_effort: null }),
+          });
+        }
         return;
       }
       setSelectedModel(raw ? { name: raw.name, projectId: raw.project_id, supportsReasoning: Boolean(raw['supports_reasoning']) } : { name: model.name });

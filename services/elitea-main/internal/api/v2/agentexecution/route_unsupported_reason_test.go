@@ -1,11 +1,14 @@
 package agentexecution
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -66,6 +69,61 @@ func TestWriteStartErrorNamesTheUnsupportedReason(t *testing.T) {
 			}
 			if body["error"] != "unsupported_agent_execution" || body["message"] != tc.want {
 				t.Fatalf("body = %v, want message %q", body, tc.want)
+			}
+		})
+	}
+}
+
+func TestWriteStartRequestErrorTypedRefusalsAndStructuredOperatorLogging(t *testing.T) {
+	const generic = "This agent turn requires the current execution path."
+	codes := []agentexecutionapp.StartRefusal{
+		agentexecutionapp.RefusalModelUnavailable,
+		agentexecutionapp.RefusalInvalidLLMSettings,
+		agentexecutionapp.RefusalInvalidSummarySettings,
+		agentexecutionapp.RefusalInvalidContextPolicy,
+		agentexecutionapp.RefusalDummyParticipantMissing,
+		agentexecutionapp.RefusalResponseMissing,
+		agentexecutionapp.RefusalQuestionMissing,
+		agentexecutionapp.RefusalRegenerationActor,
+		agentexecutionapp.RefusalRegenerationItems,
+		agentexecutionapp.RefusalContinuationMismatch,
+		agentexecutionapp.RefusalToolkitInvalid,
+		agentexecutionapp.RefusalNestedAgentInvalid,
+	}
+	for _, code := range codes {
+		t.Run(string(code), func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			defer slog.SetDefault(prev)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v2/agent-execution/start", nil)
+			rec := httptest.NewRecorder()
+			writeStartRequestError(
+				rec, req,
+				fmt.Errorf("wrapped: %w", agentexecutionapp.UnsupportedStartRefused(code)),
+				slog.Int64("project_id", 7),
+				slog.String("conversation_uuid", "8bc66e50-46c4-4e2c-94ec-daec6c596ac0"),
+			)
+			if rec.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d", rec.Code)
+			}
+			var body map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body["message"] == generic {
+				t.Fatalf("refusal %s fell back to generic message", code)
+			}
+			want := "This agent turn cannot start: " + agentexecutionapp.StartRefusalSentence(code) + "."
+			if body["message"] != want {
+				t.Fatalf("message = %q, want %q", body["message"], want)
+			}
+			logged := logs.String()
+			if !strings.Contains(logged, string(code)) ||
+				!strings.Contains(logged, "project_id=7") ||
+				!strings.Contains(logged, "conversation_uuid=8bc66e50-46c4-4e2c-94ec-daec6c596ac0") {
+				t.Fatalf("operator log missing structured diagnostic fields: %s", logged)
 			}
 		})
 	}

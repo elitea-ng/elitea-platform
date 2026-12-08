@@ -416,19 +416,44 @@ func currentAdhocSnapshot(
 	override json.RawMessage,
 	target CurrentAdhocTarget,
 ) (json.RawMessage, error) {
-	base, err := currentAdhocLLMSettings(target.LLMSettings)
+	var rawBase, rawOverride map[string]any
+	if err := decodeCurrentJSON(target.LLMSettings, &rawBase); err != nil || rawBase == nil {
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
+	}
+	if err := decodeCurrentJSON(override, &rawOverride); err != nil || rawOverride == nil {
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
+	}
+	overrideModel, hasOverrideModel := rawOverride["model_name"].(string)
+	overrideSuppliesValidModel := hasOverrideModel && overrideModel != ""
+	baseModel, _ := rawBase["model_name"].(string)
+	_, overrideSetsProject := rawOverride["model_project_id"]
+
+	// Merge override onto dummy BEFORE validating so explicit nil values clear
+	// conflicting temperature/reasoning_effort keys stuck on dummy, and stale
+	// dummy fields do not block a turn whose override supplies a valid model.
+	merged := make(map[string]any, len(rawBase)+len(rawOverride))
+	fromOverride := make(map[string]bool, len(rawOverride))
+	for key, value := range rawBase {
+		merged[key] = value
+	}
+	if overrideSuppliesValidModel && overrideModel != baseModel && !overrideSetsProject {
+		delete(merged, "model_project_id")
+	}
+	for key, value := range rawOverride {
+		fromOverride[key] = true
+		if value == nil {
+			delete(merged, key)
+			continue
+		}
+		merged[key] = value
+	}
+
+	base, err := validateAdhocLLMSettingsMap(merged, fromOverride, overrideSuppliesValidModel)
 	if err != nil {
 		return nil, err
-	}
-	requested, err := currentAdhocLLMSettings(override)
-	if err != nil {
-		return nil, err
-	}
-	for key, value := range requested {
-		base[key] = value
 	}
 	if model, _ := base["model_name"].(string); model == "" {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
 	// A chat with no agent thinks by the auto policy unless the chat chose a
 	// setting (ADR-0038 decision 1). Model resolution removes the value for a
@@ -438,11 +463,11 @@ func currentAdhocSnapshot(
 	}
 	var tools []any
 	if err := decodeCurrentJSON(target.Tools, &tools); err != nil {
-		return nil, err
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
 	var meta map[string]any
 	if err := decodeCurrentJSON(target.ConversationMeta, &meta); err != nil {
-		return nil, err
+		return nil, UnsupportedStartRefused(RefusalInvalidContextPolicy)
 	}
 	encoded, err := json.Marshal(map[string]any{
 		"meta":         meta,
@@ -450,7 +475,7 @@ func currentAdhocSnapshot(
 		"tools":        tools,
 	})
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
 	return encoded, nil
 }
@@ -458,57 +483,83 @@ func currentAdhocSnapshot(
 func currentAdhocLLMSettings(source json.RawMessage) (map[string]any, error) {
 	var decoded map[string]any
 	if err := decodeCurrentJSON(source, &decoded); err != nil || decoded == nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
+	return validateAdhocLLMSettingsMap(decoded, nil, false)
+}
+
+func validateAdhocLLMSettingsMap(
+	decoded map[string]any,
+	fromOverride map[string]bool,
+	tolerateStaleBase bool,
+) (map[string]any, error) {
 	result := make(map[string]any, len(decoded))
 	for key, value := range decoded {
 		if value == nil {
 			continue
 		}
-		switch key {
-		case "model_name":
-			model, ok := value.(string)
-			if !ok || model == "" || len(model) > 256 || strings.ContainsAny(model, "\x00\r\n") {
-				return nil, ErrUnsupportedCurrentAgentStart
+		normalized, valid := validateAdhocLLMSettingField(key, value)
+		if !valid {
+			if tolerateStaleBase && !fromOverride[key] && key != "model_name" {
+				// Drop stale/invalid legacy fields originating only from the
+				// persisted dummy participant when the turn override selects
+				// a valid model.
+				continue
 			}
-			result[key] = model
-		case "model_project_id":
-			integer, ok := positiveCurrentAgentJSONInteger(value)
-			if !ok {
-				return nil, ErrUnsupportedCurrentAgentStart
-			}
-			result[key] = integer
-		case "max_tokens":
-			integer, ok := currentAgentJSONInteger(value)
-			if !ok || integer == 0 || integer < -1 || integer > math.MaxInt32 {
-				return nil, ErrUnsupportedCurrentAgentStart
-			}
-			result[key] = integer
-		case "temperature":
-			number, ok := value.(json.Number)
-			if !ok {
-				return nil, ErrUnsupportedCurrentAgentStart
-			}
-			parsed, err := number.Float64()
-			if err != nil || math.IsInf(parsed, 0) || math.IsNaN(parsed) || parsed <= 0 || parsed > 1 {
-				return nil, ErrUnsupportedCurrentAgentStart
-			}
-			result[key] = number
-		case "reasoning_effort":
-			effort, ok := value.(string)
-			if !ok {
-				return nil, ErrUnsupportedCurrentAgentStart
-			}
-			// ADR-0038 decision 1: auto, off, low, medium or high; the
-			// stored none reads as off.
-			canonical, known := configurationapp.CanonicalReasoningEffort(effort)
-			if !known {
-				return nil, ErrUnsupportedCurrentAgentStart
-			}
-			result[key] = canonical
+			return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
+		}
+		if normalized != nil {
+			result[key] = normalized
 		}
 	}
 	return result, nil
+}
+
+func validateAdhocLLMSettingField(key string, value any) (any, bool) {
+	switch key {
+	case "model_name":
+		model, ok := value.(string)
+		if !ok || model == "" || len(model) > 256 || strings.ContainsAny(model, "\x00\r\n") {
+			return nil, false
+		}
+		return model, true
+	case "model_project_id":
+		integer, ok := positiveCurrentAgentJSONInteger(value)
+		if !ok {
+			return nil, false
+		}
+		return integer, true
+	case "max_tokens":
+		integer, ok := currentAgentJSONInteger(value)
+		if !ok || integer == 0 || integer < -1 || integer > math.MaxInt32 {
+			return nil, false
+		}
+		return integer, true
+	case "temperature":
+		number, ok := value.(json.Number)
+		if !ok {
+			return nil, false
+		}
+		parsed, err := number.Float64()
+		if err != nil || math.IsInf(parsed, 0) || math.IsNaN(parsed) || parsed < 0 || parsed > 1 {
+			return nil, false
+		}
+		return number, true
+	case "reasoning_effort":
+		effort, ok := value.(string)
+		if !ok {
+			return nil, false
+		}
+		// ADR-0038 decision 1: auto, off, low, medium or high; the
+		// stored none reads as off.
+		canonical, known := configurationapp.CanonicalReasoningEffort(effort)
+		if !known {
+			return nil, false
+		}
+		return canonical, true
+	default:
+		return nil, true
+	}
 }
 
 // attachments: see currentApplicationInput's note on why the regenerate and
@@ -674,7 +725,7 @@ func currentAdhocRuntimeLLM(settings map[string]any) ([]byte, error) {
 	model, ok := settings["model_name"].(string)
 	compatible, compatibleOK := settings["openai_compatible"].(bool)
 	if !ok || model == "" || !compatibleOK {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
 	kwargs := map[string]any{
 		"model": model, "stream": true, "openai_compatible": compatible,
@@ -686,7 +737,7 @@ func currentAdhocRuntimeLLM(settings map[string]any) ([]byte, error) {
 	}
 	encoded, err := json.Marshal(map[string]any{"kwargs": kwargs})
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
 	return encoded, nil
 }
@@ -694,13 +745,13 @@ func currentAdhocRuntimeLLM(settings map[string]any) ([]byte, error) {
 func currentAdhocConversationOptions(source json.RawMessage) (string, *int32, error) {
 	var meta map[string]any
 	if err := decodeCurrentJSON(source, &meta); err != nil {
-		return "", nil, err
+		return "", nil, UnsupportedStartRefused(RefusalInvalidContextPolicy)
 	}
 	persona := "generic"
 	if value, exists := meta["persona"]; exists && value != nil {
 		candidate, ok := value.(string)
 		if !ok || !currentAdhocPersona(candidate) {
-			return "", nil, ErrUnsupportedCurrentAgentStart
+			return "", nil, UnsupportedStartRefused(RefusalInvalidContextPolicy)
 		}
 		persona = candidate
 	}
@@ -713,7 +764,7 @@ func currentAdhocConversationOptions(source json.RawMessage) (string, *int32, er
 		// a start that fails with no stated reason. The web UI clamps below
 		// this, so only direct API writers can hit it.
 		if !ok || parsed > maxCurrentAgentStepLimit {
-			return "", nil, ErrUnsupportedCurrentAgentStart
+			return "", nil, UnsupportedStartRefused(RefusalInvalidContextPolicy)
 		}
 		bounded := int32(parsed)
 		stepsLimit = &bounded

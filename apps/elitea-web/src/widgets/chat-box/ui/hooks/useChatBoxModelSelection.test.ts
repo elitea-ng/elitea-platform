@@ -21,7 +21,7 @@ describe('pipeline test model selection', () => {
       llm: { settings: { model_name: 'pipeline-model', model_project_id: '1' }, onSetSettings },
     }));
     act(() => result.current.handleSelectModel({ id: 'private', name: 'pipeline-model' }));
-    expect(onSetSettings).toHaveBeenCalledWith({ model_name: 'pipeline-model', model_project_id: '9' });
+    expect(onSetSettings).toHaveBeenCalledWith({ model_name: 'pipeline-model', model_project_id: '9', reasoning_effort: null });
     expect(setSelectedModel).not.toHaveBeenCalled();
   });
 
@@ -95,5 +95,13 @@ describe('pipeline test model selection', () => {
     }));
     expect(result.current.selectedLlmModel).toBeNull();
     expect(toString).not.toHaveBeenCalled();
+  });
+
+  it('falls back to selectedModel/default when configured model_name is retired from catalog', () => {
+    const { result } = renderHook(() => useChatBoxModelSelection({
+      projectId: '9', selectedModel: { name: 'default-model', projectId: '9' }, setSelectedModel: vi.fn(),
+      llm: { settings: { model_name: 'retired-haiku', model_project_id: '1' } },
+    }));
+    expect(result.current.selectedLlmModel?.id).toBe('default');
   });
 });

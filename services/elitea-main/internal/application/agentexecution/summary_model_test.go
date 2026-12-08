@@ -108,7 +108,6 @@ func TestSummaryModelRejectsInvalidAndForeignSelections(t *testing.T) {
 		{"model_name": "claude-summary", "model_project_id": 99},
 		{"model_name": "claude-summary", "model_project_id": 0},
 		{"model_name": 42}, {"model_project_id": 1},
-		{"model_name": "claude-summary", "max_tokens": 4001},
 		{"model_name": "claude-summary", "max_tokens": -1},
 		{"model_name": "claude-summary", "max_tokens": 0},
 		{"model_name": "claude-summary", "max_tokens": 1.5},
@@ -238,4 +237,137 @@ func TestSummarySamplingDoesNotEnableModelReasoning(t *testing.T) {
 	if _, present := settings["reasoning_effort"]; present {
 		t.Fatal("model reasoning support enabled reasoning implicitly")
 	}
+}
+
+func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) {
+	t.Run("clamps max_tokens above lowered catalog MaxOutputTokens on non-fallback model", func(t *testing.T) {
+		service, _ := summaryFreezer(t)
+		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "claude-summary", "model_project_id": 1, "max_tokens": 4001,
+		}))
+		if err != nil {
+			t.Fatalf("expected lowered catalog limit to clamp, got err=%v", err)
+		}
+		version, err := decodeCurrentApplicationVersion(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, err := currentFrozenSummaryModel(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings map[string]any
+		if err := json.Unmarshal(summary.LlmSettings, &settings); err != nil {
+			t.Fatal(err)
+		}
+		if settings["max_tokens"] != float64(4000) {
+			t.Fatalf("max_tokens = %v, want clamped 4000", settings["max_tokens"])
+		}
+	})
+
+	t.Run("treats incomplete empty model_name with model_project_id as unset while blocking foreign project", func(t *testing.T) {
+		service, _ := summaryFreezer(t)
+		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "", "model_project_id": 1,
+		}))
+		if err != nil {
+			t.Fatalf("expected incomplete empty selection to fall back/unset, got err=%v", err)
+		}
+		version, err := decodeCurrentApplicationVersion(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, err := currentFrozenSummaryModel(version)
+		if err != nil || summary != nil {
+			t.Fatalf("expected same-model nil summary snapshot, got summary=%v err=%v", summary, err)
+		}
+
+		_, err = service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "", "model_project_id": 99,
+		}))
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalForeignProject)) {
+			t.Fatalf("expected RefusalForeignProject for foreign project id, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
+
+	t.Run("prefers authorized user default_summarization before low-tier fallback and strips temperature on reasoning/sampling-restricted fallback", func(t *testing.T) {
+		service, models := summaryFreezer(t)
+		lowTier := true
+		reasoning := true
+		models.response.Items = append(models.response.Items,
+			configurationapp.CurrentModelCatalogItem{
+				Name: "global.openai.gpt-6-luna", ProjectID: 1, Shared: true, LowTier: &lowTier,
+				ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+			},
+			configurationapp.CurrentModelCatalogItem{
+				Name: "claude-sonnet-5", ProjectID: 1, Shared: true, SupportsReasoning: &reasoning,
+				ContextWindow: ptrModelLimit(128000), MaxOutputTokens: ptrModelLimit(8192),
+			},
+		)
+		req := summaryFreezeRequest(map[string]any{
+			"model_name": "retired-summary", "model_project_id": 1, "temperature": 0.4,
+		})
+		req.DefaultSummaryLLMSettings = map[string]any{
+			"model_name": "claude-sonnet-5", "model_project_id": 1,
+		}
+		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), req)
+		if err != nil {
+			t.Fatalf("expected fallback to user default_summarization, got err=%v", err)
+		}
+		version, err := decodeCurrentApplicationVersion(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, err := currentFrozenSummaryModel(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings map[string]any
+		if err := json.Unmarshal(summary.LlmSettings, &settings); err != nil {
+			t.Fatal(err)
+		}
+		if settings["model_name"] != "claude-sonnet-5" {
+			t.Fatalf("fallback model = %v, want claude-sonnet-5 from user default_summarization", settings["model_name"])
+		}
+		if settings["temperature"] != nil {
+			t.Fatalf("expected explicit temperature stripped on sampling-restricted fallback, got %v", settings["temperature"])
+		}
+
+		// Foreign default_summarization must not cross tenants; falls back to authorized low-tier shared model.
+		req.DefaultSummaryLLMSettings = map[string]any{
+			"model_name": "claude-sonnet-5", "model_project_id": 99,
+		}
+		raw2, err := service.FreezeCurrentApplicationVersion(context.Background(), req)
+		if err != nil {
+			t.Fatalf("expected low-tier fallback when user default is foreign, got err=%v", err)
+		}
+		version2, err := decodeCurrentApplicationVersion(raw2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary2, err := currentFrozenSummaryModel(version2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings2 map[string]any
+		if err := json.Unmarshal(summary2.LlmSettings, &settings2); err != nil {
+			t.Fatal(err)
+		}
+		if settings2["model_name"] != "global.openai.gpt-6-luna" {
+			t.Fatalf("expected low-tier fallback global.openai.gpt-6-luna, got %v", settings2["model_name"])
+		}
+		if settings2["temperature"] != nil {
+			t.Fatalf("expected temperature stripped on gpt-6 fallback, got %v", settings2["temperature"])
+		}
+	})
+
+	t.Run("foreign summary model_project_id emits typed RefusalForeignProject", func(t *testing.T) {
+		service, _ := summaryFreezer(t)
+		_, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "claude-summary", "model_project_id": 99,
+		}))
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalForeignProject)) {
+			t.Fatalf("expected RefusalForeignProject, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/idlecompaction"
@@ -393,5 +395,34 @@ func TestIdleCompactionSettleHookArmsOnlyASucceededAgentExecution(t *testing.T) 
 		if store.armCalls != c.armCalls || kicked != c.kicked || (len(store.settled) == 1) != agent {
 			t.Errorf("%s: arm=%d kicked=%v settled=%v", c.name, store.armCalls, kicked, store.settled)
 		}
+	}
+}
+
+func TestIdleCompactionInputRevalidatesRetiredSummaryModelAgainstCatalog(t *testing.T) {
+	target := idleTestTarget(t, func(input *runtimev1.AgentExecutionInputV1) {
+		input.SummaryModel = &runtimev1.SummaryModelSnapshotV1{
+			LlmSettings:        []byte(`{"model_name":"retired-summary","model_project_id":1,"max_tokens":16000,"temperature":0.4}`),
+			ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000},
+		}
+	})
+	lowTier := true
+	target.PublicProjectID = 1
+	target.UserDefaultSummary = map[string]any{"model_name": "global.openai.gpt-6-luna", "model_project_id": 1}
+	target.ModelCatalog = &configurationapp.CurrentModelCatalogResponse{
+		Items: []configurationapp.CurrentModelCatalogItem{{
+			Name: "global.openai.gpt-6-luna", ProjectID: 1, Shared: true, LowTier: &lowTier,
+			ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+		}},
+	}
+	input, err := IdleCompactionInput(target)
+	if err != nil {
+		t.Fatalf("IdleCompactionInput() error = %v", err)
+	}
+	var settings map[string]any
+	if err := json.Unmarshal(input.GetSummaryModel().GetLlmSettings(), &settings); err != nil {
+		t.Fatal(err)
+	}
+	if settings["model_name"] != "global.openai.gpt-6-luna" || settings["max_tokens"] != float64(8192) || settings["temperature"] != nil {
+		t.Fatalf("unexpected revalidated summary settings: %v", settings)
 	}
 }

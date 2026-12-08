@@ -1,5 +1,6 @@
 # Source-to-Rust mapping
 
+The [model-change resilience, typed refusals & reasoning defaults mapping](model-resilience-errors-20261208.md) records Wave 5A: retired/changed model fallback across Web pickers/settings/send helpers, Main admission/summary/continuation/idle-compaction revalidation (`default_summarization` fallback order, `max_tokens` clamping, sampling-restricted temperature stripping), ad-hoc `dummy`+`override` merge validation, typed `StartRefusal` SQL diagnosis & structured operator logs, and shared migration `0354` (`gpt-6-chat` / `gpt-6` / dotted `gpt-5.1+`).
 The [multi-step pipeline builder & on-demand docs mapping](pipeline-builder-docs-20261207.md) records the Wave 4C PR 3-D delivery: `get_pipeline_docs` / `builder_ref` docs, tenant-scoped `pipeline_draft_sessions` (`0258`), atomic batch DAG authoring, validation/amplification/secrets/authz enforcement, and §2 recovery guarantees.
 The [Code live canvas terminal mapping](code-live-canvas-terminal-20261008.md) records the matching-run callback correction and its separate deployment requirements.
 The [pending preparation Stop mapping](code-pending-stop-owner-recovery-20261008.md) records accepted Worker-loss recovery and normal reloaded History.

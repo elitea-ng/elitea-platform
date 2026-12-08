@@ -172,10 +172,254 @@ func currentApplicationTurnRefusal(
 	catalogueProjectID int32,
 	questionID pgtype.UUID,
 ) error {
-	code, err := runTurnDiagnosis(ctx, tx, conversationUUID, actorUserID, targetParticipantID,
-		projectID, catalogueProjectID, questionID)
-	if err != nil {
+	return runDiagnosisSavepoint(ctx, tx, func() (string, error) {
+		var code string
+		err := tx.QueryRow(
+			ctx, diagnoseCurrentApplicationTurnSQL,
+			conversationUUID, actorUserID, targetParticipantID,
+			int64(projectID), int64(catalogueProjectID), questionID,
+			authorableInternalToolNames(),
+		).Scan(&code)
+		return code, err
+	})
+}
+
+const diagnoseCurrentAdhocTurnSQL = `
+WITH conversation AS (
+    SELECT c.id, c.meta
+    FROM chat_conversations AS c
+    WHERE c.uuid = $1::uuid
+)
+SELECT CASE
+    WHEN NOT EXISTS (SELECT 1 FROM conversation)
+        THEN 'conversation_missing'
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+        JOIN chat_participants AS p
+          ON p.id = m.participant_id AND p.entity_name = 'user'
+         AND p.entity_meta ->> 'id' = $2::bigint::text
+    ) THEN 'caller_not_participant'
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+        JOIN chat_participants AS p
+          ON p.id = m.participant_id AND p.entity_name = 'dummy'
+         AND ($3::integer = 0 OR p.id = $3::integer)
+    ) THEN 'dummy_participant_missing'
+    WHEN EXISTS (
+        SELECT 1
+        FROM conversation AS c,
+             LATERAL jsonb_array_elements(
+                 CASE WHEN jsonb_typeof(c.meta -> 'internal_tools') = 'array'
+                      THEN c.meta -> 'internal_tools' ELSE '[]'::jsonb END
+             ) AS tool(value)
+        WHERE jsonb_typeof(tool.value) <> 'string'
+           OR tool.value #>> '{}' <> ALL ($6::text[])
+    ) OR EXISTS (
+        SELECT 1 FROM conversation AS c
+        WHERE c.meta ? 'internal_tools' AND jsonb_typeof(c.meta -> 'internal_tools') <> 'array'
+    ) THEN 'conversation_internal_tools'
+    WHEN EXISTS (
+        SELECT 1 FROM conversation AS c
+        WHERE COALESCE(c.meta #>> '{context_analytics,last_summarization,summary_content}', '') <> ''
+    ) THEN 'conversation_summarized'
+    WHEN EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+        JOIN chat_participants AS p ON p.id = m.participant_id
+        WHERE p.entity_name NOT IN ('user', 'dummy', 'toolkit', 'application')
+    ) THEN 'participant_not_agent'
+    WHEN EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+        JOIN chat_participants AS p
+          ON p.id = m.participant_id AND p.entity_name = 'toolkit'
+        LEFT JOIN elitea_tools AS t ON t.id::text = p.entity_meta ->> 'id'
+        WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
+           OR t.id IS NULL
+           OR t.type = 'application'
+    ) THEN 'toolkit_invalid'
+    WHEN EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+        JOIN chat_participants AS p
+          ON p.id = m.participant_id AND p.entity_name = 'application'
+        LEFT JOIN application_versions AS v
+          ON v.application_id::text = p.entity_meta ->> 'id'
+         AND v.id::text = m.entity_settings ->> 'version_id'
+        WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
+           OR COALESCE(p.meta ->> 'name', '') = ''
+           OR v.id IS NULL
+           OR jsonb_typeof(COALESCE(v.meta::jsonb -> 'internal_tools', '[]'::jsonb)) <> 'array'
+           OR EXISTS (
+               SELECT 1
+               FROM jsonb_array_elements(
+                   CASE WHEN jsonb_typeof(COALESCE(v.meta::jsonb -> 'internal_tools', '[]'::jsonb)) = 'array'
+                        THEN COALESCE(v.meta::jsonb -> 'internal_tools', '[]'::jsonb) ELSE '[]'::jsonb END
+               ) AS tool(value)
+               WHERE jsonb_typeof(tool.value) <> 'string'
+                  OR tool.value #>> '{}' <> ALL ($6::text[])
+           )
+    ) THEN 'nested_agent_invalid'
+    WHEN EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_message_group AS pending ON pending.conversation_id = c.id
+        WHERE pending.is_streaming
+          AND NOT EXISTS (
+              SELECT 1 FROM chat_message_group AS newer
+              WHERE newer.conversation_id = pending.conversation_id
+                AND newer.reply_to_id IS NOT NULL
+                AND (newer.created_at > pending.created_at
+                     OR (newer.created_at = pending.created_at AND newer.id > pending.id))
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM chat_message_group AS retried
+              WHERE retried.id = pending.reply_to_id AND retried.uuid = $5::uuid
+          )
+    ) THEN 'answer_in_progress'
+    WHEN EXISTS (
+        SELECT 1
+        FROM conversation AS c
+        JOIN chat_message_group AS g ON g.conversation_id = c.id
+        JOIN chat_message_items AS i ON i.message_group_id = g.id
+        WHERE i.item_type = 'context_message'
+    ) THEN 'context_message'
+    ELSE 'unknown'
+END
+`
+
+const diagnoseCurrentRegenerationSQL = `
+WITH response AS (
+    SELECT g.id, g.conversation_id, g.reply_to_id, g.author_participant_id
+    FROM chat_message_group AS g
+    WHERE g.uuid = $1::uuid
+)
+SELECT CASE
+    WHEN NOT EXISTS (SELECT 1 FROM response)
+        THEN 'response_missing'
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM response AS r
+        JOIN chat_conversations AS c ON c.id = r.conversation_id
+        JOIN chat_message_group AS q ON q.id = r.reply_to_id AND q.conversation_id = c.id
+    ) THEN 'question_missing'
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM response AS r
+        JOIN chat_participants AS rp ON rp.id = r.author_participant_id
+        WHERE rp.entity_name IN ('application', 'dummy')
+    ) THEN 'participant_not_agent'
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM response AS r
+        JOIN chat_participant_mapping AS am ON am.conversation_id = r.conversation_id
+        JOIN chat_participants AS ap
+          ON ap.id = am.participant_id AND ap.entity_name = 'user'
+         AND ap.entity_meta ->> 'id' = $2::bigint::text
+    ) THEN 'caller_not_participant'
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM response AS r
+        JOIN chat_message_group AS q ON q.id = r.reply_to_id
+        JOIN chat_participants AS qp ON qp.id = q.author_participant_id AND qp.entity_name = 'user'
+        JOIN chat_message_items AS i ON i.message_group_id = q.id AND i.item_type = 'text_message'
+        JOIN chat_messages_text AS t ON t.id = i.id
+    ) THEN 'question_missing'
+    WHEN NOT EXISTS (
+        SELECT 1
+        FROM response AS r
+        JOIN chat_conversations AS c ON c.id = r.conversation_id
+        JOIN chat_message_group AS q ON q.id = r.reply_to_id
+        JOIN chat_participants AS qp ON qp.id = q.author_participant_id
+        WHERE c.author_id = $2::bigint
+           OR qp.entity_meta ->> 'id' = $2::bigint::text
+    ) THEN 'regeneration_actor_mismatch'
+    WHEN EXISTS (
+        SELECT 1
+        FROM response AS r
+        JOIN chat_participants AS rp ON rp.id = r.author_participant_id
+        WHERE rp.entity_name = 'application'
+          AND (rp.entity_meta ->> 'project_id')::integer IS DISTINCT FROM $3::integer
+    ) THEN 'foreign_project'
+    WHEN EXISTS (
+        SELECT 1
+        FROM response AS r
+        JOIN chat_message_items AS qi ON qi.message_group_id = r.reply_to_id
+        WHERE qi.item_type NOT IN ('text_message', 'context_message', 'attachment_message')
+    ) OR EXISTS (
+        SELECT 1
+        FROM response AS r
+        JOIN chat_message_items AS ri ON ri.message_group_id = r.id
+        WHERE ri.item_type NOT IN ('text_message', 'canvas_message')
+    ) THEN 'regeneration_unsupported_items'
+    ELSE 'unknown'
+END
+`
+
+func diagnoseAdhocNoRow(
+	ctx context.Context,
+	tx sqlExecutor,
+	conversationUUID pgtype.UUID,
+	actorUserID int64,
+	targetParticipantID int32,
+	projectID int32,
+	questionID pgtype.UUID,
+) error {
+	return runDiagnosisSavepoint(ctx, tx, func() (string, error) {
+		var code string
+		err := tx.QueryRow(
+			ctx, diagnoseCurrentAdhocTurnSQL,
+			conversationUUID, actorUserID, targetParticipantID,
+			projectID, questionID, authorableInternalToolNames(),
+		).Scan(&code)
+		return code, err
+	})
+}
+
+func diagnoseRegenerationNoRow(
+	ctx context.Context,
+	tx sqlExecutor,
+	responseMessageID pgtype.UUID,
+	actorUserID int64,
+	projectID int32,
+) error {
+	return runDiagnosisSavepoint(ctx, tx, func() (string, error) {
+		var code string
+		err := tx.QueryRow(
+			ctx, diagnoseCurrentRegenerationSQL,
+			responseMessageID, actorUserID, projectID,
+		).Scan(&code)
+		return code, err
+	})
+}
+
+func runDiagnosisSavepoint(
+	ctx context.Context,
+	tx sqlExecutor,
+	query func() (string, error),
+) error {
+	const savepoint = "agent_start_diagnose"
+	if _, err := tx.Exec(ctx, "SAVEPOINT "+savepoint); err != nil {
 		slog.WarnContext(ctx, "agent start: refusal diagnosis failed", "err", err)
+		return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalNoTurnRow)
+	}
+	code, err := query()
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		if _, rollbackErr := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT "+savepoint); rollbackErr != nil {
+			slog.WarnContext(ctx, "agent start: diagnosis savepoint rollback failed", "err", rollbackErr)
+		}
+		slog.WarnContext(ctx, "agent start: refusal diagnosis failed", "err", err)
+		return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalNoTurnRow)
+	}
+	if _, releaseErr := tx.Exec(ctx, "RELEASE SAVEPOINT "+savepoint); releaseErr != nil {
+		slog.WarnContext(ctx, "agent start: refusal diagnosis failed", "err", releaseErr)
 		return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalNoTurnRow)
 	}
 	refusal := agentexecutionapp.StartRefusal(code)
@@ -183,39 +427,6 @@ func currentApplicationTurnRefusal(
 		return agentexecutionapp.UnsupportedStartRefused(refusal)
 	}
 	return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalNoTurnRow)
-}
-
-func runTurnDiagnosis(
-	ctx context.Context,
-	tx sqlExecutor,
-	conversationUUID pgtype.UUID,
-	actorUserID int64,
-	targetParticipantID int32,
-	projectID int32,
-	catalogueProjectID int32,
-	questionID pgtype.UUID,
-) (string, error) {
-	const savepoint = "agent_start_diagnose"
-	if _, err := tx.Exec(ctx, "SAVEPOINT "+savepoint); err != nil {
-		return "", err
-	}
-	var code string
-	err := tx.QueryRow(
-		ctx, diagnoseCurrentApplicationTurnSQL,
-		conversationUUID, actorUserID, targetParticipantID,
-		int64(projectID), int64(catalogueProjectID), questionID,
-		authorableInternalToolNames(),
-	).Scan(&code)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		if _, rollbackErr := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT "+savepoint); rollbackErr != nil {
-			slog.WarnContext(ctx, "agent start: diagnosis savepoint rollback failed", "err", rollbackErr)
-		}
-		return "", err
-	}
-	if _, releaseErr := tx.Exec(ctx, "RELEASE SAVEPOINT "+savepoint); releaseErr != nil {
-		return "", releaseErr
-	}
-	return code, nil
 }
 
 // authorableInternalToolNames is the resolver's allowlist, sorted, as the

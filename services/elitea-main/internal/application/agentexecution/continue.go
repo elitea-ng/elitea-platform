@@ -965,6 +965,9 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 	}
 
 	restoreContinuationContext(policy, input)
+	if err := service.revalidateContinuationSummaryModel(ctx, projectID, actorUserID, input); err != nil {
+		return nil, nil, "", err
+	}
 	input.ThreadId = stringPointer(target.ThreadID)
 	input.ExecutionGeneration = stringPointer(target.ExecutionGeneration)
 	input.ShouldContinue = true

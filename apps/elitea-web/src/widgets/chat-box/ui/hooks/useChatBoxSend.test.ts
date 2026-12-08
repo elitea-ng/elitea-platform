@@ -41,6 +41,16 @@ describe('resolveSendModelName', () => {
     expect(resolveSendModelName({ model_name: '' }, 'default-model')).toBe('default-model');
     expect(resolveSendModelName({ model_name: 7 }, 'default-model')).toBe('default-model');
   });
+
+  it('falls back to default when configured model is retired from available models', () => {
+    expect(
+      resolveSendModelName(
+        { model_name: 'retired-haiku' },
+        'global.openai.gpt-6-luna',
+        [{ name: 'global.openai.gpt-6-luna', project_id: 1, supports_reasoning: true }],
+      ),
+    ).toBe('global.openai.gpt-6-luna');
+  });
 });
 
 describe('resolveSendLlmSettings (UI-PD-2)', () => {
@@ -72,6 +82,40 @@ describe('resolveSendLlmSettings (UI-PD-2)', () => {
     const bare = { model_name: 'gpt-4o' };
     expect(resolveSendLlmSettings(bare, null, undefined)).toBe(bare);
     expect(resolveSendLlmSettings(bare, null, 0)).toBe(bare);
+  });
+
+  it('falls back from a retired model and strips incompatible temperature/reasoning_effort', () => {
+    expect(
+      resolveSendLlmSettings(
+        { model_name: 'retired-haiku', model_project_id: 9, temperature: 0.6, max_tokens: 2048 },
+        { name: 'global.openai.gpt-6-luna', projectId: '1', supportsReasoning: true },
+        undefined,
+        [{ name: 'global.openai.gpt-6-luna', project_id: 1, supports_reasoning: true }],
+      ),
+    ).toStrictEqual({
+      model_name: 'global.openai.gpt-6-luna',
+      model_project_id: 1,
+      max_tokens: 2048,
+    });
+
+    expect(
+      resolveSendLlmSettings(
+        { model_name: 'retired-reasoning', model_project_id: 1, reasoning_effort: 'medium' },
+        { name: 'gpt-4o', projectId: '7', supportsReasoning: false },
+        undefined,
+        [{ name: 'gpt-4o', project_id: 7, supports_reasoning: false }],
+      ),
+    ).toStrictEqual({
+      model_name: 'gpt-4o',
+      model_project_id: 7,
+    });
+
+    expect(
+      resolveSendLlmSettings(
+        { temperature: 0.6 },
+        { name: 'global.openai.gpt-6-luna', projectId: '1', supportsReasoning: true },
+      ),
+    ).toStrictEqual({ model_project_id: 1 });
   });
 });
 
