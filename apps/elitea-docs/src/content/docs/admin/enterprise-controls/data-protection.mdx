@@ -63,7 +63,7 @@ The mode applies to every stream on the sink (`security_audit`, `admin_audit`, `
 - The two environment sinks (OTLP and the signed webhook) stay `identified`, so an upgrade does not change what an existing receiver gets.
 - No signal leaves Elitea until the operator turns the signal export on (`main.securitySignals.exportEnabled`).
 
-**How to change it.** The deployment default is the key `default_identity_mode` of the **Security Signals** configuration section, set at install time by the chart value `main.securitySignals.defaultIdentityMode`. A deployment under a works council agreement sets it to `pseudonymous`. A later release applies this default to new sinks (E0.9b); until then it is stored and validated. A sink's own mode is set on its sink record.
+**How to change it.** The deployment default is the key `default_identity_mode` of the **Security Signals** configuration section, set at install time by the chart value `main.securitySignals.defaultIdentityMode`. A deployment under a works council agreement sets it to `pseudonymous`. It becomes the mode of new administrator sinks, which come with a later release ([#2390](https://github.com/elitea-ng/elitea-platform/issues/2390)); until then it is stored and validated. A sink's own mode is set on its sink record.
 
 ## What pseudonymous mode does not protect
 
