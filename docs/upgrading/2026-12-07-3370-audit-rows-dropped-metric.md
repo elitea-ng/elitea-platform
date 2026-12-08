@@ -12,6 +12,13 @@ replica keeps its connections) is sent once more and is stored when the second
 attempt succeeds; the retry is logged with the row count only. No other error
 is retried.
 
+**The loss of the 0336 upgrade note.** `2026-12-07-2709-audit-chain-v3-form-and-64-bit-ids.md`
+says that during the rolling upgrade to shared migration 0336 an audit batch
+that fails with "cached plan must not change result type" is lost. From this
+release elitea-main resends such a batch once, and any row it still loses is
+counted on `elitea_audit_rows_dropped_total`: watch the metric during that
+kind of rollout.
+
 **Who is affected.** Operators who monitor the Audit Trail's completeness. No
 migration, no setting, no chart value and no route change. The metric is a new
 family on the existing listener; the chart ships no alert for it yet.
