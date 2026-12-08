@@ -971,9 +971,9 @@ fn a_runner_filled_terminal_restating_the_streamed_parts_is_not_a_delta() {
     assert_eq!(step["text"], "said ok ok ");
 }
 
-/// Terminal events carrying a FunctionCall often merge streamed text deltas
-/// into one restated Part::Text alongside FunctionCall parts. That must not
-/// double the pre-tool commentary in agent_llm_chunk or thinking_steps.
+/// Terminal events carrying a `FunctionCall` often merge streamed text deltas
+/// into one restated `Part::Text` alongside `FunctionCall` parts. That must not
+/// double the pre-tool commentary in `agent_llm_chunk` or `thinking_steps`.
 #[test]
 fn runner_restated_text_beside_function_call_is_not_doubled() {
     let mut projector = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))

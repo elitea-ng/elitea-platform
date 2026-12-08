@@ -3386,18 +3386,20 @@ async fn gpt6_dot_prefixed_and_toolless_turns_route_to_responses_with_summary_an
     .await
     .expect("ok");
 
-    let recorded = captured.lock().expect("captured");
-    assert_eq!(recorded[0].uri.path(), "/llm/v1/responses");
-    let sent: serde_json::Value = serde_json::from_slice(&recorded[0].body).expect("json");
-    assert_eq!(sent["reasoning"]["effort"], "medium", "{sent}");
-    assert_eq!(sent["reasoning"]["summary"], "auto", "{sent}");
-    assert!(sent.get("tools").is_none(), "{sent}");
-    assert!(
-        sent["instructions"]
-            .as_str()
-            .is_some_and(|s| s.starts_with("platform preamble")),
-        "preamble missing from Responses instructions: {sent}"
-    );
+    {
+        let recorded = captured.lock().expect("captured");
+        assert_eq!(recorded[0].uri.path(), "/llm/v1/responses");
+        let sent: serde_json::Value = serde_json::from_slice(&recorded[0].body).expect("json");
+        assert_eq!(sent["reasoning"]["effort"], "medium", "{sent}");
+        assert_eq!(sent["reasoning"]["summary"], "auto", "{sent}");
+        assert!(sent.get("tools").is_none(), "{sent}");
+        assert!(
+            sent["instructions"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("platform preamble")),
+            "preamble missing from Responses instructions: {sent}"
+        );
+    }
     assert!(
         responses.iter().any(|r| {
             r.content.as_ref().is_some_and(|c| {
