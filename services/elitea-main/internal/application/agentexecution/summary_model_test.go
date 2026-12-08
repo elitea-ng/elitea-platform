@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -102,9 +103,9 @@ func TestSummaryModelFreezesAuthorizedCatalogueAndReachesBothInputBuilders(t *te
 	}
 }
 
-func TestSummaryModelRejectsUnknownSelectionsWithoutDefaultFallback(t *testing.T) {
+func TestSummaryModelRejectsInvalidAndForeignSelections(t *testing.T) {
 	for _, selection := range []map[string]any{
-		{"model_name": "missing"}, {"model_name": "claude-summary", "model_project_id": 99},
+		{"model_name": "claude-summary", "model_project_id": 99},
 		{"model_name": "claude-summary", "model_project_id": 0},
 		{"model_name": 42}, {"model_project_id": 1},
 		{"model_name": "claude-summary", "max_tokens": 4001},
@@ -122,6 +123,53 @@ func TestSummaryModelRejectsUnknownSelectionsWithoutDefaultFallback(t *testing.T
 		if _, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(selection)); err == nil {
 			t.Fatalf("accepted invalid summary selection: %v", selection)
 		}
+	}
+}
+
+func TestSummaryModelFallsBackToAuthorizedLowTierWhenModelRetired(t *testing.T) {
+	service, models := summaryFreezer(t)
+	lowTier := true
+	models.response.Items = append(models.response.Items, configurationapp.CurrentModelCatalogItem{
+		Name: "global.openai.gpt-6-luna", ProjectID: 1, Shared: true, LowTier: &lowTier,
+		ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+	})
+	raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+		"model_name": "eu.anthropic.claude-haiku-4-5-20251001-v1:0", "model_project_id": 1, "max_tokens": 1024,
+	}))
+	if err != nil {
+		t.Fatalf("expected retired summary model to fall back cleanly, got err=%v", err)
+	}
+	version, err := decodeCurrentApplicationVersion(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, err := currentFrozenSummaryModel(version)
+	if err != nil || summary == nil {
+		t.Fatalf("expected frozen fallback summary model, summary=%v err=%v", summary, err)
+	}
+	var settings map[string]any
+	if err := json.Unmarshal(summary.LlmSettings, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if settings["model_name"] != "global.openai.gpt-6-luna" || settings["model_project_id"] != float64(1) {
+		t.Fatalf("fallback summary settings = %v, want global.openai.gpt-6-luna in project 1", settings)
+	}
+
+	// Empty catalogue leaves no authorized fallback and returns RefusalModelUnavailable.
+	emptyCatalog := currentAgentModelCatalogForTest(false)
+	emptyCatalog.response.Items = nil
+	emptySvc, err := NewCurrentApplicationToolSnapshotService(
+		&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, emptyCatalog,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = emptySvc.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+		"model_name": "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+	}))
+	if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalModelUnavailable)) {
+		t.Fatalf("expected RefusalModelUnavailable sentence in UnsupportedReasons(err), got err=%v reasons=%v", err, UnsupportedReasons(err))
 	}
 }
 

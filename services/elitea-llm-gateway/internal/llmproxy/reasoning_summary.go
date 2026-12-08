@@ -6,18 +6,28 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 )
 
-func isOpenAIResponsesReasoningModel(provider schemas.ModelProvider, model string) bool {
-	if provider != schemas.OpenAI && provider != schemas.Azure {
-		return false
-	}
-	lower := strings.ToLower(strings.TrimSpace(model))
+func stripProviderNamespace(lower string) string {
 	if idx := strings.LastIndex(lower, "/"); idx >= 0 {
 		lower = lower[idx+1:]
 	}
-	if strings.Contains(lower, "gpt-5-chat") {
+	for _, prefix := range []string{"gpt-5", "gpt-6", "o1", "o3", "o4"} {
+		if idx := strings.Index(lower, "."+prefix); idx >= 0 {
+			return lower[idx+1:]
+		}
+	}
+	return lower
+}
+
+func isOpenAIResponsesReasoningModel(provider schemas.ModelProvider, model string) bool {
+	if provider != schemas.OpenAI && provider != schemas.Azure && provider != schemas.VLLM {
+		return false
+	}
+	lower := stripProviderNamespace(strings.ToLower(strings.TrimSpace(model)))
+	if strings.Contains(lower, "gpt-5-chat") || strings.Contains(lower, "gpt-6-chat") {
 		return false
 	}
 	return strings.HasPrefix(lower, "gpt-5") ||
+		strings.HasPrefix(lower, "gpt-6") ||
 		strings.HasPrefix(lower, "o1") ||
 		strings.HasPrefix(lower, "o3") ||
 		strings.HasPrefix(lower, "o4")
@@ -75,7 +85,8 @@ func applyChatThinkingSummaryDefaults(ctx *schemas.BifrostContext, bifReq *schem
 	}
 	if isOpenAIResponsesReasoningModel(bifReq.Provider, bifReq.Model) && bifReq.Params != nil && bifReq.Params.Reasoning != nil {
 		if reasoningActive(bifReq.Params.Reasoning.Effort, bifReq.Params.Reasoning.Enabled) {
-			if len(bifReq.Params.Tools) > 0 && ctx != nil && ctx.Value(schemas.BifrostContextKeyChangeRequestType) == nil {
+			if (bifReq.Provider == schemas.OpenAI || bifReq.Provider == schemas.Azure) &&
+				len(bifReq.Params.Tools) > 0 && ctx != nil && ctx.Value(schemas.BifrostContextKeyChangeRequestType) == nil {
 				ctx.SetValue(schemas.BifrostContextKeyChangeRequestType, schemas.ResponsesRequest)
 			}
 			if bifReq.Params.Reasoning.Summary == nil {

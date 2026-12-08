@@ -126,3 +126,30 @@ func TestThinkingSummaryDefaults_ResponsesDefaultsSummaryAuto(t *testing.T) {
 		t.Fatalf("responses reasoning.summary = %v, want auto", got)
 	}
 }
+
+func TestThinkingSummaryDefaults_VLLMGPT5AndDotPrefixedGPT6(t *testing.T) {
+	for _, tc := range []struct {
+		model       string
+		wantSummary bool
+	}{
+		{model: "gpt-5.4", wantSummary: true},
+		{model: "global.openai.gpt-6-luna", wantSummary: true},
+		{model: "global.openai.gpt-6-chat", wantSummary: false},
+		{model: "gpt-5-chat", wantSummary: false},
+	} {
+		req := &schemas.BifrostResponsesRequest{
+			Provider: schemas.VLLM,
+			Model:    tc.model,
+			Params: &schemas.ResponsesParameters{
+				Reasoning: &schemas.ResponsesParametersReasoning{
+					Effort: schemas.Ptr("medium"),
+				},
+			},
+		}
+		applyResponsesThinkingSummaryDefaults(req)
+		hasSummary := req.Params.Reasoning.Summary != nil && *req.Params.Reasoning.Summary == "auto"
+		if hasSummary != tc.wantSummary {
+			t.Fatalf("model=%s: summary=%v, wantSummary=%v", tc.model, req.Params.Reasoning.Summary, tc.wantSummary)
+		}
+	}
+}

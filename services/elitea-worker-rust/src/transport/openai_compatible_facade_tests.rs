@@ -1736,6 +1736,9 @@ async fn o_series_role_and_configuration_boundaries_are_explicit() {
     .expect("model gateway client");
     let mut invocation = test_model_facade_invocation();
     invocation.model_name = "o3-mini".to_owned();
+    // Explicit unset reasoning keeps this test on /chat/completions to verify
+    // the "developer" instruction role boundary when Responses API is not used.
+    invocation.reasoning_effort = None;
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
@@ -3342,5 +3345,98 @@ async fn gpt5_tool_turn_uses_responses_endpoint_and_emits_reasoning_summary_with
             .as_ref()
             .and_then(|u| u.thinking_token_count),
         Some(3)
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn gpt6_dot_prefixed_and_toolless_turns_route_to_responses_with_summary_and_preamble() {
+    let raw = concat!(
+        "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_luna\"}}\n\n",
+        "event: response.reasoning_summary_text.delta\ndata: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"Evaluating clues\"}\n\n",
+        "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"Answer: 493\"}\n\n",
+        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":12,\"output_tokens\":9,\"total_tokens\":21,\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n",
+    );
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(raw)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("model gateway client");
+    let mut invocation = test_model_facade_invocation();
+    invocation.model_name = "global.openai.gpt-6-luna".to_owned();
+    invocation.reasoning_effort = Some(ModelReasoningEffort::Auto);
+    invocation.reasoning = crate::agents::request::ModelReasoning::parse("effort", false);
+    invocation.preamble = Some(std::sync::Arc::from("platform preamble"));
+    let bound = client
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            invocation,
+        )
+        .expect("bound gpt-6-luna");
+    let mut req = test_model_request("solve 17 * 29");
+    req.model = "global.openai.gpt-6-luna".to_owned();
+    let responses = drain(
+        bound
+            .generate_for_test(req)
+            .await
+            .expect("responses stream"),
+    )
+    .await
+    .expect("ok");
+
+    let recorded = captured.lock().expect("captured");
+    assert_eq!(recorded[0].uri.path(), "/llm/v1/responses");
+    let sent: serde_json::Value = serde_json::from_slice(&recorded[0].body).expect("json");
+    assert_eq!(sent["reasoning"]["effort"], "medium", "{sent}");
+    assert_eq!(sent["reasoning"]["summary"], "auto", "{sent}");
+    assert!(sent.get("tools").is_none(), "{sent}");
+    assert!(
+        sent["instructions"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("platform preamble")),
+        "preamble missing from Responses instructions: {sent}"
+    );
+    assert!(
+        responses.iter().any(|r| {
+            r.content.as_ref().is_some_and(|c| {
+                c.parts.iter().any(
+                    |p| matches!(p, Part::Thinking { thinking, .. } if thinking == "Evaluating clues"),
+                )
+            })
+        }),
+        "expected streamed Part::Thinking from Responses delta: {responses:?}"
+    );
+
+    // Chat-suffixed variants stay on /chat/completions.
+    let sse = concat!(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: [DONE]\n\n",
+    );
+    let (chat_client, chat_captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("chat gateway client");
+    let mut chat_inv = test_model_facade_invocation();
+    chat_inv.model_name = "global.openai.gpt-6-chat".to_owned();
+    let bound_chat = chat_client
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            chat_inv,
+        )
+        .expect("bound gpt-6-chat");
+    let mut chat_req = test_model_request("hi");
+    chat_req.model = "global.openai.gpt-6-chat".to_owned();
+    drain(bound_chat.generate_for_test(chat_req).await.expect("ok"))
+        .await
+        .expect("ok");
+    assert_eq!(
+        chat_captured.lock().expect("captured")[0].uri.path(),
+        "/llm/v1/chat/completions"
     );
 }

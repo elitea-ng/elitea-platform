@@ -971,6 +971,70 @@ fn a_runner_filled_terminal_restating_the_streamed_parts_is_not_a_delta() {
     assert_eq!(step["text"], "said ok ok ");
 }
 
+/// Terminal events carrying a FunctionCall often merge streamed text deltas
+/// into one restated Part::Text alongside FunctionCall parts. That must not
+/// double the pre-tool commentary in agent_llm_chunk or thinking_steps.
+#[test]
+fn runner_restated_text_beside_function_call_is_not_doubled() {
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))
+        .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    let mut streamed = String::new();
+    for (second, delta) in [(1, "Validation passed, "), (2, "saving now.")] {
+        for projected in projector
+            .project(&event(
+                "llm-tool",
+                second,
+                true,
+                false,
+                vec![Part::Text {
+                    text: delta.to_owned(),
+                }],
+            ))
+            .expect("partial")
+        {
+            let value = current(&projected);
+            if value["type"] == "agent_llm_chunk" {
+                streamed.push_str(value["content"].as_str().unwrap_or_default());
+            }
+        }
+    }
+    let mut terminal_event = event(
+        "llm-tool",
+        3,
+        false,
+        false,
+        vec![
+            Part::Text {
+                text: "Validation passed, saving now.".to_owned(),
+            },
+            Part::FunctionCall {
+                id: Some("call_save".to_owned()),
+                name: "save_pipeline".to_owned(),
+                args: json!({"mode": "create"}),
+                thought_signature: None,
+            },
+        ],
+    );
+    terminal_event.llm_response.finish_reason = Some(FinishReason::Stop);
+    let completed: Vec<_> = projector
+        .project(&terminal_event)
+        .expect("terminal")
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+    assert!(
+        completed.iter().all(|ev| ev["type"] != "agent_llm_chunk"),
+        "restated text beside FunctionCall streamed a second time: {completed:?}"
+    );
+    let step = completed
+        .iter()
+        .find_map(|ev| ev["response_metadata"]["thinking_steps"].get(0))
+        .expect("completed step");
+    assert_eq!(streamed, "Validation passed, saving now.");
+    assert_eq!(step["text"], "Validation passed, saving now.");
+}
+
 /// A single non-partial event with nothing streamed before it (ADK's
 /// non-streaming mode) is the whole turn, and is projected as such.
 #[test]

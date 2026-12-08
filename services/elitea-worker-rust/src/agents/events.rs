@@ -3197,7 +3197,13 @@ impl AgentEventProjector {
         thinking: String,
         aggregate: bool,
     ) -> (String, String, usize) {
-        let event_parts = event.content().map_or(0, |content| content.parts.len());
+        let event_parts = event.content().map_or(0, |content| {
+            content
+                .parts
+                .iter()
+                .filter(|part| matches!(part, Part::Text { .. } | Part::Thinking { .. }))
+                .count()
+        });
         let ProjectionState::Active(turn) = &self.state else {
             return (content, thinking, if aggregate { 0 } else { event_parts });
         };
@@ -3214,10 +3220,15 @@ impl AgentEventProjector {
             .map_or(turn.content.as_str(), |overlap| {
                 overlap.raw_content.as_str()
             });
-        if turn.streamed_parts == event_parts
-            && streamed_text == content
-            && turn.thinking == thinking
-        {
+        let is_runner_restatement = turn.streamed_parts == event_parts
+            || restates_streamed_turn(event)
+            || (event.content().is_some_and(|c| {
+                c.parts
+                    .iter()
+                    .any(|p| matches!(p, Part::FunctionCall { .. }))
+            }) && turn.streamed_parts > 0
+                && !content.is_empty());
+        if is_runner_restatement && streamed_text == content && turn.thinking == thinking {
             return (String::new(), String::new(), turn.streamed_parts);
         }
         (content, thinking, turn.streamed_parts)

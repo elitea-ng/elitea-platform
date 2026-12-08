@@ -850,21 +850,35 @@ pub(super) fn validate_invocation(
     Ok(())
 }
 
+fn strip_provider_namespace(lower: &str) -> &str {
+    let after_slash = lower.rsplit('/').next().unwrap_or(lower);
+    // Strip dot-delimited provider/region routing prefixes such as
+    // `global.openai.gpt-6-luna` or `azure.gpt-5.4` while preserving version
+    // dots in the model name (`gpt-5.4`).
+    for prefix in ["gpt-5", "gpt-6", "o1", "o3", "o4"] {
+        let dotted = format!(".{prefix}");
+        if let Some(pos) = after_slash.find(&dotted) {
+            return &after_slash[pos + 1..];
+        }
+    }
+    after_slash
+}
+
 fn is_openai_responses_reasoning_model(model_name: &str) -> bool {
     let lower = model_name.trim().to_ascii_lowercase();
-    let base = lower.rsplit('/').next().unwrap_or(&lower);
-    if base.contains("gpt-5-chat") {
+    let base = strip_provider_namespace(&lower);
+    if base.contains("gpt-5-chat") || base.contains("gpt-6-chat") {
         return false;
     }
     base.starts_with("gpt-5")
+        || base.starts_with("gpt-6")
         || base.starts_with("o1")
         || base.starts_with("o3")
         || base.starts_with("o4")
 }
 
-fn should_use_responses_api(invocation: &ModelFacadeInvocation, request: &LlmRequest) -> bool {
+fn should_use_responses_api(invocation: &ModelFacadeInvocation, _request: &LlmRequest) -> bool {
     is_openai_responses_reasoning_model(&invocation.model_name)
-        && !request.tools.is_empty()
         && !matches!(
             invocation.reasoning_effort,
             None | Some(ModelReasoningEffort::None)
@@ -2274,18 +2288,14 @@ fn encode_responses_request_body(
     invocation: &ModelFacadeInvocation,
 ) -> Result<Vec<u8>, AdkError> {
     let contents = validate_llm_request(request, stream, invocation)?;
-    let mut instructions = Vec::new();
-    if !invocation.system_instruction.is_empty() {
-        instructions.push(invocation.system_instruction.as_str());
-    }
+    let instructions = leading_system_text(
+        invocation.preamble.as_deref(),
+        &invocation.system_instruction,
+        contents,
+    )?;
     let mut input = Vec::new();
     for content in contents {
         if content.role == "system" {
-            for part in &content.parts {
-                if let Part::Text { text } = part {
-                    instructions.push(text.as_str());
-                }
-            }
             continue;
         }
         // Strip historical thinking blocks before encoding Responses input so
@@ -2304,7 +2314,7 @@ fn encode_responses_request_body(
     if !instructions.is_empty() {
         body.insert(
             "instructions".to_owned(),
-            serde_json::Value::String(instructions.join("\n\n")),
+            serde_json::Value::String(instructions),
         );
     }
     body.insert("input".to_owned(), serde_json::Value::Array(input));
