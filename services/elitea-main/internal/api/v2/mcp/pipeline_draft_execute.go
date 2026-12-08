@@ -459,6 +459,38 @@ func (h *Handler) executeAddOrUpdateNodes(
 	return jsonExecution(http.StatusOK, resp)
 }
 
+func positiveIDFromResponse(value any) (int64, bool) {
+	if v, ok := integerArg(value); ok && v > 0 {
+		return v, true
+	}
+	if s, ok := value.(string); ok {
+		parsed, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+		if err == nil && parsed > 0 {
+			return parsed, true
+		}
+	}
+	return 0, false
+}
+
+func extractCreatedVersionID(body map[string]any) int64 {
+	if vd, ok := body["version_details"].(map[string]any); ok {
+		if id, ok := positiveIDFromResponse(vd["id"]); ok {
+			return id
+		}
+	}
+	if versions, ok := body["versions"].([]any); ok && len(versions) > 0 {
+		if first, ok := versions[0].(map[string]any); ok {
+			if id, ok := positiveIDFromResponse(first["id"]); ok {
+				return id
+			}
+		}
+	}
+	if id, ok := positiveIDFromResponse(body["default_version_id"]); ok {
+		return id
+	}
+	return 0
+}
+
 func boundedInvalidNodeBatchResponse(errs, warns []string) (internalApplicationExecution, error) {
 	msg := strings.Join(boundedStringsList(errs, 6, 180), "; ")
 	if len(msg) > maxAddOrUpdateNodesResponseChars-250 {
@@ -1137,13 +1169,8 @@ func (h *Handler) executeSavePipeline(
 			mutated = true
 			var body map[string]any
 			if json.Unmarshal(saveRes.body, &body) == nil {
-				savedAppID, _ = integerArg(body["id"])
-				if vd, ok := body["version_details"].(map[string]any); ok {
-					savedVerID, _ = integerArg(vd["id"])
-				}
-				if savedVerID == 0 {
-					savedVerID, _ = integerArg(body["default_version_id"])
-				}
+				savedAppID, _ = positiveIDFromResponse(body["id"])
+				savedVerID = extractCreatedVersionID(body)
 			}
 		}
 
@@ -1191,7 +1218,7 @@ func (h *Handler) executeSavePipeline(
 			savedAppID = targetAppID
 			var body map[string]any
 			if json.Unmarshal(saveRes.body, &body) == nil {
-				savedVerID, _ = integerArg(body["id"])
+				savedVerID, _ = positiveIDFromResponse(body["id"])
 			}
 		}
 	}

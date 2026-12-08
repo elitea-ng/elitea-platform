@@ -826,3 +826,80 @@ func (f *failingTargetCASStore) CompareAndSwapWithTarget(
 	}
 	return f.PipelineDraftStore.CompareAndSwapWithTarget(ctx, projectID, userID, draftID, expectedRevision, nextDoc, applicationID, versionID, now)
 }
+
+func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
+	draftStore := NewMemoryPipelineDraftStore()
+	csStore := NewMemoryBuilderChangesetStore()
+	apps := &stubPipelineAppExecutor{}
+	toolkits := &stubPipelineToolkitExecutor{}
+	perms := &rolePermissionResolver{permsByUser: map[string][]string{
+		"41": {
+			"models.applications.applications.list",
+			"models.applications.application.details",
+			"models.applications.applications.create",
+			"models.applications.versions.create",
+			"models.applications.version.update",
+		},
+	}}
+	// Simulate applications.Handler.Create returning JSON string IDs.
+	stringIDApps := &stringIDPipelineAppExecutor{stubPipelineAppExecutor: apps}
+	h := NewHandler(nil, nil, &stubPipelineStartUseCase{}, perms,
+		WithPipelineDraftStore(draftStore),
+		WithBuilderChangesetStore(csStore),
+	)
+	h.internalApplications = stringIDApps
+	h.internalToolkits = toolkits
+
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+		})
+	})
+	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
+
+	call := func(name string, args map[string]any) (bool, map[string]any) {
+		t.Helper()
+		b, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      1,
+			"method":  "tools/call",
+			"params":  map[string]any{"name": name, "arguments": args},
+		})
+		return decodeBuilderResultText(t, resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", string(b))))
+	}
+
+	_, initRes := call("draft_pipeline_init", map[string]any{"name": "StringIDPipe", "state": map[string]any{"query": "str"}})
+	draftID := initRes["draft_id"].(string)
+	_, _ = call("add_or_update_nodes", map[string]any{
+		"draft_id": draftID, "expected_revision": 1,
+		"nodes": []any{map[string]any{"id": "step1", "type": "state_modifier", "template": "{{ query }}", "output": []any{"query"}, "transition": "END"}},
+	})
+	_, _ = call("connect_edges", map[string]any{"draft_id": draftID, "expected_revision": 2, "entry_point": "step1", "edges": []any{}})
+	isErr, saveRes := call("save_pipeline", map[string]any{"draft_id": draftID, "expected_revision": 3, "mode": "create"})
+	if isErr || saveRes["status"] != "saved" {
+		t.Fatalf("save_pipeline failed: isErr=%v res=%+v", isErr, saveRes)
+	}
+	if saveRes["application_id"] != float64(701) || saveRes["version_id"] != float64(801) {
+		t.Fatalf("expected numeric application_id=701 and version_id=801 from string IDs, got %+v", saveRes)
+	}
+}
+
+type stringIDPipelineAppExecutor struct {
+	*stubPipelineAppExecutor
+}
+
+func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID, userID int64, operation internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+	if operation == internalCreateApplication {
+		s.created = append(s.created, args)
+		return jsonExecution(http.StatusCreated, map[string]any{
+			"id":   "701",
+			"name": args["name"],
+			"version_details": map[string]any{
+				"id":         "801",
+				"agent_type": "pipeline",
+			},
+		})
+	}
+	return s.stubPipelineAppExecutor.Execute(ctx, projectID, userID, operation, args)
+}
