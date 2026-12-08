@@ -928,6 +928,11 @@ impl LeasedAgentOutputRecovery {
         self.binding.claim_handoff_watermark
     }
 
+    #[must_use]
+    pub(crate) fn claim_id(&self) -> &str {
+        &self.binding.claim_id
+    }
+
     /// Consume recovery-only authority into one canonical failure terminal.
     ///
     /// This value has no input or `BeginExecution` path. The terminal sequence
@@ -939,16 +944,34 @@ impl LeasedAgentOutputRecovery {
         failure: RuntimeFailureKind,
         occurred_at_unix_millis: i64,
     ) -> Result<ExecutionOutputFrameV1, ProtocolError> {
+        let sequence = next_output_sequence(self.binding.claim_handoff_watermark)?;
+        self.bind_failure_terminal_at(verified, failure, occurred_at_unix_millis, sequence)
+    }
+
+    /// Bind a failure terminal at an explicit in-process progress sequence
+    /// above `claim_handoff_watermark` on the same live claim.
+    pub(crate) fn bind_failure_terminal_at(
+        self,
+        verified: &VerifiedAgentCommand,
+        failure: RuntimeFailureKind,
+        occurred_at_unix_millis: i64,
+        sequence: u64,
+    ) -> Result<ExecutionOutputFrameV1, ProtocolError> {
         if self.binding.identity != identity_from_command(verified) {
             return Err(ProtocolError::AuthorizationFailed(
                 "the output recovery authority does not match its command",
+            ));
+        }
+        if sequence <= self.binding.claim_handoff_watermark {
+            return Err(ProtocolError::AuthorizationFailed(
+                "the output recovery terminal sequence does not exceed the claim watermark",
             ));
         }
         build_agent_terminal_output_frame(
             verified,
             &self.binding.fence,
             AgentTerminalOutput::Failure(failure),
-            next_output_sequence(self.binding.claim_handoff_watermark)?,
+            sequence,
             occurred_at_unix_millis,
             self.binding.claim_handoff_watermark,
         )
@@ -1552,6 +1575,14 @@ impl AgentExecutionOutputAuthority {
         (&self.claim.identity, &self.claim.fence)
     }
 
+    pub(crate) fn claim_id(&self) -> &str {
+        &self.claim.claim_id
+    }
+
+    pub(crate) const fn claim_handoff_watermark(&self) -> u64 {
+        self.claim.claim_handoff_watermark
+    }
+
     /// Consume the exact claim into an ACK-driven output cursor.
     ///
     /// The cursor owns the raw fence and authenticated handoff watermark. A
@@ -1574,6 +1605,14 @@ impl AgentExecutionOutputAuthority {
         self,
         verified: &VerifiedAgentCommand,
     ) -> Result<AgentExecutionOutputCursor, Box<AgentOutputCursorBindFailure>> {
+        self.try_into_output_cursor_at(verified, None)
+    }
+
+    pub(crate) fn try_into_output_cursor_at(
+        self,
+        verified: &VerifiedAgentCommand,
+        sequence_override: Option<u64>,
+    ) -> Result<AgentExecutionOutputCursor, Box<AgentOutputCursorBindFailure>> {
         if !self.claim.matches_verified_command(verified) {
             return Err(Box::new(AgentOutputCursorBindFailure {
                 authority: self,
@@ -1582,14 +1621,25 @@ impl AgentExecutionOutputAuthority {
                 ),
             }));
         }
-        let next_sequence = match next_output_sequence(self.claim.claim_handoff_watermark) {
-            Ok(next_sequence) => next_sequence,
-            Err(error) => {
+        let next_sequence = match sequence_override {
+            Some(sequence) if sequence > self.claim.claim_handoff_watermark => sequence,
+            Some(_) => {
                 return Err(Box::new(AgentOutputCursorBindFailure {
                     authority: self,
-                    error,
+                    error: ProtocolError::AuthorizationFailed(
+                        "the output cursor override sequence is not valid for the live claim",
+                    ),
                 }));
             }
+            None => match next_output_sequence(self.claim.claim_handoff_watermark) {
+                Ok(next_sequence) => next_sequence,
+                Err(error) => {
+                    return Err(Box::new(AgentOutputCursorBindFailure {
+                        authority: self,
+                        error,
+                    }));
+                }
+            },
         };
         Ok(AgentExecutionOutputCursor {
             claim: self.claim,
@@ -1609,6 +1659,22 @@ impl AgentExecutionOutputAuthority {
         occurred_at_unix_millis: i64,
     ) -> Result<ExecutionOutputFrameV1, ProtocolError> {
         self.into_output_cursor(verified)?
+            .bind_failure_terminal(verified, failure, occurred_at_unix_millis)
+            .map(ClaimBoundAgentTerminal::into_frame)
+    }
+
+    /// Bind a canonical failure terminal at an explicit progress sequence
+    /// strictly above `claim_handoff_watermark` when continuing the same live
+    /// claim in-process.
+    pub(crate) fn bind_failure_terminal_at(
+        self,
+        verified: &VerifiedAgentCommand,
+        failure: RuntimeFailureKind,
+        occurred_at_unix_millis: i64,
+        sequence: u64,
+    ) -> Result<ExecutionOutputFrameV1, ProtocolError> {
+        self.into_output_cursor(verified)?
+            .with_sequence_override(sequence)?
             .bind_failure_terminal(verified, failure, occurred_at_unix_millis)
             .map(ClaimBoundAgentTerminal::into_frame)
     }
@@ -1790,6 +1856,33 @@ pub(crate) enum AgentProgressCommit {
 
 #[allow(dead_code)] // Progress/result methods land before native lifecycle registration.
 impl AgentExecutionOutputCursor {
+    #[must_use]
+    pub(crate) fn claim_id(&self) -> &str {
+        &self.claim.claim_id
+    }
+
+    #[must_use]
+    pub(crate) const fn claim_handoff_watermark(&self) -> u64 {
+        self.claim.claim_handoff_watermark
+    }
+
+    #[must_use]
+    pub(crate) const fn server_capabilities(&self) -> &super::capabilities::NegotiatedCapabilities {
+        &self.claim.server_capabilities
+    }
+
+    pub(crate) fn with_sequence_override(mut self, sequence: u64) -> Result<Self, ProtocolError> {
+        if sequence <= self.claim.claim_handoff_watermark
+            || !matches!(self.state, AgentOutputCursorState::Ready(_))
+        {
+            return Err(ProtocolError::AuthorizationFailed(
+                "the output cursor override sequence is not valid for the live claim",
+            ));
+        }
+        self.state = AgentOutputCursorState::Ready(sequence);
+        Ok(self)
+    }
+
     #[must_use]
     pub(crate) const fn next_sequence(&self) -> Option<u64> {
         match self.state {
@@ -5115,5 +5208,74 @@ mod remove_index_disposition_tests {
             ..RemoveIndexResponseV1::default()
         };
         assert!(parse_remove_index_response(&unknown).is_err());
+    }
+}
+
+#[cfg(test)]
+mod in_process_sequence_override_tests {
+    use super::*;
+    use crate::protocol::command::{
+        TestOnlyConformanceHmacAuthenticator, parse_and_verify_agent_command,
+    };
+
+    #[test]
+    fn try_into_output_cursor_at_and_bind_failure_terminal_at_enforce_watermark() {
+        let corpus = include_str!("../../tests/fixtures/agent_control_vectors.txt");
+        let hex_for = |name: &str| -> Vec<u8> {
+            let line = corpus
+                .lines()
+                .find(|line| line.starts_with(&format!("{name}=")))
+                .expect("vector line");
+            let hex = line.split_once('=').expect("kv").1.trim();
+            (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
+                .collect()
+        };
+        let verified = parse_and_verify_agent_command(
+            &hex_for("signed_command"),
+            Some(&TestOnlyConformanceHmacAuthenticator),
+        )
+        .expect("verified");
+        let mut response = ClaimCommandResponseV1::decode(hex_for("accepted_claim").as_slice())
+            .expect("accepted_claim");
+        let receipt = response.receipt.as_mut().expect("receipt");
+        let fence = receipt.fence.clone().expect("fence");
+        receipt.claim_handoff_watermark = 2;
+        let now = receipt.lease_expires_at_unix_millis - 10_000;
+        let mk_authority = || -> AgentExecutionOutputAuthority {
+            let claim = parse_accepted_agent_claim(
+                &verified,
+                response.clone(),
+                &fence.workload_session_id,
+                &fence.producer_id,
+                now,
+            )
+            .expect("accepted claim");
+            AgentExecutionOutputAuthority { claim }
+        };
+
+        // Override <= claim_handoff_watermark fails closed.
+        let rejected = mk_authority().try_into_output_cursor_at(&verified, Some(2));
+        assert!(rejected.is_err());
+        let rejected_terminal = mk_authority().bind_failure_terminal_at(
+            &verified,
+            RuntimeFailureKind::Cancelled,
+            now,
+            2,
+        );
+        assert!(rejected_terminal.is_err());
+
+        // Override > watermark emits frame.sequence = 5 while preserving claim_handoff_watermark = 2.
+        let Ok(cursor) = mk_authority().try_into_output_cursor_at(&verified, Some(5)) else {
+            panic!("cursor override must succeed");
+        };
+        assert_eq!(cursor.next_sequence(), Some(5));
+        assert_eq!(cursor.claim_handoff_watermark(), 2);
+        let frame = mk_authority()
+            .bind_failure_terminal_at(&verified, RuntimeFailureKind::Cancelled, now, 5)
+            .expect("terminal frame");
+        assert_eq!(frame.sequence, 5);
+        assert_eq!(frame.claim_handoff_watermark, 2);
     }
 }

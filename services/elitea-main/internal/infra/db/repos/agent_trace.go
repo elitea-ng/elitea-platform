@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -621,6 +622,11 @@ func mergeCurrentAgentTraceRows(
 				return nil, err
 			}
 			incoming.entry = merged
+			if currentAgentMap(currentAgentMap(incoming.entry, "metadata"), currentAgentFanoutSummaryTraceKey) != nil {
+				if previousStart := currentAgentString(toolCalls[index].entry["timestamp_start"]); previousStart != "" {
+					incoming.entry["timestamp_start"] = previousStart
+				}
+			}
 			// A COMPLETED call whose output was chunked (#956) carries the
 			// chunk count instead of the text: its inline `tool_output` is
 			// empty by construction, and overwriting the accumulated text with
@@ -976,9 +982,26 @@ func currentAgentToolCallIdentity(entry map[string]any) string {
 	if proof, present, err := currentAgentCodeProof(entry); present && err == nil {
 		return "code:" + proof.runID()
 	}
+	if proof, present, err := currentAgentCodeResultProof(entry); present && err == nil {
+		return "code-result:" + proof.runID()
+	}
 	metadata := currentAgentMap(entry, "metadata")
 	toolMeta := currentAgentMap(entry, "tool_meta")
 	toolMetaMetadata := currentAgentMap(toolMeta, "metadata")
+	for _, traceKey := range []string{
+		currentAgentPipelineNodeTraceKey,
+		currentAgentFanoutSummaryTraceKey,
+		currentAgentPipelineStateTraceKey,
+	} {
+		if _, ok := metadata[traceKey]; ok {
+			if runID := currentAgentString(entry["run_id"]); runID != "" {
+				return traceKey + ":" + runID
+			}
+			if runID := currentAgentString(entry["tool_run_id"]); runID != "" {
+				return traceKey + ":" + runID
+			}
+		}
+	}
 	name := currentAgentString(toolMeta["name"])
 	if name == "" {
 		name = currentAgentString(entry["tool_name"])
@@ -1124,7 +1147,7 @@ func currentAgentToolCallOutcome(entry map[string]any) (bool, string) {
 			return false, reason
 		}
 	}
-	return currentAgentTruthy(entry["error"]), finishReason
+	return finishReason == "error" || currentAgentTruthy(entry["error"]), finishReason
 }
 
 // currentAgentToolCallPauseAttrs keeps the two identity fields of a paused
@@ -1603,56 +1626,160 @@ func normalizedCurrentAgentPipelineStateV1(raw any) (any, bool) {
 }
 
 func validateCurrentAgentPipelineTraceDelta(delta currentAgentTraceDelta) error {
+	traceKeys := []string{
+		currentAgentCodeTraceKey,
+		currentAgentCodeResultKey,
+		currentAgentPipelineNodeTraceKey,
+		currentAgentFanoutSummaryTraceKey,
+		currentAgentPipelineStateTraceKey,
+	}
 	for _, call := range delta.toolCalls {
 		metadata := currentAgentMap(call.entry, "metadata")
 		toolMetadata := currentAgentMap(currentAgentMap(call.entry, "tool_meta"), "metadata")
-		for _, spec := range []struct {
-			key          string
-			maxOutBytes  int
-			decodeCheck  func(any) error
-		}{
-			{
-				key:         currentAgentPipelineNodeTraceKey,
-				maxOutBytes: currentAgentCodeOutputMaxBytes,
-				decodeCheck: func(v any) error { _, err := decodeCurrentAgentPipelineNodeV1(v); return err },
-			},
-			{
-				key:         currentAgentFanoutSummaryTraceKey,
-				maxOutBytes: currentAgentCodeOutputMaxBytes,
-				decodeCheck: func(v any) error { _, err := decodeCurrentAgentFanoutSummaryV1(v); return err },
-			},
-			{
-				key:         currentAgentPipelineStateTraceKey,
-				maxOutBytes: currentAgentPipelineStateOutputMax,
-				decodeCheck: func(v any) error { _, err := decodeCurrentAgentPipelineStateV1(v); return err },
-			},
-		} {
-			raw, hasMeta := metadata[spec.key]
-			alt, hasToolMeta := toolMetadata[spec.key]
-			if !hasMeta && !hasToolMeta {
-				continue
-			}
-			if !hasMeta || !hasToolMeta {
-				return errors.New("conflicting pipeline trace metadata")
-			}
-			if err := spec.decodeCheck(raw); err != nil {
-				return err
-			}
-			if err := spec.decodeCheck(alt); err != nil {
-				return err
-			}
-			for _, md := range []map[string]any{metadata, toolMetadata} {
-				encoded, err := json.Marshal(md)
-				if err != nil || len(encoded) > currentAgentCodeResultMaxBytes {
-					return errors.New("pipeline trace metadata exceeds 2048 bytes")
-				}
-			}
-			if out, ok := call.entry["tool_output"].(string); ok {
-				if !validateBoundedSafeTraceOutput(out, spec.maxOutBytes) {
-					return errors.New("pipeline trace tool_output failed bounds or redaction guard")
-				}
+		presentCount := 0
+		for _, traceKey := range traceKeys {
+			_, inMeta := metadata[traceKey]
+			_, inToolMeta := toolMetadata[traceKey]
+			if inMeta || inToolMeta {
+				presentCount++
 			}
 		}
+		if presentCount > 1 {
+			return errors.New("conflicting multiple trace contracts in one tool call")
+		}
+		if err := validatePipelineNodeCallEntry(call.entry, metadata, toolMetadata); err != nil {
+			return err
+		}
+		if err := validateFanoutSummaryCallEntry(call.entry, metadata, toolMetadata); err != nil {
+			return err
+		}
+		if err := validatePipelineStateCallEntry(call.entry, metadata, toolMetadata); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func requireMatchedTraceMetadataPair(
+	metadata, toolMetadata map[string]any,
+	key string,
+) (any, any, bool, error) {
+	raw, hasMeta := metadata[key]
+	alt, hasToolMeta := toolMetadata[key]
+	if !hasMeta && !hasToolMeta {
+		return nil, nil, false, nil
+	}
+	if !hasMeta || !hasToolMeta {
+		return nil, nil, true, errors.New("conflicting pipeline trace metadata")
+	}
+	for _, md := range []map[string]any{metadata, toolMetadata} {
+		encoded, err := json.Marshal(md)
+		if err != nil || len(encoded) > currentAgentCodeResultMaxBytes {
+			return nil, nil, true, errors.New("pipeline trace metadata exceeds 2048 bytes")
+		}
+	}
+	return raw, alt, true, nil
+}
+
+func validateTraceNodeLabels(metadata, toolMetadata map[string]any, nodeType, nodeID string) error {
+	for _, md := range []map[string]any{metadata, toolMetadata} {
+		if md["node_type"] != nodeType || md["langgraph_node"] != nodeID || md["original_name"] != nodeID {
+			return errors.New("conflicting pipeline trace node labels")
+		}
+	}
+	return nil
+}
+
+func validatePipelineNodeCallEntry(entry, metadata, toolMetadata map[string]any) error {
+	raw, alt, present, err := requireMatchedTraceMetadataPair(metadata, toolMetadata, currentAgentPipelineNodeTraceKey)
+	if err != nil || !present {
+		return err
+	}
+	parsedRaw, err := decodeCurrentAgentPipelineNodeV1(raw)
+	if err != nil {
+		return err
+	}
+	parsedAlt, err := decodeCurrentAgentPipelineNodeV1(alt)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(parsedRaw, parsedAlt) {
+		return errors.New("conflicting pipeline_node_v1 metadata")
+	}
+	if err := validateTraceNodeLabels(metadata, toolMetadata, parsedRaw.NodeType, parsedRaw.NodeID); err != nil {
+		return err
+	}
+	out, ok := entry["tool_output"].(string)
+	if !ok || !validateBoundedSafeTraceOutput(out, currentAgentCodeOutputMaxBytes) {
+		return errors.New("pipeline_node_v1 tool_output must be a bounded safe string")
+	}
+	return nil
+}
+
+func validateFanoutSummaryCallEntry(entry, metadata, toolMetadata map[string]any) error {
+	raw, alt, present, err := requireMatchedTraceMetadataPair(metadata, toolMetadata, currentAgentFanoutSummaryTraceKey)
+	if err != nil || !present {
+		return err
+	}
+	parsedRaw, err := decodeCurrentAgentFanoutSummaryV1(raw)
+	if err != nil {
+		return err
+	}
+	parsedAlt, err := decodeCurrentAgentFanoutSummaryV1(alt)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(parsedRaw, parsedAlt) {
+		return errors.New("conflicting fanout_summary_v1 metadata")
+	}
+	if err := validateTraceNodeLabels(metadata, toolMetadata, parsedRaw.Kind, parsedRaw.Node); err != nil {
+		return err
+	}
+	if rawOut, exists := entry["tool_output"]; exists && rawOut != nil {
+		out, ok := rawOut.(string)
+		if !ok || out != "" {
+			return errors.New("fanout_summary_v1 tool_output must be nil or empty")
+		}
+	}
+	terminal := parsedRaw.Running == 0 && parsedRaw.Remaining == 0 && parsedRaw.Paused == 0
+	if terminal {
+		errored := parsedRaw.Failed > 0 || parsedRaw.Cancelled > 0
+		if errored {
+			errText, ok := entry["error"].(string)
+			if entry["finish_reason"] != "error" || !ok || !codeTraceIdentity(errText, currentAgentCodeErrorMaxMessage) || containsRawCodeSecret(errText) {
+				return errors.New("failed fanout_summary_v1 must carry safe error and finish_reason error")
+			}
+		} else if entry["finish_reason"] != "stop" || currentAgentTruthy(entry["error"]) {
+			return errors.New("completed fanout_summary_v1 must carry finish_reason stop without error")
+		}
+	}
+	return nil
+}
+
+func validatePipelineStateCallEntry(entry, metadata, toolMetadata map[string]any) error {
+	raw, alt, present, err := requireMatchedTraceMetadataPair(metadata, toolMetadata, currentAgentPipelineStateTraceKey)
+	if err != nil || !present {
+		return err
+	}
+	parsedRaw, err := decodeCurrentAgentPipelineStateV1(raw)
+	if err != nil {
+		return err
+	}
+	parsedAlt, err := decodeCurrentAgentPipelineStateV1(alt)
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(parsedRaw, parsedAlt) {
+		return errors.New("conflicting pipeline_state_v1 metadata")
+	}
+	for _, md := range []map[string]any{metadata, toolMetadata} {
+		if md["node_type"] != "pipeline_state" {
+			return errors.New("conflicting pipeline_state_v1 node_type")
+		}
+	}
+	out, ok := entry["tool_output"].(string)
+	if !ok || !validateBoundedSafeTraceOutput(out, currentAgentPipelineStateOutputMax) {
+		return errors.New("pipeline_state_v1 tool_output must be a bounded safe string")
 	}
 	return nil
 }

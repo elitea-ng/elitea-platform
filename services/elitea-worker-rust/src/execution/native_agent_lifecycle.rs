@@ -648,6 +648,17 @@ where
     let mut failure = match stream {
         NativeStreamOutcome::Eos => None,
         NativeStreamOutcome::NodeRecoverySuspended => {
+            if run.is_governed() {
+                return Box::pin(park_governed_node_recovery_suspended(
+                    run,
+                    probe,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await;
+            }
             return Box::pin(run.close_node_recovery_suspended()).await;
         }
         // A static tool pause ends the turn as a completed result, a pause card as a
@@ -1768,6 +1779,74 @@ where
         error => {
             run.close_no_ack(error.code().as_str(), error.retryable())
                 .await
+        }
+    }
+}
+
+async fn park_governed_node_recovery_suspended<C, R, RC, K>(
+    run: CursorBoundAuthorizedAgentRun<C>,
+    mut probe: ClaimLeaseStateProbe,
+    control: Arc<AgentControlClient<R>>,
+    retirer: Arc<CommandRetirer<RC>>,
+    clock: Arc<K>,
+    terminal_recovery: AgentTerminalRecoveryConfig,
+) -> AgentAuthorizedLifecycleCompletion
+where
+    C: AgentProgressConnector + AgentTerminalReplay,
+    R: ControlRpc + 'static,
+    RC: CommandRetirementClient + 'static,
+    K: UnixMillisClock,
+{
+    loop {
+        match run.ensure_lease_running() {
+            Ok(()) => {}
+            Err(ClaimLeaseError::Cancelled(_)) => {
+                return Box::pin(finalize(
+                    run,
+                    RuntimeFailureKind::Cancelled,
+                    control,
+                    retirer,
+                    clock,
+                    terminal_recovery,
+                ))
+                .await;
+            }
+            Err(error) => {
+                return Box::pin(run.close_no_ack(error.code().as_str(), error.retryable())).await;
+            }
+        }
+        let now = clock.now_unix_millis();
+        if now <= 0 {
+            return Box::pin(run.close_no_ack("agent_lifecycle.invalid_clock", false)).await;
+        }
+        let remaining_ms = run.deadline_unix_millis() - now;
+        if remaining_ms <= 0 {
+            return Box::pin(run.close_no_ack("agent_lifecycle.deadline_exceeded", false)).await;
+        }
+        let wait_ms = u64::try_from(remaining_ms).unwrap_or(0);
+        tokio::select! {
+            lease = probe.wait_for_change() => {
+                match lease {
+                    Ok(()) => {}
+                    Err(ClaimLeaseError::Cancelled(_)) => {
+                        return Box::pin(finalize(
+                            run,
+                            RuntimeFailureKind::Cancelled,
+                            control,
+                            retirer,
+                            clock,
+                            terminal_recovery,
+                        ))
+                        .await;
+                    }
+                    Err(error) => {
+                        return Box::pin(run.close_no_ack(error.code().as_str(), error.retryable())).await;
+                    }
+                }
+            }
+            () = tokio::time::sleep(std::time::Duration::from_millis(wait_ms)) => {
+                return Box::pin(run.close_no_ack("agent_lifecycle.deadline_exceeded", false)).await;
+            }
         }
     }
 }

@@ -29,8 +29,13 @@ const (
 )
 
 var (
-	codeResultSafeCodePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
-	codeResultExtraSecretRe   = regexp.MustCompile(`(?i)\b(?:glpat-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{16,}|sk-(?:proj|ant)-[A-Za-z0-9_-]{8,})\b`)
+	codeResultSafeCodePattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+	codeResultExtraSecretRe    = regexp.MustCompile(`(?i)\b(?:glpat-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{4,}|sk-[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eln(?:at|rt|ac)_[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,})\b`)
+	codeResultPEMHeaderRe      = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----`)
+	codeResultCredentialedURI  = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@`)
+	codeResultKVAssignSecretRe = regexp.MustCompile(`(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\b\s*=\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]]+)`)
+	codeResultAuthBearerHeader = regexp.MustCompile(`(?i)\bauthorization\b\s*:\s*(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{4,}`)
+	codeResultLeafKVSecretRe   = regexp.MustCompile(`(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key)\b\s*[:=]\s*(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}\]]+)`)
 )
 
 type currentAgentCodePhaseTimings struct {
@@ -267,11 +272,22 @@ func normalizedCurrentAgentCodeResult(raw any) (any, bool) {
 }
 
 func containsRawCodeSecret(text string) bool {
-	return toolErrorPEMPattern.MatchString(text) ||
+	return codeResultPEMHeaderRe.MatchString(text) ||
+		toolErrorPEMPattern.MatchString(text) ||
 		toolErrorDSNPattern.MatchString(text) ||
+		codeResultCredentialedURI.MatchString(text) ||
 		toolErrorBearerPattern.MatchString(text) ||
 		toolErrorTokenPrefixPattern.MatchString(text) ||
-		codeResultExtraSecretRe.MatchString(text)
+		codeResultExtraSecretRe.MatchString(text) ||
+		codeResultKVAssignSecretRe.MatchString(text) ||
+		codeResultAuthBearerHeader.MatchString(text)
+}
+
+func containsLeafCodeSecret(text string) bool {
+	if text == "[REDACTED]" || text == "...[truncated]" {
+		return false
+	}
+	return containsRawCodeSecret(text) || codeResultLeafKVSecretRe.MatchString(text)
 }
 
 func validateBoundedSafeTraceOutput(raw string, maxBytes int) bool {
@@ -331,7 +347,7 @@ func checkTraceOutputStructure(value any, depth int, nodesLeft *int) bool {
 			}
 		}
 	case string:
-		if containsRawCodeSecret(typed) {
+		if containsLeafCodeSecret(typed) {
 			return false
 		}
 	}

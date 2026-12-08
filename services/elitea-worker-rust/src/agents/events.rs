@@ -363,6 +363,10 @@ impl IntoIterator for ProjectedAgentEventBatch {
 /// All fields are private. The future authorized assembler must remove skill
 /// instruction bodies, credentials and private application settings before it
 /// can construct this value.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Explicit immutable flags carried across the event projection boundary."
+)]
 pub(crate) struct AgentEventProjectionContext {
     stream_id: String,
     message_id: String,
@@ -389,6 +393,8 @@ pub(crate) struct AgentEventProjectionContext {
     skipped_capabilities: Option<Value>,
     output_limit_behavior: OutputLimitBehavior,
     continuation_prefix: Option<String>,
+    /// True when Main advertised `runtime.pipeline_trace.v1` (or in unit tests).
+    pipeline_trace_v1: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -815,6 +821,10 @@ impl AgentEventProjectionContext {
         self.skipped_capabilities = skipped;
         self
     }
+    pub(crate) fn with_pipeline_trace_v1(mut self, enabled: bool) -> Self {
+        self.pipeline_trace_v1 = enabled;
+        self
+    }
     pub(crate) fn ordinary(
         input: OrdinaryProjectionInput,
     ) -> Result<Self, AgentEventProjectionError> {
@@ -839,6 +849,7 @@ impl AgentEventProjectionContext {
             skipped_capabilities: None,
             output_limit_behavior: OutputLimitBehavior::UserControlled,
             continuation_prefix: input.continuation_prefix,
+            pipeline_trace_v1: false,
         };
         validate_context(&context)?;
         Ok(context)
@@ -889,6 +900,7 @@ impl AgentEventProjectionContext {
             skipped_capabilities: None,
             output_limit_behavior: OutputLimitBehavior::Suppressed,
             continuation_prefix: None,
+            pipeline_trace_v1: self.pipeline_trace_v1,
         };
         validate_context(&context)?;
         Ok(context)
@@ -919,6 +931,7 @@ impl AgentEventProjectionContext {
             skipped_capabilities: None,
             output_limit_behavior: OutputLimitBehavior::UserControlled,
             continuation_prefix: None,
+            pipeline_trace_v1: true,
         }
     }
 
@@ -4370,6 +4383,21 @@ impl AgentEventProjector {
             && let Some(object) = response_metadata.as_object_mut()
         {
             object.insert("skipped_capabilities".to_owned(), skipped.clone());
+        }
+        if (event_type == "agent_hitl_interrupt"
+            || response_metadata.get("authorization_requests").is_some())
+            && self
+                .context
+                .application_details
+                .as_object()
+                .is_some_and(|m| !m.is_empty())
+            && let Some(object) = response_metadata.as_object_mut()
+            && !object.contains_key("application_details")
+        {
+            object.insert(
+                "application_details".to_owned(),
+                self.context.application_details.clone(),
+            );
         }
         let event = NodeEventV1 {
             r#type: event_type.to_owned(),

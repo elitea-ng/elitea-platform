@@ -65,6 +65,7 @@ where
         self,
         recovery: NodeRecoveryAgentDelivery,
         output: PreparedAgentOutput,
+        cursor_handoff: Option<super::agent_invocation::InProcessCursorHandoff>,
     ) -> AgentAuthorizationJobCompletion {
         let (delivery, verified, inspection) = recovery.into_parts();
         let kind = verified.kind();
@@ -78,11 +79,15 @@ where
             {
                 Ok(RecoveryLeaseActivation::Active(guard)) => guard,
                 Ok(RecoveryLeaseActivation::Cancelled { probe, handle }) => {
-                    return Box::pin(
-                        self.settle_cancelled(
-                            delivery, verified, authority, probe, *handle, output,
-                        ),
-                    )
+                    return Box::pin(self.settle_cancelled(
+                        delivery,
+                        verified,
+                        authority,
+                        probe,
+                        *handle,
+                        output,
+                        cursor_handoff.as_ref(),
+                    ))
                     .await;
                 }
                 Err(()) => return retained(kind, "node_recovery.lease_unavailable", true),
@@ -146,6 +151,7 @@ where
                     prepare_probe,
                     handle,
                     output,
+                    cursor_handoff.as_ref(),
                 ))
                 .await;
             }
@@ -168,6 +174,7 @@ where
                     prepare_probe,
                     handle,
                     output,
+                    cursor_handoff.as_ref(),
                 ))
                 .await;
             }
@@ -209,6 +216,7 @@ where
                     prepare_probe,
                     handle,
                     output,
+                    cursor_handoff.as_ref(),
                 ))
                 .await;
             }
@@ -239,6 +247,23 @@ where
                 }
                 Ok(None) => {}
                 Err(code) => {
+                    if *guard.health.borrow() == RecoveryLeaseHealth::Cancelled
+                        || guard.probe.is_cancelled()
+                    {
+                        let Some(handle) = guard.close().await else {
+                            return retained(kind, "node_recovery.lease_lost", false);
+                        };
+                        return Box::pin(self.settle_cancelled(
+                            delivery,
+                            verified,
+                            authority,
+                            prepare_probe,
+                            handle,
+                            output,
+                            cursor_handoff.as_ref(),
+                        ))
+                        .await;
+                    }
                     guard.close().await;
                     return retained(kind, code, true);
                 }
@@ -260,6 +285,7 @@ where
                                 prepare_probe,
                                 handle,
                                 output,
+                                cursor_handoff.as_ref(),
                             ))
                             .await;
                         }
@@ -316,6 +342,7 @@ where
                     output,
                     monitor,
                     authorization,
+                    cursor_handoff.as_ref(),
                 );
                 let completion = self.authorized.run(run).await;
                 if completion.execution_kind() != kind {
@@ -324,6 +351,9 @@ where
                 AgentAuthorizationJobCompletion::Authorized(completion)
             }
             NodeRecoveryAckAuthorization::Terminal(authorization) => {
+                let output_authority = authorization.into_output_authority();
+                let next_sequence_override =
+                    resolved_sequence_override(cursor_handoff.as_ref(), &output_authority);
                 AgentAuthorizationJobCompletion::Terminal(
                     publish_agent_failure_terminal(
                         self.control,
@@ -332,10 +362,11 @@ where
                         AgentFailureTerminal {
                             delivery,
                             verified,
-                            output_authority: authorization.into_output_authority(),
+                            output_authority,
                             output,
                             lease: monitor,
                             proposed_failure: RuntimeFailureKind::PipelineCodeFailed,
+                            next_sequence_override,
                         },
                         self.clock,
                         self.terminal_config,
@@ -346,6 +377,7 @@ where
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn settle_cancelled(
         self,
         delivery: CommandDelivery,
@@ -354,6 +386,7 @@ where
         probe: Arc<NodeRecoveryJournalLease>,
         handle: ClaimLeaseHandle,
         output: PreparedAgentOutput,
+        cursor_handoff: Option<&super::agent_invocation::InProcessCursorHandoff>,
     ) -> AgentAuthorizationJobCompletion {
         let kind = verified.kind();
         let Ok((output_authority, stop_authority)) =
@@ -361,6 +394,7 @@ where
         else {
             return retained(kind, "sandbox.stop_authority_invalid", false);
         };
+        let next_sequence_override = resolved_sequence_override(cursor_handoff, &output_authority);
         if let Some(stop_delivery) = &self.sandbox_stop
             && !crate::sandbox::dispatch::BoundSandboxStop::new(
                 stop_delivery.clone(),
@@ -389,6 +423,7 @@ where
                     output,
                     lease: monitor,
                     proposed_failure: RuntimeFailureKind::Cancelled,
+                    next_sequence_override,
                 },
                 self.clock,
                 self.terminal_config,
@@ -396,6 +431,16 @@ where
             .await,
         )
     }
+}
+
+fn resolved_sequence_override(
+    handoff: Option<&super::agent_invocation::InProcessCursorHandoff>,
+    output_authority: &crate::protocol::control::AgentExecutionOutputAuthority,
+) -> Option<u64> {
+    let handoff = handoff?;
+    (handoff.claim_id == output_authority.claim_id()
+        && handoff.next_sequence > output_authority.claim_handoff_watermark().saturating_add(1))
+    .then_some(handoff.next_sequence)
 }
 fn retained(
     kind: crate::agents::AgentExecutionKind,
@@ -974,7 +1019,7 @@ mod tests {
             lease_config: ClaimLeaseMonitorConfig::new(Duration::from_millis(500)).expect("cfg"),
             terminal_config: AgentTerminalRecoveryConfig::new(1).expect("term cfg"),
         };
-        let task = tokio::spawn(services.run(delivery, output));
+        let task = tokio::spawn(services.run(delivery, output, None));
         tokio::time::advance(Duration::from_millis(550)).await;
         let completion = task.await.expect("task");
         if sandbox_stop == Some(false) {

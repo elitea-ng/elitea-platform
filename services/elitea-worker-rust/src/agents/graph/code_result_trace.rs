@@ -117,7 +117,14 @@ impl CodeResultV1 {
                 return Err(invalid());
             }
         }
-        let encoded_len = serde_json::to_vec(self).map_or(usize::MAX, |bytes| bytes.len());
+        let wrapped = serde_json::json!({
+            "langgraph_node": &self.node_id,
+            "original_name": &self.node_id,
+            "node_type": "code",
+            "language": &self.language,
+            "code_result_v1": self,
+        });
+        let encoded_len = serde_json::to_vec(&wrapped).map_or(usize::MAX, |bytes| bytes.len());
         if encoded_len > MAX_CODE_RESULT_BYTES {
             return Err(invalid());
         }
@@ -138,7 +145,7 @@ impl CodeResultEvent {
         let Some(encoded) = event.provider_metadata.get(CODE_RESULT_METADATA_KEY) else {
             return Ok(None);
         };
-        if encoded.len() > MAX_CODE_RESULT_BYTES + MAX_CODE_RESULT_OUTPUT_BYTES + 256
+        if encoded.len() > MAX_CODE_RESULT_BYTES + MAX_CODE_RESULT_OUTPUT_BYTES * 6 + 2048
             || event.content().is_some()
             || !event.llm_response.partial
             || event.llm_response.turn_complete
@@ -339,7 +346,8 @@ mod tests {
         let oversized = vec![("big".to_owned(), json!("a".repeat(25_000)))];
         let (big_keys, big_truncated, big_json) = sanitize_code_updates(&oversized);
         assert_eq!(big_keys, vec!["big"]);
-        assert!(!big_truncated || big_json.len() <= MAX_CODE_RESULT_OUTPUT_BYTES);
+        assert!(big_truncated);
+        assert!(big_json.contains("...[truncated]"));
         assert!(big_json.len() <= MAX_CODE_RESULT_OUTPUT_BYTES);
     }
 

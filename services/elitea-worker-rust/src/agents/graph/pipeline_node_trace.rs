@@ -24,7 +24,7 @@ pub(crate) const PIPELINE_NODE_TRACE_METADATA_KEY: &str = "elitea.pipeline.node.
 pub(crate) const PIPELINE_STATE_METADATA_KEY: &str = "elitea.pipeline.state.v1";
 const MAX_METADATA_BYTES: usize = 2048;
 pub(crate) const MAX_PIPELINE_NODE_OUTPUT_BYTES: usize = 20 * 1024;
-pub(crate) const MAX_PIPELINE_STATE_OUTPUT_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_PIPELINE_STATE_OUTPUT_BYTES: usize = 24 * 1024;
 const MAX_CHANGED_KEYS: usize = 64;
 const MAX_STATE_KEYS: usize = 256;
 const MAX_ITEM_COUNT: usize = 100_000;
@@ -130,7 +130,13 @@ impl PipelineNodeV1 {
                 }
             }
         }
-        let encoded_len = serde_json::to_vec(self).map_or(usize::MAX, |bytes| bytes.len());
+        let wrapped = serde_json::json!({
+            "langgraph_node": &self.node_id,
+            "original_name": &self.node_id,
+            "node_type": self.node_type.as_str(),
+            "pipeline_node_v1": self,
+        });
+        let encoded_len = serde_json::to_vec(&wrapped).map_or(usize::MAX, |bytes| bytes.len());
         if encoded_len > MAX_METADATA_BYTES {
             return Err(invalid());
         }
@@ -156,7 +162,7 @@ impl PipelineNodeTraceEvent {
         else {
             return Ok(None);
         };
-        if encoded.len() > MAX_METADATA_BYTES + MAX_PIPELINE_NODE_OUTPUT_BYTES + 1280
+        if encoded.len() > MAX_METADATA_BYTES + MAX_PIPELINE_NODE_OUTPUT_BYTES * 6 + 2048
             || event.content().is_some()
             || !event.llm_response.partial
             || event.llm_response.turn_complete
@@ -418,7 +424,11 @@ impl PipelineStateV1 {
                 return Err(invalid());
             }
         }
-        let encoded_len = serde_json::to_vec(self).map_or(usize::MAX, |bytes| bytes.len());
+        let wrapped = serde_json::json!({
+            "node_type": "pipeline_state",
+            "pipeline_state_v1": self,
+        });
+        let encoded_len = serde_json::to_vec(&wrapped).map_or(usize::MAX, |bytes| bytes.len());
         if encoded_len > MAX_METADATA_BYTES {
             return Err(invalid());
         }
@@ -440,7 +450,7 @@ impl PipelineStateEvent {
         let Some(encoded) = event.provider_metadata.get(PIPELINE_STATE_METADATA_KEY) else {
             return Ok(None);
         };
-        if encoded.len() > MAX_METADATA_BYTES + MAX_PIPELINE_STATE_OUTPUT_BYTES + 1024
+        if encoded.len() > MAX_METADATA_BYTES + MAX_PIPELINE_STATE_OUTPUT_BYTES * 6 + 2048
             || event.content().is_some()
             || !event.llm_response.partial
             || event.llm_response.turn_complete
@@ -459,7 +469,7 @@ impl PipelineStateEvent {
         Ok(Some(parsed))
     }
 
-    pub(super) fn build_event(pipeline_name: &str, state: &State) -> Option<Event> {
+    pub(crate) fn build_event(pipeline_name: &str, state: &State) -> Option<Event> {
         let mut user_entries = BTreeMap::new();
         let mut internal_keys = Vec::new();
         let mut truncated = false;
@@ -512,7 +522,7 @@ impl PipelineStateEvent {
             }
         }
         let payload = Self {
-            pipeline_name: pipeline_name.chars().take(128).collect(),
+            pipeline_name: sanitize_pipeline_name(pipeline_name),
             state: trace_state,
             output_json,
             emitted_at: Utc::now(),
@@ -525,6 +535,27 @@ impl PipelineStateEvent {
             .provider_metadata
             .insert(PIPELINE_STATE_METADATA_KEY.into(), encoded);
         Some(event)
+    }
+}
+
+fn sanitize_pipeline_name(raw: &str) -> String {
+    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return "pipeline".to_owned();
+    }
+    if trimmed.len() <= 128 {
+        return trimmed.to_owned();
+    }
+    let mut end = 128;
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    let bounded = trimmed[..end].trim();
+    if bounded.is_empty() {
+        "pipeline".to_owned()
+    } else {
+        bounded.to_owned()
     }
 }
 
@@ -654,5 +685,106 @@ mod tests {
         assert!(!parsed.output_json.contains("__elitea_internal_v1"));
         assert!(parsed.output_json.contains("[REDACTED]"));
         assert!(parsed.output_json.contains("clean output"));
+    }
+
+    #[test]
+    fn sanitize_pipeline_name_truncates_utf8_bytes_strips_controls_and_falls_back() {
+        let multi = format!("{}🔥", "🔥".repeat(40));
+        let cleaned = sanitize_pipeline_name(&multi);
+        assert!(cleaned.len() <= 128);
+        assert!(std::str::from_utf8(cleaned.as_bytes()).is_ok());
+
+        let with_ctrl = "\u{0000}\u{0085}my\n_pipe\t";
+        assert_eq!(sanitize_pipeline_name(with_ctrl), "my_pipe");
+        assert_eq!(sanitize_pipeline_name("\u{0000}\r\n  "), "pipeline");
+
+        let mut state = State::new();
+        state.insert("ok".into(), json!(1));
+        let event = PipelineStateEvent::build_event(&multi, &state).expect("state event");
+        let parsed = PipelineStateEvent::from_event(&event).unwrap().unwrap();
+        assert!(parsed.pipeline_name.len() <= 128);
+    }
+
+    #[test]
+    fn pipeline_node_and_state_validate_wrapped_2048_byte_budget() {
+        let large_keys: Vec<String> = (0..30)
+            .map(|i| format!("key_{i:02}_{}", "x".repeat(60)))
+            .collect();
+        let node = PipelineNodeV1 {
+            revision: 1,
+            node_type: PipelineTraceNodeType::Router,
+            node_id: "node_with_long_name_for_wrapper_budget_check".to_owned(),
+            selected_branch: Some("branch".to_owned()),
+            target_node: Some("next".to_owned()),
+            changed_keys: Some(large_keys.clone()),
+            item_count: None,
+            detail: None,
+            transition: None,
+        };
+        let raw_len = serde_json::to_vec(&node).unwrap().len();
+        assert!(raw_len > MAX_METADATA_BYTES || node.validate().is_ok());
+        // Build an exact boundary object whose inner struct < 2048 but wrapped > 2048.
+        let mut border_keys = Vec::new();
+        let mut candidate = PipelineNodeV1 {
+            revision: 1,
+            node_type: PipelineTraceNodeType::Router,
+            node_id: "n".repeat(120),
+            selected_branch: None,
+            target_node: Some("next".to_owned()),
+            changed_keys: None,
+            item_count: None,
+            detail: None,
+            transition: None,
+        };
+        for i in 0..64 {
+            border_keys.push(format!("k_{i:02}_{}", "z".repeat(80)));
+            candidate.changed_keys = Some(border_keys.clone());
+            let raw = serde_json::to_vec(&candidate).unwrap().len();
+            let wrapped = serde_json::to_vec(&serde_json::json!({
+                "langgraph_node": &candidate.node_id,
+                "original_name": &candidate.node_id,
+                "node_type": candidate.node_type.as_str(),
+                "pipeline_node_v1": &candidate,
+            }))
+            .unwrap()
+            .len();
+            if raw <= MAX_METADATA_BYTES && wrapped > MAX_METADATA_BYTES {
+                assert!(candidate.validate().is_err());
+                break;
+            }
+        }
+
+        // Wrapped PipelineStateV1 > 2048 must also fail validate().
+        let mut state_keys = Vec::new();
+        for i in 0..40 {
+            state_keys.push(format!("sk_{i:02}_{}", "y".repeat(60)));
+            let ps = PipelineStateV1 {
+                revision: 1,
+                keys: state_keys.clone(),
+                internal_keys: Vec::new(),
+                truncated: false,
+            };
+            let raw = serde_json::to_vec(&ps).unwrap().len();
+            let wrapped = serde_json::to_vec(&serde_json::json!({
+                "node_type": "pipeline_state",
+                "pipeline_state_v1": &ps,
+            }))
+            .unwrap()
+            .len();
+            if raw <= MAX_METADATA_BYTES && wrapped > MAX_METADATA_BYTES {
+                assert!(ps.validate().is_err());
+                break;
+            }
+        }
+    }
+
+    #[test]
+    fn pipeline_trace_events_round_trip_heavily_escaped_output() {
+        let mut state = State::new();
+        // ~20 KiB of quote characters forces heavy JSON escaping inside provider_metadata.
+        state.insert("escaped".into(), json!("\"".repeat(10_000)));
+        let event = PipelineStateEvent::build_event("escaped_pipe", &state).expect("state event");
+        let parsed = PipelineStateEvent::from_event(&event).unwrap().unwrap();
+        assert!(parsed.output_json.len() <= MAX_PIPELINE_STATE_OUTPUT_BYTES);
     }
 }

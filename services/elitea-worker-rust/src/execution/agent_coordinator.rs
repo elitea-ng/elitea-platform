@@ -127,6 +127,10 @@ where
         }
     }
 
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Keep explicit single-ownership parameters handed to NodeRecoveryServices."
+    )]
     pub(super) fn submit_node_recovery<
         I: super::agent_preparation::AgentInputMaterializer + 'static,
     >(
@@ -137,6 +141,7 @@ where
         input: Arc<I>,
         lease_config: super::agent_lease::ClaimLeaseMonitorConfig,
         sandbox_stop: Option<Arc<dyn crate::sandbox::dispatch::SandboxStopDelivery>>,
+        cursor_handoff: Option<super::agent_invocation::InProcessCursorHandoff>,
     ) -> Result<AgentInvocationWaiter, InvocationSupervisionError> {
         let services = super::node_recovery::NodeRecoveryServices {
             control: self.control.clone(),
@@ -149,10 +154,10 @@ where
             lease_config,
             terminal_config: self.terminal_recovery,
         };
-        match self
-            .supervisor
-            .submit(reservation, Box::pin(services.run(recovery, output)))
-        {
+        match self.supervisor.submit(
+            reservation,
+            Box::pin(services.run(recovery, output, cursor_handoff)),
+        ) {
             Ok(invocation) => Ok(AgentInvocationWaiter { invocation }),
             Err(rejected) => {
                 let (error, reservation, unpolled) = rejected.into_parts();

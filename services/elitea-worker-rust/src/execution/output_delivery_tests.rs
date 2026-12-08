@@ -8160,7 +8160,9 @@ impl AuthorizedAgentLifecycle for NodeRecoverySuspendedLifecycle {
             trace.lock().expect("trace").push("suspended_handoff");
             let kind = run.execution_kind();
             let (delivery, verified) = run.into_test_delivery_and_verified();
-            AgentAuthorizedLifecycleCompletion::node_recovery_suspended(kind, delivery, verified)
+            AgentAuthorizedLifecycleCompletion::node_recovery_suspended(
+                kind, delivery, verified, None,
+            )
         })
     }
 }
@@ -8348,4 +8350,919 @@ async fn node_recovery_suspended_settles_cancelled_in_process_without_nak() {
     assert!(observed.contains(&"settlement"), "{observed:?}");
     assert!(observed.contains(&"retire"), "{observed:?}");
     assert_eq!(admission.available_capacity(), 1);
+}
+
+struct SequencePauseOrCompleteAgent {
+    receipt: crate::agents::graph::node_recovery_receipt::NodeRecoveryRequiredReceipt,
+    calls: Arc<AtomicUsize>,
+    suspend_emitted: Option<Arc<AtomicBool>>,
+}
+
+#[async_trait]
+impl Agent for SequencePauseOrCompleteAgent {
+    fn name(&self) -> &'static str {
+        "root-agent"
+    }
+
+    fn description(&self) -> &'static str {
+        "progress-then-node-recovery-or-complete fixture"
+    }
+
+    fn sub_agents(&self) -> &[Arc<dyn Agent>] {
+        &[]
+    }
+
+    async fn run(&self, context: Arc<dyn InvocationContext>) -> adk_rust::Result<EventStream> {
+        let invocation_id = context.invocation_id().to_owned();
+        let attempt = self.calls.fetch_add(1, Ordering::SeqCst);
+        if attempt > 0 {
+            let mut done = Event::with_id("llm-resumed", invocation_id);
+            done.timestamp = Utc
+                .timestamp_millis_opt(NOW + 10)
+                .single()
+                .expect("valid fixture time");
+            done.author = self.name().to_owned();
+            done.llm_response.content = Some(Content {
+                role: "model".to_owned(),
+                parts: vec![Part::Text {
+                    text: "resumed-complete".to_owned(),
+                }],
+            });
+            done.llm_response.partial = false;
+            done.llm_response.turn_complete = true;
+            done.llm_response.finish_reason = Some(FinishReason::Stop);
+            return Ok(Box::pin(stream::iter([Ok(done)])));
+        }
+
+        let mut chunk1 = Event::with_id("llm-chunk-1", &invocation_id);
+        chunk1.timestamp = Utc
+            .timestamp_millis_opt(NOW + 1)
+            .single()
+            .expect("valid fixture time");
+        chunk1.author = self.name().to_owned();
+        chunk1.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::Text {
+                text: "step-1 ".to_owned(),
+            }],
+        });
+        chunk1.llm_response.partial = true;
+
+        let mut chunk2 = Event::with_id("llm-chunk-1", &invocation_id);
+        chunk2.timestamp = Utc
+            .timestamp_millis_opt(NOW + 2)
+            .single()
+            .expect("valid fixture time");
+        chunk2.author = self.name().to_owned();
+        chunk2.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::Text {
+                text: "step-2".to_owned(),
+            }],
+        });
+        chunk2.llm_response.partial = false;
+        chunk2.llm_response.turn_complete = true;
+        chunk2.llm_response.finish_reason = Some(FinishReason::Stop);
+
+        let payload = adk_rust::graph::interrupt::GraphInterruptPayload {
+            kind: "dynamic".to_owned(),
+            node: Some(self.receipt.node_id.clone()),
+            thread_id: self.receipt.graph_thread.clone(),
+            checkpoint_id: "cp-1".to_owned(),
+            message: Some("Node recovery requires an authorized operator action.".to_owned()),
+            data: Some(json!({
+                "guardrail_type": "pipeline_node_recovery",
+                "receipt": self.receipt,
+            })),
+        };
+        let mut suspend = Event::with_id("nr-suspend", invocation_id);
+        suspend.timestamp = Utc
+            .timestamp_millis_opt(NOW + 3)
+            .single()
+            .expect("valid fixture time");
+        suspend.author = self.name().to_owned();
+        suspend.provider_metadata.insert(
+            adk_rust::graph::interrupt::INTERRUPT_METADATA_KEY.to_owned(),
+            payload.to_metadata_value(),
+        );
+        if let Some(flag) = &self.suspend_emitted {
+            flag.store(true, Ordering::SeqCst);
+        }
+        Ok(Box::pin(stream::iter([
+            Ok(chunk1),
+            Ok(chunk2),
+            Ok(suspend),
+        ])))
+    }
+}
+
+struct PipelineSequenceAssembler {
+    trace: Arc<Mutex<Vec<&'static str>>>,
+    agent: Arc<dyn Agent>,
+    execution_id: String,
+    generation: u64,
+}
+
+#[async_trait]
+impl NativeAgentAssembler for PipelineSequenceAssembler {
+    type Completion = FixedCompletion;
+
+    async fn inspect_node_recovery(
+        &self,
+        _: &crate::agents::AgentExecutionRequest,
+        _: &crate::agents::session::AuthorizedNativeCommandBinding,
+        _: crate::protocol::control::ClaimBoundSessionAuthority,
+        lease: Arc<dyn crate::state::StateWriterLease>,
+        _: &crate::agents::graph::node_recovery_receipt::NodeRecoveryRequiredReceipt,
+    ) -> Result<
+        crate::agents::node_recovery_checkpoint::OpenedNodeRecoveryVisit,
+        NativeAgentAssemblyError,
+    > {
+        let (visit, _) =
+            crate::agents::node_recovery_checkpoint::OpenedNodeRecoveryVisit::for_test_resumable(
+                lease,
+                self.execution_id.clone(),
+                self.generation,
+                "thread-1",
+                "fetch",
+                u64::try_from(NOW).expect("now"),
+            )
+            .await;
+        Ok(visit)
+    }
+
+    async fn assemble_node_checkpoint(
+        &self,
+        assembly: AuthorizedNativeAssembly<'_>,
+        _: &crate::protocol::control::NodeRecoveryAssemblyAuthorization,
+    ) -> Result<
+        crate::agents::runtime::PendingRecoveredAgentInvocation<Self::Completion>,
+        NativeAgentAssemblyError,
+    > {
+        let assembled = self.assemble(assembly).await?;
+        let checkpoint = crate::agents::session::ValidatedModelCheckpoint::test_evidence(
+            self.execution_id.clone(),
+            self.generation,
+        );
+        Ok(crate::agents::runtime::PendingRecoveredAgentInvocation::new(assembled, checkpoint))
+    }
+
+    async fn assemble(
+        &self,
+        assembly: AuthorizedNativeAssembly<'_>,
+    ) -> Result<AssembledNativeAgentInvocation<Self::Completion>, NativeAgentAssemblyError> {
+        self.trace.lock().expect("trace").push("assemble_pipeline");
+        let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+        sessions
+            .create(CreateRequest {
+                app_name: "elitea".to_owned(),
+                user_id: "user-1".to_owned(),
+                session_id: Some("session-1".to_owned()),
+                state: HashMap::new(),
+            })
+            .await
+            .map_err(|_| {
+                NativeAgentAssemblyError::new(
+                    NativeAgentAssemblyErrorCode::DependencyUnavailable,
+                    "the test session could not be created",
+                )
+            })?;
+        let runner = Runner::builder()
+            .app_name("elitea")
+            .agent(Arc::clone(&self.agent))
+            .session_service(sessions)
+            .build()
+            .map_err(|_| {
+                NativeAgentAssemblyError::new(
+                    NativeAgentAssemblyErrorCode::InvalidConfiguration,
+                    "the test native runner is invalid",
+                )
+            })?;
+        let invocation = NativeAgentInvocation::new(
+            runner,
+            UserId::new("user-1").expect("user"),
+            SessionId::new("session-1").expect("session"),
+            Content::new("user").with_text("hello"),
+        );
+        let projection = AgentEventProjectionContext::pipeline_fixture(json!({
+            "id": 11,
+            "version_id": 22,
+            "version_details": {"agent_type": "pipeline"}
+        }));
+        let projector = AgentEventProjector::new(projection).map_err(|_| {
+            NativeAgentAssemblyError::new(
+                NativeAgentAssemblyErrorCode::InvalidConfiguration,
+                "the test event projector is invalid",
+            )
+        })?;
+        let _ = assembly.request();
+        Ok(AssembledNativeAgentInvocation::new(
+            invocation,
+            projector,
+            FixedCompletion,
+        ))
+    }
+}
+
+struct AllowRetryOperator;
+
+#[async_trait]
+impl crate::agents::graph::node_recovery_runtime::NodeRecoveryOperatorAuthorizer
+    for AllowRetryOperator
+{
+    async fn authorize_retry(
+        &self,
+        _: &crate::agents::graph::node_recovery_receipt::NodeRecoveryRequiredReceipt,
+        _: &crate::agents::graph::node_recovery::OperatorRetryRequest,
+    ) -> Result<(), adk_rust::graph::GraphError> {
+        Ok(())
+    }
+}
+
+struct RecoverySequenceAgentInput {
+    trace: Arc<Mutex<Vec<&'static str>>>,
+    retry_once: AtomicBool,
+    ack_resumed: Arc<AtomicBool>,
+}
+
+#[async_trait]
+impl AgentInputMaterializer for RecoverySequenceAgentInput {
+    async fn materialize_checkpoint(
+        &self,
+        _: &crate::protocol::control::LiveModelCheckpointInspection,
+    ) -> Result<MaterializedInput, InputContentError> {
+        self.trace.lock().expect("trace").push("checkpoint_input");
+        Ok(MaterializedInput::for_test(decode_hex(include_str!(
+            "../../tests/fixtures/agent_application_input.hex"
+        ))))
+    }
+
+    async fn materialize(
+        &self,
+        _: &crate::protocol::control::LeaseMonitoredAgentExecution,
+    ) -> Result<MaterializedInput, InputContentError> {
+        self.trace.lock().expect("trace").push("input");
+        Ok(MaterializedInput::for_test(decode_hex(include_str!(
+            "../../tests/fixtures/agent_application_input.hex"
+        ))))
+    }
+
+    async fn materialize_security_context(
+        &self,
+        execution: &crate::protocol::control::LeaseMonitoredAgentExecution,
+    ) -> Result<
+        Option<crate::protocol::security_context::ExecutionSecurityContext>,
+        InputContentError,
+    > {
+        let Some(reference) = execution.security_context_reference() else {
+            return Ok(None);
+        };
+        let corpus: serde_json::Value = serde_json::from_slice(include_bytes!(
+            "../../../../testdata/proto/runtime/v1/security-context/vectors.json"
+        ))
+        .expect("security vectors");
+        let vector = &corpus["vectors"][0];
+        let raw_ctx = decode_hex(vector["context_hex"].as_str().expect("context_hex"));
+        let execution_id = execution
+            .security_context_authority()
+            .expect("governed authority")
+            .execution_id;
+        let verified = crate::protocol::security_context::verify(&raw_ctx, reference, execution_id)
+            .map_err(|_| InputContentError::AuthorizationFailed("invalid security context"))?;
+        Ok(Some(verified))
+    }
+
+    async fn materialize_node_recovery(
+        &self,
+        _: &crate::protocol::control::NodeRecoveryControlAuthority,
+    ) -> Result<MaterializedInput, InputContentError> {
+        self.trace.lock().expect("trace").push("recovery_input");
+        Ok(MaterializedInput::for_test(decode_hex(include_str!(
+            "../../tests/fixtures/agent_application_input.hex"
+        ))))
+    }
+
+    async fn apply_node_recovery_action(
+        &self,
+        authority: &crate::protocol::control::NodeRecoveryControlAuthority,
+        journal: &crate::agents::graph::node_recovery_runtime::NodeAttemptJournal,
+        activation: &crate::agents::graph::node_recovery_runtime::NodeAttemptActivation,
+        _: &adk_rust::graph::NodeContext,
+        _: Option<&dyn crate::agents::graph::node_recovery_runtime::NodeResultRecovery>,
+        now_ms: u64,
+    ) -> Result<
+        Option<(
+            crate::agents::graph::node_recovery_runtime::AppliedNodeRecoveryAction,
+            crate::transport::input_content::NodeRecoveryAckReply,
+            crate::agents::graph::node_recovery::OperatorRetryRequest,
+        )>,
+        InputContentError,
+    > {
+        if !self.retry_once.swap(false, Ordering::SeqCst) {
+            return Ok(None);
+        }
+        let receipt = authority.receipt();
+        let activation_id = std::array::from_fn(|idx| {
+            u8::from_str_radix(&receipt.activation_id[idx * 2..idx * 2 + 2], 16)
+                .expect("activation hex")
+        });
+        let request = crate::agents::graph::node_recovery::OperatorRetryRequest {
+            request_id: [0x22; 32],
+            activation_id,
+            expected_revision: receipt.journal_revision,
+        };
+        let applied = journal
+            .resume_operator_retry(activation, request, &AllowRetryOperator, now_ms)
+            .await
+            .map_err(|_| InputContentError::InvalidInput("operator retry rejected"))?;
+        self.ack_resumed.store(true, Ordering::SeqCst);
+        let ack = Self::build_ack_reply(authority, &applied, request, receipt);
+        Ok(Some((applied, ack, request)))
+    }
+}
+
+fn encode_hex_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
+impl RecoverySequenceAgentInput {
+    fn build_ack_reply(
+        authority: &crate::protocol::control::NodeRecoveryControlAuthority,
+        applied: &crate::agents::graph::node_recovery_runtime::AppliedNodeRecoveryAction,
+        request: crate::agents::graph::node_recovery::OperatorRetryRequest,
+        receipt: &crate::agents::graph::node_recovery_receipt::NodeRecoveryRequiredReceipt,
+    ) -> crate::transport::input_content::NodeRecoveryAckReply {
+        let (_, bundle_ref, _) = authority.input_binding_parts();
+        let digest_bytes = &bundle_ref.digest.as_ref().expect("digest").value;
+        let manifest_sha = encode_hex_bytes(digest_bytes);
+        let request_id_hex = encode_hex_bytes(&request.request_id);
+        let receipt_sha =
+            crate::transport::input_content::node_recovery_receipt_sha256(receipt).expect("sha");
+        serde_json::from_value(json!({
+            "schema": "elitea.pipeline.node-recovery-ack.v1",
+            "execution_id": authority.execution_id(),
+            "generation": authority.generation(),
+            "request_id": request_id_hex,
+            "applied_revision": applied.applied_revision(),
+            "replay": false,
+            "recovery_resume_authorized": true,
+            "resumption": {
+                "schema": "elitea.pipeline.node-recovery-resumption.v1",
+                "execution_id": authority.execution_id(),
+                "generation": authority.generation(),
+                "request_id": request_id_hex,
+                "activation_id": receipt.activation_id,
+                "journal_revision": applied.applied_revision(),
+                "input_bundle_id": bundle_ref.input_bundle_id,
+                "input_manifest_sha256": manifest_sha,
+                "receipt_sha256": receipt_sha,
+                "claim_id": authority.claim_id(),
+                "failure_route_continuation": null
+            },
+            "terminal_settlement_authorized": false,
+            "terminal_authorization": null
+        }))
+        .expect("ack json")
+    }
+}
+
+struct LiveReclaimNodeRecoveryControl {
+    trace: Arc<Mutex<Vec<&'static str>>>,
+    claims: AtomicUsize,
+    reclaim_desired_state: DesiredExecutionStateV1,
+    receipt_json: Vec<u8>,
+    ack_resumed: Arc<AtomicBool>,
+}
+
+#[async_trait]
+impl ControlRpc for LiveReclaimNodeRecoveryControl {
+    async fn claim_command(
+        &self,
+        _: Request<ClaimCommandRequestV1>,
+    ) -> Result<Response<ClaimCommandResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("claim");
+        let n = self.claims.fetch_add(1, Ordering::SeqCst);
+        let mut response = claim_response();
+        let live_claim_id = response.receipt.as_ref().expect("receipt").claim_id.clone();
+        if n > 0 {
+            if self.reclaim_desired_state == DesiredExecutionStateV1::Cancelled {
+                response =
+                    ClaimCommandResponseV1::decode(bytes("claim_recover_running_noack").as_slice())
+                        .expect("recover claim fixture");
+                let receipt = response.receipt.as_mut().expect("receipt");
+                receipt.desired_state = DesiredExecutionStateV1::Cancelled as i32;
+                receipt.claim_id = live_claim_id;
+                receipt.claim_handoff_watermark = 0;
+            } else {
+                let receipt = response.receipt.as_mut().expect("receipt");
+                receipt.disposition =
+                    crate::protocol::elitea::runtime::v1::ClaimDispositionV1::RecoverNodeVisit
+                        as i32;
+                receipt.desired_state = self.reclaim_desired_state as i32;
+                receipt.claim_id = live_claim_id;
+                receipt.claim_handoff_watermark = 0;
+                receipt.node_recovery_receipt_json = self.receipt_json.clone();
+            }
+        } else {
+            response
+                .receipt
+                .as_mut()
+                .expect("receipt")
+                .claim_handoff_watermark = 0;
+        }
+        Ok(Response::new(response))
+    }
+
+    async fn begin_execution(
+        &self,
+        _: Request<BeginExecutionRequestV1>,
+    ) -> Result<Response<BeginExecutionResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("begin");
+        Ok(Response::new(BeginExecutionResponseV1 {
+            disposition: BeginExecutionDispositionV1::StartedNow as i32,
+            rejection: None,
+        }))
+    }
+
+    async fn authorize_invocation(
+        &self,
+        _: Request<AuthorizeInvocationRequestV1>,
+    ) -> Result<Response<AuthorizeInvocationResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("authorize");
+        Ok(Response::new(AuthorizeInvocationResponseV1 {
+            disposition: AuthorizeInvocationDispositionV1::AuthorizedNow as i32,
+            rejection: None,
+        }))
+    }
+
+    async fn renew_lease(
+        &self,
+        _: Request<RenewLeaseRequestV1>,
+    ) -> Result<Response<RenewLeaseResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("renew");
+        Ok(Response::new(RenewLeaseResponseV1 {
+            desired_state: DesiredExecutionStateV1::Running as i32,
+            lease_expires_at_unix_millis: NOW + 30_000,
+            workspace_wrap_up: false,
+            rejection: None,
+        }))
+    }
+
+    async fn observe_desired_state(
+        &self,
+        _: Request<ObserveDesiredStateRequestV1>,
+    ) -> Result<Response<ObserveDesiredStateResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("observe");
+        let state = if self.ack_resumed.load(Ordering::SeqCst) {
+            DesiredExecutionStateV1::Running
+        } else if self.claims.load(Ordering::SeqCst) > 1 {
+            self.reclaim_desired_state
+        } else {
+            DesiredExecutionStateV1::Running
+        };
+        Ok(Response::new(ObserveDesiredStateResponseV1 {
+            workspace_wrap_up: false,
+            desired_state: state as i32,
+            rejection: None,
+        }))
+    }
+
+    async fn prepare_settlement(
+        &self,
+        request: Request<PrepareSettlementRequestV1>,
+    ) -> Result<Response<PrepareSettlementResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("settlement");
+        let outcome = request
+            .into_inner()
+            .proposal
+            .expect("proposal")
+            .requested_outcome;
+        Ok(Response::new(PrepareSettlementResponseV1 {
+            settlement_receipt_id: "settlement-live-reclaim".to_owned(),
+            outcome,
+            rejection: None,
+        }))
+    }
+}
+
+/// Real progress frames (`seq = 1, 2, ...`, `claim_handoff_watermark = 0`) emitted
+/// before `NodeRecoverySuspended` must preserve live-claim `sequence` continuity
+/// on both (a) immediate in-process `CANCELLED` settlement and (b) immediate
+/// operator Retry resumption under the same claim (`claim_handoff_watermark = 0`).
+#[allow(clippy::too_many_arguments)]
+async fn run_sequence_delivery<R: ControlRpc + 'static>(
+    raw: Vec<u8>,
+    verified: crate::protocol::command::VerifiedAgentCommand,
+    rpc: R,
+    trace: Arc<Mutex<Vec<&'static str>>>,
+    receipt: crate::agents::graph::node_recovery_receipt::NodeRecoveryRequiredReceipt,
+    execution_id: String,
+    generation: u64,
+    suspend_emitted: Option<Arc<AtomicBool>>,
+    retry_once: bool,
+    ack_resumed: Arc<AtomicBool>,
+) -> (Vec<ExecutionOutputFrameV1>, usize) {
+    let (_temporary, output_root) = root();
+    let control = Arc::new(
+        AgentControlClient::new(
+            rpc,
+            ControlGrpcConfig {
+                deadline: Duration::from_secs(1),
+                workload_session_id: "workload-1".to_owned(),
+                producer_id: "worker-1".to_owned(),
+            },
+        )
+        .expect("control"),
+    );
+    let admission = InvocationAdmission::new(
+        InvocationAdmissionConfig::new(1, Duration::from_secs(1)).expect("admission"),
+    );
+    let retirer = Arc::new(recovery_retirer(Arc::clone(&trace), Ok(())));
+    let state = FakeProgressState::new(
+        std::iter::repeat_n(LiveProgressAction::Acknowledge, 16),
+        std::iter::repeat_n(ReplayProgressAction::Acknowledge, 16),
+    );
+    let replay = Arc::new(FakeProgressConnector {
+        state: Arc::clone(&state),
+    });
+    let assembler = Arc::new(PipelineSequenceAssembler {
+        trace: Arc::clone(&trace),
+        agent: Arc::new(SequencePauseOrCompleteAgent {
+            receipt,
+            calls: Arc::new(AtomicUsize::new(0)),
+            suspend_emitted,
+        }),
+        execution_id,
+        generation,
+    });
+    let clock = Arc::new(|| NOW);
+    let coordinator = super::agent_coordinator::native_agent_coordinator(
+        admission.clone(),
+        assembler,
+        (*replay).clone(),
+        Arc::clone(&control),
+        Arc::clone(&retirer),
+        Arc::clone(&clock),
+        1,
+        recovery_config(1),
+    );
+    let processor = super::agent_delivery_processor::AgentDeliveryProcessor::new(
+        Arc::new(TestOnlyConformanceHmacAuthenticator),
+        preflight(output_root, "worker-1"),
+        control,
+        retirer,
+        replay,
+        Arc::new(RecoverySequenceAgentInput {
+            trace,
+            retry_once: AtomicBool::new(retry_once),
+            ack_resumed,
+        }),
+        clock,
+        admission.clone(),
+        AgentPreparationConfig::new(Duration::from_secs(10)).expect("preparation"),
+        recovery_config(1),
+        coordinator,
+    )
+    .with_node_recovery(true);
+    let verdict = processor
+        .process_verified_delivery(bus_delivery(raw), verified)
+        .await;
+    assert!(matches!(
+        verdict,
+        crate::transport::command_bus::DeliveryVerdict::Processed
+    ));
+    processor.close().await.expect("drain");
+    let frames = state.frames.lock().expect("frames").clone();
+    (frames, admission.available_capacity())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_live_reclaim_sequence_case(
+    raw: &[u8],
+    execution_id: &str,
+    generation: u64,
+    receipt: &crate::agents::graph::node_recovery_receipt::NodeRecoveryRequiredReceipt,
+    receipt_json: &[u8],
+    reclaim_desired_state: DesiredExecutionStateV1,
+    expect_cancelled: bool,
+) {
+    let trace = Arc::new(Mutex::new(Vec::new()));
+    let ack_resumed = Arc::new(AtomicBool::new(false));
+    let verified_run =
+        parse_and_verify_agent_command(raw, Some(&TestOnlyConformanceHmacAuthenticator))
+            .expect("verified");
+    let (frames, available_capacity) = run_sequence_delivery(
+        raw.to_vec(),
+        verified_run,
+        LiveReclaimNodeRecoveryControl {
+            trace: Arc::clone(&trace),
+            claims: AtomicUsize::new(0),
+            reclaim_desired_state,
+            receipt_json: receipt_json.to_vec(),
+            ack_resumed: Arc::clone(&ack_resumed),
+        },
+        trace,
+        receipt.clone(),
+        execution_id.to_owned(),
+        generation,
+        None,
+        !expect_cancelled,
+        ack_resumed,
+    )
+    .await;
+
+    assert!(frames.len() >= 4, "got {} frames", frames.len());
+    for (idx, frame) in frames.iter().enumerate() {
+        assert_eq!(frame.claim_handoff_watermark, 0);
+        assert_eq!(frame.sequence, u64::try_from(idx + 1).expect("seq"));
+    }
+    let suspend_idx = frames
+        .iter()
+        .position(|frame| {
+            matches!(
+                frame.payload.as_ref(),
+                Some(execution_output_frame_v1::Payload::NodeEvent(ev))
+                    if ev.r#type == "agent_node_recovery_required"
+            )
+        })
+        .expect("agent_node_recovery_required");
+    assert!(suspend_idx >= 2);
+    let last = frames.last().expect("terminal frame");
+    assert!(last.terminal);
+    if expect_cancelled {
+        assert_eq!(
+            restored_terminal_failure_kind(last).expect("cancelled terminal"),
+            RuntimeFailureKind::Cancelled
+        );
+        assert_eq!(last.sequence, u64::try_from(suspend_idx + 2).expect("seq"));
+    } else {
+        assert_eq!(restored_terminal_failure_kind(last), None);
+        assert_eq!(
+            frames[suspend_idx + 1].sequence,
+            u64::try_from(suspend_idx + 2).expect("seq")
+        );
+        assert_eq!(frames[suspend_idx + 1].claim_handoff_watermark, 0);
+    }
+    assert_eq!(available_capacity, 1);
+}
+
+#[tokio::test]
+async fn node_recovery_suspended_preserves_live_claim_sequence_across_cancel_and_retry() {
+    let raw = bytes("signed_command");
+    let verified =
+        parse_and_verify_agent_command(&raw, Some(&TestOnlyConformanceHmacAuthenticator))
+            .expect("verified");
+    let (_, receipt) =
+        crate::agents::node_recovery_checkpoint::OpenedNodeRecoveryVisit::for_test_resumable(
+            Arc::new(crate::state::TestStateWriterLease::current()),
+            verified.command().execution_id.clone(),
+            verified.command().generation,
+            "thread-1",
+            "fetch",
+            u64::try_from(NOW).expect("now"),
+        )
+        .await;
+    let receipt_json = serde_json::to_vec(&receipt).expect("receipt json");
+
+    for (reclaim_desired_state, expect_cancelled) in [
+        (DesiredExecutionStateV1::Cancelled, true),
+        (DesiredExecutionStateV1::Suspended, false),
+    ] {
+        run_live_reclaim_sequence_case(
+            &raw,
+            &verified.command().execution_id,
+            verified.command().generation,
+            &receipt,
+            &receipt_json,
+            reclaim_desired_state,
+            expect_cancelled,
+        )
+        .await;
+    }
+}
+
+struct GovernedCancelControl {
+    trace: Arc<Mutex<Vec<&'static str>>>,
+    claims: AtomicUsize,
+    suspend_emitted: Arc<AtomicBool>,
+    execution_id: String,
+}
+
+#[async_trait]
+impl ControlRpc for GovernedCancelControl {
+    async fn claim_command(
+        &self,
+        _: Request<ClaimCommandRequestV1>,
+    ) -> Result<Response<ClaimCommandResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("claim");
+        self.claims.fetch_add(1, Ordering::SeqCst);
+        let mut response = claim_response();
+        let receipt = response.receipt.as_mut().expect("receipt");
+        receipt.claim_handoff_watermark = 0;
+        receipt.identity.as_mut().expect("identity").execution_id = self.execution_id.clone();
+        Ok(Response::new(response))
+    }
+
+    async fn begin_execution(
+        &self,
+        _: Request<BeginExecutionRequestV1>,
+    ) -> Result<Response<BeginExecutionResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("begin");
+        Ok(Response::new(BeginExecutionResponseV1 {
+            disposition: BeginExecutionDispositionV1::StartedNow as i32,
+            rejection: None,
+        }))
+    }
+
+    async fn authorize_invocation(
+        &self,
+        _: Request<AuthorizeInvocationRequestV1>,
+    ) -> Result<Response<AuthorizeInvocationResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("authorize");
+        Ok(Response::new(AuthorizeInvocationResponseV1 {
+            disposition: AuthorizeInvocationDispositionV1::AuthorizedNow as i32,
+            rejection: None,
+        }))
+    }
+
+    async fn renew_lease(
+        &self,
+        _: Request<RenewLeaseRequestV1>,
+    ) -> Result<Response<RenewLeaseResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("renew");
+        let state = if self.suspend_emitted.load(Ordering::SeqCst) {
+            DesiredExecutionStateV1::Cancelled
+        } else {
+            DesiredExecutionStateV1::Running
+        };
+        Ok(Response::new(RenewLeaseResponseV1 {
+            desired_state: state as i32,
+            lease_expires_at_unix_millis: NOW + 30_000,
+            workspace_wrap_up: false,
+            rejection: None,
+        }))
+    }
+
+    async fn observe_desired_state(
+        &self,
+        _: Request<ObserveDesiredStateRequestV1>,
+    ) -> Result<Response<ObserveDesiredStateResponseV1>, Status> {
+        let state = if self.suspend_emitted.load(Ordering::SeqCst) {
+            DesiredExecutionStateV1::Cancelled
+        } else {
+            DesiredExecutionStateV1::Running
+        };
+        Ok(Response::new(ObserveDesiredStateResponseV1 {
+            workspace_wrap_up: false,
+            desired_state: state as i32,
+            rejection: None,
+        }))
+    }
+
+    async fn prepare_settlement(
+        &self,
+        request: Request<PrepareSettlementRequestV1>,
+    ) -> Result<Response<PrepareSettlementResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("settlement");
+        let outcome = request
+            .into_inner()
+            .proposal
+            .expect("proposal")
+            .requested_outcome;
+        Ok(Response::new(PrepareSettlementResponseV1 {
+            settlement_receipt_id: "settlement-governed-cancel".to_owned(),
+            outcome,
+            rejection: None,
+        }))
+    }
+}
+
+fn build_governed_signed_command() -> (Vec<u8>, String, u64) {
+    use ring::{digest, hmac};
+
+    let corpus: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../testdata/proto/runtime/v1/security-context/vectors.json"
+    ))
+    .expect("security vectors");
+    let vector = &corpus["vectors"][0];
+    let content_id = vector["content_id"].as_str().expect("content_id");
+    let execution_id = content_id
+        .strip_prefix("elitea.security-context/")
+        .expect("exec id")
+        .to_owned();
+    let ref_digest = decode_hex(vector["reference_digest_hex"].as_str().expect("digest"));
+
+    let mut signed = crate::protocol::elitea::runtime::v1::SignedWorkerCommandEnvelopeV1::decode(
+        bytes("signed_command").as_slice(),
+    )
+    .expect("signed command");
+    let mut command = crate::protocol::elitea::runtime::v1::WorkerCommandV1::decode(
+        signed.worker_command_bytes.as_slice(),
+    )
+    .expect("command");
+    command.execution_id = execution_id.clone();
+    command.security_context_ref = Some(
+        crate::protocol::elitea::runtime::v1::ExecutionSecurityContextReferenceV1 {
+            content_entry_id: content_id.to_owned(),
+            digest: Some(crate::protocol::elitea::runtime::v1::DigestV1 {
+                algorithm: crate::protocol::elitea::runtime::v1::DigestAlgorithmV1::Sha256 as i32,
+                value: ref_digest,
+            }),
+            schema_revision: corpus["schema_revision"]
+                .as_str()
+                .expect("schema")
+                .to_owned(),
+        },
+    );
+    signed.worker_command_bytes = command.encode_to_vec();
+    let cmd_digest = digest::digest(&digest::SHA256, &signed.worker_command_bytes);
+    signed.worker_command_digest = Some(crate::protocol::elitea::runtime::v1::DigestV1 {
+        algorithm: crate::protocol::elitea::runtime::v1::DigestAlgorithmV1::Sha256 as i32,
+        value: cmd_digest.as_ref().to_vec(),
+    });
+    signed.signature = hmac::sign(
+        &hmac::Key::new(
+            hmac::HMAC_SHA256,
+            b"ELITEA_RUNTIME_V1_TEST_ONLY_NOT_A_SECRET",
+        ),
+        &signed.worker_command_bytes,
+    )
+    .as_ref()
+    .to_vec();
+    let raw = signed.encode_to_vec();
+    let verified =
+        parse_and_verify_agent_command(&raw, Some(&TestOnlyConformanceHmacAuthenticator))
+            .expect("verified governed command");
+    assert!(verified.command().security_context_ref.is_some());
+    (raw, execution_id, verified.command().generation)
+}
+
+/// A governed command (`security_context_ref` present) hitting
+/// `NodeRecoverySuspended` must park inside `execute_owned` rather than handing
+/// off via `route_node_recovery_verified` (single claim), and settle `CANCELLED`
+/// immediately at `N + 1` once the lease probe sees `Cancelled`.
+#[tokio::test]
+async fn governed_node_recovery_suspended_parks_in_process_and_settles_cancelled_at_next_sequence()
+{
+    let (raw, execution_id, generation) = build_governed_signed_command();
+    let verified =
+        parse_and_verify_agent_command(&raw, Some(&TestOnlyConformanceHmacAuthenticator))
+            .expect("verified governed command");
+    let (_, receipt) =
+        crate::agents::node_recovery_checkpoint::OpenedNodeRecoveryVisit::for_test_resumable(
+            Arc::new(crate::state::TestStateWriterLease::current()),
+            execution_id.clone(),
+            generation,
+            "thread-1",
+            "fetch",
+            u64::try_from(NOW).expect("now"),
+        )
+        .await;
+    let trace = Arc::new(Mutex::new(Vec::new()));
+    let suspend_emitted = Arc::new(AtomicBool::new(false));
+    let (frames, available_capacity) = run_sequence_delivery(
+        raw,
+        verified,
+        GovernedCancelControl {
+            trace: Arc::clone(&trace),
+            claims: AtomicUsize::new(0),
+            suspend_emitted: Arc::clone(&suspend_emitted),
+            execution_id: execution_id.clone(),
+        },
+        Arc::clone(&trace),
+        receipt,
+        execution_id,
+        generation,
+        Some(suspend_emitted),
+        false,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await;
+
+    assert!(frames.len() >= 4, "got {} frames", frames.len());
+    for (idx, frame) in frames.iter().enumerate() {
+        assert_eq!(frame.claim_handoff_watermark, 0);
+        assert_eq!(frame.sequence, u64::try_from(idx + 1).expect("seq"));
+    }
+    let last = frames.last().expect("terminal");
+    assert!(last.terminal);
+    assert_eq!(
+        restored_terminal_failure_kind(last).expect("cancelled terminal"),
+        RuntimeFailureKind::Cancelled
+    );
+    assert_eq!(
+        trace
+            .lock()
+            .expect("trace")
+            .iter()
+            .filter(|e| **e == "claim")
+            .count(),
+        1,
+    );
+    assert_eq!(available_capacity, 1);
 }

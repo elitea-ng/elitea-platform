@@ -801,4 +801,40 @@ func TestPersistCurrentAgentTerminalMarksIsPipelineFromVersionDetails(t *testing
 			t.Fatalf("unexpected is_pipeline update for non-pipeline agent: %+v", call)
 		}
 	}
+
+	// Top-level ApplicationDetails.AgentType == "pipeline" also marks IsPipeline=true.
+	topLevelPipeline, err := decodeCurrentAgentFullMessage(
+		[]byte(`"done"`),
+		[]byte(`[]`),
+		[]byte(`{"thread_id":"t-top","invoked_skills":[],"application_details":{"agent_type":"pipeline"}}`),
+	)
+	if err != nil || !topLevelPipeline.IsPipeline || !topLevelPipeline.ReplacePipelineProvisional {
+		t.Fatalf("expected IsPipeline=true from top-level agent_type, got %+v err=%v", topLevelPipeline, err)
+	}
+
+	// Paused HITL and authorization turns also stamp is_pipeline when IsPipeline=true.
+	hitlWriter := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+	if err := persistCurrentAgentTerminal(t.Context(), hitlWriter, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		IsPipeline: true,
+		HITLPause: &currentAgentHITLPause{
+			ThreadID:      "t-hitl",
+			Interrupt:     json.RawMessage(`{"interrupt_id":"hitl_1"}`),
+			Interrupts:    json.RawMessage(`[{"interrupt_id":"hitl_1"}]`),
+			InvokedSkills: json.RawMessage(`[]`),
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	foundHITLPipeline := false
+	for _, call := range hitlWriter.execCalls {
+		if strings.Contains(call.sql, `"is_pipeline": true`) {
+			foundHITLPipeline = true
+		}
+	}
+	if !foundHITLPipeline {
+		t.Fatalf("expected is_pipeline meta update for paused HITL pipeline, got %+v", hitlWriter.execCalls)
+	}
+	if !isPipelineFromApplicationDetails(json.RawMessage(`{"application_details":{"agent_type":"pipeline"}}`)) {
+		t.Fatal("expected isPipelineFromApplicationDetails=true")
+	}
 }

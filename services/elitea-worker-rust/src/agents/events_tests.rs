@@ -3795,3 +3795,231 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
         "stop"
     );
 }
+
+#[test]
+fn pipeline_trace_v1_disabled_suppresses_new_trace_envelopes() {
+    let mut projector = AgentEventProjector::new(
+        AgentEventProjectionContext::pipeline_fixture(json!({})).with_pipeline_trace_v1(false),
+    )
+    .unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    // code_result_v1 suppressed cleanly.
+    let mut code_ev = Event::with_id("c1", "inv-1");
+    code_ev.author = "root-agent".to_owned();
+    code_ev.timestamp = timestamp(1);
+    code_ev.llm_response.partial = true;
+    let cr = crate::agents::graph::code_result_trace::CodeResultV1 {
+        revision: 1,
+        execution_id: "exec-1".to_owned(),
+        generation: "1".to_owned(),
+        activation_id: "a".repeat(64),
+        node_id: "Code_1".to_owned(),
+        language: "python".to_owned(),
+        status: crate::agents::graph::code_result_trace::CodeResultStatus::Completed,
+        phase_timings_ms: crate::agents::graph::code_trace::CodePhaseTimingsMs::default(),
+        phase_error: None,
+        output_keys: vec![],
+        output_truncated: false,
+    };
+    let cr_event = crate::agents::graph::code_result_trace::CodeResultEvent {
+        result: cr,
+        output_json: "{}".to_owned(),
+        emitted_at: timestamp(1),
+    };
+    code_ev.provider_metadata.insert(
+        crate::agents::graph::code_result_trace::CODE_RESULT_METADATA_KEY.into(),
+        serde_json::to_string(&cr_event).unwrap(),
+    );
+    assert!(projector.project(&code_ev).unwrap().is_empty());
+
+    // pipeline_node_v1 suppressed cleanly.
+    let mut node_ev = Event::with_id("n1", "inv-1");
+    node_ev.author = "root-agent".to_owned();
+    node_ev.timestamp = timestamp(2);
+    node_ev.llm_response.partial = true;
+    let pn_event = crate::agents::graph::pipeline_node_trace::PipelineNodeTraceEvent {
+        node: crate::agents::graph::pipeline_node_trace::PipelineNodeV1 {
+            revision: 1,
+            node_type: crate::agents::graph::pipeline_node_trace::PipelineTraceNodeType::Router,
+            node_id: "Router_1".to_owned(),
+            selected_branch: Some("fast".to_owned()),
+            target_node: Some("step_2".to_owned()),
+            changed_keys: None,
+            item_count: None,
+            detail: None,
+            transition: None,
+        },
+        graph_thread_id: "thread-1".to_owned(),
+        graph_step: "1".to_owned(),
+        output_json: "{}".to_owned(),
+        started_at: timestamp(1),
+    };
+    node_ev.provider_metadata.insert(
+        crate::agents::graph::pipeline_node_trace::PIPELINE_NODE_TRACE_METADATA_KEY.into(),
+        serde_json::to_string(&pn_event).unwrap(),
+    );
+    assert!(projector.project(&node_ev).unwrap().is_empty());
+
+    // pipeline_state_v1 suppressed cleanly.
+    let mut state = adk_rust::graph::State::new();
+    state.insert("ok".into(), json!(1));
+    let mut ps_ev =
+        crate::agents::graph::pipeline_node_trace::PipelineStateEvent::build_event("p", &state)
+            .unwrap();
+    ps_ev.author = "root-agent".to_owned();
+    ps_ev.invocation_id = "inv-1".to_owned();
+    assert!(projector.project(&ps_ev).unwrap().is_empty());
+}
+
+#[test]
+fn pipeline_trace_enforces_60kib_node_event_budget_with_truncated_fallback() {
+    let mut projector = AgentEventProjector::new(
+        AgentEventProjectionContext::pipeline_fixture(json!({})).with_pipeline_trace_v1(true),
+    )
+    .unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    // 23 KiB of raw `"` bytes is bounded at 24 KiB before projection so NodeEventV1 stays <= 60 KiB.
+    let mut state = adk_rust::graph::State::new();
+    state.insert("heavy".into(), json!("\"".repeat(23_000)));
+    let mut ps_ev = crate::agents::graph::pipeline_node_trace::PipelineStateEvent::build_event(
+        "heavy_pipe",
+        &state,
+    )
+    .unwrap();
+    ps_ev.author = "root-agent".to_owned();
+    let batch: Vec<_> = projector.project(&ps_ev).unwrap().into_iter().collect();
+    assert_eq!(batch.len(), 2);
+    for projected in &batch {
+        let encoded = encode_current_node_event_json(projected).unwrap();
+        assert!(encoded.len() <= MAX_CURRENT_NODE_EVENT_JSON_BYTES);
+    }
+
+    // Even if a pre-projection trace payload escapes past 60 KiB in NodeEventV1,
+    // project_bounded_trace_tool_call falls back to `{"_truncated":true}` with truncated=true.
+    let oversized_output = format!(r#"{{"heavy":"{}"}}"#, r#"\""#.repeat(20_000));
+    let fallback_batch: Vec<_> = projector
+        .project_bounded_trace_tool_call("state-overflow-1", timestamp(1), |force_truncated| {
+            let metadata = json!({
+                "node_type": "pipeline_state",
+                "pipeline_state_v1": {
+                    "revision": 1,
+                    "keys": ["heavy"],
+                    "internal_keys": [],
+                    "truncated": force_truncated,
+                }
+            });
+            let tool_output = if force_truncated {
+                r#"{"_truncated":true}"#
+            } else {
+                oversized_output.as_str()
+            };
+            Ok(json!({
+                "tool_name": "heavy_pipe / state",
+                "tool_run_id": "state-overflow-1",
+                "run_id": "state-overflow-1",
+                "tool_meta": {"name": "heavy_pipe / state", "metadata": metadata},
+                "metadata": metadata,
+                "tool_inputs": {},
+                "tool_output": tool_output,
+                "timestamp_start": "2026-12-08T00:00:00Z",
+                "timestamp_finish": "2026-12-08T00:00:00Z",
+                "finish_reason": "stop",
+                "error": Value::Null,
+            }))
+        })
+        .unwrap()
+        .into_iter()
+        .collect();
+    assert_eq!(fallback_batch.len(), 2);
+    for projected in &fallback_batch {
+        let encoded = encode_current_node_event_json(projected).unwrap();
+        assert!(encoded.len() <= MAX_CURRENT_NODE_EVENT_JSON_BYTES);
+    }
+    let partial = current(&fallback_batch[1]);
+    let calls = partial["response_metadata"]["tool_calls"]
+        .as_object()
+        .unwrap();
+    let entry = calls.values().next().unwrap();
+    assert_eq!(entry["tool_output"], r#"{"_truncated":true}"#);
+    assert_eq!(
+        entry["metadata"]["pipeline_state_v1"]["truncated"],
+        json!(true)
+    );
+}
+
+#[test]
+fn fanout_summary_failed_and_cancelled_emit_safe_error_strings() {
+    use crate::agents::graph::fanout_frames::{
+        AgentPathTier, FANOUT_FRAME_AUTHOR, FANOUT_FRAME_METADATA_KEY, FanoutMemberCountState,
+        FanoutMemberV1, FanoutSummarySpec, FanoutSummaryTracker, MemberHierarchy, MemberLifecycle,
+        member_status_event_with_summary,
+    };
+
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    projector.start(timestamp(0)).unwrap();
+    let tracker = FanoutSummaryTracker::new(
+        FanoutSummarySpec {
+            activation: "abcdef0123456789".to_owned(),
+            kind: "parallel",
+            node: "fan_fail".to_owned(),
+            worker: None,
+            worker_kind: None,
+            join: None,
+            destination: None,
+            on_error: Some("stop"),
+            max_concurrency: None,
+        },
+        vec![FanoutMemberCountState::Remaining],
+    );
+    let member = FanoutMemberV1 {
+        activation: "abcdef0123456789".to_owned(),
+        destination: None,
+        join: None,
+        kind: "parallel",
+        max_concurrency: None,
+        member: "branch_0".to_owned(),
+        node: "fan_fail".to_owned(),
+        ordinal: 1,
+        total: 1,
+    };
+    let hierarchy = MemberHierarchy {
+        path: vec![AgentPathTier {
+            call_id: "fo1_fail".to_owned(),
+            name: "branch_0".to_owned(),
+            sibling_ordinal: Some(1),
+        }],
+    };
+    let summary = tracker.transition(0, MemberLifecycle::Cancelled).unwrap();
+    let node_frame = member_status_event_with_summary(
+        &member,
+        &hierarchy,
+        MemberLifecycle::Cancelled,
+        Some(&summary),
+    )
+    .unwrap();
+    let mut ev = Event::with_id("fanout-cancel", "inv-1");
+    ev.author = FANOUT_FRAME_AUTHOR.to_owned();
+    ev.timestamp = timestamp(1);
+    ev.provider_metadata.insert(
+        FANOUT_FRAME_METADATA_KEY.to_owned(),
+        json!({
+            "type": node_frame.r#type,
+            "metadata": serde_json::from_slice::<Value>(&node_frame.response_metadata).unwrap(),
+        })
+        .to_string(),
+    );
+    let projected = projector
+        .project(&ev)
+        .unwrap()
+        .into_iter()
+        .map(|item| current(&item))
+        .collect::<Vec<_>>();
+    assert_eq!(projected[1]["response_metadata"]["finish_reason"], "error");
+    assert_eq!(
+        projected[1]["response_metadata"]["error"],
+        "Parallel branches cancelled."
+    );
+}

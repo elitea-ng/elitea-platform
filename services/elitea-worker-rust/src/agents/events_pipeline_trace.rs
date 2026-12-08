@@ -6,19 +6,61 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Map, Value, json};
 
 use super::{
-    AgentEventProjectionError, AgentEventProjector, ProjectedAgentEventBatch, ProjectionState,
-    pipeline_node_name,
+    AgentEventProjectionError, AgentEventProjector, MAX_CURRENT_NODE_EVENT_JSON_BYTES,
+    ProjectedAgentEventBatch, ProjectionState, encode_current_node_event_json, pipeline_node_name,
 };
 use crate::agents::graph::pipeline_node_trace::{PipelineNodeTraceEvent, PipelineStateEvent};
 
 const MAX_TOOL_METADATA_BYTES: usize = 2048;
 
 impl AgentEventProjector {
+    pub(in crate::agents) fn project_bounded_trace_tool_call(
+        &self,
+        id: &str,
+        occurred_at: DateTime<Utc>,
+        build_entry: impl Fn(bool) -> Result<Value, AgentEventProjectionError>,
+    ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
+        for force_truncated in [false, true] {
+            let entry = build_entry(force_truncated)?;
+            let end_event =
+                match self.event("agent_tool_end", &Value::Null, None, &entry, occurred_at) {
+                    Ok(event) => event,
+                    Err(error) if !force_truncated => {
+                        let _ = error;
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                };
+            let partial_event = match self.tool_partial_event(id, &entry, occurred_at) {
+                Ok(event) => event,
+                Err(error) if !force_truncated => {
+                    let _ = error;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            let end_fits = encode_current_node_event_json(&end_event)
+                .is_ok_and(|encoded| encoded.len() <= MAX_CURRENT_NODE_EVENT_JSON_BYTES);
+            let partial_fits = encode_current_node_event_json(&partial_event)
+                .is_ok_and(|encoded| encoded.len() <= MAX_CURRENT_NODE_EVENT_JSON_BYTES);
+            if end_fits && partial_fits {
+                let mut batch = ProjectedAgentEventBatch::new();
+                batch.push(end_event)?;
+                batch.push(partial_event)?;
+                return Ok(batch);
+            }
+        }
+        Err(AgentEventProjectionError::invalid_state())
+    }
+
     pub(super) fn project_pipeline_node(
         &self,
         event: &Event,
         trace: &PipelineNodeTraceEvent,
     ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
+        if !self.context.pipeline_trace_v1 {
+            return Ok(ProjectedAgentEventBatch::new());
+        }
         if !matches!(
             self.state,
             ProjectionState::Started | ProjectionState::Active(_) | ProjectionState::Complete(_)
@@ -45,29 +87,26 @@ impl AgentEventProjector {
             .to_rfc3339_opts(SecondsFormat::AutoSi, false);
         let id = trace.node.run_id(&trace.graph_thread_id, &trace.graph_step);
         let name = &trace.node.node_id;
-        let entry = json!({
-            "tool_name": name,
-            "tool_run_id": id,
-            "run_id": id,
-            "tool_meta": {"name": name, "metadata": metadata},
-            "metadata": metadata,
-            "tool_inputs": {},
-            "tool_output": trace.output_json,
-            "timestamp_start": started,
-            "timestamp_finish": finished,
-            "finish_reason": "stop",
-            "error": Value::Null,
-        });
-        let mut batch = ProjectedAgentEventBatch::new();
-        batch.push(self.event(
-            "agent_tool_end",
-            &Value::Null,
-            None,
-            &entry,
-            event.timestamp,
-        )?)?;
-        batch.push(self.tool_partial_event(&id, &entry, event.timestamp)?)?;
-        Ok(batch)
+        self.project_bounded_trace_tool_call(&id, event.timestamp, |force_truncated| {
+            let tool_output = if force_truncated {
+                r#"{"_truncated":true}"#
+            } else {
+                trace.output_json.as_str()
+            };
+            Ok(json!({
+                "tool_name": name,
+                "tool_run_id": id,
+                "run_id": id,
+                "tool_meta": {"name": name, "metadata": metadata},
+                "metadata": metadata,
+                "tool_inputs": {},
+                "tool_output": tool_output,
+                "timestamp_start": started,
+                "timestamp_finish": finished,
+                "finish_reason": "stop",
+                "error": Value::Null,
+            }))
+        })
     }
 
     pub(super) fn project_pipeline_state(
@@ -75,19 +114,13 @@ impl AgentEventProjector {
         event: &Event,
         state_event: &PipelineStateEvent,
     ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
+        if !self.context.pipeline_trace_v1 {
+            return Ok(ProjectedAgentEventBatch::new());
+        }
         if !matches!(
             self.state,
             ProjectionState::Started | ProjectionState::Active(_) | ProjectionState::Complete(_)
         ) {
-            return Err(AgentEventProjectionError::invalid_state());
-        }
-        let metadata = json!({
-            "node_type": "pipeline_state",
-            "pipeline_state_v1": state_event.state,
-        });
-        let encoded_meta = serde_json::to_vec(&metadata)
-            .map_err(|_| AgentEventProjectionError::invalid_state())?;
-        if encoded_meta.len() > MAX_TOOL_METADATA_BYTES {
             return Err(AgentEventProjectionError::invalid_state());
         }
         let emitted = event
@@ -98,29 +131,39 @@ impl AgentEventProjector {
             &state_event.pipeline_name,
         );
         let name = format!("{} / state", state_event.pipeline_name);
-        let entry = json!({
-            "tool_name": name,
-            "tool_run_id": id,
-            "run_id": id,
-            "tool_meta": {"name": name, "metadata": metadata},
-            "metadata": metadata,
-            "tool_inputs": {},
-            "tool_output": state_event.output_json,
-            "timestamp_start": emitted,
-            "timestamp_finish": emitted,
-            "finish_reason": "stop",
-            "error": Value::Null,
-        });
-        let mut batch = ProjectedAgentEventBatch::new();
-        batch.push(self.event(
-            "agent_tool_end",
-            &Value::Null,
-            None,
-            &entry,
-            event.timestamp,
-        )?)?;
-        batch.push(self.tool_partial_event(&id, &entry, event.timestamp)?)?;
-        Ok(batch)
+        self.project_bounded_trace_tool_call(&id, event.timestamp, |force_truncated| {
+            let mut state = state_event.state.clone();
+            if force_truncated {
+                state.truncated = true;
+            }
+            let metadata = json!({
+                "node_type": "pipeline_state",
+                "pipeline_state_v1": state,
+            });
+            let encoded_meta = serde_json::to_vec(&metadata)
+                .map_err(|_| AgentEventProjectionError::invalid_state())?;
+            if encoded_meta.len() > MAX_TOOL_METADATA_BYTES {
+                return Err(AgentEventProjectionError::invalid_state());
+            }
+            let tool_output = if force_truncated {
+                r#"{"_truncated":true}"#
+            } else {
+                state_event.output_json.as_str()
+            };
+            Ok(json!({
+                "tool_name": name,
+                "tool_run_id": id,
+                "run_id": id,
+                "tool_meta": {"name": name, "metadata": metadata},
+                "metadata": metadata,
+                "tool_inputs": {},
+                "tool_output": tool_output,
+                "timestamp_start": emitted,
+                "timestamp_finish": emitted,
+                "finish_reason": "stop",
+                "error": Value::Null,
+            }))
+        })
     }
 
     pub(super) fn project_fanout_summary(
@@ -130,6 +173,9 @@ impl AgentEventProjector {
         summary: &Value,
         occurred_at: DateTime<Utc>,
     ) -> Result<(), AgentEventProjectionError> {
+        if !self.context.pipeline_trace_v1 {
+            return Ok(());
+        }
         let parsed = FanoutSummaryParsed::parse(summary)?;
         let id = format!("fanout-{}-{}", parsed.kind, parsed.activation);
         let is_first = !self.fanout_started_at.contains_key(&id);
@@ -174,6 +220,7 @@ struct FanoutSummaryParsed<'a> {
     node: &'a str,
     terminal: bool,
     errored: bool,
+    cancelled_only: bool,
 }
 
 impl<'a> FanoutSummaryParsed<'a> {
@@ -190,13 +237,16 @@ impl<'a> FanoutSummaryParsed<'a> {
         };
         let count = |key: &str| summary_obj.get(key).and_then(Value::as_u64).unwrap_or(0);
         let terminal = count("running") == 0 && count("remaining") == 0 && count("paused") == 0;
-        let errored = terminal && (count("failed") > 0 || count("cancelled") > 0);
+        let failed = count("failed");
+        let cancelled = count("cancelled");
+        let errored = terminal && (failed > 0 || cancelled > 0);
         Ok(Self {
             activation,
             kind,
             node,
             terminal,
             errored,
+            cancelled_only: errored && failed == 0 && cancelled > 0,
         })
     }
 }
@@ -253,7 +303,18 @@ fn build_fanout_summary_entry(
             Value::Null
         },
     );
-    entry.insert("error".to_owned(), Value::Null);
+    entry.insert(
+        "error".to_owned(),
+        if parsed.errored {
+            json!(if parsed.cancelled_only {
+                "Parallel branches cancelled."
+            } else {
+                "Parallel branches failed."
+            })
+        } else {
+            Value::Null
+        },
+    );
 
     if let Some(path) = frame_metadata
         .get("parent_agent_path")

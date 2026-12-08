@@ -187,4 +187,45 @@ func TestCodeResultValidationAndBounds(t *testing.T) {
 			t.Fatalf("expected valid metadata <= 2048B, got %d", len(encoded))
 		}
 	})
+
+	t.Run("shared cross-language secret vectors rejected in tool_output", func(t *testing.T) {
+		vectors := []struct {
+			name string
+			val  string
+		}{
+			{"uncred_pg", `{"note":"postgres://db.internal:5432/app"}`},
+			{"uncred_mongo", `{"note":"mongodb+srv://cluster.internal/prod"}`},
+			{"cred_uri", `{"note":"https://alice:hunter2@db.internal/prod"}`},
+			{"sk_short", `{"note":"sk-short123"}`},
+			{"ghp", `{"note":"ghp_1234567890"}`},
+			{"ghs", `{"note":"ghs_1234567890"}`},
+			{"github_pat", `{"note":"github_pat_0123456789"}`},
+			{"glpat", `{"note":"glpat-abcd1234"}`},
+			{"xoxb", `{"note":"xoxb-1234-abcd"}`},
+			{"aiza", `{"note":"AIza0123456789abcdefghij"}`},
+			{"akia", `{"note":"AKIAIOSFODNN7EXAMPLE"}`},
+			{"asia", `{"note":"ASIAIOSFODNN7EXAMPLE"}`},
+			{"elnat", `{"note":"elnat_01234567"}`},
+			{"jwt", `{"note":"eyJhbGciOiJub25lIn0.eyJzdWIiOiIxMjM0In0.sig1"}`},
+			{"kv_pwd", `{"note":"password=hunter2"}`},
+			{"kv_tok", `{"note":"token=abc123"}`},
+			{"kv_sec", `{"note":"secret=mysecret"}`},
+			{"kv_api", `{"note":"api_key=val123"}`},
+			{"kv_auth", `{"note":"authorization: bearer tok1234"}`},
+			{"pem_header", `{"note":"-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAK"}`},
+		}
+		for _, tc := range vectors {
+			call := validCodeResultCall("completed")
+			call.entry["tool_output"] = tc.val
+			if err := validateCurrentAgentCodeResultDelta(currentAgentTraceDelta{toolCalls: []currentAgentToolCall{call}}, codeResultFrame()); err == nil {
+				t.Fatalf("expected secret vector %s to be refused", tc.name)
+			}
+		}
+		// Redacted placeholder remains allowed.
+		okCall := validCodeResultCall("completed")
+		okCall.entry["tool_output"] = `{"api_key":"[REDACTED]","token":"[REDACTED]"}`
+		if err := validateCurrentAgentCodeResultDelta(currentAgentTraceDelta{toolCalls: []currentAgentToolCall{okCall}}, codeResultFrame()); err != nil {
+			t.Fatalf("expected [REDACTED] values to be allowed, got: %v", err)
+		}
+	})
 }

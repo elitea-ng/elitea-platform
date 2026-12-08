@@ -1219,4 +1219,224 @@ func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
 			t.Fatalf("reconstructed thinking metadata = %#v", md)
 		}
 	})
+
+	t.Run("hardened pipeline trace validators enforce exclusivity, DeepEqual, node labels, error, multi-activation, and started_at", func(t *testing.T) {
+		pnMd := map[string]any{
+			"node_type":      "router",
+			"langgraph_node": "route_1",
+			"original_name":  "route_1",
+			"pipeline_node_v1": map[string]any{
+				"revision":    1,
+				"node_type":   "router",
+				"node_id":     "route_1",
+				"target_node": "next_step",
+			},
+		}
+		pnAltMismatch := map[string]any{
+			"node_type":      "router",
+			"langgraph_node": "route_1",
+			"original_name":  "route_1",
+			"pipeline_node_v1": map[string]any{
+				"revision":    1,
+				"node_type":   "router",
+				"node_id":     "route_1",
+				"target_node": "tampered_step",
+			},
+		}
+		// 1. DeepEqual mismatch fails closed.
+		if err := validateCurrentAgentPipelineTraceDelta(currentAgentTraceDelta{
+			toolCalls: []currentAgentToolCall{{
+				key: "pn-mismatch",
+				entry: map[string]any{
+					"tool_name":   "route_1",
+					"metadata":    pnMd,
+					"tool_meta":   map[string]any{"name": "route_1", "metadata": pnAltMismatch},
+					"tool_output": "{}",
+				},
+			}},
+		}); err == nil {
+			t.Fatal("expected DeepEqual mismatch to fail")
+		}
+
+		// 2. Mutual exclusivity fails closed.
+		mixedMd := cloneCurrentAgentMap(pnMd)
+		mixedMd["pipeline_state_v1"] = map[string]any{"revision": 1, "keys": []any{}, "internal_keys": []any{}, "truncated": false}
+		if err := validateCurrentAgentPipelineTraceDelta(currentAgentTraceDelta{
+			toolCalls: []currentAgentToolCall{{
+				key: "pn-mixed",
+				entry: map[string]any{
+					"tool_name":   "route_1",
+					"metadata":    mixedMd,
+					"tool_meta":   map[string]any{"name": "route_1", "metadata": mixedMd},
+					"tool_output": "{}",
+				},
+			}},
+		}); err == nil {
+			t.Fatal("expected multiple trace contracts on one tool call to fail")
+		}
+
+		// 3. Node label mismatch fails closed.
+		badLabelMd := cloneCurrentAgentMap(pnMd)
+		badLabelMd["node_type"] = "decision"
+		if err := validateCurrentAgentPipelineTraceDelta(currentAgentTraceDelta{
+			toolCalls: []currentAgentToolCall{{
+				key: "pn-label",
+				entry: map[string]any{
+					"tool_name":   "route_1",
+					"metadata":    badLabelMd,
+					"tool_meta":   map[string]any{"name": "route_1", "metadata": badLabelMd},
+					"tool_output": "{}",
+				},
+			}},
+		}); err == nil {
+			t.Fatal("expected mismatched node_type label to fail")
+		}
+
+		// 4. Non-string tool_output on pipeline_node_v1 fails closed.
+		if err := validateCurrentAgentPipelineTraceDelta(currentAgentTraceDelta{
+			toolCalls: []currentAgentToolCall{{
+				key: "pn-nonstring",
+				entry: map[string]any{
+					"tool_name":   "route_1",
+					"metadata":    pnMd,
+					"tool_meta":   map[string]any{"name": "route_1", "metadata": pnMd},
+					"tool_output": map[string]any{"a": 1},
+				},
+			}},
+		}); err == nil {
+			t.Fatal("expected non-string tool_output on pipeline_node_v1 to fail")
+		}
+
+		// 5. Non-empty tool_output on fanout_summary_v1 fails closed; failed summary requires safe error + sets is_error.
+		fsFailedMd := map[string]any{
+			"node_type":      "map",
+			"langgraph_node": "map_1",
+			"original_name":  "map_1",
+			"fanout_summary_v1": map[string]any{
+				"revision":   1,
+				"activation": "9f2c4e1a7b3d5f60",
+				"kind":       "map",
+				"node":       "map_1",
+				"total":      2,
+				"completed":  1,
+				"running":    0,
+				"remaining":  0,
+				"paused":     0,
+				"failed":     1,
+				"cancelled":  0,
+			},
+		}
+		if err := validateCurrentAgentPipelineTraceDelta(currentAgentTraceDelta{
+			toolCalls: []currentAgentToolCall{{
+				key: "fs-nonempty",
+				entry: map[string]any{
+					"tool_name":     "map_1",
+					"metadata":      fsFailedMd,
+					"tool_meta":     map[string]any{"name": "map_1", "metadata": fsFailedMd},
+					"tool_output":   `{"unexpected":1}`,
+					"finish_reason": "error",
+					"error":         "Parallel branches failed.",
+				},
+			}},
+		}); err == nil {
+			t.Fatal("expected non-empty tool_output on fanout_summary_v1 to fail")
+		}
+		fsRow, err := currentAgentToolCallToRow(11, currentAgentToolCall{
+			key: "fanout-map-9f2c4e1a7b3d5f60",
+			entry: map[string]any{
+				"run_id":        "fanout-map-9f2c4e1a7b3d5f60",
+				"tool_name":     "map_1",
+				"metadata":      fsFailedMd,
+				"tool_meta":     map[string]any{"name": "map_1", "metadata": fsFailedMd},
+				"finish_reason": "error",
+				"error":         "Parallel branches failed.",
+			},
+		})
+		if err != nil || !fsRow.isError || fsRow.finishReason != "error" {
+			t.Fatalf("expected failed fanout_summary_v1 row to have isError=true finishReason=error, got %+v err=%v", fsRow, err)
+		}
+
+		// 6. Multi-activation loop preserves distinct run_ids under dedupeCurrentAgentToolCalls.
+		callA := currentAgentToolCall{
+			key: "pipeline-node-a",
+			entry: map[string]any{
+				"run_id":      "pipeline-node-a",
+				"tool_run_id": "pipeline-node-a",
+				"tool_name":   "route_1",
+				"metadata":    pnMd,
+				"tool_meta":   map[string]any{"name": "route_1", "metadata": pnMd},
+				"tool_inputs": map[string]any{},
+				"tool_output": `{"step":1}`,
+			},
+		}
+		callB := currentAgentToolCall{
+			key: "pipeline-node-b",
+			entry: map[string]any{
+				"run_id":      "pipeline-node-b",
+				"tool_run_id": "pipeline-node-b",
+				"tool_name":   "route_1",
+				"metadata":    pnMd,
+				"tool_meta":   map[string]any{"name": "route_1", "metadata": pnMd},
+				"tool_inputs": map[string]any{},
+				"tool_output": `{"step":2}`,
+			},
+		}
+		deduped := dedupeCurrentAgentToolCalls([]currentAgentToolCall{callA, callB})
+		if len(deduped) != 2 {
+			t.Fatalf("expected multi-activation calls to remain distinct, got len=%d", len(deduped))
+		}
+
+		// 7. Resume upsert preserves existing started_at on fanout_summary_v1.
+		tStart := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+		tResume := time.Date(2026, 12, 8, 10, 5, 0, 0, time.UTC)
+		fsRunningMd := map[string]any{
+			"node_type":      "map",
+			"langgraph_node": "map_1",
+			"original_name":  "map_1",
+			"fanout_summary_v1": map[string]any{
+				"revision":   1,
+				"activation": "9f2c4e1a7b3d5f60",
+				"kind":       "map",
+				"node":       "map_1",
+				"total":      2,
+				"completed":  1,
+				"running":    1,
+				"remaining":  0,
+				"paused":     0,
+				"failed":     0,
+				"cancelled":  0,
+			},
+		}
+		existingRow, err := currentAgentToolCallToRow(11, currentAgentToolCall{
+			key: "fanout-map-9f2c4e1a7b3d5f60",
+			entry: map[string]any{
+				"run_id":          "fanout-map-9f2c4e1a7b3d5f60",
+				"tool_name":       "map_1",
+				"metadata":        fsRunningMd,
+				"tool_meta":       map[string]any{"name": "map_1", "metadata": fsRunningMd},
+				"timestamp_start": tStart.Format(time.RFC3339),
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mergedRows, err := mergeCurrentAgentTraceRows(11, []currentAgentTraceRow{existingRow}, currentAgentTraceDelta{
+			toolCalls: []currentAgentToolCall{{
+				key: "fanout-map-9f2c4e1a7b3d5f60",
+				entry: map[string]any{
+					"run_id":           "fanout-map-9f2c4e1a7b3d5f60",
+					"tool_name":        "map_1",
+					"metadata":         fsFailedMd,
+					"tool_meta":        map[string]any{"name": "map_1", "metadata": fsFailedMd},
+					"timestamp_start":  tResume.Format(time.RFC3339),
+					"timestamp_finish": tResume.Format(time.RFC3339),
+					"finish_reason":    "error",
+					"error":            "Parallel branches failed.",
+				},
+			}},
+		})
+		if err != nil || len(mergedRows) != 1 || mergedRows[0].startedAt == nil || !mergedRows[0].startedAt.Equal(tStart) {
+			t.Fatalf("expected original startedAt=%v preserved on resume merge, got %+v err=%v", tStart, mergedRows, err)
+		}
+	})
 }

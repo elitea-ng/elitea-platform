@@ -90,10 +90,20 @@ pub(super) trait AuthorizedAgentLifecycle: Send + Sync + 'static {
     fn run(&self, run: AuthorizedAgentRun) -> OwnedFuture<AgentAuthorizedLifecycleCompletion>;
 }
 
+/// Same-claim cursor sequence carried across an in-process
+/// `NodeRecoverySuspended` handoff so cancellation or resumed execution
+/// continues at `last_published + 1` while preserving Main's initial watermark.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct InProcessCursorHandoff {
+    pub(crate) claim_id: String,
+    pub(crate) next_sequence: u64,
+}
+
 /// Boxed handoff payload for a suspended node-recovery command kept in-process.
 pub(super) struct NodeRecoverySuspendedHandoff {
     pub(super) delivery: CommandDelivery,
     pub(super) verified: VerifiedAgentCommand,
+    pub(super) cursor: Option<InProcessCursorHandoff>,
 }
 
 /// Authority-free outcome of one fully owned authorized lifecycle.
@@ -163,11 +173,16 @@ impl AgentAuthorizedLifecycleCompletion {
         execution_kind: AgentExecutionKind,
         delivery: CommandDelivery,
         verified: VerifiedAgentCommand,
+        cursor: Option<InProcessCursorHandoff>,
     ) -> Self {
         Self {
             execution_kind,
             disposition: AgentAuthorizedLifecycleDisposition::NodeRecoverySuspended(Box::new(
-                NodeRecoverySuspendedHandoff { delivery, verified },
+                NodeRecoverySuspendedHandoff {
+                    delivery,
+                    verified,
+                    cursor,
+                },
             )),
         }
     }

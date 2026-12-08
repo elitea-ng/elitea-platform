@@ -495,7 +495,9 @@ impl CodeNode {
             Ok(receipt) => receipt,
             Err((error, code)) => {
                 *typed = code;
-                Self::emit_failed_result(trace_context.as_ref(), code).await;
+                if !super::fanout_control::is_lease_lost(&error) {
+                    Self::emit_failed_result(trace_context.as_ref(), code).await;
+                }
                 return Err(error);
             }
         };
@@ -586,7 +588,9 @@ impl NodeAttemptBody for CodeNode {
             Ok(receipt) => receipt,
             Err(failure) => {
                 let terminal_code = failure.terminal_code();
-                Self::emit_failed_result(trace_context.as_ref(), terminal_code).await;
+                if failure.failure.class != NodeFailureClass::LeaseLost {
+                    Self::emit_failed_result(trace_context.as_ref(), terminal_code).await;
+                }
                 return Err(NodeAttemptReportedFailure {
                     failure: failure.failure,
                     terminal_code,
