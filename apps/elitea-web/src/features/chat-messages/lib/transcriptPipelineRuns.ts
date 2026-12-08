@@ -2,6 +2,7 @@ import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import { getSubAgentInstanceKey } from './executionHierarchy';
+import { ownProp } from './pipelineStateView';
 import { formatActionsDuration } from './stepCategory';
 import type { ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep } from './transcriptRuns.types';
 
@@ -42,12 +43,16 @@ export function extractMapGroupKey(drafts: readonly ToolActionDraft[], fallbackN
 export function extractNodeChildPipelineState(
   message: ChatMessage,
   drafts: readonly ToolActionDraft[],
-): Record<string, unknown> | undefined {
-  const map = message.childPipelineStates;
+): { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> } | undefined {
+  const map = message.childPipelineStates as Readonly<Record<string, { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> }>> | undefined;
   if (!map) return undefined;
   for (const draft of drafts) {
+    const instanceKey = getSubAgentInstanceKey(draft);
+    const hitByPath = instanceKey ? (ownProp(map, instanceKey) as { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> } | undefined) : undefined;
+    if (hitByPath) return hitByPath;
     const callId = draft.parent_agent_call_id || draft.id;
-    if (callId && map[callId]) return map[callId].state;
+    const hitByCallId = callId ? (ownProp(map, callId) as { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> } | undefined) : undefined;
+    if (hitByCallId) return hitByCallId;
   }
   return undefined;
 }
@@ -121,6 +126,7 @@ export function buildRootPipelineNode({
     steps: combinedSteps,
     rawActions: coordDrafts,
     pipelineState: message.pipelineState,
+    pipelineStateMeta: message.pipelineStateMeta,
     pipelineStateWriters: message.pipelineStateWriters,
     pendingInterrupts: rootInterrupts,
   };

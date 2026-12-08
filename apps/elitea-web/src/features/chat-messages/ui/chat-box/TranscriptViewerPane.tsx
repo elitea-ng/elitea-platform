@@ -10,10 +10,16 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { ExecutionRunNode, ExecutionRunStep } from '../../lib/transcriptRuns';
 import { useTranscriptViewer } from '../../model/transcriptViewerContext';
+import { usePipelineStateHydration } from '../../model/usePipelineStateHydration';
 import { PipelineControlStrip } from './PipelineControlStrip';
 import { PipelineStateTree } from './PipelineStateTree';
 import { PipelineActionList } from './PipelineTimelineItemView';
-import { PipelineViewerInlineGuardrails, PipelineViewerTabs, type PipelineViewerTab } from './PipelineViewerTabs';
+import {
+  PipelineViewerInlineGuardrails,
+  PipelineViewerTabs,
+  resolveInlineStaticPauseCards,
+  type PipelineViewerTab,
+} from './PipelineViewerTabs';
 import { TranscriptSteerFooter } from './TranscriptSteerFooter';
 import { RunMetadataLine, TranscriptStepRow } from './TranscriptViewerRows';
 
@@ -86,10 +92,20 @@ export function TranscriptViewerPane(): ReactNode {
     setInspectedStep(undefined);
   }, [activeRunId]);
 
+  const hydratedState = usePipelineStateHydration(
+    activeRun?.pipelineState,
+    activeRun?.pipelineStateMeta,
+    Boolean(viewer && viewer.viewerMode !== 'closed' && activeRun?.isPipeline && activeTab === 'state'),
+  );
+
   if (!viewer || viewer.viewerMode === 'closed' || !activeRun) return null;
 
   const breadcrumbs = viewer.getBreadcrumbChain(activeRun.id);
   const statusText = runStatusLabel(activeRun.status);
+  const hasInlineGuardrails = !viewer.hideHitlActions && (
+    (activeRun.pendingInterrupts?.length ?? 0) > 0 ||
+    resolveInlineStaticPauseCards(activeRun, viewer.staticPause, viewer.staticPauseMessageId).length > 0
+  );
 
   return (
     <Box
@@ -243,7 +259,8 @@ export function TranscriptViewerPane(): ReactNode {
           <PipelineViewerTabs
             activeTab={activeTab}
             onChangeTab={setActiveTab}
-            pipelineState={activeRun.pipelineState}
+            pipelineState={hydratedState.state ?? activeRun.pipelineState}
+            pipelineStateMeta={activeRun.pipelineStateMeta}
           />
         )}
       </Box>
@@ -251,8 +268,10 @@ export function TranscriptViewerPane(): ReactNode {
       <Box sx={{ flex: 1, overflowY: 'auto', px: 2, py: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
         {activeRun.isPipeline && activeTab === 'state' ? (
           <PipelineStateTree
-            state={activeRun.pipelineState ?? {}}
-            writers={activeRun.pipelineStateWriters}
+            state={hydratedState.state ?? {}}
+            writers={hydratedState.writers ?? activeRun.pipelineStateWriters}
+            stateMeta={activeRun.pipelineStateMeta}
+            isHydrating={hydratedState.isHydrating}
           />
         ) : (
           <>
@@ -260,10 +279,11 @@ export function TranscriptViewerPane(): ReactNode {
               activeRun={activeRun}
               staticPause={viewer.staticPause}
               staticPauseMessageId={viewer.staticPauseMessageId}
+              hideHitlActions={viewer.hideHitlActions}
               onHitlResume={viewer.onHitlResume}
             />
 
-            {activeRun.guardrailsCount > 0 && (
+            {activeRun.guardrailsCount > 0 && !hasInlineGuardrails && (
               <Typography
                 variant="labelSmall"
                 sx={(theme: Theme) => ({
@@ -342,7 +362,7 @@ export function TranscriptViewerPane(): ReactNode {
         <PipelineControlStrip
           activeRun={activeRun}
           isStopping={viewer.isStopping}
-          onStopRun={viewer.onStopRun}
+          onStopRun={viewer.hideHitlActions ? undefined : viewer.onStopRun}
         />
       ) : (
         <TranscriptSteerFooter activeRun={activeRun} onSteerRun={viewer.onSteerRun} />

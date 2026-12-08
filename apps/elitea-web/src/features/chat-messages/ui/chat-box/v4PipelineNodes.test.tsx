@@ -1,13 +1,19 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
+import { buildToolActions, type ToolActionDraft } from '@/entities/message/lib/toolActions';
+import { groupTraceStepsByMessageGroup } from '@/entities/message/lib/traceSteps';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { server } from '@/test/setup';
+import { http, HttpResponse } from 'msw';
 
+import { applyChatStreamFrame } from '../../lib/chatStreamReducer';
 import { groupCodeNodeActions } from '../../lib/codeNodeGrouping';
 import { buildPipelineTimelineItems } from '../../lib/pipelineTimelineItems';
 import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
+import { TraceStepDetailProvider } from '../../model/traceStepDetail';
 import { ApplicationAnswerThinking } from './ApplicationAnswerThinking';
 import { StaticPauseCard } from './StaticPauseCard';
 
@@ -227,5 +233,87 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
     expect(screen.getByTestId('chat-static-pause-content').textContent).toBe('Confirm deploy?');
     expect(screen.getByTestId('chat-static-pause-guidance').textContent).toBe('Press Continue to resume.');
     expect(screen.getByTestId('chat-static-pause-continue-button')).toBeEnabled();
+  });
+
+  it('supports Wave 5B code_result_v1 failures, finish_reason=error, F5 lazy Code preview fetch, node_type=llm reload, and hides pipeline_state rows', async () => {
+    const user = userEvent.setup();
+    // 1) Live finish_reason='error' + Wave 5B code_result_v1 phase_error & phase_timings_ms + stdout truncation
+    const failedLive = applyChatStreamFrame(
+      [{ id: 'm-err', role: 'assistant', name: 'Pipe', content: '', createdAt: AT, isStreaming: true }],
+      {
+        type: 'agent_tool_end',
+        message_id: 'm-err',
+        content: null,
+        response_metadata: {
+          tool_run_id: 'code-res-1',
+          tool_name: 'RunScript',
+          finish_reason: 'error',
+          metadata: {
+            node_type: 'code',
+            code_lifecycle_v1: { node_id: 'RunScript', phase: 'execution', status: 'failed', stdout: 'x'.repeat(9000) },
+            code_result_v1: {
+              revision: 1,
+              node_id: 'RunScript',
+              language: 'python',
+              status: 'failed',
+              phase_timings_ms: { execution: 250 },
+              phase_error: { phase: 'execution', code: 'CODE_ERR', message: 'ZeroDivisionError' },
+            },
+          },
+        },
+      },
+    );
+    const liveGroup = Array.from(groupCodeNodeActions(failedLive[0]?.toolActions as unknown as ToolActionDraft[]).groupedByFirstAction.values())[0]!;
+    expect(liveGroup.status).toBe('failed');
+    expect(liveGroup.errorMessage).toBe('[execution] ZeroDivisionError');
+    expect(liveGroup.durationLabel).toBe('250ms');
+
+    // 2) Reloaded thinking_step (node_type: 'llm') -> PipelineLlmNodeRow; node_type: 'pipeline_state' -> filtered out;
+    //    reloaded Code node lazily hydrates resultPreview from trace detail without overwriting toolOutputs with errorMessage
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    server.use(
+      http.get('*/elitea_core/message_trace/prompt_lib/7/202', () =>
+        HttpResponse.json({ id: 202, message_group_id: 9, kind: 'tool_call', tool_inputs: { code: '1+1' }, tool_output: '{"answer":2}', text: null, thinking: null }),
+      ),
+    );
+    const grouped = groupTraceStepsByMessageGroup([
+      {
+        id: 201,
+        message_group_id: 9,
+        kind: 'thinking_step',
+        started_at: AT,
+        finished_at: AT,
+        attrs: { response_metadata: { model_name: 'gpt-4.1', metadata: { node_type: 'llm', langgraph_node: 'PlanNode' } } },
+      },
+      {
+        id: 202,
+        message_group_id: 9,
+        kind: 'tool_call',
+        tool_name: 'Calc',
+        started_at: AT,
+        finished_at: AT,
+        attrs: { node_type: 'code', code_result_v1: { revision: 1, node_id: 'Calc', language: 'python', status: 'completed', output_keys: ['answer'] } },
+      },
+      {
+        id: 203,
+        message_group_id: 9,
+        kind: 'tool_call',
+        tool_name: 'Pipe / state',
+        started_at: AT,
+        finished_at: AT,
+        attrs: { node_type: 'pipeline_state', pipeline_state_v1: { revision: 1, keys: ['answer'], internal_keys: [], truncated: false } },
+      },
+    ]);
+    const actions = buildToolActions(grouped.get('9')!.thinkingSteps, grouped.get('9')!.toolCalls, AT, undefined, undefined);
+    renderWithTheme(
+      <TraceStepDetailProvider projectId="7">
+        <ApplicationAnswerThinking actions={actions as unknown as SubAgentGroupable[]} />
+      </TraceStepDetailProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    expect(screen.getByTestId('chat-pipeline-llm-node')).toHaveTextContent('LLM node: PlanNode');
+    expect(screen.queryByText('Pipe / state')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('chat-code-node-preview')).toHaveTextContent('"answer": 2'));
+    resetGeneratedClient();
   });
 });

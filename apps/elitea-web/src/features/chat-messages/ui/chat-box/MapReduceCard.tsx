@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 import { t } from '@/shared/i18n';
 
+import { extractMapMeta } from '../../lib/mapReduceMeta';
 import { formatActionsDuration } from '../../lib/stepCategory';
 import type { DecoratedSub, InstanceStatus, SubBlock } from '../../lib/thinkingBlocks.helpers';
 import { blockRunning, instanceStatus } from '../../lib/thinkingBlocks.helpers';
@@ -17,68 +18,10 @@ export interface MapReduceCardProps {
   readonly blocks: readonly SubBlock[];
   readonly decorated: ReadonlyMap<string, DecoratedSub>;
   readonly isStreaming: boolean;
+  readonly messageId?: string | undefined;
   readonly pendingInstanceKeys?: ReadonlySet<string> | undefined;
   readonly summaryAction?: ToolActionDraft | undefined;
   readonly renderInlineWorker?: ((block: SubBlock) => ReactNode) | undefined;
-}
-
-interface ExtractedMapMeta {
-  readonly nodeName: string;
-  readonly mode: 'parallel' | 'sequential';
-  readonly total: number;
-  readonly remaining: number;
-  readonly join: string;
-  readonly destination: string;
-  readonly onError: string;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
-function readText(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
-function readPositiveInt(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined;
-}
-
-function extractMapMeta(blocks: readonly SubBlock[], summaryAction: ToolActionDraft | undefined): ExtractedMapMeta {
-  let fanout: Record<string, unknown> | undefined;
-  let summary = asRecord(summaryAction?.toolMeta?.['fanout_summary_v1']);
-
-  for (const block of blocks) {
-    for (const raw of block.actions) {
-      const meta = (raw as unknown as ToolActionDraft).toolMeta;
-      if (!fanout) fanout = asRecord(meta?.['fanout_v1']);
-      if (!summary) summary = asRecord(meta?.['fanout_summary_v1']);
-    }
-  }
-
-  const reduceSummary = asRecord(summary?.['reduce']);
-  const reduceFanout = asRecord(fanout?.['reduce']);
-  const nodeName = readText(summary?.['node']) || readText(fanout?.['node']) || blocks[0]?.name || 'Map';
-  const rawMode = (readText(summary?.['mode']) || readText(fanout?.['mode'])).toLowerCase();
-  const concurrency = readPositiveInt(summary?.['concurrency'] ?? fanout?.['concurrency']);
-  const mode: 'parallel' | 'sequential' = rawMode === 'sequential' || concurrency === 1 ? 'sequential' : 'parallel';
-  const declaredTotal = readPositiveInt(summary?.['total'] ?? fanout?.['total']);
-  const total = Math.max(blocks.length, declaredTotal ?? blocks.length);
-  const remaining = Math.max(0, total - blocks.length);
-
-  return {
-    nodeName,
-    mode,
-    total,
-    remaining,
-    join: readText(summary?.['join'] ?? reduceSummary?.['join'] ?? fanout?.['join'] ?? reduceFanout?.['join']),
-    destination: readText(
-      summary?.['destination'] ?? reduceSummary?.['destination'] ?? fanout?.['destination'] ?? reduceFanout?.['destination'],
-    ),
-    onError: readText(summary?.['on_error'] ?? reduceSummary?.['on_error'] ?? fanout?.['on_error'] ?? reduceFanout?.['on_error']),
-  };
 }
 
 const BUCKET_ORDER: readonly InstanceStatus[] = ['waiting', 'running', 'failed', 'completed'];
@@ -113,12 +56,12 @@ export function MapReduceCard({
   blocks,
   decorated,
   isStreaming,
+  messageId,
   pendingInstanceKeys,
   summaryAction,
   renderInlineWorker,
 }: MapReduceCardProps): ReactNode {
   const viewer = useTranscriptViewer();
-  const meta = extractMapMeta(blocks, summaryAction);
 
   const buckets = new Map<InstanceStatus, SubBlock[]>();
   for (const block of blocks) {
@@ -126,12 +69,17 @@ export function MapReduceCard({
     const status = instanceStatus(block, isStreaming, paused);
     buckets.set(status, [...(buckets.get(status) ?? []), block]);
   }
+  const meta = extractMapMeta(blocks, summaryAction, buckets);
 
-  const completedCount = buckets.get('completed')?.length ?? 0;
+  const completedCount = meta.counts.completed;
   const findWorkerRunId = (instanceKey: string): string | undefined =>
-    viewer?.runs.find((run) => run.id === instanceKey || run.id.endsWith(`::${instanceKey}`))?.id;
+    viewer?.runs.find(
+      (run) =>
+        (messageId === undefined || run.messageId === messageId) &&
+        (run.id === instanceKey || run.id === `${run.messageId}::${instanceKey}`),
+    )?.id;
 
-  const hasReduceFooter = Boolean(meta.join || meta.destination || meta.onError);
+  const hasReduceFooter = Boolean(meta.join || meta.destination || meta.onError || meta.workerName);
 
   return (
     <Box
@@ -184,8 +132,8 @@ export function MapReduceCard({
       </Box>
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-        {BUCKET_ORDER.filter((status) => (buckets.get(status)?.length ?? 0) > 0).map((status) => {
-          const members = buckets.get(status) ?? [];
+        {BUCKET_ORDER.filter((status) => meta.counts[status] > 0).map((status) => {
+          const count = meta.counts[status];
           return (
             <Typography
               key={`pill-${status}`}
@@ -202,10 +150,28 @@ export function MapReduceCard({
                 fontVariantNumeric: 'tabular-nums',
               })}
             >
-              {bucketHeading(status, members.length)}
+              {bucketHeading(status, count)}
             </Typography>
           );
         })}
+        {meta.cancelledCount > 0 && (
+          <Typography
+            data-testid="chat-fanout-map-counter-cancelled"
+            variant="labelSmall"
+            component="span"
+            sx={(theme: Theme) => ({
+              px: 1,
+              py: 0.5,
+              borderRadius: theme.vars.shape.radiusSm,
+              color: theme.vars.palette.role.textMuted,
+              backgroundColor: theme.vars.palette.role.bg,
+              border: `1px solid ${theme.vars.palette.role.border}`,
+              fontVariantNumeric: 'tabular-nums',
+            })}
+          >
+            {t('features.chatMessages.fanoutCancelled', 'Cancelled ({{count}})', { count: meta.cancelledCount })}
+          </Typography>
+        )}
         {meta.remaining > 0 && (
           <Typography
             data-testid="chat-fanout-map-counter-remaining"
@@ -336,6 +302,11 @@ export function MapReduceCard({
           <Typography variant="labelSmall" component="span" sx={(theme: Theme) => ({ fontWeight: 600, color: theme.vars.palette.role.textMuted })}>
             {t('features.chatMessages.mapReduceFooterLabel', 'Reduce')}
           </Typography>
+          {meta.workerName && (
+            <Typography variant="labelSmall" component="span" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}>
+              {t('features.chatMessages.mapReduceWorker', 'worker: {{value}}', { value: meta.workerName })}
+            </Typography>
+          )}
           {meta.join && (
             <Typography variant="labelSmall" component="span" sx={(theme: Theme) => ({ color: theme.vars.palette.role.text })}>
               {t('features.chatMessages.mapReduceJoin', 'join: {{value}}', { value: meta.join })}

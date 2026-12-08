@@ -84,6 +84,19 @@ export function isPrinterTerminalAction(action: ToolActionDraft): boolean {
   return kind === 'printer' || kind === 'printer_terminal';
 }
 
+export function isPipelineStateAction(action: ToolActionDraft): boolean {
+  return actionNodeType(action) === 'pipeline_state';
+}
+
+export function isFanoutSummaryContainerAction(action: ToolActionDraft): boolean {
+  const meta = action.toolMeta;
+  if (!meta) return false;
+  if (meta['fanout_v1'] !== undefined) return false;
+  const summary = asRecord(meta['fanout_summary_v1']);
+  if (!summary) return false;
+  return summary['kind'] === 'map' || actionNodeType(action) === 'map';
+}
+
 function formatActionDurationMs(action: ToolActionDraft): string {
   const pn = pipelineNodeRecord(action);
   const rawMs = pn?.['duration_ms'] ?? action.toolMeta?.['duration_ms'];
@@ -106,6 +119,7 @@ function formatActionDurationMs(action: ToolActionDraft): string {
 export function extractPipelineNodeSummary(action: ToolActionDraft): PipelineNodeSummary {
   const pn = pipelineNodeRecord(action);
   const meta = action.toolMeta ?? {};
+  const outputs = asRecord(action.toolOutputs);
   const nodeType = actionNodeType(action);
   const nodeId =
     text(pn?.['node_id']) ||
@@ -116,20 +130,35 @@ export function extractPipelineNodeSummary(action: ToolActionDraft): PipelineNod
     'Node';
   const model =
     text(pn?.['model']) ||
+    text(pn?.['model_name']) ||
     text(meta['ls_model_name']) ||
     text(meta['model_name']) ||
     undefined;
-  const stateDelta = text(pn?.['state_delta']) || text(meta['state_delta']) || undefined;
+  const changedKeys = Array.isArray(pn?.['changed_keys'])
+    ? pn['changed_keys'].filter((k): k is string => typeof k === 'string')
+    : undefined;
+  const derivedDelta = changedKeys && changedKeys.length > 0
+    ? `+${changedKeys.length} ${changedKeys.length === 1 ? 'key' : 'keys'}`
+    : undefined;
+  const stateDelta = text(pn?.['state_delta']) || text(meta['state_delta']) || derivedDelta || undefined;
   const targetBranch =
+    text(pn?.['target_node']) ||
+    text(pn?.['selected_branch']) ||
     text(pn?.['target_branch']) ||
     text(pn?.['target']) ||
     text(pn?.['next_step']) ||
     text(meta['next_step']) ||
-    text(asRecord(action.toolOutputs)?.['next_step']) ||
+    text(outputs?.['next_step']) ||
     undefined;
-  const condition = text(pn?.['condition']) || text(meta['condition']) || undefined;
-  const detail = text(pn?.['detail']) || text(pn?.['summary']) || undefined;
-  const outputText = text(pn?.['output_text']) || text(action.content) || undefined;
+  const condition = text(pn?.['condition']) || text(pn?.['transition']) || text(meta['condition']) || undefined;
+  const itemCount = typeof pn?.['item_count'] === 'number' && Number.isFinite(pn['item_count']) ? `${pn['item_count']} items` : '';
+  const detail = text(pn?.['detail']) || text(pn?.['summary']) || itemCount || undefined;
+  const boundedOut = typeof action.toolOutputs === 'string'
+    ? action.toolOutputs.trim().slice(0, 512)
+    : outputs && typeof outputs['text'] === 'string'
+      ? outputs['text'].trim().slice(0, 512)
+      : '';
+  const outputText = text(pn?.['output_text']) || text(action.content) || boundedOut || undefined;
   const durationLabel = text(pn?.['duration']) || formatActionDurationMs(action) || undefined;
   return {
     nodeType,
@@ -144,6 +173,7 @@ export function extractPipelineNodeSummary(action: ToolActionDraft): PipelineNod
   };
 }
 
+const MAX_PREVIEW_INPUT_CHARS = 256 * 1024;
 const MAX_PREVIEW_LINES = 24;
 const MAX_PREVIEW_CHARS = 4096;
 
@@ -151,14 +181,20 @@ const MAX_PREVIEW_CHARS = 4096;
 export function formatBoundedJsonPreview(value: unknown): { readonly text: string; readonly truncated: boolean } | undefined {
   if (value === undefined || value === null) return undefined;
   let formatted: string;
+  let truncated = false;
   if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (!trimmed) return undefined;
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      formatted = typeof parsed === 'object' && parsed !== null ? JSON.stringify(parsed, null, 2) : trimmed;
-    } catch {
-      formatted = trimmed;
+    if (value.length > MAX_PREVIEW_INPUT_CHARS) {
+      formatted = value.slice(0, MAX_PREVIEW_CHARS);
+      truncated = true;
+    } else {
+      const trimmed = value.trim();
+      if (!trimmed) return undefined;
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        formatted = typeof parsed === 'object' && parsed !== null ? JSON.stringify(parsed, null, 2) : trimmed;
+      } catch {
+        formatted = trimmed;
+      }
     }
   } else {
     try {
@@ -167,8 +203,11 @@ export function formatBoundedJsonPreview(value: unknown): { readonly text: strin
       return undefined;
     }
   }
+  if (formatted.length > MAX_PREVIEW_CHARS * 2) {
+    formatted = formatted.slice(0, MAX_PREVIEW_CHARS * 2);
+    truncated = true;
+  }
   const lines = formatted.split('\n');
-  let truncated = false;
   if (lines.length > MAX_PREVIEW_LINES) {
     formatted = lines.slice(0, MAX_PREVIEW_LINES).join('\n');
     truncated = true;

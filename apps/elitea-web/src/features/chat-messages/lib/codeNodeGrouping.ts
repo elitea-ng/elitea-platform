@@ -27,6 +27,8 @@ export interface GroupedCodeNode {
   readonly totalDurationMs?: number | undefined;
   readonly stateDelta?: string | undefined;
   readonly resultPreview?: unknown;
+  readonly outputKeys?: readonly string[] | undefined;
+  readonly outputTruncated?: boolean | undefined;
   readonly errorPhase?: CodePhaseName | undefined;
   readonly errorMessage?: string | undefined;
   readonly phases: readonly CodePhaseSummary[];
@@ -161,14 +163,14 @@ function phaseDurationLabel(action: ToolActionDraft): string | undefined {
 
 function extractResultPayload(resultAction: ToolActionDraft | undefined): unknown {
   if (!resultAction) return undefined;
+  if (resultAction.toolOutputs !== undefined && resultAction.toolOutputs !== null && resultAction.toolOutputs !== '') {
+    return resultAction.toolOutputs;
+  }
   const cr = asRecord(resultAction.toolMeta?.['code_result_v1']);
   if (cr) {
     if (cr['structured_output'] !== undefined && cr['structured_output'] !== null) return cr['structured_output'];
     if (cr['result'] !== undefined && cr['result'] !== null) return cr['result'];
     if (cr['output'] !== undefined && cr['output'] !== null) return cr['output'];
-  }
-  if (resultAction.toolOutputs !== undefined && resultAction.toolOutputs !== null && resultAction.toolOutputs !== '') {
-    return resultAction.toolOutputs;
   }
   return undefined;
 }
@@ -223,27 +225,60 @@ function buildGroupedCodeNode(id: string, actions: readonly ToolActionDraft[], m
     }
   }
 
-  const failedPhase = phases.find((p) => p.status === 'failed');
-  const anyErrorAction = actions.find((a) => a.isError || a.status === 'error');
-  const isFailed = Boolean(failedPhase || anyErrorAction);
+  const resultMeta = asRecord(resultAction?.toolMeta?.['code_result_v1']);
+  const phaseTimings = asRecord(resultMeta?.['phase_timings_ms']);
+  if (phaseTimings) {
+    let timingMs = 0;
+    let foundTiming = false;
+    for (const p of phases) {
+      const val = phaseTimings[p.phase];
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        timingMs += val;
+        foundTiming = true;
+      }
+    }
+    if (!hasDurationMs && foundTiming) {
+      summedMs = timingMs;
+      hasDurationMs = true;
+    }
+  }
+  const enrichedPhases: CodePhaseSummary[] = phases.map((p) => {
+    const val = phaseTimings?.[p.phase];
+    if (!p.durationLabel && typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+      return { ...p, durationLabel: formatMs(val) };
+    }
+    return p;
+  });
+
+  const failedPhase = enrichedPhases.find((p) => p.status === 'failed');
+  const anyErrorAction = actions.find(
+    (a) => a.isError || a.status === 'error' || a.toolMeta?.['finish_reason'] === 'error',
+  );
+  const resultFailed = str(resultMeta?.['status']).toLowerCase() === 'failed';
+  const isFailed = Boolean(failedPhase || anyErrorAction || resultFailed);
   const isRunning = !isFailed && (
-    phases.some((p) => p.status === 'started') ||
+    enrichedPhases.some((p) => p.status === 'started') ||
     actions.some((a) => a.status === 'processing' || a.status === 'running')
   );
   const status: GroupedCodeNode['status'] = isFailed ? 'failed' : isRunning ? 'running' : 'complete';
 
-  const resultMeta = asRecord(resultAction?.toolMeta?.['code_result_v1']);
   const stateDelta =
     str(resultMeta?.['state_delta']) ||
     actions.map((a) => str(a.toolMeta?.['state_delta'])).find(Boolean) ||
     undefined;
 
-  const rawErrPhase = (str(resultMeta?.['error_phase']).toLowerCase() || failedPhase?.phase || '') as CodePhaseName;
+  const phaseError = asRecord(resultMeta?.['phase_error']);
+  const rawErrPhase = (str(phaseError?.['phase']).toLowerCase() || str(resultMeta?.['error_phase']).toLowerCase() || failedPhase?.phase || '') as CodePhaseName;
   const errorPhase = PHASE_NAMES.has(rawErrPhase) ? rawErrPhase : undefined;
   const rawErrMsg =
+    str(phaseError?.['message']) ||
     str(resultMeta?.['error']) ||
     failedPhase?.error ||
     (anyErrorAction ? str(anyErrorAction.content) || str(asRecord(anyErrorAction.toolOutputs)?.['error']) : '');
+  const outputKeys = Array.isArray(resultMeta?.['output_keys'])
+    ? resultMeta['output_keys'].filter((k): k is string => typeof k === 'string')
+    : undefined;
+  const outputTruncated = resultMeta?.['output_truncated'] === true ? true : undefined;
 
   return {
     id,
@@ -254,8 +289,10 @@ function buildGroupedCodeNode(id: string, actions: readonly ToolActionDraft[], m
     ...(hasDurationMs ? { totalDurationMs: summedMs } : {}),
     stateDelta,
     resultPreview: extractResultPayload(resultAction),
+    ...(outputKeys && outputKeys.length > 0 ? { outputKeys } : {}),
+    ...(outputTruncated ? { outputTruncated } : {}),
     ...(isFailed ? { errorPhase, errorMessage: formatCodeErrorMessage(errorPhase, rawErrMsg) } : {}),
-    phases,
+    phases: enrichedPhases,
     debugProof: debugAction?.toolMeta?.['code_debug_v1'],
     debugAction,
     resultAction,

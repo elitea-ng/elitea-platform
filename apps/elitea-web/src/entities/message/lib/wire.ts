@@ -96,8 +96,13 @@ export interface ThinkingStepWire {
   readonly thinking?: unknown;
   readonly message?: {
     readonly id?: string;
-    readonly response_metadata?: { readonly model_name?: string; readonly tool_name?: string };
+    readonly response_metadata?: {
+      readonly model_name?: string;
+      readonly tool_name?: string;
+      readonly metadata?: Readonly<Record<string, unknown>>;
+    };
   };
+  readonly metadata?: Readonly<Record<string, unknown>>;
   readonly parent_agent_name?: string;
   /**
    * A restored step's owner, as its row stored it (`lib/traceSteps.ts`): the
@@ -180,6 +185,7 @@ export interface ToolCallStepWire {
   readonly content?: string;
   readonly error?: unknown;
   readonly is_error?: boolean;
+  readonly finish_reason?: string;
   readonly status?: string;
   /** Present on a call that paused for the user (native runtime contract 1.2). */
   readonly pause?: unknown;

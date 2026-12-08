@@ -2,6 +2,8 @@ import type { BlockedNotice } from '@elitea/client-core/stream';
 
 import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 
+import type { PipelineStateMeta } from './pipelineStateView';
+
 export type ExecutionRunStatus = 'running' | 'stopping' | 'needs_you' | 'failed' | 'stopped' | 'completed';
 
 export interface ExecutionRunStep {
@@ -47,7 +49,8 @@ export interface ExecutionRunNode {
   readonly steerable: boolean;
   readonly steps: readonly ExecutionRunStep[];
   readonly rawActions?: readonly ToolActionDraft[] | undefined;
-  readonly pipelineState?: Record<string, unknown> | undefined;
+  readonly pipelineState?: Readonly<Record<string, unknown>> | undefined;
+  readonly pipelineStateMeta?: PipelineStateMeta | undefined;
   readonly pipelineStateWriters?: Readonly<Record<string, string>> | undefined;
   readonly pendingInterrupts?: readonly Record<string, unknown>[] | undefined;
 }

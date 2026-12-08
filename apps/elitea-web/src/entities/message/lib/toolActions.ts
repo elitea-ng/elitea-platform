@@ -156,6 +156,15 @@ function resolveLlmStatus(step: ThinkingStepWire): { readonly status: string; re
   return { status: ToolActionStatus.complete, isError: false };
 }
 
+function buildLlmToolMeta(step: ThinkingStepWire, modelName: string): Record<string, unknown> {
+  const stepMeta = { ...step.message?.response_metadata?.metadata, ...step.metadata };
+  const llmMeta: Record<string, unknown> = { ls_model_name: modelName };
+  for (const key of ['node_type', 'langgraph_node', 'original_name', 'pipeline_node_v1'] as const) {
+    if (stepMeta[key] !== undefined) llmMeta[key] = stepMeta[key];
+  }
+  return llmMeta;
+}
+
 function buildLlmToolAction(
   step: ThinkingStepWire,
   fallbackCreatedAt: string,
@@ -178,7 +187,7 @@ function buildLlmToolAction(
     ...(step.has_thinking === undefined ? {} : { hasThinking: step.has_thinking }),
     toolInputs: '',
     toolOutputs: text ?? '',
-    toolMeta: { ls_model_name: modelName },
+    toolMeta: buildLlmToolMeta(step, modelName),
     created_at: resolveActionCreatedAt(gatedFirstTimestampStart, step.timestamp_start, step.timestamp_finish, fallbackCreatedAt),
     ended_at: endedAt,
     timestamp: endedAt,
@@ -284,10 +293,21 @@ function restoredOwner(step: ThinkingStepWire): { parent_agent_call_id?: string;
   };
 }
 
+function isToolCallFailure(step: ToolCallStepWire, rawStatus: string | undefined): boolean {
+  const metaFinish = (step.metadata as Readonly<Record<string, unknown>> | undefined)?.['finish_reason'];
+  const finishReason = step.finish_reason ?? metaFinish;
+  return Boolean(
+    step.error ||
+    step.is_error === true ||
+    finishReason === 'error' ||
+    rawStatus === ToolActionStatus.error ||
+    rawStatus === 'failed',
+  );
+}
+
 function resolveToolCallStatus(step: ToolCallStepWire): { readonly status: string; readonly isError: boolean } {
   const rawStatus = step.status ?? step.metadata?.status;
-  const isError = Boolean(step.error || step.is_error === true || rawStatus === ToolActionStatus.error);
-  if (isError) return { status: ToolActionStatus.error, isError: true };
+  if (isToolCallFailure(step, rawStatus)) return { status: ToolActionStatus.error, isError: true };
   if (rawStatus === ToolActionStatus.cancelled) return { status: ToolActionStatus.cancelled, isError: false };
   if (rawStatus === ToolActionStatus.actionRequired) return { status: ToolActionStatus.actionRequired, isError: false };
   if ((rawStatus === ToolActionStatus.processing || rawStatus === 'running') && !step.timestamp_finish) {

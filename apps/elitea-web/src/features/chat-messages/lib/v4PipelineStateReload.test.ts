@@ -7,10 +7,15 @@ import type { MessageGroupWire } from '@/entities/message/lib/wire';
 import { applyChatStreamFrame } from './chatStreamReducer';
 import { convertMessagesToChatHistory } from './convertMessagesToChatHistory';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
+import { extractNodeChildPipelineState } from './transcriptPipelineRuns';
 import {
   buildStateEntries,
   isInternalStateKey,
+  MAX_STATE_JSON_BYTES,
+  parseBoundedJsonRecord,
   parsePureJsonPipelineAnswer,
+  persistedPipelineFields,
+  readPipelineStatePayload,
   visibleStateKeyCount,
 } from './pipelineStateView';
 
@@ -145,5 +150,103 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
     expect(parsePureJsonPipelineAnswer('{"ok": true, "count": 2}')).toEqual({ ok: true, count: 2 });
     expect(parsePureJsonPipelineAnswer('```json\n[1, 2, 3]\n```')).toEqual([1, 2, 3]);
     expect(parsePureJsonPipelineAnswer('Here is the result:\n{"ok": true}')).toBeUndefined();
+  });
+
+  it('aligns with Wave 5B pipeline_state_v1 metadata envelope, lazy trace reload handle, dedups edge rows, and blocks prototype/size attacks', () => {
+    const seed: readonly ChatMessage[] = [
+      { id: MSG_ID, role: 'assistant', name: 'Pipeline', content: '', createdAt: '2026-12-08T10:00:00Z', isStreaming: true },
+    ];
+    // Wave 5B live frame: envelope metadata sits in pipeline_state_v1; actual state JSON sits in tool_output
+    const afterLive = applyChatStreamFrame(seed, {
+      type: 'agent_tool_end',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: {
+        tool_run_id: 'state-1',
+        tool_name: 'MyPipeline / state',
+        tool_output: JSON.stringify({ summary: 'done', __graph_internal: true }),
+        metadata: {
+          node_type: 'pipeline_state',
+          pipeline_state_v1: { revision: 1, keys: ['summary', '__graph_internal'], internal_keys: ['__graph_internal'], truncated: true },
+        },
+        application_details: { version_details: { agent_type: 'pipeline' } },
+      },
+    });
+    expect(afterLive[0]?.isPipeline).toBe(true);
+    expect(afterLive[0]?.pipelineState).toEqual({ summary: 'done', __graph_internal: true });
+    expect(afterLive[0]?.pipelineStateMeta).toMatchObject({ keys: ['summary', '__graph_internal'], internalKeys: ['__graph_internal'], truncated: true });
+    expect(Object.hasOwn(afterLive[0]?.pipelineState ?? {}, 'revision')).toBe(false);
+
+    // Reload preserves lazy traceStepId & key count when list response omits tool_output, and infers isPipeline from root actions
+    const persisted = persistedPipelineFields(undefined, [
+      {
+        traceStepId: 77,
+        traceMessageGroupId: 42,
+        toolMeta: {
+          node_type: 'pipeline_state',
+          pipeline_state_v1: { revision: 1, keys: ['summary', 'messages'], internal_keys: ['messages'], truncated: false },
+        },
+      },
+    ]);
+    expect(persisted.isPipeline).toBe(true);
+    expect(persisted.pipelineState).toBeUndefined();
+    expect(persisted.pipelineStateMeta).toMatchObject({ traceStepId: 77, traceMessageGroupId: 42, keys: ['summary', 'messages'] });
+    expect(visibleStateKeyCount(persisted.pipelineState, persisted.pipelineStateMeta)).toBe(1);
+
+    // Prototype safety & strict byte cap before JSON.parse
+    const pollutedInput = '{"__proto__": {"polluted": true}, "constructor": "x", "toString": "safe", "ok": 1}';
+    const parsedSafe = parseBoundedJsonRecord(pollutedInput);
+    expect(parsedSafe).toBeDefined();
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+    expect(Object.hasOwn(parsedSafe!, '__proto__')).toBe(true);
+    expect(buildStateEntries(parsedSafe!, undefined, false).find((e) => e.key === 'toString')?.writer).toBeUndefined();
+    expect(readPipelineStatePayload({ revision: 1, keys: ['a'], internal_keys: [], truncated: false })?.state).toBeUndefined();
+    const oversized = `{"k":"${'a'.repeat(MAX_STATE_JSON_BYTES + 8)}"}`;
+    expect(parsePureJsonPipelineAnswer(oversized)).toBeUndefined();
+    expect(parseBoundedJsonRecord(oversized)).toBeUndefined();
+
+    // Duplicate edge-* synthetic row pruned when matching pipeline_node_v1 row arrives
+    const withEdge = applyChatStreamFrame(seed, {
+      type: 'agent_on_transitional_edge',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: { langgraph_node: 'Normalize', next_step: 'CodeStep', state: { count: 2 } },
+    });
+    expect(withEdge[0]?.toolActions?.some((a) => String((a as unknown as ToolActionDraft).id).startsWith('edge-Normalize-'))).toBe(true);
+    const afterNode = applyChatStreamFrame(withEdge, {
+      type: 'agent_tool_end',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: {
+        tool_run_id: 'pn-1',
+        tool_name: 'Normalize',
+        metadata: { pipeline_node_v1: { node_type: 'state_modifier', node_id: 'Normalize', target_node: 'CodeStep' } },
+      },
+    });
+    expect(afterNode[0]?.toolActions?.some((a) => String((a as unknown as ToolActionDraft).id).startsWith('edge-Normalize-'))).toBe(false);
+
+    // Child pipeline state matching by normalized parent_agent_path key returns both state & writers
+    const withChildPath = applyChatStreamFrame(seed, {
+      type: 'agent_on_transitional_edge',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: {
+        langgraph_node: 'ChildStep',
+        parent_agent_path: [{ name: 'SubPipe', call_id: 'call-sub-1' }],
+        state: { child_out: 'ok' },
+      },
+    });
+    const childDraft = {
+      type: 'tool',
+      status: 'complete',
+      timestamp: '2026-12-08T10:00:00Z',
+      created_at: '2026-12-08T10:00:00Z',
+      ended_at: '2026-12-08T10:00:00Z',
+      parent_agent_path: [{ name: 'SubPipe', call_id: 'call-sub-1' }],
+    } as unknown as ToolActionDraft;
+    expect(extractNodeChildPipelineState(withChildPath[0]!, [childDraft])).toEqual({
+      state: { child_out: 'ok' },
+      writers: { child_out: 'ChildStep' },
+    });
   });
 });

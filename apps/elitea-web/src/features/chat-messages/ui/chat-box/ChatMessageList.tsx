@@ -214,12 +214,13 @@ export function ChatMessageList({
     <TraceStepDetailProvider projectId={projectId}>
     <TranscriptWorkbenchShell
       runs={runs}
-      onSteerRun={steeringEnabled && projectId && isStreaming && !isPipelineTarget ? handleSteerRun : undefined}
-      onStopRun={onStopRun}
+      onSteerRun={steeringEnabled && !hideHitlActions && projectId && isStreaming && !isPipelineTarget ? handleSteerRun : undefined}
+      onStopRun={hideHitlActions ? undefined : onStopRun}
       isStopping={isStopping}
+      hideHitlActions={hideHitlActions}
       onHitlResume={!hideHitlActions ? onHitlResume : undefined}
-      staticPause={staticPause}
-      staticPauseMessageId={staticPause?.pause.messageId}
+      staticPause={hideHitlActions ? undefined : staticPause}
+      staticPauseMessageId={hideHitlActions ? undefined : staticPause?.pause.messageId}
       footer={footer}
       centered={centered && !hasMessages}
     >
@@ -369,7 +370,7 @@ export function ChatMessageList({
                     hitlInterrupt: hideHitlActions ? undefined : message.hitlInterrupt,
                     hitlInterrupts: hideHitlActions ? undefined : message.hitlInterrupts,
                     onHitlResume: !hideHitlActions && isLastMessage ? onHitlResume : undefined,
-                    staticPause: staticPause?.pause.messageId === messageId ? staticPause : undefined,
+                    staticPause: !hideHitlActions && staticPause?.pause.messageId === messageId ? staticPause : undefined,
                   }}
                   tts={{
                     onAutoSpeak,

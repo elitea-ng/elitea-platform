@@ -8,6 +8,7 @@ import { t } from '@/shared/i18n';
 
 import type { GroupedCodeNode } from '../../lib/codeNodeGrouping';
 import { formatBoundedJsonPreview } from '../../lib/stepNodeCategory';
+import { useTraceStepDetail } from '../../model/traceStepDetail';
 import { ToolModalErrorBoundary } from '../ActionView';
 import { StepCategoryIcon } from './StepCategoryIcon';
 
@@ -42,15 +43,24 @@ function statusBadgeBg(theme: Theme, status: GroupedCodeNode['status']): string 
 export function CodeNodeRow({ group }: CodeNodeRowProps): ReactNode {
   const [modalOpen, setModalOpen] = useState(false);
   const handleClose = useCallback(() => setModalOpen(false), []);
-  const preview = useMemo(() => formatBoundedJsonPreview(group.resultPreview), [group.resultPreview]);
+  const needsDetailFetch =
+    group.resultPreview === undefined &&
+    group.resultAction?.traceStepId !== undefined &&
+    group.resultAction?.traceMessageGroupId !== undefined;
+  const fetchedDetail = useTraceStepDetail(group.resultAction, needsDetailFetch);
+  const effectivePreview = useMemo(
+    () => (group.resultPreview !== undefined ? group.resultPreview : (fetchedDetail?.output ? fetchedDetail.output : undefined)),
+    [fetchedDetail?.output, group.resultPreview],
+  );
+  const preview = useMemo(() => formatBoundedJsonPreview(effectivePreview), [effectivePreview]);
   const modalAction = useMemo(
     () => ({
       type: 'code',
       name: group.nodeId,
       status: group.status === 'failed' ? 'error' : group.status === 'running' ? 'processing' : 'complete',
       isError: group.status === 'failed',
-      toolInputs: group.resultAction?.toolInputs ?? group.phases[0]?.action.toolInputs ?? {},
-      toolOutputs: group.resultPreview ?? group.errorMessage ?? group.resultAction?.toolOutputs ?? '',
+      toolInputs: fetchedDetail?.toolInputs ?? group.resultAction?.toolInputs ?? group.phases[0]?.action.toolInputs,
+      toolOutputs: fetchedDetail?.output ?? group.resultPreview ?? group.resultAction?.toolOutputs ?? '',
       toolMeta: {
         ...group.resultAction?.toolMeta,
         ...(group.debugProof !== undefined ? { code_debug_v1: group.debugProof } : {}),
@@ -64,7 +74,7 @@ export function CodeNodeRow({ group }: CodeNodeRowProps): ReactNode {
           ? { traceStepId: group.phases.at(-1)!.action.traceStepId, traceMessageGroupId: group.phases.at(-1)!.action.traceMessageGroupId }
           : {}),
     }),
-    [group],
+    [fetchedDetail?.output, fetchedDetail?.toolInputs, group],
   );
 
   return (

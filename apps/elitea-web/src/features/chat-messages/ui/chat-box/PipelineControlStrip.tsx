@@ -20,7 +20,9 @@ export interface PipelineControlStripProps {
  * enforces zero steering controls in the DOM and surfaces live Stop/Stopping feedback.
  */
 export function PipelineControlStrip({ activeRun, isStopping = false, onStopRun }: PipelineControlStripProps): ReactNode {
-  const canStop = activeRun.status === 'running' || activeRun.status === 'stopping';
+  const canStop =
+    Boolean(onStopRun) &&
+    (activeRun.status === 'running' || activeRun.status === 'stopping' || activeRun.status === 'needs_you');
   const stopping = activeRun.status === 'stopping' || isStopping;
 
   return (

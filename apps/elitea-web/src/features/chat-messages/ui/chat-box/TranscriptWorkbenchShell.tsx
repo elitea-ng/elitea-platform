@@ -68,6 +68,7 @@ export interface TranscriptWorkbenchShellProps {
   readonly onSteerRun?: ((runId: string, text: string) => Promise<void> | void) | undefined;
   readonly onStopRun?: ((messageId: string) => void) | undefined;
   readonly isStopping?: boolean | undefined;
+  readonly hideHitlActions?: boolean | undefined;
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
   readonly staticPauseMessageId?: string | undefined;
@@ -81,6 +82,7 @@ export function TranscriptWorkbenchShell({
   onSteerRun,
   onStopRun,
   isStopping,
+  hideHitlActions,
   onHitlResume,
   staticPause,
   staticPauseMessageId,
@@ -94,6 +96,7 @@ export function TranscriptWorkbenchShell({
       onSteerRun={onSteerRun}
       onStopRun={onStopRun}
       isStopping={isStopping}
+      hideHitlActions={hideHitlActions}
       onHitlResume={onHitlResume}
       staticPause={staticPause}
       staticPauseMessageId={staticPauseMessageId}

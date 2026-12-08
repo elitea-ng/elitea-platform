@@ -8,6 +8,27 @@ import { t } from '@/shared/i18n';
 
 import type { CodePhaseSummary } from '../lib/codeNodeGrouping';
 
+const MAX_PHASE_LOG_CHARS = 8192;
+const MAX_PHASE_LOG_LINES = 60;
+const MAX_PHASE_ERROR_CHARS = 2048;
+
+function boundPhaseText(raw: string, maxChars: number, maxLines?: number): string {
+  let out = raw;
+  let clipped = false;
+  if (out.length > maxChars) {
+    out = out.slice(0, maxChars);
+    clipped = true;
+  }
+  if (maxLines !== undefined) {
+    const lines = out.split('\n');
+    if (lines.length > maxLines) {
+      out = lines.slice(0, maxLines).join('\n');
+      clipped = true;
+    }
+  }
+  return clipped ? `${out}\n… (truncated)` : out;
+}
+
 export interface CodePhasesBreakdownProps {
   readonly phases: readonly CodePhaseSummary[];
 }
@@ -120,7 +141,7 @@ export function CodePhasesBreakdown({ phases }: CodePhasesBreakdownProps): React
                 variant="bodySmall"
                 sx={(theme: Theme) => ({ color: theme.vars.palette.role.danger, whiteSpace: 'pre-wrap', wordBreak: 'break-word' })}
               >
-                {item.error}
+                {boundPhaseText(item.error, MAX_PHASE_ERROR_CHARS)}
               </Typography>
             )}
             {(item.stdout || item.stderr) && (
@@ -139,7 +160,7 @@ export function CodePhasesBreakdown({ phases }: CodePhasesBreakdownProps): React
                   wordBreak: 'break-word',
                 })}
               >
-                {[item.stdout, item.stderr].filter(Boolean).join('\n')}
+                {boundPhaseText([item.stdout, item.stderr].filter(Boolean).join('\n'), MAX_PHASE_LOG_CHARS, MAX_PHASE_LOG_LINES)}
               </Box>
             )}
           </Box>

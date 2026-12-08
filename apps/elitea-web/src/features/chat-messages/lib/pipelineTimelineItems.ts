@@ -4,6 +4,7 @@ import { groupCodeNodeActions, type GroupedCodeNode } from './codeNodeGrouping';
 import {
   extractPipelineNodeSummary,
   isLlmPipelineAction,
+  isPipelineStateAction,
   isPrinterTerminalAction,
   isRouterPipelineAction,
   resolveTransformKind,
@@ -48,7 +49,7 @@ export function buildPipelineTimelineItems(actions: readonly ToolActionDraft[]):
 
   for (let i = 0; i < actions.length;) {
     const action = actions[i]!;
-    if (foldedActions.has(action)) {
+    if (foldedActions.has(action) || isPipelineStateAction(action)) {
       i += 1;
       continue;
     }
@@ -66,7 +67,7 @@ export function buildPipelineTimelineItems(actions: readonly ToolActionDraft[]):
       let next = i + 1;
       while (next < actions.length) {
         const candidate = actions[next]!;
-        if (foldedActions.has(candidate)) {
+        if (foldedActions.has(candidate) || isPipelineStateAction(candidate)) {
           next += 1;
           continue;
         }

@@ -8601,5 +8601,10 @@
   "features.chatMessages.stopRun": "Stop run",
   "features.chatMessages.stoppingRun": "Stopping...",
   "features.chatMessages.transformGroupSummary": "Transforms ({{count}} steps) · {{names}}",
-  "features.chatMessages.treeMapGroup": "Map · {{label}} ({{done}}/{{total}})"
+  "features.chatMessages.treeMapGroup": "Map · {{label}} ({{done}}/{{total}})",
+  "features.chatMessages.fanoutCancelled": "Cancelled ({{count}})",
+  "features.chatMessages.mapReduceWorker": "worker: {{value}}",
+  "features.chatMessages.pipelineStateLoading": "Loading pipeline state…",
+  "features.chatMessages.pipelineStateShowMore": "Show more ({{count}} remaining)",
+  "features.chatMessages.pipelineStateTruncated": "truncated"
 }

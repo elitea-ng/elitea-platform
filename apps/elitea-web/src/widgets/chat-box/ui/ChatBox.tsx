@@ -49,7 +49,7 @@ import { ChatBoxWithdrawnNotice } from './ChatBoxWithdrawnNotice';
 import { ChatBoxShareHistoryDialog } from './ChatBoxShareHistoryDialog';
 import { ChatBoxDeleteModal } from './ChatBoxDeleteModal';
 import { ChatEmptyGreeting } from './ChatEmptyGreeting';
-import { chatColumnSx, chatShellSx, resolveChatSteering } from './ChatBox.layout';
+import { buildChatBoxSteering, chatColumnSx, chatShellSx } from './ChatBox.layout';
 import { useChatBoxUnattended } from './hooks/useChatBoxUnattended';
 import { useChatBoxComposer } from './hooks/useChatBoxComposer';
 import { useChatBoxData } from './hooks/useChatBoxData';
@@ -97,6 +97,7 @@ const ChatBoxInner = memo(function ChatBox({
   extensions,
 }: ChatBoxProps) {
   const { editorTest, editorCallbacks, entitySubmenus, onAgentEvent, contextIndicator, readOnlyNotice, noRegenerate, onForkFromMessage } = extensions ?? {};
+  const isReadOnly = Boolean(readOnlyNotice);
   const chatInputRef = useRef<NewChatInputHandle>(null);
   const attachmentButtonRef = useRef<AttachmentButtonHandle>(null);
   const voiceButtonRef = useRef<VoiceButtonHandle>(null);
@@ -312,6 +313,7 @@ const ChatBoxInner = memo(function ChatBox({
     onConversationCreated,
     onSkillsUnavailable: voiceFeedback.onError,
     send: sendTransport,
+    stopTask: stopChatTaskMutateAsync,
     unattended,
   });
   const { handleSendStarter, handleRegenerate, handleCopy, handleDeleteAnswer, handleSubmitEditedMessage, handleHitlResume, handleContinueMcpExecution, handleContinueTokenLimit } = composer.actions;
@@ -341,7 +343,7 @@ const ChatBoxInner = memo(function ChatBox({
             data={data}
             conversation={{ projectId, projectIdString, conversationId, pendingConversationId, conversationUuid, conversationMeta, conversationParticipants, isAgentsPage, editorTest, messageCount: messages.length }}
             participant={{ participantForEditor, agentEditorParticipantDetails, normalisedParticipants, target, onChangeParticipant, onSelectVersion: handleSelectVersion, entityActions: entityParticipantActions }}
-            inputState={{ ...inputState, isStreaming, isStopping, areAttachmentsDisabled }}
+            inputState={{ ...inputState, isStreaming, isStopping: composer.isStopping, areAttachmentsDisabled }}
             media={{ readAloud, voiceFeedback }}
             tools={{ internal: internalTools, model: modelSelection, llmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
             extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
@@ -350,7 +352,7 @@ const ChatBoxInner = memo(function ChatBox({
       </Box>
     </>
   );
-  const listSteering = resolveChatSteering(isEmptyConversation, composerNode, { isPipeline: isPipelineTarget, isStopping, onStopRun: composer.stopTurn });
+  const listSteering = buildChatBoxSteering(isEmptyConversation, composerNode, { isReadOnly, isPipeline: isPipelineTarget, isStopping: composer.isStopping, onStopRun: composer.stopRun });
 
   return (
     <Box sx={chatShellSx()}>
@@ -362,14 +364,14 @@ const ChatBoxInner = memo(function ChatBox({
           isStreaming={isStreaming}
           userId={userId ?? ''}
           projectId={projectIdString}
-          messageActions={buildMessageActions(readOnlyNotice !== undefined, {
+          messageActions={buildMessageActions(isReadOnly, {
             onCopyToClipboard: handleCopy,
             onDeleteAnswer: handleDeleteAnswer,
             onRegenerateAnswer: handleRegenerate,
             onSubmitEditedMessage: handleSubmitEditedMessage,
             onForkFromMessage,
           }, noRegenerate)}
-          continuation={{ ...buildChatBoxContinuationProps({ onHitlResume: handleHitlResume, onContinueMcpExecution: handleContinueMcpExecution, onContinueTokenLimitExecution: handleContinueTokenLimit }, projectIdString), staticPause: composer.staticPause }}
+          continuation={buildChatBoxContinuationProps({ onHitlResume: handleHitlResume, onContinueMcpExecution: handleContinueMcpExecution, onContinueTokenLimitExecution: handleContinueTokenLimit }, projectIdString, composer.staticPause, isReadOnly)}
           tts={buildTtsProps(readAloud, state.isSpeakingMode)}
           canvas={buildCanvasProps(editorCallbacks)}
           steering={listSteering}

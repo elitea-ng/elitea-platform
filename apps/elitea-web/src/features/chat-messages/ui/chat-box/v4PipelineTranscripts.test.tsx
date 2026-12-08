@@ -1,9 +1,13 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
 
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { server } from '@/test/setup';
 
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory.types';
 import { buildChildrenByParent, buildBranchPlan } from '../../lib/executionTreeGrouping';
@@ -284,5 +288,88 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
     expect(within(rail).queryByText('DoneLeaf')).toBeNull();
     await user.click(within(rail).getByTestId('chat-execution-tree-show-completed'));
     expect(within(rail).getByText('DoneLeaf')).toBeVisible();
+  });
+
+  it('enforces readOnly / hideHitlActions gating, pagination/proto safety, fanout_summary_v1 folding, and lazy State tab hydration', async () => {
+    const user = userEvent.setup();
+    // 1) Pagination > 50 rows + prototype safety in PipelineStateTree
+    const bigState: Record<string, unknown> = Object.fromEntries(Array.from({ length: 55 }, (_, i) => [`key_${i}`, i]));
+    Object.defineProperty(bigState, 'constructor', { value: 'safe-ctor', enumerable: true });
+    renderWithTheme(<PipelineStateTree state={bigState} />);
+    expect(screen.getAllByTestId('chat-pipeline-state-entry')).toHaveLength(50);
+    await user.click(screen.getByTestId('chat-pipeline-state-show-more'));
+    expect(screen.getAllByTestId('chat-pipeline-state-entry')).toHaveLength(56);
+    expect(screen.getByTestId('chat-pipeline-state-tree')).toHaveTextContent('safe-ctor');
+
+    // 2) readOnly / hideHitlActions strips HITL cards, StaticPauseCard, Stop run, and Steer inside ChatMessageList + Viewer
+    const gatedMsg: ChatMessage = {
+      id: 'm-ro',
+      role: 'assistant',
+      name: 'DeployPipeline',
+      content: 'Paused',
+      createdAt: AT,
+      isPipeline: true,
+      isStreaming: true,
+      hitlInterrupts: [{ interrupt_id: 'int-ro', message: 'Approve?', available_actions: ['approve', 'reject'] }] as unknown as ChatMessage['hitlInterrupts'],
+    };
+    const roView = renderWithTheme(
+      <ChatMessageList
+        chatHistory={[gatedMsg]}
+        isStreaming
+        projectId="7"
+        continuation={{ hideHitlActions: true, onHitlResume: vi.fn(), staticPause: { pause: { messageId: 'm-ro', nodeName: 'Gate' }, busy: false, onContinue: vi.fn() } as never }}
+        steering={{ enabled: true, isPipeline: true, onStopRun: vi.fn() }}
+      />,
+    );
+    expect(within(roView.container).queryByText('Approve?')).toBeNull();
+    await user.click(within(roView.container).getByTestId('chat-runs-toggle-btn'));
+    const viewer = within(roView.container).getByTestId('chat-transcript-viewer');
+    expect(within(viewer).queryByTestId('chat-transcript-inline-guardrails')).toBeNull();
+    expect(within(viewer).queryByTestId('chat-pipeline-stop-button')).toBeNull();
+
+    // 3) F5 reload lazy State tab hydration + fanout_summary_v1 container folding with max_concurrency=1
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    server.use(
+      http.get('*/elitea_core/message_trace/prompt_lib/7/808', () =>
+        HttpResponse.json({ id: 808, message_group_id: 12, kind: 'tool_call', tool_inputs: {}, tool_output: '{"hydratedKey":"yes"}', text: null, thinking: null }),
+      ),
+    );
+    const lazyMsg: ChatMessage = {
+      id: 'm-lazy',
+      role: 'assistant',
+      name: 'BatchPipe',
+      content: 'Running map',
+      createdAt: AT,
+      isPipeline: true,
+      pipelineStateMeta: { keys: ['hydratedKey'], internalKeys: [], traceStepId: 808, traceMessageGroupId: 12 },
+      toolActions: [
+        {
+          id: 'map-container-1',
+          type: 'tool',
+          name: 'MapContainer',
+          status: 'complete',
+          created_at: AT,
+          timestamp: AT,
+          toolMeta: { node_type: 'map', fanout_summary_v1: { kind: 'map', node: 'batch', max_concurrency: 1, total: 4, completed: 2, running: 1, remaining: 1, worker: 'RowWorker', on_error: 'continue' } },
+        },
+      ] as unknown as ChatMessage['toolActions'],
+    };
+    const lazyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const lazyView = renderWithTheme(
+      <QueryClientProvider client={lazyClient}>
+        <ChatMessageList chatHistory={[lazyMsg]} projectId="7" steering={{ enabled: false, isPipeline: true }} />
+      </QueryClientProvider>,
+    );
+    await user.click(within(lazyView.container).getByRole('button', { name: /Worked for/ }));
+    const mapCard = within(lazyView.container).getByTestId('chat-fanout-map-group');
+    expect(mapCard).toHaveTextContent('Sequential');
+    expect(mapCard).toHaveTextContent('worker: RowWorker');
+    expect(within(mapCard).getByTestId('chat-fanout-map-counter-remaining')).toHaveTextContent('Remaining (1)');
+    expect(within(lazyView.container).queryByText('MapContainer')).toBeNull();
+    await user.click(within(lazyView.container).getByTestId('chat-runs-toggle-btn'));
+    const lazyViewer = within(lazyView.container).getByTestId('chat-transcript-viewer');
+    await user.click(within(lazyViewer).getByTestId('chat-pipeline-tab-state'));
+    await waitFor(() => expect(within(lazyViewer).getByTestId('chat-pipeline-state-tree')).toHaveTextContent('hydratedKey'));
+    resetGeneratedClient();
   });
 });

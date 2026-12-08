@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
+import { resolveChatSteering } from './ChatBox.layout';
 import { buildChatBoxContinuationProps } from './ChatBoxContinuation';
 
 function baseHandlers() {
@@ -51,5 +52,27 @@ describe('buildChatBoxContinuationProps', () => {
 
     expect(screen.getByTestId('mcp-auth-modal')).toBeInTheDocument();
     expect(screen.getByText(/mcp\.example\.com/)).toBeInTheDocument();
+  });
+
+  it('strips HITL, continue, staticPause, stop, and steering controls when readOnly is true', () => {
+    const continuation = buildChatBoxContinuationProps(
+      baseHandlers(),
+      'proj-1',
+      { pause: { messageId: 'm1', nodeName: 'Gate' }, busy: false, onContinue: vi.fn() } as never,
+      true,
+    );
+    expect(continuation.hideHitlActions).toBe(true);
+    expect(continuation.hideContinueButton).toBe(true);
+    expect(continuation.staticPause).toBeUndefined();
+    expect(continuation.onHitlResume).toBeUndefined();
+
+    const steering = resolveChatSteering(false, null, {
+      enabled: false,
+      isPipeline: true,
+      isStopping: false,
+      onStopRun: undefined,
+    });
+    expect(steering.enabled).toBe(false);
+    expect(steering.onStopRun).toBeUndefined();
   });
 });

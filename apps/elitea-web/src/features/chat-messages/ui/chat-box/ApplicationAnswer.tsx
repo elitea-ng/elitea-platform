@@ -58,7 +58,7 @@ import { CapOverrideAction } from '../error-trace/CapOverrideAction';
 import { FailureReference } from '@/shared/ui/FailureReference';
 import { ContinuationError } from '../error-trace/ContinuationError';
 import { PersistedMessageTrace } from './PersistedMessageTrace';
-import { pipelineAnswerMeta } from '../../lib/pipelineStateView';
+import { hasPipelineStateContent, pipelineAnswerMeta } from '../../lib/pipelineStateView';
 import { CloudSubAgents } from './CloudSubAgents';
 import { AnswerContent } from './AnswerContent';
 import { AnswerAttachments, resolveAnswerAttachments } from './AnswerAttachments';
@@ -233,7 +233,7 @@ export function ApplicationAnswer({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire only on the streaming/loading transition, matching baseline
   }, [isStreaming, isLoading]);
 
-  const hasPipelineState = !isProcessing && Boolean(answer.pipelineState && Object.keys(answer.pipelineState).length > 0);
+  const hasPipelineState = !isProcessing && hasPipelineStateContent(answer.pipelineState, answer.pipelineStateMeta);
   const shouldRenderAnswerBlock = hasTextContent || hasPipelineState || hasAnswerAttachments || !!exception || (authRequiredActions.length > 0 && !!onContinueMcpExecution) || (!!requiresConfirmationSignal && !!onContinueTokenLimitExecution) || visibleHitlInterrupts.length > 0 || approvals.staticCards.cards.length > 0 || !!recovery;
 
   const renderedContent = canRenderContent && (hasTextContent || hasPipelineState) ? (
@@ -283,6 +283,7 @@ export function ApplicationAnswer({
           subAgentTypeByName={subAgentTypeByName}
           pendingInstanceKeys={pendingInstanceKeys}
           subAgents={answer.subAgents}
+          messageId={messageId}
         />
       )}
 

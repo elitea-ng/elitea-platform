@@ -85,6 +85,14 @@ const PIPELINE_ATTR_KEYS = [
   'pipeline_node_v1',
   'fanout_summary_v1',
   'pipeline_state_v1',
+  'is_pipeline',
+] as const;
+
+const THINKING_PIPELINE_META_KEYS = [
+  'node_type',
+  'langgraph_node',
+  'original_name',
+  'pipeline_node_v1',
 ] as const;
 
 function buildStepMetadata(row: TraceStepRow, attrs: Record<string, unknown>): Record<string, unknown> {
@@ -99,12 +107,25 @@ function buildStepMetadata(row: TraceStepRow, attrs: Record<string, unknown>): R
   return metadata;
 }
 
+function traceStepErrorFields(
+  row: TraceStepRow,
+  status: string | undefined,
+  finishReason: string | undefined,
+): { readonly is_error?: true; readonly status?: string; readonly finish_reason?: string } {
+  const isError = row.is_error === true || finishReason === 'error' || status === 'failed';
+  return {
+    ...(status !== undefined ? { status } : {}),
+    ...(finishReason !== undefined ? { finish_reason: finishReason } : {}),
+    ...(isError ? { is_error: true as const, ...(status === undefined ? { status: 'error' } : {}) } : {}),
+  };
+}
+
 function toToolCallStep(row: TraceStepRow): ToolCallStepWire {
   const attrs = record(row.attrs) ?? {};
   const metadata = buildStepMetadata(row, attrs);
   const toolMeta = record(attrs['tool_meta']);
   const status = text(attrs['status']) ?? text(metadata['status']);
-  const errorFlags = row.is_error === true ? { is_error: true as const, ...(status === undefined ? { status: 'error' } : {}) } : {};
+  const finishReason = text(attrs['finish_reason']) ?? text(metadata['finish_reason']);
   return {
     trace_step_id: row.id,
     trace_message_group_id: row.message_group_id,
@@ -114,9 +135,22 @@ function toToolCallStep(row: TraceStepRow): ToolCallStepWire {
     ...(toolMeta === undefined ? {} : { tool_meta: toolMeta }),
     ...(row.started_at ? { timestamp_start: row.started_at } : {}),
     ...(row.finished_at ? { timestamp_finish: row.finished_at } : {}),
-    ...(status !== undefined ? { status } : {}),
-    ...errorFlags,
+    ...traceStepErrorFields(row, status, finishReason),
   };
+}
+
+function thinkingStepMetadata(
+  attrs: Record<string, unknown> | undefined,
+  responseMeta: Record<string, unknown> | undefined,
+): Record<string, unknown> | undefined {
+  const nestedMeta = record(responseMeta?.['metadata']) ?? record(attrs?.['metadata']);
+  const metadata: Record<string, unknown> = { ...nestedMeta };
+  if (attrs) {
+    for (const key of THINKING_PIPELINE_META_KEYS) {
+      if (metadata[key] === undefined && attrs[key] !== undefined) metadata[key] = attrs[key];
+    }
+  }
+  return Object.keys(metadata).length > 0 ? metadata : undefined;
 }
 
 function thinkingMessageEnvelope(
@@ -126,11 +160,13 @@ function thinkingMessageEnvelope(
   const responseMeta = record(attrs?.['response_metadata']);
   const modelName = text(responseMeta?.['model_name']) ?? text(attrs?.['model_name']);
   const toolName = text(responseMeta?.['tool_name']);
+  const metadata = thinkingStepMetadata(attrs, responseMeta);
   return {
     id: `trace-${String(rowId)}`,
     response_metadata: {
       ...(modelName === undefined ? {} : { model_name: modelName }),
       ...(toolName === undefined ? {} : { tool_name: toolName }),
+      ...(metadata === undefined ? {} : { metadata }),
     },
   };
 }

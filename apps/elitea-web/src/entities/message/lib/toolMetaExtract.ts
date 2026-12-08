@@ -8,6 +8,8 @@ const PIPELINE_TRACE_META_KEYS = [
   'pipeline_node_v1',
   'fanout_summary_v1',
   'pipeline_state_v1',
+  'is_pipeline',
+  'finish_reason',
 ] as const;
 
 function applyPipelineTraceMeta(

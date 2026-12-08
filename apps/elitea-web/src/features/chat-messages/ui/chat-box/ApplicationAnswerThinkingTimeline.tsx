@@ -7,6 +7,7 @@ import { convertJsonToString } from '@/shared/lib/json';
 
 import { actionBlockedNotice } from '../../lib/answerBlockedNotices';
 import { isReasoningAction } from '../../lib/stepCategory';
+import { isLlmPipelineAction } from '../../lib/stepNodeCategory';
 import { isCloseAgentAction } from '../../lib/subAgentAnchors';
 import { subAgentActionOutputText } from '../../lib/subAgentActionOutput';
 import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
@@ -80,7 +81,7 @@ function renderTimelineAction(
 }
 
 export function isNonThinkingStep(draft: ToolActionDraft, hasFollowingWork = false): boolean {
-  if (!isReasoningAction(draft)) return false;
+  if (!isReasoningAction(draft) || isLlmPipelineAction(draft)) return false;
   if (draft.isError || draft.status === 'error') return false;
   if (hasFollowingWork) {
     const hasText = typeof draft.content === 'string' && draft.content.trim() !== '';

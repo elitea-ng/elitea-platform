@@ -21,7 +21,7 @@
  * shape this repository keeps meeting.
  */
 import type { ReactNode } from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -29,7 +29,13 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
-import { parsePureJsonPipelineAnswer, visibleStateKeyCount } from '../../lib/pipelineStateView';
+import {
+  hasPipelineStateContent,
+  parsePureJsonPipelineAnswer,
+  visibleStateKeyCount,
+  type PipelineStateMeta,
+} from '../../lib/pipelineStateView';
+import { usePipelineStateHydration } from '../../model/usePipelineStateHydration';
 import { AnswerMessageItems } from './AnswerMessageItems';
 import type { AnswerItem } from './AnswerMessageItems';
 import { PipelineJsonAnswerCard } from './PipelineJsonAnswerCard';
@@ -87,6 +93,7 @@ export interface AnswerContentProps {
     readonly isPipeline?: boolean | undefined;
     readonly state?: Readonly<Record<string, unknown>> | undefined;
     readonly writers?: Readonly<Record<string, string>> | undefined;
+    readonly meta?: PipelineStateMeta | undefined;
   } | undefined;
 }
 
@@ -123,13 +130,21 @@ export function AnswerContent({
   onCreateCanvasFromSelection,
   pipeline,
 }: AnswerContentProps): ReactNode {
+  const [finalStateExpanded, setFinalStateExpanded] = useState(false);
   const hasTextItems = useMemo(() => items.some((item) => item.kind === 'text'), [items]);
   const pureJsonAnswer = useMemo(
     () => (pipeline && !hasTextItems && items.length === 0 && !isStreaming ? parsePureJsonPipelineAnswer(content) : undefined),
     [content, hasTextItems, isStreaming, items.length, pipeline],
   );
-  const visibleStateCount = useMemo(() => visibleStateKeyCount(pipeline?.state), [pipeline?.state]);
-  const showStateOnly = Boolean(pipeline?.state && !content.trim() && items.length === 0 && !isStreaming);
+  const hasAnyState = hasPipelineStateContent(pipeline?.state, pipeline?.meta);
+  const showStateOnly = Boolean(hasAnyState && !content.trim() && items.length === 0 && !isStreaming);
+  const hydrated = usePipelineStateHydration(pipeline?.state, pipeline?.meta, Boolean(showStateOnly || finalStateExpanded));
+  const resolvedState = hydrated.state ?? pipeline?.state;
+  const resolvedWriters = hydrated.writers ?? pipeline?.writers;
+  const visibleStateCount = useMemo(
+    () => visibleStateKeyCount(resolvedState, pipeline?.meta),
+    [resolvedState, pipeline?.meta],
+  );
 
   /* The item knows the words; this row knows which answer they belong to. */
   const onSelectionCanvas = useCallback(
@@ -146,9 +161,9 @@ export function AnswerContent({
   return (
     <Box sx={answerProseSx}>
       {pureJsonAnswer !== undefined ? (
-        <PipelineJsonAnswerCard value={pureJsonAnswer} writers={pipeline?.writers} />
-      ) : showStateOnly && pipeline?.state ? (
-        <PipelineJsonAnswerCard value={pipeline.state} writers={pipeline.writers} />
+        <PipelineJsonAnswerCard value={pureJsonAnswer} writers={resolvedWriters} />
+      ) : showStateOnly ? (
+        <PipelineJsonAnswerCard value={resolvedState ?? {}} writers={resolvedWriters} stateMeta={pipeline?.meta} isHydrating={hydrated.isHydrating} />
       ) : (
         <>
           {!!content && !hasTextItems && (
@@ -171,10 +186,13 @@ export function AnswerContent({
             />
           )}
 
-          {!isStreaming && pipeline?.state && visibleStateCount > 0 && (
+          {!isStreaming && hasAnyState && visibleStateCount > 0 && (
             <Box
               component="details"
               data-testid="chat-pipeline-final-state"
+              onToggle={(event) => {
+                setFinalStateExpanded((event.currentTarget as HTMLDetailsElement).open);
+              }}
               sx={(theme: Theme) => ({
                 pt: 1,
                 borderTop: `1px solid ${theme.vars.palette.role.border}`,
@@ -198,7 +216,12 @@ export function AnswerContent({
                 </Typography>
               </Box>
               <Box sx={{ mt: 1 }}>
-                <PipelineStateTree state={pipeline.state} writers={pipeline.writers} />
+                <PipelineStateTree
+                  state={resolvedState ?? {}}
+                  writers={resolvedWriters}
+                  stateMeta={pipeline?.meta}
+                  isHydrating={hydrated.isHydrating}
+                />
               </Box>
             </Box>
           )}

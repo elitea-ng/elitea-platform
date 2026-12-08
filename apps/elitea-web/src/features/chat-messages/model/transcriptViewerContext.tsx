@@ -22,6 +22,7 @@ export interface TranscriptViewerContextValue {
   readonly onSteerRun?: ((runId: string, text: string) => Promise<void> | void) | undefined;
   readonly onStopRun?: ((messageId: string) => void) | undefined;
   readonly isStopping?: boolean | undefined;
+  readonly hideHitlActions?: boolean | undefined;
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
   readonly staticPauseMessageId?: string | undefined;
@@ -38,6 +39,7 @@ export interface TranscriptViewerProviderProps {
   readonly onSteerRun?: ((runId: string, text: string) => Promise<void> | void) | undefined;
   readonly onStopRun?: ((messageId: string) => void) | undefined;
   readonly isStopping?: boolean | undefined;
+  readonly hideHitlActions?: boolean | undefined;
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
   readonly staticPauseMessageId?: string | undefined;
@@ -49,6 +51,7 @@ export function TranscriptViewerProvider({
   onSteerRun,
   onStopRun,
   isStopping,
+  hideHitlActions,
   onHitlResume,
   staticPause,
   staticPauseMessageId,
@@ -123,10 +126,11 @@ export function TranscriptViewerProvider({
     onSteerRun,
     onStopRun,
     isStopping,
+    hideHitlActions,
     onHitlResume,
     staticPause,
     staticPauseMessageId,
-  }), [onSteerRun, onStopRun, isStopping, onHitlResume, staticPause, staticPauseMessageId]);
+  }), [onSteerRun, onStopRun, isStopping, hideHitlActions, onHitlResume, staticPause, staticPauseMessageId]);
 
   const value = useMemo<TranscriptViewerContextValue>(() => ({
     runs,

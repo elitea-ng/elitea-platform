@@ -5,6 +5,7 @@ import { actionBlockedNotice } from './answerBlockedNotices';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import { getActionOwnerPath, getSubAgentInstanceKey, getSubAgentName } from './executionHierarchy';
 import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from './stepCategory';
+import { isPipelineStateAction } from './stepNodeCategory';
 import { partitionActionsIntoBlocks, type SubAgentGroupable } from './subAgentGrouping';
 import { collectCloudLanes } from './transcriptCloudLanes';
 import {
@@ -94,7 +95,7 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
       });
       continue;
     }
-    if (!isReasoningAction(draft) && isOrchestratorPlumbingAction(draft)) {
+    if (!isReasoningAction(draft) && (isOrchestratorPlumbingAction(draft) || isPipelineStateAction(draft))) {
       continue;
     }
     const outputText = typeof draft.content === 'string' && draft.content
@@ -121,11 +122,17 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
 }
 
 function isPipelineMessage(message: ChatMessage, isPipelineConversation: boolean): boolean {
-  if (isPipelineConversation || message.isPipeline) return true;
+  if (isPipelineConversation || message.isPipeline || message.pipelineStateMeta) return true;
   if (message.pipelineState && Object.keys(message.pipelineState).length > 0) return true;
   return (message.toolActions ?? []).some((raw) => {
     const meta = asDraft(raw).toolMeta;
-    return Boolean(meta?.['pipeline_node_v1'] || meta?.['pipeline_state_v1'] || meta?.['code_lifecycle_v1']);
+    return Boolean(
+      meta?.['pipeline_node_v1'] ||
+      meta?.['pipeline_state_v1'] ||
+      meta?.['fanout_summary_v1'] ||
+      meta?.['code_lifecycle_v1'] ||
+      meta?.['node_type'] === 'pipeline_state',
+    );
   });
 }
 
@@ -229,6 +236,7 @@ function collectToolActionRuns(
     const firstInputs = drafts.find((d) => d.toolInputs !== undefined && d.toolInputs !== '')?.toolInputs;
     const brief = firstInputs !== undefined ? convertJsonToString(firstInputs) : `${block.name} (Tier ${tier})`;
     const steps = buildRunSteps(drafts);
+    const childState = extractNodeChildPipelineState(message, drafts);
 
     return {
       id: nodeId,
@@ -253,7 +261,8 @@ function collectToolActionRuns(
       steerable: !isPipelineNode && !msgIsPipeline && status === 'running',
       steps,
       rawActions: drafts,
-      pipelineState: extractNodeChildPipelineState(message, drafts),
+      pipelineState: childState?.state,
+      pipelineStateWriters: childState?.writers,
       pendingInterrupts: interruptsMap.get(block.instanceKey),
     };
   });

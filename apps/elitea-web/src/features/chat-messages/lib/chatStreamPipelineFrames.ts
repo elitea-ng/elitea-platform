@@ -4,7 +4,14 @@ import { normalizeExecutionHierarchy } from './executionHierarchy';
 import { findTarget, replaceAt, toolMetadata, type ChatStreamContext, type ToolAction } from './chatStreamShared';
 import { SocketMessageType, type ChatStreamFrame } from './chatStreamFrame';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
-import { isInternalStateKey, readPipelineStatePayload } from './pipelineStateView';
+import {
+  defineSafeProp,
+  isInternalStateKey,
+  ownProp,
+  parseBoundedJsonRecord,
+  readPipelineStatePayload,
+  type PipelineStateMeta,
+} from './pipelineStateView';
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -35,16 +42,27 @@ function mergeStateWithWriters(
   readonly writers: Readonly<Record<string, string>>;
   readonly changedKeys: readonly string[];
 } {
-  const nextState: Record<string, unknown> = { ...prevState, ...incoming };
-  const nextWriters: Record<string, string> = { ...prevWriters, ...incomingWriters };
+  const nextState: Record<string, unknown> = {};
+  if (prevState) {
+    for (const k of Object.keys(prevState)) defineSafeProp(nextState, k, prevState[k]);
+  }
+  const nextWriters: Record<string, string> = {};
+  if (prevWriters) {
+    for (const k of Object.keys(prevWriters)) defineSafeProp(nextWriters, k, prevWriters[k]);
+  }
+  if (incomingWriters) {
+    for (const k of Object.keys(incomingWriters)) defineSafeProp(nextWriters, k, incomingWriters[k]);
+  }
   const changedKeys: string[] = [];
-  for (const [key, val] of Object.entries(incoming)) {
+  for (const key of Object.keys(incoming)) {
+    const val = incoming[key];
+    defineSafeProp(nextState, key, val);
     const prevHas = prevState !== undefined && Object.hasOwn(prevState, key);
-    const changed = !prevHas || stableJson(prevState[key]) !== stableJson(val);
+    const changed = !prevHas || stableJson(ownProp(prevState, key)) !== stableJson(val);
     if (changed) {
       changedKeys.push(key);
-      if (writerName && !incomingWriters?.[key]) {
-        nextWriters[key] = writerName;
+      if (writerName && (!incomingWriters || !Object.hasOwn(incomingWriters, key))) {
+        defineSafeProp(nextWriters, key, writerName);
       }
     }
   }
@@ -68,26 +86,63 @@ function scopeKeyOf(hierarchy: ReturnType<typeof normalizeExecutionHierarchy>): 
   return hierarchy.parent_agent_call_id || hierarchy.parent_agent_name || undefined;
 }
 
-function shouldCreateStateModifierAction(
+function actionNodeName(action: ToolAction): string {
+  const pn = asRecord(action.toolMeta?.['pipeline_node_v1']);
+  return (
+    textValue(pn?.['node_id']) ||
+    textValue(action.toolMeta?.['langgraph_node']) ||
+    textValue(action.toolMeta?.['original_name']) ||
+    textValue(action['name'])
+  );
+}
+
+function hasExistingPipelineNodeRow(
   actions: readonly ToolAction[],
   nodeName: string,
-  nextStep: string,
   scopeKey: string | undefined,
 ): boolean {
-  if (isLegacyDefaultNode(nodeName) || !nextStep) return false;
-  const last = actions.at(-1);
-  if (!last) return true;
-  const lastNode = textValue(last.toolMeta?.['langgraph_node']) || textValue(last['name']);
-  const lastScope = scopeKeyOf(normalizeExecutionHierarchy(last.toolMeta, last));
-  const lastNodeType = textValue(last.toolMeta?.['node_type']);
-  return !(lastNode === nodeName && lastScope === scopeKey && lastNodeType === 'state_modifier');
+  return actions.some((action) => {
+    const actionScope = scopeKeyOf(normalizeExecutionHierarchy(action.toolMeta, action));
+    if (actionScope !== scopeKey) return false;
+    if (actionNodeName(action) !== nodeName) return false;
+    return Boolean(action.toolMeta?.['pipeline_node_v1']) || textValue(action.toolMeta?.['node_type']) === 'state_modifier';
+  });
+}
+
+function pruneDuplicateEdgeRows(actions: readonly ToolAction[], frameMeta: Record<string, unknown>, scopeKey: string | undefined): readonly ToolAction[] | undefined {
+  const pn = asRecord(frameMeta['pipeline_node_v1']);
+  if (!pn) return undefined;
+  const nodeName = textValue(pn['node_id']) || textValue(frameMeta['langgraph_node']) || textValue(frameMeta['original_name']);
+  if (!nodeName) return undefined;
+  const next = actions.filter((action) => {
+    const id = typeof action.id === 'string' ? action.id : '';
+    if (!id.startsWith('edge-')) return true;
+    const actionScope = scopeKeyOf(normalizeExecutionHierarchy(action.toolMeta, action));
+    return !(actionScope === scopeKey && actionNodeName(action) === nodeName);
+  });
+  return next.length === actions.length ? undefined : next;
+}
+
+function mergeStateMeta(prev: PipelineStateMeta | undefined, next: PipelineStateMeta | undefined): PipelineStateMeta | undefined {
+  if (!prev && !next) return undefined;
+  return { ...prev, ...next };
+}
+
+function hasLivePipelineSignal(rm: Record<string, unknown> | undefined, meta: Record<string, unknown>): boolean {
+  if (rm?.['is_pipeline'] === true || meta['is_pipeline'] === true) return true;
+  if (meta['node_type'] === 'pipeline_state' || rm?.['node_type'] === 'pipeline_state') return true;
+  if (meta['pipeline_node_v1'] !== undefined || meta['pipeline_state_v1'] !== undefined || meta['fanout_summary_v1'] !== undefined || meta['code_lifecycle_v1'] !== undefined) {
+    return true;
+  }
+  const appDetails = asRecord(rm?.['application_details']);
+  const versionDetails = asRecord(appDetails?.['version_details']);
+  return versionDetails?.['agent_type'] === 'pipeline';
 }
 
 /**
- * Captures `agent_on_transitional_edge` state snapshots, live `StateModifier`
- * timeline steps, and `pipeline_state_v1` / `is_pipeline` metadata on the active
- * assistant message. Leaves frames without pipeline/state payloads untouched so
- * legacy state-inert graph frame guarantees remain intact.
+ * Captures `agent_on_transitional_edge` state snapshots, deduplicated live
+ * `StateModifier` timeline steps, `pipeline_state` `tool_output` JSON maps,
+ * and `is_pipeline` signals on the active assistant message.
  */
 export function applyPipelineFrame(
   history: readonly ChatMessage[],
@@ -101,53 +156,59 @@ export function applyPipelineFrame(
   const current = history[index];
   if (!current || current.role === 'user') return history;
 
-  const rm = frame.response_metadata;
+  const rm = asRecord(frame.response_metadata);
   const meta = toolMetadata(frame);
   const patch: Partial<ChatMessage> = {};
   let changed = false;
 
-  if (rm?.['is_pipeline'] === true || meta['is_pipeline'] === true) {
-    if (!current.isPipeline) {
-      Object.assign(patch, { isPipeline: true });
-      changed = true;
-    }
+  if (!current.isPipeline && hasLivePipelineSignal(rm, meta)) {
+    Object.assign(patch, { isPipeline: true });
+    changed = true;
   }
 
   const rawPipelineState = rm?.['pipeline_state_v1'] ?? meta['pipeline_state_v1'];
-  const parsedPipelineState = rawPipelineState !== undefined ? readPipelineStatePayload(rawPipelineState) : undefined;
-  if (parsedPipelineState) {
-    const merged = mergeStateWithWriters(
-      current.pipelineState,
-      current.pipelineStateWriters,
-      parsedPipelineState.state,
-      '',
-      parsedPipelineState.writers,
-    );
+  const parsedEnvelope = rawPipelineState !== undefined ? readPipelineStatePayload(rawPipelineState) : undefined;
+  const isPipelineStateNode = meta['node_type'] === 'pipeline_state' || rm?.['node_type'] === 'pipeline_state';
+  const liveOutputState = isPipelineStateNode ? parseBoundedJsonRecord(rm?.['tool_output'] ?? rm?.['tool_outputs']) : undefined;
+  const incomingState = liveOutputState ?? parsedEnvelope?.state;
+
+  if (parsedEnvelope?.meta) {
+    const mergedMeta = mergeStateMeta(current.pipelineStateMeta, parsedEnvelope.meta);
+    if (mergedMeta) {
+      Object.assign(patch, { pipelineStateMeta: mergedMeta });
+      changed = true;
+    }
+  }
+  if (incomingState) {
+    const merged = mergeStateWithWriters(current.pipelineState, current.pipelineStateWriters, incomingState, '', parsedEnvelope?.writers);
     Object.assign(patch, { pipelineState: merged.state, pipelineStateWriters: merged.writers });
     changed = true;
+  }
+
+  const frameHierarchy = normalizeExecutionHierarchy(meta, rm);
+  const frameScopeKey = scopeKeyOf(frameHierarchy);
+  if (meta['pipeline_node_v1'] !== undefined && current.toolActions?.length) {
+    const pruned = pruneDuplicateEdgeRows(current.toolActions as readonly ToolAction[], meta, frameScopeKey);
+    if (pruned) {
+      Object.assign(patch, { toolActions: pruned });
+      changed = true;
+    }
   }
 
   if (type === SocketMessageType.AgentOnTransitionalEdge) {
     const edgeState = asRecord(rm?.['state']);
     if (!edgeState) return changed ? replaceAt(history, index, patch) : history;
 
-    const hierarchy = normalizeExecutionHierarchy(meta, rm);
-    const scopeKey = scopeKeyOf(hierarchy);
     const nodeName = textValue(rm?.['langgraph_node']) || textValue(meta['langgraph_node']) || textValue(meta['original_name']);
     const nextStep = textValue(rm?.['next_step']);
 
-    if (!scopeKey) {
-      const merged = mergeStateWithWriters(
-        patch.pipelineState ?? current.pipelineState,
-        patch.pipelineStateWriters ?? current.pipelineStateWriters,
-        edgeState,
-        nodeName,
-      );
+    if (!frameScopeKey) {
+      const merged = mergeStateWithWriters(patch.pipelineState ?? current.pipelineState, patch.pipelineStateWriters ?? current.pipelineStateWriters, edgeState, nodeName);
       Object.assign(patch, { isPipeline: true, pipelineState: merged.state, pipelineStateWriters: merged.writers });
       changed = true;
 
-      const actions = (current.toolActions ?? []) as readonly ToolAction[];
-      if (shouldCreateStateModifierAction(actions, nodeName, nextStep, undefined)) {
+      const actions = ((patch.toolActions ?? current.toolActions) ?? []) as readonly ToolAction[];
+      if (!isLegacyDefaultNode(nodeName) && nextStep && !hasExistingPipelineNodeRow(actions, nodeName, undefined)) {
         const delta = buildStateDeltaLabel(merged.changedKeys);
         const at = typeof frame.created_at === 'string' ? frame.created_at : (context.now?.() ?? new Date().toISOString());
         const edgeAction: ToolAction = {
@@ -168,25 +229,20 @@ export function applyPipelineFrame(
             original_name: nodeName,
             next_step: nextStep,
             ...(delta ? { state_delta: delta } : {}),
-            pipeline_node_v1: {
-              node_type: 'state_modifier',
-              node_id: nodeName,
-              next_step: nextStep,
-              ...(delta ? { state_delta: delta } : {}),
-            },
+            pipeline_node_v1: { node_type: 'state_modifier', node_id: nodeName, next_step: nextStep, ...(delta ? { state_delta: delta } : {}) },
           },
         };
         Object.assign(patch, { toolActions: [...actions, edgeAction] });
       }
     } else {
-      const prevChild = current.childPipelineStates?.[scopeKey];
+      const prevChild = ownProp(current.childPipelineStates as Readonly<Record<string, unknown>> | undefined, frameScopeKey) as { readonly state?: Readonly<Record<string, unknown>>; readonly writers?: Readonly<Record<string, string>> } | undefined;
       const merged = mergeStateWithWriters(prevChild?.state, prevChild?.writers, edgeState, nodeName);
-      Object.assign(patch, {
-        childPipelineStates: {
-          ...current.childPipelineStates,
-          [scopeKey]: { state: merged.state, writers: merged.writers },
-        },
-      });
+      const nextChildMap: Record<string, { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> }> = {};
+      if (current.childPipelineStates) {
+        for (const k of Object.keys(current.childPipelineStates)) defineSafeProp(nextChildMap, k, current.childPipelineStates[k]);
+      }
+      defineSafeProp(nextChildMap, frameScopeKey, { state: merged.state, writers: merged.writers });
+      Object.assign(patch, { childPipelineStates: nextChildMap });
       changed = true;
     }
   }

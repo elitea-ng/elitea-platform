@@ -36,12 +36,13 @@ export function resolveChatSteering(
   isEmpty: boolean,
   composerNode: ReactNode,
   pipeline?: {
+    readonly enabled?: boolean;
     readonly isPipeline?: boolean;
     readonly isStopping?: boolean;
     readonly onStopRun?: ((messageId: string) => void) | undefined;
   },
 ): {
-  readonly enabled: true;
+  readonly enabled: boolean;
   readonly footer: ReactNode;
   readonly centered: boolean;
   readonly isPipeline?: boolean;
@@ -49,4 +50,23 @@ export function resolveChatSteering(
   readonly onStopRun?: ((messageId: string) => void) | undefined;
 } {
   return { enabled: true, footer: composerNode, centered: isEmpty, ...pipeline };
+}
+
+/** Resolves `ChatBox` read-only / pipeline-aware steering configuration. */
+export function buildChatBoxSteering(
+  isEmpty: boolean,
+  composerNode: ReactNode,
+  opts: {
+    readonly isReadOnly: boolean;
+    readonly isPipeline: boolean;
+    readonly isStopping: boolean;
+    readonly onStopRun: (messageId?: string) => void;
+  },
+) {
+  return resolveChatSteering(isEmpty, composerNode, {
+    enabled: !opts.isReadOnly,
+    isPipeline: opts.isPipeline,
+    isStopping: opts.isReadOnly ? false : opts.isStopping,
+    onStopRun: opts.isReadOnly ? undefined : opts.onStopRun,
+  });
 }

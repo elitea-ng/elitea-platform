@@ -251,8 +251,11 @@ export function reduceToolFrame(
       const synthesized = findToolAction(original, runId) === undefined;
       const current = withToolAction(original, frame, runId);
       const metadata = toolMetadata(frame);
-      const isError = type === SocketMessageType.AgentToolError;
-      if (isError && frame.response_metadata?.tool_output_chunk_v1 === undefined) {
+      const isError =
+        type === SocketMessageType.AgentToolError ||
+        frame.response_metadata?.finish_reason === 'error' ||
+        frame.response_metadata?.['is_error'] === true;
+      if (type === SocketMessageType.AgentToolError && frame.response_metadata?.tool_output_chunk_v1 === undefined) {
         const blockedNotice = toolBlockedNotice(frame.response_metadata);
         return replaceAt(history, index, {
           toolActions: replaceToolAction(current, runId, (action) => {

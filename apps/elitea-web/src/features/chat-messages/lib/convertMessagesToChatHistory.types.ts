@@ -1,6 +1,7 @@
 import type { MessageClass } from '@elitea/client-core/conversation';
 import type { BlockedNotice, CloudSubAgentLane, DelegationNotice } from '@elitea/client-core/stream';
 
+import type { PipelineStateMeta } from './pipelineStateView';
 import type { GoalCheckView, RunBriefView } from '@/entities/run-brief';
 import type { NodeRecoveryBinding } from '@/shared/lib/nodeRecovery';
 import type { StaticPauseBinding } from './staticPipelinePause.types';
@@ -145,8 +146,10 @@ export interface ChatMessage {
   readonly goalCheck?: GoalCheckView | undefined;
   /** V4 pipeline turn flag (`meta.is_pipeline` or root pipeline trace). */
   readonly isPipeline?: boolean | undefined;
-  /** V4 pipeline state snapshot (`pipeline_state_v1` or `agent_on_transitional_edge`). */
+  /** V4 pipeline state snapshot (`pipeline_state_v1` `tool_output` or `agent_on_transitional_edge`). */
   readonly pipelineState?: Readonly<Record<string, unknown>> | undefined;
+  /** V4 pipeline state envelope metadata & lazy trace handle (`keys`, `internalKeys`, `truncated`, `traceStepId`). */
+  readonly pipelineStateMeta?: PipelineStateMeta | undefined;
   /** Node writer attribution per pipeline state key (`State` tab provenance). */
   readonly pipelineStateWriters?: Readonly<Record<string, string>> | undefined;
   /** Per-child-scope state snapshots captured from nested `agent_on_transitional_edge` frames. */
