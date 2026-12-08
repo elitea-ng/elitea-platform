@@ -1,5 +1,3 @@
-import type { BlockedNotice, CloudSubAgentLane, SubAgentLaneStatus } from '@elitea/client-core/stream';
-
 import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 import { convertJsonToString } from '@/shared/lib/json';
 
@@ -8,141 +6,13 @@ import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import { getActionOwnerPath, getSubAgentInstanceKey, getSubAgentName } from './executionHierarchy';
 import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from './stepCategory';
 import { partitionActionsIntoBlocks, type SubAgentGroupable } from './subAgentGrouping';
+import { collectCloudLanes } from './transcriptCloudLanes';
+import type { ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep, RunCounts } from './transcriptRuns.types';
 
-export type ExecutionRunStatus = 'running' | 'needs_you' | 'failed' | 'stopped' | 'completed';
-
-export interface ExecutionRunStep {
-  readonly id: string;
-  readonly kind: 'thought' | 'tool' | 'child_call' | 'message_out';
-  readonly name: string;
-  readonly status: string;
-  readonly isError?: boolean | undefined;
-  readonly summaryText: string;
-  readonly childRunId?: string | undefined;
-  readonly toolInputs?: unknown;
-  readonly toolOutputs?: unknown;
-  readonly toolMeta?: Record<string, unknown> | undefined;
-  readonly traceStepId?: number | undefined;
-  readonly traceMessageGroupId?: number | undefined;
-  readonly durationLabel?: string | undefined;
-  /** A refused tool call's notice (ADR-0058 E6.3), shown on its row. */
-  readonly blockedNotice?: BlockedNotice | undefined;
-}
-
-export interface ExecutionRunNode {
-  readonly id: string;
-  readonly parentId: string | null;
-  readonly tier: number;
-  readonly name: string;
-  readonly kindLabel: string;
-  readonly isTemporary: boolean;
-  readonly dagCacheHit: boolean;
-  readonly status: ExecutionRunStatus;
-  readonly parallelGroup?: string | undefined;
-  readonly model?: string | undefined;
-  readonly duration: string;
-  readonly startedAtMs?: number | undefined;
-  readonly stepsCount: number;
-  readonly tokensLabel?: string | undefined;
-  readonly brief: string;
-  readonly messageId: string;
-  readonly guardrailsCount: number;
-  readonly steerable: boolean;
-  readonly steps: readonly ExecutionRunStep[];
-}
-
-export interface RunCounts {
-  readonly running: number;
-  readonly needsYou: number;
-  readonly failed: number;
-  readonly completed: number;
-  readonly total: number;
-}
+export type { ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep, RunCounts } from './transcriptRuns.types';
 
 function asDraft(action: SubAgentGroupable): ToolActionDraft {
   return action as unknown as ToolActionDraft;
-}
-
-function mapLaneStatus(status: SubAgentLaneStatus): ExecutionRunStatus {
-  if (status === 'running') return 'running';
-  if (status === 'failed') return 'failed';
-  if (status === 'cancelled' || status === 'budget_exhausted') return 'stopped';
-  return 'completed';
-}
-
-function laneStepFromItem(lane: CloudSubAgentLane, item: CloudSubAgentLane['items'][number], idx: number): ExecutionRunStep {
-  if (item.type === 'tool') {
-    const status = item.ok === undefined ? 'processing' : item.ok ? 'complete' : 'error';
-    return {
-      id: `${lane.agentId}-tool-${item.callId}-${idx}`,
-      kind: 'tool',
-      name: item.tool,
-      status,
-      isError: item.ok === false,
-      summaryText: [item.argsSummary, item.summary].filter(Boolean).join(' → ') || item.tool,
-      toolInputs: item.argsSummary,
-      toolOutputs: item.summary,
-    };
-  }
-  return {
-    id: `${lane.agentId}-text-${idx}`,
-    kind: 'thought',
-    name: 'Thought',
-    status: 'complete',
-    summaryText: item.text,
-  };
-}
-
-function collectCloudLanes(lanes: readonly CloudSubAgentLane[] | undefined, messageId: string, parentId: string | null, out: ExecutionRunNode[], msgStreaming: boolean): void {
-  if (!lanes?.length) return;
-  for (const lane of lanes) {
-    const runId = `subagent:${lane.agentId}`;
-    const steps: ExecutionRunStep[] = lane.items.map((item, idx) => laneStepFromItem(lane, item, idx));
-    if (lane.result) {
-      steps.push({
-        id: `${lane.agentId}-result`,
-        kind: 'message_out',
-        name: 'Final report',
-        status: 'complete',
-        summaryText: lane.result,
-        toolOutputs: lane.result,
-      });
-    }
-    const tokens = (lane.inputTokens ?? 0) + (lane.outputTokens ?? 0);
-    const childCount = lane.children?.length ?? 0;
-    for (const child of lane.children ?? []) {
-      steps.push({
-        id: `${lane.agentId}-child-${child.agentId}`,
-        kind: 'child_call',
-        name: child.displayName ?? child.label ?? `Sub-agent ${child.ordinal}`,
-        status: child.status === 'running' ? 'processing' : child.status === 'failed' ? 'error' : 'complete',
-        summaryText: child.result ?? child.label ?? 'Spawned nested subagent.',
-        childRunId: `subagent:${child.agentId}`,
-      });
-    }
-    out.push({
-      id: runId,
-      parentId,
-      tier: lane.depth ?? 1,
-      name: lane.displayName ?? lane.label ?? `Sub-agent ${lane.ordinal}`,
-      kindLabel: 'Subagent',
-      isTemporary: true,
-      dagCacheHit: false,
-      status: mapLaneStatus(lane.status),
-      parallelGroup: lanes.length > 1 ? `Parallel · ${lanes.length}` : undefined,
-      duration: '',
-      stepsCount: lane.steps ?? steps.length,
-      tokensLabel: tokens > 0 ? `${tokens.toLocaleString()} tokens` : undefined,
-      brief: lane.label ?? lane.displayName ?? 'Subagent task.',
-      messageId,
-      guardrailsCount: 0,
-      steerable: msgStreaming && lane.status === 'running',
-      steps,
-    });
-    if (childCount > 0) {
-      collectCloudLanes(lane.children, messageId, runId, out, msgStreaming);
-    }
-  }
 }
 
 function pendingInterruptKeysForMessage(message: ChatMessage): Map<string, number> {
@@ -369,7 +239,7 @@ export function buildTranscriptRuns(chatHistory: readonly ChatMessage[]): readon
   for (const message of chatHistory) {
     if (message.role === 'user') continue;
     collectToolActionRuns(message, runs, usedRunIds);
-    collectCloudLanes(message.subAgents, message.id, null, runs, Boolean(message.isStreaming || message.isLoading));
+    collectCloudLanes(message.subAgents, message.toolActions, message.id, null, runs, Boolean(message.isStreaming || message.isLoading));
   }
   return runs;
 }

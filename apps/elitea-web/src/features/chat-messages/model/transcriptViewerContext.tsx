@@ -35,7 +35,7 @@ export interface TranscriptViewerProviderProps {
 export function TranscriptViewerProvider({ runs, onSteerRun, children }: TranscriptViewerProviderProps): ReactNode {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [viewerMode, setViewerMode] = useState<TranscriptViewerMode>('closed');
-  const [railOpen, setRailOpen] = useState<boolean>(() => (typeof window === 'undefined' ? true : window.innerWidth >= 1440));
+  const [railOpen, setRailOpen] = useState<boolean>(() => (typeof window === 'undefined' ? true : window.innerWidth >= 1600));
 
   const runById = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
 

@@ -45,6 +45,9 @@ export const calmTimelineRailSx = (theme: Theme) => ({
   gap: 0.5,
   pl: 1.5,
   ml: 1,
+  minWidth: 0,
+  maxWidth: '100%',
+  boxSizing: 'border-box',
   borderLeft: `1px solid ${theme.vars.palette.role.border}`,
 });
 
@@ -56,6 +59,11 @@ export const calmBracketGroupSx = (theme: Theme) => ({
   pl: 1.5,
   pr: 1.5,
   py: 1,
+  width: '100%',
+  minWidth: 0,
+  maxWidth: '100%',
+  boxSizing: 'border-box',
+  overflowX: 'hidden',
   borderLeft: `2px solid color-mix(in srgb, ${theme.vars.palette.role.signal} 45%, ${theme.vars.palette.role.border})`,
   backgroundColor: `color-mix(in srgb, ${theme.vars.palette.role.surface} 55%, transparent)`,
   borderTopLeftRadius: 0,

@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
 import AddIcon from '@mui/icons-material/Add';
@@ -163,12 +163,35 @@ export const PlusChatButton = memo(
       }
     }, [menuOpen, activeSubmenu, onOpen]);
 
+    const closeSubmenu = useCallback(() => {
+      setActiveSubmenu(null);
+      setSubmenuAnchor(null);
+      setSearchValue('');
+    }, []);
+
     const closeMenu = useCallback(() => {
       setMenuOpen(false);
       setActiveSubmenu(null);
       setSubmenuAnchor(null);
       setSearchValue('');
     }, []);
+
+    useEffect(() => {
+      if (!menuOpen) return undefined;
+      const handleEscape = (event: globalThis.KeyboardEvent) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (activeSubmenu !== null) {
+          closeSubmenu();
+          return;
+        }
+        closeMenu();
+        anchorRef.current?.focus();
+      };
+      window.addEventListener('keydown', handleEscape, true);
+      return () => window.removeEventListener('keydown', handleEscape, true);
+    }, [menuOpen, activeSubmenu, closeSubmenu, closeMenu]);
 
     // The hovered row is not the anchor any more; the main menu paper is,
     // and it is mounted whenever a row can be hovered.
@@ -280,15 +303,18 @@ export const PlusChatButton = memo(
                 <MainMenuList
                   items={visibleMenuItems}
                   onSelectSubmenu={handleSubmenuOpen}
+                  onCloseSubmenu={closeSubmenu}
                   onPickSkill={whenOffered(onPickSkill, handlePickSkill)}
                   attachRow={
-                    <AttachmentButton
-                      showLabel
-                      disableAttachments={disableAttachments}
-                      attachments={attachments}
-                      onAttachFiles={onAttachFiles}
-                      limits={limits}
-                    />
+                    <Box onMouseEnter={closeSubmenu}>
+                      <AttachmentButton
+                        showLabel
+                        disableAttachments={disableAttachments}
+                        attachments={attachments}
+                        onAttachFiles={onAttachFiles}
+                        limits={limits}
+                      />
+                    </Box>
                   }
                 />
               </MenuPaper>

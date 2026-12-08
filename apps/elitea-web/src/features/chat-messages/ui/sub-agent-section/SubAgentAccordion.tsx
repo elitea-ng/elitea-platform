@@ -63,15 +63,28 @@ const styles = {
     border: 'none',
     boxShadow: 'none',
   },
-  summary: (theme: Theme) => ({
+  summary: {
     width: 'auto',
-    borderRadius: theme.vars.shape.radiusSm,
     minHeight: '1.5rem',
     '&.Mui-expanded': { minHeight: '1.5rem' },
+    px: 0,
+    py: 0,
+    backgroundColor: 'transparent',
+    border: 'none',
+    minWidth: 0,
+  },
+  pillWrapper: (theme: Theme) => ({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 0.5,
+    maxWidth: '100%',
+    minWidth: 0,
+    minHeight: '1.5rem',
     px: 1,
-    py: 0.5,
+    py: 0.25,
+    borderRadius: theme.vars.shape.radiusSm,
     backgroundColor: `color-mix(in srgb, ${theme.vars.palette.role.signal} 8%, transparent)`,
-    border: '1px solid transparent',
+    border: `1px solid ${theme.vars.palette.role.border}`,
     transition: 'background-color 120ms ease, border-color 120ms ease',
     '&:hover': {
       backgroundColor: `color-mix(in srgb, ${theme.vars.palette.role.primary} 16%, transparent)`,
@@ -110,6 +123,8 @@ const styles = {
     alignItems: 'flex-start',
     gap: 1,
     width: '100%',
+    minWidth: 0,
+    maxWidth: '100%',
     py: 0.5,
   },
   outerRowTransparent: {
@@ -145,21 +160,19 @@ const styles = {
         : theme.vars.palette.role.success,
   }),
   transcriptPillButton: (theme: Theme) => ({
-    px: 1,
-    py: 0.5,
-    borderRadius: theme.vars.shape.radiusSm,
-    border: '1px solid transparent',
-    backgroundColor: `color-mix(in srgb, ${theme.vars.palette.role.signal} 8%, transparent)`,
+    px: 0.25,
+    py: 0,
+    border: 'none',
+    backgroundColor: 'transparent',
     color: theme.vars.palette.role.signal,
     cursor: 'pointer',
     flexShrink: 0,
     fontFamily: theme.typography.fontFamily,
     fontSize: theme.typography.labelSmall.fontSize,
-    fontWeight: 500,
-    lineHeight: 1.4,
+    fontWeight: 600,
+    lineHeight: 1,
     '&:hover': {
-      backgroundColor: `color-mix(in srgb, ${theme.vars.palette.role.primary} 16%, transparent)`,
-      borderColor: `color-mix(in srgb, ${theme.vars.palette.role.primary} 42%, transparent)`,
+      color: theme.vars.palette.role.primary,
     },
   }),
   openFullTranscriptBtn: (theme: Theme) => ({
@@ -249,33 +262,35 @@ export function SubAgentAccordion({
         slotProps={{ transition: { unmountOnExit: true } }}
       >
         <Box sx={styles.chipGroup}>
-          <StyledAccordionSummary
-            data-testid={`chat-answer-nested-agent-accordion-summary-${name}`}
-            expandIcon={<ArrowRightIcon style={{ width: '0.875rem', height: '0.875rem' }} />}
-            showMode="left"
-            sx={styles.summary}
-          >
-            <Box sx={styles.summaryContent}>
-              <Box component="span" aria-hidden="true" sx={(tTheme: Theme) => styles.statusDot(tTheme, running, paused)} />
-              {Icon && <Box sx={icon.sx}><Icon /></Box>}
-              <Typography variant="bodySmall" sx={shimmer ? styles.labelRunning : styles.label}>
-                {label || name}
-              </Typography>
-              {shimmer && <CircularProgress size={12} thickness={5} sx={styles.spinner} />}
-            </Box>
-          </StyledAccordionSummary>
-          {targetRunId && (
-            <Box
-              component="button"
-              type="button"
-              aria-label={t('features.chatMessages.openTranscriptAria', 'Open transcript for {{name}}', { name: label || name })}
-              data-testid="chat-subagent-open-transcript-pill"
-              onClick={handleOpenTranscript}
-              sx={styles.transcriptPillButton}
+          <Box sx={styles.pillWrapper}>
+            <StyledAccordionSummary
+              data-testid={`chat-answer-nested-agent-accordion-summary-${name}`}
+              expandIcon={<ArrowRightIcon style={{ width: '0.875rem', height: '0.875rem' }} />}
+              showMode="left"
+              sx={styles.summary}
             >
-              ↗
-            </Box>
-          )}
+              <Box sx={styles.summaryContent}>
+                <Box component="span" aria-hidden="true" sx={(tTheme: Theme) => styles.statusDot(tTheme, running, paused)} />
+                {Icon && <Box sx={icon.sx}><Icon /></Box>}
+                <Typography variant="bodySmall" sx={shimmer ? styles.labelRunning : styles.label}>
+                  {label || name}
+                </Typography>
+                {shimmer && <CircularProgress size={12} thickness={5} sx={styles.spinner} />}
+              </Box>
+            </StyledAccordionSummary>
+            {targetRunId && (
+              <Box
+                component="button"
+                type="button"
+                aria-label={t('features.chatMessages.openTranscriptAria', 'Open transcript for {{name}}', { name: label || name })}
+                data-testid="chat-subagent-open-transcript-pill"
+                onClick={handleOpenTranscript}
+                sx={styles.transcriptPillButton}
+              >
+                ↗
+              </Box>
+            )}
+          </Box>
           <Typography variant="labelSmall" component="span" sx={styles.kindLabel}>
             {kindLabel}
           </Typography>

@@ -66,6 +66,8 @@ export interface MainMenuListProps {
   readonly items: readonly MenuItemDef[];
   /** Receives the hovered/clicked row element so the submenu can anchor beside it. */
   readonly onSelectSubmenu: (key: SubmenuKey, anchor: HTMLElement) => void;
+  /** Closes the currently open side submenu when moving onto a direct-action row. */
+  readonly onCloseSubmenu?: (() => void) | undefined;
   /** The "Attach files" row rendered above the categories — see this component's doc. */
   readonly attachRow: ReactNode;
   /** The "Skills" row below the categories: a direct action (it opens the "~" picker in the composer), not a submenu. Absent: no row. */
@@ -106,7 +108,7 @@ const chevronSx = (theme: Theme) => ({
  * mid-move. That is the failure a leave-handler plus a re-entry timer is
  * usually written to paper over.
  */
-export function MainMenuList({ items, onSelectSubmenu, attachRow, onPickSkill }: MainMenuListProps): ReactNode {
+export function MainMenuList({ items, onSelectSubmenu, onCloseSubmenu, attachRow, onPickSkill }: MainMenuListProps): ReactNode {
   return (
     <Box role="menu" sx={{ padding: 0.5 }}>
       {attachRow}
@@ -120,7 +122,7 @@ export function MainMenuList({ items, onSelectSubmenu, attachRow, onPickSkill }:
           onClick={(e) => submenu && onSelectSubmenu(submenu, e.currentTarget)}
           onMouseEnter={(e) => submenu && onSelectSubmenu(submenu, e.currentTarget)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
               e.preventDefault();
               if (submenu) onSelectSubmenu(submenu, e.currentTarget);
             }
@@ -137,6 +139,7 @@ export function MainMenuList({ items, onSelectSubmenu, attachRow, onPickSkill }:
           tabIndex={0}
           data-testid="plus-menu-skills"
           sx={rowSx}
+          onMouseEnter={onCloseSubmenu}
           onClick={onPickSkill}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {

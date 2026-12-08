@@ -134,8 +134,7 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
     toolAction,
     open &&
       toolAction.traceStepId !== undefined &&
-      ownInput === '' &&
-      (ownOutput === '' || hasPlaceholderErrorOnly),
+      (ownInput === '' || ownOutput === '' || hasPlaceholderErrorOnly),
   );
   const inputText = useMemo(() => {
     if (!open) return '';
@@ -201,7 +200,10 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
         onClose={onClose}
         maxWidth="xl"
         fullWidth
-        slotProps={{ paper: { sx: styles.paper } }}
+        slotProps={{
+          backdrop: { sx: { backgroundColor: 'rgba(6, 9, 18, 0.78)' } },
+          paper: { sx: styles.paper },
+        }}
       >
         <DialogTitle sx={styles.title}>
           <Typography variant="headingMedium" component="span">{toolModalTitle(toolAction.type, toolAction.name)}</Typography>

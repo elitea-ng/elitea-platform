@@ -40,7 +40,7 @@ describe('SubAgentLanes', () => {
   it('folds a settled child, with its spend, and opens its report on demand', async () => {
     renderWithTheme(<TurnTranscript view={view('completed')} busy={false} />);
     expect(screen.getByTestId('subagent-status')).toHaveTextContent('Done');
-    expect(screen.getByTestId('subagent-lane')).toHaveTextContent('3 steps · 1200 tokens');
+    expect(screen.getByTestId('subagent-lane')).toHaveTextContent(`3 steps · ${(1200).toLocaleString()} tokens`);
     expect(screen.queryByTestId('subagent-result')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: /Sub-agent 1/ }));
     expect(screen.getByTestId('subagent-result')).toHaveTextContent('Two callers: turn.rs and tests.rs');

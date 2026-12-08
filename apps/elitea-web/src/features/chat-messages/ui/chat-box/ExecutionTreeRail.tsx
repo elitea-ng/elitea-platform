@@ -253,7 +253,7 @@ export function ExecutionTreeRail(): ReactNode {
     <Box
       data-testid="chat-execution-tree-rail"
       sx={(theme: Theme) => ({
-        width: { xs: 240, lg: 268 },
+        width: { xs: 220, lg: 248 },
         flexShrink: 0,
         display: 'flex',
         flexDirection: 'column',

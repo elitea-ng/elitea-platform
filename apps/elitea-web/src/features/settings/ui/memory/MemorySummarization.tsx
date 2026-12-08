@@ -24,7 +24,10 @@ import type { SettingsProfileFormValues } from '../ai-personality/settingsProfil
 import { SummaryModelSelect, type SummaryModelOption } from './SummaryModelSelect';
 import { SettingsToggleCard } from './SettingsToggleCard';
 
-export const MemorySummarization = memo(({ models = [] }: { models?: readonly SummaryModelOption[] }) => {
+export const MemorySummarization = memo(({ models = [], onAutoSaveRequested }: {
+  models?: readonly SummaryModelOption[];
+  onAutoSaveRequested?: (() => void) | undefined;
+}) => {
   const { values, errors, setFieldValue } = useFormikContext<SettingsProfileFormValues>();
 
   const isSummarizationDisabled = !values.context_enabled || !values.enable_summarization;
@@ -32,8 +35,9 @@ export const MemorySummarization = memo(({ models = [] }: { models?: readonly Su
   const handleSummarizationEnabledChange = useCallback(
     (checked: boolean) => {
       void setFieldValue('enable_summarization', checked);
+      onAutoSaveRequested?.();
     },
-    [setFieldValue],
+    [onAutoSaveRequested, setFieldValue],
   );
 
   const handleInstructionsChange = useCallback(
@@ -71,7 +75,11 @@ export const MemorySummarization = memo(({ models = [] }: { models?: readonly Su
         switchAriaLabel={t('settings.memory.summarization.enableAriaLabel', 'Enable automatic summarization')}
       />
 
-      <SummaryModelSelect models={models} disabled={isSummarizationDisabled} />
+      <SummaryModelSelect
+        models={models}
+        disabled={isSummarizationDisabled}
+        onAutoSaveRequested={onAutoSaveRequested}
+      />
 
       <Box sx={styles.section}>
         <InputBase

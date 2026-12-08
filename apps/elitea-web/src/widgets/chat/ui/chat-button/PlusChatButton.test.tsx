@@ -206,4 +206,44 @@ describe('PlusChatButton — Skills row (#2017)', () => {
     await waitFor(() => expect(screen.getByTestId('plus-menu-agents')).toBeInTheDocument());
     expect(screen.queryByTestId('plus-menu-skills')).toBeNull();
   });
+
+  it('closes active submenu on Escape before closing main menu, and closes open submenu on hovering Skills', async () => {
+    await renderPlusButton({
+      attachmentButtonRef: createRef<AttachmentButtonHandle | null>(),
+      onAttachFiles: vi.fn(),
+      onPickSkill: vi.fn(),
+    });
+    act(() => {
+      screen.getByTestId('plus-menu-button').click();
+    });
+    await waitFor(() => expect(screen.getByTestId('plus-menu-agents')).toBeInTheDocument());
+
+    act(() => {
+      screen.getByTestId('plus-menu-agents').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    await waitFor(() => expect(screen.getByTestId('plus-submenu-paper')).toBeInTheDocument());
+
+    // Hovering Skills closes the stale Agents submenu
+    act(() => {
+      screen.getByTestId('plus-menu-skills').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    await waitFor(() => expect(screen.queryByTestId('plus-submenu-paper')).toBeNull());
+
+    // Re-open Agents submenu, then verify Escape closes submenu first, main menu second
+    act(() => {
+      screen.getByTestId('plus-menu-agents').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    await waitFor(() => expect(screen.getByTestId('plus-submenu-paper')).toBeInTheDocument());
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await waitFor(() => expect(screen.queryByTestId('plus-submenu-paper')).toBeNull());
+    expect(screen.getByTestId('plus-menu-agents')).toBeInTheDocument();
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await waitFor(() => expect(screen.queryByTestId('plus-menu-agents')).toBeNull());
+  });
 });

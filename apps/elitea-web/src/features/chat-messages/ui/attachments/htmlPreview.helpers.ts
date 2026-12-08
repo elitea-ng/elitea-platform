@@ -14,10 +14,12 @@ export const HTML_PREVIEW_SANDBOX = 'allow-scripts';
 /**
  * Strict Content-Security-Policy injected via `<meta>` at the top of `srcDoc`.
  * Blocks all network fetches (`connect-src 'none'`), forms (`form-action 'none'`),
- * external scripts/styles/frames (`default-src 'none'`), and framing (`frame-ancestors 'none'`).
+ * external scripts/styles/frames (`default-src 'none'`). Framing (`frame-ancestors 'self'`)
+ * is enforced via the HTTP response header on `/app/preview-sandbox.html` (browsers ignore
+ * `frame-ancestors` inside `<meta>` tags).
  */
 export const HTML_PREVIEW_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none';";
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none';";
 
 const HTML_FILE_EXT_RE = /\.html?$/i;
 const HTML_MIME_RE = /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i;

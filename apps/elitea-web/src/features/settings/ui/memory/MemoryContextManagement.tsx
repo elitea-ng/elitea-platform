@@ -135,7 +135,7 @@ export const MemoryContextManagement = memo(({ onAutoSaveRequested, models = [] 
                   />
 
                   <Box sx={styles.subSections}>
-                    <MemorySummarization models={models} />
+                    <MemorySummarization models={models} onAutoSaveRequested={onAutoSaveRequested} />
                   </Box>
                 </>
               )}
