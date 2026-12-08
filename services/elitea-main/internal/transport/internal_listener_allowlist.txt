@@ -19,6 +19,7 @@
 # project-access and permission checks an external caller passes.
 grpc | platform | /elitea.llm.v1.ModelService/ChatCompletions | write | main-route | ELITEA_MODEL_SERVICE_CLIENTS
 grpc | platform | /elitea.llm.v1.ModelService/Messages | write | main-route | ELITEA_MODEL_SERVICE_CLIENTS
+grpc | platform | /elitea.llm.v1.ModelService/Responses | write | main-route | ELITEA_MODEL_SERVICE_CLIENTS
 grpc | platform | /elitea.llm.v1.ModelService/Embeddings | write | main-route | ELITEA_MODEL_SERVICE_CLIENTS
 grpc | platform | /elitea.llm.v1.ModelService/ImageGenerate | write | main-route | ELITEA_MODEL_SERVICE_CLIENTS
 grpc | platform | /elitea.llm.v1.ModelService/ImageEdit | write | main-route | ELITEA_MODEL_SERVICE_CLIENTS
