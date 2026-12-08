@@ -2013,7 +2013,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 257: tenant/0257_builder_changesets.sql, builder_changesets for durable
 	// fingerprint-deduplicated proposals and atomic single-use apply claims
 	// of the unified elitea_core/builder MCP category (#7383, #7214). No permission.
-	require.EqualValues(t, 257, Head(tenant))
+	//
+	// 258: tenant/0258_pipeline_draft_sessions.sql, pipeline_draft_sessions
+	// for tenant-scoped 1h TTL stateful multi-step pipeline authoring with
+	// optimistic expected_revision CAS and bounded draft JSONB size. No permission.
+	require.EqualValues(t, 258, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

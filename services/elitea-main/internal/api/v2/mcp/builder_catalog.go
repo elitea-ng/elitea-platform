@@ -11,11 +11,18 @@ const internalBuilderCategory = "elitea_core/builder"
 type internalBuilderOperation string
 
 const (
-	internalBuilderFind    internalBuilderOperation = "find"
-	internalBuilderRead    internalBuilderOperation = "read"
-	internalBuilderPropose internalBuilderOperation = "propose"
-	internalBuilderApply   internalBuilderOperation = "apply"
-	internalBuilderRef     internalBuilderOperation = "ref"
+	internalBuilderFind                 internalBuilderOperation = "find"
+	internalBuilderRead                 internalBuilderOperation = "read"
+	internalBuilderPropose              internalBuilderOperation = "propose"
+	internalBuilderApply                internalBuilderOperation = "apply"
+	internalBuilderRef                  internalBuilderOperation = "ref"
+	internalBuilderGetPipelineDocs      internalBuilderOperation = "get_pipeline_docs"
+	internalBuilderDraftPipelineInit    internalBuilderOperation = "draft_pipeline_init"
+	internalBuilderAddOrUpdateNodes     internalBuilderOperation = "add_or_update_nodes"
+	internalBuilderConnectEdges         internalBuilderOperation = "connect_edges"
+	internalBuilderValidatePipelineYAML internalBuilderOperation = "validate_pipeline_yaml"
+	internalBuilderSavePipeline         internalBuilderOperation = "save_pipeline"
+	internalBuilderRunPipeline          internalBuilderOperation = "run_pipeline"
 )
 
 const maxBuilderFindLimit = 10
@@ -98,8 +105,114 @@ func internalBuilderTools() []Tool {
 			internalBuilderOperation: internalBuilderRef,
 			InputSchema: objectSchema(map[string]any{
 				"project_id": id("Current project ID. The server verifies this value."),
-				"topic":      boundedStringProperty("Reference topic (e.g. overview, agent, pipeline, skill, project_context, toolkit, credentials, operations).", 1, 128),
+				"topic":      boundedStringProperty("Reference topic (e.g. overview, agent, pipeline, pipeline:overview, pipeline:node:<type>, skill, project_context, toolkit, credentials, operations).", 1, 128),
 			}, "project_id", "topic"),
+		},
+		{
+			Name:                     "get_pipeline_docs",
+			Description:              "Load concise on-demand pipeline YAML docs by topic (overview, state_and_mappings, node:<type>, example:etl) without bloating non-pipeline turns.",
+			permission:               "models.applications.applications.list",
+			internalBuilderOperation: internalBuilderGetPipelineDocs,
+			InputSchema: objectSchema(map[string]any{
+				"project_id": id("Current project ID. The server verifies this value."),
+				"topic":      boundedStringProperty("Doc topic: overview, state_and_mappings, node:<type>, or example:etl.", 1, 128),
+			}, "project_id", "topic"),
+		},
+		{
+			Name:                     "draft_pipeline_init",
+			Description:              "Initialize a 1-hour tenant-scoped pipeline draft session (new or cloned from an existing pipeline version).",
+			permission:               "models.applications.applications.list",
+			internalBuilderOperation: internalBuilderDraftPipelineInit,
+			InputSchema: objectSchema(map[string]any{
+				"project_id":     id("Current project ID. The server verifies this value."),
+				"name":           boundedStringProperty("Pipeline name (required for new drafts).", 0, 255),
+				"description":    boundedStringProperty("Optional pipeline description.", 0, 2000),
+				"trigger":        enumProperty("Trigger type (default chat).", "chat", "schedule", "webhook"),
+				"state":          map[string]any{"type": "object", "additionalProperties": true, "description": "Optional initial pipeline state map."},
+				"application_id": id("Optional existing pipeline application ID to clone into this draft."),
+				"version_id":     id("Optional version ID when cloning an existing pipeline."),
+			}, "project_id"),
+		},
+		{
+			Name:                     "add_or_update_nodes",
+			Description:              "Atomically add or update up to 16 pipeline nodes in a draft session (<=128 total) with immediate schema, settings, Jinja2, and toolkit validation.",
+			permission:               "models.applications.applications.list",
+			internalBuilderOperation: internalBuilderAddOrUpdateNodes,
+			InputSchema: objectSchema(map[string]any{
+				"project_id":        id("Current project ID. The server verifies this value."),
+				"draft_id":          boundedStringProperty("Draft session UUID returned by draft_pipeline_init.", 32, 64),
+				"expected_revision": integerRangeProperty("Expected current draft revision for optimistic CAS.", 1, MaxPipelineDraftRevision),
+				"nodes": map[string]any{
+					"type":        "array",
+					"minItems":    1,
+					"maxItems":    maxBatchNodesPerCall,
+					"items":       map[string]any{"type": "object", "additionalProperties": true},
+					"description": "Batch of 1..16 node objects (each requires id and type).",
+				},
+			}, "project_id", "draft_id", "expected_revision", "nodes"),
+		},
+		{
+			Name:                     "connect_edges",
+			Description:              "Set entry_point and wire transitions, routes, default_output, parallel_branches, or map_worker edges on a draft session.",
+			permission:               "models.applications.applications.list",
+			internalBuilderOperation: internalBuilderConnectEdges,
+			InputSchema: objectSchema(map[string]any{
+				"project_id":        id("Current project ID. The server verifies this value."),
+				"draft_id":          boundedStringProperty("Draft session UUID.", 32, 64),
+				"expected_revision": integerRangeProperty("Expected current draft revision for optimistic CAS.", 1, MaxPipelineDraftRevision),
+				"entry_point":       boundedStringProperty("Entry node ID.", 1, 128),
+				"edges": map[string]any{
+					"type":     "array",
+					"maxItems": 256,
+					"items": objectSchema(map[string]any{
+						"from":      boundedStringProperty("Source node ID.", 1, 128),
+						"to":        boundedStringProperty("Target node ID or END.", 1, 128),
+						"kind":      enumProperty("Edge kind.", "transition", "route", "default_output", "parallel_branches", "map_worker"),
+						"route_key": boundedStringProperty("Optional branch ID or HITL route key (approve|reject|edit|cancel).", 1, 64),
+					}, "from", "to", "kind"),
+					"description": "Edges to connect in the pipeline DAG.",
+				},
+			}, "project_id", "draft_id", "expected_revision", "entry_point", "edges"),
+		},
+		{
+			Name:                     "validate_pipeline_yaml",
+			Description:              "Validate a draft session or raw pipeline YAML against pipelinelimits, expansion bounds, composition cycles, and semantic rules.",
+			permission:               "models.applications.application.details",
+			internalBuilderOperation: internalBuilderValidatePipelineYAML,
+			InputSchema: objectSchema(map[string]any{
+				"project_id": id("Current project ID. The server verifies this value."),
+				"draft_id":   boundedStringProperty("Draft session UUID to validate.", 32, 64),
+				"yaml":       boundedStringProperty("Raw pipeline YAML string (mutually exclusive with draft_id).", 1, 512*1024),
+			}, "project_id"),
+		},
+		{
+			Name:                     "save_pipeline",
+			Description:              "Validate and persist a pipeline draft session via builder_changesets audit trail (create, update_draft with backup, or new_version).",
+			permission:               "models.applications.applications.list",
+			internalBuilderOperation: internalBuilderSavePipeline,
+			InputSchema: objectSchema(map[string]any{
+				"project_id":        id("Current project ID. The server verifies this value."),
+				"draft_id":          boundedStringProperty("Draft session UUID.", 32, 64),
+				"expected_revision": integerRangeProperty("Expected current draft revision.", 1, MaxPipelineDraftRevision),
+				"mode":              enumProperty("Save mode.", "create", "update_draft", "new_version"),
+				"application_id":    id("Target pipeline application ID (for update_draft or new_version)."),
+				"version_id":        id("Target pipeline version ID (for update_draft)."),
+				"version_name":      boundedStringProperty("Optional version name (for new_version).", 1, 128),
+			}, "project_id", "draft_id", "expected_revision", "mode"),
+		},
+		{
+			Name:                     "run_pipeline",
+			Description:              "Execute a saved pipeline version directly in the project.",
+			permission:               "models.chat.messages.create",
+			internalBuilderOperation: internalBuilderRunPipeline,
+			InputSchema: objectSchema(map[string]any{
+				"project_id":     id("Current project ID. The server verifies this value."),
+				"application_id": id("Saved pipeline application ID."),
+				"version_id":     id("Optional saved pipeline version ID."),
+				"draft_id":       boundedStringProperty("Optional draft session UUID linked to a saved pipeline.", 32, 64),
+				"task":           boundedStringProperty("Task input text for the pipeline run.", 0, 65536),
+				"input_state":    map[string]any{"type": "object", "additionalProperties": true, "description": "Optional initial state object."},
+			}, "project_id"),
 		},
 	}
 	return tools

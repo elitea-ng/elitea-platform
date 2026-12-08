@@ -1,5 +1,6 @@
 # Source-to-Rust mapping
 
+The [multi-step pipeline builder & on-demand docs mapping](pipeline-builder-docs-20261207.md) records the Wave 4C PR 3-D delivery: `get_pipeline_docs` / `builder_ref` docs, tenant-scoped `pipeline_draft_sessions` (`0258`), atomic batch DAG authoring, validation/amplification/secrets/authz enforcement, and §2 recovery guarantees.
 The [Code live canvas terminal mapping](code-live-canvas-terminal-20261008.md) records the matching-run callback correction and its separate deployment requirements.
 The [pending preparation Stop mapping](code-pending-stop-owner-recovery-20261008.md) records accepted Worker-loss recovery and normal reloaded History.
 The [preparer cancellation boundary](code-preparer-cancellation-boundary-20261008.md) separates verified UI Stop from the internal diagnostic and records a pending scope decision.
