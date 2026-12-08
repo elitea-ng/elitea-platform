@@ -75,14 +75,12 @@ export function NewChatInputFooterContent(props: NewChatInputFooterContentProps)
 
 const rowSx: SxProps<Theme> = {
   flex: 1,
-  minWidth: 0,
   display: 'flex',
-  flexWrap: 'wrap',
   alignItems: 'center',
   gap: { xs: '.125rem', sm: '.5rem' },
-  rowGap: 0.5,
   justifyContent: 'space-between',
   maxWidth: '100%',
+  overflow: 'hidden',
 };
 
 const leftSx: SxProps<Theme> = {
@@ -95,12 +93,11 @@ const leftSx: SxProps<Theme> = {
 const rightSx: SxProps<Theme> = {
   flex: 1,
   display: 'flex',
-  flexWrap: 'wrap',
   alignItems: 'center',
   justifyContent: 'flex-end',
   gap: { xs: '.25rem', sm: '.5rem' },
-  rowGap: 0.5,
   minWidth: 0,
   flexShrink: 1,
   maxWidth: '100%',
+  overflow: 'hidden',
 };
