@@ -426,3 +426,59 @@ func TestIdleCompactionInputRevalidatesRetiredSummaryModelAgainstCatalog(t *test
 		t.Fatalf("unexpected revalidated summary settings: %v", settings)
 	}
 }
+
+type fakeSummaryDefaultsStub struct {
+	settings map[string]any
+	err      error
+}
+
+func (s *fakeSummaryDefaultsStub) DefaultSummaryLLMSettings(_ context.Context, _ int64) (map[string]any, error) {
+	return s.settings, s.err
+}
+
+func TestIdleCompactionAdmitterSweepRevalidatesRetiredSummaryModel(t *testing.T) {
+	target := idleTestTarget(t, func(input *runtimev1.AgentExecutionInputV1) {
+		input.SummaryModel = &runtimev1.SummaryModelSnapshotV1{
+			LlmSettings:        []byte(`{"model_name":"retired-summary","model_project_id":1,"max_tokens":16000,"temperature":0.4}`),
+			ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 32000, MaxOutputTokens: 4000},
+		}
+	})
+	store := &fakeIdleStore{targets: []IdleCompactionTarget{target}}
+	submit := &fakeWakeSubmitter{}
+	admitter, err := NewIdleCompactionAdmitter(store, submit, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lowTier := true
+	catalogStub := &currentAgentModelCatalogStub{
+		response: configurationapp.CurrentModelCatalogResponse{
+			Items: []configurationapp.CurrentModelCatalogItem{{
+				Name: "global.openai.gpt-5-mini", ProjectID: 1, Shared: true, LowTier: &lowTier,
+				ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+			}},
+		},
+	}
+	admitter = admitter.WithSummaryRevalidation(
+		catalogStub,
+		1,
+		&fakeSummaryDefaultsStub{settings: map[string]any{"model_name": "global.openai.gpt-5-mini", "model_project_id": 1}},
+	)
+
+	created, err := admitter.Sweep(t.Context())
+	if err != nil {
+		t.Fatalf("Sweep() error = %v", err)
+	}
+	if created != 1 || len(submit.requests) != 1 {
+		t.Fatalf("created=%d requests=%d, want 1", created, len(submit.requests))
+	}
+	if len(catalogStub.queries) != 1 || catalogStub.queries[0].ProjectID != 1 || catalogStub.queries[0].PublicProjectID != 1 || !catalogStub.queries[0].IncludeShared {
+		t.Fatalf("unexpected catalog queries: %+v", catalogStub.queries)
+	}
+	var settings map[string]any
+	if err := json.Unmarshal(submit.requests[0].Input.GetSummaryModel().GetLlmSettings(), &settings); err != nil {
+		t.Fatal(err)
+	}
+	if settings["model_name"] != "global.openai.gpt-5-mini" || settings["temperature"] != nil {
+		t.Fatalf("unexpected admitted summary model settings after Sweep: %v", settings)
+	}
+}

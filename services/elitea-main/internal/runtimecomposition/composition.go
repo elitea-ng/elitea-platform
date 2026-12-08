@@ -1019,6 +1019,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if idleErr != nil {
 			return nil, fmt.Errorf("construct idle compaction admitter: %w", idleErr)
 		}
+		idleCompactions = idleCompactions.WithSummaryRevalidation(
+			dependencies.CurrentConfigurations.models,
+			catalogueProjectID,
+			repos.NewCurrentAgentContextPolicyRepository(dependencies.AdmissionPool),
+		)
 		idleCompactionHook, idleErr = agentexecutionapp.NewIdleCompactionSettleHook(idleStore, idleCompactions, dependencies.Logger)
 		if idleErr != nil {
 			return nil, fmt.Errorf("construct idle compaction settle hook: %w", idleErr)

@@ -116,6 +116,31 @@ describe('resolveSendLlmSettings (UI-PD-2)', () => {
         { name: 'global.openai.gpt-6-luna', projectId: '1', supportsReasoning: true },
       ),
     ).toStrictEqual({ model_project_id: 1 });
+
+    // Empty catalog preserves configured settings rather than treating models as retired while loading.
+    expect(
+      resolveSendModelName({ model_name: 'gpt-4o', model_project_id: 1 }, 'fallback', []),
+    ).toBe('gpt-4o');
+    expect(
+      resolveSendLlmSettings({ model_name: 'gpt-4o', model_project_id: 1, temperature: 0.6 }, { name: 'fallback', projectId: '9' }, undefined, []),
+    ).toStrictEqual({ model_name: 'gpt-4o', model_project_id: 1, temperature: 0.6 });
+
+    // Cross-project isolation: same model name in a different project must not substitute across projects.
+    expect(
+      resolveSendModelName(
+        { model_name: 'shared-model', model_project_id: 99 },
+        'fallback',
+        [{ name: 'shared-model', project_id: 1 }],
+      ),
+    ).toBe('shared-model');
+    expect(
+      resolveSendLlmSettings(
+        { model_name: 'shared-model', model_project_id: 99, temperature: 0.6 },
+        { name: 'fallback', projectId: '1' },
+        undefined,
+        [{ name: 'shared-model', project_id: 1 }],
+      ),
+    ).toStrictEqual({ model_name: 'shared-model', model_project_id: 99, temperature: 0.6 });
   });
 });
 

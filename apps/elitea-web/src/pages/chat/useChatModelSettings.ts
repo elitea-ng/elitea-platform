@@ -121,19 +121,34 @@ function hasNonEmptyReasoningEffort(settings: Readonly<Record<string, unknown>>)
   return typeof effort === 'string' && effort !== '';
 }
 
+const SAMPLING_RESTRICTED_SERIES_RE = /(^|[/.:_ -])o[134]($|[/.:_ -])/;
+
+function isSamplingRestrictedModel(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  if (!lower || lower.includes('gpt-5-chat') || lower.includes('gpt-6-chat')) return false;
+  if (SAMPLING_RESTRICTED_SERIES_RE.test(lower)) return true;
+  return [
+    'gpt-6', 'gpt-5', 'sonnet-5', 'sonnet_5', 'opus-5', 'opus_5',
+    'opus-4-7', 'opus_4_7', 'opus-4.7', 'opus-4-8', 'opus_4_8', 'opus-4.8',
+    'fable-5', 'fable_5', 'mythos-5', 'mythos_5', 'mythos-preview', 'mythos_preview',
+  ].some((token) => lower.includes(token));
+}
+
 function applyRetiredModelFallback(
   persisted: Readonly<Record<string, unknown>>,
   catalogLookup: ResolvedCatalogModel,
 ): Record<string, unknown> {
   if (!catalogLookup.retired || !catalogLookup.resolved) return { ...persisted };
   const fallbackProject = positiveProjectId(catalogLookup.resolved.project_id);
-  const fallbackSupportsReasoning = Boolean(catalogLookup.resolved['supports_reasoning']);
+  const fallbackRestrictsTemperature =
+    Boolean(catalogLookup.resolved['supports_reasoning']) || isSamplingRestrictedModel(catalogLookup.resolved.name);
   const effective = withoutKeys(persisted, [
     'model_project_id',
-    ...(fallbackSupportsReasoning ? ['temperature'] : ['reasoning_effort']),
+    ...(fallbackRestrictsTemperature ? [] : ['reasoning_effort']),
   ]);
   effective['model_name'] = catalogLookup.resolved.name;
   if (fallbackProject !== undefined) effective['model_project_id'] = fallbackProject;
+  if (fallbackRestrictsTemperature && persisted['temperature'] != null) effective['temperature'] = null;
   return effective;
 }
 
@@ -144,7 +159,9 @@ function initialSettings(
 ): Readonly<Record<string, unknown>> {
   const effective = applyRetiredModelFallback(persisted, catalogLookup);
   const isReasoning = Boolean(catalogLookup.resolved?.['supports_reasoning']) || hasNonEmptyReasoningEffort(effective);
-  const base = isReasoning && effective['temperature'] == null ? withoutKeys(effective, ['temperature']) : effective;
+  const base = !catalogLookup.retired && isReasoning && effective['temperature'] == null
+    ? withoutKeys(effective, ['temperature'])
+    : effective;
   const modelProjectId = positiveProjectId(base['model_project_id']);
   const stepsLimit = conversationMeta?.['steps_limit'];
   return {

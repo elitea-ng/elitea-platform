@@ -79,16 +79,16 @@ function computeMissingDefaults(
   showStepsLimit: boolean,
 ): Array<[string, unknown]> {
   const updates: Array<[string, unknown]> = [];
-  if (isNullOrUndefined(llmSettings?.temperature)) {
+  if (!modelSupportsReasoning(model) && isNullOrUndefined(llmSettings.temperature)) {
     updates.push([PROMPT_PAYLOAD_KEY.temperature, DEFAULT_TEMPERATURE]);
   }
-  if ((llmSettings?.max_tokens as number | undefined) === undefined) {
+  if ((llmSettings.max_tokens as number | undefined) === undefined) {
     updates.push([PROMPT_PAYLOAD_KEY.maxTokens, DEFAULT_MAX_TOKENS]);
   }
-  if ((model?.supports_reasoning as boolean | undefined) && isNullOrUndefined(llmSettings?.reasoning_effort)) {
+  if ((model.supports_reasoning as boolean | undefined) && isNullOrUndefined(llmSettings.reasoning_effort)) {
     updates.push([PROMPT_PAYLOAD_KEY.reasoningEffort, DEFAULT_REASONING_EFFORT]);
   }
-  if (showStepsLimit && isNullOrUndefined(llmSettings?.steps_limit)) {
+  if (showStepsLimit && isNullOrUndefined(llmSettings.steps_limit)) {
     updates.push([PROMPT_PAYLOAD_KEY.stepsLimit, DEFAULT_STEPS_LIMIT]);
   }
   return updates;

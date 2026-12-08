@@ -92,6 +92,9 @@ func selectableCatalogModels(items []configurationapp.CurrentModelCatalogItem, p
 				own[item.Name] = item
 			}
 		case publicProjectID:
+			if !item.Shared {
+				continue
+			}
 			if _, set := public[item.Name]; !set {
 				public[item.Name] = item
 			}

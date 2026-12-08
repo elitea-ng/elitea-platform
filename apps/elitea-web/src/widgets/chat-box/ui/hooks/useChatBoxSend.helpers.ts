@@ -14,12 +14,7 @@ export type UploadAttachmentsOutcome = Awaited<ReturnType<UploadAttachments>>;
 
 /** The conversation-lifecycle and attachment-upload slices `useChatBoxSend` adapts. */
 export interface SendDeps {
-  readonly createConversation: (input: {
-    name: string;
-    isPrivate: boolean;
-    participants?: readonly unknown[];
-    meta?: Readonly<Record<string, unknown>>;
-  }) => Promise<{ readonly id?: string | number; readonly uuid?: string } | undefined>;
+  readonly createConversation: (input: { name: string; isPrivate: boolean; participants?: readonly unknown[]; meta?: Readonly<Record<string, unknown>> }) => Promise<{ readonly id?: string | number; readonly uuid?: string } | undefined>;
   readonly uploadAttachments: (input: UploadAttachmentsParams) => Promise<UploadAttachmentsOutcome>;
 }
 
@@ -40,12 +35,7 @@ export interface ChatStreamContextSource {
 /** Builds the participant identity consumed by the stream reducer. */
 export function buildChatStreamContext(params: ChatStreamContextSource): ChatStreamContext {
   const participantId = params.target?.participantId;
-  return {
-    ...(participantId !== undefined ? { participantId: String(participantId) } : {}),
-    ...(params.userName !== undefined ? { name: params.userName } : {}),
-    ...(params.userAvatar !== undefined ? { avatar: params.userAvatar } : {}),
-    ...(params.participants !== undefined ? { participants: params.participants as ChatStreamContext['participants'] } : {}),
-  };
+  return { ...(participantId !== undefined ? { participantId: String(participantId) } : {}), ...(params.userName !== undefined ? { name: params.userName } : {}), ...(params.userAvatar !== undefined ? { avatar: params.userAvatar } : {}), ...(params.participants !== undefined ? { participants: params.participants as ChatStreamContext['participants'] } : {}) };
 }
 
 function participantEntityName(participant: unknown): string {
@@ -81,11 +71,19 @@ function stripIncompatibleModelParams(settings: Readonly<Record<string, unknown>
   return rest;
 }
 
+function hasCrossProjectModel(availableModels: readonly SendModelCandidate[], configuredName: string, configuredProject: unknown): boolean {
+  if (configuredProject == null) return false;
+  return !availableModels.some((m) => m.name === configuredName && matchesCandidateProject(m.project_id, configuredProject))
+    && availableModels.some((m) => m.name === configuredName);
+}
+
 /** Picker settings own the model identity; falls back when the saved model is retired. */
 export function resolveSendModelName(settings: Readonly<Record<string, unknown>> | undefined, fallbackName: string | undefined, availableModels?: readonly SendModelCandidate[]): string | undefined {
   const configuredName = settings?.['model_name'];
   if (typeof configuredName !== 'string' || !configuredName) return fallbackName;
-  return availableModels && !availableModels.some((m) => m.name === configuredName) ? fallbackName : configuredName;
+  if (!availableModels || availableModels.length === 0) return configuredName;
+  if (hasCrossProjectModel(availableModels, configuredName, settings?.['model_project_id'])) return configuredName;
+  return availableModels.some((m) => m.name === configuredName) ? configuredName : fallbackName;
 }
 
 /**
@@ -99,14 +97,21 @@ function matchesCandidateProject(candidateProject: string | number | undefined, 
   return String(candidateProject) === String(configuredProject);
 }
 
+function fallbackRetiredSendSettings(settings: Readonly<Record<string, unknown>>, model: SendSelectedModel | null | undefined): Readonly<Record<string, unknown>> | undefined {
+  const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
+  if (model?.name === undefined) return cleaned;
+  const { model_project_id: _staleProject, integration_uid: _uid, ...rest } = cleaned ?? {};
+  return withModelProject({ ...rest, model_name: model.name }, Number(model.projectId));
+}
+
 function resolveConfiguredSendLlmSettings(settings: Readonly<Record<string, unknown>>, configuredName: string, model: SendSelectedModel | null | undefined, configuredModelProjectId: number | undefined, availableModels: readonly SendModelCandidate[]): Readonly<Record<string, unknown>> | undefined {
+  if (availableModels.length === 0) return settings['model_project_id'] == null ? withModelProject(settings, configuredModelProjectId) : settings;
   const configuredProject = settings['model_project_id'];
-  const matched = availableModels.find((m) => m.name === configuredName && matchesCandidateProject(m.project_id, configuredProject)) ?? availableModels.find((m) => m.name === configuredName);
+  const matched = configuredProject != null
+    ? availableModels.find((m) => m.name === configuredName && matchesCandidateProject(m.project_id, configuredProject))
+    : availableModels.find((m) => m.name === configuredName);
   if (!matched) {
-    const cleaned = stripIncompatibleModelParams(settings, model?.supportsReasoning);
-    if (model?.name === undefined) return cleaned;
-    const { model_project_id: _staleProject, ...rest } = cleaned ?? {};
-    return withModelProject({ ...rest, model_name: model.name }, Number(model.projectId));
+    return hasCrossProjectModel(availableModels, configuredName, configuredProject) ? settings : fallbackRetiredSendSettings(settings, model);
   }
   const cleaned = stripIncompatibleModelParams(settings, matched.supports_reasoning);
   return cleaned?.['model_project_id'] == null ? withModelProject(cleaned, configuredModelProjectId ?? Number(matched.project_id)) : cleaned;
@@ -290,19 +295,7 @@ function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
   return base;
 }
 
-export function buildRegenerateBody(params: {
-  readonly mcpTokens?: Readonly<Record<string, unknown>>;
-  readonly conversationUuid: string;
-  readonly projectId: string | undefined;
-  readonly responseMessageId: string;
-  readonly questionId: string;
-  readonly question: string;
-  readonly llmSettings: Readonly<Record<string, unknown>> | undefined;
-  readonly modelName: string | undefined;
-  readonly isApplicationTurn: boolean;
-  readonly participantId: number | undefined;
-  readonly updatedItems?: readonly unknown[] | undefined;
-}): Record<string, unknown> | undefined {
+export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Record<string, unknown>>; readonly conversationUuid: string; readonly projectId: string | undefined; readonly responseMessageId: string; readonly questionId: string; readonly question: string; readonly llmSettings: Readonly<Record<string, unknown>> | undefined; readonly modelName: string | undefined; readonly isApplicationTurn: boolean; readonly participantId: number | undefined; readonly updatedItems?: readonly unknown[] | undefined }): Record<string, unknown> | undefined {
   // THE TEXT THIS REGENERATION RUNS FROM. An edited question runs from the
   // text the user just typed, not from the question the transcript still
   // holds (issue 980); a retry runs from the stored one. Reading it off the

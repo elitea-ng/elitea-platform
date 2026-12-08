@@ -436,8 +436,12 @@ func currentAdhocSnapshot(
 	for key, value := range rawBase {
 		merged[key] = value
 	}
-	if overrideSuppliesValidModel && overrideModel != baseModel && !overrideSetsProject {
-		delete(merged, "model_project_id")
+	if overrideSuppliesValidModel && overrideModel != baseModel {
+		delete(merged, "temperature")
+		delete(merged, "reasoning_effort")
+		if !overrideSetsProject {
+			delete(merged, "model_project_id")
+		}
 	}
 	for key, value := range rawOverride {
 		fromOverride[key] = true

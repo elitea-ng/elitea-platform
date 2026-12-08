@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"log/slog"
 	"math"
+	"regexp"
 	"strings"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
+
+var summaryReasoningSeriesPattern = regexp.MustCompile(`(^|[/.:_ -])o[134]($|[/.:_ -])`)
 
 // freezeCurrentSummaryModel replaces authored snapshots with catalogue authority.
 // An absent selection retains the worker's isolated same-model summarizer.
@@ -43,6 +46,9 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 	if requested["model_name"] != nil && !hasNameStr {
 		return UnsupportedStartRefused(RefusalInvalidSummarySettings)
 	}
+	if requested["model_project_id"] != nil && !ownerSet {
+		return UnsupportedStartRefused(RefusalInvalidSummarySettings)
+	}
 	if hasNameStr && name == "" {
 		// Incomplete cleared UI selection (e.g. {"model_name":"","model_project_id":1}):
 		// check foreign tenant isolation first, then treat model identity as unset.
@@ -63,8 +69,6 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 		}
 		name, _ = settings["model_name"].(string)
 		owner, ownerSet = positiveCurrentAgentJSONInteger(settings["model_project_id"])
-	} else if requested["model_project_id"] != nil && !ownerSet {
-		return UnsupportedStartRefused(RefusalInvalidSummarySettings)
 	}
 	selected, fellBack, err := resolveAuthorizedSummaryCatalogItem(
 		projectID, service.publicProjectID, catalog, name, owner, ownerSet, userDefault,
@@ -96,7 +100,7 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 		}
 		temperature = &parsed
 	}
-	if fellBack && summaryFallbackRefusesTemperature(selected) {
+	if isSamplingRestrictedSummaryModel(selected.Name) || (fellBack && summaryFallbackRefusesTemperature(selected)) {
 		temperature = nil
 	}
 	model, err := frozenCatalogModel(selected, limits, output, temperature)
@@ -146,23 +150,36 @@ func resolveAuthorizedSummaryCatalogItem(
 	return fallback, true, nil
 }
 
-// summaryFallbackRefusesTemperature reports whether falling back to selected
-// must strip an inherited temperature from the retired summary selection.
-func summaryFallbackRefusesTemperature(selected configurationapp.CurrentModelCatalogItem) bool {
-	if selected.SupportsReasoning != nil && *selected.SupportsReasoning {
-		if control := currentModelReasoningControl(selected); control != configurationapp.ReasoningControlFixedOff {
-			return true
-		}
+func isSamplingRestrictedSummaryModel(modelName string) bool {
+	lower := strings.ToLower(strings.TrimSpace(modelName))
+	if lower == "" || strings.Contains(lower, "gpt-5-chat") || strings.Contains(lower, "gpt-6-chat") {
+		return false
 	}
-	lower := strings.ToLower(strings.TrimSpace(selected.Name))
+	if summaryReasoningSeriesPattern.MatchString(lower) {
+		return true
+	}
 	for _, token := range []string{
-		"gpt-6", "gpt-5", "o1", "o3", "o4",
+		"gpt-6", "gpt-5",
 		"sonnet-5", "sonnet_5", "opus-5", "opus_5",
 		"opus-4-7", "opus_4_7", "opus-4.7",
 		"opus-4-8", "opus_4_8", "opus-4.8",
 		"fable-5", "fable_5", "mythos-5", "mythos_5", "mythos-preview", "mythos_preview",
 	} {
-		if strings.Contains(lower, token) && !strings.Contains(lower, "gpt-5-chat") && !strings.Contains(lower, "gpt-6-chat") {
+		if strings.Contains(lower, token) {
+			return true
+		}
+	}
+	return false
+}
+
+// summaryFallbackRefusesTemperature reports whether falling back to selected
+// must strip an inherited temperature from the retired summary selection.
+func summaryFallbackRefusesTemperature(selected configurationapp.CurrentModelCatalogItem) bool {
+	if isSamplingRestrictedSummaryModel(selected.Name) {
+		return true
+	}
+	if selected.SupportsReasoning != nil && *selected.SupportsReasoning {
+		if control := currentModelReasoningControl(selected); control != configurationapp.ReasoningControlFixedOff {
 			return true
 		}
 	}
@@ -189,22 +206,30 @@ func revalidateSummaryModelSnapshot(
 	owner, ownerSet := positiveCurrentAgentJSONInteger(settings["model_project_id"])
 	if selected, found := selectCurrentAgentModel(catalog.Items, name, owner, ownerSet, projectID, publicProjectID); found {
 		maxTokens, hasMax := positiveCurrentAgentJSONInteger(settings["max_tokens"])
-		if !hasMax || selected.MaxOutputTokens == nil || *selected.MaxOutputTokens <= 0 || maxTokens <= int64(*selected.MaxOutputTokens) {
+		needsClamp := hasMax && selected.MaxOutputTokens != nil && *selected.MaxOutputTokens > 0 && maxTokens > int64(*selected.MaxOutputTokens)
+		stripTemp := isSamplingRestrictedSummaryModel(selected.Name) && settings["temperature"] != nil
+		if !needsClamp && !stripTemp {
 			return current, nil
 		}
 		limits, err := catalogModelLimits(selected)
 		if err != nil {
 			return nil, err
 		}
+		output := defaultFrozenModelOutput(limits)
+		if hasMax && maxTokens <= math.MaxInt32 {
+			output = min(maxTokens, int64(limits.MaxOutputTokens))
+		}
 		var temperature *float64
-		if value := settings["temperature"]; value != nil {
-			encoded, encErr := json.Marshal(value)
-			var parsed float64
-			if encErr == nil && json.Unmarshal(encoded, &parsed) == nil && parsed >= 0 && parsed <= 1 {
-				temperature = &parsed
+		if !isSamplingRestrictedSummaryModel(selected.Name) {
+			if value := settings["temperature"]; value != nil {
+				encoded, encErr := json.Marshal(value)
+				var parsed float64
+				if encErr == nil && json.Unmarshal(encoded, &parsed) == nil && parsed >= 0 && parsed <= 1 {
+					temperature = &parsed
+				}
 			}
 		}
-		model, err := frozenCatalogModel(selected, limits, int64(*selected.MaxOutputTokens), temperature)
+		model, err := frozenCatalogModel(selected, limits, output, temperature)
 		if err != nil {
 			return nil, UnsupportedStartRefused(RefusalInvalidSummarySettings)
 		}

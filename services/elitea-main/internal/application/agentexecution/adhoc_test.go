@@ -267,4 +267,27 @@ func TestCurrentAdhocSnapshotMergeAndValidationResilience(t *testing.T) {
 			t.Fatalf("expected RefusalInvalidLLMSettings, got err=%v reasons=%v", err, UnsupportedReasons(err))
 		}
 	})
+
+	t.Run("switching model via turn override clears inherited temperature and reasoning_effort unless overridden", func(t *testing.T) {
+		target := CurrentAdhocTarget{
+			LLMSettings:      json.RawMessage(`{"model_name":"gpt-4o","model_project_id":1,"temperature":0.6,"reasoning_effort":"high"}`),
+			Tools:            json.RawMessage(`[]`),
+			ConversationMeta: json.RawMessage(`{}`),
+		}
+		encoded, err := currentAdhocSnapshot(json.RawMessage(`{"model_name":"claude-sonnet-5","reasoning_effort":"off"}`), target)
+		if err != nil {
+			t.Fatalf("currentAdhocSnapshot() model-switch error = %v", err)
+		}
+		var snapshot map[string]any
+		if err := json.Unmarshal(encoded, &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		settings := snapshot["llm_settings"].(map[string]any)
+		if settings["model_name"] != "claude-sonnet-5" || settings["reasoning_effort"] != "off" {
+			t.Fatalf("unexpected settings after model switch: %v", settings)
+		}
+		if _, hasTemp := settings["temperature"]; hasTemp {
+			t.Fatalf("stale inherited temperature must be cleared on model switch, got %v", settings["temperature"])
+		}
+	})
 }

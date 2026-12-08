@@ -61,12 +61,30 @@ func (service *CurrentApplicationStartService) freezeAdmitted(
 	request CurrentApplicationVersionFreezeRequest,
 	applicationID int64,
 ) (json.RawMessage, error) {
-	frozen, err := service.freezer.FreezeCurrentApplicationVersion(ctx, request)
+	frozen, _, err := service.freezeAdmittedWithFallback(ctx, request, applicationID)
+	return frozen, err
+}
+
+func (service *CurrentApplicationStartService) freezeAdmittedWithFallback(
+	ctx context.Context,
+	request CurrentApplicationVersionFreezeRequest,
+	applicationID int64,
+) (json.RawMessage, bool, error) {
+	var (
+		frozen   json.RawMessage
+		fellBack bool
+		err      error
+	)
+	if fallbackFreezer, ok := service.freezer.(CurrentApplicationVersionFallbackFreezer); ok {
+		frozen, fellBack, err = fallbackFreezer.FreezeCurrentApplicationVersionWithFallback(ctx, request)
+	} else {
+		frozen, err = service.freezer.FreezeCurrentApplicationVersion(ctx, request)
+	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if service.pipelineApproval == nil {
-		return frozen, nil
+		return frozen, fellBack, nil
 	}
 	err = service.pipelineApproval.AdmitPipeline(
 		ctx, int64(request.ProjectID), applicationID, frozen,
@@ -74,11 +92,11 @@ func (service *CurrentApplicationStartService) freezeAdmitted(
 	)
 	if err != nil {
 		if approvalpolicy.Refusal(err) != nil {
-			return nil, unsupportedStartBecause("pipeline refused by the approval policy", err)
+			return nil, false, unsupportedStartBecause("pipeline refused by the approval policy", err)
 		}
-		return nil, err
+		return nil, false, err
 	}
-	return frozen, nil
+	return frozen, fellBack, nil
 }
 
 // pipelineChildVersions reads and freezes one saved child for the check, as

@@ -212,7 +212,7 @@ describe('useChatModelSettings', () => {
 
     await waitFor(() => expect(result.current.settings['model_name']).toBe('global.openai.gpt-6-luna'));
     expect(result.current.settings['model_project_id']).toBe(1);
-    expect(result.current.settings).not.toHaveProperty('temperature');
+    expect(result.current.settings['temperature']).toBeNull();
   });
 
   it('surfaces HTTP 400 errors and reconciles local state instead of silently swallowing failures', async () => {

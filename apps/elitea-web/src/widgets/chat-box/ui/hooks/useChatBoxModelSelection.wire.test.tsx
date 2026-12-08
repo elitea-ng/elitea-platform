@@ -123,7 +123,7 @@ describe('model selection with the Main catalogue wire shape', () => {
       participants: [
         { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {} },
         { id: 2, entity_name: 'dummy', entity_meta: {}, entity_settings: {
-          llm_settings: { model_name: 'retired-haiku', model_project_id: 1, temperature: 0.6 },
+          llm_settings: { model_name: 'retired-haiku', model_project_id: 1, temperature: 0.6, integration_uid: 'legacy-uid' },
         } },
       ],
     };
@@ -135,5 +135,11 @@ describe('model selection with the Main catalogue wire shape', () => {
     }, { wrapper });
 
     await waitFor(() => expect(result.current.selectedLlmModel?.name).toBe('global.openai.gpt-6-luna'));
+    expect(result.current.effectiveLlmSettings).toMatchObject({
+      model_name: 'global.openai.gpt-6-luna',
+      model_project_id: 1,
+    });
+    expect(result.current.effectiveLlmSettings).not.toHaveProperty('temperature');
+    expect(result.current.effectiveLlmSettings).not.toHaveProperty('integration_uid');
   });
 });

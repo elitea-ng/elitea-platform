@@ -168,12 +168,17 @@ func TestAdhocContinuationRejectsUnavailableFrozenModel(t *testing.T) {
 func TestContinuationModelSelectionRejectsCatalogFallback(t *testing.T) {
 	original := json.RawMessage(`{"model_name":"original","model_project_id":7}`)
 	for _, frozen := range []string{`{"llm_settings":{"model_name":"default","model_project_id":7}}`, `{"llm_settings":{"model_name":"original","model_project_id":8}}`} {
-		err := validateContinuationModelSelection(original, json.RawMessage(frozen))
+		err := validateContinuationModelSelection(original, json.RawMessage(frozen), false)
 		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalContinuationMismatch)) {
 			t.Fatalf("different model accepted or untyped: %v", err)
 		}
 	}
-	if err := validateContinuationModelSelection(original, json.RawMessage(`{"llm_settings":{"model_name":"default","model_project_id":1},"model_fallback":true}`)); err != nil {
+	// Forged JSON model_fallback field must not bypass continuation validation when out-of-band flag is false.
+	err := validateContinuationModelSelection(original, json.RawMessage(`{"llm_settings":{"model_name":"default","model_project_id":1},"model_fallback":true}`), false)
+	if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalContinuationMismatch)) {
+		t.Fatalf("forged JSON model_fallback accepted: %v", err)
+	}
+	if err := validateContinuationModelSelection(original, json.RawMessage(`{"llm_settings":{"model_name":"default","model_project_id":1}}`), true); err != nil {
 		t.Fatalf("authorized catalog fallback rejected: %v", err)
 	}
 }

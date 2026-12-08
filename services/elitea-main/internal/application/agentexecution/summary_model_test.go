@@ -17,7 +17,7 @@ func summaryFreezer(t *testing.T) (*CurrentApplicationToolSnapshotService, *curr
 	models := currentAgentModelCatalogForTest(true)
 	compatible, reasoning := false, false
 	models.response.Items = append(models.response.Items, configurationapp.CurrentModelCatalogItem{
-		Name: "claude-summary", ProjectID: 1, OpenAICompatible: &compatible, SupportsReasoning: &reasoning,
+		Name: "claude-summary", ProjectID: 1, Shared: true, OpenAICompatible: &compatible, SupportsReasoning: &reasoning,
 		ContextWindow: ptrModelLimit(32000), MaxOutputTokens: ptrModelLimit(4000), MaxInputTokens: ptrModelLimit(28000),
 	})
 	service, err := NewCurrentApplicationToolSnapshotService(
@@ -368,6 +368,79 @@ func TestSummaryModelResilienceFallbackClampingAndTenantIsolation(t *testing.T) 
 		}))
 		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalForeignProject)) {
 			t.Fatalf("expected RefusalForeignProject, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
+
+	t.Run("invalid non-positive model_project_id with empty model_name emits RefusalInvalidSummarySettings", func(t *testing.T) {
+		service, _ := summaryFreezer(t)
+		_, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "", "model_project_id": 0,
+		}))
+		if !slices.Contains(UnsupportedReasons(err), StartRefusalSentence(RefusalInvalidSummarySettings)) {
+			t.Fatalf("expected RefusalInvalidSummarySettings, got err=%v reasons=%v", err, UnsupportedReasons(err))
+		}
+	})
+
+	t.Run("sampling-restricted detection anchors o1/o3/o4 and strips temperature unconditionally", func(t *testing.T) {
+		for _, unrestricted := range []string{"gpt-4o-pro1", "audio3-preview", "turbo4-fast", "gpt-5-chat"} {
+			if isSamplingRestrictedSummaryModel(unrestricted) {
+				t.Fatalf("model %q falsely matched sampling restriction", unrestricted)
+			}
+		}
+		for _, restricted := range []string{"o1", "o3-mini", "openai/o4-mini", "azure.o3-pro", "claude-sonnet-5", "global.openai.gpt-6-luna"} {
+			if !isSamplingRestrictedSummaryModel(restricted) {
+				t.Fatalf("model %q failed to match sampling restriction", restricted)
+			}
+		}
+
+		// Live sampling-restricted summary model (!fellBack) must also strip temperature.
+		service, models := summaryFreezer(t)
+		models.response.Items = append(models.response.Items, configurationapp.CurrentModelCatalogItem{
+			Name: "claude-sonnet-5", ProjectID: 1, Shared: true,
+			ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+		})
+		raw, err := service.FreezeCurrentApplicationVersion(context.Background(), summaryFreezeRequest(map[string]any{
+			"model_name": "claude-sonnet-5", "model_project_id": 1, "temperature": 0.4,
+		}))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		version, err := decodeCurrentApplicationVersion(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		summary, err := currentFrozenSummaryModel(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var settings map[string]any
+		if err := json.Unmarshal(summary.LlmSettings, &settings); err != nil {
+			t.Fatal(err)
+		}
+		if settings["temperature"] != nil {
+			t.Fatalf("expected temperature stripped on non-fallback sampling-restricted summary model, got %v", settings["temperature"])
+		}
+
+		// revalidateSummaryModelSnapshot must strip temperature even when max_tokens is within limit.
+		catalog := configurationapp.CurrentModelCatalogResponse{
+			Items: []configurationapp.CurrentModelCatalogItem{{
+				Name: "claude-sonnet-5", ProjectID: 1, Shared: true,
+				ContextWindow: ptrModelLimit(64000), MaxOutputTokens: ptrModelLimit(8192),
+			}},
+		}
+		revalidated, err := revalidateSummaryModelSnapshot(7, 1, catalog, &runtimev1.SummaryModelSnapshotV1{
+			LlmSettings:        []byte(`{"model_name":"claude-sonnet-5","model_project_id":1,"max_tokens":4096,"temperature":0.5}`),
+			ModelContextLimits: &runtimev1.ModelContextLimitsV1{ContextWindowTokens: 64000, MaxOutputTokens: 8192},
+		}, nil)
+		if err != nil {
+			t.Fatalf("revalidateSummaryModelSnapshot error = %v", err)
+		}
+		var revSettings map[string]any
+		if err := json.Unmarshal(revalidated.LlmSettings, &revSettings); err != nil {
+			t.Fatal(err)
+		}
+		if revSettings["temperature"] != nil {
+			t.Fatalf("expected temperature stripped during summary snapshot revalidation, got %v", revSettings["temperature"])
 		}
 	})
 }

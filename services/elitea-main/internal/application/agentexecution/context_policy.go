@@ -172,17 +172,16 @@ func continuationAdhocSettings(policy *FrozenContextPolicy) (json.RawMessage, er
 	return encoded, nil
 }
 
-func validateContinuationModelSelection(selected, frozen json.RawMessage) error {
+func validateContinuationModelSelection(selected, frozen json.RawMessage, modelFallback bool) error {
+	if modelFallback {
+		return nil
+	}
 	var original map[string]json.RawMessage
 	var snapshot struct {
-		Settings      map[string]json.RawMessage `json:"llm_settings"`
-		ModelFallback bool                       `json:"model_fallback"`
+		Settings map[string]json.RawMessage `json:"llm_settings"`
 	}
 	if json.Unmarshal(selected, &original) != nil || json.Unmarshal(frozen, &snapshot) != nil {
 		return UnsupportedStartRefused(RefusalContinuationMismatch)
-	}
-	if snapshot.ModelFallback {
-		return nil
 	}
 	for _, key := range []string{"model_name", "model_project_id"} {
 		if value, ok := original[key]; ok && !bytes.Equal(bytes.TrimSpace(value), bytes.TrimSpace(snapshot.Settings[key])) {

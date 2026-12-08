@@ -127,3 +127,124 @@ func TestPostgresDiagnoseFailureLeavesTheTransactionUsable(t *testing.T) {
 		t.Fatalf("the transaction is aborted after a failed diagnosis: %v", err)
 	}
 }
+
+func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedCurrentAgentContinuationSchema(t, pool)
+
+	const (
+		adhocConversation   = "10000000-0000-4000-8000-000000000032"
+		unknownConversation = "10000000-0000-4000-8000-0000000000fe"
+		questionID          = "20000000-0000-4000-8000-000000000041"
+		responseID          = "40000000-0000-4000-8000-000000000041"
+		unknownResponse     = "40000000-0000-4000-8000-0000000000fe"
+	)
+
+	t.Run("adhoc non-participant matches missing conversation refusal", func(t *testing.T) {
+		tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(t.Context()) }()
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+			t.Fatal(err)
+		}
+
+		missingRefusal := diagnoseAdhocNoRow(
+			t.Context(), pgxExecutor{queryer: tx},
+			mustCurrentPGUUID(t, unknownConversation), 999, 23, 1, mustCurrentPGUUID(t, questionID),
+		)
+		nonParticipantRefusal := diagnoseAdhocNoRow(
+			t.Context(), pgxExecutor{queryer: tx},
+			mustCurrentPGUUID(t, adhocConversation), 999, 23, 1, mustCurrentPGUUID(t, questionID),
+		)
+		if missingRefusal.Error() != nonParticipantRefusal.Error() {
+			t.Fatalf("non-participant refusal %q differs from missing refusal %q", nonParticipantRefusal, missingRefusal)
+		}
+		if !strings.Contains(nonParticipantRefusal.Error(), "does not exist in this project") {
+			t.Fatalf("unexpected refusal %q", nonParticipantRefusal)
+		}
+	})
+
+	t.Run("adhoc support_assistant_context exempted from context_message refusal", func(t *testing.T) {
+		tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(t.Context()) }()
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `
+			INSERT INTO p_1.chat_message_group (id, uuid, conversation_id, author_participant_id)
+			VALUES (501, $1::uuid, 2, 20);
+			INSERT INTO p_1.chat_message_items (id, message_group_id, item_type)
+			VALUES (601, 501, 'context_message');
+			INSERT INTO p_1.chat_messages_context (id, context_type, context_data)
+			VALUES (601, 'support_assistant_context', '{"user_id":"11","project_id":"1"}'::jsonb);
+		`, questionID); err != nil {
+			t.Fatal(err)
+		}
+
+		refusal := diagnoseAdhocNoRow(
+			t.Context(), pgxExecutor{queryer: tx},
+			mustCurrentPGUUID(t, adhocConversation), 11, 23, 1, mustCurrentPGUUID(t, questionID),
+		)
+		if strings.Contains(strings.Join(agentexecutionapp.UnsupportedReasons(refusal), " "), "context message") {
+			t.Fatalf("support_assistant_context should be exempted, got %v", refusal)
+		}
+	})
+
+	t.Run("regeneration non-participant matches missing response and malformed project_id does not fail cast", func(t *testing.T) {
+		tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(t.Context()) }()
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+			t.Fatal(err)
+		}
+		// Seed a response whose question is missing and author is non-numeric foreign project_id,
+		// so a non-participant before the fix would have learned question_missing / participant_not_agent.
+		if _, err := tx.Exec(t.Context(), `
+			INSERT INTO p_1.chat_message_group (id, uuid, conversation_id, reply_to_id, author_participant_id)
+			VALUES (701, $1::uuid, 1, NULL, 21);
+		`, responseID); err != nil {
+			t.Fatal(err)
+		}
+
+		missingRefusal := diagnoseRegenerationNoRow(
+			t.Context(), pgxExecutor{queryer: tx},
+			mustCurrentPGUUID(t, unknownResponse), 999, 1,
+		)
+		nonParticipantRefusal := diagnoseRegenerationNoRow(
+			t.Context(), pgxExecutor{queryer: tx},
+			mustCurrentPGUUID(t, responseID), 999, 1,
+		)
+		if missingRefusal.Error() != nonParticipantRefusal.Error() {
+			t.Fatalf("non-participant regen refusal %q differs from missing refusal %q", nonParticipantRefusal, missingRefusal)
+		}
+
+		// Participant calling with question present + non-numeric rp.entity_meta->>'project_id' should yield foreign_project cleanly.
+		if _, err := tx.Exec(t.Context(), `
+			INSERT INTO p_1.chat_message_group (id, uuid, conversation_id, author_participant_id)
+			VALUES (700, $1::uuid, 1, 20);
+			INSERT INTO p_1.chat_message_items (id, message_group_id, item_type)
+			VALUES (800, 700, 'text_message');
+			INSERT INTO p_1.chat_messages_text (id, content)
+			VALUES (800, 'hi');
+			UPDATE p_1.chat_message_group SET reply_to_id = 700 WHERE id = 701;
+			UPDATE p_1.chat_participants SET entity_meta = '{"id":31,"project_id":"not-a-number"}'::jsonb WHERE id = 21;
+		`, questionID); err != nil {
+			t.Fatal(err)
+		}
+		foreignRefusal := diagnoseRegenerationNoRow(
+			t.Context(), pgxExecutor{queryer: tx},
+			mustCurrentPGUUID(t, responseID), 11, 1,
+		)
+		reasons := agentexecutionapp.UnsupportedReasons(foreignRefusal)
+		if len(reasons) != 1 || !strings.Contains(reasons[0], "belongs to another project") {
+			t.Fatalf("expected foreign_project refusal, got %q", reasons)
+		}
+	})
+}

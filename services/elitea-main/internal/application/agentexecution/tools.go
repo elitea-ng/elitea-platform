@@ -38,6 +38,16 @@ type CurrentApplicationVersionFreezer interface {
 	) (json.RawMessage, error)
 }
 
+// CurrentApplicationVersionFallbackFreezer returns an out-of-band boolean
+// reporting whether the root agent's retired model fell back to an authorized
+// catalog model, avoiding synthetic wire fields in frozen version JSON.
+type CurrentApplicationVersionFallbackFreezer interface {
+	FreezeCurrentApplicationVersionWithFallback(
+		context.Context,
+		CurrentApplicationVersionFreezeRequest,
+	) (json.RawMessage, bool, error)
+}
+
 type CurrentApplicationVersionFreezeRequest struct {
 	ProjectID      int32
 	ActorUserID    int32
@@ -235,25 +245,36 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 	ctx context.Context,
 	request CurrentApplicationVersionFreezeRequest,
 ) (json.RawMessage, error) {
+	encoded, _, err := service.FreezeCurrentApplicationVersionWithFallback(ctx, request)
+	return encoded, err
+}
+
+// FreezeCurrentApplicationVersionWithFallback freezes the application version
+// and reports out-of-band whether the root model fell back to a replacement
+// catalog entry.
+func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVersionWithFallback(
+	ctx context.Context,
+	request CurrentApplicationVersionFreezeRequest,
+) (json.RawMessage, bool, error) {
 	if service == nil || service.settings == nil || service.names == nil || service.models == nil ||
 		service.guardrails == nil || service.projectContext == nil ||
 		service.publicProjectID <= 0 || ctx == nil ||
 		request.ProjectID <= 0 || request.ActorUserID <= 0 ||
 		!validJSONObject(request.VersionDetails) {
-		return nil, unsupportedStart("freeze dependencies or request identity are invalid")
+		return nil, false, unsupportedStart("freeze dependencies or request identity are invalid")
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	version, err := decodeCurrentApplicationVersion(request.VersionDetails)
 	if err != nil {
-		return nil, unsupportedStartBecause("version details are not one decodable JSON object", err)
+		return nil, false, unsupportedStartBecause("version details are not one decodable JSON object", err)
 	}
 	if settings, ok := version["llm_settings"].(map[string]any); !ok || settings == nil {
 		// Checked before the catalogue read, so a turn that can never run
 		// says why and costs no catalogue round trip.
-		return nil, unsupportedStartBecause("model resolution", UnsupportedStartRefused(RefusalInvalidLLMSettings))
+		return nil, false, unsupportedStartBecause("model resolution", UnsupportedStartRefused(RefusalInvalidLLMSettings))
 	}
 	// One catalogue read serves the agent's model, the summary model and
 	// the sub-agent models (#1936): the three used to read it apiece.
@@ -263,30 +284,44 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 	})
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, contextErr
+			return nil, false, contextErr
 		}
-		return nil, unsupportedStartBecause("model resolution", err)
+		return nil, false, unsupportedStartBecause("model resolution", err)
 	}
-	if err := service.resolveCurrentAgentModel(ctx, request.ProjectID, catalog, version); err != nil {
+	fellBack, err := service.resolveCurrentAgentModel(ctx, request.ProjectID, catalog, version)
+	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, contextErr
+			return nil, false, contextErr
 		}
-		return nil, unsupportedStartBecause("model resolution", err)
+		return nil, false, unsupportedStartBecause("model resolution", err)
 	}
 	if err := service.freezeCurrentSummaryModel(request.ProjectID, catalog, request.SummaryLLMSettings, request.DefaultSummaryLLMSettings, version); err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, contextErr
+			return nil, false, contextErr
 		}
-		return nil, unsupportedStartBecause("summary model resolution", err)
+		return nil, false, unsupportedStartBecause("summary model resolution", err)
 	}
 	if err := service.freezeSubagentModels(request.ProjectID, catalog, request.InternalTools, version); err != nil {
-		return nil, unsupportedStartBecause("sub-agent model resolution", err)
+		return nil, false, unsupportedStartBecause("sub-agent model resolution", err)
 	}
 	normalizeCurrentAgentRuntimeProfile(ctx, version, request.ProjectID)
 	tools, ok := version["tools"].([]any)
 	if !ok {
-		return nil, unsupportedStart("version tools is not an array")
+		return nil, false, unsupportedStart("version tools is not an array")
 	}
+	encoded, err := service.finishFreezeCurrentApplicationVersion(ctx, request, version, tools)
+	if err != nil {
+		return nil, false, err
+	}
+	return encoded, fellBack, nil
+}
+
+func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplicationVersion(
+	ctx context.Context,
+	request CurrentApplicationVersionFreezeRequest,
+	version map[string]any,
+	tools []any,
+) (json.RawMessage, error) {
 
 	// The guardrails policy is resolved ONCE, before the walk, and a failed read
 	// fails the whole freeze.
@@ -763,11 +798,11 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	projectID int32,
 	catalog configurationapp.CurrentModelCatalogResponse,
 	version map[string]any,
-) error {
+) (bool, error) {
 	delete(version, "model_fallback")
 	settings, ok := version["llm_settings"].(map[string]any)
 	if !ok || settings == nil {
-		return UnsupportedStartRefused(RefusalInvalidLLMSettings)
+		return false, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
 	// This is Configurations-owned metadata. A stored or caller-projected value
 	// must never select the SDK model client implementation.
@@ -785,10 +820,9 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	if !found {
 		selected, found = fallbackTaskCatalogModel(catalog, projectID, service.publicProjectID)
 		if !found {
-			return UnsupportedStartRefused(RefusalModelUnavailable)
+			return false, UnsupportedStartRefused(RefusalModelUnavailable)
 		}
 		fellBack = true
-		version["model_fallback"] = true
 		settings["model_name"] = selected.Name
 		settings["model_project_id"] = int64(selected.ProjectID)
 		normalizeCurrentAgentModelFamily(settings, selected)
@@ -808,9 +842,9 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	if value, exists := settings["max_tokens"]; exists && value != nil {
 		maxTokens, valid := currentAgentJSONInteger(value)
 		if !valid || maxTokens == 0 || maxTokens < -1 || maxTokens > math.MaxInt32 {
-			return UnsupportedStartRefused(RefusalInvalidLLMSettings)
+			return false, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 		}
-		if fellBack && maxTokens > 0 && selected.MaxOutputTokens != nil &&
+		if maxTokens > 0 && selected.MaxOutputTokens != nil &&
 			*selected.MaxOutputTokens > 0 && maxTokens > int64(*selected.MaxOutputTokens) {
 			maxTokens = int64(*selected.MaxOutputTokens)
 		}
@@ -822,7 +856,7 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 		if maxTokens == -1 && nativeAnthropic {
 			if selected.MaxOutputTokens == nil || *selected.MaxOutputTokens <= 0 ||
 				*selected.MaxOutputTokens > math.MaxInt32 {
-				return UnsupportedStartRefused(RefusalModelUnavailable)
+				return false, UnsupportedStartRefused(RefusalModelUnavailable)
 			}
 			maxTokens = int64(*selected.MaxOutputTokens)
 			// Preserve Auto for runtimes that budget each provider request.
@@ -833,10 +867,13 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	}
 	settings["openai_compatible"] = compatible
 	if err := freezeCurrentModelReasoning(ctx, version, settings, selected); err != nil {
-		return err
+		return false, err
 	}
 	version["llm_settings"] = settings
-	return freezeCurrentModelContextLimits(version, selected)
+	if err := freezeCurrentModelContextLimits(version, selected); err != nil {
+		return false, err
+	}
+	return fellBack, nil
 }
 
 // RevalidateSummaryModel re-checks a previously frozen summary snapshot against
@@ -879,7 +916,8 @@ func fallbackTaskCatalogModel(
 		}
 	}
 	for _, item := range catalog.Items {
-		if publicProjectID > 0 && item.ProjectID == publicProjectID && item.Shared && item.Default {
+		if publicProjectID > 0 && item.ProjectID == publicProjectID && item.Shared && item.Default &&
+			isAuthorizedCatalogModel(item, projectID, publicProjectID) {
 			return item, true
 		}
 	}
@@ -966,7 +1004,8 @@ func selectCurrentAgentModel(
 	}
 	if modelProjectSet {
 		for _, item := range items {
-			if item.Name == name && int64(item.ProjectID) == modelProjectID {
+			if item.Name == name && int64(item.ProjectID) == modelProjectID &&
+				isAuthorizedCatalogModel(item, projectID, publicProjectID) {
 				return item, true
 			}
 		}
@@ -974,7 +1013,8 @@ func selectCurrentAgentModel(
 	}
 	for _, preferredProject := range []int32{projectID, publicProjectID} {
 		for _, item := range items {
-			if item.Name == name && item.ProjectID == preferredProject {
+			if item.Name == name && item.ProjectID == preferredProject &&
+				isAuthorizedCatalogModel(item, projectID, publicProjectID) {
 				return item, true
 			}
 		}

@@ -59,15 +59,14 @@ target AS (
 )
 SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM conversation)
-        THEN 'conversation_missing'
-    WHEN NOT EXISTS (
-        SELECT 1
-        FROM conversation AS c
-        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
-        JOIN chat_participants AS p
-          ON p.id = m.participant_id AND p.entity_name = 'user'
-         AND p.entity_meta ->> 'id' = $2::bigint::text
-    ) THEN 'caller_not_participant'
+        OR NOT EXISTS (
+            SELECT 1
+            FROM conversation AS c
+            JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+            JOIN chat_participants AS p
+              ON p.id = m.participant_id AND p.entity_name = 'user'
+             AND p.entity_meta ->> 'id' = $2::bigint::text
+        ) THEN 'conversation_missing'
     WHEN NOT EXISTS (SELECT 1 FROM target)
         THEN 'agent_not_in_conversation'
     WHEN NOT EXISTS (SELECT 1 FROM target WHERE entity_name = 'application')
@@ -149,6 +148,16 @@ SELECT CASE
         JOIN chat_message_group AS g ON g.conversation_id = c.id
         JOIN chat_message_items AS i ON i.message_group_id = g.id
         WHERE i.item_type = 'context_message'
+          AND NOT EXISTS (
+              SELECT 1
+              FROM chat_messages_context AS ctx
+              WHERE ctx.id = i.id
+                AND ctx.context_type = 'support_assistant_context'
+                AND jsonb_typeof(ctx.context_data) = 'object'
+                AND ctx.context_data ->> 'user_id' = $2::bigint::text
+                AND ctx.context_data ->> 'project_id' = ($4::integer)::text
+                AND ctx.context_data - 'user_id' - 'project_id' = '{}'::jsonb
+          )
     ) THEN 'context_message'
     ELSE 'unknown'
 END
@@ -192,15 +201,14 @@ WITH conversation AS (
 )
 SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM conversation)
-        THEN 'conversation_missing'
-    WHEN NOT EXISTS (
-        SELECT 1
-        FROM conversation AS c
-        JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
-        JOIN chat_participants AS p
-          ON p.id = m.participant_id AND p.entity_name = 'user'
-         AND p.entity_meta ->> 'id' = $2::bigint::text
-    ) THEN 'caller_not_participant'
+        OR NOT EXISTS (
+            SELECT 1
+            FROM conversation AS c
+            JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
+            JOIN chat_participants AS p
+              ON p.id = m.participant_id AND p.entity_name = 'user'
+             AND p.entity_meta ->> 'id' = $2::bigint::text
+        ) THEN 'conversation_missing'
     WHEN NOT EXISTS (
         SELECT 1
         FROM conversation AS c
@@ -290,6 +298,16 @@ SELECT CASE
         JOIN chat_message_group AS g ON g.conversation_id = c.id
         JOIN chat_message_items AS i ON i.message_group_id = g.id
         WHERE i.item_type = 'context_message'
+          AND NOT EXISTS (
+              SELECT 1
+              FROM chat_messages_context AS ctx
+              WHERE ctx.id = i.id
+                AND ctx.context_type = 'support_assistant_context'
+                AND jsonb_typeof(ctx.context_data) = 'object'
+                AND ctx.context_data ->> 'user_id' = $2::bigint::text
+                AND ctx.context_data ->> 'project_id' = ($4::integer)::text
+                AND ctx.context_data - 'user_id' - 'project_id' = '{}'::jsonb
+          )
     ) THEN 'context_message'
     ELSE 'unknown'
 END
@@ -303,7 +321,14 @@ WITH response AS (
 )
 SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM response)
-        THEN 'response_missing'
+        OR NOT EXISTS (
+            SELECT 1
+            FROM response AS r
+            JOIN chat_participant_mapping AS am ON am.conversation_id = r.conversation_id
+            JOIN chat_participants AS ap
+              ON ap.id = am.participant_id AND ap.entity_name = 'user'
+             AND ap.entity_meta ->> 'id' = $2::bigint::text
+        ) THEN 'response_missing'
     WHEN NOT EXISTS (
         SELECT 1
         FROM response AS r
@@ -316,14 +341,6 @@ SELECT CASE
         JOIN chat_participants AS rp ON rp.id = r.author_participant_id
         WHERE rp.entity_name IN ('application', 'dummy')
     ) THEN 'participant_not_agent'
-    WHEN NOT EXISTS (
-        SELECT 1
-        FROM response AS r
-        JOIN chat_participant_mapping AS am ON am.conversation_id = r.conversation_id
-        JOIN chat_participants AS ap
-          ON ap.id = am.participant_id AND ap.entity_name = 'user'
-         AND ap.entity_meta ->> 'id' = $2::bigint::text
-    ) THEN 'caller_not_participant'
     WHEN NOT EXISTS (
         SELECT 1
         FROM response AS r
@@ -346,7 +363,11 @@ SELECT CASE
         FROM response AS r
         JOIN chat_participants AS rp ON rp.id = r.author_participant_id
         WHERE rp.entity_name = 'application'
-          AND (rp.entity_meta ->> 'project_id')::integer IS DISTINCT FROM $3::integer
+          AND (
+              CASE WHEN COALESCE(rp.entity_meta ->> 'project_id', '') ~ '^[0-9]+$'
+                   THEN (rp.entity_meta ->> 'project_id')::integer
+              END
+          ) IS DISTINCT FROM $3::integer
     ) THEN 'foreign_project'
     WHEN EXISTS (
         SELECT 1

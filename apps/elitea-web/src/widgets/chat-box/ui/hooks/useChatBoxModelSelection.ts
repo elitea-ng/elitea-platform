@@ -27,6 +27,7 @@ export interface UseChatBoxModelSelectionResult {
    * shows. Undefined in every other case.
    */
   readonly configuredModelProjectId: number | undefined;
+  readonly effectiveLlmSettings: Readonly<Record<string, unknown>> | undefined;
 }
 
 /** Accept primitive project identities only; absent settings retain ordinary chat selection. */
@@ -102,6 +103,29 @@ function configuredProjectOf(configuredName: unknown, configuredProject: unknown
   return hasConfiguredName && configuredProject == null ? positiveProject(resolved?.project_id) : undefined;
 }
 
+function resolveEffectiveLlmSettings<T extends ModelLike & { readonly supports_reasoning?: unknown }>(
+  rawSettings: Readonly<Record<string, unknown>> | undefined,
+  items: readonly T[],
+  resolved: T | undefined,
+): Readonly<Record<string, unknown>> | undefined {
+  if (rawSettings === undefined || items.length === 0 || resolved === undefined) return rawSettings;
+  const configuredName = rawSettings['model_name'];
+  const hasConfiguredName = typeof configuredName === 'string' && configuredName !== '';
+  const isRetired = hasConfiguredName && !items.some((m) => m.name === configuredName);
+  const supportsReasoning = Boolean(resolved.supports_reasoning);
+  const next: Record<string, unknown> = { ...rawSettings };
+  delete next['integration_uid'];
+  if (isRetired) {
+    next['model_name'] = resolved.name;
+    const resolvedProject = positiveProject(resolved.project_id);
+    if (resolvedProject !== undefined) next['model_project_id'] = resolvedProject;
+    else delete next['model_project_id'];
+  }
+  if (supportsReasoning) delete next['temperature'];
+  else delete next['reasoning_effort'];
+  return next;
+}
+
 export function useChatBoxModelSelection({
   projectId,
   selectedModel,
@@ -112,22 +136,28 @@ export function useChatBoxModelSelection({
     { projectId: projectId !== undefined ? String(projectId) : '', include_shared: true },
     { enabled: projectId !== undefined },
   );
-  const modelsList = useMemo(() => (modelsData?.items ?? []).map(toLlmModel), [modelsData?.items]);
-  const configuredName = llm?.settings?.['model_name'];
-  const configuredProject = llm?.settings?.['model_project_id'];
+  const rawItems = useMemo(() => modelsData?.items ?? [], [modelsData]);
+  const llmSettings = llm?.settings;
+  const modelsList = useMemo(() => rawItems.map(toLlmModel), [rawItems]);
+  const configuredName = llmSettings?.['model_name'];
+  const configuredProject = llmSettings?.['model_project_id'];
   const selectedModelName = selectedModel?.name;
   const selectedModelProjectId = selectedModel?.projectId;
   const selectedRaw = useMemo(
-    () => findSelectedModel(modelsData?.items ?? [], {
+    () => findSelectedModel(rawItems, {
       configuredName, configuredProject, chatProjectId: projectId, selectedModelName, selectedModelProjectId,
     }),
-    [modelsData?.items, selectedModelName, selectedModelProjectId, configuredName, configuredProject, projectId],
+    [rawItems, selectedModelName, selectedModelProjectId, configuredName, configuredProject, projectId],
   );
   const selectedLlmModel = useMemo(() => (selectedRaw ? toLlmModel(selectedRaw) : null), [selectedRaw]);
   const configuredModelProjectId = configuredProjectOf(configuredName, configuredProject, selectedRaw);
+  const effectiveLlmSettings = useMemo(
+    () => resolveEffectiveLlmSettings(llmSettings, rawItems, selectedRaw),
+    [llmSettings, rawItems, selectedRaw],
+  );
   const handleSelectModel = useCallback(
     (model: LLMModel) => {
-      const raw = modelsData?.items.find((m) => toLlmModel(m).id === model.id && m.name === model.name);
+      const raw = rawItems.find((m) => toLlmModel(m).id === model.id && m.name === model.name);
       if (llm?.onSetSettings) {
         if (raw) {
           const supportsReasoning = Boolean(raw['supports_reasoning']);
@@ -141,8 +171,8 @@ export function useChatBoxModelSelection({
       }
       setSelectedModel(raw ? { name: raw.name, projectId: raw.project_id, supportsReasoning: Boolean(raw['supports_reasoning']) } : { name: model.name });
     },
-    [modelsData?.items, setSelectedModel, llm],
+    [rawItems, setSelectedModel, llm],
   );
 
-  return { modelsList, selectedLlmModel, handleSelectModel, configuredModelProjectId };
+  return { modelsList, selectedLlmModel, handleSelectModel, configuredModelProjectId, effectiveLlmSettings };
 }

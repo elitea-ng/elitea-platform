@@ -97,11 +97,16 @@ describe('pipeline test model selection', () => {
     expect(toString).not.toHaveBeenCalled();
   });
 
-  it('falls back to selectedModel/default when configured model_name is retired from catalog', () => {
+  it('falls back to selectedModel/default when configured model_name is retired from catalog and cleans effectiveLlmSettings', () => {
     const { result } = renderHook(() => useChatBoxModelSelection({
       projectId: '9', selectedModel: { name: 'default-model', projectId: '9' }, setSelectedModel: vi.fn(),
-      llm: { settings: { model_name: 'retired-haiku', model_project_id: '1' } },
+      llm: { settings: { model_name: 'retired-haiku', model_project_id: '1', temperature: 0.6, integration_uid: 'legacy-uid' } },
     }));
     expect(result.current.selectedLlmModel?.id).toBe('default');
+    expect(result.current.effectiveLlmSettings).toStrictEqual({
+      model_name: 'default-model',
+      model_project_id: 9,
+      temperature: 0.6,
+    });
   });
 });
