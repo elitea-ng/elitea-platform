@@ -74,3 +74,21 @@ Executed in `services/elitea-main` after the final Go edit:
 - All tests executed on this branch use synthetic in-memory draft stores (`MemoryPipelineDraftStore`) and Go `httptest`/stubbed application/toolkit executors.
 - PostgreSQL persistence tests (`TestPostgresPipelineDraftSessionsCASAndTTLSweep` and sibling PG suites) were **not executed** locally because `ELITEA_TEST_DATABASE_URL` is unset.
 - Real-browser (`elitea-web`) acceptance against a disposable real-model stack was **not executed** in this unit-level change; no UI files (`apps/elitea-web`) were modified because `internal_builder` (`elitea_core/builder`) was already registered in `internalTools.ts`.
+
+---
+
+## 8. Addendum — Wave 4 Live Rehearsal Fixes & Verification (2026-12-08)
+
+### Changes Applied (`dad882225`, `5ceb5778f`, `4c7e782fc`, `5e71f5167`)
+- `services/elitea-main/internal/api/v2/mcp/pipeline_draft_execute.go`: Fixed `positiveIDFromResponse` and `extractCreatedVersionID` to accept stringified numeric IDs from `internalCreateApplication`/`internalCreateVersion` (resolving `application_id: 0, version_id: 0` on `save_pipeline`); added fail-closed `linkPipelineReferencedAgents` (requires `models.applications.application_relation.patch`, checks existing `entity_tool_mapping`, and invokes `internalUpdateAgentRelation` for referenced `type: agent` nodes).
+- `services/elitea-main/internal/api/v2/mcp/pipeline_docs.go`: Aligned `node:llm` / `example:etl` to `task:` (instead of `prompt:`), `node:printer` to `printer:` (instead of `text:`), `node:code` / `example:etl` to read `elitea_state`, return expression values (no top-level `return`), and set `structured_output: true` when unpacking dict outputs into typed state keys.
+- `services/elitea-main/internal/api/v2/mcp/pipeline_validate.go`: Added `R_LLM_INPUT_MAPPING_KEY`, `R_PRINTER_INPUT_MAPPING_KEY`, top-level Python `return` rejection in `validateCodeSyntax`, and `W_CODE_STRUCTURED_OUTPUT` warning for multi-output `code` nodes missing `structured_output: true`.
+- `services/elitea-main/internal/api/v2/mcp/handler.go` & tests (`pipeline_draft_test.go`, `pipeline_docs_test.go`): Added `pipelineAgentLookup` test hook and tests covering string ID parsing, key allowlists, Python top-level `return`, `W_CODE_STRUCTURED_OUTPUT`, and fail-closed agent auto-linking.
+
+### Verification (After Final Edit)
+- Go checks: `gofmt -l internal/api/v2/mcp/` clean; `go test -race ./internal/api/v2/mcp/...` **PASS** (`4.458s`).
+- Combined `elitea-main:w4-verify` image (`sha256:3b65792d...`, ARM64, binary-check `W_CODE_STRUCTURED_OUTPUT`: `1`) + live browser & DB verification on disposable `w4verify` stack:
+  - Built, validated, and saved multi-node pipelines via `Elitea Builder` (`Sonnet 5.5` & `gpt-5.4`): `Wave 4 Support Router Pipeline` (`app=3, ver=3`), `Wave 4 Multi-Stage Research Pipeline` (`app=4, ver=4`), and `Wave 4 Support Router Pipeline v2` (`app=5, ver=5`, `linked_agents: ["w3a-saved-analyst"]` persisted in `p_1.entity_tool_mapping`).
+  - Executed `Wave 4 Support Router Pipeline v2` end-to-end across BOTH branches in live chat:
+    - `critical` branch (`/app/chat/27`): `classify_ticket` (LLM) -> `route_by_urgency` (Router) -> `handle_critical` (saved Agent `w3a-saved-analyst` on `gpt-5.4`) -> `print_resolution` (SEV-1 outage resolution).
+    - `standard` branch (`/app/chat/32`): `classify_ticket` (LLM) -> `route_by_urgency` (Router) -> `format_standard` (Pyodide Python Code node with `elitea_state` + `structured_output: true`) -> `print_resolution` (completed cleanly with zero Worker errors).
