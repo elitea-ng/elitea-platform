@@ -620,6 +620,7 @@ impl PipelineDefinition {
             OwnedBranch::Agent(node) => node.selection().alias().to_owned(),
             other => other.id().to_owned(),
         };
+        let worker_kind = Some(map_worker_kind(&worker));
         let owned = (0..map.max_items)
             .map(|index| (index.to_string(), worker.clone()))
             .collect();
@@ -648,7 +649,8 @@ impl PipelineDefinition {
                 .with_cancellation(Arc::clone(&binding.cancellation))
                 .with_node_events(runtimes.events.clone())
                 .with_member_names(vec![member_name; map.max_items])
-                .with_output_reducer(self.state_reducers.get(&map.destination).copied()),
+                .with_output_reducer(self.state_reducers.get(&map.destination).copied())
+                .with_worker_kind(worker_kind),
         );
         if let Some(target) = definition.transition() {
             builder = builder.edge(definition.id(), if target == "END" { END } else { target });
@@ -1125,6 +1127,18 @@ enum OwnedBranch {
     Db(Box<DbChild>),
     /// A direct Toolkit node run on its own as a fixed Parallel branch.
     Toolkit(Box<ToolkitChild>),
+}
+
+const fn map_worker_kind(worker: &OwnedBranch) -> &'static str {
+    match worker {
+        OwnedBranch::Agent(_) => "application",
+        OwnedBranch::Llm(_) => "llm",
+        OwnedBranch::StateModifier(_) => "state_modifier",
+        OwnedBranch::Code(_) => "code",
+        OwnedBranch::Http(_) => "http",
+        OwnedBranch::Db(_) => "db",
+        OwnedBranch::Toolkit(_) => "toolkit",
+    }
 }
 
 /// A direct Toolkit child's definition and the state types it reads/writes.

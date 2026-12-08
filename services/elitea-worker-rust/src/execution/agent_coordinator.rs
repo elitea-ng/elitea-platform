@@ -136,6 +136,7 @@ where
         reservation: super::invocation_admission::InvocationReservation,
         input: Arc<I>,
         lease_config: super::agent_lease::ClaimLeaseMonitorConfig,
+        sandbox_stop: Option<Arc<dyn crate::sandbox::dispatch::SandboxStopDelivery>>,
     ) -> Result<AgentInvocationWaiter, InvocationSupervisionError> {
         let services = super::node_recovery::NodeRecoveryServices {
             control: self.control.clone(),
@@ -144,6 +145,7 @@ where
             clock: self.clock.clone(),
             authorized: self.authorized.clone(),
             input,
+            sandbox_stop,
             lease_config,
             terminal_config: self.terminal_recovery,
         };

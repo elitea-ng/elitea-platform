@@ -56,6 +56,7 @@ type currentAgentFullMessage struct {
 	PipelineStaticProof        json.RawMessage
 	PipelineStaticTools        json.RawMessage
 	ReplacePipelineProvisional bool
+	IsPipeline                 bool
 	Content                    string
 	ResultReference            bool
 	ThreadID                   string
@@ -463,6 +464,7 @@ func decodeCurrentAgentFullMessage(contentJSON, references, responseMetadata jso
 	}
 	return currentAgentFullMessage{
 		ReplacePipelineProvisional: metadata.ApplicationDetails.AgentType == "pipeline" || metadata.ApplicationDetails.VersionDetails.AgentType == "pipeline",
+		IsPipeline:                 metadata.ApplicationDetails.VersionDetails.AgentType == "pipeline",
 		Content:                    content,
 		ResultReference:            resultReference,
 		ThreadID:                   metadata.ThreadID,
@@ -770,6 +772,9 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if err := markStepLimitReached(ctx, tx, int64(messageGroupID), message.StepLimitReached); err != nil {
 			return err
 		}
+		if err := markPipelineMessage(ctx, tx, int64(messageGroupID), message.IsPipeline); err != nil {
+			return err
+		}
 		if staticApproval == rootPauseFailed {
 			return finalizeStaticApprovalFailure(ctx, tx, int64(messageGroupID))
 		}
@@ -941,6 +946,19 @@ func persistCurrentAgentOutputAttachments(
 		); err != nil {
 			return fmt.Errorf("persist current agent output attachment: %w", err)
 		}
+	}
+	return nil
+}
+
+func markPipelineMessage(ctx context.Context, tx sqlExecutor, messageGroupID int64, isPipeline bool) error {
+	if !isPipeline {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+UPDATE chat_message_group
+SET meta = COALESCE(meta, '{}'::jsonb) || '{"is_pipeline": true}'::jsonb
+WHERE id = $1`, messageGroupID); err != nil {
+		return fmt.Errorf("mark pipeline on the response: %w", err)
 	}
 	return nil
 }

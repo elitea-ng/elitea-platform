@@ -158,12 +158,16 @@ impl TransitionalEdgeEvent {
 /// `agent_on_transitional_edge` frame after the node settles its outputs.
 pub(super) struct StateModifierTraceNode<N> {
     inner: N,
-    transition: String,
+    transition: Option<String>,
     sender: PipelineNodeEventSender,
 }
 
 impl<N> StateModifierTraceNode<N> {
-    pub(super) fn new(inner: N, transition: String, sender: PipelineNodeEventSender) -> Self {
+    pub(super) fn new(
+        inner: N,
+        transition: Option<String>,
+        sender: PipelineNodeEventSender,
+    ) -> Self {
         Self {
             inner,
             transition,
@@ -182,38 +186,58 @@ where
     }
 
     async fn execute(&self, context: &NodeContext) -> Result<NodeOutput, GraphError> {
+        let started_at = chrono::Utc::now();
         let output = self.inner.execute(context).await?;
         let scope = PipelineNodeEventScope::from_state(
             context.state.get(PIPELINE_NODE_EVENT_SCOPE_STATE_KEY),
         )
         .map_err(|_| invalid())?;
-        let next_step = output
-            .goto
-            .as_ref()
-            .and_then(|targets| targets.first())
-            .map_or_else(
-                || self.transition.clone(),
-                |target| {
-                    if target == END {
-                        "END".to_owned()
-                    } else {
-                        target.clone()
-                    }
-                },
-            );
-        let state = sanitize_and_bound_state(&context.state, &output.updates);
-        let event = TransitionalEdgeEvent {
-            node_id: self.inner.name().to_owned(),
-            next_step,
-            state,
+        if let Some(transition) = &self.transition {
+            let next_step = output
+                .goto
+                .as_ref()
+                .and_then(|targets| targets.first())
+                .map_or_else(
+                    || transition.clone(),
+                    |target| {
+                        if target == END {
+                            "END".to_owned()
+                        } else {
+                            target.clone()
+                        }
+                    },
+                );
+            let state = sanitize_and_bound_state(&context.state, &output.updates);
+            let event = TransitionalEdgeEvent {
+                node_id: self.inner.name().to_owned(),
+                next_step,
+                state,
+            }
+            .event()?;
+            self.sender
+                .send(self.inner.name(), scope.as_ref(), event)
+                .await
+                .map_err(|_| invalid())?;
         }
-        .event()?;
-        self.sender
-            .send(self.inner.name(), scope.as_ref(), event)
-            .await
-            .map_err(|_| invalid())?;
+        super::pipeline_node_trace::emit_pipeline_node_trace(
+            super::pipeline_node_trace::PipelineNodeTraceInput {
+                sender: &self.sender,
+                node_id: self.inner.name(),
+                context,
+                scope: scope.as_ref(),
+                node_type: super::pipeline_node_trace::PipelineTraceNodeType::StateModifier,
+                transition: self.transition.clone(),
+                output: &output,
+                started_at,
+            },
+        )
+        .await?;
         Ok(output)
     }
+}
+
+pub(crate) fn is_omitted_trace_state_key(key: &str) -> bool {
+    is_omitted_state_key(key)
 }
 
 fn is_omitted_state_key(key: &str) -> bool {
@@ -382,8 +406,8 @@ fn try_sanitize_map(
 }
 
 /// Preserve the most recent sanitized `node_errors` entries that fit within
-/// `MAX_TRANSITIONAL_EDGE_STATE_BYTES` in a single O(N) byte-accumulator pass.
-fn bounded_node_errors_fallback(errors: &Value) -> Option<Value> {
+/// `max_bytes` in a single O(N) byte-accumulator pass.
+fn bounded_node_errors_fallback(errors: &Value, max_bytes: usize) -> Option<Value> {
     let Value::Array(entries) = errors else {
         return None;
     };
@@ -391,7 +415,7 @@ fn bounded_node_errors_fallback(errors: &Value) -> Option<Value> {
     shell.insert("_truncated".to_owned(), Value::Bool(true));
     shell.insert(NODE_ERRORS_KEY.to_owned(), Value::Array(Vec::new()));
     let mut used_bytes = encoded_len(&shell);
-    if used_bytes > MAX_TRANSITIONAL_EDGE_STATE_BYTES {
+    if used_bytes > max_bytes {
         return None;
     }
     let mut kept = Vec::new();
@@ -404,9 +428,7 @@ fn bounded_node_errors_fallback(errors: &Value) -> Option<Value> {
             continue;
         };
         let separator = usize::from(!kept.is_empty());
-        if used_bytes.saturating_add(separator + entry_json.len())
-            > MAX_TRANSITIONAL_EDGE_STATE_BYTES
-        {
+        if used_bytes.saturating_add(separator + entry_json.len()) > max_bytes {
             break;
         }
         used_bytes += separator + entry_json.len();
@@ -414,6 +436,32 @@ fn bounded_node_errors_fallback(errors: &Value) -> Option<Value> {
     }
     kept.reverse();
     Some(Value::Array(kept))
+}
+
+pub(crate) fn sanitize_and_bound_json_map(
+    merged: &BTreeMap<String, Value>,
+    max_bytes: usize,
+) -> (Map<String, Value>, bool) {
+    for max_str_bytes in [4096usize, 1024, 256, 64] {
+        let Some(candidate) = try_sanitize_map(merged, max_str_bytes) else {
+            // Node/element budget exceeded — short-circuit straight to bounded fallback.
+            break;
+        };
+        if encoded_len(&candidate) <= max_bytes {
+            return (candidate, false);
+        }
+    }
+
+    // State still exceeded the frame budget (e.g. very large arrays or many keys).
+    // Preserve bounded `node_errors` (D12) and mark truncation explicitly.
+    let mut minimal = Map::new();
+    minimal.insert("_truncated".to_owned(), Value::Bool(true));
+    if let Some(errors) = merged.get(NODE_ERRORS_KEY)
+        && let Some(bounded) = bounded_node_errors_fallback(errors, max_bytes)
+    {
+        minimal.insert(NODE_ERRORS_KEY.to_owned(), bounded);
+    }
+    (minimal, true)
 }
 
 pub(crate) fn sanitize_and_bound_state(
@@ -444,26 +492,7 @@ pub(crate) fn sanitize_and_bound_state(
         merged.insert(k.clone(), v.clone());
     }
 
-    for max_str_bytes in [4096usize, 1024, 256, 64] {
-        let Some(candidate) = try_sanitize_map(&merged, max_str_bytes) else {
-            // Node/element budget exceeded — short-circuit straight to bounded fallback.
-            break;
-        };
-        if encoded_len(&candidate) <= MAX_TRANSITIONAL_EDGE_STATE_BYTES {
-            return candidate;
-        }
-    }
-
-    // State still exceeded the frame budget (e.g. very large arrays or many keys).
-    // Preserve bounded `node_errors` (D12) and mark truncation explicitly.
-    let mut minimal = Map::new();
-    minimal.insert("_truncated".to_owned(), Value::Bool(true));
-    if let Some(errors) = merged.get(NODE_ERRORS_KEY)
-        && let Some(bounded) = bounded_node_errors_fallback(errors)
-    {
-        minimal.insert(NODE_ERRORS_KEY.to_owned(), bounded);
-    }
-    minimal
+    sanitize_and_bound_json_map(&merged, MAX_TRANSITIONAL_EDGE_STATE_BYTES).0
 }
 
 fn invalid() -> GraphError {

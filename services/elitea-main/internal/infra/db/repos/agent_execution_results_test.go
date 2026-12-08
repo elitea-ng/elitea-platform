@@ -756,3 +756,49 @@ func TestStaticFullMessagePreservesTheValidatedPauseAndRejectsMixedTerminal(t *t
 		t.Fatal("ordinary completion retained static proof")
 	}
 }
+
+func TestPersistCurrentAgentTerminalMarksIsPipelineFromVersionDetails(t *testing.T) {
+	pipelineMsg, err := decodeCurrentAgentFullMessage(
+		[]byte(`"done"`),
+		[]byte(`[]`),
+		[]byte(`{"thread_id":"t-pipe","invoked_skills":[],"application_details":{"version_details":{"agent_type":"pipeline"}}}`),
+	)
+	if err != nil || !pipelineMsg.IsPipeline {
+		t.Fatalf("expected IsPipeline=true, got %+v err=%v", pipelineMsg, err)
+	}
+	writer := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+	if err := persistCurrentAgentTerminal(t.Context(), writer, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		FullMessage: &pipelineMsg,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	foundPipelineUpdate := false
+	for _, call := range writer.execCalls {
+		if strings.Contains(call.sql, `"is_pipeline": true`) {
+			foundPipelineUpdate = true
+		}
+	}
+	if !foundPipelineUpdate {
+		t.Fatalf("expected is_pipeline meta update query, got %+v", writer.execCalls)
+	}
+
+	agentMsg, err := decodeCurrentAgentFullMessage(
+		[]byte(`"done"`),
+		[]byte(`[]`),
+		[]byte(`{"thread_id":"t-agent","invoked_skills":[],"application_details":{"version_details":{"agent_type":"agent"}}}`),
+	)
+	if err != nil || agentMsg.IsPipeline {
+		t.Fatalf("expected IsPipeline=false for agent, got %+v err=%v", agentMsg, err)
+	}
+	agentWriter := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+	if err := persistCurrentAgentTerminal(t.Context(), agentWriter, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		FullMessage: &agentMsg,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range agentWriter.execCalls {
+		if strings.Contains(call.sql, "is_pipeline") {
+			t.Fatalf("unexpected is_pipeline update for non-pipeline agent: %+v", call)
+		}
+	}
+}

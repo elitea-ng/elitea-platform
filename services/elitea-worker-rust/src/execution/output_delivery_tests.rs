@@ -8143,3 +8143,209 @@ async fn a_transient_inspect_failure_keeps_the_checkpoint_delivery_for_the_next_
         assert_eq!(admission.available_capacity(), 1);
     }
 }
+
+struct NodeRecoverySuspendedLifecycle {
+    trace: Arc<Mutex<Vec<&'static str>>>,
+}
+
+impl AuthorizedAgentLifecycle for NodeRecoverySuspendedLifecycle {
+    fn run(
+        &self,
+        run: super::agent_preparation::AuthorizedAgentRun,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = AgentAuthorizedLifecycleCompletion> + Send + 'static>,
+    > {
+        let trace = Arc::clone(&self.trace);
+        Box::pin(async move {
+            trace.lock().expect("trace").push("suspended_handoff");
+            let kind = run.execution_kind();
+            let (delivery, verified) = run.into_test_delivery_and_verified();
+            AgentAuthorizedLifecycleCompletion::node_recovery_suspended(kind, delivery, verified)
+        })
+    }
+}
+
+struct ReclaimCancelledControl {
+    trace: Arc<Mutex<Vec<&'static str>>>,
+    claims: AtomicUsize,
+}
+
+#[async_trait]
+impl ControlRpc for ReclaimCancelledControl {
+    async fn claim_command(
+        &self,
+        _: Request<ClaimCommandRequestV1>,
+    ) -> Result<Response<ClaimCommandResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("claim");
+        let n = self.claims.fetch_add(1, Ordering::SeqCst);
+        let response = if n > 0 {
+            let mut recover =
+                ClaimCommandResponseV1::decode(bytes("claim_recover_running_noack").as_slice())
+                    .expect("recover claim fixture");
+            let receipt = recover.receipt.as_mut().expect("receipt");
+            receipt.desired_state = DesiredExecutionStateV1::Cancelled as i32;
+            recover
+        } else {
+            claim_response()
+        };
+        Ok(Response::new(response))
+    }
+
+    async fn begin_execution(
+        &self,
+        _: Request<BeginExecutionRequestV1>,
+    ) -> Result<Response<BeginExecutionResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("begin");
+        Ok(Response::new(BeginExecutionResponseV1 {
+            disposition: BeginExecutionDispositionV1::StartedNow as i32,
+            rejection: None,
+        }))
+    }
+
+    async fn authorize_invocation(
+        &self,
+        _: Request<AuthorizeInvocationRequestV1>,
+    ) -> Result<Response<AuthorizeInvocationResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("authorize");
+        Ok(Response::new(AuthorizeInvocationResponseV1 {
+            disposition: AuthorizeInvocationDispositionV1::AuthorizedNow as i32,
+            rejection: None,
+        }))
+    }
+
+    async fn renew_lease(
+        &self,
+        _: Request<RenewLeaseRequestV1>,
+    ) -> Result<Response<RenewLeaseResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("renew");
+        Ok(Response::new(RenewLeaseResponseV1 {
+            desired_state: DesiredExecutionStateV1::Running as i32,
+            lease_expires_at_unix_millis: NOW + 30_000,
+            workspace_wrap_up: false,
+            rejection: None,
+        }))
+    }
+
+    async fn observe_desired_state(
+        &self,
+        _: Request<ObserveDesiredStateRequestV1>,
+    ) -> Result<Response<ObserveDesiredStateResponseV1>, Status> {
+        let n = self.claims.load(Ordering::SeqCst);
+        let state = if n > 1 {
+            DesiredExecutionStateV1::Cancelled
+        } else {
+            DesiredExecutionStateV1::Running
+        };
+        Ok(Response::new(ObserveDesiredStateResponseV1 {
+            workspace_wrap_up: false,
+            desired_state: state as i32,
+            rejection: None,
+        }))
+    }
+
+    async fn prepare_settlement(
+        &self,
+        request: Request<PrepareSettlementRequestV1>,
+    ) -> Result<Response<PrepareSettlementResponseV1>, Status> {
+        self.trace.lock().expect("trace").push("settlement");
+        let outcome = request
+            .into_inner()
+            .proposal
+            .expect("proposal")
+            .requested_outcome;
+        Ok(Response::new(PrepareSettlementResponseV1 {
+            settlement_receipt_id: "settlement-immediate-cancel".to_owned(),
+            outcome,
+            rejection: None,
+        }))
+    }
+}
+
+/// Immediate in-process `NodeRecoverySuspended` -> `CANCELLED` settlement
+/// without waiting for a 60s `JetStream` NAK redelivery.
+#[tokio::test]
+async fn node_recovery_suspended_settles_cancelled_in_process_without_nak() {
+    let trace = Arc::new(Mutex::new(Vec::new()));
+    let (_temporary, output_root) = root();
+    let output = preflight(output_root, "worker-1");
+    let control = Arc::new(
+        AgentControlClient::new(
+            ReclaimCancelledControl {
+                trace: Arc::clone(&trace),
+                claims: AtomicUsize::new(0),
+            },
+            ControlGrpcConfig {
+                deadline: Duration::from_secs(1),
+                workload_session_id: "workload-1".to_owned(),
+                producer_id: "worker-1".to_owned(),
+            },
+        )
+        .expect("control"),
+    );
+    let admission = InvocationAdmission::new(
+        InvocationAdmissionConfig::new(1, Duration::from_secs(1)).expect("admission"),
+    );
+    let retirer = Arc::new(recovery_retirer(Arc::clone(&trace), Ok(())));
+    let state = FakeProgressState::new([], [ReplayProgressAction::Acknowledge]);
+    let replay = Arc::new(FakeProgressConnector {
+        state: Arc::clone(&state),
+    });
+    let lifecycle = Arc::new(NodeRecoverySuspendedLifecycle {
+        trace: Arc::clone(&trace),
+    });
+    let clock = Arc::new(|| NOW);
+    let coordinator = super::agent_coordinator::AgentInvocationCoordinator::new(
+        admission.clone(),
+        Arc::clone(&control),
+        Arc::clone(&retirer),
+        Arc::clone(&replay),
+        Arc::clone(&clock),
+        recovery_config(1),
+        lifecycle,
+    );
+    let processor = super::agent_delivery_processor::AgentDeliveryProcessor::new(
+        Arc::new(TestOnlyConformanceHmacAuthenticator),
+        output,
+        control,
+        retirer,
+        replay,
+        Arc::new(ValidAgentInput {
+            trace: Arc::clone(&trace),
+        }),
+        clock,
+        admission.clone(),
+        AgentPreparationConfig::new(Duration::from_secs(10)).expect("preparation"),
+        recovery_config(1),
+        coordinator,
+    )
+    .with_node_recovery(true);
+    let raw = bytes("signed_command");
+    let verified =
+        parse_and_verify_agent_command(&raw, Some(&TestOnlyConformanceHmacAuthenticator))
+            .expect("verified");
+    let verdict = processor
+        .process_verified_delivery(bus_delivery(raw), verified)
+        .await;
+    assert!(matches!(
+        verdict,
+        crate::transport::command_bus::DeliveryVerdict::Processed
+    ));
+    processor.close().await.expect("drain");
+
+    let frames = state.frames.lock().expect("frames");
+    assert_eq!(frames.len(), 1);
+    assert_eq!(
+        restored_terminal_failure_kind(&frames[0]).expect("cancelled terminal"),
+        RuntimeFailureKind::Cancelled
+    );
+    let observed = trace.lock().expect("trace");
+    assert!(observed.contains(&"suspended_handoff"), "{observed:?}");
+    assert_eq!(
+        observed.iter().filter(|e| **e == "claim").count(),
+        2,
+        "{observed:?}"
+    );
+    assert!(observed.contains(&"settlement"), "{observed:?}");
+    assert!(observed.contains(&"retire"), "{observed:?}");
+    assert_eq!(admission.available_capacity(), 1);
+}

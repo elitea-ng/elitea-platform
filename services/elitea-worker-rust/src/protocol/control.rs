@@ -16,7 +16,7 @@ pub(crate) use node_recovery_inspection::test_node_recovery_control_authority;
 pub(crate) use node_recovery_inspection::{
     NodeRecoveryAckAuthorization, NodeRecoveryAssemblyAuthorization, NodeRecoveryClaimDecision,
     NodeRecoveryControlAuthority, NodeRecoveryInspection, NodeRecoveryJournalLease,
-    NodeRecoveryResumption, NodeRecoverySubmissionPermit,
+    NodeRecoveryLeaseError, NodeRecoveryResumption, NodeRecoverySubmissionPermit,
 };
 
 #[path = "toolkit_invocation.rs"]

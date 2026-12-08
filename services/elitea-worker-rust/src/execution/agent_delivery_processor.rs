@@ -389,7 +389,7 @@ where
             .wait()
             .await
             .map_err(AgentDeliveryProcessError::Supervision)?;
-        Self::finish_invocation(completion)
+        Self::finish_invocation(self, completion).await
     }
 
     /// Replace the one pending frame with `failure`, then replay, settle and
@@ -469,13 +469,14 @@ where
                         reservation,
                         self.input.clone(),
                         self.preparation.lease_config(),
+                        self.sandbox_stop.clone(),
                     )
                     .map_err(AgentDeliveryProcessError::Supervision)?;
                 let completion = waiter
                     .wait()
                     .await
                     .map_err(AgentDeliveryProcessError::Supervision)?;
-                Self::finish_invocation(completion)
+                self.finish_invocation(completion).await
             }
         }
     }
@@ -664,7 +665,7 @@ where
                     .await
                     .map_err(AgentDeliveryProcessError::Supervision)?;
                 tracing::info!(event = "agent_invocation_completion_received");
-                Self::finish_invocation(completion)
+                self.finish_invocation(completion).await
             }
             AgentPreparationOutcome::RetryLaterNoAck => Ok(AgentDeliveryProcessOutcome::retained(
                 "agent_preparation.retry_later",
@@ -691,19 +692,39 @@ where
         }
     }
 
-    fn finish_invocation(
+    async fn finish_invocation(
+        &self,
         completion: AgentAuthorizationJobCompletion,
-    ) -> Result<AgentDeliveryProcessOutcome, AgentDeliveryProcessError> {
+    ) -> Result<AgentDeliveryProcessOutcome, AgentDeliveryProcessError>
+    where
+        T: AgentProgressConnector,
+    {
         match completion {
             AgentAuthorizationJobCompletion::Authorized(completion) => {
-                match completion.disposition() {
+                match completion.into_disposition() {
                     AgentAuthorizedLifecycleDisposition::ExecutedSettledAcked { .. } => Ok(
                         AgentDeliveryProcessOutcome::completed("agent_delivery.executed_retired"),
                     ),
                     AgentAuthorizedLifecycleDisposition::RecoveryRequiredNoAck {
                         code,
                         retryable,
-                    } => Ok(AgentDeliveryProcessOutcome::retained(code, *retryable)),
+                    } => Ok(AgentDeliveryProcessOutcome::retained(code, retryable)),
+                    AgentAuthorizedLifecycleDisposition::NodeRecoverySuspended(handoff) => {
+                        if self.node_recovery {
+                            Box::pin(
+                                self.process_node_recovery_verified(
+                                    handoff.delivery,
+                                    handoff.verified,
+                                ),
+                            )
+                            .await
+                        } else {
+                            Ok(AgentDeliveryProcessOutcome::retained(
+                                "agent_lifecycle.node_recovery_suspended",
+                                false,
+                            ))
+                        }
+                    }
                 }
             }
             AgentAuthorizationJobCompletion::Terminal(Ok(_)) => {

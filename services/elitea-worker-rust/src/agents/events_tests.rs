@@ -3642,3 +3642,156 @@ fn failed_tool_error_redacts_bare_jwt_and_json_keyed_secrets() {
     assert_eq!(parsed["details"]["Authorization"], "[REDACTED]");
     assert_eq!(parsed["details"]["refresh_token"], "[REDACTED]");
 }
+
+#[test]
+fn llm_model_steps_emit_node_type_llm_for_trace_persistence() {
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    let mut chunk = event(
+        "llm-turn",
+        1,
+        true,
+        false,
+        vec![Part::Text { text: "hi".into() }],
+    );
+    chunk.provider_metadata.insert(
+        super::graph::PIPELINE_NODE_METADATA_KEY.to_owned(),
+        "reasoner".to_owned(),
+    );
+    let projected_start = projector
+        .project(&chunk)
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    assert_eq!(projected_start[0]["type"], "agent_llm_start");
+    assert_eq!(
+        projected_start[0]["response_metadata"]["metadata"]["node_type"],
+        "llm"
+    );
+
+    let mut final_ev = event(
+        "llm-turn",
+        2,
+        false,
+        true,
+        vec![Part::Text { text: "hi!".into() }],
+    );
+    final_ev.provider_metadata.insert(
+        super::graph::PIPELINE_NODE_METADATA_KEY.to_owned(),
+        "reasoner".to_owned(),
+    );
+    let projected_end = projector
+        .project(&final_ev)
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    let partial = projected_end
+        .iter()
+        .find(|ev| ev["type"] == "partial_message")
+        .expect("partial_message");
+    assert_eq!(
+        partial["response_metadata"]["thinking_steps"][0]["message"]["response_metadata"]["metadata"]
+            ["node_type"],
+        "llm"
+    );
+}
+
+#[test]
+fn projects_fanout_summary_into_parent_tool_call_container_updates() {
+    use super::graph::fanout_frames::{
+        AgentPathTier, FANOUT_FRAME_AUTHOR, FANOUT_FRAME_METADATA_KEY, FanoutMemberCountState,
+        FanoutMemberV1, FanoutSummarySpec, FanoutSummaryTracker, MemberHierarchy, MemberLifecycle,
+        member_status_event_with_summary,
+    };
+
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    let tracker = FanoutSummaryTracker::new(
+        FanoutSummarySpec {
+            activation: "0123456789abcdef".to_owned(),
+            kind: "map",
+            node: "map_step".to_owned(),
+            worker: Some("worker_llm".to_owned()),
+            worker_kind: Some("llm"),
+            join: Some("append"),
+            destination: Some("items_out".to_owned()),
+            on_error: Some("continue"),
+            max_concurrency: Some(4),
+        },
+        vec![FanoutMemberCountState::Remaining],
+    );
+    let member = FanoutMemberV1 {
+        activation: "0123456789abcdef".to_owned(),
+        destination: Some("items_out".to_owned()),
+        join: Some("append"),
+        kind: "map",
+        max_concurrency: Some(4),
+        member: "0".to_owned(),
+        node: "map_step".to_owned(),
+        ordinal: 1,
+        total: 1,
+    };
+    let hierarchy = MemberHierarchy {
+        path: vec![AgentPathTier {
+            call_id: "fo1_member".to_owned(),
+            name: "worker_llm".to_owned(),
+            sibling_ordinal: Some(1),
+        }],
+    };
+    let make_adk = |status: MemberLifecycle, ts_sec: u32| {
+        let summary = tracker.transition(0, status).expect("summary");
+        let node_frame =
+            member_status_event_with_summary(&member, &hierarchy, status, Some(&summary))
+                .expect("node frame");
+        let mut ev = Event::with_id("fanout-1", "inv-1");
+        ev.author = FANOUT_FRAME_AUTHOR.to_owned();
+        ev.timestamp = timestamp(ts_sec);
+        ev.provider_metadata.insert(
+            FANOUT_FRAME_METADATA_KEY.to_owned(),
+            json!({
+                "type": node_frame.r#type,
+                "metadata": serde_json::from_slice::<Value>(&node_frame.response_metadata).unwrap(),
+            })
+            .to_string(),
+        );
+        ev
+    };
+
+    let start_projected = projector
+        .project(&make_adk(MemberLifecycle::Start { open_interrupts: 0 }, 1))
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    assert_eq!(start_projected[0]["type"], "agent_fanout_member");
+    assert_eq!(start_projected[1]["type"], "agent_tool_start");
+    assert_eq!(start_projected[2]["type"], "partial_message");
+    assert_eq!(
+        start_projected[1]["response_metadata"]["metadata"]["fanout_summary_v1"]["running"],
+        1
+    );
+
+    let end_projected = projector
+        .project(&make_adk(MemberLifecycle::End, 2))
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    assert_eq!(end_projected[0]["type"], "agent_fanout_member");
+    assert_eq!(end_projected[1]["type"], "agent_tool_end");
+    assert_eq!(end_projected[2]["type"], "partial_message");
+    assert_eq!(
+        end_projected[1]["response_metadata"]["metadata"]["fanout_summary_v1"]["completed"],
+        1
+    );
+    assert_eq!(
+        end_projected[1]["response_metadata"]["finish_reason"],
+        "stop"
+    );
+}

@@ -1494,6 +1494,37 @@ impl<C: AgentProgressConnector> CursorBoundAuthorizedAgentRun<C> {
         }
         AgentAuthorizedLifecycleCompletion::recovery_required(execution_kind, code, retryable)
     }
+
+    /// Stop local lease renewal without releasing the claim on Main, returning
+    /// the un-retired delivery and verified command for immediate in-process
+    /// node recovery or cancellation handling.
+    pub(super) async fn close_node_recovery_suspended(self) -> AgentAuthorizedLifecycleCompletion {
+        let Self {
+            delivery,
+            verified,
+            request,
+            publisher,
+            lease,
+            permit: _,
+            runtime_context: _,
+            session: _,
+            checkpoint: _,
+            sandbox_stop: _,
+        } = self;
+        let execution_kind = request.kind;
+        if let Err(error) = lease.close().await {
+            tracing::warn!(
+                error_code = error.code().as_str(),
+                "claim lease supervision ended while handing off a suspended node recovery run"
+            );
+        }
+        drop(publisher);
+        AgentAuthorizedLifecycleCompletion::node_recovery_suspended(
+            execution_kind,
+            delivery,
+            verified,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -1511,6 +1542,10 @@ impl AuthorizedAgentRun {
 
     pub(crate) fn into_test_cleanup(self) -> (AgentExecutionRequest, ClaimLeaseMonitor) {
         (self.request, self.lease)
+    }
+
+    pub(crate) fn into_test_delivery_and_verified(self) -> (CommandDelivery, VerifiedAgentCommand) {
+        (self.delivery, self.verified)
     }
 }
 

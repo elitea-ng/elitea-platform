@@ -40,7 +40,11 @@ var currentAgentToolMetadataKeys = [...]string{
 	"node_type",
 	"language",
 	"code_lifecycle_v1",
+	"code_result_v1",
 	"code_debug_v1",
+	"pipeline_node_v1",
+	"fanout_summary_v1",
+	"pipeline_state_v1",
 	"parent_agent_name",
 	"parent_agent_call_id",
 	"parent_agent_path",
@@ -173,7 +177,13 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 	if err := validateCurrentAgentCodeTraceDelta(delta, frame); err != nil {
 		return err
 	}
+	if err := validateCurrentAgentCodeResultDelta(delta, frame); err != nil {
+		return err
+	}
 	if err := validateCurrentAgentCodeDebugDelta(ctx, tx, delta, frame); err != nil {
+		return err
+	}
+	if err := validateCurrentAgentPipelineTraceDelta(delta); err != nil {
 		return err
 	}
 	projectDatabaseID, ok := currentAgentDatabaseID(projectID)
@@ -598,7 +608,11 @@ func mergeCurrentAgentTraceRows(
 			if err != nil {
 				return nil, err
 			}
-			debugMerged, err := mergeCurrentAgentCodeDebug(toolCalls[index].entry, codeMerged)
+			resultMerged, err := mergeCurrentAgentCodeResult(toolCalls[index].entry, codeMerged)
+			if err != nil {
+				return nil, err
+			}
+			debugMerged, err := mergeCurrentAgentCodeDebug(toolCalls[index].entry, resultMerged)
 			if err != nil {
 				return nil, err
 			}
@@ -764,7 +778,8 @@ func currentAgentToolCallToRow(
 	}
 	isError, finishReason := currentAgentToolCallOutcome(entry)
 	toolOutput := currentAgentStringPointer(entry["tool_output"])
-	isCodeTrace := currentAgentMap(currentAgentMap(entry, "metadata"), currentAgentCodeTraceKey) != nil
+	isCodeTrace := currentAgentMap(currentAgentMap(entry, "metadata"), currentAgentCodeTraceKey) != nil ||
+		currentAgentMap(currentAgentMap(entry, "metadata"), currentAgentCodeResultKey) != nil
 	if isError {
 		if toolOutput == nil || strings.TrimSpace(*toolOutput) == "" {
 			if !isCodeTrace {
@@ -810,8 +825,27 @@ func currentAgentThinkingStepToRow(
 	if toolName := boundedCurrentAgentString(currentAgentString(responseMetadata["tool_name"])); toolName != "" {
 		displayMetadata["tool_name"] = toolName
 	}
-	if len(hierarchy) != 0 {
-		displayMetadata["metadata"] = hierarchy
+	stepMetadata := cloneCurrentAgentMap(hierarchy)
+	for _, source := range []map[string]any{
+		currentAgentMap(responseMetadata, "metadata"),
+		currentAgentMap(entry, "metadata"),
+		entry,
+	} {
+		if nodeType := currentAgentString(source["node_type"]); nodeType == "llm" {
+			if _, exists := stepMetadata["node_type"]; !exists {
+				stepMetadata["node_type"] = nodeType
+			}
+		}
+		for _, key := range []string{"langgraph_node", "original_name"} {
+			if _, exists := stepMetadata[key]; !exists {
+				if val := boundedCurrentAgentString(currentAgentString(source[key])); val != "" {
+					stepMetadata[key] = val
+				}
+			}
+		}
+	}
+	if len(stepMetadata) != 0 {
+		displayMetadata["metadata"] = stepMetadata
 	}
 	attrs := cloneCurrentAgentMap(hierarchy)
 	for _, key := range []string{"text_chunk_v1", "thinking_chunk_v1"} {
@@ -1221,6 +1255,18 @@ func normalizeCurrentAgentMetadataValue(key string, value any) (any, bool) {
 	if key == currentAgentCodeTraceKey {
 		return normalizedCurrentAgentCodeLifecycle(value)
 	}
+	if key == currentAgentCodeResultKey {
+		return normalizedCurrentAgentCodeResult(value)
+	}
+	if key == "pipeline_node_v1" {
+		return normalizedCurrentAgentPipelineNodeV1(value)
+	}
+	if key == "fanout_summary_v1" {
+		return normalizedCurrentAgentFanoutSummaryV1(value)
+	}
+	if key == "pipeline_state_v1" {
+		return normalizedCurrentAgentPipelineStateV1(value)
+	}
 	if key == "fanout_v1" {
 		return normalizeCurrentAgentFanoutV1(value)
 	}
@@ -1347,7 +1393,268 @@ func normalizeCurrentAgentFanoutV1(value any) (any, bool) {
 			out[key] = num
 		}
 	}
+	if join := strings.ToLower(firstSanitizedCurrentAgentText(m, 32, "join")); join == "append" || join == "keyed" || join == "merge" {
+		out["join"] = join
+	}
+	if dest := firstSanitizedCurrentAgentText(m, currentAgentFanoutStringMaxRunes, "destination"); dest != "" {
+		out["destination"] = dest
+	}
+	if mc, ok := currentAgentPositiveInteger(m["max_concurrency"]); ok && mc <= 1024 {
+		out["max_concurrency"] = mc
+	}
 	return out, true
+}
+
+const (
+	currentAgentPipelineNodeTraceKey    = "pipeline_node_v1"
+	currentAgentFanoutSummaryTraceKey   = "fanout_summary_v1"
+	currentAgentPipelineStateTraceKey   = "pipeline_state_v1"
+	currentAgentPipelineStateOutputMax  = 64 * 1024
+)
+
+type currentAgentPipelineNodeV1 struct {
+	Revision       int      `json:"revision"`
+	NodeType       string   `json:"node_type"`
+	NodeID         string   `json:"node_id"`
+	SelectedBranch *string  `json:"selected_branch,omitempty"`
+	TargetNode     *string  `json:"target_node,omitempty"`
+	ChangedKeys    []string `json:"changed_keys,omitempty"`
+	ItemCount      *int     `json:"item_count,omitempty"`
+	Detail         *string  `json:"detail,omitempty"`
+	Transition     *string  `json:"transition,omitempty"`
+}
+
+type currentAgentFanoutSummaryV1 struct {
+	Revision       int     `json:"revision"`
+	Activation     string  `json:"activation"`
+	Kind           string  `json:"kind"`
+	Node           string  `json:"node"`
+	Worker         *string `json:"worker,omitempty"`
+	WorkerKind     *string `json:"worker_kind,omitempty"`
+	Total          int     `json:"total"`
+	Completed      int     `json:"completed"`
+	Running        int     `json:"running"`
+	Remaining      int     `json:"remaining"`
+	Paused         int     `json:"paused"`
+	Failed         int     `json:"failed"`
+	Cancelled      int     `json:"cancelled"`
+	Join           *string `json:"join,omitempty"`
+	Destination    *string `json:"destination,omitempty"`
+	OnError        *string `json:"on_error,omitempty"`
+	MaxConcurrency *int    `json:"max_concurrency,omitempty"`
+}
+
+type currentAgentPipelineStateV1 struct {
+	Revision     int      `json:"revision"`
+	Keys         []string `json:"keys"`
+	InternalKeys []string `json:"internal_keys"`
+	Truncated    bool     `json:"truncated"`
+}
+
+func decodeStrictCurrentAgentContract[T any](raw any, maxBytes int) (T, error) {
+	var zero T
+	encoded, err := json.Marshal(raw)
+	if err != nil || len(encoded) > maxBytes {
+		return zero, errors.New("trace contract exceeds size bound")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.DisallowUnknownFields()
+	var parsed T
+	if err := decoder.Decode(&parsed); err != nil {
+		return zero, errors.New("invalid trace contract")
+	}
+	if token, err := decoder.Token(); !errors.Is(err, io.EOF) || token != nil {
+		return zero, errors.New("trailing trace contract data")
+	}
+	return parsed, nil
+}
+
+func decodeCurrentAgentPipelineNodeV1(raw any) (currentAgentPipelineNodeV1, error) {
+	parsed, err := decodeStrictCurrentAgentContract[currentAgentPipelineNodeV1](raw, currentAgentCodeResultMaxBytes)
+	if err != nil {
+		return parsed, err
+	}
+	invalid := errors.New("invalid pipeline_node_v1 metadata")
+	if parsed.Revision != 1 || !codeTraceNodeID(parsed.NodeID) {
+		return parsed, invalid
+	}
+	switch parsed.NodeType {
+	case "router", "decision", "state_modifier", "split_out", "aggregate", "printer":
+	default:
+		return parsed, invalid
+	}
+	if parsed.SelectedBranch != nil && !codeTraceIdentity(*parsed.SelectedBranch, 256) {
+		return parsed, invalid
+	}
+	if parsed.TargetNode != nil && *parsed.TargetNode != "END" && !codeTraceNodeID(*parsed.TargetNode) {
+		return parsed, invalid
+	}
+	if parsed.Transition != nil && *parsed.Transition != "END" && !codeTraceNodeID(*parsed.Transition) {
+		return parsed, invalid
+	}
+	if parsed.Detail != nil && (!codeTraceIdentity(*parsed.Detail, 256) || containsRawCodeSecret(*parsed.Detail)) {
+		return parsed, invalid
+	}
+	if parsed.ItemCount != nil && (*parsed.ItemCount < 0 || *parsed.ItemCount > 100_000) {
+		return parsed, invalid
+	}
+	if len(parsed.ChangedKeys) > 64 {
+		return parsed, invalid
+	}
+	for _, key := range parsed.ChangedKeys {
+		if !codeTraceIdentity(key, 128) || isOmittedPipelineStateKey(key) {
+			return parsed, invalid
+		}
+	}
+	return parsed, nil
+}
+
+func decodeCurrentAgentFanoutSummaryV1(raw any) (currentAgentFanoutSummaryV1, error) {
+	parsed, err := decodeStrictCurrentAgentContract[currentAgentFanoutSummaryV1](raw, currentAgentCodeResultMaxBytes)
+	if err != nil {
+		return parsed, err
+	}
+	invalid := errors.New("invalid fanout_summary_v1 metadata")
+	if parsed.Revision != 1 ||
+		len(parsed.Activation) != 16 ||
+		strings.Trim(parsed.Activation, "0123456789abcdef") != "" ||
+		(parsed.Kind != "parallel" && parsed.Kind != "map") ||
+		!codeTraceNodeID(parsed.Node) {
+		return parsed, invalid
+	}
+	if parsed.Total < 0 || parsed.Total > 64 ||
+		parsed.Completed < 0 || parsed.Running < 0 || parsed.Remaining < 0 ||
+		parsed.Paused < 0 || parsed.Failed < 0 || parsed.Cancelled < 0 ||
+		parsed.Completed+parsed.Running+parsed.Remaining+parsed.Paused+parsed.Failed+parsed.Cancelled != parsed.Total {
+		return parsed, invalid
+	}
+	if parsed.Worker != nil && !codeTraceIdentity(*parsed.Worker, 128) {
+		return parsed, invalid
+	}
+	if parsed.WorkerKind != nil && !codeTraceIdentity(*parsed.WorkerKind, 64) {
+		return parsed, invalid
+	}
+	if parsed.Join != nil && *parsed.Join != "append" && *parsed.Join != "keyed" && *parsed.Join != "merge" {
+		return parsed, invalid
+	}
+	if parsed.Destination != nil && !codeTraceIdentity(*parsed.Destination, 128) {
+		return parsed, invalid
+	}
+	if parsed.OnError != nil && *parsed.OnError != "continue" && *parsed.OnError != "stop" {
+		return parsed, invalid
+	}
+	if parsed.MaxConcurrency != nil && (*parsed.MaxConcurrency < 1 || *parsed.MaxConcurrency > 1024) {
+		return parsed, invalid
+	}
+	return parsed, nil
+}
+
+func decodeCurrentAgentPipelineStateV1(raw any) (currentAgentPipelineStateV1, error) {
+	parsed, err := decodeStrictCurrentAgentContract[currentAgentPipelineStateV1](raw, currentAgentCodeResultMaxBytes)
+	if err != nil {
+		return parsed, err
+	}
+	invalid := errors.New("invalid pipeline_state_v1 metadata")
+	if parsed.Revision != 1 || parsed.Keys == nil || parsed.InternalKeys == nil ||
+		len(parsed.Keys) > 256 || len(parsed.InternalKeys) > 256 {
+		return parsed, invalid
+	}
+	for _, key := range parsed.Keys {
+		if !codeTraceIdentity(key, 128) || isOmittedPipelineStateKey(key) {
+			return parsed, invalid
+		}
+	}
+	for _, key := range parsed.InternalKeys {
+		if !codeTraceIdentity(key, 128) {
+			return parsed, invalid
+		}
+	}
+	return parsed, nil
+}
+
+func normalizedCurrentAgentPipelineNodeV1(raw any) (any, bool) {
+	parsed, err := decodeCurrentAgentPipelineNodeV1(raw)
+	if err != nil {
+		return nil, false
+	}
+	encoded, _ := json.Marshal(parsed)
+	normalized, err := decodeCurrentAgentJSONValue(encoded)
+	return normalized, err == nil
+}
+
+func normalizedCurrentAgentFanoutSummaryV1(raw any) (any, bool) {
+	parsed, err := decodeCurrentAgentFanoutSummaryV1(raw)
+	if err != nil {
+		return nil, false
+	}
+	encoded, _ := json.Marshal(parsed)
+	normalized, err := decodeCurrentAgentJSONValue(encoded)
+	return normalized, err == nil
+}
+
+func normalizedCurrentAgentPipelineStateV1(raw any) (any, bool) {
+	parsed, err := decodeCurrentAgentPipelineStateV1(raw)
+	if err != nil {
+		return nil, false
+	}
+	encoded, _ := json.Marshal(parsed)
+	normalized, err := decodeCurrentAgentJSONValue(encoded)
+	return normalized, err == nil
+}
+
+func validateCurrentAgentPipelineTraceDelta(delta currentAgentTraceDelta) error {
+	for _, call := range delta.toolCalls {
+		metadata := currentAgentMap(call.entry, "metadata")
+		toolMetadata := currentAgentMap(currentAgentMap(call.entry, "tool_meta"), "metadata")
+		for _, spec := range []struct {
+			key          string
+			maxOutBytes  int
+			decodeCheck  func(any) error
+		}{
+			{
+				key:         currentAgentPipelineNodeTraceKey,
+				maxOutBytes: currentAgentCodeOutputMaxBytes,
+				decodeCheck: func(v any) error { _, err := decodeCurrentAgentPipelineNodeV1(v); return err },
+			},
+			{
+				key:         currentAgentFanoutSummaryTraceKey,
+				maxOutBytes: currentAgentCodeOutputMaxBytes,
+				decodeCheck: func(v any) error { _, err := decodeCurrentAgentFanoutSummaryV1(v); return err },
+			},
+			{
+				key:         currentAgentPipelineStateTraceKey,
+				maxOutBytes: currentAgentPipelineStateOutputMax,
+				decodeCheck: func(v any) error { _, err := decodeCurrentAgentPipelineStateV1(v); return err },
+			},
+		} {
+			raw, hasMeta := metadata[spec.key]
+			alt, hasToolMeta := toolMetadata[spec.key]
+			if !hasMeta && !hasToolMeta {
+				continue
+			}
+			if !hasMeta || !hasToolMeta {
+				return errors.New("conflicting pipeline trace metadata")
+			}
+			if err := spec.decodeCheck(raw); err != nil {
+				return err
+			}
+			if err := spec.decodeCheck(alt); err != nil {
+				return err
+			}
+			for _, md := range []map[string]any{metadata, toolMetadata} {
+				encoded, err := json.Marshal(md)
+				if err != nil || len(encoded) > currentAgentCodeResultMaxBytes {
+					return errors.New("pipeline trace metadata exceeds 2048 bytes")
+				}
+			}
+			if out, ok := call.entry["tool_output"].(string); ok {
+				if !validateBoundedSafeTraceOutput(out, spec.maxOutBytes) {
+					return errors.New("pipeline trace tool_output failed bounds or redaction guard")
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func launchCapabilityPathNameFromOutput(raw any) string {

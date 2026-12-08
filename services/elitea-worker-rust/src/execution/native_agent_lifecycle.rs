@@ -211,6 +211,9 @@ where
                     span.record("error_code", code);
                     span.record("retryable", retryable);
                 }
+                AgentAuthorizedLifecycleDisposition::NodeRecoverySuspended { .. } => {
+                    span.record("outcome", "node_recovery_suspended");
+                }
             }
             completion
         })
@@ -645,8 +648,7 @@ where
     let mut failure = match stream {
         NativeStreamOutcome::Eos => None,
         NativeStreamOutcome::NodeRecoverySuspended => {
-            return Box::pin(run.close_no_ack("agent_lifecycle.node_recovery_suspended", false))
-                .await;
+            return Box::pin(run.close_node_recovery_suspended()).await;
         }
         // A static tool pause ends the turn as a completed result, a pause card as a
         // paused one. One model step that stops on both (a static-pausing pipeline tool

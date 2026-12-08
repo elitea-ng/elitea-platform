@@ -1052,3 +1052,171 @@ func TestCurrentAgentToolErrorRedactsBareJWTAndJSONKeyedSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
+	t.Run("fanout_v1 normalizes optional join destination and max_concurrency", func(t *testing.T) {
+		attrs := currentAgentToolCallAttrs(map[string]any{
+			"tool_name": "map_worker",
+			"metadata": map[string]any{
+				"fanout_v1": map[string]any{
+					"kind":            "map",
+					"node":            "map_1",
+					"member":          "0",
+					"activation":      "9f2c4e1a7b3d5f60",
+					"ordinal":         1,
+					"total":           4,
+					"join":            "keyed",
+					"destination":     "results",
+					"max_concurrency": 3,
+				},
+			},
+		})
+		fanout := currentAgentMap(currentAgentMap(attrs, "metadata"), "fanout_v1")
+		if fanout["join"] != "keyed" || fanout["destination"] != "results" || fanout["max_concurrency"] != int64(3) {
+			t.Fatalf("unexpected fanout_v1 = %#v", fanout)
+		}
+	})
+
+	t.Run("pipeline_node_v1, fanout_summary_v1, pipeline_state_v1, code_result_v1 allowlisted and validated", func(t *testing.T) {
+		pnMd := map[string]any{
+			"node_type":      "router",
+			"langgraph_node": "route_1",
+			"original_name":  "route_1",
+			"pipeline_node_v1": map[string]any{
+				"revision":        1,
+				"node_type":       "router",
+				"node_id":         "route_1",
+				"selected_branch": "fast",
+				"target_node":     "next_step",
+				"changed_keys":    []any{"router_output"},
+			},
+		}
+		fsMd := map[string]any{
+			"node_type":      "map",
+			"langgraph_node": "map_1",
+			"original_name":  "map_1",
+			"fanout_summary_v1": map[string]any{
+				"revision":        1,
+				"activation":      "9f2c4e1a7b3d5f60",
+				"kind":            "map",
+				"node":            "map_1",
+				"worker":          "item_worker",
+				"worker_kind":     "llm",
+				"total":           4,
+				"completed":       2,
+				"running":         1,
+				"remaining":       1,
+				"paused":          0,
+				"failed":          0,
+				"cancelled":       0,
+				"join":            "append",
+				"destination":     "collected",
+				"on_error":        "continue",
+				"max_concurrency": 2,
+			},
+		}
+		psMd := map[string]any{
+			"node_type": "pipeline_state",
+			"pipeline_state_v1": map[string]any{
+				"revision":      1,
+				"keys":          []any{"summary"},
+				"internal_keys": []any{"messages"},
+				"truncated":     false,
+			},
+		}
+		delta := currentAgentTraceDelta{
+			toolCalls: []currentAgentToolCall{
+				{
+					key: "pnode-1",
+					entry: map[string]any{
+						"tool_name":   "route_1",
+						"metadata":    pnMd,
+						"tool_meta":   map[string]any{"name": "route_1", "metadata": pnMd},
+						"tool_output": `{"router_output":"fast"}`,
+					},
+				},
+				{
+					key: "fanout-map-9f2c4e1a7b3d5f60",
+					entry: map[string]any{
+						"tool_name": "map_1",
+						"metadata":  fsMd,
+						"tool_meta": map[string]any{"name": "map_1", "metadata": fsMd},
+					},
+				},
+				{
+					key: "pstate-1",
+					entry: map[string]any{
+						"tool_name":   "MyPipeline / state",
+						"metadata":    psMd,
+						"tool_meta":   map[string]any{"name": "MyPipeline / state", "metadata": psMd},
+						"tool_output": `{"summary":"ok"}`,
+					},
+				},
+			},
+		}
+		if err := validateCurrentAgentPipelineTraceDelta(delta); err != nil {
+			t.Fatalf("valid pipeline trace contracts rejected: %v", err)
+		}
+		for _, call := range delta.toolCalls {
+			row, err := currentAgentToolCallToRow(11, call)
+			if err != nil {
+				t.Fatalf("row projection failed for %s: %v", call.key, err)
+			}
+			attrs := row.attrs
+			md := currentAgentMap(attrs, "metadata")
+			if len(md) == 0 {
+				t.Fatalf("expected allowlisted metadata for %s", call.key)
+			}
+		}
+
+		// Negative: counter invariant violation in fanout_summary_v1 fails closed.
+		badFs := cloneCurrentAgentMap(fsMd)
+		badSummary := cloneCurrentAgentMap(fsMd["fanout_summary_v1"].(map[string]any))
+		badSummary["completed"] = 9
+		badFs["fanout_summary_v1"] = badSummary
+		badDelta := currentAgentTraceDelta{
+			toolCalls: []currentAgentToolCall{{
+				key: "fanout-bad",
+				entry: map[string]any{
+					"tool_name": "map_1",
+					"metadata":  badFs,
+					"tool_meta": map[string]any{"name": "map_1", "metadata": badFs},
+				},
+			}},
+		}
+		if err := validateCurrentAgentPipelineTraceDelta(badDelta); err == nil {
+			t.Fatal("expected inconsistent fanout_summary_v1 counter sum to fail")
+		}
+	})
+
+	t.Run("thinking step preserves node_type llm across row persistence and reload", func(t *testing.T) {
+		row, err := currentAgentThinkingStepToRow(9, map[string]any{
+			"tool_run_id": "llm-step-1",
+			"type":        "ChatGeneration",
+			"text":        "Answer",
+			"message": map[string]any{
+				"response_metadata": map[string]any{
+					"model_name": "gpt-4o",
+					"tool_name":  "llm_node",
+					"metadata": map[string]any{
+						"node_type":      "llm",
+						"langgraph_node": "llm_node",
+						"original_name":  "llm_node",
+					},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, steps := reconstructCurrentAgentTrace([]currentAgentTraceRow{row})
+		if len(steps) != 1 {
+			t.Fatalf("expected 1 step, got %d", len(steps))
+		}
+		rm := currentAgentMap(currentAgentMap(steps[0], "message"), "response_metadata")
+		md := currentAgentMap(rm, "metadata")
+		if md["node_type"] != "llm" || md["langgraph_node"] != "llm_node" || md["original_name"] != "llm_node" {
+			t.Fatalf("reconstructed thinking metadata = %#v", md)
+		}
+	})
+}
