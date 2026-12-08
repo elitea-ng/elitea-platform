@@ -232,8 +232,9 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 					"type":  "fixed",
 					"value": "{'items': [1, 2], 'has_more': False}",
 				},
-				"input":  []any{"raw_page"},
-				"output": []any{"items", "has_more"},
+				"input":             []any{"raw_page"},
+				"output":            []any{"items", "has_more"},
+				"structured_output": true,
 			},
 		},
 	})
@@ -1009,6 +1010,28 @@ nodes:
 `
 	if rGood := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-py", "chat", goodExpr); !rGood.OK {
 		t.Fatalf("expected expression + helper return Python code node to pass, got %+v", rGood.Errors)
+	}
+
+	multiOut := `
+state:
+  input: str
+  a: str
+  b: str
+entry_point: split_code
+nodes:
+  - id: split_code
+    type: code
+    language: python
+    code:
+      type: fixed
+      value: '{"a": elitea_state.get("input", ""), "b": "ok"}'
+    input: [input]
+    output: [a, b]
+    transition: END
+`
+	rWarn := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "warn-py", "chat", multiOut)
+	if !rWarn.OK || len(rWarn.Warnings) == 0 || rWarn.Warnings[0].Rule != "W_CODE_STRUCTURED_OUTPUT" {
+		t.Fatalf("expected W_CODE_STRUCTURED_OUTPUT warning for multi-output code without structured_output: true, got %+v", rWarn)
 	}
 }
 

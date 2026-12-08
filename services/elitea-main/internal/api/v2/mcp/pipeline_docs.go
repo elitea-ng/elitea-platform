@@ -76,7 +76,7 @@ var pipelineNodeDocs = map[string]pipelineNodeSpecDoc{
   transition: END`,
 	},
 	"code": {
-		Summary:  "Execute sandboxed Python, JavaScript, TypeScript, or Rust code. Python reads `elitea_state` (not `state`) and returns the last top-level expression (no top-level `return`). JS/TS exports a default function `export default async (state) => ({ ... })`.",
+		Summary:  "Execute sandboxed Python, JavaScript, TypeScript, or Rust code. Python reads `elitea_state` (not `state`) and evaluates the last expression as result (no top-level `return`). Set `structured_output: true` when returning a `{output_key: value}` dict to unpack into typed state keys; otherwise (`structured_output: false`, default) the returned value itself is assigned to each declared output key. JS/TS exports `export default async (state) => ({ ... })`.",
 		Required: "id, type: code, code ({type: fixed|variable|fstring, value: ...} or inline string)",
 		Optional: "language (python|javascript|typescript|rust), dependencies, input, output, structured_output, debug, transition, settings",
 		YAML: `- id: parse_page
@@ -88,6 +88,7 @@ var pipelineNodeDocs = map[string]pipelineNodeSpecDoc{
       {"items": elitea_state["raw_page"].get("items", [])}
   input: [raw_page]
   output: [items]
+  structured_output: true
   transition: END`,
 	},
 	"db": {
@@ -358,6 +359,7 @@ nodes:
         {"items": page.get("items", []), "cursor": page.get("next", ""), "has_more": bool(page.get("next"))}
     input: [raw_page]
     output: [items, cursor, has_more]
+    structured_output: true
     transition: enrich_map
   - id: enrich_item
     type: llm

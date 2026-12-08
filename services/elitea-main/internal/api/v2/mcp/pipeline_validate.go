@@ -984,6 +984,19 @@ func validateSingleNodeSemantics(
 		if msg := validateCodeSyntax(lang, codeSrc); msg != "" {
 			report.addError("R_CODE_SYNTAX", nodeID, "code", fmt.Sprintf("node %q: %s", nodeID, msg), "Fix code syntax or delimiters.")
 		}
+		if structured, _ := node["structured_output"].(bool); !structured {
+			if rawOut, ok := node["output"].([]any); ok {
+				nonMsgOutputs := 0
+				for _, item := range rawOut {
+					if key, _ := item.(string); key != "" && key != "messages" {
+						nonMsgOutputs++
+					}
+				}
+				if nonMsgOutputs > 1 {
+					report.addWarning("W_CODE_STRUCTURED_OUTPUT", nodeID, "structured_output", "code node declares multiple outputs without structured_output: true; set structured_output: true when returning a {key: value} dict", "Add structured_output: true if the code returns a dict keyed by output names.")
+				}
+			}
+		}
 	case "http":
 		rev, ok := integerArg(node["revision"])
 		if !ok || rev != 2 {
