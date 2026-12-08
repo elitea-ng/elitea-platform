@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 import { findPriorityRun, type ExecutionRunNode } from '../lib/transcriptRuns';
+import type { HitlResumePayload } from '../ui/chat-hitl-actions/ChatHitlActions';
+import type { ApplicationAnswerStaticPause } from '../ui/chat-box/ApplicationAnswer.types';
 
 type TranscriptViewerMode = 'closed' | 'split' | 'full';
 
@@ -18,6 +20,11 @@ export interface TranscriptViewerContextValue {
   readonly getRun: (runId: string) => ExecutionRunNode | undefined;
   readonly getBreadcrumbChain: (runId: string) => readonly ExecutionRunNode[];
   readonly onSteerRun?: ((runId: string, text: string) => Promise<void> | void) | undefined;
+  readonly onStopRun?: ((messageId: string) => void) | undefined;
+  readonly isStopping?: boolean | undefined;
+  readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
+  readonly staticPause?: ApplicationAnswerStaticPause | undefined;
+  readonly staticPauseMessageId?: string | undefined;
 }
 
 const TranscriptViewerContext = createContext<TranscriptViewerContextValue | undefined>(undefined);
@@ -29,10 +36,24 @@ export function useTranscriptViewer(): TranscriptViewerContextValue | undefined 
 export interface TranscriptViewerProviderProps {
   readonly runs: readonly ExecutionRunNode[];
   readonly onSteerRun?: ((runId: string, text: string) => Promise<void> | void) | undefined;
+  readonly onStopRun?: ((messageId: string) => void) | undefined;
+  readonly isStopping?: boolean | undefined;
+  readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
+  readonly staticPause?: ApplicationAnswerStaticPause | undefined;
+  readonly staticPauseMessageId?: string | undefined;
   readonly children: ReactNode;
 }
 
-export function TranscriptViewerProvider({ runs, onSteerRun, children }: TranscriptViewerProviderProps): ReactNode {
+export function TranscriptViewerProvider({
+  runs,
+  onSteerRun,
+  onStopRun,
+  isStopping,
+  onHitlResume,
+  staticPause,
+  staticPauseMessageId,
+  children,
+}: TranscriptViewerProviderProps): ReactNode {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [viewerMode, setViewerMode] = useState<TranscriptViewerMode>('closed');
   const [railOpen, setRailOpen] = useState<boolean>(() => (typeof window === 'undefined' ? true : window.innerWidth >= 1600));
@@ -98,6 +119,15 @@ export function TranscriptViewerProvider({ runs, onSteerRun, children }: Transcr
     getBreadcrumbChain,
   }), [openRun, openPriorityRun, closeViewer, toggleFullView, toggleRail, getRun, getBreadcrumbChain]);
 
+  const controlOptions = useMemo(() => ({
+    onSteerRun,
+    onStopRun,
+    isStopping,
+    onHitlResume,
+    staticPause,
+    staticPauseMessageId,
+  }), [onSteerRun, onStopRun, isStopping, onHitlResume, staticPause, staticPauseMessageId]);
+
   const value = useMemo<TranscriptViewerContextValue>(() => ({
     runs,
     activeRunId: activeRun?.id,
@@ -105,8 +135,8 @@ export function TranscriptViewerProvider({ runs, onSteerRun, children }: Transcr
     viewerMode,
     railOpen,
     ...actions,
-    onSteerRun,
-  }), [runs, activeRun, viewerMode, railOpen, actions, onSteerRun]);
+    ...controlOptions,
+  }), [runs, activeRun, viewerMode, railOpen, actions, controlOptions]);
 
   return <TranscriptViewerContext value={value}>{children}</TranscriptViewerContext>;
 }

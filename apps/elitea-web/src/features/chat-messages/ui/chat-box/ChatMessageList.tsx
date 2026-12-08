@@ -105,9 +105,9 @@ export function ChatMessageList({
   assistant: { name: assistantName, conversationUuid, readerName } = {},
   steering,
 }: ChatMessageListProps): ReactNode {
-  const steeringEnabled = typeof steering === 'boolean' ? steering : Boolean(steering?.enabled);
-  const footer = typeof steering === 'object' ? steering.footer : undefined;
-  const centered = typeof steering === 'object' ? Boolean(steering.centered) : false;
+  const steeringCfg = typeof steering === 'object' ? steering : undefined;
+  const steeringEnabled = typeof steering === 'boolean' ? steering : Boolean(steeringCfg?.enabled);
+  const { footer, centered = false, isPipeline: isPipelineTarget = false, isStopping = false, onStopRun } = steeringCfg ?? {};
   const scrollRef = useRef<SimpleBarInstance | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const messageRowRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -136,11 +136,14 @@ export function ChatMessageList({
     () => chatHistory.reduce((last, msg, i) => (msg.role === 'user' ? i : last), -1),
     [chatHistory],
   );
-  const runs = useMemo(() => buildTranscriptRuns(chatHistory), [chatHistory]);
+  const runs = useMemo(
+    () => buildTranscriptRuns(chatHistory, { isPipelineConversation: isPipelineTarget, isStopping }),
+    [chatHistory, isPipelineTarget, isStopping],
+  );
   const handleSteerRun = useCallback(async (runId: string, text: string): Promise<void> => {
     if (!projectId) return;
     const targetRun = runs.find((run) => run.id === runId);
-    if (!targetRun || !isStreaming || !targetRun.steerable) {
+    if (!targetRun || !isStreaming || !targetRun.steerable || targetRun.isPipeline || targetRun.inPipelineSubtree) {
       throw new Error(t('features.chatMessages.steerTurnEnded', 'The active turn has already ended.'));
     }
     const store = useChatSteeringStore.getState();
@@ -211,7 +214,12 @@ export function ChatMessageList({
     <TraceStepDetailProvider projectId={projectId}>
     <TranscriptWorkbenchShell
       runs={runs}
-      onSteerRun={steeringEnabled && projectId && isStreaming ? handleSteerRun : undefined}
+      onSteerRun={steeringEnabled && projectId && isStreaming && !isPipelineTarget ? handleSteerRun : undefined}
+      onStopRun={onStopRun}
+      isStopping={isStopping}
+      onHitlResume={!hideHitlActions ? onHitlResume : undefined}
+      staticPause={staticPause}
+      staticPauseMessageId={staticPause?.pause.messageId}
       footer={footer}
       centered={centered && !hasMessages}
     >
@@ -375,7 +383,7 @@ export function ChatMessageList({
                   }}
                 />
               )}
-              {!isUser && steeringEnabled && (
+              {!isUser && steeringEnabled && !isPipelineTarget && (
                 <SteeringMessages responseMessageId={messageId} transcriptIds={transcriptIds} isLive={messageIsStreaming || Boolean(message.isLoading)} />
               )}
             </Box>

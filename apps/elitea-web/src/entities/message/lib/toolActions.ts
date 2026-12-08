@@ -16,6 +16,7 @@ import { convertJsonToString } from '@/shared/lib/json';
 import { codeDebugToolMeta } from '@/shared/lib/codeDebugArtifact';
 
 import { collapseSubAgentInvocationKeys } from './subAgentGrouping';
+import { extractSemanticToolMeta } from './toolMetaExtract';
 import type { PersistedTraceSteps } from './traceSteps';
 import { resolveActionEndedAt, resolveLaunchTargetFromTools, traceStepIdentity } from './toolActionLaunch';
 import type {
@@ -215,21 +216,6 @@ function resolveToolkitType(
 function resolveToolActionName(step: ToolCallStepWire): string {
   if (step.metadata?.original_name && step.tool_meta?.name) return step.tool_meta.name;
   return step.tool_name || step.name || 'Tool Call';
-}
-
-function extractSemanticToolMeta(step: ToolCallStepWire): Record<string, unknown> {
-  const toolMeta = step.tool_meta ?? {};
-  const nestedMeta = toolMeta.metadata ?? {};
-  const meta = step.metadata ?? {};
-  const out: Record<string, unknown> = {
-    agent_type: toolMeta.agent_type ?? nestedMeta.agent_type ?? meta.agent_type,
-  };
-  if (toolMeta.display_target !== undefined) out.display_target = toolMeta.display_target;
-  if (toolMeta.loaded_skill !== undefined) out.loaded_skill = toolMeta.loaded_skill;
-  const fanout = nestedMeta.fanout_v1 ?? meta.fanout_v1;
-  if (fanout !== undefined) out.fanout_v1 = fanout;
-  if (step.pause) out.pause = step.pause;
-  return out;
 }
 
 /** `toolMeta` object (lines 225-236). */

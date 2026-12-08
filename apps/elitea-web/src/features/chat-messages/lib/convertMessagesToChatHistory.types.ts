@@ -143,4 +143,12 @@ export interface ChatMessage {
   readonly runBrief?: RunBriefView | undefined;
   /** Persisted `meta.goal_check`: the goal check of this answer's run. */
   readonly goalCheck?: GoalCheckView | undefined;
+  /** V4 pipeline turn flag (`meta.is_pipeline` or root pipeline trace). */
+  readonly isPipeline?: boolean | undefined;
+  /** V4 pipeline state snapshot (`pipeline_state_v1` or `agent_on_transitional_edge`). */
+  readonly pipelineState?: Readonly<Record<string, unknown>> | undefined;
+  /** Node writer attribution per pipeline state key (`State` tab provenance). */
+  readonly pipelineStateWriters?: Readonly<Record<string, string>> | undefined;
+  /** Per-child-scope state snapshots captured from nested `agent_on_transitional_edge` frames. */
+  readonly childPipelineStates?: Readonly<Record<string, { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> }>> | undefined;
 }

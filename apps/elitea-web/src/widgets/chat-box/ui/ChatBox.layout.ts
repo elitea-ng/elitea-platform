@@ -35,10 +35,18 @@ export function chatColumnSx(): SxProps<Theme> {
 export function resolveChatSteering(
   isEmpty: boolean,
   composerNode: ReactNode,
+  pipeline?: {
+    readonly isPipeline?: boolean;
+    readonly isStopping?: boolean;
+    readonly onStopRun?: ((messageId: string) => void) | undefined;
+  },
 ): {
   readonly enabled: true;
   readonly footer: ReactNode;
   readonly centered: boolean;
+  readonly isPipeline?: boolean;
+  readonly isStopping?: boolean;
+  readonly onStopRun?: ((messageId: string) => void) | undefined;
 } {
-  return { enabled: true, footer: composerNode, centered: isEmpty };
+  return { enabled: true, footer: composerNode, centered: isEmpty, ...pipeline };
 }

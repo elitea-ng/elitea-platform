@@ -13,7 +13,7 @@
  * Reload observation resets the seeded turn with its first accepted frame.
  * Success progress retains the observer until the generation-bound result.
  */
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   conversationDetails, stopChatTask,
@@ -73,6 +73,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   const activeConversationRef = useRef<string | undefined>(conversationUuid);
   activeConversationRef.current = conversationUuid;
   const ownerRef = useRef<string | undefined>(undefined);
+  const [isStopping, setIsStopping] = useState(false);
 
   /** What Stop has to cancel server-side, from the start endpoint's answer. */
   const cancelRef = useRef<StopChatTaskParams | null>(null);
@@ -129,6 +130,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
     cancelRef.current = null;
     questionIdRef.current = undefined;
     generationRef.current = undefined;
+    setIsStopping(false);
     clearPendingReplay();
     closeStreamRef.current();
   }, [cancelPendingBatch, clearPendingReplay]);
@@ -291,6 +293,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
       const active = activeConversationRef.current;
       if (active !== undefined && active !== runConversationUuid) return true;
       ownerRef.current = runConversationUuid;
+      setIsStopping(false);
       runEpochRef.current += 1;
       contextProjectRef.current = projectId;
       refreshContext();
@@ -365,6 +368,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
     const target = cancelRef.current;
     if (!target || stopRequestRef.current === target) return;
     stopRequestRef.current = target;
+    setIsStopping(true);
     // Stop admission is not termination. Keep the durable observer and its
     // reconnect path alive until the worker confirms the terminal outcome.
     void stopChatTask(target).catch((error: unknown) => {
@@ -372,6 +376,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
       // Completion can win the race with Stop; its terminal event still owns
       // the outcome. Other request failures remain visible and retryable.
       if (error instanceof EliteaApiError && error.failure.kind === 'http' && error.failure.status === 409) return;
+      setIsStopping(false);
       onStreamErrorRef.current?.(t('chatMessages.stream.stopFailed', 'The stop request could not be confirmed. The run may still be active. Try Stop again.'));
     }).finally(() => {
       if (stopRequestRef.current === target) stopRequestRef.current = null;
@@ -383,7 +388,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   const runTarget = useCallback(() => (ownsRun() ? cancelRef.current : null), [ownsRun]);
 
   return useMemo(
-    () => ({ ...starters, isStreaming, attachExistingRun, close: detach, stop, reattach, runTarget }),
-    [starters, isStreaming, attachExistingRun, detach, stop, reattach, runTarget],
+    () => ({ ...starters, isStreaming, isStopping, attachExistingRun, close: detach, stop, reattach, runTarget }),
+    [starters, isStreaming, isStopping, attachExistingRun, detach, stop, reattach, runTarget],
   );
 }

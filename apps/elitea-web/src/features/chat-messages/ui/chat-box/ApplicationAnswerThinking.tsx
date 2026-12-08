@@ -46,13 +46,13 @@ import {
   type SubBlock,
 } from '../../lib/thinkingBlocks.helpers';
 import {
-  actionKey,
   asDraft,
   isNonThinkingStep,
+  renderActionSlice,
   renderCoordActions,
-  renderTimelineAction,
 } from './ApplicationAnswerThinkingTimeline';
 import { calmBracketGroupSx, calmGroupHeaderSx, calmOuterAccordionSlotSx, calmTimelineRailSx } from './CalmActivity.styles';
+import { MapReduceCard } from './MapReduceCard';
 import { StepCategoryIcon } from './StepCategoryIcon';
 
 export { actionKey, asDraft } from './ApplicationAnswerThinkingTimeline';
@@ -103,9 +103,7 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
         running={isStreaming && blockRunning(block)}
         paused={isPaused(block)}
       >
-        {block.actions.map((action, actionIndex) =>
-          renderTimelineAction(action, `${block.instanceKey}-${actionKey(action, actionIndex)}`, true, isStreaming, liveNowMs),
-        )}
+        {renderActionSlice(block.actions, block.instanceKey, true, isStreaming, liveNowMs)}
       </SubAgentAccordion>
     );
   };
@@ -152,6 +150,20 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
         nextSame += 1;
       }
       const sameNameRun = blocks.slice(index, nextSame) as SubBlock[];
+      if (hasMapFanout(sameNameRun)) {
+        rendered.push(
+          <MapReduceCard
+            key={`map-${block.instanceKey}`}
+            blocks={sameNameRun}
+            decorated={decorated}
+            isStreaming={isStreaming}
+            pendingInstanceKeys={pendingInstanceKeys}
+            renderInlineWorker={instance}
+          />,
+        );
+        index = nextSame;
+        continue;
+      }
       if (sameNameRun.length > MAX_UNGROUPED_INSTANCES) {
         rendered.push(statusGroups(sameNameRun, block.instanceKey));
         index = nextSame;
@@ -173,29 +185,40 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
       const parallelRun = blocks.slice(index, nextAnySub) as SubBlock[];
       if (parallelRun.length >= 2) {
         const isMap = hasMapFanout(parallelRun);
-        rendered.push(
-          <Box
-            key={`fanout-${block.instanceKey}`}
-            data-testid={isMap ? 'chat-fanout-map-group' : 'chat-fanout-parallel-group'}
-            sx={calmBracketGroupSx}
-          >
-            <Box sx={calmGroupHeaderSx}>
-              <StepCategoryIcon category={isMap ? 'map_reduce' : 'parallel'} />
-              <Typography
-                variant="labelSmall"
-                sx={(theme: Theme) => ({
-                  fontWeight: 500,
-                  color: isMap ? theme.vars.palette.role.aiText : theme.vars.palette.role.signal,
-                })}
-              >
-                {isMap
-                  ? t('features.chatMessages.fanoutMapStage', 'Map → Reduce · {{count}} items', { count: parallelRun.length })
-                  : t('features.chatMessages.fanoutParallel', 'Parallel · {{count}} concurrent runs', { count: parallelRun.length })}
-              </Typography>
-            </Box>
-            {parallelRun.map(instance)}
-          </Box>,
-        );
+        if (isMap) {
+          rendered.push(
+            <MapReduceCard
+              key={`fanout-${block.instanceKey}`}
+              blocks={parallelRun}
+              decorated={decorated}
+              isStreaming={isStreaming}
+              pendingInstanceKeys={pendingInstanceKeys}
+              renderInlineWorker={instance}
+            />,
+          );
+        } else {
+          rendered.push(
+            <Box
+              key={`fanout-${block.instanceKey}`}
+              data-testid="chat-fanout-parallel-group"
+              sx={calmBracketGroupSx}
+            >
+              <Box sx={calmGroupHeaderSx}>
+                <StepCategoryIcon category="parallel" />
+                <Typography
+                  variant="labelSmall"
+                  sx={(theme: Theme) => ({
+                    fontWeight: 500,
+                    color: theme.vars.palette.role.signal,
+                  })}
+                >
+                  {t('features.chatMessages.fanoutParallel', 'Parallel · {{count}} concurrent runs', { count: parallelRun.length })}
+                </Typography>
+              </Box>
+              {parallelRun.map(instance)}
+            </Box>,
+          );
+        }
         index = nextAnySub;
         continue;
       }

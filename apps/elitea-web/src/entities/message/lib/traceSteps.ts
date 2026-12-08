@@ -77,15 +77,34 @@ function text(value: unknown): string | undefined {
  * the writer put them in, with the row's own hierarchy columns layered on top
  * — the same precedence `reconstructCurrentAgentTrace` applies.
  */
-function toToolCallStep(row: TraceStepRow): ToolCallStepWire {
-  const attrs = record(row.attrs) ?? {};
+const PIPELINE_ATTR_KEYS = [
+  'node_type',
+  'language',
+  'code_lifecycle_v1',
+  'code_result_v1',
+  'pipeline_node_v1',
+  'fanout_summary_v1',
+  'pipeline_state_v1',
+] as const;
+
+function buildStepMetadata(row: TraceStepRow, attrs: Record<string, unknown>): Record<string, unknown> {
   const metadata: Record<string, unknown> = { ...record(attrs['metadata']) };
   const parentAgentName = text(row.parent_agent_name);
   const parentAgentCallId = text(row.parent_agent_call_id);
   if (parentAgentName !== undefined) metadata['parent_agent_name'] = parentAgentName;
   if (parentAgentCallId !== undefined) metadata['parent_agent_call_id'] = parentAgentCallId;
+  for (const key of PIPELINE_ATTR_KEYS) {
+    if (metadata[key] === undefined && attrs[key] !== undefined) metadata[key] = attrs[key];
+  }
+  return metadata;
+}
+
+function toToolCallStep(row: TraceStepRow): ToolCallStepWire {
+  const attrs = record(row.attrs) ?? {};
+  const metadata = buildStepMetadata(row, attrs);
   const toolMeta = record(attrs['tool_meta']);
   const status = text(attrs['status']) ?? text(metadata['status']);
+  const errorFlags = row.is_error === true ? { is_error: true as const, ...(status === undefined ? { status: 'error' } : {}) } : {};
   return {
     trace_step_id: row.id,
     trace_message_group_id: row.message_group_id,
@@ -95,8 +114,8 @@ function toToolCallStep(row: TraceStepRow): ToolCallStepWire {
     ...(toolMeta === undefined ? {} : { tool_meta: toolMeta }),
     ...(row.started_at ? { timestamp_start: row.started_at } : {}),
     ...(row.finished_at ? { timestamp_finish: row.finished_at } : {}),
-    ...(status === undefined ? (row.is_error === true ? { status: 'error' } : {}) : { status }),
-    ...(row.is_error === true ? { is_error: true } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...errorFlags,
   };
 }
 

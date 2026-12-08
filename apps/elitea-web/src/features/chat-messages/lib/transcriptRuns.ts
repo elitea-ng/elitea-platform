@@ -7,9 +7,16 @@ import { getActionOwnerPath, getSubAgentInstanceKey, getSubAgentName } from './e
 import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from './stepCategory';
 import { partitionActionsIntoBlocks, type SubAgentGroupable } from './subAgentGrouping';
 import { collectCloudLanes } from './transcriptCloudLanes';
-import type { ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep, RunCounts } from './transcriptRuns.types';
+import {
+  buildRootPipelineNode,
+  extractMapGroupKey,
+  extractNodeChildPipelineState,
+  extractPendingInterruptsMap,
+  finalizePipelineRunSemantics,
+} from './transcriptPipelineRuns';
+import type { BuildTranscriptRunsOptions, ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep, RunCounts } from './transcriptRuns.types';
 
-export type { ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep, RunCounts } from './transcriptRuns.types';
+export type { BuildTranscriptRunsOptions, ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep, RunCounts } from './transcriptRuns.types';
 
 function asDraft(action: SubAgentGroupable): ToolActionDraft {
   return action as unknown as ToolActionDraft;
@@ -113,9 +120,44 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
   return steps;
 }
 
-function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], usedRunIds: Set<string>): void {
+function isPipelineMessage(message: ChatMessage, isPipelineConversation: boolean): boolean {
+  if (isPipelineConversation || message.isPipeline) return true;
+  if (message.pipelineState && Object.keys(message.pipelineState).length > 0) return true;
+  return (message.toolActions ?? []).some((raw) => {
+    const meta = asDraft(raw).toolMeta;
+    return Boolean(meta?.['pipeline_node_v1'] || meta?.['pipeline_state_v1'] || meta?.['code_lifecycle_v1']);
+  });
+}
+
+function collectToolActionRuns(
+  message: ChatMessage,
+  out: ExecutionRunNode[],
+  usedRunIds: Set<string>,
+  isPipelineConversation: boolean,
+): string | null {
   const actions = message.toolActions ?? [];
-  if (actions.length === 0) return;
+  const msgIsPipeline = isPipelineMessage(message, isPipelineConversation);
+  const interruptsMap = extractPendingInterruptsMap(message);
+  const pendingMap = pendingInterruptKeysForMessage(message);
+  const hasRootStaticPause = (pendingMap.get('__root__') ?? 0) > 0;
+  const msgStreaming = Boolean(message.isStreaming || message.isLoading);
+
+  if (actions.length === 0) {
+    if (!msgIsPipeline && !message.subAgents?.length) return null;
+    if (!msgIsPipeline) return null;
+    const rootNode = buildRootPipelineNode({
+      message,
+      coordDrafts: [],
+      steps: [],
+      rootInterrupts: interruptsMap.get('__root__') ?? [],
+      hasRootStaticPause,
+      childRuns: [],
+      msgStreaming,
+    });
+    usedRunIds.add(rootNode.id);
+    out.push(rootNode);
+    return rootNode.id;
+  }
 
   const blocks = partitionActionsIntoBlocks(actions, {
     deriveName: (action) => getSubAgentName(asDraft(action)),
@@ -130,8 +172,14 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
     },
   });
 
-  const pendingMap = pendingInterruptKeysForMessage(message);
   const subBlocks = blocks.filter((b): b is Extract<typeof b, { kind: 'sub' }> => b.kind === 'sub');
+  const coordDrafts = blocks
+    .filter((b): b is Extract<typeof b, { kind: 'coord' }> => b.kind === 'coord')
+    .flatMap((b) => b.actions.map(asDraft));
+
+  const rootId = msgIsPipeline ? `pipeline:${message.id}` : null;
+  if (rootId) usedRunIds.add(rootId);
+
   const remappedIds = new Map<string, string>();
   for (const b of subBlocks) {
     const unique = usedRunIds.has(b.instanceKey) ? `${message.id}::${b.instanceKey}` : b.instanceKey;
@@ -139,7 +187,6 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
     remappedIds.set(b.instanceKey, unique);
   }
   const seenIds = new Set(subBlocks.map((b) => remappedIds.get(b.instanceKey) ?? b.instanceKey));
-  const msgStreaming = Boolean(message.isStreaming || message.isLoading);
 
   const builtNodes: ExecutionRunNode[] = subBlocks.map((block) => {
     const drafts = block.actions.map(asDraft);
@@ -150,7 +197,7 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
       ? JSON.stringify(parentPath.map(({ name, call_id }) => [name, call_id]))
       : null;
     const parentCandidate = parentCandidateRaw ? (remappedIds.get(parentCandidateRaw) ?? parentCandidateRaw) : null;
-    const parentId = parentCandidate && seenIds.has(parentCandidate) ? parentCandidate : null;
+    const parentId = parentCandidate && seenIds.has(parentCandidate) ? parentCandidate : rootId;
     const nodeId = remappedIds.get(block.instanceKey) ?? block.instanceKey;
 
     const guardrailsCount = pendingMap.get(block.instanceKey) ?? 0;
@@ -162,6 +209,7 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
       : hasRunning ? 'running' : hasError ? 'failed' : hasCancelled ? 'stopped' : 'completed';
 
     const { kindLabel, isTemporary } = classifyRunKind(drafts);
+    const isPipelineNode = kindLabel === 'Saved Pipeline';
     const model = drafts
       .map((d) => {
         const direct = d.toolMeta?.['ls_model_name'] ?? d.toolMeta?.['model_name'];
@@ -180,7 +228,6 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
 
     const firstInputs = drafts.find((d) => d.toolInputs !== undefined && d.toolInputs !== '')?.toolInputs;
     const brief = firstInputs !== undefined ? convertJsonToString(firstInputs) : `${block.name} (Tier ${tier})`;
-
     const steps = buildRunSteps(drafts);
 
     return {
@@ -191,6 +238,9 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
       kindLabel,
       isTemporary,
       dagCacheHit,
+      isPipeline: isPipelineNode,
+      inPipelineSubtree: isPipelineNode || msgIsPipeline,
+      mapGroupKey: extractMapGroupKey(drafts, block.name),
       status,
       parallelGroup,
       model,
@@ -200,10 +250,27 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
       brief,
       messageId: message.id,
       guardrailsCount,
-      steerable: status === 'running',
+      steerable: !isPipelineNode && !msgIsPipeline && status === 'running',
       steps,
+      rawActions: drafts,
+      pipelineState: extractNodeChildPipelineState(message, drafts),
+      pendingInterrupts: interruptsMap.get(block.instanceKey),
     };
   });
+
+  if (rootId) {
+    out.push(
+      buildRootPipelineNode({
+        message,
+        coordDrafts,
+        steps: buildRunSteps(coordDrafts),
+        rootInterrupts: interruptsMap.get('__root__') ?? [],
+        hasRootStaticPause,
+        childRuns: builtNodes,
+        msgStreaming,
+      }),
+    );
+  }
 
   // Attach child_call links onto parent nodes for direct "Open child transcript →" navigation
   const childrenByParent = new Map<string, ExecutionRunNode[]>();
@@ -230,18 +297,34 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
     }));
     out.push({ ...node, steps: [...node.steps, ...childSteps] });
   }
+  return rootId;
 }
 
 /** Builds the unified flat+parent-linked run tree across all assistant turns in the transcript. */
-export function buildTranscriptRuns(chatHistory: readonly ChatMessage[]): readonly ExecutionRunNode[] {
+export function buildTranscriptRuns(
+  chatHistory: readonly ChatMessage[],
+  options?: BuildTranscriptRunsOptions,
+): readonly ExecutionRunNode[] {
   const runs: ExecutionRunNode[] = [];
   const usedRunIds = new Set<string>();
+  const streamingMessageIds = new Set<string>();
+  const isPipelineConversation = Boolean(options?.isPipelineConversation);
+
   for (const message of chatHistory) {
     if (message.role === 'user') continue;
-    collectToolActionRuns(message, runs, usedRunIds);
-    collectCloudLanes(message.subAgents, message.toolActions, message.id, null, runs, Boolean(message.isStreaming || message.isLoading));
+    if (message.isStreaming || message.isLoading) streamingMessageIds.add(message.id);
+    const rootId = collectToolActionRuns(message, runs, usedRunIds, isPipelineConversation);
+    collectCloudLanes(
+      message.subAgents,
+      message.toolActions,
+      message.id,
+      rootId,
+      runs,
+      Boolean(message.isStreaming || message.isLoading),
+    );
   }
-  return runs;
+
+  return finalizePipelineRunSemantics(runs, streamingMessageIds, Boolean(options?.isStopping));
 }
 
 /** Propagates child `needs_you` / `running` statuses upward so parent nodes reflect active work. */
@@ -251,7 +334,7 @@ export function computeRunCounts(runs: readonly ExecutionRunNode[]): RunCounts {
   let failed = 0;
   let completed = 0;
   for (const run of runs) {
-    if (run.status === 'running') running += 1;
+    if (run.status === 'running' || run.status === 'stopping') running += 1;
     else if (run.status === 'needs_you') needsYou += 1;
     else if (run.status === 'failed') failed += 1;
     else completed += 1;
@@ -260,5 +343,9 @@ export function computeRunCounts(runs: readonly ExecutionRunNode[]): RunCounts {
 }
 
 export function findPriorityRun(runs: readonly ExecutionRunNode[]): ExecutionRunNode | undefined {
-  return runs.find((r) => r.status === 'needs_you') ?? runs.find((r) => r.status === 'running') ?? runs[0];
+  return (
+    runs.find((r) => r.status === 'needs_you') ??
+    runs.find((r) => r.status === 'running' || r.status === 'stopping') ??
+    runs[0]
+  );
 }

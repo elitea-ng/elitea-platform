@@ -46,6 +46,8 @@ interface UseChatBoxComposerParams {
   readonly participants: readonly unknown[] | undefined;
   readonly isAgentsPage: boolean | undefined;
   readonly isStreaming: boolean;
+  readonly isStopping?: boolean | undefined;
+  readonly isPipelineTarget?: boolean | undefined;
   readonly projectId: string | number | undefined;
   readonly conversationId: string | number | undefined;
   readonly conversationUuid: string | undefined;
@@ -72,7 +74,7 @@ export interface ChatBoxComposerModel {
 }
 
 export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxComposerModel {
-  const { ref, chatInputRef, hidden, state, data, handlers, messages, isStreaming, projectId, conversationUuid, editorTest, send } = params;
+  const { ref, chatInputRef, hidden, state, data, handlers, messages, isStreaming, isStopping = false, isPipelineTarget = false, projectId, conversationUuid, editorTest, send } = params;
   // "@" mention -> send-to-user/everyone routing, "~" skill selection, + "@"/"#" agents (ADR-0050 7c)
   const mentions = useChatBoxMentions({
     state,
@@ -132,11 +134,16 @@ export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxCom
   const stopGeneration = useCallback(() => {
     stopChatGeneration(stopStreamRef.current, () => streamingRef.current.stopStreaming(), editorTest);
   }, [stopStreamRef, streamingRef, editorTest]);
-  // Contract 1.27: a send while the owned cloud turn runs STEERS it; a refusal or a leftover goes through the A17 queue.
+  // Contract 1.27: a send while the owned cloud turn runs STEERS it (never mid-flight for pipelines); a refusal or a leftover goes through the A17 queue.
+  const { streamTarget: baseStreamTarget } = send;
+  const steeringTarget = useCallback(
+    () => (isPipelineTarget ? null : baseStreamTarget()),
+    [isPipelineTarget, baseStreamTarget],
+  );
   const steering = useChatSteering({
     conversationKey: queueKey,
     isStreaming,
-    streamTarget: send.streamTarget,
+    streamTarget: steeringTarget,
     send: queued.onSend,
     queueAfterTurn: queued.enqueue,
     answerFailed: (id) => messages.some((m) => m.id === id && (Boolean(m.exception) || m.failureCode !== undefined)),
@@ -159,7 +166,7 @@ export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxCom
     steering.onStop();
     stopGeneration();
   };
-  useDoubleEscape(isStreaming && !hidden, stopTurn);
+  useDoubleEscape(isStreaming && !isStopping && !hidden, stopTurn);
   // MUST target the host `ref`, never `chatInputRef` — see `ChatBox.types.ts`.
   useImperativeHandle(ref, () => ({
     onClear: () => {

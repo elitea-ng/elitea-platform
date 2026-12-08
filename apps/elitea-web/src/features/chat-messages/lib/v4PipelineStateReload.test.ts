@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+
+import { buildToolActions, type ToolActionDraft } from '@/entities/message/lib/toolActions';
+import { groupTraceStepsByMessageGroup } from '@/entities/message/lib/traceSteps';
+import type { MessageGroupWire } from '@/entities/message/lib/wire';
+
+import { applyChatStreamFrame } from './chatStreamReducer';
+import { convertMessagesToChatHistory } from './convertMessagesToChatHistory';
+import type { ChatMessage } from './convertMessagesToChatHistory.types';
+import {
+  buildStateEntries,
+  isInternalStateKey,
+  parsePureJsonPipelineAnswer,
+  visibleStateKeyCount,
+} from './pipelineStateView';
+
+const MSG_ID = '11111111-1111-4111-8111-111111111111';
+
+describe('V4 pipeline reload metadata forwarding and live state reducer', () => {
+  it('preserves code_lifecycle_v1, code_result_v1, pipeline_node_v1, fanout_summary_v1, and pipeline_state_v1 across F5 reload', () => {
+    const grouped = groupTraceStepsByMessageGroup([
+      {
+        id: 101,
+        message_group_id: 42,
+        kind: 'tool_call',
+        tool_name: 'transform_items / execution',
+        started_at: '2026-12-08T10:00:00Z',
+        finished_at: '2026-12-08T10:00:01Z',
+        attrs: {
+          node_type: 'code',
+          language: 'python',
+          code_lifecycle_v1: { schema: 'code_lifecycle_v1', node_id: 'transform_items', phase: 'execution', status: 'completed', duration_ms: 420 },
+          code_result_v1: { schema: 'code_result_v1', node_id: 'transform_items', ok: true, result: { total: 3 } },
+          pipeline_node_v1: { schema: 'pipeline_node_v1', node_type: 'code', node_id: 'transform_items' },
+          fanout_summary_v1: { schema: 'fanout_summary_v1', kind: 'map', join: 'append', destination: 'items', on_error: 'continue' },
+          pipeline_state_v1: { schema: 'pipeline_state_v1', state: { items: [1, 2, 3], __graph_internal: true }, writers: { items: 'transform_items' } },
+        },
+      },
+    ]);
+
+    const groupWire: MessageGroupWire = {
+      id: 42,
+      uuid: MSG_ID,
+      author_participant_id: 'pipeline-bot',
+      sent_to_id: 'user-1',
+      reply_to_id: 41,
+      content: 'Done',
+      created_at: '2026-12-08T10:00:00Z',
+      meta: {
+        is_pipeline: true,
+        pipeline_state_v1: {
+          schema: 'pipeline_state_v1',
+          state: { answer: 'ready', messages: ['hidden'], hitl_flag: false },
+          writers: { answer: 'Printer' },
+        },
+      },
+      message_items: [{ id: 1, item_details: { content: 'Done' } }],
+    };
+
+    const steps = grouped.get('42')!;
+    const actions = buildToolActions([], steps.toolCalls, '2026-12-08T10:00:00Z', undefined, undefined);
+    expect(actions[0]?.toolMeta?.['node_type']).toBe('code');
+    expect(actions[0]?.toolMeta?.['language']).toBe('python');
+    expect(actions[0]?.toolMeta?.['code_lifecycle_v1']).toMatchObject({ phase: 'execution', node_id: 'transform_items' });
+    expect(actions[0]?.toolMeta?.['code_result_v1']).toMatchObject({ ok: true });
+    expect(actions[0]?.toolMeta?.['pipeline_node_v1']).toMatchObject({ node_id: 'transform_items' });
+    expect(actions[0]?.toolMeta?.['fanout_summary_v1']).toMatchObject({ destination: 'items', join: 'append' });
+
+    const history = convertMessagesToChatHistory([groupWire], [], undefined, grouped);
+    expect(history[0]?.isPipeline).toBe(true);
+    expect(history[0]?.pipelineState).toEqual({ answer: 'ready', messages: ['hidden'], hitl_flag: false });
+    expect(history[0]?.pipelineStateWriters).toEqual({ answer: 'Printer' });
+  });
+
+  it('captures agent_on_transitional_edge state snapshots + StateModifier row and stays inert when state is absent', () => {
+    const seed: readonly ChatMessage[] = [
+      { id: MSG_ID, role: 'assistant', name: 'Pipeline', content: '', createdAt: '2026-12-08T10:00:00Z', isStreaming: true },
+    ];
+
+    // Legacy transition frame without response_metadata.state remains referentially inert
+    const inertHistory = applyChatStreamFrame(seed, {
+      type: 'agent_on_transitional_edge',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: { langgraph_node: 'agent', next_step: 'tools' },
+    });
+    expect(inertHistory).toBe(seed);
+
+    // Live pipeline state snapshot captures state, writers, child state, and live StateModifier row
+    const afterRoot = applyChatStreamFrame(seed, {
+      type: 'agent_on_transitional_edge',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: {
+        langgraph_node: 'normalize_inputs',
+        next_step: 'code_calc',
+        state: { items: ['a', 'b'], __internal: 1, messages: ['ignore'] },
+      },
+    });
+    expect(afterRoot[0]?.isPipeline).toBe(true);
+    expect(afterRoot[0]?.pipelineState).toEqual({ items: ['a', 'b'], __internal: 1, messages: ['ignore'] });
+    expect(afterRoot[0]?.pipelineStateWriters).toEqual({ items: 'normalize_inputs', __internal: 'normalize_inputs', messages: 'normalize_inputs' });
+    expect(afterRoot[0]?.toolActions?.[0]?.name).toBe('normalize_inputs');
+    expect((afterRoot[0]?.toolActions?.[0] as unknown as ToolActionDraft)?.toolMeta?.['node_type']).toBe('state_modifier');
+
+    const afterChild = applyChatStreamFrame(afterRoot, {
+      type: 'agent_on_transitional_edge',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: {
+        langgraph_node: 'child_step',
+        parent_agent_call_id: 'call-child-1',
+        state: { sub_key: 'val' },
+      },
+    });
+    expect(afterChild[0]?.childPipelineStates).toEqual({
+      'call-child-1': { state: { sub_key: 'val' }, writers: { sub_key: 'child_step' } },
+    });
+  });
+
+  it('filters internal pipeline keys by default and detects pure JSON vs prose answers', () => {
+    expect(isInternalStateKey('__start__')).toBe(true);
+    expect(isInternalStateKey('messages')).toBe(true);
+    expect(isInternalStateKey('chat_history')).toBe(true);
+    expect(isInternalStateKey('state_types')).toBe(true);
+    expect(isInternalStateKey('hitl_pause')).toBe(true);
+    expect(isInternalStateKey('parallel_tasks')).toBe(true);
+    expect(isInternalStateKey('_pipeline_blocked')).toBe(true);
+    expect(isInternalStateKey('final_report')).toBe(false);
+
+    const state = {
+      __hidden: 1,
+      messages: [],
+      chat_history: [],
+      state_types: {},
+      hitl_token: 'secret',
+      parallel_tasks: [],
+      _pipeline_blocked: false,
+      summary: 'ok',
+    };
+    expect(visibleStateKeyCount(state)).toBe(1);
+    expect(buildStateEntries(state, { summary: 'Printer' }, false).map((e) => e.key)).toEqual(['summary']);
+    expect(buildStateEntries(state, { summary: 'Printer' }, true).length).toBe(8);
+
+    expect(parsePureJsonPipelineAnswer('{"ok": true, "count": 2}')).toEqual({ ok: true, count: 2 });
+    expect(parsePureJsonPipelineAnswer('```json\n[1, 2, 3]\n```')).toEqual([1, 2, 3]);
+    expect(parsePureJsonPipelineAnswer('Here is the result:\n{"ok": true}')).toBeUndefined();
+  });
+});

@@ -213,6 +213,7 @@ export const NewChatInput = forwardRef(function NewChatInput(
         mention: mentions,
         highlight: { ranges: content.slashHighlights },
         sendButton: { tooltipOfSendButton: content.tooltipOfSendButton, keepWhileStreaming: state.allowSendWhileStreaming },
+        ...(state.isStopping ? { stopButton: { isStopping: true } } : {}),
       }}
       callbacks={{
         onSend: handleSend,

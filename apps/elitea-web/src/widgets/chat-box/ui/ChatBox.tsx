@@ -110,7 +110,7 @@ const ChatBoxInner = memo(function ChatBox({
   const messages = data.messageList.messages;
   // ADR-0050 D7c: who an unaddressed message goes to, derived once for the send, the stream identity, the attachments gate and "To:".
   const target = useResolvedTarget(activeParticipant, conversationParticipants, messages, conversationMeta);
-  const { participantForEditor, normalisedParticipants, agentEditorParticipantDetails, isFetchingParticipantDetails, assistantName, areAttachmentsGated, grantableTools, canOfferUnattended, welcomeMessage, participantStarters } = useChatBoxParticipant({ activeParticipant, conversationParticipants, target, isAgentsPage });
+  const { participantForEditor, normalisedParticipants, agentEditorParticipantDetails, isFetchingParticipantDetails, assistantName, areAttachmentsGated, grantableTools, canOfferUnattended, isPipelineTarget, welcomeMessage, participantStarters } = useChatBoxParticipant({ activeParticipant, conversationParticipants, target, isAgentsPage });
   const activeParticipantVersions = agentEditorParticipantDetails?.versions;
   // #1988: the bound agent's own starters, unless the caller supplied a list (the editor's test pane passes its live form).
   const effectiveStarters = conversationStarters ?? participantStarters;
@@ -223,6 +223,7 @@ const ChatBoxInner = memo(function ChatBox({
   // in-flight flag while an SSE turn runs — without the transport's own flag the
   // composer never offers Stop for the turn Stop exists to cancel (#328).
   const isStreaming = [data.streaming.isStreamingNow, data.messageList.isStreamingFromHistory, sendTransport.isStreaming].some(Boolean);
+  const isStopping = sendTransport.isStopping;
   useTurnActivity(isStreaming, conversationId, onTurn); // the conversation lists move it to Today
 
   // Action handlers — real socket protocol (chat_predict / chat_continue_predict),
@@ -301,6 +302,8 @@ const ChatBoxInner = memo(function ChatBox({
     participants: conversationParticipants,
     isAgentsPage,
     isStreaming,
+    isStopping,
+    isPipelineTarget,
     projectId,
     conversationId,
     conversationUuid,
@@ -338,7 +341,7 @@ const ChatBoxInner = memo(function ChatBox({
             data={data}
             conversation={{ projectId, projectIdString, conversationId, pendingConversationId, conversationUuid, conversationMeta, conversationParticipants, isAgentsPage, editorTest, messageCount: messages.length }}
             participant={{ participantForEditor, agentEditorParticipantDetails, normalisedParticipants, target, onChangeParticipant, onSelectVersion: handleSelectVersion, entityActions: entityParticipantActions }}
-            inputState={{ ...inputState, isStreaming, areAttachmentsDisabled }}
+            inputState={{ ...inputState, isStreaming, isStopping, areAttachmentsDisabled }}
             media={{ readAloud, voiceFeedback }}
             tools={{ internal: internalTools, model: modelSelection, llmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
             extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
@@ -347,7 +350,7 @@ const ChatBoxInner = memo(function ChatBox({
       </Box>
     </>
   );
-  const listSteering = resolveChatSteering(isEmptyConversation, composerNode);
+  const listSteering = resolveChatSteering(isEmptyConversation, composerNode, { isPipeline: isPipelineTarget, isStopping, onStopRun: composer.stopTurn });
 
   return (
     <Box sx={chatShellSx()}>

@@ -132,6 +132,13 @@ export interface ToolCallStepWire {
     readonly metadata?: {
       /** Main projects this inert proof. The UI parses its exact versioned shape. */
       readonly code_debug_v1?: unknown;
+      readonly code_lifecycle_v1?: unknown;
+      readonly code_result_v1?: unknown;
+      readonly pipeline_node_v1?: unknown;
+      readonly fanout_summary_v1?: unknown;
+      readonly pipeline_state_v1?: unknown;
+      readonly node_type?: string;
+      readonly language?: string;
       readonly toolkit_name?: string;
       readonly toolkit_type?: string;
       readonly display_name?: string;
@@ -142,6 +149,13 @@ export interface ToolCallStepWire {
   readonly metadata?: {
     /** Main projects the same proof in both metadata copies. */
     readonly code_debug_v1?: unknown;
+    readonly code_lifecycle_v1?: unknown;
+    readonly code_result_v1?: unknown;
+    readonly pipeline_node_v1?: unknown;
+    readonly fanout_summary_v1?: unknown;
+    readonly pipeline_state_v1?: unknown;
+    readonly node_type?: string;
+    readonly language?: string;
     readonly original_name?: string;
     readonly checkpoint_ns?: string;
     readonly toolkit_type?: string;
@@ -156,6 +170,8 @@ export interface ToolCallStepWire {
     readonly langgraph_node?: string;
     readonly status?: string;
   };
+  readonly node_type?: string;
+  readonly language?: string;
   readonly tool_run_id?: string;
   readonly tool_inputs?: unknown;
   readonly tool_output?: unknown;
@@ -195,6 +211,9 @@ export interface MessageGroupMetaWire {
   readonly execution_generation?: string;
   readonly pipeline_static_v1?: unknown;
   readonly pipeline_static_tools_v1?: unknown;
+  readonly is_pipeline?: boolean;
+  readonly pipeline_state_v1?: unknown;
+  readonly pipeline_nodes_v1?: unknown;
   /** What the turn was configured with but could not serve (worker `skipped_capabilities`); see `features/chat-messages/lib/skippedCapabilities`. */
   readonly skipped_capabilities?: unknown;
   /** The grounding indicator of a citing agent's answer (worker `grounding`); see `features/chat-messages/lib/grounding`. */

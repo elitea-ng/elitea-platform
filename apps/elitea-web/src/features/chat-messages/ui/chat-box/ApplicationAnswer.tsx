@@ -58,6 +58,7 @@ import { CapOverrideAction } from '../error-trace/CapOverrideAction';
 import { FailureReference } from '@/shared/ui/FailureReference';
 import { ContinuationError } from '../error-trace/ContinuationError';
 import { PersistedMessageTrace } from './PersistedMessageTrace';
+import { pipelineAnswerMeta } from '../../lib/pipelineStateView';
 import { CloudSubAgents } from './CloudSubAgents';
 import { AnswerContent } from './AnswerContent';
 import { AnswerAttachments, resolveAnswerAttachments } from './AnswerAttachments';
@@ -232,9 +233,10 @@ export function ApplicationAnswer({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire only on the streaming/loading transition, matching baseline
   }, [isStreaming, isLoading]);
 
-  const shouldRenderAnswerBlock = hasTextContent || hasAnswerAttachments || !!exception || (authRequiredActions.length > 0 && !!onContinueMcpExecution) || (!!requiresConfirmationSignal && !!onContinueTokenLimitExecution) || visibleHitlInterrupts.length > 0 || approvals.staticCards.cards.length > 0 || !!recovery;
+  const hasPipelineState = !isProcessing && Boolean(answer.pipelineState && Object.keys(answer.pipelineState).length > 0);
+  const shouldRenderAnswerBlock = hasTextContent || hasPipelineState || hasAnswerAttachments || !!exception || (authRequiredActions.length > 0 && !!onContinueMcpExecution) || (!!requiresConfirmationSignal && !!onContinueTokenLimitExecution) || visibleHitlInterrupts.length > 0 || approvals.staticCards.cards.length > 0 || !!recovery;
 
-  const renderedContent = canRenderContent && hasTextContent ? (
+  const renderedContent = canRenderContent && (hasTextContent || hasPipelineState) ? (
     <AnswerContent
       content={answer.content}
       items={items}
@@ -244,12 +246,11 @@ export function ApplicationAnswer({
       onEditCanvas={onEditCanvas}
       selectedCodeBlockInfo={selectedCodeBlockInfo}
       onCreateCanvasFromSelection={onCreateCanvasFromSelection}
+      pipeline={pipelineAnswerMeta(answer)}
     />
   ) : null;
   const continuationFailed = !!exception && answer.failureCode === 'OUTPUT_CONTINUATION_EXHAUSTED';
-  const partialOutput = textItems.length > 0
-    ? textItems.map((item) => item.content).join('\n\n')
-    : answer.content;
+  const partialOutput = textItems.length > 0 ? textItems.map((item) => item.content).join('\n\n') : answer.content;
 
   return (
     <Box
@@ -374,7 +375,7 @@ export function ApplicationAnswer({
         <ApplicationAnswerActions
           alwaysVisible={isLastMessage}
           state={{
-            hasContent: hasTextContent || !!exception,
+            hasContent: hasTextContent || hasPipelineState || !!exception,
             isProcessing,
             shouldDisableRegenerate: shouldDisableRegenerate || Boolean(recovery),
             hasSpeakableText: hasTextContent,

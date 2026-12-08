@@ -6,7 +6,7 @@ import type { Theme } from '@mui/material/styles';
 import type { SemanticStepCategory } from '../../lib/stepCategory';
 
 export interface StepCategoryIconProps {
-  readonly category: SemanticStepCategory | 'thought' | 'delegation' | 'parallel' | 'map_reduce';
+  readonly category: SemanticStepCategory | 'thought' | 'delegation' | 'parallel' | 'map_reduce' | 'code' | 'router';
 }
 
 function toneColor(theme: Theme, category: StepCategoryIconProps['category']): string {
@@ -18,7 +18,9 @@ function toneColor(theme: Theme, category: StepCategoryIconProps['category']): s
       return theme.vars.palette.role.aiText;
     case 'parallel':
     case 'mcp':
+    case 'code':
       return theme.vars.palette.role.signal;
+    case 'router':
     case 'context':
     case 'toolkit':
     default:
@@ -90,6 +92,20 @@ export function StepCategoryIcon({ category }: StepCategoryIconProps): ReactNode
           <path d="M3 6h18" />
           <path d="M7 12h10" />
           <path d="M10 18h4" />
+        </svg>
+      )}
+      {category === 'code' && (
+        <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <polyline points="16 18 22 12 16 6" />
+          <polyline points="8 6 2 12 8 18" />
+        </svg>
+      )}
+      {category === 'router' && (
+        <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <polyline points="16 3 21 3 21 8" />
+          <line x1="4" y1="20" x2="21" y2="3" />
+          <polyline points="21 16 21 21 16 21" />
+          <line x1="15" y1="15" x2="21" y2="21" />
         </svg>
       )}
     </Box>

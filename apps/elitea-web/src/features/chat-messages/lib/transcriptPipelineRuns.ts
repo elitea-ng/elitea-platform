@@ -1,0 +1,173 @@
+import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
+
+import type { ChatMessage } from './convertMessagesToChatHistory.types';
+import { getSubAgentInstanceKey } from './executionHierarchy';
+import { formatActionsDuration } from './stepCategory';
+import type { ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep } from './transcriptRuns.types';
+
+function readRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+export function extractPendingInterruptsMap(message: ChatMessage): Map<string, Record<string, unknown>[]> {
+  const result = new Map<string, Record<string, unknown>[]>();
+  const rawList = Array.isArray(message.hitlInterrupts) && message.hitlInterrupts.length > 0
+    ? message.hitlInterrupts
+    : message.hitlInterrupt
+      ? [message.hitlInterrupt]
+      : [];
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    if (item['decided'] || item['hidden']) continue;
+    const key = getSubAgentInstanceKey(item) || '__root__';
+    result.set(key, [...(result.get(key) ?? []), item]);
+  }
+  return result;
+}
+
+export function extractMapGroupKey(drafts: readonly ToolActionDraft[], fallbackName: string): string | undefined {
+  for (const draft of drafts) {
+    const fanout = readRecord(draft.toolMeta?.['fanout_v1']);
+    if (fanout?.['kind'] !== 'map') continue;
+    const activation = typeof fanout['activation'] === 'string' && fanout['activation'].trim() ? fanout['activation'].trim() : '';
+    const node = typeof fanout['node'] === 'string' && fanout['node'].trim() ? fanout['node'].trim() : fallbackName;
+    return activation ? `${node}:${activation}` : node;
+  }
+  return undefined;
+}
+
+export function extractNodeChildPipelineState(
+  message: ChatMessage,
+  drafts: readonly ToolActionDraft[],
+): Record<string, unknown> | undefined {
+  const map = message.childPipelineStates;
+  if (!map) return undefined;
+  for (const draft of drafts) {
+    const callId = draft.parent_agent_call_id || draft.id;
+    if (callId && map[callId]) return map[callId].state;
+  }
+  return undefined;
+}
+
+export interface RootPipelineParams {
+  readonly message: ChatMessage;
+  readonly coordDrafts: readonly ToolActionDraft[];
+  readonly steps: readonly ExecutionRunStep[];
+  readonly rootInterrupts: readonly Record<string, unknown>[];
+  readonly hasRootStaticPause: boolean;
+  readonly childRuns: readonly ExecutionRunNode[];
+  readonly msgStreaming: boolean;
+}
+
+export function buildRootPipelineNode({
+  message,
+  coordDrafts,
+  steps,
+  rootInterrupts,
+  hasRootStaticPause,
+  childRuns,
+  msgStreaming,
+}: RootPipelineParams): ExecutionRunNode {
+  const guardrailsCount = rootInterrupts.length + (hasRootStaticPause ? 1 : 0);
+  const childRunning = childRuns.some((c) => c.status === 'running' || c.status === 'stopping');
+  const childFailed = childRuns.some((c) => c.status === 'failed');
+  const hasRunning = msgStreaming && (childRunning || coordDrafts.some((d) => d.status === 'processing' || d.status === 'running'));
+  const hasError = childFailed || Boolean(message.exception) || coordDrafts.some((d) => d.isError || d.status === 'error');
+  const hasCancelled = coordDrafts.some((d) => d.status === 'cancelled');
+  const status: ExecutionRunStatus = guardrailsCount > 0
+    ? 'needs_you'
+    : hasRunning
+      ? 'running'
+      : hasError
+        ? 'failed'
+        : hasCancelled
+          ? 'stopped'
+          : 'completed';
+
+  const rootId = `pipeline:${message.id}`;
+  const childLinks: ExecutionRunStep[] = childRuns
+    .filter((c) => c.parentId === null || c.parentId === rootId)
+    .map((child) => ({
+      id: `${rootId}-child-${child.id}`,
+      kind: 'child_call',
+      name: `${child.name} (T${child.tier})`,
+      status: child.status === 'running' ? 'processing' : child.status === 'failed' ? 'error' : 'complete',
+      isError: child.status === 'failed',
+      summaryText: child.brief,
+      childRunId: child.id,
+    }));
+
+  const combinedSteps = [...steps, ...childLinks];
+  return {
+    id: rootId,
+    parentId: null,
+    tier: 0,
+    name: message.name || 'Pipeline',
+    kindLabel: 'Pipeline',
+    isTemporary: false,
+    dagCacheHit: false,
+    isPipeline: true,
+    inPipelineSubtree: true,
+    status,
+    duration: formatActionsDuration(coordDrafts, msgStreaming && hasRunning),
+    stepsCount: combinedSteps.length,
+    brief: message.name ? `${message.name} pipeline` : 'Pipeline execution',
+    messageId: message.id,
+    guardrailsCount,
+    steerable: false,
+    steps: combinedSteps,
+    rawActions: coordDrafts,
+    pipelineState: message.pipelineState,
+    pipelineStateWriters: message.pipelineStateWriters,
+    pendingInterrupts: rootInterrupts,
+  };
+}
+
+/**
+ * Propagates `inPipelineSubtree`, stopping status, and zero-steering
+ * invariants top-down across an ordered run list for all parents/descendants.
+ */
+export function finalizePipelineRunSemantics(
+  runs: readonly ExecutionRunNode[],
+  streamingMessageIds: ReadonlySet<string>,
+  isStopping: boolean,
+): readonly ExecutionRunNode[] {
+  const byId = new Map(runs.map((run) => [run.id, run]));
+  const memo = new Map<string, boolean>();
+
+  const resolvesInPipeline = (run: ExecutionRunNode, visiting = new Set<string>()): boolean => {
+    const cached = memo.get(run.id);
+    if (cached !== undefined) return cached;
+    if (run.isPipeline || run.inPipelineSubtree) {
+      memo.set(run.id, true);
+      return true;
+    }
+    if (!run.parentId || visiting.has(run.id)) {
+      memo.set(run.id, false);
+      return false;
+    }
+    visiting.add(run.id);
+    const parent = byId.get(run.parentId);
+    const result = parent ? resolvesInPipeline(parent, visiting) : false;
+    memo.set(run.id, result);
+    return result;
+  };
+
+  return runs.map((run) => {
+    const inPipelineSubtree = resolvesInPipeline(run);
+    const status: ExecutionRunStatus =
+      isStopping && run.status === 'running' && streamingMessageIds.has(run.messageId)
+        ? 'stopping'
+        : run.status;
+    const baseSteerable = run.steerable && streamingMessageIds.has(run.messageId);
+    return {
+      ...run,
+      inPipelineSubtree,
+      status,
+      steerable: baseSteerable && !run.isPipeline && !inPipelineSubtree && status === 'running',
+    };
+  });
+}

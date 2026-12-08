@@ -1,4 +1,5 @@
 import { applyNodeRecoveryFrame } from './chatStreamNodeRecovery';
+import { applyPipelineFrame } from './chatStreamPipelineFrames';
 import { applyStaticPauseFrame } from './chatStreamStaticPause';
 import { applySkippedCapabilitiesFrame } from './chatStreamSkipped';
 /**
@@ -128,10 +129,14 @@ export function applyChatStreamFrame(
     // point: an unported frame must be inert, never a partial write.
     history
   );
-  const next = applyFanoutParkedFrame(applySkippedCapabilitiesFrame(
-    applyNodeRecoveryFrame(applyStaticPauseFrame(reduced, frame, context), frame, context),
+  const next = applyPipelineFrame(
+    applyFanoutParkedFrame(applySkippedCapabilitiesFrame(
+      applyNodeRecoveryFrame(applyStaticPauseFrame(reduced, frame, context), frame, context),
+      frame,
+    ), frame),
     frame,
-  ), frame);
+    context,
+  );
   const stamped = withAnswerParticipant(next, frame, context);
   if (!isTurnTerminalFrame(frame)) return stamped;
   return settleTerminal(stamped, frame);
