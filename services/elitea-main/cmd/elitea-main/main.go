@@ -477,6 +477,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalAddressSweeper()
+	// The notification delivery engine of the signal routes (ADR-0058
+	// E5.6b): joined before the pool closes, like the window sweeper. The
+	// router's run-now route runs the same dispatcher.
+	signalNotifier, stopSignalNotifier, err := startSignalNotificationDispatcher(ctx, pool, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSignalNotifier()
 	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
 	// after pool.Close, so its final drain runs after the HTTP servers
 	// stopped and before the pool closes. The request-path producers (E2.x,
@@ -3361,6 +3369,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
+		// The notification dispatcher, for the operator's run-now (E5.6b).
+		SecuritySignalNotifier: notificationRunner(signalNotifier),
 		// The rules API (ADR-0058 E5.13a): the evaluator's rules and their
 		// overrides; nil answers 503.
 		SecuritySignalRules: securitySignalRules(installedSecuritySignals.Load(), pool, logger),
@@ -3370,6 +3380,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// The client key those signals record: the limiters' trusted-proxy
 		// resolver; no trusted proxy list, no address.
 		AccessRefusalClientKey: accessRefusalClientKey(scimClientAddresses),
+		// The CSP report route's signals (ADR-0058 E9.9a): the same buffer,
+		// pre-authentication budget.
+		CSPSignals: cspSignals(signalBuffer),
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins: firstLoginPolicy.InitialGlobalAdmins,
 		// The break-glass posture checks (ADR-0059 R2.14b): the start-time
@@ -3385,6 +3398,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		CredentialConsent:             credentialConsentHandler,
 		ExternalAgentIdentityAdmin:    agentIdentity.ExternalAdmin,
 		ExecutionSuspensions:          executionSuspensions.handler,
+		AuditChain:                    auditChainHandler(pool, installedSecuritySignals.Load()),
 		SuspensionService:             executionSuspensions.service,
 		MandateAttachments:            governedTriggers.Attachments,
 		AgentHeartbeatMandates:        governedTriggers.Runs,

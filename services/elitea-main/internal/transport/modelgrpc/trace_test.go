@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -54,7 +55,7 @@ func TestModelServiceRequestSpanIsTheGRPCServerSpansChild(t *testing.T) {
 	}
 
 	var grpcServer, httpRequest sdktrace.ReadOnlySpan
-	for _, span := range recorder.Ended() {
+	for _, span := range endedWithServerSpan(t, recorder) {
 		switch {
 		case span.Name() == "elitea.llm.v1.ModelService/Embeddings":
 			grpcServer = span
@@ -70,5 +71,26 @@ func TestModelServiceRequestSpanIsTheGRPCServerSpansChild(t *testing.T) {
 	}
 	if httpRequest.Parent().SpanID() != grpcServer.SpanContext().SpanID() || httpRequest.SpanContext().TraceID().String() != traceHex {
 		t.Fatalf("request span parent = %s, want the gRPC server span %s", httpRequest.Parent().SpanID(), grpcServer.SpanContext().SpanID())
+	}
+}
+
+// endedWithServerSpan waits, up to 5 s, for a server span to end, then answers every
+// ended span. The stats handler ends the call's server span after the
+// response is written, so the client can return before the span is
+// recorded; reading right after the call is a race.
+func endedWithServerSpan(t *testing.T, recorder *tracetest.SpanRecorder) []sdktrace.ReadOnlySpan {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		spans := recorder.Ended()
+		for _, span := range spans {
+			if span.SpanKind() == trace.SpanKindServer {
+				return spans
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no server span ended within 5 s")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

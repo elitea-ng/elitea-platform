@@ -8,6 +8,7 @@ import { ChatParticipantsPanel } from '@/pages/chat/ChatParticipantsPanel';
 import type { Workspace } from '@/shared/desktop/workspaceIpc';
 
 import { floorAnswer } from './devHarnessFloor';
+import { telemetryAnswer } from './devHarnessTelemetry';
 
 export const FOLDERS: Workspace[] = [
   { id: 'w1', path: '/Users/me/code/elitea-platform', name: 'elitea-platform', project_id: 42, is_git: true },
@@ -133,6 +134,8 @@ export function installApiStub(): void {
     const path = parsed.pathname;
     const floor = floorAnswer(method, path, body); // several agents in a thread (`devHarnessFloor.ts`)
     if (floor !== undefined) return floor;
+    const report = telemetryAnswer(method, path, body); // client error reports (`devHarnessTelemetry.ts`)
+    if (report !== undefined) return report;
     const noticesRun = method === 'GET' ? GUARDRAIL_NOTICES.exec(path)?.[1] : undefined;
     if (noticesRun !== undefined) {
       guardrailNoticeReads.push(decodeURIComponent(noticesRun));

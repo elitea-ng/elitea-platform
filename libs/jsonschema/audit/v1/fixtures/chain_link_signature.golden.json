@@ -1,0 +1,42 @@
+{
+  "$comment": "ADR-0058 E4.15a (issue 2571): the golden vector of a chain.link signature. The same TEST key as chain_checkpoint_signature.golden.json: seed is the Ed25519 private seed, never used outside tests. canonical_hex is linkBytes(event) / auditexport.LinkMessage; acknowledged_by, signature and delivery_seq are not covered. Both the Go test and tools/audit-export-verify/verify.test.mjs check it.",
+  "seed_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "public_keys": {
+    "keys": [
+      {
+        "id": "checkpoint-test-2026-12",
+        "public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=\n-----END PUBLIC KEY-----\n",
+        "created": "2026-12-01T00:00:00Z"
+      }
+    ]
+  },
+  "event": {
+    "schema": "elitea.audit.v1",
+    "event_id": "9b3f2a10-4c5d-5e6f-8a7b-1c2d3e4f5a60",
+    "time": "2026-12-07T11:15:00.123456Z",
+    "source": "security_signal",
+    "event_type": "chain.link",
+    "delivery_seq": 2051,
+    "tenant": {
+      "project_id": null
+    },
+    "actor": {
+      "type": "system",
+      "id": "elitea-main"
+    },
+    "action": "chain.link",
+    "outcome": "success",
+    "details": {
+      "partition": "3",
+      "epoch": 7,
+      "break_sequence": 40,
+      "acknowledged_epoch": 8,
+      "acknowledged_at_sequence": 2,
+      "acknowledged_by": "42",
+      "reason": "Restored partition 3 from the 2026-12-06 backup; the gap was reviewed in INC-1182.",
+      "key_id": "checkpoint-test-2026-12",
+      "signature": "yyQ7+nNPklEzNMZGbJgxU5dGw3csvKpifTlGmCNeDQ4kO98VFwEAt5vxPj/YK6lLk3S5I5sNWZUm8LNUwX/8BQ=="
+    }
+  },
+  "canonical_hex": "0000001a656c697465612e61756469742e76312f636861696e2e6c696e6b0000000f73656375726974795f7369676e616c000000013300000001370000000234300000000138000000013200000052526573746f72656420706172746974696f6e20332066726f6d2074686520323032362d31322d3036206261636b75703b20746865206761702077617320726576696577656420696e20494e432d313138322e0000001b323032362d31322d30375431313a31353a30302e3132333435365a00000017636865636b706f696e742d746573742d323032362d3132"
+}

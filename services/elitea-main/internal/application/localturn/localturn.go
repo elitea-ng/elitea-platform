@@ -477,7 +477,10 @@ type CommitRecord struct {
 	// Consults are written as side messages before the answer.
 	Consults []Consult
 	// SignalContract is the commit's signal contract, 0 when absent (a
-	// desktop from before). Nothing is derived from it yet (E9.8b).
+	// desktop from before). At or above SignalContractOutcomeKinds the
+	// commit's refused steps give device signals and its rejected exchanges
+	// tool.approval_rejected (E9.8b, device_signals.go); below it neither,
+	// and the commit is counted as skipped.
 	SignalContract int64
 }
 

@@ -43,6 +43,9 @@ service ModelService {
   // ChatCompletions is POST /llm/v1/chat/completions (OpenAI dialect). The
   // response streams: a head, then the body bytes as they are produced.
   rpc ChatCompletions(ChatCompletionsRequest) returns (stream ChatCompletionsResponse);
+  // Responses is POST /llm/v1/responses (OpenAI Responses dialect), streamed
+  // like ChatCompletions.
+  rpc Responses(ResponsesRequest) returns (stream ResponsesResponse);
   // Messages is POST /llm/v1/messages (Anthropic dialect), streamed like
   // ChatCompletions.
   rpc Messages(MessagesRequest) returns (stream MessagesResponse);
@@ -110,6 +113,21 @@ message ChatCompletionsRequest {
 // ChatCompletionsResponse is one frame of the response: the head first, then
 // the body bytes in order.
 message ChatCompletionsResponse {
+  oneof frame {
+    ResponseHead head = 1;
+    bytes data = 2;
+  }
+}
+
+message ResponsesRequest {
+  ModelCall call = 1;
+  // body is the OpenAI responses JSON.
+  bytes body = 2;
+}
+
+// ResponsesResponse is one frame of the response: the head first, then
+// the body bytes in order.
+message ResponsesResponse {
   oneof frame {
     ResponseHead head = 1;
     bytes data = 2;

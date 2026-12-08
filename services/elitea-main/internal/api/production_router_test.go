@@ -1873,6 +1873,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/access/sealed_credentials",
 		"GET /api/v2/admin/access/tokens",
 		"GET /api/v2/admin/agent_registry",
+		"GET /api/v2/admin/audit_export/chain_state",
 		"GET /api/v2/admin/auth_users/{mode}",
 		"GET /api/v2/admin/background_jobs/administration",
 		"GET /api/v2/admin/branding/administration",
@@ -1927,6 +1928,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID}",
 		"GET /api/v2/admin/security_signal_rules",
 		"GET /api/v2/admin/security_signals",
+		"GET /api/v2/admin/security_signals/aggregates",
+		"GET /api/v2/admin/security_signals/references/{reference}",
 		"GET /api/v2/admin/security_signals/{signal_id}",
 		"GET /api/v2/admin/system_info/prompt_lib",
 		"GET /api/v2/admin/system_info/{mode}",
@@ -2094,6 +2097,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/runtime_capabilities",
 		"GET /api/v2/elitea_core/search_options/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}",
+		"GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}/aggregates",
+		"GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}/references/{reference}",
 		"GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}/{signal_id}",
 		"GET /api/v2/elitea_core/shared_chat_links/prompt_lib/{projectID}/{conversationID}",
 		"GET /api/v2/elitea_core/shared_chat_view/prompt_lib/{token}",
@@ -2220,8 +2225,10 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/admin/access/elevations/{elevationID}/review",
 		"POST /api/v2/admin/access/legacy_permissions/{role}/replace",
 		"POST /api/v2/admin/access/reverts/{itemID}/handled",
+		"POST /api/v2/admin/audit_export/chain_reanchor",
 		"POST /api/v2/admin/auth_users/{mode}",
 		"POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run",
+		"POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run",
 		"POST /api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel",
 		"POST /api/v2/admin/branding/assets/{kind}",
 		"POST /api/v2/admin/branding/package/administration",
@@ -2436,6 +2443,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/support_assistant/conversations/",
 		"POST /api/v2/support_assistant/predict/{conversationUUID}",
 		"POST /api/v2/telemetry/client",
+		"POST /api/v2/telemetry/csp",
 		"POST /api/v2/tracing/collect/prompt_lib",
 		"POST /api/v2/tracing/collect/prompt_lib/{projectID}",
 		"POST /api/v2/tracing/otlp/prompt_lib",
@@ -3004,6 +3012,44 @@ func TestSecuritySignalReadRoutesAnswerTheirGates(t *testing.T) {
 	for _, path := range []string{central, centralDetail, project, projectDetail} {
 		if got := serve(nobody, path); got != http.StatusForbidden {
 			t.Fatalf("no grant, %s: %d, want 403", path, got)
+		}
+	}
+}
+
+// The audit export chain routes' gate (ADR-0058 E4.15a, issue 2571) through
+// the production router: security.signals.manage passes (and, with no
+// service composed, answers 503); security.signals.view alone, and no
+// grant, are refused.
+func TestAuditChainRoutesAnswerTheirGate(t *testing.T) {
+	routerFor := func(granted ...string) chi.Router {
+		return NewRouter(RouterConfig{
+			AuthValidator:      testTokenValidator{user: authenticatedTestUser()},
+			PrincipalValidator: testPrincipalValidator{},
+			PermissionResolver: platformGateResolver{granted: granted},
+		})
+	}
+	serve := func(router http.Handler, method, path string) int {
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), method, path,
+			strings.NewReader(`{"stream":"admin_audit","partition":"0","acknowledged_at_sequence":2,"reason":"r"}`)))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	routes := [][2]string{
+		{http.MethodGet, "/api/v2/admin/audit_export/chain_state"},
+		{http.MethodPost, "/api/v2/admin/audit_export/chain_reanchor"},
+	}
+	manage := routerFor(adminaccess.SecuritySignalsManage)
+	for _, rt := range routes {
+		if got := serve(manage, rt[0], rt[1]); got != http.StatusServiceUnavailable {
+			t.Fatalf("security.signals.manage, %s %s: %d, want 503 past the gate", rt[0], rt[1], got)
+		}
+	}
+	for _, router := range []chi.Router{routerFor(adminaccess.SecuritySignalsView), routerFor()} {
+		for _, rt := range routes {
+			if got := serve(router, rt[0], rt[1]); got != http.StatusForbidden {
+				t.Fatalf("%s %s without security.signals.manage: %d, want 403", rt[0], rt[1], got)
+			}
 		}
 	}
 }

@@ -67,6 +67,7 @@ pub mod headers;
 pub mod openai;
 pub mod reasoning;
 pub mod refusal;
+pub mod responses;
 pub mod route;
 pub mod sse;
 pub mod thinking;

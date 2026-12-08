@@ -18,9 +18,12 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
+	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
+	v2telemetry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
@@ -125,10 +128,14 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) (*
 	// Cap stops and suspension starts and ends (ADR-0058 E3.7a, E3.7c), in
 	// the transaction that records them.
 	uninstallSafety := safety.InstallSignalHook(securitysignal.SafetySignals(ingester))
+	// The refused steps of a desktop local turn commit at the signal
+	// contract (ADR-0058 E9.8b), in the commit's transaction.
+	uninstallDevice := localturn.InstallDeviceSignalHook(securitysignal.DeviceSignals(ingester))
 	return &securitySignals{
 		keys: keySet, ingester: ingester, overrides: overrides, config: cfg, rules: evaluator, contact: contact,
 		ruleOverrides: ruleOverrides,
 		uninstall: func() {
+			uninstallDevice()
 			uninstallSafety()
 			uninstallDelegation()
 			uninstallHook()
@@ -210,6 +217,21 @@ func exportChainCheck(s *securitySignals) auditexport.ChainCheck {
 		check.Signer = s.keys.Signer()
 	}
 	return check
+}
+
+// auditChainHandler serves the audit export chain state and re-anchor
+// (ADR-0058 E4.15a, issue 2571). The link is signed with the mounted
+// signing key (the checkpoint key); without the security signal subsystem
+// or the key a re-anchor is refused and nothing is written.
+func auditChainHandler(pool *pgxpool.Pool, s *securitySignals) *v2auditchain.Handler {
+	if pool == nil {
+		return nil
+	}
+	svc := &auditexport.ReanchorService{DB: pool}
+	if s != nil && s.keys != nil {
+		svc.Signer = s.keys.Signer()
+	}
+	return v2auditchain.NewHandler(svc)
 }
 
 // securitySignalOverridesCache is the cache an admin save drops, or nil.
@@ -412,6 +434,16 @@ func accessRefusalSignals(buffer *securitysignal.Buffer) accesssignal.Sink {
 		return nil
 	}
 	return securitysignal.AccessRefusalSignals{Buffer: buffer}
+}
+
+// cspSignals is the buffer the public CSP report route offers its
+// device.csp_violation signals to (ADR-0058 E9.9a). A nil buffer gives a nil
+// interface (no typed nil): the route then stores no signal.
+func cspSignals(buffer *securitysignal.Buffer) v2telemetry.SignalBuffer {
+	if buffer == nil {
+		return nil
+	}
+	return buffer
 }
 
 // runtimeRefusalSignals is the sink of the runtime control plane's

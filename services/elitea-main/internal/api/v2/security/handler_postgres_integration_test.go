@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -285,9 +286,42 @@ func TestDetailReturnsTheStoredSurrogateAndRole(t *testing.T) {
 	if _, err := uuid.Parse(d.Actor.ID); err != nil {
 		t.Fatalf("the actor id %q is not a surrogate", d.Actor.ID)
 	}
-	if body := rec.Body.String(); containsWord(body, "4242") {
-		t.Fatalf("the detail carries the user id: %s", body)
+	var body any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
 	}
+	if carriesUserID(body, "4242") {
+		t.Fatalf("the detail carries the user id: %s", rec.Body.String())
+	}
+}
+
+// carriesUserID answers whether any value of the decoded body names the user
+// id: a number equal to it, or a string holding it as a whole number. A UUID
+// is skipped (a surrogate or a random id is not the user id, though its hex
+// groups may spell the id's digits by chance), and so are object keys.
+func carriesUserID(value any, id string) bool {
+	switch v := value.(type) {
+	case map[string]any:
+		for _, member := range v {
+			if carriesUserID(member, id) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if carriesUserID(item, id) {
+				return true
+			}
+		}
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64) == id
+	case string:
+		if _, err := uuid.Parse(v); err == nil {
+			return false
+		}
+		return containsWord(v, id)
+	}
+	return false
 }
 
 func containsWord(body, word string) bool {
@@ -302,4 +336,27 @@ func containsWord(body, word string) bool {
 		}
 	}
 	return false
+}
+
+// The user id check finds the id as a number or a whole-number string, and
+// never inside a UUID's hex groups (the flake of a substring scan).
+func TestCarriesUserIDIgnoresUUIDs(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{`{"actor":{"id":"ae5936f4-3977-4242-bcde-0123456789ab"}}`, false},
+		{`{"actor":{"id":4242}}`, true},
+		{`{"labels":["user:4242"]}`, true},
+		{`{"actor":{"id":"4242"}}`, true},
+		{`{"count":42420}`, false},
+	} {
+		var body any
+		if err := json.Unmarshal([]byte(tc.body), &body); err != nil {
+			t.Fatal(err)
+		}
+		if got := carriesUserID(body, "4242"); got != tc.want {
+			t.Errorf("carriesUserID(%s) = %v, want %v", tc.body, got, tc.want)
+		}
+	}
 }

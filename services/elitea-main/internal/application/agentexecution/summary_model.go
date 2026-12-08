@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"encoding/json"
+	"log/slog"
 	"math"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -45,10 +46,20 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 	} else if requested["model_project_id"] != nil && !ownerSet {
 		return unsupportedStart("the summary model project is invalid")
 	}
+	fellBack := false
 	selected, found := selectCurrentAgentModel(catalog.Items, name, owner, ownerSet, projectID, service.publicProjectID)
 	if !found {
-		// A requested summarizer never silently becomes the catalogue default.
-		return unsupportedStart("the summary model is not in the authorized project catalogue")
+		if ownerSet && owner != int64(projectID) && owner != int64(service.publicProjectID) {
+			return unsupportedStart("the summary model is not in the authorized project catalogue")
+		}
+		fallback, ok := fallbackLowTierSummaryModel(catalog, projectID, service.publicProjectID)
+		if !ok {
+			return UnsupportedStartRefused(RefusalModelUnavailable)
+		}
+		slog.Warn("summary model not found in authorized catalogue; falling back to low-tier default",
+			"project_id", projectID, "fallback_model", fallback.Name, "fallback_project_id", fallback.ProjectID)
+		selected = fallback
+		fellBack = true
 	}
 	limits, err := catalogModelLimits(selected)
 	if err != nil {
@@ -58,8 +69,14 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 	if value := requested["max_tokens"]; value != nil {
 		var ok bool
 		output, ok = positiveCurrentAgentJSONInteger(value)
-		if !ok || output > math.MaxInt32 || output > int64(limits.MaxOutputTokens) {
+		if !ok || output > math.MaxInt32 {
 			return unsupportedStart("the summary output cap exceeds the model limits")
+		}
+		if output > int64(limits.MaxOutputTokens) {
+			if !fellBack {
+				return unsupportedStart("the summary output cap exceeds the model limits")
+			}
+			output = int64(limits.MaxOutputTokens)
 		}
 	}
 	var temperature *float64
@@ -81,6 +98,65 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 		LlmSettings: model.settings, ModelContextLimits: model.limits, ModelReasoning: model.reasoning,
 	}
 	return nil
+}
+
+func isAuthorizedCatalogModel(item configurationapp.CurrentModelCatalogItem, projectID, publicProjectID int32) bool {
+	if item.ProjectID == projectID {
+		return true
+	}
+	return publicProjectID > 0 && item.ProjectID == publicProjectID && item.Shared
+}
+
+// fallbackLowTierSummaryModel selects an authorized public/shared or project low-tier
+// model when a previously saved summary model name was retired from the catalogue.
+func fallbackLowTierSummaryModel(
+	catalog configurationapp.CurrentModelCatalogResponse, projectID, publicProjectID int32,
+) (configurationapp.CurrentModelCatalogItem, bool) {
+	if catalog.LowTierDefaultModelName != nil && *catalog.LowTierDefaultModelName != "" {
+		var projID int64
+		var projSet bool
+		if parsed, ok := positiveCurrentAgentJSONInteger(catalog.LowTierDefaultModelProjectID); ok {
+			projID, projSet = parsed, true
+		}
+		if !projSet || projID == int64(projectID) || (publicProjectID > 0 && projID == int64(publicProjectID)) {
+			if item, ok := selectCurrentAgentModel(
+				catalog.Items, *catalog.LowTierDefaultModelName, projID, projSet, projectID, publicProjectID,
+			); ok {
+				return item, true
+			}
+		}
+	}
+	for _, item := range catalog.Items {
+		if publicProjectID > 0 && item.ProjectID == publicProjectID && item.Shared &&
+			item.LowTier != nil && *item.LowTier {
+			return item, true
+		}
+	}
+	for _, item := range catalog.Items {
+		if isAuthorizedCatalogModel(item, projectID, publicProjectID) && item.LowTier != nil && *item.LowTier {
+			return item, true
+		}
+	}
+	if catalog.DefaultModelName != nil && *catalog.DefaultModelName != "" {
+		var projID int64
+		var projSet bool
+		if catalog.DefaultModelProjectID != nil && *catalog.DefaultModelProjectID > 0 {
+			projID, projSet = int64(*catalog.DefaultModelProjectID), true
+		}
+		if !projSet || projID == int64(projectID) || (publicProjectID > 0 && projID == int64(publicProjectID)) {
+			if item, ok := selectCurrentAgentModel(
+				catalog.Items, *catalog.DefaultModelName, projID, projSet, projectID, publicProjectID,
+			); ok {
+				return item, true
+			}
+		}
+	}
+	for _, item := range catalog.Items {
+		if isAuthorizedCatalogModel(item, projectID, publicProjectID) {
+			return item, true
+		}
+	}
+	return configurationapp.CurrentModelCatalogItem{}, false
 }
 
 // frozenModel is a catalogue model in the shape the worker's

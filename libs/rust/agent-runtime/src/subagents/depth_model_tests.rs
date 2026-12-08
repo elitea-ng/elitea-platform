@@ -422,6 +422,7 @@ async fn a_sub_agent_cannot_start_an_isolated_child() {
             depth: 1,
             parent_agent_id: None,
             record: profile::SpawnRecord::new(&Profile::default(), &Brief::default()),
+            brief: None,
         },
         delegation: None,
         model: None,

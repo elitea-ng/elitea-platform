@@ -116,7 +116,19 @@ type approvalEntry struct {
 	// GrantID is the unattended grant (ADR-0045) that answered the
 	// approval: set only on a user decision with reason unattended_grant.
 	GrantID string
+	// SignalContract is the signal contract of the desktop commit that
+	// carries the exchange (path desktop only; ADR-0058 E9.8b): at or above
+	// localturn.SignalContractOutcomeKinds the audit event names it
+	// (approvalSignalContractReason) and a rejection gives
+	// tool.approval_rejected; 0 (a desktop from before) gives none. Not
+	// stored in the ledger row.
+	SignalContract int64
 }
+
+// approvalSignalContractReason is the reason code prefix that names a
+// desktop commit's signal contract on its approval events (the signal
+// producer keeps the same prefix; a test holds them equal).
+const approvalSignalContractReason = "signal_contract:"
 
 var (
 	approvalAppenderOnce sync.Once
@@ -246,6 +258,9 @@ RETURNING id`,
 	}
 	if entry.GrantID != "" {
 		reasons = append(reasons, "grant:"+entry.GrantID)
+	}
+	if entry.Path == approvalPathDesktop && entry.SignalContract > 0 {
+		reasons = append(reasons, approvalSignalContractReason+strconv.FormatInt(entry.SignalContract, 10))
 	}
 	responseRef := entry.ResponseMessageID
 	resourceType := "chat_message"

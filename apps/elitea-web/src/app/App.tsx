@@ -16,6 +16,7 @@ import { isPublicRoutePath } from './public-routes';
 import { AppProviders, getAppBasename } from './providers';
 import { createAppRouter } from './router';
 import { sessionAuthContext, useSessionStore } from './session-store';
+import { useClientTelemetry } from './useClientTelemetry';
 
 /**
  * The smallest gap between two primary session probes.
@@ -87,6 +88,8 @@ export function App() {
   const [router] = useState(() => createAppRouter());
   const fetchSession = useSessionStore((state) => state.fetchSession);
   const sessionUserId = useSessionStore((state) => state.user?.id);
+  // Client error reporting (ADR-0058 E9.3): level, global handlers, route template.
+  useClientTelemetry(router, sessionUserId);
   /**
    * The live-channel health store the sidebar connection dot reads (SSE
    * subscriptions report into it; see shared/api/sse/realtimeStatus.ts).

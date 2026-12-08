@@ -971,6 +971,70 @@ fn a_runner_filled_terminal_restating_the_streamed_parts_is_not_a_delta() {
     assert_eq!(step["text"], "said ok ok ");
 }
 
+/// Terminal events carrying a `FunctionCall` often merge streamed text deltas
+/// into one restated `Part::Text` alongside `FunctionCall` parts. That must not
+/// double the pre-tool commentary in `agent_llm_chunk` or `thinking_steps`.
+#[test]
+fn runner_restated_text_beside_function_call_is_not_doubled() {
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))
+        .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    let mut streamed = String::new();
+    for (second, delta) in [(1, "Validation passed, "), (2, "saving now.")] {
+        for projected in projector
+            .project(&event(
+                "llm-tool",
+                second,
+                true,
+                false,
+                vec![Part::Text {
+                    text: delta.to_owned(),
+                }],
+            ))
+            .expect("partial")
+        {
+            let value = current(&projected);
+            if value["type"] == "agent_llm_chunk" {
+                streamed.push_str(value["content"].as_str().unwrap_or_default());
+            }
+        }
+    }
+    let mut terminal_event = event(
+        "llm-tool",
+        3,
+        false,
+        false,
+        vec![
+            Part::Text {
+                text: "Validation passed, saving now.".to_owned(),
+            },
+            Part::FunctionCall {
+                id: Some("call_save".to_owned()),
+                name: "save_pipeline".to_owned(),
+                args: json!({"mode": "create"}),
+                thought_signature: None,
+            },
+        ],
+    );
+    terminal_event.llm_response.finish_reason = Some(FinishReason::Stop);
+    let completed: Vec<_> = projector
+        .project(&terminal_event)
+        .expect("terminal")
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+    assert!(
+        completed.iter().all(|ev| ev["type"] != "agent_llm_chunk"),
+        "restated text beside FunctionCall streamed a second time: {completed:?}"
+    );
+    let step = completed
+        .iter()
+        .find_map(|ev| ev["response_metadata"]["thinking_steps"].get(0))
+        .expect("completed step");
+    assert_eq!(streamed, "Validation passed, saving now.");
+    assert_eq!(step["text"], "Validation passed, saving now.");
+}
+
 /// A single non-partial event with nothing streamed before it (ADK's
 /// non-streaming mode) is the whole turn, and is projected as such.
 #[test]
@@ -3376,4 +3440,205 @@ fn printer_pause_after_completed_llm_turn_projects_and_finishes_cleanly() {
         .expect("open tool call");
     let err = projection_error(active_tool_projector.project(&printer_pause_event()));
     assert_eq!(err.code(), AgentEventProjectionErrorCode::InvalidState);
+}
+
+#[test]
+fn failed_tool_events_preserve_redacted_descriptive_output() {
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))
+        .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+
+    let start_event = event(
+        "tool-start",
+        1,
+        false,
+        false,
+        vec![Part::FunctionCall {
+            name: "fetch_jira".to_owned(),
+            args: json!({"issue": "EL-1"}),
+            id: Some("call-err-1".to_owned()),
+            thought_signature: None,
+        }],
+    );
+    projector.project(&start_event).expect("start tool call");
+
+    let failed_result = event(
+        "tool-fail",
+        2,
+        false,
+        false,
+        vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                "fetch_jira",
+                json!({
+                    "error": "Request failed (401) calling https://worker.internal:8080/api/v1?token=secret with Authorization: Bearer sk-secretkey123456789\npostgres://dbuser:pw@db.local:5432/app\nSELECT * FROM secret_tokens WHERE id = 1\nTraceback (most recent call last):\n  File \"app.py\", line 42, in run\nSee https://api.github.com/docs for status",
+                    "status_code": 401
+                }),
+            ),
+            id: Some("call-err-1".to_owned()),
+            annotations: None,
+        }],
+    );
+    let projected: Vec<Value> = projector
+        .project(&failed_result)
+        .expect("project failed tool")
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+
+    assert_eq!(projected[0]["type"], "agent_tool_error");
+    assert_eq!(projected[0]["response_metadata"]["finish_reason"], "error");
+    let tool_output = projected[0]["response_metadata"]["tool_output"]
+        .as_str()
+        .expect("failed tool_output must not be null");
+    assert!(
+        tool_output.contains("Request failed (401)"),
+        "descriptive error must survive: {tool_output}"
+    );
+    assert!(
+        tool_output.contains("https://api.github.com/docs"),
+        "public non-internal docs URL should remain visible: {tool_output}"
+    );
+    assert!(
+        tool_output.contains("\"status_code\":401"),
+        "structured fields must survive: {tool_output}"
+    );
+    for leaked in [
+        "sk-secretkey123456789",
+        "worker.internal",
+        "postgres://dbuser:pw@db.local:5432/app",
+        "SELECT * FROM secret_tokens",
+        "File \"app.py\", line 42",
+    ] {
+        assert!(
+            !tool_output.contains(leaked),
+            "sensitive fragment {leaked} leaked into tool_output: {tool_output}"
+        );
+    }
+    assert_status_failed_tool_preserves_description(&mut projector);
+}
+
+fn assert_status_failed_tool_preserves_description(projector: &mut AgentEventProjector) {
+    let start_obj = event(
+        "tool-start-2",
+        3,
+        false,
+        false,
+        vec![Part::FunctionCall {
+            name: "run_query".to_owned(),
+            args: json!({}),
+            id: Some("call-err-2".to_owned()),
+            thought_signature: None,
+        }],
+    );
+    projector.project(&start_obj).expect("start tool call 2");
+    let failed_obj = event(
+        "tool-fail-2",
+        4,
+        false,
+        false,
+        vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                "run_query",
+                json!({
+                    "status": "failed",
+                    "message": "Database permission denied on table orders"
+                }),
+            ),
+            id: Some("call-err-2".to_owned()),
+            annotations: None,
+        }],
+    );
+    let projected_obj: Vec<Value> = projector
+        .project(&failed_obj)
+        .expect("project failed status tool")
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+    assert_eq!(projected_obj[0]["type"], "agent_tool_error");
+    assert_eq!(
+        projected_obj[0]["response_metadata"]["error"],
+        "Database permission denied on table orders"
+    );
+    let tool_output_obj = projected_obj[0]["response_metadata"]["tool_output"]
+        .as_str()
+        .expect("status=failed tool_output");
+    assert!(tool_output_obj.contains("Database permission denied on table orders"));
+}
+
+#[test]
+fn failed_tool_error_redacts_bare_jwt_and_json_keyed_secrets() {
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({})))
+        .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
+    let call = event(
+        "tool-start-jwt",
+        1,
+        false,
+        false,
+        vec![Part::FunctionCall {
+            name: "api_call".to_owned(),
+            args: json!({"url": "https://api.example.com/v1"}),
+            id: Some("call-err-jwt".to_owned()),
+            thought_signature: None,
+        }],
+    );
+    projector.project(&call).expect("project call");
+
+    let failed = event(
+        "tool-fail-jwt",
+        2,
+        false,
+        false,
+        vec![Part::FunctionResponse {
+            function_response: adk_rust::FunctionResponseData::new(
+                "api_call",
+                json!({
+                    "status": "error",
+                    "message": format!(r#"upstream rejected {jwt} after {{"api_key":"topsecret_val","access_token":"tok_abc123"}}"#),
+                    "details": {
+                        "api_key": "raw_api_key_sentinel",
+                        "token": "shorttok",
+                        "Authorization": "custom_opaque_header",
+                        "refresh_token": "refresh_sentinel_99"
+                    }
+                }),
+            ),
+            id: Some("call-err-jwt".to_owned()),
+            annotations: None,
+        }],
+    );
+    let projected: Vec<Value> = projector
+        .project(&failed)
+        .expect("project jwt/json error")
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+    assert_eq!(projected[0]["type"], "agent_tool_error");
+    let tool_output = projected[0]["response_metadata"]["tool_output"]
+        .as_str()
+        .expect("tool_output");
+    let err_summary = projected[0]["response_metadata"]["error"]
+        .as_str()
+        .expect("error summary");
+    for sentinel in [
+        jwt,
+        "topsecret_val",
+        "tok_abc123",
+        "raw_api_key_sentinel",
+        "shorttok",
+        "custom_opaque_header",
+        "refresh_sentinel_99",
+    ] {
+        assert!(
+            !tool_output.contains(sentinel) && !err_summary.contains(sentinel),
+            "secret sentinel {sentinel} leaked in tool_output={tool_output} err={err_summary}"
+        );
+    }
+    let parsed: Value = serde_json::from_str(tool_output).expect("tool_output json");
+    assert_eq!(parsed["details"]["api_key"], "[REDACTED]");
+    assert_eq!(parsed["details"]["token"], "[REDACTED]");
+    assert_eq!(parsed["details"]["Authorization"], "[REDACTED]");
+    assert_eq!(parsed["details"]["refresh_token"], "[REDACTED]");
 }

@@ -1044,7 +1044,17 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // updateSecuritySignalRule and resetSecuritySignalRule, the security signal rules API. Admin
 // routes with no page yet (the rules screen is a later story), so MANIFEST_ENTRY_COUNT is
 // unchanged.
-const GENERATED_OPERATION_COUNT = 648;
+// 648 -> 650 (issue 2571, ADR-0058 E4.15a, 2026-12-07): listAuditChainState and
+// reanchorAuditChain, the audit export chain re-anchor. Admin routes with no page yet, so
+// MANIFEST_ENTRY_COUNT is unchanged.
+// 650 -> 654 (issue 2668, ADR-0058 E5.2b, 2026-12-07): getSecuritySignalAggregates,
+// getProjectSecuritySignalAggregates, resolveSecuritySignalReference and
+// resolveProjectSecuritySignalReference, the overview's counts and the notice reference lookup.
+// No page calls them yet (the overview is E5.3, issue 2405), so MANIFEST_ENTRY_COUNT is unchanged.
+// 654 -> 655 (issue 2466, ADR-0058 E9.9a, 2026-12-07): reportCspViolation, the public route a
+// browser posts its content security policy reports to. The app never calls it (the browser
+// does), so it adds no manifest entry.
+const GENERATED_OPERATION_COUNT = 655;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1401,8 +1411,11 @@ const GENERATED_OPERATION_COUNT = 648;
  * 404 -> 408 (5e-2 DB actions): the four DB action rule operations for Settings › DB Actions.
  *
  * 408 -> 413: the five skill package file operations (list, get, put, rename, delete).
+ *
+ * 413 -> 414 (issue 2460, ADR-0058 E9.3): reportClientError, the web reporter's sender
+ * (shared/telemetry/reporter.ts). Generated.
  */
-const MANIFEST_ENTRY_COUNT = 413;
+const MANIFEST_ENTRY_COUNT = 414;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

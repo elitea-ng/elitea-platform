@@ -39,6 +39,13 @@ sha2 = "0.11"
 # The per-turn keyed digest of typed text (computer use, ADR-0047 decision 9).
 hmac = "0.13.0"
 base64 = "0.23"
+# The desktop assembler key (ADR-0058 E9.10b, src/assembler_key.rs): the
+# per-device Ed25519 key that signs local-turn model requests. Safe Rust
+# (BSD-3-Clause); its private key zeroes itself when dropped.
+ed25519-dalek = "3.0"
+# Zeroes the buffers that hold the assembler key's seed (its record
+# in the credentials file) when dropped. Already in the tree through ed25519-dalek.
+zeroize = "1"
 bytes = "1"
 percent-encoding = "2"
 rand = "0.10"
@@ -46,6 +53,10 @@ rand = "0.10"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "time", "sync"] }
 # The one HTTP client (src/net.rs): host calls and the webview's fetch share its pool.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "http2"] }
+# The crash dump scrubber (src/telemetry.rs), a port of the client-core
+# telemetry rules; the tests also check the browser pane's content-rule
+# patterns with it. Already in the tree.
+regex = "1"
 # The cloud browser view's WebSocket (src/view_socket.rs): the framing only.
 # The upgrade itself goes through reqwest (its TLS and roots), so no TLS or
 # connect feature. Already in the platform's locks (elitea-worker-rust).
@@ -178,9 +189,9 @@ tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 # The opener plugin's own matcher, so the capability's URL globs are tested as the plugin reads them.
 glob = "0.3"
-# The browser pane's content-rule patterns (WebKit's regex subset) are
-# checked against sample URLs. Already in the tree.
-regex = "1"
+# The assembler key route's mock reads its examples from the contract
+# (v2.yaml; ADR-0058 E9.10b). Already in the tree through agent-runtime.
+serde_yaml_ng = "0.10.0"
 
 # The runtime's patched-adk guard (libs/rust/agent-runtime/src/lib.rs) needs
 # the same patches every workspace that links it applies

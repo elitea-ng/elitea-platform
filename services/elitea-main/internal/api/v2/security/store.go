@@ -150,3 +150,75 @@ func scanRecord(row pgx.CollectableRow) (Record, error) {
 	err := row.Scan(&r.ID, &r.EventID, &r.ProjectID, &r.OccurredAt, &r.RecordedAt, &r.Canonical)
 	return r, err
 }
+
+// resolveReferenceSQL is the one lookup of a notice reference (E5.2b): the
+// reference row, its window, and the ledger row it resolves to (its own
+// signal, or the window's summary), filtered by the caller's partition in
+// SQL. An unknown reference, an expired one and one of another partition
+// all return no row from this one statement.
+const resolveReferenceSQL = `
+SELECT t.id, t.event_id::text, t.project_id, t.occurred_at, t.recorded_at, t.canonical,
+       w.id, w.project_id, w.signal_type, w.window_start, w.window_end, w.first_seen,
+       w.last_seen, w.count, w.closed_at
+  FROM elitea_runtime.security_signal_references AS r
+  LEFT JOIN elitea_runtime.security_signal_windows AS w ON w.id = r.window_id
+  LEFT JOIN elitea_runtime.security_signals AS t
+         ON t.id = coalesce(r.signal_id, w.summary_signal_id)
+        AND t.signal_type <> 'chain.epoch_link'
+ WHERE r.reference = $1::uuid
+   AND ($2::bigint IS NULL OR coalesce(t.project_id, w.project_id) = $2)`
+
+// ResolveReference looks a notice reference up in the caller's partition.
+func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, projectID *int64) (ResolvedReference, error) {
+	var (
+		sigID, sigProject             *int64
+		sigEvent                      *string
+		sigOccurred, sigRecorded      *time.Time
+		canonical                     []byte
+		winID, winProject, winCount   *int64
+		winType                       *string
+		winStart, winEnd, first, last *time.Time
+		closedAt                      *time.Time
+	)
+	err := s.pool.QueryRow(ctx, resolveReferenceSQL, reference, projectID).Scan(
+		&sigID, &sigEvent, &sigProject, &sigOccurred, &sigRecorded, &canonical,
+		&winID, &winProject, &winType, &winStart, &winEnd, &first, &last, &winCount, &closedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ResolvedReference{}, ErrNotFound
+	}
+	if err != nil {
+		return ResolvedReference{}, fmt.Errorf("resolve security signal reference: %w", err)
+	}
+	var out ResolvedReference
+	if sigID != nil {
+		out.Signal = &Record{ID: *sigID, EventID: deref(sigEvent), ProjectID: deref(sigProject),
+			OccurredAt: deref(sigOccurred), RecordedAt: deref(sigRecorded), Canonical: canonical}
+	}
+	if winID != nil {
+		w := WindowSummary{ProjectID: deref(winProject), Type: deref(winType), WindowStart: deref(winStart).UTC(),
+			WindowEnd: deref(winEnd).UTC(), FirstSeen: deref(first).UTC(), LastSeen: deref(last).UTC(), Count: deref(winCount)}
+		if closedAt != nil {
+			at := closedAt.UTC()
+			w.ClosedAt = &at
+		}
+		out.Window = &w
+		// A closed window with no summary (closed with none, or its summary
+		// pruned): nothing is left to show, the same as an expired
+		// reference.
+		if out.Signal == nil && w.ClosedAt != nil {
+			return ResolvedReference{}, ErrNotFound
+		}
+	}
+	if out.Signal == nil && out.Window == nil {
+		return ResolvedReference{}, ErrNotFound
+	}
+	return out, nil
+}
+
+func deref[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
+	}
+	return *p
+}

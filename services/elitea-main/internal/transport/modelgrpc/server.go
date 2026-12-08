@@ -52,6 +52,7 @@ import (
 // The /llm routes each RPC serves. They are fixed: no caller chooses a path.
 const (
 	chatCompletionsPath = "/llm/v1/chat/completions"
+	responsesPath       = "/llm/v1/responses"
 	messagesPath        = "/llm/v1/messages"
 	embeddingsPath      = "/llm/v1/embeddings"
 	imageGeneratePath   = "/llm/v1/images/generations"
@@ -142,6 +143,17 @@ func (s *Server) ChatCompletions(request *llmv1.ChatCompletionsRequest, stream g
 		},
 		func(data []byte) error {
 			return stream.Send(&llmv1.ChatCompletionsResponse{Frame: &llmv1.ChatCompletionsResponse_Data{Data: data}})
+		})
+}
+
+// Responses serves POST /llm/v1/responses.
+func (s *Server) Responses(request *llmv1.ResponsesRequest, stream grpc.ServerStreamingServer[llmv1.ResponsesResponse]) error {
+	return s.serveStream(stream.Context(), stream, responsesPath, request.GetCall(), request.GetBody(), nil,
+		func(head *llmv1.ResponseHead) error {
+			return stream.Send(&llmv1.ResponsesResponse{Frame: &llmv1.ResponsesResponse_Head{Head: head}})
+		},
+		func(data []byte) error {
+			return stream.Send(&llmv1.ResponsesResponse{Frame: &llmv1.ResponsesResponse_Data{Data: data}})
 		})
 }
 

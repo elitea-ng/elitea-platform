@@ -283,6 +283,7 @@ const LEGACY_INFO_PARSERS: Record<NotificationEventType, LegacyInfoParser> = {
   moderation_approved: parseNothing,
   run_finished: parseNothing,
   agent_heartbeat: parseNothing,
+  security_signal: parseNothing,
 };
 
 /**

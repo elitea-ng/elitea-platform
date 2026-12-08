@@ -25,7 +25,7 @@
 //! platform's allowlist names the toolkit by its type only. Matching ignores
 //! case and surrounding space.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -282,21 +282,69 @@ pub type ToolkitKinds = BTreeMap<String, String>;
 pub struct SubAgentGrant {
     envelope: ToolEnvelope,
     kinds: ToolkitKinds,
+    /// Core runtime toolkits (`pyodide`, `elitea_instructions`,
+    /// `elitea_skills_runtime`) granted monotonically when no explicit
+    /// `subagent_tools` list restricts the grant. Never widens an explicit
+    /// `subagent_tools` allowlist.
+    default_core_toolkits: BTreeSet<String>,
+    /// True in unattended / non-interactive modes: `ask_user` is refused even
+    /// though its `is_read_only()` is `true`.
+    deny_ask_user: bool,
 }
 
 impl SubAgentGrant {
     #[must_use]
     pub const fn new(envelope: ToolEnvelope, kinds: ToolkitKinds) -> Self {
-        Self { envelope, kinds }
+        Self {
+            envelope,
+            kinds,
+            default_core_toolkits: BTreeSet::new(),
+            deny_ask_user: false,
+        }
+    }
+
+    /// Propagate safe monotonic core-runtime tool access into sub-agents when no
+    /// explicit `subagent_tools` allowlist overrides it:
+    /// - `pyodide` (`run_code`), `elitea_instructions` (`load_skill`,
+    ///   `read_project_context`), and `elitea_skills_runtime` (`list_skills`,
+    ///   `read_skill_file`, `run_skill_script`);
+    /// - `ask_user` only when `interactive` is true (fails closed in
+    ///   unattended / non-interactive modes).
+    #[must_use]
+    pub fn with_default_core_tools(mut self, interactive: bool) -> Self {
+        self.deny_ask_user = !interactive;
+        if self.envelope.subagent.is_none() {
+            for toolkit in ["pyodide", "elitea_instructions", "elitea_skills_runtime"] {
+                self.default_core_toolkits.insert(toolkit.to_owned());
+            }
+        }
+        self
+    }
+
+    /// Whether `ask_user` is explicitly denied by non-interactive mode.
+    #[must_use]
+    pub const fn denies_ask_user(&self) -> bool {
+        self.deny_ask_user
     }
 
     /// Whether a child may be given `tool` of the toolset `toolset`.
-    /// Without `subagent_tools`, a read-only tool; with it, a tool it
-    /// names, writes included.
+    /// Without `subagent_tools`, read-only tools plus any configured core
+    /// runtime toolkits; with `subagent_tools`, only what `subagent_tools` names.
+    /// Non-interactive mode always denies `ask_user`.
     #[must_use]
     pub fn admits(&self, toolset: &str, tool: &dyn Tool) -> bool {
-        self.envelope
-            .admits_subagent(&tool_ref(toolset, tool, &self.kinds), tool.is_read_only())
+        if self.deny_ask_user && tool.name().eq_ignore_ascii_case("ask_user") {
+            return false;
+        }
+        if self.envelope.grants_subagent_tools() {
+            return self
+                .envelope
+                .admits_subagent(&tool_ref(toolset, tool, &self.kinds), tool.is_read_only());
+        }
+        tool.is_read_only()
+            || self
+                .default_core_toolkits
+                .contains(&toolset.trim().to_lowercase())
     }
 
     /// Whether `subagent_tools` is set (a child may then get writes).

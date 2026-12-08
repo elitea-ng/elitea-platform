@@ -583,6 +583,7 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
         .await
         .expect_err("runner error should surface");
     assert!(err.to_string().contains("boom"));
+    assert!(err.to_string().contains("TrustProbe"));
     // AncestorGuard must remove id=10 even when launch() returns Err.
     assert!(runtime.active_ancestors.lock().expect("lock").is_empty());
 }
@@ -896,7 +897,21 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
         1
     );
 
+    assert_eq!(
+        parse_and_verify_admitted_grants(b"", 10).expect("empty grant payload"),
+        Vec::new()
+    );
+    assert_eq!(
+        parse_and_verify_admitted_grants(b"null", 10).expect("null grant payload"),
+        Vec::new()
+    );
+    assert_eq!(
+        parse_and_verify_admitted_grants(b"  null \n", 10)
+            .expect("whitespace-padded null grant payload"),
+        Vec::new()
+    );
     assert!(parse_and_verify_admitted_grants(b"{not-json", 10).is_err());
+    assert!(parse_and_verify_admitted_grants(b"{}", 10).is_err());
 
     let bad_digest_bytes = serde_json::to_vec(&vec![json!({
         "id": 9,
@@ -1102,4 +1117,89 @@ async fn b4_pause_guard_stops_root_llm_runner_with_typed_error_and_zero_followup
         1,
         "root LLM must make ZERO follow-up turns after child pause"
     );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn launch_capability_refusals_include_resolved_entity_name() {
+    let denied = run_launch_refusal_fixture(
+        pb::AdmitDelegatedLaunchResponseV1 {
+            admitted: false,
+            refusal_code: "DELEGATION_REFUSED".to_owned(),
+            refusal_message: "Delegation refused by policy.".to_owned(),
+            application_id: 1,
+            version_id: 2,
+            kind: "agent".to_owned(),
+            name: "w3a-saved-analyst".to_owned(),
+            frozen_application_json: Bytes::new(),
+            grant_json: Bytes::new(),
+            required_toolkit_types: vec![],
+            required_data_classes: vec![],
+        },
+        1,
+    )
+    .await;
+    assert_eq!(denied["admitted"], false);
+    assert_eq!(denied["name"], "w3a-saved-analyst");
+    assert_eq!(denied["refusal_code"], "DELEGATION_REFUSED");
+
+    let bad_grant = run_launch_refusal_fixture(
+        pb::AdmitDelegatedLaunchResponseV1 {
+            admitted: true,
+            refusal_code: String::new(),
+            refusal_message: String::new(),
+            application_id: 2,
+            version_id: 1,
+            kind: "agent".to_owned(),
+            name: "w3a-saved-analyst".to_owned(),
+            frozen_application_json: Bytes::from_static(br#"{"tools":[]}"#),
+            grant_json: Bytes::from_static(b"{malformed"),
+            required_toolkit_types: vec![],
+            required_data_classes: vec![],
+        },
+        2,
+    )
+    .await;
+    assert_eq!(bad_grant["admitted"], false);
+    assert_eq!(bad_grant["name"], "w3a-saved-analyst");
+    assert_eq!(bad_grant["refusal_code"], DELEGATION_GRANT_INVALID_CODE);
+}
+
+async fn run_launch_refusal_fixture(
+    admission: pb::AdmitDelegatedLaunchResponseV1,
+    id: i64,
+) -> Value {
+    struct UnreachableRunner;
+    #[async_trait]
+    impl LaunchCapabilityRunner for UnreachableRunner {
+        async fn launch(
+            &self,
+            _launch: AdmittedCapabilityLaunch,
+        ) -> Result<OrchestratorLaunchOutcome, String> {
+            Err("launcher should not be reached".to_owned())
+        }
+    }
+
+    let fake = FakeInternalTools::new("elmrt_tok").with_admit_launch("agent", id, admission);
+    let runtime = Arc::new(OrchestratorRuntime {
+        client: InternalToolClient::new(serve(None, Some(fake))),
+        bearer_token: Zeroizing::new("elmrt_tok".to_owned()),
+        project_id: 7,
+        parent_execution_id: "exec-1".to_owned(),
+        parent_generation: 1,
+        fallback_llm_settings: None,
+        delegation_scope: test_scope(3),
+        egress: Arc::new(PublicPolicy::Open),
+        budget: Arc::new(RootBudgetTracker::default_for_execution("exec-1", 4)),
+        launcher: Arc::new(UnreachableRunner),
+        active_ancestors: Mutex::new(Vec::new()),
+    });
+    let toolset = orchestrator_toolset(runtime);
+    let launch_tool = tool_named(&toolset, "launch_capability").await;
+    launch_tool
+        .execute(
+            Arc::new(SimpleToolContext::new("ref-test")),
+            json!({"kind": "agent", "id": id, "task": "analyze"}),
+        )
+        .await
+        .expect("refusal payload")
 }

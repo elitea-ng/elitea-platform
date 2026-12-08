@@ -7,7 +7,8 @@ import (
 )
 
 // adrDecision8Kinds is the change kind column of the decision 8 table of
-// ADR-0058, in table order, with the one ADR-0059 R2.4 kind that exists.
+// ADR-0058, in table order, with the one ADR-0059 R2.4 kind that exists and
+// the re-anchor of ADR-0058 section 6 (E4.15a, issue 2571).
 var adrDecision8Kinds = []string{
 	"guardrail_row_disabled", "fail_mode_open",
 	"store_disabled", "category_disabled",
@@ -21,6 +22,7 @@ var adrDecision8Kinds = []string{
 	"hmac_key_rotated",
 	"helm_value_changed",
 	"break_glass_approval_off",
+	"chain_reanchored",
 	// Added to the class by ADR-0058 E3.13 (issue 2658): the clients' image
 	// host list widened.
 	"markdown_images_widened",

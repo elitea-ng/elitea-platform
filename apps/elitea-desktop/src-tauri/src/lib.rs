@@ -11,6 +11,7 @@
 mod acp;
 mod activity;
 mod app_events;
+mod assembler_key;
 mod attention;
 mod aumid;
 mod auth;
@@ -63,6 +64,7 @@ mod sessions;
 mod settings;
 mod store;
 mod submit_once;
+mod telemetry;
 mod tokens;
 mod trust;
 mod trust_commands;
@@ -127,6 +129,8 @@ impl BrowserOpener for SystemBrowser {
 /// agent on stdio, without a window (src/acp). Returns the exit code.
 #[must_use]
 pub fn run_acp() -> i32 {
+    // First, so a panic anywhere after leaves a local crash dump (ADR-0058 E9.4a).
+    telemetry::install_panic_hook();
     acp::run()
 }
 
@@ -136,6 +140,9 @@ const SAMPLE_IDENTIFIER: &str = "com.example.sample.desktop";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First, so a panic anywhere after leaves a local crash dump (ADR-0058
+    // E9.4a); the dump folder is set in setup, once the data folder is known.
+    telemetry::install_panic_hook();
     // The brand compiled into this build (src/brand.rs): its identifier names every
     // folder below, so a build without one stops here.
     let mut context = brand::context();
@@ -166,6 +173,7 @@ pub fn run() {
         .manage(app_events::PendingOpens::default())
         .manage(app_events::CommandQueue::default())
         .manage(notices::NoticeFilter::default())
+        .manage(telemetry::WebviewErrors::default())
         .manage(window::QuitGate::default())
         .manage(local_commands::TurnSubmits::default())
         // A (re)loading page is not listening to app://command yet: hold
@@ -213,6 +221,7 @@ pub fn run() {
             }
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_data_dir()?;
+            telemetry::set_dump_dir(&data_dir);
             let config_dir_for_browser = config_dir.clone();
             let data_dir_for_browser = data_dir.clone();
             // What no local tool reads (commands, host git, file tools, the
@@ -255,7 +264,11 @@ pub fn run() {
                 opener: Arc::new(SystemBrowser(app.handle().clone())),
                 build_client_id: BUILD_CLIENT_ID,
                 runtime_client_id: std::env::var("ELITEA_DESKTOP_CLIENT_ID").ok(),
-            });
+            })
+            // The device's assembler key, in the same owner-only credentials
+            // file, on a signed release build only (ADR-0058 E9.10b,
+            // src/assembler_key.rs).
+            .with_assembler_keys(assembler_key::AssemblerKeys::in_credentials(&credentials));
             let auth = Arc::new(auth);
             {
                 let auth = auth.clone();
@@ -263,6 +276,13 @@ pub fn run() {
                     auth.retry_pending_revokes().await;
                 });
             }
+            // The crash dumps of an earlier run, sent once when the client
+            // telemetry level allows it (ADR-0058 E9.4a).
+            tauri::async_runtime::spawn(telemetry::upload_at_start(
+                auth.clone(),
+                http.clone(),
+                data_dir.clone(),
+            ));
             let stored = auth.state().ok();
             // The webview's fetch reaches the stored deployment, and no other.
             let scope = Arc::new(net::HttpScope::default());
@@ -286,6 +306,9 @@ pub fn run() {
                         Ok(_) => log::debug!("launch token ready in {:?}", started.elapsed()),
                         Err(error) => log::debug!("launch token not ready: {error}"),
                     }
+                    // A key the last run could not register, or a device the
+                    // session changed to (no-op when it is registered).
+                    auth.ensure_assembler_key().await;
                 });
             }
             // Local work (ADR-0029 D0): workspaces and the local agent turn.
@@ -625,6 +648,9 @@ pub fn run() {
             local_commands::agent_turn_start,
             local_commands::full_auto_status,
             local_commands::compaction_settings_get,
+            telemetry::telemetry_level,
+            telemetry::telemetry_set_level,
+            telemetry::telemetry_webview_error,
             local_commands::compaction_settings_set,
             local_commands::compaction_idle_hold,
             local_commands::attachment_add,

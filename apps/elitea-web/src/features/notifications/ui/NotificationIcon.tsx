@@ -114,6 +114,11 @@ function runFinishedIcon(theme: Theme, meta: FullNotificationMeta | undefined): 
   return successPublished(theme);
 }
 
+/** `security_signal` (ADR-0058 E5.6b): critical reads as an error, everything else asks for attention. */
+function securitySignalIcon(theme: Theme, meta: FullNotificationMeta | undefined): ReactElement | null {
+  return meta?.severity === 'critical' ? errorRejected(theme) : attentionOnModeration(theme);
+}
+
 function noIcon(): null {
   return null;
 }
@@ -225,6 +230,7 @@ const ICON_RENDERERS: Record<NotificationEventType, IconRenderer> = {
   contributor_request_for_publish_approve: noIcon,
   run_finished: runFinishedIcon,
   agent_heartbeat: successTips,
+  security_signal: securitySignalIcon,
 };
 
 /**

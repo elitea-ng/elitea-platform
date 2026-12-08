@@ -8550,5 +8550,13 @@
   "pages.admin.users.activity.summary.accountGone": "This account no longer exists. Reload the Users page.",
   "pages.admin.users.activity.summary.dayLabel": "{{date}}: {{calls}} model calls, {{runs}} runs that called a model",
   "pages.admin.users.activity.summary.unavailable": "The activity summary is not available on this deployment: it has no gateway request log.",
-  "pages.admin.audit.verify.erased": "{{count}} rows of deleted users had their email erased: their link holds, their content is not checked."
+  "pages.admin.audit.verify.erased": "{{count}} rows of deleted users had their email erased: their link holds, their content is not checked.",
+  "notifications.securitySignal.critical": "Critical security signal",
+  "notifications.securitySignal.high": "High security signal",
+  "notifications.securitySignal.medium": "Medium security signal",
+  "notifications.securitySignal.more.body": "More signals arrived this hour than this route sends.",
+  "notifications.securitySignal.more.title": "More security signals",
+  "notifications.securitySignal.open": "Open the signal",
+  "notifications.securitySignal.openList": "Open the signals",
+  "notifications.securitySignal.other": "Security signal"
 }

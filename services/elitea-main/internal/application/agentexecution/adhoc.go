@@ -250,16 +250,16 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if err = service.captureAdhocSource(ctx, request.ProjectID, request.ActorUserID, &target, snapshot); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	var freezeInternalTools json.RawMessage
-	if request.OrchestratorEnabled {
-		freezeInternalTools = json.RawMessage(`["elitea_builder"]`)
-	}
+	// Orchestrator core tools (`ask_user`, `run_code`, skills package)
+	// and ephemeral subagents are bound directly without requiring `+ -> Modules`;
+	// `planner`, `image_generation`, `swarm`, `elitea_core`/`elitea_builder`, and external
+	// MCPs/toolkits remain opt-in under Modules (`conversation.meta.internal_tools`).
 	frozen, contextSettings, err := service.freezeVersionWithContext(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
 			ProjectID: int32(request.ProjectID), ActorUserID: int32(request.ActorUserID),
 			VersionDetails: snapshot,
-			InternalTools:  freezeInternalTools,
+			InternalTools:  currentAdhocConversationInternalTools(target.ConversationMeta),
 		},
 		request.ConversationUUID,
 		0,
@@ -311,7 +311,24 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("build orchestrator config: %w", orchErr)
 		}
 		input.OrchestratorConfig = orchConfig
+		var decodedInvoked []map[string]any
+		_ = json.Unmarshal(skills.invoked, &decodedInvoked)
+		orchAttached, orchSkillsErr := service.resolveOrchestratorProjectSkills(
+			ctx, request.ProjectID, request.ActorUserID, decodedInvoked,
+		)
+		if orchSkillsErr != nil {
+			return CurrentApplicationStartOutcome{}, fmt.Errorf("resolve orchestrator project skills: %w", orchSkillsErr)
+		}
+		if len(orchAttached) > 0 {
+			encodedAttached, encErr := json.Marshal(orchAttached)
+			if encErr != nil {
+				return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
+			}
+			skills.attached = encodedAttached
+			skills.items = buildSkillExecutionItems(orchAttached, decodedInvoked, nil)
+		}
 	}
+	input.AttachedSkills = skills.attached
 	input.InvokedSkills, input.AppliedSkills = skills.invoked, skills.applied
 	input.SkillItems = skills.items
 	input.ContextSettings = contextSettings
@@ -628,6 +645,16 @@ func currentAdhocInputWithView(
 	}
 	input.ContextView = contextViewInput(view.Settings, target.ParticipantJoinedAt, modelContextLimits, input.ChatHistory, input.ChatHistoryRefs)
 	return input, view, nil
+}
+
+func currentAdhocConversationInternalTools(meta json.RawMessage) json.RawMessage {
+	var decoded struct {
+		InternalTools json.RawMessage `json:"internal_tools"`
+	}
+	if !validJSONObject(meta) || json.Unmarshal(meta, &decoded) != nil {
+		return nil
+	}
+	return decoded.InternalTools
 }
 
 func currentAdhocRuntimeInternalTools(meta json.RawMessage) ([]byte, error) {

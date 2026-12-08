@@ -64,6 +64,8 @@ import type {
   AgentRegistryList,
   AgentToolkitPin,
   AuditChainVerification,
+  AuditExportChainLink,
+  AuditExportChainState,
   AuditHeatmap,
   AuditSpan,
   AuditSpanPage,
@@ -138,8 +140,10 @@ import type {
   RetentionPolicyListResponse,
   Role,
   SealedCredentialList,
+  SecuritySignalAggregates,
   SecuritySignalDetail,
   SecuritySignalList,
+  SecuritySignalReferenceResolution,
   SecuritySignalRule,
   SecuritySignalRuleList,
   SendBrandingTestEmail200,
@@ -2860,6 +2864,121 @@ export const getGetSecuritySignalResponseMock = (): SecuritySignalDetail => ({
     "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
     "7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b",
   ],
+});
+
+export const getGetSecuritySignalAggregatesResponseMock =
+  (): SecuritySignalAggregates => ({
+    since: "2026-12-06T10:00:00Z",
+    until: "2026-12-07T10:00:00Z",
+    bucket: "1h",
+    series: [
+      {
+        bucket_start: "2026-12-07T08:00:00Z",
+        category: "prompt",
+        severity: "high",
+        count: 4,
+      },
+      {
+        bucket_start: "2026-12-07T09:00:00Z",
+        category: "access",
+        severity: "medium",
+        count: 2,
+      },
+    ],
+    top_projects: [
+      { project_id: 7, count: 5 },
+      { project_id: 0, count: 1 },
+    ],
+    top_agents: [{ agent_id: 31, count: 4 }],
+    top_sources: [
+      { source: "elitea-llm-gateway", count: 4 },
+      { source: "server", count: 2 },
+    ],
+    open_high_severity: 4,
+  });
+
+export const getResolveSecuritySignalReferenceResponseMock =
+  (): SecuritySignalReferenceResolution => ({
+    resolved_to: "window_summary",
+    signal: {
+      signal_id: "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b",
+      project_id: 7,
+      time: "2026-12-07T09:41:12.204518Z",
+      recorded_at: "2026-12-07T09:42:10.118020Z",
+      type: "prompt.injection",
+      category: "prompt",
+      severity: "high",
+      confidence: "medium",
+      disposition: "blocked",
+      origin: "server",
+      actor: {
+        type: "user",
+        id: "3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31",
+        role: "affected",
+      },
+      target: { type: "application", id: "31", release_id: "12" },
+      count: 49,
+      floor: false,
+      derived: false,
+      correlation: {
+        execution_id: null,
+        conversation_id: null,
+        trace_id: null,
+      },
+      signal: {
+        type: "prompt.injection",
+        taxonomy_version: "1.12.0",
+        category: "prompt",
+        severity: "high",
+        confidence: "medium",
+        disposition: "blocked",
+        count: 49,
+        first_seen: "2026-12-07T09:41:13.002114Z",
+        last_seen: "2026-12-07T09:41:58.730551Z",
+        origin: "server",
+      },
+      contributing_signal_ids: [],
+    },
+    window: {
+      project_id: 7,
+      type: "prompt.injection",
+      window_start: "2026-12-07T09:41:00Z",
+      window_end: "2026-12-07T09:42:00Z",
+      first_seen: "2026-12-07T09:41:12.204518Z",
+      last_seen: "2026-12-07T09:41:58.730551Z",
+      count: 49,
+      closed_at: "2026-12-07T09:42:10.118020Z",
+    },
+  });
+
+export const getListAuditChainStateResponseMock =
+  (): AuditExportChainState => ({
+    breaks: [
+      {
+        stream: "admin_audit",
+        partition: "0",
+        status: "broken",
+        since_epoch: 0,
+        broken_since_sequence: 901,
+        detected_at: "2026-12-07T10:02:11.5Z",
+        reason: "link_mismatch",
+        acknowledged_at_epoch: 0,
+        acknowledged_at_sequence: 977,
+        link_id: 3,
+      },
+    ],
+  });
+
+export const getReanchorAuditChainResponseMock = (): AuditExportChainLink => ({
+  id: 3,
+  stream: "admin_audit",
+  partition: "0",
+  since_epoch: 0,
+  break_sequence: 901,
+  acknowledged_at_epoch: 0,
+  acknowledged_at_sequence: 977,
+  key_id: "checkpoint-2026-12",
+  created_at: "2026-12-07T11:15:00.123456Z",
 });
 
 export const getListSecuritySignalRulesResponseMock =
@@ -7849,6 +7968,112 @@ export const getGetSecuritySignalMockHandler = (
   );
 };
 
+export const getGetSecuritySignalAggregatesMockHandler = (
+  overrideResponse?:
+    | SecuritySignalAggregates
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecuritySignalAggregates> | SecuritySignalAggregates),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signals/aggregates",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSecuritySignalAggregatesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getResolveSecuritySignalReferenceMockHandler = (
+  overrideResponse?:
+    | SecuritySignalReferenceResolution
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) =>
+        | Promise<SecuritySignalReferenceResolution>
+        | SecuritySignalReferenceResolution),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signals/references/:reference",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getResolveSecuritySignalReferenceResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListAuditChainStateMockHandler = (
+  overrideResponse?:
+    | AuditExportChainState
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditExportChainState> | AuditExportChainState),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/audit_export/chain_state",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListAuditChainStateResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getReanchorAuditChainMockHandler = (
+  overrideResponse?:
+    | AuditExportChainLink
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AuditExportChainLink> | AuditExportChainLink),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/audit_export/chain_reanchor",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReanchorAuditChainResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListSecuritySignalRulesMockHandler = (
   overrideResponse?:
     | SecuritySignalRuleList
@@ -10301,6 +10526,10 @@ export const getAdminMock = () => [
   getResumeExecutionSuspensionMockHandler(),
   getListSecuritySignalsMockHandler(),
   getGetSecuritySignalMockHandler(),
+  getGetSecuritySignalAggregatesMockHandler(),
+  getResolveSecuritySignalReferenceMockHandler(),
+  getListAuditChainStateMockHandler(),
+  getReanchorAuditChainMockHandler(),
   getListSecuritySignalRulesMockHandler(),
   getUpdateSecuritySignalRuleMockHandler(),
   getResetSecuritySignalRuleMockHandler(),

@@ -45,6 +45,7 @@ import (
 	v2apps "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	v2applicationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
 	v2artifacts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
+	v2auditchain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auditchain"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	v2budgets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/budgets"
@@ -280,6 +281,11 @@ type RouterConfig struct {
 	// E9.1b). Nil accepts and forgets them; the collector forwarder and the
 	// recent window are E9.1c.
 	ClientTelemetrySink v2telemetry.Sink
+	// CSPSignals is the request-path signal buffer that the public CSP
+	// report route offers each report's device.csp_violation signal to,
+	// on its pre-authentication budget (ADR-0058 E9.9a). Nil reads and
+	// counts reports and stores no signal.
+	CSPSignals v2telemetry.SignalBuffer
 	// SessionPolicyCache and RunCapsCache are the per-replica caches of the
 	// session_policy and run_caps sections; an admin save drops them. Nil
 	// leaves the cache TTL as the only refresh.
@@ -967,11 +973,19 @@ type RouterConfig struct {
 	// composition root builds it over the same gate the runtime admission
 	// checks. The routes are always mounted; nil answers 503 on each.
 	ExecutionSuspensions *v2safety.Handler
+	// AuditChain serves the audit export chain state and the re-anchor
+	// (ADR-0058 E4.15a, issue 2571). The routes are always mounted; nil
+	// answers 503 on each.
+	AuditChain *v2auditchain.Handler
 	// SecuritySignalStore is the store behind the security signal read API
 	// (ADR-0058 E5.2a, issue 2404). nil reads the ledger through Pool (the
 	// production composition); tests set a fake. With neither, the routes
 	// answer 503.
 	SecuritySignalStore v2security.Store
+	// SecuritySignalNotifier is the notification delivery engine of the
+	// security signal routes (ADR-0058 E5.6b, issue 2671), for the
+	// operator's run-now. nil answers 503 there.
+	SecuritySignalNotifier v2security.NotificationRunner
 	// SecuritySignalRules is the service of the security signal rules API
 	// (ADR-0058 E5.13a): the evaluator's rules and their overrides. Nil
 	// answers 503.
@@ -2107,6 +2121,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	if cfg.SCIMClientAddresses != nil {
 		telemetryAddresses = cfg.SCIMClientAddresses
 	}
+	// The content security policy report route (ADR-0058 E9.9a): public,
+	// root-mounted beside the branding bootstrap, because a browser posts a
+	// report without credentials. It always answers 204, reads at most
+	// 8 KiB, and offers each valid report's signal to the buffer's
+	// pre-authentication budget, keyed by the trusted-proxy client key.
+	r.Post("/api/v2"+v2telemetry.CSPPath, v2telemetry.NewCSP(v2telemetry.CSPConfig{
+		Signals:   cfg.CSPSignals,
+		ClientKey: cfg.AccessRefusalClientKey,
+	}).Report)
 	var nativeHandler *nativeapi.Handler
 	if cfg.NativeClients != nil && cfg.NativeStore != nil {
 		var nativeAddresses nativeapi.ClientAddresses
@@ -3692,6 +3715,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					"/background_jobs/administration/pat_expiry_notices:run",
 					adminHandler.RunPATExpiryNotices,
 				)
+				// Run the security signal notification pass now (ADR-0058
+				// E5.6b, issue 2671): the same gate and surface, and the same
+				// RunOnce the dispatcher's loop runs.
+				r.With(requireOperationsManage).Post(
+					v2security.RunNotificationsPath,
+					v2security.NewNotificationsRunHandler(cfg.SecuritySignalNotifier).Run,
+				)
 
 				// Admin › Schedules — the recurring routines the platform runs
 				// (#1369). Gated on the permission pair the screen has always
@@ -3858,6 +3888,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					view := central(v2security.PermissionView)
 					r.With(view).Get(v2security.AdminListPath, signals.AdminList)
 					r.With(view).Get(v2security.AdminDetailPath, signals.AdminDetail)
+					// The overview's counts and the notice reference lookup
+					// (E5.2b, issue 2668), on the same gate.
+					r.With(view).Get(v2security.AdminAggregatePath, signals.AdminAggregate)
+					r.With(view).Get(v2security.AdminReferencePath, signals.AdminReference)
 					// The rules API (ADR-0058 E5.13a, issue 2415): the list
 					// behind security.signals.view, the update and the reset
 					// behind security.signals.manage (`deny` under an
@@ -3865,6 +3899,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// A nil service answers 503.
 					v2security.NewRulesHandler(cfg.SecuritySignalRules).
 						MountAdmin(r, view, central(v2security.PermissionManage))
+				}
+
+				// The audit export chains (ADR-0058 section 6, E4.15a, issue
+				// 2571): the breaks, and the re-anchor that acknowledges one.
+				// Behind security.signals.manage in the administration mode;
+				// a re-anchor is a detection-weakening change and has an
+				// elevation action entry that denies it to an elevation.
+				// Mounted unconditionally: a nil handler answers 503.
+				{
+					manage := central(adminaccess.SecuritySignalsManage)
+					r.With(manage).Get(v2auditchain.StatePath, cfg.AuditChain.State)
+					r.With(manage).Post(v2auditchain.ReanchorPath, cfg.AuditChain.Reanchor)
 				}
 
 				// The cross-project agent registry (ADR-0040 decision 1),
@@ -6147,6 +6193,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					view := projectPermission(v2security.PermissionProjectView)
 					r.With(view).Get(v2security.ProjectListPath, signals.ProjectList)
 					r.With(view).Get(v2security.ProjectDetailPath, signals.ProjectDetail)
+					r.With(view).Get(v2security.ProjectAggregatePath, signals.ProjectAggregate)
+					r.With(view).Get(v2security.ProjectReferencePath, signals.ProjectReference)
 				}
 				r.With(requireProjectContextView).Get(v2projectcloudexecutor.ProjectPath, projectCloudExecutor.Get)
 				r.With(projectPermission(v2configs.ProjectSettingsEditPermission)).

@@ -118,6 +118,11 @@ var publicByDesign = map[string]string{
 	// victim must both reach it. It authenticates the state itself, answers a
 	// page or a redirect that carries a one-time handoff code, and attaches
 	// nothing to anyone: only the user who started the sign-in can redeem it.
+	// Content security policy reports (ADR-0058 E9.9a). A browser posts a
+	// report with no credential by construction (the Reporting API sends
+	// none). The 2xx is a 204 with an empty body: it returns nothing.
+	"/api/v2/telemetry/csp": "a browser's CSP report; posted without credentials by construction, answered 204 with no body.",
+
 	"/api/v2/microsoft_login:callback": "Entra's redirect back. Single-use state, no session by design; it attaches nothing, and the handoff it parks is redeemable only by the starter.",
 }
 

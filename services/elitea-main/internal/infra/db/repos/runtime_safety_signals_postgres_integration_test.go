@@ -197,12 +197,16 @@ func TestPostgresApprovalRejectionFromTheInterruptRoute(t *testing.T) {
 
 // E3.7a: a rejection a desktop local turn commits (path desktop, the entry
 // local_turns_unattended.go records for a person's exchange) has origin
-// client.
+// client; E9.8b: only from a commit at the signal contract.
 func TestPostgresDesktopRejectionHasOriginClient(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	installRuntimeSafetySignals(t, pool)
+	old := approvalEntryFor("desk-0", approvalPathDesktop, approvalPhaseDecision, ApprovalOutcomeRejected, "reject", 42)
+	old.ResponseMessageID = ""
+	recordApprovalTx(t, pool, old)
 	entry := approvalEntryFor("desk-1", approvalPathDesktop, approvalPhaseDecision, ApprovalOutcomeRejected, "reject", 42)
 	entry.ResponseMessageID = ""
+	entry.SignalContract = 1
 	recordApprovalTx(t, pool, entry)
 	signals := storedSignals(t, pool, securitysignal.TypeApprovalRejected)
 	if len(signals) != 1 || signals[0].Signal.Origin != securitysignal.OriginClient || label(signals[0], securitysignal.LabelPath) != "desktop" {

@@ -378,6 +378,143 @@ func (*ChatCompletionsResponse_Head) isChatCompletionsResponse_Frame() {}
 
 func (*ChatCompletionsResponse_Data) isChatCompletionsResponse_Frame() {}
 
+type ResponsesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Call  *ModelCall             `protobuf:"bytes,1,opt,name=call,proto3" json:"call,omitempty"`
+	// body is the OpenAI responses JSON.
+	Body          []byte `protobuf:"bytes,2,opt,name=body,proto3" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResponsesRequest) Reset() {
+	*x = ResponsesRequest{}
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResponsesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResponsesRequest) ProtoMessage() {}
+
+func (x *ResponsesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResponsesRequest.ProtoReflect.Descriptor instead.
+func (*ResponsesRequest) Descriptor() ([]byte, []int) {
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ResponsesRequest) GetCall() *ModelCall {
+	if x != nil {
+		return x.Call
+	}
+	return nil
+}
+
+func (x *ResponsesRequest) GetBody() []byte {
+	if x != nil {
+		return x.Body
+	}
+	return nil
+}
+
+// ResponsesResponse is one frame of the response: the head first, then
+// the body bytes in order.
+type ResponsesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*ResponsesResponse_Head
+	//	*ResponsesResponse_Data
+	Frame         isResponsesResponse_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResponsesResponse) Reset() {
+	*x = ResponsesResponse{}
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResponsesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResponsesResponse) ProtoMessage() {}
+
+func (x *ResponsesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResponsesResponse.ProtoReflect.Descriptor instead.
+func (*ResponsesResponse) Descriptor() ([]byte, []int) {
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ResponsesResponse) GetFrame() isResponsesResponse_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *ResponsesResponse) GetHead() *ResponseHead {
+	if x != nil {
+		if x, ok := x.Frame.(*ResponsesResponse_Head); ok {
+			return x.Head
+		}
+	}
+	return nil
+}
+
+func (x *ResponsesResponse) GetData() []byte {
+	if x != nil {
+		if x, ok := x.Frame.(*ResponsesResponse_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+type isResponsesResponse_Frame interface {
+	isResponsesResponse_Frame()
+}
+
+type ResponsesResponse_Head struct {
+	Head *ResponseHead `protobuf:"bytes,1,opt,name=head,proto3,oneof"`
+}
+
+type ResponsesResponse_Data struct {
+	Data []byte `protobuf:"bytes,2,opt,name=data,proto3,oneof"`
+}
+
+func (*ResponsesResponse_Head) isResponsesResponse_Frame() {}
+
+func (*ResponsesResponse_Data) isResponsesResponse_Frame() {}
+
 type MessagesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Call  *ModelCall             `protobuf:"bytes,1,opt,name=call,proto3" json:"call,omitempty"`
@@ -393,7 +530,7 @@ type MessagesRequest struct {
 
 func (x *MessagesRequest) Reset() {
 	*x = MessagesRequest{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[5]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -405,7 +542,7 @@ func (x *MessagesRequest) String() string {
 func (*MessagesRequest) ProtoMessage() {}
 
 func (x *MessagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[5]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -418,7 +555,7 @@ func (x *MessagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessagesRequest.ProtoReflect.Descriptor instead.
 func (*MessagesRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{5}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *MessagesRequest) GetCall() *ModelCall {
@@ -463,7 +600,7 @@ type MessagesResponse struct {
 
 func (x *MessagesResponse) Reset() {
 	*x = MessagesResponse{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[6]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -475,7 +612,7 @@ func (x *MessagesResponse) String() string {
 func (*MessagesResponse) ProtoMessage() {}
 
 func (x *MessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[6]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -488,7 +625,7 @@ func (x *MessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessagesResponse.ProtoReflect.Descriptor instead.
 func (*MessagesResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{6}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *MessagesResponse) GetFrame() isMessagesResponse_Frame {
@@ -543,7 +680,7 @@ type EmbeddingsRequest struct {
 
 func (x *EmbeddingsRequest) Reset() {
 	*x = EmbeddingsRequest{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[7]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -555,7 +692,7 @@ func (x *EmbeddingsRequest) String() string {
 func (*EmbeddingsRequest) ProtoMessage() {}
 
 func (x *EmbeddingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[7]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -568,7 +705,7 @@ func (x *EmbeddingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmbeddingsRequest.ProtoReflect.Descriptor instead.
 func (*EmbeddingsRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{7}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *EmbeddingsRequest) GetCall() *ModelCall {
@@ -595,7 +732,7 @@ type EmbeddingsResponse struct {
 
 func (x *EmbeddingsResponse) Reset() {
 	*x = EmbeddingsResponse{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[8]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -607,7 +744,7 @@ func (x *EmbeddingsResponse) String() string {
 func (*EmbeddingsResponse) ProtoMessage() {}
 
 func (x *EmbeddingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[8]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -620,7 +757,7 @@ func (x *EmbeddingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmbeddingsResponse.ProtoReflect.Descriptor instead.
 func (*EmbeddingsResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{8}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *EmbeddingsResponse) GetHead() *ResponseHead {
@@ -648,7 +785,7 @@ type ImageGenerateRequest struct {
 
 func (x *ImageGenerateRequest) Reset() {
 	*x = ImageGenerateRequest{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[9]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +797,7 @@ func (x *ImageGenerateRequest) String() string {
 func (*ImageGenerateRequest) ProtoMessage() {}
 
 func (x *ImageGenerateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[9]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +810,7 @@ func (x *ImageGenerateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageGenerateRequest.ProtoReflect.Descriptor instead.
 func (*ImageGenerateRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{9}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ImageGenerateRequest) GetCall() *ModelCall {
@@ -700,7 +837,7 @@ type ImageGenerateResponse struct {
 
 func (x *ImageGenerateResponse) Reset() {
 	*x = ImageGenerateResponse{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[10]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -712,7 +849,7 @@ func (x *ImageGenerateResponse) String() string {
 func (*ImageGenerateResponse) ProtoMessage() {}
 
 func (x *ImageGenerateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[10]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -725,7 +862,7 @@ func (x *ImageGenerateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageGenerateResponse.ProtoReflect.Descriptor instead.
 func (*ImageGenerateResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{10}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ImageGenerateResponse) GetHead() *ResponseHead {
@@ -754,7 +891,7 @@ type ImageEditHead struct {
 
 func (x *ImageEditHead) Reset() {
 	*x = ImageEditHead{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[11]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -766,7 +903,7 @@ func (x *ImageEditHead) String() string {
 func (*ImageEditHead) ProtoMessage() {}
 
 func (x *ImageEditHead) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[11]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -779,7 +916,7 @@ func (x *ImageEditHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageEditHead.ProtoReflect.Descriptor instead.
 func (*ImageEditHead) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{11}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ImageEditHead) GetCall() *ModelCall {
@@ -811,7 +948,7 @@ type ImageEditRequest struct {
 
 func (x *ImageEditRequest) Reset() {
 	*x = ImageEditRequest{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[12]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -823,7 +960,7 @@ func (x *ImageEditRequest) String() string {
 func (*ImageEditRequest) ProtoMessage() {}
 
 func (x *ImageEditRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[12]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -836,7 +973,7 @@ func (x *ImageEditRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageEditRequest.ProtoReflect.Descriptor instead.
 func (*ImageEditRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{12}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ImageEditRequest) GetFrame() isImageEditRequest_Frame {
@@ -890,7 +1027,7 @@ type ImageEditResponse struct {
 
 func (x *ImageEditResponse) Reset() {
 	*x = ImageEditResponse{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[13]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +1039,7 @@ func (x *ImageEditResponse) String() string {
 func (*ImageEditResponse) ProtoMessage() {}
 
 func (x *ImageEditResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[13]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -915,7 +1052,7 @@ func (x *ImageEditResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageEditResponse.ProtoReflect.Descriptor instead.
 func (*ImageEditResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{13}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ImageEditResponse) GetHead() *ResponseHead {
@@ -944,7 +1081,7 @@ type MeteredAdmitRequest struct {
 
 func (x *MeteredAdmitRequest) Reset() {
 	*x = MeteredAdmitRequest{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[14]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -956,7 +1093,7 @@ func (x *MeteredAdmitRequest) String() string {
 func (*MeteredAdmitRequest) ProtoMessage() {}
 
 func (x *MeteredAdmitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[14]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -969,7 +1106,7 @@ func (x *MeteredAdmitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeteredAdmitRequest.ProtoReflect.Descriptor instead.
 func (*MeteredAdmitRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{14}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *MeteredAdmitRequest) GetCall() *ModelCall {
@@ -996,7 +1133,7 @@ type MeteredAdmitResponse struct {
 
 func (x *MeteredAdmitResponse) Reset() {
 	*x = MeteredAdmitResponse{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[15]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1008,7 +1145,7 @@ func (x *MeteredAdmitResponse) String() string {
 func (*MeteredAdmitResponse) ProtoMessage() {}
 
 func (x *MeteredAdmitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[15]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1021,7 +1158,7 @@ func (x *MeteredAdmitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeteredAdmitResponse.ProtoReflect.Descriptor instead.
 func (*MeteredAdmitResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{15}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *MeteredAdmitResponse) GetHead() *ResponseHead {
@@ -1050,7 +1187,7 @@ type MeteredSettleRequest struct {
 
 func (x *MeteredSettleRequest) Reset() {
 	*x = MeteredSettleRequest{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[16]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1062,7 +1199,7 @@ func (x *MeteredSettleRequest) String() string {
 func (*MeteredSettleRequest) ProtoMessage() {}
 
 func (x *MeteredSettleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[16]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1075,7 +1212,7 @@ func (x *MeteredSettleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeteredSettleRequest.ProtoReflect.Descriptor instead.
 func (*MeteredSettleRequest) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{16}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *MeteredSettleRequest) GetCall() *ModelCall {
@@ -1102,7 +1239,7 @@ type MeteredSettleResponse struct {
 
 func (x *MeteredSettleResponse) Reset() {
 	*x = MeteredSettleResponse{}
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[17]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1114,7 +1251,7 @@ func (x *MeteredSettleResponse) String() string {
 func (*MeteredSettleResponse) ProtoMessage() {}
 
 func (x *MeteredSettleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_llm_v1_model_proto_msgTypes[17]
+	mi := &file_elitea_llm_v1_model_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1127,7 +1264,7 @@ func (x *MeteredSettleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeteredSettleResponse.ProtoReflect.Descriptor instead.
 func (*MeteredSettleResponse) Descriptor() ([]byte, []int) {
-	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{17}
+	return file_elitea_llm_v1_model_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *MeteredSettleResponse) GetHead() *ResponseHead {
@@ -1166,6 +1303,13 @@ const file_elitea_llm_v1_model_proto_rawDesc = "" +
 	"\x04call\x18\x01 \x01(\v2\x18.elitea.llm.v1.ModelCallR\x04call\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\fR\x04body\"k\n" +
 	"\x17ChatCompletionsResponse\x121\n" +
+	"\x04head\x18\x01 \x01(\v2\x1b.elitea.llm.v1.ResponseHeadH\x00R\x04head\x12\x14\n" +
+	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\a\n" +
+	"\x05frame\"T\n" +
+	"\x10ResponsesRequest\x12,\n" +
+	"\x04call\x18\x01 \x01(\v2\x18.elitea.llm.v1.ModelCallR\x04call\x12\x12\n" +
+	"\x04body\x18\x02 \x01(\fR\x04body\"e\n" +
+	"\x11ResponsesResponse\x121\n" +
 	"\x04head\x18\x01 \x01(\v2\x1b.elitea.llm.v1.ResponseHeadH\x00R\x04head\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\a\n" +
 	"\x05frame\"\xa7\x01\n" +
@@ -1211,9 +1355,10 @@ const file_elitea_llm_v1_model_proto_rawDesc = "" +
 	"\x04body\x18\x02 \x01(\fR\x04body\"\\\n" +
 	"\x15MeteredSettleResponse\x12/\n" +
 	"\x04head\x18\x01 \x01(\v2\x1b.elitea.llm.v1.ResponseHeadR\x04head\x12\x12\n" +
-	"\x04body\x18\x02 \x01(\fR\x04body2\xf7\x04\n" +
+	"\x04body\x18\x02 \x01(\fR\x04body2\xc9\x05\n" +
 	"\fModelService\x12b\n" +
-	"\x0fChatCompletions\x12%.elitea.llm.v1.ChatCompletionsRequest\x1a&.elitea.llm.v1.ChatCompletionsResponse0\x01\x12M\n" +
+	"\x0fChatCompletions\x12%.elitea.llm.v1.ChatCompletionsRequest\x1a&.elitea.llm.v1.ChatCompletionsResponse0\x01\x12P\n" +
+	"\tResponses\x12\x1f.elitea.llm.v1.ResponsesRequest\x1a .elitea.llm.v1.ResponsesResponse0\x01\x12M\n" +
 	"\bMessages\x12\x1e.elitea.llm.v1.MessagesRequest\x1a\x1f.elitea.llm.v1.MessagesResponse0\x01\x12Q\n" +
 	"\n" +
 	"Embeddings\x12 .elitea.llm.v1.EmbeddingsRequest\x1a!.elitea.llm.v1.EmbeddingsResponse\x12Z\n" +
@@ -1234,62 +1379,68 @@ func file_elitea_llm_v1_model_proto_rawDescGZIP() []byte {
 	return file_elitea_llm_v1_model_proto_rawDescData
 }
 
-var file_elitea_llm_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_elitea_llm_v1_model_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_elitea_llm_v1_model_proto_goTypes = []any{
 	(*ModelCall)(nil),               // 0: elitea.llm.v1.ModelCall
 	(*ResponseHead)(nil),            // 1: elitea.llm.v1.ResponseHead
 	(*ModelRefusal)(nil),            // 2: elitea.llm.v1.ModelRefusal
 	(*ChatCompletionsRequest)(nil),  // 3: elitea.llm.v1.ChatCompletionsRequest
 	(*ChatCompletionsResponse)(nil), // 4: elitea.llm.v1.ChatCompletionsResponse
-	(*MessagesRequest)(nil),         // 5: elitea.llm.v1.MessagesRequest
-	(*MessagesResponse)(nil),        // 6: elitea.llm.v1.MessagesResponse
-	(*EmbeddingsRequest)(nil),       // 7: elitea.llm.v1.EmbeddingsRequest
-	(*EmbeddingsResponse)(nil),      // 8: elitea.llm.v1.EmbeddingsResponse
-	(*ImageGenerateRequest)(nil),    // 9: elitea.llm.v1.ImageGenerateRequest
-	(*ImageGenerateResponse)(nil),   // 10: elitea.llm.v1.ImageGenerateResponse
-	(*ImageEditHead)(nil),           // 11: elitea.llm.v1.ImageEditHead
-	(*ImageEditRequest)(nil),        // 12: elitea.llm.v1.ImageEditRequest
-	(*ImageEditResponse)(nil),       // 13: elitea.llm.v1.ImageEditResponse
-	(*MeteredAdmitRequest)(nil),     // 14: elitea.llm.v1.MeteredAdmitRequest
-	(*MeteredAdmitResponse)(nil),    // 15: elitea.llm.v1.MeteredAdmitResponse
-	(*MeteredSettleRequest)(nil),    // 16: elitea.llm.v1.MeteredSettleRequest
-	(*MeteredSettleResponse)(nil),   // 17: elitea.llm.v1.MeteredSettleResponse
+	(*ResponsesRequest)(nil),        // 5: elitea.llm.v1.ResponsesRequest
+	(*ResponsesResponse)(nil),       // 6: elitea.llm.v1.ResponsesResponse
+	(*MessagesRequest)(nil),         // 7: elitea.llm.v1.MessagesRequest
+	(*MessagesResponse)(nil),        // 8: elitea.llm.v1.MessagesResponse
+	(*EmbeddingsRequest)(nil),       // 9: elitea.llm.v1.EmbeddingsRequest
+	(*EmbeddingsResponse)(nil),      // 10: elitea.llm.v1.EmbeddingsResponse
+	(*ImageGenerateRequest)(nil),    // 11: elitea.llm.v1.ImageGenerateRequest
+	(*ImageGenerateResponse)(nil),   // 12: elitea.llm.v1.ImageGenerateResponse
+	(*ImageEditHead)(nil),           // 13: elitea.llm.v1.ImageEditHead
+	(*ImageEditRequest)(nil),        // 14: elitea.llm.v1.ImageEditRequest
+	(*ImageEditResponse)(nil),       // 15: elitea.llm.v1.ImageEditResponse
+	(*MeteredAdmitRequest)(nil),     // 16: elitea.llm.v1.MeteredAdmitRequest
+	(*MeteredAdmitResponse)(nil),    // 17: elitea.llm.v1.MeteredAdmitResponse
+	(*MeteredSettleRequest)(nil),    // 18: elitea.llm.v1.MeteredSettleRequest
+	(*MeteredSettleResponse)(nil),   // 19: elitea.llm.v1.MeteredSettleResponse
 }
 var file_elitea_llm_v1_model_proto_depIdxs = []int32{
 	0,  // 0: elitea.llm.v1.ChatCompletionsRequest.call:type_name -> elitea.llm.v1.ModelCall
 	1,  // 1: elitea.llm.v1.ChatCompletionsResponse.head:type_name -> elitea.llm.v1.ResponseHead
-	0,  // 2: elitea.llm.v1.MessagesRequest.call:type_name -> elitea.llm.v1.ModelCall
-	1,  // 3: elitea.llm.v1.MessagesResponse.head:type_name -> elitea.llm.v1.ResponseHead
-	0,  // 4: elitea.llm.v1.EmbeddingsRequest.call:type_name -> elitea.llm.v1.ModelCall
-	1,  // 5: elitea.llm.v1.EmbeddingsResponse.head:type_name -> elitea.llm.v1.ResponseHead
-	0,  // 6: elitea.llm.v1.ImageGenerateRequest.call:type_name -> elitea.llm.v1.ModelCall
-	1,  // 7: elitea.llm.v1.ImageGenerateResponse.head:type_name -> elitea.llm.v1.ResponseHead
-	0,  // 8: elitea.llm.v1.ImageEditHead.call:type_name -> elitea.llm.v1.ModelCall
-	11, // 9: elitea.llm.v1.ImageEditRequest.head:type_name -> elitea.llm.v1.ImageEditHead
-	1,  // 10: elitea.llm.v1.ImageEditResponse.head:type_name -> elitea.llm.v1.ResponseHead
-	0,  // 11: elitea.llm.v1.MeteredAdmitRequest.call:type_name -> elitea.llm.v1.ModelCall
-	1,  // 12: elitea.llm.v1.MeteredAdmitResponse.head:type_name -> elitea.llm.v1.ResponseHead
-	0,  // 13: elitea.llm.v1.MeteredSettleRequest.call:type_name -> elitea.llm.v1.ModelCall
-	1,  // 14: elitea.llm.v1.MeteredSettleResponse.head:type_name -> elitea.llm.v1.ResponseHead
-	3,  // 15: elitea.llm.v1.ModelService.ChatCompletions:input_type -> elitea.llm.v1.ChatCompletionsRequest
-	5,  // 16: elitea.llm.v1.ModelService.Messages:input_type -> elitea.llm.v1.MessagesRequest
-	7,  // 17: elitea.llm.v1.ModelService.Embeddings:input_type -> elitea.llm.v1.EmbeddingsRequest
-	9,  // 18: elitea.llm.v1.ModelService.ImageGenerate:input_type -> elitea.llm.v1.ImageGenerateRequest
-	12, // 19: elitea.llm.v1.ModelService.ImageEdit:input_type -> elitea.llm.v1.ImageEditRequest
-	14, // 20: elitea.llm.v1.ModelService.MeteredAdmit:input_type -> elitea.llm.v1.MeteredAdmitRequest
-	16, // 21: elitea.llm.v1.ModelService.MeteredSettle:input_type -> elitea.llm.v1.MeteredSettleRequest
-	4,  // 22: elitea.llm.v1.ModelService.ChatCompletions:output_type -> elitea.llm.v1.ChatCompletionsResponse
-	6,  // 23: elitea.llm.v1.ModelService.Messages:output_type -> elitea.llm.v1.MessagesResponse
-	8,  // 24: elitea.llm.v1.ModelService.Embeddings:output_type -> elitea.llm.v1.EmbeddingsResponse
-	10, // 25: elitea.llm.v1.ModelService.ImageGenerate:output_type -> elitea.llm.v1.ImageGenerateResponse
-	13, // 26: elitea.llm.v1.ModelService.ImageEdit:output_type -> elitea.llm.v1.ImageEditResponse
-	15, // 27: elitea.llm.v1.ModelService.MeteredAdmit:output_type -> elitea.llm.v1.MeteredAdmitResponse
-	17, // 28: elitea.llm.v1.ModelService.MeteredSettle:output_type -> elitea.llm.v1.MeteredSettleResponse
-	22, // [22:29] is the sub-list for method output_type
-	15, // [15:22] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	0,  // 2: elitea.llm.v1.ResponsesRequest.call:type_name -> elitea.llm.v1.ModelCall
+	1,  // 3: elitea.llm.v1.ResponsesResponse.head:type_name -> elitea.llm.v1.ResponseHead
+	0,  // 4: elitea.llm.v1.MessagesRequest.call:type_name -> elitea.llm.v1.ModelCall
+	1,  // 5: elitea.llm.v1.MessagesResponse.head:type_name -> elitea.llm.v1.ResponseHead
+	0,  // 6: elitea.llm.v1.EmbeddingsRequest.call:type_name -> elitea.llm.v1.ModelCall
+	1,  // 7: elitea.llm.v1.EmbeddingsResponse.head:type_name -> elitea.llm.v1.ResponseHead
+	0,  // 8: elitea.llm.v1.ImageGenerateRequest.call:type_name -> elitea.llm.v1.ModelCall
+	1,  // 9: elitea.llm.v1.ImageGenerateResponse.head:type_name -> elitea.llm.v1.ResponseHead
+	0,  // 10: elitea.llm.v1.ImageEditHead.call:type_name -> elitea.llm.v1.ModelCall
+	13, // 11: elitea.llm.v1.ImageEditRequest.head:type_name -> elitea.llm.v1.ImageEditHead
+	1,  // 12: elitea.llm.v1.ImageEditResponse.head:type_name -> elitea.llm.v1.ResponseHead
+	0,  // 13: elitea.llm.v1.MeteredAdmitRequest.call:type_name -> elitea.llm.v1.ModelCall
+	1,  // 14: elitea.llm.v1.MeteredAdmitResponse.head:type_name -> elitea.llm.v1.ResponseHead
+	0,  // 15: elitea.llm.v1.MeteredSettleRequest.call:type_name -> elitea.llm.v1.ModelCall
+	1,  // 16: elitea.llm.v1.MeteredSettleResponse.head:type_name -> elitea.llm.v1.ResponseHead
+	3,  // 17: elitea.llm.v1.ModelService.ChatCompletions:input_type -> elitea.llm.v1.ChatCompletionsRequest
+	5,  // 18: elitea.llm.v1.ModelService.Responses:input_type -> elitea.llm.v1.ResponsesRequest
+	7,  // 19: elitea.llm.v1.ModelService.Messages:input_type -> elitea.llm.v1.MessagesRequest
+	9,  // 20: elitea.llm.v1.ModelService.Embeddings:input_type -> elitea.llm.v1.EmbeddingsRequest
+	11, // 21: elitea.llm.v1.ModelService.ImageGenerate:input_type -> elitea.llm.v1.ImageGenerateRequest
+	14, // 22: elitea.llm.v1.ModelService.ImageEdit:input_type -> elitea.llm.v1.ImageEditRequest
+	16, // 23: elitea.llm.v1.ModelService.MeteredAdmit:input_type -> elitea.llm.v1.MeteredAdmitRequest
+	18, // 24: elitea.llm.v1.ModelService.MeteredSettle:input_type -> elitea.llm.v1.MeteredSettleRequest
+	4,  // 25: elitea.llm.v1.ModelService.ChatCompletions:output_type -> elitea.llm.v1.ChatCompletionsResponse
+	6,  // 26: elitea.llm.v1.ModelService.Responses:output_type -> elitea.llm.v1.ResponsesResponse
+	8,  // 27: elitea.llm.v1.ModelService.Messages:output_type -> elitea.llm.v1.MessagesResponse
+	10, // 28: elitea.llm.v1.ModelService.Embeddings:output_type -> elitea.llm.v1.EmbeddingsResponse
+	12, // 29: elitea.llm.v1.ModelService.ImageGenerate:output_type -> elitea.llm.v1.ImageGenerateResponse
+	15, // 30: elitea.llm.v1.ModelService.ImageEdit:output_type -> elitea.llm.v1.ImageEditResponse
+	17, // 31: elitea.llm.v1.ModelService.MeteredAdmit:output_type -> elitea.llm.v1.MeteredAdmitResponse
+	19, // 32: elitea.llm.v1.ModelService.MeteredSettle:output_type -> elitea.llm.v1.MeteredSettleResponse
+	25, // [25:33] is the sub-list for method output_type
+	17, // [17:25] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_elitea_llm_v1_model_proto_init() }
@@ -1302,10 +1453,14 @@ func file_elitea_llm_v1_model_proto_init() {
 		(*ChatCompletionsResponse_Data)(nil),
 	}
 	file_elitea_llm_v1_model_proto_msgTypes[6].OneofWrappers = []any{
+		(*ResponsesResponse_Head)(nil),
+		(*ResponsesResponse_Data)(nil),
+	}
+	file_elitea_llm_v1_model_proto_msgTypes[8].OneofWrappers = []any{
 		(*MessagesResponse_Head)(nil),
 		(*MessagesResponse_Data)(nil),
 	}
-	file_elitea_llm_v1_model_proto_msgTypes[12].OneofWrappers = []any{
+	file_elitea_llm_v1_model_proto_msgTypes[14].OneofWrappers = []any{
 		(*ImageEditRequest_Head)(nil),
 		(*ImageEditRequest_Data)(nil),
 	}
@@ -1315,7 +1470,7 @@ func file_elitea_llm_v1_model_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_llm_v1_model_proto_rawDesc), len(file_elitea_llm_v1_model_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   18,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

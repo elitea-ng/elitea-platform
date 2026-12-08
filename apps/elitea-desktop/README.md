@@ -146,6 +146,29 @@ query string of any URL are replaced with `[redacted]`.
 
 To collect: quit Elitea, zip the folder above, attach it to the report.
 
+### Crash reports
+
+A panic of the host writes a local crash dump (ADR-0058 E9.4a,
+`src-tauri/src/telemetry.rs`) into `crash-dumps/` under the app data folder
+(beside the thread history): one JSON report per crash, scrubbed by the same
+rules as the web reporter (no home-directory path, no URL query, no token),
+at most 64 KiB, mode `0600`, the newest five kept. The dumps stay on the
+device.
+
+They leave it only when the client telemetry level allows: the
+`client_telemetry` entry of the desktop policy (`forbidden` is always off,
+`default_off` is off until the person turns it on, `default_on` is on at the
+policy's level until they turn it off, `required` is on) with the person's
+choice (`telemetry_level` in `settings.json`, capped at the policy's level).
+On a Mac, a configuration profile's enforced `telemetry_level` beats the
+person's choice and locks it (`src-tauri/src/managed.rs`); `forbidden` and
+`required` still win over it.
+At level `errors`, the next start sends each unsent dump once to
+`POST /api/v2/telemetry/client` with the device session and marks it sent.
+
+The webview's own errors are sent by the web reporter under the same desktop
+policy; the host keeps only the latest one and never sends it again.
+
 ## ACP agent mode (editors)
 
 `elitea-desktop --acp` runs the local agent as an
@@ -230,6 +253,37 @@ precedence: the `ELITEA_DESKTOP_CLIENT_ID` environment variable at run time,
   ad-hoc-signed build (every dev build) no longer asks for the login password
   on every keychain read. The keychain item older builds wrote is never read
   (reading it is what prompted); see "Upgrading from a keychain build".
+
+- **The assembler key lives beside the session** (ADR-0058,
+  `src-tauri/src/assembler_key.rs`). A signed release build makes one
+  Ed25519 key per device on the first sign-in and keeps its seed in the
+  `assembler-key` slot of the same owner-only `credentials.json` (the
+  `0700` directory, the `0600` file, the atomic replace and the cross-process
+  lock above; never the OS keychain, for the same reason as the session). It
+  registers the public half with the deployment
+  (`PUT /api/v2/auth/native/devices/{device_id}/assembler_key`, with a proof
+  that it holds the key), registers it again when the session names another
+  device, and deletes it on sign-out, on wipe and when the session ends (a
+  revoked device). Each local-turn model request then carries
+  `X-Elitea-Part-Kinds` (the kind of every message: `user_turn`,
+  `tool_result`, `envelope`) and `X-Elitea-Assembler-Signature`, an Ed25519
+  signature over the device id, the execution id, the SHA-256 of the exact
+  body bytes sent and the part kinds (vector:
+  `conformance/nativeclient/assembler-signature.json`). Nothing reads the
+  key back: no host command, event, log line or serialised struct carries
+  it, and the buffers that held its seed are zeroed. Only a release build
+  marked signed at build time (`ELITEA_DESKTOP_SIGNED_RELEASE=1`, set by the
+  packaging workflow for a build signed with a stable identity) has a key:
+  an unsigned build attests nothing. Such a build has no key and sends
+  unsigned requests, which the gateway treats as caller text. The file's
+  permissions are the protection, as for the refresh token: any process
+  running as you can read it. The key proves which binary built a request,
+  not who wrote its parts: you still control the local tools and files. The
+  app and its ACP agent mode read the record again under the file's lock
+  before a key is made or registered, so they share one key; only
+  registration, sign-out and wipe touch the file (off the async runtime),
+  and signing reads memory. A file that cannot be read or written is tried
+  again after ten minutes, never on every request.
 
 - **Local tools cannot read the app's own data or your credentials.** The
   config, data, log and cache directories the app resolves once at launch

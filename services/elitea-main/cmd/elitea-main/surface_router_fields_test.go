@@ -66,6 +66,8 @@ var surfaceRouterUnsetFields = map[string]string{
 		"the same access.roles.view gate, no permission decision",
 	"AccessRefusals": "the sink of the access refusal signals (ADR-0058 E2.6a, E2.9): it receives a refusal " +
 		"the gates and the role policy already decided, never decides one, and changes no answer",
+	"CSPSignals": "the signal buffer of the public CSP report route (ADR-0058 E9.9a): it receives a report's " +
+		"signal after the route answered 204, never decides access, and changes no answer",
 	"AccessRefusalClientKey": "the client key resolver of the access refusal signals: it reads the request's " +
 		"address through the trusted proxy list and decides nothing",
 	"AgentToolsCache":              reasonSectionCache,

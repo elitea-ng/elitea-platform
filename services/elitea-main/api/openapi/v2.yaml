@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.98"
+  x-elitea-client-contract: "1.99"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -293,6 +293,26 @@ components:
       required: false
       description: The next_cursor of the previous page. Opaque.
       schema: { type: string, maxLength: 64 }
+    SecuritySignalReference:
+      name: reference
+      in: path
+      required: true
+      description: >
+        The reference of a blocked notice: 32 hexadecimal characters (128
+        random bits), as the person who was refused quotes it. Never a
+        signal id: a uuid with dashes is refused with 400 before any lookup.
+        A reference of another project, an unknown reference and an expired
+        reference answer the same 404.
+      schema: { type: string, pattern: '^[0-9a-fA-F]{32}$', minLength: 32, maxLength: 32 }
+      example: 7c1e9a40b2d84f6e93a05c1d2e7f8b64
+    SecuritySignalBucket:
+      name: bucket
+      in: query
+      required: false
+      description: >
+        The width of a series bucket: 15m, 1h, 6h or 1d. Any other value
+        reads as the default, 1h.
+      schema: { type: string, default: 1h }
     ConnectorRequestId:
       name: request_id
       in: path
@@ -13575,6 +13595,99 @@ components:
           conversation_id: 0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e
           trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
 
+    AuditExportChainReanchorRequest:
+      type: object
+      additionalProperties: false
+      required: [stream, partition, acknowledged_at_sequence, reason]
+      properties:
+        stream:
+          type: string
+          description: The export stream, one of admin_audit, run_steps, security_audit and security_signal.
+          example: admin_audit
+        partition:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The chain partition, as the chain state lists it ("0" on admin_audit, "run:<run id>" on run_steps).
+          example: '0'
+        acknowledged_epoch:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The signal ledger epoch of the acknowledged position (security_signal only; absent or 0 takes the break's epoch).
+        acknowledged_at_sequence:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The last chain sequence that keeps the broken_since mark.
+          example: 977
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Why the break is accepted. It is recorded in the admin audit trail and signed into the link; write no personal data.
+          example: Restored the audit table from the 2026-12-06 backup; the gap was reviewed.
+    AuditExportChainLink:
+      type: object
+      required: [id, stream, partition, since_epoch, break_sequence, acknowledged_at_epoch, acknowledged_at_sequence, key_id, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        stream: { type: string }
+        partition: { type: string }
+        since_epoch: { type: integer, format: int64, description: The signal ledger epoch of the break; 0 on the other streams. }
+        break_sequence: { type: integer, format: int64 }
+        acknowledged_at_epoch: { type: integer, format: int64 }
+        acknowledged_at_sequence: { type: integer, format: int64 }
+        key_id: { type: string, description: The id of the checkpoint key that signed the link. }
+        created_at:
+          type: string
+          format: date-time
+          description: The link's time; its signature covers it.
+      example:
+        id: 3
+        stream: admin_audit
+        partition: '0'
+        since_epoch: 0
+        break_sequence: 901
+        acknowledged_at_epoch: 0
+        acknowledged_at_sequence: 977
+        key_id: checkpoint-2026-12
+        created_at: '2026-12-07T11:15:00.123456Z'
+    AuditExportChainBreak:
+      type: object
+      required: [stream, partition, status, since_epoch, broken_since_sequence, detected_at, reason, acknowledged_at_epoch, acknowledged_at_sequence, link_id]
+      properties:
+        stream: { type: string }
+        partition: { type: string }
+        status: { type: string, description: broken or unverifiable. }
+        since_epoch: { type: integer, format: int64 }
+        broken_since_sequence: { type: integer, format: int64 }
+        detected_at: { type: string, format: date-time }
+        reason:
+          type: string
+          description: "What the check found, such as link_mismatch or sequence_gap; empty when none was recorded."
+        acknowledged_at_epoch: { type: integer, format: int64, nullable: true }
+        acknowledged_at_sequence: { type: integer, format: int64, nullable: true, description: Set once the break was re-anchored; null while it is open. }
+        link_id: { type: integer, format: int64, nullable: true }
+    AuditExportChainState:
+      type: object
+      required: [breaks]
+      properties:
+        breaks:
+          type: array
+          items: { $ref: '#/components/schemas/AuditExportChainBreak' }
+      example:
+        breaks:
+          - stream: admin_audit
+            partition: '0'
+            status: broken
+            since_epoch: 0
+            broken_since_sequence: 901
+            detected_at: '2026-12-07T10:02:11.5Z'
+            reason: link_mismatch
+            acknowledged_at_epoch: 0
+            acknowledged_at_sequence: 977
+            link_id: 3
     SecuritySignalList:
       type: object
       required: [signals, next_cursor]
@@ -13923,6 +14036,179 @@ components:
           - 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
           - 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
           - 7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b
+
+    SecuritySignalAggregates:
+      type: object
+      description: >
+        The overview's counts over one time range (ADR-0058 decision 9,
+        story E5.2b): signals over time by category and severity, the top
+        projects, agents and sources, and the open high-severity signals.
+        Counts only: no subject is named.
+      required: [since, until, bucket, series, top_projects, top_agents, top_sources, open_high_severity]
+      properties:
+        since: { type: string, format: date-time, description: The start of the range (inclusive). }
+        until: { type: string, format: date-time, description: The end of the range (exclusive). }
+        bucket: { type: string, description: 'The bucket width used: 15m, 1h, 6h or 1d.' }
+        series:
+          type: array
+          description: One point per bucket, category and severity that holds a signal; an empty bucket has no point.
+          items:
+            type: object
+            required: [bucket_start, category, severity, count]
+            properties:
+              bucket_start: { type: string, format: date-time, description: 'The start of the bucket. Buckets are aligned on UTC midnight of 2001-01-01, so the same signals always fall in the same bucket and a 1d bucket starts at UTC midnight.' }
+              category: { type: string }
+              severity: { type: string }
+              count: { type: integer, format: int64 }
+        top_projects:
+          type: array
+          description: At most 10 projects by signal count; project 0 is the platform partition.
+          items:
+            type: object
+            required: [project_id, count]
+            properties:
+              project_id: { type: integer, format: int64 }
+              count: { type: integer, format: int64 }
+        top_agents:
+          type: array
+          description: At most 10 agents (application ids, as the target or as the actor) by signal count.
+          items:
+            type: object
+            required: [agent_id, count]
+            properties:
+              agent_id: { type: integer, format: int64 }
+              count: { type: integer, format: int64 }
+        top_sources:
+          type: array
+          description: >
+            At most 10 sources by signal count: the component of the detector
+            that raised the signal, or the origin (server, client,
+            client_attested) of a signal with no detector. Counted over the
+            newest 100 000 signals of the range.
+          items:
+            type: object
+            required: [source, count]
+            properties:
+              source: { type: string }
+              count: { type: integer, format: int64 }
+        open_high_severity:
+          type: integer
+          format: int64
+          description: The high and critical signals of the range that are not reviewed.
+      example:
+        since: '2026-12-06T10:00:00Z'
+        until: '2026-12-07T10:00:00Z'
+        bucket: 1h
+        series:
+          - bucket_start: '2026-12-07T08:00:00Z'
+            category: prompt
+            severity: high
+            count: 4
+          - bucket_start: '2026-12-07T09:00:00Z'
+            category: access
+            severity: medium
+            count: 2
+        top_projects:
+          - project_id: 7
+            count: 5
+          - project_id: 0
+            count: 1
+        top_agents:
+          - agent_id: 31
+            count: 4
+        top_sources:
+          - source: elitea-llm-gateway
+            count: 4
+          - source: server
+            count: 2
+        open_high_severity: 4
+
+    SecuritySignalWindowSummary:
+      type: object
+      description: A coalescing window that folded equal signals; counts and times, no subject.
+      required: [project_id, type, window_start, window_end, first_seen, last_seen, count, closed_at]
+      properties:
+        project_id: { type: integer, format: int64, description: 0 is the platform partition. }
+        type: { type: string }
+        window_start: { type: string, format: date-time }
+        window_end: { type: string, format: date-time }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        count: { type: integer, format: int64, description: How many signals the window folded. }
+        closed_at: { type: string, format: date-time, nullable: true }
+
+    SecuritySignalReferenceResolution:
+      type: object
+      description: >
+        What a blocked notice reference resolves to (ADR-0058 decision 10,
+        story E5.2b): the signal it was written for, or, for a refusal folded
+        into a coalescing window, that window's summary signal, or the open
+        window while it has no summary yet.
+      required: [resolved_to, signal, window]
+      properties:
+        resolved_to:
+          type: string
+          description: >
+            signal (the signal the reference was written for), window_summary
+            (the summary signal of the window that folded the refusal) or
+            open_window (that window, before its summary is written).
+        signal:
+          allOf:
+            - $ref: '#/components/schemas/SecuritySignalDetail'
+          nullable: true
+        window:
+          allOf:
+            - $ref: '#/components/schemas/SecuritySignalWindowSummary'
+          nullable: true
+      example:
+        resolved_to: window_summary
+        signal:
+          signal_id: 4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b
+          project_id: 7
+          time: '2026-12-07T09:41:12.204518Z'
+          recorded_at: '2026-12-07T09:42:10.118020Z'
+          type: prompt.injection
+          category: prompt
+          severity: high
+          confidence: medium
+          disposition: blocked
+          origin: server
+          actor:
+            type: user
+            id: 3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31
+            role: affected
+          target:
+            type: application
+            id: '31'
+            release_id: '12'
+          count: 49
+          floor: false
+          derived: false
+          correlation:
+            execution_id: null
+            conversation_id: null
+            trace_id: null
+          signal:
+            type: prompt.injection
+            taxonomy_version: 1.12.0
+            category: prompt
+            severity: high
+            confidence: medium
+            disposition: blocked
+            count: 49
+            first_seen: '2026-12-07T09:41:13.002114Z'
+            last_seen: '2026-12-07T09:41:58.730551Z'
+            origin: server
+          contributing_signal_ids: []
+        window:
+          project_id: 7
+          type: prompt.injection
+          window_start: '2026-12-07T09:41:00Z'
+          window_end: '2026-12-07T09:42:00Z'
+          first_seen: '2026-12-07T09:41:12.204518Z'
+          last_seen: '2026-12-07T09:41:58.730551Z'
+          count: 49
+          closed_at: '2026-12-07T09:42:10.118020Z'
 
     ConnectorRequestState:
       type: string
@@ -26064,6 +26350,50 @@ components:
           maxItems: 20
           items:
             $ref: '#/components/schemas/ClientErrorBreadcrumb'
+    CspReportLegacy:
+      type: object
+      description: >-
+        The legacy report object a browser posts as `application/csp-report`.
+        Only the three members below are read; the others a browser sends
+        (the page address, the referrer, the sample, the original policy)
+        are ignored and never stored. NOTE(W2):
+        internal/api/v2/telemetry/csp.go:171.
+      required: [csp-report]
+      properties:
+        csp-report:
+          type: object
+          properties:
+            effective-directive:
+              type: string
+              description: The directive the page broke; kept only when it is a CSP directive name.
+            violated-directive:
+              type: string
+              description: Read only when effective-directive is absent (older browsers); its first word.
+            blocked-uri:
+              type: string
+              description: The blocked address or keyword; only its host, or the keyword, is kept.
+            disposition:
+              type: string
+              description: enforce (a blocked signal) or report (an observed signal).
+    CspReportList:
+      type: array
+      description: >-
+        The Reporting API list a browser posts as `application/reports+json`;
+        entries of another type are ignored, at most 16 entries are read.
+        NOTE(W2): internal/api/v2/telemetry/csp.go:180.
+      items:
+        type: object
+        required: [type]
+        properties:
+          type:
+            type: string
+            description: csp-violation; any other type is ignored.
+          body:
+            type: object
+            properties:
+              effectiveDirective: { type: string }
+              blockedURL: { type: string }
+              disposition: { type: string }
     ClientErrorBreadcrumb:
       type: object
       description: >-
@@ -29103,9 +29433,13 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/NativeAssemblerKeyRegistration'
+            # A real registration: the test key of
+            # conformance/nativeclient/assembler-signature.json, proving it for
+            # device_id 3f2a9c1e-7b4d-4e8a-9c2f-1d6b5a4e3c21 (the desktop's mock of this route
+            # reads it, src-tauri/src/auth/tests.rs).
             example:
-              public_key: A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg
-              proof: 2CKs5w4tG3Gj2p9dZ6bP8xG0kQe9vR1mN4cL7sT2uY5wA3hF6jK8nM1pQ4rS7tV0xZ3bC6eG9iL2oN5qT8wY1A
+              public_key: dVxMuSVsp83ErP3Gz-7ahJAX5bn5UU6ZGRvWfgsNQnY
+              proof: 40-QgFdKLe9I_PRkb8pxPdLNIJe1Jdrik95nTDc3hnPJqz9egTYfLBYAdnpZi7ar57YBfefUqgeLLZVAfSDbDg
       responses:
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '200':
@@ -29127,6 +29461,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NativeOAuthError'
+              example:
+                error: assembler_key_invalid
+                error_description: public_key must be a 32-byte Ed25519 key and proof its signature over the registration message
         '401': { $ref: '#/components/responses/401' }
         '403':
           description: >-
@@ -29142,6 +29479,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NativeOAuthError'
+              example:
+                error: not_found
     get:
       operationId: getNativeAssemblerKey
       summary: Read the desktop device's assembler key id
@@ -33592,6 +33931,159 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/security_signals/aggregates:
+    get:
+      operationId: getSecuritySignalAggregates
+      summary: Count the security signals of every project
+      description: >
+        The admin console overview's counts (ADR-0058 decision 9, story
+        E5.2b): signals over time by category and severity, the top projects,
+        agents and sources, and the open high-severity signals, over every
+        project and the platform partition (or the project_id filter). The
+        range defaults to the 24 hours before until (or now) and may not
+        exceed 90 days. Gated on `security.signals.view` in the
+        administration mode.
+      tags: [admin]
+      parameters:
+        - name: project_id
+          in: query
+          required: false
+          description: Only this project's signals; 0 is the platform partition.
+          schema: { type: integer, format: int64, minimum: 0 }
+        - $ref: '#/components/parameters/SecuritySignalSince'
+        - $ref: '#/components/parameters/SecuritySignalUntil'
+        - $ref: '#/components/parameters/SecuritySignalBucket'
+      responses:
+        '200':
+          description: The counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalAggregates' }
+        '400':
+          description: A malformed time, a range over 90 days, or a bad project_id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signals/references/{reference}:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalReference'
+    get:
+      operationId: resolveSecuritySignalReference
+      summary: Resolve a blocked notice reference in any project
+      description: >
+        Turns the reference a refused person quotes into the signal, or into
+        the summary of the coalescing window that folded the refusal
+        (ADR-0058 decisions 4 and 10, story E5.2b). Gated on
+        `security.signals.view` in the administration mode. A signal id is
+        never accepted here.
+      tags: [admin]
+      responses:
+        '200':
+          description: What the reference resolves to
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReferenceResolution' }
+        '400':
+          description: Not a reference (a signal id, or not 32 hexadecimal characters)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No signal holds this reference (unknown or expired)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/audit_export/chain_state:
+    get:
+      operationId: listAuditChainState
+      summary: List the audit export chain breaks
+      description: >
+        The open and re-anchored breaks of the audit export chains, and the
+        positions the export cannot vouch for (ADR-0058 section 6, story
+        E4.15a), at most 500: the open breaks first, then the rest, newest
+        first. A broken row with
+        acknowledged_at_sequence null is open: every later event of its
+        partition carries chain.status. Gated on `security.signals.manage`
+        in the administration mode.
+      tags: [admin]
+      responses:
+        '200':
+          description: The chain state rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportChainState' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The chain state cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/audit_export/chain_reanchor:
+    post:
+      operationId: reanchorAuditChain
+      summary: Re-anchor an audit export chain after a break
+      description: >
+        Acknowledges the open break of one stream partition at a position
+        between the break and the chain head (ADR-0058 section 6, story
+        E4.15a). One signed link row is written, signed with the checkpoint
+        key; the acknowledger is stored as a subject surrogate. Events from
+        the break to the acknowledged position keep their chain.status,
+        events after it carry none, and every sink receives a chain.link
+        event with its own delivery_seq. A new break after it is recorded
+        and marked again. A re-anchor is a detection-weakening change: it
+        raises platform.control_disabled (change chain_reanchored) in the
+        same transaction, and the admin audit row holds the stated reason.
+        Gated on `security.signals.manage` in the administration mode;
+        refused under an elevation. Without the signing key nothing is
+        written and the route answers 503.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditExportChainReanchorRequest' }
+      responses:
+        '201':
+          description: The written link
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportChainLink' }
+        '400':
+          description: A malformed body, a missing or too long reason, a stream without an export chain, or a position outside the break and the head
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '409':
+          description: The partition has no open chain break
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The signing key is missing, or the link could not be written; nothing was written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /admin/security_signal_rules:
     get:
       operationId: listSecuritySignalRules
@@ -41482,6 +41974,77 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /elitea_core/security_signals/prompt_lib/{project_id}/aggregates:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectSecuritySignalAggregates
+      summary: Count the security signals of a project
+      description: >
+        The project security view's counts (ADR-0058 decision 9, story
+        E5.2b): the same counts as the central aggregate, over this
+        project's signals only. Requires `security.signals.project.view` in
+        the project.
+      tags: [settings]
+      parameters:
+        - $ref: '#/components/parameters/SecuritySignalSince'
+        - $ref: '#/components/parameters/SecuritySignalUntil'
+        - $ref: '#/components/parameters/SecuritySignalBucket'
+      responses:
+        '200':
+          description: The project's counts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalAggregates' }
+        '400':
+          description: A bad project id, a malformed time, a range over 90 days, or a project_id filter
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /elitea_core/security_signals/prompt_lib/{project_id}/references/{reference}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/SecuritySignalReference'
+    get:
+      operationId: resolveProjectSecuritySignalReference
+      summary: Resolve a blocked notice reference in a project
+      description: >
+        The project view's reference lookup (ADR-0058 decision 10, story
+        E5.2b): resolves only a reference of this project's signals. A
+        reference of another project answers the same 404 as an unknown one.
+        Requires `security.signals.project.view` in the project.
+      tags: [settings]
+      responses:
+        '200':
+          description: What the reference resolves to
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReferenceResolution' }
+        '400':
+          description: A bad project id, or not a reference (a signal id, or not 32 hexadecimal characters)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No signal of this project holds this reference
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '503':
           description: The ledger cannot be read (no database)
           content:
@@ -58223,6 +58786,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ClientTelemetryError'
+
+  /telemetry/csp:
+    post:
+      operationId: reportCspViolation
+      summary: Report a content security policy violation
+      description: |
+        A browser's content security policy report (ADR-0058 section 12,
+        "Browser policy reports"). Public: a browser posts a report without
+        credentials, so the route takes none and sets no CORS header.
+
+        The answer is always 204 with no body, whatever happened: a valid,
+        a malformed, an oversize or a refused report alike. The body is read
+        to at most 8 KiB. Both formats are read: the legacy
+        `application/csp-report` object and the Reporting API list
+        (`application/reports+json`); `application/json` may carry either.
+        Only the effective directive, the blocked address and the
+        disposition are read. The page address, the referrer, the sample and
+        the original policy are never read.
+
+        Each valid report becomes one `device.csp_violation` security
+        signal, origin client, with the directive (one of the CSP directive
+        names) and the blocked host (a host name, an address, or one of
+        inline, eval, data, blob, self) as labels. A value that fails its
+        check is dropped and counted, and the signal is stored without it.
+        Reports are aggregated per client key per second, capped per key
+        and per network prefix and per replica, and coalesced; the type is
+        in no detection rule count. NOTE(W2):
+        internal/api/v2/telemetry/csp.go:339.
+      tags: [tracing]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/csp-report:
+            schema:
+              $ref: '#/components/schemas/CspReportLegacy'
+            example:
+              csp-report:
+                effective-directive: script-src-elem
+                blocked-uri: https://cdn.example.com/lib.js
+                disposition: enforce
+          application/reports+json:
+            schema:
+              $ref: '#/components/schemas/CspReportList'
+            example:
+              - type: csp-violation
+                body:
+                  effectiveDirective: img-src
+                  blockedURL: https://img.example.com/pixel.png
+                  disposition: report
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/CspReportLegacy'
+                - $ref: '#/components/schemas/CspReportList'
+      responses:
+        '204':
+          description: Always, whatever the body held.
 
   # ==========================================================================
   # TRACING (issue #250)

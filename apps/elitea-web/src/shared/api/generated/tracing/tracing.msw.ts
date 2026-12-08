@@ -144,6 +144,28 @@ export const getReportClientErrorMockHandler = (
   );
 };
 
+export const getReportCspViolationMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/telemetry/csp",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
 export const getCollectTracesUngatedMockHandler = (
   overrideResponse?:
     | TracingCollectResponse
@@ -293,6 +315,7 @@ export const getGetTracingStatusAdminMockHandler = (
 };
 export const getTracingMock = () => [
   getReportClientErrorMockHandler(),
+  getReportCspViolationMockHandler(),
   getCollectTracesUngatedMockHandler(),
   getCollectTracesMockHandler(),
   getProxyOtlpTracesUngatedMockHandler(),
