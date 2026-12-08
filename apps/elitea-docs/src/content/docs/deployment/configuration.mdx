@@ -662,7 +662,7 @@ Nothing in the console says that the store is off yet; the console's security po
 
 To stop only the export of signals to sinks while still recording them, set `exportEnabled: false` instead.
 
-**Other keys.** `enabledCategories` is validated and recorded but not applied before a later release (ADR-0058 E0.15a). `contentLevelCeiling` waits for its own story, as the console table says. A changed chart value, `addressTruncation.export: full` among them, raises its signal at the next start.
+**Other keys.** `enabledCategories` is applied at ingest: a signal of a category that is not listed is not recorded, except a floor type, and is counted as `rejected_category_disabled`. A value saved in the console's **Security Signals** section wins over it (see [Configure security signals](/admin/enterprise-controls/audit-evidence-and-retention#configure-security-signals-severity-overrides)). `contentLevelCeiling` waits for its own story, as the console table says. A changed chart value, `addressTruncation.export: full` among them, raises its signal at the next start.
 
 **Security contact.** `securityContact` is mailed on every floor-type signal, independent of notification routes, with no content beyond the type, severity, time and ids. It needs outbound e-mail. A value that is not one plain address is refused by `helm lint` and stops elitea-main at start-up.
 
