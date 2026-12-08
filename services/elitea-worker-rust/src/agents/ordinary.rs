@@ -1029,11 +1029,8 @@ impl OrdinaryNativeAgentAssembler {
                 .floor()
                 .is_some_and(|floor| floor.unattended_tools_only);
         let mut internal_tools = profile.internal_tools();
-        if orchestrator_enabled {
-            if !unattended {
-                internal_tools = internal_tools.with_ask_user();
-            }
-            internal_tools = internal_tools.with_planner();
+        if orchestrator_enabled && !unattended {
+            internal_tools = internal_tools.with_ask_user();
         }
         // Bound only when the run has the host and the tool policy consents; a
         // toggle that binds nothing keeps its "not available" notice.

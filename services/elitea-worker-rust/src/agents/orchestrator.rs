@@ -104,7 +104,7 @@ dynamic `launch_capability` and terminate the launch with instructions to select
 directly in chat. Saved agents/pipelines run on their own configured model (defaulting to the \
 conversation model only when unset).\n\
 5. Ephemeral delegation: Use `spawn_agent` for parallel read-only or research sub-tasks \
-(defaulting to `inherit`, the active chat model).";
+(defaulting to `inherit`, the active chat model). Omit `max_steps` unless a tighter bound is explicitly needed (default is 30 steps), and tell subagents to answer directly without unnecessary skill lookups for concise tasks.";
 
 /// One entry in the Stage 1 capability catalog.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -1013,8 +1013,16 @@ async fn run_admitted_capability(
         .await;
     drop(ancestor_guard);
 
-    let outcome =
-        outcome.map_err(|msg| AdkError::tool(format!("launch_capability failed: {msg}")))?;
+    let outcome = outcome.map_err(|msg| {
+        if admission.name.is_empty() {
+            AdkError::tool(format!("launch_capability failed: {msg}"))
+        } else {
+            AdkError::tool(format!(
+                "launch_capability '{}' failed: {msg}",
+                admission.name
+            ))
+        }
+    })?;
     if let OrchestratorLaunchOutcome::Paused {
         interrupt_kind,
         interrupt_id,

@@ -282,7 +282,7 @@ pub type ToolkitKinds = BTreeMap<String, String>;
 pub struct SubAgentGrant {
     envelope: ToolEnvelope,
     kinds: ToolkitKinds,
-    /// Core runtime toolkits (`planner`, `pyodide`, `elitea_instructions`,
+    /// Core runtime toolkits (`pyodide`, `elitea_instructions`,
     /// `elitea_skills_runtime`) granted monotonically when no explicit
     /// `subagent_tools` list restricts the grant. Never widens an explicit
     /// `subagent_tools` allowlist.
@@ -305,7 +305,7 @@ impl SubAgentGrant {
 
     /// Propagate safe monotonic core-runtime tool access into sub-agents when no
     /// explicit `subagent_tools` allowlist overrides it:
-    /// - `planner`, `pyodide` (`run_code`), `elitea_instructions` (`load_skill`,
+    /// - `pyodide` (`run_code`), `elitea_instructions` (`load_skill`,
     ///   `read_project_context`), and `elitea_skills_runtime` (`list_skills`,
     ///   `read_skill_file`, `run_skill_script`);
     /// - `ask_user` only when `interactive` is true (fails closed in
@@ -314,12 +314,7 @@ impl SubAgentGrant {
     pub fn with_default_core_tools(mut self, interactive: bool) -> Self {
         self.deny_ask_user = !interactive;
         if self.envelope.subagent.is_none() {
-            for toolkit in [
-                "planner",
-                "pyodide",
-                "elitea_instructions",
-                "elitea_skills_runtime",
-            ] {
+            for toolkit in ["pyodide", "elitea_instructions", "elitea_skills_runtime"] {
                 self.default_core_toolkits.insert(toolkit.to_owned());
             }
         }

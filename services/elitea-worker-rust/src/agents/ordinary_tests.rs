@@ -6552,11 +6552,6 @@ mod internal_tools_graph {
         let names = tool_names(&seen[0]);
         for expected in [
             "ask_user",
-            "update_plan",
-            "start_step",
-            "complete_step",
-            "get_plan_status",
-            "delete_plan",
             "list_skills",
             "load_skill",
             "read_skill_file",
@@ -6567,7 +6562,16 @@ mod internal_tools_graph {
                 "unpinned orchestrator missing default-on core tool {expected}: {names:?}"
             );
         }
-        for opt_in in ["image_generation", "swarm_dispatch", "elitea_builder"] {
+        for opt_in in [
+            "image_generation",
+            "swarm_dispatch",
+            "elitea_builder",
+            "update_plan",
+            "start_step",
+            "complete_step",
+            "get_plan_status",
+            "delete_plan",
+        ] {
             assert!(
                 names.iter().all(|name| name != opt_in),
                 "opt-in module tool {opt_in} leaked onto default orchestrator: {names:?}"
@@ -6793,6 +6797,56 @@ mod internal_tools_graph {
             "unattended ephemeral subagent must not receive ask_user: {:?}",
             tool_names(&seen[1])
         );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn ephemeral_subagent_withholds_planner_even_when_parent_enables_it() {
+        let spawn_and_wait = || {
+            let calls = serde_json::json!({"choices":[{"delta":{"tool_calls":[
+                {"index":0,"id":"call_spawn","type":"function","function":{
+                    "name":"spawn_agent",
+                    "arguments":serde_json::json!({"task":"Answer directly."}).to_string()}},
+                {"index":1,"id":"call_wait","type":"function","function":{
+                    "name":"wait_agent","arguments":"{}"}}]},"finish_reason":null}]});
+            let raw = format!(
+                "data: {calls}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
+            );
+            test_model_gateway_response(Body::new(Full::<Bytes>::from(raw)))
+        };
+        let (runtime_context, _) = runtime_context_client();
+        let (assembler, captured) = assembler_with(
+            vec![
+                TestModelGatewayOutcome::Response(spawn_and_wait()),
+                TestModelGatewayOutcome::Response(text_response("Answered.")),
+                TestModelGatewayOutcome::Response(text_response("Done.")),
+            ],
+            runtime_context,
+            Arc::new(InMemorySessionService::new()),
+        );
+        let request = with_toggles(AgentExecutionKind::Adhoc, &["subagents", "planner"]);
+        run(&assembler, &request).await;
+
+        let seen = requests(&captured);
+        assert!(
+            tool_names(&seen[0])
+                .iter()
+                .any(|name| name == "update_plan"),
+            "parent with planner toggle enabled must see update_plan: {:?}",
+            tool_names(&seen[0])
+        );
+        let child_tools = tool_names(&seen[1]);
+        for planner_tool in [
+            "update_plan",
+            "start_step",
+            "complete_step",
+            "get_plan_status",
+            "delete_plan",
+        ] {
+            assert!(
+                child_tools.iter().all(|name| name != planner_tool),
+                "ephemeral subagent must withhold planner tool {planner_tool}: {child_tools:?}"
+            );
+        }
     }
 
     struct NamedOpTool {

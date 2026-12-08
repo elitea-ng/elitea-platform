@@ -275,12 +275,6 @@ impl InternalToolCatalog {
     }
 
     #[must_use]
-    pub(crate) const fn with_planner(mut self) -> Self {
-        self.planner = true;
-        self
-    }
-
-    #[must_use]
     pub(crate) const fn with_code_sandbox(mut self) -> Self {
         self.code_sandbox = true;
         self

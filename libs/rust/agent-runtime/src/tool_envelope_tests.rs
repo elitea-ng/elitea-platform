@@ -280,7 +280,7 @@ fn default_core_tools_grant_is_bounded_interactive_only_and_never_widens_explici
         SubAgentGrant::new(ToolEnvelope::none(), kinds()).with_default_core_tools(true);
     assert!(!interactive_grant.denies_ask_user());
     assert!(interactive_grant.admits("ask_user", tool("ask_user", true).as_ref()));
-    assert!(interactive_grant.admits("planner", tool("update_plan", false).as_ref()));
+    assert!(!interactive_grant.admits("planner", tool("update_plan", false).as_ref()));
     assert!(interactive_grant.admits("pyodide", tool("run_code", false).as_ref()));
     assert!(interactive_grant.admits("elitea_instructions", tool("load_skill", false).as_ref()));
     assert!(interactive_grant.admits("elitea_skills_runtime", tool("list_skills", true).as_ref()));
@@ -302,7 +302,7 @@ fn default_core_tools_grant_is_bounded_interactive_only_and_never_widens_explici
     assert!(unattended_grant.denies_ask_user());
     assert!(!unattended_grant.admits("ask_user", tool("ask_user", true).as_ref()));
     assert!(!unattended_grant.admits("ask_user", tool("ask_user", false).as_ref()));
-    assert!(unattended_grant.admits("planner", tool("update_plan", false).as_ref()));
+    assert!(!unattended_grant.admits("planner", tool("update_plan", false).as_ref()));
     assert!(unattended_grant.admits("pyodide", tool("run_code", false).as_ref()));
 
     // Explicit `subagent_tools` ceiling is never widened by default core tools.

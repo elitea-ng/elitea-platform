@@ -167,11 +167,12 @@ pub(crate) fn subagent_pause_channel() -> (SubAgentPauseSignal, SubAgentPauseRec
 }
 
 /// Toolsets a child is never offered, by name.
-pub(crate) const WITHHELD_TOOLSETS: [&str; 4] = [
+pub(crate) const WITHHELD_TOOLSETS: [&str; 5] = [
     "elitea_nested_applications",
     elitea_agent_runtime::lazy_tools::TOOLSET_NAME,
     super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,
     elitea_agent_runtime::subagents::TOOLSET_NAME,
+    elitea_agent_runtime::planner::TOOLSET_NAME,
 ];
 
 /// One message a brief's excerpt may quote (#1831).

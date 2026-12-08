@@ -179,7 +179,7 @@ fn spawn_schema() -> Value {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": MAX_CHILD_STEPS,
-                "description": "Most model steps it may take"
+                "description": "Most model steps it may take (optional; omit to use the default 30-step budget, and leave ample headroom if the child may use tools or skills)"
             },
             "profile": {
                 "type": "object",

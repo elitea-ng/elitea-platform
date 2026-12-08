@@ -250,9 +250,9 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if err = service.captureAdhocSource(ctx, request.ProjectID, request.ActorUserID, &target, snapshot); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	// Orchestrator core tools (`ask_user`, `planner`, `run_code`, skills package)
+	// Orchestrator core tools (`ask_user`, `run_code`, skills package)
 	// and ephemeral subagents are bound directly without requiring `+ -> Modules`;
-	// `image_generation`, `swarm`, `elitea_core`/`elitea_builder`, and external
+	// `planner`, `image_generation`, `swarm`, `elitea_core`/`elitea_builder`, and external
 	// MCPs/toolkits remain opt-in under Modules (`conversation.meta.internal_tools`).
 	frozen, contextSettings, err := service.freezeVersionWithContext(
 		ctx,

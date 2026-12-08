@@ -583,6 +583,7 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
         .await
         .expect_err("runner error should surface");
     assert!(err.to_string().contains("boom"));
+    assert!(err.to_string().contains("TrustProbe"));
     // AncestorGuard must remove id=10 even when launch() returns Err.
     assert!(runtime.active_ancestors.lock().expect("lock").is_empty());
 }
