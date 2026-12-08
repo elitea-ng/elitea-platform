@@ -10,7 +10,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // insertSQL writes one row. Column order is the table's own
@@ -81,6 +85,52 @@ const (
 	dropReportInterval = 30 * time.Second
 )
 
+// metricRowsDropped counts the rows the recorder could not persist (ADR-0058
+// E11.7, issue 3370). The Prometheus exporter writes it as
+// elitea_audit_rows_dropped_total{reason}. The label is the reason only,
+// never row content, a user or a route.
+const metricRowsDropped = "elitea.audit.rows_dropped"
+
+// Reasons of the dropped counter. A closed set: a dashboard can alert on the
+// sum and break it down without a label explosion.
+const (
+	// dropReasonQueueFull: the in-memory queue was full when Record ran.
+	dropReasonQueueFull = "queue_full"
+	// dropReasonWriteFailed: the batch write failed with an error that is
+	// not retried (every error except a changed cached plan).
+	dropReasonWriteFailed = "write_failed"
+	// dropReasonRetryFailed: the batch failed with a changed cached plan
+	// and its one resend failed too.
+	dropReasonRetryFailed = "retry_failed"
+)
+
+// sqlstateCachedPlanChanged is PostgreSQL's feature_not_supported, raised as
+// "cached plan must not change result type" when a statement prepared on a
+// connection meets a table whose column type changed since (a migration such
+// as shared 0336 while this replica kept its connections). pgx v5 evicts the
+// batch's statements from the connection's cache on any batch error
+// (batch.go, invalidateCachesOnBatchResultsError), so a resend prepares them
+// again and succeeds. A batch is one implicit transaction (one Sync), so the
+// failed attempt stored no row and the resend cannot duplicate one.
+const sqlstateCachedPlanChanged = "0A000"
+
+// batchSender is the part of *pgxpool.Pool the writer uses; a test fakes it.
+type batchSender interface {
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
+}
+
+// newRowsDropped creates the dropped-rows counter on meter. A meter that
+// refuses it yields nil: the counter is evidence, never a reason to stop
+// recording, and Dropped() and the log keep counting.
+func newRowsDropped(meter metric.Meter) metric.Int64Counter {
+	counter, err := meter.Int64Counter(metricRowsDropped,
+		metric.WithDescription("Admin audit rows the background writer could not persist, by reason (queue_full, write_failed, retry_failed). Non-zero means the Audit Trail has holes."))
+	if err != nil {
+		return nil
+	}
+	return counter
+}
+
 // PostgresRecorder persists events to `centry.audit_events` off the request
 // path.
 //
@@ -98,7 +148,10 @@ const (
 //     are DROPPED — and every drop is counted and reported at WARN/ERROR with
 //     the count and the cause, rate-limited to one line per 30s. Dropped is a
 //     visible state, not a silent one. Dropped() exposes the running total for
-//     a health check or a metric.
+//     a health check, and elitea_audit_rows_dropped_total{reason} counts the
+//     same rows for monitoring. One failure is not a drop: a batch refused
+//     because a cached plan changed under it (SQLSTATE 0A000) is sent once
+//     more before it counts.
 //
 // The rejected alternative was blocking with a short deadline. It reintroduces
 // exactly the coupling the first bullet forbids: an audit table that is slow
@@ -110,8 +163,12 @@ const (
 // count — which is what makes "the trail is complete" a checkable claim rather
 // than an assumption.
 type PostgresRecorder struct {
-	pool *pgxpool.Pool
+	pool batchSender
 	log  *slog.Logger
+
+	// rowsDropped is elitea_audit_rows_dropped_total; nil when the meter
+	// refused it.
+	rowsDropped metric.Int64Counter
 
 	queue chan item
 	done  chan struct{}
@@ -121,6 +178,7 @@ type PostgresRecorder struct {
 	writeTimeout  time.Duration
 
 	dropped    atomic.Int64
+	retries    atomic.Int64 // batches resent after a changed cached plan
 	reported   atomic.Int64
 	lastReport atomic.Int64 // unix nanos
 
@@ -143,12 +201,19 @@ func NewPostgresRecorder(pool *pgxpool.Pool, logger *slog.Logger) *PostgresRecor
 	if pool == nil {
 		return nil
 	}
+	return newPostgresRecorder(pool, logger, newRowsDropped(otel.Meter("elitea-main")))
+}
+
+// newPostgresRecorder is NewPostgresRecorder with the sender and the counter
+// given, so a test can fake the database and read the counter.
+func newPostgresRecorder(pool batchSender, logger *slog.Logger, rowsDropped metric.Int64Counter) *PostgresRecorder {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	r := &PostgresRecorder{
 		pool:          pool,
 		log:           logger,
+		rowsDropped:   rowsDropped,
 		queue:         make(chan item, defaultQueueSize),
 		done:          make(chan struct{}),
 		batchSize:     defaultBatchSize,
@@ -177,7 +242,7 @@ func (r *PostgresRecorder) Record(ctx context.Context, event Event) {
 	select {
 	case r.queue <- item{event: &event}:
 	default:
-		r.dropped.Add(1)
+		r.drop(1, dropReasonQueueFull)
 		r.reportDrops("audit queue full", nil)
 	}
 }
@@ -215,12 +280,22 @@ func (r *PostgresRecorder) Close(ctx context.Context) error {
 }
 
 // Dropped is the running total of events this recorder could not persist.
-// Non-zero means the trail has holes; the logs say when and why.
+// Non-zero means the trail has holes; the logs say when and why, and
+// elitea_audit_rows_dropped_total{reason} counts the same rows: both are
+// moved by drop and nothing else.
 func (r *PostgresRecorder) Dropped() int64 {
 	if r == nil {
 		return 0
 	}
 	return r.dropped.Load()
+}
+
+// drop counts n lost rows in Dropped() and in the counter, under reason.
+func (r *PostgresRecorder) drop(n int, reason string) {
+	r.dropped.Add(int64(n))
+	if r.rowsDropped != nil {
+		r.rowsDropped.Add(context.Background(), int64(n), metric.WithAttributes(attribute.String("reason", reason)))
+	}
 }
 
 func (r *PostgresRecorder) run() {
@@ -262,10 +337,37 @@ func (r *PostgresRecorder) run() {
 // write persists one batch. Every failure path counts the lost events and
 // reports them; none returns an error to a caller, because there is no caller
 // left that could act on one.
+//
+// A batch that fails with a changed cached plan (SQLSTATE 0A000) is sent
+// once more; no other error is retried, and a second failure drops the
+// batch. The retry is logged with the row count and the SQLSTATE only, never
+// row content.
 func (r *PostgresRecorder) write(events []Event) {
 	if len(events) == 0 {
 		return
 	}
+	err := r.send(events)
+	if err == nil {
+		return
+	}
+	if !isCachedPlanChanged(err) {
+		r.drop(len(events), dropReasonWriteFailed)
+		r.reportDrops("audit batch write failed", err)
+		return
+	}
+	r.retries.Add(1)
+	r.log.Warn("audit batch retried after a cached plan change",
+		slog.Int("rows", len(events)), slog.String("sqlstate", sqlstateCachedPlanChanged))
+	if err := r.send(events); err != nil {
+		r.drop(len(events), dropReasonRetryFailed)
+		r.reportDrops("audit batch retry failed", err)
+	}
+}
+
+// send writes events in one batch and returns the first error, of a row or
+// of closing the batch. Each attempt builds a fresh batch: pgx keeps the
+// statement descriptions of the first send on its queued queries.
+func (r *PostgresRecorder) send(events []Event) error {
 	ctx, cancel := context.WithTimeout(context.Background(), r.writeTimeout)
 	defer cancel()
 
@@ -283,22 +385,24 @@ func (r *PostgresRecorder) write(events []Event) {
 	}
 
 	results := r.pool.SendBatch(ctx, batch)
-	var failed int64
+	// One representative cause, not one per row: a batch fails for the same
+	// reason across its members, and the rows after a failed one fail with it.
+	var first error
 	for range events {
-		if _, err := results.Exec(); err != nil {
-			failed++
-			// One representative cause, not one line per row: a batch fails
-			// for the same reason across its members.
-			if failed == 1 {
-				r.dropped.Add(int64(len(events)))
-				r.reportDrops("audit batch write failed", err)
-			}
+		if _, err := results.Exec(); err != nil && first == nil {
+			first = err
 		}
 	}
-	if err := results.Close(); err != nil && failed == 0 {
-		r.dropped.Add(int64(len(events)))
-		r.reportDrops("audit batch close failed", err)
+	if err := results.Close(); err != nil && first == nil {
+		first = err
 	}
+	return first
+}
+
+// isCachedPlanChanged reports a PostgreSQL error with SQLSTATE 0A000.
+func isCachedPlanChanged(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == sqlstateCachedPlanChanged
 }
 
 // reportDrops emits at most one line per dropReportInterval, carrying the total

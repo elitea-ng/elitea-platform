@@ -35,7 +35,11 @@ chain trigger. Statements a client prepared before the widening (the audit
 insert, the Audit Trail and export reads of a replica still running the
 previous release) can fail once per connection with "cached plan must not
 change result type" and are re-prepared on the next call; an audit batch
-that fails that way on an old replica is lost. Replace the old replicas
+that fails that way on an old replica is lost. From the release that adds
+`elitea_audit_rows_dropped_total{reason}` (#3370, see
+`2026-12-07-3370-audit-rows-dropped-metric.md`), elitea-main resends such a
+batch once and counts any row it still loses on that metric; watch it during
+the rollout. Replace the old replicas
 promptly after the migration (a normal rolling deploy does), or run the
 upgrade in a quiet window. A migration that cannot refresh a function it
 does not own logs a WARNING naming it; reconnect the sessions that use it.
