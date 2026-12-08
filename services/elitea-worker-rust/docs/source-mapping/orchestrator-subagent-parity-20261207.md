@@ -111,3 +111,21 @@ All automated proofs in this change used deterministic in-process fixtures: mock
 
 1. Run live disposable-stack + Chrome Playwright acceptance verifying unpinned Orchestrator default tools (`ask_user`, `planner`, `run_code`, skills), ephemeral child `ask_user` card resume across browser reload, GPT-5.x / Gemini / Opus 4.6 intermediate `Thought for <time>` bursts, and `View Details` error pane rendering.
 2. Run Go `internal/api/v2/mcp/... -run Postgres` and Rust `ELITEA_TEST_DATABASE_URL` Postgres suites in an environment with PostgreSQL running, and run `govulncheck` on `services/elitea-llm-gateway` with a Go `1.27`-capable `govulncheck` binary.
+3. Add a seeded migration row for `(^|[/.])gpt-6` in `elitea_runtime.model_reasoning_defaults` (verified live in `w4verify` Postgres during rehearsal) as a scoped migration follow-up; note that `global.anthropic.claude-sonnet-5-5` upstream returned `0` thinking blocks across raw wire probes (`/messages` and `/chat/completions`) during 2026-12-08 gateway probing, whereas `global.anthropic.claude-haiku-5-5`, `global.openai.gpt-6-luna`, and `gpt-5.4` emitted reasoning traces cleanly.
+
+---
+
+## 8. Addendum — Wave 4 Live Rehearsal Fixes & Verification (2026-12-08)
+
+### Changes Applied (`c7a33d1a8`)
+- `services/elitea-worker-rust/src/transport/{openai_compatible_facade.rs, openai_compatible_facade_tests.rs}`: Added `strip_provider_namespace` (for dot-separated prefixes such as `global.openai.gpt-6-luna`), `gpt-6` (excluding `gpt-6-chat`) Responses API detection, removed `!request.tools.is_empty()` gate in `should_use_responses_api` when reasoning is active, and wired `invocation.preamble` via `leading_system_text` into `encode_responses_request_body`. Updated `o_series_role_and_configuration_boundaries_are_explicit` to `reasoning_effort = None` and added `gpt6_dot_prefixed_and_toolless_turns_route_to_responses_with_summary_and_preamble`.
+- `services/elitea-worker-rust/src/agents/{events.rs, events_tests.rs}`: Restricted `without_runner_restatement` block counting to `Part::Text | Part::Thinking` so terminal events carrying restated text alongside `FunctionCall` parts are suppressed (`runner_restated_text_beside_function_call_is_not_doubled`).
+- `services/elitea-llm-gateway/internal/llmproxy/{reasoning_summary.go, reasoning_summary_test.go}`: Added `schemas.VLLM`, `stripProviderNamespace`, and `gpt-6` (excluding `gpt-6-chat`) summary injection while keeping request-type rewrite scoped to `OpenAI`/`Azure`; added `TestThinkingSummaryDefaults_VLLMGPT5AndDotPrefixedGPT6`.
+- `services/elitea-main/internal/application/agentexecution/{summary_model.go, summary_model_test.go}`: Added `fallbackLowTierSummaryModel` with `MaxOutputTokens` clamping on fallback and fail-closed `UnsupportedStartRefused(RefusalModelUnavailable)` when the catalogue has no summary candidate.
+
+### Verification (After Final Edit)
+- Unit tests: `cargo +1.99.1 test --offline --locked --lib transport::openai_compatible_facade` (**61/61 passed**), `cargo +1.99.1 test --offline --locked --lib agents::events_tests` (**62/62 passed**), `cargo +1.99.1 fmt` clean; `GOWORK=off go test -race ./internal/llmproxy/...` (**PASS**); `go test -race ./internal/application/agentexecution/...` (**PASS**).
+- Combined stack images (`elitea-worker-rust:w4-verify` `sha256:7062e440...` binary-check `gpt-6-chat`: `1`, `elitea-llm-gateway:w4-verify` `sha256:bbf28d98...` binary-check `gpt-6-chat`: `1`, `elitea-main:w4-verify` `sha256:3b65792d...` binary-check `fallback_project_id`: `1`) + live `w4verify` verification:
+  - Gateway logs confirmed `"Forwarding responses request to provider"` for both `gpt-5.4` and `global.openai.gpt-6-luna`.
+  - Postgres `p_1.chat_message_trace_step` recorded persisted thinking traces on `global.openai.gpt-6-luna` (`/app/chat/15`, `472` chars), `global.anthropic.claude-haiku-5-5` (`/app/chat/16`, `189` chars), and multi-step `gpt-5.4` turns (`/app/chat/24`, `533/429/966/461` chars; child agent `w3a-saved-analyst` in `/app/chat/27`, `491` chars), with zero doubled text on reload.
+
