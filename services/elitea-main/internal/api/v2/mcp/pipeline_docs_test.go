@@ -150,6 +150,13 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 	if !okPrinter || strings.Contains(printerDoc.Body, "text:") || !strings.Contains(printerDoc.Body, "printer:") {
 		t.Fatalf("node:printer doc must show printer: rather than text:, got:\n%s", printerDoc.Body)
 	}
+	codeDoc, okCode := lookupPipelineDoc("node:code")
+	if !okCode || !strings.Contains(codeDoc.Body, "elitea_state") || strings.Contains(codeDoc.Body, "return {") {
+		t.Fatalf("node:code doc must use elitea_state without top-level return, got:\n%s", codeDoc.Body)
+	}
+	if !strings.Contains(etlBody, "elitea_state") || strings.Contains(etlBody, "return {") {
+		t.Fatalf("example:etl code node must use elitea_state without top-level return, got:\n%s", etlBody)
+	}
 
 	// 6. Zero pipeline schema injected on non-pipeline turns (builder_find playbook & overview).
 	if overview, _, ok := lookupBuilderRef("overview"); !ok || strings.Contains(overview.Body, "input_mapping") || strings.Contains(overview.Body, "split_out") {

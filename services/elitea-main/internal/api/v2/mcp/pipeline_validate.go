@@ -606,35 +606,42 @@ func validateCodeSyntax(language, src string) string {
 	var tripleQuote byte
 	escaped := false
 	isPython := language == "" || language == "python"
+	atLineStart := true
 	for i := 0; i < len(src); i++ {
 		ch := src[i]
 		if tripleQuote != 0 {
 			if escaped {
 				escaped = false
+				atLineStart = ch == '\n'
 				continue
 			}
 			if ch == '\\' {
 				escaped = true
+				atLineStart = false
 				continue
 			}
 			if ch == tripleQuote && i+2 < len(src) && src[i+1] == tripleQuote && src[i+2] == tripleQuote {
 				tripleQuote = 0
 				i += 2
 			}
+			atLineStart = ch == '\n'
 			continue
 		}
 		if quote != 0 {
 			if escaped {
 				escaped = false
+				atLineStart = ch == '\n'
 				continue
 			}
 			if ch == '\\' {
 				escaped = true
+				atLineStart = false
 				continue
 			}
 			if ch == quote {
 				quote = 0
 			}
+			atLineStart = ch == '\n'
 			continue
 		}
 		if isPython && ch == '#' {
@@ -643,6 +650,7 @@ func validateCodeSyntax(language, src string) string {
 				break
 			}
 			i += nl
+			atLineStart = true
 			continue
 		}
 		if (language == "javascript" || language == "typescript" || language == "rust") && ch == '/' && i+1 < len(src) && src[i+1] == '/' {
@@ -651,8 +659,13 @@ func validateCodeSyntax(language, src string) string {
 				break
 			}
 			i += nl
+			atLineStart = true
 			continue
 		}
+		if isPython && atLineStart && isTopLevelPythonReturn(src[i:]) {
+			return "Python code nodes evaluate the last expression as the result; do not use top-level 'return' (read inputs from 'elitea_state')"
+		}
+		atLineStart = ch == '\n'
 		switch ch {
 		case '\'', '"':
 			if isPython && i+2 < len(src) && src[i+1] == ch && src[i+2] == ch {
@@ -684,6 +697,21 @@ func validateCodeSyntax(language, src string) string {
 		return fmt.Sprintf("unclosed delimiter %q in code", stack[len(stack)-1])
 	}
 	return ""
+}
+
+func isTopLevelPythonReturn(tail string) bool {
+	if !strings.HasPrefix(tail, "return") {
+		return false
+	}
+	if len(tail) == len("return") {
+		return true
+	}
+	switch tail[len("return")] {
+	case ' ', '\t', '\r', '\n', '(', '[', '{', '\'', '"', '\\':
+		return true
+	default:
+		return false
+	}
 }
 
 // ValidatePipelineYAML validates either a PipelineDraftDoc or a raw YAML document,

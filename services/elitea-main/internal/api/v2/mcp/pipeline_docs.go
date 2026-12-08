@@ -76,7 +76,7 @@ var pipelineNodeDocs = map[string]pipelineNodeSpecDoc{
   transition: END`,
 	},
 	"code": {
-		Summary:  "Execute sandboxed Python, JavaScript, TypeScript, or Rust code.",
+		Summary:  "Execute sandboxed Python, JavaScript, TypeScript, or Rust code. Python reads `elitea_state` (not `state`) and returns the last top-level expression (no top-level `return`). JS/TS exports a default function `export default async (state) => ({ ... })`.",
 		Required: "id, type: code, code ({type: fixed|variable|fstring, value: ...} or inline string)",
 		Optional: "language (python|javascript|typescript|rust), dependencies, input, output, structured_output, debug, transition, settings",
 		YAML: `- id: parse_page
@@ -85,7 +85,7 @@ var pipelineNodeDocs = map[string]pipelineNodeSpecDoc{
   code:
     type: fixed
     value: |
-      return {"items": state["raw_page"].get("items", [])}
+      {"items": elitea_state["raw_page"].get("items", [])}
   input: [raw_page]
   output: [items]
   transition: END`,
@@ -354,8 +354,8 @@ nodes:
     code:
       type: fixed
       value: |
-        page = state["raw_page"]
-        return {"items": page.get("items", []), "cursor": page.get("next", ""), "has_more": bool(page.get("next"))}
+        page = elitea_state["raw_page"]
+        {"items": page.get("items", []), "cursor": page.get("next", ""), "has_more": bool(page.get("next"))}
     input: [raw_page]
     output: [items, cursor, has_more]
     transition: enrich_map

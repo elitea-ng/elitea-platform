@@ -230,7 +230,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 				"language": "python",
 				"code": map[string]any{
 					"type":  "fixed",
-					"value": "return {'items': [1, 2], 'has_more': False}",
+					"value": "{'items': [1, 2], 'has_more': False}",
 				},
 				"input":  []any{"raw_page"},
 				"output": []any{"items", "has_more"},
@@ -646,7 +646,7 @@ nodes:
       value: |
         doc = """docstring with "quotes" and (unclosed [delims"""
         alt = '''single triple with (unclosed'''
-        return {"query": state["query"]}
+        {"query": elitea_state["query"]}
     output: [query]
     transition: END
 `
@@ -961,6 +961,54 @@ nodes:
 `
 	if rGoodP := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-printer", "chat", goodPrinter); !rGoodP.OK {
 		t.Fatalf("expected printer key to pass, got %+v", rGoodP.Errors)
+	}
+}
+
+func TestValidatePipelineYAML_PythonCodeTopLevelReturnPolicy(t *testing.T) {
+	badPy := `
+state:
+  input: str
+  resolution: str
+entry_point: format_standard
+nodes:
+  - id: format_standard
+    type: code
+    language: python
+    code:
+      type: fixed
+      value: |
+        ticket = elitea_state.get("input", "")
+        return {"resolution": ticket}
+    input: [input]
+    output: [resolution]
+    transition: END
+`
+	rBad := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "bad-py", "chat", badPy)
+	if rBad.OK || len(rBad.Errors) == 0 || rBad.Errors[0].Rule != "R_CODE_SYNTAX" {
+		t.Fatalf("expected R_CODE_SYNTAX for top-level return in Python code node, got %+v", rBad)
+	}
+
+	goodExpr := `
+state:
+  input: str
+  resolution: str
+entry_point: format_standard
+nodes:
+  - id: format_standard
+    type: code
+    language: python
+    code:
+      type: fixed
+      value: |
+        def build(val):
+            return "ok:" + str(val)
+        {"resolution": build(elitea_state.get("input", ""))}
+    input: [input]
+    output: [resolution]
+    transition: END
+`
+	if rGood := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "good-py", "chat", goodExpr); !rGood.OK {
+		t.Fatalf("expected expression + helper return Python code node to pass, got %+v", rGood.Errors)
 	}
 }
 
