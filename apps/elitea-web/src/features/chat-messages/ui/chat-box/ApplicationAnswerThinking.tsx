@@ -255,9 +255,13 @@ export function ApplicationAnswerThinking({
     [visibleActions],
   );
   const decorated = useMemo(() => decorateSubBlocks(blocks, subAgentTypeByName), [blocks, subAgentTypeByName]);
+  const durationActions = useMemo(
+    () => (actions as readonly ToolActionDraft[]).filter((action) => !isNonThinkingStep(action)),
+    [actions],
+  );
   const duration = useMemo(
-    () => formatActionsDuration(actions as readonly ToolActionDraft[], isStreaming, liveNowMs),
-    [actions, isStreaming, liveNowMs],
+    () => formatActionsDuration(durationActions, isStreaming, liveNowMs),
+    [durationActions, isStreaming, liveNowMs],
   );
 
   if (!visibleActions.length) return null;

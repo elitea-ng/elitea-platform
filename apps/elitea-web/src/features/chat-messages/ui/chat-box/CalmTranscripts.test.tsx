@@ -1167,4 +1167,36 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: origWidth });
     }
   });
+
+  it('excludes trailing non-thinking final-answer llm rows from Worked for duration calculation', () => {
+    const t0 = '2026-12-08T07:47:13.296Z';
+    const tToolEnd = '2026-12-08T07:47:14.690Z';
+    const tFinalAnswerEnd = '2026-12-08T07:47:18.031Z';
+    const actions = asActions([
+      {
+        id: 't1',
+        type: 'tool',
+        name: 'read_skill_file',
+        status: 'complete',
+        created_at: t0,
+        timestamp: tToolEnd,
+        ended_at: tToolEnd,
+      },
+      {
+        id: 'llm-final',
+        type: 'llm',
+        name: 'claude-sonnet-4-6',
+        status: 'complete',
+        hasThinking: false,
+        thinking: '',
+        content: 'Final answer body',
+        created_at: tToolEnd,
+        timestamp: tFinalAnswerEnd,
+        ended_at: tFinalAnswerEnd,
+      },
+    ]);
+
+    renderWithTheme(<ApplicationAnswerThinking isStreaming={false} actions={actions} />);
+    expect(screen.getByRole('button', { name: /Worked for 1s/ })).toBeInTheDocument();
+  });
 });

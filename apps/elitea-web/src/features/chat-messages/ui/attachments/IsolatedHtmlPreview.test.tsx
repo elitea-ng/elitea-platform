@@ -54,7 +54,7 @@ describe('IsolatedHtmlPreview security boundary', () => {
     expect(srcDoc).toContain("default-src 'none'");
     expect(srcDoc).toContain("connect-src 'none'");
     expect(srcDoc).toContain("form-action 'none'");
-    expect(srcDoc).toContain("frame-ancestors 'none'");
+    expect(srcDoc).not.toContain('frame-ancestors');
     expect(srcDoc).toContain(HTML_PREVIEW_CSP.replace(/'/g, "'"));
   });
 
