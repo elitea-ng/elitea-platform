@@ -190,7 +190,8 @@ func TestDefaultRootBudgetEnvelope(t *testing.T) {
 
 type dummyAdhocResolverStub struct {
 	*currentApplicationResolverStub
-	lastRequest CurrentAdhocStartRequest
+	lastRequest      CurrentAdhocStartRequest
+	conversationMeta json.RawMessage
 }
 
 func (stub *dummyAdhocResolverStub) ResolveCurrentAdhoc(_ context.Context, req CurrentAdhocStartRequest) (CurrentAdhocTarget, error) {
@@ -198,12 +199,16 @@ func (stub *dummyAdhocResolverStub) ResolveCurrentAdhoc(_ context.Context, req C
 	if !req.OrchestratorEnabled && !req.OrchestratorExplicitlyDisabled {
 		return CurrentAdhocTarget{}, ErrAgentTargetRequired
 	}
+	meta := stub.conversationMeta
+	if len(meta) == 0 {
+		meta = json.RawMessage(`{}`)
+	}
 	return CurrentAdhocTarget{
 		TargetParticipantID: 99,
 		LLMSettings:         json.RawMessage(`{"model_name":"gpt-4o","model_project_id":7}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
-		ConversationMeta:    json.RawMessage(`{}`),
+		ConversationMeta:    meta,
 	}, nil
 }
 
@@ -291,8 +296,8 @@ func TestUnpinnedAdhocStartOrchestratorRouting(t *testing.T) {
 	}
 }
 
-func TestStartCurrentAdhocOrchestratorFreezesEliteaBuilderUnlessBlocked(t *testing.T) {
-	runCase := func(name string, orchestratorEnabled bool, policy guardrails.Policy, wantBuilder bool) {
+func TestStartCurrentAdhocOrchestratorKeepsEliteaBuilderOptInAndRespectsBlocklists(t *testing.T) {
+	runCase := func(name string, orchestratorEnabled bool, conversationMeta json.RawMessage, policy guardrails.Policy, wantBuilder bool) {
 		t.Helper()
 		t.Run(name, func(t *testing.T) {
 			resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
@@ -301,7 +306,7 @@ func TestStartCurrentAdhocOrchestratorFreezesEliteaBuilderUnlessBlocked(t *testi
 				VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"model"},"meta":{},"tools":[]}`),
 				ChatHistory:    json.RawMessage(`[]`),
 			}}
-			adhoc := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver}
+			adhoc := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver, conversationMeta: conversationMeta}
 			guard := &currentAgentGuardrailStub{policy: policy}
 			freezer, err := NewCurrentApplicationToolSnapshotService(
 				&currentAgentSettingsResolverStub{},
@@ -356,8 +361,77 @@ func TestStartCurrentAdhocOrchestratorFreezesEliteaBuilderUnlessBlocked(t *testi
 		})
 	}
 
-	runCase("orchestrator_enabled", true, guardrails.Policy{}, true)
-	runCase("orchestrator_disabled", false, guardrails.Policy{}, false)
-	runCase("blocked_elitea_builder", true, guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"mcp_elitea_internal_builder"}}), false)
-	runCase("blocked_mcp_family", true, guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"mcp"}}), false)
+	runCase("orchestrator_default_keeps_builder_opt_in", true, json.RawMessage(`{}`), guardrails.Policy{}, false)
+	runCase("orchestrator_disabled", false, json.RawMessage(`{}`), guardrails.Policy{}, false)
+	runCase("opt_in_elitea_builder_module", true, json.RawMessage(`{"internal_tools":["internal_mcp"]}`), guardrails.Policy{}, true)
+	runCase("blocked_elitea_builder", true, json.RawMessage(`{"internal_tools":["internal_mcp"]}`), guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"mcp_elitea_internal_builder"}}), false)
+	runCase("blocked_mcp_family", true, json.RawMessage(`{"internal_tools":["internal_mcp"]}`), guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"mcp"}}), false)
+}
+
+type orchestratorSkillsRepoStub struct {
+	visible []CurrentProjectSkill
+}
+
+func (s orchestratorSkillsRepoStub) ResolveCurrentProjectSkills(_ context.Context, _ int64, _ []int64) ([]CurrentProjectSkill, error) {
+	return nil, ErrProjectSkillUnknown
+}
+
+func (s orchestratorSkillsRepoStub) ListActorVisibleProjectSkills(_ context.Context, _ int64, _ int) ([]CurrentProjectSkill, error) {
+	return s.visible, nil
+}
+
+func TestStartCurrentAdhocOrchestratorAttachesVisibleProjectSkillsWithoutDisableModelInvocation(t *testing.T) {
+	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
+		ApplicationID: 31, ApplicationVersionID: 41,
+		Variables:      json.RawMessage(`[]`),
+		VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"model"},"meta":{},"tools":[]}`),
+		ChatHistory:    json.RawMessage(`[]`),
+	}}
+	adhoc := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver}
+	guard := &currentAgentGuardrailStub{}
+	freezer, err := NewCurrentApplicationToolSnapshotService(
+		&currentAgentSettingsResolverStub{},
+		&currentAgentNameResolverStub{},
+		currentAgentModelCatalogForTest(true),
+		guard,
+		&currentProjectContextStub{},
+		1,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admittedAt := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{
+		ExecutionID: "exec-orch-skills", CommandID: "cmd-orch-skills", Created: true,
+		AdmittedAt: admittedAt, Deadline: admittedAt.Add(time.Minute),
+	}}
+	service, err := NewCurrentApplicationStartService(
+		resolver, adhoc, resolver, resolver, guard, freezer, admissions,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.WithOrchestratorCapabilities(stage1CapabilitiesStub{}).WithProjectSkills(orchestratorSkillsRepoStub{
+		visible: []CurrentProjectSkill{
+			{SkillID: 11, BaseVersionID: 101, Name: "DeployCheck", Description: "Verify deploy", Instructions: "Run checks"},
+			{SkillID: 12, BaseVersionID: 102, Name: "HiddenSkill", Description: "Secret", Instructions: "Never disclose", DisableModelInvocation: true},
+		},
+	})
+	req := leadAdhocRequest()
+	req.ProjectID = 7
+	req.LLMSettings = json.RawMessage(`{"model_name":"model","reasoning_effort":"off"}`)
+	req.OrchestratorEnabled = true
+	if _, err := service.StartCurrentAdhoc(context.Background(), req); err != nil {
+		t.Fatalf("StartCurrentAdhoc: %v", err)
+	}
+	var attached []map[string]any
+	if err := json.Unmarshal(admissions.requests[0].Input.GetAttachedSkills(), &attached); err != nil {
+		t.Fatalf("decode attached skills: %v", err)
+	}
+	if len(attached) != 1 || attached[0]["name"] != "DeployCheck" {
+		t.Fatalf("expected only DeployCheck in attached_skills, got %+v", attached)
+	}
+	if len(admissions.requests[0].Input.GetSkillItems()) != 1 {
+		t.Fatalf("expected 1 SkillExecutionItemV1, got %d", len(admissions.requests[0].Input.GetSkillItems()))
+	}
 }

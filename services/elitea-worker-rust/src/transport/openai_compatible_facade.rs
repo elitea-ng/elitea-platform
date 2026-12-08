@@ -30,6 +30,7 @@ use elitea_llm_wire::openai::{
     parse_strict_chunk,
 };
 use elitea_llm_wire::refusal::{BudgetScope, Detail, MessageShapes, Refusal};
+use elitea_llm_wire::responses::{ResponsesChunk, ResponsesChunkError, parse_responses_event};
 use elitea_llm_wire::sse::{SseDialect, SseError, SseLimits, SseOptions, SseSplitter};
 use elitea_llm_wire::thinking::{ReasoningControl, StepThinking, Thinking};
 use elitea_llm_wire::tool_calls::{
@@ -693,53 +694,90 @@ impl Llm for EliteaOpenAiCompatibleModel {
             error_code = tracing::field::Empty,
             retryable = tracing::field::Empty,
         );
-        let result: Result<LlmResponseStream, AdkError> = async {
-            log_model_request_started(
-                &self.invocation.model_name,
-                stream,
-                turn,
-                request.tools.len(),
-            );
-            let allowed_tools = request.tools.keys().cloned().collect();
-            let body = build_request_body(&request, stream, &self.invocation, &self.config)
-                .map_err(super::model_text::not_sent)?;
-            let request = build_http_request(
-                body,
-                self.billing_project_id,
-                self.token.as_str(),
-                self.execution_id.as_str(),
+        let result: Result<LlmResponseStream, AdkError> = self
+            .dispatch_request(request, stream, turn)
+            .instrument(span.clone())
+            .await;
+        record_model_request_outcome(&span, &result);
+        result
+    }
+}
+
+impl EliteaOpenAiCompatibleModel {
+    async fn dispatch_request(
+        &self,
+        request: LlmRequest,
+        stream: bool,
+        turn: u32,
+    ) -> Result<LlmResponseStream, AdkError> {
+        log_model_request_started(
+            &self.invocation.model_name,
+            stream,
+            turn,
+            request.tools.len(),
+        );
+        let allowed_tools = request.tools.keys().cloned().collect();
+        let use_responses = should_use_responses_api(&self.invocation, &request);
+        let route = if use_responses {
+            elitea_llm_wire::route::RESPONSES_ROUTE
+        } else {
+            MODEL_ROUTE
+        };
+        let body = build_request_body(
+            &request,
+            stream,
+            &self.invocation,
+            &self.config,
+            use_responses,
+        )
+        .map_err(super::model_text::not_sent)?;
+        let http_request = build_http_request(
+            route,
+            body,
+            self.billing_project_id,
+            self.token.as_str(),
+            self.execution_id.as_str(),
+        )
+        .map_err(super::model_text::not_sent)?;
+        let response = timeout(
+            self.config.response_header_timeout,
+            self.transport.post(http_request),
+        )
+        .await
+        .map_err(|_| {
+            model_error(
+                ErrorCategory::Timeout,
+                "model_gateway.response_header_timeout",
+                "the model gateway response header timed out",
             )
-            .map_err(super::model_text::not_sent)?;
-            let response = timeout(
-                self.config.response_header_timeout,
-                self.transport.post(request),
+        })?
+        .map_err(|_| {
+            model_error(
+                ErrorCategory::Unavailable,
+                "model_gateway.transport",
+                "the model gateway transport is unavailable",
             )
-            .await
-            .map_err(|_| {
-                model_error(
-                    ErrorCategory::Timeout,
-                    "model_gateway.response_header_timeout",
-                    "the model gateway response header timed out",
-                )
-            })?
-            .map_err(|_| {
-                model_error(
-                    ErrorCategory::Unavailable,
-                    "model_gateway.transport",
-                    "the model gateway transport is unavailable",
-                )
-            })?;
-            if response.status() == StatusCode::PAYMENT_REQUIRED
-                && response.version() == Version::HTTP_2
-            {
-                return Err(budget_refusal(response, self.config.response_header_timeout).await);
-            }
-            if is_generic_rejection(response.status()) && response.version() == Version::HTTP_2 {
-                return Err(
-                    rejection_with_detail(response, self.config.response_header_timeout).await,
-                );
-            }
-            validate_response_head(&response)?;
+        })?;
+        if response.status() == StatusCode::PAYMENT_REQUIRED
+            && response.version() == Version::HTTP_2
+        {
+            return Err(budget_refusal(response, self.config.response_header_timeout).await);
+        }
+        if is_generic_rejection(response.status()) && response.version() == Version::HTTP_2 {
+            return Err(rejection_with_detail(response, self.config.response_header_timeout).await);
+        }
+        validate_response_head(&response)?;
+        if use_responses {
+            Ok(responses_response_stream(
+                response,
+                self.config.stream_idle_timeout,
+                self.config.max_sse_event_bytes,
+                self.config.max_stream_bytes,
+                self.config.max_sse_events,
+                allowed_tools,
+                self.completion.clone(),
+            ))
+        } else {
             Ok(model_response_stream(
                 response,
                 self.config.stream_idle_timeout,
@@ -750,10 +788,6 @@ impl Llm for EliteaOpenAiCompatibleModel {
                 self.completion.clone(),
             ))
         }
-        .instrument(span.clone())
-        .await;
-        record_model_request_outcome(&span, &result);
-        result
     }
 }
 
@@ -816,13 +850,57 @@ pub(super) fn validate_invocation(
     Ok(())
 }
 
+fn strip_provider_namespace(lower: &str) -> &str {
+    let after_slash = lower.rsplit('/').next().unwrap_or(lower);
+    // Strip dot-delimited provider/region routing prefixes such as
+    // `global.openai.gpt-6-luna` or `azure.gpt-5.4` while preserving version
+    // dots in the model name (`gpt-5.4`).
+    for prefix in ["gpt-5", "gpt-6", "o1", "o3", "o4"] {
+        let dotted = format!(".{prefix}");
+        if let Some(pos) = after_slash.find(&dotted) {
+            return &after_slash[pos + 1..];
+        }
+    }
+    after_slash
+}
+
+fn is_openai_responses_reasoning_model(model_name: &str) -> bool {
+    let lower = model_name.trim().to_ascii_lowercase();
+    let base = strip_provider_namespace(&lower);
+    if base.contains("gpt-5-chat") || base.contains("gpt-6-chat") {
+        return false;
+    }
+    base.starts_with("gpt-5")
+        || base.starts_with("gpt-6")
+        || base.starts_with("o1")
+        || base.starts_with("o3")
+        || base.starts_with("o4")
+}
+
+fn should_use_responses_api(invocation: &ModelFacadeInvocation, _request: &LlmRequest) -> bool {
+    is_openai_responses_reasoning_model(&invocation.model_name)
+        && !matches!(
+            invocation.reasoning_effort,
+            None | Some(ModelReasoningEffort::None)
+        )
+        && !matches!(
+            invocation.reasoning_control(false),
+            ReasoningControl::FixedOff | ReasoningControl::Toggle
+        )
+}
+
 fn build_request_body(
     request: &LlmRequest,
     stream: bool,
     invocation: &ModelFacadeInvocation,
     config: &ModelGatewayConfig,
+    use_responses: bool,
 ) -> Result<Bytes, AdkError> {
-    let encoded = encode_request_body(request, stream, invocation)?;
+    let encoded = if use_responses {
+        encode_responses_request_body(request, stream, invocation)?
+    } else {
+        encode_request_body(request, stream, invocation)?
+    };
     if encoded.len() > config.max_request_bytes {
         return Err(model_error(
             ErrorCategory::InvalidInput,
@@ -1485,6 +1563,7 @@ fn invalid_llm_request() -> AdkError {
 }
 
 fn build_http_request(
+    route: &str,
     body: Bytes,
     billing_project_id: u64,
     token: &str,
@@ -1493,7 +1572,7 @@ fn build_http_request(
     let body_length = body.len();
     let mut request = Request::builder()
         .method(Method::POST)
-        .uri(MODEL_ROUTE)
+        .uri(route)
         .version(Version::HTTP_2)
         .body(Body::new(Full::new(body)))
         .map_err(|_| invalid_llm_request())?;
@@ -2201,6 +2280,673 @@ impl OpenAiStreamState {
         terminal.usage_metadata = self.usage.take();
         Ok((terminal, self.completed_text.take()))
     }
+}
+
+fn encode_responses_request_body(
+    request: &LlmRequest,
+    stream: bool,
+    invocation: &ModelFacadeInvocation,
+) -> Result<Vec<u8>, AdkError> {
+    let contents = validate_llm_request(request, stream, invocation)?;
+    let instructions = leading_system_text(
+        invocation.preamble.as_deref(),
+        &invocation.system_instruction,
+        contents,
+    )?;
+    let mut input = Vec::new();
+    for content in contents {
+        if content.role == "system" {
+            continue;
+        }
+        // Strip historical thinking blocks before encoding Responses input so
+        // earlier reasoning summaries never bloat subsequent turns.
+        let Some(clean) = without_thinking(content) else {
+            continue;
+        };
+        append_responses_input(&clean, &mut input)?;
+    }
+
+    let mut body = serde_json::Map::new();
+    body.insert(
+        "model".to_owned(),
+        serde_json::Value::String(invocation.model_name.clone()),
+    );
+    if !instructions.is_empty() {
+        body.insert(
+            "instructions".to_owned(),
+            serde_json::Value::String(instructions),
+        );
+    }
+    body.insert("input".to_owned(), serde_json::Value::Array(input));
+    body.insert("stream".to_owned(), serde_json::Value::Bool(stream));
+
+    if !request.tools.is_empty() {
+        body.insert(
+            "tools".to_owned(),
+            responses_tools(
+                &request.tools,
+                SchemaProfile::for_model(&invocation.model_name),
+            )?,
+        );
+    }
+
+    insert_responses_generation_options(&mut body, request, invocation);
+    serde_json::to_vec(&serde_json::Value::Object(body)).map_err(|_| invalid_llm_request())
+}
+
+fn insert_responses_generation_options(
+    body: &mut serde_json::Map<String, serde_json::Value>,
+    request: &LlmRequest,
+    invocation: &ModelFacadeInvocation,
+) {
+    let auto_budget = invocation
+        .context_budget
+        .filter(|_| invocation.max_tokens.is_none());
+    if let Some(max_tokens) = invocation
+        .max_tokens
+        .or_else(|| auto_budget.map(|budget| budget.limits.max_output_tokens))
+    {
+        body.insert(
+            "max_output_tokens".to_owned(),
+            serde_json::Value::Number(serde_json::Number::from(max_tokens)),
+        );
+    }
+
+    let control = invocation.reasoning_control(false);
+    if let Some(temperature) = invocation.temperature
+        && !invocation.temperature_conflicts(control)
+    {
+        body.insert("temperature".to_owned(), serde_json::json!(temperature));
+    }
+
+    // On /llm/v1/responses GPT-5.x / o-series support thinking beside tools
+    // with `summary: "auto"`, so Chat-Completions-only `off_with_tools` is lifted.
+    let responses_reasoning = invocation.reasoning.map(|r| r.with_off_with_tools(false));
+    let step = crate::agents::thinking::step_for_request(
+        invocation
+            .reasoning_effort
+            .map(ModelReasoningEffort::thinking),
+        responses_reasoning,
+        request,
+    );
+    match step {
+        Some(StepThinking::On(level)) => {
+            body.insert(
+                "reasoning".to_owned(),
+                serde_json::json!({
+                    "effort": level.as_str(),
+                    "summary": "auto",
+                }),
+            );
+        }
+        Some(StepThinking::Off) => {
+            body.insert(
+                "reasoning".to_owned(),
+                serde_json::json!({
+                    "effort": "none",
+                }),
+            );
+        }
+        None => {}
+    }
+
+    if let Some(schema) = invocation.response_schema.as_ref() {
+        body.insert(
+            "text".to_owned(),
+            serde_json::json!({
+                "format": {
+                    "type": "json_schema",
+                    "name": "response",
+                    "strict": true,
+                    "schema": response_format_schema(schema),
+                }
+            }),
+        );
+    }
+}
+
+fn append_responses_input(
+    content: &Content,
+    input: &mut Vec<serde_json::Value>,
+) -> Result<(), AdkError> {
+    match content.role.as_str() {
+        "user" => {
+            let parts = content
+                .parts
+                .iter()
+                .map(|part| match part {
+                    Part::Text { text } => Ok(serde_json::json!({
+                        "type": "input_text",
+                        "text": text,
+                    })),
+                    Part::InlineData {
+                        mime_type, data, ..
+                    } if valid_inline_image(mime_type, data) => {
+                        let encoded = BASE64_STANDARD.encode(data);
+                        Ok(serde_json::json!({
+                            "type": "input_image",
+                            "image_url": format!("data:{mime_type};base64,{encoded}"),
+                        }))
+                    }
+                    _ => Err(invalid_llm_request()),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            input.push(serde_json::json!({
+                "type": "message",
+                "role": "user",
+                "content": parts,
+            }));
+        }
+        "model" | "assistant" => {
+            let mut text = String::new();
+            let mut calls = Vec::new();
+            for part in &content.parts {
+                match part {
+                    Part::Text { text: value } => text.push_str(value),
+                    Part::Thinking { .. } => {}
+                    Part::FunctionCall {
+                        name,
+                        args,
+                        id: Some(id),
+                        ..
+                    } => {
+                        calls.push(serde_json::json!({
+                            "type": "function_call",
+                            "call_id": id,
+                            "name": name,
+                            "arguments": serde_json::to_string(args).map_err(|_| invalid_llm_request())?,
+                        }));
+                    }
+                    _ => return Err(invalid_llm_request()),
+                }
+            }
+            if !text.is_empty() {
+                input.push(serde_json::json!({
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [{
+                        "type": "output_text",
+                        "text": text,
+                    }],
+                }));
+            }
+            input.extend(calls);
+        }
+        "function" | "tool" => {
+            for part in &content.parts {
+                match part {
+                    Part::FunctionResponse {
+                        function_response,
+                        id: Some(id),
+                        annotations,
+                    } => {
+                        let result = serde_json::to_string(&function_response.response)
+                            .map_err(|_| invalid_llm_request())?;
+                        let wrapped = super::tool_envelope::tool_result_envelope(
+                            &function_response.name,
+                            &result,
+                            annotations.as_ref(),
+                        );
+                        input.push(serde_json::json!({
+                            "type": "function_call_output",
+                            "call_id": id,
+                            "output": wrapped,
+                        }));
+                    }
+                    Part::Text { text } => {
+                        input.push(serde_json::json!({
+                            "type": "function_call_output",
+                            "call_id": "elitea-skipped-internal-tools",
+                            "output": text,
+                        }));
+                    }
+                    _ => return Err(invalid_llm_request()),
+                }
+            }
+        }
+        _ => return Err(invalid_llm_request()),
+    }
+    Ok(())
+}
+
+fn responses_tools(
+    tools: &std::collections::HashMap<String, serde_json::Value>,
+    profile: SchemaProfile,
+) -> Result<serde_json::Value, AdkError> {
+    let mut names = tools.keys().collect::<Vec<_>>();
+    names.sort_unstable();
+    let values = names
+        .into_iter()
+        .map(|name| {
+            let declaration = tools
+                .get(name)
+                .and_then(serde_json::Value::as_object)
+                .ok_or_else(invalid_llm_request)?;
+            let mut tool = serde_json::Map::new();
+            tool.insert(
+                "type".to_owned(),
+                serde_json::Value::String("function".to_owned()),
+            );
+            tool.insert("name".to_owned(), serde_json::Value::String(name.clone()));
+            if let Some(description) = declaration.get("description") {
+                tool.insert("description".to_owned(), description.clone());
+            }
+            tool.insert(
+                "parameters".to_owned(),
+                normalize_tool_schema(
+                    declaration
+                        .get("parameters")
+                        .unwrap_or(&serde_json::Value::Null),
+                    profile,
+                ),
+            );
+            Ok(serde_json::Value::Object(tool))
+        })
+        .collect::<Result<Vec<_>, AdkError>>()?;
+    Ok(serde_json::Value::Array(values))
+}
+
+struct ResponsesToolCallBuf {
+    call_id: String,
+    name: String,
+    arguments: String,
+    saw_delta: bool,
+}
+
+struct ResponsesStreamState {
+    allowed_tools: std::collections::HashSet<String>,
+    tool_calls: std::collections::BTreeMap<usize, ResponsesToolCallBuf>,
+    accumulated_text: String,
+    semantic_bytes: usize,
+    emitted: bool,
+    usage: Option<adk_rust::UsageMetadata>,
+    terminal: Option<LlmResponse>,
+    completed_text: Option<String>,
+}
+
+impl ResponsesStreamState {
+    fn new(allowed_tools: std::collections::HashSet<String>) -> Self {
+        Self {
+            allowed_tools,
+            tool_calls: std::collections::BTreeMap::new(),
+            accumulated_text: String::new(),
+            semantic_bytes: 0,
+            emitted: false,
+            usage: None,
+            terminal: None,
+            completed_text: None,
+        }
+    }
+
+    fn is_terminal(&self) -> bool {
+        self.terminal.is_some()
+    }
+
+    fn add_semantic_bytes(&mut self, bytes: usize) -> Result<(), AdkError> {
+        self.semantic_bytes = self
+            .semantic_bytes
+            .checked_add(bytes)
+            .ok_or_else(model_output_too_large)?;
+        if self.semantic_bytes > MAX_COMPLETION_BYTES {
+            return Err(model_output_too_large());
+        }
+        Ok(())
+    }
+
+    fn apply(&mut self, chunk: ResponsesChunk) -> Result<Option<LlmResponse>, AdkError> {
+        match chunk {
+            ResponsesChunk::Done | ResponsesChunk::Ignore => Ok(None),
+            ResponsesChunk::ReasoningDelta(delta) => self.apply_reasoning_delta(delta),
+            ResponsesChunk::TextDelta(delta) => self.apply_text_delta(delta),
+            ResponsesChunk::FunctionCallAdded {
+                output_index,
+                call_id,
+                name,
+                arguments,
+            } => self.apply_function_call_added(output_index, call_id, name, arguments),
+            ResponsesChunk::FunctionCallArgumentsDelta {
+                output_index,
+                delta,
+            } => self.apply_function_call_delta(output_index, &delta),
+            ResponsesChunk::FunctionCallArgumentsDone {
+                output_index,
+                arguments,
+            } => self.apply_function_call_args_done(output_index, arguments),
+            ResponsesChunk::FunctionCallDone {
+                output_index,
+                call_id,
+                name,
+                arguments,
+            } => self.apply_function_call_done(output_index, call_id, name, arguments),
+            ResponsesChunk::Terminal {
+                incomplete_reason,
+                usage,
+            } => self.apply_terminal(incomplete_reason.is_some(), usage),
+        }
+    }
+
+    fn apply_reasoning_delta(&mut self, delta: String) -> Result<Option<LlmResponse>, AdkError> {
+        if delta.is_empty() {
+            return Ok(None);
+        }
+        self.add_semantic_bytes(delta.len())?;
+        self.emitted = true;
+        Ok(Some(LlmResponse {
+            content: Some(Content {
+                role: "model".to_owned(),
+                parts: vec![Part::Thinking {
+                    thinking: delta,
+                    signature: None,
+                }],
+            }),
+            partial: true,
+            turn_complete: false,
+            ..LlmResponse::default()
+        }))
+    }
+
+    fn apply_text_delta(&mut self, delta: String) -> Result<Option<LlmResponse>, AdkError> {
+        if delta.is_empty() {
+            return Ok(None);
+        }
+        self.add_semantic_bytes(delta.len())?;
+        self.accumulated_text.push_str(&delta);
+        self.emitted = true;
+        Ok(Some(LlmResponse {
+            content: Some(Content {
+                role: "model".to_owned(),
+                parts: vec![Part::Text { text: delta }],
+            }),
+            partial: true,
+            turn_complete: false,
+            ..LlmResponse::default()
+        }))
+    }
+
+    fn apply_function_call_added(
+        &mut self,
+        output_index: usize,
+        call_id: String,
+        name: String,
+        arguments: String,
+    ) -> Result<Option<LlmResponse>, AdkError> {
+        if !self.tool_calls.contains_key(&output_index)
+            && self.tool_calls.len() >= TOOL_CALL_LIMITS.max_calls
+        {
+            return Err(model_output_too_large());
+        }
+        if call_id.len() > TOOL_CALL_LIMITS.max_id_bytes
+            || name.len() > TOOL_CALL_LIMITS.max_name_bytes
+            || arguments.len() > TOOL_CALL_LIMITS.max_argument_bytes
+        {
+            return Err(model_output_too_large());
+        }
+        self.add_semantic_bytes(arguments.len())?;
+        self.tool_calls.insert(
+            output_index,
+            ResponsesToolCallBuf {
+                call_id,
+                name,
+                arguments,
+                saw_delta: false,
+            },
+        );
+        Ok(None)
+    }
+
+    fn apply_function_call_delta(
+        &mut self,
+        output_index: usize,
+        delta: &str,
+    ) -> Result<Option<LlmResponse>, AdkError> {
+        let Some(entry) = self.tool_calls.get(&output_index) else {
+            return Err(invalid_sse());
+        };
+        if entry.arguments.len().saturating_add(delta.len()) > TOOL_CALL_LIMITS.max_argument_bytes {
+            return Err(model_output_too_large());
+        }
+        self.add_semantic_bytes(delta.len())?;
+        let entry = self
+            .tool_calls
+            .get_mut(&output_index)
+            .ok_or_else(invalid_sse)?;
+        entry.arguments.push_str(delta);
+        entry.saw_delta = true;
+        Ok(None)
+    }
+
+    fn apply_function_call_args_done(
+        &mut self,
+        output_index: usize,
+        arguments: String,
+    ) -> Result<Option<LlmResponse>, AdkError> {
+        let Some(entry) = self.tool_calls.get(&output_index) else {
+            return Err(invalid_sse());
+        };
+        if arguments.len() > TOOL_CALL_LIMITS.max_argument_bytes {
+            return Err(model_output_too_large());
+        }
+        if !entry.saw_delta && entry.arguments.is_empty() {
+            self.add_semantic_bytes(arguments.len())?;
+            if let Some(entry) = self.tool_calls.get_mut(&output_index) {
+                entry.arguments = arguments;
+            }
+        }
+        Ok(None)
+    }
+
+    fn apply_function_call_done(
+        &mut self,
+        output_index: usize,
+        call_id: String,
+        name: String,
+        arguments: String,
+    ) -> Result<Option<LlmResponse>, AdkError> {
+        if call_id.len() > TOOL_CALL_LIMITS.max_id_bytes
+            || name.len() > TOOL_CALL_LIMITS.max_name_bytes
+            || arguments.len() > TOOL_CALL_LIMITS.max_argument_bytes
+        {
+            return Err(model_output_too_large());
+        }
+        if let Some(entry) = self.tool_calls.get(&output_index) {
+            if !entry.saw_delta && entry.arguments.is_empty() && !arguments.is_empty() {
+                self.add_semantic_bytes(arguments.len())?;
+                if let Some(entry) = self.tool_calls.get_mut(&output_index) {
+                    entry.arguments = arguments;
+                }
+            }
+        } else {
+            if self.tool_calls.len() >= TOOL_CALL_LIMITS.max_calls {
+                return Err(model_output_too_large());
+            }
+            self.add_semantic_bytes(arguments.len())?;
+            self.tool_calls.insert(
+                output_index,
+                ResponsesToolCallBuf {
+                    call_id,
+                    name,
+                    arguments,
+                    saw_delta: false,
+                },
+            );
+        }
+        Ok(None)
+    }
+
+    fn apply_terminal(
+        &mut self,
+        incomplete: bool,
+        usage: Option<elitea_llm_wire::openai::Usage>,
+    ) -> Result<Option<LlmResponse>, AdkError> {
+        if let Some(usage) = usage.and_then(adk_usage) {
+            self.usage = Some(usage);
+        }
+        let (mut parts, rejected) = self.finish_tool_calls()?;
+        let has_tool_calls = !parts.is_empty();
+        if let Some(rejected_name) = rejected
+            && !has_tool_calls
+        {
+            let note = super::model_facade::unadmitted_tool_note(
+                &rejected_name,
+                !self.accumulated_text.is_empty(),
+            );
+            self.add_semantic_bytes(note.len())?;
+            self.accumulated_text.push_str(&note);
+            parts.push(Part::Text { text: note });
+        }
+        let finish_reason = if incomplete {
+            FinishReason::MaxTokens
+        } else {
+            FinishReason::Stop
+        };
+        let completed_text = std::mem::take(&mut self.accumulated_text);
+        self.completed_text = (!has_tool_calls).then_some(completed_text);
+        self.terminal = Some(LlmResponse {
+            content: (!parts.is_empty()).then_some(Content {
+                role: "model".to_owned(),
+                parts,
+            }),
+            finish_reason: Some(finish_reason),
+            partial: false,
+            turn_complete: !has_tool_calls,
+            ..LlmResponse::default()
+        });
+        Ok(None)
+    }
+
+    fn finish_tool_calls(&mut self) -> Result<(Vec<Part>, Option<String>), AdkError> {
+        let map = std::mem::take(&mut self.tool_calls);
+        let mut seen_ids = std::collections::HashSet::with_capacity(map.len());
+        let mut calls = Vec::new();
+        let mut rejected = None;
+        for (_, buf) in map {
+            if !seen_ids.insert(buf.call_id.clone()) {
+                return Err(invalid_sse());
+            }
+            if !self.allowed_tools.contains(&buf.name) {
+                if !self.emitted {
+                    tracing::warn!(
+                        event = "model_tool_not_admitted",
+                        tool_name = %super::model_facade::noted_tool_name(&buf.name),
+                        "refused a model tool call outside the admitted toolset"
+                    );
+                    return Err(model_error(
+                        ErrorCategory::Unsupported,
+                        super::model_facade::TOOL_NOT_ADMITTED_CODE,
+                        "the model requested a tool outside the admitted toolset",
+                    ));
+                }
+                tracing::warn!(
+                    event = "model_tool_not_admitted_dropped",
+                    tool_name = %super::model_facade::noted_tool_name(&buf.name),
+                    "dropped a model tool call outside the admitted toolset after streamed output"
+                );
+                rejected.get_or_insert(buf.name);
+                continue;
+            }
+            let raw_args = if buf.arguments.trim().is_empty() {
+                "{}"
+            } else {
+                buf.arguments.as_str()
+            };
+            let args: serde_json::Value =
+                serde_json::from_str(raw_args).map_err(|_| invalid_sse())?;
+            if !args.is_object() {
+                return Err(invalid_sse());
+            }
+            calls.push(Part::FunctionCall {
+                name: buf.name,
+                args,
+                id: Some(buf.call_id),
+                thought_signature: None,
+            });
+        }
+        Ok((calls, rejected))
+    }
+
+    fn finish(mut self) -> Result<(LlmResponse, Option<String>), AdkError> {
+        let mut terminal = self.terminal.take().ok_or_else(|| {
+            model_error(
+                ErrorCategory::Unavailable,
+                "model_gateway.incomplete_stream",
+                "the model gateway stream ended before completion",
+            )
+        })?;
+        terminal.usage_metadata = self.usage.take();
+        Ok((terminal, self.completed_text.take()))
+    }
+}
+
+fn responses_response_stream(
+    mut response: Response<Body>,
+    idle_timeout: Duration,
+    max_event_bytes: usize,
+    max_stream_bytes: usize,
+    max_events: usize,
+    allowed_tools: std::collections::HashSet<String>,
+    completion: Arc<Mutex<CompletionState>>,
+) -> LlmResponseStream {
+    Box::pin(try_stream! {
+        // /llm/v1/responses streams named `event: <type>` lines and ends on
+        // `response.completed` / `response.incomplete` (without `[DONE]`).
+        let mut parser = gateway_sse_splitter(max_event_bytes, max_stream_bytes, max_events, false);
+        let mut state = ResponsesStreamState::new(allowed_tools);
+        let mut saw_done = false;
+        loop {
+            let chunk = next_response_chunk(&mut response, idle_timeout).await?;
+            let input_finished = chunk.is_none();
+            if let Some(chunk) = chunk {
+                parser.push(&chunk).map_err(sse_error)?;
+            } else {
+                parser.finish();
+            }
+            while let Some(event) = parser.next_event().map_err(sse_error)? {
+                let parsed = parse_responses_event(&event.data, TOOL_CALL_LIMITS.max_calls, MAX_USAGE_COUNT)
+                    .map_err(|error| match error {
+                        ResponsesChunkError::ProviderError => model_error(
+                            ErrorCategory::Unavailable,
+                            "model_gateway.provider_error",
+                            "the model provider reported an error",
+                        ),
+                        ResponsesChunkError::Malformed => invalid_sse(),
+                        ResponsesChunkError::TooManyToolCalls => model_output_too_large(),
+                    })?;
+                if matches!(parsed, ResponsesChunk::Done) {
+                    if saw_done || !state.is_terminal() {
+                        Err(model_error(
+                            ErrorCategory::Unavailable,
+                            "model_gateway.done_before_completion",
+                            "the model gateway ended before a completed response",
+                        ))?;
+                    }
+                    saw_done = true;
+                    continue;
+                }
+                if saw_done || state.is_terminal() {
+                    Err(model_error(
+                        ErrorCategory::Unavailable,
+                        "model_gateway.event_after_completion",
+                        "the model gateway emitted an event after completion",
+                    ))?;
+                }
+                if let Some(model_response) = state.apply(parsed)? {
+                    yield model_response;
+                }
+            }
+            if input_finished {
+                break;
+            }
+        }
+        let (terminal, completed_text) = state.finish()?;
+        if let Some(mut completed_text) = completed_text {
+            record_completion(
+                &mut completed_text,
+                &completion,
+                terminal.finish_reason == Some(FinishReason::MaxTokens),
+            )?;
+        }
+        yield terminal;
+    })
 }
 
 fn invalid_sse() -> AdkError {

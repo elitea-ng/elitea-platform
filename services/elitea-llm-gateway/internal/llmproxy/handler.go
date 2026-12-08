@@ -730,6 +730,7 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 		sc.cancel() // rejected before dispatch: nothing owns the context
 		return
 	}
+	applyChatThinkingSummaryDefaults(ctx, bifReq)
 	provider, model := providerModelFromChatReq(bifReq)
 	// The authored MCP allowlist judges the servers the caller named, before
 	// the budget gate: a refused request must not move a counter.
@@ -895,6 +896,7 @@ func (h *Handler) Responses(w http.ResponseWriter, r *http.Request) {
 		sc.cancel() // rejected before dispatch: nothing owns the context
 		return
 	}
+	applyResponsesThinkingSummaryDefaults(bifReq)
 	// FIX #3: enforce the budget gate before calling the provider (mirrors Messages).
 	provider, model := providerModelFromResponsesReq(bifReq)
 	// The authored MCP allowlist judges the tools[] entries of type "mcp".
@@ -999,6 +1001,7 @@ func (h *Handler) Messages(w http.ResponseWriter, r *http.Request) {
 		sc.cancel() // rejected before dispatch: nothing owns the context
 		return
 	}
+	applyResponsesThinkingSummaryDefaults(bifReq)
 	provider, model := providerModelFromResponsesReq(bifReq)
 	// The authored MCP allowlist judges the mcp_servers[] entries.
 	if !h.checkMCPAllowlist(w, ctx, raw, provider, model) {

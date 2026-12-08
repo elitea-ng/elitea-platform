@@ -98,6 +98,13 @@ struct Snapshot {
     argument_hint: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum SkillToolExposure {
+    #[default]
+    CatalogOnly,
+    Always,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct InstructionPlan {
     catalog: BTreeMap<String, Snapshot>,
@@ -106,6 +113,7 @@ pub struct InstructionPlan {
     resume: bool,
     allow_new_scope_on_resume: bool,
     pipeline_node: bool,
+    skill_tool_exposure: SkillToolExposure,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -360,12 +368,22 @@ impl InstructionPlan {
             .map(Snapshot::resolved)
     }
 
+    pub fn with_orchestrator_skills(mut self, enabled: bool) -> Self {
+        self.skill_tool_exposure = if enabled {
+            SkillToolExposure::Always
+        } else {
+            SkillToolExposure::CatalogOnly
+        };
+        self
+    }
+
     pub fn toolsets(&self) -> Vec<Arc<dyn Toolset>> {
-        if self.is_empty() && !self.resume {
+        let allow_empty_skill = self.skill_tool_exposure == SkillToolExposure::Always;
+        if self.is_empty() && !self.resume && !allow_empty_skill {
             return Vec::new();
         }
         let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
-        if self.resume || self.catalog.values().any(|s| s.kind == "skill") {
+        if self.resume || allow_empty_skill || self.catalog.values().any(|s| s.kind == "skill") {
             tools.push(Arc::new(InstructionTool { kind: "skill" }));
         }
         if self.resume || self.catalog.values().any(|s| s.kind == "project_context") {
@@ -677,7 +695,10 @@ impl Agent for InstructionAgent {
         let scope = instruction_scope(ctx.as_ref());
         let key = state_key(&scope);
         let stored = ctx.session().state().get(&key);
-        if stored.is_none() && self.plan.catalog.is_empty() {
+        if stored.is_none()
+            && self.plan.catalog.is_empty()
+            && self.plan.skill_tool_exposure != SkillToolExposure::Always
+        {
             return self.inner.run(ctx).await;
         }
         let state = self.plan.start(stored, scope)?;

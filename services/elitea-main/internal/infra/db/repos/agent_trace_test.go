@@ -782,6 +782,26 @@ func TestCurrentAgentTraceDisplayTargetAndFanoutPersistence(t *testing.T) {
 				wantTarget:  "agent #7",
 				wantAgentTp: "application",
 			},
+			{
+				name: "launch_capability_refusal_name_fallback",
+				entry: map[string]any{
+					"tool_name":   "launch_capability",
+					"tool_inputs": map[string]any{"kind": "agent", "id": 1, "task": "run"},
+					"tool_output": `{"admitted":false,"name":"w3a-saved-analyst","refusal_code":"DELEGATION_REFUSED"}`,
+				},
+				wantTarget:  "w3a-saved-analyst",
+				wantAgentTp: "application",
+			},
+			{
+				name: "launch_capability_refusal_entity_name_fallback",
+				entry: map[string]any{
+					"tool_name":   "launch_capability",
+					"tool_inputs": map[string]any{"kind": "pipeline", "id": 3, "task": "run"},
+					"tool_output": `{"admitted":false,"entity_name":"release-gate","refusal_code":"DELEGATION_REFUSED"}`,
+				},
+				wantTarget:  "release-gate",
+				wantAgentTp: "pipeline",
+			},
 		}
 
 		for _, tc := range cases {
@@ -890,5 +910,142 @@ func TestCurrentAgentThinkingStepFlagsHasThinking(t *testing.T) {
 	}
 	if flag, ok := withThought.attrs["has_thinking"].(bool); !ok || !flag {
 		t.Fatalf("reasoning thinking_step has_thinking = %#v, want true", withThought.attrs["has_thinking"])
+	}
+}
+
+func TestCurrentAgentToolErrorPreservesRedactedDescription(t *testing.T) {
+	started := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	rawErr := `request failed: Bearer sk-secret1234567890 against http://elitea-main:9446/internal/run with SELECT * FROM users WHERE id = 1
+Traceback (most recent call last):
+  File "app.py", line 42, in run
+    raise RuntimeError("boom")`
+	row, err := currentAgentToolCallToRow(9, currentAgentToolCall{
+		key: "call-err-1",
+		entry: map[string]any{
+			"tool_name":        "http_fetch",
+			"tool_run_id":      "call-err-1",
+			"run_id":           "call-err-1",
+			"finish_reason":    "error",
+			"error":            rawErr,
+			"tool_output":      `{"error":"` + strings.ReplaceAll(strings.ReplaceAll(rawErr, "\n", "\\n"), `"`, `\"`) + `","status":"error"}`,
+			"timestamp_start":  started.Format(time.RFC3339Nano),
+			"timestamp_finish": started.Add(time.Second).Format(time.RFC3339Nano),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !row.isError || row.toolOutput == nil {
+		t.Fatalf("expected error row with preserved toolOutput, got %#v", row)
+	}
+	out := *row.toolOutput
+	for _, secret := range []string{"sk-secret1234567890", "elitea-main:9446", "SELECT * FROM users", "File \"app.py\""} {
+		if strings.Contains(out, secret) {
+			t.Fatalf("toolOutput leaked sensitive detail %q: %s", secret, out)
+		}
+	}
+	for _, marker := range []string{"[REDACTED]", "[REDACTED_INTERNAL_URL]", "[REDACTED_SQL]", "[REDACTED_STACK_TRACE]"} {
+		if !strings.Contains(out, marker) {
+			t.Fatalf("toolOutput missing redaction marker %q: %s", marker, out)
+		}
+	}
+	// Fallback when worker only populated entry["error"] without tool_output.
+	fallbackRow, err := currentAgentToolCallToRow(9, currentAgentToolCall{
+		key: "call-err-2",
+		entry: map[string]any{
+			"tool_name":        "query_db",
+			"tool_run_id":      "call-err-2",
+			"run_id":           "call-err-2",
+			"finish_reason":    "error",
+			"error":            "connection refused to postgres://user:pass@localhost:5432/db",
+			"timestamp_start":  started.Format(time.RFC3339Nano),
+			"timestamp_finish": started.Add(time.Second).Format(time.RFC3339Nano),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fallbackRow.toolOutput == nil || strings.Contains(*fallbackRow.toolOutput, "user:pass@localhost") || !strings.Contains(*fallbackRow.toolOutput, "[REDACTED_DSN]") {
+		t.Fatalf("fallback error output invalid: %#v", fallbackRow.toolOutput)
+	}
+
+	// Reconstruct must keep redacted error summary instead of collapsing to bare "error".
+	_, _ = fallbackRow, row
+	tools, _ := reconstructCurrentAgentTrace([]currentAgentTraceRow{{
+		kind:         "tool_call",
+		runID:        "call-err-1",
+		toolName:     "http_fetch",
+		isError:      true,
+		toolOutput:   row.toolOutput,
+		finishReason: "error",
+	}})
+	if len(tools) != 1 {
+		t.Fatalf("expected 1 tool call, got %d", len(tools))
+	}
+	reconstructedErr, _ := tools[0].entry["error"].(string)
+	if reconstructedErr == "" || reconstructedErr == "error" {
+		t.Fatalf("reconstructed error collapsed: %q", reconstructedErr)
+	}
+}
+
+func TestCurrentAgentToolErrorRedactsBareJWTAndJSONKeyedSecrets(t *testing.T) {
+	started := time.Date(2026, 12, 7, 12, 5, 0, 0, time.UTC)
+	jwt := "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+	embedded := `upstream failed ` + jwt + ` payload={"api_key":"topsecret_val","access_token":"tok_abc123"}`
+	payload, err := json.Marshal(map[string]any{
+		"status":  "error",
+		"message": embedded,
+		"details": map[string]any{
+			"api_key":       "raw_api_key_sentinel",
+			"token":         "shorttok",
+			"Authorization": "custom_opaque_header",
+			"refresh_token": "refresh_sentinel_99",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := currentAgentToolCallToRow(9, currentAgentToolCall{
+		key: "call-err-jwt",
+		entry: map[string]any{
+			"tool_name":        "http_fetch",
+			"tool_run_id":      "call-err-jwt",
+			"run_id":           "call-err-jwt",
+			"finish_reason":    "error",
+			"error":            embedded,
+			"tool_output":      string(payload),
+			"timestamp_start":  started.Format(time.RFC3339Nano),
+			"timestamp_finish": started.Add(time.Second).Format(time.RFC3339Nano),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.toolOutput == nil {
+		t.Fatal("expected sanitized toolOutput")
+	}
+	out := *row.toolOutput
+	for _, sentinel := range []string{
+		jwt,
+		"topsecret_val",
+		"tok_abc123",
+		"raw_api_key_sentinel",
+		"shorttok",
+		"custom_opaque_header",
+		"refresh_sentinel_99",
+	} {
+		if strings.Contains(out, sentinel) {
+			t.Fatalf("toolOutput leaked sensitive detail %q: %s", sentinel, out)
+		}
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+		t.Fatalf("toolOutput invalid JSON: %v (%s)", err, out)
+	}
+	details, _ := parsed["details"].(map[string]any)
+	for _, key := range []string{"api_key", "token", "Authorization", "refresh_token"} {
+		if details[key] != "[REDACTED]" {
+			t.Fatalf("expected details[%q] to be [REDACTED], got %#v", key, details[key])
+		}
 	}
 }

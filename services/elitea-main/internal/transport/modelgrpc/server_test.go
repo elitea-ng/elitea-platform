@@ -92,7 +92,7 @@ func (g *fakeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.started <- struct{}{}
 		<-r.Context().Done()
 		g.cancelled <- struct{}{}
-	case r.URL.Path == "/llm/v1/chat/completions" || r.URL.Path == "/llm/v1/messages":
+	case r.URL.Path == "/llm/v1/chat/completions" || r.URL.Path == "/llm/v1/responses" || r.URL.Path == "/llm/v1/messages":
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)
 		for _, frame := range sseFrames {
@@ -677,5 +677,58 @@ func TestModelService_PreservesTraceContextThroughOtelMiddlewareWhilePublicIngre
 	router.ServeHTTP(httptest.NewRecorder(), publicReq)
 	if !seenSC.IsValid() || seenSC.TraceID().String() == wantTraceHex || seenSC.TraceState().Len() != 0 {
 		t.Fatalf("public HTTP request inherited forged trace context: (%s, %q)", seenSC.TraceID(), seenSC.TraceState().String())
+	}
+}
+
+func TestModelServiceResponsesStreamsSSE(t *testing.T) {
+	pki := grpcauthtest.NewPKI(t)
+	var seenPath string
+	var seenBody string
+	address := start(t, pki, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenPath = r.URL.Path
+		raw, _ := io.ReadAll(r.Body)
+		seenBody = string(raw)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "data: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"Plan\"}\n\n")
+		_, _ = io.WriteString(w, "data: [DONE]\n\n")
+	}))
+
+	ctx := bearer(context.Background(), goodToken)
+	stream, err := client(t, address, pki.ClientTLS(t, workerName)).Responses(ctx, &llmv1.ResponsesRequest{
+		Call: &llmv1.ModelCall{ProjectId: "7", ExecutionId: "exec-resp-1"},
+		Body: []byte(`{"model":"gpt-5.2","reasoning":{"effort":"medium","summary":"auto"}}`),
+	})
+	if err != nil {
+		t.Fatalf("Responses: %v", err)
+	}
+	var gotHead string
+	var gotData strings.Builder
+	for {
+		msg, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("stream.Recv: %v", err)
+		}
+		switch f := msg.Frame.(type) {
+		case *llmv1.ResponsesResponse_Head:
+			gotHead = f.Head.GetContentType()
+		case *llmv1.ResponsesResponse_Data:
+			gotData.Write(f.Data)
+		}
+	}
+	if seenPath != "/llm/v1/responses" {
+		t.Fatalf("seenPath = %q, want /llm/v1/responses", seenPath)
+	}
+	if !strings.Contains(seenBody, `"summary":"auto"`) {
+		t.Fatalf("seenBody = %q, missing summary:auto", seenBody)
+	}
+	if gotHead != "text/event-stream" {
+		t.Fatalf("head content_type = %q, want text/event-stream", gotHead)
+	}
+	if !strings.Contains(gotData.String(), "response.reasoning_summary_text.delta") {
+		t.Fatalf("streamed data = %q", gotData.String())
 	}
 }

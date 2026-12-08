@@ -179,7 +179,7 @@ fn spawn_schema() -> Value {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": MAX_CHILD_STEPS,
-                "description": "Most model steps it may take"
+                "description": "Most model steps it may take (optional; omit to use the default 30-step budget, and leave ample headroom if the child may use tools or skills)"
             },
             "profile": {
                 "type": "object",
@@ -378,6 +378,7 @@ impl SubAgentTool {
         &self,
         ctx: &dyn ToolContext,
         label: Option<String>,
+        brief: Option<String>,
         record: SpawnRecord,
     ) -> Result<ChildIdentity, Value> {
         let limits = self.registry.limits;
@@ -422,6 +423,7 @@ impl SubAgentTool {
                 .as_ref()
                 .map(|owner| owner.agent_id.clone()),
             record,
+            brief,
         })
     }
 
@@ -442,10 +444,12 @@ impl SubAgentTool {
             Ok(steps) => steps,
             Err(refusal) => return refusal,
         };
-        let identity = match self.identity(ctx, label, SpawnRecord::new(&profile, &brief)) {
-            Ok(identity) => identity,
-            Err(refusal) => return refusal,
-        };
+        let task_preview = bounded_task_brief(&task);
+        let identity =
+            match self.identity(ctx, label, task_preview, SpawnRecord::new(&profile, &brief)) {
+                Ok(identity) => identity,
+                Err(refusal) => return refusal,
+            };
         let ordinal = identity.ordinal;
         let (value, child) = self
             .start(Spawn {
@@ -588,7 +592,7 @@ impl SubAgentTool {
         }
     }
 
-    async fn wait(&self, args: &Value) -> Value {
+    async fn wait(&self, wait_call_id: &str, args: &Value) -> Value {
         let ids = match args.get("agent_ids") {
             // None named: every sub-agent still running, or (none running)
             // every one this turn started, so a spawn and a wait can share
@@ -654,7 +658,20 @@ impl SubAgentTool {
         // Every one settled, or the timeout: those still running say so.
         let all = futures::future::join_all(children.iter().map(Child::settled));
         let _ = tokio::time::timeout(Duration::from_secs(timeout), all).await;
-        json!({"results": children.iter().map(|child| child.report().to_value()).collect::<Vec<_>>()})
+        let results: Vec<Value> = children
+            .iter()
+            .map(|child| {
+                let mut value = child.report().to_value();
+                if let Some(pause) = child.pause() {
+                    self.registry
+                        .host
+                        .paused(child.identity(), &pause, wait_call_id);
+                    value["pause"] = pause.to_summary_value();
+                }
+                value
+            })
+            .collect();
+        json!({"results": results})
     }
 
     fn close(&self, args: &Value) -> Value {
@@ -770,8 +787,32 @@ impl Tool for SubAgentTool {
         Ok(match self.action {
             Action::Spawn => self.spawn(ctx.as_ref(), &args).await,
             Action::Send => self.send(&args),
-            Action::Wait => self.wait(&args).await,
+            Action::Wait => self.wait(ctx.function_call_id(), &args).await,
             Action::Close => self.close(&args),
         })
     }
+}
+
+const MAX_TASK_BRIEF_CHARS: usize = 600;
+
+fn bounded_task_brief(task: &str) -> Option<String> {
+    let trimmed = task.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut out = String::new();
+    for (count, ch) in trimmed
+        .chars()
+        .filter(|ch| !ch.is_control() || *ch == '\n' || *ch == '\t')
+        .enumerate()
+    {
+        if count == MAX_TASK_BRIEF_CHARS {
+            out.pop();
+            out.push('…');
+            break;
+        }
+        out.push(ch);
+    }
+    let cleaned = out.trim();
+    (!cleaned.is_empty()).then(|| cleaned.to_owned())
 }
