@@ -59,12 +59,15 @@ export function applyThinkingStep(action: ToolAction, step: ThinkingStep): ToolA
   const toolMeta: Record<string, unknown> = { ...existingMeta, ...hierarchy };
   if (stepModelName && !modelName) toolMeta['ls_model_name'] = stepModelName;
 
+  const hasThinking = typeof step.thinking === 'string' && step.thinking.trim().length > 0;
   const updated: Record<string, unknown> = {
     ...action,
     ...hierarchy,
     content: text,
     toolOutputs: text,
+    ...(step.timestamp_start ? { created_at: step.timestamp_start } : {}),
     ended_at: step.timestamp_finish,
+    ...(hasThinking || Boolean(step['thinking_chunk_v1']) || action['hasThinking'] === true ? { hasThinking: true } : {}),
     toolMeta,
   };
   // Only a real node name, never the model's own name echoed back.
@@ -80,8 +83,10 @@ export function applyThinkingStep(action: ToolAction, step: ThinkingStep): ToolA
  */
 export function isEmptyTransition(updated: ToolAction): boolean {
   const content = updated['content'];
+  const thinking = updated['thinking'];
   const hasText = typeof content === 'string' && content.trim().length > 0;
-  return !hasText && !updated.parent_agent_name;
+  const hasThinking = typeof thinking === 'string' && thinking.trim().length > 0;
+  return !hasText && !hasThinking && !updated.parent_agent_name;
 }
 
 /**

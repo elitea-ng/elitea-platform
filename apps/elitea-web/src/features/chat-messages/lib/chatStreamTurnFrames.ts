@@ -125,8 +125,8 @@ export function reduceTurnFrame(
     // The model started producing. No content yet; this only flips the spinner
     // for a message that may not exist until the first chunk arrives.
     case SocketMessageType.AgentLlmStart: {
-      if (index === -1) return [...history, createAssistantMessage(frame, context)];
-      return replaceAt(history, index, { isStreaming: true, isLoading: true });
+      if (index === -1) return [...history, { ...createAssistantMessage(frame, context), ...(frame.created_at ? { lastLlmStartAt: frame.created_at } : {}) }];
+      return replaceAt(history, index, { isStreaming: true, isLoading: true, ...(frame.created_at ? { lastLlmStartAt: frame.created_at } : {}) });
     }
 
     // The three chunk flavours are one behaviour: append the delta.
@@ -142,40 +142,21 @@ export function reduceTurnFrame(
       // a chunk a complete no-op — the spinner span and nothing ever appeared.
       const thinkingDelta = typeof frame.thinking === 'string' ? frame.thinking : '';
       if (!delta && !thinkingDelta) return history;
+      const chunkRunId = thinkingDelta ? frame.response_metadata?.tool_run_id : undefined;
       if (index === -1) {
         const created = createAssistantMessage(frame, context);
         const opened = applyReasoningDelta({
-          messageId: created.id,
-          content: '',
-          actions: [],
-          delta,
-          thinkingDelta,
-          createdAt: frame.created_at,
+          messageId: created.id, content: '', actions: [], delta, thinkingDelta,
+          createdAt: frame.created_at, actionId: chunkRunId,
         });
-        return [
-          ...history,
-          {
-            ...created,
-            content: opened.content,
-            ...(opened.actions.length > 0 ? { toolActions: opened.actions } : {}),
-          },
-        ];
+        return [...history, { ...created, content: opened.content, ...(opened.actions.length > 0 ? { toolActions: opened.actions } : {}) }];
       }
       const current = history[index];
       if (!current) return history;
-      // The delta is split before it reaches the bubble: a reasoning model
-      // streams its whole chain of thought inline, and the closing `</think>`
-      // survives into the persisted message (see `chatStreamReasoning.ts`).
-      // Only the answer half lands here; the monologue goes to the thinking
-      // row, which is where this surface already shows the model's work.
       const chunkActions = (current.toolActions ?? []) as readonly ToolAction[];
       const applied = applyReasoningDelta({
-        messageId: current.id,
-        content: current.content,
-        actions: chunkActions,
-        delta,
-        thinkingDelta,
-        createdAt: frame.created_at,
+        messageId: current.id, content: current.content, actions: chunkActions, delta, thinkingDelta,
+        createdAt: frame.created_at, actionId: chunkRunId, startedAt: current.lastLlmStartAt ?? frame.created_at,
       });
       return replaceAt(history, index, {
         content: applied.content,
@@ -224,11 +205,12 @@ export function reduceTurnFrame(
         const stepRunId = step.tool_run_id ?? step.message?.id?.replace('lc_run--', '');
         if (!stepRunId) continue;
         let target = next.find((action) => action.id === stepRunId);
-        if (!target && childOutput) {
-          // Child answer chunks do not create parent bubbles. A persisted
-          // child step must still become inspectable when its end frame arrives.
-          target = { id: stepRunId, type: TOOL_ACTION_TYPES.Llm,
-            status: ToolActionStatus.processing, ...hierarchy } as ToolAction;
+        const hasStepThinking = typeof step.thinking === 'string' && step.thinking.trim() !== '';
+        if (!target && (childOutput || hasStepThinking)) {
+          target = {
+            id: stepRunId, type: childOutput ? TOOL_ACTION_TYPES.Llm : 'thinking_step',
+            status: ToolActionStatus.processing, ...(childOutput ? hierarchy : { hasThinking: true, created_at: step.timestamp_start ?? current.lastLlmStartAt ?? frame.created_at }),
+          } as ToolAction;
           next = [...next, target];
         }
         if (!target) continue;
@@ -265,7 +247,7 @@ export function reduceTurnFrame(
       // The token stream is over, so a reasoning block still open here is never
       // going to close. `settleReasoning` hands its text back to an empty
       // bubble rather than leaving the answer hidden in a collapsed row.
-      const settled = settleReasoning(current.id, current.content, next);
+      const settled = settleReasoning(current.id, current.content, next, frame.created_at, frame.response_metadata?.tool_run_id);
       const unchanged = settled.actions === actions;
       return replaceAt(history, index, {
         isLoading: false,
@@ -361,7 +343,7 @@ export function reduceTurnFrame(
       const final = snapshot
         ? splitWholeResponse(current.id, frameText(frame, true), finishActions, frame.created_at)
         : { answer: current.content, actions: finishActions };
-      const settled = settleReasoning(current.id, final.answer, final.actions);
+      const settled = settleReasoning(current.id, final.answer, final.actions, frame.created_at);
       const threadId = threadIdOf(frame);
       const update = {
         isStreaming: false,

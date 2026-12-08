@@ -13,8 +13,8 @@
 import type { ReactElement } from 'react';
 
 import { Formik } from 'formik';
-import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import {
@@ -74,5 +74,32 @@ describe('MemorySummarization — disable gating', () => {
     expect(screen.getByLabelText(INSTRUCTIONS_LABEL)).toBeDisabled();
     expect(screen.getByLabelText(TARGET_TOKENS_LABEL)).toBeDisabled();
     expect(screen.getByLabelText(SWITCH_LABEL)).toBeDisabled();
+  });
+
+  it('calls onAutoSaveRequested when toggling automatic summarization or selecting a summary model', async () => {
+    const onAutoSaveRequested = vi.fn();
+    const values: SettingsProfileFormValues = {
+      ...serializeSettingsProfile(undefined),
+      context_enabled: true,
+      enable_summarization: false,
+    };
+    renderWithTheme(
+      (
+        <Formik<SettingsProfileFormValues> initialValues={values} onSubmit={() => undefined}>
+          <MemorySummarization
+            models={[{ name: 'gpt-6-luna', project_id: 1, display_name: 'GPT-6-luna' }]}
+            onAutoSaveRequested={onAutoSaveRequested}
+          />
+        </Formik>
+      ) as ReactElement,
+    );
+
+    fireEvent.click(screen.getByLabelText(SWITCH_LABEL));
+    expect(onAutoSaveRequested).toHaveBeenCalledTimes(1);
+
+    const select = await screen.findByRole('combobox');
+    fireEvent.mouseDown(select);
+    fireEvent.click(await screen.findByRole('option', { name: /GPT-6-luna/ }));
+    expect(onAutoSaveRequested).toHaveBeenCalledTimes(2);
   });
 });

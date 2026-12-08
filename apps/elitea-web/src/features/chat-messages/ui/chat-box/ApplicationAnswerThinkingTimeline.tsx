@@ -78,9 +78,14 @@ export function renderTimelineAction(
   return <ActionRow key={key} action={action} inSubAgent={inSubAgent} />;
 }
 
-export function isNonThinkingStep(draft: ToolActionDraft): boolean {
+export function isNonThinkingStep(draft: ToolActionDraft, hasFollowingWork = false): boolean {
   if (!isReasoningAction(draft)) return false;
   if (draft.isError || draft.status === 'error') return false;
+  if (hasFollowingWork) {
+    const hasText = typeof draft.content === 'string' && draft.content.trim() !== '';
+    const hasThink = typeof draft.thinking === 'string' && draft.thinking.trim() !== '';
+    if (draft.traceStepId !== undefined || hasText || hasThink) return false;
+  }
   if (draft['hasThinking'] === false) return true;
   if (draft.parent_agent_name || draft.parent_agent_call_id) return false;
   return (

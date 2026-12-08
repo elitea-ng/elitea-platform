@@ -10,9 +10,10 @@ export interface SummaryModelOption {
   readonly display_name?: string;
 }
 
-export function SummaryModelSelect({ models, disabled = false }: {
+export function SummaryModelSelect({ models, disabled = false, onAutoSaveRequested }: {
   readonly models: readonly SummaryModelOption[];
   readonly disabled?: boolean;
+  readonly onAutoSaveRequested?: (() => void) | undefined;
 }) {
   const { values, setFieldValue } = useFormikContext<Pick<SettingsProfileFormValues, 'summary_llm_settings'>>();
   const settings = values.summary_llm_settings;
@@ -40,6 +41,7 @@ export function SummaryModelSelect({ models, disabled = false }: {
         model_name: model?.name ?? '',
         model_project_id: model ? String(model.project_id) : null,
       });
+      onAutoSaveRequested?.();
     }}
   />;
 }

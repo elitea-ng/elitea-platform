@@ -24,7 +24,7 @@ import type { SubAgentTool } from '../sub-agent-section/subAgentIcon.helpers';
 import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 import { convertJsonToString } from '@/shared/lib/json';
 
-import { formatActionsDuration, isOrchestratorPlumbingAction } from '../../lib/stepCategory';
+import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from '../../lib/stepCategory';
 import { matchSubAgentLanesToActions } from '../../lib/subAgentAnchors';
 import { partitionActionsIntoBlocks } from '../../lib/subAgentGrouping';
 import type { PartitionedBlock, SubAgentGroupable } from '../../lib/subAgentGrouping';
@@ -241,24 +241,27 @@ export function ApplicationAnswerThinking({
     () => matchSubAgentLanesToActions(actions, subAgents),
     [actions, subAgents],
   );
-  const visibleActions = useMemo(
-    () =>
-      actions.filter((action) => {
-        if (matchedByAction.has(action)) return true;
-        const draft = asDraft(action);
-        return !isOrchestratorPlumbingAction(draft) && !isNonThinkingStep(draft);
-      }),
-    [actions, matchedByAction],
-  );
+  const { visibleActions, durationActions } = useMemo(() => {
+    const lastWorkIndex = actions.reduce(
+      (last, action, index) => (matchedByAction.has(action) || !isReasoningAction(asDraft(action)) ? index : last),
+      -1,
+    );
+    const hasFollowingWorkAt = (index: number): boolean => index < lastWorkIndex;
+    const visible = actions.filter((action, index) => {
+      if (matchedByAction.has(action)) return true;
+      const draft = asDraft(action);
+      return !isOrchestratorPlumbingAction(draft) && !isNonThinkingStep(draft, hasFollowingWorkAt(index));
+    });
+    const dur = (actions as readonly ToolActionDraft[]).filter(
+      (action, index) => !isNonThinkingStep(action, hasFollowingWorkAt(index)),
+    );
+    return { visibleActions: visible, durationActions: dur };
+  }, [actions, matchedByAction]);
   const blocks = useMemo(
     () => partitionActionsIntoBlocks(visibleActions, { deriveName: deriveActionName, deriveInstanceKey: deriveActionInstanceKey, classifyWrapper }),
     [visibleActions],
   );
   const decorated = useMemo(() => decorateSubBlocks(blocks, subAgentTypeByName), [blocks, subAgentTypeByName]);
-  const durationActions = useMemo(
-    () => (actions as readonly ToolActionDraft[]).filter((action) => !isNonThinkingStep(action)),
-    [actions],
-  );
   const duration = useMemo(
     () => formatActionsDuration(durationActions, isStreaming, liveNowMs),
     [durationActions, isStreaming, liveNowMs],

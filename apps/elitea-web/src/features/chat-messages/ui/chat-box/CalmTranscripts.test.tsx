@@ -1199,4 +1199,56 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     renderWithTheme(<ApplicationAnswerThinking isStreaming={false} actions={actions} />);
     expect(screen.getByRole('button', { name: /Worked for 1s/ })).toBeInTheDocument();
   });
+
+  it('keeps intermediate persisted pre-tool commentary visible on reload while still hiding trailing final-answer shells', async () => {
+    const user = userEvent.setup();
+    const actions = asActions([
+      {
+        id: 'trace-11',
+        traceStepId: 11,
+        traceMessageGroupId: 20,
+        type: 'thinking_step',
+        name: 'thinking_step',
+        status: 'complete',
+        hasThinking: false,
+        thinking: '',
+        content: "I'll validate the pipeline schema first.",
+        created_at: '2026-12-08T11:17:30Z',
+        timestamp: '2026-12-08T11:17:32Z',
+        ended_at: '2026-12-08T11:17:32Z',
+      },
+      {
+        id: 'tc-12',
+        type: 'tool',
+        name: 'validate_pipeline_yaml',
+        status: 'complete',
+        created_at: '2026-12-08T11:17:32Z',
+        timestamp: '2026-12-08T11:17:33Z',
+        ended_at: '2026-12-08T11:17:33Z',
+      },
+      {
+        id: 'trace-29',
+        traceStepId: 29,
+        traceMessageGroupId: 20,
+        type: 'thinking_step',
+        name: 'thinking_step',
+        status: 'complete',
+        hasThinking: false,
+        thinking: '',
+        content: 'The pipeline is saved.',
+        created_at: '2026-12-08T11:17:33Z',
+        timestamp: '2026-12-08T11:17:36Z',
+        ended_at: '2026-12-08T11:17:36Z',
+      },
+    ]);
+
+    renderWithTheme(<ApplicationAnswerThinking isStreaming={false} actions={actions} />);
+    await user.click(screen.getByRole('button', { name: /Worked for 3s/ }));
+    const bursts = screen.getAllByTestId('chat-thought-burst');
+    expect(bursts).toHaveLength(1);
+    await user.click(within(bursts[0]!).getByRole('button', { name: /Thought for 2s/ }));
+    expect(screen.getByTestId('chat-thought-burst-body')).toHaveTextContent(
+      "I'll validate the pipeline schema first.",
+    );
+  });
 });
