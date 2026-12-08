@@ -650,9 +650,10 @@ func (r *Reconciler) settle(inputs []Input, results []BatchResult) (ReconcileRou
 		if re.Reason == ReasonKeyMissing || re.Reason == ReasonSeverityOverrides {
 			return out, errReconcileMainFault
 		}
-		if re.Reason != ReasonCategoryDisabled {
-			// A switched-off category is the administrator's choice, raised
-			// when it was made; it is skipped without a log line per row.
+		if re.Reason != ReasonCategoryDisabled && re.Reason != ReasonStoreDisabled {
+			// A switched-off category or store is the administrator's or
+			// operator's choice, raised when it was made; it is skipped
+			// without a log line per row.
 			r.cfg.Logger.Warn("security signal reconcile: signal refused by ingest; skipped",
 				"event_id", inputs[n].EventID, "type", inputs[n].Type, "reason", re.Reason)
 		}

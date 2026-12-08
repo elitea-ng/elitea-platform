@@ -429,10 +429,10 @@ func (s *Sweeper) sweepOne(ctx context.Context, id int64, partition string, now,
 			row, _, err := s.ingester.IngestWithOutcome(ctx, tx, in)
 			var re *RejectError
 			switch {
-			case errors.As(err, &re) && (re.Reason == "type" || giveUp):
-				// The type left the registry, or ingest keeps refusing
-				// the summary: close the window with no summary (its row
-				// keeps the count).
+			case errors.As(err, &re) && (re.Reason == "type" || re.Reason == ReasonStoreDisabled || giveUp):
+				// The type left the registry, the store is switched off,
+				// or ingest keeps refusing the summary: close the window
+				// with no summary (its row keeps the count).
 				result = sweepClosedNoSummary
 			case err != nil:
 				return err

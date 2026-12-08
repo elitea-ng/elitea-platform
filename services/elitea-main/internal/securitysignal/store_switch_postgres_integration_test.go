@@ -1,0 +1,81 @@
+package securitysignal
+
+// The store switch (main.securitySignals.enabled, ADR-0058 decisions 2 and
+// 8, issue 3317) against a real migrated PostgreSQL: with it off a signal
+// that is not a floor type writes no ledger row and is counted as
+// rejected_store_disabled; a floor type (here the store_disabled signal the
+// start-up digest raises for the switch itself) is stored and mailed to the
+// security contact. Runs when ELITEA_TEST_DATABASE_URL is set.
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+)
+
+func TestStoreSwitchOffRefusesNonFloorAndKeepsFloorTypes(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	// The first start, with the switch on, records the configuration.
+	boot(t, NewIngester(IngesterConfig{Keys: testKeys()}), pool, baseBoot())
+
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), ContactMail: true, StoreDisabled: true})
+	in := validInput()
+	if IsFloorType(in.Type) {
+		t.Fatalf("%s is a floor type; the test needs one that is not", in.Type)
+	}
+	err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
+		_, err := ing.Ingest(context.Background(), tx, in)
+		return err
+	})
+	var re *RejectError
+	if !errors.As(err, &re) || re.Reason != ReasonStoreDisabled || !errors.Is(err, ErrStoreDisabled) {
+		t.Fatalf("a non-floor signal with the store off: %v, want refused %s", err, ReasonStoreDisabled)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.security_signals`); n != 0 {
+		t.Fatalf("%d ledger rows after a refused signal, want 0", n)
+	}
+	// The batch door refuses it the same way and fails nothing else.
+	err = pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
+		results, err := ing.IngestBatch(context.Background(), tx, []Input{validInput()})
+		if err != nil {
+			return err
+		}
+		return results[0].Err
+	})
+	if !errors.As(err, &re) || re.Reason != ReasonStoreDisabled {
+		t.Fatalf("a batched non-floor signal with the store off: %v, want refused %s", err, ReasonStoreDisabled)
+	}
+	dropped := scrapeSeries(t, writeText(t, ing.Metrics()))[MetricSignalsDropped]
+	if got := dropped[`reason="rejected_store_disabled"`]; got != 2 {
+		t.Fatalf("dropped{reason=rejected_store_disabled} = %v, want 2", got)
+	}
+
+	// The start with the switch off raises store_disabled, a floor type,
+	// through the same ingester: it is recorded and mailed.
+	res := boot(t, ing, pool, baseBoot().with(EnabledEnv, "false"))
+	if !res.StoreDisabled {
+		t.Fatalf("the store switch turned off: %+v", res)
+	}
+	var stored bool
+	for _, s := range signalsOf(t, pool, TypeControlDisabled) {
+		stored = stored || hasLabel(s, LabelChange+ChangeStoreDisabled)
+	}
+	if !stored {
+		t.Fatal("platform.control_disabled (store_disabled) was not recorded with the store off")
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.security_signals WHERE signal_type <> $1`, TypeControlDisabled); n != 0 {
+		t.Fatalf("%d ledger rows of other types, want 0", n)
+	}
+	mailer := &recordingContactMailer{}
+	d := &ContactMailDispatcher{DB: pool, Mailer: mailer}
+	if sent, failed, err := d.Dispatch(context.Background()); err != nil || sent == 0 || failed != 0 {
+		t.Fatalf("Dispatch = %d sent, %d failed, %v; want the floor-type mail", sent, failed, err)
+	}
+	for _, m := range mailer.sent {
+		if m.Type != TypeControlDisabled {
+			t.Fatalf("a mail for %s with the store off", m.Type)
+		}
+	}
+}

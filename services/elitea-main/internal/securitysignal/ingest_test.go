@@ -352,3 +352,28 @@ func TestOnlyAnApplicationTargetGetsTheRunsRelease(t *testing.T) {
 		t.Fatalf("producer release dropped: %+v %v", e.Target, err)
 	}
 }
+
+// The store switch off refuses a non-floor signal before any statement (the
+// recording transaction sees none) and counts it as rejected_store_disabled;
+// a floor type passes the switch.
+func TestStoreSwitchOffRefusesOnlyNonFloorTypes(t *testing.T) {
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), StoreDisabled: true})
+	tx := &recordingTx{}
+	_, err := ing.prepare(context.Background(), tx, validInput())
+	var re *RejectError
+	if !errors.As(err, &re) || re.Reason != ReasonStoreDisabled || !errors.Is(err, ErrRejected) {
+		t.Fatalf("a non-floor signal with the store off: %v, want refused %s", err, ReasonStoreDisabled)
+	}
+	if len(tx.calls) != 0 {
+		t.Fatalf("a refused signal ran statements: %v", tx.calls)
+	}
+	ing.countErr(context.Background(), err)
+	if got := scrapeSeries(t, writeText(t, ing.Metrics()))[MetricSignalsDropped][`reason="rejected_store_disabled"`]; got != 1 {
+		t.Fatalf("dropped{reason=rejected_store_disabled} = %v, want 1", got)
+	}
+	floor := validInput()
+	floor.Type = TypeControlDisabled
+	if _, err := ing.prepare(context.Background(), &recordingTx{}, floor); errors.As(err, &re) && re.Reason == ReasonStoreDisabled {
+		t.Fatalf("a floor type was refused for the store switch: %v", err)
+	}
+}
