@@ -5081,5 +5081,13 @@
   "skills.edit.shareSkillLink": "Compartilhar link do skill",
   "skills.form.publishMinimum": "Pelo menos {{min}} caracteres para publicar (atualmente {{current}}).",
   "skills.publish.tooShort": "{{field}} é curto demais para publicar: são necessários pelo menos {{min}} caracteres (atualmente {{current}}). Aumente o texto no editor, salve e publique novamente.",
-  "skills.try.untrustedListing": "Experimentar e Usar em um chat rodam o anúncio como não confiável, mesmo o seu: o modelo recebe o texto como dados citados. Para usá-lo como instruções, adicione-o ao seu projeto e confie na cópia."
+  "skills.try.untrustedListing": "Experimentar e Usar em um chat rodam o anúncio como não confiável, mesmo o seu: o modelo recebe o texto como dados citados. Para usá-lo como instruções, adicione-o ao seu projeto e confie na cópia.",
+  "artifacts.page.deleteFileTitle": "Excluir {{name}}?",
+  "artifacts.page.deleteFileDescription": "Isso removerá {{name}} permanentemente. Esta ação não pode ser desfeita.",
+  "artifacts.page.deleteFolderTitle": "Excluir a pasta {{name}}?",
+  "artifacts.page.deleteFolderDescription": "Isso removerá permanentemente a pasta {{name}} e todos os arquivos nela. Esta ação não pode ser desfeita.",
+  "artifacts.page.deleteManyTitle": "Excluir {{total}} itens?",
+  "artifacts.page.deleteManyDescription": "Isso removerá {{names}} permanentemente. Esta ação não pode ser desfeita.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "Isso removerá {{names}} permanentemente. As pastas são removidas com todos os seus arquivos. Esta ação não pode ser desfeita.",
+  "artifacts.page.deleteManyMore": "{{names}} e mais {{rest}}"
 }

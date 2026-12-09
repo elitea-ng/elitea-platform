@@ -8658,5 +8658,13 @@
   "skills.edit.shareSkillLink": "Share skill link",
   "skills.form.publishMinimum": "At least {{min}} characters to publish (currently {{current}}).",
   "skills.publish.tooShort": "{{field}} needs at least {{min}} characters to publish (currently {{current}}). Make it longer in the editor, save, and publish again.",
-  "skills.try.untrustedListing": "Try it and Use in a chat run the listing untrusted, even your own: the model gets its text as quoted data. To use it as instructions, add it to your project and trust the copy."
+  "skills.try.untrustedListing": "Try it and Use in a chat run the listing untrusted, even your own: the model gets its text as quoted data. To use it as instructions, add it to your project and trust the copy.",
+  "artifacts.page.deleteFileTitle": "Delete {{name}}?",
+  "artifacts.page.deleteFileDescription": "This will permanently remove {{name}}. This action cannot be undone.",
+  "artifacts.page.deleteFolderTitle": "Delete folder {{name}}?",
+  "artifacts.page.deleteFolderDescription": "This will permanently remove the folder {{name}} and all files in it. This action cannot be undone.",
+  "artifacts.page.deleteManyTitle": "Delete {{total}} items?",
+  "artifacts.page.deleteManyDescription": "This will permanently remove {{names}}. This action cannot be undone.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "This will permanently remove {{names}}. Folders are removed with all files in them. This action cannot be undone.",
+  "artifacts.page.deleteManyMore": "{{names}} and {{rest}} more"
 }
