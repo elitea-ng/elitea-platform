@@ -33,6 +33,11 @@ type Config struct {
 	// Audit records one row per metered tool call (#1238, metered_audit.go).
 	// Nil records nothing.
 	Audit audit.Recorder
+
+	// DesktopKeys reads a native desktop caller's registered assembler key
+	// (desktop_assembler.go, ADR-0058 E9.11a). Nil marks no request as a
+	// desktop's: every desktop call is caller text, as before.
+	DesktopKeys *DesktopKeys
 }
 
 // Proxy is elitea-main's /llm surface: it resolves who the request is for and
@@ -44,6 +49,7 @@ type Proxy struct {
 	logger   *slog.Logger
 	verifier ExecutionVerifier
 	audit    audit.Recorder
+	desktop  *DesktopKeys
 	// audio caps the /llm/v1/audio requests one principal has in flight
 	// (audio_limits.go).
 	audio *audioInFlight
@@ -66,6 +72,7 @@ func New(cfg Config) (*Proxy, error) {
 		logger:   logger,
 		verifier: cfg.ExecutionVerifier,
 		audit:    cfg.Audit,
+		desktop:  cfg.DesktopKeys,
 		audio:    newAudioInFlight(maxAudioInFlightPerPrincipal),
 	}, nil
 }
@@ -150,7 +157,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // (executionIDFromHeader, verifiedExecutionID).
 func (p *Proxy) identity(r *http.Request) Identity {
 	id := resolveIdentity(r.Context(), r.Header, p.verifier)
-	return Identity{ProjectID: id.projectID, UserID: id.userID, TenantID: id.tenantID, ExecutionID: id.executionID, Assembler: id.assembler}
+	out := Identity{ProjectID: id.projectID, UserID: id.userID, TenantID: id.tenantID, ExecutionID: id.executionID, Assembler: id.assembler}
+	// A native desktop's signed local turn (ADR-0058 E9.11a): the device
+	// and key come from this edge's key store, never from the request.
+	if desktop := desktopAttestation(r.Context(), p.desktop, r.Header, id); desktop != nil {
+		out.Assembler, out.Desktop = AssemblerDesktopPrefix+desktop.DeviceID, desktop
+	}
+	return out
 }
 
 // writeResponse copies the gateway's answer to the browser. Every body write

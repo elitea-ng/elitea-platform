@@ -309,6 +309,13 @@ func stripIdentityHeaders(h http.Header) {
 	h.Del(HeaderExecutionID)
 	h.Del(HeaderAssembler)
 	h.Del(HeaderSignature)
+	// The desktop assembler's four (desktop_assembler.go, ADR-0058 E9.11a):
+	// the gateway sees only the values this edge set from its key store, as
+	// gRPC metadata.
+	h.Del(HeaderPartKinds)
+	h.Del(HeaderAssemblerSignature)
+	h.Del(HeaderAssemblerDevice)
+	h.Del(HeaderAssemblerKey)
 	// Never forward a client-supplied support reference header; Main
 	// propagates only its own server-generated reference in gRPC metadata.
 	h.Del(httperr.SupportRefHeader)

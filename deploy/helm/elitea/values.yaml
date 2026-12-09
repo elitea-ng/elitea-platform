@@ -2916,6 +2916,10 @@ main:
       # The assembler of the signed tuple (ADR-0058 E1.19): elitea-main sets it
       # from a verified peer identity only.
       - X-Elitea-Assembler
+      # The desktop assembler's device and key (ADR-0058 E9.11a): elitea-main
+      # reads them from its own key store only.
+      - X-Elitea-Assembler-Device
+      - X-Elitea-Assembler-Key
       # The runtime execution a /llm call was made from (shared migration 0100).
       # Legitimate from the runtime worker, which does not pass this edge; never
       # from a browser.
