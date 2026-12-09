@@ -5062,5 +5062,22 @@
   "chat.presence.working": "Pracuje",
   "features.chatMessages.ranOutsideSandbox": "Uruchomiono poza piaskownicą",
   "chat.participants.model": "Model w tym wątku…",
-  "chat.participants.modelBadge": "Model w tym wątku: {{model}}"
+  "chat.participants.modelBadge": "Model w tym wątku: {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "Potoku w starszym formacie z tego pliku nie można przekonwertować, więc nic nie zostanie zaimportowane",
+  "features.agentLifecycle.import.legacyTitle": "Potoki w starszym formacie są konwertowane podczas importu",
+  "features.pipelines.legacyYaml.convertedTitle": "Przekonwertowano ze starszego formatu",
+  "features.pipelines.legacyYaml.dismiss": "Zamknij",
+  "features.pipelines.legacyYaml.refusedTitle": "Ten potok w starszym formacie nie został przekonwertowany",
+  "features.pipelines.legacyYaml.reviewHint": "Sprawdź YAML, a następnie zapisz. Cofnij konwersję przywraca YAML dokładnie w postaci wklejonej.",
+  "features.pipelines.legacyYaml.undo": "Cofnij konwersję",
+  "features.pipelines.legacyYaml.warningTitle": "Zanim zapiszesz",
+  "shared.legacyPipelineYaml.entryPointAdded": "Potok nie miał punktu wejścia: teraz zaczyna się od pierwszego węzła, „{{to}}”.",
+  "shared.legacyPipelineYaml.idCollision": "Nie przekonwertowano: węzły „{{first}}” i „{{second}}” stałyby się oba „{{to}}”. Zmień nazwę jednego z nich i spróbuj ponownie.",
+  "shared.legacyPipelineYaml.idEmpty": "Nie przekonwertowano: węzeł „{{id}}” nie zawiera liter ani cyfr akceptowanych przez środowisko uruchomieniowe. Zmień jego nazwę i spróbuj ponownie.",
+  "shared.legacyPipelineYaml.idIsEnd": "Nie przekonwertowano: węzeł „{{id}}” stałby się „END”, co kończy potok. Zmień jego nazwę i spróbuj ponownie.",
+  "shared.legacyPipelineYaml.idTooLong": "Nie przekonwertowano: węzeł „{{id}}” ma więcej niż 128 znaków. Zmień jego nazwę i spróbuj ponownie.",
+  "shared.legacyPipelineYaml.referencesUpdated": "Zaktualizowane odwołania do węzłów o zmienionych nazwach: {{count}}.",
+  "shared.legacyPipelineYaml.renamed": "Węzeł „{{from}}” nazywa się teraz „{{to}}” — pod tą nazwą uruchamiała go starsza platforma.",
+  "shared.legacyPipelineYaml.reservedStateKey": "Zmienna stanu „{{key}}” jest zarezerwowana przez środowisko uruchomieniowe, więc potoku nie można z nią zapisać. Zmień jej nazwę w State i w każdym węźle, który ją odczytuje. Nie zmieniono jej nazwy automatycznie, ponieważ szablony odczytują ją po nazwie.",
+  "shared.legacyPipelineYaml.unverifiable": "Nie przekonwertowano: przekonwertowany YAML nie zostałby odczytany jako ten sam potok. Zmień identyfikatory węzłów ręcznie."
 }

@@ -5062,5 +5062,22 @@
   "chat.presence.working": "در حال کار",
   "features.chatMessages.ranOutsideSandbox": "خارج از محیط ایزوله اجرا شد",
   "chat.participants.model": "مدل در این رشته…",
-  "chat.participants.modelBadge": "مدل در این رشته: {{model}}"
+  "chat.participants.modelBadge": "مدل در این رشته: {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "یک پایپ‌لاین قدیمی در این فایل قابل تبدیل نیست، بنابراین چیزی وارد نمی‌شود",
+  "features.agentLifecycle.import.legacyTitle": "پایپ‌لاین‌های قدیمی هنگام وارد کردن تبدیل می‌شوند",
+  "features.pipelines.legacyYaml.convertedTitle": "از قالب قدیمی تبدیل شد",
+  "features.pipelines.legacyYaml.dismiss": "بستن",
+  "features.pipelines.legacyYaml.refusedTitle": "این پایپ‌لاین قدیمی تبدیل نشد",
+  "features.pipelines.legacyYaml.reviewHint": "YAML را بررسی کنید و سپس ذخیره کنید. «لغو تبدیل» YAML را دقیقاً همان‌طور که جای‌گذاری شده بود برمی‌گرداند.",
+  "features.pipelines.legacyYaml.undo": "لغو تبدیل",
+  "features.pipelines.legacyYaml.warningTitle": "پیش از ذخیره",
+  "shared.legacyPipelineYaml.entryPointAdded": "پایپ‌لاین نقطهٔ ورود نداشت: اکنون از نخستین گره، «{{to}}»، شروع می‌شود.",
+  "shared.legacyPipelineYaml.idCollision": "تبدیل نشد: گره‌های «{{first}}» و «{{second}}» هر دو به «{{to}}» تبدیل می‌شوند. نام یکی را تغییر دهید و دوباره تلاش کنید.",
+  "shared.legacyPipelineYaml.idEmpty": "تبدیل نشد: گره «{{id}}» هیچ حرف یا رقمی ندارد که محیط اجرا بپذیرد. نام آن را تغییر دهید و دوباره تلاش کنید.",
+  "shared.legacyPipelineYaml.idIsEnd": "تبدیل نشد: گره «{{id}}» به «END» تبدیل می‌شود که پایپ‌لاین را پایان می‌دهد. نام آن را تغییر دهید و دوباره تلاش کنید.",
+  "shared.legacyPipelineYaml.idTooLong": "تبدیل نشد: گره «{{id}}» بیش از ۱۲۸ نویسه است. نام آن را تغییر دهید و دوباره تلاش کنید.",
+  "shared.legacyPipelineYaml.referencesUpdated": "ارجاع‌ها به گره‌های تغییرنام‌یافته به‌روزرسانی شد: {{count}}.",
+  "shared.legacyPipelineYaml.renamed": "نام گره «{{from}}» اکنون «{{to}}» است؛ نامی که پلتفرم قدیمی آن را با آن اجرا می‌کرد.",
+  "shared.legacyPipelineYaml.reservedStateKey": "متغیر وضعیت «{{key}}» برای محیط اجرا رزرو شده است، بنابراین پایپ‌لاین با آن ذخیره نمی‌شود. نام آن را در State و در هر گره‌ای که آن را می‌خواند تغییر دهید. نام آن خودکار تغییر داده نشد، چون قالب‌ها آن را با نامش می‌خوانند.",
+  "shared.legacyPipelineYaml.unverifiable": "تبدیل نشد: YAML تبدیل‌شده دوباره به‌عنوان همان پایپ‌لاین خوانده نمی‌شود. شناسه‌های گره را دستی تغییر نام دهید."
 }

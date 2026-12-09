@@ -5062,5 +5062,22 @@
   "chat.presence.working": "کام کر رہا ہے",
   "features.chatMessages.ranOutsideSandbox": "سینڈ باکس سے باہر چلایا گیا",
   "chat.participants.model": "اس تھریڈ میں ماڈل…",
-  "chat.participants.modelBadge": "اس تھریڈ میں ماڈل: {{model}}"
+  "chat.participants.modelBadge": "اس تھریڈ میں ماڈل: {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "اس فائل میں موجود ایک پرانی پائپ لائن کو تبدیل نہیں کیا جا سکتا، اس لیے کچھ بھی درآمد نہیں ہوگا",
+  "features.agentLifecycle.import.legacyTitle": "پرانی پائپ لائنیں درآمد کے وقت تبدیل کی جاتی ہیں",
+  "features.pipelines.legacyYaml.convertedTitle": "پرانے فارمیٹ سے تبدیل کیا گیا",
+  "features.pipelines.legacyYaml.dismiss": "بند کریں",
+  "features.pipelines.legacyYaml.refusedTitle": "یہ پرانی پائپ لائن تبدیل نہیں کی گئی",
+  "features.pipelines.legacyYaml.reviewHint": "YAML کا جائزہ لیں، پھر محفوظ کریں۔ «تبدیلی واپس لیں» YAML کو بالکل ویسا ہی بحال کر دیتا ہے جیسا چسپاں کیا گیا تھا۔",
+  "features.pipelines.legacyYaml.undo": "تبدیلی واپس لیں",
+  "features.pipelines.legacyYaml.warningTitle": "محفوظ کرنے سے پہلے",
+  "shared.legacyPipelineYaml.entryPointAdded": "پائپ لائن کا کوئی نقطۂ آغاز نہیں تھا: اب یہ پہلے نوڈ «{{to}}» سے شروع ہوتی ہے۔",
+  "shared.legacyPipelineYaml.idCollision": "تبدیل نہیں ہوا: نوڈ «{{first}}» اور «{{second}}» دونوں «{{to}}» بن جائیں گے۔ ان میں سے ایک کا نام بدلیں، پھر دوبارہ کوشش کریں۔",
+  "shared.legacyPipelineYaml.idEmpty": "تبدیل نہیں ہوا: نوڈ «{{id}}» میں کوئی ایسا حرف یا ہندسہ نہیں جو رن ٹائم قبول کرے۔ اس کا نام بدلیں، پھر دوبارہ کوشش کریں۔",
+  "shared.legacyPipelineYaml.idIsEnd": "تبدیل نہیں ہوا: نوڈ «{{id}}» «END» بن جائے گا، جو پائپ لائن کو ختم کر دیتا ہے۔ اس کا نام بدلیں، پھر دوبارہ کوشش کریں۔",
+  "shared.legacyPipelineYaml.idTooLong": "تبدیل نہیں ہوا: نوڈ «{{id}}» 128 حروف سے لمبا ہے۔ اس کا نام بدلیں، پھر دوبارہ کوشش کریں۔",
+  "shared.legacyPipelineYaml.referencesUpdated": "نام بدلے گئے نوڈز کے حوالے اپ ڈیٹ ہوئے: {{count}}۔",
+  "shared.legacyPipelineYaml.renamed": "نوڈ «{{from}}» اب «{{to}}» ہے، وہ نام جس سے پرانا پلیٹ فارم اسے چلاتا تھا۔",
+  "shared.legacyPipelineYaml.reservedStateKey": "اسٹیٹ ویری ایبل «{{key}}» رن ٹائم کے لیے مخصوص ہے، اس لیے اس کے ساتھ پائپ لائن محفوظ نہیں ہو سکتی۔ State میں اور اسے پڑھنے والے ہر نوڈ میں اس کا نام بدلیں۔ اس کا نام خود بخود نہیں بدلا گیا کیونکہ ٹیمپلیٹس اسے نام سے پڑھتے ہیں۔",
+  "shared.legacyPipelineYaml.unverifiable": "تبدیل نہیں ہوا: تبدیل شدہ YAML دوبارہ پڑھنے پر وہی پائپ لائن نہیں بنے گا۔ نوڈ IDs کے نام ہاتھ سے بدلیں۔"
 }

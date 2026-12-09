@@ -5062,5 +5062,22 @@
   "chat.presence.working": "Работает",
   "features.chatMessages.ranOutsideSandbox": "Выполнено вне песочницы",
   "chat.participants.model": "Модель в этом треде…",
-  "chat.participants.modelBadge": "Модель в этом треде: {{model}}"
+  "chat.participants.modelBadge": "Модель в этом треде: {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "Устаревший пайплайн из этого файла нельзя преобразовать, поэтому ничего не импортируется",
+  "features.agentLifecycle.import.legacyTitle": "Устаревшие пайплайны преобразуются при импорте",
+  "features.pipelines.legacyYaml.convertedTitle": "Преобразовано из устаревшего формата",
+  "features.pipelines.legacyYaml.dismiss": "Закрыть",
+  "features.pipelines.legacyYaml.refusedTitle": "Этот устаревший пайплайн не был преобразован",
+  "features.pipelines.legacyYaml.reviewHint": "Проверьте YAML, затем сохраните. «Отменить преобразование» возвращает YAML в точности в том виде, в каком он был вставлен.",
+  "features.pipelines.legacyYaml.undo": "Отменить преобразование",
+  "features.pipelines.legacyYaml.warningTitle": "Перед сохранением",
+  "shared.legacyPipelineYaml.entryPointAdded": "У пайплайна не было точки входа: теперь он начинается с первого узла, «{{to}}».",
+  "shared.legacyPipelineYaml.idCollision": "Не преобразовано: узлы «{{first}}» и «{{second}}» оба стали бы «{{to}}». Переименуйте один из них и повторите попытку.",
+  "shared.legacyPipelineYaml.idEmpty": "Не преобразовано: в узле «{{id}}» нет букв или цифр, допустимых для среды выполнения. Переименуйте его и повторите попытку.",
+  "shared.legacyPipelineYaml.idIsEnd": "Не преобразовано: узел «{{id}}» стал бы «END», а это завершает пайплайн. Переименуйте его и повторите попытку.",
+  "shared.legacyPipelineYaml.idTooLong": "Не преобразовано: узел «{{id}}» длиннее 128 символов. Переименуйте его и повторите попытку.",
+  "shared.legacyPipelineYaml.referencesUpdated": "Обновлено ссылок на переименованные узлы: {{count}}.",
+  "shared.legacyPipelineYaml.renamed": "Узел «{{from}}» теперь называется «{{to}}» — под этим именем его запускала устаревшая платформа.",
+  "shared.legacyPipelineYaml.reservedStateKey": "Переменная состояния «{{key}}» зарезервирована средой выполнения, поэтому пайплайн с ней нельзя сохранить. Переименуйте её в State и во всех узлах, которые её читают. Она не была переименована автоматически, потому что шаблоны читают её по имени.",
+  "shared.legacyPipelineYaml.unverifiable": "Не преобразовано: преобразованный YAML не прочитался бы как тот же пайплайн. Переименуйте идентификаторы узлов вручную."
 }

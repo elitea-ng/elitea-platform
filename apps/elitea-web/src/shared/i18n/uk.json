@@ -5062,5 +5062,22 @@
   "chat.presence.working": "Працює",
   "features.chatMessages.ranOutsideSandbox": "Виконано поза пісочницею",
   "chat.participants.model": "Модель у цьому треді…",
-  "chat.participants.modelBadge": "Модель у цьому треді: {{model}}"
+  "chat.participants.modelBadge": "Модель у цьому треді: {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "Застарілий пайплайн із цього файлу не можна перетворити, тому нічого не імпортується",
+  "features.agentLifecycle.import.legacyTitle": "Застарілі пайплайни перетворюються під час імпорту",
+  "features.pipelines.legacyYaml.convertedTitle": "Перетворено із застарілого формату",
+  "features.pipelines.legacyYaml.dismiss": "Закрити",
+  "features.pipelines.legacyYaml.refusedTitle": "Цей застарілий пайплайн не було перетворено",
+  "features.pipelines.legacyYaml.reviewHint": "Перевірте YAML, потім збережіть. «Скасувати перетворення» повертає YAML точно в тому вигляді, у якому його вставили.",
+  "features.pipelines.legacyYaml.undo": "Скасувати перетворення",
+  "features.pipelines.legacyYaml.warningTitle": "Перед збереженням",
+  "shared.legacyPipelineYaml.entryPointAdded": "Пайплайн не мав точки входу: тепер він починається з першого вузла, «{{to}}».",
+  "shared.legacyPipelineYaml.idCollision": "Не перетворено: вузли «{{first}}» і «{{second}}» обидва стали б «{{to}}». Перейменуйте один із них і спробуйте ще раз.",
+  "shared.legacyPipelineYaml.idEmpty": "Не перетворено: у вузлі «{{id}}» немає літер або цифр, які приймає середовище виконання. Перейменуйте його і спробуйте ще раз.",
+  "shared.legacyPipelineYaml.idIsEnd": "Не перетворено: вузол «{{id}}» став би «END», а це завершує пайплайн. Перейменуйте його і спробуйте ще раз.",
+  "shared.legacyPipelineYaml.idTooLong": "Не перетворено: вузол «{{id}}» довший за 128 символів. Перейменуйте його і спробуйте ще раз.",
+  "shared.legacyPipelineYaml.referencesUpdated": "Оновлено посилань на перейменовані вузли: {{count}}.",
+  "shared.legacyPipelineYaml.renamed": "Вузол «{{from}}» тепер називається «{{to}}» — під цим іменем його запускала застаріла платформа.",
+  "shared.legacyPipelineYaml.reservedStateKey": "Змінна стану «{{key}}» зарезервована середовищем виконання, тому пайплайн із нею не можна зберегти. Перейменуйте її в State і в кожному вузлі, який її читає. Її не перейменовано автоматично, бо шаблони читають її за іменем.",
+  "shared.legacyPipelineYaml.unverifiable": "Не перетворено: перетворений YAML не прочитався б як той самий пайплайн. Перейменуйте ідентифікатори вузлів вручну."
 }

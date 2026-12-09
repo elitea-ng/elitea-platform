@@ -5062,5 +5062,22 @@
   "chat.presence.working": "正在工作",
   "features.chatMessages.ranOutsideSandbox": "在沙盒外运行",
   "chat.participants.model": "此会话中的模型…",
-  "chat.participants.modelBadge": "此会话中的模型：{{model}}"
+  "chat.participants.modelBadge": "此会话中的模型：{{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "此文件中的一个旧版流水线无法转换，因此不会导入任何内容",
+  "features.agentLifecycle.import.legacyTitle": "旧版流水线会在导入时转换",
+  "features.pipelines.legacyYaml.convertedTitle": "已从旧版格式转换",
+  "features.pipelines.legacyYaml.dismiss": "关闭",
+  "features.pipelines.legacyYaml.refusedTitle": "此旧版流水线未转换",
+  "features.pipelines.legacyYaml.reviewHint": "请检查 YAML，然后保存。“撤销转换”会将 YAML 恢复为粘贴时的原样。",
+  "features.pipelines.legacyYaml.undo": "撤销转换",
+  "features.pipelines.legacyYaml.warningTitle": "保存之前",
+  "shared.legacyPipelineYaml.entryPointAdded": "该流水线没有入口点：现在从第一个节点“{{to}}”开始。",
+  "shared.legacyPipelineYaml.idCollision": "未转换：节点“{{first}}”和“{{second}}”都会变成“{{to}}”。请重命名其中一个，然后重试。",
+  "shared.legacyPipelineYaml.idEmpty": "未转换：节点“{{id}}”不包含运行时接受的字母或数字。请重命名它，然后重试。",
+  "shared.legacyPipelineYaml.idIsEnd": "未转换：节点“{{id}}”会变成“END”，而它会结束流水线。请重命名它，然后重试。",
+  "shared.legacyPipelineYaml.idTooLong": "未转换：节点“{{id}}”超过 128 个字符。请重命名它，然后重试。",
+  "shared.legacyPipelineYaml.referencesUpdated": "已更新对重命名节点的引用：{{count}}。",
+  "shared.legacyPipelineYaml.renamed": "节点“{{from}}”现在名为“{{to}}”，即旧版平台运行它时使用的名称。",
+  "shared.legacyPipelineYaml.reservedStateKey": "状态变量“{{key}}”由运行时保留，因此带有它的流水线无法保存。请在 State 以及读取它的每个节点中重命名它。由于模板按名称读取它，因此没有自动为你重命名。",
+  "shared.legacyPipelineYaml.unverifiable": "未转换：转换后的 YAML 重新读取时不会得到同一个流水线。请手动重命名其节点 ID。"
 }

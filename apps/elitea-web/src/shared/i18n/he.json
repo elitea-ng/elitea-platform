@@ -5062,5 +5062,22 @@
   "chat.presence.working": "עובד",
   "features.chatMessages.ranOutsideSandbox": "הורץ מחוץ לארגז החול",
   "chat.participants.model": "המודל בשרשור הזה…",
-  "chat.participants.modelBadge": "המודל בשרשור הזה: {{model}}"
+  "chat.participants.modelBadge": "המודל בשרשור הזה: {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "לא ניתן להמיר צינור מדור קודם בקובץ זה, ולכן שום דבר לא ייובא",
+  "features.agentLifecycle.import.legacyTitle": "צינורות מדור קודם מומרים בעת הייבוא",
+  "features.pipelines.legacyYaml.convertedTitle": "הומר מהפורמט הקודם",
+  "features.pipelines.legacyYaml.dismiss": "סגירה",
+  "features.pipelines.legacyYaml.refusedTitle": "צינור זה מדור קודם לא הומר",
+  "features.pipelines.legacyYaml.reviewHint": "בדקו את ה-YAML ואז שמרו. ביטול ההמרה מחזיר את ה-YAML בדיוק כפי שהודבק.",
+  "features.pipelines.legacyYaml.undo": "ביטול ההמרה",
+  "features.pipelines.legacyYaml.warningTitle": "לפני השמירה",
+  "shared.legacyPipelineYaml.entryPointAdded": "לצינור לא הייתה נקודת כניסה: כעת הוא מתחיל בצומת הראשון, \"{{to}}\".",
+  "shared.legacyPipelineYaml.idCollision": "לא הומר: הצמתים \"{{first}}\" ו-\"{{second}}\" יהפכו שניהם ל-\"{{to}}\". שנו את שמו של אחד מהם ונסו שוב.",
+  "shared.legacyPipelineYaml.idEmpty": "לא הומר: בצומת \"{{id}}\" אין אותיות או ספרות שסביבת הריצה מקבלת. שנו את שמו ונסו שוב.",
+  "shared.legacyPipelineYaml.idIsEnd": "לא הומר: הצומת \"{{id}}\" יהפוך ל-\"END\", שמסיים צינור. שנו את שמו ונסו שוב.",
+  "shared.legacyPipelineYaml.idTooLong": "לא הומר: הצומת \"{{id}}\" ארוך מ-128 תווים. שנו את שמו ונסו שוב.",
+  "shared.legacyPipelineYaml.referencesUpdated": "הפניות לצמתים ששמם שונה עודכנו: {{count}}.",
+  "shared.legacyPipelineYaml.renamed": "הצומת \"{{from}}\" נקרא כעת \"{{to}}\", השם שבו הפלטפורמה הקודמת הריצה אותו.",
+  "shared.legacyPipelineYaml.reservedStateKey": "משתנה המצב \"{{key}}\" שמור לסביבת הריצה, ולכן לא ניתן לשמור את הצינור כשהוא כולל אותו. שנו את שמו ב-State ובכל צומת שקורא אותו. שמו לא שונה עבורכם, כי תבניות קוראות אותו לפי שמו.",
+  "shared.legacyPipelineYaml.unverifiable": "לא הומר: ה-YAML המומר לא ייקרא בחזרה כאותו צינור. שנו את מזהי הצמתים ידנית."
 }

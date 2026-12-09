@@ -5062,5 +5062,22 @@
   "chat.presence.working": "Travaille",
   "features.chatMessages.ranOutsideSandbox": "Exécuté hors du bac à sable",
   "chat.participants.model": "Modèle dans ce fil…",
-  "chat.participants.modelBadge": "Modèle dans ce fil : {{model}}"
+  "chat.participants.modelBadge": "Modèle dans ce fil : {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "Un pipeline hérité de ce fichier ne peut pas être converti, donc rien n'est importé",
+  "features.agentLifecycle.import.legacyTitle": "Les pipelines hérités sont convertis à l'importation",
+  "features.pipelines.legacyYaml.convertedTitle": "Converti depuis l'ancien format",
+  "features.pipelines.legacyYaml.dismiss": "Fermer",
+  "features.pipelines.legacyYaml.refusedTitle": "Ce pipeline hérité n'a pas été converti",
+  "features.pipelines.legacyYaml.reviewHint": "Vérifiez le YAML, puis enregistrez. Annuler la conversion rétablit le YAML exactement tel qu'il a été collé.",
+  "features.pipelines.legacyYaml.undo": "Annuler la conversion",
+  "features.pipelines.legacyYaml.warningTitle": "Avant d'enregistrer",
+  "shared.legacyPipelineYaml.entryPointAdded": "Le pipeline n'avait pas de point d'entrée : il commence désormais au premier nœud, « {{to}} ».",
+  "shared.legacyPipelineYaml.idCollision": "Non converti : les nœuds « {{first}} » et « {{second}} » deviendraient tous deux « {{to}} ». Renommez l'un d'eux, puis réessayez.",
+  "shared.legacyPipelineYaml.idEmpty": "Non converti : le nœud « {{id}} » ne contient aucune lettre ni aucun chiffre accepté par l'environnement d'exécution. Renommez-le, puis réessayez.",
+  "shared.legacyPipelineYaml.idIsEnd": "Non converti : le nœud « {{id}} » deviendrait « END », qui termine un pipeline. Renommez-le, puis réessayez.",
+  "shared.legacyPipelineYaml.idTooLong": "Non converti : le nœud « {{id}} » dépasse 128 caractères. Renommez-le, puis réessayez.",
+  "shared.legacyPipelineYaml.referencesUpdated": "Références aux nœuds renommés mises à jour : {{count}}.",
+  "shared.legacyPipelineYaml.renamed": "Le nœud « {{from}} » s'appelle désormais « {{to}} », le nom sous lequel l'ancienne plateforme l'exécutait.",
+  "shared.legacyPipelineYaml.reservedStateKey": "La variable d'état « {{key}} » est réservée par l'environnement d'exécution : le pipeline ne peut pas être enregistré avec elle. Renommez-la dans State et dans chaque nœud qui la lit. Elle n'a pas été renommée pour vous, car les modèles la lisent par son nom.",
+  "shared.legacyPipelineYaml.unverifiable": "Non converti : le YAML converti ne se relirait pas comme le même pipeline. Renommez ses identifiants de nœud à la main."
 }

@@ -5062,5 +5062,22 @@
   "chat.presence.working": "Al lavoro",
   "features.chatMessages.ranOutsideSandbox": "Eseguito fuori dalla sandbox",
   "chat.participants.model": "Modello in questo thread…",
-  "chat.participants.modelBadge": "Modello in questo thread: {{model}}"
+  "chat.participants.modelBadge": "Modello in questo thread: {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "Una pipeline legacy in questo file non può essere convertita, quindi non viene importato nulla",
+  "features.agentLifecycle.import.legacyTitle": "Le pipeline legacy vengono convertite durante l'importazione",
+  "features.pipelines.legacyYaml.convertedTitle": "Convertita dal formato legacy",
+  "features.pipelines.legacyYaml.dismiss": "Chiudi",
+  "features.pipelines.legacyYaml.refusedTitle": "Questa pipeline legacy non è stata convertita",
+  "features.pipelines.legacyYaml.reviewHint": "Controlla lo YAML, poi salva. Annulla conversione ripristina lo YAML esattamente come è stato incollato.",
+  "features.pipelines.legacyYaml.undo": "Annulla conversione",
+  "features.pipelines.legacyYaml.warningTitle": "Prima di salvare",
+  "shared.legacyPipelineYaml.entryPointAdded": "La pipeline non aveva un punto di ingresso: ora inizia dal primo nodo, \"{{to}}\".",
+  "shared.legacyPipelineYaml.idCollision": "Non convertita: i nodi \"{{first}}\" e \"{{second}}\" diventerebbero entrambi \"{{to}}\". Rinominane uno, poi riprova.",
+  "shared.legacyPipelineYaml.idEmpty": "Non convertita: il nodo \"{{id}}\" non contiene lettere o cifre accettate dal runtime. Rinominalo, poi riprova.",
+  "shared.legacyPipelineYaml.idIsEnd": "Non convertita: il nodo \"{{id}}\" diventerebbe \"END\", che termina una pipeline. Rinominalo, poi riprova.",
+  "shared.legacyPipelineYaml.idTooLong": "Non convertita: il nodo \"{{id}}\" supera i 128 caratteri. Rinominalo, poi riprova.",
+  "shared.legacyPipelineYaml.referencesUpdated": "Riferimenti ai nodi rinominati aggiornati: {{count}}.",
+  "shared.legacyPipelineYaml.renamed": "Il nodo \"{{from}}\" ora si chiama \"{{to}}\", il nome con cui lo eseguiva la piattaforma legacy.",
+  "shared.legacyPipelineYaml.reservedStateKey": "La variabile di stato \"{{key}}\" è riservata dal runtime, quindi la pipeline non può essere salvata con essa. Rinominala in State e in ogni nodo che la legge. Non è stata rinominata automaticamente perché i modelli la leggono per nome.",
+  "shared.legacyPipelineYaml.unverifiable": "Non convertita: lo YAML convertito non verrebbe riletto come la stessa pipeline. Rinomina a mano gli ID dei nodi."
 }

@@ -5062,5 +5062,22 @@
   "chat.presence.working": "يعمل",
   "features.chatMessages.ranOutsideSandbox": "شُغّل خارج بيئة العزل",
   "chat.participants.model": "النموذج في هذه المحادثة…",
-  "chat.participants.modelBadge": "النموذج في هذه المحادثة: {{model}}"
+  "chat.participants.modelBadge": "النموذج في هذه المحادثة: {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "لا يمكن تحويل مسار قديم في هذا الملف، لذلك لن يُستورد أي شيء",
+  "features.agentLifecycle.import.legacyTitle": "تُحوَّل المسارات القديمة عند الاستيراد",
+  "features.pipelines.legacyYaml.convertedTitle": "تم التحويل من التنسيق القديم",
+  "features.pipelines.legacyYaml.dismiss": "إغلاق",
+  "features.pipelines.legacyYaml.refusedTitle": "لم يُحوَّل هذا المسار القديم",
+  "features.pipelines.legacyYaml.reviewHint": "راجع YAML ثم احفظ. يعيد «التراجع عن التحويل» نص YAML كما لُصق تمامًا.",
+  "features.pipelines.legacyYaml.undo": "التراجع عن التحويل",
+  "features.pipelines.legacyYaml.warningTitle": "قبل الحفظ",
+  "shared.legacyPipelineYaml.entryPointAdded": "لم يكن للمسار نقطة دخول: أصبح يبدأ الآن من العقدة الأولى «{{to}}».",
+  "shared.legacyPipelineYaml.idCollision": "لم يُحوَّل: ستصبح العقدتان «{{first}}» و«{{second}}» كلتاهما «{{to}}». أعد تسمية إحداهما ثم حاول مرة أخرى.",
+  "shared.legacyPipelineYaml.idEmpty": "لم يُحوَّل: لا تحتوي العقدة «{{id}}» على أحرف أو أرقام تقبلها بيئة التشغيل. أعد تسميتها ثم حاول مرة أخرى.",
+  "shared.legacyPipelineYaml.idIsEnd": "لم يُحوَّل: ستصبح العقدة «{{id}}» «END»، وهو ما ينهي المسار. أعد تسميتها ثم حاول مرة أخرى.",
+  "shared.legacyPipelineYaml.idTooLong": "لم يُحوَّل: يزيد طول العقدة «{{id}}» على 128 حرفًا. أعد تسميتها ثم حاول مرة أخرى.",
+  "shared.legacyPipelineYaml.referencesUpdated": "تم تحديث المراجع إلى العقد المعاد تسميتها: {{count}}.",
+  "shared.legacyPipelineYaml.renamed": "أصبحت العقدة «{{from}}» الآن «{{to}}»، وهو الاسم الذي كانت المنصة القديمة تشغّلها به.",
+  "shared.legacyPipelineYaml.reservedStateKey": "متغير الحالة «{{key}}» محجوز لبيئة التشغيل، لذلك لا يمكن حفظ المسار وهو فيه. أعد تسميته في State وفي كل عقدة تقرؤه. لم تتم إعادة تسميته تلقائيًا لأن القوالب تقرؤه باسمه.",
+  "shared.legacyPipelineYaml.unverifiable": "لم يُحوَّل: لن يُقرأ YAML المحوَّل مرة أخرى على أنه المسار نفسه. أعد تسمية معرّفات العقد يدويًا."
 }

@@ -5062,5 +5062,22 @@
   "chat.presence.working": "Arbeitet",
   "features.chatMessages.ranOutsideSandbox": "Außerhalb der Sandbox ausgeführt",
   "chat.participants.model": "Modell in diesem Thread…",
-  "chat.participants.modelBadge": "Modell in diesem Thread: {{model}}"
+  "chat.participants.modelBadge": "Modell in diesem Thread: {{model}}",
+  "features.agentLifecycle.import.legacyBlockedTitle": "Eine Legacy-Pipeline in dieser Datei kann nicht konvertiert werden, daher wird nichts importiert",
+  "features.agentLifecycle.import.legacyTitle": "Legacy-Pipelines werden beim Import konvertiert",
+  "features.pipelines.legacyYaml.convertedTitle": "Aus dem Legacy-Format konvertiert",
+  "features.pipelines.legacyYaml.dismiss": "Schließen",
+  "features.pipelines.legacyYaml.refusedTitle": "Diese Legacy-Pipeline wurde nicht konvertiert",
+  "features.pipelines.legacyYaml.reviewHint": "Prüfen Sie das YAML und speichern Sie dann. „Konvertierung rückgängig machen“ stellt das YAML genau so wieder her, wie es eingefügt wurde.",
+  "features.pipelines.legacyYaml.undo": "Konvertierung rückgängig machen",
+  "features.pipelines.legacyYaml.warningTitle": "Vor dem Speichern",
+  "shared.legacyPipelineYaml.entryPointAdded": "Die Pipeline hatte keinen Einstiegspunkt: Sie beginnt jetzt beim ersten Knoten, „{{to}}“.",
+  "shared.legacyPipelineYaml.idCollision": "Nicht konvertiert: Die Knoten „{{first}}“ und „{{second}}“ würden beide zu „{{to}}“. Benennen Sie einen davon um und versuchen Sie es erneut.",
+  "shared.legacyPipelineYaml.idEmpty": "Nicht konvertiert: Der Knoten „{{id}}“ enthält keine Buchstaben oder Ziffern, die die Laufzeit akzeptiert. Benennen Sie ihn um und versuchen Sie es erneut.",
+  "shared.legacyPipelineYaml.idIsEnd": "Nicht konvertiert: Der Knoten „{{id}}“ würde zu „END“, was eine Pipeline beendet. Benennen Sie ihn um und versuchen Sie es erneut.",
+  "shared.legacyPipelineYaml.idTooLong": "Nicht konvertiert: Der Knoten „{{id}}“ ist länger als 128 Zeichen. Benennen Sie ihn um und versuchen Sie es erneut.",
+  "shared.legacyPipelineYaml.referencesUpdated": "Aktualisierte Verweise auf die umbenannten Knoten: {{count}}.",
+  "shared.legacyPipelineYaml.renamed": "Der Knoten „{{from}}“ heißt jetzt „{{to}}“, der Name, unter dem die Legacy-Plattform ihn ausgeführt hat.",
+  "shared.legacyPipelineYaml.reservedStateKey": "Die Zustandsvariable „{{key}}“ ist von der Laufzeit reserviert, daher kann die Pipeline damit nicht gespeichert werden. Benennen Sie sie unter „State“ und in jedem Knoten um, der sie liest. Sie wurde nicht automatisch umbenannt, weil Vorlagen sie über ihren Namen lesen.",
+  "shared.legacyPipelineYaml.unverifiable": "Nicht konvertiert: Das konvertierte YAML würde nicht als dieselbe Pipeline zurückgelesen. Benennen Sie die Knoten-IDs von Hand um."
 }
