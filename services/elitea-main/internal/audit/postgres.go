@@ -10,7 +10,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // insertSQL writes one row. Column order is the table's own
@@ -81,6 +85,63 @@ const (
 	dropReportInterval = 30 * time.Second
 )
 
+// metricRowsDropped counts the rows the recorder could not persist (ADR-0058
+// E11.7, issue 3370). The Prometheus exporter writes it as
+// elitea_audit_rows_dropped_total{reason}. The label is the reason only,
+// never row content, a user or a route.
+const metricRowsDropped = "elitea.audit.rows_dropped"
+
+// Reasons of the dropped counter. A closed set: a dashboard can alert on the
+// sum and break it down without a label explosion.
+const (
+	// dropReasonQueueFull: the in-memory queue was full when Record ran.
+	dropReasonQueueFull = "queue_full"
+	// dropReasonWriteFailed: the batch write failed with an error that is
+	// not retried (every error except a changed cached plan).
+	dropReasonWriteFailed = "write_failed"
+	// dropReasonRetryFailed: the batch failed with a changed cached plan
+	// and its one resend failed too.
+	dropReasonRetryFailed = "retry_failed"
+	// dropReasonClosed: Record ran after Close, when no worker writes.
+	dropReasonClosed = "closed"
+)
+
+// sqlstateCachedPlanChanged is PostgreSQL's feature_not_supported, raised as
+// "cached plan must not change result type" when a statement prepared on a
+// connection meets a table whose column type changed since (a migration such
+// as shared 0336 while this replica kept its connections). pgx v5 evicts the
+// batch's statements from the connection's cache on any batch error
+// (batch.go, invalidateCachesOnBatchResultsError), so a resend prepares them
+// again and succeeds. A batch is one implicit transaction (one Sync), so the
+// failed attempt stored no row and the resend cannot duplicate one.
+const sqlstateCachedPlanChanged = "0A000"
+
+// batchSender is the part of *pgxpool.Pool the writer uses; a test fakes it.
+type batchSender interface {
+	SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults
+}
+
+// newRowsDropped creates the dropped-rows counter on meter. A meter that
+// refuses it yields nil: the counter is evidence, never a reason to stop
+// recording, and Dropped() and the log keep counting.
+func newRowsDropped(meter metric.Meter) metric.Int64Counter {
+	counter, err := meter.Int64Counter(metricRowsDropped,
+		metric.WithDescription("Admin audit rows the background writer could not persist, by reason (queue_full, write_failed, retry_failed, closed). Non-zero means the Audit Trail has holes."))
+	if err != nil {
+		return nil
+	}
+	// Every reason's series exists at 0 from the start: an alert on
+	// increase() sees the first loss, which it would not for a series that
+	// first appears already non-zero.
+	for _, reason := range dropReasons {
+		counter.Add(context.Background(), 0, metric.WithAttributes(attribute.String("reason", reason)))
+	}
+	return counter
+}
+
+// dropReasons is the closed set of the counter's reason label.
+var dropReasons = []string{dropReasonQueueFull, dropReasonWriteFailed, dropReasonRetryFailed, dropReasonClosed}
+
 // PostgresRecorder persists events to `centry.audit_events` off the request
 // path.
 //
@@ -98,7 +159,10 @@ const (
 //     are DROPPED — and every drop is counted and reported at WARN/ERROR with
 //     the count and the cause, rate-limited to one line per 30s. Dropped is a
 //     visible state, not a silent one. Dropped() exposes the running total for
-//     a health check or a metric.
+//     a health check, and elitea_audit_rows_dropped_total{reason} counts the
+//     same rows for monitoring. One failure is not a drop: a batch refused
+//     because a cached plan changed under it (SQLSTATE 0A000) is sent once
+//     more before it counts.
 //
 // The rejected alternative was blocking with a short deadline. It reintroduces
 // exactly the coupling the first bullet forbids: an audit table that is slow
@@ -110,21 +174,36 @@ const (
 // count — which is what makes "the trail is complete" a checkable claim rather
 // than an assumption.
 type PostgresRecorder struct {
-	pool *pgxpool.Pool
+	pool batchSender
 	log  *slog.Logger
 
+	// rowsDropped is elitea_audit_rows_dropped_total; nil when the meter
+	// refused it.
+	rowsDropped metric.Int64Counter
+
 	queue chan item
-	done  chan struct{}
+	// done is closed by Close; stopped is closed by the worker when it has
+	// returned. Flush waits on stopped, so a Flush that races or follows the
+	// worker's exit returns instead of waiting for a barrier nobody reads.
+	done    chan struct{}
+	stopped chan struct{}
 
 	batchSize     int
 	flushInterval time.Duration
 	writeTimeout  time.Duration
 
 	dropped    atomic.Int64
+	retries    atomic.Int64 // batches resent after a changed cached plan
 	reported   atomic.Int64
 	lastReport atomic.Int64 // unix nanos
 
-	closeOnce sync.Once
+	// closeMu makes "not closed, then enqueue" atomic against Close: Record
+	// holds it shared across its check and its (non-blocking) send, and
+	// Close takes it exclusively to set closed. Every event Record enqueued
+	// is therefore in the queue before the worker's final drain, and every
+	// event after it is counted under closed.
+	closeMu sync.RWMutex
+	closed  bool
 }
 
 // item is either an event to write or a flush barrier. The barrier is what
@@ -143,14 +222,22 @@ func NewPostgresRecorder(pool *pgxpool.Pool, logger *slog.Logger) *PostgresRecor
 	if pool == nil {
 		return nil
 	}
+	return newPostgresRecorder(pool, logger, newRowsDropped(otel.Meter("elitea-main")))
+}
+
+// newPostgresRecorder is NewPostgresRecorder with the sender and the counter
+// given, so a test can fake the database and read the counter.
+func newPostgresRecorder(pool batchSender, logger *slog.Logger, rowsDropped metric.Int64Counter) *PostgresRecorder {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	r := &PostgresRecorder{
 		pool:          pool,
 		log:           logger,
+		rowsDropped:   rowsDropped,
 		queue:         make(chan item, defaultQueueSize),
 		done:          make(chan struct{}),
+		stopped:       make(chan struct{}),
 		batchSize:     defaultBatchSize,
 		flushInterval: defaultFlushInterval,
 		writeTimeout:  defaultWriteTimeout,
@@ -174,10 +261,19 @@ func (r *PostgresRecorder) Record(ctx context.Context, event Event) {
 	// The identity is taken here, on the caller's goroutine, because the span
 	// lives in the caller's context and the worker never sees it.
 	fillTraceIdentity(ctx, &event)
+	// After Close no worker reads the queue: the event is counted, not
+	// parked in a buffer where it would vanish without a count.
+	r.closeMu.RLock()
+	defer r.closeMu.RUnlock()
+	if r.closed {
+		r.drop(1, dropReasonClosed)
+		r.reportDrops("audit recorder closed", nil)
+		return
+	}
 	select {
 	case r.queue <- item{event: &event}:
 	default:
-		r.dropped.Add(1)
+		r.drop(1, dropReasonQueueFull)
 		r.reportDrops("audit queue full", nil)
 	}
 }
@@ -188,34 +284,79 @@ func (r *PostgresRecorder) Flush(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
+	select {
+	case <-r.done:
+		return errRecorderClosed
+	default:
+	}
 	barrier := make(chan struct{})
 	select {
 	case r.queue <- item{barrier: barrier}:
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-r.done:
-		return errors.New("audit recorder is closed")
+		return errRecorderClosed
 	}
 	select {
 	case <-barrier:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	case <-r.stopped:
+		// The worker drained the queue on its way out: a barrier it reached
+		// is closed, one sent after it returned never will be.
+		select {
+		case <-barrier:
+			return nil
+		default:
+			return errRecorderClosed
+		}
 	}
 }
 
-// Close drains the queue and stops the worker. Safe to call more than once.
+// errRecorderClosed is Flush's answer once Close has run.
+var errRecorderClosed = errors.New("audit recorder is closed")
+
+// Close drains the queue and stops the worker, and returns once the worker
+// has written everything queued (or ctx ends). Safe to call more than once
+// and from several goroutines: every call waits for the same drained,
+// stopped writer, and none waits on a worker that is gone.
 func (r *PostgresRecorder) Close(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
-	err := r.Flush(ctx)
-	r.closeOnce.Do(func() { close(r.done) })
-	return err
+	var err error
+	r.closeMu.RLock()
+	closed := r.closed
+	r.closeMu.RUnlock()
+	if !closed {
+		// A concurrent Close may stop the writer first; then this call
+		// waits for the same drained writer below and is not an error.
+		if err = r.Flush(ctx); errors.Is(err, errRecorderClosed) {
+			err = nil
+		}
+		r.closeMu.Lock()
+		if !r.closed {
+			r.closed = true
+			close(r.done)
+		}
+		r.closeMu.Unlock()
+	}
+	if r.stopped == nil {
+		return err
+	}
+	select {
+	case <-r.stopped:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Dropped is the running total of events this recorder could not persist.
-// Non-zero means the trail has holes; the logs say when and why.
+// Non-zero means the trail has holes; the logs say when and why, and
+// elitea_audit_rows_dropped_total{reason} counts the same rows: both are
+// moved by drop and nothing else.
 func (r *PostgresRecorder) Dropped() int64 {
 	if r == nil {
 		return 0
@@ -223,7 +364,16 @@ func (r *PostgresRecorder) Dropped() int64 {
 	return r.dropped.Load()
 }
 
+// drop counts n lost rows in Dropped() and in the counter, under reason.
+func (r *PostgresRecorder) drop(n int, reason string) {
+	r.dropped.Add(int64(n))
+	if r.rowsDropped != nil {
+		r.rowsDropped.Add(context.Background(), int64(n), metric.WithAttributes(attribute.String("reason", reason)))
+	}
+}
+
 func (r *PostgresRecorder) run() {
+	defer close(r.stopped)
 	ticker := time.NewTicker(r.flushInterval)
 	defer ticker.Stop()
 
@@ -236,6 +386,7 @@ func (r *PostgresRecorder) run() {
 	for {
 		select {
 		case <-r.done:
+			r.drain(&pending)
 			flush()
 			return
 		case queued := <-r.queue:
@@ -259,13 +410,64 @@ func (r *PostgresRecorder) run() {
 	}
 }
 
+// drain takes what is still queued when Close stops the worker: events are
+// written in batches, barriers are released after the events before them.
+// Nothing queued before the worker returns is left unwritten and uncounted.
+func (r *PostgresRecorder) drain(pending *[]Event) {
+	for {
+		select {
+		case queued := <-r.queue:
+			if queued.barrier != nil {
+				r.write(*pending)
+				*pending = (*pending)[:0]
+				close(queued.barrier)
+				continue
+			}
+			*pending = append(*pending, *queued.event)
+			if len(*pending) >= r.batchSize {
+				r.write(*pending)
+				*pending = (*pending)[:0]
+			}
+		default:
+			return
+		}
+	}
+}
+
 // write persists one batch. Every failure path counts the lost events and
 // reports them; none returns an error to a caller, because there is no caller
 // left that could act on one.
+//
+// A batch that fails with a changed cached plan (SQLSTATE 0A000) is sent
+// once more; no other error is retried, and a second failure drops the
+// batch. The retry is logged with the row count and the SQLSTATE only, never
+// row content.
 func (r *PostgresRecorder) write(events []Event) {
 	if len(events) == 0 {
 		return
 	}
+	err := r.send(events)
+	if err == nil {
+		return
+	}
+	if !isCachedPlanChanged(err) {
+		r.drop(len(events), dropReasonWriteFailed)
+		r.reportDrops("audit batch write failed", err)
+		return
+	}
+	r.retries.Add(1)
+	r.log.Warn("audit batch retried after a cached plan change",
+		slog.Int("rows", len(events)), slog.String("sqlstate", sqlstateCachedPlanChanged))
+	if err := r.send(events); err != nil {
+		r.drop(len(events), dropReasonRetryFailed)
+		r.reportDrops("audit batch retry failed", err)
+	}
+}
+
+// send writes events in one batch and returns the first error, of a row or
+// of closing the batch. Each attempt builds a fresh batch: pgx keeps the
+// statement descriptions of the first send on its queued queries.
+func (r *PostgresRecorder) send(events []Event) error {
 	ctx, cancel := context.WithTimeout(context.Background(), r.writeTimeout)
 	defer cancel()
 
@@ -283,22 +485,24 @@ func (r *PostgresRecorder) write(events []Event) {
 	}
 
 	results := r.pool.SendBatch(ctx, batch)
-	var failed int64
+	// One representative cause, not one per row: a batch fails for the same
+	// reason across its members, and the rows after a failed one fail with it.
+	var first error
 	for range events {
-		if _, err := results.Exec(); err != nil {
-			failed++
-			// One representative cause, not one line per row: a batch fails
-			// for the same reason across its members.
-			if failed == 1 {
-				r.dropped.Add(int64(len(events)))
-				r.reportDrops("audit batch write failed", err)
-			}
+		if _, err := results.Exec(); err != nil && first == nil {
+			first = err
 		}
 	}
-	if err := results.Close(); err != nil && failed == 0 {
-		r.dropped.Add(int64(len(events)))
-		r.reportDrops("audit batch close failed", err)
+	if err := results.Close(); err != nil && first == nil {
+		first = err
 	}
+	return first
+}
+
+// isCachedPlanChanged reports a PostgreSQL error with SQLSTATE 0A000.
+func isCachedPlanChanged(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == sqlstateCachedPlanChanged
 }
 
 // reportDrops emits at most one line per dropReportInterval, carrying the total
