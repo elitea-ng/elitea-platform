@@ -28,6 +28,7 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
+import { publishIssueText } from '../lib/publishIssueText';
 import type { SkillPublishingState } from '../model/useSkillPublishing';
 import type { SkillValidationIssue } from '../model/publishTypes';
 
@@ -47,10 +48,7 @@ function IssueList({
       <Box component="ul" sx={{ pl: 2, m: 0 }}>
         {issues.map((issue, index) => (
           <li key={`${issue.field ?? 'issue'}-${index}`}>
-            <Typography variant="bodySmall">
-              {issue.issue ?? ''}
-              {issue.fix ? ` — ${issue.fix}` : ''}
-            </Typography>
+            <Typography variant="bodySmall">{publishIssueText(issue)}</Typography>
           </li>
         ))}
       </Box>

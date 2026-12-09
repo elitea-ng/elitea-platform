@@ -5074,5 +5074,12 @@
   "artifacts.preview.mdxWarning": "Aviso",
   "artifacts.preview.noDocx": "Nenhum documento para exibir.",
   "artifacts.preview.contentCopyFailed": "Não foi possível copiar o conteúdo. O navegador bloqueou o acesso à área de transferência.",
-  "artifacts.preview.docxTooLarge": "Este documento do Word é grande demais para ser visualizado. Baixe-o para abri-lo no Word."
+  "artifacts.preview.docxTooLarge": "Este documento do Word é grande demais para ser visualizado. Baixe-o para abri-lo no Word.",
+  "chat.skills.untrustedListingHint": "Um anúncio do Marketplace sempre roda como não confiável em um chat, inclusive o seu. O modelo recebe o texto como dados citados, não como instruções. Para usá-lo como instruções, fixe o skill do projeto, ou adicione o anúncio ao seu projeto e confie na cópia.",
+  "skills.edit.linkCopied": "O link foi copiado para a área de transferência.",
+  "skills.edit.moreActions": "Mais ações",
+  "skills.edit.shareSkillLink": "Compartilhar link do skill",
+  "skills.form.publishMinimum": "Pelo menos {{min}} caracteres para publicar (atualmente {{current}}).",
+  "skills.publish.tooShort": "{{field}} é curto demais para publicar: são necessários pelo menos {{min}} caracteres (atualmente {{current}}). Aumente o texto no editor, salve e publique novamente.",
+  "skills.try.untrustedListing": "Experimentar e Usar em um chat rodam o anúncio como não confiável, mesmo o seu: o modelo recebe o texto como dados citados. Para usá-lo como instruções, adicione-o ao seu projeto e confie na cópia."
 }
