@@ -1,0 +1,17 @@
+Security signal - {{.ProductName}}
+
+A security signal was recorded that matches a notification route you are a recipient of.
+
+Severity: {{.SignalNotice.Severity}}
+Type: {{.SignalNotice.Type}}
+Category: {{.SignalNotice.Category}}{{if .SignalNotice.Confidence}}
+Confidence: {{.SignalNotice.Confidence}}{{end}}
+Where: {{.SignalNotice.Where}}
+Time: {{.SignalNotice.Time.UTC.Format "2006-01-02 15:04:05 UTC"}}{{if .SignalNotice.InvolvesPerson}}
+A person is involved; this message does not name them.{{end}}
+{{if .ActionURL}}
+Review it in the console:
+{{.ActionURL}}{{else}}
+Sign in to review the signal.{{end}}
+{{if .SupportEmail}}
+Need help? {{.SupportEmail}}{{end}}
