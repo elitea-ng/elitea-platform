@@ -2182,6 +2182,50 @@ fn graph_delegated_toolkit_authorization_projects_current_card() {
 }
 
 #[test]
+fn graph_mcp_authorization_projects_application_details_for_pipeline_runs() {
+    let app_details = json!({
+        "id": 19,
+        "name": "Pipeline App",
+        "version_details": {"agent_type": "pipeline"}
+    });
+    let mut projector = AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(
+        app_details.clone(),
+    ))
+    .expect("projector");
+    projector.start(timestamp(0)).expect("start");
+    let projected = projector
+        .project(&pipeline_mcp_auth_event(json!({
+            "schema_revision": "elitea.graph.mcp-authorization.v1",
+            "type": "hitl",
+            "guardrail_type": "mcp_auth",
+            "node_name": "lookup",
+            "message": "Authorize Customer Support.",
+            "available_actions": ["authorize", "skip"],
+            "routes": {},
+            "definition_digest": format!("sha256:{}", "1".repeat(64)),
+            "tool_call_id": "pipeline:lookup:4",
+            "tool_name": "search_records",
+            "toolkit_name": "Customer Support",
+            "toolkit_type": "mcp",
+            "tool_args": {},
+            "argument_digest": format!("sha256:{}", "2".repeat(64)),
+            "server_url": "https://mcp.example.invalid/v1/mcp",
+            "resource_metadata_url": "https://mcp.example.invalid/.well-known/oauth-protected-resource",
+            "www_authenticate": "Bearer resource_metadata=\"https://mcp.example.invalid/.well-known/oauth-protected-resource\"",
+        })))
+        .expect("MCP authorization projection")
+        .into_iter()
+        .map(|event| current(&event))
+        .collect::<Vec<_>>();
+    assert_eq!(projected.len(), 1);
+    assert_eq!(projected[0]["type"], "mcp_authorization_required");
+    assert_eq!(
+        projected[0]["response_metadata"]["application_details"],
+        app_details
+    );
+}
+
+#[test]
 fn graph_terminal_state_result_projects_as_one_closed_model_turn() {
     let mut projector =
         AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(json!({})))

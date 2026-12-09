@@ -806,6 +806,9 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			return err
 		}
 		if approval == rootPauseFailed {
+			if err := markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline); err != nil {
+				return err
+			}
 			return finalizeUnattendedApprovalFailure(ctx, tx, int64(messageGroupID), pause.ThreadID, skills,
 				terminal.SkippedCapabilities)
 		}
@@ -832,6 +835,9 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			return err
 		}
 		if approval == rootPauseFailed {
+			if err := markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline); err != nil {
+				return err
+			}
 			return finalizeUnattendedApprovalFailure(ctx, tx, int64(messageGroupID), pause.ThreadID, invokedSkills,
 				terminal.SkippedCapabilities)
 		}

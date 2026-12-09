@@ -4384,8 +4384,10 @@ impl AgentEventProjector {
         {
             object.insert("skipped_capabilities".to_owned(), skipped.clone());
         }
-        if (event_type == "agent_hitl_interrupt"
-            || response_metadata.get("authorization_requests").is_some())
+        if (matches!(
+            event_type,
+            "agent_hitl_interrupt" | "mcp_authorization_required"
+        ) || response_metadata.get("authorization_requests").is_some())
             && self
                 .context
                 .application_details

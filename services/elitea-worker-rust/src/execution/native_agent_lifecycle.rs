@@ -1537,6 +1537,11 @@ impl AgentPauseAccumulator {
                     .ok_or(AgentPauseAggregationError::InvalidState)?,
             );
         }
+        if !metadata.contains_key("application_details")
+            && let Some(application_details) = hitl_metadata.get("application_details").cloned()
+        {
+            metadata.insert("application_details".to_owned(), application_details);
+        }
         bind_pause_metadata(&mut hitl.event, metadata)?;
         Ok(hitl)
     }
@@ -1570,10 +1575,20 @@ impl AgentPauseAccumulator {
             .take()
             .ok_or(AgentPauseAggregationError::InvalidState)?;
         let mut metadata = pause_metadata(&event)?;
+        let application_details = metadata.get("application_details").cloned().or_else(|| {
+            self.authorization_requests
+                .iter()
+                .find_map(|req| req.get("application_details").cloned())
+        });
         metadata.insert(
             "authorization_requests".to_owned(),
             Value::Array(std::mem::take(&mut self.authorization_requests)),
         );
+        if let Some(application_details) = application_details {
+            metadata
+                .entry("application_details".to_owned())
+                .or_insert(application_details);
+        }
         bind_pause_metadata(&mut event, metadata)?;
         Ok(AggregatedAgentPause {
             event,
@@ -2749,5 +2764,123 @@ mod taxonomy_tests {
             let error = NativeAgentAssemblyError::new(code, "fixture");
             assert_eq!(assembly_failure(&error), expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod pause_accumulator_tests {
+    use super::{AgentPauseAccumulator, NodeEventV1, pause_metadata};
+
+    fn pause_event_for_test(
+        event_type: &str,
+        response_metadata: &serde_json::Value,
+    ) -> NodeEventV1 {
+        NodeEventV1 {
+            r#type: event_type.to_owned(),
+            stream_id: Some("stream-1".to_owned()),
+            message_id: Some("message-1".to_owned()),
+            content: serde_json::to_vec("Pause required").unwrap(),
+            sio_event: Some("agent_response".to_owned()),
+            execution_generation: Some("gen-1".to_owned()),
+            response_metadata: serde_json::to_vec(response_metadata).unwrap(),
+            ..NodeEventV1::default()
+        }
+    }
+
+    #[test]
+    fn pause_accumulator_preserves_application_details_across_authorization_and_mixed_pauses() {
+        let app_details = serde_json::json!({
+            "version_details": {"agent_type": "pipeline"}
+        });
+
+        let mut auth_only = AgentPauseAccumulator::default();
+        assert!(
+            auth_only
+                .observe(&pause_event_for_test(
+                    "mcp_authorization_required",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "interrupt_id": "auth-1",
+                        "server_url": "https://mcp.example.invalid/v1/mcp",
+                        "application_details": app_details,
+                    }),
+                ))
+                .unwrap()
+        );
+        let auth_terminal = auth_only.finish().unwrap();
+        let auth_meta = pause_metadata(&auth_terminal.event).unwrap();
+        assert_eq!(
+            auth_meta.get("application_details"),
+            Some(&app_details),
+            "authorization-only pause must preserve application_details"
+        );
+
+        let mut mixed_from_hitl = AgentPauseAccumulator::default();
+        assert!(
+            mixed_from_hitl
+                .observe(&pause_event_for_test(
+                    "agent_hitl_interrupt",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "hitl_interrupt": {"interrupt_id": "hitl-1", "type": "hitl"},
+                        "hitl_interrupts": [{"interrupt_id": "hitl-1", "type": "hitl"}],
+                        "application_details": app_details,
+                    }),
+                ))
+                .unwrap()
+        );
+        assert!(
+            mixed_from_hitl
+                .observe(&pause_event_for_test(
+                    "mcp_authorization_required",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "interrupt_id": "auth-1",
+                        "server_url": "https://mcp.example.invalid/v1/mcp",
+                    }),
+                ))
+                .unwrap()
+        );
+        let mixed_terminal = mixed_from_hitl.finish().unwrap();
+        let mixed_meta = pause_metadata(&mixed_terminal.event).unwrap();
+        assert_eq!(
+            mixed_meta.get("application_details"),
+            Some(&app_details),
+            "mixed pause must fall back to hitl application_details when authorization event omits it"
+        );
+
+        let mut mixed_from_auth = AgentPauseAccumulator::default();
+        assert!(
+            mixed_from_auth
+                .observe(&pause_event_for_test(
+                    "agent_hitl_interrupt",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "hitl_interrupt": {"interrupt_id": "hitl-1", "type": "hitl"},
+                        "hitl_interrupts": [{"interrupt_id": "hitl-1", "type": "hitl"}],
+                    }),
+                ))
+                .unwrap()
+        );
+        assert!(
+            mixed_from_auth
+                .observe(&pause_event_for_test(
+                    "mcp_authorization_required",
+                    &serde_json::json!({
+                        "thread_id": "thread-1",
+                        "interrupt_id": "auth-1",
+                        "server_url": "https://mcp.example.invalid/v1/mcp",
+                        "application_details": app_details,
+                    }),
+                ))
+                .unwrap()
+        );
+        let mixed_auth_terminal = mixed_from_auth.finish().unwrap();
+        let mixed_auth_meta = pause_metadata(&mixed_auth_terminal.event).unwrap();
+        assert_eq!(
+            mixed_auth_meta.get("application_details"),
+            Some(&app_details),
+            "mixed pause must preserve application_details from authorization event"
+        );
     }
 }
