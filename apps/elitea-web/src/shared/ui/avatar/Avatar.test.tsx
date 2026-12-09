@@ -21,14 +21,16 @@ describe('Avatar', () => {
     ['ada lovelace', 'AL'],
     ['  Ada  \t Lovelace \n ', 'AL'],
     ['Augusta Ada Lovelace', 'AL'],
+    ['😀 Ada', '😀A'],
+    ['𠮷野 太郎', '𠮷太'],
   ])('takes the first and last initials from %j', (name, initials) => {
     renderWithTheme(<Avatar name={name} size={24} alt="Person" />);
     expect(screen.getByRole('img', { name: 'Person' })).toHaveTextContent(initials);
     expect(screen.getByText(initials)).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('uses initials when src is empty', () => {
-    const { container } = renderWithTheme(<Avatar name="Ada Lovelace" src="" size={24} />);
+  it.each(['', '   '])('uses initials when src is %j', (src) => {
+    const { container } = renderWithTheme(<Avatar name="Ada Lovelace" src={src} size={24} />);
     expect(screen.getByText('AL')).toBeInTheDocument();
     expect(container.querySelector('img')).toBeNull();
   });
@@ -156,7 +158,7 @@ describe('Avatar', () => {
     expect(style.color).toBe('var(--el-palette-role-text)');
   });
 
-  it.each([undefined, ''])('keeps initials, icons, and photos decorative for alt %j', (alt) => {
+  it.each([undefined, '', '   '])('keeps initials, icons, and photos decorative for alt %j', (alt) => {
     const { container, rerender } = renderWithTheme(<Avatar name="Ada Lovelace" size={24} alt={alt} />);
     const check = () => {
       expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');

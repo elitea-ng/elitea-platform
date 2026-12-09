@@ -50,8 +50,9 @@
     // `@mui/material/Drawer/Drawer` is not listed: MUI 9's package `exports`
     // map has `./Drawer` and no deeper entry, so tsc fails such an import
     // (TS2307) before the ratchet could count it. This also applies to Avatar
-    // and AvatarGroup. Namespace member access such as M.Avatar is not counted.
-    // No namespace import of @mui/material exists in src at this baseline.
+    // and AvatarGroup. A namespace import (`import * as M from '@mui/material'`)
+    // is reported once for every kind restricted on that module, used or not;
+    // no namespace import of @mui/material exists in src at this baseline.
     "no-restricted-imports": [
       "error",
       {

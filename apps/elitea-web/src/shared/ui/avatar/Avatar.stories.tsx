@@ -1,8 +1,4 @@
-import type { ReactNode } from 'react';
-
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
-import { useColorScheme } from '@mui/material/styles';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor, within } from 'storybook/test';
 
@@ -15,45 +11,10 @@ const portrait = `data:image/svg+xml,${encodeURIComponent(
 
 const sizes: readonly AvatarSize[] = [20, 24, 28, 32, 36, 44, 64];
 
-// The shared preview provides the theme but has no scheme toolbar.
-function SchemePreview({ children }: { readonly children: ReactNode }) {
-  const { mode, setMode } = useColorScheme();
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-      <Box sx={{ display: 'flex', gap: 1 }}>
-        <Button
-          aria-pressed={mode === 'light'}
-          onClick={() => {
-            setMode('light');
-          }}
-        >
-          Light
-        </Button>
-        <Button
-          aria-pressed={mode === 'dark'}
-          onClick={() => {
-            setMode('dark');
-          }}
-        >
-          Dark
-        </Button>
-      </Box>
-      {children}
-    </Box>
-  );
-}
-
 const meta = {
   title: 'shared/ui/Avatar',
   component: Avatar,
   parameters: { a11y: { test: 'error' } },
-  decorators: [
-    (Story) => (
-      <SchemePreview>
-        <Story />
-      </SchemePreview>
-    ),
-  ],
   args: { name: 'Ada Lovelace', size: 32 },
 } satisfies Meta<typeof Avatar>;
 
