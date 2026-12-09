@@ -95,7 +95,7 @@ Lets an agent write a plan for a multi-step task and tick it off as it works: a 
 
 ## Swarm mode
 
-Turns a set of agents into peers that can hand off control to one another mid-conversation, all sharing the same conversation history. The agent the user addresses is simply the default entry point; any peer can transfer to any other with a `transfer_to_<agent_name>` tool, and each hand-off's task argument must be fully self-contained — the receiving agent gets no other context. Swarm-enabled agents cannot themselves be added as a child of another swarm agent.
+Turns a set of agents into peers that can hand off control to one another mid-conversation, all sharing the same conversation history. The agent the user addresses is simply the default entry point; any peer can transfer to any other with a `transfer_to_<agent_name>` tool, and each hand-off's task argument must be fully self-contained — the receiving agent gets no other context. An agent with swarm mode on cannot be attached as a tool of another agent or pipeline: the **+Agent** picker shows it disabled with the reason, and the platform refuses the attach.
 
 ## Smart tools selection
 
