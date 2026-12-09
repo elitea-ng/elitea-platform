@@ -28,6 +28,7 @@ package drafts
 // alone.
 import (
 	"context"
+	"log/slog"
 	"regexp"
 	"sort"
 	"strings"
@@ -263,8 +264,13 @@ func (h *Handler) suggestSkills(ctx context.Context, projectID, query string) []
 	if h.skills == nil {
 		return []SuggestedResource{}
 	}
-	resp, err := h.skills.List(ctx, projectID, v2skills.ListParams{PageSize: skillSuggestionScanLimit})
+	// Limit, not PageSize: a page holds at most 100 skills, and a PageSize
+	// with no Page is refused outright (#3391). Limit admits the whole scan.
+	resp, err := h.skills.List(ctx, projectID, v2skills.ListParams{Limit: skillSuggestionScanLimit})
 	if err != nil {
+		// The draft still returns without skills, but the cause is logged:
+		// a silent empty list hid #3391 for every project.
+		slog.WarnContext(ctx, "draft: skill suggestions read failed", "project_id", projectID, "err", err)
 		return []SuggestedResource{}
 	}
 
