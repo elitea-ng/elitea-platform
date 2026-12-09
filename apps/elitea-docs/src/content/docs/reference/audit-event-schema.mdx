@@ -205,7 +205,7 @@ When a run ends, its chain is anchored by a `security_audit` event of type `ai.e
 
 The security signal stream carries one event per row of the security signal ledger (ADR-0058). `source` is `security_signal`, `event_type` is `security_signal.<type>`, and `signal.type` is the dotted name (`category.subtype`) the registry assigns: for example `security_signal.content.prompt_injection` carries `signal.type: content.prompt_injection`. `signal.type` is validated by a pattern, never by an enumeration, so a new type does not break a strict receiver. The `signal` object is never set on another source, and a `security_signal` event with an `event_type` other than `chain.checkpoint` always carries it. `chain.checkpoint` events carry neither `signal` nor `chain`. A producer keeps `event_type` equal to `security_signal.` plus the signal type, and the first segment of `signal.type` equal to `signal.category`. The registry owns the types and severities, and the OCSF class table owns the class of each type ([OCSF classes](#ocsf-classes)); a signal event may carry `ocsf`, which is optional, never required.
 
-The types, their default severities and the floor types are listed in [Security signal types](/reference/security-signal-types) (taxonomy version 1.14.0); the machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json`, next to this schema.
+The types, their default severities and the floor types are listed in [Security signal types](/reference/security-signal-types) (taxonomy version 1.15.0); the machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json`, next to this schema.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -224,7 +224,7 @@ The types, their default severities and the floor types are listed in [Security 
 | `signal.count` | integer | The number of signals a summary replaces, or that a folded signal stands for (a gateway refusal folded per key per second, or a pre-authentication entry). Absent for a single signal. |
 | `signal.first_seen`, `signal.last_seen` | RFC 3339 string | The window of a summary or a folded signal. |
 | `signal.folded` | array, at most 20 | The event ids, run ids and conversation ids (uuids) of the signals that a summary replaced. |
-| `signal.dedup_key` | string | A keyed hash of the type, the project, the subject surrogate, the agent, the detector, the disposition and, for a signal with no subject, the client key. |
+| `signal.dedup_key` | string | A keyed hash of the type, the project, the subject surrogate, the agent, the detector, the disposition and, for a signal with no subject, the client key; for a type that lists `dedup_labels` in the taxonomy listing, also its labels with those prefixes (`platform.chain_broken`: the chain or stream, the partition, the epoch, the sequence and the reason). |
 | `signal.origin` | enum | `server`, `client` or `client_attested`. A client-reported signal is never treated as verified. |
 | `signal.evidence` | object, optional | `digest` of a whole stored artifact and `ref`, a capability: signed, expiring and bound to this signal. |
 | `signal.api` | string, optional | The route template or the operation a refused call named (for example `credential.use`, `mcp.tools_call` or `/api/v2/admin/auth_users/{mode}`), never a full URL. An operation is checked against the name grammar; a route template (it starts with `/`) must be one of the routes Elitea serves and at most 128 bytes. A value that fails is dropped and counted, and the signal is stored without it. |

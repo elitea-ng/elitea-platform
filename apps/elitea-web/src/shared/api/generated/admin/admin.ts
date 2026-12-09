@@ -35791,8 +35791,8 @@ export const getListAuditSpansUrl = (params?: ListAuditSpansParams) => {
 
 /**
  * One page of `centry.audit_events` rows (spans), filtered by the server.
- * `total` counts every row the filters match, and the page is cut from
- * the same rows, so the two never disagree. Rows sort by `sort_by`
+ * `total` counts the rows the filters match up to 10 000; a filter that
+ * matches more answers 10000 and `total_capped` true. Rows sort by `sort_by`
  * (`timestamp` by default; also `event_type`, `action`, `http_method`,
  * `status_code`, `duration_ms`, `project_id`, `entity_name` and
  * `user_email`; an unknown value sorts by `timestamp`), with the row id
@@ -35808,6 +35808,15 @@ export const getListAuditSpansUrl = (params?: ListAuditSpansParams) => {
  * days (ADR-0058 E11.6a); `date_from` and `date_to` in the response
  * state the window applied. Either date given is taken as it is, and
  * a one-sided window stays open on the other side.
+ *
+ * Paging (ADR-0058 E11.6b). Sorted by `timestamp` (the default), the
+ * list pages by keyset on (`timestamp`, `id`): a page that more rows
+ * follow carries `next_cursor` (the last page has none), and the request with `cursor` set to it reads the rows
+ * after that page's last row, in the same order, whatever was written
+ * in between: no row repeats and none is skipped. `offset` is ignored
+ * with a cursor. Any other sort pages by `offset`; a cursor sent with
+ * another sort, or with the other `sort_order`, answers 400
+ * `audit.cursor_invalid`, as does a cursor this list did not give out.
  * @summary List Audit Trail rows one by one
  */
 export const listAuditSpans = async (

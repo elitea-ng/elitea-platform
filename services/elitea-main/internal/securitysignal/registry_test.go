@@ -424,10 +424,18 @@ func TestAOneDayPerPersonWindowIsRegistrable(t *testing.T) {
 		t.Fatalf("a disposition the type cannot have has a severity: %v", err)
 	}
 	// Every builtin type keeps the 60 second dedup-key default, except
-	// access.admin_local_signin: one per person per day (ADR-0059 R2.4).
+	// access.admin_local_signin: one per person per day (ADR-0059 R2.4), and
+	// platform.chain_broken: one per hour on the dedup key while the
+	// scheduled verifier raises a break on every pass (E3.12, issue 2386).
 	for _, typ := range Builtin().Types() {
 		if typ.Name == TypeAdminLocalSignin {
 			if typ.EffectiveWindow() != 24*time.Hour || typ.EffectiveKey() != KeySubject || typ.NoCoalesce {
+				t.Errorf("%s: window %s key %s no-coalesce %v", typ.Name, typ.EffectiveWindow(), typ.EffectiveKey(), typ.NoCoalesce)
+			}
+			continue
+		}
+		if typ.Name == TypeChainBroken {
+			if typ.EffectiveWindow() != ChainBrokenWindow || typ.EffectiveKey() != KeyDedup || typ.NoCoalesce {
 				t.Errorf("%s: window %s key %s no-coalesce %v", typ.Name, typ.EffectiveWindow(), typ.EffectiveKey(), typ.NoCoalesce)
 			}
 			continue

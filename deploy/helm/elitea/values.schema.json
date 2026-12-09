@@ -532,6 +532,11 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {"window": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"}, "above": {"type": "integer", "minimum": 1}}
+            },
+            "chainBroken": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {"window": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"}}
             }
           }
         }
