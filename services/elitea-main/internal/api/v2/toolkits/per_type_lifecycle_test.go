@@ -34,6 +34,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
@@ -83,7 +84,8 @@ func (r *lifecycleRepo) CreateToolkit(
 func (r *lifecycleRepo) GetToolkit(_ context.Context, _, toolkitID string) (map[string]any, error) {
 	row, found := r.rows[toolkitID]
 	if !found {
-		return nil, fmt.Errorf("toolkit %q not found", toolkitID)
+		// The driver's no-row error, as pgRepo returns it: Get answers 404 only for that.
+		return nil, fmt.Errorf("toolkit %q: %w", toolkitID, pgx.ErrNoRows)
 	}
 	return row, nil
 }

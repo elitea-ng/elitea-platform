@@ -8689,5 +8689,6 @@
   "shared.legacyPipelineYaml.unverifiable": "Not converted: the converted YAML would not read back as the same pipeline. Rename its node ids by hand.",
   "features.agentLifecycle.import.legacyNeedsFixTitle": "Legacy pipelines are converted on import, but some will not run until you fix them",
   "processes.chat.pipelineConfig.yamlRefused": "The YAML was not saved: the runtime would not run it. The nodes and the YAML editor say what to fix.",
-  "processes.chat.pipelineConfig.yamlStale": "The YAML was not saved: this pipeline changed since the editor loaded it. Copy your YAML, reopen the pipeline, then paste and save again."
+  "processes.chat.pipelineConfig.yamlStale": "The YAML was not saved: this pipeline changed since the editor loaded it. Copy your YAML, reopen the pipeline, then paste and save again.",
+  "entities.applicationForm.createApplicationTabBar.discard": "Discard"
 }

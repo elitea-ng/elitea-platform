@@ -17,7 +17,8 @@ export function useSkillNav(): SkillNav {
   const router = useRouter();
   return useMemo(() => {
     const openInTab = (location: ReturnType<typeof router.buildLocation>): void => {
-      const href = router.history.createHref(location.href);
+      // `publicHref` carries the router's base path; `href` is the in-router path (issue 3389).
+      const href = router.history.createHref(location.publicHref);
       window.open(new URL(href, window.location.origin).toString(), '_blank', 'noopener,noreferrer');
     };
     return {

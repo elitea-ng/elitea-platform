@@ -2932,11 +2932,19 @@ export type getToolkitResponse404 = {
   status: 404;
 };
 
+export type getToolkitResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
 export type getToolkitResponseSuccess = getToolkitResponse200 & {
   headers: Headers;
 };
 export type getToolkitResponseError = (
-  getToolkitResponse401 | getToolkitResponse403 | getToolkitResponse404
+  | getToolkitResponse401
+  | getToolkitResponse403
+  | getToolkitResponse404
+  | getToolkitResponse500
 ) & {
   headers: Headers;
 };
@@ -2955,9 +2963,11 @@ export const getGetToolkitUrl = (projectId: string, toolId: number) => {
  * This route has always been mounted; it was simply absent from this
  * spec, which is why `apps/elitea-web`'s features/toolkits/api/toolkits.ts
  * calls it handwritten via `eliteaFetch` instead of a generated hook.
- * Any repository error — including a genuinely missing id — is
- * flattened to 404 {"error": "not found"} (:590-592); there is no 500
- * branch on this handler.
+ * 404 means the toolkit is not in this project: no row, an id that is
+ * not a number, or a project id that cannot name a project. Any other
+ * read failure answers 500, so a client that leaves the editor on a 404
+ * (the web toolkit editor, issue 3390) does not leave for a toolkit
+ * that exists.
  * @summary Retrieve a single toolkit instance
  */
 export const getToolkit = async (
@@ -2977,7 +2987,7 @@ export const getGetToolkitQueryKey = (projectId: string, toolId: number) => {
 
 export const getGetToolkitQueryOptions = <
   TData = Awaited<ReturnType<typeof getToolkit>>,
-  TError = N401Response | N403Response | N404Response,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
   toolId: number,
@@ -3016,11 +3026,12 @@ export const getGetToolkitQueryOptions = <
 export type GetToolkitQueryResult = NonNullable<
   Awaited<ReturnType<typeof getToolkit>>
 >;
-export type GetToolkitQueryError = N401Response | N403Response | N404Response;
+export type GetToolkitQueryError =
+  N401Response | N403Response | N404Response | N500Response;
 
 export function useGetToolkit<
   TData = Awaited<ReturnType<typeof getToolkit>>,
-  TError = N401Response | N403Response | N404Response,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
   toolId: number,
@@ -3044,7 +3055,7 @@ export function useGetToolkit<
 };
 export function useGetToolkit<
   TData = Awaited<ReturnType<typeof getToolkit>>,
-  TError = N401Response | N403Response | N404Response,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
   toolId: number,
@@ -3068,7 +3079,7 @@ export function useGetToolkit<
 };
 export function useGetToolkit<
   TData = Awaited<ReturnType<typeof getToolkit>>,
-  TError = N401Response | N403Response | N404Response,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
   toolId: number,
@@ -3088,7 +3099,7 @@ export function useGetToolkit<
 
 export function useGetToolkit<
   TData = Awaited<ReturnType<typeof getToolkit>>,
-  TError = N401Response | N403Response | N404Response,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
   projectId: string,
   toolId: number,

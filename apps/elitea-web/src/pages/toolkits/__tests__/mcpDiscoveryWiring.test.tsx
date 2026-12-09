@@ -9,6 +9,7 @@ import { server } from '@/test/setup';
 import { CreateToolkit } from '../CreateToolkit';
 import { EditToolkit } from '../EditToolkit';
 import { renderToolkitsRoute } from './testRouter';
+import { toolkitReads } from './toolkitReads';
 
 const schema = {
   title: 'mcp', type: 'object', metadata: { label: 'Remote MCP' },
@@ -21,7 +22,7 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
     http.get('/api/v2/elitea_core/platform_settings/prompt_lib', () => HttpResponse.json({ mcp_enabled: true, mcp_in_menu_enabled: true })),
-    http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [{ id: 'tk-1', type: 'mcp', name: 'Discovery fixture', description: '', settings: { url: 'https://resource.example.com/mcp', selected_tools: [] }, meta: {} }], total: 1 })),
+    ...toolkitReads(() => HttpResponse.json({ rows: [{ id: 'tk-1', type: 'mcp', name: 'Discovery fixture', description: '', settings: { url: 'https://resource.example.com/mcp', selected_tools: [] }, meta: {} }], total: 1 })),
     http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ mcp: schema })),
     http.get('/api/v2/configurations/configurations/:projectId', () => HttpResponse.json({ items: [], total: 0, shared: { items: [], total: 0 } })),
     http.get('/api/v2/configurations/available/', () => HttpResponse.json([])),
