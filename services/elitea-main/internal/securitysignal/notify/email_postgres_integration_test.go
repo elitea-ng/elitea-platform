@@ -181,7 +181,8 @@ func TestAHighSignalReachesTheDefaultRecipientsOnceOnBellAndEmail(t *testing.T) 
 		t.Fatalf("the auditor received no e-mail: %v", seen)
 	}
 	for _, r := range emailRows(t, pool, high) {
-		if r.state != "sent" && !(r.state == "suppressed" && r.reason != nil && *r.reason == notify.SuppressedNoAddress) {
+		noAddress := r.state == "suppressed" && r.reason != nil && *r.reason == notify.SuppressedNoAddress
+		if r.state != "sent" && !noAddress {
 			t.Fatalf("e-mail delivery %+v, want sent", r)
 		}
 		if r.attempts != 1 {

@@ -314,12 +314,12 @@ func (d *Dispatcher) sendEmails(ctx context.Context) (EmailResult, error) {
 	}
 	for _, l := range rows {
 		state, reason := d.sendOne(ctx, l)
-		switch {
-		case state == stateSent:
+		switch state {
+		case stateSent:
 			res.Sent++
-		case state == stateSuppressed:
+		case stateSuppressed:
 			res.suppress(reason)
-		case state == statePending:
+		case statePending:
 			res.Retried++
 		default:
 			res.Failed++
