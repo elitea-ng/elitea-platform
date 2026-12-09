@@ -5,14 +5,15 @@
 --       Append-only: one row per review or response action on one signal.
 --       The current state of a signal is its newest row (the largest id);
 --       a signal with no row is `new`. The application never updates or
---       deletes a row; only erasure (below) and the deletion of a project's
---       partition (elitea-scheduler, securitysignalretention) change them.
+--       deletes a row; only erasure (below) and the ledger's retention
+--       (elitea-scheduler, securitysignalretention: an expired epoch's
+--       rows and a deleted project's partition) change them.
 --
 --       signal_id          the ledger row id (security_signals.id). No
 --                          foreign key: the ledger is append-only and its
 --                          retention deletes rows on its own schedule, and
---                          the retention deletes the reviews of a deleted
---                          project's rows itself.
+--                          each retention batch deletes the reviews of the
+--                          rows it deletes in the same statement.
 --       project_id         the signal's project; NULL for the platform
 --                          partition
 --       state              acknowledged, resolved or false_positive

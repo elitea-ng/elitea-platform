@@ -353,3 +353,97 @@ SELECT count(*) FROM elitea_runtime.security_signal_notification_deliveries
 		t.Fatalf("%d stored e-mails name the person", n)
 	}
 }
+
+// A pass that delivered only the bell (a replica of the previous release,
+// or one without a mailer) does not cost the recipient the e-mail: the next
+// pass with a mailer reads the signal again within its overlap, claims the
+// e-mail and sends it, without a second bell.
+func TestAnEmailIsQueuedWhenAnEarlierPassDeliveredOnlyTheBell(t *testing.T) {
+	pool := newCorpusPool(t)
+	auditor := createUser(t, pool, "mail-bell-first@autotest.local", false)
+	assignRole(t, pool, auditor, "security_auditor", "administration")
+	high := appendSignal(t, pool, signalSpec{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "medium"})
+
+	if res := runOnce(t, newMailDispatcher(t, pool, nil)); res.Notified == 0 || res.Email.Queued != 0 {
+		t.Fatalf("bell-only pass: %+v", res)
+	}
+	if rows := emailRows(t, pool, high); len(rows) != 0 {
+		t.Fatalf("a pass without a mailer claimed e-mails: %+v", rows)
+	}
+	tr := &fakeTransport{}
+	res := runOnce(t, newMailDispatcher(t, pool, composerOver(t, tr, false)))
+	if res.Notified != 0 || res.Email.Queued == 0 || res.Email.Sent == 0 {
+		t.Fatalf("pass with a mailer: %+v, want the e-mails queued and sent, no second bell", res)
+	}
+	sentTo := map[string]bool{}
+	for _, m := range tr.messages() {
+		sentTo[m.To.Address] = true
+	}
+	if !sentTo["mail-bell-first@autotest.local"] {
+		t.Fatalf("the auditor got no e-mail: %v", sentTo)
+	}
+	bells := 0
+	for _, user := range recipientsOf(bellRows(t, pool, `meta->>'signal_id' = $1`, high)) {
+		if user == auditor {
+			bells++
+		}
+	}
+	if bells != 1 {
+		t.Fatalf("the auditor has %d bell notifications, want 1", bells)
+	}
+}
+
+// hookTransport runs a hook with its first message, then accepts.
+type hookTransport struct {
+	fakeTransport
+	once sync.Once
+	hook func(m transport.Message)
+}
+
+func (h *hookTransport) Send(ctx context.Context, m transport.Message) error {
+	h.once.Do(func() { h.hook(m) })
+	return h.fakeTransport.Send(ctx, m)
+}
+
+// A row of the batch whose lease another pass expired while this pass was
+// still sending earlier rows (a slow transport) is not sent: the pass
+// renews each row's lease just before its send and skips a row that is no
+// longer its own.
+func TestARowExpiredMidBatchIsNotSent(t *testing.T) {
+	pool := newCorpusPool(t)
+	for _, name := range []string{"mail-batch-a@autotest.local", "mail-batch-b@autotest.local"} {
+		user := createUser(t, pool, name, false)
+		assignRole(t, pool, user, "security_auditor", "administration")
+	}
+	high := appendSignal(t, pool, signalSpec{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "medium"})
+	// The first pass claims every e-mail and fails them all, so they wait,
+	// pending, for the second.
+	failing := &fakeTransport{fail: errors.New("relay refused the connection")}
+	runOnce(t, newMailDispatcher(t, pool, composerOver(t, failing, false)))
+	makeDue(t, pool)
+	pending := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_deliveries
+ WHERE channel = 'email' AND state = 'pending' AND signal_event_id = $1::uuid`, high)
+	if pending < 2 {
+		t.Fatalf("%d pending e-mails, want at least 2", pending)
+	}
+	// While the second pass sends its first row, another pass expires the
+	// rest of its batch.
+	tr := &hookTransport{hook: func(m transport.Message) {
+		if _, err := pool.Exec(context.Background(), `
+UPDATE elitea_runtime.security_signal_notification_deliveries
+   SET state = 'failed', lease_until = NULL, next_attempt_at = NULL
+ WHERE channel = 'email' AND state = 'sending'
+   AND recipient_user_id NOT IN (SELECT u.id FROM public.auth_core__user AS u WHERE u.email = $1)`, m.To.Address); err != nil {
+			t.Error(err)
+		}
+	}}
+	res := runOnce(t, newMailDispatcher(t, pool, composerOver(t, tr, false)))
+	if n := len(tr.messages()); n != 1 || res.Email.Sent != 1 {
+		t.Fatalf("sent %d e-mails (%+v), want only the row sent before the expiry", n, res)
+	}
+	sent := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_deliveries
+ WHERE channel = 'email' AND state = 'sent' AND signal_event_id = $1::uuid`, high)
+	if sent != 1 {
+		t.Fatalf("%d rows marked sent, want 1", sent)
+	}
+}

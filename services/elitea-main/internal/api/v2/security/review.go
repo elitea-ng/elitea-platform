@@ -270,6 +270,12 @@ func (h *ReviewHandler) Act(w http.ResponseWriter, r *http.Request) {
 	h.append(w, r, AuditActionPrefix+action, review)
 }
 
+// suspensionReason is the reason a suspension made from a signal's review
+// records; it also tells a retry that suspension apart from any other.
+func suspensionReason(signal ReviewedSignal) string {
+	return fmt.Sprintf("Suspended from the review of security signal %s", signal.EventID)
+}
+
 // suspend suspends the signal's agent through the kill switch. The caller
 // must also hold safety.suspend.
 func (h *ReviewHandler) suspend(w http.ResponseWriter, r *http.Request, signal ReviewedSignal, reviewer int64) (int64, bool) {
@@ -291,12 +297,18 @@ func (h *ReviewHandler) suspend(w http.ResponseWriter, r *http.Request, signal R
 		apierr.WriteStatus(w, http.StatusConflict, "the security signal names no agent")
 		return 0, false
 	}
+	reason := suspensionReason(signal)
 	created, err := h.suspender.Create(r.Context(), safetyapp.Actor{UserID: reviewer, PlatformAdmin: true}, safetyapp.CreateRequest{
 		Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: signal.ProjectID, ApplicationID: signal.AgentID},
-		Reason: fmt.Sprintf("Suspended from the review of security signal %s", signal.EventID),
+		Reason: reason,
 	})
 	var already *safetyapp.AlreadySuspendedError
 	switch {
+	case errors.As(err, &already) && already.Existing.ID > 0 && already.Existing.Reason == reason:
+		// A suspension made from this signal's review is still active: the
+		// suspension stood and its review row was not stored (the write
+		// failed), so the retry records the row against it.
+		return already.Existing.ID, true
 	case errors.As(err, &already):
 		apierr.WriteStatus(w, http.StatusConflict, "an active suspension already covers this agent")
 		return 0, false
@@ -345,7 +357,10 @@ func (h *ReviewHandler) begin(w http.ResponseWriter, r *http.Request) (ReviewedS
 func (h *ReviewHandler) append(w http.ResponseWriter, r *http.Request, auditAction string, review NewReview) {
 	stored, err := h.store.AppendReview(r.Context(), review)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "security signal review: write failed", "err", err)
+		// A suspension made for this row stands; a retry of the action
+		// records the row against it (suspend).
+		slog.ErrorContext(r.Context(), "security signal review: write failed", "err", err,
+			"action", review.Action, "suspension_id", review.SuspensionID)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not store the review")
 		return
 	}
@@ -399,6 +414,12 @@ func decodeReviewBody(w http.ResponseWriter, r *http.Request, into any, required
 	err := dec.Decode(into)
 	if errors.Is(err, io.EOF) && !required {
 		return true
+	}
+	if err == nil {
+		// One JSON object and nothing after it.
+		if extra := dec.Decode(new(json.RawMessage)); !errors.Is(extra, io.EOF) {
+			err = errors.New("data after the JSON object")
+		}
 	}
 	if err != nil {
 		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")

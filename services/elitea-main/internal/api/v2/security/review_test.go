@@ -151,6 +151,8 @@ func TestAReviewRefusesALongNoteAReasonOutsideTheListAndControlCharacters(t *tes
 		"no reason code":    `{"state":"resolved"}`,
 		"state":             `{"state":"closed","reason_code":"other"}`,
 		"control character": `{"state":"resolved","reason_code":"other","note":"line one\u0007"}`,
+		"trailing object":   `{"state":"resolved","reason_code":"other"}{"x":1}`,
+		"trailing garbage":  `{"state":"resolved","reason_code":"other"} x`,
 		"unknown field":     `{"state":"resolved","reason_code":"other","reviewer":"someone"}`,
 		"empty body":        ``,
 	} {
@@ -301,6 +303,35 @@ func TestActionsOnASignalWithoutAnAgentOrAPerson(t *testing.T) {
 		permissions: []string{PermissionReview, safetyapp.Permission}})
 	if rec.Code != http.StatusConflict || len(store.rows) != 0 {
 		t.Fatalf("already suspended: status %d, rows %d", rec.Code, len(store.rows))
+	}
+}
+
+// A suspend whose review row could not be stored leaves the suspension in
+// place; the retry finds that suspension (made from this signal) and
+// records the row against it instead of answering 409.
+func TestASuspendRetryAfterAFailedWriteRecordsTheRow(t *testing.T) {
+	store := newFakeReviews()
+	store.failing = errors.New("database is gone")
+	suspender := &fakeSuspender{}
+	h := reviewRouter(store, suspender)
+	call := ruleCall{method: http.MethodPost, path: actionPath(ActionSuspendAgent), user: reviewerUser,
+		permissions: []string{PermissionReview, safetyapp.Permission}}
+	if rec, _ := serveRule(t, h, call); rec.Code != http.StatusInternalServerError || len(suspender.created) != 1 {
+		t.Fatalf("first try: status %d, suspensions %d", rec.Code, len(suspender.created))
+	}
+	store.failing = nil
+	suspender.err = &safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: 77, Reason: suspender.created[0].Reason}}
+	rec, annotation := serveRule(t, h, call)
+	if rec.Code != http.StatusOK || len(store.rows) != 1 || store.rows[0].SuspensionID != 77 {
+		t.Fatalf("retry: status %d (%s), rows %+v", rec.Code, rec.Body, store.rows)
+	}
+	if annotation.Action != AuditActionPrefix+ActionSuspendAgent {
+		t.Fatalf("retry annotated %+v", annotation)
+	}
+	// Another suspension of the agent (not this signal's) still answers 409.
+	suspender.err = &safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: 78, Reason: "manual"}}
+	if rec, _ := serveRule(t, h, call); rec.Code != http.StatusConflict || len(store.rows) != 1 {
+		t.Fatalf("someone else's suspension: status %d, rows %d", rec.Code, len(store.rows))
 	}
 }
 

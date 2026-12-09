@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	transport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/mailer"
@@ -56,8 +57,9 @@ const (
 	// MaxEmailAttempts bounds the sends of one e-mail delivery: after the
 	// last failed one the delivery is failed.
 	MaxEmailAttempts = 5
-	// emailLease is how long one pass holds a row it is sending. It is
-	// longer than emailSendTimeout, so a live send never loses its lease.
+	// emailLease is how long one pass holds a row it is sending. The pass
+	// renews it just before each send, so it covers one send and the
+	// record of its outcome (twice emailSendTimeout), not the whole batch.
 	emailLease = 2 * time.Minute
 	// emailSendTimeout bounds one send.
 	emailSendTimeout = 30 * time.Second
@@ -217,6 +219,14 @@ UPDATE elitea_runtime.security_signal_notification_deliveries AS d
    AND d.recipient_user_id = due.recipient_user_id AND d.channel = 'email'
 RETURNING d.route_id, d.signal_event_id::text, d.recipient_user_id, d.attempts, d.payload,
           (SELECT u.email FROM public.auth_core__user AS u WHERE u.id = d.recipient_user_id)`
+	// renewEmailLeaseSQL renews the lease of one row just before its send;
+	// no row when the lease expired and another pass marked it failed.
+	renewEmailLeaseSQL = `
+UPDATE elitea_runtime.security_signal_notification_deliveries
+   SET lease_until = clock_timestamp() + make_interval(secs => $4::double precision),
+       updated_at = clock_timestamp()
+ WHERE route_id = $1 AND signal_event_id = $2::uuid AND recipient_user_id = $3
+   AND channel = 'email' AND state = 'sending'`
 	recordEmailSQL = `
 UPDATE elitea_runtime.security_signal_notification_deliveries
    SET state = $4::text, suppressed_reason = $5::text,
@@ -280,7 +290,10 @@ func emailBackoff(attempts int) time.Duration {
 }
 
 // sendEmails is the send phase of one pass. No transaction is open while a
-// message is sent.
+// message is sent. Each row's lease is renewed just before its send, so a
+// slow transport late in the batch never sends a row another pass has
+// already expired; a row whose outcome cannot be recorded does not stop the
+// others (its lease expires and marks it failed).
 func (d *Dispatcher) sendEmails(ctx context.Context) (EmailResult, error) {
 	var res EmailResult
 	if d.mailer == nil {
@@ -312,7 +325,16 @@ func (d *Dispatcher) sendEmails(ctx context.Context) (EmailResult, error) {
 	if err != nil {
 		return res, fmt.Errorf("lease the e-mail deliveries: %w", err)
 	}
+	var errs []error
 	for _, l := range rows {
+		held, err := d.renewEmailLease(ctx, l)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !held {
+			continue // expired and marked failed by another pass
+		}
 		state, reason := d.sendOne(ctx, l)
 		switch state {
 		case stateSent:
@@ -333,16 +355,31 @@ func (d *Dispatcher) sendEmails(ctx context.Context) (EmailResult, error) {
 		// context ends after the transport accepted the message must still
 		// mark it sent, or the lease expiry would mark it failed.
 		recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), emailSendTimeout)
-		err := pgx.BeginFunc(recordCtx, d.db, func(tx pgx.Tx) error {
+		err = pgx.BeginFunc(recordCtx, d.db, func(tx pgx.Tx) error {
 			_, err := tx.Exec(recordCtx, recordEmailSQL, l.routeID, l.eventID, l.user, state, reasonArg, backoff)
 			return err
 		})
 		cancel()
 		if err != nil {
-			return res, fmt.Errorf("record the e-mail delivery: %w", err)
+			errs = append(errs, fmt.Errorf("record the e-mail delivery: %w", err))
 		}
 	}
-	return res, nil
+	return res, errors.Join(errs...)
+}
+
+// renewEmailLease renews one leased row's lease; false when the row is no
+// longer this pass's.
+func (d *Dispatcher) renewEmailLease(ctx context.Context, l leased) (bool, error) {
+	var tag pgconn.CommandTag
+	err := pgx.BeginFunc(ctx, d.db, func(tx pgx.Tx) error {
+		var err error
+		tag, err = tx.Exec(ctx, renewEmailLeaseSQL, l.routeID, l.eventID, l.user, emailLease.Seconds())
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("renew the e-mail lease: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 // sendOne sends one leased e-mail and says what to record.

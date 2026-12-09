@@ -26,8 +26,10 @@
 --              involved. Never a name, an e-mail address or a user id: the
 --              recipient's address is read at send time.
 --
--- The state CHECK is replaced (dropped and added NOT VALID, then
--- validated, so the validation does not block writes). The new columns
+-- The state CHECK is replaced. The runner wraps the file in one
+-- transaction, so the table stays locked while the new CHECK scans it: one
+-- row per delivery of shared 0338, small, and lock_timeout bounds the wait
+-- for the lock (not the scan). The new columns
 -- have constant defaults: no table rewrite. A corpus without the
 -- deliveries table of 0338 (a runner without the ledger) skips the file,
 -- as 0353 skips its index. No permission, no grant.
@@ -54,10 +56,7 @@ BEGIN
         DROP CONSTRAINT IF EXISTS security_signal_notification_deliveries_state_check;
     ALTER TABLE elitea_runtime.security_signal_notification_deliveries
         ADD CONSTRAINT security_signal_notification_deliveries_state_check
-        CHECK (state IN ('sent', 'suppressed', 'pending_digest', 'digested', 'pending', 'sending', 'failed'))
-        NOT VALID;
-    ALTER TABLE elitea_runtime.security_signal_notification_deliveries
-        VALIDATE CONSTRAINT security_signal_notification_deliveries_state_check;
+        CHECK (state IN ('sent', 'suppressed', 'pending_digest', 'digested', 'pending', 'sending', 'failed'));
 
     ALTER TABLE elitea_runtime.security_signal_notification_deliveries
         DROP CONSTRAINT IF EXISTS security_signal_notification_deliveries_attempts_check;

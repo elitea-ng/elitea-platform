@@ -197,13 +197,15 @@ const deletableSQL = `
 	SELECT coalesce(elitea_runtime.security_signal_row_deletable($1, $2), false),
 	       EXISTS (SELECT 1 FROM elitea_runtime.security_signals
 	                WHERE partition = $1 AND epoch = $2 AND ` + notKeptLinkSQL + `),
-	       coalesce(elitea_runtime.security_signal_epoch_pinned($1, $2), false)`
+	       coalesce(elitea_runtime.security_signal_epoch_pinned($1, $2), false),
+	       to_regclass('` + reviewsTable + `') IS NOT NULL`
 
 // deleteBatchSQL deletes at most $3 of the newest rows of one epoch, never
 // a kept link. The gate CTE is materialized, so the statement asks
 // security_signal_row_deletable once; the DELETE trigger still asks it per
 // row (with no active hold that is one probe of legal_holds, otherwise a
-// few index probes per active hold), and stays the authority.
+// few index probes per active hold), and stays the authority. The reviews
+// of the rows go with them through deleteBatchStatement.
 const deleteBatchSQL = `
 	WITH gate AS MATERIALIZED (
 	    SELECT coalesce(elitea_runtime.security_signal_row_deletable($1, $2), false) AS ok
@@ -220,8 +222,27 @@ const deleteBatchSQL = `
 	 USING doomed
 	 WHERE victim.id = doomed.id`
 
-// deleteBatchCountingSQL is deleteBatchSQL recording the export losses.
-var deleteBatchCountingSQL = countingSignalLosses(deleteBatchSQL)
+// deleteBatchStatement is deleteBatchSQL, with the reviews of the deleted
+// rows (E5.5a: their notes may hold personal data, and erasure finds a
+// review only through its ledger row) deleted in the same statement when
+// withReviews, and recording the export losses when counting.
+func deleteBatchStatement(withReviews, counting bool) string {
+	statement := deleteBatchSQL
+	if withReviews {
+		loc := signalBatchTail.FindStringIndex(statement)
+		if loc == nil {
+			panic("securitysignalretention: deleteBatchSQL does not end in its DELETE")
+		}
+		i := loc[0]
+		statement = statement[:i] + `, reviews AS (
+	    DELETE FROM ` + reviewsTable + ` AS r USING doomed WHERE r.signal_id = doomed.id
+	)` + statement[i:]
+	}
+	if counting {
+		return countingSignalLosses(statement)
+	}
+	return statement
+}
 
 // Store is the slice of *pgxpool.Pool the sweeper uses.
 type Store interface {
@@ -630,8 +651,8 @@ func (s *Sweeper) deleteBatch(ctx context.Context, epoch Epoch, counting bool) (
 	if !locked {
 		return 0, 0, epochBusy, nil
 	}
-	var deletable, stored, pinned bool
-	if err := tx.QueryRow(ctx, deletableSQL, epoch.Partition, epoch.Epoch).Scan(&deletable, &stored, &pinned); err != nil {
+	var deletable, stored, pinned, reviews bool
+	if err := tx.QueryRow(ctx, deletableSQL, epoch.Partition, epoch.Epoch).Scan(&deletable, &stored, &pinned, &reviews); err != nil {
 		return 0, 0, epochBudget, fmt.Errorf("ask whether partition %s epoch %d is deletable: %w", epoch.Partition, epoch.Epoch, err)
 	}
 	switch {
@@ -643,10 +664,10 @@ func (s *Sweeper) deleteBatch(ctx context.Context, epoch Epoch, counting bool) (
 		return 0, 0, epochRefused, nil
 	}
 	if counting {
-		err = tx.QueryRow(ctx, deleteBatchCountingSQL, epoch.Partition, epoch.Epoch, s.cfg.BatchSize).Scan(&removed, &lost)
+		err = tx.QueryRow(ctx, deleteBatchStatement(reviews, true), epoch.Partition, epoch.Epoch, s.cfg.BatchSize).Scan(&removed, &lost)
 	} else {
 		var tag pgconn.CommandTag
-		tag, err = tx.Exec(ctx, deleteBatchSQL, epoch.Partition, epoch.Epoch, s.cfg.BatchSize)
+		tag, err = tx.Exec(ctx, deleteBatchStatement(reviews, false), epoch.Partition, epoch.Epoch, s.cfg.BatchSize)
 		removed = tag.RowsAffected()
 	}
 	if err != nil {

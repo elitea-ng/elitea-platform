@@ -91,8 +91,10 @@ type DispatcherConfig struct {
 	Meter  metric.Meter
 	Logger *slog.Logger
 	// Mailer sends the email channel's messages; nil means this replica
-	// claims and sends no e-mail (a route's email channel then waits for a
-	// replica that has one).
+	// claims and sends no e-mail. A replica that has one claims the e-mail
+	// of a signal it reads, also one whose bell another pass delivered, so
+	// within the overlap the e-mail is not lost; a signal only passes that
+	// claim no e-mail ever read gets none.
 	Mailer Mailer
 }
 
@@ -190,19 +192,18 @@ type position struct {
 // mark minus the overlap, until a page comes back short, then the e-mail
 // send phase (email.go) over every due e-mail delivery, with no
 // transaction open. The send phase runs when another replica holds the
-// page lock too: its leases keep two replicas from sending one row.
+// page lock too: its leases keep two replicas from sending one row. It also
+// runs when the page phase fails, so one row the pages cannot get past
+// never holds back the e-mails claimed before it.
 func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchResult, error) {
-	total, err := d.pages(ctx)
-	if err != nil {
-		return total, err
-	}
+	total, pageErr := d.pages(ctx)
 	sent, err := d.sendEmails(ctx)
 	d.metrics.recordEmail(sent)
 	total.Email.add(sent)
 	if err != nil {
-		return total, fmt.Errorf("security signal e-mail: %w", err)
+		err = fmt.Errorf("security signal e-mail: %w", err)
 	}
-	return total, nil
+	return total, errors.Join(pageErr, err)
 }
 
 func (d *Dispatcher) pages(ctx context.Context) (DispatchResult, error) {
@@ -530,10 +531,11 @@ func (w *pageWriter) deliverOne(ctx context.Context, route Route, ch routeChanne
 		}
 		newBell = tag.RowsAffected() == 1
 	}
-	// With the bell on the route, the e-mail is claimed only with a new bell
-	// claim: the rate cap is decided once per (route, signal, recipient),
-	// and a row the overlap reads again must not count twice.
-	if ch.email && (!ch.bell || newBell) {
+	// The e-mail is claimed whether or not the bell claim is new: a pass
+	// that wrote only the bell (a replica of the previous release during a
+	// rolling upgrade) must not cost the recipient the e-mail when the
+	// overlap reads the row again.
+	if ch.email {
 		payload := emailPayloadFor(signalMetaFor(route, row, scope, subject), *facts.projectName, signalTime(row))
 		claimed, err := claimEmail(ctx, w.tx, route.ID, row.eventID, user, payload)
 		if err != nil {
@@ -552,6 +554,20 @@ func (w *pageWriter) deliverOne(ctx context.Context, route Route, ch routeChanne
 	)
 	if err := w.tx.QueryRow(ctx, counterSQL, route.ID, user, hour, class).Scan(&sent, &suppressed, &noticeSent); err != nil {
 		return res, fmt.Errorf("read the rate counter: %w", err)
+	}
+	if ch.bell && !newBell {
+		// Only the e-mail is new: the earlier pass counted this delivery
+		// with the bell, so it is not counted again. Under the cap it is
+		// queued; otherwise it is suppressed for the rate cap, visibly.
+		if sent < route.RateCapPerHour {
+			res.Email.Queued++
+			return res, nil
+		}
+		if err := suppressEmail(ctx, w.tx, route.ID, row.eventID, user, SuppressedRateCap); err != nil {
+			return res, err
+		}
+		res.Email.suppress(SuppressedRateCap)
+		return res, nil
 	}
 	if sent < route.RateCapPerHour {
 		if newBell {

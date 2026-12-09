@@ -23,12 +23,16 @@
   gain the `email` channel.
 
 **Rolling upgrade.** The migration adds columns with constant defaults (no
-table rewrite) and replaces the state CHECK without blocking writes for the
-validation. It waits at most 10 seconds for the table lock; if a long
+table rewrite) and replaces the state CHECK, which scans the deliveries
+table (one row per notification delivered) while it holds the table's
+lock, so the dispatcher's writes wait for that scan. It waits at most 10
+seconds for the table lock; if a long
 transaction holds the table, the migration fails without changing anything
 and runs again at the next start of elitea-main. While a replica of the
-previous release still runs, a pass it makes writes the bell only: the
-signals of that pass get no e-mail. Signals already in the ledger at the
+previous release still runs, a pass it makes writes the bell only; a new
+replica's pass that reads the same signals again within its one-minute
+overlap still queues their e-mails, and the other signals of that pass get
+none. Signals already in the ledger at the
 upgrade are not notified.
 
 **Action.** Configure outbound e-mail (Admin, E-mail) if you want the
