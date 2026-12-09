@@ -12,7 +12,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { ArtifactListItem } from '@/features/artifacts';
-import { t } from '@/shared/i18n';
+import { i18n, t } from '@/shared/i18n';
 
 /** How many names a multi-item delete lists before "and N more". */
 const NAMED_ITEMS = 3;
@@ -43,11 +43,23 @@ function singleDeleteCopy(item: ArtifactListItem): DeleteCopy {
   };
 }
 
+/** The names joined the current language's way ("a, b and c"), falling back to commas. */
+function joinNames(names: readonly string[], type: 'conjunction' | 'unit'): string {
+  try {
+    return new Intl.ListFormat(i18n.language, { type, style: 'short' }).format(names);
+  } catch {
+    return names.join(', ');
+  }
+}
+
 function namedList(items: readonly ArtifactListItem[]): string {
-  const names = items.slice(0, NAMED_ITEMS).map((item) => item.name).join(', ');
-  const rest = items.length - NAMED_ITEMS;
-  if (rest <= 0) return names;
-  return t('artifacts.page.deleteManyMore', '{{names}} and {{rest}} more', { names, rest });
+  const names = items.map((item) => item.name);
+  const rest = names.length - NAMED_ITEMS;
+  if (rest <= 0) return joinNames(names, 'conjunction');
+  return t('artifacts.page.deleteManyMore', '{{names}} and {{rest}} more', {
+    names: joinNames(names.slice(0, NAMED_ITEMS), 'unit'),
+    rest,
+  });
 }
 
 /**
@@ -66,8 +78,8 @@ function deleteArtifactsCopy(items: readonly ArtifactListItem[]): DeleteCopy {
   if (items.length === 1) return singleDeleteCopy(first);
   const description = items.some((item) => item.kind === 'folder')
     ? t(
-        'artifacts.page.deleteManyWithFoldersDescription',
-        'This will permanently remove {{names}}, and all files in the folders. This action cannot be undone.',
+        'artifacts.page.deleteManyIncludingFoldersDescription',
+        'This will permanently remove {{names}}. Folders are removed with all files in them. This action cannot be undone.',
         { names: namedList(items) },
       )
     : t(
@@ -81,6 +93,10 @@ function deleteArtifactsCopy(items: readonly ArtifactListItem[]): DeleteCopy {
   };
 }
 
+function itemsSignature(items: readonly ArtifactListItem[]): string {
+  return items.map((item) => item.key).join('\n');
+}
+
 export function DeleteArtifactsDialog(props: {
   readonly items: readonly ArtifactListItem[];
   readonly pending: boolean;
@@ -89,13 +105,15 @@ export function DeleteArtifactsDialog(props: {
 }): ReactNode {
   // The page clears its targets to close the dialog; the closing dialog keeps
   // the names it showed instead of flashing the generic copy while it fades.
+  // Compared by keys, not identity, so a caller that builds a new array on
+  // every render does not set state on every render.
   const [shown, setShown] = useState(props.items);
-  if (props.items.length > 0 && props.items !== shown) setShown(props.items);
+  if (props.items.length > 0 && itemsSignature(props.items) !== itemsSignature(shown)) setShown(props.items);
   const copy = deleteArtifactsCopy(shown);
   return (
     <Dialog open={props.items.length > 0} onClose={props.onClose}>
-      <DialogTitle sx={titleSx}>{copy.title}</DialogTitle>
-      <DialogContent>{copy.description}</DialogContent>
+      <DialogTitle sx={wrapNamesSx}>{copy.title}</DialogTitle>
+      <DialogContent sx={wrapNamesSx}>{copy.description}</DialogContent>
       <DialogActions>
         <Button onClick={props.onClose}>{t('common.cancel', 'Cancel')}</Button>
         <Button color="error" variant="contained" disabled={props.pending} onClick={props.onConfirm}>
@@ -126,4 +144,4 @@ export function DiscardChangesDialog(props: {
 }
 
 // A name can be a long unbroken token: it wraps instead of running past the paper.
-const titleSx: SxProps<Theme> = { overflowWrap: 'anywhere' };
+const wrapNamesSx: SxProps<Theme> = { overflowWrap: 'anywhere' };

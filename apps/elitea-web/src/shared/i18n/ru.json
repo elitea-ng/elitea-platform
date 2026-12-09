@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "Папка {{name}} и все файлы в ней будут удалены без возможности восстановления. Это действие нельзя отменить.",
   "artifacts.page.deleteManyTitle": "Удалить элементы ({{total}})?",
   "artifacts.page.deleteManyDescription": "Будут удалены без возможности восстановления: {{names}}. Это действие нельзя отменить.",
-  "artifacts.page.deleteManyWithFoldersDescription": "Будут удалены без возможности восстановления: {{names}}, а также все файлы в папках. Это действие нельзя отменить.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "Будут удалены без возможности восстановления: {{names}}. Папки удаляются вместе со всеми файлами в них. Это действие нельзя отменить.",
   "artifacts.page.deleteManyMore": "{{names}} и ещё {{rest}}"
 }

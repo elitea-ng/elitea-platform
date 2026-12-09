@@ -127,6 +127,7 @@ function MockArtifactTable(props: ArtifactTableMockProps): ReactNode {
       <button onClick={() => props.onDelete([])}>delete-empty</button>
       <button onClick={() => props.onDelete([folder])}>delete-folder</button>
       <button onClick={() => props.onDelete(MANY_FILES)}>delete-many</button>
+      <button onClick={() => props.onDelete([file, folder])}>delete-mixed</button>
       {props.onRename !== undefined && (
         <>
           <button onClick={() => props.onRename?.({ ...file, id: 'folder/old.md', key: 'folder/old.md', name: 'old.md' })}>rename-nested-file</button>
@@ -432,6 +433,13 @@ describe('Artifacts page', () => {
     await user.click(screen.getByRole('button', { name: 'delete-many' }));
     const manyDialog = await screen.findByRole('dialog', { name: 'Delete 5 items?' });
     expect(manyDialog).toHaveTextContent('a.txt, b.txt, c.txt and 2 more');
+    await user.click(within(manyDialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete 5 items?' })).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: 'delete-mixed' }));
+    const mixedDialog = await screen.findByRole('dialog', { name: 'Delete 2 items?' });
+    expect(mixedDialog).toHaveTextContent('readme.md');
+    expect(mixedDialog).toHaveTextContent('Folders are removed with all files in them.');
     expect(mocks.deleteMany).not.toHaveBeenCalled();
   });
 

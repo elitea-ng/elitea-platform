@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "این کار پوشه {{name}} و همه فایل‌های داخل آن را برای همیشه حذف می‌کند. این عمل قابل بازگشت نیست.",
   "artifacts.page.deleteManyTitle": "{{total}} مورد حذف شود؟",
   "artifacts.page.deleteManyDescription": "این کار {{names}} را برای همیشه حذف می‌کند. این عمل قابل بازگشت نیست.",
-  "artifacts.page.deleteManyWithFoldersDescription": "این کار {{names}} و همه فایل‌های داخل پوشه‌ها را برای همیشه حذف می‌کند. این عمل قابل بازگشت نیست.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "این کار {{names}} را برای همیشه حذف می‌کند. پوشه‌ها همراه با همه فایل‌های داخلشان حذف می‌شوند. این عمل قابل بازگشت نیست.",
   "artifacts.page.deleteManyMore": "{{names}} و {{rest}} مورد دیگر"
 }

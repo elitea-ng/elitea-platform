@@ -16,6 +16,15 @@ describe('getFileTypeName', () => {
     expect(getFileTypeName(name)).toBe(expected);
   });
 
+  it('names a compound dotfile by its first part, not its last', () => {
+    expect(getFileTypeName('.env.local')).toBe('Environment');
+    expect(getFileTypeName('.env.production')).toBe('Environment');
+    expect(getFileTypeName('.eslintrc.json')).toBe('ESLint Config');
+    expect(getFileTypeName('.DS_Store')).toBe('Unknown');
+    expect(getFileTypeName('.settings.json')).toBe('JSON');
+    expect(getFileTypeName('folder/.gitignore')).toBe('Git Ignore');
+  });
+
   it('keeps the other names as the baseline reads them', () => {
     expect(getFileTypeName('a.txt')).toBe('Text');
     expect(getFileTypeName('Dockerfile')).toBe('Unknown');

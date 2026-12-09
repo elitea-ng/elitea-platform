@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "這將永久移除資料夾 {{name}} 及其中的所有檔案。此動作無法復原。",
   "artifacts.page.deleteManyTitle": "刪除 {{total}} 個項目？",
   "artifacts.page.deleteManyDescription": "這將永久移除 {{names}}。此動作無法復原。",
-  "artifacts.page.deleteManyWithFoldersDescription": "這將永久移除 {{names}}，以及資料夾中的所有檔案。此動作無法復原。",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "這將永久移除 {{names}}。資料夾會連同其中的所有檔案一併移除。此動作無法復原。",
   "artifacts.page.deleteManyMore": "{{names}} 及另外 {{rest}} 項"
 }

@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "La cartella {{name}} e tutti i file al suo interno verranno rimossi definitivamente. Questa azione non può essere annullata.",
   "artifacts.page.deleteManyTitle": "Eliminare {{total}} elementi?",
   "artifacts.page.deleteManyDescription": "{{names}} verranno rimossi definitivamente. Questa azione non può essere annullata.",
-  "artifacts.page.deleteManyWithFoldersDescription": "{{names}} verranno rimossi definitivamente, insieme a tutti i file nelle cartelle. Questa azione non può essere annullata.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "{{names}} verranno rimossi definitivamente. Le cartelle vengono rimosse con tutti i file al loro interno. Questa azione non può essere annullata.",
   "artifacts.page.deleteManyMore": "{{names}} e altri {{rest}}"
 }

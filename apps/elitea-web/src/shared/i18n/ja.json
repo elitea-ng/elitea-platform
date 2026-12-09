@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "フォルダー {{name}} とその中のすべてのファイルが完全に削除されます。この操作は元に戻せません。",
   "artifacts.page.deleteManyTitle": "{{total}} 個の項目を削除しますか？",
   "artifacts.page.deleteManyDescription": "{{names}} は完全に削除されます。この操作は元に戻せません。",
-  "artifacts.page.deleteManyWithFoldersDescription": "{{names}} と、フォルダー内のすべてのファイルが完全に削除されます。この操作は元に戻せません。",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "{{names}} は完全に削除されます。フォルダーはその中のすべてのファイルとともに削除されます。この操作は元に戻せません。",
   "artifacts.page.deleteManyMore": "{{names}} ほか {{rest}} 件"
 }

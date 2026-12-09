@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "Cette action supprimera définitivement le dossier {{name}} et tous ses fichiers. Elle est irréversible.",
   "artifacts.page.deleteManyTitle": "Supprimer {{total}} éléments ?",
   "artifacts.page.deleteManyDescription": "Cette action supprimera définitivement {{names}}. Elle est irréversible.",
-  "artifacts.page.deleteManyWithFoldersDescription": "Cette action supprimera définitivement {{names}}, ainsi que tous les fichiers des dossiers. Elle est irréversible.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "Cette action supprimera définitivement {{names}}. Les dossiers sont supprimés avec tous leurs fichiers. Elle est irréversible.",
   "artifacts.page.deleteManyMore": "{{names}} et {{rest}} de plus"
 }

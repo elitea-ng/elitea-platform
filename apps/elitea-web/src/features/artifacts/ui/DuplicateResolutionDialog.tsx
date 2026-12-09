@@ -24,6 +24,14 @@ interface DuplicateResolutionDialogProps {
   readonly onKeepBoth: () => void;
 }
 
+const TITLE_ID = 'artifact-duplicates-title';
+const titleRowSx: SxProps<Theme> = (theme) => ({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: theme.spacing(1),
+});
+
 export function DuplicateResolutionDialog({
   open,
   filenames,
@@ -46,6 +54,8 @@ export function DuplicateResolutionDialog({
     >
       <DialogTitle
         component="div"
+        // Its own id: without one MUI gives the title row the dialog's
+        // `aria-labelledby` id too, duplicating TITLE_ID on the heading.
         id="artifact-duplicates-header"
         sx={titleRowSx}
       >
@@ -91,11 +101,3 @@ export function DuplicateResolutionDialog({
     </Dialog>
   );
 }
-
-const TITLE_ID = 'artifact-duplicates-title';
-const titleRowSx: SxProps<Theme> = (theme) => ({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: theme.spacing(1),
-});

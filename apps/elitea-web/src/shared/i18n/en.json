@@ -8629,5 +8629,5 @@
   "artifacts.page.deleteManyDescription": "This will permanently remove {{names}}. This action cannot be undone.",
   "artifacts.page.deleteManyMore": "{{names}} and {{rest}} more",
   "artifacts.page.deleteManyTitle": "Delete {{total}} items?",
-  "artifacts.page.deleteManyWithFoldersDescription": "This will permanently remove {{names}}, and all files in the folders. This action cannot be undone."
+  "artifacts.page.deleteManyIncludingFoldersDescription": "This will permanently remove {{names}}. Folders are removed with all files in them. This action cannot be undone."
 }

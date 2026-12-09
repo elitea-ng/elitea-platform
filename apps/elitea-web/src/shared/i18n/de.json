@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "Dadurch werden der Ordner {{name}} und alle darin enthaltenen Dateien endgültig entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
   "artifacts.page.deleteManyTitle": "{{total}} Elemente löschen?",
   "artifacts.page.deleteManyDescription": "Dadurch wird {{names}} endgültig entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
-  "artifacts.page.deleteManyWithFoldersDescription": "Dadurch werden {{names}} und alle Dateien in den Ordnern endgültig entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "Dadurch wird {{names}} endgültig entfernt. Ordner werden mit allen darin enthaltenen Dateien entfernt. Diese Aktion kann nicht rückgängig gemacht werden.",
   "artifacts.page.deleteManyMore": "{{names}} und {{rest}} weitere"
 }

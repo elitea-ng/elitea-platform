@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "Isso removerá permanentemente a pasta {{name}} e todos os arquivos nela. Esta ação não pode ser desfeita.",
   "artifacts.page.deleteManyTitle": "Excluir {{total}} itens?",
   "artifacts.page.deleteManyDescription": "Isso removerá {{names}} permanentemente. Esta ação não pode ser desfeita.",
-  "artifacts.page.deleteManyWithFoldersDescription": "Isso removerá {{names}} permanentemente, e todos os arquivos das pastas. Esta ação não pode ser desfeita.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "Isso removerá {{names}} permanentemente. As pastas são removidas com todos os seus arquivos. Esta ação não pode ser desfeita.",
   "artifacts.page.deleteManyMore": "{{names}} e mais {{rest}}"
 }

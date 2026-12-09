@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "פעולה זו תסיר לצמיתות את התיקייה {{name}} ואת כל הקבצים שבה. לא ניתן לבטל פעולה זו.",
   "artifacts.page.deleteManyTitle": "למחוק {{total}} פריטים?",
   "artifacts.page.deleteManyDescription": "פעולה זו תסיר את {{names}} לצמיתות. לא ניתן לבטל פעולה זו.",
-  "artifacts.page.deleteManyWithFoldersDescription": "פעולה זו תסיר את {{names}} לצמיתות, יחד עם כל הקבצים שבתיקיות. לא ניתן לבטל פעולה זו.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "פעולה זו תסיר את {{names}} לצמיתות. תיקיות מוסרות יחד עם כל הקבצים שבהן. לא ניתן לבטל פעולה זו.",
   "artifacts.page.deleteManyMore": "{{names}} ועוד {{rest}}"
 }

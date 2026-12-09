@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "这将永久删除文件夹 {{name}} 及其中的所有文件。此操作无法撤销。",
   "artifacts.page.deleteManyTitle": "删除 {{total}} 个项目？",
   "artifacts.page.deleteManyDescription": "这将永久删除 {{names}}。此操作无法撤销。",
-  "artifacts.page.deleteManyWithFoldersDescription": "这将永久删除 {{names}}，以及文件夹中的所有文件。此操作无法撤销。",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "这将永久删除 {{names}}。文件夹将连同其中的所有文件一起删除。此操作无法撤销。",
   "artifacts.page.deleteManyMore": "{{names}} 等另外 {{rest}} 项"
 }

@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "سيؤدي هذا إلى إزالة المجلد {{name}} وجميع الملفات الموجودة فيه نهائيًا. لا يمكن التراجع عن هذا الإجراء.",
   "artifacts.page.deleteManyTitle": "حذف {{total}} من العناصر؟",
   "artifacts.page.deleteManyDescription": "سيؤدي هذا إلى إزالة {{names}} نهائيًا. لا يمكن التراجع عن هذا الإجراء.",
-  "artifacts.page.deleteManyWithFoldersDescription": "سيؤدي هذا إلى إزالة {{names}} نهائيًا، مع جميع الملفات الموجودة في المجلدات. لا يمكن التراجع عن هذا الإجراء.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "سيؤدي هذا إلى إزالة {{names}} نهائيًا. تُزال المجلدات مع جميع الملفات الموجودة فيها. لا يمكن التراجع عن هذا الإجراء.",
   "artifacts.page.deleteManyMore": "{{names}} و{{rest}} غيرها"
 }

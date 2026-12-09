@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "اس سے فولڈر {{name}} اور اس کی تمام فائلیں مستقل طور پر ہٹ جائیں گی۔ یہ عمل واپس نہیں لیا جا سکتا۔",
   "artifacts.page.deleteManyTitle": "{{total}} آئٹمز حذف کریں؟",
   "artifacts.page.deleteManyDescription": "اس سے {{names}} مستقل طور پر ہٹ جائیں گے۔ یہ عمل واپس نہیں لیا جا سکتا۔",
-  "artifacts.page.deleteManyWithFoldersDescription": "اس سے {{names}} اور فولڈرز کی تمام فائلیں مستقل طور پر ہٹ جائیں گی۔ یہ عمل واپس نہیں لیا جا سکتا۔",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "اس سے {{names}} مستقل طور پر ہٹ جائیں گے۔ فولڈرز اپنی تمام فائلوں سمیت ہٹا دیے جاتے ہیں۔ یہ عمل واپس نہیں لیا جا سکتا۔",
   "artifacts.page.deleteManyMore": "{{names}} اور {{rest}} مزید"
 }

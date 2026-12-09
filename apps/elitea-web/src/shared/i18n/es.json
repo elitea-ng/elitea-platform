@@ -5081,6 +5081,6 @@
   "artifacts.page.deleteFolderDescription": "Esto eliminará de forma permanente la carpeta {{name}} y todos sus archivos. Esta acción no se puede deshacer.",
   "artifacts.page.deleteManyTitle": "¿Eliminar {{total}} elementos?",
   "artifacts.page.deleteManyDescription": "Esto eliminará {{names}} de forma permanente. Esta acción no se puede deshacer.",
-  "artifacts.page.deleteManyWithFoldersDescription": "Esto eliminará {{names}} de forma permanente, y todos los archivos de las carpetas. Esta acción no se puede deshacer.",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "Esto eliminará {{names}} de forma permanente. Las carpetas se eliminan con todos sus archivos. Esta acción no se puede deshacer.",
   "artifacts.page.deleteManyMore": "{{names}} y {{rest}} más"
 }
