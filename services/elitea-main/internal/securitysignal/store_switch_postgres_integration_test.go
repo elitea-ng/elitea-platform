@@ -118,23 +118,22 @@ func TestStoreSwitchOffBeforeTheSwitchWasAppliedRaisesOnce(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ing := NewIngester(IngesterConfig{Keys: testKeys(), StoreDisabled: true})
 	boot(t, ing, pool, baseBoot().with(EnabledEnv, "false"))
-	// The digest as the release before the switch stored it, and no signal.
+	// The digest as the release before the switch stored it (the ledger is
+	// append-only, so the first boot's signal stays and is counted below).
 	if _, err := pool.Exec(context.Background(), `
 UPDATE centry.platform_config SET value = value - 'store_switch_applied' WHERE section = $1 AND key = $2`,
 		BootDigestSection, BootDigestKey); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), `DELETE FROM elitea_runtime.security_signals`); err != nil {
-		t.Fatal(err)
-	}
+	before := storeDisabledSignals(t, pool)
 	res := boot(t, ing, pool, baseBoot().with(EnabledEnv, "false"))
 	if !res.Swapped || !res.StoreDisabled || len(res.ControlKeys) != 0 {
 		t.Fatalf("the first boot that applies the switch: %+v, want store_disabled and no changed key", res)
 	}
-	if n := storeDisabledSignals(t, pool); n != 1 {
-		t.Fatalf("%d store_disabled signals, want 1", n)
+	if n := storeDisabledSignals(t, pool); n != before+1 {
+		t.Fatalf("%d store_disabled signals, want %d", n, before+1)
 	}
-	if res := boot(t, ing, pool, baseBoot().with(EnabledEnv, "false")); res.Swapped || storeDisabledSignals(t, pool) != 1 {
+	if res := boot(t, ing, pool, baseBoot().with(EnabledEnv, "false")); res.Swapped || storeDisabledSignals(t, pool) != before+1 {
 		t.Fatalf("a later boot raised again: %+v", res)
 	}
 	// With the switch on, an old digest raises nothing.
