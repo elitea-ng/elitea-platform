@@ -18,6 +18,7 @@
 //!   engine's Python regex parsers but extract it from a tree-sitter tree
 //!   (see their module docs for what that changes).
 
+pub mod contract;
 pub mod cpp;
 pub mod csharp;
 pub mod go;
@@ -26,6 +27,7 @@ pub mod java;
 pub mod javascript;
 pub mod kotlin;
 mod limits;
+pub mod linkers;
 pub mod model;
 pub mod python;
 pub mod rust_lang;
@@ -56,15 +58,20 @@ pub struct ParseOptions {
     /// [`model::Position`].
     pub exact_offsets: bool,
     /// Calls carry their receiver, and locals what they were assigned from
-    /// (Python today). The Python engine records a call by its name alone, so
-    /// `x.get()` and `get()` are one relationship; with this set each `calls`
-    /// and `creates` relationship carries a `receiver` annotation (`none`,
-    /// `self`, `cls`, `super`, `name` with `receiver_name`, `attribute` with
-    /// `receiver_path`, `call`, `subscript`, `other`), and a variable assigned
-    /// from a call carries `assigned_from` (the callee as written) in its
-    /// metadata, beside its declared type (`return_type`). Nothing is
-    /// removed or renamed: only these annotations and metadata are added.
+    /// (Python, Java, TypeScript).
     pub call_receivers: bool,
+    /// Improved graph extraction for EKG v2 (opt-in so `ParseOptions::default()`
+    /// stays bit-identical to the legacy Python parity baseline):
+    /// - Java, JavaScript & C# `calls`/`creates` carry exact `source_range`s;
+    /// - JavaScript `arrow_function` / `function_expression` declarators become
+    ///   callable `Function` symbols with active body scopes;
+    /// - Java `new Generic<>()` / `new pkg.Type()` and `member_expression`
+    ///   constructions emit `Creates`;
+    /// - Go resolves receiver types across method receivers & short local
+    ///   composite-literal bindings;
+    /// - Rust tags symbols inside `#[cfg(test)]` modules and `#[test]` functions
+    ///   with `metadata["is_test"] = true`.
+    pub enhanced_graph: bool,
 }
 
 impl ParseOptions {
@@ -80,6 +87,24 @@ impl ParseOptions {
     pub const fn with_call_receivers(mut self) -> Self {
         self.call_receivers = true;
         self
+    }
+
+    /// [`Self::enhanced_graph`] set.
+    #[must_use]
+    pub const fn with_enhanced_graph(mut self) -> Self {
+        self.enhanced_graph = true;
+        self
+    }
+
+    /// Full EKG v2 parser options (`exact_offsets`, `call_receivers`, and
+    /// `enhanced_graph`).
+    #[must_use]
+    pub const fn ekg_v2() -> Self {
+        Self {
+            exact_offsets: true,
+            call_receivers: true,
+            enhanced_graph: true,
+        }
     }
 }
 

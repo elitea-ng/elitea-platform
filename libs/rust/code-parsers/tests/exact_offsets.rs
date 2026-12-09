@@ -338,11 +338,31 @@ fn hostile_text_parses_like_its_clean_twin() {
 #[test]
 fn languages_without_the_quirk_ignore_the_option() {
     for (language, path, text) in [
-        ("python", "a.py", "# déjà vu ééé\ndef caf\u{e9}():\n    return helper()\n\ndef helper():\n    return 1\n"),
-        ("go", "a.go", "// déjà vu ééé\npackage a\n\nfunc Café() int { return helper() }\n\nfunc helper() int { return 1 }\n"),
-        ("rust", "a.rs", "// déjà vu ééé\nfn café() -> u32 { helper() }\n\nfn helper() -> u32 { 1 }\n"),
-        ("kotlin", "A.kt", "// déjà vu ééé\nclass Café {\n    fun m(): Int = helper()\n}\n\nfun helper(): Int = 1\n"),
-        ("swift", "a.swift", "// déjà vu ééé\nclass Café {\n    func m() -> Int { return helper() }\n}\n\nfunc helper() -> Int { return 1 }\n"),
+        (
+            "python",
+            "a.py",
+            "# déjà vu ééé\ndef caf\u{e9}():\n    return helper()\n\ndef helper():\n    return 1\n",
+        ),
+        (
+            "go",
+            "a.go",
+            "// déjà vu ééé\npackage a\n\nfunc Café() int { return helper() }\n\nfunc helper() int { return 1 }\n",
+        ),
+        (
+            "rust",
+            "a.rs",
+            "// déjà vu ééé\nfn café() -> u32 { helper() }\n\nfn helper() -> u32 { 1 }\n",
+        ),
+        (
+            "kotlin",
+            "A.kt",
+            "// déjà vu ééé\nclass Café {\n    fun m(): Int = helper()\n}\n\nfun helper(): Int = 1\n",
+        ),
+        (
+            "swift",
+            "a.swift",
+            "// déjà vu ééé\nclass Café {\n    func m() -> Int { return helper() }\n}\n\nfunc helper() -> Int { return 1 }\n",
+        ),
     ] {
         let exact = parse(language, path, text, true);
         let python = parse(language, path, text, false);
@@ -381,6 +401,7 @@ fn ascii_files_are_unchanged() {
 /// semicolon; C++ `operator` names aside). Prints the counts.
 #[test]
 #[ignore = "evidence on a local tree: set CODE_PARSERS_EXACT_TREE and CODE_PARSERS_EXACT_LANGUAGE"]
+#[allow(clippy::too_many_lines, reason = "tree-level parity diagnostic test")]
 fn names_equal_their_source_on_a_tree() {
     let (Ok(root), Ok(language)) = (
         std::env::var("CODE_PARSERS_EXACT_TREE"),
@@ -455,7 +476,9 @@ fn names_equal_their_source_on_a_tree() {
     let exact_symbols: usize = results.values().map(|r| r.symbols.len()).sum();
     let count_differs = results
         .iter()
-        .filter(|(path, exact)| python.get(*path).map(|r| r.symbols.len()) != Some(exact.symbols.len()))
+        .filter(|(path, exact)| {
+            python.get(*path).map(|r| r.symbols.len()) != Some(exact.symbols.len())
+        })
         .count();
     let (mut symbols, mut off_line, mut source_text) = (0_usize, Vec::new(), Vec::new());
     for (path, result) in &results {

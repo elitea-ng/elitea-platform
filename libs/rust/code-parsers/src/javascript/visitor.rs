@@ -226,8 +226,19 @@ pub(super) fn failed(file_path: &str, error: impl Into<String>) -> FileOutput {
     }
 }
 
-/// `parse_file` for decoded text.
+/// `parse_file` for decoded text (test helper).
+#[cfg(test)]
 pub(super) fn parse_source(file_path: &str, source: &Source) -> FileOutput {
+    parse_source_with(file_path, source, false)
+}
+
+/// `parse_file` for decoded text with opt-in `enhanced_graph` (arrow functions
+/// as callable `Function` scopes + exact `source_range`s on calls & instantiations).
+pub(super) fn parse_source_with(
+    file_path: &str,
+    source: &Source,
+    enhanced_graph: bool,
+) -> FileOutput {
     let mut parser = tree_sitter::Parser::new();
     if parser
         .set_language(&tree_sitter_javascript::LANGUAGE.into())
@@ -243,6 +254,7 @@ pub(super) fn parse_source(file_path: &str, source: &Source) -> FileOutput {
         return failed(file_path, limits::RECURSION_ERROR);
     }
     let mut visitor = Visitor::new(source, file_path);
+    visitor.enhanced_graph = enhanced_graph;
     visitor.visit(tree.root_node());
     visitor.flush_jsx_usages();
     visitor.extract_defines();
@@ -409,6 +421,7 @@ struct Visitor<'s, 't> {
     /// `(full name, declaration)` of every function and method, for the
     /// body scan.
     bodies: Vec<(String, Node<'t>)>,
+    enhanced_graph: bool,
 }
 
 impl<'s, 't> Visitor<'s, 't> {
@@ -425,6 +438,7 @@ impl<'s, 't> Visitor<'s, 't> {
             exports: Vec::new(),
             jsx_usages: Vec::new(),
             bodies: Vec::new(),
+            enhanced_graph: false,
         }
     }
 
@@ -867,20 +881,45 @@ impl<'s, 't> Visitor<'s, 't> {
             .parent()
             .is_some_and(|p| p.kind() == "export_statement");
         let kids = children(node);
+        let mut arrow_scopes: Vec<(Node<'t>, String)> = Vec::new();
         for child in kids.iter().filter(|c| c.kind() == "variable_declarator") {
             if let Some(ident) = find_child(*child, &["identifier"]) {
                 let name = self.text(ident).to_owned();
+                let is_callable = self.enhanced_graph
+                    && find_child(
+                        *child,
+                        &["arrow_function", "function_expression", "function"],
+                    )
+                    .is_some();
+                let (sym_type, sym_scope, parent) = if is_callable {
+                    (
+                        SymbolType::Function,
+                        Scope::Function,
+                        Some(self.scope_or_module()),
+                    )
+                } else {
+                    (
+                        SymbolType::Constant,
+                        Scope::Global,
+                        Some(self.module.clone()),
+                    )
+                };
+                let full_name = self.qualify(&name);
                 let mut symbol = Symbol::new(
                     name.clone(),
-                    SymbolType::Constant,
-                    Scope::Global,
+                    sym_type,
+                    sym_scope,
                     self.range(*child),
                     self.file_path,
                 );
-                symbol.parent_symbol = Some(self.module.clone());
-                symbol.full_name = Some(self.qualify(&name));
+                symbol.parent_symbol = parent;
+                symbol.full_name = Some(full_name.clone());
                 symbol.source_text = limits::kept_str(self.text(*child));
                 self.symbols.push(symbol);
+                if is_callable {
+                    self.bodies.push((full_name, *child));
+                    arrow_scopes.push((*child, name.clone()));
+                }
                 if is_export {
                     self.exports.push(ExportEntry {
                         name: name.clone(),
@@ -893,7 +932,13 @@ impl<'s, 't> Visitor<'s, 't> {
             }
         }
         for child in kids {
-            self.visit(child);
+            if let Some((_, fn_name)) = arrow_scopes.iter().find(|(n, _)| *n == child) {
+                self.scope.push(fn_name.clone());
+                self.visit(child);
+                self.scope.pop();
+            } else {
+                self.visit(child);
+            }
         }
     }
 
@@ -972,7 +1017,11 @@ impl<'s, 't> Visitor<'s, 't> {
         if let Some(callee) = find_child(node, &["identifier", "member_expression"])
             && let Some(target) = self.callee_name(callee).filter(|t| !t.is_empty())
         {
-            let rel = self.relationship(self.scope_or_module(), target, RelationshipType::Calls);
+            let mut rel =
+                self.relationship(self.scope_or_module(), target, RelationshipType::Calls);
+            if self.enhanced_graph {
+                rel.source_range = Some(self.range(node));
+            }
             self.relationships.push(rel);
         }
         self.visit_children(node);
@@ -1010,12 +1059,23 @@ impl<'s, 't> Visitor<'s, 't> {
     /// 0.95); inside a `constructor` it is also a `composition`. Python
     /// quirk: `new ns.Foo()` is neither.
     fn new_expression(&mut self, node: Node<'t>) {
-        if let Some(ident) = find_child(node, &["identifier"]) {
-            let name = self.text(ident).to_owned();
+        let name = find_child(node, &["identifier"])
+            .map(|i| self.text(i).to_owned())
+            .or_else(|| {
+                if self.enhanced_graph {
+                    find_child(node, &["member_expression"]).and_then(|m| self.callee_name(m))
+                } else {
+                    None
+                }
+            });
+        if let Some(name) = name.filter(|n| !n.is_empty()) {
             let source = self.scope_or_module();
             let mut rel =
                 self.relationship(source.clone(), name.clone(), RelationshipType::Creates);
             rel.confidence = 0.95;
+            if self.enhanced_graph {
+                rel.source_range = Some(self.range(node));
+            }
             rel.annotations
                 .insert("creation_type".to_owned(), Value::from("new"));
             self.relationships.push(rel);
@@ -1024,7 +1084,10 @@ impl<'s, 't> Visitor<'s, 't> {
                 .last()
                 .is_some_and(|s| s == "constructor" || s == "<init>")
             {
-                let rel = self.relationship(source, name, RelationshipType::Composition);
+                let mut rel = self.relationship(source, name, RelationshipType::Composition);
+                if self.enhanced_graph {
+                    rel.source_range = Some(self.range(node));
+                }
                 self.relationships.push(rel);
             }
         }

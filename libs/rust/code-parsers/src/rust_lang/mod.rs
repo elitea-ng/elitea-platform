@@ -35,6 +35,7 @@ mod visitor;
 mod tests;
 
 use super::LanguageParser;
+use super::ParseOptions;
 use super::limits;
 use super::model::{ParseResult, Relationship, RelationshipType, SymbolType};
 use crate::input::Sources;
@@ -61,8 +62,21 @@ impl LanguageParser for RustParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult> {
-        let parse_all =
-            || -> Vec<ParseResult> { files.par_iter().map(|f| parse_path(f, sources)).collect() };
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
+        let parse_all = || -> Vec<ParseResult> {
+            files
+                .par_iter()
+                .map(|f| parse_path(f, sources, options))
+                .collect()
+        };
         let results = match limits::on_worker_pool("Rust", WORKER_STACK, parse_all) {
             Ok(results) => results,
             Err(error) => {
@@ -80,10 +94,12 @@ impl LanguageParser for RustParser {
 /// it. The Rust parser decodes exactly as the Go parser does: invalid bytes
 /// become U+FFFD and newlines are normalised; node text is then the true
 /// UTF-8 slice (`node.text.decode('utf8')`), so non-ASCII text is not shifted.
-fn parse_path(path: &str, sources: Sources<'_>) -> ParseResult {
+fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseResult {
     match super::go::read_python_text(path, sources) {
-        Ok(source) => limits::with_output_budget(|| visitor::parse_source(path, &source))
-            .unwrap_or_else(|error| visitor::failed(path, error)),
+        Ok(source) => limits::with_output_budget(|| {
+            visitor::parse_source_with(path, &source, options.enhanced_graph)
+        })
+        .unwrap_or_else(|error| visitor::failed(path, error)),
         Err(error) => visitor::failed(path, error),
     }
 }

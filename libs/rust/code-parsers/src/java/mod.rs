@@ -109,7 +109,12 @@ fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseR
     };
     match Source::decode_with(&bytes, options.exact_offsets) {
         Ok(source) => limits::with_output_budget(|| {
-            visitor::parse_source_with(path, &source, options.call_receivers)
+            visitor::parse_source_with_options(
+                path,
+                &source,
+                options.call_receivers,
+                options.enhanced_graph,
+            )
         })
         .unwrap_or_else(|error| visitor::failed(path, error)),
         Err(error) => visitor::failed(path, error),

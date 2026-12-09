@@ -91,8 +91,8 @@ pub(super) fn add(module: &[Stmt], result: &mut ParseResult) {
 /// attribute's.
 fn called_name(func: &Expr) -> Option<&str> {
     match &func.kind {
-        ExprKind::Name { id, .. } => Some(id),
-        ExprKind::Attribute { attr, .. } => Some(attr),
+        ExprKind::Name { id, .. } => Some(id.as_str()),
+        ExprKind::Attribute { attr, .. } => Some(attr.as_str()),
         _ => None,
     }
     .filter(|name| !name.is_empty())

@@ -112,8 +112,10 @@ fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> FileOu
         Err(error) => return visitor::failed(path, os_error_text(&error, path)),
     };
     match Source::decode_with(&bytes, options.exact_offsets) {
-        Ok(source) => limits::with_output_budget(|| visitor::parse_source(path, &source))
-            .unwrap_or_else(|error| visitor::failed(path, error)),
+        Ok(source) => limits::with_output_budget(|| {
+            visitor::parse_source_with(path, &source, options.enhanced_graph)
+        })
+        .unwrap_or_else(|error| visitor::failed(path, error)),
         Err(error) => visitor::failed(path, error),
     }
 }

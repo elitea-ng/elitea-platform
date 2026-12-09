@@ -152,15 +152,26 @@ pub(super) fn is_builtin_type(name: &str) -> bool {
 /// resolution happens later, in `super`.
 #[cfg(test)]
 pub(super) fn parse_source(file_path: &str, source: &Source) -> ParseResult {
-    parse_source_with(file_path, source, false)
+    parse_source_with_options(file_path, source, false, false)
 }
 
-/// [`parse_source`]; `call_receivers` ([`crate::ParseOptions::call_receivers`]):
-/// every `calls` relationship carries its receiver ([`Visitor::receiver`]).
+/// [`parse_source`] with `call_receivers` (test helper).
+#[cfg(test)]
 pub(super) fn parse_source_with(
     file_path: &str,
     source: &Source,
     call_receivers: bool,
+) -> ParseResult {
+    parse_source_with_options(file_path, source, call_receivers, false)
+}
+
+/// [`parse_source`] with `call_receivers` and opt-in `enhanced_graph`
+/// (`source_range`s on calls and creations, plus generic/qualified `new` targets).
+pub(super) fn parse_source_with_options(
+    file_path: &str,
+    source: &Source,
+    call_receivers: bool,
+    enhanced_graph: bool,
 ) -> ParseResult {
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_java::LANGUAGE.into();
@@ -176,6 +187,7 @@ pub(super) fn parse_source_with(
     }
     let mut visitor = Visitor::new(file_path, source);
     visitor.call_receivers = call_receivers;
+    visitor.enhanced_graph = enhanced_graph;
     // A file without a package declaration (among the ROOT's children)
     // scopes its symbols under the file stem instead.
     let mut cursor = root.walk();
@@ -240,6 +252,7 @@ struct Visitor<'s> {
     variable_types: HashMap<String, String>,
     /// Add each call's receiver ([`Visitor::receiver`]).
     call_receivers: bool,
+    enhanced_graph: bool,
     /// With `call_receivers`: `(scope path, local name)` → type, so a
     /// receiver's type is its own method's local, never another method's.
     scoped_locals: HashMap<(String, String), String>,
@@ -256,6 +269,7 @@ impl<'s> Visitor<'s> {
             field_types: HashMap::new(),
             variable_types: HashMap::new(),
             call_receivers: false,
+            enhanced_graph: false,
             scoped_locals: HashMap::new(),
         }
     }
@@ -922,6 +936,9 @@ impl<'s> Visitor<'s> {
             };
             let mut relationship =
                 self.relationship(self.scope_or_file(), target, RelationshipType::Calls);
+            if self.enhanced_graph {
+                relationship.source_range = Some(self.source.range(node));
+            }
             if self.call_receivers {
                 for (key, value) in self.receiver(node) {
                     relationship
@@ -999,20 +1016,34 @@ impl<'s> Visitor<'s> {
     /// instantiated type. Python quirk: only a bare `type_identifier` —
     /// `new ArrayList<>()` and `new a.B()` create nothing.
     fn object_creation(&mut self, node: Node<'_>) {
+        let mut type_name: Option<String> = None;
         if let Some(type_node) = children(node)
             .into_iter()
             .find(|c| matches!(c.kind(), "type_identifier" | "identifier"))
         {
-            let type_name = self.text(type_node);
-            if !type_name.is_empty() {
-                let mut relationship =
-                    self.relationship(self.scope_or_file(), type_name, RelationshipType::Creates);
-                relationship.confidence = 0.95;
-                relationship
-                    .annotations
-                    .insert("creation_type".to_owned(), Value::String("new".to_owned()));
-                self.relationships.push(relationship);
+            type_name = Some(self.text(type_node));
+        } else if self.enhanced_graph
+            && let Some(type_node) = children(node)
+                .into_iter()
+                .find(|c| matches!(c.kind(), "generic_type" | "scoped_type_identifier"))
+        {
+            let raw = self.text(type_node);
+            let stripped = raw.split('<').next().unwrap_or(raw.as_str()).trim();
+            if !stripped.is_empty() {
+                type_name = Some(stripped.to_owned());
             }
+        }
+        if let Some(type_name) = type_name.filter(|t| !t.is_empty()) {
+            let mut relationship =
+                self.relationship(self.scope_or_file(), type_name, RelationshipType::Creates);
+            relationship.confidence = 0.95;
+            if self.enhanced_graph {
+                relationship.source_range = Some(self.source.range(node));
+            }
+            relationship
+                .annotations
+                .insert("creation_type".to_owned(), Value::String("new".to_owned()));
+            self.relationships.push(relationship);
         }
         self.visit_children(node);
     }

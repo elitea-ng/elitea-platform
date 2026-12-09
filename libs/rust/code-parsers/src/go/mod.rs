@@ -20,10 +20,10 @@ mod visitor;
 #[cfg(test)]
 mod tests;
 
-use super::LanguageParser;
 use super::input::Sources;
 use super::limits;
 use super::model::{ParseResult, Range, Relationship, RelationshipType, SymbolType};
+use super::{LanguageParser, ParseOptions};
 use indexmap::IndexMap;
 use rayon::prelude::*;
 use serde_json::{Map, Value};
@@ -76,11 +76,22 @@ impl LanguageParser for GoParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult> {
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
         let results = files
             .par_iter()
             .map(|path| match read_python_text(path, sources) {
-                Ok(source) => limits::with_output_budget(|| visitor::parse_source(path, &source))
-                    .unwrap_or_else(|error| visitor::failed(path, error)),
+                Ok(source) => limits::with_output_budget(|| {
+                    visitor::parse_source_with(path, &source, options.enhanced_graph)
+                })
+                .unwrap_or_else(|error| visitor::failed(path, error)),
                 Err(error) => visitor::failed(path, error),
             })
             .collect();
