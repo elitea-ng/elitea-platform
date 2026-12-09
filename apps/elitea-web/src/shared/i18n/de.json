@@ -597,6 +597,7 @@
   "credentials.warningModal.discard": "Änderungen verwerfen",
   "credentials.warningModal.title": "Änderung der Zugangsdaten-Konfiguration",
   "entities.applicationForm.createApplicationTabBar.cancel": "Abbrechen",
+  "entities.applicationForm.createApplicationTabBar.discard": "Verwerfen",
   "entities.applicationForm.createApplicationTabBar.save": "Speichern",
   "entities.projectContext.content.backgroundDescription": "Fügen Sie Ziele, Terminologie, Workflows oder Einschränkungen hinzu, die für das Projekt relevant sind.",
   "entities.projectContext.content.backgroundLabel": "Projekthintergrund",

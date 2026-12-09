@@ -597,6 +597,7 @@
   "credentials.warningModal.discard": "変更を破棄",
   "credentials.warningModal.title": "認証情報の構成変更",
   "entities.applicationForm.createApplicationTabBar.cancel": "キャンセル",
+  "entities.applicationForm.createApplicationTabBar.discard": "破棄",
   "entities.applicationForm.createApplicationTabBar.save": "保存",
   "entities.projectContext.content.backgroundDescription": "プロジェクトに関連する目標、用語、ワークフロー、制約を入力してください。",
   "entities.projectContext.content.backgroundLabel": "プロジェクトの背景",

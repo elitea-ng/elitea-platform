@@ -15,6 +15,7 @@ import { server } from '@/test/setup';
 import { EditToolkit } from './EditToolkit';
 import { renderToolkitsRoute } from './__tests__/testRouter';
 import { testTimeout } from '@/test/timeouts';
+import { toolkitReads } from './__tests__/toolkitReads';
 
 // The `github` mock schema below has no `type` field (matches every other
 // fixture in this file — `getToolComponent`, `features/toolkits/lib/helpers/
@@ -73,7 +74,7 @@ function mockToolkitRow(overrides: Partial<Record<string, unknown>> = {}) {
 describe('EditToolkit', () => {
   it('fetches the real toolkit detail by id and names the page after it in the shell title row', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     );
     const saveToolkit = vi.fn();
@@ -106,7 +107,7 @@ describe('EditToolkit', () => {
    */
   it('does NOT offer an Indexes tab for a toolkit type whose schema has no indexing tool', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
         HttpResponse.json({ github: { properties: { selected_tools: { args_schemas: { create_issue: { type: 'object' }, search_code: { type: 'object' } } } } } }),
       ),
@@ -125,7 +126,7 @@ describe('EditToolkit', () => {
 
   it('offers the Indexes tab for a type whose schema DOES carry an index tool, and mounts a real panel', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () =>
+      ...toolkitReads(() =>
         HttpResponse.json({ rows: [mockToolkitRow({ type: 'artifact', name: 'My Artifacts', settings: { selected_tools: ['index_data'] } })], total: 1 }),
       ),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
@@ -169,7 +170,7 @@ describe('EditToolkit', () => {
    */
   it('renders the server’s unavailable_reason instead of the indexes UI when the worker cannot run the type', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () =>
+      ...toolkitReads(() =>
         HttpResponse.json({ rows: [mockToolkitRow({ type: 'artifact', name: 'My Artifacts', settings: { selected_tools: ['index_data'] } })], total: 1 }),
       ),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
@@ -211,7 +212,7 @@ describe('EditToolkit', () => {
    */
   it('surfaces the index_meta failure instead of the empty-list placeholder', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () =>
+      ...toolkitReads(() =>
         HttpResponse.json({ rows: [mockToolkitRow({ type: 'artifact', name: 'My Artifacts', settings: { selected_tools: ['index_data'] } })], total: 1 }),
       ),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
@@ -236,7 +237,7 @@ describe('EditToolkit', () => {
 
   it('renders the export/delete action buttons once a toolkit id is known', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
     );
     const saveToolkit = vi.fn();
@@ -261,7 +262,7 @@ describe('EditToolkit', () => {
    */
   it('enables Export/Delete when the caller holds every required permission', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
       getPermissionListMockHandler([
         { name: PERMISSIONS.applications.export, enabled: true },
@@ -281,7 +282,7 @@ describe('EditToolkit', () => {
 
   it('disables Export when the caller is missing the toolkits.export permission (holds applications.export only)', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
       getPermissionListMockHandler([
         { name: PERMISSIONS.applications.export, enabled: true },
@@ -300,7 +301,7 @@ describe('EditToolkit', () => {
 
   it('disables Delete when the caller is missing the applications.delete permission (holds toolkits.delete only)', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
       getPermissionListMockHandler([
         { name: PERMISSIONS.applications.export, enabled: true },
@@ -319,7 +320,7 @@ describe('EditToolkit', () => {
 
   it('disables both Export and Delete when the caller holds no relevant permissions at all', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
       getPermissionListMockHandler([]),
     );
@@ -343,7 +344,7 @@ describe('EditToolkit', () => {
    */
   it('renders the ToolkitsControls kebab dropdown next to Export/Delete', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
     );
     const saveToolkit = vi.fn();
@@ -358,7 +359,7 @@ describe('EditToolkit', () => {
   // whichever project the reader has selected.
   it('copies a link that names the project to the clipboard via the kebab\'s real Copy Link item', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
     );
     const saveToolkit = vi.fn();
@@ -383,7 +384,7 @@ describe('EditToolkit', () => {
 
   it('falls back to "Edit Toolkit" (or "Edit MCP") while the detail is loading / unresolved', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [], total: 0 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({})),
     );
     const saveToolkit = vi.fn();
@@ -416,7 +417,7 @@ describe('EditToolkit', () => {
 
   it('seeds the Description field from the fetched toolkit detail', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow({ description: 'REAL SAVED DESCRIPTION' })], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow({ description: 'REAL SAVED DESCRIPTION' })], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     );
     const saveToolkit = vi.fn();
@@ -429,7 +430,7 @@ describe('EditToolkit', () => {
 
   it('passes an edited description through to deps.saveToolkit when the page’s own Save is pressed', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow({ description: 'REAL SAVED DESCRIPTION' })], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow({ description: 'REAL SAVED DESCRIPTION' })], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     );
     const saveToolkit = vi.fn().mockResolvedValue({ id: 'tk-1', type: 'github', name: 'My GitHub' });
@@ -495,7 +496,7 @@ describe('EditToolkit', () => {
    */
   it.fails('elitea_issues 5722: Discard after a successful Save should keep the saved edit, only undoing the edit made after it', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow({ description: 'ORIGINAL DESCRIPTION' })], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow({ description: 'ORIGINAL DESCRIPTION' })], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     );
     const saveToolkit = vi.fn().mockResolvedValue({ id: 'tk-1', type: 'github', name: 'My GitHub', description: 'SAVED DESCRIPTION' });
@@ -545,7 +546,7 @@ describe('EditToolkit', () => {
    */
   it('offers a Save control that is refused until the toolkit is actually edited', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     );
     const saveToolkit = vi.fn().mockResolvedValue({ id: 'tk-1' });
@@ -615,7 +616,7 @@ const SAVED_CREDENTIAL = {
 /** Serves the credential-bearing toolkit and the batch stored-check answer under test. */
 function mockCredentialEndpoints(storedCheckRows: readonly Record<string, unknown>[]): void {
   server.use(
-    http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () =>
+    ...toolkitReads(() =>
       HttpResponse.json({
         // The toolkit REFERENCES the credential, so the picker starts with it
         // selected and the gate has a row to be about.
@@ -726,7 +727,7 @@ describe('EditToolkit test pane', () => {
   it('mounts a working Test settings pane on the real edit route: pick a tool, fill it, Run, read the result', async () => {
     let seen: unknown;
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () =>
+      ...toolkitReads(() =>
         HttpResponse.json({ rows: [mockToolkitRow({ settings: { selected_tools: ['list_branches_in_repo'] } })], total: 1 }),
       ),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
@@ -781,7 +782,7 @@ describe('EditToolkit test pane', () => {
 describe('EditToolkit resets to the list when the id is not in this project', () => {
   it('elitea_issues 6081: redirects to the toolkits list once the project\'s own list has loaded and the id is absent', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow({ id: 'tk-other' })], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow({ id: 'tk-other' })], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     );
 
@@ -794,7 +795,7 @@ describe('EditToolkit resets to the list when the id is not in this project', ()
 
   it('elitea_issues 6081: does not redirect while the list is still loading, only once it has actually resolved', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow()], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     );
 
@@ -807,7 +808,7 @@ describe('EditToolkit resets to the list when the id is not in this project', ()
 
   it('elitea_issues 6081: MCP mode redirects to the MCP list, not the toolkits list', async () => {
     server.use(
-      http.get('/api/v2/elitea_core/tools/prompt_lib/:projectId', () => HttpResponse.json({ rows: [mockToolkitRow({ id: 'tk-other' })], total: 1 })),
+      ...toolkitReads(() => HttpResponse.json({ rows: [mockToolkitRow({ id: 'tk-other' })], total: 1 })),
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     );
 

@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { SubAgentGroupable } from '@/entities/message/lib/subAgentGrouping';
+import { buildToolActions } from '@/entities/message/lib/toolActions';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
@@ -219,5 +220,56 @@ describe('Assistant answer attachments & HTML preview', () => {
     await waitFor(() => {
       expect(screen.getByText('live-report.html')).toBeInTheDocument();
     });
+  });
+  it('shows the file an Artifact create_file made after a reload, from the persisted tool output, and opens it in canvas (#3376)', async () => {
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    resetConfigForTests();
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // The persisted trace step as a reload reads it; the output is the exact
+    // text the native create_file returns.
+    const reloaded = buildToolActions(
+      [],
+      [
+        {
+          tool_name: 'create_file',
+          toolkit_name: 'files',
+          tool_run_id: 'run-create-1',
+          timestamp_start: '2026-12-09T10:00:00Z',
+          timestamp_finish: '2026-12-09T10:00:01Z',
+          tool_output:
+            '{"filepath": "/qa5-bucket/qa5-note.md", "filename": "qa5-note.md", "bucket": "qa5-bucket", "message": "File \'qa5-note.md\' created successfully"}',
+        },
+      ],
+      '2026-12-09T10:00:00Z',
+      undefined,
+      undefined,
+    ) as unknown as SubAgentGroupable[];
+    expect(resolveAnswerAttachments(undefined, reloaded, false)).toHaveLength(1);
+
+    const onOpenFileInCanvas = vi.fn();
+    const message = {
+      id: 'ans-reload-1',
+      role: 'assistant',
+      content: 'qa5-note.md',
+      createdAt: '2026-12-09T10:00:02Z',
+    } as unknown as ChatMessage;
+    renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ApplicationAnswer
+          answer={message}
+          messageId={message.id}
+          feedback={{ projectId: '1' }}
+          toolActions={reloaded}
+          status={{ isStreaming: false, isLoading: false }}
+          actions={{ onOpenFileInCanvas }}
+        />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => {
+      expect(screen.getAllByText('qa5-note.md').length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getByTestId('attachment-open-in-canvas'));
+    expect(onOpenFileInCanvas).toHaveBeenCalledWith({ bucket: 'qa5-bucket', name: 'qa5-note.md' });
   });
 });

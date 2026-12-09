@@ -138,7 +138,8 @@ export function useCredentialRows(params: UseCredentialRowsParams): UseCredentia
       // The editor loads the row from the SELECTED project, so a row another
       // project owns (shared in, or personal) has no address here.
       if (ownerProjectId !== undefined && ownerProjectId !== projectId) return undefined;
-      return router.buildLocation({ to: '/credentials/$tab/$credential_uid', params: { tab: 'all', credential_uid: credentialId } }).href;
+      // `publicHref`: the row opens through `window.open`, which needs the router's base path (issue 3389).
+      return router.buildLocation({ to: '/credentials/$tab/$credential_uid', params: { tab: 'all', credential_uid: credentialId } }).publicHref;
     },
     [router, projectId],
   );

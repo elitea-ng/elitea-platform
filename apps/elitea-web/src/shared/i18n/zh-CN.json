@@ -597,6 +597,7 @@
   "credentials.warningModal.discard": "放弃更改",
   "credentials.warningModal.title": "凭据配置变更",
   "entities.applicationForm.createApplicationTabBar.cancel": "取消",
+  "entities.applicationForm.createApplicationTabBar.discard": "放弃",
   "entities.applicationForm.createApplicationTabBar.save": "保存",
   "entities.projectContext.content.backgroundDescription": "请包含与项目相关的目标、术语、工作流或约束。",
   "entities.projectContext.content.backgroundLabel": "项目背景",

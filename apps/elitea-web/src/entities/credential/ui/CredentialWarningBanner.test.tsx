@@ -1,3 +1,4 @@
+import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -43,5 +44,19 @@ describe('CredentialWarningBanner', () => {
       />,
     );
     expect(onMount).toHaveBeenCalledTimes(1);
+  });
+
+  it('issue 3389: under a router base path the link carries it, so a deployed build stays inside the app', async () => {
+    const rootRoute = createRootRoute({
+      component: () => <CredentialWarningBanner credentialType="github" createHref="/credentials/create-credential/github" />,
+    });
+    const router = createRouter({
+      routeTree: rootRoute,
+      history: createMemoryHistory({ initialEntries: ['/app/toolkits/all/7'] }),
+      basepath: '/app',
+    });
+    renderWithTheme(<RouterProvider router={router as never} />);
+    const link = await screen.findByRole('link', { name: 'Create a credential' });
+    expect(link).toHaveAttribute('href', '/app/credentials/create-credential/github');
   });
 });

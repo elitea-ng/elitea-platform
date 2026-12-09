@@ -124,10 +124,11 @@ test('J40: crossing the soft-alert threshold raises the banner, and dismissing i
   await expect(banner).toContainText(projectName);
   await expect(banner).toContainText('% of its monthly budget');
   // The click-through the reference's notification carries: the project's own
-  // Usage page.
+  // Usage page, under the app's base path (a bare `/settings/usage` left the
+  // SPA and answered 404, the class of issue 3389).
   await expect(page.getByTestId('budget-warning-usage-link')).toHaveAttribute(
     'href',
-    '/settings/usage',
+    '/app/settings/usage',
   );
 
   // Dismissal is per session and per billing period, so it survives a reload

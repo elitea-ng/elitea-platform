@@ -500,32 +500,48 @@ func (repository *CurrentRuntimeArtifactRepository) WriteRuntimeArtifact(
 // The bytes go first and the row second, which is the order the HTTP delete
 // uses: a row left behind by a failed second step overstates the project's
 // usage, while bytes left behind by the reverse order are unreachable and
-// unaccounted — the worse of the two. A missing object is NOT an error: the
-// model asked for the file to be gone and it is.
+// unaccounted — the worse of the two. A missing object is NOT an error (the
+// delete stays idempotent, owner decision on #3381), but it is REPORTED: the
+// bool is false when there was nothing to delete, so the tool does not tell
+// the model it deleted a file that was never there.
+//
+// The verdict comes from the delete itself: the row delete's affected-row
+// count, so of two concurrent deletes of one recorded file only the one that
+// removed the row says it deleted it. Only an object with no row (bytes whose
+// row step failed) falls back to the store's own answer, taken before the
+// bytes go because some stores answer a delete of a missing key with nil.
 func (repository *CurrentRuntimeArtifactRepository) DeleteRuntimeArtifact(
 	ctx context.Context,
 	projectID int64,
 	actorID int64,
 	bucket string,
 	name string,
-) error {
+) (bool, error) {
 	bucketRow, err := repository.authorizeBucket(
 		ctx, projectID, actorID, bucket, BucketAccessWrite,
 	)
 	if err != nil {
-		return err
+		return false, err
 	}
 	ref, err := storage.NewObjectRef(strconv.FormatInt(projectID, 10), bucket, name)
 	if err != nil {
-		return storage.ErrContentNotFound
+		return false, storage.ErrContentNotFound
+	}
+	_, statErr := repository.store.Stat(ctx, ref)
+	if statErr != nil && !errors.Is(statErr, storage.ErrNotFound) {
+		return false, fmt.Errorf("stat runtime artifact: %w", statErr)
 	}
 	if err := repository.store.Delete(ctx, ref); err != nil && !errors.Is(err, storage.ErrNotFound) {
-		return fmt.Errorf("delete runtime artifact: %w", err)
+		return false, fmt.Errorf("delete runtime artifact: %w", err)
 	}
-	if err := repository.objects.DeleteObjects(ctx, bucketRow.ID, []string{name}); err != nil {
-		return fmt.Errorf("delete runtime artifact row: %w", err)
+	rows, err := repository.objects.DeleteObjectsCounted(ctx, bucketRow.ID, []string{name})
+	if err != nil {
+		return false, fmt.Errorf("delete runtime artifact row: %w", err)
 	}
-	return nil
+	if rows > 0 {
+		return true, nil
+	}
+	return statErr == nil, nil
 }
 
 // objectRow reads one object's metadata row by exact key.
