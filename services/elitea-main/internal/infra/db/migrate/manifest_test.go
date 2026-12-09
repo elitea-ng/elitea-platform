@@ -1679,7 +1679,8 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// issue 2407, ADR-0058 E5.5a). No permission: security.signals.review is
 	// shared 0327's.
 	//
-	// 362: held by open PR #3411 (gateway.llm_request_logs.trace_id).
+	// 362: unclaimed (it was this column's number before 0363 and 0364
+	// landed).
 	//
 	// 363: shared/0363_security_signal_settings_author_erasure.sql, the
 	// author column updated_by of elitea_runtime.security_signal_project_settings
@@ -1691,7 +1692,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.security_chain_verifications (the last full check of
 	// each chain partition by the scheduled chain verifier, so a missed
 	// slice hour is made up; issue 2386, ADR-0058 E3.12). No permission.
-	require.EqualValues(t, 364, Head(shared))
+	//
+	// 365: shared/0365_gateway_request_log_trace_id.sql, the nullable text
+	// column trace_id of gateway.llm_request_logs with no default, no index
+	// and no CHECK: the request's trace id (issue 2448, ADR-0058 E8.12). No
+	// table, no permission.
+	require.EqualValues(t, 365, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

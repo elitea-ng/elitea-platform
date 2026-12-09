@@ -830,7 +830,10 @@ export default defineConfig({
       // Pinned to `chat.*` rather than all of `streaming/**`: this directory now
       // holds two journeys with DIFFERENT seeding needs, and a broad match here
       // would hand the index journey to a runner that never ran `seed-index`.
-      testMatch: /streaming\/chat\..+\.spec\.ts/,
+      // observability/chat-trace.spec.ts (ADR-0058 E8.21) is the browser-to-
+      // provider trace journey: it needs this stack's turn and the CI trace
+      // recorder scripts/chat-stream-e2e.sh adds to it.
+      testMatch: [/streaming\/chat\..+\.spec\.ts/, /observability\/chat-trace\.spec\.ts/],
       /*
        * Serial, for the same class of reason as `index-stream` below and one
        * specific number: elitea-main admits FOUR concurrent replay streams per

@@ -71,4 +71,38 @@ describe('ErrorToast', () => {
     });
     expect(screen.getByTestId('error-toast-support-ref')).toHaveTextContent('sr-second002');
   });
+
+  it('shows the trace id of a traced failure beside its reference, and copies both (ADR-0058 E8.20)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    server.use(
+      mswHttp.delete('*/api/v2/__support__/traced', () =>
+        HttpResponse.json(
+          { error: 'failed', code: 'x', support_ref: 'sr-toast0043', trace_id: '4bf92f3577b34da6a3ce929d0e0e4736' },
+          { status: 500, headers: { 'X-Elitea-Support-Ref': 'sr-toast0043' } },
+        ),
+      ),
+    );
+    await createHttpClient({ baseUrl: '/api/v2' }).delete('/__support__/traced');
+
+    renderWithTheme(<ErrorToast message="Failed to delete" onClose={() => {}} />);
+
+    expect(screen.getByTestId('error-toast-trace-id')).toHaveTextContent('Trace ID: 4bf92f3577b34da6a3ce929d0e0e4736');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith('sr-toast0043\nTrace ID: 4bf92f3577b34da6a3ce929d0e0e4736');
+  });
+
+  it('shows no trace id when the body carries none, or one that is not a trace id', async () => {
+    server.use(
+      mswHttp.delete('*/api/v2/__support__/untraced', () =>
+        HttpResponse.json({ error: 'failed', trace_id: 'not-a-trace' }, { status: 500, headers: { 'X-Elitea-Support-Ref': 'sr-toast0044' } }),
+      ),
+    );
+    await createHttpClient({ baseUrl: '/api/v2' }).delete('/__support__/untraced');
+
+    renderWithTheme(<ErrorToast message="Failed again" onClose={() => {}} />);
+
+    expect(screen.getByTestId('error-toast-support-ref')).toHaveTextContent('sr-toast0044');
+    expect(screen.queryByTestId('error-toast-trace-id')).not.toBeInTheDocument();
+  });
 });
