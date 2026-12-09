@@ -313,7 +313,13 @@ pub(crate) fn link(
             return;
         };
         reextract(&files[index], &module, &mut file.result, &global_classes);
-        enhance(files, index, &mut file.result, &registries);
+        enhance(
+            files,
+            index,
+            &mut file.result,
+            &registries,
+            options.enhanced_graph,
+        );
         if options.call_receivers {
             facts::add(&module, &mut file.result);
         }
@@ -371,9 +377,28 @@ fn imports_map(relationships: &[Relationship]) -> HashMap<String, String> {
 /// imported name, and gets a `target_file` even when that is this file; a
 /// call or reference whose target is a class of THIS file is never tried
 /// as a function; `creates` is never resolved.
-fn enhance(files: &[String], index: usize, result: &mut ParseResult, registries: &Registries) {
+fn enhance(
+    files: &[String],
+    index: usize,
+    result: &mut ParseResult,
+    registries: &Registries,
+    enhanced_graph: bool,
+) {
     let imports = imports_map(&result.relationships);
     let source_file = &files[index];
+    let local_syms: HashSet<String> = if enhanced_graph {
+        result
+            .symbols
+            .iter()
+            .filter(|s| {
+                matches!(s.symbol_type, SymbolType::Class | SymbolType::Function)
+                    && s.parent_symbol.as_deref().is_some_and(|p| !p.contains('.'))
+            })
+            .map(|s| s.name.clone())
+            .collect()
+    } else {
+        HashSet::new()
+    };
     for relationship in &mut result.relationships {
         let target = relationship.target_symbol.as_str();
         match relationship.relationship_type {
@@ -390,14 +415,23 @@ fn enhance(files: &[String], index: usize, result: &mut ParseResult, registries:
                         .insert("import_path".to_owned(), Value::String(import_path.clone()));
                 }
             }
-            RelationshipType::Calls | RelationshipType::References => {
+            RelationshipType::Calls | RelationshipType::References | RelationshipType::Creates => {
+                if !enhanced_graph && relationship.relationship_type == RelationshipType::Creates {
+                    continue;
+                }
+                if enhanced_graph && local_syms.contains(target) && !imports.contains_key(target) {
+                    continue;
+                }
                 let file = if let Some(&file) = registries.classes.get(target) {
                     Some(file)
-                } else {
+                } else if relationship.relationship_type != RelationshipType::Creates {
                     registries.functions.get(target).copied()
+                } else {
+                    None
                 };
                 if let Some(file) = file
                     && &files[file] != source_file
+                    && (!enhanced_graph || imports.contains_key(target))
                 {
                     relationship.target_file = Some(files[file].clone());
                     relationship

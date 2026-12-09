@@ -99,6 +99,20 @@ pub(super) fn parse_source_with(
     let mut visitor = Visitor::new(file_path, source);
     visitor.enhanced_graph = enhanced_graph;
     visitor.visit_top_level(tree.root_node());
+    if enhanced_graph {
+        let mut seen = std::collections::HashSet::new();
+        visitor.relationships.retain(|r| {
+            let line = r.source_range.map_or(0, |rng| rng.start.line);
+            let col = r.source_range.map_or(0, |rng| rng.start.column);
+            seen.insert((
+                r.source_symbol.clone(),
+                r.target_symbol.clone(),
+                r.relationship_type,
+                line,
+                col,
+            ))
+        });
+    }
     ParseResult {
         imports: visitor.imports.values().cloned().collect(),
         symbols: visitor.symbols,
@@ -145,6 +159,7 @@ pub(super) struct Visitor<'s> {
     pub(super) extern_crate_aliases: HashMap<String, String>,
     pub(super) enhanced_graph: bool,
     in_test_depth: usize,
+    pub(super) local_vars: HashMap<String, String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -166,6 +181,7 @@ impl<'s> Visitor<'s> {
             extern_crate_aliases: HashMap::new(),
             enhanced_graph: false,
             in_test_depth: 0,
+            local_vars: HashMap::new(),
         }
     }
 
@@ -872,7 +888,17 @@ impl<'s> Visitor<'s> {
 
         self.signature_type_references(&full_name, node);
         if let Some(block) = child_of_kind(node, "block") {
+            let saved_locals = if self.enhanced_graph {
+                let saved = std::mem::take(&mut self.local_vars);
+                self.seed_param_types(node);
+                Some(saved)
+            } else {
+                None
+            };
             self.walk_body(block, &full_name);
+            if let Some(saved) = saved_locals {
+                self.local_vars = saved;
+            }
         }
     }
 
@@ -1305,6 +1331,9 @@ impl<'s> Visitor<'s> {
                     self.import_edge(&full_path, item, &[], is_pub);
                 }
                 "scoped_use_list" => self.scoped_use_list(item, &full_prefix, is_pub),
+                "use_as_clause" if self.enhanced_graph => {
+                    self.use_paths(item, &full_prefix, is_pub);
+                }
                 "self" => self.import_self(prefix, &scope_path),
                 "use_wildcard" => {
                     let glob = format!("{}::*", full_prefix.trim_end_matches(':'));

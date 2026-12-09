@@ -61,6 +61,7 @@ pub(super) struct SymbolExtractor<'a> {
     file_path: &'a str,
     stem: String,
     tsx_mode: bool,
+    enhanced_graph: bool,
     pub(super) symbols: Vec<Symbol>,
     pub(super) relationships: Vec<Relationship>,
     scope_stack: Vec<String>,
@@ -68,12 +69,13 @@ pub(super) struct SymbolExtractor<'a> {
 }
 
 impl<'a> SymbolExtractor<'a> {
-    pub(super) fn new(source: &'a Source, file_path: &'a str) -> Self {
+    pub(super) fn new(source: &'a Source, file_path: &'a str, enhanced_graph: bool) -> Self {
         Self {
             source,
             file_path,
             stem: stem(file_path),
             tsx_mode: is_tsx(file_path),
+            enhanced_graph,
             symbols: Vec::new(),
             relationships: Vec::new(),
             scope_stack: Vec::new(),
@@ -102,6 +104,12 @@ impl<'a> SymbolExtractor<'a> {
         let kind = node.kind();
         let handled = match kind {
             "program" => {
+                if self.enhanced_graph {
+                    let mut module =
+                        self.new_symbol(&self.stem, SymbolType::Module, Scope::Global, node);
+                    module.full_name = Some(self.stem.clone());
+                    self.symbols.push(module);
+                }
                 self.scope_stack.push(self.stem.clone());
                 true
             }
@@ -142,29 +150,55 @@ impl<'a> SymbolExtractor<'a> {
                 true
             }
             "lexical_declaration" => {
-                // Always true: `program` pushed the stem first.
-                if self.scope_stack.is_empty() || self.scope_stack[0] == self.stem {
+                // In baseline mode `scope_stack[0] == stem` is always true;
+                // under `enhanced_graph`, only module top-level (len == 1) emits
+                // standalone Constant/Variable symbols unless the initializer is a
+                // callable nested helper inside a function/method.
+                if self.enhanced_graph {
+                    if self.scope_stack.len() <= 1 {
+                        self.extract_variable_declaration(node);
+                    } else {
+                        self.extract_nested_callables(node);
+                    }
+                } else if self.scope_stack.is_empty() || self.scope_stack[0] == self.stem {
                     self.extract_variable_declaration(node);
                 }
                 true
             }
             "variable_declaration" => {
-                // Python passes the `variable_declaration` itself, which has
-                // no `identifier` child: `var` declarations are never symbols.
-                self.extract_variable_from_declarator(node, Some("const"));
+                if !self.enhanced_graph || self.scope_stack.len() <= 1 {
+                    self.extract_variable_from_declarator(node, Some("const"));
+                }
                 true
             }
             "import_statement" => {
                 self.visit_import(node);
                 true
             }
+            "export_statement" if self.enhanced_graph => {
+                self.visit_export(node);
+                false
+            }
+            "call_expression" | "expression_statement" if self.enhanced_graph => true,
             "decorator" => {
                 self.visit_decorator(node);
                 true
             }
             _ => false,
         };
-        if handled && NO_RECURSE.contains(&kind) {
+        if handled
+            && (NO_RECURSE.contains(&kind)
+                || (self.enhanced_graph
+                    && matches!(
+                        kind,
+                        "lexical_declaration"
+                            | "variable_declaration"
+                            | "arrow_function"
+                            | "function_expression"
+                            | "call_expression"
+                            | "expression_statement"
+                    )))
+        {
             return;
         }
         for child in children(node) {
@@ -442,6 +476,15 @@ impl<'a> SymbolExtractor<'a> {
         let fallback = symbol.range;
         self.symbols.push(symbol);
         self.push_parameters(&parameters, &full_name, fallback);
+        if self.enhanced_graph
+            && let Some(body) = find_child(node, &["statement_block"])
+        {
+            self.scope_stack.push(name);
+            for child in children(body) {
+                self.visit_nested_decls(child);
+            }
+            self.scope_stack.pop();
+        }
     }
 
     fn visit_method(&mut self, node: Node<'_>) {
@@ -474,6 +517,15 @@ impl<'a> SymbolExtractor<'a> {
         let fallback = symbol.range;
         self.symbols.push(symbol);
         self.push_parameters(&parameters, &full_name, fallback);
+        if self.enhanced_graph
+            && let Some(body) = find_child(node, &["statement_block"])
+        {
+            self.scope_stack.push("constructor".to_owned());
+            for child in children(body) {
+                self.visit_nested_decls(child);
+            }
+            self.scope_stack.pop();
+        }
     }
 
     fn extract_constructor(&mut self, node: Node<'_>) {
@@ -496,6 +548,15 @@ impl<'a> SymbolExtractor<'a> {
         let fallback = symbol.range;
         self.symbols.push(symbol);
         self.push_parameters(&parameters, &full_name, fallback);
+        if self.enhanced_graph
+            && let Some(body) = find_child(node, &["statement_block"])
+        {
+            self.scope_stack.push("constructor".to_owned());
+            for child in children(body) {
+                self.visit_nested_decls(child);
+            }
+            self.scope_stack.pop();
+        }
     }
 
     /// The `parameter` symbols of a function, method or constructor.
@@ -644,9 +705,76 @@ impl<'a> SymbolExtractor<'a> {
             .into_iter()
             .map(|c| c.kind())
             .find(|k| matches!(*k, "const" | "let" | "var"));
-        if let Some(declarator) = find_child(node, &["variable_declarator"]) {
+        if self.enhanced_graph {
+            for declarator in children(node) {
+                if declarator.kind() == "variable_declarator" {
+                    self.extract_variable_from_declarator(declarator, kind);
+                }
+            }
+        } else if let Some(declarator) = find_child(node, &["variable_declarator"]) {
             self.extract_variable_from_declarator(declarator, kind);
         }
+    }
+
+    fn extract_nested_callables(&mut self, node: Node<'_>) {
+        for declarator in children(node) {
+            if declarator.kind() != "variable_declarator" {
+                continue;
+            }
+            let Some(identifier) = find_child(declarator, &["identifier"]) else {
+                continue;
+            };
+            let var_name = self.text(identifier);
+            let parent_symbol = self.parent_symbol();
+            let full_name = Self::qualify(parent_symbol.as_ref(), &var_name);
+            for child in children(declarator) {
+                if let Some(callable) = self.unwrap_callable_initializer(child) {
+                    self.extract_arrow_function(
+                        declarator,
+                        callable,
+                        &var_name,
+                        full_name,
+                        parent_symbol,
+                    );
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Walk statement blocks inside functions/methods to find nested `function`
+    /// declarations and nested `const helper = () => ...` callables without
+    /// emitting local non-callable `const x = 1` variables as symbols.
+    fn visit_nested_decls(&mut self, node: Node<'_>) {
+        match node.kind() {
+            "function_declaration" => self.visit_function(node),
+            "lexical_declaration" => self.extract_nested_callables(node),
+            "export_statement" | "statement_block" => {
+                for child in children(node) {
+                    self.visit_nested_decls(child);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn unwrap_callable_initializer<'n>(&self, init: Node<'n>) -> Option<Node<'n>> {
+        if matches!(init.kind(), "arrow_function" | "function_expression") {
+            return Some(init);
+        }
+        if !self.enhanced_graph || init.kind() != "call_expression" {
+            return None;
+        }
+        let callee = children(init).into_iter().next()?;
+        let callee_txt = self.text(callee);
+        let base_callee = callee_txt.rsplit('.').next().unwrap_or(&callee_txt);
+        if !matches!(base_callee, "memo" | "forwardRef" | "useCallback") {
+            return None;
+        }
+        let args = find_child(init, &["arguments"])?;
+        children(args)
+            .into_iter()
+            .find(|c| matches!(c.kind(), "arrow_function" | "function_expression"))
     }
 
     fn extract_variable_from_declarator(&mut self, node: Node<'_>, kind: Option<&str>) {
@@ -656,7 +784,20 @@ impl<'a> SymbolExtractor<'a> {
         let var_name = self.text(identifier);
         let parent_symbol = self.parent_symbol();
         let full_name = Self::qualify(parent_symbol.as_ref(), &var_name);
-        if let Some(arrow) = find_child(node, &["arrow_function"]) {
+        if self.enhanced_graph {
+            for child in children(node) {
+                if let Some(callable) = self.unwrap_callable_initializer(child) {
+                    self.extract_arrow_function(
+                        node,
+                        callable,
+                        &var_name,
+                        full_name,
+                        parent_symbol,
+                    );
+                    return;
+                }
+            }
+        } else if let Some(arrow) = find_child(node, &["arrow_function"]) {
             self.extract_arrow_function(node, arrow, &var_name, full_name, parent_symbol);
             return;
         }
@@ -730,6 +871,15 @@ impl<'a> SymbolExtractor<'a> {
                 .insert("component_type".to_owned(), json!("functional"));
         }
         self.symbols.push(symbol);
+        if self.enhanced_graph
+            && let Some(body) = find_child(arrow, &["statement_block"])
+        {
+            self.scope_stack.push(name.to_owned());
+            for child in children(body) {
+                self.visit_nested_decls(child);
+            }
+            self.scope_stack.pop();
+        }
     }
 
     /// `_extract_react_fc_prop_types`: the props of `React.FC<...>`.
@@ -788,38 +938,137 @@ impl<'a> SymbolExtractor<'a> {
         let Some(clause) = find_child(node, &["import_clause"]) else {
             return;
         };
-        let mut imported = Vec::new();
+        let mut imported: Vec<(String, String, &'static str)> = Vec::new();
         if let Some(named) = find_child(clause, &["named_imports"]) {
             for spec in children(named) {
-                if spec.kind() == "import_specifier"
-                    && let Some(id) = find_child(spec, &["identifier"])
-                {
-                    imported.push(self.text(id));
+                if spec.kind() == "import_specifier" {
+                    let ids: Vec<String> = children(spec)
+                        .into_iter()
+                        .filter(|c| c.kind() == "identifier")
+                        .map(|c| self.text(c))
+                        .collect();
+                    if self.enhanced_graph && ids.len() >= 2 {
+                        imported.push((ids[0].clone(), ids[1].clone(), "named"));
+                    } else if let Some(first) = ids.into_iter().next() {
+                        imported.push((first.clone(), first, "named"));
+                    }
                 }
             }
         }
         if let Some(id) =
             find_child(clause, &["namespace_import"]).and_then(|ns| find_child(ns, &["identifier"]))
         {
-            imported.push(self.text(id));
+            let name = self.text(id);
+            imported.push((name.clone(), name, "namespace"));
         }
         if let Some(id) = find_child(clause, &["identifier"]) {
-            imported.push(self.text(id));
+            let name = self.text(id);
+            imported.push(("default".to_owned(), name, "default"));
         }
-        for imported_name in imported {
+        for (imported_name, local_name, import_kind) in imported {
             let mut rel = Relationship::new(
                 self.stem.clone(),
-                format!("{source_module}::{imported_name}"),
+                format!("{source_module}::{local_name}"),
                 RelationshipType::Imports,
                 self.file_path,
             );
             rel.source_range = Some(range(node));
-            rel.annotations
-                .insert("import_type".to_owned(), json!("named"));
+            rel.annotations.insert(
+                "import_type".to_owned(),
+                json!(if self.enhanced_graph {
+                    import_kind
+                } else {
+                    "named"
+                }),
+            );
             rel.annotations
                 .insert("source_module".to_owned(), json!(source_module));
+            rel.annotations.insert(
+                "imported_name".to_owned(),
+                json!(if !self.enhanced_graph && import_kind == "default" {
+                    local_name.clone()
+                } else {
+                    imported_name
+                }),
+            );
+            if self.enhanced_graph {
+                rel.annotations
+                    .insert("local_name".to_owned(), json!(local_name));
+            }
+            self.relationships.push(rel);
+        }
+    }
+
+    fn visit_export(&mut self, node: Node<'_>) {
+        let source_module = find_child(node, &["string"]).map(|s| {
+            let raw = self.text(s);
+            raw.trim_matches('"').trim_matches('\'').to_owned()
+        });
+        if let Some(export_clause) = find_child(node, &["export_clause"]) {
+            for spec in children(export_clause) {
+                if spec.kind() != "export_specifier" {
+                    continue;
+                }
+                let ids: Vec<String> = children(spec)
+                    .into_iter()
+                    .filter(|c| c.kind() == "identifier")
+                    .map(|c| self.text(c))
+                    .collect();
+                let Some(local_name) = ids.first().cloned() else {
+                    continue;
+                };
+                let exported_name = ids.get(1).cloned().unwrap_or_else(|| local_name.clone());
+                let mut rel = Relationship::new(
+                    self.stem.clone(),
+                    exported_name.clone(),
+                    RelationshipType::Exports,
+                    self.file_path,
+                );
+                rel.source_range = Some(range(spec));
+                rel.annotations
+                    .insert("exported_name".to_owned(), json!(exported_name));
+                rel.annotations
+                    .insert("local_name".to_owned(), json!(local_name));
+                if let Some(src_mod) = source_module.as_ref() {
+                    rel.annotations
+                        .insert("source_module".to_owned(), json!(src_mod));
+                }
+                self.relationships.push(rel);
+            }
+            return;
+        }
+        if children(node).into_iter().any(|c| c.kind() == "*")
+            && let Some(src_mod) = source_module
+        {
+            let mut rel = Relationship::new(
+                self.stem.clone(),
+                format!("{src_mod}::*"),
+                RelationshipType::Exports,
+                self.file_path,
+            );
+            rel.source_range = Some(range(node));
             rel.annotations
-                .insert("imported_name".to_owned(), json!(imported_name));
+                .insert("is_wildcard".to_owned(), Value::Bool(true));
+            rel.annotations
+                .insert("source_module".to_owned(), json!(src_mod));
+            self.relationships.push(rel);
+            return;
+        }
+        if has_child(node, "default")
+            && let Some(id) = find_child(node, &["identifier"])
+        {
+            let target = self.text(id);
+            let mut rel = Relationship::new(
+                self.stem.clone(),
+                "default".to_owned(),
+                RelationshipType::Exports,
+                self.file_path,
+            );
+            rel.source_range = Some(range(node));
+            rel.annotations
+                .insert("exported_name".to_owned(), json!("default"));
+            rel.annotations
+                .insert("local_name".to_owned(), json!(target));
             self.relationships.push(rel);
         }
     }

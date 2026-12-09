@@ -18,6 +18,7 @@ use std::ops::Bound;
 /// The read-only cross-file state every file's enhancement uses.
 struct Index<'a> {
     files: &'a [String],
+    enhanced_graph: bool,
     /// Where a relative import's module is looked up.
     exists: Exists<'a>,
     /// File path → index (`target_file in per_file_exports`).
@@ -93,6 +94,7 @@ pub(super) fn resolve_cross_file(
     files: &[String],
     outputs: Vec<FileOutput>,
     listing: Option<&BTreeMap<String, &[u8]>>,
+    enhanced_graph: bool,
 ) -> Vec<ParseResult> {
     let mut results = Vec::with_capacity(outputs.len());
     let mut imports = Vec::with_capacity(outputs.len());
@@ -152,6 +154,7 @@ pub(super) fn resolve_cross_file(
 
     let index = Index {
         files,
+        enhanced_graph,
         exists: listing.map_or_else(|| Exists::Disk(common_directory(files)), Exists::Listed),
         by_path: files
             .iter()
@@ -184,7 +187,19 @@ fn resolve_bindings<'a>(
     let mut resolved = HashMap::new();
     for (local, binding) in bindings {
         let target = resolve_import_path(&index.files[file], &binding.source_path, &index.exists)
-            .and_then(|t| index.by_path.get(t.as_str()).copied());
+            .and_then(|t| index.by_path.get(t.as_str()).copied())
+            .or_else(|| {
+                if index.enhanced_graph {
+                    crate::typescript::resolve_module_specifier(
+                        &index.files[file],
+                        &binding.source_path,
+                        &index.by_path,
+                        index.files,
+                    )
+                } else {
+                    None
+                }
+            });
         let candidates: Vec<Candidate<'a>> = if let Some(target) = target {
             let entries = index.exports[target].iter().map(|e| (target, e));
             if binding.is_namespace {
@@ -268,11 +283,14 @@ fn enhance(
                         let exported = candidates.iter().any(|(_, e)| e.name == member);
                         if is_namespace || exported {
                             let (ns, member) = (ns.to_owned(), member.to_owned());
-                            annotate(rel, "resolved_member", member);
+                            annotate(rel, "resolved_member", member.clone());
                             annotate(rel, "namespace", ns);
                             annotate(rel, "resolution", "namespace_member");
                             if is_call {
                                 annotate(rel, "call_kind", "namespace_function");
+                                if index.enhanced_graph {
+                                    rel.target_symbol = member;
+                                }
                             }
                         }
                     }
@@ -284,12 +302,15 @@ fn enhance(
                     } else {
                         first.internal_symbol.clone()
                     };
-                    annotate(rel, "resolved_symbol", symbol);
+                    annotate(rel, "resolved_symbol", symbol.clone());
                     if first.is_default {
                         annotate(rel, "default_export", true);
                     }
                     if is_call {
                         annotate(rel, "call_kind", "imported_function");
+                        if index.enhanced_graph && !symbol.is_empty() && symbol != "default" {
+                            rel.target_symbol = symbol;
+                        }
                     }
                 }
             }
@@ -350,12 +371,19 @@ fn resolve_method_calls(file: usize, result: &mut ParseResult, index: &Index<'_>
             continue;
         };
         let (root, member) = (root.to_owned(), member.to_owned());
-        let class = rel
-            .source_symbol
-            .split('.')
-            .next()
-            .unwrap_or_default()
-            .to_owned();
+        let class = if index.enhanced_graph {
+            rel.source_symbol
+                .rsplit('.')
+                .nth(1)
+                .unwrap_or_else(|| rel.source_symbol.split('.').next().unwrap_or_default())
+                .to_owned()
+        } else {
+            rel.source_symbol
+                .split('.')
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        };
         let mark = |rel: &mut Relationship, kind: &str, class: &str| {
             annotate_default(rel, "resolution", kind);
             annotate(rel, "call_kind", kind);

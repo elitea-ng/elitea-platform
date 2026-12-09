@@ -338,6 +338,79 @@ pub(super) fn starts_upper(name: &str) -> bool {
     name.chars().next().is_some_and(char::is_uppercase)
 }
 
+/// Strip template argument lists `<...>` while respecting nesting, pointers,
+/// references, cv-qualifiers, leading `::`, and C++ keywords from a type string.
+pub(super) fn clean_cpp_type(raw: &str) -> String {
+    let mut no_templates = String::with_capacity(raw.len());
+    let mut angle_depth = 0_usize;
+    for ch in raw.chars() {
+        match ch {
+            '<' => angle_depth += 1,
+            '>' => {
+                angle_depth = angle_depth.saturating_sub(1);
+            }
+            _ if angle_depth == 0 => no_templates.push(ch),
+            _ => {}
+        }
+    }
+    let stripped = no_templates
+        .replace(['*', '&'], " ")
+        .replace("const ", " ")
+        .replace(" const", " ")
+        .replace("volatile ", " ")
+        .replace("typename ", " ")
+        .replace("struct ", " ")
+        .replace("class ", " ")
+        .replace("enum ", " ");
+    let compact: String = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
+    let trimmed = compact.trim().trim_start_matches("::");
+    if trimmed == "const" || trimmed == "auto" {
+        return String::new();
+    }
+    trimmed.to_owned()
+}
+
+/// Collect qualified identifier segments cleanly for `enhanced_graph` mode,
+/// including `template_type`, `template_function`, `destructor_name`, and
+/// `operator_name` while stripping `<...>` template argument lists from
+/// qualifier segments (`Foo<T>::bar` -> `["Foo", "bar"]`).
+pub(super) fn collect_qualified_clean(node: Node<'_>, source: &Source, parts: &mut Vec<String>) {
+    for child in children(node) {
+        match child.kind() {
+            "namespace_identifier"
+            | "identifier"
+            | "type_identifier"
+            | "field_identifier"
+            | "operator_name"
+            | "destructor_name" => {
+                let txt = source.text(child);
+                if !txt.is_empty() {
+                    parts.push(txt.to_owned());
+                }
+            }
+            "template_type" | "template_function" | "template_method" => {
+                if let Some(base) = find_any(
+                    child,
+                    &[
+                        "type_identifier",
+                        "identifier",
+                        "field_identifier",
+                        "operator_name",
+                        "destructor_name",
+                    ],
+                ) {
+                    let txt = source.text(base);
+                    if !txt.is_empty() {
+                        parts.push(txt.to_owned());
+                    }
+                }
+            }
+            "qualified_identifier" => collect_qualified_clean(child, source, parts),
+            _ => {}
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

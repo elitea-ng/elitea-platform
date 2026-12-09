@@ -21,6 +21,7 @@
 pub mod contract;
 pub mod cpp;
 pub mod csharp;
+pub mod expand;
 pub mod go;
 pub mod input;
 pub mod java;

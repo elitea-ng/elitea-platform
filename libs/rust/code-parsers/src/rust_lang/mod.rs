@@ -86,7 +86,7 @@ impl LanguageParser for RustParser {
                     .collect();
             }
         };
-        link(files, results)
+        link(files, results, options)
     }
 }
 
@@ -232,7 +232,12 @@ pub(crate) const REFERENCE_WRAPPERS: &[&str] = &[
 pub(crate) fn link(
     files: &[String],
     mut results: Vec<ParseResult>,
+    options: ParseOptions,
 ) -> BTreeMap<String, ParseResult> {
+    if options.enhanced_graph {
+        link_enhanced(files, &mut results);
+        return files.iter().cloned().zip(results).collect();
+    }
     let registries = Registries::build(&results);
     link_impl_methods_cross_file(files, &mut results, &registries);
     resolve_cross_file_calls(files, &mut results, &registries);
@@ -383,6 +388,277 @@ fn resolve_cross_file_calls(
             };
             if let Some(file) = resolved {
                 relationship.target_file = Some(files[file].clone());
+            }
+        }
+    }
+}
+
+fn rust_module_keys(path: &str) -> Vec<String> {
+    let clean = path.trim_start_matches("./").replace('\\', "/");
+    let no_ext = clean.strip_suffix(".rs").unwrap_or(&clean);
+    let trimmed = no_ext.strip_prefix("src/").unwrap_or(no_ext);
+    let mut keys = Vec::new();
+    if trimmed == "lib" || trimmed == "main" {
+        keys.push("crate".to_owned());
+    } else if let Some(mod_dir) = trimmed.strip_suffix("/mod") {
+        let dot = mod_dir.replace('/', ".");
+        keys.push(dot.clone());
+        keys.push(format!("crate.{dot}"));
+        if let Some(last) = dot.rsplit('.').next() {
+            keys.push(last.to_owned());
+        }
+    } else {
+        let dot = trimmed.replace('/', ".");
+        keys.push(dot.clone());
+        keys.push(format!("crate.{dot}"));
+        if let Some(last) = dot.rsplit('.').next() {
+            keys.push(last.to_owned());
+        }
+    }
+    keys
+}
+
+fn strip_rust_type_wrappers(raw: &str) -> String {
+    let mut s = raw.trim();
+    while s.starts_with('&') || s.starts_with('*') {
+        s = s.trim_start_matches(['&', '*']).trim();
+        if let Some(after_lt) = s.strip_prefix('\'') {
+            s = after_lt
+                .split_once(char::is_whitespace)
+                .map_or("", |(_, tail)| tail.trim());
+        }
+        if let Some(rest) = s.strip_prefix("mut ") {
+            s = rest.trim();
+        }
+    }
+    if let Some(open) = s.find('<') {
+        let outer = s[..open].trim();
+        let outer_short = outer.rsplit_once("::").map_or(outer, |(_, r)| r);
+        if matches!(
+            outer_short,
+            "Box"
+                | "Arc"
+                | "Rc"
+                | "Cell"
+                | "RefCell"
+                | "Mutex"
+                | "RwLock"
+                | "Option"
+                | "Result"
+                | "Pin"
+        ) && let Some(close) = s.rfind('>')
+            && close > open
+        {
+            return strip_rust_type_wrappers(s[open + 1..close].split(',').next().unwrap_or(""));
+        }
+        return outer.rsplit_once("::").map_or(outer, |(_, r)| r).to_owned();
+    }
+    s.rsplit_once("::").map_or(s, |(_, r)| r).to_owned()
+}
+
+#[allow(clippy::too_many_lines)]
+fn link_enhanced(files: &[String], results: &mut [ParseResult]) {
+    let registries = Registries::build(results);
+    link_impl_methods_cross_file(files, results, &registries);
+
+    // Module index: `crate.domain` / `domain` -> file index
+    let mut mod_to_file: HashMap<String, usize> = HashMap::new();
+    for (idx, path) in files.iter().enumerate() {
+        for key in rust_module_keys(path) {
+            mod_to_file.entry(key).or_insert(idx);
+        }
+    }
+
+    // Cross-file struct fields: `(StructName, field_name) -> FieldType`
+    let mut struct_fields: HashMap<(String, String), String> = HashMap::new();
+    // Per-file known dotted symbols
+    let mut file_symbols: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
+    for (idx, result) in results.iter().enumerate() {
+        for sym in &result.symbols {
+            if let Some(full) = sym.full_name.as_deref().filter(|f| !f.is_empty()) {
+                file_symbols[idx]
+                    .entry(full.to_owned())
+                    .or_insert_with(|| full.to_owned());
+            }
+            file_symbols[idx]
+                .entry(sym.name.clone())
+                .or_insert_with(|| sym.qualified_name());
+            if sym.symbol_type == SymbolType::Field
+                && let Some(owner) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty())
+                && let Some(ft) = sym.metadata.get("field_type").and_then(Value::as_str)
+            {
+                let clean = strip_rust_type_wrappers(ft);
+                if !clean.is_empty() && !is_builtin_type(&clean) {
+                    struct_fields.insert((owner.to_owned(), sym.name.clone()), clean);
+                }
+            }
+        }
+    }
+
+    // Per-file `use` bindings: `local_name -> (target_file, target_item)`
+    let mut file_use_bindings: Vec<HashMap<String, (usize, String)>> =
+        vec![HashMap::new(); files.len()];
+    for (idx, result) in results.iter_mut().enumerate() {
+        for rel in &mut result.relationships {
+            if rel.relationship_type != RelationshipType::Imports {
+                continue;
+            }
+            let dot_path = rel.target_symbol.replace("::", ".");
+            let local_name = rel
+                .annotations
+                .get("alias")
+                .and_then(Value::as_str)
+                .map_or_else(
+                    || {
+                        dot_path
+                            .rsplit_once('.')
+                            .map_or_else(|| dot_path.clone(), |(_, r)| r.to_owned())
+                    },
+                    str::to_owned,
+                );
+            // Strip `super.` / `self.` and try longest prefix in `mod_to_file`
+            let clean_mod = dot_path
+                .trim_start_matches("super.")
+                .trim_start_matches("self.");
+            let mut matched_mod: Option<(usize, String)> = None;
+            let mut prefix = clean_mod;
+            loop {
+                if let Some(&mod_idx) = mod_to_file.get(prefix) {
+                    let rest = clean_mod
+                        .strip_prefix(prefix)
+                        .unwrap_or("")
+                        .trim_start_matches('.');
+                    matched_mod = Some((mod_idx, rest.to_owned()));
+                    break;
+                }
+                let Some((head, _)) = prefix.rsplit_once('.') else {
+                    break;
+                };
+                prefix = head;
+            }
+            if let Some((tgt_idx, rest)) = matched_mod {
+                if tgt_idx != idx {
+                    rel.target_file = Some(files[tgt_idx].clone());
+                }
+                file_use_bindings[idx].insert(local_name, (tgt_idx, rest));
+            }
+            rel.source_symbol = rel.source_symbol.replace("::", ".");
+            rel.target_symbol = dot_path;
+        }
+    }
+
+    // Resolve `self.field.method`, normalize `::` -> `.`, and resolve cross-file targets
+    for (idx, result) in results.iter_mut().enumerate() {
+        let src_path = &files[idx];
+        for rel in &mut result.relationships {
+            rel.source_symbol = rel.source_symbol.replace("::", ".");
+            if rel.relationship_type == RelationshipType::Imports {
+                continue;
+            }
+
+            if let (Some(self_ty), Some(self_fld)) = (
+                rel.annotations
+                    .get("self_type")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                rel.annotations
+                    .get("self_field")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            ) && let Some(field_ty) = struct_fields.get(&(self_ty, self_fld))
+            {
+                let method = rel
+                    .target_symbol
+                    .rsplit_once('.')
+                    .map_or(rel.target_symbol.as_str(), |(_, m)| m)
+                    .to_owned();
+                rel.annotations
+                    .insert("receiver_type".to_owned(), Value::String(field_ty.clone()));
+                rel.target_symbol = format!("{field_ty}.{method}");
+            }
+
+            let dot_target = rel.target_symbol.replace("::", ".");
+            rel.target_symbol = dot_target;
+
+            if matches!(
+                rel.relationship_type,
+                RelationshipType::Calls
+                    | RelationshipType::Creates
+                    | RelationshipType::References
+                    | RelationshipType::Implementation
+            ) {
+                let tgt = rel.target_symbol.as_str();
+                // Strip leading module path prefix (`crate.domain.validate_sku` / `domain.Item`)
+                let mut resolved_file: Option<usize> = None;
+                let mut normalized_tgt: Option<String> = None;
+
+                if let Some((mod_part, item_part)) = tgt.rsplit_once('.')
+                    && let Some(&mod_idx) = mod_to_file.get(mod_part)
+                {
+                    resolved_file = Some(mod_idx);
+                    normalized_tgt = Some(item_part.to_owned());
+                } else {
+                    let segments: Vec<&str> = tgt.split('.').collect();
+                    if segments.len() >= 3 {
+                        for split_at in (1..segments.len()).rev() {
+                            let mod_cand = segments[..split_at].join(".");
+                            if let Some(&mod_idx) = mod_to_file.get(&mod_cand) {
+                                resolved_file = Some(mod_idx);
+                                normalized_tgt = Some(segments[split_at..].join("."));
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                let lookup_tgt = normalized_tgt.as_deref().unwrap_or(tgt);
+                if resolved_file.is_none()
+                    && let Some((left, right)) = lookup_tgt.split_once('.')
+                {
+                    if let Some((use_file, use_item)) = file_use_bindings[idx].get(left) {
+                        resolved_file = Some(*use_file);
+                        if use_item.is_empty() {
+                            // `use crate::repo as r; r::OrderStore::new()` -> `OrderStore.new`
+                            normalized_tgt = Some(right.to_owned());
+                        } else if use_item != left {
+                            normalized_tgt = Some(format!("{use_item}.{right}"));
+                        }
+                    } else if let Some(&file) = registries
+                        .methods
+                        .get(left)
+                        .and_then(|methods| methods.get(right))
+                    {
+                        resolved_file = Some(file);
+                    } else if let Some(&file) = registries.types.get(left) {
+                        resolved_file = Some(file);
+                    }
+                } else if resolved_file.is_none() {
+                    if let Some((use_file, use_item)) = file_use_bindings[idx].get(lookup_tgt) {
+                        resolved_file = Some(*use_file);
+                        if !use_item.is_empty() && use_item != lookup_tgt {
+                            normalized_tgt = Some(use_item.clone());
+                        }
+                    } else if let Some(&file) = registries.functions.get(lookup_tgt) {
+                        resolved_file = Some(file);
+                    } else if let Some(&file) = registries.types.get(lookup_tgt) {
+                        resolved_file = Some(file);
+                    } else if let Some((_, method)) = lookup_tgt.rsplit_once('.')
+                        && let Some(&file) = registries.first_method.get(method)
+                    {
+                        resolved_file = Some(file);
+                    }
+                }
+
+                if let Some(norm) = normalized_tgt {
+                    rel.target_symbol = norm;
+                }
+                if let Some(fidx) = resolved_file {
+                    if files[fidx] == *src_path {
+                        rel.target_file = Some(src_path.clone());
+                    } else {
+                        rel.target_file = Some(files[fidx].clone());
+                    }
+                }
             }
         }
     }
