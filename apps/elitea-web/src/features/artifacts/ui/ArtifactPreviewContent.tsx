@@ -85,76 +85,102 @@ function downloadOnlyMessage(props: ArtifactPreviewContentProps): string | undef
   return undefined;
 }
 
-/** Images, PDFs and Word documents are shown, never edited: no Code mode. */
-function shownOnlyView(props: ArtifactPreviewContentProps): ReactNode {
-  switch (props.kind) {
-    case 'image':
-      return props.imageUrl === undefined ? (
-        <Typography>{t('artifacts.preview.noImage', 'No image to display.')}</Typography>
-      ) : (
-        <Box
-          component="img"
-          src={props.imageUrl}
-          alt={props.filename}
-          sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
-        />
-      );
-    case 'pdf':
-      return props.pdfData === undefined ? (
-        <Typography>{t('artifacts.preview.noPdf', 'No PDF to display.')}</Typography>
-      ) : (
-        <PdfPreview
-          data={props.pdfData}
-          filename={props.filename}
-          onDownload={props.onDownload}
-        />
-      );
-    case 'docx':
-      return props.docxData === undefined ? (
-        <Typography>{t('artifacts.preview.noDocx', 'No document to display.')}</Typography>
-      ) : (
-        <DocxPreview
-          data={props.docxData}
-          filename={props.filename}
-          onDownload={props.onDownload}
-        />
-      );
-    default:
-      return undefined;
-  }
+type KindView = ((props: ArtifactPreviewContentProps) => ReactNode) | undefined;
+
+function ImageView(props: ArtifactPreviewContentProps): ReactNode {
+  return props.imageUrl === undefined ? (
+    <Typography>{t('artifacts.preview.noImage', 'No image to display.')}</Typography>
+  ) : (
+    <Box
+      component="img"
+      src={props.imageUrl}
+      alt={props.filename}
+      sx={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+    />
+  );
 }
 
-/** The Rendered view of a kind that has one next to Code, or `undefined`. */
-function renderedView(props: ArtifactPreviewContentProps): ReactNode {
-  switch (props.kind) {
-    case 'markdown':
-      return <DefaultMarkdown markdown={props.content} />;
-    case 'mdx':
-      return <MdxPreview content={props.content} />;
-    case 'csv':
-    case 'tsv':
-      return <DataPreview content={props.content} kind={props.kind} />;
-    case 'mermaid':
-      return (
-        <MermaidDiagram
-          code={props.content}
-          data-testid="artifacts-mermaid-preview"
-        />
-      );
-    case 'html':
-      // The page runs in the null-origin sandbox the chat preview uses: scripts
-      // run, but cannot reach this app, its session or the network (issue 3377).
-      return (
-        <IsolatedHtmlPreview
-          html={props.content}
-          title={props.filename}
-          onDownload={props.onDownload}
-        />
-      );
-    default:
-      return undefined;
-  }
+function PdfView(props: ArtifactPreviewContentProps): ReactNode {
+  return props.pdfData === undefined ? (
+    <Typography>{t('artifacts.preview.noPdf', 'No PDF to display.')}</Typography>
+  ) : (
+    <PdfPreview
+      data={props.pdfData}
+      filename={props.filename}
+      onDownload={props.onDownload}
+    />
+  );
 }
+
+function DocxView(props: ArtifactPreviewContentProps): ReactNode {
+  return props.docxData === undefined ? (
+    <Typography>{t('artifacts.preview.noDocx', 'No document to display.')}</Typography>
+  ) : (
+    <DocxPreview
+      data={props.docxData}
+      filename={props.filename}
+      onDownload={props.onDownload}
+    />
+  );
+}
+
+/**
+ * Images, PDFs and Word documents are shown, never edited: no Code mode.
+ * Typed over every kind, so a new kind does not compile until it is placed.
+ */
+const SHOWN_ONLY_VIEWS: Readonly<Record<ArtifactPreviewKind, KindView>> = {
+  image: ImageView,
+  pdf: PdfView,
+  docx: DocxView,
+  markdown: undefined,
+  mdx: undefined,
+  csv: undefined,
+  tsv: undefined,
+  mermaid: undefined,
+  html: undefined,
+  text: undefined,
+  doc: undefined,
+  unsupported: undefined,
+};
+
+const DataView = (props: ArtifactPreviewContentProps): ReactNode => (
+  <DataPreview
+    content={props.content}
+    kind={props.kind === 'tsv' ? 'tsv' : 'csv'}
+  />
+);
+
+/**
+ * The Rendered view of each kind that has one next to Code. Typed over every
+ * kind, so a new kind does not compile until it is placed.
+ */
+const RENDERED_VIEWS: Readonly<Record<ArtifactPreviewKind, KindView>> = {
+  markdown: (props) => <DefaultMarkdown markdown={props.content} />,
+  mdx: (props) => <MdxPreview content={props.content} />,
+  csv: DataView,
+  tsv: DataView,
+  mermaid: (props) => (
+    <MermaidDiagram
+      code={props.content}
+      data-testid="artifacts-mermaid-preview"
+    />
+  ),
+  // The page runs in the null-origin sandbox the chat preview uses: scripts
+  // run, but cannot reach this app, its session or the network (issue 3377).
+  html: (props) => (
+    <IsolatedHtmlPreview
+      html={props.content}
+      title={props.filename}
+      onDownload={props.onDownload}
+    />
+  ),
+  text: undefined,
+  image: undefined,
+  pdf: undefined,
+  docx: undefined,
+  doc: undefined,
+  unsupported: undefined,
+};
 
 export function ArtifactPreviewContent(props: ArtifactPreviewContentProps): ReactNode {
   const unavailable = downloadOnlyMessage(props);
@@ -166,10 +192,10 @@ export function ArtifactPreviewContent(props: ArtifactPreviewContentProps): Reac
       />
     );
   }
-  const shown = shownOnlyView(props);
-  if (shown !== undefined) return shown;
-  const rendered = props.mode === 'rendered' ? renderedView(props) : undefined;
-  if (rendered !== undefined) return rendered;
+  const shown = SHOWN_ONLY_VIEWS[props.kind];
+  if (shown !== undefined) return shown(props);
+  const rendered = props.mode === 'rendered' ? RENDERED_VIEWS[props.kind] : undefined;
+  if (rendered !== undefined) return rendered(props);
   return (
     <CodeMirrorEditor
       value={props.content}
