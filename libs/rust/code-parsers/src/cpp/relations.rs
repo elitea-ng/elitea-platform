@@ -13,8 +13,9 @@
 //! unless they sit inside a function).
 
 use super::names::{
-    TYPE_KINDS, children, clean_cpp_type, collect_qualified_clean, find, is_keyword, is_std_any,
-    is_std_qualified, is_std_short, is_std_unqualified, qualified_parts_from_node, starts_upper,
+    TYPE_KINDS, children, collect_qualified_clean, find, is_cpp_type_trait_metafunction,
+    is_keyword, is_std_any, is_std_qualified, is_std_short, is_std_unqualified,
+    qualified_parts_from_node, starts_upper, unwrap_cpp_wrapper_type,
 };
 use super::source::Source;
 use super::symbols::{include_path, template_param_name};
@@ -50,6 +51,7 @@ pub(super) fn extract_with(
 ) -> Vec<Relationship> {
     let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut by_full: IndexMap<&str, Vec<usize>> = IndexMap::new();
+    let mut by_range: HashMap<(u32, u32, u32, u32), usize> = HashMap::new();
     let mut aliases: HashMap<String, String> = HashMap::new();
     let mut class_fields: HashMap<(String, String), String> = HashMap::new();
     for (index, symbol) in symbols.iter().enumerate() {
@@ -58,18 +60,32 @@ pub(super) fn extract_with(
             by_full.entry(full).or_default().push(index);
         }
         if enhanced_graph {
+            if matches!(
+                symbol.symbol_type,
+                SymbolType::Function | SymbolType::Method | SymbolType::Constructor
+            ) {
+                let loc = &symbol.range;
+                by_range
+                    .entry((
+                        loc.start.line,
+                        loc.start.column,
+                        loc.end.line,
+                        loc.end.column,
+                    ))
+                    .or_insert(index);
+            }
             if symbol.symbol_type == SymbolType::TypeAlias
                 && let Some(target) = symbol.return_type.as_deref()
             {
-                let clean_t = clean_cpp_type(target);
-                if !clean_t.is_empty() {
+                let clean_t = unwrap_cpp_wrapper_type(target);
+                if !clean_t.is_empty() && !is_cpp_type_trait_metafunction(&clean_t) {
                     aliases.entry(symbol.name.clone()).or_insert(clean_t);
                 }
             } else if symbol.symbol_type == SymbolType::Field
                 && let Some(parent) = symbol.parent_symbol.as_deref()
                 && let Some(ft) = symbol.return_type.as_deref()
             {
-                let clean_ft = clean_cpp_type(ft);
+                let clean_ft = unwrap_cpp_wrapper_type(ft);
                 let owner = parent.rsplit("::").next().unwrap_or(parent);
                 if !clean_ft.is_empty() && !owner.is_empty() {
                     class_fields.insert((owner.to_owned(), symbol.name.clone()), clean_ft);
@@ -85,6 +101,7 @@ pub(super) fn extract_with(
         symbols,
         by_name,
         by_full,
+        by_range,
         aliases,
         class_fields,
         relationships: Vec::new(),
@@ -110,6 +127,7 @@ struct Extractor<'a, 't> {
     /// Insertion-ordered: `defines` edges follow the first appearance of
     /// each full name.
     by_full: IndexMap<&'a str, Vec<usize>>,
+    by_range: HashMap<(u32, u32, u32, u32), usize>,
     aliases: HashMap<String, String>,
     class_fields: HashMap<(String, String), String>,
     relationships: Vec<Relationship>,
@@ -494,6 +512,7 @@ impl<'t> Extractor<'_, 't> {
         (!parts.is_empty()).then(|| parts.join("::"))
     }
 
+    #[allow(clippy::too_many_lines)]
     fn function_definition(&mut self, node: Node<'t>) {
         let Some(declarator) = find_function_declarator(node) else {
             if self.enhanced_graph {
@@ -562,7 +581,38 @@ impl<'t> Extractor<'_, 't> {
         };
         let parameter_types = self.parameter_types(declarator);
         let is_const = is_const_method(declarator, self.source);
-        let symbol = self.by_signature(&full, &name, &parameter_types, is_const);
+        let symbol = if self.enhanced_graph {
+            let loc = Source::range(node);
+            self.by_range
+                .get(&(
+                    loc.start.line,
+                    loc.start.column,
+                    loc.end.line,
+                    loc.end.column,
+                ))
+                .copied()
+                .or_else(|| self.by_signature(&full, &name, &parameter_types, is_const))
+        } else {
+            self.by_signature(&full, &name, &parameter_types, is_const)
+        };
+        if self.enhanced_graph
+            && !pushed_class
+            && let Some(index) = symbol
+        {
+            let sym = &self.symbols[index];
+            if matches!(
+                sym.symbol_type,
+                SymbolType::Method | SymbolType::Constructor
+            ) && let Some(cls) = sym
+                .parent_symbol
+                .as_deref()
+                .and_then(|p| p.rsplit("::").next())
+                .filter(|c| !c.is_empty())
+            {
+                self.class_scope_stack.push(cls.to_owned());
+                pushed_class = true;
+            }
+        }
         let (old_symbol, old_function) = (self.current, self.current_function);
         self.current = symbol;
         self.current_function = Some(node);
@@ -1024,7 +1074,7 @@ impl<'t> Extractor<'_, 't> {
                         }
                     }
                     let name = parts.join("::");
-                    if is_smart_pointer_factory(&name) {
+                    if is_smart_pointer_factory(&name, self.enhanced_graph) {
                         self.smart_pointer(template_function, &name, node, current);
                         return None;
                     }
@@ -1040,7 +1090,10 @@ impl<'t> Extractor<'_, 't> {
                         find(function, "qualified_identifier")
                             .map(|q| qualified_parts_from_node(q, self.source).join("::"))
                     });
-                if let Some(name) = res.as_deref().filter(|n| is_smart_pointer_factory(n)) {
+                if let Some(name) = res
+                    .as_deref()
+                    .filter(|n| is_smart_pointer_factory(n, self.enhanced_graph))
+                {
                     let name = name.to_owned();
                     self.smart_pointer(function, &name, node, current);
                 }
@@ -1069,7 +1122,7 @@ impl<'t> Extractor<'_, 't> {
                 .and_then(Value::as_str)
                 .map(str::to_owned)
             {
-                let clean = self.resolve_alias_name(&clean_cpp_type(&resolved_cls));
+                let clean = self.resolve_alias_name(&unwrap_cpp_wrapper_type(&resolved_cls));
                 if !clean.is_empty() {
                     annotations.insert("receiver_type".to_owned(), json!(clean.replace("::", ".")));
                     if !called.contains("::") {
@@ -1085,24 +1138,38 @@ impl<'t> Extractor<'_, 't> {
             }
         }
         let target = self.single(&called, &called);
+        let dealiased_target = if self.enhanced_graph
+            && target.is_none_or(|i| self.symbols[i].symbol_type == SymbolType::TypeAlias)
+        {
+            let dealiased = self.resolve_alias_name(&called);
+            if dealiased == called {
+                None
+            } else {
+                self.single(&dealiased, &dealiased)
+            }
+        } else {
+            None
+        };
+        let resolved_target = dealiased_target.or(target);
         let looks_like_macro = self.enhanced_graph
             && called.len() >= 2
             && !called.contains("::")
             && !called.chars().any(|c| c.is_ascii_lowercase());
         let is_constructor =
-            target.is_some_and(|i| {
+            resolved_target.is_some_and(|i| {
                 matches!(
                     self.symbols[i].symbol_type,
                     SymbolType::Class | SymbolType::Struct
                 )
             }) || (!called.contains("::") && starts_upper(&called) && !looks_like_macro);
         if is_constructor {
+            let create_target = dealiased_target.map(|i| self.name_of(i)).unwrap_or(called);
             let mut annotations = Map::new();
             annotations.insert("creation_type".to_owned(), json!("stack"));
             annotations.insert("creation_context".to_owned(), json!("statement"));
             self.push(
                 &current,
-                &called,
+                &create_target,
                 RelationshipType::Creates,
                 node,
                 annotations,
@@ -1152,7 +1219,7 @@ impl<'t> Extractor<'_, 't> {
             && let Some((base_expr, inner_field)) = self.chained_field(*object)
             && let Some(base_ty) = self.resolve_expr_type(&base_expr, current_symbol)
         {
-            let clean_base = self.resolve_alias_name(&clean_cpp_type(&base_ty));
+            let clean_base = self.resolve_alias_name(&unwrap_cpp_wrapper_type(&base_ty));
             let owner = clean_base.rsplit("::").next().unwrap_or(&clean_base);
             if let Some(ft) = self.class_fields.get(&(owner.to_owned(), inner_field)) {
                 object_type = Some(ft.clone());
@@ -1162,11 +1229,18 @@ impl<'t> Extractor<'_, 't> {
             object_type = self.resolve_expr_type(&object_name, current_symbol);
         }
         if let Some(object_type) = object_type {
-            let cleaned = object_type.replace(['*', '&'], "").replace("const", "");
-            annotations.insert(
-                "resolved_class".to_owned(),
-                json!(elitea_engine_core::pystr::strip(&cleaned)),
-            );
+            if self.enhanced_graph {
+                let cleaned = unwrap_cpp_wrapper_type(&object_type);
+                if !cleaned.is_empty() {
+                    annotations.insert("resolved_class".to_owned(), json!(cleaned));
+                }
+            } else {
+                let cleaned = object_type.replace(['*', '&'], "").replace("const", "");
+                annotations.insert(
+                    "resolved_class".to_owned(),
+                    json!(elitea_engine_core::pystr::strip(&cleaned)),
+                );
+            }
         }
         annotations
     }
@@ -1976,8 +2050,10 @@ impl<'t> Extractor<'_, 't> {
         let Some(type_name) = type_name.filter(|t| !t.is_empty() && !is_keyword(t)) else {
             return;
         };
-        let creation = if called.contains("make_shared") {
+        let creation = if called.contains("shared") {
             "make_shared"
+        } else if called.contains("foreign") {
+            "make_foreign"
         } else {
             "make_unique"
         };
@@ -2002,8 +2078,13 @@ struct Creation<'c> {
     current: &'c str,
 }
 
-fn is_smart_pointer_factory(name: &str) -> bool {
-    !name.is_empty() && (name.contains("make_unique") || name.contains("make_shared"))
+fn is_smart_pointer_factory(name: &str, enhanced_graph: bool) -> bool {
+    if name.is_empty() {
+        return false;
+    }
+    name.contains("make_unique")
+        || name.contains("make_shared")
+        || (enhanced_graph && (name.contains("make_lw_shared") || name.contains("make_foreign")))
 }
 
 /// The function declarator of a definition, directly or under a pointer /

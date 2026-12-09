@@ -2291,3 +2291,291 @@ public class Caller
         parsed["Caller.cs"].relationships
     );
 }
+
+#[test]
+fn cpp_ekg_v2_macro_neutralizer_preserves_source_text_and_recovers_if_constexpr() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "macros.h".to_owned(),
+        r"#pragma once
+#define TEST_BEGIN_NS_DEMO namespace demo {
+#define TEST_END_NS_DEMO }
+#define TEST_EXPORT
+#define TEST_CONSTEXPR constexpr
+#ifdef ENABLE_ALT
+#  define MAYBE_INLINE inline
+#else
+#  define MAYBE_INLINE
+#endif
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "core.h".to_owned(),
+        r#"#include "macros.h"
+TEST_BEGIN_NS_DEMO
+int target() { return 1; }
+int fallback() { return 2; }
+class TEST_EXPORT Widget {
+ public:
+  TEST_CONSTEXPR MAYBE_INLINE int helper() {
+    if constexpr (sizeof(int) == 4) {
+      return target();
+    } else {
+      return fallback();
+    }
+  }
+};
+TEST_END_NS_DEMO
+"#
+        .to_owned(),
+    );
+    let files = vec!["macros.h".to_owned(), "core.h".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let core = &parsed["core.h"];
+    assert!(
+        core.symbols
+            .iter()
+            .any(|s| s.symbol_type == SymbolType::Class
+                && s.full_name.as_deref() == Some("core.demo.Widget")),
+        "expected core.demo.Widget class recovered past TEST_BEGIN_NS_DEMO / TEST_EXPORT: {:?}",
+        core.symbols
+    );
+    let helper = core
+        .symbols
+        .iter()
+        .find(|s| s.name == "helper" && s.symbol_type == SymbolType::Method)
+        .expect("expected Widget::helper method");
+    assert_eq!(helper.full_name.as_deref(), Some("core.demo.Widget.helper"));
+    assert_eq!(helper.range.start.line, 7);
+    let src_text = helper.source_text.as_deref().unwrap_or("");
+    assert!(
+        src_text.contains("TEST_CONSTEXPR"),
+        "source_text must preserve original un-neutralized tokens: {src_text:?}"
+    );
+    assert!(
+        core.relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "core.demo.target"),
+        "expected Call to core.demo.target inside `if constexpr`: {:?}",
+        core.relationships
+    );
+    assert!(
+        core.relationships
+            .iter()
+            .any(|r| r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "core.demo.fallback"),
+        "expected Call to core.demo.fallback inside `if constexpr else`: {:?}",
+        core.relationships
+    );
+}
+
+#[test]
+fn cpp_ekg_v2_snake_case_out_of_line_methods_and_smart_pointer_wrappers() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "bigint.h".to_owned(),
+        r"class bigint {
+ public:
+  void step();
+  void helper();
+};
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "bigint.cc".to_owned(),
+        r#"#include "bigint.h"
+void bigint::step() {
+  helper();
+}
+void drive(std::unique_ptr<bigint> ptr, ss::lw_shared_ptr<bigint> sptr) {
+  ptr->step();
+  sptr->helper();
+  auto created = ss::make_lw_shared<bigint>();
+}
+"#
+        .to_owned(),
+    );
+    let files = vec!["bigint.h".to_owned(), "bigint.cc".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let cc = &parsed["bigint.cc"];
+    let step_sym = cc
+        .symbols
+        .iter()
+        .find(|s| s.full_name.as_deref() == Some("bigint.bigint.step"))
+        .expect("expected bigint.bigint.step definition");
+    assert_eq!(step_sym.symbol_type, SymbolType::Method);
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::DefinesBody
+                && r.target_file.as_deref() == Some("bigint.h")
+        }),
+        "expected DefinesBody from bigint.cc to bigint.h: {:?}",
+        cc.relationships
+    );
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "bigint.bigint.step"
+                && r.target_symbol == "bigint.bigint.helper"
+                && r.target_file.as_deref() == Some("bigint.h")
+        }),
+        "expected unqualified helper() inside snake_case bigint::step() to resolve to bigint.bigint.helper: {:?}",
+        cc.relationships
+    );
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "bigint.drive"
+                && r.target_symbol == "bigint.bigint.step"
+        }),
+        "expected unique_ptr<bigint> receiver unwrap to bigint.bigint.step: {:?}",
+        cc.relationships
+    );
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "bigint.drive"
+                && r.target_symbol == "bigint.bigint.helper"
+        }),
+        "expected ss::lw_shared_ptr<bigint> receiver unwrap to bigint.bigint.helper: {:?}",
+        cc.relationships
+    );
+    assert!(
+        cc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Creates
+                && r.source_symbol == "bigint.drive"
+                && r.target_symbol == "bigint.bigint"
+        }),
+        "expected ss::make_lw_shared<bigint>() to emit Creates bigint.bigint: {:?}",
+        cc.relationships
+    );
+}
+
+#[test]
+fn cpp_ekg_v2_type_alias_creates_specializes_and_include_isolation() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "base.h".to_owned(),
+        r"template <typename T>
+struct formatter {
+  void parse() {}
+};
+template <typename Char>
+struct basic_string_view {};
+using string_view = basic_string_view<char>;
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "spec.h".to_owned(),
+        r#"#include "base.h"
+template <>
+struct formatter<int> {
+  void format() {}
+};
+void build() {
+  string_view("hi");
+}
+"#
+        .to_owned(),
+    );
+    texts.insert(
+        "unrelated.h".to_owned(),
+        r"void isolated_helper() {}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "caller.cc".to_owned(),
+        r#"#include "spec.h"
+void call_site() {
+  isolated_helper();
+}
+"#
+        .to_owned(),
+    );
+    let files = vec![
+        "base.h".to_owned(),
+        "spec.h".to_owned(),
+        "unrelated.h".to_owned(),
+        "caller.cc".to_owned(),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let spec = &parsed["spec.h"];
+    assert!(
+        spec.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Creates
+                && r.source_symbol == "spec.build"
+                && r.target_symbol == "base.basic_string_view"
+        }),
+        "expected string_view(...) to de-alias and promote to Creates base.basic_string_view: {:?}",
+        spec.relationships
+    );
+    assert!(
+        spec.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Specializes
+                && r.target_symbol == "base.formatter"
+                && r.target_file.as_deref() == Some("base.h")
+        }),
+        "expected Specializes formatter to resolve to primary template in base.h: {:?}",
+        spec.relationships
+    );
+    assert!(
+        parsed["caller.cc"]
+            .relationships
+            .iter()
+            .all(|r| r.target_file.as_deref() != Some("unrelated.h")),
+        "bare call inside file with #include closure must not bind to un-included unrelated.h: {:?}",
+        parsed["caller.cc"].relationships
+    );
+}
+
+#[test]
+fn cpp_default_parse_options_preserves_baseline_behavior() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "base.h".to_owned(),
+        r"template <typename Char>
+struct basic_string_view {};
+using string_view = basic_string_view<char>;
+void build() {
+  string_view();
+}
+"
+        .to_owned(),
+    );
+    let files = vec!["base.h".to_owned()];
+    let bytes = as_bytes_map(&texts);
+    let default_parsed = parser_for("cpp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::default(),
+    );
+    let base = &default_parsed["base.h"];
+    assert!(
+        base.relationships.iter().all(|r| {
+            !(r.relationship_type == RelationshipType::Creates
+                && r.target_symbol == "basic_string_view")
+        }),
+        "ParseOptions::default() must not apply enhanced alias Creates promotion: {:?}",
+        base.relationships
+    );
+}

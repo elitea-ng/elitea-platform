@@ -21,7 +21,7 @@ use super::source::Source;
 use crate::limits;
 use crate::model::{Relationship, RelationshipType, Scope, Symbol, SymbolType};
 use serde_json::{Map, Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 /// Kinds whose visitor already handled the children.
@@ -49,12 +49,14 @@ struct Parameter {
 pub(super) fn extract_with(
     root: Node<'_>,
     source: &Source,
+    orig_source: &Source,
     file_path: &str,
     stem: &str,
     enhanced_graph: bool,
 ) -> Extracted {
     let mut extractor = SymbolExtractor {
         source,
+        orig_source,
         file_path,
         stem,
         enhanced_graph,
@@ -64,6 +66,8 @@ pub(super) fn extract_with(
         class_scope_stack: Vec::new(),
         template_params: Vec::new(),
         class_bases: HashMap::new(),
+        known_records: HashSet::new(),
+        known_namespaces: HashSet::new(),
     };
     extractor.visit(root);
     Extracted {
@@ -74,6 +78,7 @@ pub(super) fn extract_with(
 
 struct SymbolExtractor<'s> {
     source: &'s Source,
+    orig_source: &'s Source,
     file_path: &'s str,
     stem: &'s str,
     enhanced_graph: bool,
@@ -85,11 +90,21 @@ struct SymbolExtractor<'s> {
     template_params: Vec<String>,
     /// Class full name → its base names (`class_bases`).
     class_bases: HashMap<String, Vec<String>>,
+    /// Declared classes/structs/enums in this file (for `snake_case` out-of-line methods).
+    known_records: HashSet<String>,
+    /// Declared namespaces in this file.
+    known_namespaces: HashSet<String>,
 }
 
 impl SymbolExtractor<'_> {
     fn text(&self, node: Node<'_>) -> String {
         self.source.text(node).to_owned()
+    }
+
+    fn kept_text(&self, node: Node<'_>) -> Option<String> {
+        limits::kept_text(node.byte_range().len(), || {
+            self.orig_source.text(node).to_owned()
+        })
     }
 
     /// `'::'.join(scope_stack) if scope_stack else None` and the full name.
@@ -219,6 +234,7 @@ impl SymbolExtractor<'_> {
         if let Some(name_node) = find(node, "namespace_identifier") {
             let name = self.text(name_node);
             if !name.is_empty() {
+                self.known_namespaces.insert(name.clone());
                 self.scope_stack.push(name);
                 pushed += 1;
             }
@@ -229,6 +245,7 @@ impl SymbolExtractor<'_> {
                 if matches!(child.kind(), "namespace_identifier" | "identifier") {
                     let part = self.text(child);
                     if !part.is_empty() {
+                        self.known_namespaces.insert(part.clone());
                         self.scope_stack.push(part);
                         pushed += 1;
                     }
@@ -283,7 +300,9 @@ impl SymbolExtractor<'_> {
         let mut symbol = self.symbol(&name, symbol_type, scope, Source::range(node));
         symbol.parent_symbol.clone_from(&parent);
         symbol.full_name = Some(full.clone());
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
+        self.known_records.insert(name.clone());
+        self.known_records.insert(full.clone());
         if !has_body {
             symbol
                 .metadata
@@ -296,6 +315,12 @@ impl SymbolExtractor<'_> {
             symbol
                 .metadata
                 .insert("template_specialization".to_owned(), Value::Bool(true));
+            if let Some(args_node) = find(tmpl, "template_argument_list") {
+                symbol.metadata.insert(
+                    "specialization_args".to_owned(),
+                    Value::String(self.text(args_node)),
+                );
+            }
             let mut spec_ann = Map::new();
             spec_ann.insert("specialization".to_owned(), Value::Bool(true));
             let rel =
@@ -361,7 +386,7 @@ impl SymbolExtractor<'_> {
         let mut symbol = self.symbol(&name, SymbolType::Enum, Scope::Class, Source::range(node));
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full.clone());
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("is_enum".to_owned(), Value::Bool(true));
@@ -396,7 +421,7 @@ impl SymbolExtractor<'_> {
         );
         symbol.full_name = Some(format!("{parent}::{name}"));
         symbol.parent_symbol = Some(parent.to_owned());
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         self.symbols.push(symbol);
     }
 
@@ -417,7 +442,7 @@ impl SymbolExtractor<'_> {
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full.clone());
         symbol.return_type.clone_from(&aliased);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("is_type_alias".to_owned(), Value::Bool(true));
@@ -488,7 +513,7 @@ impl SymbolExtractor<'_> {
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full.clone());
         symbol.return_type.clone_from(&base_type);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("is_typedef".to_owned(), Value::Bool(true));
@@ -778,7 +803,7 @@ impl SymbolExtractor<'_> {
         symbol.full_name = Some(full);
         symbol.return_type = return_type;
         symbol.parameter_types = parameters.into_iter().map(|p| p.type_name).collect();
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         self.template_metadata(&mut symbol.metadata);
         symbol
             .metadata
@@ -825,8 +850,7 @@ impl SymbolExtractor<'_> {
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full);
         symbol.return_type = type_name.cloned();
-        symbol.source_text =
-            limits::kept_text(declaration.byte_range().len(), || self.text(declaration));
+        symbol.source_text = self.kept_text(declaration);
         self.symbols.push(symbol);
     }
 
@@ -901,6 +925,7 @@ impl SymbolExtractor<'_> {
             return true;
         };
         let parameters = self.parameters(declarator);
+        let is_const = self.is_const_method(declarator);
         let qualified = self.qualified_parts(declarator).filter(|p| p.len() > 1);
         let mut is_gtest = false;
         let (name, parent, full, symbol_type) = if let Some(parts) = &qualified {
@@ -911,10 +936,24 @@ impl SymbolExtractor<'_> {
             let full = absolute.join("::");
             let parent_class = &parts[parts.len() - 2];
             let parent_base = parent_class.split('<').next().unwrap_or("");
-            // Python heuristic: a capitalised qualifier is a class.
+            let is_impl_ext = std::path::Path::new(self.file_path)
+                .extension()
+                .is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("cc")
+                        || ext.eq_ignore_ascii_case("cpp")
+                        || ext.eq_ignore_ascii_case("cxx")
+                });
+            // Under `enhanced_graph`, also recognize `snake_case` C++ classes
+            // (STL/fmt/redpanda) in `.cc` out-of-line defs and declared records.
             let symbol_type = if name == parent_base {
                 SymbolType::Constructor
-            } else if super::names::starts_upper(parent_class) {
+            } else if super::names::starts_upper(parent_class)
+                || (self.enhanced_graph
+                    && (name.starts_with('~')
+                        || self.known_records.contains(parent_base)
+                        || (!self.known_namespaces.contains(parent_base)
+                            && (is_const || is_impl_ext))))
+            {
                 SymbolType::Method
             } else {
                 SymbolType::Function
@@ -942,7 +981,6 @@ impl SymbolExtractor<'_> {
             }
         };
         let return_type = self.return_type(node);
-        let is_const = self.is_const_method(declarator);
         let is_override = self.is_override(declarator);
         let parameter_types: Vec<String> = parameters.iter().map(|p| p.type_name.clone()).collect();
         let mut symbol = self.symbol(&name, symbol_type, Scope::Function, Source::range(node));
@@ -950,7 +988,7 @@ impl SymbolExtractor<'_> {
         symbol.full_name = Some(full.clone());
         symbol.return_type.clone_from(&return_type);
         symbol.parameter_types.clone_from(&parameter_types);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         self.template_metadata(&mut symbol.metadata);
         if is_gtest {
             symbol
@@ -1201,7 +1239,7 @@ impl SymbolExtractor<'_> {
         symbol.full_name = Some(full.clone());
         symbol.return_type = return_type;
         symbol.parameter_types = parameters.iter().map(|p| p.type_name.clone()).collect();
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         if is_const {
             symbol
                 .metadata
@@ -1235,7 +1273,7 @@ impl SymbolExtractor<'_> {
         let mut symbol = self.symbol(&name, SymbolType::Macro, Scope::Global, Source::range(node));
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("macro".to_owned(), Value::Bool(true));
@@ -1264,7 +1302,7 @@ impl SymbolExtractor<'_> {
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full.clone());
         symbol.parameter_types.clone_from(&params);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("macro".to_owned(), Value::Bool(true));
@@ -1308,7 +1346,7 @@ impl SymbolExtractor<'_> {
         );
         symbol.parent_symbol = parent;
         symbol.full_name = Some(full);
-        symbol.source_text = limits::kept_text(node.byte_range().len(), || self.text(node));
+        symbol.source_text = self.kept_text(node);
         symbol
             .metadata
             .insert("is_include".to_owned(), Value::Bool(true));
