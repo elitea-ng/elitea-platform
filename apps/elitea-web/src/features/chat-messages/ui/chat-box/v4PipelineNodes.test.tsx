@@ -381,4 +381,66 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
     expect(llmRow).toHaveTextContent('global.anthropic.claude-haiku-5-5');
     expect(screen.queryByTestId('chat-thought-burst')).toBeNull();
   });
+
+  it('filters unnamed empty synthetic LLM envelopes, renders Printer V4 rows (Paused for reply / Printed), and hides child self-wrappers when inner steps exist', async () => {
+    const user = userEvent.setup();
+    const actions: ToolActionDraft[] = [
+      {
+        id: 'synth-empty-llm',
+        type: 'llm',
+        name: 'Thinking step',
+        status: 'complete',
+        created_at: AT,
+        ended_at: AT,
+        timestamp: AT,
+        hasThinking: false,
+        thinking: '',
+        content: '',
+        toolMeta: { node_type: 'llm', ls_model_name: 'global.anthropic.claude-haiku-5-5' },
+      },
+      {
+        id: 'printer-paused',
+        type: 'tool',
+        name: 'steward_review',
+        status: 'complete',
+        created_at: AT,
+        ended_at: AT,
+        timestamp: AT,
+        toolOutputs: 'Approve silver promotion?',
+        toolMeta: { node_type: 'printer', pipeline_node_v1: { node_type: 'printer', node_id: 'steward_review', target_node: 'executive_summary', duration_ms: 42 } },
+      },
+      {
+        id: 'printer-final',
+        type: 'tool',
+        name: 'final_printer',
+        status: 'complete',
+        created_at: AT,
+        ended_at: AT,
+        timestamp: AT,
+        toolMeta: { node_type: 'printer', pipeline_node_v1: { node_type: 'printer', node_id: 'final_printer', target_node: 'END', duration_ms: 15 } },
+      },
+    ];
+    expect(buildPipelineTimelineItems(actions).map((t) => t.kind)).toEqual(['action', 'printer_terminal', 'printer_terminal']);
+
+    renderWithTheme(<ApplicationAnswerThinking actions={actions as unknown as SubAgentGroupable[]} />);
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    expect(screen.queryByTestId('chat-pipeline-llm-node')).toBeNull();
+    const printerRows = screen.getAllByTestId('chat-pipeline-printer-row');
+    expect(printerRows).toHaveLength(2);
+    expect(printerRows[0]).toHaveTextContent(/Printer:\s*steward_review/);
+    expect(printerRows[0]).toHaveTextContent('Paused for reply');
+    expect(printerRows[1]).toHaveTextContent(/Printer:\s*final_printer/);
+    expect(printerRows[1]).toHaveTextContent('Printed');
+
+    // Child timeline hides redundant fanout-member + self-wrapper when inner steps exist, keeps fallback when none exist
+    const childWithInner: ToolActionDraft[] = [
+      { id: 'fanout-member:fo1', type: 'map', name: 'SilverWorker', status: 'complete', created_at: AT, ended_at: AT, timestamp: AT, toolMeta: { node_type: 'fanout_member', fanout_v1: { kind: 'map', node: 'silver_map' } } },
+      { id: 'self-wrap', type: 'tool', name: 'SilverWorker', original_name: 'SilverWorker', status: 'complete', created_at: AT, ended_at: AT, timestamp: AT, toolMeta: { toolkit_type: 'pipeline' } },
+      { id: 'inner-code', type: 'tool', name: 'clean_batch', status: 'complete', created_at: AT, ended_at: AT, timestamp: AT, toolMeta: { node_type: 'code', code_result_v1: { node_id: 'clean_batch', ok: true, result: { rows: 3 } } } },
+    ];
+    expect(buildPipelineTimelineItems(childWithInner, { ownerRunName: 'SilverWorker' }).map((x) => x.kind)).toEqual(['code_node']);
+
+    const childOnlyWrapper = childWithInner.slice(0, 2);
+    expect(buildPipelineTimelineItems(childOnlyWrapper, { ownerRunName: 'SilverWorker' }).map((x) => x.kind)).toEqual(['action', 'action']);
+  });
 });

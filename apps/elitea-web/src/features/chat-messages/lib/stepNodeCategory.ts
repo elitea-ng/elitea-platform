@@ -64,7 +64,25 @@ export function isRouterPipelineAction(action: ToolActionDraft): boolean {
 
 export function isLlmPipelineAction(action: ToolActionDraft): boolean {
   const kind = actionNodeType(action);
-  return kind === 'llm' || kind === 'llm_node';
+  if (kind !== 'llm' && kind !== 'llm_node') return false;
+  const pn = pipelineNodeRecord(action);
+  const meta = action.toolMeta ?? {};
+  const hasExplicitName = Boolean(
+    text(pn?.['node_id']) || text(pn?.['name']) || text(meta['langgraph_node']) || text(meta['original_name']),
+  );
+  const hasContent = Boolean(text(action.thinking) || text(action.content));
+  const isActiveOrFailed =
+    Boolean(action.isError) || action.status === 'error' || action.status === 'processing' || action.status === 'running';
+  if (!hasExplicitName && !hasContent && !isActiveOrFailed && action['hasThinking'] === false) {
+    return false;
+  }
+  return true;
+}
+
+export function isFanoutMemberEnvelopeAction(action: ToolActionDraft): boolean {
+  if (actionNodeType(action) === 'fanout_member') return true;
+  if (action.type === 'map' || action.type === 'parallel') return true;
+  return typeof action.id === 'string' && action.id.startsWith('fanout-member:');
 }
 
 const TRANSFORM_TYPE_MAP: Readonly<Record<string, PipelineTransformKind>> = {

@@ -105,6 +105,7 @@ export function renderActionSlice(
   inSubAgent: boolean,
   isStreaming: boolean,
   liveNowMs: number | undefined,
+  ownerRunName?: string,
 ): ReactNode {
   const drafts = actions.map((action) => asDraft(action));
   return (
@@ -113,6 +114,7 @@ export function renderActionSlice(
       keyPrefix={keyPrefix}
       isStreaming={isStreaming}
       liveNowMs={liveNowMs}
+      ownerRunName={ownerRunName}
       renderFallbackAction={(draft, key) =>
         renderTimelineAction(draft as unknown as SubAgentGroupable, key, inSubAgent, isStreaming, liveNowMs)
       }

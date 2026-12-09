@@ -46,3 +46,16 @@ export function extractSemanticToolMeta(step: ToolCallStepWire): Record<string, 
   applyPipelineTraceMeta(out, step, nestedMeta, meta);
   return out;
 }
+
+/** Resolves action `type` from `toolMeta`, matching live `agent_fanout_member` frames on reload. */
+export function resolveFanoutMemberActionType(
+  toolMeta: Readonly<Record<string, unknown>>,
+  fallback: string,
+): string {
+  if (toolMeta['node_type'] === 'fanout_member') {
+    const fanout = toolMeta['fanout_v1'] as Readonly<Record<string, unknown>> | undefined;
+    if (fanout?.['kind'] === 'map') return 'map';
+    if (fanout?.['kind'] === 'parallel') return 'parallel';
+  }
+  return fallback;
+}

@@ -86,8 +86,11 @@ const PIPELINE_ATTR_KEYS = [
   'code_result_v1',
   'pipeline_node_v1',
   'fanout_summary_v1',
+  'fanout_v1',
   'pipeline_state_v1',
   'is_pipeline',
+  'parent_agent_path',
+  'sibling_ordinal',
 ] as const;
 
 const THINKING_PIPELINE_META_KEYS = [

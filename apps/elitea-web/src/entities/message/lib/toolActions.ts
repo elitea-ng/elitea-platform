@@ -16,7 +16,7 @@ import { convertJsonToString } from '@/shared/lib/json';
 import { codeDebugToolMeta } from '@/shared/lib/codeDebugArtifact';
 
 import { collapseSubAgentInvocationKeys } from './subAgentGrouping';
-import { extractSemanticToolMeta } from './toolMetaExtract';
+import { extractSemanticToolMeta, resolveFanoutMemberActionType } from './toolMetaExtract';
 import type { PersistedTraceSteps } from './traceSteps';
 import { resolveActionEndedAt, resolveLaunchTargetFromTools, traceStepIdentity } from './toolActionLaunch';
 import type {
@@ -333,7 +333,7 @@ function buildToolCallAction(
   if (launchTarget) toolMeta['display_target'] = launchTarget;
   return {
     ...traceStepIdentity(step),
-    type: TOOL_ACTION_TYPES.Tool,
+    type: resolveFanoutMemberActionType(toolMeta, TOOL_ACTION_TYPES.Tool),
     name: resolveToolActionName(step),
     original_name: getToolActionOriginalName(step.metadata),
     parent_agent_name: step.metadata?.parent_agent_name,

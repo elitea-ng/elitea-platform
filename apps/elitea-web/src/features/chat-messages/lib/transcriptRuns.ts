@@ -4,8 +4,9 @@ import { convertJsonToString } from '@/shared/lib/json';
 import { actionBlockedNotice } from './answerBlockedNotices';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import { getActionOwnerPath, getSubAgentInstanceKey, getSubAgentName } from './executionHierarchy';
+import { hasConcreteChildInnerSteps, isChildSelfWrapperAction } from './pipelineTimelineItems';
 import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from './stepCategory';
-import { isFanoutSummaryContainerAction, isPipelineStateAction } from './stepNodeCategory';
+import { isFanoutMemberEnvelopeAction, isFanoutSummaryContainerAction, isPipelineStateAction } from './stepNodeCategory';
 import { partitionActionsIntoBlocks, type SubAgentGroupable } from './subAgentGrouping';
 import { collectCloudLanes } from './transcriptCloudLanes';
 import {
@@ -69,10 +70,17 @@ function extractStartedAtMs(drafts: readonly ToolActionDraft[]): number | undefi
   return minStart === Infinity ? undefined : minStart;
 }
 
-function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] {
+function buildRunSteps(actions: readonly ToolActionDraft[], ownerRunName?: string): ExecutionRunStep[] {
+  const skipChildEnvelopes = ownerRunName ? hasConcreteChildInnerSteps(actions, ownerRunName) : false;
   const steps: ExecutionRunStep[] = [];
   for (let i = 0; i < actions.length; i++) {
     const draft = actions[i]!;
+    if (
+      skipChildEnvelopes &&
+      (isFanoutMemberEnvelopeAction(draft) || isChildSelfWrapperAction(draft, ownerRunName))
+    ) {
+      continue;
+    }
     const key = draft.id || `${draft.type}-${i}`;
     if (isReasoningAction(draft)) {
       if (draft['hasThinking'] === false && !draft.isError && draft.status !== 'error') {
@@ -247,7 +255,7 @@ function collectToolActionRuns(
 
     const firstInputs = drafts.find((d) => d.toolInputs !== undefined && d.toolInputs !== '')?.toolInputs;
     const brief = firstInputs !== undefined ? convertJsonToString(firstInputs) : `${block.name} (Tier ${tier})`;
-    const steps = buildRunSteps(drafts);
+    const steps = buildRunSteps(drafts, block.name);
     const childState = extractNodeChildPipelineState(message, drafts);
 
     return {

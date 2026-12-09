@@ -318,6 +318,7 @@ export function TranscriptViewerPane(): ReactNode {
                       actions={activeRun.rawActions}
                       keyPrefix={`viewer-${activeRun.id}`}
                       isStreaming={activeRun.status === 'running' || activeRun.status === 'stopping'}
+                      ownerRunName={activeRun.parentId ? activeRun.name : undefined}
                       renderFallbackAction={(draft) => {
                         const matched = draft.id
                           ? activeRun.steps.find((s) => s.kind !== 'child_call' && s.id === draft.id)

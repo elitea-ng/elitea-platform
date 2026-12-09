@@ -85,6 +85,17 @@ export interface ApplicationAnswerThinkingProps {
   readonly messageId?: string | undefined;
 }
 
+function mapGroupKeyOf(block: SubBlock): string | undefined {
+  for (const raw of block.actions) {
+    const fanout = (raw as unknown as ToolActionDraft).toolMeta?.['fanout_v1'] as Record<string, unknown> | undefined;
+    if (fanout?.['kind'] !== 'map') continue;
+    const node = typeof fanout['node'] === 'string' && fanout['node'].trim() ? fanout['node'].trim() : block.name;
+    const activation = typeof fanout['activation'] === 'string' && fanout['activation'].trim() ? fanout['activation'].trim() : '';
+    return activation ? `${node}:${activation}` : node || undefined;
+  }
+  return undefined;
+}
+
 function matchSummaryActionForRun(
   run: readonly SubBlock[],
   summaryByKey: ReadonlyMap<string, ToolActionDraft>,
@@ -129,7 +140,7 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
         running={isStreaming && blockRunning(block)}
         paused={isPaused(block)}
       >
-        {renderActionSlice(block.actions, block.instanceKey, true, isStreaming, liveNowMs)}
+        {renderActionSlice(block.actions, block.instanceKey, true, isStreaming, liveNowMs, block.name)}
       </SubAgentAccordion>
     );
   };
@@ -139,11 +150,16 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
     }
     return instance(block);
   };
-  // A Map's items all run one worker while the Map node runs, so they form
-  // one contiguous run of same-name instances. A run of more than 16 is
-  // grouped by status in its own place; shorter runs, other fan-outs and
-  // calls separated by coordinator steps keep their rows, live and after a
-  // reload alike.
+  // Group all Map worker instances sharing a `fanout_v1` (`kind === 'map'`) activation
+  // into ONE `MapReduceCard`, even when batched execution interleaves other steps.
+  const mapBlocksByKey = new Map<string, SubBlock[]>();
+  for (const blk of blocks) {
+    if (blk.kind !== 'sub') continue;
+    const key = mapGroupKeyOf(blk);
+    if (!key) continue;
+    mapBlocksByKey.set(key, [...(mapBlocksByKey.get(key) ?? []), blk]);
+  }
+  const renderedMapKeys = new Set<string>();
   const statusGroups = (run: readonly SubBlock[], key: string): ReactNode => {
     const groups = new Map<InstanceStatus, SubBlock[]>();
     for (const block of run) {
@@ -170,6 +186,29 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
   for (let index = 0; index < blocks.length;) {
     const block = blocks[index]!;
     if (block.kind === 'sub') {
+      const mapKey = mapGroupKeyOf(block);
+      if (mapKey) {
+        if (!renderedMapKeys.has(mapKey)) {
+          renderedMapKeys.add(mapKey);
+          const allMapBlocks = mapBlocksByKey.get(mapKey) ?? [block];
+          const matchedSummary = matchSummaryActionForRun(allMapBlocks, summaryByKey);
+          if (matchedSummary) consumedSummaries.add(matchedSummary);
+          rendered.push(
+            <MapReduceCard
+              key={`map-${mapKey}`}
+              blocks={allMapBlocks}
+              decorated={decorated}
+              isStreaming={isStreaming}
+              messageId={messageId}
+              pendingInstanceKeys={pendingInstanceKeys}
+              summaryAction={matchedSummary}
+              renderInlineWorker={instance}
+            />,
+          );
+        }
+        index += 1;
+        continue;
+      }
       let nextSame = index + 1;
       while (nextSame < blocks.length) {
         const candidate = blocks[nextSame]!;
@@ -177,24 +216,6 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
         nextSame += 1;
       }
       const sameNameRun = blocks.slice(index, nextSame) as SubBlock[];
-      if (hasMapFanout(sameNameRun)) {
-        const matchedSummary = matchSummaryActionForRun(sameNameRun, summaryByKey);
-        if (matchedSummary) consumedSummaries.add(matchedSummary);
-        rendered.push(
-          <MapReduceCard
-            key={`map-${block.instanceKey}`}
-            blocks={sameNameRun}
-            decorated={decorated}
-            isStreaming={isStreaming}
-            messageId={messageId}
-            pendingInstanceKeys={pendingInstanceKeys}
-            summaryAction={matchedSummary}
-            renderInlineWorker={instance}
-          />,
-        );
-        index = nextSame;
-        continue;
-      }
       if (sameNameRun.length > MAX_UNGROUPED_INSTANCES) {
         rendered.push(statusGroups(sameNameRun, block.instanceKey));
         index = nextSame;
@@ -203,7 +224,7 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
       let nextAnySub = index + 1;
       while (nextAnySub < blocks.length) {
         const candidate = blocks[nextAnySub]!;
-        if (candidate.kind !== 'sub') break;
+        if (candidate.kind !== 'sub' || mapGroupKeyOf(candidate)) break;
         let lookahead = nextAnySub + 1;
         while (lookahead < blocks.length) {
           const lookBlk = blocks[lookahead]!;

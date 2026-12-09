@@ -8,6 +8,7 @@ import {
 } from '../../lib/pipelineTimelineItems';
 import { CodeNodeRow } from './CodeNodeRow';
 import { PipelineLlmNodeRow } from './PipelineLlmNodeRow';
+import { PipelinePrinterRow } from './PipelinePrinterRow';
 import { PipelineRouterRow } from './PipelineRouterRow';
 import { PipelineTransformGroup } from './PipelineTransformGroup';
 
@@ -47,6 +48,7 @@ function PipelineTimelineItemView({
     case 'transform_group':
       return <PipelineTransformGroup items={item.items} />;
     case 'printer_terminal':
+      return <PipelinePrinterRow action={item.action} summary={item.summary} />;
     case 'action':
       return renderFallbackAction(item.action, item.id);
   }
@@ -57,6 +59,7 @@ export interface PipelineActionListProps {
   readonly keyPrefix: string;
   readonly isStreaming?: boolean;
   readonly liveNowMs?: number | undefined;
+  readonly ownerRunName?: string | undefined;
   readonly renderFallbackAction: (action: ToolActionDraft, key: string) => ReactNode;
 }
 
@@ -69,9 +72,10 @@ export function PipelineActionList({
   keyPrefix,
   isStreaming = false,
   liveNowMs,
+  ownerRunName,
   renderFallbackAction,
 }: PipelineActionListProps): ReactNode {
-  const items = buildPipelineTimelineItems(actions);
+  const items = buildPipelineTimelineItems(actions, { ownerRunName });
   return (
     <>
       {items.map((item, idx) => (
