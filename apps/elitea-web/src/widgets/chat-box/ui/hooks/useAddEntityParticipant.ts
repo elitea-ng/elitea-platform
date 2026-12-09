@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Participant } from '@/entities/participant';
 import { useAddParticipantMutation, useDeleteParticipantMutation } from '@/entities/participant';
 import { useFetchParticipantDetails } from '@/features/chat-participants';
+import type { CreatedParticipantChannel } from '@/shared/lib/createdParticipantChannel';
 
 import type { CreatedConversation, ParticipantSelectionRuntime, ShareHistoryFrom } from './useAddEntityParticipant.helpers';
 import {
@@ -48,6 +49,8 @@ export function useAddEntityParticipant(params: {
   readonly onConversationCreated?: ((conversation: CreatedConversation) => void) | undefined;
   /** The conversation already has messages: a newly added agent asks "Share history from" first. */
   readonly hasMessages?: boolean | undefined;
+  /** An agent or pipeline created from this chat arrives here and is picked like a "+"-menu row (issues 3361, 3395). */
+  readonly createdParticipants?: CreatedParticipantChannel | undefined;
 }): EntityParticipantActions {
   const participants = params.participants ?? EMPTY_PARTICIPANTS;
   const { mutateAsync: addParticipant } = useAddParticipantMutation();
@@ -135,6 +138,11 @@ export function useAddEntityParticipant(params: {
     }
     startSelection(selection, 'start');
   }, [runtimeRef, startSelection]);
+
+  // A created entity takes the picker's path: attached (creating the conversation when the chat is a draft) and made
+  // the active participant.
+  const { createdParticipants } = params;
+  useEffect(() => createdParticipants?.register(onSelectParticipant), [createdParticipants, onSelectParticipant]);
 
   const onChooseShare = useCallback((from: ShareHistoryFrom) => {
     if (awaitingShare !== null) startSelection(awaitingShare.selection, from);

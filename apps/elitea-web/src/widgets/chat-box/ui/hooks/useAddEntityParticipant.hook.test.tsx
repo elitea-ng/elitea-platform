@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { server } from '@/test/setup';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { createCreatedParticipantChannel } from '@/shared/lib/createdParticipantChannel';
 
 import { useAddEntityParticipant } from './useAddEntityParticipant';
 
@@ -213,5 +214,53 @@ describe('useAddEntityParticipant: share history from (issue 1669)', () => {
     await waitFor(() => { expect(addedBodies).toHaveLength(1); });
     const [posted] = addedBodies as { entity_settings: Record<string, unknown> }[][];
     expect(posted?.[0]?.entity_settings).not.toHaveProperty('context_history');
+  });
+});
+
+// Issues 3361 and 3395: an agent created from the chat's "+" > Create is delivered on the channel and must take the
+// picker's path. Before the fix nothing listened, so a draft chat never got the agent and an existing chat kept its
+// old active participant.
+describe('an agent created from a draft chat (issues 3361, 3395)', () => {
+  it('creates the conversation once, attaches the created agent, and makes it the active participant', async () => {
+    const channel = createCreatedParticipantChannel();
+    const createConversation = vi.fn(() => Promise.resolve({ id: 77, uuid: 'u-77' }));
+    const onConversationCreated = vi.fn();
+    const onChangeParticipant = vi.fn();
+    renderHook(() => useAddEntityParticipant({
+      projectId: 2,
+      conversationId: undefined,
+      participants: NO_PARTICIPANTS,
+      onChangeParticipant,
+      createConversation,
+      onConversationCreated,
+      createdParticipants: channel,
+    }), { wrapper: createWrapper() });
+
+    // The created agent as the editor hands it over: it already carries its version, so no detail read is needed.
+    let delivered = false;
+    act(() => {
+      delivered = channel.deliver({ participantType: 'application', id: '12', name: 'RustProbe', project_id: '2', version_details: { id: '34' } });
+    });
+
+    expect(delivered).toBe(true);
+    await waitFor(() => { expect(addedBodies).toHaveLength(1); });
+    expect(createConversation).toHaveBeenCalledTimes(1);
+    const [posted] = addedBodies as { entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> }[][];
+    expect(posted?.[0]?.entity_meta['id']).toBe('12');
+    expect(posted?.[0]?.entity_settings['version_id']).toBe('34');
+    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: 77, uuid: 'u-77', activeParticipantId: '101' }); });
+    expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '101', entityName: 'application' });
+  });
+
+  it('stops listening when the chat box unmounts', () => {
+    const channel = createCreatedParticipantChannel();
+    const { unmount } = renderHook(() => useAddEntityParticipant({
+      projectId: 2,
+      conversationId: '77',
+      participants: NO_PARTICIPANTS,
+      createdParticipants: channel,
+    }), { wrapper: createWrapper() });
+    unmount();
+    expect(channel.deliver({ participantType: 'application', id: '12', project_id: '2' })).toBe(false);
   });
 });

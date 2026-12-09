@@ -1,10 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { agentEditorHooks } from '@/features/agents';
 import { useEditPipeline, usePipelineCreation } from '@/features/pipelines';
 import type { CanvasEditPayload } from '@/features/chat-messages';
 import type { Participant } from '@/entities/participant';
 import { ChatParticipantType } from '@/shared/lib/chat';
+import { createCreatedParticipantChannel, type CreatedParticipantChannel, type CreatedParticipantSelection } from '@/shared/lib/createdParticipantChannel';
 import { useEditorStateStore } from '@/shared/lib/editorState';
 import { t } from '@/shared/i18n';
 import { useNavBlockerStore } from '@/widgets/app-shell';
@@ -29,6 +30,9 @@ import { useToolkitEditing } from './useToolkitEditing';
  * editors + two confirm dialogs are laid out). Everything here is plain
  * hook composition, no JSX.
  */
+
+/** Hands a created entity to the chat; false when no chat box is listening. */
+type DeliverCreated = (selection: CreatedParticipantSelection) => boolean;
 
 const NAV_BLOCK_WARNING = t(
   'processes.chat.chatWithEditors.navBlockWarning',
@@ -64,7 +68,7 @@ const NAV_BLOCK_WARNING = t(
  * to this composition root — a `pages/chat` contract change bigger than
  * this unit's "wire the already-built editors" scope.
  */
-function useAgentEditing(isEditingAgent: boolean, attach: AttachCreatedParticipant) {
+function useAgentEditing(isEditingAgent: boolean, attach: AttachCreatedParticipant, toChat: DeliverCreated) {
   const setAgentEditingBlockNav = useCallback((blocked: boolean) => {
     useEditorStateStore.getState().setEditingAgent(blocked);
     useNavBlockerStore.getState().setBlockNav(blocked, NAV_BLOCK_WARNING);
@@ -73,40 +77,23 @@ function useAgentEditing(isEditingAgent: boolean, attach: AttachCreatedParticipa
   const editAgent = agentEditorHooks.useEditAgent({ navBlocker: { isEditingAgent, setAgentEditingBlockNav } });
 
   /**
-   * **`addNewParticipants` is real now (issue #867)** — POSTs the
-   * freshly-created agent onto the current conversation via `attach`
-   * (`../lib/useAttachCreatedParticipant.ts`). **`onSetActiveParticipant`
-   * stays a disclosed no-op**: activating a participant is `ChatPage`'s own
-   * local `useState`, not exposed upward here (same gap
-   * `activeParticipant`/`setActiveParticipant` already discloses above) —
-   * a created agent is attached, not auto-selected as active.
+   * A created agent goes to the chat it was created from (issues 3361, 3395) through `toChat`: the chat box picks
+   * it like a "+"-menu row, so it is attached (the conversation is created first when the chat is still a draft)
+   * and becomes the active participant. `attach` is the fallback when no chat box is listening, and only posts.
+   * `onSetActiveParticipant` therefore has nothing left to do: the selection path makes the agent active.
    */
   const agentCreation = agentEditorHooks.useAgentCreation({
-    // After a create-from-chat the editor must hand the column back to the
-    // default chat view (#1971). It used to switch to EDIT mode on the new
-    // agent, but the created-agent shape `useAgentCreation` hands over has no
-    // top-level `id`, so `readAgentParticipantSnapshot` came back `undefined`,
-    // `AgentEditor` rendered `null` and the still-mounted editor column was a
-    // blank panel. The agent is attached as a participant right after (below),
-    // so the user lands on the chat with it already in the conversation.
+    // After a create-from-chat the editor hands the column back to the chat (#1971).
     onAgentEditorCreated: () => {
       editAgent.onCloseAgentEditor();
     },
     addNewParticipants: async (participants, onAdded) => {
       const created = participants[0];
       if (!created) return;
+      if (toChat({ ...created, participantType: ChatParticipantType.Applications })) return;
       const added = await attach({
         entity_name: ChatParticipantType.Applications,
-        // NAME and PROJECT travel with the id (#940 A12). This used to send
-        // `{ id }` alone while the created agent carried both — and the
-        // participant rail renders `entity_meta.name`, so an agent created
-        // from chat joined the conversation as an UNNAMED row with no edit
-        // control on it (`EditParticipantButton`'s accessible name is built
-        // from the same field, and its action bar only renders on hover over
-        // a row the user therefore could not identify). The picker path next
-        // to it has always sent all three
-        // (`useAddEntityParticipant.helpers.ts`), which is why the same rail
-        // looked different depending on how the entity got there.
+        // NAME and PROJECT travel with the id (#940 A12): the participant rail renders `entity_meta.name`.
         entity_meta: {
           id: created.id,
           ...(created.name !== undefined ? { name: created.name } : {}),
@@ -122,32 +109,32 @@ function useAgentEditing(isEditingAgent: boolean, attach: AttachCreatedParticipa
   return { editAgent, agentCreation };
 }
 
-function usePipelineEditing(isEditingPipeline: boolean, attach: AttachCreatedParticipant) {
+function usePipelineEditing(isEditingPipeline: boolean, attach: AttachCreatedParticipant, toChat: DeliverCreated) {
   const setPipelineEditingBlockNav = useCallback((blocked: boolean) => {
     useEditorStateStore.getState().setEditingPipeline(blocked);
     useNavBlockerStore.getState().setBlockNav(blocked, NAV_BLOCK_WARNING);
   }, []);
 
   const editPipeline = useEditPipeline({ navBlocker: { isEditingPipeline, setPipelineEditingBlockNav } });
-  // `addNewParticipants` is real now (issue #867): `usePipelineCreation`
-  // already builds a fully wire-shaped `CreatedPipelineParticipant`
-  // (`entity_name`/`entity_meta`/`entity_settings` all present), so this
-  // just posts it through `attach` — no reshaping needed, unlike the agent/
-  // toolkit wrappers above. `onSetActiveParticipant` stays omitted: same
-  // disclosed "ChatPage owns the active participant, not reachable from
-  // here" gap `useAgentEditing` states.
+  // The same route as the agent above (issues 3361, 3395). The selection is the "+"-menu pipeline row's shape:
+  // `agent_type: 'pipeline'` makes it an `application` participant, and the version travels in `entity_settings`.
   const pipelineCreation = usePipelineCreation({
     onPipelineEditorCreated: editPipeline.onPipelineEditorCreated,
     addNewParticipants: (participants) => {
       const created = participants[0];
       if (!created) return;
+      const selection = {
+        participantType: ChatParticipantType.Pipelines,
+        id: created.id,
+        name: created.name,
+        project_id: created.entity_meta['project_id'],
+        agent_type: 'pipeline',
+        entity_settings: created.entity_settings,
+      };
+      if (toChat(selection)) return;
       void attach({
         entity_name: created.entity_name,
         // The NAME, for the same reason the agent branch above states.
-        // `usePipelineCreation` builds `entity_meta` by spreading the created
-        // pipeline's OWN `entity_meta`, which a freshly-created row does not
-        // have — so it came out as `{ id }` and the rail drew a nameless
-        // participant that could not be re-opened for editing.
         entity_meta: {
           ...created.entity_meta,
           ...(created.name !== undefined ? { name: created.name } : {}),
@@ -204,6 +191,8 @@ export interface ChatWithEditorsWiring {
   readonly handleShowToolkitEditor: (participant: Participant) => void;
   /** Opens the canvas editor for a stored canvas block in the transcript (issue 853), through the mutex. */
   readonly handleShowCanvasEditor: (payload: CanvasEditPayload) => void;
+  /** Passed to the chat box with the editor callbacks: a created agent or pipeline is delivered there (issues 3361, 3395). */
+  readonly createdParticipants: CreatedParticipantChannel;
 }
 
 /**
@@ -239,9 +228,15 @@ export function useChatWithEditors({ projectId, conversationId }: UseChatWithEdi
   const isEditingToolkit = useEditorStateStore((s) => s.isEditingToolkit);
 
   const attach = useAttachCreatedParticipant(projectId, conversationId);
+  const createdParticipants = useMemo(createCreatedParticipantChannel, []);
+  // The project the chat is in, when the created entity does not name one: the selection is matched by project.
+  const toChat = useCallback<DeliverCreated>(
+    (selection) => createdParticipants.deliver({ ...selection, project_id: selection['project_id'] ?? projectId }),
+    [createdParticipants, projectId],
+  );
 
-  const { editAgent, agentCreation } = useAgentEditing(isEditingAgent, attach);
-  const { editPipeline, pipelineCreation } = usePipelineEditing(isEditingPipeline, attach);
+  const { editAgent, agentCreation } = useAgentEditing(isEditingAgent, attach, toChat);
+  const { editPipeline, pipelineCreation } = usePipelineEditing(isEditingPipeline, attach, toChat);
   const { editToolkit, toolkitCreation, toolkitWriteDeps } = useToolkitEditing(isEditingToolkit, attach);
 
   const canvas = useCanvasEditing();
@@ -356,5 +351,6 @@ export function useChatWithEditors({ projectId, conversationId }: UseChatWithEdi
     handleShowPipelineEditor,
     handleShowToolkitEditor,
     handleShowCanvasEditor,
+    createdParticipants,
   };
 }

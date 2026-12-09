@@ -9,15 +9,13 @@
  * (`@/entities/participant`) the "+" menu's existing-entity picker
  * (`widgets/chat-box`'s `useAddEntityParticipant`) already posts through.
  *
- * Returns `undefined` (skips the POST) rather than throwing when there is
- * no conversation yet — a brand-new, unsent chat carries no `conversationId`
- * to attach a participant to, and creating one from here would duplicate
- * `widgets/chat-box`'s own lazy-create-on-first-participant logic one layer
- * away from the state (`activeConversation`) that logic already owns. This
- * is the one remaining disclosed gap: creating an agent/pipeline/toolkit
- * from a conversation THAT ALREADY EXISTS attaches it for real; from the
- * welcome screen's still-draft chat, the entity is created but not attached
- * until the user sends a first message and a real conversation exists.
+ * Toolkits always attach here. For agents and pipelines this is the FALLBACK
+ * (issues 3361, 3395): a created one normally goes to the chat box through the created-participant channel
+ * (`@/shared/lib/createdParticipantChannel`), which attaches it the way a
+ * picked one is attached — creating the conversation first when the chat is
+ * still a draft — and makes it the active participant; this hook serves them
+ * only when no chat box is listening. It returns `undefined` (skips the POST)
+ * when there is no conversation to attach to.
  */
 import { useCallback } from 'react';
 
