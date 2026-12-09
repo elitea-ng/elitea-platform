@@ -138,6 +138,9 @@ opentelemetry-otlp = { version = "=0.33.1", default-features = false, features =
 opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = ["trace", "rt-tokio", "experimental_trace_batch_span_processor_with_async_runtime"] }
 percent-encoding = "=2.3.2"
 prost = "=0.14.4"
+# Pattern matching in the worker's own code (the state modifier's trace and
+# others). The operator stream's redaction pass is elitea-faults' `redact`.
+regex = "=1.13.1"
 reqwest = { version = "=0.12.28", default-features = false, features = ["http2", "json", "multipart", "rustls-tls-native-roots", "stream"] }
 reqwest-mcp = { package = "reqwest", version = "=0.13.4", default-features = false, features = ["json", "rustls", "stream"] }
 ring = "=0.17.14"
