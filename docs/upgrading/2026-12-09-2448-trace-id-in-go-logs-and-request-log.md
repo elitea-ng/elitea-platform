@@ -7,7 +7,7 @@
   with a valid trace context gains `trace_id` (32 lowercase hex digits) and
   `span_id` (16), beside `support_ref`. A line outside any span has neither
   field.
-- Shared migration 0359 adds the nullable column `trace_id` (text, no
+- Shared migration 0362 adds the nullable column `trace_id` (text, no
   default, no index, no CHECK) to `gateway.llm_request_logs`. The LLM
   gateway fills it with the trace id of the request's span; a request with
   no valid trace context gets NULL. The migration changes only the
@@ -30,7 +30,7 @@ still get the trace id elitea-main passed on to a service, so lines and rows
 of one request share it.
 
 **Rolling upgrade.** A gateway that is newer than the database writes its
-request-log rows without `trace_id` until elitea-migrate has applied 0359
+request-log rows without `trace_id` until elitea-migrate has applied 0362
 (it retries the column every five minutes), and loses no row. An older
 gateway never names the column.
 

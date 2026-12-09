@@ -1,4 +1,4 @@
--- 0359_gateway_request_log_trace_id.sql — the trace id on the gateway's
+-- 0362_gateway_request_log_trace_id.sql — the trace id on the gateway's
 -- request-log rows (ADR-0058 section 11, story E8.12, issue 2448).
 --
 -- gateway.llm_request_logs.trace_id is the OpenTelemetry trace id of the
@@ -21,4 +21,4 @@ ALTER TABLE gateway.llm_request_logs
     ADD COLUMN IF NOT EXISTS trace_id text;
 
 COMMENT ON COLUMN gateway.llm_request_logs.trace_id IS
-    'ADR-0058 E8.12: the OpenTelemetry trace id of the request (32 lower-case hex), from the span context of the gateway request. NULL when the request had no valid span context, on rows written before 0359, or under the gateway''s older column list.';
+    'ADR-0058 E8.12: the OpenTelemetry trace id of the request (32 lower-case hex), from the span context of the gateway request. NULL when the request had no valid span context, on rows written before 0362, or under the gateway''s older column list.';

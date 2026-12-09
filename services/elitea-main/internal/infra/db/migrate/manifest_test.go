@@ -1670,10 +1670,7 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// security_signal_notification_deliveries, and the partial index of the
 	// due e-mails (issue 2672, ADR-0058 E5.6c). No permission.
 	//
-	// 359: shared/0359_gateway_request_log_trace_id.sql, the nullable text
-	// column trace_id of gateway.llm_request_logs with no default, no index
-	// and no CHECK: the request's trace id (issue 2448, ADR-0058 E8.12). No
-	// table, no permission. 360 is unclaimed.
+	// 359 and 360 are unclaimed.
 	//
 	// 361: shared/0361_security_signal_reviews.sql, the table
 	// elitea_runtime.security_signal_reviews (the triage history of a
@@ -1681,7 +1678,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// reviewer as a user id cleared to a subject surrogate on erasure;
 	// issue 2407, ADR-0058 E5.5a). No permission: security.signals.review is
 	// shared 0327's.
-	require.EqualValues(t, 361, Head(shared))
+	//
+	// 362: shared/0362_gateway_request_log_trace_id.sql, the nullable text
+	// column trace_id of gateway.llm_request_logs with no default, no index
+	// and no CHECK: the request's trace id (issue 2448, ADR-0058 E8.12). No
+	// table, no permission.
+	require.EqualValues(t, 362, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
