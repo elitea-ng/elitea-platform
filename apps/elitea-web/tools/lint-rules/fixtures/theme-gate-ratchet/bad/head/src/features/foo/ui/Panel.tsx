@@ -1,4 +1,5 @@
 import { Box, Card, Chip, Dialog, Drawer, Table, Typography } from '@mui/material';
+import CardActionArea from '@mui/material/CardActionArea';
 
 export const Panel = () => (
   <Dialog open>
@@ -9,5 +10,6 @@ export const Panel = () => (
     <Chip color="success" label="Active" />
     <Drawer open />
     <Card />
+    <CardActionArea />
   </Dialog>
 );

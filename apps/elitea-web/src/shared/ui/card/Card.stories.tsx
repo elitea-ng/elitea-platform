@@ -38,6 +38,15 @@ function tokenColor(card: HTMLElement, token: string): string {
   return color;
 }
 
+/** The card's own style rules (not inside a media query), from the live stylesheets. */
+function cardRules(card: HTMLElement): CSSStyleRule[] {
+  const classes = Array.from(card.classList).map((name) => `.${name}`);
+  return Array.from(card.ownerDocument.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule)
+    .filter((rule) => classes.some((name) => rule.selectorText.startsWith(name)));
+}
+
 /** Chromium checks lengths and colours that jsdom cannot resolve from CSS variable shorthands. */
 async function checkSurface(card: HTMLElement, props: CardProps) {
   const style = getComputedStyle(card);
@@ -65,7 +74,7 @@ const meta = {
   title: 'shared/ui/Card',
   component: Card,
   parameters: { a11y: { test: 'error' } },
-  args: { width: '18.75rem', children: content, 'data-testid': 'card' },
+  args: { size: { width: '18.75rem' }, children: content, 'data-testid': 'card' },
   play: async ({ canvasElement, args }) => {
     await checkSurface(within(canvasElement).getByTestId('card'), args);
   },
@@ -99,8 +108,14 @@ export const KeyboardFocus: Story = {
 export const Hover: Story = {
   args: { interactive: true, focusTarget: '[data-card-open]', children: openContent },
   play: async ({ canvasElement, args }) => {
-    await checkSurface(within(canvasElement).getByTestId('card'), args);
-    await userEvent.hover(within(canvasElement).getByTestId('card'));
+    const card = within(canvasElement).getByTestId('card');
+    await checkSurface(card, args);
+    await userEvent.hover(card);
+    // A synthetic hover does not set CSS :hover, so read the card's own :hover rule from the live stylesheet.
+    const hover = cardRules(card).find((rule) => rule.selectorText.endsWith(':hover'));
+    await expect(hover?.style.getPropertyValue('border-color')).toBe('var(--el-palette-role-borderStrong)');
+    await expect(hover?.style.getPropertyValue('box-shadow')).toBe('var(--el-palette-background-card-hoverShadow)');
+    await expect(hover?.style.getPropertyValue('transform')).toBe('translateY(-1px)');
   },
 };
 
@@ -129,7 +144,9 @@ export const Disabled: Story = {
         disabled
         sx={{ all: 'unset', display: 'flex', flexDirection: 'column', gap: 1.5 }}
       >
-        <Typography variant="headingSmall">Code reviewer</Typography>
+        <Typography variant="headingSmall" component="span">
+          Code reviewer
+        </Typography>
         <Typography variant="bodyMedium">Reviews code changes and reports findings.</Typography>
       </Box>
     ),
@@ -162,7 +179,7 @@ export const PaddingDefault: Story = { args: { padding: 2 } };
 
 export const FixedHeightWithFooter: Story = {
   args: {
-    height: '14.25rem',
+    size: { width: '18.75rem', height: '14.25rem' },
     children: (
       <>
         {content}
@@ -206,7 +223,7 @@ export const Grid: Story = {
   render: () => (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(16rem, 1fr))', gap: 2, width: '100%' }}>
       {['Code reviewer', 'Release assistant', 'Documentation editor'].map((title) => (
-        <Card key={title} component="article" height="12rem">
+        <Card key={title} component="article" size={{ height: '12rem' }}>
           <Typography component="h3" variant="headingSmall">
             {title}
           </Typography>

@@ -247,7 +247,8 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // Each fixture is a base tree and a head tree. RED: the head adds a rem value,
 // an off-scale number, a Dialog import, a read of a generic legacy palette id,
 // a hand-written page h1, a raw MUI Table, a coloured Chip and a raw MUI
-// Drawer and a raw MUI Card in one folder. The message names the fix.
+// Drawer and a raw MUI Card (named from @mui/material and default from a
+// @mui/material/Card* subpath) in one folder. The message names the fix.
 // GREEN: the head removes one rem value and
 // adds another in the same folder, adds a step on the scale, a type-only Dialog
 // import, Dialog inside shared/ui, a role, a component id, a page h1 inside
@@ -283,7 +284,7 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     '[status-chip] a status comes from StatusChip',
     'src/features/foo mui-drawer: 0 → 1',
     '[mui-drawer] use ResizableDrawer from shared/ui/ResizableDrawer',
-    'src/features/foo mui-card: 0 → 1',
+    'src/features/foo mui-card: 0 → 2',
     '[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui',
   ];
   const missing = expected.filter((line) => !badOut.includes(line));

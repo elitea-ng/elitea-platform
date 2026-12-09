@@ -97,10 +97,10 @@ describe('Card', () => {
     );
     const card = screen.getByTestId('card');
     const rules = rulesFor(card);
-    const ring = rules.find(({ selector }) => selector.endsWith(':has([data-card-open]:focus-visible)'));
+    const ring = rules.find(({ selector }) => selector.endsWith(':has(:is([data-card-open]):focus-visible)'));
     expect(ring?.style.getPropertyValue('outline')).toBe('0.125rem solid var(--el-palette-focus-ring)');
     expect(ring?.style.getPropertyValue('outline-offset')).toBe('0.125rem');
-    const target = rules.find(({ selector }) => selector.endsWith(' [data-card-open]:focus-visible'));
+    const target = rules.find(({ selector }) => selector.endsWith(' :is([data-card-open]):focus-visible'));
     expect(target?.style.getPropertyValue('outline')).toBe('none');
     expect(rules.filter(({ selector }) => selector.includes('focus-visible'))).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Menu' })).not.toHaveAttribute('tabindex');
@@ -185,7 +185,7 @@ describe('Card', () => {
     'passes the size %s to all size properties',
     (size) => {
       renderWithTheme(
-        <Card width={size} maxWidth={size} height={size} minHeight={size} data-testid="card">
+        <Card size={{ width: size, maxWidth: size, height: size, minHeight: size }} data-testid="card">
           Content
         </Card>,
       );
@@ -198,13 +198,34 @@ describe('Card', () => {
 
   it.each(['div', 'article', 'section', 'li'] as const)('renders the requested %s element', (component) => {
     renderWithTheme(
-      <Card component={component} data-testid="card">
+      <Card {...({ component } as CardProps)} data-testid="card">
         <h3>Title</h3>
       </Card>,
     );
     expect(screen.getByTestId('card').tagName).toBe(component.toUpperCase());
     expect(screen.getByTestId('card')).not.toHaveAttribute('role');
     expect(screen.getByTestId('card')).not.toHaveAccessibleName();
+  });
+
+  it('keeps a selector list one condition and keeps focus-visible on each member', () => {
+    renderWithTheme(
+      <Card interactive focusTarget=" a, button " data-testid="card">
+        Content
+      </Card>,
+    );
+    const selectors = rulesFor(screen.getByTestId('card')).map(({ selector }) => selector);
+    expect(selectors.some((selector) => selector.endsWith(':has(:is(a, button):focus-visible)'))).toBe(true);
+    expect(selectors.some((selector) => selector.endsWith(' :is(a, button):focus-visible'))).toBe(true);
+  });
+
+  it('drops aria-labelledby on a plain div, which has no role to name', () => {
+    const props = { 'aria-labelledby': 'card-title' } as unknown as CardProps;
+    renderWithTheme(
+      <Card {...props} data-testid="card">
+        <h3 id="card-title">Resources</h3>
+      </Card>,
+    );
+    expect(screen.getByTestId('card')).not.toHaveAttribute('aria-labelledby');
   });
 
   it('passes the caller title to a semantic article without naming another element', () => {
@@ -217,7 +238,7 @@ describe('Card', () => {
     expect(screen.getAllByRole('article')).toHaveLength(1);
   });
 
-  it.each([undefined, '', null, false] as const)('omits a focus selector when it is %j', (focusTarget) => {
+  it.each([undefined, '', '   ', null, false] as const)('omits a focus selector when it is %j', (focusTarget) => {
     renderWithTheme(
       <Card interactive focusTarget={focusTarget as unknown as string | undefined} data-testid="card">
         Content
@@ -232,9 +253,10 @@ describe('Card', () => {
       selected: true,
       disabled: true,
       focusTarget: 'button',
+      component: undefined,
     } as unknown as CardProps;
     renderWithTheme(
-      <Card {...props} component={undefined} padding={undefined} gap={undefined} data-testid="card">
+      <Card {...props} padding={undefined} gap={undefined} data-testid="card">
         Content
       </Card>,
     );
@@ -248,7 +270,9 @@ describe('Card', () => {
     ).toBe(step(2));
     expect(style.gap).toBe(step(1.5));
     expect(style.opacity).not.toBe('0.5');
-    expect(style.outline).not.toContain('borderStrong');
+    const base = rulesFor(card).find(({ selector }) => !selector.includes(':'));
+    expect(base?.style.getPropertyValue('outline')).toBe('');
+    expect(base?.style.getPropertyValue('outline-offset')).toBe('');
     expect(rulesFor(card).some(({ selector }) => /hover|focus-visible/.test(selector))).toBe(false);
     expect(rulesFor(card).some(({ style: rule }) => rule.cssText.includes('NaN'))).toBe(false);
   });
@@ -261,8 +285,8 @@ describe('Card', () => {
   it('limits the API and refuses interactive props on static cards', () => {
     // @ts-expect-error A static card has no focus target.
     const focus = <Card focusTarget="a">Content</Card>;
-    // @ts-expect-error A static card has no selection style.
     const selected = (
+      // @ts-expect-error A static card has no selection style.
       <Card interactive={false} selected>
         Content
       </Card>
@@ -277,6 +301,8 @@ describe('Card', () => {
     const onClick = <Card onClick={() => {}}>Content</Card>;
     // @ts-expect-error Sizes use rem or 100%.
     const size: CardSize = '300px';
-    expect([focus, selected, disabled, sx, className, onClick, size]).toHaveLength(7);
+    // @ts-expect-error A plain div has no role to name.
+    const named = <Card aria-labelledby="title">Content</Card>;
+    expect([focus, selected, disabled, sx, className, onClick, size, named]).toHaveLength(8);
   });
 });

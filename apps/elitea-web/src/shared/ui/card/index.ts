@@ -1,3 +1,3 @@
 export { Card } from './Card';
 /** @public */
-export type { CardProps, CardSize } from './Card';
+export type { CardProps, CardSize, CardSizes } from './Card';

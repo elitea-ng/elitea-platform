@@ -4,19 +4,27 @@ import Box from '@mui/material/Box';
 
 export type CardSize = `${number}rem` | '100%';
 
-interface CardBaseProps {
-  readonly children: ReactNode;
-  readonly component?: 'div' | 'article' | 'section' | 'li' | undefined;
-  /** Padding in spacing steps. A child that fills the card can supply its own padding. */
-  readonly padding?: 0 | 1.5 | 2 | undefined;
-  /** Gap between the children, in spacing steps. */
-  readonly gap?: 0 | 0.5 | 1 | 1.5 | 2 | undefined;
+/** The card's own size; the grid or list around it places it. */
+export interface CardSizes {
   readonly width?: CardSize | undefined;
   readonly maxWidth?: CardSize | undefined;
   readonly height?: CardSize | undefined;
   readonly minHeight?: CardSize | undefined;
+}
+
+/** A name needs a role: a plain div (role generic) takes none (ARIA 1.2, axe aria-prohibited-attr). */
+type CardElementProps =
+  | { readonly component?: 'div' | undefined; readonly 'aria-labelledby'?: never }
+  | { readonly component: 'article' | 'section' | 'li'; readonly 'aria-labelledby'?: string | undefined };
+
+interface CardBaseProps {
+  readonly children: ReactNode;
+  /** Padding in spacing steps. A child that fills the card can supply its own padding. */
+  readonly padding?: 0 | 1.5 | 2 | undefined;
+  /** Gap between the children, in spacing steps. */
+  readonly gap?: 0 | 0.5 | 1 | 1.5 | 2 | undefined;
+  readonly size?: CardSizes | undefined;
   readonly 'data-testid'?: string | undefined;
-  readonly 'aria-labelledby'?: string | undefined;
 }
 
 interface StaticCardProps extends CardBaseProps {
@@ -36,7 +44,17 @@ interface InteractiveCardProps extends CardBaseProps {
   readonly disabled?: boolean | undefined;
 }
 
-export type CardProps = StaticCardProps | InteractiveCardProps;
+export type CardProps = CardElementProps & (StaticCardProps | InteractiveCardProps);
+
+/**
+ * The open control's selector, trimmed and wrapped in `:is()` so a selector list (`a, button`) stays one
+ * condition in `:has()` and keeps `:focus-visible` on every member. Blank → no ring rule.
+ */
+function targetOf(focusTarget: string | undefined): string | undefined {
+  // A selector arrives at run time unchecked (K32): anything but a string means no ring rule.
+  const target = typeof focusTarget === 'string' ? focusTarget.trim() : '';
+  return target ? `:is(${target})` : undefined;
+}
 
 /** A catalogue card surface. Children supply the content and controls. */
 export function Card({
@@ -44,10 +62,7 @@ export function Card({
   component = 'div',
   padding = 2,
   gap = 1.5,
-  width,
-  maxWidth,
-  height,
-  minHeight,
+  size,
   interactive = false,
   focusTarget,
   selected,
@@ -55,11 +70,12 @@ export function Card({
   'data-testid': testId,
   'aria-labelledby': labelledBy,
 }: CardProps) {
+  const target = targetOf(focusTarget);
   return (
     <Box
       component={component}
       data-testid={testId}
-      aria-labelledby={labelledBy}
+      aria-labelledby={component === 'div' ? undefined : labelledBy}
       sx={(theme) => ({
         position: 'relative',
         boxSizing: 'border-box',
@@ -67,10 +83,10 @@ export function Card({
         flexDirection: 'column',
         padding,
         gap,
-        width,
-        maxWidth,
-        height,
-        minHeight,
+        width: size?.width,
+        maxWidth: size?.maxWidth,
+        height: size?.height,
+        minHeight: size?.minHeight,
         borderRadius: theme.vars.shape.radiusLg,
         border: `1px solid ${theme.vars.palette.role.border}`,
         background: theme.vars.palette.background.card.default,
@@ -95,12 +111,12 @@ export function Card({
                   '&:hover': { transform: 'none' },
                 },
               }),
-          ...(focusTarget && {
-            [`&:has(${focusTarget}:focus-visible)`]: {
+          ...(target && {
+            [`&:has(${target}:focus-visible)`]: {
               outline: `0.125rem solid ${theme.vars.palette.focus.ring}`,
               outlineOffset: '0.125rem',
             },
-            [`& ${focusTarget}:focus-visible`]: { outline: 'none' },
+            [`& ${target}:focus-visible`]: { outline: 'none' },
           }),
         }),
       })}
