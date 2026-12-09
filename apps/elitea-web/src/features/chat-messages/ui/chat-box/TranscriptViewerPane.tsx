@@ -9,7 +9,18 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { ExecutionRunNode, ExecutionRunStep } from '../../lib/transcriptRuns';
+import { hasVisibleTranscriptSteps } from '../../lib/pipelineTimelineItems';
 import { useTranscriptViewer } from '../../model/transcriptViewerContext';
+import { usePipelineStateHydration } from '../../model/usePipelineStateHydration';
+import { PipelineControlStrip } from './PipelineControlStrip';
+import { PipelineStateTree } from './PipelineStateTree';
+import { PipelineActionList } from './PipelineTimelineItemView';
+import {
+  PipelineViewerInlineGuardrails,
+  PipelineViewerTabs,
+  resolveInlineStaticPauseCards,
+  type PipelineViewerTab,
+} from './PipelineViewerTabs';
 import { TranscriptSteerFooter } from './TranscriptSteerFooter';
 import { RunMetadataLine, TranscriptStepRow } from './TranscriptViewerRows';
 
@@ -19,6 +30,8 @@ function runStatusLabel(status: ExecutionRunNode['status']): string {
   switch (status) {
     case 'running':
       return t('features.chatMessages.statusRunning', 'Running');
+    case 'stopping':
+      return t('features.chatMessages.statusStopping', 'Stopping...');
     case 'needs_you':
       return t('features.chatMessages.statusNeedsYou', 'Needs you');
     case 'failed':
@@ -34,6 +47,7 @@ function runStatusLabel(status: ExecutionRunNode['status']): string {
 function runStatusSoftBg(theme: Theme, status: ExecutionRunNode['status']): string {
   switch (status) {
     case 'running':
+    case 'stopping':
       return `color-mix(in srgb, ${theme.vars.palette.role.signal} 12%, transparent)`;
     case 'needs_you':
       return `color-mix(in srgb, ${theme.vars.palette.role.warning} 14%, transparent)`;
@@ -50,6 +64,7 @@ function runStatusSoftBg(theme: Theme, status: ExecutionRunNode['status']): stri
 function runStatusColor(theme: Theme, status: ExecutionRunNode['status']): string {
   switch (status) {
     case 'running':
+    case 'stopping':
       return theme.vars.palette.role.signal;
     case 'needs_you':
       return theme.vars.palette.role.warning;
@@ -66,6 +81,7 @@ function runStatusColor(theme: Theme, status: ExecutionRunNode['status']): strin
 export function TranscriptViewerPane(): ReactNode {
   const viewer = useTranscriptViewer();
   const [briefOpen, setBriefOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<PipelineViewerTab>('execution');
   const [inspectedStep, setInspectedStep] = useState<ExecutionRunStep | undefined>(undefined);
 
   const activeRun = viewer?.activeRun;
@@ -73,13 +89,24 @@ export function TranscriptViewerPane(): ReactNode {
 
   useEffect(() => {
     setBriefOpen(false);
+    setActiveTab('execution');
     setInspectedStep(undefined);
   }, [activeRunId]);
+
+  const hydratedState = usePipelineStateHydration(
+    activeRun?.pipelineState,
+    activeRun?.pipelineStateMeta,
+    Boolean(viewer && viewer.viewerMode !== 'closed' && activeRun?.isPipeline && activeTab === 'state'),
+  );
 
   if (!viewer || viewer.viewerMode === 'closed' || !activeRun) return null;
 
   const breadcrumbs = viewer.getBreadcrumbChain(activeRun.id);
   const statusText = runStatusLabel(activeRun.status);
+  const hasInlineGuardrails = !viewer.hideHitlActions && (
+    (activeRun.pendingInterrupts?.length ?? 0) > 0 ||
+    resolveInlineStaticPauseCards(activeRun, viewer.staticPause, viewer.staticPauseMessageId).length > 0
+  );
 
   return (
     <Box
@@ -228,50 +255,120 @@ export function TranscriptViewerPane(): ReactNode {
             </Collapse>
           </Box>
         )}
+
+        {activeRun.isPipeline && (
+          <PipelineViewerTabs
+            activeTab={activeTab}
+            onChangeTab={setActiveTab}
+            pipelineState={hydratedState.state ?? activeRun.pipelineState}
+            pipelineStateMeta={activeRun.pipelineStateMeta}
+          />
+        )}
       </Box>
 
       <Box sx={{ flex: 1, overflowY: 'auto', px: 2, py: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {activeRun.guardrailsCount > 0 && (
-          <Typography
-            variant="labelSmall"
-            sx={(theme: Theme) => ({
-              px: 1,
-              py: 0.5,
-              borderRadius: theme.vars.shape.radiusSm,
-              backgroundColor: theme.vars.palette.role.elevated,
-              border: `1px solid ${theme.vars.palette.role.border}`,
-              color: theme.vars.palette.role.textMuted,
-            })}
-          >
-            {t('features.chatMessages.guardrailsActive', 'Guardrails narrowed {{count}} tool grants for this run.', {
-              count: activeRun.guardrailsCount,
-            })}
-          </Typography>
-        )}
+        {activeRun.isPipeline && activeTab === 'state' ? (
+          <PipelineStateTree
+            state={hydratedState.state ?? {}}
+            writers={hydratedState.writers ?? activeRun.pipelineStateWriters}
+            stateMeta={activeRun.pipelineStateMeta}
+            isHydrating={hydratedState.isHydrating}
+          />
+        ) : (
+          <>
+            <PipelineViewerInlineGuardrails
+              activeRun={activeRun}
+              staticPause={viewer.staticPause}
+              staticPauseMessageId={viewer.staticPauseMessageId}
+              hideHitlActions={viewer.hideHitlActions}
+              onHitlResume={viewer.onHitlResume}
+            />
 
-        {activeRun.steps.length > 0 && (
-          <Box
-            data-testid="chat-transcript-steps-card"
-            sx={(theme: Theme) => ({
-              borderRadius: theme.vars.shape.radiusMd,
-              backgroundColor: theme.vars.palette.role.bg,
-              border: `1px solid ${theme.vars.palette.role.border}`,
-              overflow: 'hidden',
-            })}
-          >
-            {activeRun.steps.map((step) => (
-              <TranscriptStepRow
-                key={step.id}
-                step={step}
-                onInspect={setInspectedStep}
-                onOpenChild={viewer.openRun}
-              />
-            ))}
-          </Box>
+            {activeRun.guardrailsCount > 0 && !hasInlineGuardrails && (
+              <Typography
+                variant="labelSmall"
+                sx={(theme: Theme) => ({
+                  px: 1,
+                  py: 0.5,
+                  borderRadius: theme.vars.shape.radiusSm,
+                  backgroundColor: theme.vars.palette.role.elevated,
+                  border: `1px solid ${theme.vars.palette.role.border}`,
+                  color: theme.vars.palette.role.textMuted,
+                })}
+              >
+                {t('features.chatMessages.guardrailsActive', 'Guardrails narrowed {{count}} tool grants for this run.', {
+                  count: activeRun.guardrailsCount,
+                })}
+              </Typography>
+            )}
+
+            {hasVisibleTranscriptSteps(activeRun) && (
+              <Box
+                data-testid="chat-transcript-steps-card"
+                sx={(theme: Theme) => ({
+                  borderRadius: theme.vars.shape.radiusMd,
+                  backgroundColor: theme.vars.palette.role.bg,
+                  border: `1px solid ${theme.vars.palette.role.border}`,
+                  overflow: 'hidden',
+                })}
+              >
+                {(activeRun.isPipeline || activeRun.inPipelineSubtree) && activeRun.rawActions && activeRun.rawActions.length > 0 ? (
+                  <>
+                    <PipelineActionList
+                      actions={activeRun.rawActions}
+                      keyPrefix={`viewer-${activeRun.id}`}
+                      isStreaming={activeRun.status === 'running' || activeRun.status === 'stopping'}
+                      ownerRunName={activeRun.parentId ? activeRun.name : undefined}
+                      renderFallbackAction={(draft) => {
+                        const matched = draft.id
+                          ? activeRun.steps.find((s) => s.kind !== 'child_call' && s.id === draft.id)
+                          : undefined;
+                        return matched ? (
+                          <TranscriptStepRow
+                            key={matched.id}
+                            step={matched}
+                            onInspect={setInspectedStep}
+                            onOpenChild={viewer.openRun}
+                          />
+                        ) : null;
+                      }}
+                    />
+                    {activeRun.steps
+                      .filter((step) => step.kind === 'child_call')
+                      .map((step) => (
+                        <TranscriptStepRow
+                          key={step.id}
+                          step={step}
+                          onInspect={setInspectedStep}
+                          onOpenChild={viewer.openRun}
+                        />
+                      ))}
+                  </>
+                ) : (
+                  activeRun.steps.map((step) => (
+                    <TranscriptStepRow
+                      key={step.id}
+                      step={step}
+                      onInspect={setInspectedStep}
+                      onOpenChild={viewer.openRun}
+                    />
+                  ))
+                )}
+              </Box>
+            )}
+          </>
         )}
       </Box>
 
-      <TranscriptSteerFooter activeRun={activeRun} onSteerRun={viewer.onSteerRun} />
+      {activeRun.isPipeline || activeRun.inPipelineSubtree ? (
+        <PipelineControlStrip
+          activeRun={activeRun}
+          isStopping={viewer.isStopping}
+          onStopRun={viewer.hideHitlActions ? undefined : viewer.onStopRun}
+        />
+      ) : (
+        <TranscriptSteerFooter activeRun={activeRun} onSteerRun={viewer.onSteerRun} />
+      )}
 
       {inspectedStep && (
         <Suspense fallback={null}>

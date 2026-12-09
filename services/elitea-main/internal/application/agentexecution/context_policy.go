@@ -19,6 +19,26 @@ type CurrentContextPolicySource interface {
 	ContinuationContextPolicy(context.Context, int64, int64, string, string, string) (FrozenContextPolicy, error)
 }
 
+// CurrentContextPolicyWithUserSummarySource optionally returns the actor's
+// current Settings -> Memory default_summarization model alongside the resolved
+// strategy so retired conversation summary models fall back to the user's
+// preference first without an extra repository round trip.
+type CurrentContextPolicyWithUserSummarySource interface {
+	ContextStrategyWithUserSummary(context.Context, int64, int64, string) (contextsettings.Strategy, map[string]any, error)
+}
+
+// CurrentSummaryDefaultSource optionally reads the actor's current
+// Settings -> Memory default_summarization model for continuation revalidation.
+type CurrentSummaryDefaultSource interface {
+	DefaultSummaryLLMSettings(context.Context, int64) (map[string]any, error)
+}
+
+// CurrentSummaryModelRevalidator re-checks a frozen summary snapshot against
+// the current catalog during continuation/compaction.
+type CurrentSummaryModelRevalidator interface {
+	RevalidateSummaryModel(context.Context, int32, *runtimev1.SummaryModelSnapshotV1, map[string]any) (*runtimev1.SummaryModelSnapshotV1, error)
+}
+
 type FrozenContextPolicy struct {
 	TaskLLM      json.RawMessage
 	Settings     json.RawMessage
@@ -38,20 +58,32 @@ func (service *CurrentApplicationStartService) freezeVersionWithContext(
 ) (json.RawMessage, json.RawMessage, error) {
 	settings := json.RawMessage(`{}`)
 	if service.contextPolicy != nil {
-		strategy, err := service.contextPolicy.ContextStrategy(ctx, int64(request.ProjectID), int64(request.ActorUserID), conversationID)
+		var (
+			strategy           contextsettings.Strategy
+			userDefaultSummary map[string]any
+			err                error
+		)
+		if withSummary, ok := service.contextPolicy.(CurrentContextPolicyWithUserSummarySource); ok {
+			strategy, userDefaultSummary, err = withSummary.ContextStrategyWithUserSummary(
+				ctx, int64(request.ProjectID), int64(request.ActorUserID), conversationID,
+			)
+		} else {
+			strategy, err = service.contextPolicy.ContextStrategy(ctx, int64(request.ProjectID), int64(request.ActorUserID), conversationID)
+		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("resolve execution context policy: %w", err)
 		}
 		runtimeSettings, summary, fieldErr := strategy.Runtime()
 		if fieldErr != nil {
-			return nil, nil, unsupportedStartBecause("context policy validation", fieldErr)
+			return nil, nil, unsupportedStartBecause("context policy validation", UnsupportedStartRefused(RefusalInvalidContextPolicy))
 		}
 		runtimeSettings.SessionCompaction = versionSessionCompaction(request.VersionDetails)
 		settings, err = json.Marshal(runtimeSettings)
 		if err != nil {
-			return nil, nil, ErrUnsupportedCurrentAgentStart
+			return nil, nil, UnsupportedStartRefused(RefusalInvalidContextPolicy)
 		}
 		request.SummaryLLMSettings = summary
+		request.DefaultSummaryLLMSettings = userDefaultSummary
 	}
 	frozen, err := service.freezeAdmitted(ctx, request, applicationID)
 	return frozen, settings, err
@@ -87,6 +119,32 @@ func restoreContinuationContext(policy *FrozenContextPolicy, input *runtimev1.Ag
 	}
 }
 
+func (service *CurrentApplicationStartService) revalidateContinuationSummaryModel(
+	ctx context.Context, projectID, actorID int32, input *runtimev1.AgentExecutionInputV1,
+) error {
+	if input == nil || input.SummaryModel == nil || service == nil || service.freezer == nil {
+		return nil
+	}
+	revalidator, ok := service.freezer.(CurrentSummaryModelRevalidator)
+	if !ok {
+		return nil
+	}
+	var userDefault map[string]any
+	if source, hasDefaults := service.contextPolicy.(CurrentSummaryDefaultSource); hasDefaults {
+		var err error
+		userDefault, err = source.DefaultSummaryLLMSettings(ctx, int64(actorID))
+		if err != nil {
+			return fmt.Errorf("read user default summary model: %w", err)
+		}
+	}
+	revalidated, err := revalidator.RevalidateSummaryModel(ctx, projectID, input.SummaryModel, userDefault)
+	if err != nil {
+		return err
+	}
+	input.SummaryModel = revalidated
+	return nil
+}
+
 // Recover only model selection and generation settings. Resolve current authority again.
 func continuationAdhocSettings(policy *FrozenContextPolicy) (json.RawMessage, error) {
 	if policy == nil {
@@ -96,7 +154,7 @@ func continuationAdhocSettings(policy *FrozenContextPolicy) (json.RawMessage, er
 		Kwargs map[string]json.RawMessage `json:"kwargs"`
 	}
 	if json.Unmarshal(policy.TaskLLM, &runtime) != nil || len(runtime.Kwargs["model"]) == 0 {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
 	settings := map[string]json.RawMessage{"model_name": runtime.Kwargs["model"]}
 	for _, key := range []string{"model_project_id", "max_tokens", "reasoning_effort", "temperature"} {
@@ -106,7 +164,7 @@ func continuationAdhocSettings(policy *FrozenContextPolicy) (json.RawMessage, er
 	}
 	encoded, err := json.Marshal(settings)
 	if err != nil {
-		return nil, ErrUnsupportedCurrentAgentStart
+		return nil, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
 	if _, err = currentAdhocLLMSettings(encoded); err != nil {
 		return nil, err
@@ -114,17 +172,20 @@ func continuationAdhocSettings(policy *FrozenContextPolicy) (json.RawMessage, er
 	return encoded, nil
 }
 
-func validateContinuationModelSelection(selected, frozen json.RawMessage) error {
+func validateContinuationModelSelection(selected, frozen json.RawMessage, modelFallback bool) error {
+	if modelFallback {
+		return nil
+	}
 	var original map[string]json.RawMessage
 	var snapshot struct {
 		Settings map[string]json.RawMessage `json:"llm_settings"`
 	}
 	if json.Unmarshal(selected, &original) != nil || json.Unmarshal(frozen, &snapshot) != nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalContinuationMismatch)
 	}
 	for _, key := range []string{"model_name", "model_project_id"} {
 		if value, ok := original[key]; ok && !bytes.Equal(bytes.TrimSpace(value), bytes.TrimSpace(snapshot.Settings[key])) {
-			return ErrUnsupportedCurrentAgentStart
+			return UnsupportedStartRefused(RefusalContinuationMismatch)
 		}
 	}
 	return nil

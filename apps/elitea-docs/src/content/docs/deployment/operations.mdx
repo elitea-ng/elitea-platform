@@ -130,7 +130,7 @@ The `reason` values of the dropped counter:
 - `ingest_error`: a database failure lost a batch or a derived signal.
 - `closed`: a signal offered after shutdown began.
 - `shutdown_deadline`: still queued when the shutdown deadline passed.
-- `rejected_<reason>`: ingest refused the signal (`type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `key_missing`, `severity_overrides`).
+- `rejected_<reason>`: ingest refused the signal (`type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `key_missing`, `severity_overrides`, `project`, `category_disabled`, `store_disabled`). `store_disabled` counts the signals refused while `main.securitySignals.enabled` is `false` (see [The store switch](/deployment/configuration#the-store-switch)).
 - `field_<reason>`: a value removed from a signal that was still stored (`grammar`, `too_many`, `no_match`, `lookup_failed`, `untrusted_origin`).
 
 Wherever the Prometheus Operator API is available and something scrapes the port, the chart renders six alerts over these series: `EliteaSecuritySignalHighSeverity`, `EliteaSecuritySignalsDropped`, `EliteaSecuritySignalIngestLag`, `EliteaSecuritySignalsReconciled`, `EliteaAuthFailureBurst` (the rule `derived.authn_burst` fired) and `EliteaEgressRefusalSpike` (egress refusals above a threshold) (`main.securitySignalAlerts`). The LLM gateway has its own (see [LLM gateway security alerts](#llm-gateway-security-alerts)). Each links its section of the [Security signals runbook](/deployment/security-signals-runbook), which also lists the elitea-main counters named on this page that are not exported to Prometheus yet.

@@ -177,10 +177,11 @@ const (
 
 // Config is the boot configuration, read and validated.
 type Config struct {
-	// Enabled is the store switch. Read and validated, and the start-up
-	// digest (boot_digest.go, E0.15b #2641) raises platform.control_disabled
-	// (store_disabled) when it goes off between boots; nothing turns the
-	// store off yet: #3317 (StoreSwitchPending).
+	// Enabled is the store switch. False refuses every signal that is not
+	// a floor type at ingest (IngesterConfig.StoreDisabled, ReasonStoreDisabled),
+	// and the start-up digest (boot_digest.go, E0.15b #2641) raises
+	// platform.control_disabled (store_disabled) when it goes off between
+	// boots.
 	Enabled bool
 	// EnabledCategories are the boot default of the section key
 	// enabled_categories, sorted, platform included.
@@ -208,11 +209,6 @@ type Config struct {
 	WindowSweepInterval time.Duration
 	WindowSweepGrace    time.Duration
 }
-
-// StoreSwitchPending names the issue that applies the store switch: nothing
-// does yet, so false still records every signal. The start-up digest of
-// E0.15b (#2641) sees it change and raises store_disabled.
-const StoreSwitchPending = "#3317"
 
 // DefaultConfig is the boot configuration with nothing set.
 func DefaultConfig() Config {

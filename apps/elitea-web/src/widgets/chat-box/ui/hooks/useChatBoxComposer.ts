@@ -8,7 +8,7 @@
  * The hooks run in the order `ChatBox` called them before the split.
  */
 import type { ComponentRef, Ref, RefObject } from 'react';
-import { useCallback, useImperativeHandle } from 'react';
+import { useCallback, useImperativeHandle, useState } from 'react';
 
 import type { NewChatInput } from '@/features/chat-input';
 import { useChatSteering, type ChatMessage, type ChatSteeringModel, type useDeleteMessageAlert } from '@/features/chat-messages';
@@ -46,6 +46,8 @@ interface UseChatBoxComposerParams {
   readonly participants: readonly unknown[] | undefined;
   readonly isAgentsPage: boolean | undefined;
   readonly isStreaming: boolean;
+  readonly isStopping?: boolean | undefined;
+  readonly isPipelineTarget?: boolean | undefined;
   readonly projectId: string | number | undefined;
   readonly conversationId: string | number | undefined;
   readonly conversationUuid: string | undefined;
@@ -54,6 +56,7 @@ interface UseChatBoxComposerParams {
   readonly onConversationCreated: UseChatBoxActionsParams['onConversationCreated'];
   readonly onSkillsUnavailable: (message: string) => void;
   readonly send: Pick<UseChatBoxSendResult, 'continueStreamedExecution' | 'reattachStreamedExecution' | 'stopStreamedExecution' | 'streamTarget'>;
+  readonly stopTask?: ((vars: { readonly projectId: string | number; readonly messageGroupUuid: string }) => Promise<unknown>) | undefined;
   readonly unattended: Pick<ChatBoxUnattended, 'wire'>;
 }
 
@@ -69,10 +72,15 @@ export interface ChatBoxComposerModel {
   readonly stopGeneration: () => void;
   /** The composer's Stop, and Esc Esc anywhere on the page: the leftovers of the turn are offered, not sent. */
   readonly stopTurn: () => void;
+  /** Combined live + paused-stop progress flag. */
+  readonly isStopping: boolean;
+  /** Stops active turn or falls back to `stopChatTask` for a detached paused run. */
+  readonly stopRun: (messageId?: string) => void;
 }
 
 export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxComposerModel {
-  const { ref, chatInputRef, hidden, state, data, handlers, messages, isStreaming, projectId, conversationUuid, editorTest, send } = params;
+  const { ref, chatInputRef, hidden, state, data, handlers, messages, isStreaming, isStopping = false, isPipelineTarget = false, projectId, conversationUuid, editorTest, send, stopTask } = params;
+  const [isStoppingPaused, setIsStoppingPaused] = useState(false);
   // "@" mention -> send-to-user/everyone routing, "~" skill selection, + "@"/"#" agents (ADR-0050 7c)
   const mentions = useChatBoxMentions({
     state,
@@ -132,11 +140,16 @@ export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxCom
   const stopGeneration = useCallback(() => {
     stopChatGeneration(stopStreamRef.current, () => streamingRef.current.stopStreaming(), editorTest);
   }, [stopStreamRef, streamingRef, editorTest]);
-  // Contract 1.27: a send while the owned cloud turn runs STEERS it; a refusal or a leftover goes through the A17 queue.
+  // Contract 1.27: a send while the owned cloud turn runs STEERS it (never mid-flight for pipelines); a refusal or a leftover goes through the A17 queue.
+  const { streamTarget: baseStreamTarget } = send;
+  const steeringTarget = useCallback(
+    () => (isPipelineTarget ? null : baseStreamTarget()),
+    [isPipelineTarget, baseStreamTarget],
+  );
   const steering = useChatSteering({
     conversationKey: queueKey,
     isStreaming,
-    streamTarget: send.streamTarget,
+    streamTarget: steeringTarget,
     send: queued.onSend,
     queueAfterTurn: queued.enqueue,
     answerFailed: (id) => messages.some((m) => m.id === id && (Boolean(m.exception) || m.failureCode !== undefined)),
@@ -154,12 +167,21 @@ export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxCom
     // ADR-0050 7c: Main starts later floor turns itself
     granted: () => params.unattended.wire() !== undefined || mentions.addressableAgents.length >= 2,
   });
-  const stopTurn = (): void => {
+  const stopTurn = useCallback((): void => {
     chainFollow.cancel();
     steering.onStop();
     stopGeneration();
-  };
-  useDoubleEscape(isStreaming && !hidden, stopTurn);
+  }, [chainFollow, steering, stopGeneration]);
+  const stopRun = useCallback((targetMessageId?: string): void => {
+    if (isStreaming || !targetMessageId || projectId === undefined || !stopTask) {
+      stopTurn();
+      return;
+    }
+    setIsStoppingPaused(true);
+    void stopTask({ projectId, messageGroupUuid: targetMessageId }).catch(() => undefined).finally(() => setIsStoppingPaused(false));
+  }, [isStreaming, projectId, stopTask, stopTurn]);
+  const effectiveStopping = Boolean(isStopping || isStoppingPaused);
+  useDoubleEscape(isStreaming && !effectiveStopping && !hidden, stopTurn);
   // MUST target the host `ref`, never `chatInputRef` — see `ChatBox.types.ts`.
   useImperativeHandle(ref, () => ({
     onClear: () => {
@@ -171,5 +193,5 @@ export function useChatBoxComposer(params: UseChatBoxComposerParams): ChatBoxCom
     stopAll: stopGeneration,
   }), [handleClearRef, stopGeneration, chatInputRef]);
 
-  return { mentions, actions, staticPause, queued, steering, queueKey, stopGeneration, stopTurn };
+  return { mentions, actions, staticPause, queued, steering, queueKey, stopGeneration, stopTurn, isStopping: effectiveStopping, stopRun };
 }

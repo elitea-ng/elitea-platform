@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"time"
 
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/idlecompaction"
 )
@@ -52,11 +54,14 @@ type IdleCompactionStore interface {
 // ADMITTED with the job, under the row lock, behind the idempotency key
 // idle-compaction/{source}.
 type IdleCompactionAdmitter struct {
-	store    IdleCompactionStore
-	submit   FanoutWakeSubmitter
-	logger   *slog.Logger
-	interval time.Duration
-	kick     chan struct{}
+	store           IdleCompactionStore
+	submit          FanoutWakeSubmitter
+	logger          *slog.Logger
+	interval        time.Duration
+	kick            chan struct{}
+	catalog         CurrentAgentModelCatalog
+	publicProjectID int32
+	userDefaults    CurrentSummaryDefaultSource
 }
 
 func NewIdleCompactionAdmitter(store IdleCompactionStore, submit FanoutWakeSubmitter, logger *slog.Logger) (*IdleCompactionAdmitter, error) {
@@ -65,6 +70,23 @@ func NewIdleCompactionAdmitter(store IdleCompactionStore, submit FanoutWakeSubmi
 	}
 	return &IdleCompactionAdmitter{store: store, submit: submit, logger: logger,
 		interval: IdleCompactionSweepInterval, kick: make(chan struct{}, 1)}, nil
+}
+
+// WithSummaryRevalidation attaches catalog and user-preference sources so idle
+// compaction admission revalidates frozen summary models against live authorized
+// models before submitting to the worker.
+func (a *IdleCompactionAdmitter) WithSummaryRevalidation(
+	catalog CurrentAgentModelCatalog,
+	publicProjectID int32,
+	userDefaults CurrentSummaryDefaultSource,
+) *IdleCompactionAdmitter {
+	if a == nil {
+		return nil
+	}
+	a.catalog = catalog
+	a.publicProjectID = publicProjectID
+	a.userDefaults = userDefaults
+	return a
 }
 
 // Kick asks for a pass now. It never blocks; kicks coalesce.
@@ -155,6 +177,9 @@ func (a *IdleCompactionAdmitter) Sweep(ctx context.Context) (int, error) {
 }
 
 func (a *IdleCompactionAdmitter) admit(ctx context.Context, target IdleCompactionTarget) (executionapp.AdmissionOutcome, error) {
+	if err := a.populateSummaryRevalidation(ctx, &target); err != nil {
+		return executionapp.AdmissionOutcome{}, err
+	}
 	input, err := IdleCompactionInput(target)
 	if err != nil {
 		return executionapp.AdmissionOutcome{}, err
@@ -177,6 +202,34 @@ func (a *IdleCompactionAdmitter) admit(ctx context.Context, target IdleCompactio
 		Release:       turn.Release.Clone(),
 		TriggerOrigin: target.TriggerOrigin,
 	})
+}
+
+func (a *IdleCompactionAdmitter) populateSummaryRevalidation(ctx context.Context, target *IdleCompactionTarget) error {
+	if a == nil || target == nil || a.catalog == nil || target.ModelCatalog != nil {
+		return nil
+	}
+	if target.Turn.ProjectID <= 0 || target.Turn.ProjectID > math.MaxInt32 {
+		return nil
+	}
+	catalog, err := a.catalog.Get(ctx, configurationapp.CurrentModelCatalogQuery{
+		Section:         configurationapp.CurrentModelSectionLLM,
+		ProjectID:       int32(target.Turn.ProjectID),
+		PublicProjectID: a.publicProjectID,
+		IncludeShared:   true,
+	})
+	if err != nil {
+		return err
+	}
+	target.ModelCatalog = &catalog
+	target.PublicProjectID = a.publicProjectID
+	if a.userDefaults != nil && target.UserDefaultSummary == nil && target.Turn.ActorUserID > 0 {
+		userDefaults, err := a.userDefaults.DefaultSummaryLLMSettings(ctx, target.Turn.ActorUserID)
+		if err != nil {
+			return err
+		}
+		target.UserDefaultSummary = userDefaults
+	}
+	return nil
 }
 
 // deferCheck keeps a transiently refused row QUEUED and gives its attempt
