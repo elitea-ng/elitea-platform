@@ -99,7 +99,7 @@ Four types make break-glass access visible in the signal ledger (ADR-0059 decisi
 | `access.authn_throttled` | Sign-in attempt limiter refused an attempt | `throttled` | `medium` | no |
 | `access.authz_denied` | Authorization refused a request | `rejected` | `low` | no |
 | `access.credential_denied` | Governed credential decision was a deny | `rejected` | `medium` | no |
-| `access.cross_tenant` | Request for a project or entity outside the caller's reach was refused | `rejected` | `medium` | no |
+| `access.cross_tenant` | Request for a project or entity outside the caller's reach was refused: a project route of a project the caller is not a member of, a project selector or a project-bound token naming another project, or a conversation uuid of another project on a conversation route or a chat attachment route (answered 404 like an unknown id; the attachment is named by its conversation, `entity:conversation:<uuid>`, and the stored `api` is the attachment route). Stored in the partition of the project that was reached, with the caller as a surrogate ([Cross-tenant refusals](/admin/enterprise-controls/audit-evidence-and-retention#cross-tenant-refusals-accesscross_tenant)) | `rejected` | `medium` | no |
 | `access.delegation_refused` | Delegation or remote agent assertion refused | `rejected` | `medium` | no |
 | `access.escalation_refused` | Role policy refused a role or permission change | `rejected` | `high` (refusal_code `role_self_escalation`); `high` (refusal_code `role_permission_reserved`); `high` (refusal_code `role_self_assignment`); `medium` (any other refusal_code) | no |
 | `access.admin_local_signin` | Administrator signed in with Form while an identity provider is enabled | `observed` | `high` (rating `default`) | no |
