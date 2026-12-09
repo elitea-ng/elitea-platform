@@ -18,12 +18,12 @@ Above the category's list of existing items, select **Create new**. The same inl
 Enter the required fields (an agent needs a name and description; other entity types have their own minimums) and save.
 </Step>
 <Step title="It's attached automatically">
-Saving creates the entity and attaches it to the current conversation as a participant — the same as picking an existing one from the list. It shows up in the **Participants** panel right away.
+Saving creates the entity and attaches it to the current conversation as a participant — the same as picking an existing one from the list. A new agent or pipeline also becomes the **active participant**, so your next message goes to it; the participant that was active before stays in the conversation. It shows up in the **Participants** panel right away. In a conversation that already has messages, an agent first asks **Share history from**, as a picked one does.
 </Step>
 </Steps>
 
 <Note>
-The automatic attach needs a conversation that already exists. From a brand-new, not-yet-sent chat, the entity is still created, but it is only attached once that first message creates the conversation.
+From a brand-new, not-yet-sent chat, saving creates the conversation first (once), then attaches the new agent or pipeline to it and makes it active, so the chat opens on it.
 </Note>
 
 ## Edit an existing participant

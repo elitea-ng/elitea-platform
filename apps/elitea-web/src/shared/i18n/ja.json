@@ -5062,5 +5062,9 @@
   "chat.presence.working": "作業中",
   "features.chatMessages.ranOutsideSandbox": "サンドボックス外で実行",
   "chat.participants.model": "このスレッドのモデル…",
-  "chat.participants.modelBadge": "このスレッドのモデル: {{model}}"
+  "chat.participants.modelBadge": "このスレッドのモデル: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "エージェント & パイプラインビルダー",
+  "skills.try.noModel": "このプロジェクトで利用できるモデルがないため、チャットは開始されませんでした。管理者にこのプロジェクトへモデルを共有するよう依頼してから、もう一度お試しください。",
+  "widgets.contextBudget.edit.newConversationsHelp": "この設定で変わるのは新しい会話の既定値だけです。この会話と既存のすべての会話は、作成時のウィンドウをそのまま使います。",
+  "widgets.contextBudget.editDefaultTooltip": "新しい会話の既定値を編集"
 }

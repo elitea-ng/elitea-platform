@@ -5062,5 +5062,9 @@
   "chat.presence.working": "در حال کار",
   "features.chatMessages.ranOutsideSandbox": "خارج از محیط ایزوله اجرا شد",
   "chat.participants.model": "مدل در این رشته…",
-  "chat.participants.modelBadge": "مدل در این رشته: {{model}}"
+  "chat.participants.modelBadge": "مدل در این رشته: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "سازنده عامل و پایپ‌لاین",
+  "skills.try.noModel": "هیچ مدلی در این پروژه در دسترس نیست، بنابراین گفتگو شروع نشد. از یک مدیر بخواهید مدلی را با این پروژه به اشتراک بگذارد، سپس دوباره تلاش کنید.",
+  "widgets.contextBudget.edit.newConversationsHelp": "این تغییر فقط پیش‌فرض شما را برای گفتگوهای جدید تغییر می‌دهد. این گفتگو و همهٔ گفتگوهای موجود شما، پنجره‌ای را که با آن ساخته شده‌اند نگه می‌دارند.",
+  "widgets.contextBudget.editDefaultTooltip": "ویرایش پیش‌فرض برای گفتگوهای جدید"
 }

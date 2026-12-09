@@ -5062,5 +5062,9 @@
   "chat.presence.working": "Travaille",
   "features.chatMessages.ranOutsideSandbox": "Exécuté hors du bac à sable",
   "chat.participants.model": "Modèle dans ce fil…",
-  "chat.participants.modelBadge": "Modèle dans ce fil : {{model}}"
+  "chat.participants.modelBadge": "Modèle dans ce fil : {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "Générateur d’agents et de pipelines",
+  "skills.try.noModel": "Aucun modèle n’est disponible dans ce projet, la conversation n’a donc pas été lancée. Demandez à un administrateur de partager un modèle avec ce projet, puis réessayez.",
+  "widgets.contextBudget.edit.newConversationsHelp": "Cela modifie votre valeur par défaut pour les nouvelles conversations seulement. Cette conversation, et toutes celles que vous avez déjà, conservent la fenêtre avec laquelle elles ont été créées.",
+  "widgets.contextBudget.editDefaultTooltip": "Modifier la valeur par défaut des nouvelles conversations"
 }

@@ -5062,5 +5062,9 @@
   "chat.presence.working": "Trabajando",
   "features.chatMessages.ranOutsideSandbox": "Se ejecutó fuera del entorno aislado",
   "chat.participants.model": "Modelo en este hilo…",
-  "chat.participants.modelBadge": "Modelo en este hilo: {{model}}"
+  "chat.participants.modelBadge": "Modelo en este hilo: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "Generador de agentes y pipelines",
+  "skills.try.noModel": "No hay ningún modelo disponible en este proyecto, así que el chat no se inició. Pide a un administrador que comparta un modelo con este proyecto y vuelve a intentarlo.",
+  "widgets.contextBudget.edit.newConversationsHelp": "Esto cambia tu valor predeterminado solo para las conversaciones nuevas. Esta conversación, y todas las que ya tienes, conservan la ventana con la que se crearon.",
+  "widgets.contextBudget.editDefaultTooltip": "Editar el valor predeterminado para conversaciones nuevas"
 }

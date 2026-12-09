@@ -8609,5 +8609,9 @@
   "features.chatMessages.pipelineStateTruncated": "truncated",
   "features.chatMessages.printerPausedForReply": "Paused for reply",
   "features.chatMessages.printerPrefix": "Printer:",
-  "features.chatMessages.printerPrinted": "Printed"
+  "features.chatMessages.printerPrinted": "Printed",
+  "features.agents.internalTools.internalMcpTitle": "Agent & Pipeline Builder",
+  "skills.try.noModel": "No model is available in this project, so the chat was not started. Ask an administrator to share a model with this project, then try again.",
+  "widgets.contextBudget.edit.newConversationsHelp": "This changes your default for new conversations only. This conversation, and every conversation you already have, keeps the window it was created with.",
+  "widgets.contextBudget.editDefaultTooltip": "Edit the default for new conversations"
 }

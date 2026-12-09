@@ -5062,5 +5062,9 @@
   "chat.presence.working": "Trabalhando",
   "features.chatMessages.ranOutsideSandbox": "Executado fora do sandbox",
   "chat.participants.model": "Modelo nesta conversa…",
-  "chat.participants.modelBadge": "Modelo nesta conversa: {{model}}"
+  "chat.participants.modelBadge": "Modelo nesta conversa: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "Construtor de agentes e pipelines",
+  "skills.try.noModel": "Nenhum modelo está disponível neste projeto, então o chat não foi iniciado. Peça a um administrador para compartilhar um modelo com este projeto e tente novamente.",
+  "widgets.contextBudget.edit.newConversationsHelp": "Isso altera seu padrão apenas para novas conversas. Esta conversa, e todas as que você já tem, mantêm a janela com que foram criadas.",
+  "widgets.contextBudget.editDefaultTooltip": "Editar o padrão para novas conversas"
 }

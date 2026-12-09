@@ -5062,5 +5062,9 @@
   "chat.presence.working": "Pracuje",
   "features.chatMessages.ranOutsideSandbox": "Uruchomiono poza piaskownicą",
   "chat.participants.model": "Model w tym wątku…",
-  "chat.participants.modelBadge": "Model w tym wątku: {{model}}"
+  "chat.participants.modelBadge": "Model w tym wątku: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "Kreator agentów i pipeline",
+  "skills.try.noModel": "W tym projekcie nie ma dostępnego modelu, więc czat nie został rozpoczęty. Poproś administratora o udostępnienie modelu temu projektowi, a następnie spróbuj ponownie.",
+  "widgets.contextBudget.edit.newConversationsHelp": "To zmienia ustawienie domyślne tylko dla nowych rozmów. Ta rozmowa i wszystkie istniejące rozmowy zachowują okno, z którym zostały utworzone.",
+  "widgets.contextBudget.editDefaultTooltip": "Edytuj ustawienie domyślne dla nowych rozmów"
 }

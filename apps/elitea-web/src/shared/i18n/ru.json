@@ -5062,5 +5062,9 @@
   "chat.presence.working": "Работает",
   "features.chatMessages.ranOutsideSandbox": "Выполнено вне песочницы",
   "chat.participants.model": "Модель в этом треде…",
-  "chat.participants.modelBadge": "Модель в этом треде: {{model}}"
+  "chat.participants.modelBadge": "Модель в этом треде: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "Конструктор агентов и пайплайнов",
+  "skills.try.noModel": "В этом проекте нет доступной модели, поэтому чат не был запущен. Попросите администратора предоставить модель этому проекту и повторите попытку.",
+  "widgets.contextBudget.edit.newConversationsHelp": "Это меняет значение по умолчанию только для новых бесед. Эта беседа и все уже существующие сохраняют окно, с которым были созданы.",
+  "widgets.contextBudget.editDefaultTooltip": "Изменить значение по умолчанию для новых бесед"
 }

@@ -5062,5 +5062,9 @@
   "chat.presence.working": "يعمل",
   "features.chatMessages.ranOutsideSandbox": "شُغّل خارج بيئة العزل",
   "chat.participants.model": "النموذج في هذه المحادثة…",
-  "chat.participants.modelBadge": "النموذج في هذه المحادثة: {{model}}"
+  "chat.participants.modelBadge": "النموذج في هذه المحادثة: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "منشئ الوكلاء وpipelines",
+  "skills.try.noModel": "لا يتوفر أي نموذج في هذا المشروع، لذلك لم تبدأ المحادثة. اطلب من المسؤول مشاركة نموذج مع هذا المشروع، ثم حاول مرة أخرى.",
+  "widgets.contextBudget.edit.newConversationsHelp": "يغيّر هذا الإعداد الافتراضي للمحادثات الجديدة فقط. تحتفظ هذه المحادثة، وكل محادثة لديك بالفعل، بالنافذة التي أُنشئت بها.",
+  "widgets.contextBudget.editDefaultTooltip": "تعديل الإعداد الافتراضي للمحادثات الجديدة"
 }

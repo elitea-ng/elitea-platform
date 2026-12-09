@@ -5062,5 +5062,9 @@
   "chat.presence.working": "작업 중",
   "features.chatMessages.ranOutsideSandbox": "샌드박스 밖에서 실행됨",
   "chat.participants.model": "이 스레드의 모델…",
-  "chat.participants.modelBadge": "이 스레드의 모델: {{model}}"
+  "chat.participants.modelBadge": "이 스레드의 모델: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "에이전트 및 파이프라인 빌더",
+  "skills.try.noModel": "이 프로젝트에서 사용할 수 있는 모델이 없어 채팅을 시작하지 않았습니다. 관리자에게 이 프로젝트에 모델을 공유해 달라고 요청한 뒤 다시 시도하세요.",
+  "widgets.contextBudget.edit.newConversationsHelp": "이 설정은 새 대화의 기본값만 바꿉니다. 이 대화와 이미 있는 모든 대화는 생성될 때의 창을 유지합니다.",
+  "widgets.contextBudget.editDefaultTooltip": "새 대화의 기본값 편집"
 }

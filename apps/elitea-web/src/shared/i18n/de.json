@@ -5062,5 +5062,9 @@
   "chat.presence.working": "Arbeitet",
   "features.chatMessages.ranOutsideSandbox": "Außerhalb der Sandbox ausgeführt",
   "chat.participants.model": "Modell in diesem Thread…",
-  "chat.participants.modelBadge": "Modell in diesem Thread: {{model}}"
+  "chat.participants.modelBadge": "Modell in diesem Thread: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "Agent- und Pipeline-Builder",
+  "skills.try.noModel": "In diesem Projekt ist kein Modell verfügbar, daher wurde der Chat nicht gestartet. Bitten Sie einen Administrator, ein Modell für dieses Projekt freizugeben, und versuchen Sie es dann erneut.",
+  "widgets.contextBudget.edit.newConversationsHelp": "Dies ändert Ihren Standard nur für neue Unterhaltungen. Diese Unterhaltung und alle bestehenden Unterhaltungen behalten das Fenster, mit dem sie erstellt wurden.",
+  "widgets.contextBudget.editDefaultTooltip": "Standard für neue Unterhaltungen bearbeiten"
 }

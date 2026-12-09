@@ -5062,5 +5062,9 @@
   "chat.presence.working": "Bezig",
   "features.chatMessages.ranOutsideSandbox": "Buiten de sandbox uitgevoerd",
   "chat.participants.model": "Model in deze thread…",
-  "chat.participants.modelBadge": "Model in deze thread: {{model}}"
+  "chat.participants.modelBadge": "Model in deze thread: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "Agent- en pipelinebouwer",
+  "skills.try.noModel": "Er is geen model beschikbaar in dit project, dus de chat is niet gestart. Vraag een beheerder een model met dit project te delen en probeer het daarna opnieuw.",
+  "widgets.contextBudget.edit.newConversationsHelp": "Dit wijzigt je standaard alleen voor nieuwe gesprekken. Dit gesprek, en elk gesprek dat je al hebt, behoudt het venster waarmee het is gemaakt.",
+  "widgets.contextBudget.editDefaultTooltip": "Standaard voor nieuwe gesprekken bewerken"
 }

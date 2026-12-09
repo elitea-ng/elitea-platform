@@ -5062,5 +5062,9 @@
   "chat.presence.working": "עובד",
   "features.chatMessages.ranOutsideSandbox": "הורץ מחוץ לארגז החול",
   "chat.participants.model": "המודל בשרשור הזה…",
-  "chat.participants.modelBadge": "המודל בשרשור הזה: {{model}}"
+  "chat.participants.modelBadge": "המודל בשרשור הזה: {{model}}",
+  "features.agents.internalTools.internalMcpTitle": "בונה סוכנים ו-pipelines",
+  "skills.try.noModel": "אין מודל זמין בפרויקט הזה, ולכן הצ׳אט לא התחיל. בקשו ממנהל לשתף מודל עם הפרויקט הזה, ואז נסו שוב.",
+  "widgets.contextBudget.edit.newConversationsHelp": "שינוי זה משנה את ברירת המחדל שלכם לשיחות חדשות בלבד. השיחה הזו, וכל שיחה שכבר קיימת אצלכם, שומרות את החלון שאיתו נוצרו.",
+  "widgets.contextBudget.editDefaultTooltip": "עריכת ברירת המחדל לשיחות חדשות"
 }

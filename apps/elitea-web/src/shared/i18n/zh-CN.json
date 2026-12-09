@@ -5062,5 +5062,9 @@
   "chat.presence.working": "正在工作",
   "features.chatMessages.ranOutsideSandbox": "在沙盒外运行",
   "chat.participants.model": "此会话中的模型…",
-  "chat.participants.modelBadge": "此会话中的模型：{{model}}"
+  "chat.participants.modelBadge": "此会话中的模型：{{model}}",
+  "features.agents.internalTools.internalMcpTitle": "智能体与流水线构建器",
+  "skills.try.noModel": "此项目中没有可用的模型，因此未开始聊天。请让管理员向此项目共享一个模型，然后重试。",
+  "widgets.contextBudget.edit.newConversationsHelp": "此设置只更改新对话的默认值。此对话以及你已有的所有对话都保留其创建时的窗口。",
+  "widgets.contextBudget.editDefaultTooltip": "编辑新对话的默认值"
 }

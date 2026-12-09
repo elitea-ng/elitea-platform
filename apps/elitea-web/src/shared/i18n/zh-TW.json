@@ -5062,5 +5062,9 @@
   "chat.presence.working": "正在工作",
   "features.chatMessages.ranOutsideSandbox": "在沙箱外執行",
   "chat.participants.model": "此對話串中的模型…",
-  "chat.participants.modelBadge": "此對話串中的模型：{{model}}"
+  "chat.participants.modelBadge": "此對話串中的模型：{{model}}",
+  "features.agents.internalTools.internalMcpTitle": "代理與管線構建器",
+  "skills.try.noModel": "此專案中沒有可用的模型，因此未開始聊天。請管理員與此專案共用一個模型，然後再試一次。",
+  "widgets.contextBudget.edit.newConversationsHelp": "此設定只會變更新對話的預設值。此對話以及你已有的所有對話，都會保留建立時的視窗。",
+  "widgets.contextBudget.editDefaultTooltip": "編輯新對話的預設值"
 }
