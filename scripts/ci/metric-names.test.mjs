@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { exportedFamilies, metricNames, parseNameList, sampleNames, unknownMetrics } from './metric-names.mjs';
+import { exportedFamilies, gatewaySourceNames, metricNames, parseNameList, sampleNames, unknownMetrics } from './metric-names.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./metric-names.mjs', import.meta.url));
 
@@ -43,6 +43,29 @@ test('exportedFamilies reads Main, the worker, the gateway and the external fami
   }
   assert.ok(f.get('db_pool_total_connections')?.has('main') && f.get('db_pool_total_connections')?.has('worker'), 'a name two services serve keeps both');
   assert.equal(f.get('certmanager_certificate_expiration_timestamp_seconds')?.get('external')?.type, 'gauge');
+  assert.equal(f.get('gateway_first_token_seconds')?.get('gateway')?.type, 'histogram');
+  assert.equal(f.get('up')?.get('external')?.type, 'gauge');
+});
+
+test('gatewaySourceNames reads families and metric constants, not other gateway_ strings', () => {
+  const src = [
+    'var fams = []Family{{',
+    '\t\tName: "gateway_requests_total", Kind: "counter",',
+    '}}',
+    'const metricRateLimitRules = "gateway_rate_limit_rules"',
+    'const (',
+    '\tMetricRealtimeTurnsBilled = "gateway_realtime_turns_billed_total"',
+    ')',
+    'if origin == "gateway_origin" {',
+    '\tlog.Info("x", "gateway_signing", true)',
+    '\tkey := "gateway_key"',
+    '}',
+  ].join('\n');
+  assert.deepEqual(Object.fromEntries(gatewaySourceNames(src)), {
+    gateway_requests_total: { type: 'counter' },
+    gateway_rate_limit_rules: { type: undefined },
+    gateway_realtime_turns_billed_total: { type: undefined },
+  });
 });
 
 test('sampleNames expands a histogram and keeps a counter as it is', () => {

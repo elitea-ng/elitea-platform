@@ -66,7 +66,7 @@ The agent worker's own replica count stays correct at `>1` — the database enfo
 
 ## Grafana dashboards
 
-The chart ships Grafana dashboards as ConfigMaps labelled `grafana_dashboard: "1"`. A Grafana **dashboard sidecar** (for example the `sidecar.dashboards` of the Grafana Helm chart, or of kube-prometheus-stack) picks them up by that label; the chart never installs Grafana. Without a sidecar nothing reads the ConfigMaps, so they are **off by default**. They need no Prometheus Operator API. Each dashboard has a `datasource` variable (pick your Prometheus) and a `namespace` regex variable.
+The chart ships Grafana dashboards as ConfigMaps labelled `grafana_dashboard: "1"`. A Grafana **dashboard sidecar** (for example the `sidecar.dashboards` of the Grafana Helm chart, or of kube-prometheus-stack) picks them up by that label; the chart never installs Grafana. Without a sidecar nothing reads the ConfigMaps, so they are **off by default**. They need no Prometheus Operator API. Each dashboard has a `datasource` variable (pick your Prometheus) and a `namespace` regex variable. The panels select on the target labels the Prometheus Operator adds (`namespace`, and `container="elitea-main"` for elitea-main's HTTP panels, because other Go servers export the same families); a Prometheus that scrapes without those labels shows those panels empty.
 
 | Dashboard | File | Switch | What it charts |
 | --- | --- | --- | --- |
@@ -102,19 +102,21 @@ Turn them off with `main.safetyAlerts.podMonitor.enabled` and `main.safetyAlerts
 
 ## Availability and latency alerts
 
-Wherever the Prometheus Operator API is available and the monitoring switch is on, the chart renders the PrometheusRule `elitea-availability-alerts` (`monitoring.alerts`, on by default) with the operational alerts: `EliteaApiAvailabilityBurn` (critical), `EliteaApiLatencyBurn`, `EliteaRunFailureRate`, `EliteaCommandQueuePending`, `EliteaCommandQueueWait`, `EliteaProviderErrorRate`, `EliteaGatewayServerErrors` and, only with `monitoring.alerts.certificateExpiry.enabled: true`, `EliteaCertificateExpiringSoon` (all warning). Each rule renders only while its source is scraped: elitea-main's metrics port for the API rules, the worker's for run failures and the queue wait, the NATS exporter for pending commands, the LLM gateway for provider errors. The certificate rule reads cert-manager's controller metrics, which this chart does not scrape; scrape them first.
+Wherever the Prometheus Operator API is available and the monitoring switch is on, the chart renders the PrometheusRule `elitea-availability-alerts` (`monitoring.alerts`, on by default) with the operational alerts: `EliteaApiAvailabilityBurn` and `EliteaApiDown` (critical), `EliteaApiLatencyBurn`, `EliteaRunFailureRate`, `EliteaCommandQueuePending`, `EliteaCommandQueueWait`, `EliteaProviderErrorRate`, `EliteaGatewayServerErrors` and, only with `monitoring.alerts.certificateExpiry.enabled: true`, `EliteaCertificateExpiringSoon` (all warning). Each rule renders only while its source is scraped: elitea-main's metrics port for the API rules, the worker's for run failures and the queue wait, the NATS exporter for pending commands, the LLM gateway for provider errors. The certificate rule reads cert-manager's controller metrics, which this chart does not scrape; scrape them first.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `monitoring.alerts.enabled` | `true` | All of the rules. |
 | `monitoring.alerts.labels` | `{}` | Labels on the PrometheusRule (your rule selector). |
 | `monitoring.alerts.runbookUrl` | `""` | The runbook page; empty is `global.publicUrl` + `/docs/deployment/operations-alerts-runbook/`. |
-| `monitoring.alerts.availability` | objective `0.995`, burnRate `14.4`, longWindow `1h`, shortWindow `5m` | Fires when the 5xx share is above `burnRate × (1 − objective)` in both windows. |
-| `monitoring.alerts.latency` | objective `0.99`, thresholdSeconds `1`, burnRate `14.4`, longWindow `1h`, shortWindow `5m`, excludeRoutes `.*(events\|stream\|sse\|mcp\|predict).*` | Fires when the share slower than `thresholdSeconds` (a bucket bound of the duration histogram) is above `burnRate × (1 − objective)` in both windows. |
+| `monitoring.alerts.availability` | objective `0.995`, burnRate `14.4`, longWindow `1h`, shortWindow `5m` | Fires when the 5xx share is above `burnRate × (1 − objective)` in both windows. With it, `EliteaApiDown` fires when no elitea-main metrics target is up for 5 minutes. |
+| `monitoring.alerts.latency` | objective `0.99`, thresholdSeconds `1`, burnRate `14.4`, longWindow `1h`, shortWindow `5m`, excludeRoutes `.*/(([a-z0-9]+_)*(events\|stream\|sse\|predict)(_[a-z0-9]+)*\|mcp)(/.*)?` | Fires when the share slower than `thresholdSeconds` (a bucket bound of the duration histogram) is above `burnRate × (1 − objective)` in both windows. `excludeRoutes` is matched against the whole route pattern; the default leaves out whole path segments (`events`, `*_stream`, `predict*`, `mcp`), so a route such as `assets` or `marketplace_upstream` still counts. |
 | `monitoring.alerts.runFailures` | ratio `0.2`, minRuns `10`, window `15m` | Failed and timed-out runs. |
 | `monitoring.alerts.queueLag` | pendingMessages `100`, waitSeconds `60`, window `10m`, for `10m`, exporterScrapedExternally `false` | Commands no worker took; the p95 wait to claim. |
 | `monitoring.alerts.providerErrors` | ratio `0.2`, minRequests `20`, window `10m` | Per provider, and the gateway's 5xx share of inference requests. |
 | `monitoring.alerts.certificateExpiry` | enabled `false`, days `7`, matchers `""` | Certificates that expire soon; `matchers` keeps the rule to yours (`namespace="elitea"`). |
+
+The API rules read only elitea-main's own series: they select `container="elitea-main"` in the release namespace, the target labels the Prometheus Operator adds to a PodMonitor's samples, because the scheduler and the sub-app host export the same `http_server_*` families. Numbers in these values are checked as numbers and rendered in decimal (`1000000`, not `1e+06`).
 
 Each alert has the labels `severity` and `component` only (plus the provider, the stream or the certificate it is about) and a `runbook_url` into the [Operations alerts runbook](/deployment/operations-alerts-runbook), which says what each one means and what to do.
 

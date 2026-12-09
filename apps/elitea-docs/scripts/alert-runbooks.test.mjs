@@ -134,10 +134,11 @@ describe('security signal alerts and their runbook', () => {
     assert.deepEqual(problems(GATEWAY_TEMPLATE, RUNBOOK), []);
   });
 
-  it('reads the eight alerts of the availability template and its runbook defaults', () => {
+  it('reads the nine alerts of the availability template and its runbook defaults', () => {
     assert.ok(runbookDefaults(AVAILABILITY_TEMPLATE).length >= 2, 'no $runbook default in the availability template');
     assert.deepEqual(alertsOf(AVAILABILITY_TEMPLATE).map((a) => a.name).sort(), [
       'EliteaApiAvailabilityBurn',
+      'EliteaApiDown',
       'EliteaApiLatencyBurn',
       'EliteaCertificateExpiringSoon',
       'EliteaCommandQueuePending',

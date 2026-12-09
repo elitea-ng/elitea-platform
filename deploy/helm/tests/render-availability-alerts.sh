@@ -5,7 +5,7 @@
 # Renders templates/monitoring/availability-alerts.yaml and checks:
 #   - with the Prometheus Operator API and every source scraped (the
 #     shipped defaults): one PrometheusRule with EliteaApiAvailabilityBurn,
-#     EliteaApiLatencyBurn, EliteaRunFailureRate, EliteaCommandQueuePending,
+#     EliteaApiDown, EliteaApiLatencyBurn, EliteaRunFailureRate, EliteaCommandQueuePending,
 #     EliteaCommandQueueWait, EliteaProviderErrorRate and
 #     EliteaGatewayServerErrors; EliteaCertificateExpiringSoon only with
 #     monitoring.alerts.certificateExpiry.enabled;
@@ -18,6 +18,10 @@
 #   - each alert's labels are severity and component only, it has a summary,
 #     a description and a runbook_url into the operations alerts runbook,
 #     and no rule groups or filters by a project, agent or person label;
+#   - every Main rule selects Main's own container in the release namespace
+#     (the other Go servers export the same http_server_* families);
+#   - numbers render in decimal (1000000, not 1e+06) and are checked as
+#     numbers;
 #   - every metric a rule reads is one a service exports
 #     (scripts/ci/metric-names.mjs);
 #   - thresholds follow their values, and a meaningless one is refused;
@@ -72,7 +76,7 @@ kinds() { { grep -E '^kind: ' || true; } | sort | tr '\n' ' '; }
 
 OP=(--api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]')
 CERT=(--set monitoring.alerts.certificateExpiry.enabled=true)
-API="EliteaApiAvailabilityBurn EliteaApiLatencyBurn "
+API="EliteaApiAvailabilityBurn EliteaApiDown EliteaApiLatencyBurn "
 RUNS="EliteaRunFailureRate "
 PENDING="EliteaCommandQueuePending "
 WAIT="EliteaCommandQueueWait "
@@ -111,7 +115,7 @@ want_without "the NATS exporter scraped elsewhere" "$ALL" --set nats.metrics.pod
 want_without "the gateway not scraped" "$API $RUNS $PENDING $WAIT" --set llmGateway.metrics.podMonitor.enabled=false
 want_without "the gateway scraped externally" "$ALL" --set llmGateway.metrics.podMonitor.enabled=false --set llmGateway.metrics.scrapedExternally=true
 want_without "availability off" "EliteaApiLatencyBurn $RUNS $PENDING $WAIT $PROV" --set monitoring.alerts.availability.enabled=false
-want_without "latency off" "EliteaApiAvailabilityBurn $RUNS $PENDING $WAIT $PROV" --set monitoring.alerts.latency.enabled=false
+want_without "latency off" "EliteaApiAvailabilityBurn EliteaApiDown $RUNS $PENDING $WAIT $PROV" --set monitoring.alerts.latency.enabled=false
 want_without "run failures off" "$API $PENDING $WAIT $PROV" --set monitoring.alerts.runFailures.enabled=false
 want_without "queue lag off" "$API $RUNS $PROV" --set monitoring.alerts.queueLag.enabled=false
 want_without "provider errors off" "$API $RUNS $PENDING $WAIT" --set monitoring.alerts.providerErrors.enabled=false
@@ -140,6 +144,7 @@ refused runFailures.minRuns --set monitoring.alerts.runFailures.minRuns=0
 refused providerErrors.minRequests --set-string monitoring.alerts.providerErrors.minRequests=many
 refused queueLag.pendingMessages --set monitoring.alerts.queueLag.pendingMessages=0
 refused queueLag.waitSeconds --set monitoring.alerts.queueLag.waitSeconds=0
+refused availability.objective --set monitoring.alerts.availability.objective=-0.5
 refused queueLag.for --set-string monitoring.alerts.queueLag.for=soon
 refused certificateExpiry.days --set monitoring.alerts.certificateExpiry.days=0
 refused certificateExpiry.matchers --set-string 'monitoring.alerts.certificateExpiry.matchers={namespace="x"}'
@@ -158,7 +163,7 @@ monitoring:
     labels:
       release: prom
       app.kubernetes.io/name: custom
-    availability: {objective: 0.999, burnRate: 6, longWindow: 6h, shortWindow: 30m}
+    availability: {objective: 0.00001, burnRate: 1000000, longWindow: 6h, shortWindow: 30m}
     latency: {objective: 0.95, thresholdSeconds: 2.5, burnRate: 2, longWindow: 2h, shortWindow: 10m, excludeRoutes: "/api/v2/slow.*"}
     runFailures: {ratio: 0.5, minRuns: 3, window: 30m}
     queueLag: {pendingMessages: 7, waitSeconds: 15, window: 5m, for: 2m}
@@ -190,6 +195,7 @@ def flat(e):
 RUNBOOK = "https://elitea-ng.github.io/elitea-platform/deployment/operations-alerts-runbook/"
 COMPONENT = {
     "EliteaApiAvailabilityBurn": ("critical", "main"),
+    "EliteaApiDown": ("critical", "main"),
     "EliteaApiLatencyBurn": ("warning", "main"),
     "EliteaRunFailureRate": ("warning", "worker"),
     "EliteaCommandQueuePending": ("warning", "nats"),
@@ -224,7 +230,8 @@ json.dump(exprs, open(f"{tmp}/exprs.json", "w"))
 # The default thresholds.
 want = {
     "EliteaApiAvailabilityBurn": ['[1h]', '[5m]', '> (14.4 * (1 - 0.995))', 'http_status_code=~"5.."'],
-    "EliteaApiLatencyBurn": ['le="1"', '[1h]', '[5m]', '> (14.4 * (1 - 0.99))', 'http_route!~".*(events|stream|sse|mcp|predict).*"'],
+    "EliteaApiDown": ['absent(up{container="elitea-main",namespace="elitea"} == 1)'],
+    "EliteaApiLatencyBurn": ['le="1"', '[1h]', '[5m]', '> (14.4 * (1 - 0.99))', 'http_route!~".*/(([a-z0-9]+_)*(events|stream|sse|predict)(_[a-z0-9]+)*|mcp)(/.*)?"'],
     "EliteaRunFailureRate": ['outcome=~"failed|timeout"', '[15m]', '> 0.2', '>= 10)'],
     "EliteaCommandQueuePending": ['stream_name=~"ELITEA_RT_V1_(VALIDATE|AGENT|INDEX)"', '> 100'],
     "EliteaCommandQueueWait": ['[10m]', '> 60'],
@@ -239,6 +246,16 @@ for name, parts in want.items():
 for name in ("EliteaCommandQueuePending", "EliteaCommandQueueWait"):
     if alerts[name].get("for") != "10m":
         fail(f"{name}: for is {alerts[name].get('for')!r}, want 10m")
+if alerts["EliteaApiDown"].get("for") != "5m":
+    fail(f"EliteaApiDown: for is {alerts['EliteaApiDown'].get('for')!r}, want 5m")
+# Every selector of Main's http_server_* and up series names Main's container
+# in the release namespace.
+for name in ("EliteaApiAvailabilityBurn", "EliteaApiDown", "EliteaApiLatencyBurn"):
+    e = flat(alerts[name]["expr"])
+    sels = re.findall(r"\b(?:http_server_[a-z_]+|up)\{([^}]*)\}", e)
+    bare = re.findall(r"\b(?:http_server_[a-z_]+|up)(?![a-z_{])", e)
+    if not sels or bare or any(not s.startswith('container="elitea-main",namespace="elitea"') for s in sels):
+        fail(f"{name}: a selector does not select Main's container in the release namespace: {e}")
 
 # Thresholds follow their values.
 custom = rule_of(f"{tmp}/custom.yaml")
@@ -246,7 +263,7 @@ if custom["metadata"]["labels"].get("release") != "prom" or custom["metadata"]["
     fail("monitoring.alerts.labels is not on the PrometheusRule")
 c = alerts_of(custom)
 checks = {
-    "EliteaApiAvailabilityBurn": ['[6h]', '[30m]', '> (6 * (1 - 0.999))'],
+    "EliteaApiAvailabilityBurn": ['[6h]', '[30m]', '> (1000000 * (1 - 0.00001))'],
     "EliteaApiLatencyBurn": ['le="2.5"', '[2h]', '[10m]', '> (2 * (1 - 0.95))', 'http_route!~"/api/v2/slow.*"'],
     "EliteaRunFailureRate": ['[30m]', '> 0.5', '>= 3)'],
     "EliteaCommandQueuePending": ['> 7'],
@@ -314,7 +331,10 @@ PY
 }
 mutate "availability on 4xx" 'http_status_code=~"5.."' 'http_status_code=~"4.."'
 mutate "availability budget twice as wide" '> (14.4 * (1 - 0.995))' '> (28.8 * (1 - 0.995))'
-mutate "latency counts the event streams" 'http_route!~".*(events|stream|sse|mcp|predict).*"' 'http_route!~"none"'
+mutate "every Go server counts as Main" 'container="elitea-main",' ''
+mutate "down reads any up target" 'absent(up{container="elitea-main",namespace="elitea"} == 1)' 'absent(up{namespace="elitea"} == 1)'
+mutate "latency counts the event streams" 'http_route!~".*/(([a-z0-9]+_)*(events|stream|sse|predict)(_[a-z0-9]+)*|mcp)(/.*)?"' 'http_route!~"none"'
+mutate "latency drops routes that only contain a stream word" 'http_route!~".*/(([a-z0-9]+_)*(events|stream|sse|predict)(_[a-z0-9]+)*|mcp)(/.*)?"' 'http_route!~".*(events|stream|sse|mcp|predict).*"'
 mutate "run failures without the minimum" '>= 10)' '>= 0)'
 mutate "run failures count cancelled runs" 'outcome=~"failed|timeout"' 'outcome=~"failed|timeout|cancelled"'
 mutate "queue pending on every stream" 'stream_name=~"ELITEA_RT_V1_(VALIDATE|AGENT|INDEX)"' 'stream_name=~".+"'

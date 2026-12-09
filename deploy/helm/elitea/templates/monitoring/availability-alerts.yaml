@@ -22,6 +22,14 @@
            cannot see whether anything scrapes it.
        With no rule left, nothing renders.
 
+       Main's series. The other Go servers (the scheduler, the sub-app host)
+       export the same http_server_* families, so every Main query selects
+       Main's own container in this release's namespace
+       (container="elitea-main", a target label the Prometheus Operator adds
+       to a PodMonitor's samples). EliteaApiDown covers what a ratio of rates
+       cannot: with no Main target up there is no request rate, and the burn
+       rule has nothing to read.
+
        Late series. The burn and ratio rules read sustained ratios of rates,
        not a first event: a series that appears late (Main's HTTP series start
        on their first request; a gateway provider's on its first call) is
@@ -43,8 +51,7 @@
 {{- $runbook = "https://elitea-ng.github.io/elitea-platform/deployment/operations-alerts-runbook/" }}
 {{- end }}
 {{- end }}
-{{- $fraction := "^(0?\\.[0-9]+)$" }}
-{{- $number := "^[0-9]+(\\.[0-9]+)?$" }}
+{{- $main := printf "container=\"elitea-main\",namespace=\"%s\"" .Release.Namespace }}
 {{- $duration := "^[0-9]+(ms|s|m|h|d|w|y)$" }}
 {{- $mainScraped := eq (include "elitea-main.metricsScraped" .) "true" }}
 {{- $workerScraped := and .Values.worker.enabled (include "elitea-worker.metricsEnabled" .) (eq (include "elitea.scaling.scraped" (dict "ctx" . "v" .Values.worker)) "true") }}
@@ -65,13 +72,16 @@
 {{- $onCert := dig "enabled" false $cert }}
 {{- /* Values checks: a meaningless threshold would render a rule that
        never fires, or always does. */ -}}
+{{- /* Numbers are checked as numbers (elitea.alerts.fraction and
+       elitea.alerts.positive), not by the text of %v, which writes 1000000
+       as 1e+06; they render through elitea.alerts.number, in decimal. */ -}}
 {{- range $c := list (list $onAvail "availability" $avail) (list $onLat "latency" $lat) }}
 {{- if index $c 0 }}
 {{- $v := index $c 2 }}
-{{- if not (regexMatch $fraction (toString $v.objective)) }}
+{{- if ne (include "elitea.alerts.fraction" $v.objective) "true" }}
 {{- fail (printf "monitoring.alerts.%s.objective must be a number above 0 and below 1 (for example 0.995), and it is %v" (index $c 1) $v.objective) }}
 {{- end }}
-{{- if or (not (regexMatch $number (toString $v.burnRate))) (le (float64 (toString $v.burnRate)) 0.0) }}
+{{- if ne (include "elitea.alerts.positive" $v.burnRate) "true" }}
 {{- fail (printf "monitoring.alerts.%s.burnRate must be a number above 0, and it is %v" (index $c 1) $v.burnRate) }}
 {{- end }}
 {{- range $w := list "longWindow" "shortWindow" }}
@@ -83,7 +93,7 @@
 {{- end }}
 {{- $latBound := "" }}
 {{- if $onLat }}
-{{- $latBound = toString $lat.thresholdSeconds }}
+{{- $latBound = include "elitea.alerts.number" $lat.thresholdSeconds }}
 {{- /* The bucket bounds of every seconds histogram Main serves
        (libs/go/observability SecondsBuckets): the share of slow requests is
        read from one bucket, so the threshold must be one of them. */ -}}
@@ -92,7 +102,7 @@
 {{- end }}
 {{- end }}
 {{- range $c := list (list $onRuns "runFailures" $runs.ratio) (list $onProv "providerErrors" $prov.ratio) }}
-{{- if and (index $c 0) (not (regexMatch $fraction (toString (index $c 2)))) }}
+{{- if and (index $c 0) (ne (include "elitea.alerts.fraction" (index $c 2)) "true") }}
 {{- fail (printf "monitoring.alerts.%s.ratio must be a number above 0 and below 1, and it is %v" (index $c 1) (index $c 2)) }}
 {{- end }}
 {{- end }}
@@ -118,7 +128,7 @@
 {{- fail (printf "monitoring.alerts.queueLag.for must be a Prometheus duration (for example 10m), and it is %v" (index $queue "for")) }}
 {{- end }}
 {{- end }}
-{{- if and $onWait (or (not (regexMatch $number (toString $queue.waitSeconds))) (le (float64 (toString $queue.waitSeconds)) 0.0)) }}
+{{- if and $onWait (ne (include "elitea.alerts.positive" $queue.waitSeconds) "true") }}
 {{- fail (printf "monitoring.alerts.queueLag.waitSeconds must be a number above 0, and it is %v" $queue.waitSeconds) }}
 {{- end }}
 {{- $certSeconds := "" }}
@@ -147,7 +157,7 @@ spec:
     - name: elitea-api
       rules:
         {{- if $onAvail }}
-        {{- $budget := printf "(%v * (1 - %v))" $avail.burnRate $avail.objective }}
+        {{- $budget := printf "(%s * (1 - %s))" (include "elitea.alerts.number" $avail.burnRate) (include "elitea.alerts.number" $avail.objective) }}
         # The share of Main's requests answered 5xx burns the error budget
         # (1 - objective) more than burnRate times too fast in BOTH windows:
         # the long window says it is sustained, the short one that it is
@@ -156,16 +166,16 @@ spec:
         - alert: EliteaApiAvailabilityBurn
           expr: |
             (
-              sum(rate(http_server_requests_total{http_status_code=~"5.."}[{{ $avail.longWindow }}]))
+              sum(rate(http_server_requests_total{ {{- $main -}} ,http_status_code=~"5.."}[{{ $avail.longWindow }}]))
               /
-              sum(rate(http_server_requests_total[{{ $avail.longWindow }}]))
+              sum(rate(http_server_requests_total{ {{- $main -}} }[{{ $avail.longWindow }}]))
               > {{ $budget }}
             )
             and
             (
-              sum(rate(http_server_requests_total{http_status_code=~"5.."}[{{ $avail.shortWindow }}]))
+              sum(rate(http_server_requests_total{ {{- $main -}} ,http_status_code=~"5.."}[{{ $avail.shortWindow }}]))
               /
-              sum(rate(http_server_requests_total[{{ $avail.shortWindow }}]))
+              sum(rate(http_server_requests_total{ {{- $main -}} }[{{ $avail.shortWindow }}]))
               > {{ $budget }}
             )
           labels:
@@ -173,12 +183,27 @@ spec:
             component: main
           annotations:
             summary: "elitea-main is answering too many requests with a server error"
-            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of elitea-main's requests in the last {{ $avail.shortWindow }} were answered 5xx, and the {{ $avail.longWindow }} share is also above {{ $avail.burnRate }} times the error budget of a {{ $avail.objective }} objective."
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of elitea-main's requests in the last {{ $avail.shortWindow }} were answered 5xx, and the {{ $avail.longWindow }} share is also above {{ include "elitea.alerts.number" $avail.burnRate }} times the error budget of a {{ include "elitea.alerts.number" $avail.objective }} objective."
             runbook_url: "{{ $runbook }}#eliteaapiavailabilityburn"
+        # No elitea-main target is up, for 5 minutes: Main is down, crash
+        # looping, or its metrics listener cannot be scraped. The burn rule
+        # above reads a request rate and is silent then. A rolling update
+        # keeps a target up; a pod replaced alone is back within the 5
+        # minutes.
+        - alert: EliteaApiDown
+          expr: absent(up{ {{- $main -}} } == 1)
+          for: 5m
+          labels:
+            severity: critical
+            component: main
+          annotations:
+            summary: "No elitea-main instance is up"
+            description: "No elitea-main metrics target in namespace {{ .Release.Namespace }} has been up for 5 minutes: elitea-main is down, or Prometheus cannot scrape it."
+            runbook_url: "{{ $runbook }}#eliteaapidown"
         {{- end }}
         {{- if $onLat }}
-        {{- $budget := printf "(%v * (1 - %v))" $lat.burnRate $lat.objective }}
-        {{- $routes := printf "http_route!~%s" (toJson (toString $lat.excludeRoutes)) }}
+        {{- $budget := printf "(%s * (1 - %s))" (include "elitea.alerts.number" $lat.burnRate) (include "elitea.alerts.number" $lat.objective) }}
+        {{- $routes := printf "%s,http_route!~%s" $main (toJson (toString $lat.excludeRoutes)) }}
         # The share of Main's requests slower than thresholdSeconds (one
         # bucket of the duration histogram) burns the latency budget
         # (1 - objective) more than burnRate times too fast in both windows.
@@ -188,7 +213,7 @@ spec:
           expr: |
             (
               1 - (
-                sum(rate(http_server_request_duration_seconds_bucket{le="{{ $latBound }}",{{ $routes }}}[{{ $lat.longWindow }}]))
+                sum(rate(http_server_request_duration_seconds_bucket{ {{- $routes -}} ,le="{{ $latBound }}"}[{{ $lat.longWindow }}]))
                 /
                 sum(rate(http_server_request_duration_seconds_count{ {{- $routes -}} }[{{ $lat.longWindow }}]))
               )
@@ -197,7 +222,7 @@ spec:
             and
             (
               1 - (
-                sum(rate(http_server_request_duration_seconds_bucket{le="{{ $latBound }}",{{ $routes }}}[{{ $lat.shortWindow }}]))
+                sum(rate(http_server_request_duration_seconds_bucket{ {{- $routes -}} ,le="{{ $latBound }}"}[{{ $lat.shortWindow }}]))
                 /
                 sum(rate(http_server_request_duration_seconds_count{ {{- $routes -}} }[{{ $lat.shortWindow }}]))
               )
@@ -208,7 +233,7 @@ spec:
             component: main
           annotations:
             summary: "elitea-main is answering too many requests slower than {{ $latBound }}s"
-            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of elitea-main's requests in the last {{ $lat.shortWindow }} took longer than {{ $latBound }}s, and the {{ $lat.longWindow }} share is also above {{ $lat.burnRate }} times the budget of a {{ $lat.objective }} objective. Event streams, model calls and MCP sessions are not counted."
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of elitea-main's requests in the last {{ $lat.shortWindow }} took longer than {{ $latBound }}s, and the {{ $lat.longWindow }} share is also above {{ include "elitea.alerts.number" $lat.burnRate }} times the budget of a {{ include "elitea.alerts.number" $lat.objective }} objective. Event streams, model calls and MCP sessions are not counted."
             runbook_url: "{{ $runbook }}#eliteaapilatencyburn"
         {{- end }}
     {{- end }}
@@ -225,7 +250,7 @@ spec:
               sum(increase(elitea_worker_run_duration_seconds_count{outcome=~"failed|timeout"}[{{ $runs.window }}]))
               /
               sum(increase(elitea_worker_run_duration_seconds_count[{{ $runs.window }}]))
-              > {{ $runs.ratio }}
+              > {{ include "elitea.alerts.number" $runs.ratio }}
             )
             and
             (sum(increase(elitea_worker_run_duration_seconds_count[{{ $runs.window }}])) >= {{ $minRuns }})
@@ -234,7 +259,7 @@ spec:
             component: worker
           annotations:
             summary: "Too many agent runs are failing"
-            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of the agent runs that ended in the last {{ $runs.window }} failed or timed out (the limit is {{ $runs.ratio }})."
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of the agent runs that ended in the last {{ $runs.window }} failed or timed out (the limit is {{ include "elitea.alerts.number" $runs.ratio }})."
             runbook_url: "{{ $runbook }}#elitearunfailurerate"
     {{- end }}
     {{- if or $onPending $onWait }}
@@ -260,14 +285,14 @@ spec:
         # claim by a worker is above waitSeconds, for `for`. No command
         # claimed in the window reads as no value (NaN), not as a wait.
         - alert: EliteaCommandQueueWait
-          expr: histogram_quantile(0.95, sum by (le) (rate(elitea_worker_command_queue_wait_seconds_bucket[{{ $queue.window }}]))) > {{ $queue.waitSeconds }}
+          expr: histogram_quantile(0.95, sum by (le) (rate(elitea_worker_command_queue_wait_seconds_bucket[{{ $queue.window }}]))) > {{ include "elitea.alerts.number" $queue.waitSeconds }}
           for: {{ index $queue "for" }}
           labels:
             severity: warning
             component: worker
           annotations:
             summary: "Runtime commands wait too long for a worker"
-            description: "The 95th percentile wait from publish to claim is {{ "{{" }} $value | humanizeDuration {{ "}}" }} over the last {{ $queue.window }} (the limit is {{ $queue.waitSeconds }}s)."
+            description: "The 95th percentile wait from publish to claim is {{ "{{" }} $value | humanizeDuration {{ "}}" }} over the last {{ $queue.window }} (the limit is {{ include "elitea.alerts.number" $queue.waitSeconds }}s)."
             runbook_url: "{{ $runbook }}#eliteacommandqueuewait"
         {{- end }}
     {{- end }}
@@ -283,7 +308,7 @@ spec:
               sum by (provider) (increase(gateway_provider_requests_total{outcome="server_error"}[{{ $prov.window }}]))
               /
               sum by (provider) (increase(gateway_provider_requests_total[{{ $prov.window }}]))
-              > {{ $prov.ratio }}
+              > {{ include "elitea.alerts.number" $prov.ratio }}
             )
             and
             (sum by (provider) (increase(gateway_provider_requests_total[{{ $prov.window }}])) >= {{ $minRequests }})
@@ -292,7 +317,7 @@ spec:
             component: llm-gateway
           annotations:
             summary: "Model provider {{ "{{" }} $labels.provider {{ "}}" }} is failing requests"
-            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of the requests to {{ "{{" }} $labels.provider {{ "}}" }} in the last {{ $prov.window }} ended with a server error (the limit is {{ $prov.ratio }})."
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of the requests to {{ "{{" }} $labels.provider {{ "}}" }} in the last {{ $prov.window }} ended with a server error (the limit is {{ include "elitea.alerts.number" $prov.ratio }})."
             runbook_url: "{{ $runbook }}#eliteaprovidererrorrate"
         # The share of the gateway's inference requests it answered 5xx is
         # above ratio: also the errors of requests that never reached a
@@ -303,7 +328,7 @@ spec:
               sum(increase(gateway_requests_total{route_class="inference",status_class="5xx"}[{{ $prov.window }}]))
               /
               sum(increase(gateway_requests_total{route_class="inference"}[{{ $prov.window }}]))
-              > {{ $prov.ratio }}
+              > {{ include "elitea.alerts.number" $prov.ratio }}
             )
             and
             (sum(increase(gateway_requests_total{route_class="inference"}[{{ $prov.window }}])) >= {{ $minRequests }})
@@ -312,7 +337,7 @@ spec:
             component: llm-gateway
           annotations:
             summary: "The LLM gateway is answering too many model requests with a server error"
-            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of the gateway's inference requests in the last {{ $prov.window }} were answered 5xx (the limit is {{ $prov.ratio }})."
+            description: "{{ "{{" }} $value | humanizePercentage {{ "}}" }} of the gateway's inference requests in the last {{ $prov.window }} were answered 5xx (the limit is {{ include "elitea.alerts.number" $prov.ratio }})."
             runbook_url: "{{ $runbook }}#eliteagatewayservererrors"
     {{- end }}
     {{- if $onCert }}

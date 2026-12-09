@@ -2,44 +2,46 @@
 # the families the dashboards under deploy/helm/elitea/files/dashboards/ read. Each family must be
 # one services/elitea-main/cmd/elitea-main/testdata/metrics-names.txt lists, with its type
 # (scripts/ci/dashboard-queries.mjs checks it). A counter's value is its increase per minute in the
-# series the query test builds; a gauge keeps its value.
+# series the query test builds; a gauge keeps its value. The http_server_* samples carry the
+# container target label the Prometheus Operator adds, which the panels select on: the other Go
+# servers export the same families.
 # TYPE http_server_requests_total counter
-http_server_requests_total{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200"} 600
-http_server_requests_total{http_method="POST",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="500"} 3
-http_server_requests_total{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"} 20
+http_server_requests_total{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200"} 600
+http_server_requests_total{container="elitea-main",http_method="POST",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="500"} 3
+http_server_requests_total{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"} 20
 # TYPE http_server_request_duration_seconds histogram
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.005"} 60
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.01"} 60
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.025"} 60
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.05"} 300
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.1"} 480
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.25"} 582
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.5"} 582
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="1"} 600
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="2.5"} 600
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="5"} 600
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="10"} 600
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="30"} 600
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="60"} 600
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="+Inf"} 600
-http_server_request_duration_seconds_sum{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200"} 240.0
-http_server_request_duration_seconds_count{http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200"} 600
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.005"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.01"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.025"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.05"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.1"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.25"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.5"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="1"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="2.5"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="5"} 0
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="10"} 10
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="30"} 20
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="60"} 20
-http_server_request_duration_seconds_bucket{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="+Inf"} 20
-http_server_request_duration_seconds_sum{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"} 8.0
-http_server_request_duration_seconds_count{http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"} 20
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.005"} 60
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.01"} 60
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.025"} 60
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.05"} 300
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.1"} 480
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.25"} 582
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="0.5"} 582
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="1"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="2.5"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="5"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="10"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="30"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="60"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200",le="+Inf"} 600
+http_server_request_duration_seconds_sum{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200"} 240.0
+http_server_request_duration_seconds_count{container="elitea-main",http_method="GET",http_route="/api/v2/elitea_core/applications/prompt_lib/{projectID}",http_status_code="200"} 600
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.005"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.01"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.025"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.05"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.1"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.25"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="0.5"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="1"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="2.5"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="5"} 0
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="10"} 10
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="30"} 20
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="60"} 20
+http_server_request_duration_seconds_bucket{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="+Inf"} 20
+http_server_request_duration_seconds_sum{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"} 8.0
+http_server_request_duration_seconds_count{container="elitea-main",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"} 20
 # TYPE elitea_security_signals_total counter
 elitea_security_signals_total{category="access",component="main",confidence="high",disposition="rejected",severity="low",type="access.authn_failed"} 4
 elitea_security_signals_total{category="access",component="main",confidence="high",disposition="throttled",severity="medium",type="access.authn_throttled"} 1

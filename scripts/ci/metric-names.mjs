@@ -10,9 +10,11 @@
 //            ("name type"; TestMetricsListenerNames holds it to the scrape)
 //   worker   services/elitea-worker-rust/tests/testdata/metrics-families.txt
 //            ("name type labels"; tests/metrics_scrape.rs holds it)
-//   gateway  every `Name: "gateway_..."` and `... = "gateway_..."` of the
-//            gateway's Go sources (tests excluded): its families and its
-//            hand-written metric constants
+//   gateway  the gateway's Go sources (tests excluded): each family's
+//            `Name: "gateway_...", Kind: "..."` (with its type) and each
+//            hand-written metric constant, a line `[const] Metric... =
+//            "gateway_..."`. Other `gateway_...` strings (a log key, a
+//            comparison) are not metric names and are not read.
 //   external families of components outside this repository that the chart
 //            scrapes or documents scraping: listed below with their source
 //
@@ -29,6 +31,7 @@ export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 /** Families of components outside this repository, each with where it comes from. */
 export const EXTERNAL = new Map([
+  ['up', { type: 'gauge', source: 'Prometheus itself, one series per scrape target' }],
   ['nats_consumer_num_pending', { type: 'gauge', source: 'prometheus-nats-exporter -jsz=all -prefix=nats (the chart\'s NATS exporter sidecar)' }],
   ['nats_stream_total_messages', { type: 'gauge', source: 'prometheus-nats-exporter -jsz=all -prefix=nats' }],
   ['nats_stream_total_bytes', { type: 'gauge', source: 'prometheus-nats-exporter -jsz=all -prefix=nats' }],
@@ -48,6 +51,20 @@ export function parseNameList(text) {
   return out;
 }
 
+/**
+ * The gateway metric names of one Go source: the families it declares
+ * (`Name: "gateway_...", Kind: "counter"`, typed) and its metric constants (a
+ * line `[const] Metric... = "gateway_..."`, of unknown type).
+ */
+export function gatewaySourceNames(src) {
+  const out = new Map();
+  for (const m of src.matchAll(/\bName:\s*"(gateway_[a-z0-9_]+)",\s*Kind:\s*"([a-z]+)"/g)) out.set(m[1], { type: m[2] });
+  for (const m of src.matchAll(/^\s*(?:const\s+)?[mM]etric[A-Za-z0-9_]*\s*=\s*"(gateway_[a-z0-9_]+)"/gm)) {
+    if (!out.has(m[1])) out.set(m[1], { type: undefined });
+  }
+  return out;
+}
+
 /** The gateway's metric names, from its Go sources (tests excluded). */
 export function gatewayNames(root) {
   const out = new Map();
@@ -56,8 +73,7 @@ export function gatewayNames(root) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
       else if (e.name.endsWith('.go') && !e.name.endsWith('_test.go')) {
-        const src = fs.readFileSync(p, 'utf8');
-        for (const m of src.matchAll(/(?:Name:\s*|=\s*)"(gateway_[a-z0-9_]+)"/g)) out.set(m[1], { type: undefined });
+        for (const [name, v] of gatewaySourceNames(fs.readFileSync(p, 'utf8'))) if (!out.has(name) || v.type) out.set(name, v);
       }
     }
   };

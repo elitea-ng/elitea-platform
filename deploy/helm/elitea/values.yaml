@@ -2332,6 +2332,10 @@ monitoring:
     # API availability: the share of Main's HTTP requests answered 5xx burns
     # the error budget (1 - objective) more than burnRate times too fast,
     # over both windows (a spike in the short window alone does not fire).
+    # With it, EliteaApiDown fires when no Main metrics target is up for 5
+    # minutes, the outage a ratio of request rates cannot see. Both read
+    # Main's own container (container="elitea-main") in the release
+    # namespace: the other Go servers export the same families.
     availability:
       enabled: true
       objective: 0.995
@@ -2342,9 +2346,11 @@ monitoring:
     # thresholdSeconds burns the latency budget (1 - objective) more than
     # burnRate times too fast, over both windows. thresholdSeconds must be a
     # bucket bound of Main's seconds histograms (0.005, 0.01, 0.025, 0.05,
-    # 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60). Routes matching excludeRoutes
-    # (event streams, model calls, MCP sessions) are long by design and do
-    # not count.
+    # 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60). Routes whose pattern matches
+    # excludeRoutes (event streams, model calls, MCP sessions) are long by
+    # design and do not count. PromQL anchors the regex to the whole route;
+    # the default matches whole path segments (events, *_stream, predict_*,
+    # mcp), so assets, assembler_key or marketplace_upstream still count.
     latency:
       enabled: true
       objective: 0.99
@@ -2352,7 +2358,7 @@ monitoring:
       burnRate: 14.4
       longWindow: 1h
       shortWindow: 5m
-      excludeRoutes: ".*(events|stream|sse|mcp|predict).*"
+      excludeRoutes: ".*/(([a-z0-9]+_)*(events|stream|sse|predict)(_[a-z0-9]+)*|mcp)(/.*)?"
     # Agent runs: the share of runs that ended failed or timeout over window
     # is above ratio, with at least minRuns runs in the window.
     runFailures:

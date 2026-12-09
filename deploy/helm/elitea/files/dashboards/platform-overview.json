@@ -102,7 +102,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "1 - ((sum(rate(http_server_requests_total{http_status_code=~\"5..\",namespace=~\"$namespace\"}[$__rate_interval])) or vector(0)) / sum(rate(http_server_requests_total{namespace=~\"$namespace\"}[$__rate_interval])))",
+          "expr": "1 - ((sum(rate(http_server_requests_total{http_status_code=~\"5..\",container=\"elitea-main\",namespace=~\"$namespace\"}[$__rate_interval])) or vector(0)) / sum(rate(http_server_requests_total{container=\"elitea-main\",namespace=~\"$namespace\"}[$__rate_interval])))",
           "legendFormat": "available"
         }
       ]
@@ -146,7 +146,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "sum by (http_status_code) (rate(http_server_requests_total{namespace=~\"$namespace\"}[$__rate_interval]))",
+          "expr": "sum by (http_status_code) (rate(http_server_requests_total{container=\"elitea-main\",namespace=~\"$namespace\"}[$__rate_interval]))",
           "legendFormat": "{{http_status_code}}"
         }
       ]
@@ -155,7 +155,7 @@
       "type": "timeseries",
       "id": 4,
       "title": "API latency",
-      "description": "Percentiles of elitea-main's request duration (http_server_request_duration_seconds), event streams, model calls and MCP sessions left out: they are long by design (the routes monitoring.alerts.latency.excludeRoutes names by default).",
+      "description": "Percentiles of elitea-main's request duration (http_server_request_duration_seconds), event streams, model calls and MCP sessions left out: they are long by design (the routes monitoring.alerts.latency.excludeRoutes names by default). Only elitea-main's container counts: the other Go servers export the same families.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -190,7 +190,7 @@
             "uid": "${datasource}"
           },
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_route!~\".*(events|stream|sse|mcp|predict).*\",namespace=~\"$namespace\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_route!~\".*/(([a-z0-9]+_)*(events|stream|sse|predict)(_[a-z0-9]+)*|mcp)(/.*)?\",container=\"elitea-main\",namespace=~\"$namespace\"}[$__rate_interval])))",
           "legendFormat": "p50"
         },
         {
@@ -199,7 +199,7 @@
             "uid": "${datasource}"
           },
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_route!~\".*(events|stream|sse|mcp|predict).*\",namespace=~\"$namespace\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_route!~\".*/(([a-z0-9]+_)*(events|stream|sse|predict)(_[a-z0-9]+)*|mcp)(/.*)?\",container=\"elitea-main\",namespace=~\"$namespace\"}[$__rate_interval])))",
           "legendFormat": "p95"
         },
         {
@@ -208,7 +208,7 @@
             "uid": "${datasource}"
           },
           "refId": "C",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_route!~\".*(events|stream|sse|mcp|predict).*\",namespace=~\"$namespace\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_route!~\".*/(([a-z0-9]+_)*(events|stream|sse|predict)(_[a-z0-9]+)*|mcp)(/.*)?\",container=\"elitea-main\",namespace=~\"$namespace\"}[$__rate_interval])))",
           "legendFormat": "p99"
         }
       ]
