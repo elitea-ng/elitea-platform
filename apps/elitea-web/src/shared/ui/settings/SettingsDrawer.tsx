@@ -291,10 +291,14 @@ const drawerSx: SxProps<Theme> = (theme) => ({
  * column's rule lines up with the page header's rule beside it. The height
  * used to come from padding plus the title's line box; when `headingSmall`'s
  * leading moved from a fixed 24px to a 1.43 ratio (20px) the bar shrank to
- * 55px and left a 5px step where the two rules meet.
+ * 55px and left a 5px step where the two rules meet. It does not shrink: the
+ * menu below scrolls when its rows outgrow the drawer, and without
+ * `flexShrink: 0` the bar gave up a few pixels to every row added (the column
+ * is a flex container), moving the rule and the whole list up with it.
  */
 const headerSx: SxProps<Theme> = (theme) => ({
   height: '3.75rem',
+  flexShrink: 0,
   boxSizing: 'border-box',
   display: 'flex',
   alignItems: 'center',
