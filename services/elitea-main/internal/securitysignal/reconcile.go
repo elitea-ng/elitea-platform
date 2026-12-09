@@ -876,6 +876,13 @@ func verdictWire(row reconcileRow) (gatewayWire, bool) {
 	w.Type, w.Disposition = m.Type, m.Disposition
 	if !guardrailoutcome.IsErrorOutcome(row.outcome) {
 		if typ, origin, role, attack := reconciledPromptAttack(row.labels); attack {
+			if origin == OriginClientAttested {
+				// Kept out of the reconcile path (ADR-0058 E9.11b): an
+				// attested injection is typed live only, from the request
+				// the desktop signed, and a lost one (a notify-only lead)
+				// is not backfilled.
+				return gatewayWire{}, false
+			}
 			// The same table as MapVerdict's (one function): the origin and
 			// the actor role of the gateway's signal.
 			w.Type, w.Origin = typ, origin

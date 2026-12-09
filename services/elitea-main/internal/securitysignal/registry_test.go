@@ -25,6 +25,7 @@ var recordedTypes = []string{
 	"access.admin_local_signin",
 	"derived.admin_membership_spread",
 	"derived.repeated_prompt_attack", "derived.injection_source", "derived.injection_author",
+	"derived.local_injection",
 	"derived.authn_burst", "derived.authn_spray", "derived.authz_probe",
 	"derived.egress_probe", "derived.guardrail_fail_open", "derived.secret_exposure",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
@@ -133,9 +134,11 @@ var wantSeverity = map[string][]sev{
 	"derived.repeated_prompt_attack":  {{observed, "", SeverityHigh}},
 	"derived.injection_source":        {{observed, "", SeverityHigh}},
 	"derived.injection_author":        {{observed, "", SeverityHigh}},
-	"derived.authn_burst":             {{observed, "", SeverityHigh}},
-	"derived.authn_spray":             {{observed, "", SeverityHigh}},
-	"derived.authz_probe":             {{observed, "", SeverityHigh}},
+	// ADR-0058 E9.11b (#2703), taxonomy 1.18.0.
+	"derived.local_injection": {{observed, "", SeverityMedium}},
+	"derived.authn_burst":     {{observed, "", SeverityHigh}},
+	"derived.authn_spray":     {{observed, "", SeverityHigh}},
+	"derived.authz_probe":     {{observed, "", SeverityHigh}},
 	// ADR-0058 E5.13b (#2674), taxonomy 1.14.0.
 	"derived.egress_probe":        {{observed, "", SeverityHigh}},
 	"derived.guardrail_fail_open": {{observed, "", SeverityHigh}},

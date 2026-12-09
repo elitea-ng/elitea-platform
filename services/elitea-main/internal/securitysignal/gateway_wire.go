@@ -184,9 +184,12 @@ const (
 
 // gatewayOriginFits reports whether a gateway signal of signalType may
 // carry origin: server always, client only for content.jailbreak (a prompt
-// attack on a request a client assembled, E1.6b).
+// attack on a request a client assembled, E1.6b), client_attested only for
+// content.prompt_injection (an injection in the untrusted parts of a request
+// a registered desktop signed, E9.11b; its provenance is claimed, ingest.go).
 func gatewayOriginFits(signalType, origin string) bool {
-	return origin == OriginServer || origin == OriginClient && signalType == gatewayTypeJailbreak
+	return origin == OriginServer || origin == OriginClient && signalType == gatewayTypeJailbreak ||
+		origin == OriginClientAttested && signalType == gatewayTypePromptInjection
 }
 
 // DecodeGatewaySignal decodes a verified message body into the ingest

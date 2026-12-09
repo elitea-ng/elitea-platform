@@ -21,7 +21,8 @@ func TestInjectionAuthorIsListedNotifyOnlyWithTheADRDefaults(t *testing.T) {
 	}
 	for _, l := range ev.Rules() {
 		if l.ID != securitysignal.TypeInjectionAuthor {
-			if l.NotifyOnly && l.ID != securitysignal.TypeInjectionAuthor {
+			// derived.local_injection (E9.11b) is the other notify-only rule.
+			if l.NotifyOnly && l.ID != securitysignal.TypeLocalInjection {
 				t.Errorf("%s is notify-only", l.ID)
 			}
 			continue

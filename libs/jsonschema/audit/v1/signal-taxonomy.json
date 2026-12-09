@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.15.0",
+  "taxonomy_version": "1.18.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -694,6 +694,23 @@
         {
           "disposition": "observed",
           "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "derived.local_injection",
+      "category": "derived",
+      "title": "Injections in one person's desktop turns",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "medium"
         }
       ],
       "floor": false,
