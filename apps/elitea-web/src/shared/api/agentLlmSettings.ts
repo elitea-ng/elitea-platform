@@ -81,8 +81,7 @@ export interface AgentLlmSettings {
    *
    * `'auto'` and `'off'` are the canonical values of ADR-0038 decision 1
    * (`'none'` is the older spelling of `'off'`). The server gives a new agent
-   * `'auto'`, so dropping it here would erase it on the next save. The slider
-   * still offers only the three levels (#1452).
+   * `'auto'`, so dropping it here would erase it on the next save.
    *
    * `'off'` and `'none'` are the values that may coexist with `temperature`:
    * the worker refuses the pair only when the setting thinks.
@@ -91,7 +90,7 @@ export interface AgentLlmSettings {
 }
 
 /** Exactly the strings `parse_reasoning_effort` accepts (`assembly.rs`); anything else is `invalid_profile`. */
-const AGENT_REASONING_EFFORTS = ['auto', 'off', 'none', 'low', 'medium', 'high'] as const;
+const AGENT_REASONING_EFFORTS = ['auto', 'off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export type AgentReasoningEffort = (typeof AGENT_REASONING_EFFORTS)[number];
 

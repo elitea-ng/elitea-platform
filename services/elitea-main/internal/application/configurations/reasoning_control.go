@@ -56,11 +56,14 @@ func IsReasoningControl(value string) bool {
 
 // The canonical reasoning_effort values (ADR-0038 decision 1).
 const (
-	ReasoningEffortAuto   = "auto"
-	ReasoningEffortOff    = "off"
-	ReasoningEffortLow    = "low"
-	ReasoningEffortMedium = "medium"
-	ReasoningEffortHigh   = "high"
+	ReasoningEffortAuto    = "auto"
+	ReasoningEffortOff     = "off"
+	ReasoningEffortMinimal = "minimal"
+	ReasoningEffortLow     = "low"
+	ReasoningEffortMedium  = "medium"
+	ReasoningEffortHigh    = "high"
+	ReasoningEffortXHigh   = "xhigh"
+	ReasoningEffortMax     = "max"
 	// reasoningEffortNone is the stored value of an agent saved before
 	// ADR-0038. It is read as off.
 	reasoningEffortNone = "none"
@@ -69,8 +72,9 @@ const (
 // ReasoningEfforts lists the canonical values in a stable order.
 func ReasoningEfforts() []string {
 	return []string{
-		ReasoningEffortAuto, ReasoningEffortOff, ReasoningEffortLow,
-		ReasoningEffortMedium, ReasoningEffortHigh,
+		ReasoningEffortAuto, ReasoningEffortOff, ReasoningEffortMinimal,
+		ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh,
+		ReasoningEffortXHigh, ReasoningEffortMax,
 	}
 }
 
@@ -79,7 +83,9 @@ func ReasoningEfforts() []string {
 // not one. "none" reads as off.
 func CanonicalReasoningEffort(value string) (string, bool) {
 	switch value {
-	case ReasoningEffortAuto, ReasoningEffortOff, ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh:
+	case ReasoningEffortAuto, ReasoningEffortOff, ReasoningEffortMinimal,
+		ReasoningEffortLow, ReasoningEffortMedium, ReasoningEffortHigh,
+		ReasoningEffortXHigh, ReasoningEffortMax:
 		return value, true
 	case reasoningEffortNone:
 		return ReasoningEffortOff, true
@@ -94,7 +100,7 @@ var ErrInvalidReasoningEffort = errors.New(
 
 // The conflict texts. They are the llm-wire table's Conflict::message.
 const (
-	reasoningConflictAlwaysThinks = "this model always thinks: set reasoning_effort to auto, low, medium or high, not off"
+	reasoningConflictAlwaysThinks = "this model always thinks: set reasoning_effort to auto, minimal, low, medium, high, xhigh or max, not off"
 	reasoningConflictCannotThink  = "this model cannot think: set reasoning_effort to auto or off, not a level"
 )
 
@@ -108,7 +114,9 @@ func ReasoningEffortConflict(control, effort string) error {
 			return errors.New(reasoningConflictAlwaysThinks)
 		}
 	case ReasoningControlFixedOff:
-		if effort == ReasoningEffortLow || effort == ReasoningEffortMedium || effort == ReasoningEffortHigh {
+		switch effort {
+		case ReasoningEffortMinimal, ReasoningEffortLow, ReasoningEffortMedium,
+			ReasoningEffortHigh, ReasoningEffortXHigh, ReasoningEffortMax:
 			return errors.New(reasoningConflictCannotThink)
 		}
 	}
@@ -270,9 +278,20 @@ func SingleCallOpenAIThinking(control, setting string) OpenAIThinking {
 		return OpenAIThinking{EnableThinking: &thinks}
 	case ReasoningControlFixedOn, ReasoningControlFixedOff:
 		return OpenAIThinking{}
-	default: // effort, budget, and an undeclared form
+	case ReasoningControlBudget:
 		if !thinks {
 			return OpenAIThinking{ReasoningEffort: reasoningEffortNone}
+		}
+		if level == ReasoningEffortXHigh || level == ReasoningEffortMax {
+			level = ReasoningEffortHigh
+		}
+		return OpenAIThinking{ReasoningEffort: level, RefusesTemperature: true}
+	default: // effort and an undeclared form
+		if !thinks {
+			return OpenAIThinking{ReasoningEffort: reasoningEffortNone}
+		}
+		if level == ReasoningEffortMax {
+			level = ReasoningEffortXHigh
 		}
 		return OpenAIThinking{ReasoningEffort: level, RefusesTemperature: true}
 	}

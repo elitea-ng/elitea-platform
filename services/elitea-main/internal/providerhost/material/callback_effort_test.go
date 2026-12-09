@@ -50,10 +50,16 @@ func TestFlatToolkitReasoningEffortWinsOverNested(t *testing.T) {
 }
 
 func TestUnacceptedReasoningEffortIgnored(t *testing.T) {
-	for _, value := range []string{`""`, `"extreme"`, `"minimal"`, `7`} {
+	for _, value := range []string{`""`, `"extreme"`, `"ultra"`, `7`} {
 		block := liftedBlock(t, `{"configuration":{"parameters":{"reasoning_effort":`+value+`}},"parameters":{}}`)
 		if _, ok := block["reasoning_effort"]; ok {
 			t.Fatalf("%s accepted: %v", value, block)
+		}
+	}
+	for _, level := range []string{"minimal", "xhigh", "max"} {
+		block := liftedBlock(t, `{"configuration":{"parameters":{"reasoning_effort":"`+level+`"}},"parameters":{}}`)
+		if block["reasoning_effort"] != level {
+			t.Fatalf("got %v, want %s", block, level)
 		}
 	}
 }

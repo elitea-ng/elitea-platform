@@ -12,39 +12,46 @@ interface ReasoningSliderProps {
 
 const REASONING_LABEL_MEDIUM = t('widgets.llmModelSelector.reasoningSlider.labelMedium', 'Medium');
 
-const REASONING_LABELS = [
-  { label: t('widgets.llmModelSelector.reasoningSlider.labelLow', 'Low'), value: 'low' },
-  { label: REASONING_LABEL_MEDIUM, value: 'medium' },
-  { label: t('widgets.llmModelSelector.reasoningSlider.labelHigh', 'High'), value: 'high' },
-];
+const REASONING_OPTIONS = [
+  { value: 'auto', label: t('widgets.llmModelSelector.reasoningSlider.labelAuto', 'Auto'), mark: t('widgets.llmModelSelector.reasoningSlider.labelAuto', 'Auto') },
+  { value: 'off', label: t('widgets.llmModelSelector.reasoningSlider.labelOff', 'Off'), mark: t('widgets.llmModelSelector.reasoningSlider.labelOff', 'Off') },
+  { value: 'minimal', label: t('widgets.llmModelSelector.reasoningSlider.labelMinimal', 'Minimal') },
+  { value: 'low', label: t('widgets.llmModelSelector.reasoningSlider.labelLow', 'Low'), mark: t('widgets.llmModelSelector.reasoningSlider.labelLow', 'Low') },
+  { value: 'medium', label: REASONING_LABEL_MEDIUM, mark: REASONING_LABEL_MEDIUM },
+  { value: 'high', label: t('widgets.llmModelSelector.reasoningSlider.labelHigh', 'High'), mark: t('widgets.llmModelSelector.reasoningSlider.labelHigh', 'High') },
+  { value: 'xhigh', label: t('widgets.llmModelSelector.reasoningSlider.labelXHigh', 'Extra high') },
+  { value: 'max', label: t('widgets.llmModelSelector.reasoningSlider.labelMax', 'Max'), mark: t('widgets.llmModelSelector.reasoningSlider.labelMax', 'Max') },
+] as const;
 
-const REASONING_VALUE_MAP: Record<string, number> = {
-  low: 0,
-  medium: 1,
-  high: 2,
-};
+const DEFAULT_INDEX = REASONING_OPTIONS.findIndex((opt) => opt.value === 'medium');
 
-const REASONING_INVERSE: Record<number, string> = {
-  0: 'low',
-  1: 'medium',
-  2: 'high',
-};
+function normalizeEffort(value: string): string {
+  return value === 'none' ? 'off' : value;
+}
 
-/** Reasoning effort slider (Low/Medium/High). */
+/** Reasoning effort slider (Auto / Off / Minimal / Low / Medium / High / Extra high / Max). */
 export const ReasoningSlider = memo(({ value, onChange, disabled }: ReasoningSliderProps) => {
-  const numericValue = REASONING_VALUE_MAP[value] ?? 1;
+  const normalized = normalizeEffort(value);
+  const foundIndex = REASONING_OPTIONS.findIndex((opt) => opt.value === normalized);
+  const numericValue = foundIndex >= 0 ? foundIndex : DEFAULT_INDEX;
+  const activeOption = REASONING_OPTIONS[numericValue];
 
   const handleChange = (_event: Event | React.SyntheticEvent, newValue: number | number[]) => {
-    const num = (Array.isArray(newValue) ? newValue[0] : newValue) ?? 1;
-    onChange(REASONING_INVERSE[num] ?? 'medium');
+    const num = (Array.isArray(newValue) ? newValue[0] : newValue) ?? DEFAULT_INDEX;
+    onChange(REASONING_OPTIONS[num]?.value ?? 'medium');
   };
+
+  const marks = REASONING_OPTIONS.map((opt, idx) => ({
+    value: idx,
+    ...('mark' in opt && opt.mark ? { label: opt.mark } : {}),
+  }));
 
   return (
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
         <Typography variant="bodyMedium" component="p">{t('widgets.llmModelSelector.reasoningSlider.title', 'Reasoning effort')}</Typography>
         <Typography variant="bodyMedium" component="p">
-          {REASONING_LABELS.find((l) => l.value === value)?.label ?? REASONING_LABEL_MEDIUM}
+          {activeOption?.label ?? REASONING_LABEL_MEDIUM}
         </Typography>
       </Box>
       <Slider
@@ -52,9 +59,10 @@ export const ReasoningSlider = memo(({ value, onChange, disabled }: ReasoningSli
         onChange={handleChange}
         disabled={disabled}
         min={0}
-        max={2}
+        max={REASONING_OPTIONS.length - 1}
         step={1}
-        marks={REASONING_LABELS.map((l) => ({ value: REASONING_VALUE_MAP[l.value] ?? 0, label: l.label }))}
+        marks={marks}
+        getAriaValueText={(idx) => REASONING_OPTIONS[idx]?.label ?? REASONING_LABEL_MEDIUM}
         aria-label={t('widgets.llmModelSelector.reasoningSlider.title', 'Reasoning effort')}
       />
     </Box>

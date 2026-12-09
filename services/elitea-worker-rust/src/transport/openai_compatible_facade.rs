@@ -32,7 +32,9 @@ use elitea_llm_wire::openai::{
 use elitea_llm_wire::refusal::{BudgetScope, Detail, MessageShapes, Refusal};
 use elitea_llm_wire::responses::{ResponsesChunk, ResponsesChunkError, parse_responses_event};
 use elitea_llm_wire::sse::{SseDialect, SseError, SseLimits, SseOptions, SseSplitter};
-use elitea_llm_wire::thinking::{ReasoningControl, StepThinking, Thinking};
+use elitea_llm_wire::thinking::{
+    OpenAiThinking, ReasoningControl, StepThinking, Thinking, openai_form,
+};
 use elitea_llm_wire::tool_calls::{
     ToolCallAssembler, ToolCallError, ToolCallLimits, ToolCallProfile,
 };
@@ -177,9 +179,12 @@ impl ModelFacadeInvocation {
 /// The frozen thinking setting (ADR-0038 decision 1). `None` is `off`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ModelReasoningEffort {
+    Minimal,
     Low,
     Medium,
     High,
+    XHigh,
+    Max,
     None,
     /// The runtime decides per step (ADR-0038 decision 4).
     Auto,
@@ -189,9 +194,12 @@ impl ModelReasoningEffort {
     /// The canonical setting.
     pub(crate) const fn thinking(self) -> Thinking {
         match self {
+            Self::Minimal => Thinking::Minimal,
             Self::Low => Thinking::Low,
             Self::Medium => Thinking::Medium,
             Self::High => Thinking::High,
+            Self::XHigh => Thinking::XHigh,
+            Self::Max => Thinking::Max,
             Self::None => Thinking::Off,
             Self::Auto => Thinking::Auto,
         }
@@ -881,7 +889,7 @@ fn should_use_responses_api(invocation: &ModelFacadeInvocation, _request: &LlmRe
     is_openai_responses_reasoning_model(&invocation.model_name)
         && !matches!(
             invocation.reasoning_effort,
-            None | Some(ModelReasoningEffort::None)
+            Some(ModelReasoningEffort::None)
         )
         && !matches!(
             invocation.reasoning_control(false),
@@ -2380,12 +2388,6 @@ fn insert_responses_generation_options(
     }
 
     let control = invocation.reasoning_control(false);
-    if let Some(temperature) = invocation.temperature
-        && !invocation.temperature_conflicts(control)
-    {
-        body.insert("temperature".to_owned(), serde_json::json!(temperature));
-    }
-
     // On /llm/v1/responses GPT-5.x / o-series support thinking beside tools
     // with `summary: "auto"`, so Chat-Completions-only `off_with_tools` is lifted.
     let responses_reasoning = invocation.reasoning.map(|r| r.with_off_with_tools(false));
@@ -2396,25 +2398,58 @@ fn insert_responses_generation_options(
         responses_reasoning,
         request,
     );
+    let mut reasoning_active = false;
     match step {
-        Some(StepThinking::On(level)) => {
+        Some(step) => match openai_form(control, step) {
+            OpenAiThinking::ReasoningEffort("none") => {
+                body.insert(
+                    "reasoning".to_owned(),
+                    serde_json::json!({
+                        "effort": "none",
+                    }),
+                );
+            }
+            OpenAiThinking::ReasoningEffort(effort) => {
+                reasoning_active = true;
+                body.insert(
+                    "reasoning".to_owned(),
+                    serde_json::json!({
+                        "effort": effort,
+                        "summary": "auto",
+                    }),
+                );
+            }
+            OpenAiThinking::Nothing if control == ReasoningControl::FixedOn => {
+                reasoning_active = true;
+                body.insert(
+                    "reasoning".to_owned(),
+                    serde_json::json!({
+                        "summary": "auto",
+                    }),
+                );
+            }
+            OpenAiThinking::Nothing | OpenAiThinking::EnableThinking(_) => {}
+        },
+        None if !matches!(
+            control,
+            ReasoningControl::FixedOff | ReasoningControl::Toggle
+        ) =>
+        {
+            reasoning_active = true;
             body.insert(
                 "reasoning".to_owned(),
                 serde_json::json!({
-                    "effort": level.as_str(),
                     "summary": "auto",
                 }),
             );
         }
-        Some(StepThinking::Off) => {
-            body.insert(
-                "reasoning".to_owned(),
-                serde_json::json!({
-                    "effort": "none",
-                }),
-            );
-        }
         None => {}
+    }
+    if let Some(temperature) = invocation.temperature
+        && !invocation.temperature_conflicts(control)
+        && !reasoning_active
+    {
+        body.insert("temperature".to_owned(), serde_json::json!(temperature));
     }
 
     if let Some(schema) = invocation.response_schema.as_ref() {
@@ -2581,6 +2616,9 @@ struct ResponsesStreamState {
     allowed_tools: std::collections::HashSet<String>,
     tool_calls: std::collections::BTreeMap<usize, ResponsesToolCallBuf>,
     accumulated_text: String,
+    saw_reasoning_delta: bool,
+    emitted_reasoning: String,
+    emitted_reasoning_parts: Vec<String>,
     semantic_bytes: usize,
     emitted: bool,
     usage: Option<adk_rust::UsageMetadata>,
@@ -2594,6 +2632,9 @@ impl ResponsesStreamState {
             allowed_tools,
             tool_calls: std::collections::BTreeMap::new(),
             accumulated_text: String::new(),
+            saw_reasoning_delta: false,
+            emitted_reasoning: String::new(),
+            emitted_reasoning_parts: Vec::new(),
             semantic_bytes: 0,
             emitted: false,
             usage: None,
@@ -2621,6 +2662,7 @@ impl ResponsesStreamState {
         match chunk {
             ResponsesChunk::Done | ResponsesChunk::Ignore => Ok(None),
             ResponsesChunk::ReasoningDelta(delta) => self.apply_reasoning_delta(delta),
+            ResponsesChunk::ReasoningDone(text) => self.apply_reasoning_done(text),
             ResponsesChunk::TextDelta(delta) => self.apply_text_delta(delta),
             ResponsesChunk::FunctionCallAdded {
                 output_index,
@@ -2654,6 +2696,8 @@ impl ResponsesStreamState {
             return Ok(None);
         }
         self.add_semantic_bytes(delta.len())?;
+        self.saw_reasoning_delta = true;
+        self.emitted_reasoning.push_str(&delta);
         self.emitted = true;
         Ok(Some(LlmResponse {
             content: Some(Content {
@@ -2667,6 +2711,55 @@ impl ResponsesStreamState {
             turn_complete: false,
             ..LlmResponse::default()
         }))
+    }
+
+    fn apply_reasoning_done(&mut self, text: String) -> Result<Option<LlmResponse>, AdkError> {
+        if text.is_empty()
+            || self.saw_reasoning_delta
+            || self.emitted_reasoning == text
+            || self.emitted_reasoning.ends_with(&text)
+        {
+            return Ok(None);
+        }
+        let compact_text: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+        if compact_text.is_empty() || self.is_duplicate_reasoning_part(&compact_text) {
+            return Ok(None);
+        }
+        self.add_semantic_bytes(text.len())?;
+        self.emitted_reasoning.push_str(&text);
+        if self.emitted_reasoning_parts.len() < 256 {
+            self.emitted_reasoning_parts.push(compact_text);
+        }
+        self.emitted = true;
+        Ok(Some(LlmResponse {
+            content: Some(Content {
+                role: "model".to_owned(),
+                parts: vec![Part::Thinking {
+                    thinking: text,
+                    signature: None,
+                }],
+            }),
+            partial: true,
+            turn_complete: false,
+            ..LlmResponse::default()
+        }))
+    }
+
+    fn is_duplicate_reasoning_part(&self, compact_text: &str) -> bool {
+        let parts = &self.emitted_reasoning_parts;
+        for start in 0..parts.len() {
+            let mut combined = String::new();
+            for part in &parts[start..] {
+                combined.push_str(part);
+                if combined == compact_text {
+                    return true;
+                }
+                if combined.len() >= compact_text.len() {
+                    break;
+                }
+            }
+        }
+        false
     }
 
     fn apply_text_delta(&mut self, delta: String) -> Result<Option<LlmResponse>, AdkError> {

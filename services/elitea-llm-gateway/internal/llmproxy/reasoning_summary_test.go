@@ -1,8 +1,10 @@
 package llmproxy
 
 import (
+	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 )
@@ -151,5 +153,96 @@ func TestThinkingSummaryDefaults_VLLMGPT5AndDotPrefixedGPT6(t *testing.T) {
 		if hasSummary != tc.wantSummary {
 			t.Fatalf("model=%s: summary=%v, wantSummary=%v", tc.model, req.Params.Reasoning.Summary, tc.wantSummary)
 		}
+	}
+}
+
+func TestThinkingSummaryDefaults_UnsetReasoningOnOpenAIResponsesModels(t *testing.T) {
+	// 1) /v1/chat/completions with unset reasoning_effort upgrades OpenAI tool-calling request to Responses + summary="auto".
+	fake := &thinkingSummaryCapturingRouter{fakeRouter: &fakeRouter{chatResp: &schemas.BifrostChatResponse{ID: "c-unset"}}}
+	h := newTestHandler(fake, nil, nil)
+	chatBody := `{
+		"model":"openai/gpt-5.4",
+		"messages":[{"role":"user","content":"use tool"}],
+		"tools":[{"type":"function","function":{"name":"lookup","parameters":{"type":"object","properties":{}}}}]
+	}`
+	rec := postJSON(t, h.route(), "/llm/v1/chat/completions", chatBody)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if got := fake.lastChatCtx.Value(schemas.BifrostContextKeyChangeRequestType); got != schemas.ResponsesRequest {
+		t.Fatalf("BifrostContextKeyChangeRequestType = %v, want %v", got, schemas.ResponsesRequest)
+	}
+	if fake.lastChatReq == nil || fake.lastChatReq.Params == nil || fake.lastChatReq.Params.Reasoning == nil ||
+		fake.lastChatReq.Params.Reasoning.Summary == nil || *fake.lastChatReq.Params.Reasoning.Summary != "auto" {
+		t.Fatalf("expected reasoning.summary=auto for unset gpt-5.4 chat, got %+v", fake.lastChatReq)
+	}
+
+	// 2) /v1/responses with omitted reasoning defaults reasoning.summary="auto".
+	respFake := &fakeRouter{respResp: &schemas.BifrostResponsesResponse{
+		ID:     strPtr("resp-unset"),
+		Object: "response",
+		Model:  "gpt-5.4",
+		Status: strPtr(schemas.ResponsesResponseStatusCompleted),
+	}}
+	hResp := newTestHandler(respFake, nil, nil)
+	respBody := `{"model":"openai/gpt-5.4","input":"hello"}`
+	recResp := postJSON(t, hResp.route(), "/llm/v1/responses", respBody)
+	if recResp.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", recResp.Code, recResp.Body.String())
+	}
+	if respFake.lastResponsesReq == nil || respFake.lastResponsesReq.Params == nil || respFake.lastResponsesReq.Params.Reasoning == nil {
+		t.Fatalf("expected non-nil reasoning params, got %+v", respFake.lastResponsesReq)
+	}
+	if got := respFake.lastResponsesReq.Params.Reasoning.Summary; got == nil || *got != "auto" {
+		t.Fatalf("responses reasoning.summary = %v, want auto", got)
+	}
+
+	// 3) minimal, xhigh, max pass through cleanly on /v1/responses with summary="auto", while none skips summary.
+	for _, tc := range []struct {
+		effort      string
+		wantSummary bool
+	}{
+		{"minimal", true},
+		{"xhigh", true},
+		{"max", true},
+		{"none", false},
+	} {
+		req := &schemas.BifrostResponsesRequest{
+			Provider: schemas.OpenAI,
+			Model:    "gpt-5.4",
+			Params: &schemas.ResponsesParameters{
+				Reasoning: &schemas.ResponsesParametersReasoning{
+					Effort: schemas.Ptr(tc.effort),
+				},
+			},
+		}
+		applyResponsesThinkingSummaryDefaults(req)
+		hasSummary := req.Params.Reasoning.Summary != nil && *req.Params.Reasoning.Summary == "auto"
+		if hasSummary != tc.wantSummary {
+			t.Fatalf("effort=%s: summary=%v, wantSummary=%v", tc.effort, req.Params.Reasoning.Summary, tc.wantSummary)
+		}
+		if req.Params.Reasoning.Effort == nil || *req.Params.Reasoning.Effort != tc.effort {
+			t.Fatalf("effort=%s mutated to %v", tc.effort, req.Params.Reasoning.Effort)
+		}
+	}
+
+	// 4) VLLM models matching gpt-5* with Params.Reasoning == nil do NOT get unexpected ChatReasoning{Summary:"auto"}.
+	vllmChat := &schemas.BifrostChatRequest{
+		Provider: schemas.VLLM,
+		Model:    "gpt-5.4",
+		Params:   &schemas.ChatParameters{},
+	}
+	applyChatThinkingSummaryDefaults(schemas.NewBifrostContext(context.Background(), time.Time{}), vllmChat)
+	if vllmChat.Params.Reasoning != nil {
+		t.Fatalf("expected nil ChatReasoning for VLLM when Params.Reasoning is nil, got %+v", vllmChat.Params.Reasoning)
+	}
+	vllmResp := &schemas.BifrostResponsesRequest{
+		Provider: schemas.VLLM,
+		Model:    "gpt-5.4",
+		Params:   &schemas.ResponsesParameters{},
+	}
+	applyResponsesThinkingSummaryDefaults(vllmResp)
+	if vllmResp.Params.Reasoning != nil {
+		t.Fatalf("expected nil ResponsesParametersReasoning for VLLM when Params.Reasoning is nil, got %+v", vllmResp.Params.Reasoning)
 	}
 }

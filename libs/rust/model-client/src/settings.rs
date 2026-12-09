@@ -223,7 +223,7 @@ fn reasoning_settings(
             None => None,
             Some(value) => Some(ReasoningEffort::parse(value).ok_or_else(|| {
                 invalid(format!(
-                    "llm_settings.reasoning_effort must be auto, off, none, low, medium or high, got '{value}'"
+                    "llm_settings.reasoning_effort must be auto, off, none, minimal, low, medium, high, xhigh or max, got '{value}'"
                 ))
             })?),
         };
@@ -450,7 +450,20 @@ mod tests {
                 .and_then(|s| s.reasoning_effort),
             Some(ReasoningEffort::Low)
         );
-        assert!(with("reasoning_effort", json!("max")).is_err());
+        for (raw, expected) in [
+            ("minimal", ReasoningEffort::Minimal),
+            ("xhigh", ReasoningEffort::XHigh),
+            ("max", ReasoningEffort::Max),
+        ] {
+            assert_eq!(
+                with("reasoning_effort", json!(raw))
+                    .ok()
+                    .and_then(|s| s.reasoning_effort),
+                Some(expected),
+                "{raw}"
+            );
+        }
+        assert!(with("reasoning_effort", json!("extreme")).is_err());
         assert_eq!(
             with("reasoning_effort", json!("none"))
                 .ok()

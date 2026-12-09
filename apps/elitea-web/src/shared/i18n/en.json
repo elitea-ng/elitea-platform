@@ -8843,5 +8843,10 @@
   "pages.admin.securityExport.test.refused": "Refused",
   "pages.admin.securityExport.test.result": "{{outcome}}: the receiver answered {{status}}. {{message}}",
   "pages.admin.securityExport.title": "Export sinks",
-  "pages.admin.securitySignals.tab.export": "Export"
+  "pages.admin.securitySignals.tab.export": "Export",
+  "widgets.llmModelSelector.reasoningSlider.labelAuto": "Auto",
+  "widgets.llmModelSelector.reasoningSlider.labelMax": "Max",
+  "widgets.llmModelSelector.reasoningSlider.labelMinimal": "Minimal",
+  "widgets.llmModelSelector.reasoningSlider.labelOff": "Off",
+  "widgets.llmModelSelector.reasoningSlider.labelXHigh": "Extra high"
 }

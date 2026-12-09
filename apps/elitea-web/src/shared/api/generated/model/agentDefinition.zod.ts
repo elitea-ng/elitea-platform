@@ -96,7 +96,16 @@ export const AgentDefinition = zod
           .optional(),
         max_tokens: zod.int().min(1).optional(),
         reasoning_effort: zod
-          .enum(["auto", "off", "low", "medium", "high"])
+          .enum([
+            "auto",
+            "high",
+            "low",
+            "max",
+            "medium",
+            "minimal",
+            "off",
+            "xhigh",
+          ])
           .optional()
           .describe(
             "ADR-0038 decision 1. auto lets the runtime choose per step; off asks for no thinking. Absent means auto on a model whose catalogue row declares a reasoning_control.\n",

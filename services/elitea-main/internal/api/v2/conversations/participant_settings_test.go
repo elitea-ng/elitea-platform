@@ -11,7 +11,7 @@ func TestParticipantSettingsRejectMalformedIdentityAndReasoningConflict(t *testi
 			t.Fatalf("accepted version_id=%v", value)
 		}
 	}
-	for _, raw := range []any{"not an object", map[string]any{"reasoning_effort": "minimal"}, map[string]any{"model_name": 9}, map[string]any{"temperature": 0.2, "reasoning_effort": "high"}} {
+	for _, raw := range []any{"not an object", map[string]any{"reasoning_effort": "extreme"}, map[string]any{"model_name": 9}, map[string]any{"temperature": 0.2, "reasoning_effort": "high"}} {
 		if _, err := normalizeParticipantLLM(raw, false); err == nil {
 			t.Fatalf("accepted settings %+v", raw)
 		}
@@ -27,7 +27,9 @@ func TestParticipantSettingsRejectMalformedIdentityAndReasoningConflict(t *testi
 // as off, and off takes a temperature.
 func TestParticipantSettingsTakeTheCanonicalThinkingValues(t *testing.T) {
 	for input, want := range map[string]string{
-		"auto": "auto", "off": "off", "none": "off", "low": "low", "medium": "medium", "high": "high",
+		"auto": "auto", "off": "off", "none": "off",
+		"minimal": "minimal", "low": "low", "medium": "medium",
+		"high": "high", "xhigh": "xhigh", "max": "max",
 	} {
 		got, err := normalizeParticipantLLM(map[string]any{"reasoning_effort": input}, false)
 		if err != nil || got["reasoning_effort"] != want {

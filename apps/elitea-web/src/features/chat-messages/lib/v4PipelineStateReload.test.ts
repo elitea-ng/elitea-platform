@@ -367,4 +367,158 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
     );
     expect(buildTranscriptRuns([withAssistantFallback])[0]?.name).toBe('Pipeline');
   });
+
+  it('hydrates child Saved Pipeline pipeline_state_v1 writers and lazy trace handle across F5 reload', () => {
+    const childPath = [{ name: 'ChildPipe', call_id: 'call-pipe-9' }];
+    const scopeKey = JSON.stringify([['ChildPipe', 'call-pipe-9']]);
+    const persisted = persistedPipelineFields(
+      { is_pipeline: false },
+      [
+        {
+          parent_agent_call_id: 'call-pipe-9',
+          parent_agent_path: childPath,
+          traceStepId: 77,
+          traceMessageGroupId: 901,
+          toolMeta: {
+            node_type: 'pipeline_state',
+            parent_agent_call_id: 'call-pipe-9',
+            parent_agent_path: childPath,
+            pipeline_state_v1: {
+              revision: 1,
+              keys: ['answer', 'score'],
+              internal_keys: [],
+              truncated: false,
+              writers: { answer: 'Printer', score: 'code_1' },
+            },
+          },
+        },
+      ],
+    );
+    expect(persisted.childPipelineStates?.[scopeKey]).toEqual({
+      state: {},
+      writers: { answer: 'Printer', score: 'code_1' },
+      meta: {
+        keys: ['answer', 'score'],
+        internalKeys: [],
+        truncated: false,
+        writers: { answer: 'Printer', score: 'code_1' },
+        traceStepId: 77,
+        traceMessageGroupId: 901,
+      },
+    });
+    const reloadedMsg: ChatMessage = {
+      id: 'm-child-f5',
+      role: 'assistant',
+      name: 'Agent',
+      content: 'Done.',
+      createdAt: '2026-12-09T10:00:00Z',
+      childPipelineStates: persisted.childPipelineStates,
+      toolActions: [
+        {
+          id: 'call-pipe-9',
+          type: 'tool',
+          name: 'ChildPipe',
+          original_name: 'ChildPipe',
+          status: 'complete',
+          parent_agent_call_id: 'call-pipe-9',
+          parent_agent_path: childPath,
+          toolMeta: { original_name: 'ChildPipe', toolkit_type: 'pipeline', parent_agent_call_id: 'call-pipe-9', parent_agent_path: childPath },
+        } as never,
+      ],
+    };
+    const runs = buildTranscriptRuns([reloadedMsg]);
+    const childRun = runs.find((r) => r.name === 'ChildPipe');
+    expect(childRun).toMatchObject({
+      isPipeline: true,
+      pipelineStateWriters: { answer: 'Printer', score: 'code_1' },
+      pipelineStateMeta: { traceStepId: 77, traceMessageGroupId: 901 },
+    });
+  });
+
+  it('stamps hasThinking=false on settled empty child llm steps while keeping real thinking and error steps', () => {
+    const childPath = [{ name: 'Researcher', call_id: 'call-sub-1' }];
+    const seed: readonly ChatMessage[] = [
+      { id: MSG_ID, role: 'assistant', name: 'Agent', content: '', createdAt: '2026-12-09T10:00:00Z', isStreaming: true },
+    ];
+    const afterEnd = applyChatStreamFrame(seed, {
+      type: 'agent_llm_end',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: {
+        parent_agent_name: 'Researcher',
+        parent_agent_call_id: 'call-sub-1',
+        parent_agent_path: childPath,
+        thinking_steps: [
+          {
+            tool_run_id: 'child-empty-llm',
+            text: '',
+            thinking: '',
+            timestamp_start: '2026-12-09T10:00:01Z',
+            timestamp_finish: '2026-12-09T10:00:01Z',
+            parent_agent_name: 'Researcher',
+            parent_agent_call_id: 'call-sub-1',
+            parent_agent_path: childPath,
+          },
+          {
+            tool_run_id: 'child-pretool-commentary',
+            text: 'Checking MCP...',
+            thinking: '',
+            timestamp_start: '2026-12-09T10:00:01Z',
+            timestamp_finish: '2026-12-09T10:00:02Z',
+            parent_agent_name: 'Researcher',
+            parent_agent_call_id: 'call-sub-1',
+            parent_agent_path: childPath,
+          },
+          {
+            tool_run_id: 'child-real-think',
+            text: '',
+            thinking: 'Inspecting workspace symbols.',
+            timestamp_start: '2026-12-09T10:00:02Z',
+            timestamp_finish: '2026-12-09T10:00:03Z',
+            parent_agent_name: 'Researcher',
+            parent_agent_call_id: 'call-sub-1',
+            parent_agent_path: childPath,
+          },
+        ],
+      },
+    });
+    const actions = (afterEnd[0]?.toolActions ?? []) as readonly ToolActionDraft[];
+    const emptyLlm = actions.find((a) => a.id === 'child-empty-llm');
+    const pretoolCommentary = actions.find((a) => a.id === 'child-pretool-commentary');
+    const realThink = actions.find((a) => a.id === 'child-real-think');
+    expect(emptyLlm?.['hasThinking']).toBe(false);
+    expect(pretoolCommentary?.['hasThinking']).toBe(false);
+    expect(realThink?.['hasThinking']).toBe(true);
+
+    const runs = buildTranscriptRuns(afterEnd);
+    const researcherRun = runs.find((r) => r.name === 'Researcher');
+    expect(researcherRun?.steps.map((s) => s.id)).toEqual([
+      'child-pretool-commentary',
+      'child-real-think',
+    ]);
+    expect(researcherRun?.steps[0]?.summaryText).toBe('Checking MCP...');
+
+    // Root pipeline_state_v1 with writers-only envelope merges writers cleanly even without incomingState.
+    const rootWritersOnly = applyChatStreamFrame(seed, {
+      type: 'agent_tool_end',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: {
+        tool_run_id: 'root-writers-1',
+        tool_name: 'Pipe / state',
+        tool_output: '',
+        metadata: {
+          node_type: 'pipeline_state',
+          pipeline_state_v1: {
+            revision: 1,
+            keys: ['answer'],
+            internal_keys: [],
+            truncated: false,
+            writers: { answer: 'Printer' },
+          },
+        },
+      },
+    });
+    expect(rootWritersOnly[0]?.pipelineStateWriters).toEqual({ answer: 'Printer' });
+  });
 });

@@ -1429,6 +1429,8 @@ pub(crate) struct AuthorizedNativeCommandBinding {
     root_budget: Option<std::sync::Arc<super::orchestrator::RootBudgetTracker>>,
     /// Main advertised `runtime.pipeline_trace.v1` on `ClaimReceiptV1.server_capabilities`.
     pipeline_trace_v1: bool,
+    /// Main advertised `runtime.pipeline_state_writers.v1` on `ClaimReceiptV1.server_capabilities`.
+    pipeline_state_writers_v1: bool,
 }
 
 impl AuthorizedNativeCommandBinding {
@@ -1494,6 +1496,7 @@ impl AuthorizedNativeCommandBinding {
             orchestrator: None,
             root_budget: None,
             pipeline_trace_v1: false,
+            pipeline_state_writers_v1: false,
         }
     }
 
@@ -1506,9 +1509,23 @@ impl AuthorizedNativeCommandBinding {
         }
     }
 
+    /// Record whether Main advertised `runtime.pipeline_state_writers.v1`.
+    #[must_use]
+    pub(crate) fn with_pipeline_state_writers_v1(self, pipeline_state_writers_v1: bool) -> Self {
+        Self {
+            pipeline_state_writers_v1,
+            ..self
+        }
+    }
+
     #[must_use]
     pub(crate) const fn pipeline_trace_v1(&self) -> bool {
         self.pipeline_trace_v1
+    }
+
+    #[must_use]
+    pub(crate) const fn pipeline_state_writers_v1(&self) -> bool {
+        self.pipeline_state_writers_v1
     }
 
     /// Set the run's Orchestrator Stage 1 config (Track E).
@@ -1627,6 +1644,7 @@ impl AuthorizedNativeCommandBinding {
             orchestrator: None,
             root_budget: None,
             pipeline_trace_v1: true,
+            pipeline_state_writers_v1: true,
         }
     }
 
@@ -1955,7 +1973,8 @@ impl OrdinaryNativeAgentPlan {
         };
         let projection = projection
             .with_instruction_skills(profile.instruction_plan().public_active())
-            .with_pipeline_trace_v1(binding.pipeline_trace_v1());
+            .with_pipeline_trace_v1(binding.pipeline_trace_v1())
+            .with_pipeline_state_writers_v1(binding.pipeline_state_writers_v1());
         // #606: the turn's own attachments are spliced into the human message
         // after the user's text by `ordinary_user_content`.
         let user_content = ordinary_user_content(

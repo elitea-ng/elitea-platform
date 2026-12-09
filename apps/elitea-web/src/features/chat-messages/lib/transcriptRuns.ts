@@ -85,10 +85,12 @@ function buildRunSteps(actions: readonly ToolActionDraft[], ownerRunName?: strin
     }
     const key = draft.id || `${draft.type}-${i}`;
     if (isReasoningAction(draft)) {
-      if (draft['hasThinking'] === false && !draft.isError && draft.status !== 'error') {
+      const hasText = typeof draft.content === 'string' && draft.content.trim() !== '';
+      const hasThink = typeof draft.thinking === 'string' && draft.thinking.trim() !== '';
+      if (draft['hasThinking'] === false && !hasText && !hasThink && !draft.isError && draft.status !== 'error') {
         continue;
       }
-      const content = typeof draft.thinking === 'string' && draft.thinking.trim()
+      const content = typeof draft.thinking === 'string' && hasThink
         ? draft.thinking
         : typeof draft.content === 'string'
           ? draft.content
@@ -287,6 +289,7 @@ function collectToolActionRuns(
       steps,
       rawActions: drafts,
       pipelineState: childState?.state,
+      ...(childState?.meta ? { pipelineStateMeta: childState.meta } : {}),
       pipelineStateWriters: childState?.writers,
       pendingInterrupts: interruptsMap.get(block.instanceKey),
     };

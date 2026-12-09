@@ -2034,3 +2034,126 @@ async fn claude_opus_4_6_adaptive_thinking_defaults_display_summarized() {
     );
     assert_eq!(body["output_config"]["effort"], "medium", "{body}");
 }
+
+#[tokio::test(flavor = "current_thread")]
+#[allow(clippy::too_many_lines)] // Covers adaptive effort matrix, monotonic budgets, and clamp path together.
+async fn expanded_efforts_map_cleanly_for_adaptive_and_bounded_budget_models() {
+    let adaptive_raw = native_sse("claude-opus-4-6");
+    for (effort, expected_wire) in [
+        (ModelReasoningEffort::Minimal, "low"),
+        (ModelReasoningEffort::Low, "low"),
+        (ModelReasoningEffort::Medium, "medium"),
+        (ModelReasoningEffort::High, "high"),
+        (ModelReasoningEffort::XHigh, "xhigh"),
+        (ModelReasoningEffort::Max, "max"),
+    ] {
+        let (client, captured) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::new(Bytes::from(
+                    adaptive_raw.clone(),
+                )))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("client");
+        let mut inv = invocation("claude-opus-4-6", Some(effort));
+        inv.reasoning = crate::agents::request::ModelReasoning::parse("budget", true);
+        let bound = client
+            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, inv)
+            .expect("bound");
+        drain(
+            bound
+                .generate_for_test(request("claude-opus-4-6", None))
+                .await
+                .expect("stream"),
+        )
+        .await
+        .expect("ok");
+        let body: serde_json::Value =
+            serde_json::from_slice(&captured.lock().expect("captured")[0].body).expect("json");
+        assert_eq!(body["output_config"]["effort"], expected_wire, "{body}");
+    }
+
+    // Non-adaptive model uses strictly monotonically increasing bounded budgets < max_tokens,
+    // and clamps safely below max_tokens when uses_model_maximum is true.
+    let sonnet_raw = native_sse("claude-3-7-sonnet");
+    let mut budgets = Vec::new();
+    for effort in [
+        ModelReasoningEffort::Minimal,
+        ModelReasoningEffort::Low,
+        ModelReasoningEffort::Medium,
+        ModelReasoningEffort::High,
+        ModelReasoningEffort::XHigh,
+        ModelReasoningEffort::Max,
+    ] {
+        let (client, captured) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::new(Bytes::from(sonnet_raw.clone())))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("client");
+        let mut inv = invocation("claude-3-7-sonnet", Some(effort));
+        inv.max_tokens = Some(1_000);
+        inv.reasoning = crate::agents::request::ModelReasoning::parse("budget", false);
+        let bound = client
+            .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, inv)
+            .expect("bound");
+        let mut req = request("claude-3-7-sonnet", None);
+        req.config.as_mut().unwrap().max_output_tokens = Some(1_000);
+        drain(bound.generate_for_test(req).await.expect("stream"))
+            .await
+            .expect("ok");
+        let body: serde_json::Value =
+            serde_json::from_slice(&captured.lock().expect("captured")[0].body).expect("json");
+        let budget = body["thinking"]["budget_tokens"].as_u64().expect("budget");
+        let max_tokens = body["max_tokens"].as_u64().expect("max_tokens");
+        assert!(
+            budget < max_tokens,
+            "budget={budget} max_tokens={max_tokens}"
+        );
+        budgets.push(budget);
+    }
+    assert!(budgets.windows(2).all(|w| w[0] < w[1]), "{budgets:?}");
+
+    // Model maximum cap clamp (automatic max_tokens = None): max_output_tokens = 16_000 with Max (32_768) clamps to 15_999.
+    let (clamp_client, clamp_captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(sonnet_raw)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("client");
+    let mut clamp_inv = invocation("claude-3-7-sonnet", Some(ModelReasoningEffort::Max));
+    clamp_inv.max_tokens = None;
+    clamp_inv.context_budget = crate::agents::context_budget::RequestContextBudget::resolve(
+        Some(elitea_agent_runtime::request::ModelContextLimits {
+            context_window_tokens: 200_000,
+            max_output_tokens: 16_000,
+            context_window_fallback: false,
+            max_output_fallback: false,
+            max_input_tokens: None,
+        }),
+        &serde_json::Map::new(),
+        None,
+    )
+    .expect("context budget");
+    clamp_inv.reasoning = crate::agents::request::ModelReasoning::parse("budget", false);
+    let clamp_bound = clamp_client
+        .bind_anthropic_ordinary(&ClaimScopedEliteaContext::fixture(17, TOKEN), 17, clamp_inv)
+        .expect("bound clamped");
+    let mut clamp_req = request("claude-3-7-sonnet", None);
+    clamp_req.config.as_mut().unwrap().max_output_tokens = None;
+    drain(
+        clamp_bound
+            .generate_for_test(clamp_req)
+            .await
+            .expect("stream"),
+    )
+    .await
+    .expect("ok");
+    let clamp_body: serde_json::Value =
+        serde_json::from_slice(&clamp_captured.lock().expect("captured")[0].body).expect("json");
+    assert_eq!(clamp_body["max_tokens"], 16_000);
+    assert_eq!(clamp_body["thinking"]["budget_tokens"], 15_999);
+}

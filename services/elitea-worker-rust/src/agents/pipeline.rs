@@ -4071,9 +4071,12 @@ fn validate_application_selection(
 
 const fn model_reasoning_effort(effort: ReasoningEffort) -> ModelReasoningEffort {
     match effort {
+        ReasoningEffort::Minimal => ModelReasoningEffort::Minimal,
         ReasoningEffort::Low => ModelReasoningEffort::Low,
         ReasoningEffort::Medium => ModelReasoningEffort::Medium,
         ReasoningEffort::High => ModelReasoningEffort::High,
+        ReasoningEffort::XHigh => ModelReasoningEffort::XHigh,
+        ReasoningEffort::Max => ModelReasoningEffort::Max,
         ReasoningEffort::None => ModelReasoningEffort::None,
         ReasoningEffort::Auto => ModelReasoningEffort::Auto,
     }

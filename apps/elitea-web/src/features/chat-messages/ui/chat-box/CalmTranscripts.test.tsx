@@ -1253,4 +1253,88 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
       "I'll validate the pipeline schema first.",
     );
   });
+
+  it('hides settled blank hasThinking=false child llm steps live while keeping real thinking and failed rows', async () => {
+    const user = userEvent.setup();
+    const childPath = [{ name: 'SubAgent', call_id: 'call-sub-1' }];
+    const actions = asActions([
+      {
+        id: 'child-blank-pretool',
+        type: 'llm',
+        name: 'gpt-5.4',
+        status: 'complete',
+        hasThinking: false,
+        thinking: '',
+        content: '',
+        parent_agent_name: 'SubAgent',
+        parent_agent_call_id: 'call-sub-1',
+        parent_agent_path: childPath,
+        created_at: '2026-12-09T10:00:00Z',
+        timestamp: '2026-12-09T10:00:01Z',
+      },
+      {
+        id: 'child-pretool-commentary',
+        type: 'llm',
+        name: 'gpt-5.4',
+        status: 'complete',
+        hasThinking: false,
+        thinking: '',
+        content: 'Checking MCP...',
+        parent_agent_name: 'SubAgent',
+        parent_agent_call_id: 'call-sub-1',
+        parent_agent_path: childPath,
+        created_at: '2026-12-09T10:00:01Z',
+        timestamp: '2026-12-09T10:00:01Z',
+      },
+      {
+        id: 'child-real-think',
+        type: 'llm',
+        name: 'gpt-5.4',
+        status: 'complete',
+        hasThinking: true,
+        thinking: 'Checking tool output before final answer.',
+        content: '',
+        parent_agent_name: 'SubAgent',
+        parent_agent_call_id: 'call-sub-1',
+        parent_agent_path: childPath,
+        created_at: '2026-12-09T10:00:01Z',
+        timestamp: '2026-12-09T10:00:02Z',
+      },
+      {
+        id: 'child-mcp-tool',
+        type: 'tool',
+        name: 'lookup_mcp',
+        status: 'complete',
+        parent_agent_name: 'SubAgent',
+        parent_agent_call_id: 'call-sub-1',
+        parent_agent_path: childPath,
+        created_at: '2026-12-09T10:00:02Z',
+        timestamp: '2026-12-09T10:00:02Z',
+      },
+      {
+        id: 'child-failed-llm',
+        type: 'llm',
+        name: 'gpt-5.4',
+        status: 'error',
+        isError: true,
+        hasThinking: false,
+        thinking: '',
+        content: 'Model call failed.',
+        parent_agent_name: 'SubAgent',
+        parent_agent_call_id: 'call-sub-1',
+        parent_agent_path: childPath,
+        created_at: '2026-12-09T10:00:02Z',
+        timestamp: '2026-12-09T10:00:03Z',
+      },
+    ]);
+
+    renderWithTheme(<ApplicationAnswerThinking isStreaming={false} actions={actions} />);
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    await user.click(screen.getByRole('button', { name: /SubAgent/ }));
+    const bursts = screen.getAllByTestId('chat-thought-burst');
+    expect(bursts).toHaveLength(3);
+    await user.click(within(bursts[0]!).getByRole('button'));
+    expect(screen.getByText('Checking MCP...')).toBeVisible();
+    expect(screen.queryByText('No reasoning text recorded.')).toBeNull();
+  });
 });

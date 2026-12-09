@@ -16146,8 +16146,8 @@ components:
           type: string
           example: auto
           description: >
-            The thinking setting (ADR-0038 decision 1): auto, off, low,
-            medium or high. A stored none reads as off. Not an enum in this
+            The thinking setting (ADR-0038 decision 1): auto, off, minimal,
+            low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this
             schema, because the field was a free string in client contract 1
             and an enum would narrow it. The model's catalogue reasoning_control translates it:
             reasoning_effort for effort and budget,
@@ -16247,8 +16247,8 @@ components:
           type: string
           example: auto
           description: >
-            The thinking setting (ADR-0038 decision 1): auto, off, low,
-            medium or high. A stored none reads as off. Not an enum in this
+            The thinking setting (ADR-0038 decision 1): auto, off, minimal,
+            low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this
             schema, because the field was a free string in client contract 1
             and an enum would narrow it. The model's catalogue reasoning_control translates it:
             reasoning_effort for effort and budget,
@@ -16672,7 +16672,7 @@ components:
             max_tokens: { type: integer, minimum: 1 }
             reasoning_effort:
               type: string
-              enum: [auto, off, low, medium, high]
+              enum: [auto, high, low, max, medium, minimal, off, xhigh]
               description: >
                 ADR-0038 decision 1. auto lets the runtime choose per step;
                 off asks for no thinking. Absent means auto on a model whose
@@ -17008,8 +17008,8 @@ components:
         reasoning_effort:
           type: string
           description: >
-            One of auto, off, low, medium or high (ADR-0038 decision 1). A
-            stored none reads as off. auto lets the runtime choose per step
+            One of auto, off, minimal, low, medium, high, xhigh or max
+            (ADR-0038 decision 1). A stored none reads as off. auto lets the runtime choose per step
             from the model's reasoning_control. A save refuses off on a
             fixed_on model and a level on a fixed_off model. A model whose
             reasoning_control is effort, budget or undeclared takes no

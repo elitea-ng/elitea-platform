@@ -14,8 +14,19 @@ const MODELS: ModelOption[] = [
 describe('ModelChip', () => {
   it('names the current model and its effort, or the agent’s before it is known', () => {
     expect(modelChipLabel('gpt-5', 'high')).toBe('gpt-5 · High');
+    expect(modelChipLabel('gpt-5', 'minimal')).toBe('gpt-5 · Minimal');
+    expect(modelChipLabel('gpt-5', 'xhigh')).toBe('gpt-5 · Extra high');
+    expect(modelChipLabel('gpt-5', 'max')).toBe('gpt-5 · Max');
     expect(modelChipLabel('gpt-5', undefined)).toBe('gpt-5');
     expect(modelChipLabel(null, undefined)).toBe('Agent’s model');
+  });
+
+  it('offers minimal, xhigh, and max on a reasoning model', async () => {
+    const onChoose = vi.fn();
+    renderWithTheme(<ModelChip current="gpt-5" effort="xhigh" models={MODELS} onChoose={onChoose} />);
+    await userEvent.click(screen.getByTestId('model-chip'));
+    await userEvent.click(screen.getByTestId('model-effort-max'));
+    expect(onChoose).toHaveBeenCalledWith({ name: 'gpt-5', reasoning_effort: 'max' });
   });
 
   it('shows auto and off, and hands either back unchanged (ADR-0038)', async () => {

@@ -1468,10 +1468,11 @@ type currentAgentFanoutSummaryV1 struct {
 }
 
 type currentAgentPipelineStateV1 struct {
-	Revision     int      `json:"revision"`
-	Keys         []string `json:"keys"`
-	InternalKeys []string `json:"internal_keys"`
-	Truncated    bool     `json:"truncated"`
+	Revision     int               `json:"revision"`
+	Keys         []string          `json:"keys"`
+	InternalKeys []string          `json:"internal_keys"`
+	Truncated    bool              `json:"truncated"`
+	Writers      map[string]string `json:"writers,omitempty"`
 }
 
 func decodeStrictCurrentAgentContract[T any](raw any, maxBytes int) (T, error) {
@@ -1590,6 +1591,16 @@ func decodeCurrentAgentPipelineStateV1(raw any) (currentAgentPipelineStateV1, er
 	for _, key := range parsed.InternalKeys {
 		if !codeTraceIdentity(key, 128) {
 			return parsed, invalid
+		}
+	}
+	if parsed.Writers != nil {
+		if len(parsed.Writers) == 0 || len(parsed.Writers) > 256 {
+			return parsed, invalid
+		}
+		for key, writer := range parsed.Writers {
+			if !codeTraceIdentity(key, 128) || isOmittedPipelineStateKey(key) || !codeTraceIdentity(writer, 128) {
+				return parsed, invalid
+			}
 		}
 	}
 	return parsed, nil

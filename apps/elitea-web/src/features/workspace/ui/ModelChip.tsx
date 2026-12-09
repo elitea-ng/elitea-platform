@@ -46,12 +46,18 @@ function effortLabel(effort: ReasoningEffort): string {
       return t('workspace.model.effort.auto', 'Auto');
     case 'off':
       return t('workspace.model.effort.none', 'No reasoning');
+    case 'minimal':
+      return t('workspace.model.effort.minimal', 'Minimal');
     case 'low':
       return t('workspace.model.effort.low', 'Low');
     case 'medium':
       return t('workspace.model.effort.medium', 'Medium');
     case 'high':
       return t('workspace.model.effort.high', 'High');
+    case 'xhigh':
+      return t('workspace.model.effort.xhigh', 'Extra high');
+    case 'max':
+      return t('workspace.model.effort.max', 'Max');
   }
 }
 
