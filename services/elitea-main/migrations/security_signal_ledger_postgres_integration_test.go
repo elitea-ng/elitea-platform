@@ -28,6 +28,9 @@ const (
 	// with the index.
 	signalReadIndexFile      = "0338_security_signal_notification_routes.sql"
 	signalReadIndexMigration = "shared/" + signalReadIndexFile
+	// 0358 adds the e-mail states to 0338's deliveries table (issue 2672):
+	// held back with 0338, so the late install ends with them too.
+	signalEmailDeliveriesFile = "0358_security_signal_email_deliveries.sql"
 )
 
 func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
@@ -39,7 +42,7 @@ func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
 			defer cancel()
 			// 0296 references the ledger, so it is held back with it; 0338
 			// (newer than this head) adds the ledger's read index.
-			corpus := withoutFiles{FS: migrations.Files, hidden: []string{signalLedgerFile, signalCoalescingFile, signalReadIndexFile}}
+			corpus := withoutFiles{FS: migrations.Files, hidden: []string{signalLedgerFile, signalCoalescingFile, signalReadIndexFile, signalEmailDeliveriesFile}}
 			if err := migrate.New(pool, corpus).ApplyShared(ctx); err != nil {
 				t.Fatalf("apply the shared corpus without %s: %v", signalLedgerFile, err)
 			}

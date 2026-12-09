@@ -273,14 +273,26 @@ components:
         thing) or affected (the actor's run met the thing). A stored signal
         with no role reads as subject.
       schema: { type: string }
+    SecuritySignalAction:
+      name: action
+      in: path
+      required: true
+      description: >
+        The response action: suspend_agent (suspend the signal's agent with
+        the kill switch; also needs safety.suspend), open_user (record that
+        the reviewer opened the person's record) or false_positive (mark the
+        signal a false positive).
+      schema: { type: string, enum: [suspend_agent, open_user, false_positive] }
     SecuritySignalTriageState:
       name: triage_state
       in: query
       required: false
       description: >
-        Reserved for the triage state of story E5.5a (issue 2407). Accepted
-        and ignored until the triage state exists.
-      schema: { type: string, maxLength: 32 }
+        Only signals in this triage state (ADR-0058 E5.5a): new (no review
+        yet), acknowledged, resolved or false_positive. The state is the
+        signal's newest review. `open` is a filter, not a state: new or
+        acknowledged, the signals still to deal with.
+      schema: { type: string, enum: [open, new, acknowledged, resolved, false_positive] }
     SecuritySignalLimit:
       name: limit
       in: query
@@ -13556,7 +13568,7 @@ components:
       type: object
       description: One stored security signal, as the list shows it.
       required: [signal_id, project_id, time, recorded_at, type, category, severity, confidence,
-        disposition, origin, actor, target, count, floor, derived, correlation]
+        disposition, origin, actor, target, count, floor, derived, correlation, triage_state]
       properties:
         signal_id: { type: string, format: uuid, description: The event id of the signal. }
         project_id:
@@ -13586,6 +13598,10 @@ components:
         floor: { type: boolean, description: A floor type (ADR-0058 decision 2). }
         derived: { type: boolean, description: A derived signal of a correlation rule. }
         correlation: { $ref: '#/components/schemas/SecuritySignalCorrelation' }
+        triage_state:
+          type: string
+          enum: [new, acknowledged, resolved, false_positive]
+          description: The signal's triage state, its newest review; new when no one reviewed it.
       example:
         signal_id: 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
         project_id: 7
@@ -13612,6 +13628,73 @@ components:
           execution_id: 6a1d2c3b-7e8f-4a5b-9c0d-1e2f3a4b5c6d
           conversation_id: 0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e
           trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+        triage_state: acknowledged
+
+    SecuritySignalReviewRequest:
+      type: object
+      additionalProperties: false
+      description: The triage state of one signal, with its reason (ADR-0058 E5.5a).
+      required: [state, reason_code]
+      properties:
+        state:
+          type: string
+          enum: [acknowledged, resolved, false_positive]
+        reason_code:
+          type: string
+          enum: [expected_activity, test_traffic, detector_error, confirmed_abuse, other]
+        note:
+          type: string
+          maxLength: 500
+          description: Optional, at most 500 characters and no control characters. Write no personal data; the note is cleared when a person the signal names is erased.
+      example:
+        state: false_positive
+        reason_code: test_traffic
+        note: The weekly load test of the support agent.
+    SecuritySignalActionRequest:
+      type: object
+      additionalProperties: false
+      description: The optional reason of a response action.
+      properties:
+        reason_code:
+          type: string
+          enum: [expected_activity, test_traffic, detector_error, confirmed_abuse, other]
+        note:
+          type: string
+          maxLength: 500
+          description: Optional, at most 500 characters and no control characters. Write no personal data.
+      example:
+        reason_code: confirmed_abuse
+        note: Repeated attempts to read files outside the project.
+    SecuritySignalReview:
+      type: object
+      description: One stored review of a signal. It names no reviewer.
+      required: [signal_id, state, reason_code, note, action, suspension_id, created_at]
+      properties:
+        signal_id: { type: string, format: uuid }
+        state:
+          type: string
+          enum: [acknowledged, resolved, false_positive]
+          description: The signal's triage state after this review.
+        reason_code: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+        action:
+          type: string
+          nullable: true
+          description: suspend_agent, open_user or false_positive; null for a review.
+        suspension_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: The kill switch suspension suspend_agent created.
+        created_at: { type: string, format: date-time }
+      example:
+        signal_id: 9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b
+        state: acknowledged
+        reason_code: confirmed_abuse
+        note: Repeated attempts to read files outside the project.
+        action: suspend_agent
+        suspension_id: 118
+        created_at: '2026-12-09T10:12:41.512304Z'
 
     AuditExportChainReanchorRequest:
       type: object
@@ -13744,6 +13827,7 @@ components:
               execution_id: 6a1d2c3b-7e8f-4a5b-9c0d-1e2f3a4b5c6d
               conversation_id: 0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e
               trace_id: 4bf92f3577b34da6a3ce929d0e0e4736
+            triage_state: new
           - signal_id: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
             project_id: 0
             time: '2026-12-07T08:02:44.118300Z'
@@ -13766,6 +13850,7 @@ components:
               execution_id: null
               conversation_id: null
               trace_id: null
+            triage_state: new
         next_cursor: MTc2NTA5NDU2NDExODMwMC40MTI
 
     SecuritySignalRuleSettings:
@@ -13987,7 +14072,7 @@ components:
         the envelope as stored (its detector, provenance, locator and
         evidence digests), and the contributing signals of a derived signal.
       required: [signal_id, project_id, time, recorded_at, type, category, severity, confidence,
-        disposition, origin, actor, target, count, floor, derived, correlation, signal,
+        disposition, origin, actor, target, count, floor, derived, correlation, triage_state, signal,
         contributing_signal_ids]
       properties:
         signal_id: { type: string, format: uuid }
@@ -14009,6 +14094,9 @@ components:
         floor: { type: boolean }
         derived: { type: boolean }
         correlation: { $ref: '#/components/schemas/SecuritySignalCorrelation' }
+        triage_state:
+          type: string
+          enum: [new, acknowledged, resolved, false_positive]
         signal: { $ref: '#/components/schemas/SecuritySignalEnvelope' }
         contributing_signal_ids:
           type: array
@@ -14037,6 +14125,7 @@ components:
           execution_id: null
           conversation_id: null
           trace_id: null
+        triage_state: new
         signal:
           type: derived.prompt_attack_burst
           taxonomy_version: 1.10.0
@@ -14206,6 +14295,7 @@ components:
             execution_id: null
             conversation_id: null
             trace_id: null
+          triage_state: new
           signal:
             type: prompt.injection
             taxonomy_version: 1.12.0
@@ -33946,6 +34036,115 @@ paths:
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
         '503':
           description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/security_signals/{signal_id}/review:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalId'
+    put:
+      operationId: reviewSecuritySignal
+      summary: Set the triage state of one security signal
+      description: >
+        Appends a review to the signal (ADR-0058 story E5.5a): its state
+        (acknowledged, resolved or false_positive), a reason code and an
+        optional note. The newest review is the signal's state; a false
+        positive leaves the overview counts. The admin audit row names the
+        signal, the state and the reason code, never the note. Gated on
+        `security.signals.review` in the administration mode; flagged for
+        review under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalReviewRequest' }
+      responses:
+        '200':
+          description: The stored review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReview' }
+        '400':
+          description: A malformed body, a state or reason code outside the list, or a note over 500 characters or with control characters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No signal with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The review could not be stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /admin/security_signals/{signal_id}/actions/{action}:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalId'
+      - $ref: '#/components/parameters/SecuritySignalAction'
+    post:
+      operationId: actOnSecuritySignal
+      summary: Run a response action on one security signal
+      description: >
+        Runs one response from a signal (ADR-0058 story E5.5a) and appends a
+        review that records it. suspend_agent suspends the signal's agent
+        with the kill switch, naming the signal in the suspension's reason,
+        and needs `safety.suspend` as well; open_user records that the
+        reviewer opened the person's record; false_positive sets the state.
+        An action that is not a state change keeps the signal's state (a new
+        signal becomes acknowledged). The admin audit row names the signal
+        and the action, never the note. Gated on `security.signals.review`
+        in the administration mode; flagged for review under a break-glass
+        elevation.
+      tags: [admin]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalActionRequest' }
+      responses:
+        '200':
+          description: The stored review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReview' }
+        '400':
+          description: A malformed body, a reason code outside the list, or a note over 500 characters or with control characters
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks security.signals.review, or safety.suspend for suspend_agent; nothing was suspended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No signal with this id, or no such action
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The signal names no agent (suspend_agent) or no person (open_user), or the agent is already suspended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The action or its review could not be stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The ledger or the kill switch is not available
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

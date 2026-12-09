@@ -4222,6 +4222,7 @@
                 "signal_id",
                 "target",
                 "time",
+                "triage_state",
                 "type"
               ],
               "properties": {
@@ -4487,6 +4488,15 @@
                 "time": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "triage_state": {
+                  "type": "string",
+                  "enum": [
+                    "acknowledged",
+                    "false_positive",
+                    "new",
+                    "resolved"
+                  ]
                 },
                 "type": {
                   "type": "string"
@@ -18075,6 +18085,7 @@
                 "signal_id",
                 "target",
                 "time",
+                "triage_state",
                 "type"
               ],
               "properties": {
@@ -18340,6 +18351,15 @@
                 "time": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "triage_state": {
+                  "type": "string",
+                  "enum": [
+                    "acknowledged",
+                    "false_positive",
+                    "new",
+                    "resolved"
+                  ]
                 },
                 "type": {
                   "type": "string"

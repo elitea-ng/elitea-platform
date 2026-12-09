@@ -1,0 +1,57 @@
+{{- $dash := (.Values.monitoring | default dict).dashboards | default dict }}
+{{- if $dash.enabled }}
+{{- /* Grafana dashboards (ADR-0058 section 11, E8.16a, #2454): every file
+       under files/dashboards/ as one ConfigMap labelled grafana_dashboard: "1"
+       for the Grafana dashboard sidecar. Off by default
+       (monitoring.dashboards.enabled): without a sidecar nothing reads them.
+       They need no Prometheus Operator API: a panel over a series nothing
+       scrapes is empty, not a broken object.
+
+       agent-runs.json is not shipped here: it keeps its own template
+       (main/grafana-dashboard.yaml) and values key (main.grafanaDashboard).
+
+       The JSON comes through .Files.Get and is written with toJson, a JSON
+       string that YAML reads back as the file's exact bytes: Helm never
+       templates it (Grafana's double-brace legends survive) and a trailing
+       newline is kept. A ConfigMap holds at most 1 MiB; a dashboard over
+       900 KiB is refused so the object never reaches that limit.
+
+       monitoring.dashboards.select maps a dashboard (the file name without
+       .json) to false to leave it out; a dashboard it does not name ships.
+       Files are visited in name order, so two renders are the same bytes. */ -}}
+{{- $select := $dash.select | default dict }}
+{{- $files := .Files.Glob "files/dashboards/*.json" }}
+{{- $names := list }}
+{{- range $path, $_ := $files }}
+{{- $names = append $names $path }}
+{{- end }}
+{{- range $path := sortAlpha $names }}
+{{- $name := trimSuffix ".json" (base $path) }}
+{{- if and (ne $name "agent-runs") (ne (toString (index $select $name)) "false") }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" $name) }}
+{{- fail (printf "files/dashboards/%s.json: a dashboard file name must be lower-case letters, digits and hyphens (it names the ConfigMap)" $name) }}
+{{- end }}
+{{- $json := $.Files.Get $path }}
+{{- if gt (len $json) 921600 }}
+{{- fail (printf "files/dashboards/%s.json is %d bytes, over the 900 KiB a dashboard ConfigMap may hold here (Kubernetes caps a ConfigMap at 1 MiB): minify it or split it" $name (len $json)) }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "elitea-dashboard-%s" $name | trunc 63 | trimSuffix "-" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- /* One map, so a label of labels with a chart label's key renders
+           once (the given value wins); grafana_dashboard always stays "1". */ -}}
+    {{- $labels := mergeOverwrite (fromYaml (include "elitea.labels" $)) (dict "app.kubernetes.io/component" "dashboards") ($dash.labels | default dict) (dict "grafana_dashboard" "1") }}
+    {{- toYaml $labels | nindent 4 }}
+  {{- with $dash.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  elitea-{{ $name }}.json: {{ $json | toJson }}
+{{- end }}
+{{- end }}
+{{- end }}

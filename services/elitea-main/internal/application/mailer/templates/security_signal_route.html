@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;">Security signal</h1>
+<p style="margin:0 0 12px;">A security signal was recorded that matches a notification route you are a recipient of.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px;font-size:14px;line-height:1.5;">
+  <tr><td style="padding:0 12px 0 0;color:{{.Colors.Muted}};">Severity</td><td>{{.SignalNotice.Severity}}</td></tr>
+  <tr><td style="padding:0 12px 0 0;color:{{.Colors.Muted}};">Type</td><td>{{.SignalNotice.Type}}</td></tr>
+  <tr><td style="padding:0 12px 0 0;color:{{.Colors.Muted}};">Category</td><td>{{.SignalNotice.Category}}</td></tr>
+  {{if .SignalNotice.Confidence}}<tr><td style="padding:0 12px 0 0;color:{{.Colors.Muted}};">Confidence</td><td>{{.SignalNotice.Confidence}}</td></tr>{{end}}
+  <tr><td style="padding:0 12px 0 0;color:{{.Colors.Muted}};">Where</td><td>{{.SignalNotice.Where}}</td></tr>
+  <tr><td style="padding:0 12px 0 0;color:{{.Colors.Muted}};">Time</td><td>{{.SignalNotice.Time.UTC.Format "2006-01-02 15:04:05 UTC"}}</td></tr>
+</table>
+{{if .SignalNotice.InvolvesPerson}}<p style="margin:0 0 12px;">A person is involved; this message does not name them.</p>{{end}}
+{{if not .ActionURL}}<p style="margin:0 0 12px;">Sign in to review the signal.</p>{{end}}
+{{end}}

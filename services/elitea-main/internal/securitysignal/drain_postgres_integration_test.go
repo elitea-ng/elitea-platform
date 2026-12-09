@@ -94,12 +94,17 @@ func TestDrainIngestsSignalsPublishedWhileMainWasDownOnce(t *testing.T) {
 	stored := func() int {
 		return countSignals(t, pool, `event_id = ANY($1::uuid[])`, ids)
 	}
+	// The wait outlasts two of the consumer's AckWaits: delivery is at
+	// least once, and a delivery lost between the server and the drain (a
+	// loaded runner) comes back only when its AckWait runs out. A deadline
+	// of one AckWait raced that redelivery and failed with nothing counted.
+	ackWait := consumerAckWait(t, js)
 	runUntil := func(d *Drain, cond func() bool) {
 		t.Helper()
 		rctx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() { defer close(done); d.Run(rctx) }()
-		deadline := time.Now().Add(30 * time.Second)
+		deadline := time.Now().Add(2*ackWait + 15*time.Second)
 		for !cond() {
 			if time.Now().After(deadline) {
 				cancel()
@@ -145,4 +150,23 @@ func TestDrainIngestsSignalsPublishedWhileMainWasDownOnce(t *testing.T) {
 		t.Fatalf("pending %d, ack pending %d; want both 0", info.NumPending, info.NumAckPending)
 	}
 	s.RequireNoViolations(t, natsconn.IdentityMain)
+}
+
+// consumerAckWait is the AckWait the bootstrap gave the signal consumer.
+func consumerAckWait(t *testing.T, js jetstream.JetStream) time.Duration {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cons, err := js.Consumer(ctx, natsconn.SecuritySignalStream, natsconn.SecuritySignalConsumer)
+	if err != nil {
+		t.Fatalf("bind the consumer for its AckWait: %v", err)
+	}
+	info, err := cons.Info(ctx)
+	if err != nil {
+		t.Fatalf("read the consumer's AckWait: %v", err)
+	}
+	if info.Config.AckWait <= 0 {
+		t.Fatalf("the consumer has no AckWait (%v)", info.Config.AckWait)
+	}
+	return info.Config.AckWait
 }

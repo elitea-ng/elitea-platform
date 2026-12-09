@@ -473,14 +473,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalAddressSweeper()
-	// The notification delivery engine of the signal routes (ADR-0058
-	// E5.6b): joined before the pool closes, like the window sweeper. The
-	// router's run-now route runs the same dispatcher.
-	signalNotifier, stopSignalNotifier, err := startSignalNotificationDispatcher(ctx, pool, logger)
-	if err != nil {
-		return err
-	}
-	defer stopSignalNotifier()
 	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
 	// after pool.Close, so its final drain runs after the HTTP servers
 	// stopped and before the pool closes. The request-path producers (E2.x,
@@ -877,6 +869,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// sent after the signal committed, off the request path; a failure is
 	// logged and counted, never retried. Joined before the pool closes.
 	defer startSecurityContactMail(ctx, installedSecuritySignals.Load(), pool, mailComposer, logger)()
+	// The notification delivery engine of the signal routes (ADR-0058
+	// E5.6b, E5.6c): the bell, and the immediate e-mail through this
+	// composer. Joined before the pool closes, like the window sweeper.
+	// The router's run-now route runs the same dispatcher.
+	signalNotifier, stopSignalNotifier, err := startSignalNotificationDispatcher(ctx, pool, mailComposer, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSignalNotifier()
 
 	// The Form document's trusted proxy CIDRs, kept for the SCIM token
 	// endpoint's caller-address resolver, which every plane builds below.

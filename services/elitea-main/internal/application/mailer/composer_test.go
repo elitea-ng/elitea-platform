@@ -3,6 +3,7 @@ package mailer
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -300,5 +301,155 @@ func TestSendAccessNoticeSendsOneMessage(t *testing.T) {
 	if err := composer.SendAccessNotice(context.Background(),
 		adminaccess.Notice{Kind: "other", RecipientEmail: "a@b.example"}); err == nil {
 		t.Fatal("an unknown kind was sent")
+	}
+}
+
+// --- The immediate e-mail of a security signal route (ADR-0058 decision 9,
+// --- story E5.6c, issue 2672).
+
+const routeNoticeEventID = "3f1c2b4a-5d6e-4f70-8192-a3b4c5d6e7f8"
+
+func routeNotice() SignalNotice {
+	return SignalNotice{
+		EventID: routeNoticeEventID, Type: "derived.secret_exposure", Category: "derived",
+		Severity: "high", Confidence: "medium", ProjectID: 7, ProjectName: "Payments",
+		Time: time.Date(2026, 12, 9, 10, 15, 0, 0, time.UTC), ConsoleLink: true, InvolvesPerson: true,
+	}
+}
+
+// signalNoticeTextGolden is the whole text part of a route's e-mail under
+// the branded pack: the listed fields and nothing more.
+const signalNoticeTextGolden = `Security signal - Acme <AI>
+
+A security signal was recorded that matches a notification route you are a recipient of.
+
+Severity: high
+Type: derived.secret_exposure
+Category: derived
+Confidence: medium
+Where: project Payments
+Time: 2026-12-09 10:15:00 UTC
+A person is involved; this message does not name them.
+
+Review it in the console:
+https://ai.acme.example/admin/app/security/signals/3f1c2b4a-5d6e-4f70-8192-a3b4c5d6e7f8
+
+Need help? help@acme.example
+`
+
+func TestSignalNoticeRendersWithTheBrandAndOnlyItsFields(t *testing.T) {
+	sink := &recordingTransport{}
+	composer, err := New(Config{Transport: sink, Brand: brandStub{brandedPack()}, PublicBaseURL: "https://ai.acme.example/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := composer.SendSignalNotice(context.Background(), "auditor@acme.example", routeNotice()); err != nil {
+		t.Fatalf("SendSignalNotice: %v", err)
+	}
+	if len(sink.sent) != 1 {
+		t.Fatalf("sent %d messages, want 1", len(sink.sent))
+	}
+	m := sink.sent[0]
+	if m.Text != signalNoticeTextGolden {
+		t.Fatalf("text part:\n%s\nwant:\n%s", m.Text, signalNoticeTextGolden)
+	}
+	if m.Subject != "Acme <AI>: high security signal derived.secret_exposure" {
+		t.Fatalf("subject %q", m.Subject)
+	}
+	if m.FromName != "Acme Platform" {
+		t.Fatalf("sender name %q, want the pack's", m.FromName)
+	}
+	for _, want := range []string{"#ff6600", "Acme &lt;AI&gt;", "derived.secret_exposure", "project Payments",
+		"https://ai.acme.example/admin/app/security/signals/" + routeNoticeEventID} {
+		if !strings.Contains(m.HTML, want) {
+			t.Fatalf("the html part lacks %q", want)
+		}
+	}
+}
+
+// The notice type is the list of fields the message may carry: a field
+// added to it is a field added to every route's e-mail, and must be added
+// here on purpose.
+func TestSignalNoticeHasNoFieldBeyondTheList(t *testing.T) {
+	want := []string{"EventID", "Type", "Category", "Severity", "Confidence", "ProjectID", "ProjectName",
+		"Time", "ConsoleLink", "InvolvesPerson"}
+	typ := reflect.TypeFor[SignalNotice]()
+	var got []string
+	for i := range typ.NumField() {
+		got = append(got, typ.Field(i).Name)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("SignalNotice fields %v, want %v", got, want)
+	}
+}
+
+func TestSignalNoticeWithoutConsoleLinkOrProjectNameOrPerson(t *testing.T) {
+	composer, err := New(Config{Transport: &recordingTransport{}, PublicBaseURL: "https://ai.acme.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notice := routeNotice()
+	notice.ConsoleLink, notice.InvolvesPerson, notice.ProjectName, notice.Confidence = false, false, "  \x07 ", ""
+	_, html, text, err := composer.RenderSignalNotice(context.Background(), notice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{html, text} {
+		if strings.Contains(part, "/security/signals") || strings.Contains(part, "person") || strings.Contains(part, "Confidence") {
+			t.Fatalf("the message carries a link, a person or an empty confidence:\n%s", part)
+		}
+		if !strings.Contains(part, "project 7") || !strings.Contains(part, "Sign in to review the signal.") {
+			t.Fatalf("the message does not name the project by id or ask to sign in:\n%s", part)
+		}
+	}
+	notice.ProjectID = 0
+	if _, _, text, err = composer.RenderSignalNotice(context.Background(), notice); err != nil || !strings.Contains(text, "Where: the platform") {
+		t.Fatalf("platform notice: %v\n%s", err, text)
+	}
+}
+
+func TestSignalNoticeRefusesValuesOutsideTheirGrammar(t *testing.T) {
+	sink := &recordingTransport{}
+	composer, err := New(Config{Transport: sink, PublicBaseURL: "https://ai.acme.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, mutate := range map[string]func(*SignalNotice){
+		"type":       func(n *SignalNotice) { n.Type = "derived.secret_exposure ghp_planted" },
+		"category":   func(n *SignalNotice) { n.Category = "Derived<b>" },
+		"severity":   func(n *SignalNotice) { n.Severity = "urgent" },
+		"confidence": func(n *SignalNotice) { n.Confidence = "certain" },
+		"event id":   func(n *SignalNotice) { n.EventID = "not-a-uuid" },
+		"project":    func(n *SignalNotice) { n.ProjectID = -1 },
+	} {
+		notice := routeNotice()
+		mutate(&notice)
+		if err := composer.SendSignalNotice(context.Background(), "auditor@acme.example", notice); err == nil {
+			t.Fatalf("%s: a notice outside its grammar was sent", name)
+		}
+	}
+	if len(sink.sent) != 0 {
+		t.Fatalf("sent %d refused messages", len(sink.sent))
+	}
+}
+
+func TestSignalNoticeIsSuppressedOnAShadowDeploymentAndNotConfiguredWithoutTransport(t *testing.T) {
+	sink := &recordingTransport{}
+	shadow, err := New(Config{Transport: sink, Suppressed: true, PublicBaseURL: "https://ai.acme.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := shadow.SendSignalNotice(context.Background(), "auditor@acme.example", routeNotice()); !errors.Is(err, ErrSuppressed) {
+		t.Fatalf("shadow deployment: %v, want ErrSuppressed", err)
+	}
+	if len(sink.sent) != 0 {
+		t.Fatal("a shadow deployment sent the message")
+	}
+	null, err := New(Config{Transport: transport.NullTransport{}, PublicBaseURL: "https://ai.acme.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := null.SendSignalNotice(context.Background(), "auditor@acme.example", routeNotice()); !errors.Is(err, transport.ErrNotConfigured) {
+		t.Fatalf("no transport: %v, want ErrNotConfigured", err)
 	}
 }
