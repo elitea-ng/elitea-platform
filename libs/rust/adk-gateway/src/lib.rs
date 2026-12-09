@@ -222,7 +222,12 @@ pub fn to_chat_request(request: &LlmRequest, profile: &Profile) -> Result<ChatRe
                 // #3393: text in a tool-role content is a context note that
                 // answers no tool call; it joins the system prompt rather
                 // than becoming a tool message no assistant call names.
-                system.extend(texts(&content.parts).map(str::to_owned));
+                system.extend(
+                    texts(&content.parts)
+                        .map(|text| text.trim_matches('\n'))
+                        .filter(|text| !text.is_empty())
+                        .map(str::to_owned),
+                );
                 for part in &content.parts {
                     if let Part::FunctionResponse {
                         function_response,
@@ -481,7 +486,14 @@ mod tests {
                 Content {
                     role: "tool".to_owned(),
                     parts: vec![Part::Text {
-                        text: "Tool index_data was left out.".to_owned(),
+                        text: "\nTool index_data was left out.\n".to_owned(),
+                    }],
+                },
+                // A blank note adds no empty system block.
+                Content {
+                    role: "tool".to_owned(),
+                    parts: vec![Part::Text {
+                        text: "\n".to_owned(),
                     }],
                 },
                 Content::new("user").with_text("List the files."),

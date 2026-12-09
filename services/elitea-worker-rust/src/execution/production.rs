@@ -464,7 +464,12 @@ impl ProductionAgentRuntime {
             index_runtime,
         )
         .with_office(office_runtime)
-        .with_web(web_runtime, web_facade);
+        .with_web(web_runtime, web_facade)
+        .with_toolkit_model_call_cap(
+            deployment
+                .toolkit_model_call_cap
+                .unwrap_or(crate::transport::model_text::DEFAULT_TOOLKIT_MODEL_CALLS),
+        );
         let processor = Arc::new(
             ExecutionDeliveryProcessor::new(command_authenticator, agent, toolkit)
                 .with_governed_security_context(deployment.governed_security_context),

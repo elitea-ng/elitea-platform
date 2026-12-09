@@ -1290,7 +1290,8 @@ fn leading_system_text(
     Ok(sections.join("\n\n"))
 }
 
-/// The text parts of a tool-role `Content`: the worker's own context notes
+/// The text parts of a tool-role `Content`, trimmed of blank lines and
+/// without the empty ones: the worker's own context notes
 /// ("some tools were left out", "these tools were renamed", seeded by
 /// `seed_fresh_session_notices` in agents/session.rs before the model's
 /// first turn), never a tool's result, which is always a
@@ -1308,9 +1309,10 @@ pub(super) fn context_note_texts(content: &Content) -> impl Iterator<Item = &str
         .iter()
         .filter(move |_| tool_role)
         .filter_map(|part| match part {
-            Part::Text { text } => Some(text.as_str()),
+            Part::Text { text } => Some(text.trim_matches('\n')),
             _ => None,
         })
+        .filter(|text| !text.is_empty())
 }
 
 /// True for a tool-role `Content` that carries only context notes and no tool

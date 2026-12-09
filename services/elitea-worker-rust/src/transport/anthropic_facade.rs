@@ -522,13 +522,11 @@ fn encode_anthropic_body(
         system_blocks.push(TextBlock::new(&invocation.system_instruction));
     }
     for content in contents {
-        if is_context_note_only(content) {
-            // #3393: the worker's own context notes (a left-out or renamed
-            // tool), seeded as tool-role text that answers no tool call: the
-            // same leading-instruction form as the OpenAI-compatible facade.
-            system_blocks.extend(context_note_texts(content).map(TextBlock::new));
-            continue;
-        }
+        // #3393: the worker's own context notes (a left-out or renamed tool),
+        // seeded as tool-role text that answers no tool call: the same
+        // leading-instruction form as the OpenAI-compatible facade, whether
+        // the note stands alone or shares a content with tool results.
+        system_blocks.extend(context_note_texts(content).map(TextBlock::new));
         if content.role != "system" {
             continue;
         }
@@ -657,7 +655,12 @@ fn anthropic_message(content: &Content, is_last: bool) -> Result<MessageParam, A
         "model" | "assistant" => MessageRole::Assistant,
         _ => return Err(invalid_anthropic_request()),
     };
-    if is_last && let [Part::Text { text }] = content.parts.as_slice() {
+    // #3393: a tool-role text part is a context note, sent in `system`.
+    let tool_role = matches!(content.role.as_str(), "function" | "tool");
+    if is_last
+        && !tool_role
+        && let [Part::Text { text }] = content.parts.as_slice()
+    {
         return Ok(MessageParam::new_with_string(text.clone(), role));
     }
     let parts = signed_thinking_blocks(&content.parts);
@@ -674,6 +677,7 @@ fn anthropic_message(content: &Content, is_last: bool) -> Result<MessageParam, A
             // it as text would put the model's private reasoning into its
             // visible answer (issue 1603).
             AnthropicPart::UnsignedThinking => None,
+            AnthropicPart::Other(Part::Text { .. }) if tool_role => None,
             AnthropicPart::Other(part) => Some(anthropic_block(part)),
         })
         .collect::<Result<Vec<_>, _>>()?;

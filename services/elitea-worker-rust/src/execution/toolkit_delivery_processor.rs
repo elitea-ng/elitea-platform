@@ -395,6 +395,9 @@ pub(super) struct ToolkitDeliveryProcessor<R, RC, T, K, I> {
         Arc<crate::transport::metering::WebRuntime>,
         Arc<crate::transport::model_facade::ModelFacade>,
     )>,
+    /// The model-call cap of one direct toolkit call (the deployment's
+    /// `toolkit_model_call_cap`), shared by the step-back pair of a Run.
+    toolkit_model_call_cap: u32,
 }
 
 impl<R, RC, T, K, I> ToolkitDeliveryProcessor<R, RC, T, K, I>
@@ -436,7 +439,16 @@ where
             index_runtime,
             office: None,
             web: None,
+            toolkit_model_call_cap: crate::transport::model_text::DEFAULT_TOOLKIT_MODEL_CALLS,
         }
+    }
+
+    /// Cap the model calls one direct toolkit call may make (the deployment's
+    /// `toolkit_model_call_cap`, as agent turns apply it).
+    #[must_use]
+    pub(super) fn with_toolkit_model_call_cap(mut self, cap: u32) -> Self {
+        self.toolkit_model_call_cap = cap;
+        self
     }
 
     /// Lend the web families' runtime and meter to direct toolkit calls.
@@ -1472,9 +1484,7 @@ where
             Arc::clone(&context),
             request.llm_model(),
             request.llm_configuration(),
-            crate::transport::model_text::ModelCallBudget::new(
-                crate::transport::model_text::DEFAULT_TOOLKIT_MODEL_CALLS,
-            ),
+            crate::transport::model_text::ModelCallBudget::new(self.toolkit_model_call_cap),
         );
         Ok(Ok(crate::toolkits::IndexToolAuthority::new(Arc::new(
             crate::indexing::tools::ClaimIndexToolHost::new(

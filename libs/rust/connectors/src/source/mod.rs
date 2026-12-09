@@ -223,6 +223,9 @@ pub enum Failure {
     /// [`Self::Refused`], naming the refused host (#3400): a host name only,
     /// never a path, query or credential ([`Failure::refused_at`]).
     RefusedHost(String),
+    /// [`Self::RefusedHost`] for a configuration that reaches more than one
+    /// host the list refuses, naming each ([`Failure::refused_hosts`]).
+    RefusedHosts(Vec<String>),
     /// No response: timed out, could not connect, body stopped.
     Transport(String),
     /// Still rate limited once the backoff bound was reached.
@@ -254,18 +257,27 @@ impl Failure {
     /// checks it). A value that is not a plain host name is not echoed.
     #[must_use]
     pub fn refused_host(host: Option<&str>) -> Self {
-        host.map(str::trim)
-            .filter(|host| {
-                !host.is_empty()
-                    && host.len() <= MAX_NAMED_HOST_BYTES
-                    && host.chars().all(|character| {
-                        character.is_ascii_alphanumeric()
-                            || matches!(character, '.' | '-' | '_' | ':' | '[' | ']')
-                    })
-            })
-            .map_or(Self::Refused, |host| {
-                Self::RefusedHost(host.to_ascii_lowercase())
-            })
+        host.and_then(nameable_host)
+            .map_or(Self::Refused, Self::RefusedHost)
+    }
+
+    /// The egress refusal of every host in `hosts` the allowlist refused,
+    /// each named as [`Failure::refused_host`] names one, so the operator
+    /// adds them all at once. A value that is not a plain host name is
+    /// left out; with none left the refusal names no host.
+    #[must_use]
+    pub fn refused_hosts(hosts: impl IntoIterator<Item = &str>) -> Self {
+        let mut named: Vec<String> = Vec::new();
+        for host in hosts.into_iter().filter_map(nameable_host) {
+            if !named.contains(&host) {
+                named.push(host);
+            }
+        }
+        match named.len() {
+            0 => Self::Refused,
+            1 => Self::RefusedHost(named.remove(0)),
+            _ => Self::RefusedHosts(named),
+        }
     }
 
     /// As the content layer reports it, naming the provider and, when one
@@ -290,6 +302,12 @@ impl Failure {
                     Self::RefusedHost(host) => format!(
                         "{provider}: the host {host} is not on the egress allowlist, so the request{what} was refused before it was sent. The indexing egress allowlist is a deployment setting: ask the administrator of this deployment to add {host} to it"
                     ),
+                    Self::RefusedHosts(hosts) => {
+                        let hosts = hosts.join(", ");
+                        format!(
+                            "{provider}: the hosts {hosts} are not on the egress allowlist, so the request{what} was refused before it was sent. The indexing egress allowlist is a deployment setting: ask the administrator of this deployment to add {hosts} to it"
+                        )
+                    }
                     Self::Transport(cause) => format!("{provider}: {cause}{what}"),
                     Self::RateLimited => {
                         format!("{provider} rate limited the request{what} past the backoff bound")
@@ -320,6 +338,19 @@ impl Failure {
 
 /// The longest host name a refusal names (a DNS name's own limit).
 const MAX_NAMED_HOST_BYTES: usize = 253;
+
+/// `host` as a refusal may name it: a plain host name, lower-cased; `None`
+/// for anything else, which is never echoed.
+fn nameable_host(host: &str) -> Option<String> {
+    let host = host.trim();
+    (!host.is_empty()
+        && host.len() <= MAX_NAMED_HOST_BYTES
+        && host.chars().all(|character| {
+            character.is_ascii_alphanumeric()
+                || matches!(character, '.' | '-' | '_' | ':' | '[' | ']')
+        }))
+    .then(|| host.to_ascii_lowercase())
+}
 
 fn transport_failure(error: TransportError) -> Failure {
     if error.is_refused() {
@@ -1158,6 +1189,31 @@ mod tests {
             .into_source_error("GitHub", None)
             .to_string();
         assert!(refused.contains("egress allowlist"), "{refused}");
+    }
+
+    /// #3400 review: a refusal of several hosts names each once, and never
+    /// a value that is not a plain host name.
+    #[test]
+    fn a_refusal_of_several_hosts_names_each() {
+        assert_eq!(
+            Failure::refused_hosts(["Graph.Microsoft.com", "a.example", "a.example", "x/y?z"]),
+            Failure::RefusedHosts(vec![
+                "graph.microsoft.com".to_owned(),
+                "a.example".to_owned()
+            ])
+        );
+        assert_eq!(
+            Failure::refused_hosts(["a.example", "bad host"]),
+            Failure::RefusedHost("a.example".to_owned())
+        );
+        assert_eq!(Failure::refused_hosts(["bad host"]), Failure::Refused);
+        let message = Failure::refused_hosts(["a.example", "b.example"])
+            .into_source_error("SharePoint", None)
+            .to_string();
+        assert!(
+            message.contains("the hosts a.example, b.example are not on the egress allowlist"),
+            "{message}"
+        );
     }
 
     /// #3400: a refusal names the blocked host, so the operator knows what

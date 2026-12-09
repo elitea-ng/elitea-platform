@@ -1191,6 +1191,62 @@ async fn the_run_tab_binds_the_selected_model_for_the_step_back_tools() {
     }
 }
 
+/// #3401 review: the Run path's step-back model spends the budget it is
+/// given (the deployment's `toolkit_model_call_cap`), not a fixed one: with
+/// one call left, the summary's second model call is refused as the spent
+/// toolkit budget and the summary is not returned.
+#[tokio::test]
+async fn the_run_tab_step_back_model_keeps_to_the_deployment_call_cap() {
+    let harness = harness().await;
+    seed(&harness).await;
+    let settings = toolkit_settings("artifact", "files", Some(frozen_catalog()), &[]);
+    let request = DirectToolkitRequest::parse_call(
+        "artifact",
+        &TOOLKIT_ID.to_string(),
+        "stepback_summary_index",
+        &settings,
+        &serde_json::to_vec(&json!({"query": "alpha", "index_name": "docs"})).expect("arguments"),
+        br#"{"toolkit_security":{},"llm_model":"GPT-5.6-Terra"}"#,
+    )
+    .expect("request");
+    let binder = Arc::new(RecordingChatBinder {
+        model: Arc::new(FramedModel {
+            streamed: AtomicBool::new(false),
+        }),
+        requests: Mutex::new(Vec::new()),
+    });
+    let budget = crate::transport::model_text::ModelCallBudget::new(1);
+    let model = super::tools::direct_run_stepback_model(
+        Some(Arc::clone(&binder) as Arc<dyn super::model_steps::ChatModelBinder>),
+        Arc::new(ClaimScopedEliteaContext::fixture(1, "pat")),
+        request.llm_model(),
+        request.llm_configuration(),
+        budget.clone(),
+    );
+    let authority = IndexToolAuthority::new(Arc::new(host_with_lazy_model(
+        &harness,
+        &harness.token,
+        Some(model),
+    )));
+    let outcome = DirectToolkitRuntime::default()
+        .execute_test(
+            &request,
+            "execution",
+            "call",
+            IndexToolSupport::Lent(&authority),
+            None,
+        )
+        .await;
+    assert!(!budget.try_take(), "the one call the cap allows was spent");
+    if let Ok(answer) = outcome {
+        let text = answer.as_str().unwrap_or_default().to_owned();
+        assert!(
+            text.contains(crate::transport::model_text::TOOLKIT_BUDGET_EXHAUSTED),
+            "a capped summary says the budget is spent: {text}"
+        );
+    }
+}
+
 /// #3401: a Run with no model selected says a model is needed, not "call it
 /// from an agent conversation", which a toolkit page cannot do.
 #[tokio::test]

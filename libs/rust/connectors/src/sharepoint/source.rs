@@ -183,13 +183,15 @@ impl SharePointSource {
     ) -> Result<Self, SourceError> {
         // Every host the connector sends to, from the one list the config
         // keeps: Graph, the site and (when redeemed) the identity provider.
-        // #3400: the refusal names the first host the list refuses.
-        if let Some(host) = config
+        // #3400: the refusal names every host the list refuses, so the
+        // operator adds them in one change.
+        let refused: Vec<&str> = config
             .hosts()
             .into_iter()
-            .find(|host| !allowlist.permits(host))
-        {
-            return Err(Failure::refused_host(Some(host)).into_source_error(PROVIDER, None));
+            .filter(|host| !allowlist.permits(host))
+            .collect();
+        if !refused.is_empty() {
+            return Err(Failure::refused_hosts(refused).into_source_error(PROVIDER, None));
         }
         let http = SourceHttp::new(allowlist, transport);
         let credential = config.credential().clone();
@@ -1173,6 +1175,29 @@ mod tests {
         let message = error.to_string();
         assert!(
             message.contains("the host contoso.sharepoint.com is not on the egress allowlist"),
+            "{message}"
+        );
+        for leaked in ["sites/eng", "s3cret", "app-id", "tenant-1"] {
+            assert!(!message.contains(leaked), "{leaked} in {message}");
+        }
+    }
+
+    #[test]
+    fn every_refused_host_is_named_in_one_refusal() {
+        let (transport, _) = fixture();
+        let Err(error) = SharePointSource::new(
+            config(),
+            params(&json!({})),
+            HostAllowlist::parse(Some("login.microsoftonline.com")),
+            transport,
+        ) else {
+            panic!("graph and the site host are refused");
+        };
+        let message = error.to_string();
+        assert!(
+            message.contains(
+                "the hosts graph.microsoft.com, contoso.sharepoint.com are not on the egress allowlist"
+            ),
             "{message}"
         );
         for leaked in ["sites/eng", "s3cret", "app-id", "tenant-1"] {

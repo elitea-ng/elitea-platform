@@ -86,9 +86,12 @@ function getCountlessHistoryMessage(item: Record<string, unknown>, isFailed: boo
   ];
 }
 
-// Only a schedule's own failure entry carries `schedule_effect_id` (Main's
-// RecordScheduledFailure); any other failed run was started by a person, and
-// calling it "scheduled reindexing" misleads them (#3400).
+// Main writes one scheduler-originated failure entry, a schedule that could
+// not start its run (indexregistry.RecordScheduledFailure), and it always
+// carries `schedule_effect_id`. A run that did start, by a person or by a
+// schedule, records an ordinary run entry with no marker, so "The indexing
+// run failed." is true of it either way; "scheduled reindexing" on a manual
+// run misled the person who started it (#3400).
 function failedRunSummary(item: Record<string, unknown>): string {
   return typeof item['schedule_effect_id'] === 'string'
     ? t('features.toolkits.indexHistory.scheduledFailed', 'The system encountered an issue and was unable to complete the scheduled reindexing operation')

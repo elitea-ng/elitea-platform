@@ -7,10 +7,12 @@
   indexing family. The compose runtime files
   (`deploy/runtime/worker-runtime.rust.json` and
   `worker-runtime.rust-validate.json`) name it too.
-- An index run refused by the allowlist now names the refused host, for
-  example `SharePoint: the host contoso.sharepoint.com is not on the egress
-  allowlist ...`. Only the host is named, never a path, a query or a
-  credential.
+- An index run refused by the allowlist now names each host it is
+  configured to reach that the list refused, for example `SharePoint: the
+  host contoso.sharepoint.com is not on the egress allowlist ...`. Only the
+  host is named, never a path, a query or a credential. A host the provider
+  itself sends the run to later (a redirect or an attachment link from
+  GitHub, GitLab, Bitbucket or Azure DevOps) is refused without being named.
 
 **Who is affected.** Deployments that index SharePoint. A deployment that kept
 the chart default gains `graph.microsoft.com`. A deployment that sets its own
