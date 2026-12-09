@@ -105,7 +105,7 @@ func (m dispatchMetrics) recordEmail(res EmailResult) {
 	}
 	if m.suppressed != nil {
 		for _, reason := range []string{SuppressedRateCap, SuppressedNotConfigured, SuppressedShadow, SuppressedNoAddress} {
-			if n := res.Suppressed[reason]; n > 0 {
+			if n := res.Suppressed.Of(reason); n > 0 {
 				m.suppressed.Add(ctx, int64(n), metric.WithAttributes(channel, attribute.String("reason", reason)))
 			}
 		}

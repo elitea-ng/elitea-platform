@@ -92,27 +92,45 @@ type EmailResult struct {
 	// interrupted mid-way.
 	Failed int `json:"failed"`
 	// Suppressed counts the deliveries not sent, by reason.
-	Suppressed map[string]int `json:"suppressed,omitempty"`
+	Suppressed EmailSuppressed `json:"suppressed"`
 }
 
-func (r *EmailResult) suppress(reason string) {
-	if r.Suppressed == nil {
-		r.Suppressed = map[string]int{}
-	}
-	r.Suppressed[reason]++
+// EmailSuppressed counts the e-mail deliveries not sent, by reason.
+type EmailSuppressed struct {
+	RateCap       int `json:"rate_cap"`
+	NotConfigured int `json:"not_configured"`
+	Shadow        int `json:"shadow"`
+	NoAddress     int `json:"no_address"`
 }
+
+// byReason is the count of one reason.
+func (s *EmailSuppressed) byReason(reason string) *int {
+	switch reason {
+	case SuppressedRateCap:
+		return &s.RateCap
+	case SuppressedNotConfigured:
+		return &s.NotConfigured
+	case SuppressedShadow:
+		return &s.Shadow
+	default:
+		return &s.NoAddress
+	}
+}
+
+// Of returns the count of one reason.
+func (s EmailSuppressed) Of(reason string) int { return *s.byReason(reason) }
+
+func (r *EmailResult) suppress(reason string) { *r.Suppressed.byReason(reason)++ }
 
 func (r *EmailResult) add(o EmailResult) {
 	r.Queued += o.Queued
 	r.Sent += o.Sent
 	r.Retried += o.Retried
 	r.Failed += o.Failed
-	for reason, n := range o.Suppressed {
-		if r.Suppressed == nil {
-			r.Suppressed = map[string]int{}
-		}
-		r.Suppressed[reason] += n
-	}
+	r.Suppressed.RateCap += o.Suppressed.RateCap
+	r.Suppressed.NotConfigured += o.Suppressed.NotConfigured
+	r.Suppressed.Shadow += o.Suppressed.Shadow
+	r.Suppressed.NoAddress += o.Suppressed.NoAddress
 }
 
 // emailPayload is the stored form of mailer.SignalNotice (the delivery

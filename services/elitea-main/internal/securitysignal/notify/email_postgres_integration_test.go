@@ -265,7 +265,7 @@ func TestAnUnconfiguredTransportOrAShadowDeploymentSuppressesTheEmail(t *testing
 	} {
 		high := appendSignal(t, pool, signalSpec{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "medium"})
 		res := runOnce(t, newMailDispatcher(t, pool, tc.mail))
-		if res.Email.Suppressed[tc.reason] == 0 || res.Email.Sent != 0 {
+		if res.Email.Suppressed.Of(tc.reason) == 0 || res.Email.Sent != 0 {
 			t.Fatalf("%s: %+v, want suppressed %s", tc.name, res, tc.reason)
 		}
 		for _, r := range emailRows(t, pool, high) {

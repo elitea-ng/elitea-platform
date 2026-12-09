@@ -57,7 +57,7 @@ func TestTheDispatcherCountsEmailOutcomes(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	m := newDispatchMetrics(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
 	m.recordEmail(EmailResult{Queued: 9, Sent: 3, Retried: 2, Failed: 1,
-		Suppressed: map[string]int{SuppressedRateCap: 4, SuppressedNotConfigured: 5, SuppressedShadow: 0}})
+		Suppressed: EmailSuppressed{RateCap: 4, NotConfigured: 5}})
 	m.recordEmail(EmailResult{})
 
 	var rm metricdata.ResourceMetrics
