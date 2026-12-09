@@ -2,7 +2,7 @@
 
 **What changes.**
 
-- Shared migration 0354 creates `elitea_runtime.security_signal_reviews`:
+- Shared migration 0359 creates `elitea_runtime.security_signal_reviews`:
   one append-only row per review or response action on a signal (state,
   reason code, an optional note of at most 500 characters, the action, the
   suspension it created, and the reviewer's user id, replaced by the

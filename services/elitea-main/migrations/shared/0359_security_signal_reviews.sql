@@ -1,4 +1,4 @@
--- 0354_security_signal_reviews.sql — the triage history of the security
+-- 0359_security_signal_reviews.sql — the triage history of the security
 -- signals (ADR-0058 decision 7 and decision 9, story E5.5a, issue 2407).
 --
 --   elitea_runtime.security_signal_reviews

@@ -1,7 +1,7 @@
 package security_test
 
 // The triage reviews against PostgreSQL (ADR-0058 E5.5a, issue 2407, shared
-// 0354): setting each state appends a row and the newest row is the
+// 0359): setting each state appends a row and the newest row is the
 // signal's state; the list filters by triage_state (new included); a false
 // positive leaves every overview count and the open high-severity figure.
 // Skipped without ELITEA_TEST_DATABASE_URL.

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -37,6 +38,16 @@ type CurrentApplicationVersionFreezer interface {
 	) (json.RawMessage, error)
 }
 
+// CurrentApplicationVersionFallbackFreezer returns an out-of-band boolean
+// reporting whether the root agent's retired model fell back to an authorized
+// catalog model, avoiding synthetic wire fields in frozen version JSON.
+type CurrentApplicationVersionFallbackFreezer interface {
+	FreezeCurrentApplicationVersionWithFallback(
+		context.Context,
+		CurrentApplicationVersionFreezeRequest,
+	) (json.RawMessage, bool, error)
+}
+
 type CurrentApplicationVersionFreezeRequest struct {
 	ProjectID      int32
 	ActorUserID    int32
@@ -45,6 +56,10 @@ type CurrentApplicationVersionFreezeRequest struct {
 	// SummaryLLMSettings comes from the resolved context strategy. A saved
 	// version cannot supply the authorized summary_model snapshot itself.
 	SummaryLLMSettings map[string]any
+	// DefaultSummaryLLMSettings carries the actor's current Settings -> Memory
+	// default_summarization model, checked before the low-tier shared default
+	// when the conversation's snapshotted summary model has been retired.
+	DefaultSummaryLLMSettings map[string]any
 	// GovernedRun is a run admitted under the governed credential profile
 	// (one that carries a security context): the connector catalogue holds
 	// it to approved_only whatever the platform mode, exactly as the
@@ -230,25 +245,36 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 	ctx context.Context,
 	request CurrentApplicationVersionFreezeRequest,
 ) (json.RawMessage, error) {
+	encoded, _, err := service.FreezeCurrentApplicationVersionWithFallback(ctx, request)
+	return encoded, err
+}
+
+// FreezeCurrentApplicationVersionWithFallback freezes the application version
+// and reports out-of-band whether the root model fell back to a replacement
+// catalog entry.
+func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVersionWithFallback(
+	ctx context.Context,
+	request CurrentApplicationVersionFreezeRequest,
+) (json.RawMessage, bool, error) {
 	if service == nil || service.settings == nil || service.names == nil || service.models == nil ||
 		service.guardrails == nil || service.projectContext == nil ||
 		service.publicProjectID <= 0 || ctx == nil ||
 		request.ProjectID <= 0 || request.ActorUserID <= 0 ||
 		!validJSONObject(request.VersionDetails) {
-		return nil, unsupportedStart("freeze dependencies or request identity are invalid")
+		return nil, false, unsupportedStart("freeze dependencies or request identity are invalid")
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	version, err := decodeCurrentApplicationVersion(request.VersionDetails)
 	if err != nil {
-		return nil, unsupportedStartBecause("version details are not one decodable JSON object", err)
+		return nil, false, unsupportedStartBecause("version details are not one decodable JSON object", err)
 	}
 	if settings, ok := version["llm_settings"].(map[string]any); !ok || settings == nil {
 		// Checked before the catalogue read, so a turn that can never run
 		// says why and costs no catalogue round trip.
-		return nil, unsupportedStartBecause("model resolution", unsupportedStart("the turn carries no llm_settings object"))
+		return nil, false, unsupportedStartBecause("model resolution", UnsupportedStartRefused(RefusalInvalidLLMSettings))
 	}
 	// One catalogue read serves the agent's model, the summary model and
 	// the sub-agent models (#1936): the three used to read it apiece.
@@ -258,30 +284,44 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 	})
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, contextErr
+			return nil, false, contextErr
 		}
-		return nil, unsupportedStartBecause("model resolution", err)
+		return nil, false, unsupportedStartBecause("model resolution", err)
 	}
-	if err := service.resolveCurrentAgentModel(ctx, request.ProjectID, catalog, version); err != nil {
+	fellBack, err := service.resolveCurrentAgentModel(ctx, request.ProjectID, catalog, version)
+	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, contextErr
+			return nil, false, contextErr
 		}
-		return nil, unsupportedStartBecause("model resolution", err)
+		return nil, false, unsupportedStartBecause("model resolution", err)
 	}
-	if err := service.freezeCurrentSummaryModel(request.ProjectID, catalog, request.SummaryLLMSettings, version); err != nil {
+	if err := service.freezeCurrentSummaryModel(request.ProjectID, catalog, request.SummaryLLMSettings, request.DefaultSummaryLLMSettings, version); err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, contextErr
+			return nil, false, contextErr
 		}
-		return nil, unsupportedStartBecause("summary model resolution", err)
+		return nil, false, unsupportedStartBecause("summary model resolution", err)
 	}
 	if err := service.freezeSubagentModels(request.ProjectID, catalog, request.InternalTools, version); err != nil {
-		return nil, unsupportedStartBecause("sub-agent model resolution", err)
+		return nil, false, unsupportedStartBecause("sub-agent model resolution", err)
 	}
 	normalizeCurrentAgentRuntimeProfile(ctx, version, request.ProjectID)
 	tools, ok := version["tools"].([]any)
 	if !ok {
-		return nil, unsupportedStart("version tools is not an array")
+		return nil, false, unsupportedStart("version tools is not an array")
 	}
+	encoded, err := service.finishFreezeCurrentApplicationVersion(ctx, request, version, tools)
+	if err != nil {
+		return nil, false, err
+	}
+	return encoded, fellBack, nil
+}
+
+func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplicationVersion(
+	ctx context.Context,
+	request CurrentApplicationVersionFreezeRequest,
+	version map[string]any,
+	tools []any,
+) (json.RawMessage, error) {
 
 	// The guardrails policy is resolved ONCE, before the walk, and a failed read
 	// fails the whole freeze.
@@ -758,10 +798,11 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	projectID int32,
 	catalog configurationapp.CurrentModelCatalogResponse,
 	version map[string]any,
-) error {
+) (bool, error) {
+	delete(version, "model_fallback")
 	settings, ok := version["llm_settings"].(map[string]any)
 	if !ok || settings == nil {
-		return unsupportedStart("the turn carries no llm_settings object")
+		return false, UnsupportedStartRefused(RefusalInvalidLLMSettings)
 	}
 	// This is Configurations-owned metadata. A stored or caller-projected value
 	// must never select the SDK model client implementation.
@@ -775,53 +816,20 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	selected, found := selectCurrentAgentModel(
 		catalog.Items, modelName, modelProjectID, modelProjectSet, projectID, service.publicProjectID,
 	)
+	fellBack := false
 	if !found {
-		if catalog.DefaultModelName == nil || catalog.DefaultModelProjectID == nil ||
-			*catalog.DefaultModelName == "" || *catalog.DefaultModelProjectID <= 0 {
-			return UnsupportedStartRefused(RefusalModelUnavailable)
-		}
-		modelName = *catalog.DefaultModelName
-		modelProjectID = int64(*catalog.DefaultModelProjectID)
-		selected, found = selectCurrentAgentModel(
-			catalog.Items, modelName, modelProjectID, true, projectID, service.publicProjectID,
-		)
+		selected, found = fallbackTaskCatalogModel(catalog, projectID, service.publicProjectID)
 		if !found {
-			return unsupportedStart("the catalog's default model is not itself in the catalog")
+			return false, UnsupportedStartRefused(RefusalModelUnavailable)
 		}
-		settings["model_name"] = modelName
-		settings["model_project_id"] = modelProjectID
+		fellBack = true
+		settings["model_name"] = selected.Name
+		settings["model_project_id"] = int64(selected.ProjectID)
 		normalizeCurrentAgentModelFamily(settings, selected)
 	} else {
 		if !modelProjectSet {
 			settings["model_project_id"] = int64(selected.ProjectID)
 		}
-		// A version that carries NO `temperature` key at all is normalized too,
-		// not only one whose temperature conflicts with a reasoning effort.
-		//
-		// The SDK worker reads it with a SUBSCRIPT --
-		// `"temperature": data['llm_settings']['temperature']`
-		// (elitea-sdk 0.9.8 `runtime/clients/client.py`, the revision
-		// `services/elitea-worker-python/elitea-sdk.lock.json` pins) -- so an
-		// absent key is a `KeyError` that ends the turn with an empty
-		// `is_error` row and an `agent_execution_internal_failure` naming
-		// nothing but `builtins.KeyError`. The native runtime tolerates the
-		// same document, which is why every stack running the Rust worker
-		// looked healthy.
-		//
-		// The two branches that DO normalize already prove this object is
-		// Main's to complete: the fallback path above sets it unconditionally,
-		// and the conflict test below only fires when a temperature is already
-		// there. The one shape left over -- model found, no temperature -- is
-		// exactly what the agent editor stores for a REASONING model (its
-		// picker writes at most one of `temperature`/`reasoning_effort`,
-		// `apps/elitea-web/src/features/agents/model/useSaveVersion.ts`) and
-		// what any API caller that sends `llm_settings` without one stores.
-		//
-		// `normalizeCurrentAgentModelFamily` is the platform's existing answer
-		// for both families (null for a reasoning model, 0.7 otherwise), so it
-		// is reused rather than a second default being invented here. Running
-		// it only when the key is ABSENT keeps every version that already
-		// carries a temperature byte-identical to what it resolved to before.
 		_, hasTemperature := settings["temperature"]
 		if !hasTemperature || currentAgentModelFamilyConflict(settings, selected) {
 			normalizeCurrentAgentModelFamily(settings, selected)
@@ -834,7 +842,11 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	if value, exists := settings["max_tokens"]; exists && value != nil {
 		maxTokens, valid := currentAgentJSONInteger(value)
 		if !valid || maxTokens == 0 || maxTokens < -1 || maxTokens > math.MaxInt32 {
-			return unsupportedStart("max_tokens is out of the admitted range")
+			return false, UnsupportedStartRefused(RefusalInvalidLLMSettings)
+		}
+		if maxTokens > 0 && selected.MaxOutputTokens != nil &&
+			*selected.MaxOutputTokens > 0 && maxTokens > int64(*selected.MaxOutputTokens) {
+			maxTokens = int64(*selected.MaxOutputTokens)
 		}
 		// OpenAI-compatible providers define Auto by omission. Keep the sentinel
 		// in the immutable snapshot so the worker can omit the wire field. Native
@@ -844,7 +856,7 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 		if maxTokens == -1 && nativeAnthropic {
 			if selected.MaxOutputTokens == nil || *selected.MaxOutputTokens <= 0 ||
 				*selected.MaxOutputTokens > math.MaxInt32 {
-				return unsupportedStart("the native model has no valid maximum output token configuration")
+				return false, UnsupportedStartRefused(RefusalModelUnavailable)
 			}
 			maxTokens = int64(*selected.MaxOutputTokens)
 			// Preserve Auto for runtimes that budget each provider request.
@@ -855,10 +867,71 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	}
 	settings["openai_compatible"] = compatible
 	if err := freezeCurrentModelReasoning(ctx, version, settings, selected); err != nil {
-		return err
+		return false, err
 	}
 	version["llm_settings"] = settings
-	return freezeCurrentModelContextLimits(version, selected)
+	if err := freezeCurrentModelContextLimits(version, selected); err != nil {
+		return false, err
+	}
+	return fellBack, nil
+}
+
+// RevalidateSummaryModel re-checks a previously frozen summary snapshot against
+// the current catalog so paused/resumed conversations recover if that summary
+// model was retired while paused.
+func (service *CurrentApplicationToolSnapshotService) RevalidateSummaryModel(
+	ctx context.Context,
+	projectID int32,
+	current *runtimev1.SummaryModelSnapshotV1,
+	userDefault map[string]any,
+) (*runtimev1.SummaryModelSnapshotV1, error) {
+	if current == nil || service == nil || service.models == nil {
+		return current, nil
+	}
+	catalog, err := service.models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: projectID,
+		PublicProjectID: service.publicProjectID, IncludeShared: true,
+	})
+	if err != nil {
+		if contextErr := ctx.Err(); contextErr != nil {
+			return nil, contextErr
+		}
+		return nil, unsupportedStartBecause("summary model revalidation", err)
+	}
+	return revalidateSummaryModelSnapshot(projectID, service.publicProjectID, catalog, current, userDefault)
+}
+
+// fallbackTaskCatalogModel resolves an authorized fallback model when a saved
+// task model was retired from the catalog.
+func fallbackTaskCatalogModel(
+	catalog configurationapp.CurrentModelCatalogResponse,
+	projectID, publicProjectID int32,
+) (configurationapp.CurrentModelCatalogItem, bool) {
+	hasConfiguredDefault := catalog.DefaultModelName != nil && *catalog.DefaultModelName != ""
+	if hasConfiguredDefault && catalog.DefaultModelProjectID != nil && *catalog.DefaultModelProjectID > 0 {
+		if item, ok := selectCurrentAgentModel(
+			catalog.Items, *catalog.DefaultModelName, int64(*catalog.DefaultModelProjectID), true, projectID, publicProjectID,
+		); ok {
+			return item, true
+		}
+	}
+	for _, item := range catalog.Items {
+		if publicProjectID > 0 && item.ProjectID == publicProjectID && item.Shared && item.Default &&
+			isAuthorizedCatalogModel(item, projectID, publicProjectID) {
+			return item, true
+		}
+	}
+	for _, item := range catalog.Items {
+		if isAuthorizedCatalogModel(item, projectID, publicProjectID) && item.Default {
+			return item, true
+		}
+	}
+	// If the catalog declared a default name that has since gone stale/missing
+	// from catalog.Items, also fall back to low-tier / any authorized item.
+	if !hasConfiguredDefault && (catalog.LowTierDefaultModelName == nil || *catalog.LowTierDefaultModelName == "") {
+		return configurationapp.CurrentModelCatalogItem{}, false
+	}
+	return fallbackLowTierSummaryModel(catalog, projectID, publicProjectID)
 }
 
 // currentAgentRuntimeDirectAgentType is the agent_type the runtime's direct
@@ -931,7 +1004,8 @@ func selectCurrentAgentModel(
 	}
 	if modelProjectSet {
 		for _, item := range items {
-			if item.Name == name && int64(item.ProjectID) == modelProjectID {
+			if item.Name == name && int64(item.ProjectID) == modelProjectID &&
+				isAuthorizedCatalogModel(item, projectID, publicProjectID) {
 				return item, true
 			}
 		}
@@ -939,7 +1013,8 @@ func selectCurrentAgentModel(
 	}
 	for _, preferredProject := range []int32{projectID, publicProjectID} {
 		for _, item := range items {
-			if item.Name == name && item.ProjectID == preferredProject {
+			if item.Name == name && item.ProjectID == preferredProject &&
+				isAuthorizedCatalogModel(item, projectID, publicProjectID) {
 				return item, true
 			}
 		}

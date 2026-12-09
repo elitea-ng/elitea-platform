@@ -81,7 +81,7 @@ function hierarchyOf(raw: Raw): MemberHierarchy | undefined {
   return { parent_agent_name: name, parent_agent_call_id: callId, parent_agent_path: path };
 }
 
-/** `fanout_v1` (§3.4): grouping metadata only. */
+/** `fanout_v1` (§3.4): grouping & Map/Reduce config metadata. */
 interface FanoutMemberV1 {
   readonly kind: string;
   readonly node: string;
@@ -89,6 +89,13 @@ interface FanoutMemberV1 {
   readonly member: string;
   readonly ordinal: number;
   readonly total: number;
+  readonly join?: string;
+  readonly destination?: string;
+  readonly max_concurrency?: number;
+}
+
+function positiveIntOpt(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : undefined;
 }
 
 function memberV1(value: unknown): FanoutMemberV1 | undefined {
@@ -97,6 +104,9 @@ function memberV1(value: unknown): FanoutMemberV1 | undefined {
   const memberOrdinal = ordinal(raw['ordinal']);
   const total = ordinal(raw['total']);
   if (memberOrdinal === undefined || total === undefined || memberOrdinal > total) return undefined;
+  const join = text(raw['join']);
+  const destination = text(raw['destination']);
+  const maxConcurrency = positiveIntOpt(raw['max_concurrency']);
   return {
     kind: text(raw['kind']),
     node: text(raw['node']),
@@ -104,6 +114,9 @@ function memberV1(value: unknown): FanoutMemberV1 | undefined {
     member: text(raw['member']),
     ordinal: memberOrdinal,
     total,
+    ...(join ? { join } : {}),
+    ...(destination ? { destination } : {}),
+    ...(maxConcurrency !== undefined ? { max_concurrency: maxConcurrency } : {}),
   };
 }
 

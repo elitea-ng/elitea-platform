@@ -24,9 +24,10 @@ use super::output_delivery::{
     AgentTerminalReplay, publish_agent_failure_terminal,
 };
 use crate::agents::AgentExecutionKind;
+use crate::protocol::command::VerifiedAgentCommand;
 use crate::protocol::control::{AgentControlClient, InvocationAuthorizationDecision};
 use crate::transport::ControlRpc;
-use crate::transport::command_bus::{CommandRetirementClient, CommandRetirer};
+use crate::transport::command_bus::{CommandDelivery, CommandRetirementClient, CommandRetirer};
 
 pub(super) type OwnedFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
@@ -89,6 +90,22 @@ pub(super) trait AuthorizedAgentLifecycle: Send + Sync + 'static {
     fn run(&self, run: AuthorizedAgentRun) -> OwnedFuture<AgentAuthorizedLifecycleCompletion>;
 }
 
+/// Same-claim cursor sequence carried across an in-process
+/// `NodeRecoverySuspended` handoff so cancellation or resumed execution
+/// continues at `last_published + 1` while preserving Main's initial watermark.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct InProcessCursorHandoff {
+    pub(crate) claim_id: String,
+    pub(crate) next_sequence: u64,
+}
+
+/// Boxed handoff payload for a suspended node-recovery command kept in-process.
+pub(super) struct NodeRecoverySuspendedHandoff {
+    pub(super) delivery: CommandDelivery,
+    pub(super) verified: VerifiedAgentCommand,
+    pub(super) cursor: Option<InProcessCursorHandoff>,
+}
+
 /// Authority-free outcome of one fully owned authorized lifecycle.
 pub(super) enum AgentAuthorizedLifecycleDisposition {
     ExecutedSettledAcked {
@@ -99,6 +116,7 @@ pub(super) enum AgentAuthorizedLifecycleDisposition {
         code: &'static str,
         retryable: bool,
     },
+    NodeRecoverySuspended(Box<NodeRecoverySuspendedHandoff>),
 }
 
 /// Authority-free observation returned only after the authorized lifecycle
@@ -117,6 +135,10 @@ impl AgentAuthorizedLifecycleCompletion {
     #[must_use]
     pub(super) const fn disposition(&self) -> &AgentAuthorizedLifecycleDisposition {
         &self.disposition
+    }
+
+    pub(super) fn into_disposition(self) -> AgentAuthorizedLifecycleDisposition {
+        self.disposition
     }
 
     pub(super) fn settled(
@@ -144,6 +166,24 @@ impl AgentAuthorizedLifecycleCompletion {
                 code,
                 retryable,
             },
+        }
+    }
+
+    pub(super) fn node_recovery_suspended(
+        execution_kind: AgentExecutionKind,
+        delivery: CommandDelivery,
+        verified: VerifiedAgentCommand,
+        cursor: Option<InProcessCursorHandoff>,
+    ) -> Self {
+        Self {
+            execution_kind,
+            disposition: AgentAuthorizedLifecycleDisposition::NodeRecoverySuspended(Box::new(
+                NodeRecoverySuspendedHandoff {
+                    delivery,
+                    verified,
+                    cursor,
+                },
+            )),
         }
     }
 

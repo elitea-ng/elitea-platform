@@ -157,7 +157,7 @@ CREATE TRIGGER refuse_subject_delete BEFORE DELETE ON elitea_runtime.security_si
 func TestAFailingErasureDoesNotBlockTheOthersAndNotesAreCleared(t *testing.T) {
 	_, pool := newLedgerDB(t)
 	ctx := context.Background()
-	// The reviews table of elitea-main's shared 0354 (E5.5a).
+	// The reviews table of elitea-main's shared 0359 (E5.5a).
 	applyFile(t, pool, reviewsMigration)
 	issueSubject(t, pool) // heldUserID 9001
 	exec(t, pool, `INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate, erasure_pending) VALUES ($1, $2, true)`,

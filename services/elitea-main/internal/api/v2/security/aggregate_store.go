@@ -19,7 +19,7 @@ import (
 // 0338, so no index is added here.
 //
 // A signal whose triage state is false_positive (E5.5a, issue 2407) is left
-// out of every count: its newest review row says so (shared 0354, read
+// out of every count: its newest review row says so (shared 0359, read
 // through the index on (signal_id, id DESC)).
 const aggregateScope = `
   FROM elitea_runtime.security_signals AS s

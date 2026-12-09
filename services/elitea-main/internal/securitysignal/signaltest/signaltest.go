@@ -44,7 +44,7 @@ var ledgerMigrations = []struct{ file, probe string }{
 	{"shared/0323_security_signal_trace_id.sql", `SELECT EXISTS (SELECT 1 FROM information_schema.columns
 	  WHERE table_schema = 'elitea_runtime' AND table_name = 'security_signals' AND column_name = 'trace_id')`},
 	// The triage reviews the read API's triage state reads (E5.5a).
-	{"shared/0354_security_signal_reviews.sql", `SELECT to_regclass('elitea_runtime.security_signal_reviews') IS NOT NULL`},
+	{"shared/0359_security_signal_reviews.sql", `SELECT to_regclass('elitea_runtime.security_signal_reviews') IS NOT NULL`},
 }
 
 // ApplyLedger applies the signal ledger migrations to a fixture database

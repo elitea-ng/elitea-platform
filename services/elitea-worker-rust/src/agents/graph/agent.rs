@@ -367,6 +367,7 @@ pub(crate) struct EliteaGraphAgent {
     sub_agents: Vec<Arc<dyn Agent>>,
     printer_interrupts: Option<PrinterInterruptAdapter>,
     static_interrupts: Option<StaticInterruptAdapter>,
+    emit_state_trace: bool,
 }
 
 impl EliteaGraphAgent {
@@ -379,6 +380,7 @@ impl EliteaGraphAgent {
             sub_agents: Vec::new(),
             printer_interrupts: None,
             static_interrupts: None,
+            emit_state_trace: false,
         }
     }
 
@@ -395,7 +397,14 @@ impl EliteaGraphAgent {
             sub_agents: Vec::new(),
             printer_interrupts: None,
             static_interrupts: None,
+            emit_state_trace: false,
         }
+    }
+
+    #[must_use]
+    pub(crate) const fn with_state_trace(mut self, emit_state_trace: bool) -> Self {
+        self.emit_state_trace = emit_state_trace;
+        self
     }
 
     #[must_use]
@@ -436,18 +445,18 @@ struct StaticInterruptAdapter {
 }
 
 impl StaticInterruptAdapter {
-    async fn enrich(&self, event: &mut Event) -> adk_rust::Result<()> {
+    async fn enrich(&self, event: &mut Event) -> adk_rust::Result<Option<adk_rust::graph::State>> {
         if event
             .provider_metadata
             .contains_key(PRINTER_PAUSE_METADATA_KEY)
         {
-            return Ok(());
+            return Ok(None);
         }
         let Some(payload) = GraphInterruptPayload::from_event(event) else {
-            return Ok(());
+            return Ok(None);
         };
         if !matches!(payload.kind.as_str(), "before" | "after") {
-            return Ok(());
+            return Ok(None);
         }
         let node = payload
             .node
@@ -478,7 +487,7 @@ impl StaticInterruptAdapter {
             serde_json::to_string(&metadata)
                 .map_err(|_| adk_rust::AdkError::agent("Static pause metadata encoding failed"))?,
         );
-        Ok(())
+        Ok(Some(checkpoint.state))
     }
 }
 
@@ -489,18 +498,18 @@ struct PrinterInterruptAdapter {
 }
 
 impl PrinterInterruptAdapter {
-    async fn enrich(&self, event: &mut Event) -> adk_rust::Result<()> {
+    async fn enrich(&self, event: &mut Event) -> adk_rust::Result<Option<adk_rust::graph::State>> {
         let Some(payload) = GraphInterruptPayload::from_event(event) else {
-            return Ok(());
+            return Ok(None);
         };
         if payload.kind != "after" {
-            return Ok(());
+            return Ok(None);
         }
         let Some(node) = payload.node.as_deref() else {
-            return Ok(());
+            return Ok(None);
         };
         let Some(metadata) = self.catalog.get(node) else {
-            return Ok(());
+            return Ok(None);
         };
         let checkpoint = self
             .checkpointer
@@ -523,7 +532,7 @@ impl PrinterInterruptAdapter {
             serde_json::to_string(metadata)
                 .map_err(|_| adk_rust::AdkError::agent("Printer metadata encoding failed"))?,
         );
-        Ok(())
+        Ok(Some(checkpoint.state))
     }
 }
 
@@ -550,68 +559,10 @@ impl Agent for EliteaGraphAgent {
         let author = self.name.clone();
         let printer_interrupts = self.printer_interrupts.clone();
         let static_interrupts = self.static_interrupts.clone();
+        let emit_state_trace = self.emit_state_trace;
         let events: EventStream = match &self.graph {
             RootGraph::Agent(graph) => graph.run(context).await?,
-            RootGraph::Direct(direct) => {
-                if let Some(callback) = &direct.before_callback {
-                    callback(Arc::clone(&context)).await?;
-                }
-                let input = (direct.input_mapper)(context.as_ref());
-                let config = ExecutionConfig::new(context.session_id())
-                    .with_recursion_limit(super::compiler::PIPELINE_RECURSION_LIMIT)
-                    .with_parent_context(Arc::clone(&context));
-                tracing::info!(
-                    marker = PIPELINE_RECURSION_LIMIT_MARKER,
-                    recursion_limit = super::compiler::PIPELINE_RECURSION_LIMIT,
-                    "running compiled root pipeline"
-                );
-                let graph = Arc::clone(&direct.graph);
-                let output_mapper = Arc::clone(&direct.output_mapper);
-                Box::pin(async_stream::stream! {
-                    match graph.invoke(input, config).await {
-                        Ok(state) => {
-                            for event in output_mapper(&state) {
-                                yield Ok(event);
-                            }
-                        }
-                        Err(GraphError::Interrupted(interrupt)) => {
-                            let tool_confirmation =
-                                GraphToolConfirmationPause::from_interrupted_execution(&interrupt);
-                            let payload = tool_confirmation.clone().map_or_else(
-                                || {
-                                    GraphInterruptPayload::new(
-                                        &interrupt.interrupt,
-                                        &interrupt.thread_id,
-                                        &interrupt.checkpoint_id,
-                                    )
-                                },
-                                GraphInterruptPayload::from_tool_confirmation_pause,
-                            );
-                            let mut event = Event::new("graph_interrupted");
-                            if let Some(pause) = tool_confirmation {
-                                event.llm_response.interrupted = true;
-                                event.llm_response.turn_complete = true;
-                                event.actions.tool_confirmation = Some(pause.request);
-                            }
-                            event.set_content(
-                                Content::new("assistant")
-                                    .with_text(interrupt.interrupt.to_string()),
-                            );
-                            event.provider_metadata.insert(
-                                INTERRUPT_METADATA_KEY.to_owned(),
-                                payload.to_metadata_value(),
-                            );
-                            yield Ok(event);
-                        }
-                        Err(GraphError::RecursionLimitExceeded(limit)) => {
-                            yield Err(map_direct_recursion_limit(limit));
-                        }
-                        Err(error) => {
-                            yield Err(map_direct_graph_error(&error));
-                        }
-                    }
-                })
-            }
+            RootGraph::Direct(direct) => run_direct_root_graph(direct, context).await?,
         };
         Ok(Box::pin(async_stream::stream! {
             let mut events = events;
@@ -625,23 +576,119 @@ impl Agent for EliteaGraphAgent {
                 };
                 event.invocation_id.clone_from(&invocation_id);
                 event.author.clone_from(&author);
-                if event.provider_metadata.contains_key(INTERRUPT_METADATA_KEY)
-                    && let Some(adapter) = printer_interrupts.as_ref()
-                    && let Err(error) = adapter.enrich(&mut event).await
+                let paused_state = match enrich_pause_event(
+                    &mut event,
+                    printer_interrupts.as_ref(),
+                    static_interrupts.as_ref(),
+                )
+                .await
                 {
-                    yield Err(error);
-                    return;
-                }
-                if let Some(adapter) = static_interrupts.as_ref()
-                    && let Err(error) = adapter.enrich(&mut event).await
+                    Ok(state) => state,
+                    Err(error) => {
+                        yield Err(error);
+                        return;
+                    }
+                };
+                if emit_state_trace
+                    && let Some(state) = paused_state.as_ref()
+                    && let Some(mut state_event) =
+                        super::pipeline_node_trace::PipelineStateEvent::build_event(
+                            &author,
+                            state,
+                        )
                 {
-                    yield Err(error);
-                    return;
+                    state_event.invocation_id.clone_from(&invocation_id);
+                    state_event.author.clone_from(&author);
+                    yield Ok(state_event);
                 }
                 yield Ok(event);
             }
         }))
     }
+}
+
+async fn enrich_pause_event(
+    event: &mut Event,
+    printer_interrupts: Option<&PrinterInterruptAdapter>,
+    static_interrupts: Option<&StaticInterruptAdapter>,
+) -> adk_rust::Result<Option<adk_rust::graph::State>> {
+    let mut paused_state = None;
+    if event.provider_metadata.contains_key(INTERRUPT_METADATA_KEY)
+        && let Some(adapter) = printer_interrupts
+    {
+        paused_state = adapter.enrich(event).await?;
+    }
+    if let Some(adapter) = static_interrupts {
+        let static_state = adapter.enrich(event).await?;
+        if paused_state.is_none() {
+            paused_state = static_state;
+        }
+    }
+    Ok(paused_state)
+}
+
+async fn run_direct_root_graph(
+    direct: &DirectRootGraph,
+    context: Arc<dyn InvocationContext>,
+) -> adk_rust::Result<EventStream> {
+    if let Some(callback) = &direct.before_callback {
+        callback(Arc::clone(&context)).await?;
+    }
+    let input = (direct.input_mapper)(context.as_ref());
+    let config = ExecutionConfig::new(context.session_id())
+        .with_recursion_limit(super::compiler::PIPELINE_RECURSION_LIMIT)
+        .with_parent_context(Arc::clone(&context));
+    tracing::info!(
+        marker = PIPELINE_RECURSION_LIMIT_MARKER,
+        recursion_limit = super::compiler::PIPELINE_RECURSION_LIMIT,
+        "running compiled root pipeline"
+    );
+    let graph = Arc::clone(&direct.graph);
+    let output_mapper = Arc::clone(&direct.output_mapper);
+    Ok(Box::pin(async_stream::stream! {
+        match graph.invoke(input, config).await {
+            Ok(state) => {
+                for event in output_mapper(&state) {
+                    yield Ok(event);
+                }
+            }
+            Err(GraphError::Interrupted(interrupt)) => {
+                let tool_confirmation =
+                    GraphToolConfirmationPause::from_interrupted_execution(&interrupt);
+                let payload = tool_confirmation.clone().map_or_else(
+                    || {
+                        GraphInterruptPayload::new(
+                            &interrupt.interrupt,
+                            &interrupt.thread_id,
+                            &interrupt.checkpoint_id,
+                        )
+                    },
+                    GraphInterruptPayload::from_tool_confirmation_pause,
+                );
+                let mut event = Event::new("graph_interrupted");
+                if let Some(pause) = tool_confirmation {
+                    event.llm_response.interrupted = true;
+                    event.llm_response.turn_complete = true;
+                    event.actions.tool_confirmation = Some(pause.request);
+                }
+                event.set_content(
+                    Content::new("assistant")
+                        .with_text(interrupt.interrupt.to_string()),
+                );
+                event.provider_metadata.insert(
+                    INTERRUPT_METADATA_KEY.to_owned(),
+                    payload.to_metadata_value(),
+                );
+                yield Ok(event);
+            }
+            Err(GraphError::RecursionLimitExceeded(limit)) => {
+                yield Err(map_direct_recursion_limit(limit));
+            }
+            Err(error) => {
+                yield Err(map_direct_graph_error(&error));
+            }
+        }
+    }))
 }
 
 fn map_direct_recursion_limit(limit: usize) -> AdkError {

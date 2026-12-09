@@ -286,7 +286,7 @@ export function TranscriptStepRow({
 }
 
 export function RunMetadataLine({ run }: { readonly run: ExecutionRunNode }): ReactNode {
-  const isRunning = run.status === 'running' && run.startedAtMs !== undefined;
+  const isRunning = (run.status === 'running' || run.status === 'stopping') && run.startedAtMs !== undefined;
   const [liveNowMs, setLiveNowMs] = useState<number | undefined>(() => (isRunning ? Date.now() : undefined));
 
   useEffect(() => {

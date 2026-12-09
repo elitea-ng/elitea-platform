@@ -12,6 +12,7 @@ import {
   parseActivityWire,
   resetConversationActivityOverlay,
   resolveRowActivity,
+  settleActivityLocally,
   type ActivityRowFields,
 } from './conversationActivity';
 
@@ -132,6 +133,17 @@ describe('the overlay', () => {
   it('finds a row by its UUID', () => {
     applyActivityFrame(parseActivityFrame(frame({ conversation_uuid: 'u-1', state: 'running', last_activity_at: at(10) }))!);
     expect(resolveRowActivity({ id: 'local-thread', uuid: 'U-1' }).state).toBe('running');
+  });
+
+  it('settles a running overlay to idle on settleActivityLocally even when server refetch keeps the same last_activity_at, while preserving needs_you', () => {
+    applyActivityFrame(parseActivityFrame(frame({ state: 'running', last_activity_at: at(10) }))!);
+    expect(resolveRowActivity(row({ activity: { state: 'idle', since: at(10) }, lastActivityAt: at(10) })).state).toBe('running');
+    settleActivityLocally('5');
+    expect(resolveRowActivity(row({ activity: { state: 'idle', since: at(10) }, lastActivityAt: at(10) })).state).toBe('idle');
+
+    applyActivityFrame(parseActivityFrame(frame({ state: 'needs_you', last_activity_at: at(20) }))!);
+    settleActivityLocally('5');
+    expect(resolveRowActivity(row({ activity: { state: 'needs_you', since: at(20) }, lastActivityAt: at(20) })).state).toBe('needs_you');
   });
 });
 

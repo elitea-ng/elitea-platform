@@ -18,7 +18,7 @@ package security
 // reason.
 //
 // Each review or action appends one row to
-// elitea_runtime.security_signal_reviews (shared 0354); the newest row is
+// elitea_runtime.security_signal_reviews (shared 0359); the newest row is
 // the signal's state, and a signal with none is `new`. The admin audit row
 // of the request names the signal (its ledger id and event id), the state
 // and the reason code. It never holds the note: the note is free text, at
@@ -72,7 +72,7 @@ var TriageStates = []string{TriageNew, TriageAcknowledged, TriageResolved, Triag
 // reviewStates are the states a review may set.
 var reviewStates = []string{TriageAcknowledged, TriageResolved, TriageFalsePositive}
 
-// ReasonCodes are the reasons of a review (the CHECK of shared 0354).
+// ReasonCodes are the reasons of a review (the CHECK of shared 0359).
 var ReasonCodes = []string{"expected_activity", "test_traffic", "detector_error", "confirmed_abuse", "other"}
 
 // The response actions.
@@ -85,7 +85,7 @@ const (
 // Actions are every response action.
 var Actions = []string{ActionSuspendAgent, ActionOpenUser, ActionFalsePositive}
 
-// MaxNoteLength bounds a note, in characters (the CHECK of shared 0354).
+// MaxNoteLength bounds a note, in characters (the CHECK of shared 0359).
 const MaxNoteLength = 500
 
 // The audit actions of the two routes.

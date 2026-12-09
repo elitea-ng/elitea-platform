@@ -2,7 +2,7 @@ package securitysignal_test
 
 // Erasure of a deleted person's signals (ADR-0058 E0.7d1, issue 2334)
 // through the admin bulk delete, against a real PostgreSQL built from the
-// migration corpus, which holds the reviews table of shared 0354 (E5.5a)
+// migration corpus, which holds the reviews table of shared 0359 (E5.5a)
 // with the column contract of securitysignal.DefaultReviewColumns. Runs
 // when ELITEA_TEST_DATABASE_URL is set.
 
@@ -28,7 +28,7 @@ import (
 // erasureProject is the project partition of the signals of these tests.
 const erasureProject = 41
 
-// createReviews checks that the reviews table of shared 0354 (E5.5a) is
+// createReviews checks that the reviews table of shared 0359 (E5.5a) is
 // in the corpus, with the column contract of
 // securitysignal.DefaultReviewColumns: signal_id, note, reviewer_user_id,
 // reviewer_surrogate.
@@ -42,7 +42,7 @@ SELECT count(*) FROM information_schema.columns
 		t.Fatal(err)
 	}
 	if columns != 4 {
-		t.Fatalf("the reviews table of shared 0354 has %d of the 4 erasure columns", columns)
+		t.Fatalf("the reviews table of shared 0359 has %d of the 4 erasure columns", columns)
 	}
 }
 
