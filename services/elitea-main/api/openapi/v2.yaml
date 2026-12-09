@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.101"
+  x-elitea-client-contract: "1.106"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -16498,6 +16498,18 @@ components:
             application_versions.meta that VersionMeta documents; null when
             the Go map is nil. Channel-B fixture recommended (M1).
         has_interrupt: { type: boolean }
+        has_swarm:
+          type: boolean
+          readOnly: true
+          description: >
+            True when the agent's default version has Swarm Mode on (its
+            `meta.internal_tools` lists `swarm`), the version the + Agent menu
+            attaches. Such an agent cannot be attached as a tool of another
+            agent or pipeline: the relation write answers 400
+            `agent.swarm_tool_refused`, and a client shows the row disabled
+            with the reason (issue 3425). Only the list fills it; absent reads
+            as false.
+          example: false
         agent_type: { type: string }
       description: >
         NOTE(W2): internal/domain/applications/types.go:15-50 — required set =
@@ -53184,7 +53196,9 @@ paths:
       description: |
         NOTE(W2): internal/api/v2/eliteacore/handler.go:1629-1703 — responds
         201 with the echo triple; 400 {"error": ...} on published parent or
-        duplicate relation.
+        duplicate relation. An attach of a child version with Swarm Mode on
+        answers 400 with code `agent.swarm_tool_refused`: swarm agents run
+        only in direct chat (issue 3425).
       tags: [applications]
       requestBody:
         required: true

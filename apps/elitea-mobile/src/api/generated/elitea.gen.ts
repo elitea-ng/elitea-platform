@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.101
+ * client contract:    1.106
  * operations sha256:  3b16d463604c39d25805f34d22ddeb65bc46eb4214b85a3795bf38ed7bc981b6
  */
 export interface paths {
@@ -3124,6 +3124,11 @@ export interface components {
             description?: string;
             folder_id?: string;
             has_interrupt: boolean;
+            /**
+             * @description True when the agent's default version has Swarm Mode on (its `meta.internal_tools` lists `swarm`), the version the + Agent menu attaches. Such an agent cannot be attached as a tool of another agent or pipeline: the relation write answers 400 `agent.swarm_tool_refused`, and a client shows the row disabled with the reason (issue 3425). Only the list fills it; absent reads as false.
+             * @example false
+             */
+            readonly has_swarm?: boolean;
             icon?: string;
             id: string;
             is_forked: boolean;
