@@ -135,7 +135,6 @@ export function mountDesktopHarness(container: HTMLElement): void {
         onSelectProject={() => undefined}
       >
         <Outlet />
-        <HarnessCrash />
       </DesktopFrame>
     ),
   });
@@ -310,6 +309,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
                 <TrustIpcProvider ipc={trust}>
                   <AdditionalFoldersIpcProvider ipc={additionalFolders}>
                     <RouterProvider router={router} />
+                    {/* Outside the router: a render error here reaches the app-wide boundary, not the route's. */}
+                    <HarnessCrash />
                     {/* `&firstRun`: the one-time notice about error reports, as `App` shows it after the first sign-in. */}
                     {params.has('firstRun') && <TelemetryFirstRunNotice onOpenSettings={() => void router.navigate({ to: '/settings/privacy' })} />}
                   </AdditionalFoldersIpcProvider>

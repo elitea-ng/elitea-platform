@@ -1,7 +1,7 @@
 /**
  * DEV ONLY: a render error on the desktop harness, for the error screen and
  * its "Send report" (ADR-0058 E9.4b). `window.__harness.crash()` makes the
- * next render of the frame throw; the app-wide boundary catches it.
+ * next render throw; it sits outside the router, so the app-wide boundary (not a route's) catches it.
  */
 import { useSyncExternalStore } from 'react';
 

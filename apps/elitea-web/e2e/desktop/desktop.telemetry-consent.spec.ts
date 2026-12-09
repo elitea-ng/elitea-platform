@@ -40,14 +40,16 @@ test('first run: the notice, off, nothing sent until the person turns reports on
   page.on('request', (request) => {
     if (request.url().includes('/telemetry/client')) network.push(request.url());
   });
-  await page.goto('/?harness&firstRun&at=/settings/privacy');
+  // The notice shows over the app, not over Settings: a modal makes the rest of the page inert.
+  await page.goto('/?harness&firstRun');
 
   const notice = page.getByTestId('telemetry-first-run-notice');
   await expect(notice).toBeVisible({ timeout: 150_000 });
   await expect(notice).toContainText('your organization’s server');
   await expect(notice).toContainText('security event');
   await expect(page.getByTestId('telemetry-first-run-state')).toContainText('Error reports are off');
-  await notice.getByRole('button', { name: 'Got it' }).click();
+  // "Open Settings › Privacy" closes the notice and opens the control it names.
+  await notice.getByRole('button', { name: 'Open Settings › Privacy' }).click();
   await expect(notice).toBeHidden();
 
   const off = page.getByRole('radio', { name: 'Off', exact: true });
@@ -60,7 +62,8 @@ test('first run: the notice, off, nothing sent until the person turns reports on
   expect(before.hostCalls).not.toContain('telemetry_webview_error');
   expect(network).toHaveLength(0);
 
-  await page.getByRole('radio', { name: 'Errors', exact: true }).check();
+  // `click`, not `check`: the control shows the host's answer, so it turns checked once `telemetry_set_level` returns.
+  await page.getByRole('radio', { name: 'Errors', exact: true }).click();
   await expect.poll(async () => (await recorded(page)).hostCalls).toContain('telemetry_set_level');
   await expect(page.getByRole('radio', { name: 'Errors', exact: true })).toBeChecked();
 
@@ -73,7 +76,7 @@ test('first run: the notice, off, nothing sent until the person turns reports on
   expect((await recorded(page)).hostCalls).toContain('telemetry_webview_error');
 
   // Shown once: a new load of the page does not show the notice again.
-  await page.reload();
+  await page.goto('/?harness&firstRun&at=/settings/privacy');
   await expect(page.getByRole('radio', { name: 'Off', exact: true })).toBeVisible({ timeout: 150_000 });
   await expect(page.getByTestId('telemetry-first-run-notice')).toHaveCount(0);
 });
