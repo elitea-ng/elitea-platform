@@ -171,7 +171,7 @@ func currentAgentCodeResultProof(entry map[string]any) (currentAgentCodeResult, 
 	for _, values := range []map[string]any{metadata, toolMetadata} {
 		encoded, marshalErr := json.Marshal(values)
 		if marshalErr != nil || len(encoded) > currentAgentCodeResultMaxBytes {
-			return currentAgentCodeResult{}, true, errors.New("Code result metadata exceeds 2048 bytes")
+			return currentAgentCodeResult{}, true, errors.New("code result metadata exceeds 2048 bytes")
 		}
 		if values["langgraph_node"] != proof.NodeID || values["original_name"] != proof.NodeID ||
 			values["node_type"] != "code" || values["language"] != proof.Language {

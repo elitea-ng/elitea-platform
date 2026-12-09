@@ -71,7 +71,7 @@ impl AgentEventProjector {
         let metadata = json!({
             "langgraph_node": trace.node.node_id,
             "original_name": trace.node.node_id,
-            "node_type": trace.node.node_type.as_str(),
+            "node_type": trace.node.node_type.wire_name(),
             "pipeline_node_v1": trace.node,
         });
         let encoded_meta = serde_json::to_vec(&metadata)
@@ -212,6 +212,147 @@ impl AgentEventProjector {
         batch.push(self.tool_partial_event(&id, &entry_val, occurred_at)?)?;
         Ok(())
     }
+
+    /// Persist a reload-durable `fanout-member:<call_id>` `tool_call` row via
+    /// `partial_message` only, so live `agent_fanout_member` stays unchanged
+    /// while F5 reload recovers `fanout_v1`, `Map -> Reduce` workers, and
+    /// code-only fan-out branches.
+    pub(super) fn project_fanout_member_trace(
+        &mut self,
+        batch: &mut ProjectedAgentEventBatch,
+        frame_metadata: &Value,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<(), AgentEventProjectionError> {
+        if !self.context.pipeline_trace_v1 {
+            return Ok(());
+        }
+        let Some(status_obj) = frame_metadata
+            .get("fanout_member_status_v1")
+            .and_then(Value::as_object)
+        else {
+            return Ok(());
+        };
+        let Some(call_id) = status_obj
+            .get("parent_agent_call_id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        else {
+            return Ok(());
+        };
+        let Some(fanout) = status_obj
+            .get("fanout_v1")
+            .or_else(|| frame_metadata.get("fanout_v1"))
+        else {
+            return Ok(());
+        };
+        let status = status_obj
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("start");
+        let parent_name = status_obj
+            .get("parent_agent_name")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Worker");
+        let id = format!("fanout-member:{call_id}");
+        let started_at = *self
+            .fanout_member_started_at
+            .entry(id.clone())
+            .or_insert(occurred_at);
+        let entry_val = build_fanout_member_trace_entry(
+            &id,
+            call_id,
+            parent_name,
+            status,
+            fanout,
+            status_obj.get("parent_agent_path"),
+            started_at,
+            occurred_at,
+        )?;
+        batch.push(self.tool_partial_event(&id, &entry_val, occurred_at)?)?;
+        Ok(())
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_fanout_member_trace_entry(
+    id: &str,
+    call_id: &str,
+    parent_name: &str,
+    status: &str,
+    fanout: &Value,
+    path: Option<&Value>,
+    started_at: DateTime<Utc>,
+    occurred_at: DateTime<Utc>,
+) -> Result<Value, AgentEventProjectionError> {
+    let mut metadata = Map::new();
+    metadata.insert("node_type".to_owned(), json!("fanout_member"));
+    metadata.insert("fanout_v1".to_owned(), fanout.clone());
+    metadata.insert("parent_agent_name".to_owned(), json!(parent_name));
+    metadata.insert("parent_agent_call_id".to_owned(), json!(call_id));
+    if let Some(path) = path {
+        metadata.insert("parent_agent_path".to_owned(), path.clone());
+        if let Some(ordinal) = path
+            .as_array()
+            .and_then(|tiers| tiers.last())
+            .and_then(|tier| tier.get("sibling_ordinal"))
+        {
+            metadata.insert("sibling_ordinal".to_owned(), ordinal.clone());
+        }
+    }
+    metadata.insert("display_name".to_owned(), json!(parent_name));
+    let meta_val = Value::Object(metadata);
+    let encoded_meta =
+        serde_json::to_vec(&meta_val).map_err(|_| AgentEventProjectionError::invalid_state())?;
+    if encoded_meta.len() > MAX_TOOL_METADATA_BYTES {
+        return Err(AgentEventProjectionError::invalid_state());
+    }
+
+    let started = started_at.to_rfc3339_opts(SecondsFormat::AutoSi, false);
+    let finished = occurred_at.to_rfc3339_opts(SecondsFormat::AutoSi, false);
+    let mut entry = Map::new();
+    entry.insert("tool_name".to_owned(), json!(parent_name));
+    entry.insert("tool_run_id".to_owned(), json!(id));
+    entry.insert("run_id".to_owned(), json!(id));
+    entry.insert("parent_agent_name".to_owned(), json!(parent_name));
+    entry.insert("parent_agent_call_id".to_owned(), json!(call_id));
+    if let Some(path) = path {
+        entry.insert("parent_agent_path".to_owned(), path.clone());
+    }
+    entry.insert(
+        "tool_meta".to_owned(),
+        json!({ "name": parent_name, "display_name": parent_name, "metadata": meta_val }),
+    );
+    entry.insert("metadata".to_owned(), meta_val);
+    entry.insert("tool_inputs".to_owned(), json!({}));
+    entry.insert("tool_output".to_owned(), Value::Null);
+    entry.insert("timestamp_start".to_owned(), json!(started));
+    entry.insert(
+        "timestamp_finish".to_owned(),
+        if matches!(status, "end" | "failed" | "cancelled") {
+            json!(finished)
+        } else {
+            Value::Null
+        },
+    );
+    entry.insert(
+        "finish_reason".to_owned(),
+        match status {
+            "end" => json!("stop"),
+            "failed" => json!("error"),
+            "cancelled" => json!("cancelled"),
+            _ => Value::Null,
+        },
+    );
+    entry.insert(
+        "error".to_owned(),
+        if status == "failed" {
+            json!("Fan-out branch failed.")
+        } else {
+            Value::Null
+        },
+    );
+    Ok(Value::Object(entry))
 }
 
 struct FanoutSummaryParsed<'a> {

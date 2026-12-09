@@ -3742,21 +3742,30 @@ fn llm_model_steps_emit_node_type_llm_for_trace_persistence() {
             ["node_type"],
         "llm"
     );
+
+    // Unnamed non-pipeline LLM turns must not carry node_type: "llm".
+    let mut unnamed = AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    unnamed.start(timestamp(0)).unwrap();
+    let plain_chunk = event(
+        "plain-turn",
+        1,
+        true,
+        false,
+        vec![Part::Text { text: "ok".into() }],
+    );
+    let plain_start = unnamed
+        .project(&plain_chunk)
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect::<Vec<_>>();
+    assert_eq!(plain_start[0]["type"], "agent_llm_start");
+    assert!(plain_start[0]["response_metadata"]["metadata"]["node_type"].is_null());
 }
 
-#[test]
-fn projects_fanout_summary_into_parent_tool_call_container_updates() {
-    use super::graph::fanout_frames::{
-        AgentPathTier, FANOUT_FRAME_AUTHOR, FANOUT_FRAME_METADATA_KEY, FanoutMemberCountState,
-        FanoutMemberV1, FanoutSummarySpec, FanoutSummaryTracker, MemberHierarchy, MemberLifecycle,
-        member_status_event_with_summary,
-    };
-
-    let mut projector =
-        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
-    projector.start(timestamp(0)).unwrap();
-
-    let tracker = FanoutSummaryTracker::new(
+fn build_fanout_summary_test_tracker() -> super::graph::fanout_frames::FanoutSummaryTracker {
+    use super::graph::fanout_frames::{FanoutMemberCountState, FanoutSummarySpec, FanoutSummaryTracker};
+    FanoutSummaryTracker::new(
         FanoutSummarySpec {
             activation: "0123456789abcdef".to_owned(),
             kind: "map",
@@ -3769,7 +3778,21 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
             max_concurrency: Some(4),
         },
         vec![FanoutMemberCountState::Remaining],
-    );
+    )
+}
+
+#[test]
+fn projects_fanout_summary_into_parent_tool_call_container_updates() {
+    use super::graph::fanout_frames::{
+        AgentPathTier, FANOUT_FRAME_AUTHOR, FANOUT_FRAME_METADATA_KEY, FanoutMemberV1,
+        MemberHierarchy, MemberLifecycle, member_status_event_with_summary,
+    };
+
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::fixture(json!({}))).unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    let tracker = build_fanout_summary_test_tracker();
     let member = FanoutMemberV1 {
         activation: "0123456789abcdef".to_owned(),
         destination: Some("items_out".to_owned()),
@@ -3816,6 +3839,17 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
     assert_eq!(start_projected[0]["type"], "agent_fanout_member");
     assert_eq!(start_projected[1]["type"], "agent_tool_start");
     assert_eq!(start_projected[2]["type"], "partial_message");
+    assert_eq!(start_projected[3]["type"], "partial_message");
+    assert_eq!(
+        start_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["metadata"]
+            ["node_type"],
+        "fanout_member"
+    );
+    assert_eq!(
+        start_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]["metadata"]
+            ["fanout_v1"]["join"],
+        "append"
+    );
     assert_eq!(
         start_projected[1]["response_metadata"]["metadata"]["fanout_summary_v1"]["running"],
         1
@@ -3830,6 +3864,12 @@ fn projects_fanout_summary_into_parent_tool_call_container_updates() {
     assert_eq!(end_projected[0]["type"], "agent_fanout_member");
     assert_eq!(end_projected[1]["type"], "agent_tool_end");
     assert_eq!(end_projected[2]["type"], "partial_message");
+    assert_eq!(end_projected[3]["type"], "partial_message");
+    assert_eq!(
+        end_projected[3]["response_metadata"]["tool_calls"]["fanout-member:fo1_member"]
+            ["finish_reason"],
+        "stop"
+    );
     assert_eq!(
         end_projected[1]["response_metadata"]["metadata"]["fanout_summary_v1"]["completed"],
         1

@@ -2548,7 +2548,8 @@ impl PipelineDefinition {
                     runtimes.events.is_some(),
                 ),
             },
-        ))
+        )
+        .with_state_trace(runtimes.events.is_some()))
     }
 
     /// Compile with invocation-owned model and direct-tool runtimes.

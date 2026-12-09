@@ -4671,6 +4671,7 @@ async fn assert_fresh_printer_pause(
             .len(),
         2
     );
+    assert_pipeline_state_trace(&mut run, &mut projector).await;
     let interrupt = run
         .next_event()
         .await
@@ -4875,11 +4876,14 @@ async fn ordinary_message_after_a_printer_pause_resumes_the_paused_run() {
     // The run is complete, so the next ordinary message (a new execution, as
     // in production) runs from the entry point and pauses at the Printer again.
     let again = printer_pipeline_request("again", false);
-    let invocation = assembler
+    let mut invocation = assembler
         .assemble(authorized_execution(&again, "execution-again"))
         .await
         .expect("fresh assembly after completion");
-    let (mut run, _, _) = invocation.start().expect("fresh start");
+    invocation
+        .project_start(timestamp(4))
+        .expect("fresh start projection");
+    let (mut run, mut projector, _) = invocation.start().expect("fresh start");
     let printer_trace = run
         .next_event()
         .await
@@ -4890,6 +4894,7 @@ async fn ordinary_message_after_a_printer_pause_resumes_the_paused_run() {
             .provider_metadata
             .contains_key(super::graph::pipeline_node_trace::PIPELINE_NODE_TRACE_METADATA_KEY)
     );
+    assert_pipeline_state_trace(&mut run, &mut projector).await;
     let event = run
         .next_event()
         .await

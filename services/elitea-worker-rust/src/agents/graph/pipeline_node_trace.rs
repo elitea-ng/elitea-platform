@@ -43,7 +43,7 @@ pub(crate) enum PipelineTraceNodeType {
 }
 
 impl PipelineTraceNodeType {
-    pub(crate) const fn as_str(self) -> &'static str {
+    pub(crate) const fn wire_name(self) -> &'static str {
         match self {
             Self::Router => "router",
             Self::Decision => "decision",
@@ -80,7 +80,7 @@ impl PipelineNodeV1 {
         let mut hash = digest::Context::new(&digest::SHA256);
         hash.update(PIPELINE_NODE_DOMAIN);
         for field in [
-            self.node_type.as_str(),
+            self.node_type.wire_name(),
             self.node_id.as_str(),
             graph_thread_id,
             graph_step,
@@ -133,7 +133,7 @@ impl PipelineNodeV1 {
         let wrapped = serde_json::json!({
             "langgraph_node": &self.node_id,
             "original_name": &self.node_id,
-            "node_type": self.node_type.as_str(),
+            "node_type": self.node_type.wire_name(),
             "pipeline_node_v1": self,
         });
         let encoded_len = serde_json::to_vec(&wrapped).map_or(usize::MAX, |bytes| bytes.len());
@@ -743,7 +743,7 @@ mod tests {
             let wrapped = serde_json::to_vec(&serde_json::json!({
                 "langgraph_node": &candidate.node_id,
                 "original_name": &candidate.node_id,
-                "node_type": candidate.node_type.as_str(),
+                "node_type": candidate.node_type.wire_name(),
                 "pipeline_node_v1": &candidate,
             }))
             .unwrap()

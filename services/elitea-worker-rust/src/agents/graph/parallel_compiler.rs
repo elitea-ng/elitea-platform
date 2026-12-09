@@ -1546,6 +1546,7 @@ impl CompilerParallelBranches {
             )?;
             let runtime = runtime.bind_saved_child_scope(Arc::new(scope))?;
             let body = CodeNode::new(definition.clone(), child.types.clone(), runtime)?
+                .with_events(self.events.clone())
                 .with_failure_slot(Arc::clone(&failure))
                 .with_timeout_ms(admitted.and_then(|s| s.settings.timeout_ms));
             let policy = match admitted {
@@ -1576,6 +1577,7 @@ impl CompilerParallelBranches {
         } else {
             Box::new(
                 CodeNode::new(definition.clone(), child.types.clone(), runtime)?
+                    .with_events(self.events.clone())
                     .with_failure_slot(Arc::clone(&failure)),
             )
         };

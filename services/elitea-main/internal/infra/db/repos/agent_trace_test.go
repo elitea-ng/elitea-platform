@@ -866,20 +866,28 @@ func TestCurrentAgentTraceDisplayTargetAndFanoutPersistence(t *testing.T) {
 		attrs := currentAgentToolCallAttrs(map[string]any{
 			"tool_name": "worker",
 			"metadata": map[string]any{
+				"node_type": "fanout_member",
 				"fanout_v1": map[string]any{
-					"kind":       "parallel",
-					"node":       "fan_node",
-					"member":     "left",
-					"activation": "act-123",
-					"ordinal":    1,
-					"total":      3,
-					"extra_leak": "drop-me",
+					"kind":            "map",
+					"node":            "fan_node",
+					"member":          "left",
+					"activation":      "act-123",
+					"ordinal":         1,
+					"total":           3,
+					"join":            "append",
+					"destination":     "results",
+					"max_concurrency": 2,
+					"extra_leak":      "drop-me",
 				},
 			},
 		})
 		md := currentAgentMap(attrs, "metadata")
+		if md["node_type"] != "fanout_member" {
+			t.Fatalf("node_type = %#v, want fanout_member", md["node_type"])
+		}
 		fanout := currentAgentMap(md, "fanout_v1")
-		if fanout["kind"] != "parallel" || fanout["node"] != "fan_node" || fanout["ordinal"] != int64(1) || fanout["total"] != int64(3) {
+		if fanout["kind"] != "map" || fanout["node"] != "fan_node" || fanout["ordinal"] != int64(1) || fanout["total"] != int64(3) ||
+			fanout["join"] != "append" || fanout["destination"] != "results" || fanout["max_concurrency"] != int64(2) {
 			t.Fatalf("unexpected normalized fanout_v1 = %#v", fanout)
 		}
 		if _, leaked := fanout["extra_leak"]; leaked {

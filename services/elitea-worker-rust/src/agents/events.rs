@@ -1114,6 +1114,7 @@ pub(crate) struct AgentEventProjector {
     static_pause_proof: Option<Value>,
     static_tool_pauses: BTreeMap<String, Value>,
     fanout_started_at: BTreeMap<String, DateTime<Utc>>,
+    fanout_member_started_at: BTreeMap<String, DateTime<Utc>>,
     saw_pipeline_node_events: bool,
     continuation_overlap: Option<ContinuationOverlap>,
     checkpoint_recovery: bool,
@@ -1289,6 +1290,7 @@ impl AgentEventProjector {
             static_pause_proof: None,
             static_tool_pauses: BTreeMap::new(),
             fanout_started_at: BTreeMap::new(),
+            fanout_member_started_at: BTreeMap::new(),
             saw_pipeline_node_events: false,
             continuation_overlap,
             checkpoint_recovery: false,
@@ -1402,10 +1404,11 @@ impl AgentEventProjector {
                 &metadata,
                 event.timestamp,
             )?)?;
-            if frame_type == super::graph::fanout_frames::FANOUT_MEMBER_EVENT
-                && let Some(summary) = metadata.get("fanout_summary_v1")
-            {
-                self.project_fanout_summary(&mut batch, &metadata, summary, event.timestamp)?;
+            if frame_type == super::graph::fanout_frames::FANOUT_MEMBER_EVENT {
+                if let Some(summary) = metadata.get("fanout_summary_v1") {
+                    self.project_fanout_summary(&mut batch, &metadata, summary, event.timestamp)?;
+                }
+                self.project_fanout_member_trace(&mut batch, &metadata, event.timestamp)?;
             }
             return Ok(batch);
         }
@@ -4060,7 +4063,6 @@ impl AgentEventProjector {
             || {
                 json!({
                     "ls_model_name": self.context.model_name,
-                    "node_type": "llm",
                 })
             },
             |name| {
@@ -4620,7 +4622,7 @@ fn pipeline_node_name(event: &Event) -> Result<Option<&str>, AgentEventProjectio
 
 fn model_step_presentation(event: &Event) -> Result<(Value, Value), AgentEventProjectionError> {
     Ok(pipeline_node_name(event)?.map_or_else(
-        || (Value::Null, json!({"node_type": "llm"})),
+        || (Value::Null, json!({})),
         |name| {
             (
                 json!(name),
