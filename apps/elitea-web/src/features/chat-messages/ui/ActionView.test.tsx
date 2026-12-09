@@ -19,6 +19,7 @@ import { parseBlockedNotice } from '@elitea/client-core/stream';
 import { blockedNoticeExampleValues } from '@/test/blockedNoticeExamples';
 
 import { ActionView, ToolModalErrorBoundary } from './ActionView';
+import { TraceStepDetailContext } from '../model/traceStepDetail';
 
 installCodeMirrorTestPolyfills();
 
@@ -160,5 +161,37 @@ describe('ActionView', () => {
     } finally {
       consoleErrorSpy.mockRestore();
     }
+  });
+
+  it('restores failed tool error text into collapsed, expanded, and ToolModal OUTPUT when toolInputs is present but toolOutputs is empty', async () => {
+    const load = vi.fn().mockResolvedValue({ toolInputs: { path: 'missing.txt' }, output: 'file_not_found' });
+    renderWithTheme(
+      <TraceStepDetailContext value={load}>
+        <ActionView
+          action={{
+            name: 'read_file',
+            type: 'tool',
+            status: 'error',
+            isError: true,
+            toolInputs: { path: 'missing.txt' },
+            traceStepId: 7,
+            traceMessageGroupId: 77,
+          }}
+        />
+      </TraceStepDetailContext>,
+    );
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('file_not_found');
+    });
+    expect(load).toHaveBeenCalledWith(7, 77);
+
+    await userEvent.click(screen.getByTestId('chat-tool-action'));
+    expect(screen.getByTestId('chat-tool-action-panel')).toHaveTextContent('file_not_found');
+    expect(screen.getByTestId('chat-tool-action-preview')).toHaveTextContent('file_not_found');
+
+    await userEvent.click(screen.getByTestId('chat-tool-action-view-details'));
+    const outputPane = await screen.findByTestId('tool-modal-pane-output');
+    expect(outputPane).toHaveTextContent('file_not_found');
   });
 });

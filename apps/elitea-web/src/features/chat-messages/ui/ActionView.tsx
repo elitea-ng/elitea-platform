@@ -134,19 +134,19 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
     [action.toolOutputs],
   );
   const cleanCandidate = normalizeCandidateOutput(action.content || formattedOutputs || '');
-  const displayText =
-    isError || action.status === 'processing'
-      ? cleanCandidate || fanoutMemberPreview(action.toolMeta, action.status, isError)
-      : '';
   const detail = useTraceStepDetail(
     action,
-    expanded && !isModalOpen && cleanCandidate === '' && action.traceStepId !== undefined,
+    (expanded || isError) && !isModalOpen && cleanCandidate === '' && action.traceStepId !== undefined,
   );
+  const resolvedCandidate = cleanCandidate || normalizeCandidateOutput(detail?.output ?? '');
+  const displayText =
+    isError || action.status === 'processing'
+      ? resolvedCandidate || fanoutMemberPreview(action.toolMeta, action.status, isError)
+      : '';
   const expandedPreview = useMemo(() => {
     if (!expanded) return '';
-    const candidate = cleanCandidate || normalizeCandidateOutput(detail?.output ?? '');
-    return candidate || fanoutMemberPreview(action.toolMeta, action.status, isError);
-  }, [action.status, action.toolMeta, cleanCandidate, detail?.output, expanded, isError]);
+    return resolvedCandidate || fanoutMemberPreview(action.toolMeta, action.status, isError);
+  }, [action.status, action.toolMeta, expanded, isError, resolvedCandidate]);
 
   const presentation = resolveSemanticStepPresentation(action);
   const category = presentation.category;

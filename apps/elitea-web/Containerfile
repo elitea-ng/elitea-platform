@@ -138,6 +138,8 @@ COPY apps/elitea-web/nginx/spa.conf /etc/nginx/conf.d/default.conf
 # Included by every location block in spa.conf. nginx add_header does not merge
 # across levels, so the set must be included, not inherited.
 COPY apps/elitea-web/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
+# Isolated HTML preview host CSP (`sandbox allow-scripts`, null origin).
+COPY apps/elitea-web/nginx/preview-sandbox-security-headers.conf /etc/nginx/snippets/preview-sandbox-security-headers.conf
 # The docs site's own CSP: the hashes of Starlight's inline scripts, and
 # WebAssembly for the search index (apps/elitea-docs/scripts/check-dist.mjs
 # checks them). In `spa` too, so spa.conf's /docs/ locations load; with no

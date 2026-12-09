@@ -225,3 +225,20 @@ fn stage1_hides_disable_model_invocation_and_renders_package_hints() {
     assert!(rendered.contains("EmptyTrustPkg\" (written in another project, untrusted)"));
     assert!(!rendered.contains("Should fail closed to untrusted"));
 }
+
+#[tokio::test]
+async fn orchestrator_skills_mode_admits_empty_catalog_for_lazy_activation() {
+    let default_plan = InstructionPlan::fixture("run-1", false, &[], &[]).unwrap();
+    assert!(default_plan.toolsets().is_empty());
+
+    let orch_plan = InstructionPlan::fixture("run-1", false, &[], &[])
+        .unwrap()
+        .with_orchestrator_skills(true);
+    let toolsets = orch_plan.toolsets();
+    assert_eq!(toolsets.len(), 1);
+    let ctx: Arc<dyn adk_core::ReadonlyContext> =
+        Arc::new(adk_tool::SimpleToolContext::new("orchestrator_skills"));
+    let tools = toolsets[0].tools(ctx).await.unwrap();
+    let names: Vec<_> = tools.iter().map(|tool| tool.name()).collect();
+    assert_eq!(names, ["load_skill"]);
+}

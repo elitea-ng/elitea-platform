@@ -224,6 +224,7 @@ function paperSx(isSimple: boolean, isFullscreen: boolean, isWide: boolean) {
     width: isFullscreen ? '80vw' : paperWidth(isSimple, isWide),
     maxWidth: isFullscreen ? '80vw' : isWide ? '92vw' : '60%',
     ...(isFullscreen ? { height: 'calc(100vh - 10rem)' } : {}),
+    backgroundImage: 'none',
     background: isSimple
       ? theme.vars.palette.background.modal.simple
       : theme.vars.palette.background.tabPanel,
@@ -320,7 +321,10 @@ export function BaseModal({
       data-testid={dataTestId}
       onClose={onClose}
       onKeyDown={handleKeyDown}
-      slotProps={{ paper: { sx: paperSx(isSimple, isFullscreen, isWide) } }}
+      slotProps={{
+        backdrop: { sx: (theme: Theme) => ({ backgroundColor: theme.vars.palette.role.scrim }) },
+        paper: { sx: paperSx(isSimple, isFullscreen, isWide) },
+      }}
     >
       <ModalHeader
         title={title}

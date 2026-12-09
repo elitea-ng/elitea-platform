@@ -105,15 +105,51 @@ mod tests;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use adk_core::{Event, Llm, Tool, Toolset};
+use adk_agent::LlmAgentBuilder;
+use adk_core::{Agent, Event, Llm, Tool, Toolset};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use crate::graph::fanout_budget;
 use crate::host::HostError;
 
-pub use child::{ChildTools, ChildToolset, WritableTool};
+pub use child::{BudgetedLlm, ChildTools, ChildToolset, Counters, WritableTool};
 pub use profile::{Brief, CheckedBrief, Excerpt, Profile, SUBAGENT_MODEL_NOT_ALLOWED, SpawnRecord};
+
+/// Details of an interactive tool confirmation pause raised inside a child run
+/// (e.g. `ask_user` or untrusted `run_skill_script`), along with the child's
+/// in-memory session events snapshot for durable cross-process resume.
+#[derive(Clone, Debug)]
+pub struct ChildPause {
+    pub tool_name: String,
+    pub tool_call_id: String,
+    pub arguments: Value,
+    pub invocation_id: String,
+    pub confirmation_event: Event,
+    pub card: Option<Value>,
+    pub session_events: Vec<Event>,
+    pub depth: u32,
+    pub isolated: bool,
+    pub requested_tools: Option<Vec<String>>,
+    pub ancestor_tools: Vec<Vec<String>>,
+    pub remaining_steps: u32,
+    pub remaining_input_tokens: u64,
+}
+
+impl ChildPause {
+    /// Bounded tool-result representation returned in `wait_agent`.
+    #[must_use]
+    pub fn to_summary_value(&self) -> Value {
+        let mut out = json!({
+            "tool_name": self.tool_name,
+            "tool_call_id": self.tool_call_id,
+        });
+        if let Some(card) = &self.card {
+            out["card"] = card.clone();
+        }
+        out
+    }
+}
 
 /// The internal-tool name an agent version or conversation enables.
 pub const INTERNAL_TOOL_NAME: &str = "subagents";
@@ -327,6 +363,9 @@ pub struct ChildIdentity {
     /// What the spawn's record keeps (#1614): the profile's display name
     /// and avatar, its digest, and the brief's digest and references.
     pub record: SpawnRecord,
+    /// Bounded preview of the delegated task (`<= 600` chars), carried onto
+    /// `subagent_v1` `started` for Transcript Viewer `Task brief` display.
+    pub brief: Option<String>,
 }
 
 impl ChildIdentity {
@@ -343,6 +382,8 @@ pub enum ChildStatus {
     Running,
     /// It answered.
     Completed,
+    /// It paused on an interactive tool confirmation (`ask_user` or untrusted script).
+    Paused,
     /// Its run failed (the model, or a tool, ended it with an error).
     Failed,
     /// It used its input-token budget or its steps: the result is what it
@@ -358,6 +399,7 @@ impl ChildStatus {
         match self {
             Self::Running => "running",
             Self::Completed => "completed",
+            Self::Paused => "paused",
             Self::Failed => "failed",
             Self::BudgetExhausted => "budget_exhausted",
             Self::Cancelled => "cancelled",
@@ -521,6 +563,40 @@ pub trait SubAgentHost: Send + Sync {
     /// The child settled (answered, failed, ran out, or was stopped). Once
     /// per run of the child: a `send_input` that continues it settles again.
     fn finished(&self, _child: &ChildIdentity, _report: &ChildReport) {}
+
+    /// Customize the child's `LlmAgentBuilder` before `build()` (e.g.
+    /// registering `require_tool_confirmation` or `UntrustedSkillScriptGate`).
+    fn configure_builder(
+        &self,
+        _child: &ChildIdentity,
+        builder: LlmAgentBuilder,
+    ) -> LlmAgentBuilder {
+        builder
+    }
+
+    /// Wrap the built child `Agent` (e.g. with `InstructionPlan` and
+    /// `ClarifyingQuestionEventAgent`).
+    fn wrap_agent(&self, _child: &ChildIdentity, agent: Arc<dyn Agent>) -> Arc<dyn Agent> {
+        agent
+    }
+
+    /// Called when the child emits an interactive `tool_confirmation` event.
+    /// Hosts running in unattended/non-interactive mode return `Err(code)` to
+    /// fail closed; interactive hosts may build a canonical pause card JSON.
+    ///
+    /// # Errors
+    ///
+    /// A stable refusal code when pauses are forbidden in this mode.
+    fn on_pause(
+        &self,
+        _child: &ChildIdentity,
+        _event: &Event,
+    ) -> Result<Option<Value>, &'static str> {
+        Ok(None)
+    }
+
+    /// Called when `wait_agent` observes a child settled in [`ChildStatus::Paused`].
+    fn paused(&self, _child: &ChildIdentity, _pause: &ChildPause, _parent_wait_call_id: &str) {}
 }
 
 /// How one parent run's children are made.

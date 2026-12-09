@@ -17,7 +17,8 @@ use elitea_agent_runtime::untrusted::envelope;
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::artifacts::{ArtifactClient, Caller, PutObject, RuntimeClaim};
 use elitea_platform_rpc::internal_tools::{
-    InternalToolClient, ReadSkillFileRequest, ReadSkillFileResponse, ToolCallError,
+    InternalToolClient, ReadSkillFileRequest, ReadSkillFileResponse, SearchCapabilitiesRequest,
+    ToolCallError,
 };
 use ring::digest;
 use serde_json::{Value, json};
@@ -42,8 +43,10 @@ use crate::sandbox::skill_script::{
 };
 
 pub(crate) const SKILL_RUNTIME_TOOLSET_NAME: &str = "elitea_skills_runtime";
+pub(crate) const LIST_SKILLS_TOOL_NAME: &str = "list_skills";
 pub(crate) const READ_SKILL_FILE_TOOL_NAME: &str = "read_skill_file";
 pub(crate) const RUN_SKILL_SCRIPT_TOOL_NAME: &str = "run_skill_script";
+const MAX_LIST_SKILLS_LIMIT: usize = 64;
 
 pub(crate) const MAX_READ_SKILL_FILE_BYTES: u64 = 65_536;
 const MAX_HYDRATED_SKILL_PACKAGE_BYTES: u64 = 16 * 1024 * 1024;
@@ -525,6 +528,8 @@ pub(crate) struct SkillRuntimeContext {
     pub output_attachments: Option<OutputAttachmentCollector>,
     pub executor: Option<Arc<dyn SkillScriptExecutor>>,
     pub receipt_cache: SkillScriptReceiptCache,
+    pub orchestrator_enabled: bool,
+    pub capability_client: Option<(InternalToolClient, Bearer)>,
 }
 
 impl SkillRuntimeContext {
@@ -1421,14 +1426,150 @@ impl RunSkillScriptTool {
     }
 }
 
+/// Stage 1/3 progressive skill listing: lists actor-visible disclosable skills
+/// (omitting `disable_model_invocation`), merging admitted turn snapshots with
+/// project `search_capabilities` overflow on Orchestrator turns.
+pub(crate) struct ListSkillsTool {
+    ctx: SkillRuntimeContext,
+}
+
+impl ListSkillsTool {
+    pub(crate) fn new(ctx: SkillRuntimeContext) -> Self {
+        Self { ctx }
+    }
+}
+
+#[async_trait]
+impl Tool for ListSkillsTool {
+    fn name(&self) -> &str {
+        LIST_SKILLS_TOOL_NAME
+    }
+
+    fn description(&self) -> &'static str {
+        "List available project skills with trust and package script/file flags."
+    }
+
+    fn is_read_only(&self) -> bool {
+        true
+    }
+
+    fn parameters_schema(&self) -> Option<Value> {
+        Some(json!({
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "maxLength": 256, "description": "Optional name or summary filter."},
+                "filter": {"type": "string", "maxLength": 256, "description": "Alias for query."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIST_SKILLS_LIMIT}
+            },
+            "additionalProperties": false
+        }))
+    }
+
+    async fn execute(
+        &self,
+        _tool_ctx: Arc<dyn ToolContext>,
+        args: Value,
+    ) -> adk_rust::Result<Value> {
+        let obj = args.as_object();
+        let query = obj
+            .and_then(|m| m.get("query").or_else(|| m.get("filter")))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|q| !q.is_empty())
+            .map(str::to_ascii_lowercase);
+        let limit = obj
+            .and_then(|m| m.get("limit"))
+            .and_then(Value::as_u64)
+            .and_then(|v| usize::try_from(v).ok())
+            .map_or(MAX_LIST_SKILLS_LIMIT, |v| v.clamp(1, MAX_LIST_SKILLS_LIMIT));
+
+        let mut seen_names = BTreeSet::new();
+        let mut items = Vec::new();
+        for skill in &self.ctx.skills {
+            if skill.disable_model_invocation {
+                continue;
+            }
+            if let Some(q) = &query
+                && !skill.name.to_ascii_lowercase().contains(q)
+                && !skill
+                    .argument_hint
+                    .as_deref()
+                    .is_some_and(|h| h.to_ascii_lowercase().contains(q))
+            {
+                continue;
+            }
+            let lower = skill.name.trim().to_ascii_lowercase();
+            if !seen_names.insert(lower) {
+                continue;
+            }
+            let has_files = !skill.files_manifest.is_empty();
+            let has_scripts = skill
+                .files_manifest
+                .iter()
+                .any(|f| valid_skill_script_path(&f.path));
+            items.push(json!({
+                "id": skill.skill_id,
+                "version_id": skill.skill_version_id,
+                "name": skill.name,
+                "trust": if skill.untrusted { "untrusted" } else { "trusted" },
+                "admitted": true,
+                "has_files": has_files,
+                "has_scripts": has_scripts,
+                "argument_hint": if skill.untrusted { None } else { skill.argument_hint.as_deref() },
+            }));
+            if items.len() >= limit {
+                break;
+            }
+        }
+
+        if self.ctx.orchestrator_enabled
+            && items.len() < limit
+            && self.ctx.project_id > 0
+            && let Some((client, bearer)) = &self.ctx.capability_client
+            && let Ok(resp) = client
+                .search_capabilities(
+                    bearer,
+                    SearchCapabilitiesRequest {
+                        project_id: self.ctx.project_id,
+                        query: query.unwrap_or_default(),
+                        kinds: vec!["skill".to_owned()],
+                        tags: Vec::new(),
+                        limit: u32::try_from(limit.min(15)).unwrap_or(15),
+                    },
+                )
+                .await
+        {
+            for entry in resp.items {
+                let lower = entry.name.trim().to_ascii_lowercase();
+                if !seen_names.insert(lower) {
+                    continue;
+                }
+                items.push(json!({
+                    "id": entry.id,
+                    "version_id": entry.version_id,
+                    "name": entry.name,
+                    "trust": entry.trust,
+                    "summary": entry.summary,
+                    "admitted": false,
+                }));
+                if items.len() >= limit {
+                    break;
+                }
+            }
+        }
+        Ok(json!({"skills": items, "count": items.len()}))
+    }
+}
+
 /// Build the progressive Stage 3 toolset and optional untrusted skill catalog
 /// for one turn's admitted skills.
 pub(crate) fn build_skill_runtime_toolset(
     ctx: SkillRuntimeContext,
 ) -> Option<(Arc<dyn Toolset>, Option<UntrustedSkillScriptCatalog>)> {
+    let has_skills = !ctx.skills.is_empty();
     let has_files = ctx.has_package_files();
     let has_scripts = ctx.has_scripts();
-    if !has_files && !has_scripts {
+    if !has_skills && !has_files && !has_scripts && !ctx.orchestrator_enabled {
         return None;
     }
     let untrusted = if has_scripts {
@@ -1437,10 +1578,13 @@ pub(crate) fn build_skill_runtime_toolset(
         None
     };
     let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
-    if has_files {
+    if has_skills || ctx.orchestrator_enabled {
+        tools.push(Arc::new(ListSkillsTool::new(ctx.clone())));
+    }
+    if has_files || ctx.orchestrator_enabled {
         tools.push(Arc::new(ReadSkillFileTool::new(ctx.clone())));
     }
-    if has_scripts {
+    if has_scripts || ctx.orchestrator_enabled {
         tools.push(Arc::new(RunSkillScriptTool::new(ctx)));
     }
     Some((

@@ -183,6 +183,8 @@ pub(crate) fn strip_descendant_private_metadata(event: &mut Event) {
         super::pipeline::scoped_applications::PIPELINE_ROOT_PROJECTION_METADATA_KEY,
         super::pipeline::scoped_applications::ACTIVATION_CHAIN_KEY,
         super::pipeline::scoped_applications::LOCAL_PROJECTION_KEY,
+        super::subagents::SUBAGENT_PAUSE_META_KEY,
+        super::subagents::SUBAGENT_RETAINED_PAUSE_KEY,
     ] {
         event.provider_metadata.remove(key);
     }
@@ -957,11 +959,11 @@ struct CompletedModelTurn {
 /// What one COMPLETED tool call projects to: the entry, the chunks its output
 /// must ride as when it does not fit a frame, and the two values the caller
 /// still needs to name the event and hash the whole output.
-struct CompletedToolProjection<'result> {
+struct CompletedToolProjection {
     entry: Value,
     chunks: Option<Vec<String>>,
     output: Option<String>,
-    error: Option<&'result str>,
+    error: Option<String>,
 }
 
 #[derive(Clone)]
@@ -1894,12 +1896,18 @@ impl AgentEventProjector {
             .get(parent_call_id)
             .cloned()
             .ok_or_else(AgentEventProjectionError::invalid_state)?;
-        let application = active
-            .application
-            .clone()
-            .ok_or_else(AgentEventProjectionError::invalid_state)?;
-        let checkpoint_thread_id =
-            self.descendant_thread(event, &active, &application, parent_call_id)?;
+        let (application, checkpoint_thread_id) = match active.application.clone() {
+            Some(application) => {
+                let thread =
+                    self.descendant_thread(event, &active, &application, parent_call_id)?;
+                (application, thread)
+            }
+            None if active.name == elitea_agent_runtime::subagents::WAIT_AGENT => (
+                self.descendant_subagent_presentation(event, parent_call_id)?,
+                None,
+            ),
+            None => return Err(AgentEventProjectionError::invalid_state()),
+        };
         if !self.descendants.contains_key(parent_call_id) {
             let nested_context = self.context.nested(
                 active.name.clone(),
@@ -1946,7 +1954,9 @@ impl AgentEventProjector {
         // child graph and is private runtime state — it must not reach the
         // browser card or the stored trace step.
         strip_descendant_private_metadata(&mut child_event);
-        if checkpoint_thread_id.is_some() {
+        if checkpoint_thread_id.is_some()
+            || active.name == elitea_agent_runtime::subagents::WAIT_AGENT
+        {
             // #973: a pipeline child's events carry a BRANCH so the parent's
             // own next turn cannot re-read the child's monologue as its own
             // (ADK treats an empty branch as visible to every branch). That
@@ -3187,7 +3197,13 @@ impl AgentEventProjector {
         thinking: String,
         aggregate: bool,
     ) -> (String, String, usize) {
-        let event_parts = event.content().map_or(0, |content| content.parts.len());
+        let event_parts = event.content().map_or(0, |content| {
+            content
+                .parts
+                .iter()
+                .filter(|part| matches!(part, Part::Text { .. } | Part::Thinking { .. }))
+                .count()
+        });
         let ProjectionState::Active(turn) = &self.state else {
             return (content, thinking, if aggregate { 0 } else { event_parts });
         };
@@ -3204,10 +3220,15 @@ impl AgentEventProjector {
             .map_or(turn.content.as_str(), |overlap| {
                 overlap.raw_content.as_str()
             });
-        if turn.streamed_parts == event_parts
-            && streamed_text == content
-            && turn.thinking == thinking
-        {
+        let is_runner_restatement = turn.streamed_parts == event_parts
+            || restates_streamed_turn(event)
+            || (event.content().is_some_and(|c| {
+                c.parts
+                    .iter()
+                    .any(|p| matches!(p, Part::FunctionCall { .. }))
+            }) && turn.streamed_parts > 0
+                && !content.is_empty());
+        if is_runner_restatement && streamed_text == content && turn.thinking == thinking {
             return (String::new(), String::new(), turn.streamed_parts);
         }
         (content, thinking, turn.streamed_parts)
@@ -3542,76 +3563,139 @@ impl AgentEventProjector {
                 .active_tools
                 .get(id)
                 .filter(|active| active.name == result.name)
-                .ok_or_else(AgentEventProjectionError::invalid_state)?;
-            let serialized = serde_json::to_string(result.response)
-                .map_err(|_| AgentEventProjectionError::invalid_state())?;
-            let error = result
-                .response
-                .as_object()
-                .and_then(|value| value.get("error"))
-                .and_then(Value::as_str);
-            if error.is_some() && serialized.len() > MAX_TOOL_EVENT_VALUE_BYTES {
-                self.project_tool_result_chunks(
-                    &mut batch,
-                    event,
-                    id,
-                    active,
-                    &serialized,
-                    error.is_some(),
-                )?;
-                self.record_tool_step(id, active, result.response, &timestamp_finish);
-                if let Some(notice) = self.delegation_notice_event(id, active, event.timestamp)? {
-                    batch.push(notice)?;
-                }
-                completed.push(id.to_owned());
-                continue;
-            }
-            let CompletedToolProjection {
-                mut entry,
-                chunks,
-                output,
-                error,
-            } = self.completed_tool_entry(id, active, event, &timestamp_finish, result)?;
-            if let Some(chunks) = chunks.as_ref() {
-                emitted_chunk_events = emitted_chunk_events.saturating_add(chunks.len());
-                if emitted_chunk_events > MAX_TOOL_OUTPUT_CHUNK_EVENTS_PER_ADK_EVENT {
-                    return Err(resource_exhausted_projection());
-                }
-                let digest = tool_output_digest(output.as_deref().unwrap_or_default());
-                annotate_chunked_tool_output(&mut entry, chunks.len(), &digest);
-                for (index, text) in chunks.iter().enumerate() {
-                    batch.push(self.tool_output_chunk_event(
-                        id,
-                        index,
-                        chunks.len(),
-                        &digest,
-                        text,
-                        event.timestamp,
-                    )?)?;
-                }
-            }
-            batch.push(self.event(
-                if error.is_some() {
-                    "agent_tool_error"
-                } else {
-                    "agent_tool_end"
-                },
-                &error.map_or(Value::Null, |value| Value::String(value.to_owned())),
-                None,
-                &entry,
-                event.timestamp,
-            )?)?;
-            batch.push(self.tool_partial_event(id, &entry, event.timestamp)?)?;
-            self.record_tool_step(id, active, result.response, &timestamp_finish);
-            if let Some(notice) = self.delegation_notice_event(id, active, event.timestamp)? {
-                batch.push(notice)?;
-            }
+                .ok_or_else(AgentEventProjectionError::invalid_state)?
+                .clone();
+            self.project_single_tool_result(
+                &mut batch,
+                &mut emitted_chunk_events,
+                event,
+                &timestamp_finish,
+                id,
+                &active,
+                result,
+            )?;
             completed.push(id.to_owned());
         }
         for id in completed {
             self.active_tools.remove(&id);
         }
         Ok(batch)
+    }
+
+    fn descendant_subagent_presentation(
+        &self,
+        event: &Event,
+        parent_call_id: &str,
+    ) -> Result<ApplicationToolPresentation, AgentEventProjectionError> {
+        let meta = event
+            .provider_metadata
+            .get(super::subagents::SUBAGENT_PAUSE_META_KEY)
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+            .filter(Value::is_object);
+        let existing = self.descendants.get(parent_call_id);
+        if meta.is_none() && existing.is_none() {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let display_name = meta
+            .as_ref()
+            .and_then(|value| value.get("display_name"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| existing.map(|d| d.tier.name.clone()))
+            .unwrap_or_else(|| "Sub-agent".to_owned());
+        let model_name = meta
+            .as_ref()
+            .and_then(|value| value.get("model_name"))
+            .and_then(Value::as_str)
+            .map_or_else(|| self.context.model_name.clone(), str::to_owned);
+        Ok(ApplicationToolPresentation {
+            display_name,
+            agent_type: "agent".to_owned(),
+            model_name,
+            child_tools: ApplicationToolPresentationCatalog::default(),
+            guards: ApplicationToolGuardCatalogs {
+                sensitive_tools: self.sensitive_tools.clone(),
+                ..ApplicationToolGuardCatalogs::default()
+            },
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn project_single_tool_result(
+        &mut self,
+        batch: &mut ProjectedAgentEventBatch,
+        emitted_chunk_events: &mut usize,
+        event: &Event,
+        timestamp_finish: &str,
+        id: &str,
+        active: &ActiveToolCall,
+        result: &adk_rust::ToolResultView<'_>,
+    ) -> Result<(), AgentEventProjectionError> {
+        let error_summary = extract_tool_error_summary(result.response);
+        if error_summary.is_some() {
+            let redacted_response = redact_tool_error_json(result.response);
+            let serialized = serde_json::to_string(&redacted_response)
+                .map_err(|_| AgentEventProjectionError::invalid_state())?;
+            if serialized.len() > MAX_TOOL_EVENT_VALUE_BYTES {
+                self.project_tool_result_chunks(batch, event, id, active, &serialized, true)?;
+                self.record_tool_step(id, active, &redacted_response, timestamp_finish);
+                if let Some(notice) = self.delegation_notice_event(id, active, event.timestamp)? {
+                    batch.push(notice)?;
+                }
+                return Ok(());
+            }
+        }
+        let error_for_step = error_summary.is_some();
+        let CompletedToolProjection {
+            mut entry,
+            chunks,
+            output,
+            error,
+        } = self.completed_tool_entry(id, active, event, timestamp_finish, result)?;
+        if let Some(chunks) = chunks.as_ref() {
+            *emitted_chunk_events = emitted_chunk_events.saturating_add(chunks.len());
+            if *emitted_chunk_events > MAX_TOOL_OUTPUT_CHUNK_EVENTS_PER_ADK_EVENT {
+                return Err(resource_exhausted_projection());
+            }
+            let digest = tool_output_digest(output.as_deref().unwrap_or_default());
+            annotate_chunked_tool_output(&mut entry, chunks.len(), &digest);
+            for (index, text) in chunks.iter().enumerate() {
+                batch.push(self.tool_output_chunk_event(
+                    id,
+                    index,
+                    chunks.len(),
+                    &digest,
+                    text,
+                    event.timestamp,
+                )?)?;
+            }
+        }
+        batch.push(
+            self.event(
+                if error.is_some() {
+                    "agent_tool_error"
+                } else {
+                    "agent_tool_end"
+                },
+                &error
+                    .as_deref()
+                    .map_or(Value::Null, |value| Value::String(value.to_owned())),
+                None,
+                &entry,
+                event.timestamp,
+            )?,
+        )?;
+        batch.push(self.tool_partial_event(id, &entry, event.timestamp)?)?;
+        if error_for_step {
+            let redacted_step = redact_tool_error_json(result.response);
+            self.record_tool_step(id, active, &redacted_step, timestamp_finish);
+        } else {
+            self.record_tool_step(id, active, result.response, timestamp_finish);
+        }
+        if let Some(notice) = self.delegation_notice_event(id, active, event.timestamp)? {
+            batch.push(notice)?;
+        }
+        Ok(())
     }
 
     fn project_tool_result_chunks(
@@ -3709,24 +3793,23 @@ impl AgentEventProjector {
     /// the same entry in a `tool_calls` map and is therefore the larger of the
     /// two: deciding on the smaller one would leave the partial to fail on its
     /// own.
-    fn completed_tool_entry<'result>(
+    fn completed_tool_entry(
         &self,
         id: &str,
         active: &ActiveToolCall,
         event: &Event,
         timestamp_finish: &str,
-        result: &adk_rust::ToolResultView<'result>,
-    ) -> Result<CompletedToolProjection<'result>, AgentEventProjectionError> {
-        let error = result
-            .response
-            .as_object()
-            .and_then(|value| value.get("error"))
-            .and_then(Value::as_str);
-        let output = error
-            .is_none()
-            .then(|| serde_json::to_string(result.response))
-            .transpose()
-            .map_err(|_| AgentEventProjectionError::invalid_state())?;
+        result: &adk_rust::ToolResultView<'_>,
+    ) -> Result<CompletedToolProjection, AgentEventProjectionError> {
+        let error = extract_tool_error_summary(result.response);
+        let redacted_response = error
+            .as_ref()
+            .map(|_| redact_tool_error_json(result.response));
+        let response_for_output = redacted_response.as_ref().unwrap_or(result.response);
+        let output = Some(
+            serde_json::to_string(response_for_output)
+                .map_err(|_| AgentEventProjectionError::invalid_state())?,
+        );
         let finish_reason = if error.is_some() { "error" } else { "stop" };
         let inline_entry = tool_entry(
             id,
@@ -3734,7 +3817,7 @@ impl AgentEventProjector {
             Some(timestamp_finish),
             Some(finish_reason),
             output.as_deref(),
-            error,
+            error.as_deref(),
         );
         let chunks = match output.as_deref() {
             Some(text)
@@ -3744,7 +3827,7 @@ impl AgentEventProjector {
                 Some(split_tool_output(text)?)
             }
             _ => {
-                validate_tool_event_value(result.response)?;
+                validate_tool_event_value(response_for_output)?;
                 return Ok(CompletedToolProjection {
                     entry: inline_entry,
                     chunks: None,
@@ -3763,7 +3846,7 @@ impl AgentEventProjector {
             Some(timestamp_finish),
             Some(finish_reason),
             Some(""),
-            error,
+            error.as_deref(),
         );
         Ok(CompletedToolProjection {
             entry,
@@ -7600,6 +7683,640 @@ fn text_digest(text: &str) -> String {
         value.push(char::from(HEX[usize::from(byte & 15)]));
     }
     value
+}
+
+const MAX_TOOL_ERROR_SUMMARY_BYTES: usize = 512;
+
+fn truncate_utf8_bytes(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    &raw[..end]
+}
+
+fn is_url_delim(byte: u8) -> bool {
+    byte.is_ascii_whitespace() || matches!(byte, b'"' | b'\'' | b'`' | b'<' | b'>')
+}
+
+fn is_token_ident_char(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'~' | b'+' | b'/' | b'=')
+}
+
+fn has_ascii_prefix_ci(haystack: &str, pos: usize, needle: &[u8]) -> bool {
+    haystack
+        .as_bytes()
+        .get(pos..pos.saturating_add(needle.len()))
+        .is_some_and(|slice| slice.eq_ignore_ascii_case(needle))
+}
+
+fn word_boundary_before(bytes: &[u8], pos: usize) -> bool {
+    pos == 0 || !(bytes[pos - 1].is_ascii_alphanumeric() || bytes[pos - 1] == b'_')
+}
+
+fn redact_pem_blocks(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut cursor = 0;
+    while let Some(rel) = input[cursor..].find("-----BEGIN ") {
+        let start = cursor + rel;
+        if let Some(end_header) = input[start..].find("PRIVATE KEY-----") {
+            let search_from = start + end_header + "PRIVATE KEY-----".len();
+            if let Some(end_rel) = input[search_from..].find("-----END ")
+                && let Some(end_line) = input[search_from + end_rel..].find("PRIVATE KEY-----")
+            {
+                let end = search_from + end_rel + end_line + "PRIVATE KEY-----".len();
+                out.push_str(&input[cursor..start]);
+                out.push_str("[REDACTED_KEY]");
+                cursor = end;
+                continue;
+            }
+        }
+        let next = start + "-----BEGIN ".len();
+        out.push_str(&input[cursor..next]);
+        cursor = next;
+    }
+    out.push_str(&input[cursor..]);
+    out
+}
+
+fn redact_dsn_uris(input: &str) -> String {
+    const SCHEMES: [&[u8]; 9] = [
+        b"postgresql://",
+        b"postgres://",
+        b"mysql://",
+        b"rediss://",
+        b"redis://",
+        b"amqps://",
+        b"amqp://",
+        b"mongodb+srv://",
+        b"mongodb://",
+    ];
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    let mut last = 0;
+    while i < bytes.len() {
+        if word_boundary_before(bytes, i)
+            && let Some(scheme) = SCHEMES.iter().find(|s| has_ascii_prefix_ci(input, i, s))
+        {
+            let mut end = i + scheme.len();
+            while end < bytes.len() && !is_url_delim(bytes[end]) {
+                end += 1;
+            }
+            out.push_str(&input[last..i]);
+            out.push_str("[REDACTED_DSN]");
+            i = end;
+            last = end;
+            continue;
+        }
+        i += input[i..].chars().next().map_or(1, char::len_utf8);
+    }
+    out.push_str(&input[last..]);
+    out
+}
+
+fn is_internal_authority(authority: &str) -> bool {
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let host = if host_port.starts_with('[') {
+        if let Some(end_bracket) = host_port.find(']') {
+            &host_port[..=end_bracket]
+        } else {
+            host_port
+        }
+    } else {
+        host_port.split(':').next().unwrap_or(host_port)
+    };
+    let lower = host.to_ascii_lowercase();
+    if matches!(lower.as_str(), "localhost" | "127.0.0.1" | "[::1]")
+        || lower.starts_with("10.")
+        || lower.starts_with("192.168.")
+        || lower.starts_with("169.254.")
+        || lower.ends_with(".internal")
+        || std::path::Path::new(&lower)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("local") || ext.eq_ignore_ascii_case("svc"))
+        || lower.ends_with(".cluster.local")
+    {
+        return true;
+    }
+    if let Some(rest) = lower.strip_prefix("172.")
+        && let Some((octet, _)) = rest.split_once('.')
+        && let Ok(val) = octet.parse::<u8>()
+        && (16..=31).contains(&val)
+    {
+        return true;
+    }
+    !lower.is_empty()
+        && !lower.contains('.')
+        && lower
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn redact_internal_urls(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    let mut last = 0;
+    while i < bytes.len() {
+        let scheme_len = if has_ascii_prefix_ci(input, i, b"https://") {
+            Some(8)
+        } else if has_ascii_prefix_ci(input, i, b"http://") {
+            Some(7)
+        } else {
+            None
+        };
+        if let Some(slen) = scheme_len.filter(|_| word_boundary_before(bytes, i)) {
+            let mut end = i + slen;
+            while end < bytes.len() && !is_url_delim(bytes[end]) {
+                end += 1;
+            }
+            let after_scheme = &input[i + slen..end];
+            let authority_end = after_scheme
+                .find(['/', '?', '#'])
+                .unwrap_or(after_scheme.len());
+            let authority = &after_scheme[..authority_end];
+            if is_internal_authority(authority) {
+                out.push_str(&input[last..i]);
+                out.push_str("[REDACTED_INTERNAL_URL]");
+                i = end;
+                last = end;
+                continue;
+            }
+        }
+        i += input[i..].chars().next().map_or(1, char::len_utf8);
+    }
+    out.push_str(&input[last..]);
+    out
+}
+
+fn match_kv_redaction(input: &str, i: usize, key: &[u8]) -> Option<(usize, &'static str, usize)> {
+    let bytes = input.as_bytes();
+    let after_key = i + key.len();
+    let mut key_end = after_key;
+    let quoted_key = key_end < bytes.len()
+        && matches!(bytes[key_end], b'"' | b'\'')
+        && i > 0
+        && bytes[i - 1] == bytes[key_end];
+    if quoted_key {
+        key_end += 1;
+    }
+    if key_end >= bytes.len() || bytes[key_end].is_ascii_alphanumeric() || bytes[key_end] == b'_' {
+        return None;
+    }
+    let mut p = key_end;
+    while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
+        p += 1;
+    }
+    if p >= bytes.len() || !matches!(bytes[p], b'=' | b':') {
+        return None;
+    }
+    let mut val_start = p + 1;
+    while val_start < bytes.len() && matches!(bytes[val_start], b' ' | b'\t') {
+        val_start += 1;
+    }
+    if val_start >= bytes.len()
+        || input[val_start..].starts_with("[REDACTED")
+        || input[val_start..].starts_with("\"[REDACTED")
+        || input[val_start..].starts_with("'[REDACTED")
+    {
+        return None;
+    }
+    let val_end = if matches!(bytes[val_start], b'"' | b'\'') {
+        let quote = bytes[val_start];
+        let mut q = val_start + 1;
+        while q < bytes.len() && bytes[q] != quote && bytes[q] != b'\n' {
+            q += 1;
+        }
+        if q < bytes.len() && bytes[q] == quote {
+            q + 1
+        } else {
+            q
+        }
+    } else {
+        let mut u = val_start;
+        while u < bytes.len()
+            && !bytes[u].is_ascii_whitespace()
+            && !matches!(bytes[u], b',' | b';' | b')' | b']' | b'}')
+        {
+            u += 1;
+        }
+        u
+    };
+    if val_end > val_start {
+        let replacement = if quoted_key && bytes[p] == b':' {
+            ":\"[REDACTED]\""
+        } else {
+            "=[REDACTED]"
+        };
+        Some((key_end, replacement, val_end))
+    } else {
+        None
+    }
+}
+
+fn redact_bearer_and_kv(input: &str) -> String {
+    const AUTH_SCHEMES: [&[u8]; 2] = [b"bearer", b"basic"];
+    const KV_KEYS: [&[u8]; 10] = [
+        b"password",
+        b"passwd",
+        b"pwd",
+        b"secret",
+        b"api_key",
+        b"apikey",
+        b"access_token",
+        b"refresh_token",
+        b"token",
+        b"authorization",
+    ];
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    let mut last = 0;
+    while i < bytes.len() {
+        if word_boundary_before(bytes, i) {
+            if let Some(scheme) = AUTH_SCHEMES
+                .iter()
+                .find(|s| has_ascii_prefix_ci(input, i, s))
+            {
+                let after = i + scheme.len();
+                let mut ws = after;
+                while ws < bytes.len() && matches!(bytes[ws], b' ' | b'\t') {
+                    ws += 1;
+                }
+                if ws > after {
+                    let mut end = ws;
+                    while end < bytes.len() && is_token_ident_char(bytes[end]) {
+                        end += 1;
+                    }
+                    if end.saturating_sub(ws) >= 4 && !input[ws..end].starts_with("[REDACTED") {
+                        out.push_str(&input[last..ws]);
+                        out.push_str("[REDACTED]");
+                        i = end;
+                        last = end;
+                        continue;
+                    }
+                }
+            }
+            if let Some(key) = KV_KEYS.iter().find(|k| has_ascii_prefix_ci(input, i, k))
+                && let Some((key_end, replacement, val_end)) = match_kv_redaction(input, i, key)
+            {
+                out.push_str(&input[last..key_end]);
+                out.push_str(replacement);
+                i = val_end;
+                last = val_end;
+                continue;
+            }
+        }
+        i += input[i..].chars().next().map_or(1, char::len_utf8);
+    }
+    out.push_str(&input[last..]);
+    out
+}
+
+fn contains_ci_word(haystack: &str, word: &[u8]) -> bool {
+    let bytes = haystack.as_bytes();
+    let mut i = 0;
+    while i + word.len() <= bytes.len() {
+        if has_ascii_prefix_ci(haystack, i, word)
+            && word_boundary_before(bytes, i)
+            && (i + word.len() == bytes.len()
+                || !(bytes[i + word.len()].is_ascii_alphanumeric()
+                    || bytes[i + word.len()] == b'_'))
+        {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn redact_sql_statements(input: &str) -> String {
+    const TWO_WORD_PREFIXES: [(&[u8], &[u8]); 5] = [
+        (b"insert", b"into"),
+        (b"delete", b"from"),
+        (b"create", b"table"),
+        (b"alter", b"table"),
+        (b"drop", b"table"),
+    ];
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    let mut last = 0;
+    let mut no_from_until = 0usize;
+    let mut no_set_until = 0usize;
+    while i < bytes.len() {
+        let mut matched_line_end = None;
+        if bytes[i].is_ascii_alphabetic() && word_boundary_before(bytes, i) {
+            if has_ascii_prefix_ci(input, i, b"select")
+                && bytes.get(i + 6).is_some_and(u8::is_ascii_whitespace)
+                && i >= no_from_until
+            {
+                let line_end = input[i..]
+                    .find(['\n', ';'])
+                    .map_or(bytes.len(), |rel| i + rel);
+                if contains_ci_word(&input[i..line_end], b"from") {
+                    matched_line_end = Some(line_end);
+                } else {
+                    no_from_until = line_end;
+                }
+            } else if has_ascii_prefix_ci(input, i, b"update")
+                && bytes.get(i + 6).is_some_and(u8::is_ascii_whitespace)
+                && i >= no_set_until
+            {
+                let line_end = input[i..]
+                    .find(['\n', ';'])
+                    .map_or(bytes.len(), |rel| i + rel);
+                if contains_ci_word(&input[i..line_end], b"set") {
+                    matched_line_end = Some(line_end);
+                } else {
+                    no_set_until = line_end;
+                }
+            } else {
+                for (first, second) in TWO_WORD_PREFIXES {
+                    if has_ascii_prefix_ci(input, i, first)
+                        && bytes
+                            .get(i + first.len())
+                            .is_some_and(u8::is_ascii_whitespace)
+                    {
+                        let mut p = i + first.len();
+                        while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
+                            p += 1;
+                        }
+                        if has_ascii_prefix_ci(input, p, second)
+                            && bytes
+                                .get(p + second.len())
+                                .is_some_and(|b| b.is_ascii_whitespace() || *b == b';')
+                        {
+                            let line_end = input[i..]
+                                .find(['\n', ';'])
+                                .map_or(bytes.len(), |rel| i + rel);
+                            matched_line_end = Some(line_end);
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some(line_end) = matched_line_end {
+                out.push_str(&input[last..i]);
+                out.push_str("[REDACTED_SQL]");
+                i = line_end;
+                last = line_end;
+                continue;
+            }
+        }
+        i += input[i..].chars().next().map_or(1, char::len_utf8);
+    }
+    out.push_str(&input[last..]);
+    out
+}
+
+fn is_stack_trace_line(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("traceback (most recent call last):")
+        || (lower.starts_with("file \"") && lower.contains("\", line "))
+        || (lower.starts_with("goroutine ") && lower.contains(" ["))
+        || lower.starts_with("stack backtrace:")
+        || lower.starts_with("runtime/debug.")
+        || lower.starts_with("panic:")
+        || (lower.starts_with("at ")
+            && lower.contains(':')
+            && lower.contains('(')
+            && lower.contains(')'))
+        || looks_like_backtrace_frame(&lower)
+}
+
+fn looks_like_backtrace_frame(lower: &str) -> bool {
+    let Some((digits, rest)) = lower.split_once(':') else {
+        return false;
+    };
+    !digits.is_empty()
+        && digits.bytes().all(|b| b.is_ascii_digit())
+        && rest.trim_start().starts_with("0x")
+}
+
+fn redact_stack_trace_lines(input: &str) -> String {
+    let mut filtered = Vec::new();
+    let mut in_stack = false;
+    for line in input.lines() {
+        if is_stack_trace_line(line) {
+            if !in_stack {
+                filtered.push("[REDACTED_STACK_TRACE]");
+                in_stack = true;
+            }
+            continue;
+        }
+        in_stack = false;
+        filtered.push(line);
+    }
+    filtered.join("\n").trim().to_owned()
+}
+
+fn is_jwt_segment_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')
+}
+
+fn match_jwt_end(
+    bytes: &[u8],
+    start: usize,
+    no_dot_before: &mut usize,
+    last_failed_dot: &mut usize,
+) -> Option<usize> {
+    if start < *no_dot_before || !bytes.get(start..)?.starts_with(b"eyJ") {
+        return None;
+    }
+    let mut p = start + 3;
+    while p < bytes.len() && is_jwt_segment_byte(bytes[p]) {
+        p += 1;
+    }
+    if bytes.get(p) != Some(&b'.') {
+        *no_dot_before = p.saturating_add(1);
+        return None;
+    }
+    if p - (start + 3) < 8 || p == *last_failed_dot {
+        return None;
+    }
+    let dot1 = p;
+    p += 1;
+    let seg2_start = p;
+    while p < bytes.len() && is_jwt_segment_byte(bytes[p]) {
+        p += 1;
+    }
+    if p - seg2_start < 8 || bytes.get(p) != Some(&b'.') {
+        *last_failed_dot = dot1;
+        return None;
+    }
+    p += 1;
+    while p < bytes.len() && is_jwt_segment_byte(bytes[p]) {
+        p += 1;
+    }
+    Some(p)
+}
+
+fn redact_token_prefixes(input: &str) -> String {
+    const PREFIXES: [&str; 7] = ["sk-", "ghp_", "gho_", "github_pat_", "xox", "AKIA", "AIza"];
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    let mut last = 0;
+    let mut no_dot_before = 0;
+    let mut last_failed_dot = usize::MAX;
+    while i < bytes.len() {
+        if word_boundary_before(bytes, i) {
+            let mut matched_end = match_jwt_end(bytes, i, &mut no_dot_before, &mut last_failed_dot);
+            if matched_end.is_none() {
+                for prefix in PREFIXES {
+                    if input[i..].starts_with(prefix) {
+                        let rest = &input[i + prefix.len()..];
+                        let valid_prefix = match prefix {
+                            "xox" => {
+                                rest.as_bytes()
+                                    .first()
+                                    .is_some_and(|b| matches!(b, b'b' | b'a' | b'p' | b'r' | b's'))
+                                    && rest.as_bytes().get(1) == Some(&b'-')
+                            }
+                            _ => true,
+                        };
+                        if !valid_prefix {
+                            continue;
+                        }
+                        let mut end = i + prefix.len();
+                        while end < bytes.len()
+                            && (bytes[end].is_ascii_alphanumeric()
+                                || matches!(bytes[end], b'_' | b'-'))
+                        {
+                            end += 1;
+                        }
+                        let tail_len = end - (i + prefix.len());
+                        let enough = match prefix {
+                            "sk-" => tail_len >= 8,
+                            "ghp_" | "gho_" | "github_pat_" => tail_len >= 10,
+                            "xox" => tail_len >= 6,
+                            "AKIA" => tail_len >= 16,
+                            "AIza" => tail_len >= 20,
+                            _ => false,
+                        };
+                        if enough {
+                            matched_end = Some(end);
+                            break;
+                        }
+                    }
+                }
+            }
+            if let Some(end) = matched_end {
+                out.push_str(&input[last..i]);
+                out.push_str("[REDACTED]");
+                i = end;
+                last = end;
+                continue;
+            }
+        }
+        i += input[i..].chars().next().map_or(1, char::len_utf8);
+    }
+    out.push_str(&input[last..]);
+    out
+}
+
+fn is_sensitive_tool_error_key(key: &str) -> bool {
+    matches!(
+        key.trim().to_ascii_lowercase().as_str(),
+        "password"
+            | "passwd"
+            | "pwd"
+            | "secret"
+            | "api_key"
+            | "apikey"
+            | "token"
+            | "authorization"
+            | "access_token"
+            | "refresh_token"
+    )
+}
+
+pub(crate) fn redact_tool_error_text(raw: &str, max_bytes: usize) -> String {
+    let no_nul = raw.replace('\0', "");
+    let step1 = redact_pem_blocks(&no_nul);
+    let step2 = redact_dsn_uris(&step1);
+    let step3 = redact_token_prefixes(&step2);
+    let step4 = redact_bearer_and_kv(&step3);
+    let step5 = redact_internal_urls(&step4);
+    let step6 = redact_sql_statements(&step5);
+    let step7 = redact_stack_trace_lines(&step6);
+    truncate_utf8_bytes(&step7, max_bytes).trim().to_owned()
+}
+
+fn redact_tool_error_json(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| {
+                    let clean_key = k.replace('\0', "");
+                    let next = if is_sensitive_tool_error_key(&clean_key) {
+                        match v {
+                            Value::String(s) if !s.trim().is_empty() => {
+                                Value::String("[REDACTED]".to_owned())
+                            }
+                            Value::String(_) => Value::String(String::new()),
+                            other => redact_tool_error_json(other),
+                        }
+                    } else {
+                        redact_tool_error_json(v)
+                    };
+                    (clean_key, next)
+                })
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(redact_tool_error_json).collect()),
+        Value::String(text) => Value::String(redact_tool_error_text(text, MAX_TOOL_RESULT_BYTES)),
+        other => other.clone(),
+    }
+}
+
+fn bound_error_summary(raw: &str) -> String {
+    let redacted = redact_tool_error_text(raw, MAX_TOOL_ERROR_SUMMARY_BYTES);
+    if redacted.is_empty() {
+        "Tool execution failed".to_owned()
+    } else {
+        redacted
+    }
+}
+
+fn extract_tool_error_summary(response: &Value) -> Option<String> {
+    let obj = response.as_object()?;
+    if let Some(err_val) = obj.get("error").filter(|v| !v.is_null()) {
+        return match err_val {
+            Value::String(text) if !text.trim().is_empty() => Some(bound_error_summary(text)),
+            Value::String(_) => Some("Tool execution failed".to_owned()),
+            other => {
+                let candidate = other
+                    .get("message")
+                    .or_else(|| other.get("detail"))
+                    .or_else(|| other.get("error"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .or_else(|| serde_json::to_string(other).ok())
+                    .unwrap_or_else(|| "Tool execution failed".to_owned());
+                Some(bound_error_summary(&candidate))
+            }
+        };
+    }
+    let status = obj.get("status").and_then(Value::as_str)?;
+    if status.eq_ignore_ascii_case("error") || status.eq_ignore_ascii_case("failed") {
+        let candidate = obj
+            .get("message")
+            .or_else(|| obj.get("detail"))
+            .or_else(|| obj.get("reason"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| serde_json::to_string(response).ok())
+            .unwrap_or_else(|| "Tool execution failed".to_owned());
+        return Some(bound_error_summary(&candidate));
+    }
+    None
 }
 
 #[path = "events_code_trace.rs"]

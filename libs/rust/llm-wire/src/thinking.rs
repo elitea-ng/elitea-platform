@@ -564,6 +564,9 @@ pub fn anthropic_adaptive(model_name: &str) -> bool {
     [
         "fable-5",
         "fable_5",
+        "opus-4-6",
+        "opus_4_6",
+        "opus-4.6",
         "opus-4-7",
         "opus_4_7",
         "opus-4.7",

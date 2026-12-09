@@ -17,6 +17,7 @@ import { TOOL_ACTION_TYPES, ToolActionStatus } from '@/shared/lib/chat';
 import { buildAuthorizationActions } from '@/entities/message';
 
 import { normalizeExecutionHierarchy } from './executionHierarchy';
+import { absorbPreToolCommentary } from './chatStreamReasoning';
 import {
   TOOL_OUTPUT_CHUNKS_KEY,
   chunkedCompletionOf,
@@ -220,8 +221,14 @@ export function reduceToolFrame(
       }
 
       const created = newToolAction(frame, runId);
+      const childOutput = hierarchy.parent_agent_path.length > 0 || Boolean(hierarchy.parent_agent_name) || Boolean(hierarchy.parent_agent_call_id);
+      const absorbed = !childOutput && current.content.trim() !== ''
+        ? absorbPreToolCommentary(current.content, (current.toolActions ?? []) as readonly ToolAction[], runId, current.lastLlmStartAt, frame.created_at)
+        : undefined;
       return replaceAt(history, index, {
-        toolActions: [...((current.toolActions ?? []) as readonly ToolAction[]), created],
+        ...(absorbed ? { content: absorbed.content } : {}),
+        lastLlmStartAt: undefined,
+        toolActions: [...(absorbed ? absorbed.actions : ((current.toolActions ?? []) as readonly ToolAction[])), created],
         ...(threadId !== undefined ? { threadId } : {}),
       });
     }

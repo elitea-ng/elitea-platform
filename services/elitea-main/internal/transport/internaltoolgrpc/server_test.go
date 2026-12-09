@@ -90,6 +90,10 @@ func (f *fakePlatform) handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprintf(w, `{"ok":true,"result":"rows of toolkit %s","truncated":false}`, chi.URLParam(r, "toolID"))
 	}))
+	r.Post("/api/v2/elitea_core/orchestrator/capabilities/{projectID}/admit_launch", project(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"admitted":true,"application_id":10,"version_id":2,"kind":"agent","name":"DeployBot","frozen_application_json":{"tools":[]},"grant_json":null,"required_toolkit_types":[],"required_data_classes":[]}`)
+	}))
 	return r
 }
 
@@ -400,5 +404,56 @@ func TestCancellingCallToolCancelsTheHandler(t *testing.T) {
 	case <-fake.canceled:
 	case <-time.After(5 * time.Second):
 		t.Fatal("cancelling the call did not cancel the handler")
+	}
+}
+
+func TestAdmitDelegatedLaunchNormalizesNullJSONPayloads(t *testing.T) {
+	pki := grpcauthtest.NewPKI(t)
+	fake := newFake()
+	handler := fake.handler()
+	service, err := internaltoolgrpc.NewServer(handler, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.WithAdmitLaunchHandler(handler)
+	clients, err := grpcauth.NewAllowlist([]string{"dns:" + workerName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := runtimegrpc.NewPlatformServer(runtimegrpc.PlatformServerConfig{
+		Address: listener.Addr().String(),
+		TLS:     pki.ServerTLS(t),
+		Policy:  runtimegrpc.DefaultPlatformGRPCPolicy(),
+	}, service.PlatformService(clients))
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = server.Shutdown(ctx)
+	})
+	tools := client(t, listener.Addr().String(), pki.ClientTLS(t, workerName))
+	resp, err := tools.AdmitDelegatedLaunch(bearer(context.Background(), token7), &runtimev1.AdmitDelegatedLaunchRequestV1{
+		ProjectId: 7,
+		Kind:      "agent",
+		Id:        10,
+	})
+	if err != nil {
+		t.Fatalf("AdmitDelegatedLaunch returned error: %v", err)
+	}
+	if !resp.GetAdmitted() {
+		t.Fatalf("expected admitted=true, got %+v", resp)
+	}
+	if len(resp.GetGrantJson()) != 0 {
+		t.Fatalf("expected empty GrantJson for JSON null payload, got %q", string(resp.GetGrantJson()))
+	}
+	if string(resp.GetFrozenApplicationJson()) != `{"tools":[]}` {
+		t.Fatalf("unexpected FrozenApplicationJson: %q", string(resp.GetFrozenApplicationJson()))
 	}
 }

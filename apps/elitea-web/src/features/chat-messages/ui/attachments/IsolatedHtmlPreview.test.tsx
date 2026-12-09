@@ -41,13 +41,20 @@ describe('IsolatedHtmlPreview security boundary', () => {
       expect(iframe.getAttribute('sandbox')).not.toContain(forbidden);
     }
     expect(iframe.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(iframe.getAttribute('src')).toBe('/app/preview-sandbox.html');
 
-    const srcDoc = iframe.getAttribute('srcdoc') ?? '';
+    const postMessage = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', { configurable: true, value: { postMessage } });
+    fireEvent.load(iframe);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    const payload = postMessage.mock.calls[0]?.[0] as { type?: string; html?: string };
+    expect(payload?.type).toBe('elitea-html-preview');
+    const srcDoc = payload?.html ?? '';
     expect(srcDoc).toContain('<meta http-equiv="Content-Security-Policy"');
     expect(srcDoc).toContain("default-src 'none'");
     expect(srcDoc).toContain("connect-src 'none'");
     expect(srcDoc).toContain("form-action 'none'");
-    expect(srcDoc).toContain("frame-ancestors 'none'");
+    expect(srcDoc).not.toContain('frame-ancestors');
     expect(srcDoc).toContain(HTML_PREVIEW_CSP.replace(/'/g, "'"));
   });
 
@@ -158,8 +165,36 @@ describe('HtmlPreviewModal and NormalAttachment wiring', () => {
 
     const iframe = await screen.findByTestId('html-preview-iframe');
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
-    expect(iframe.getAttribute('srcdoc')).toContain('Mockup UI');
-    expect(iframe.getAttribute('srcdoc')).toContain("connect-src 'none'");
+    expect(iframe.getAttribute('src')).toBe('/app/preview-sandbox.html');
+    const postMessage = vi.fn();
+    Object.defineProperty(iframe, 'contentWindow', { configurable: true, value: { postMessage } });
+    fireEvent.load(iframe);
+    const payload = postMessage.mock.calls[0]?.[0] as { type?: string; html?: string };
+    expect(payload?.type).toBe('elitea-html-preview');
+    expect(payload?.html).toContain('Mockup UI');
+    expect(payload?.html).toContain("connect-src 'none'");
+  });
+
+  it('toggles between Preview and read-only Code source view in HtmlPreviewModal', async () => {
+    const html = '<!doctype html><html><body><h1>Interactive</h1></body></html>';
+    renderWithTheme(
+      <HtmlPreviewModal
+        open
+        onClose={vi.fn()}
+        fileName="interactive.html"
+        source={{ kind: 'inline', html }}
+      />,
+    );
+
+    expect(await screen.findByTestId('html-preview-iframe')).toBeInTheDocument();
+    expect(screen.queryByTestId('html-preview-code')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('html-preview-mode-code'));
+    expect(screen.queryByTestId('html-preview-iframe')).toBeNull();
+    expect(screen.getByTestId('html-preview-code')).toHaveTextContent('<h1>Interactive</h1>');
+
+    fireEvent.click(screen.getByTestId('html-preview-mode-preview'));
+    expect(screen.getByTestId('html-preview-iframe')).toBeInTheDocument();
   });
 
   it('falls back safely to download-only when artifact response exceeds 2 MiB', async () => {

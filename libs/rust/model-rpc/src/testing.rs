@@ -186,6 +186,7 @@ async fn streamed<T: Send + 'static>(
 #[tonic::async_trait]
 impl ModelService for Bridge {
     type ChatCompletionsStream = FrameStream<pb::ChatCompletionsResponse>;
+    type ResponsesStream = FrameStream<pb::ResponsesResponse>;
     type MessagesStream = FrameStream<pb::MessagesResponse>;
 
     async fn chat_completions(
@@ -210,6 +211,34 @@ impl ModelService for Bridge {
             },
             |data| pb::ChatCompletionsResponse {
                 frame: Some(pb::chat_completions_response::Frame::Data(data)),
+            },
+        )
+        .await?;
+        Ok(tonic::Response::new(frames))
+    }
+
+    async fn responses(
+        &self,
+        request: tonic::Request<pb::ResponsesRequest>,
+    ) -> Result<tonic::Response<Self::ResponsesStream>, Status> {
+        let (metadata, _, message) = request.into_parts();
+        let answer = self
+            .http(
+                Route::Responses,
+                &metadata,
+                message.call.as_ref(),
+                "application/json",
+                &[("accept", "text/event-stream".to_owned())],
+                Body::from(message.body),
+            )
+            .await?;
+        let frames = streamed(
+            answer,
+            |head| pb::ResponsesResponse {
+                frame: Some(pb::responses_response::Frame::Head(head)),
+            },
+            |data| pb::ResponsesResponse {
+                frame: Some(pb::responses_response::Frame::Data(data)),
             },
         )
         .await?;

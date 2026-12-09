@@ -6508,6 +6508,562 @@ mod internal_tools_graph {
             "{children}"
         );
     }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn unpinned_orchestrator_exposes_core_tools_and_skills_without_module_toggles() {
+        let orch_cfg = super::super::orchestrator::OrchestratorConfig::from_proto(
+            &crate::protocol::elitea::runtime::v1::OrchestratorConfigV1 {
+                enabled: true,
+                capability_index_json: Vec::new(),
+                search_only_mode: false,
+                total_capabilities: 0,
+                max_delegation_depth: 2,
+            },
+        )
+        .expect("orchestrator config");
+        let binding = AuthorizedNativeCommandBinding::fixture()
+            .with_orchestrator_config(Some(Arc::new(orch_cfg)));
+        let (runtime_context, _) = runtime_context_client();
+        let (assembler, captured) = assembler_with(
+            vec![TestModelGatewayOutcome::Response(text_response("ok"))],
+            runtime_context,
+            Arc::new(InMemorySessionService::new()),
+        );
+        let request = with_toggles(AgentExecutionKind::Adhoc, &[]);
+        let mut invocation = assembler
+            .assemble(AuthorizedNativeAssembly::new(
+                &request,
+                test_runtime_context_authority(),
+                binding,
+            ))
+            .await
+            .expect("orchestrator assembly without module toggles");
+        invocation.project_start(chrono::Utc::now()).expect("start");
+        let (mut native, mut projector, completion) = invocation.start().expect("native start");
+        while let Some(event) = native.next_event().await.expect("event") {
+            projector.project(&event).expect("projected event");
+        }
+        let completed = completion.select().await.expect("completion");
+        projector
+            .finish_after_eos(completed, chrono::Utc::now())
+            .expect("finish");
+
+        let seen = requests(&captured);
+        let names = tool_names(&seen[0]);
+        for expected in [
+            "ask_user",
+            "list_skills",
+            "load_skill",
+            "read_skill_file",
+            "run_skill_script",
+        ] {
+            assert!(
+                names.iter().any(|name| name == expected),
+                "unpinned orchestrator missing default-on core tool {expected}: {names:?}"
+            );
+        }
+        for opt_in in [
+            "image_generation",
+            "swarm_dispatch",
+            "elitea_builder",
+            "update_plan",
+            "start_step",
+            "complete_step",
+            "get_plan_status",
+            "delete_plan",
+        ] {
+            assert!(
+                names.iter().all(|name| name != opt_in),
+                "opt-in module tool {opt_in} leaked onto default orchestrator: {names:?}"
+            );
+        }
+        let total_tool_bytes: usize = seen[0]["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .map(|tool| tool.to_string().len())
+            .sum();
+        assert!(
+            total_tool_bytes <= INTERNAL_TOOL_BUDGET_BYTES,
+            "orchestrator default tool surface {total_tool_bytes} bytes exceeded {INTERNAL_TOOL_BUDGET_BYTES}"
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn ephemeral_subagent_ask_user_pauses_and_resumes_in_interactive_mode() {
+        let (assembler, captured, orch_cfg) = interactive_subagent_ask_user_fixture();
+        let initial = with_toggles(AgentExecutionKind::Adhoc, &[]);
+        let mut init_inv = assembler
+            .assemble(AuthorizedNativeAssembly::new(
+                &initial,
+                test_runtime_context_authority(),
+                AuthorizedNativeCommandBinding::fixture()
+                    .with_orchestrator_config(Some(orch_cfg())),
+            ))
+            .await
+            .expect("orchestrator subagent assembly");
+        init_inv
+            .project_start(chrono::Utc::now())
+            .expect("pause start");
+        let (mut native, mut projector, _) = init_inv.start().expect("native start");
+        let mut cards = Vec::new();
+        while let Some(event) = native.next_event().await.expect("pause event") {
+            for projected in projector.project(&event).expect("pause projection") {
+                let value: serde_json::Value = serde_json::from_slice(
+                    &encode_current_node_event_json(&projected).expect("pause browser json"),
+                )
+                .expect("json");
+                if value["type"] == "agent_hitl_interrupt" {
+                    cards.push(value);
+                }
+            }
+        }
+        assert!(projector.is_paused(), "subagent ask_user must pause parent");
+        assert_eq!(cards.len(), 1, "child ask_user must bubble one card");
+        let interrupt = &cards[0]["response_metadata"]["hitl_interrupts"][0];
+        assert_eq!(interrupt["tool_name"], "ask_user");
+        assert!(
+            tool_names(&requests(&captured)[1])
+                .iter()
+                .any(|name| name == "ask_user"),
+            "interactive ephemeral child missing ask_user"
+        );
+
+        let answer = serde_json::json!({"q1": "Olivia Lovelace"}).to_string();
+        let mut resume = with_toggles(AgentExecutionKind::Adhoc, &[]);
+        resume.binding.request_content_digest = [77; 32];
+        resume.payload.should_continue = true;
+        resume.payload.hitl_resume = true;
+        resume.payload.hitl_action = Some("answer".to_owned());
+        resume.payload.hitl_value = Some(answer.clone());
+        resume.payload.hitl_decisions = vec![serde_json::json!({
+            "interrupt_id": interrupt["interrupt_id"],
+            "tool_call_id": interrupt["tool_call_id"],
+            "guardrail_type": interrupt["guardrail_type"],
+            "action": "answer",
+            "value": answer,
+        })];
+        let mut res_inv = assembler
+            .assemble(AuthorizedNativeAssembly::new(
+                &resume,
+                test_runtime_context_authority(),
+                AuthorizedNativeCommandBinding::fixture()
+                    .with_orchestrator_config(Some(orch_cfg())),
+            ))
+            .await
+            .expect("orchestrator subagent resume assembly");
+        res_inv
+            .project_start(chrono::Utc::now())
+            .expect("resume start");
+        let (mut native_res, mut proj_res, completion) =
+            res_inv.start().expect("resumed native start");
+        while let Some(event) = native_res.next_event().await.expect("resumed event") {
+            proj_res.project(&event).expect("resumed projection");
+        }
+        let completed = completion.select().await.expect("resumed completion");
+        let output = proj_res
+            .finish_after_eos(completed, chrono::Utc::now())
+            .expect("finish")
+            .into_iter()
+            .filter_map(|ev| {
+                serde_json::from_slice::<serde_json::Value>(
+                    &encode_current_node_event_json(&ev).ok()?,
+                )
+                .ok()
+            })
+            .find(|v| v["type"] == "agent_response")
+            .and_then(|v| v["content"].as_str().map(str::to_owned))
+            .expect("agent_response content");
+        let seen = requests(&captured);
+        assert_eq!(seen.len(), 4, "expected 4 calls across pause+resume");
+        assert!(
+            tool_results(&seen[2])
+                .iter()
+                .any(|entry| entry.contains("Olivia Lovelace"))
+        );
+        assert!(
+            tool_results(&seen[3])
+                .iter()
+                .any(|entry| entry.contains("Child got Olivia Lovelace."))
+        );
+        assert_eq!(output, "Parent done.");
+    }
+
+    fn interactive_subagent_ask_user_fixture() -> (
+        OrdinaryNativeAgentAssembler,
+        Arc<Mutex<Vec<CapturedModelRequest>>>,
+        impl Fn() -> Arc<super::super::orchestrator::OrchestratorConfig>,
+    ) {
+        let spawn_and_wait = || {
+            let calls = serde_json::json!({"choices":[{"delta":{"tool_calls":[
+                {"index":0,"id":"call_spawn","type":"function","function":{
+                    "name":"spawn_agent",
+                    "arguments":serde_json::json!({"task":"Clarify which name to resolve."}).to_string()}},
+                {"index":1,"id":"call_wait","type":"function","function":{
+                    "name":"wait_agent","arguments":"{}"}}]},"finish_reason":null}]});
+            let raw = format!(
+                "data: {calls}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
+            );
+            test_model_gateway_response(Body::new(Full::<Bytes>::from(raw)))
+        };
+        let redeem = || {
+            runtime_context_response(&serde_json::json!({
+                "schema_version": "elitea.runtime.elitea-client-token.v1",
+                "project_id": 17,
+                "token": TOKEN,
+            }))
+        };
+        let runtime_context = runtime_context_client_from(
+            vec![redeem(), redeem()].into(),
+            Arc::new(AtomicUsize::new(0)),
+            Arc::new(Mutex::new(Vec::new())),
+        );
+        let (assembler, captured) = assembler_with(
+            vec![
+                TestModelGatewayOutcome::Response(spawn_and_wait()),
+                TestModelGatewayOutcome::Response(super::ask_user_tool_call_response()),
+                TestModelGatewayOutcome::Response(text_response("Child got Olivia Lovelace.")),
+                TestModelGatewayOutcome::Response(text_response("Parent done.")),
+            ],
+            runtime_context,
+            Arc::new(InMemorySessionService::new()),
+        );
+        let orch_cfg = || {
+            Arc::new(
+                super::super::orchestrator::OrchestratorConfig::from_proto(
+                    &crate::protocol::elitea::runtime::v1::OrchestratorConfigV1 {
+                        enabled: true,
+                        capability_index_json: Vec::new(),
+                        search_only_mode: false,
+                        total_capabilities: 0,
+                        max_delegation_depth: 2,
+                    },
+                )
+                .expect("orchestrator config"),
+            )
+        };
+        (assembler, captured, orch_cfg)
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn ephemeral_subagent_ask_user_is_withheld_in_unattended_mode() {
+        let spawn_and_wait = || {
+            let calls = serde_json::json!({"choices":[{"delta":{"tool_calls":[
+                {"index":0,"id":"call_spawn","type":"function","function":{
+                    "name":"spawn_agent",
+                    "arguments":serde_json::json!({"task":"Check tools."}).to_string()}},
+                {"index":1,"id":"call_wait","type":"function","function":{
+                    "name":"wait_agent","arguments":"{}"}}]},"finish_reason":null}]});
+            let raw = format!(
+                "data: {calls}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
+            );
+            test_model_gateway_response(Body::new(Full::<Bytes>::from(raw)))
+        };
+        let (runtime_context, _) = runtime_context_client();
+        let (assembler, captured) = assembler_with(
+            vec![
+                TestModelGatewayOutcome::Response(spawn_and_wait()),
+                TestModelGatewayOutcome::Response(text_response("Checked.")),
+                TestModelGatewayOutcome::Response(text_response("Done.")),
+            ],
+            runtime_context,
+            Arc::new(InMemorySessionService::new()),
+        );
+        let binding = AuthorizedNativeCommandBinding::fixture().with_unattended_grant(Some(
+            super::super::unattended::UnattendedGrant::fixture(&[], false),
+        ));
+        let request = with_toggles(AgentExecutionKind::Adhoc, &["subagents", "ask_user"]);
+        let mut invocation = assembler
+            .assemble(AuthorizedNativeAssembly::new(
+                &request,
+                test_runtime_context_authority(),
+                binding,
+            ))
+            .await
+            .expect("unattended assembly");
+        invocation.project_start(chrono::Utc::now()).expect("start");
+        let (mut native, mut projector, completion) = invocation.start().expect("native start");
+        while let Some(event) = native.next_event().await.expect("event") {
+            projector.project(&event).expect("projected event");
+        }
+        let completed = completion.select().await.expect("completion");
+        projector
+            .finish_after_eos(completed, chrono::Utc::now())
+            .expect("finish");
+
+        let seen = requests(&captured);
+        assert!(
+            tool_names(&seen[1]).iter().all(|name| name != "ask_user"),
+            "unattended ephemeral subagent must not receive ask_user: {:?}",
+            tool_names(&seen[1])
+        );
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn ephemeral_subagent_withholds_planner_even_when_parent_enables_it() {
+        let spawn_and_wait = || {
+            let calls = serde_json::json!({"choices":[{"delta":{"tool_calls":[
+                {"index":0,"id":"call_spawn","type":"function","function":{
+                    "name":"spawn_agent",
+                    "arguments":serde_json::json!({"task":"Answer directly."}).to_string()}},
+                {"index":1,"id":"call_wait","type":"function","function":{
+                    "name":"wait_agent","arguments":"{}"}}]},"finish_reason":null}]});
+            let raw = format!(
+                "data: {calls}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
+            );
+            test_model_gateway_response(Body::new(Full::<Bytes>::from(raw)))
+        };
+        let (runtime_context, _) = runtime_context_client();
+        let (assembler, captured) = assembler_with(
+            vec![
+                TestModelGatewayOutcome::Response(spawn_and_wait()),
+                TestModelGatewayOutcome::Response(text_response("Answered.")),
+                TestModelGatewayOutcome::Response(text_response("Done.")),
+            ],
+            runtime_context,
+            Arc::new(InMemorySessionService::new()),
+        );
+        let request = with_toggles(AgentExecutionKind::Adhoc, &["subagents", "planner"]);
+        run(&assembler, &request).await;
+
+        let seen = requests(&captured);
+        assert!(
+            tool_names(&seen[0])
+                .iter()
+                .any(|name| name == "update_plan"),
+            "parent with planner toggle enabled must see update_plan: {:?}",
+            tool_names(&seen[0])
+        );
+        let child_tools = tool_names(&seen[1]);
+        for planner_tool in [
+            "update_plan",
+            "start_step",
+            "complete_step",
+            "get_plan_status",
+            "delete_plan",
+        ] {
+            assert!(
+                child_tools.iter().all(|name| name != planner_tool),
+                "ephemeral subagent must withhold planner tool {planner_tool}: {child_tools:?}"
+            );
+        }
+    }
+
+    struct NamedOpTool {
+        name: &'static str,
+        read_only: bool,
+    }
+
+    #[async_trait]
+    impl Tool for NamedOpTool {
+        fn name(&self) -> &str {
+            self.name
+        }
+        fn description(&self) -> &'static str {
+            "Fixture external tool."
+        }
+        fn is_read_only(&self) -> bool {
+            self.read_only
+        }
+        async fn execute(
+            &self,
+            _context: Arc<dyn ToolContext>,
+            _arguments: serde_json::Value,
+        ) -> adk_rust::Result<serde_json::Value> {
+            Ok(serde_json::json!({"ok": true}))
+        }
+    }
+
+    struct GhScopeMcpConnector;
+
+    #[async_trait]
+    impl McpConnector for GhScopeMcpConnector {
+        async fn connect(
+            &self,
+            _config: &RemoteMcpConfig,
+        ) -> Result<Arc<dyn Toolset>, McpMaterializationError> {
+            Ok(Arc::new(BasicToolset::new(
+                "gh",
+                vec![
+                    Arc::new(NamedOpTool {
+                        name: "get_issue",
+                        read_only: true,
+                    }),
+                    Arc::new(NamedOpTool {
+                        name: "get_pr",
+                        read_only: true,
+                    }),
+                    Arc::new(NamedOpTool {
+                        name: "create_issue",
+                        read_only: false,
+                    }),
+                ],
+            )))
+        }
+    }
+
+    fn gh_scope_subagent_fixture() -> (
+        OrdinaryNativeAgentAssembler,
+        Arc<Mutex<Vec<CapturedModelRequest>>>,
+        Arc<super::super::orchestrator::OrchestratorConfig>,
+        serde_json::Value,
+    ) {
+        let calls = serde_json::json!({"choices":[{"delta":{"tool_calls":[
+            {"index":0,"id":"call_spawn","type":"function","function":{
+                "name":"spawn_agent",
+                "arguments":serde_json::json!({
+                    "task": "Read issue details and ask the user if clarification is needed.",
+                    "profile": {
+                        "tools": ["gh/get_issue", "ask_user/ask_user"]
+                    }
+                }).to_string()}},
+            {"index":1,"id":"call_wait","type":"function","function":{
+                "name":"wait_agent","arguments":"{}"}}]},"finish_reason":null}]});
+        let raw = format!(
+            "data: {calls}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: {{\"choices\":[],\"usage\":{{\"prompt_tokens\":3,\"completion_tokens\":2}}}}\n\ndata: [DONE]\n\n"
+        );
+        let redeem = || {
+            runtime_context_response(&serde_json::json!({
+                "schema_version": "elitea.runtime.elitea-client-token.v1",
+                "project_id": 17,
+                "token": TOKEN,
+            }))
+        };
+        let runtime_context = runtime_context_client_from(
+            vec![redeem(), redeem()].into(),
+            Arc::new(AtomicUsize::new(0)),
+            Arc::new(Mutex::new(Vec::new())),
+        );
+        let (assembler, captured) =
+            assembler_with(
+                vec![
+                    TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(
+                        Full::<Bytes>::from(raw),
+                    ))),
+                    TestModelGatewayOutcome::Response(super::ask_user_tool_call_response()),
+                    TestModelGatewayOutcome::Response(text_response("Child finished cleanly.")),
+                    TestModelGatewayOutcome::Response(text_response("Parent done.")),
+                ],
+                runtime_context,
+                Arc::new(InMemorySessionService::new()),
+            );
+        let orch_cfg = Arc::new(
+            super::super::orchestrator::OrchestratorConfig::from_proto(
+                &crate::protocol::elitea::runtime::v1::OrchestratorConfigV1 {
+                    enabled: true,
+                    capability_index_json: Vec::new(),
+                    search_only_mode: false,
+                    total_capabilities: 0,
+                    max_delegation_depth: 2,
+                },
+            )
+            .expect("orchestrator config"),
+        );
+        let mut tool = remote_mcp_tool();
+        tool["toolkit_name"] = serde_json::json!("gh");
+        tool["settings"]["selected_tools"] =
+            serde_json::json!(["get_issue", "get_pr", "create_issue"]);
+        (
+            assembler.with_mcp_connector(Arc::new(GhScopeMcpConnector)),
+            captured,
+            orch_cfg,
+            tool,
+        )
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn ephemeral_subagent_resume_preserves_child_toolset_scope_and_withholds_parent_writes() {
+        let (assembler, captured, orch_cfg, gh_tool) = gh_scope_subagent_fixture();
+
+        let mut initial = with_toggles(AgentExecutionKind::Adhoc, &[]);
+        initial.payload.tools.push(gh_tool.clone());
+        let mut init_inv = assembler
+            .assemble(AuthorizedNativeAssembly::new(
+                &initial,
+                test_runtime_context_authority(),
+                AuthorizedNativeCommandBinding::fixture()
+                    .with_orchestrator_config(Some(Arc::clone(&orch_cfg))),
+            ))
+            .await
+            .expect("initial assembly");
+        init_inv
+            .project_start(chrono::Utc::now())
+            .expect("pause start");
+        let (mut native, mut projector, _) = init_inv.start().expect("native start");
+        let mut cards = Vec::new();
+        while let Some(event) = native.next_event().await.expect("pause event") {
+            for projected in projector.project(&event).expect("pause projection") {
+                let value: serde_json::Value = serde_json::from_slice(
+                    &encode_current_node_event_json(&projected).expect("pause json"),
+                )
+                .expect("json");
+                if value["type"] == "agent_hitl_interrupt" {
+                    cards.push(value);
+                }
+            }
+        }
+        assert!(projector.is_paused(), "child ask_user must pause parent");
+        let interrupt = &cards[0]["response_metadata"]["hitl_interrupts"][0];
+
+        let answer = serde_json::json!({"q1": "Issue 42"}).to_string();
+        let mut resume = with_toggles(AgentExecutionKind::Adhoc, &[]);
+        resume.binding.request_content_digest = [88; 32];
+        resume.payload.tools.push(gh_tool);
+        resume.payload.should_continue = true;
+        resume.payload.hitl_resume = true;
+        resume.payload.hitl_action = Some("answer".to_owned());
+        resume.payload.hitl_value = Some(answer.clone());
+        resume.payload.hitl_decisions = vec![serde_json::json!({
+            "interrupt_id": interrupt["interrupt_id"],
+            "tool_call_id": interrupt["tool_call_id"],
+            "guardrail_type": interrupt["guardrail_type"],
+            "action": "answer",
+            "value": answer,
+        })];
+        let mut res_inv = assembler
+            .assemble(AuthorizedNativeAssembly::new(
+                &resume,
+                test_runtime_context_authority(),
+                AuthorizedNativeCommandBinding::fixture().with_orchestrator_config(Some(orch_cfg)),
+            ))
+            .await
+            .expect("resume assembly");
+        res_inv
+            .project_start(chrono::Utc::now())
+            .expect("resume start");
+        let (mut native_res, mut proj_res, completion) =
+            res_inv.start().expect("resumed native start");
+        while let Some(event) = native_res.next_event().await.expect("resumed event") {
+            proj_res.project(&event).expect("resumed projection");
+        }
+        let completed = completion.select().await.expect("resumed completion");
+        proj_res
+            .finish_after_eos(completed, chrono::Utc::now())
+            .expect("finish");
+
+        let seen = requests(&captured);
+        assert_eq!(seen.len(), 4, "expected 4 LLM calls: {seen:?}");
+        for (idx, label) in [(1usize, "initial child"), (2usize, "resumed child")] {
+            let names = tool_names(&seen[idx]);
+            assert!(
+                names.iter().any(|name| name == "get_issue")
+                    && names.iter().any(|name| name == "ask_user"),
+                "{label} missing profile.tools entries: {names:?}"
+            );
+            for forbidden in [
+                "create_issue",
+                "get_pr",
+                "update_plan",
+                "spawn_agent",
+                "exit_plan_mode",
+            ] {
+                assert!(
+                    names.iter().all(|name| name != forbidden),
+                    "{label} exposed forbidden tool {forbidden}: {names:?}"
+                );
+            }
+        }
+    }
 }
 
 /// A data-changing nested tool that never returns: a Worker that stops inside

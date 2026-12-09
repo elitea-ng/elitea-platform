@@ -616,4 +616,31 @@ describe('ApplicationAnswer caption time', () => {
     const surface = screen.getByTestId('chat-answer-content');
     expect(surface).toHaveStyle({ width: '100%' });
   });
+
+  it('suppresses a lingering pending run brief once the turn has settled', () => {
+    const pendingBrief = {
+      state: 'pending',
+      goal: 'Audit webhooks',
+      constraints: [],
+      deliverables: [],
+      riskFlags: [],
+      clarifyingQuestions: [],
+    };
+    const answer = {
+      id: 'answer-brief-1',
+      role: 'assistant',
+      content: 'Completed audit.',
+      runBrief: pendingBrief,
+    } as unknown as ChatMessage;
+
+    const { rerender } = renderWithTheme(
+      <ApplicationAnswer answer={answer} messageId={answer.id} status={{ isLoading: true, isStreaming: true }} />,
+    );
+    expect(screen.getByTestId('run-brief-card')).toHaveTextContent('Writing the brief');
+
+    rerender(
+      <ApplicationAnswer answer={answer} messageId={answer.id} status={{ isLoading: false, isStreaming: false }} />,
+    );
+    expect(screen.queryByTestId('run-brief-card')).toBeNull();
+  });
 });

@@ -95,6 +95,7 @@ async function loadFromSource(source: HtmlPreviewSource, signal: AbortSignal): P
  */
 export function HtmlPreviewModal({ open, onClose, fileName, source, onDownload }: HtmlPreviewModalProps): ReactNode {
   const [state, setState] = useState<LoadState>({ status: 'idle' });
+  const [viewMode, setViewMode] = useState<'preview' | 'code'>('preview');
   const sourceKind = source?.kind;
   const inlineHtml = source?.kind === 'inline' ? source.html : undefined;
   const sourceFile = source?.kind === 'file' ? source.file : undefined;
@@ -116,8 +117,10 @@ export function HtmlPreviewModal({ open, onClose, fileName, source, onDownload }
               : undefined;
     if (!open || !stableSource) {
       setState({ status: 'idle' });
+      setViewMode('preview');
       return undefined;
     }
+    setViewMode('preview');
     const controller = new AbortController();
     setState({ status: 'loading' });
     void loadFromSource(stableSource, controller.signal)
@@ -132,11 +135,50 @@ export function HtmlPreviewModal({ open, onClose, fileName, source, onDownload }
     return () => controller.abort();
   }, [open, sourceKind, inlineHtml, sourceFile, dataUrl, projectId, bucket, filePath]);
 
-  const headerActions = onDownload ? (
-    <BaseBtn variant="secondary" size="small" onClick={onDownload} data-testid="html-preview-modal-download">
-      {t('features.chatMessages.htmlPreview.download', 'Download HTML')}
-    </BaseBtn>
-  ) : undefined;
+  const headerActions = (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      {state.status === 'ready' && (
+        <Box
+          component="fieldset"
+          aria-label={t('features.chatMessages.htmlPreview.viewMode', 'View mode')}
+          sx={(theme: Theme) => ({
+            m: 0,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 0.5,
+            p: 0.5,
+            borderRadius: theme.vars.shape.radiusSm,
+            border: `1px solid ${theme.vars.palette.role.border}`,
+            backgroundColor: theme.vars.palette.role.surface,
+          })}
+        >
+          <BaseBtn
+            variant={viewMode === 'preview' ? 'contained' : 'text'}
+            size="small"
+            aria-pressed={viewMode === 'preview'}
+            data-testid="html-preview-mode-preview"
+            onClick={() => setViewMode('preview')}
+          >
+            {t('features.chatMessages.htmlPreview.previewTab', 'Preview')}
+          </BaseBtn>
+          <BaseBtn
+            variant={viewMode === 'code' ? 'contained' : 'text'}
+            size="small"
+            aria-pressed={viewMode === 'code'}
+            data-testid="html-preview-mode-code"
+            onClick={() => setViewMode('code')}
+          >
+            {t('features.chatMessages.htmlPreview.codeTab', 'Code')}
+          </BaseBtn>
+        </Box>
+      )}
+      {onDownload && (
+        <BaseBtn variant="secondary" size="small" onClick={onDownload} data-testid="html-preview-modal-download">
+          {t('features.chatMessages.htmlPreview.download', 'Download HTML')}
+        </BaseBtn>
+      )}
+    </Box>
+  );
 
   const content = (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 400, height: '100%' }}>
@@ -176,8 +218,32 @@ export function HtmlPreviewModal({ open, onClose, fileName, source, onDownload }
           )}
         </Box>
       )}
-      {state.status === 'ready' && (
+      {state.status === 'ready' && viewMode === 'preview' && (
         <IsolatedHtmlPreview html={state.html} title={fileName} onDownload={onDownload} />
+      )}
+      {state.status === 'ready' && viewMode === 'code' && (
+        <Box
+          component="pre"
+          data-testid="html-preview-code"
+          sx={(theme: Theme) => ({
+            m: 0,
+            p: 2,
+            flex: 1,
+            minHeight: 360,
+            overflow: 'auto',
+            borderRadius: theme.vars.shape.radiusSm,
+            border: `1px solid ${theme.vars.palette.role.border}`,
+            backgroundColor: theme.vars.palette.role.codeBg,
+            color: theme.vars.palette.role.text,
+            fontFamily: theme.typography.fontFamilyMono,
+            fontSize: theme.typography.bodySmall.fontSize,
+            lineHeight: 1.5,
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-word',
+          })}
+        >
+          {state.html}
+        </Box>
       )}
     </Box>
   );
@@ -190,7 +256,7 @@ export function HtmlPreviewModal({ open, onClose, fileName, source, onDownload }
       fullscreen="wide"
       data-testid="html-preview-modal"
       title={fileName}
-      {...(headerActions ? { header: { actions: headerActions } } : {})}
+      header={{ actions: headerActions }}
       content={content}
     />
   );

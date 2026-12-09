@@ -1382,3 +1382,173 @@ async fn sub_agent_tool_schemas_are_valid_for_every_provider_family() {
         crate::tool_schema::assert_wire_valid(tool.name(), &schema);
     }
 }
+
+struct PauseTestHost {
+    inner: Arc<TestHost>,
+    fail_with: Option<&'static str>,
+    paused_calls: Mutex<Vec<(String, String, String)>>,
+}
+
+#[async_trait]
+impl SubAgentHost for PauseTestHost {
+    fn bind_model(
+        &self,
+        child: &ChildIdentity,
+        system_instruction: &str,
+        model: Option<&str>,
+    ) -> Result<Arc<dyn Llm>, crate::host::HostError> {
+        self.inner.bind_model(child, system_instruction, model)
+    }
+
+    async fn toolsets(
+        &self,
+        _child: &ChildIdentity,
+    ) -> Result<Vec<Arc<dyn Toolset>>, crate::host::HostError> {
+        Ok(vec![Arc::new(BasicToolset::new(
+            "fs",
+            vec![Arc::clone(&self.inner.write) as Arc<dyn Tool>],
+        ))])
+    }
+
+    fn check_brief(
+        &self,
+        child: &ChildIdentity,
+        brief: &Brief,
+    ) -> Result<CheckedBrief, &'static str> {
+        self.inner.check_brief(child, brief)
+    }
+
+    fn configure_builder(
+        &self,
+        _child: &ChildIdentity,
+        builder: LlmAgentBuilder,
+    ) -> LlmAgentBuilder {
+        builder.require_tool_confirmation("write_file")
+    }
+
+    fn on_pause(
+        &self,
+        _child: &ChildIdentity,
+        event: &adk_core::Event,
+    ) -> Result<Option<Value>, &'static str> {
+        if let Some(code) = self.fail_with {
+            return Err(code);
+        }
+        let call_id = event
+            .actions
+            .tool_confirmation
+            .as_ref()
+            .and_then(|req| req.function_call_id.as_deref())
+            .unwrap_or_default();
+        Ok(Some(json!({
+            "kind": "tool_guard",
+            "tool_call_id": call_id,
+        })))
+    }
+
+    fn paused(&self, child: &ChildIdentity, pause: &ChildPause, parent_wait_call_id: &str) {
+        self.paused_calls.lock().unwrap().push((
+            child.agent_id.clone(),
+            pause.tool_name.clone(),
+            parent_wait_call_id.to_owned(),
+        ));
+    }
+}
+
+#[tokio::test]
+async fn pause_bubbles_in_interactive_mode_and_fails_closed_when_host_refuses() {
+    let envelope =
+        crate::tool_envelope::ToolEnvelope::from_input(&crate::tool_envelope::ToolEnvelopeInput {
+            subagent_tools: vec!["fs/write_file".to_owned()],
+            subagent_tools_set: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let grant =
+        crate::tool_envelope::SubAgentGrant::new(envelope, std::collections::BTreeMap::default());
+
+    let spawn_write = || -> Box<Script> {
+        Box::new(|step, request| match step {
+            0 => vec![call(
+                "c1",
+                SPAWN_AGENT,
+                json!({"task": "write", "profile": {"tools": ["fs/write_file"]}}),
+            )],
+            1 => vec![call("wait-call-1", WAIT_AGENT, json!({}))],
+            _ => vec![text(
+                &serde_json::to_string(&last_response(request).unwrap().1).unwrap(),
+            )],
+        })
+    };
+
+    let failing_host = Arc::new(PauseTestHost {
+        inner: TestHost::new(),
+        fail_with: Some("ask_user_unattended"),
+        paused_calls: Mutex::new(Vec::new()),
+    });
+    let failing = SubAgents::new(
+        Arc::clone(&failing_host) as Arc<dyn SubAgentHost>,
+        SubAgentConfig::new("pause fail").with_grant(grant.clone()),
+    );
+    let fail_res = run_parent("p-fail", &failing, spawn_write()).await;
+    let fail_wait = wait_results(&fail_res);
+    assert_eq!(fail_wait[0]["status"], "failed");
+    assert_eq!(fail_wait[0]["error"], "ask_user_unattended");
+    assert!(failing_host.paused_calls.lock().unwrap().is_empty());
+
+    let ok_host = Arc::new(PauseTestHost {
+        inner: TestHost::new(),
+        fail_with: None,
+        paused_calls: Mutex::new(Vec::new()),
+    });
+    let ok = SubAgents::new(
+        Arc::clone(&ok_host) as Arc<dyn SubAgentHost>,
+        SubAgentConfig::new("pause ok").with_grant(grant),
+    );
+    let ok_res = run_parent("p-ok", &ok, spawn_write()).await;
+    let ok_wait = wait_results(&ok_res);
+    assert_eq!(ok_wait[0]["status"], "paused");
+    assert_eq!(ok_wait[0]["pause"]["tool_name"], "write_file");
+    assert_eq!(ok_wait[0]["pause"]["card"]["kind"], "tool_guard");
+    let calls = ok_host.paused_calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].1, "write_file");
+    assert_eq!(calls[0].2, "wait-call-1");
+}
+
+#[tokio::test]
+async fn spawn_records_bounded_task_brief_on_child_identity() {
+    let host = TestHost::new();
+    let subs = SubAgents::new(
+        Arc::clone(&host) as Arc<dyn SubAgentHost>,
+        SubAgentConfig::new("brief test"),
+    );
+    let long_task = format!("Audit webhook payload\u{0007}\n{}", "x".repeat(700));
+    let _res = run_parent(
+        "p-brief",
+        &subs,
+        Box::new(move |step, request| match step {
+            0 => vec![call(
+                "spawn-brief",
+                SPAWN_AGENT,
+                json!({
+                    "task": long_task.clone(),
+                    "label": "auditor",
+                    "profile": {"display_name": "Webhook Auditor"}
+                }),
+            )],
+            1 => vec![call("wait-brief", WAIT_AGENT, json!({}))],
+            _ => vec![text(
+                &serde_json::to_string(&last_response(request).unwrap().1).unwrap(),
+            )],
+        }),
+    )
+    .await;
+    let started = host.started.lock().unwrap();
+    assert_eq!(started.len(), 1);
+    let brief = started[0].brief.as_deref().expect("brief captured");
+    assert!(brief.starts_with("Audit webhook payload\n"));
+    assert!(!brief.contains('\u{0007}'));
+    assert_eq!(brief.chars().count(), 600);
+    assert!(brief.ends_with('…'));
+}

@@ -323,6 +323,7 @@ fn capture() -> BTreeMap<&'static str, Value> {
             },
             &elitea_agent_runtime::subagents::profile::Brief::default(),
         ),
+        brief: None,
     };
     let lane = crate::agents::subagent_lane::SubAgentLane::default();
     lane.started(&child);

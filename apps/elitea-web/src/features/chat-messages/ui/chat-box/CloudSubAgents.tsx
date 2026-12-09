@@ -85,7 +85,17 @@ function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
       ))}
       {/* #1872: a grandchild (depth 2) nests under its parent's own body, one level in. */}
       {lane.children !== undefined && lane.children.length > 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+        <Box
+          data-testid="cloud-subagent-children"
+          sx={(theme: Theme) => ({
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 0.5,
+            pl: 1.5,
+            mt: 0.5,
+            borderLeft: `1px solid ${theme.vars.palette.role.border}`,
+          })}
+        >
           {lane.children.map((child) => (
             <Lane key={child.agentId} lane={child} />
           ))}
@@ -95,29 +105,39 @@ function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
   );
 }
 
+/** Renders a contiguous batch of subagent lanes (with `Parallel · N` bracket when N >= 2). */
+export function CloudSubAgentGroup({ lanes }: { readonly lanes: readonly CloudSubAgentLane[] }): ReactNode {
+  if (lanes.length === 0) return null;
+  return (
+    <Box
+      data-testid="cloud-subagents"
+      sx={
+        lanes.length >= 2
+          ? calmBracketGroupSx
+          : { width: '100%', minWidth: 0, maxWidth: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 1, mb: 1 }
+      }
+    >
+      {lanes.length >= 2 && (
+        <Box sx={calmGroupHeaderSx}>
+          <StepCategoryIcon category="parallel" />
+          <Typography variant="labelSmall" sx={(theme: Theme) => ({ fontWeight: 500, color: theme.vars.palette.role.signal })}>
+            {t('features.chatMessages.fanoutParallel', 'Parallel · {{count}} concurrent runs', { count: lanes.length })}
+          </Typography>
+        </Box>
+      )}
+      {lanes.map((lane) => (
+        <Lane key={lane.agentId} lane={lane} />
+      ))}
+    </Box>
+  );
+}
+
 /** The answer's temporary sub-agents and, beside them, the delegations the run refused or narrowed (client contract 1.60). */
 export function CloudSubAgents({ lanes, notices }: { readonly lanes: readonly CloudSubAgentLane[] | undefined; readonly notices?: readonly DelegationNotice[] | undefined }): ReactNode {
   return (
     <>
       <DelegationNotices notices={notices} />
-      {lanes === undefined || lanes.length === 0 ? null : (
-        <Box
-          data-testid="cloud-subagents"
-          sx={lanes.length >= 2 ? calmBracketGroupSx : { width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 1, mb: 1 }}
-        >
-          {lanes.length >= 2 && (
-            <Box sx={calmGroupHeaderSx}>
-              <StepCategoryIcon category="parallel" />
-              <Typography variant="labelSmall" sx={(theme: Theme) => ({ fontWeight: 500, color: theme.vars.palette.role.signal })}>
-                {t('features.chatMessages.fanoutParallel', 'Parallel · {{count}} concurrent runs', { count: lanes.length })}
-              </Typography>
-            </Box>
-          )}
-          {lanes.map((lane) => (
-            <Lane key={lane.agentId} lane={lane} />
-          ))}
-        </Box>
-      )}
+      {lanes === undefined || lanes.length === 0 ? null : <CloudSubAgentGroup lanes={lanes} />}
     </>
   );
 }

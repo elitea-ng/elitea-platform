@@ -137,13 +137,18 @@ export function splitReasoningText(text: string): { readonly answer: string; rea
 }
 
 /** The reasoning row as it looks before any text has landed in it. */
-function draftReasoningAction(id: string, createdAt: string | number | undefined): ToolAction {
+function draftReasoningAction(
+  id: string,
+  createdAt: string | number | undefined,
+  thinking: string | undefined,
+): ToolAction {
   return {
     id,
     name: TOOL_ACTION_NAMES.Llm,
     type: TOOL_ACTION_TYPES.Llm,
     status: ToolActionStatus.processing,
     content: '',
+    ...(thinking !== undefined ? { hasThinking: true, thinking } : {}),
     ...(createdAt !== undefined ? { created_at: createdAt } : {}),
   } as unknown as ToolAction;
 }
@@ -179,6 +184,10 @@ export interface ReasoningDeltaInput {
   /** This chunk's top-level `thinking` delta (S1); always reasoning, never answer. */
   readonly thinkingDelta: string;
   readonly createdAt?: string | number | undefined;
+  /** Optional per-turn action id (from `tool_run_id`) for out-of-band reasoning bursts. */
+  readonly actionId?: string | undefined;
+  /** Model turn start timestamp when the first thinking delta arrived later. */
+  readonly startedAt?: string | number | undefined;
 }
 
 /**
@@ -191,10 +200,11 @@ export interface ReasoningDeltaInput {
  * few characters already shown are taken back.
  */
 export function applyReasoningDelta(input: ReasoningDeltaInput): ReasoningUpdate {
-  const id = reasoningActionId(input.messageId);
+  const id = input.actionId ?? reasoningActionId(input.messageId);
   const existing = input.actions.find((action) => action.id === id);
   const open = existing?.['reasoningOpen'] === true;
-  const reasoningSoFar = reasoningTextOf(existing);
+  const existingThinking = typeof existing?.['thinking'] === 'string' ? (existing['thinking'] as string) : '';
+  const reasoningSoFar = reasoningTextOf(existing) || existingThinking;
 
   const sink = open ? reasoningSoFar : input.content;
   const carry = sink.slice(Math.max(0, sink.length - CARRY_LENGTH));
@@ -221,15 +231,17 @@ export function applyReasoningDelta(input: ReasoningDeltaInput): ReasoningUpdate
   // hanging an empty row off every plain answer.
   if (trimmedReasoning === '' && !existing) return { content: nextContent, actions: input.actions };
 
-  const draft = existing ?? draftReasoningAction(id, input.createdAt);
+  const draft = existing ?? draftReasoningAction(id, input.startedAt ?? input.createdAt, input.thinkingDelta !== '' ? '' : undefined);
   // A tag tells us exactly when the model stopped reasoning, so the row can
   // stop shimmering the moment the answer starts. An out-of-band `thinking`
   // delta carries no such signal — nothing but the end of the turn says it is
   // over — so that shape stays in progress until `settleReasoning` closes it.
   const stillThinking = scan.open || input.thinkingDelta !== '';
+  const hasOutOfBandThinking = existing?.['hasThinking'] === true || input.thinkingDelta !== '';
   const updated = {
     ...draft,
     content: trimmedReasoning,
+    ...(hasOutOfBandThinking ? { thinking: trimmedReasoning, hasThinking: true } : {}),
     reasoningOpen: scan.open,
     status: stillThinking ? ToolActionStatus.processing : ToolActionStatus.complete,
   } as unknown as ToolAction;
@@ -262,12 +274,50 @@ export function splitWholeResponse(
   const id = reasoningActionId(messageId);
   if (actions.some((action) => action.id === id)) return { answer, actions };
   const created = {
-    ...draftReasoningAction(id, createdAt),
+    ...draftReasoningAction(id, createdAt, undefined),
     content: reasoning,
     reasoningOpen: false,
     status: ToolActionStatus.complete,
   } as unknown as ToolAction;
   return { answer, actions: [...actions, created] };
+}
+
+/** Move pre-tool text emitted before `AgentToolStart` out of the user bubble into the timeline. */
+export function absorbPreToolCommentary(
+  content: string,
+  actions: readonly ToolAction[],
+  runId: string,
+  startedAt: string | number | undefined,
+  createdAt: string | number | undefined,
+): ReasoningUpdate {
+  const trimmed = content.trim();
+  if (!trimmed) return { content, actions };
+  const last = actions.at(-1);
+  if (last && (last.type === TOOL_ACTION_TYPES.Llm || last.type === 'thinking_step')) {
+    const existingThink = typeof last['thinking'] === 'string' ? (last['thinking'] as string).trim() : '';
+    if (!existingThink) {
+      const merged = {
+        ...last,
+        status: ToolActionStatus.complete,
+        hasThinking: true,
+        thinking: trimmed,
+        ...(last['ended_at'] === undefined && createdAt !== undefined ? { ended_at: createdAt } : {}),
+      } as unknown as ToolAction;
+      return { content: '', actions: [...actions.slice(0, -1), merged] };
+    }
+  }
+  const thought = {
+    id: `pretool_thought_${runId}`,
+    name: TOOL_ACTION_NAMES.Llm,
+    type: 'thinking_step',
+    status: ToolActionStatus.complete,
+    hasThinking: true,
+    thinking: trimmed,
+    content: '',
+    ...((startedAt ?? createdAt) !== undefined ? { created_at: startedAt ?? createdAt } : {}),
+    ...(createdAt !== undefined ? { ended_at: createdAt } : {}),
+  } as unknown as ToolAction;
+  return { content: '', actions: [...actions, thought] };
 }
 
 /**
@@ -283,23 +333,32 @@ export function settleReasoning(
   messageId: string,
   content: string,
   actions: readonly ToolAction[],
+  endedAt?: string | number,
+  actionId?: string,
 ): ReasoningUpdate {
-  const id = reasoningActionId(messageId);
-  const existing = actions.find((action) => action.id === id);
-  if (!existing) return { content, actions };
-
-  if (existing['reasoningOpen'] === true && content.trim() === '') {
-    return { content: reasoningTextOf(existing), actions: actions.filter((action) => action.id !== id) };
+  const defaultId = reasoningActionId(messageId);
+  const existingDefault = actions.find((action) => action.id === defaultId);
+  let nextContent = content;
+  let nextActions = actions;
+  if (existingDefault && existingDefault['reasoningOpen'] === true && nextContent.trim() === '') {
+    nextContent = reasoningTextOf(existingDefault);
+    nextActions = nextActions.filter((action) => action.id !== defaultId);
   }
-  if (existing['reasoningOpen'] !== true && existing.status === ToolActionStatus.complete) {
-    return { content, actions };
-  }
-  return {
-    content,
-    actions: actions.map((action) =>
-      action.id === id
-        ? ({ ...action, reasoningOpen: false, status: ToolActionStatus.complete } as unknown as ToolAction)
-        : action,
-    ),
-  };
+  const ids = new Set<string>([defaultId]);
+  if (actionId) ids.add(actionId);
+  let changed = nextActions !== actions;
+  const settled = nextActions.map((action) => {
+    if (!ids.has(action.id)) return action;
+    if (action.type !== TOOL_ACTION_TYPES.Llm && action.type !== 'thinking_step') return action;
+    if (action.status === ToolActionStatus.actionRequired) return action;
+    if (action['reasoningOpen'] !== true && action.status === ToolActionStatus.complete) return action;
+    changed = true;
+    return {
+      ...action,
+      reasoningOpen: false,
+      status: ToolActionStatus.complete,
+      ...(action['ended_at'] === undefined && endedAt !== undefined ? { ended_at: endedAt } : {}),
+    } as unknown as ToolAction;
+  });
+  return { content: nextContent, actions: changed ? settled : nextActions };
 }

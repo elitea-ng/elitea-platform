@@ -541,6 +541,21 @@ func AdmittedNodeTypes() []string {
 	return types
 }
 
+var refusedNodeTypes = map[string]struct{}{
+	"condition": {}, "custom": {}, "function": {}, "loop": {},
+	"loop_from_tool": {}, "pipeline": {}, "tool": {},
+}
+
+// RefusedNodeTypes lists the refused node types from pipeline-node-admission-v1.json in sorted order.
+func RefusedNodeTypes() []string {
+	return sortedKeys(refusedNodeTypes)
+}
+
+// ValidGraphID reports whether id matches the runtime's strict pipeline node/target identifier pattern.
+func ValidGraphID(id string) bool {
+	return graphID.MatchString(id)
+}
+
 // nodeLabel names the node by its id when the id is a short, printable scalar.
 func nodeLabel(id *yaml.Node) string {
 	if id == nil || id.Kind != yaml.ScalarNode || id.Tag == "!!null" || !displayable(id.Value) {

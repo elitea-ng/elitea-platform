@@ -90,6 +90,10 @@ impl SubAgentLane {
             child.record.avatar.as_deref(),
             MAX_NAME_CHARS,
         );
+        if let Some(brief) = child.brief.as_deref() {
+            let redacted = crate::agents::events::redact_tool_error_text(brief, MAX_TEXT_CHARS * 4);
+            put_text(&mut entry, "brief", Some(&redacted), MAX_TEXT_CHARS);
+        }
         self.push(&child.agent_id, entry, Mark::Start);
     }
 

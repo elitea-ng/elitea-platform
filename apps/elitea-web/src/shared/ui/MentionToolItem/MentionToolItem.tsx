@@ -42,6 +42,7 @@ export function MentionToolItem({
     <ButtonBase
       onClick={onClick}
       disableRipple
+      {...(description ? { 'aria-description': description } : {})}
       data-testid={dataTestId}
       data-highlighted={isHighlighted ? 'true' : undefined}
       sx={(theme: Theme) => ({
@@ -61,7 +62,7 @@ export function MentionToolItem({
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
         {icon && (
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <Box aria-hidden="true" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             {icon}
           </Box>
         )}

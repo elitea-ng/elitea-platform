@@ -23,6 +23,7 @@ fn child() -> ChildIdentity {
             },
             &Brief::default(),
         ),
+        brief: None,
     }
 }
 
@@ -150,6 +151,7 @@ fn grandchild() -> ChildIdentity {
             },
             &Brief::default(),
         ),
+        brief: None,
     }
 }
 
@@ -239,4 +241,22 @@ async fn a_push_wakes_the_waiting_loop() {
     tokio::time::timeout(std::time::Duration::from_secs(1), lane.notified())
         .await
         .expect("woken");
+}
+
+#[test]
+fn started_emits_bounded_redacted_task_brief() {
+    let lane = SubAgentLane::default();
+    let mut item = child();
+    item.brief = Some(format!(
+        "Audit webhook https://worker.internal:8080/hook?token=secret sk-secretkey123456789\u{0007} {}",
+        "a".repeat(700)
+    ));
+    lane.started(&item);
+    let entries = lane.drain();
+    let brief = entries[0]["brief"].as_str().expect("brief present");
+    assert!(brief.contains("Audit webhook"));
+    assert!(!brief.contains("worker.internal"));
+    assert!(!brief.contains("sk-secretkey123456789"));
+    assert!(!brief.contains('\u{0007}'));
+    assert!(brief.chars().count() <= 600);
 }

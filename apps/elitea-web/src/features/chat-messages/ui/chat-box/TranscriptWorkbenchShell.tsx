@@ -36,20 +36,20 @@ function WorkbenchBody({
     >
       <Box
         sx={{
-          flex: isOpen && !isFull ? '1 1 50%' : 1,
+          flex: isOpen && !isFull ? '1 1 52%' : 1,
           minHeight: 0,
-          minWidth: isOpen && !isFull ? { xs: 0, md: 360 } : 0,
-          display: isFull ? 'none' : isOpen ? (viewer?.railOpen ? { xs: 'none', xl: 'flex' } : { xs: 'none', md: 'flex' }) : 'flex',
+          minWidth: isOpen && !isFull ? { xs: 0, md: 320 } : 0,
+          display: isFull ? 'none' : isOpen ? (viewer?.railOpen ? { xs: 'none', lg: 'flex' } : { xs: 'none', md: 'flex' }) : 'flex',
           flexDirection: 'column',
           ...(isCentered && { justifyContent: 'center' }),
           overflow: 'hidden',
         }}
       >
-        <Box sx={{ flex: isCentered ? '0 0 auto' : 1, ...(isCentered ? {} : { minHeight: 0 }), display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 2 }}>
+        <Box sx={{ flex: isCentered ? '0 0 auto' : 1, ...(isCentered ? {} : { minHeight: 0 }), minWidth: 0, display: 'flex', flexDirection: 'column', overflowX: 'hidden', overflowY: 'hidden', px: 2 }}>
           {children}
         </Box>
         <RunsStatusPill />
-        {footer ? <Box sx={{ flexShrink: 0, px: isCentered ? 0 : 2 }}>{footer}</Box> : null}
+        {footer ? <Box sx={{ flexShrink: 0, minWidth: 0, px: isCentered ? 0 : 2 }}>{footer}</Box> : null}
       </Box>
       {isOpen && (
         <>
