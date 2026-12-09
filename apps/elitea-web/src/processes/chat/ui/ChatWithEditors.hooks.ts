@@ -228,7 +228,7 @@ export function useChatWithEditors({ projectId, conversationId }: UseChatWithEdi
   const isEditingToolkit = useEditorStateStore((s) => s.isEditingToolkit);
 
   const attach = useAttachCreatedParticipant(projectId, conversationId);
-  const createdParticipants = useMemo(createCreatedParticipantChannel, []);
+  const createdParticipants = useMemo(() => createCreatedParticipantChannel(), []);
   // The project the chat is in, when the created entity does not name one: the selection is matched by project.
   const toChat = useCallback<DeliverCreated>(
     (selection) => createdParticipants.deliver({ ...selection, project_id: selection['project_id'] ?? projectId }),
