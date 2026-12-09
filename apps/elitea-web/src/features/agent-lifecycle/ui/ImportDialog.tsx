@@ -24,6 +24,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 import type { EntityExportDocument, ImportOutcome } from '../api/lifecycleApi';
 import type { TeamImportTeamBody } from '../api/teamImportApi';
 import { importFollowUps, importRefusalOf, type ImportFollowUps, type ImportRefusal } from '../lib/importFollowUps';
+import { convertLegacyPipelines } from '../lib/importLegacyPipelines';
 import { summarizeImportDocument } from '../lib/importSummary';
 import type { PendingAvatar, ReadImportResult } from '../lib/importTypes';
 import { useImportAvatarUrls } from '../model/useImportAvatarUrls';
@@ -74,6 +75,8 @@ function confirmText(isTeam: boolean, isImporting: boolean): string {
 interface PreviewActionsProps {
   readonly isTeam: boolean;
   readonly isImporting: boolean;
+  /** A legacy pipeline that cannot be converted safely: the preview says which (issue 2930). */
+  readonly isBlocked: boolean;
   readonly avatarCount: number;
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
@@ -88,7 +91,7 @@ function progressText(isImporting: boolean, avatarCount: number): string | undef
     : t('features.agentLifecycle.import.creating', 'Creating everything in the file…');
 }
 
-function PreviewActions({ isTeam, isImporting, avatarCount, onCancel, onConfirm, testIdPrefix }: PreviewActionsProps): ReactNode {
+function PreviewActions({ isTeam, isImporting, isBlocked, avatarCount, onCancel, onConfirm, testIdPrefix }: PreviewActionsProps): ReactNode {
   const reasonId = useId();
   const reason = progressText(isImporting, avatarCount);
   return (
@@ -105,7 +108,7 @@ function PreviewActions({ isTeam, isImporting, avatarCount, onCancel, onConfirm,
         variant="contained"
         color="primary"
         loading={isImporting}
-        disabled={isImporting}
+        disabled={isImporting || isBlocked}
         aria-describedby={reason === undefined ? undefined : reasonId}
         data-testid={`${testIdPrefix}-import-confirm`}
         onClick={onConfirm}
@@ -119,7 +122,12 @@ function PreviewActions({ isTeam, isImporting, avatarCount, onCancel, onConfirm,
 export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPrefix, renderAvatar }: ImportDialogProps): ReactNode {
   const [refusal, setRefusal] = useState<ImportRefusal>();
   const [done, setDone] = useState<Done>();
-  const summary = useMemo(() => (pending === undefined ? undefined : summarizeImportDocument(pending.document, pending.skipped, pending.team)), [pending]);
+  // Legacy pipelines are converted before the preview, so it shows exactly what will be written (issue 2930).
+  const converted = useMemo(() => (pending === undefined ? undefined : convertLegacyPipelines(pending.document)), [pending]);
+  const summary = useMemo(
+    () => (pending === undefined || converted === undefined ? undefined : summarizeImportDocument(converted.document, pending.skipped, pending.team)),
+    [pending, converted],
+  );
   const avatarUrls = useImportAvatarUrls(pending?.avatars, summary?.agents);
 
   const close = (): void => {
@@ -131,11 +139,11 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
   };
 
   const confirm = async (): Promise<void> => {
-    if (pending === undefined || summary === undefined || isImporting) return;
+    if (pending === undefined || converted === undefined || summary === undefined || isImporting || converted.blocked) return;
     setRefusal(undefined);
     try {
-      const outcome = await onImport({ document: pending.document, team: pending.team, avatars: pending.avatars });
-      setDone({ names: summary.names, followUps: importFollowUps(pending.document, outcome?.result) });
+      const outcome = await onImport({ document: converted.document, team: pending.team, avatars: pending.avatars });
+      setDone({ names: summary.names, followUps: importFollowUps(converted.document, outcome?.result) });
     } catch (cause) {
       setRefusal(refusalOf(cause));
     }
@@ -145,7 +153,14 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
     done !== undefined ? (
       <ImportFollowUpsView names={done.names} followUps={done.followUps} testIdPrefix={testIdPrefix} />
     ) : summary !== undefined ? (
-      <ImportPreview summary={summary} refusal={refusal} avatarUrls={avatarUrls} renderAvatar={renderAvatar} testIdPrefix={testIdPrefix} />
+      <ImportPreview
+        summary={summary}
+        refusal={refusal}
+        avatarUrls={avatarUrls}
+        renderAvatar={renderAvatar}
+        testIdPrefix={testIdPrefix}
+        legacyReports={converted?.reports}
+      />
     ) : null;
 
   return (
@@ -162,6 +177,7 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
                 <PreviewActions
                   isTeam={summary?.team !== undefined}
                   isImporting={isImporting}
+                  isBlocked={converted?.blocked ?? false}
                   avatarCount={pending?.avatars?.length ?? 0}
                   onCancel={close}
                   onConfirm={() => void confirm()}
