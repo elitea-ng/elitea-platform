@@ -3,7 +3,9 @@
 **What changed.**
 
 - `GET /api/v2/elitea_core/audit/administration` (`listAuditSpans`) sorted
-  by `timestamp` returns `next_cursor` on each full page. A request with
+  by `timestamp` returns `next_cursor` on a page that more rows follow (the
+  last page has none, even when it is full, so no request answers an empty
+  page). A request with
   `cursor` set to it reads the rows after that page's last row, ordered by
   (`timestamp`, `id`): rows written between two requests neither repeat nor
   shift the pages, and each page is an index range read instead of reading

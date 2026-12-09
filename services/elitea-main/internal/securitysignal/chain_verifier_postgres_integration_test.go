@@ -261,3 +261,56 @@ func TestTwoChainsBrokenWithinTheHourAreTwoLedgerRows(t *testing.T) {
 		}
 	}
 }
+
+// The record of full checks (shared 0360): a pass records the full checks
+// it completed at its start, seeds a partition first seen outside its slice
+// hour at that hour's start, and a later pass in the same day does not
+// verify it in full again; a record older than the slice start makes it due.
+func TestThePassRecordsItsFullChecks(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	appendAt(t, pool, 9, 1, time.Now().UTC())
+	hour := chainSliceOf(ChainSignalLedger, "9")
+	inSlice := time.Date(2026, 12, 9, hour, 5, 0, 0, time.UTC)
+	if p := passAt(t, pool, inSlice); p.Full == 0 {
+		t.Fatalf("pass in the slice hour: %s, want a full check", p)
+	}
+	state := dbChainVerificationState{db: pool}
+	last, present, err := state.LastFull(ctx, ChainSignalLedger)
+	if err != nil || !present {
+		t.Fatalf("LastFull: present %v err %v", present, err)
+	}
+	if at := last["9"]; !at.Equal(inSlice) {
+		t.Fatalf("recorded %s, want the pass start %s", at, inSlice)
+	}
+	// Later the same day: the partition is not due.
+	v := newPoolChainVerifier(t, pool, inSlice.Add(3*time.Hour))
+	if p, err := v.Pass(ctx); err != nil || p.Errors != 0 {
+		t.Fatalf("later pass: %s %v", p, err)
+	}
+	last, _, _ = state.LastFull(ctx, ChainSignalLedger)
+	if at := last["9"]; !at.Equal(inSlice) {
+		t.Fatalf("a pass outside the slice changed the record to %s", at)
+	}
+	// An old record (a missed slice hour) makes it due on the next pass.
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_chain_verifications
+ SET verified_at = verified_at - interval '2 days' WHERE chain = 'signal_ledger' AND partition_key = '9'`); err != nil {
+		t.Fatal(err)
+	}
+	catchUp := inSlice.Add(3 * time.Hour)
+	if p := passAt(t, pool, catchUp); p.Full == 0 {
+		t.Fatalf("pass after a missed slice hour: %s, want the full check made up", p)
+	}
+	last, _, _ = state.LastFull(ctx, ChainSignalLedger)
+	if at := last["9"]; !at.Equal(catchUp) {
+		t.Fatalf("made-up check recorded at %s, want %s", at, catchUp)
+	}
+	// Seeding keeps an existing record.
+	if err := state.Seed(ctx, ChainSignalLedger, "9", inSlice.AddDate(0, 0, -5)); err != nil {
+		t.Fatal(err)
+	}
+	last, _, _ = state.LastFull(ctx, ChainSignalLedger)
+	if at := last["9"]; !at.Equal(catchUp) {
+		t.Fatalf("a seed overwrote the record: %s", at)
+	}
+}

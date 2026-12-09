@@ -123,23 +123,42 @@ func TestSecurityChainVerifierPassOutcomes(t *testing.T) {
 // Without a database or the signals nothing starts, and that is not an
 // error.
 func TestSecurityChainVerifierWithoutADatabase(t *testing.T) {
-	if err := startSecurityChainVerifier(context.Background(), nil, nil, quietVerifierLogger()); err != nil {
-		t.Fatalf("startSecurityChainVerifier(nil) = %v", err)
+	stop, err := startSecurityChainVerifier(context.Background(), nil, nil, quietVerifierLogger())
+	if err != nil || stop == nil {
+		t.Fatalf("startSecurityChainVerifier(nil) = %v, stop nil %v", err, stop == nil)
 	}
-	if err := startSecurityChainVerifier(context.Background(), &securitySignals{}, nil, quietVerifierLogger()); err != nil {
-		t.Fatalf("startSecurityChainVerifier(no pool) = %v", err)
+	stop()
+	stop, err = startSecurityChainVerifier(context.Background(), &securitySignals{}, nil, quietVerifierLogger())
+	if err != nil || stop == nil {
+		t.Fatalf("startSecurityChainVerifier(no pool) = %v, stop nil %v", err, stop == nil)
 	}
+	stop()
 }
 
 // The composition root starts the verifier with its own context, the
-// installed signals and the pool.
+// installed signals and the pool, and defers its stop so a running pass is
+// joined before the pool closes.
 func TestCompositionRootStartsTheSecurityChainVerifier(t *testing.T) {
 	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {
 		t.Fatalf("parse main.go: %v", err)
 	}
-	found := false
+	found, stopName, deferred := false, "", false
 	ast.Inspect(file, func(node ast.Node) bool {
+		if assign, ok := node.(*ast.AssignStmt); ok && len(assign.Lhs) == 2 && len(assign.Rhs) == 1 {
+			if call, ok := assign.Rhs[0].(*ast.CallExpr); ok {
+				if ident, ok := call.Fun.(*ast.Ident); ok && ident.Name == "startSecurityChainVerifier" {
+					if lhs, ok := assign.Lhs[0].(*ast.Ident); ok {
+						stopName = lhs.Name
+					}
+				}
+			}
+		}
+		if d, ok := node.(*ast.DeferStmt); ok && stopName != "" {
+			if ident, ok := d.Call.Fun.(*ast.Ident); ok && ident.Name == stopName {
+				deferred = true
+			}
+		}
 		call, ok := node.(*ast.CallExpr)
 		if !ok {
 			return true
@@ -160,5 +179,8 @@ func TestCompositionRootStartsTheSecurityChainVerifier(t *testing.T) {
 	})
 	if !found {
 		t.Fatal("main.go does not call startSecurityChainVerifier(ctx, installedSecuritySignals.Load(), pool, logger)")
+	}
+	if stopName == "" || stopName == "_" || !deferred {
+		t.Fatalf("main.go does not defer the verifier's stop (stop %q, deferred %v)", stopName, deferred)
 	}
 }

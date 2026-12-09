@@ -49,7 +49,7 @@ The routine `main.access_notice_sender` runs every 30 seconds and keeps running 
 
 ## Security chain verifier
 
-The routine `main.security_chain_verifier` runs every 15 minutes (at least one minute apart) and pauses in maintenance. It verifies the three tamper-evident chains, the security signal ledger, the security audit chain and the admin audit trail chain, and raises the critical signal `platform.chain_broken` for a chain that does not verify. What it checks and what a break means are in [Scheduled chain verification](/admin/enterprise-controls/audit-evidence-and-retention#scheduled-chain-verification). Its outcome is an error when a check could not run (a database error); a break is not an error of the routine, it is the signal.
+The routine `main.security_chain_verifier` runs every 15 minutes (at least one minute apart) and pauses in maintenance. It verifies the three tamper-evident chains, the security signal ledger, the security audit chain and the admin audit trail chain, and raises the critical signal `platform.chain_broken` for a chain that does not verify. What it checks and what a break means are in [Scheduled chain verification](/admin/enterprise-controls/audit-evidence-and-retention#scheduled-chain-verification). Its outcome is an error when a check could not run (a database error); a break is not an error of the routine, it is the signal. The alert `EliteaSecurityChainBroken` looks back over `main.securitySignalAlerts.chainBroken.window` (30 minutes), which must stay longer than two passes: if you set a longer schedule here, lengthen that window too, or the alert resolves between passes while a chain is still broken.
 
 ## See what is running
 

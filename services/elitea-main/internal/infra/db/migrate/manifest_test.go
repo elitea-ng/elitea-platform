@@ -1667,7 +1667,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// may be NULL: the account delete clears a deleted person as the author
 	// of a project override and of the platform security_signals section
 	// (issue 3346, ADR-0058 decision 7). No table, no permission.
-	require.EqualValues(t, 355, Head(shared))
+	//
+	// 360: shared/0360_security_chain_verifications.sql, the table
+	// elitea_runtime.security_chain_verifications (the last full check of
+	// each chain partition by the scheduled chain verifier, so a missed
+	// slice hour is made up; issue 2386, ADR-0058 E3.12). 0356 to 0359
+	// belong to other open work. No permission.
+	require.EqualValues(t, 360, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

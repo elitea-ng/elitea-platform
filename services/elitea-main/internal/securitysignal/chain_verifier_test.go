@@ -257,9 +257,10 @@ func TestTheChainBrokenWindowIsAnHour(t *testing.T) {
 	}
 }
 
-// The dedup key of platform.chain_broken holds the chain (or the export
-// stream) and the partition, so its one-hour window folds only repeats of
-// the same break; every other type keeps the key it always had.
+// The dedup key of platform.chain_broken holds the break's position: the
+// chain (or the export stream), the partition, the epoch, the first broken
+// sequence and the reason, so its one-hour window folds only repeats of the
+// same break; every other type keeps the key it always had.
 func TestTheChainBrokenDedupKeyHoldsTheChainAndThePartition(t *testing.T) {
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
 	pass := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
@@ -279,13 +280,17 @@ func TestTheChainBrokenDedupKeyHoldsTheChainAndThePartition(t *testing.T) {
 	if other := key(ChainSignalLedger, "12", 3, pass); other == ledger {
 		t.Fatal("two partitions share one dedup key")
 	}
-	// The same break on the next pass, or found one row later, is a repeat.
-	if again := key(ChainSignalLedger, "9", 4, pass.Add(15*time.Minute)); again != ledger {
-		t.Fatal("a repeat of the same chain and partition has another dedup key")
+	// The same break on the next pass is a repeat.
+	if again := key(ChainSignalLedger, "9", 3, pass.Add(15*time.Minute)); again != ledger {
+		t.Fatal("a repeat of the same break has another dedup key")
 	}
-	// The export relay's break keys on its stream and partition.
+	// A break found at another row is another break.
+	if later := key(ChainSignalLedger, "9", 4, pass.Add(15*time.Minute)); later == ledger {
+		t.Fatal("two breaks at different rows share one dedup key")
+	}
+	// The export relay's break keys on its position in the stream.
 	relay := DeriveChainBreak(ChainBreak{Stream: "security_signal", Partition: "9", Sequence: 3, Reason: ReasonChainLinkMismatch})
-	if got := ing.dedupLabels(relay); !slices.Equal(got, []string{"partition:9", "stream:security_signal"}) {
+	if got := ing.dedupLabels(relay); !slices.Equal(got, []string{"partition:9", "reason:" + ReasonChainLinkMismatch, "sequence:3", "stream:security_signal"}) {
 		t.Fatalf("relay dedup labels %v", got)
 	}
 	// A type without dedup labels: none, so its key is unchanged.

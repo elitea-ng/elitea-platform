@@ -144,6 +144,32 @@ SELECT project_id, signal_type, severity, updated_by FROM elitea_runtime.securit
 	}
 }
 
+// Without the signal erasure wired (no eraser), the account delete still
+// clears the person as the author of a project override.
+func TestDeletingAUserClearsTheOverrideAuthorWithoutTheSignalEraser(t *testing.T) {
+	pool := securitysignal.LedgerPoolForTest(t)
+	ctx := context.Background()
+	caller := createUser(t, pool, "settings-noeraser-caller@example.com")
+	victim := createUser(t, pool, "settings-noeraser-victim@example.com")
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by)
+VALUES (63, 'access.authz_denied', '', 'critical', $1)`, victim); err != nil {
+		t.Fatalf("seed a project override: %v", err)
+	}
+	if code := deleteThroughAdmin(t, pool, nil, caller, victim); code != http.StatusOK {
+		t.Fatalf("bulk delete status %d", code)
+	}
+	var author *int64
+	var severity string
+	if err := pool.QueryRow(ctx, `SELECT severity, updated_by FROM elitea_runtime.security_signal_project_settings
+ WHERE project_id = 63 AND signal_type = 'access.authz_denied'`).Scan(&severity, &author); err != nil {
+		t.Fatal(err)
+	}
+	if author != nil || severity != "critical" {
+		t.Fatalf("override after the delete: author %v severity %s, want no author and the override kept", author, severity)
+	}
+}
+
 // An address another living account holds is not the deleted person's: the
 // platform section keeps it as the author.
 func TestPlatformSettingsAuthorErasureNeverMatchesALivingAccount(t *testing.T) {
@@ -160,15 +186,15 @@ VALUES ('security_signals', 'fixture_shared', 'true'::jsonb, now() AT TIME ZONE 
 	var cleared int64
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
-		cleared, err = securitysignal.ClearPlatformSettingsAuthors(ctx, tx, []int64{victim})
+		cleared, err = securitysignal.ClearSettingsAuthors(ctx, tx, []int64{victim})
 		return err
 	}); err != nil {
-		t.Fatalf("ClearPlatformSettingsAuthors: %v", err)
+		t.Fatalf("ClearSettingsAuthors: %v", err)
 	}
 	if cleared != 0 {
 		t.Fatalf("cleared %d rows of an address account %d still holds", cleared, living)
 	}
-	if _, err := securitysignal.ClearPlatformSettingsAuthors(ctx, nil, []int64{victim}); err == nil {
+	if _, err := securitysignal.ClearSettingsAuthors(ctx, nil, []int64{victim}); err == nil {
 		t.Fatal("no transaction was accepted")
 	}
 }

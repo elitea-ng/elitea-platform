@@ -35233,8 +35233,8 @@ export const getListAuditSpansUrl = (params?: ListAuditSpansParams) => {
  * a one-sided window stays open on the other side.
  *
  * Paging (ADR-0058 E11.6b). Sorted by `timestamp` (the default), the
- * list pages by keyset on (`timestamp`, `id`): each full page carries
- * `next_cursor`, and the request with `cursor` set to it reads the rows
+ * list pages by keyset on (`timestamp`, `id`): a page that more rows
+ * follow carries `next_cursor` (the last page has none), and the request with `cursor` set to it reads the rows
  * after that page's last row, in the same order, whatever was written
  * in between: no row repeats and none is skipped. `offset` is ignored
  * with a cursor. Any other sort pages by `offset`; a cursor sent with

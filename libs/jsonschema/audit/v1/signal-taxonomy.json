@@ -864,7 +864,10 @@
       "dedup_labels": [
         "chain:",
         "partition:",
-        "stream:"
+        "stream:",
+        "epoch:",
+        "sequence:",
+        "reason:"
       ]
     },
     {

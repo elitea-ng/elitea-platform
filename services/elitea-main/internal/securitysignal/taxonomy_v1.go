@@ -34,13 +34,14 @@ func one(name, title string, severity Severity, ds ...Disposition) Type {
 // ChainBrokenWindow is the coalescing window of platform.chain_broken.
 const ChainBrokenWindow = time.Hour
 
-// chainBroken is platform.chain_broken: its own window, and the chain
-// (chain: from the scheduled verifier, stream: from the export relay) and
-// the partition in its dedup key.
+// chainBroken is platform.chain_broken: its own window, and the break's
+// position in its dedup key: the chain (chain: from the scheduled verifier,
+// stream: from the export relay), the partition, the epoch, the first broken
+// sequence and the reason. The window folds only repeats of one break.
 func chainBroken() Type {
 	t := one("platform.chain_broken", "Scheduled chain verification failed", SeverityCritical, observed)
 	t.Window = ChainBrokenWindow
-	t.DedupLabels = []string{LabelChain, LabelPartition, LabelStream}
+	t.DedupLabels = []string{LabelChain, LabelPartition, LabelStream, LabelEpoch, LabelSequence, LabelReason}
 	return t
 }
 

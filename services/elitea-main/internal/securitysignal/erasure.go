@@ -27,8 +27,10 @@ package securitysignal
 //     shared 0355) lose the author the same way (issue 3346); the override
 //     stays in force and its change stays in the security audit trail.
 //     The platform security_signals section names its author by e-mail,
-//     which is gone once the account is: ClearPlatformSettingsAuthors runs
-//     before the account rows are deleted, in the same transaction.
+//     which is gone once the account is: ClearSettingsAuthors clears both
+//     before the account rows are deleted, in the same transaction, whether
+//     or not the signal erasure is wired; EraseUsers clears the project
+//     overrides again (a no-op then).
 //  4. The bell rows of the security signal notification routes
 //     (centry.notifications, event type security_signal, E5.6b) that name
 //     the person by the surrogate in meta.subject_ref: the stored name
@@ -243,9 +245,11 @@ func (e *Eraser) EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (Er
 	if err := clearRuleAuthors(ctx, tx, userIDs, &out); err != nil {
 		return out, err
 	}
-	if err := clearProjectSettingsAuthors(ctx, tx, userIDs, &out); err != nil {
+	cleared, err := clearProjectSettingsAuthors(ctx, tx, userIDs)
+	if err != nil {
 		return out, err
 	}
+	out.SettingsAuthorsCleared += cleared
 	if e.telemetry != nil {
 		if err := e.telemetry.ClearUsers(ctx, tx, userIDs); err != nil {
 			return out, fmt.Errorf("%w: client telemetry window: %w", ErrErasureFailed, err)
@@ -378,22 +382,21 @@ UPDATE elitea_runtime.security_signal_project_settings SET updated_by = NULL
 )
 
 // clearProjectSettingsAuthors clears the deleted users as authors of project
-// severity overrides. The overrides stay in force. Before shared 0303 there
-// is no table and nothing to clear.
-func clearProjectSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Erasure) error {
+// severity overrides and returns the rows cleared. The overrides stay in
+// force. Before shared 0303 there is no table and nothing to clear.
+func clearProjectSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64) (int64, error) {
 	var present bool
 	if err := tx.QueryRow(ctx, tablePresentSQL, projectSettingsTable).Scan(&present); err != nil {
-		return fmt.Errorf("%w: project settings table: %w", ErrErasureFailed, err)
+		return 0, fmt.Errorf("%w: project settings table: %w", ErrErasureFailed, err)
 	}
 	if !present {
-		return nil
+		return 0, nil
 	}
 	tag, err := tx.Exec(ctx, clearProjectSettingsAuthorsSQL, userIDs)
 	if err != nil {
-		return fmt.Errorf("%w: clear project settings authors: %w", ErrErasureFailed, err)
+		return 0, fmt.Errorf("%w: clear project settings authors: %w", ErrErasureFailed, err)
 	}
-	out.SettingsAuthorsCleared += tag.RowsAffected()
-	return nil
+	return tag.RowsAffected(), nil
 }
 
 // clearPlatformSettingsAuthorsSQL clears the author of the platform
@@ -418,15 +421,16 @@ UPDATE centry.platform_config AS c SET updated_by = NULL
 // does not import platformconfig).
 const platformSettingsSection = "security_signals"
 
-// ClearPlatformSettingsAuthors clears the deleted users as authors of the
-// platform security_signals section (centry.platform_config), in tx, the
-// account delete's transaction, BEFORE the account rows are deleted: the
-// section names its author by e-mail, read from the account. The settings
-// stay as they are, and each save stays in the security audit trail (issue
-// 3346). It returns the rows cleared; any error is wrapped in
-// ErrErasureFailed and the caller rolls back. A database without the
-// tables has nothing to clear.
-func ClearPlatformSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64) (int64, error) {
+// ClearSettingsAuthors clears the deleted users as authors of the security
+// signal settings, in tx, the account delete's transaction, BEFORE the
+// account rows are deleted: the project severity overrides (by user id) and
+// the platform security_signals section (centry.platform_config, which
+// names its author by e-mail, read from the account). It does not depend on
+// the signal erasure being wired. The settings stay as they are, and each
+// save stays in the security audit trail (issue 3346). It returns the rows
+// cleared; any error is wrapped in ErrErasureFailed and the caller rolls
+// back. A database without the tables has nothing to clear.
+func ClearSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64) (int64, error) {
 	if tx == nil {
 		return 0, fmt.Errorf("%w: %w", ErrErasureFailed, ErrNoTransaction)
 	}
@@ -438,20 +442,24 @@ func ClearPlatformSettingsAuthors(ctx context.Context, tx pgx.Tx, userIDs []int6
 			return 0, fmt.Errorf("%w: %w", ErrErasureFailed, ErrInvalidUserID)
 		}
 	}
+	cleared, err := clearProjectSettingsAuthors(ctx, tx, userIDs)
+	if err != nil {
+		return 0, err
+	}
 	for _, table := range []string{"centry.platform_config", "public.auth_core__user"} {
 		var present bool
 		if err := tx.QueryRow(ctx, tablePresentSQL, table).Scan(&present); err != nil {
-			return 0, fmt.Errorf("%w: platform settings table: %w", ErrErasureFailed, err)
+			return cleared, fmt.Errorf("%w: platform settings table: %w", ErrErasureFailed, err)
 		}
 		if !present {
-			return 0, nil
+			return cleared, nil
 		}
 	}
 	tag, err := tx.Exec(ctx, clearPlatformSettingsAuthorsSQL, platformSettingsSection, userIDs)
 	if err != nil {
-		return 0, fmt.Errorf("%w: clear platform settings authors: %w", ErrErasureFailed, err)
+		return cleared, fmt.Errorf("%w: clear platform settings authors: %w", ErrErasureFailed, err)
 	}
-	return tag.RowsAffected(), nil
+	return cleared + tag.RowsAffected(), nil
 }
 
 // notificationsTable and unnameNotificationsSQL: the bell rows of the

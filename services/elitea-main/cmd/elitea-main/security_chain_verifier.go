@@ -26,12 +26,14 @@ var errChainChecksFailed = errors.New("security chain verifier: some checks coul
 // audit trail chain (securitysignal.ChainVerifier) and raises
 // platform.chain_broken for each broken chain and partition. It does
 // nothing while maintenance mode is on. Without a database or the signal
-// ingester nothing starts: there is nowhere to record a break.
-func startSecurityChainVerifier(ctx context.Context, s *securitySignals, pool *pgxpool.Pool, logger *slog.Logger) error {
+// ingester nothing starts: there is nowhere to record a break. stop cancels
+// the loop and waits for a running pass to end, so the caller joins it
+// before the pool closes.
+func startSecurityChainVerifier(ctx context.Context, s *securitySignals, pool *pgxpool.Pool, logger *slog.Logger) (stop func(), err error) {
 	if pool == nil || s == nil || s.ingester == nil {
 		logger.Warn("security chain verifier not started",
 			"has_database", pool != nil, "has_ingester", s != nil && s.ingester != nil)
-		return nil
+		return func() {}, nil
 	}
 	var keys securitysignal.LinkKeySource
 	if s.keys != nil {
@@ -41,14 +43,18 @@ func startSecurityChainVerifier(ctx context.Context, s *securitySignals, pool *p
 		DB: pool, Keys: keys, Ingester: s.ingester, Logger: logger,
 	})
 	if err != nil {
-		return fmt.Errorf("compose the security chain verifier: %w", err)
+		return nil, fmt.Errorf("compose the security chain verifier: %w", err)
 	}
 	maintenance := func(ctx context.Context) (bool, error) {
 		state, err := platformconfig.LoadMaintenance(ctx, pool)
 		return state.Enabled, err
 	}
-	runSecurityChainVerifier(ctx, routines.NewStore(pool), maintenance, verifier.Pass, logger)
-	return nil
+	ctx, cancel := context.WithCancel(ctx)
+	done := runSecurityChainVerifier(ctx, routines.NewStore(pool), maintenance, verifier.Pass, logger)
+	return func() {
+		cancel()
+		<-done
+	}, nil
 }
 
 // runSecurityChainVerifier runs pass on the routine's loop until ctx ends,

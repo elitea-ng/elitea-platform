@@ -50,7 +50,7 @@ The **Spans** view sorted by time (the default sort) pages by position, not by p
 
 The **Spans** view counts at most 10 000 events. When the filters match more, the footer reads **more than 10 000** and **Next** stays available while full pages follow. Narrow the date range or the filters for an exact count, or use **Export**, which counts every row it holds.
 
-Through the API, `GET /api/v2/elitea_core/audit/administration` returns `next_cursor` on each full page sorted by `timestamp`; send it back as `cursor`, with the same filters and sort, for the next page. A cursor sent with another sort or the other direction, or one the list did not give out, answers `400` `audit.cursor_invalid`. `total` is capped at 10 000 with `total_capped: true`, and `include_total=false` skips the count.
+Through the API, `GET /api/v2/elitea_core/audit/administration` returns `next_cursor` on a page sorted by `timestamp` that more rows follow (the last page has none); send it back as `cursor`, with the same filters and sort, for the next page. A cursor sent with another sort or the other direction, or one the list did not give out, answers `400` `audit.cursor_invalid`. `total` is capped at 10 000 with `total_capped: true`, and `include_total=false` skips the count.
 
 ## Who an event names
 

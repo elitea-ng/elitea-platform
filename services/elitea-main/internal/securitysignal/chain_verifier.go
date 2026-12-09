@@ -14,18 +14,29 @@ package securitysignal
 //
 // Each pass checks every partition of every chain:
 //
-//   - the signal ledger: the partition's open epoch from its start; a
-//     partition in the pass's slice is verified in full (every stored epoch,
+//   - the signal ledger: the partition's open epoch from its start (the
+//     whole open epoch, by design: the rotation bounds it); a partition due
+//     for a full check is verified in full (every stored epoch,
 //     VerifyPartition);
 //   - the security audit chain: the newest ChainTailRows rows of the
-//     partition; a partition in the slice from its first row;
-//   - the audit trail chain: its newest ChainTailRows rows; in the slice, in
+//     partition; a partition due for a full check from its first row;
+//   - the audit trail chain: its newest ChainTailRows rows; when due, in
 //     full, in steps of audit.MaxChainVerifyRows rows. A row whose email was
 //     erased through the recorded exception is not a break.
 //
-// The slice is stateless: a partition is in the slice of the UTC hour its
-// name hashes to (InChainSlice), so every partition is verified in full at
-// least once a day, whatever replica runs the pass. No table records it.
+// A partition's slice is the UTC hour its name hashes to (InChainSlice). It
+// is due for a full check from the start of that hour until a full check of
+// it completes, recorded in elitea_runtime.security_chain_verifications
+// (shared 0360, ChainVerificationState): an hour missed to maintenance, an
+// error, a longer schedule or the pass budget is made up by the next pass,
+// so every partition is verified in full at least once a day while passes
+// run. Without the table the verifier keeps the stateless rule (in full in
+// the slice hour only).
+//
+// A pass stops starting checks once it has run for its budget
+// (ChainVerifierDefaultBudget); the checks it did not start are counted as
+// deferred, and the next pass starts from where this one stopped, so no
+// partition is starved.
 //
 // Every check runs in its own read-only REPEATABLE READ transaction, so it
 // takes no lock a writer waits for, and reads in the verifiers' bounded
@@ -38,9 +49,10 @@ package securitysignal
 // code; never row content. Its event id is new for every pass, so the
 // signal counter keeps counting while the chain stays broken (and its alert
 // keeps firing); the type's coalescing window keeps the repeats out of the
-// ledger. The chain and the partition are in the type's dedup key
-// (Type.DedupLabels), so the window folds only repeats of one break: two
-// chains or partitions that break within the hour are two ledger rows. When the broken chain is the signal ledger's own platform
+// ledger. The break's position (chain, partition, epoch, sequence and
+// reason) is in the type's dedup key (Type.DedupLabels), so the window
+// folds only repeats of one break: two chains, partitions or positions that
+// break within the hour are two ledger rows. When the broken chain is the signal ledger's own platform
 // partition, ingest still appends to it: the break stays visible in the
 // counter, the log and the next passes until the re-anchor of E4.15a/b.
 
@@ -67,6 +79,8 @@ const (
 	ChainVerifierRoutineID = "main.security_chain_verifier"
 	// ChainVerifierDefaultSchedule is the routine's default schedule.
 	ChainVerifierDefaultSchedule = "15m"
+	// ChainVerifierDefaultBudget is how long a pass starts checks for.
+	ChainVerifierDefaultBudget = 10 * time.Minute
 )
 
 // The chains the verifier checks: the values of the chain label.
@@ -139,12 +153,17 @@ type ChainPass struct {
 	// stored for them.
 	Broken, Raised int
 	// Errors counts the checks (and partition listings) that could not run,
-	// and the breaks whose signal could not be stored.
+	// the breaks whose signal could not be stored, and the full checks whose
+	// completion could not be recorded.
 	Errors int
+	// Deferred counts the checks the pass did not start because its budget
+	// ran out; the next pass starts with them.
+	Deferred int
 }
 
 func (p ChainPass) String() string {
-	return fmt.Sprintf("checked=%d full=%d broken=%d raised=%d errors=%d", p.Checked, p.Full, p.Broken, p.Raised, p.Errors)
+	return fmt.Sprintf("checked=%d full=%d broken=%d raised=%d errors=%d deferred=%d",
+		p.Checked, p.Full, p.Broken, p.Raised, p.Errors, p.Deferred)
 }
 
 // ChainVerifier runs the passes. Build it with NewChainVerifier; tests may
@@ -154,8 +173,16 @@ type ChainVerifier struct {
 	// Raise stores the signal of one break.
 	Raise func(ctx context.Context, in Input) error
 	Now   func() time.Time
+	// State records the last full check of each partition; nil keeps the
+	// stateless slice rule.
+	State ChainVerificationState
+	// Budget is how long a pass starts checks for; 0 is no limit.
+	Budget time.Duration
 	// Logger receives a line per break and per check that could not run.
 	Logger *slog.Logger
+
+	// next is where the next pass starts in its list of checks.
+	next int
 }
 
 // ChainVerifierConfig builds a ChainVerifier over the database.
@@ -166,7 +193,9 @@ type ChainVerifierConfig struct {
 	Keys     LinkKeySource
 	Ingester *Ingester
 	Now      func() time.Time
-	Logger   *slog.Logger
+	// Budget is a pass's budget; 0 is ChainVerifierDefaultBudget.
+	Budget time.Duration
+	Logger *slog.Logger
 }
 
 // NewChainVerifier builds the verifier of the three chains.
@@ -180,6 +209,9 @@ func NewChainVerifier(cfg ChainVerifierConfig) (*ChainVerifier, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	if cfg.Budget <= 0 {
+		cfg.Budget = ChainVerifierDefaultBudget
+	}
 	db, ingester := cfg.DB, cfg.Ingester
 	return &ChainVerifier{
 		Checks: ChainChecks(db, cfg.Keys),
@@ -190,13 +222,23 @@ func NewChainVerifier(cfg ChainVerifierConfig) (*ChainVerifier, error) {
 			})
 		},
 		Now:    cfg.Now,
+		State:  dbChainVerificationState{db: db},
+		Budget: cfg.Budget,
 		Logger: cfg.Logger,
 	}, nil
 }
 
-// Pass checks every partition of every chain once and raises a signal for
-// each break. It returns an error only when ctx ends; a check that could not
-// run is counted in Errors.
+// chainItem is one partition check of a pass.
+type chainItem struct {
+	check     *ChainCheck
+	partition string
+	full      bool
+}
+
+// Pass checks every partition of every chain once (within its budget) and
+// raises a signal for each break. It returns an error only when ctx ends; a
+// check that could not run is counted in Errors. Passes do not overlap (the
+// routine runs them one after another).
 func (v *ChainVerifier) Pass(ctx context.Context) (ChainPass, error) {
 	var out ChainPass
 	logger := v.Logger
@@ -208,54 +250,130 @@ func (v *ChainVerifier) Pass(ctx context.Context) (ChainPass, error) {
 		now = v.Now
 	}
 	started := now().UTC()
-	slice := ChainSlice(started)
-	for _, check := range v.Checks {
+	items, err := v.plan(ctx, started, logger, &out)
+	if err != nil {
+		return out, err
+	}
+	first := 0
+	if len(items) > 0 {
+		first = v.next % len(items)
+	}
+	for n := range items {
+		if v.Budget > 0 && now().Sub(started) >= v.Budget {
+			out.Deferred = len(items) - n
+			v.next = first + n
+			logger.Warn("security chain verifier: pass budget spent, checks deferred to the next pass",
+				"budget", v.Budget, "deferred", out.Deferred)
+			return out, nil
+		}
+		if err := v.run(ctx, items[(first+n)%len(items)], started, logger, &out); err != nil {
+			return out, err
+		}
+	}
+	v.next = 0
+	return out, nil
+}
+
+// plan lists the pass's checks: every partition of every chain, and whether
+// each is due in full.
+func (v *ChainVerifier) plan(ctx context.Context, started time.Time, logger *slog.Logger, out *ChainPass) ([]chainItem, error) {
+	var items []chainItem
+	for i := range v.Checks {
+		check := &v.Checks[i]
 		partitions, err := check.Partitions(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
-				return out, ctx.Err()
+				return nil, ctx.Err()
 			}
 			out.Errors++
 			logger.Error("security chain verifier: partitions unreadable", "chain", check.Chain, "err", err)
 			continue
 		}
+		last, stateful := v.lastFull(ctx, check.Chain, logger, out)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		for _, partition := range partitions {
-			full := InChainSlice(check.Chain, partition, slice)
-			fault, err := check.Verify(ctx, partition, full)
-			if err != nil {
-				if ctx.Err() != nil {
-					return out, ctx.Err()
+			due, seed := fullDue(check.Chain, partition, started, last, stateful)
+			if seed != nil {
+				if err := v.State.Seed(ctx, check.Chain, partition, *seed); err != nil {
+					if ctx.Err() != nil {
+						return nil, ctx.Err()
+					}
+					out.Errors++
+					logger.Error("security chain verifier: partition not recorded",
+						"chain", check.Chain, "partition", partition, "err", err)
 				}
-				out.Errors++
-				logger.Error("security chain verifier: check could not run",
-					"chain", check.Chain, "partition", partition, "full", full, "err", err)
-				continue
 			}
-			out.Checked++
-			if full {
-				out.Full++
-			}
-			if fault == nil {
-				continue
-			}
-			out.Broken++
-			logger.Error("security chain broken", "chain", check.Chain, "partition", partition,
-				"epoch", fault.Epoch, "sequence", fault.Sequence, "reason", fault.Reason)
-			in := DeriveVerifiedChainBreak(check.Chain, partition, *fault, started)
-			if v.Raise == nil {
-				out.Errors++
-				continue
-			}
-			if err := v.Raise(ctx, in); err != nil {
-				out.Errors++
-				logger.Error("security chain verifier: break signal not stored",
-					"chain", check.Chain, "partition", partition, "err", err)
-				continue
-			}
-			out.Raised++
+			items = append(items, chainItem{check: check, partition: partition, full: due})
 		}
 	}
-	return out, nil
+	return items, nil
+}
+
+// lastFull reads the record of chain; without a usable one the pass keeps
+// the stateless rule for it.
+func (v *ChainVerifier) lastFull(ctx context.Context, chain string, logger *slog.Logger, out *ChainPass) (map[string]time.Time, bool) {
+	if v.State == nil {
+		return nil, false
+	}
+	last, present, err := v.State.LastFull(ctx, chain)
+	if err != nil {
+		if ctx.Err() == nil {
+			out.Errors++
+			logger.Error("security chain verifier: verification record unreadable", "chain", chain, "err", err)
+		}
+		return nil, false
+	}
+	return last, present
+}
+
+// run runs one check and raises its break.
+func (v *ChainVerifier) run(ctx context.Context, item chainItem, started time.Time, logger *slog.Logger, out *ChainPass) error {
+	check, partition, full := item.check, item.partition, item.full
+	fault, err := check.Verify(ctx, partition, full)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		out.Errors++
+		logger.Error("security chain verifier: check could not run",
+			"chain", check.Chain, "partition", partition, "full", full, "err", err)
+		return nil
+	}
+	out.Checked++
+	if full {
+		out.Full++
+		if v.State != nil {
+			if err := v.State.RecordFull(ctx, check.Chain, partition, started); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				out.Errors++
+				logger.Error("security chain verifier: full check not recorded",
+					"chain", check.Chain, "partition", partition, "err", err)
+			}
+		}
+	}
+	if fault == nil {
+		return nil
+	}
+	out.Broken++
+	logger.Error("security chain broken", "chain", check.Chain, "partition", partition,
+		"epoch", fault.Epoch, "sequence", fault.Sequence, "reason", fault.Reason)
+	in := DeriveVerifiedChainBreak(check.Chain, partition, *fault, started)
+	if v.Raise == nil {
+		out.Errors++
+		return nil
+	}
+	if err := v.Raise(ctx, in); err != nil {
+		out.Errors++
+		logger.Error("security chain verifier: break signal not stored",
+			"chain", check.Chain, "partition", partition, "err", err)
+		return nil
+	}
+	out.Raised++
+	return nil
 }
 
 // VerifiedChainBreakEventID is the event id of the signal of a break the
