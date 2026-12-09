@@ -465,6 +465,20 @@ async fn trace_of_a_span_opened_on_the_owned_task(
     let (release, gate) = oneshot::channel::<()>();
     let work = async move {
         let dependency = tracing::info_span!(target: "adk_agent", "call_llm");
+        // The premise, checked rather than assumed: the dependency's span
+        // exists (the test subscriber's unfiltered layer wants it, as the
+        // worker's other layers do) and the trace exporter does not see it.
+        // A disabled span would leave the run's span current, and the
+        // control would prove nothing.
+        assert!(
+            !dependency.is_disabled(),
+            "the dependency's span is recorded"
+        );
+        assert_eq!(
+            exported_trace_id(&dependency),
+            opentelemetry::trace::TraceId::INVALID,
+            "the trace exporter does not see the dependency's span"
+        );
         let mut task = dependency.in_scope(|| {
             DrivenTask::new(async move {
                 let _ignored = gate.await;
@@ -504,32 +518,42 @@ fn a_span_opened_on_an_owned_task_stays_in_the_anchored_runs_trace() {
         .with_filter(tracing_subscriber::EnvFilter::new(
             "elitea_worker_rust=info",
         ));
-    let subscriber = tracing_subscriber::registry().with(telemetry);
-    let _default = tracing::subscriber::set_default(subscriber);
-    // One thread: the owned task runs where the default subscriber is set.
+    // Every span exists, as with the worker's other layers: only the trace
+    // exporter's layer filters the dependency's span out. Without such a
+    // layer whether the span exists would follow the process-wide callsite
+    // interest that other tests' subscribers feed.
+    let every_span = tracing_subscriber::fmt::layer().with_writer(std::io::sink);
+    let subscriber = tracing_subscriber::registry()
+        .with(every_span)
+        .with(telemetry);
+    // This test's own subscriber, around all of it. One thread: the owned
+    // task runs on it, inside the same default.
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("runtime");
-    runtime.block_on(async {
-        let lifecycle = tracing::info_span!("agent.native_lifecycle");
-        let run_trace = exported_trace_id(&lifecycle);
-        assert_ne!(run_trace, opentelemetry::trace::TraceId::INVALID);
+    tracing::subscriber::with_default(subscriber, || {
+        runtime.block_on(async {
+            let lifecycle = tracing::info_span!("agent.native_lifecycle");
+            let run_trace = exported_trace_id(&lifecycle);
+            assert_ne!(run_trace, opentelemetry::trace::TraceId::INVALID);
 
-        let anchored = trace_of_a_span_opened_on_the_owned_task(Some(lifecycle.clone()))
-            .instrument(lifecycle.clone())
-            .await;
-        assert_eq!(
-            anchored, run_trace,
-            "the model request stays in the run's trace"
-        );
+            let anchored = trace_of_a_span_opened_on_the_owned_task(Some(lifecycle.clone()))
+                .instrument(lifecycle.clone())
+                .await;
+            assert_eq!(
+                anchored, run_trace,
+                "the model request stays in the run's trace"
+            );
 
-        let unanchored = trace_of_a_span_opened_on_the_owned_task(None)
-            .instrument(lifecycle.clone())
-            .await;
-        assert_ne!(
-            unanchored, run_trace,
-            "without the anchor the span starts a new trace"
-        );
+            let unanchored = trace_of_a_span_opened_on_the_owned_task(None)
+                .instrument(lifecycle.clone())
+                .await;
+            assert_ne!(
+                unanchored, run_trace,
+                "without the anchor the span starts a new trace"
+            );
+            assert_ne!(unanchored, opentelemetry::trace::TraceId::INVALID);
+        })
     });
 }
