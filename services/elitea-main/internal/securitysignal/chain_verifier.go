@@ -27,7 +27,7 @@ package securitysignal
 // A partition's slice is the UTC hour its name hashes to (InChainSlice). It
 // is due for a full check from the start of that hour until a full check of
 // it completes, recorded in elitea_runtime.security_chain_verifications
-// (shared 0360, ChainVerificationState): an hour missed to maintenance, an
+// (shared 0364, ChainVerificationState): an hour missed to maintenance, an
 // error, a longer schedule or the pass budget is made up by the next pass,
 // so every partition is verified in full at least once a day while passes
 // run. Without the table the verifier keeps the stateless rule (in full in

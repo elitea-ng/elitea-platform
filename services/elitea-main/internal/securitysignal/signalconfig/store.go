@@ -293,7 +293,7 @@ func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, s
 			return nil, err
 		}
 		o.Severity = securitysignal.Severity(severity)
-		// A NULL author is a deleted account (shared 0355, issue 3346): the
+		// A NULL author is a deleted account (shared 0363, issue 3346): the
 		// override stays in force and names nobody.
 		if by != nil {
 			o.UpdatedBy = strconv.FormatInt(*by, 10)

@@ -1,7 +1,7 @@
 package securitysignal
 
 // The record of the last full verification of each chain partition (shared
-// 0360, issue 2386). It turns "every partition in full once a day" from a
+// 0364, issue 2386). It turns "every partition in full once a day" from a
 // hope (a pass happens to run in the partition's slice hour) into a rule: a
 // partition is due for a full check from the start of its slice hour until
 // a full check of it completes, so a slice hour missed to maintenance, an
@@ -16,7 +16,7 @@ import (
 
 // ChainVerificationState records when each partition was last verified in
 // full. A nil state, or one that answers present=false (a database before
-// shared 0360), leaves the verifier on the stateless slice rule.
+// shared 0364), leaves the verifier on the stateless slice rule.
 type ChainVerificationState interface {
 	// LastFull answers the last full verification (naive UTC) of each
 	// recorded partition of chain; present is false when nothing can be
@@ -66,7 +66,7 @@ func fullDue(chain, partition string, now time.Time, last map[string]time.Time, 
 	return at.Before(start), nil
 }
 
-// chainVerificationTable is the record (shared 0360).
+// chainVerificationTable is the record (shared 0364).
 const chainVerificationTable = "elitea_runtime.security_chain_verifications"
 
 // dbChainVerificationState is the record over the database.

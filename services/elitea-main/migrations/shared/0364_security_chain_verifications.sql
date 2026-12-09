@@ -1,4 +1,4 @@
--- 0360_security_chain_verifications.sql — when each tamper-evident chain
+-- 0364_security_chain_verifications.sql — when each tamper-evident chain
 -- partition was last verified in full by the scheduled chain verifier
 -- (ADR-0058 decision 6, story E3.12, issue 2386).
 --

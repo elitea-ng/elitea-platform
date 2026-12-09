@@ -1,6 +1,6 @@
 package securitysignal
 
-// The verifier's record of full checks (shared 0360) and its pass budget
+// The verifier's record of full checks (shared 0364) and its pass budget
 // (E3.12, issue 2386), over fakes: no database.
 
 import (
@@ -165,7 +165,7 @@ func TestAFailedFullCheckStaysDue(t *testing.T) {
 	}
 }
 
-// Without the record (a database before shared 0360) or with an unreadable
+// Without the record (a database before shared 0364) or with an unreadable
 // one, the pass keeps the stateless slice rule.
 func TestWithoutTheRecordThePassKeepsTheSliceRule(t *testing.T) {
 	clock := time.Date(2026, 12, 9, 3, 0, 0, 0, time.UTC)

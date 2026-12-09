@@ -2,7 +2,7 @@
 
 **What changed.**
 
-- Shared migration 0355 lets `updated_by` of
+- Shared migration 0363 lets `updated_by` of
   `elitea_runtime.security_signal_project_settings` (the project severity
   overrides of shared 0303) be NULL. A metadata-only change: no rewrite, no
   lock beyond the moment of the `ALTER`.

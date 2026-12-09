@@ -40,7 +40,7 @@ to your on-call. A chain that is already broken on an existing install fires
 the alert at the first pass after the upgrade: follow the runbook entry
 EliteaSecurityChainBroken (the Security signals runbook page of the
 deployment docs).
-**Migration.** Shared migration 0360 creates the table
+**Migration.** Shared migration 0364 creates the table
 `elitea_runtime.security_chain_verifications` (one row per chain partition:
 when it was last verified in full; no user id, no row content). The first
 pass after the upgrade records every partition without verifying them all

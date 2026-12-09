@@ -262,7 +262,7 @@ func TestTwoChainsBrokenWithinTheHourAreTwoLedgerRows(t *testing.T) {
 	}
 }
 
-// The record of full checks (shared 0360): a pass records the full checks
+// The record of full checks (shared 0364): a pass records the full checks
 // it completed at its start, seeds a partition first seen outside its slice
 // hour at that hour's start, and a later pass in the same day does not
 // verify it in full again; a record older than the slice start makes it due.

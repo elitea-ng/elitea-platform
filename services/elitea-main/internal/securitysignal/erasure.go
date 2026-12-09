@@ -24,7 +24,7 @@ package securitysignal
 //     or not. The change stays in the audit trail.
 //     The project severity overrides (elitea_runtime.
 //     security_signal_project_settings, shared 0303, nullable author since
-//     shared 0355) lose the author the same way (issue 3346); the override
+//     shared 0363) lose the author the same way (issue 3346); the override
 //     stays in force and its change stays in the security audit trail.
 //     The platform security_signals section names its author by e-mail,
 //     which is gone once the account is: ClearSettingsAuthors clears both
@@ -373,7 +373,7 @@ func clearRuleAuthors(ctx context.Context, tx pgx.Tx, userIDs []int64, out *Eras
 
 // projectSettingsTable and clearProjectSettingsAuthorsSQL: the deleted users
 // stop being the author of a project severity override (shared 0303; the
-// column is nullable since shared 0355, issue 3346).
+// column is nullable since shared 0363, issue 3346).
 const (
 	projectSettingsTable           = "elitea_runtime.security_signal_project_settings"
 	clearProjectSettingsAuthorsSQL = `

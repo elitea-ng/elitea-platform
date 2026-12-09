@@ -1,4 +1,4 @@
--- 0355_security_signal_settings_author_erasure.sql — a deleted person stops
+-- 0363_security_signal_settings_author_erasure.sql — a deleted person stops
 -- being named as the author of a security signal setting (ADR-0058 decision
 -- 7 "Erasure", issue 3346).
 --

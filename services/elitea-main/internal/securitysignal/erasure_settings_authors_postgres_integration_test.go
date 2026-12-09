@@ -1,7 +1,7 @@
 package securitysignal_test
 
 // The account delete clears a deleted person as the author of the security
-// signal settings (issue 3346, shared 0355): the project severity overrides
+// signal settings (issue 3346, shared 0363): the project severity overrides
 // of shared 0303 (by user id) and the platform security_signals section of
 // centry.platform_config (by e-mail or by decimal id). The settings stay in
 // force and every other author is untouched. Runs when
