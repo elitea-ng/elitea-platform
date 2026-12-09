@@ -513,7 +513,7 @@ elitea-main, the scheduler, the egress proxy, the sub-application host and the L
 | Field | Meaning |
 |---|---|
 | `support_ref` | The request's support reference (`sr-` and 16 hex characters), on every line written while serving a request. It is the value of the `X-Elitea-Support-Ref` response header and of `support_ref` in an error body. |
-| `trace_id`, `span_id` | The OpenTelemetry trace (32 lowercase hex digits) and span (16) the line was written in. Only on a line written inside a span with a valid trace context; a line outside any span has neither field (never an empty value). With trace export off, a request that arrived with a trace context from elitea-main still carries that trace id. |
+| `trace_id`, `span_id` | The OpenTelemetry trace (32 lowercase hex digits) and span (16) the line was written in. Only on a line written inside a span with a valid trace context; a line outside any span has neither field (never an empty value). Like `support_ref`, both stay top-level keys on a line logged inside a group, so a query on `trace_id` finds every line. With trace export off, a request that arrived with a trace context from elitea-main still carries that trace id. |
 | `code`, `action`, `cause`, `stack` | For a typed error: its code and what to do, the cause chain made safe, and a bounded stack. |
 
 **From a trace to its log lines.** Search the log store for the trace id: `trace_id="<trace id>"`. Every line of every Go service that worked inside that trace matches, and the agent worker's lines carry the same field (below).

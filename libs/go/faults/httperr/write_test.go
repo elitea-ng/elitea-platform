@@ -84,6 +84,21 @@ func TestATracedErrorBodyCarriesTheServerSpansTraceID(t *testing.T) {
 	}
 }
 
+// The trace id goes only beside a support reference: a traced request
+// answered with none carries neither.
+func TestATracedErrorBodyWithoutASupportRefHasNoTraceID(t *testing.T) {
+	traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
+	spanContext := trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled})
+	request := httptest.NewRequest(http.MethodGet, "/x", nil)
+	request = request.WithContext(trace.ContextWithSpanContext(request.Context(), spanContext))
+	recorder := httptest.NewRecorder()
+	Write(recorder, request, slog.New(slog.DiscardHandler), http.StatusInternalServerError, faults.Unexpected(errors.New("boom")))
+	if strings.Contains(recorder.Body.String(), "trace_id") || strings.Contains(recorder.Body.String(), "support_ref") {
+		t.Fatalf("body = %s, want neither a support reference nor a trace id", recorder.Body.String())
+	}
+}
+
 // With no valid span context the body is byte-identical to the body before
 // the field existed: the golden below is today's encoding.
 func TestAnUntracedErrorBodyIsByteIdenticalToToday(t *testing.T) {

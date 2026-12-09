@@ -134,3 +134,45 @@ func TestAClientTraceparentIsNotEchoed(t *testing.T) {
 		t.Fatalf("the client's traceparent reached the body: %s", rec.Body.String())
 	}
 }
+
+// unwrappingWriter wraps a writer the way a later middleware would, and
+// exposes it through Unwrap only.
+type unwrappingWriter struct{ inner http.ResponseWriter }
+
+func (u unwrappingWriter) Header() http.Header         { return u.inner.Header() }
+func (u unwrappingWriter) Write(b []byte) (int, error) { return u.inner.Write(b) }
+func (u unwrappingWriter) WriteHeader(status int)      { u.inner.WriteHeader(status) }
+func (u unwrappingWriter) Unwrap() http.ResponseWriter { return u.inner }
+
+// opaqueWriter wraps a writer and hides it: no Unwrap.
+type opaqueWriter struct{ inner http.ResponseWriter }
+
+func (o opaqueWriter) Header() http.Header         { return o.inner.Header() }
+func (o opaqueWriter) Write(b []byte) (int, error) { return o.inner.Write(b) }
+func (o opaqueWriter) WriteHeader(status int)      { o.inner.WriteHeader(status) }
+
+// A middleware between the request log and the handler that wraps the writer
+// keeps the trace id in the body when its wrapper unwraps; one that hides the
+// writer drops it, and the body still carries the support reference.
+func TestAWrappedWriterKeepsTheTraceIDWhenItUnwraps(t *testing.T) {
+	wrap := func(hide bool) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if hide {
+				failingHandler().ServeHTTP(opaqueWriter{w}, r)
+				return
+			}
+			failingHandler().ServeHTTP(unwrappingWriter{unwrappingWriter{w}}, r)
+		})
+	}
+	rec := httptest.NewRecorder()
+	withRouterChain(wrap(false)).ServeHTTP(rec, tracedRequest(t, refusedChatRequest()))
+	if body := decodeTraceErrorBody(t, rec); body.Error.TraceID != testTraceID {
+		t.Fatalf("through an unwrapping writer error.trace_id = %q, want %q", body.Error.TraceID, testTraceID)
+	}
+	rec = httptest.NewRecorder()
+	withRouterChain(wrap(true)).ServeHTTP(rec, tracedRequest(t, refusedChatRequest()))
+	body := decodeTraceErrorBody(t, rec)
+	if body.Error.TraceID != "" || !supportRefForm.MatchString(body.Error.SupportRef) {
+		t.Fatalf("through an opaque writer error = %+v, want a support_ref and no trace_id", body.Error)
+	}
+}

@@ -1,13 +1,23 @@
 package api
 
 import (
+	"encoding/json"
+	"errors"
 	"io/fs"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
 	"testing"
+
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 )
 
 // supportRefBodyField finds a support_ref that is a field of an encoded body:
@@ -19,12 +29,32 @@ var supportRefBodyField = regexp.MustCompile(`json:"support_ref[,"]|(?m)(^|[{,])
 // traceIDBodyField is the same shape for trace_id.
 var traceIDBodyField = regexp.MustCompile(`json:"trace_id[,"]|(?m)(^|[{,])\s*"trace_id"\s*:`)
 
-// knownSupportRefWriters are the Go files of Main's error writers that put
-// support_ref in a body. A new one must also carry trace_id (ADR-0058 E8.20)
-// and be added here, so the review sees it.
+// knownSupportRefWriters are the Go files of the HTTP error writers that put
+// support_ref in a body: Main's shared writer, Main's generated contract
+// types and the gateway's OpenAI-shaped writer. A new one must also carry
+// trace_id (ADR-0058 E8.20) and be added here, so the review sees it.
 var knownSupportRefWriters = []string{
 	"libs/go/faults/httperr/write.go",
+	"services/elitea-llm-gateway/internal/llmproxy/httpio.go",
 	"services/elitea-main/internal/api/generated/api.gen.go",
+}
+
+// supportRefScanRoots are the Go trees that serve HTTP error bodies to a
+// client. The Rust services answer no public HTTP error body; their
+// support_ref is a log and event field.
+var supportRefScanRoots = []string{"services/elitea-main", "services/elitea-llm-gateway", "libs/go/faults"}
+
+// skippedScanDir reports a directory that holds no source of a writer:
+// version control, tool state and build output.
+func skippedScanDir(name string) bool {
+	if strings.HasPrefix(name, ".") {
+		return true
+	}
+	switch name {
+	case "node_modules", "testdata", "vendor", "bin", "dist", "build":
+		return true
+	}
+	return false
 }
 
 // TestEveryErrorBodyWithASupportRefAlsoCarriesTheTraceID is the guard of
@@ -37,13 +67,13 @@ func TestEveryErrorBodyWithASupportRefAlsoCarriesTheTraceID(t *testing.T) {
 		t.Fatal(err)
 	}
 	var found []string
-	for _, dir := range []string{"services/elitea-main", "libs/go/faults"} {
+	for _, dir := range supportRefScanRoots {
 		walkErr := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
 			}
 			if entry.IsDir() {
-				if entry.Name() == "node_modules" || entry.Name() == "testdata" {
+				if skippedScanDir(entry.Name()) {
 					return filepath.SkipDir
 				}
 				return nil
@@ -78,5 +108,46 @@ func TestEveryErrorBodyWithASupportRefAlsoCarriesTheTraceID(t *testing.T) {
 	sort.Strings(want)
 	if strings.Join(found, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the error writers that answer support_ref changed:\n got: %v\nwant: %v\nadd trace_id to a new writer and list it in knownSupportRefWriters", found, want)
+	}
+}
+
+// The scan above sees that a writer declares trace_id; this sees that Main's
+// shared writer fills it: through httperr.Write, as Main's handlers answer,
+// a traced request with a support reference gets the span's trace id beside
+// it, and an untraced one gets none.
+func TestMainsSharedErrorWriterFillsTheTraceID(t *testing.T) {
+	const want = "4bf92f3577b34da6a3ce929d0e0e4736"
+	traceID, err := trace.TraceIDFromHex(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spanID, err := trace.SpanIDFromHex("00f067aa0ba902b7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spanContext := trace.NewSpanContext(trace.SpanContextConfig{TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled})
+	for name, tc := range map[string]struct {
+		traced bool
+		want   string
+	}{"traced": {true, want}, "untraced": {false, ""}} {
+		t.Run(name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/api/v2/x", nil)
+			ctx := faults.WithSupportRef(request.Context(), "sr-00112233445566ff")
+			if tc.traced {
+				ctx = trace.ContextWithSpanContext(ctx, spanContext)
+			}
+			recorder := httptest.NewRecorder()
+			httperr.Write(recorder, request.WithContext(ctx), slog.New(slog.DiscardHandler), http.StatusInternalServerError, faults.Unexpected(errors.New("boom")))
+			var body struct {
+				SupportRef string `json:"support_ref"`
+				TraceID    string `json:"trace_id"`
+			}
+			if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.SupportRef != "sr-00112233445566ff" || body.TraceID != tc.want {
+				t.Fatalf("body = %s, want support_ref beside trace_id %q", recorder.Body.String(), tc.want)
+			}
+		})
 	}
 }

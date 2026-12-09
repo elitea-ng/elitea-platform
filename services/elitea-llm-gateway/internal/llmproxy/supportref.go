@@ -54,15 +54,38 @@ func SupportRefScope(next http.Handler) http.Handler {
 // the request log's writer read from the request context at admission
 // (requestlog.TraceIDReporter). It is the gateway's own server span, a child
 // of elitea-main's call; a request with no valid span context carries none,
-// and no header is added for it.
+// and no header is added for it. A writer wrapped by a later middleware is
+// looked through by its Unwrap method, the convention http.ResponseController
+// follows, so a wrapper keeps the trace id as long as it can be unwrapped.
 func withSupportRef(w http.ResponseWriter, body openAIError) openAIError {
 	if body.Error.SupportRef == "" {
 		body.Error.SupportRef = w.Header().Get(SupportRefHeader)
 	}
 	if body.Error.TraceID == "" && body.Error.SupportRef != "" {
-		if reporter, ok := w.(requestlog.TraceIDReporter); ok {
-			body.Error.TraceID = reporter.TraceID()
-		}
+		body.Error.TraceID = reportedTraceID(w)
 	}
 	return body
+}
+
+// maxUnwrap bounds the walk through wrapped writers, so a writer whose Unwrap
+// returns itself cannot loop.
+const maxUnwrap = 16
+
+// reportedTraceID is the trace id of the first writer in w's Unwrap chain
+// that reports one, or "" when none does.
+func reportedTraceID(w http.ResponseWriter) string {
+	for range maxUnwrap {
+		if reporter, ok := w.(requestlog.TraceIDReporter); ok {
+			return reporter.TraceID()
+		}
+		wrapper, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return ""
+		}
+		w = wrapper.Unwrap()
+		if w == nil {
+			return ""
+		}
+	}
+	return ""
 }

@@ -119,18 +119,12 @@ function indexOfService(chain: readonly RecordedSpan[], service: string, from: n
   return -1;
 }
 
-/**
- * The problems of one chat turn's trace; none when it is complete: ONE trace
- * id, the browser's, covers a provider-call span whose parents run through a
- * gateway span, then a worker span, then elitea-main's server span, whose
- * parent is the span id the browser sent in its `traceparent`.
- */
-export function chatTraceProblems(spans: readonly RecordedSpan[], browser: { traceId: string; spanId: string }): string[] {
-  const traceId = browser.traceId.toLowerCase();
-  const inTrace = spans.filter((s) => s.traceId === traceId);
-  if (inTrace.length === 0) return [`no span of the browser's trace ${traceId} was recorded`];
-  const provider = inTrace.find((s) => s.name === PROVIDER_SPAN && s.service.includes(SERVICES.gateway));
-  if (provider === undefined) return [`trace ${traceId} has no ${PROVIDER_SPAN} span of the gateway yet`];
+/** The problems of one provider-call span's chain; none when it is complete. */
+function providerChainProblems(
+  inTrace: readonly RecordedSpan[],
+  provider: RecordedSpan,
+  browserSpanId: string,
+): string[] {
   const chain = ancestry(inTrace, provider);
   const named = chain.map((s) => `${s.service}:${s.name}`).join(' <- ');
   const gateway = indexOfService(chain, SERVICES.gateway, 1);
@@ -141,8 +135,41 @@ export function chatTraceProblems(spans: readonly RecordedSpan[], browser: { tra
   if (worker < 0) problems.push(`no worker span is an ancestor of the gateway span: ${named}`);
   if (main < 0) problems.push(`no elitea-main span is an ancestor of the worker span: ${named}`);
   const root = chain[chain.length - 1];
-  if (root === undefined || !root.service.includes(SERVICES.main) || root.parentSpanId !== browser.spanId.toLowerCase()) {
-    problems.push(`the chain does not end at elitea-main's server span under the browser's span ${browser.spanId}: ${named}`);
+  if (root === undefined || !root.service.includes(SERVICES.main) || root.parentSpanId !== browserSpanId) {
+    problems.push(
+      `the chain does not end at elitea-main's server span under the browser's span ${browserSpanId}: ${named}`,
+    );
+  }
+  return problems;
+}
+
+/**
+ * The problems of one chat turn's trace; none when it is complete: ONE trace
+ * id, the browser's, covers a provider-call span whose parents run through a
+ * gateway span, then a worker span, then elitea-main's server span, whose
+ * parent is the span id the browser sent in its `traceparent`.
+ *
+ * The trace may hold other provider calls too (a model call elitea-main makes
+ * itself inside the traced request has no worker span), and the recorder
+ * writes spans in no set order. So the turn is complete when ANY of the
+ * gateway's provider spans has the full chain; the problems reported are
+ * every candidate's, only when none has it.
+ */
+export function chatTraceProblems(
+  spans: readonly RecordedSpan[],
+  browser: { traceId: string; spanId: string },
+): string[] {
+  const traceId = browser.traceId.toLowerCase();
+  const browserSpanId = browser.spanId.toLowerCase();
+  const inTrace = spans.filter((s) => s.traceId === traceId);
+  if (inTrace.length === 0) return [`no span of the browser's trace ${traceId} was recorded`];
+  const providers = inTrace.filter((s) => s.name === PROVIDER_SPAN && s.service.includes(SERVICES.gateway));
+  if (providers.length === 0) return [`trace ${traceId} has no ${PROVIDER_SPAN} span of the gateway yet`];
+  const problems: string[] = [];
+  for (const provider of providers) {
+    const own = providerChainProblems(inTrace, provider, browserSpanId);
+    if (own.length === 0) return [];
+    problems.push(...own);
   }
   return problems;
 }

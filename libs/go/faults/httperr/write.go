@@ -81,7 +81,12 @@ func Write(w http.ResponseWriter, r *http.Request, logger *slog.Logger, status i
 	header.Set("Content-Type", "application/json")
 	header.Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	body := Body{Error: err.Code().Sentence(), Code: err.Code().String(), SupportRef: ref, TraceID: TraceID(ctx)}
+	body := Body{Error: err.Code().Sentence(), Code: err.Code().String(), SupportRef: ref}
+	// The trace id goes only beside a support reference (client contract
+	// 1.102): a body a client cannot quote has nothing to join it to.
+	if ref != "" {
+		body.TraceID = TraceID(ctx)
+	}
 	for _, option := range options {
 		option(&body)
 	}

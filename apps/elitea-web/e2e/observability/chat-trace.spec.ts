@@ -67,10 +67,21 @@ test('one chat turn is one trace from the browser to the provider call, and no s
 
   // The deployment switch, on for this page only: the client then sends a
   // traceparent with every API request (shared/config/traceContext.ts).
+  // A served config.js of another shape would leave the switch off without a
+  // word, and the turn would fail much later on "no traceparent": so the
+  // rewrite records whether it matched, and the test says so first.
+  let configRewritten = false;
   await page.route('**/config.js', async (route) => {
     const response = await route.fetch();
-    const body = (await response.text()).replace(/client_trace_context:\s*"[^"]*"/, 'client_trace_context: "true"');
-    await route.fulfill({ response, body });
+    const served = await response.text();
+    const body = served.replace(/client_trace_context:\s*"[^"]*"/, 'client_trace_context: "true"');
+    configRewritten = body !== served || served.includes('client_trace_context: "true"');
+    // The body changed length: drop the served content-length so the
+    // browser reads the length of the body it gets.
+    const headers = Object.fromEntries(
+      Object.entries(response.headers()).filter(([name]) => name.toLowerCase() !== 'content-length'),
+    );
+    await route.fulfill({ response, headers, body });
   });
 
   const marker = `TRACEMARKER${randomBytes(6).toString('hex').toUpperCase()}`;
@@ -79,6 +90,7 @@ test('one chat turn is one trace from the browser to the provider call, and no s
   try {
     await page.goto(`${BASE_URL}/app/chat`);
     await expect(page.getByTestId('chat-input')).toBeVisible({ timeout: 30_000 });
+    expect(configRewritten, 'config.js has a client_trace_context key the journey can switch on').toBe(true);
     await page.getByTestId('model-selector-button').click();
     const modelOption = page.getByRole('option').filter({ hasText: MODEL_NAME }).first();
     await expect(modelOption, `the seeded model ${MODEL_NAME} must be offered`).toBeVisible({ timeout: 20_000 });
