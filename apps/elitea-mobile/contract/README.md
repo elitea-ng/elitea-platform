@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.101
+
+| Area | What |
+|---|---|
+| Audit Trail keyset paging (ADR-0058 E11.6b, issue 2714) | Admin read only: `listAuditSpans` gains `cursor` and `include_total`, and its page gains `next_cursor` and `total_capped`; `total` is capped at 10 000 and no longer required. Not a `client` operation: the generated client changes only in its contract header. (1.100 is held by other open work.) |
+
 ## Client contract 1.99
 
 | Area | What |

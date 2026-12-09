@@ -44,6 +44,14 @@ Every event is a trace, including events that no request started. Examples are a
 
 A row stored before this release with no trace id is shown as a trace of its own, named `row-` and the row id. Filtering by that name shows the row. These rows are not rewritten: the trace id is part of what the tamper-evident chain covers.
 
+### Paging and the event count
+
+The **Spans** view sorted by time (the default sort) pages by position, not by page number: **Next** reads the events after the last one on the page, so events recorded while you page do not move rows between pages, and no event is shown twice or skipped. **Previous** goes back to the same rows. Sorted by another column, the view pages by page number, as the **Traces** view always does.
+
+The **Spans** view counts at most 10 000 events. When the filters match more, the footer reads **more than 10 000** and **Next** stays available while full pages follow. Narrow the date range or the filters for an exact count, or use **Export**, which counts every row it holds.
+
+Through the API, `GET /api/v2/elitea_core/audit/administration` returns `next_cursor` on each full page sorted by `timestamp`; send it back as `cursor`, with the same filters and sort, for the next page. A cursor sent with another sort or the other direction, or one the list did not give out, answers `400` `audit.cursor_invalid`. `total` is capped at 10 000 with `total_capped: true`, and `include_total=false` skips the count.
+
 ## Who an event names
 
 The **User** column shows the account's current email, read from the account when the page loads, not the address the person had when the event was recorded. A person who changed their email shows the new one on all their events. A deleted account shows as **Deleted user** with its id: the email recorded with its events is never shown. A trace shows the person of the first of its events that names one, as **Deleted user** with the id when that account was deleted. An event no person started, such as a scheduled job or a directory sync, shows the name it was recorded with. New events store no email at all: a person is named by their account id only.

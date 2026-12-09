@@ -5608,6 +5608,8 @@ export const getListAdminPublishedAgentsResponseMock = (
 
 export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
   total: 4,
+  total_capped: false,
+  next_cursor: null,
   date_from: "2026-11-04T09:10:00.000Z",
   date_to: "2026-12-04T09:10:00.000Z",
   rows: [

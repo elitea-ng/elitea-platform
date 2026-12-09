@@ -546,6 +546,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "audit.cursor_invalid",
+      "sentence": "The Audit Trail page cursor is not one this list gave out, or does not fit the requested sort.",
+      "action": "Go back to the first page of the Audit Trail and page from there.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "audit.activity_source_absent",
       "sentence": "This deployment has no gateway request log, so there are no model calls to summarise.",
       "action": "Apply the shared database migrations (the request log is shared migration 0099), then reload.",
