@@ -49,7 +49,7 @@ type Record struct {
 	// Canonical is the chained form (securitysignal.Canonical) as stored.
 	Canonical []byte
 	// TriageState is the signal's current triage state (its newest review
-	// row, shared 0359), or new; empty when the read did not ask.
+	// row, shared 0361), or new; empty when the read did not ask.
 	TriageState string
 }
 
@@ -87,7 +87,7 @@ const confidenceRankSQL = `CASE c.d #>> '{signal,confidence}'
    END`
 
 // triageStateSQL is the current triage state of the ledger row s: the
-// state of its newest review row (shared 0359), or new with none.
+// state of its newest review row (shared 0361), or new with none.
 const triageStateSQL = `coalesce((SELECT r.state FROM elitea_runtime.security_signal_reviews AS r
                   WHERE r.signal_id = s.id ORDER BY r.id DESC LIMIT 1), 'new')`
 
@@ -257,7 +257,7 @@ func (s *PostgresStore) ReviewedSignal(ctx context.Context, eventID string) (Rev
 	return out, nil
 }
 
-// appendReviewSQL appends one review row (shared 0359). An action that is
+// appendReviewSQL appends one review row (shared 0361). An action that is
 // not a state change ($3 empty) keeps the newest row's state, or
 // acknowledged for a new signal; the row lock on the signal's newest row
 // is not needed: two reviews at once are two rows, and the newer wins.

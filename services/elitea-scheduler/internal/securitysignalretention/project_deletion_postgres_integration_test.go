@@ -80,9 +80,9 @@ func createProject(t *testing.T, pool *pgxpool.Pool, project int64) {
 
 // reviewsMigration is elitea-main's shared migration of the signal reviews
 // table (E5.5a, issue 2407).
-const reviewsMigration = "0359_security_signal_reviews.sql"
+const reviewsMigration = "0361_security_signal_reviews.sql"
 
-// createReviewsStandIn applies the real reviews table of shared 0359.
+// createReviewsStandIn applies the real reviews table of shared 0361.
 func createReviewsStandIn(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	applyFile(t, pool, reviewsMigration)
