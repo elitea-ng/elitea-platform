@@ -25,6 +25,7 @@
 
 mod ast;
 mod extract;
+mod facts;
 mod lower;
 pub mod text;
 mod unparse;
@@ -33,6 +34,7 @@ mod unparse;
 mod tests;
 
 use super::LanguageParser;
+use super::ParseOptions;
 use super::input::Sources;
 use super::limits;
 use super::model::{ParseResult, Relationship, RelationshipType, SymbolType};
@@ -54,12 +56,21 @@ impl LanguageParser for PythonParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult> {
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
         let run = || {
             let parsed: Vec<Parsed> = files
                 .par_iter()
                 .map(|path| parse_path(path, sources))
                 .collect();
-            link(files, parsed)
+            link(files, parsed, options)
         };
         // Lowering and the visitors recurse once per tree level; files may
         // nest up to `limits::MAX_TREE_DEPTH` levels, more than a default
@@ -269,7 +280,13 @@ struct Registries {
 }
 
 /// Passes 2 and 3 over per-file results in `files`' order.
-pub(crate) fn link(files: &[String], mut parsed: Vec<Parsed>) -> BTreeMap<String, ParseResult> {
+/// With [`ParseOptions::call_receivers`], each file's facts ([`facts`]) are
+/// added after its cross-file pass.
+pub(crate) fn link(
+    files: &[String],
+    mut parsed: Vec<Parsed>,
+    options: ParseOptions,
+) -> BTreeMap<String, ParseResult> {
     let mut registries = Registries::default();
     for (index, file) in parsed.iter().enumerate() {
         if file.result.symbols.is_empty() {
@@ -297,6 +314,9 @@ pub(crate) fn link(files: &[String], mut parsed: Vec<Parsed>) -> BTreeMap<String
         };
         reextract(&files[index], &module, &mut file.result, &global_classes);
         enhance(files, index, &mut file.result, &registries);
+        if options.call_receivers {
+            facts::add(&module, &mut file.result);
+        }
     });
     files
         .iter()

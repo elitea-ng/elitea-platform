@@ -126,6 +126,8 @@ pub(super) struct RelationshipExtractor<'a> {
     state: u32,
     states: HashMap<(String, Option<usize>), u32>,
     visited: HashSet<(usize, u32)>,
+    /// Add each call's receiver ([`crate::ParseOptions::call_receivers`]).
+    pub(super) call_receivers: bool,
 }
 
 impl<'a> RelationshipExtractor<'a> {
@@ -152,6 +154,7 @@ impl<'a> RelationshipExtractor<'a> {
             state: 0,
             states: HashMap::new(),
             visited: HashSet::new(),
+            call_receivers: false,
         };
         extractor.refresh_state();
         extractor
@@ -343,7 +346,41 @@ impl<'a> RelationshipExtractor<'a> {
             _ => None,
         };
         if let Some(called) = called.filter(|c| !c.is_empty() && !is_keyword(c)) {
-            self.push(current, called, RelationshipType::Calls, node, Map::new());
+            let mut annotations = Map::new();
+            if self.call_receivers {
+                for (key, value) in self.receiver(function) {
+                    annotations.insert(key.to_owned(), Value::String(value));
+                }
+            }
+            self.push(current, called, RelationshipType::Calls, node, annotations);
+        }
+    }
+
+    /// A call's receiver, as annotations: `receiver` is `none` (`f()`),
+    /// `this`, `super`, `name` (`x.f()`, with `receiver_name`), `attribute`
+    /// (`this.repo.f()`, with `receiver_path`), `call`, `subscript` or
+    /// `other`.
+    fn receiver(&self, function: Node<'_>) -> Vec<(&'static str, String)> {
+        if function.kind() != "member_expression" {
+            return vec![("receiver", "none".to_owned())];
+        }
+        let Some(object) = function.child_by_field_name("object") else {
+            return vec![("receiver", "other".to_owned())];
+        };
+        match object.kind() {
+            "this" => vec![("receiver", "this".to_owned())],
+            "super" => vec![("receiver", "super".to_owned())],
+            "identifier" => vec![
+                ("receiver", "name".to_owned()),
+                ("receiver_name", self.text(object)),
+            ],
+            "member_expression" => vec![
+                ("receiver", "attribute".to_owned()),
+                ("receiver_path", self.text(object)),
+            ],
+            "call_expression" | "new_expression" => vec![("receiver", "call".to_owned())],
+            "subscript_expression" => vec![("receiver", "subscript".to_owned())],
+            _ => vec![("receiver", "other".to_owned())],
         }
     }
 

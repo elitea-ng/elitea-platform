@@ -369,3 +369,73 @@ fn the_builtin_list_matches_python() {
     assert!(!is_builtin_type("java.utilx.List"));
     assert!(!is_builtin_type("Owner"));
 }
+
+/// `ParseOptions::call_receivers`: each call carries its receiver, and the
+/// receiver's type comes from its own method's local or from a field, never
+/// from another method's local of the same name.
+#[test]
+fn calls_carry_their_receiver() {
+    use super::visitor::parse_source_with;
+    let text = "package p;\n\
+class Owner { java.util.List<Pet> getPets() { return null; } }\n\
+class Pet { void m() {} }\n\
+class Clinic extends Base {\n\
+  private Repo repo;\n\
+  void visit() {\n\
+    Owner owner = new Owner();\n\
+    owner.getPets();\n\
+    this.repo.findAll();\n\
+    super.close();\n\
+    helper();\n\
+    new Pet().m();\n\
+    owner.getPets().get(0).m();\n\
+  }\n\
+  void other() {\n\
+    Pet owner = new Pet();\n\
+    owner.m();\n\
+  }\n\
+  void helper() {}\n\
+}\n";
+    let result = parse_source_with("/repo/src/Clinic.java", &Source::from_text(text), true);
+    let calls: Vec<(String, String, Option<String>, Option<String>)> = result
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .map(|r| {
+            let get = |k: &str| {
+                r.annotations
+                    .get(k)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            };
+            (
+                r.target_symbol.clone(),
+                get("receiver").unwrap_or_default(),
+                get("receiver_type"),
+                get("receiver_name").or_else(|| get("receiver_path")),
+            )
+        })
+        .collect();
+    let has = |target: &str, receiver: &str, ty: Option<&str>| {
+        calls
+            .iter()
+            .any(|(t, r, k, _)| t.ends_with(target) && r == receiver && k.as_deref() == ty)
+    };
+    assert!(has("getPets", "name", Some("Owner")), "{calls:#?}");
+    assert!(has("findAll", "attribute", Some("Repo")), "{calls:#?}");
+    assert!(has("close", "super", None), "{calls:#?}");
+    assert!(has("helper", "none", None), "{calls:#?}");
+    assert!(has("m", "call", None), "{calls:#?}");
+    // `owner` in other() is a Pet: its own method's local wins.
+    assert!(has("m", "name", Some("Pet")), "{calls:#?}");
+    assert!(calls.iter().all(|(_, r, _, _)| !r.is_empty()), "{calls:#?}");
+    let plain = parse_source("/repo/src/Clinic.java", &Source::from_text(text));
+    assert!(
+        plain
+            .relationships
+            .iter()
+            .all(|r| !r.annotations.contains_key("receiver")),
+        "off by default"
+    );
+    assert_eq!(plain.relationships.len(), result.relationships.len());
+}

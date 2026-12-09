@@ -95,11 +95,12 @@ fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseR
     match sources.read(path) {
         Ok(bytes) => {
             let source = Source::decode_with(&bytes, options.exact_offsets);
-            limits::with_output_budget(|| parse_file(path, &source)).unwrap_or_else(|error| {
-                let mut result = ParseResult::new(path, "typescript");
-                result.errors.push(error.to_owned());
-                result
-            })
+            limits::with_output_budget(|| parse_file(path, &source, options.call_receivers))
+                .unwrap_or_else(|error| {
+                    let mut result = ParseResult::new(path, "typescript");
+                    result.errors.push(error.to_owned());
+                    result
+                })
         }
         Err(error) => {
             let mut result = ParseResult::new(path, "typescript");
@@ -110,7 +111,7 @@ fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseR
 }
 
 /// `TypeScriptEnhancedParser.parse_file` for already-decoded text.
-fn parse_file(path: &str, source: &Source) -> ParseResult {
+fn parse_file(path: &str, source: &Source, call_receivers: bool) -> ParseResult {
     let mut result = ParseResult::new(path, "typescript");
     let language = if ast::is_tsx(path) {
         tree_sitter_typescript::LANGUAGE_TSX
@@ -144,6 +145,7 @@ fn parse_file(path: &str, source: &Source) -> ParseResult {
     let field_relationships = std::mem::take(&mut symbol_walk.relationships);
 
     let mut relationship_walk = relations::RelationshipExtractor::new(source, path, &symbols);
+    relationship_walk.call_receivers = call_receivers;
     relationship_walk.visit(root);
     let mut relationships = std::mem::take(&mut relationship_walk.relationships);
     relationships.extend(relations::defines_relationships(&symbols, path));

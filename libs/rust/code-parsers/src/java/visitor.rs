@@ -150,7 +150,18 @@ pub(super) fn is_builtin_type(name: &str) -> bool {
 
 /// Parse one decoded Java source into the per-file result. Cross-file
 /// resolution happens later, in `super`.
+#[cfg(test)]
 pub(super) fn parse_source(file_path: &str, source: &Source) -> ParseResult {
+    parse_source_with(file_path, source, false)
+}
+
+/// [`parse_source`]; `call_receivers` ([`crate::ParseOptions::call_receivers`]):
+/// every `calls` relationship carries its receiver ([`Visitor::receiver`]).
+pub(super) fn parse_source_with(
+    file_path: &str,
+    source: &Source,
+    call_receivers: bool,
+) -> ParseResult {
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_java::LANGUAGE.into();
     if parser.set_language(&language).is_err() {
@@ -164,6 +175,7 @@ pub(super) fn parse_source(file_path: &str, source: &Source) -> ParseResult {
         return failed(file_path, limits::RECURSION_ERROR);
     }
     let mut visitor = Visitor::new(file_path, source);
+    visitor.call_receivers = call_receivers;
     // A file without a package declaration (among the ROOT's children)
     // scopes its symbols under the file stem instead.
     let mut cursor = root.walk();
@@ -226,6 +238,11 @@ struct Visitor<'s> {
     /// Local variable name → type; file-wide too, never cleared between
     /// methods (Python quirk).
     variable_types: HashMap<String, String>,
+    /// Add each call's receiver ([`Visitor::receiver`]).
+    call_receivers: bool,
+    /// With `call_receivers`: `(scope path, local name)` → type, so a
+    /// receiver's type is its own method's local, never another method's.
+    scoped_locals: HashMap<(String, String), String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -238,6 +255,8 @@ impl<'s> Visitor<'s> {
             scope: Vec::new(),
             field_types: HashMap::new(),
             variable_types: HashMap::new(),
+            call_receivers: false,
+            scoped_locals: HashMap::new(),
         }
     }
 
@@ -856,6 +875,10 @@ impl<'s> Visitor<'s> {
         }
         self.variable_types
             .insert(name.clone(), variable_type.to_owned());
+        if self.call_receivers {
+            self.scoped_locals
+                .insert((self.scope_path(), name.clone()), variable_type.to_owned());
+        }
         let source = match self.scope.last() {
             Some(innermost) => self.qualified(innermost),
             None => self.qualified(&name),
@@ -897,11 +920,70 @@ impl<'s> Visitor<'s> {
                 Some(object_type) => format!("{object_type}.{method}"),
                 None => method,
             };
-            let relationship =
+            let mut relationship =
                 self.relationship(self.scope_or_file(), target, RelationshipType::Calls);
+            if self.call_receivers {
+                for (key, value) in self.receiver(node) {
+                    relationship
+                        .annotations
+                        .insert(key.to_owned(), Value::String(value));
+                }
+            }
             self.relationships.push(relationship);
         }
         self.visit_children(node);
+    }
+
+    /// A call's receiver, as annotations: `receiver` is `none` (`m()`),
+    /// `this`, `super`, `name` (`x.m()`, with `receiver_name`), `attribute`
+    /// (`this.repo.m()`, with `receiver_path`), `call`, `subscript` or
+    /// `other`; and `receiver_type` where the receiver is a local of the
+    /// enclosing scopes (innermost first) or a field (`x` or `this.x`).
+    fn receiver(&self, node: Node<'_>) -> Vec<(&'static str, String)> {
+        let Some(object) = node.child_by_field_name("object") else {
+            return vec![("receiver", "none".to_owned())];
+        };
+        let short = |t: &String| t.rsplit('.').next().unwrap_or(t).to_owned();
+        match object.kind() {
+            "this" => vec![("receiver", "this".to_owned())],
+            "super" => vec![("receiver", "super".to_owned())],
+            "identifier" => {
+                let name = self.text(object);
+                let mut out = vec![("receiver", "name".to_owned())];
+                if let Some(t) = self
+                    .local_type(&name)
+                    .or_else(|| self.field_types.get(&name))
+                {
+                    out.push(("receiver_type", short(t)));
+                }
+                out.push(("receiver_name", name));
+                out
+            }
+            "field_access" => {
+                let path = self.text(object);
+                let mut out = vec![("receiver", "attribute".to_owned())];
+                if let Some(field) = path.strip_prefix("this.").filter(|f| !f.contains('.'))
+                    && let Some(t) = self.field_types.get(field)
+                {
+                    out.push(("receiver_type", short(t)));
+                }
+                out.push(("receiver_path", path));
+                out
+            }
+            "method_invocation" | "object_creation_expression" => {
+                vec![("receiver", "call".to_owned())]
+            }
+            "array_access" => vec![("receiver", "subscript".to_owned())],
+            _ => vec![("receiver", "other".to_owned())],
+        }
+    }
+
+    /// The type of the local `name` of the enclosing scopes, innermost first.
+    fn local_type(&self, name: &str) -> Option<&String> {
+        (0..=self.scope.len()).rev().find_map(|depth| {
+            self.scoped_locals
+                .get(&(self.scope[..depth].join("."), name.to_owned()))
+        })
     }
 
     /// `_resolve_object_type`: a field's type, else a local's (the

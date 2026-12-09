@@ -55,6 +55,16 @@ pub struct ParseOptions {
     /// from the line's start (tree-sitter's points), never code points; see
     /// [`model::Position`].
     pub exact_offsets: bool,
+    /// Calls carry their receiver, and locals what they were assigned from
+    /// (Python today). The Python engine records a call by its name alone, so
+    /// `x.get()` and `get()` are one relationship; with this set each `calls`
+    /// and `creates` relationship carries a `receiver` annotation (`none`,
+    /// `self`, `cls`, `super`, `name` with `receiver_name`, `attribute` with
+    /// `receiver_path`, `call`, `subscript`, `other`), and a variable assigned
+    /// from a call carries `assigned_from` (the callee as written) in its
+    /// metadata, beside its declared type (`return_type`). Nothing is
+    /// removed or renamed: only these annotations and metadata are added.
+    pub call_receivers: bool,
 }
 
 impl ParseOptions {
@@ -62,6 +72,13 @@ impl ParseOptions {
     #[must_use]
     pub const fn with_exact_offsets(mut self) -> Self {
         self.exact_offsets = true;
+        self
+    }
+
+    /// [`Self::call_receivers`] set.
+    #[must_use]
+    pub const fn with_call_receivers(mut self) -> Self {
+        self.call_receivers = true;
         self
     }
 }
