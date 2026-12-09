@@ -35,6 +35,21 @@ const CALLER_SPAN_ID: &str = "b7ad6b7169203331";
 /// How long the child may take to print the lines a test waits for.
 const LINE_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// `line[key]`, failing with the key and the line when it is absent
+/// (`serde_json::Map` indexing panics with no context).
+fn field<'a>(
+    line: &'a serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> &'a serde_json::Value {
+    line.get(key)
+        .unwrap_or_else(|| panic!("no {key:?} field on the line {line:?}"))
+}
+
+/// Whether `line` has `key` equal to `value` (a line without it does not).
+fn has(line: &serde_json::Map<String, serde_json::Value>, key: &str, value: &str) -> bool {
+    line.get(key).is_some_and(|found| found == value)
+}
+
 /// The extractor child, killed when the test ends.
 struct Extractor {
     child: Child,
@@ -91,7 +106,7 @@ fn wait_for(receiver: &mpsc::Receiver<String>, msg: &str, seen: &mut Vec<Map<Str
         let Ok(Value::Object(object)) = serde_json::from_str::<Value>(&line) else {
             panic!("a log line is not one JSON object: {line}");
         };
-        let found = object["msg"] == msg;
+        let found = has(&object, "msg", msg);
         seen.push(object);
         if found {
             return;
@@ -155,32 +170,37 @@ async fn a_line_is_json_with_the_calls_trace_id_inside_the_call_and_none_outside
     wait_for(&lines, "extracted", &mut seen);
 
     for line in &seen {
-        assert_eq!(line["service"], "elitea-doc-extractor", "{line:?}");
-        assert_eq!(line["version"], env!("CARGO_PKG_VERSION"), "{line:?}");
+        assert_eq!(*field(line, "service"), "elitea-doc-extractor", "{line:?}");
+        assert_eq!(
+            *field(line, "version"),
+            env!("CARGO_PKG_VERSION"),
+            "{line:?}"
+        );
         assert!(
-            line["time"].is_string() && line["level"].is_string(),
+            field(line, "time").is_string() && field(line, "level").is_string(),
             "{line:?}"
         );
     }
     let serving_line = seen
         .iter()
-        .find(|line| line["msg"] == "elitea-doc-extractor serving")
+        .find(|line| has(line, "msg", "elitea-doc-extractor serving"))
         .expect("the serving line");
-    assert_eq!(serving_line["span_export"], true);
+    assert_eq!(*field(serving_line, "span_export"), true);
     assert!(serving_line.get("trace_id").is_none(), "{serving_line:?}");
     assert!(serving_line.get("span_id").is_none(), "{serving_line:?}");
 
     let inside = seen
         .iter()
-        .find(|line| line["msg"] == "extracted")
+        .find(|line| has(line, "msg", "extracted"))
         .expect("the extracted line");
-    assert_eq!(inside["event"], "extractor_document");
-    assert_eq!(inside["span"], "extract");
+    assert_eq!(*field(inside, "event"), "extractor_document");
+    assert_eq!(*field(inside, "span"), "extract");
     assert_eq!(
-        inside["trace_id"], CALLER_TRACE_ID,
+        *field(inside, "trace_id"),
+        CALLER_TRACE_ID,
         "the line joins the caller's trace: {inside:?}"
     );
-    let span_id = inside["span_id"].as_str().expect("a span_id");
+    let span_id = field(inside, "span_id").as_str().expect("a span_id");
     assert_eq!(span_id.len(), 16, "{inside:?}");
     assert_ne!(span_id, CALLER_SPAN_ID, "the handler span is a child");
     drop(extractor);

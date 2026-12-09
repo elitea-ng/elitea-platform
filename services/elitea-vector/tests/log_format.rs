@@ -13,6 +13,21 @@ use elitea_faults::logtest;
 
 const CHILD: &str = "ELITEA_VECTOR_LOG_FORMAT_CHILD";
 
+/// `line[key]`, failing with the key and the line when it is absent
+/// (`serde_json::Map` indexing panics with no context).
+fn field<'a>(
+    line: &'a serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> &'a serde_json::Value {
+    line.get(key)
+        .unwrap_or_else(|| panic!("no {key:?} field on the line {line:?}"))
+}
+
+/// Whether `line` has `key` equal to `value` (a line without it does not).
+fn has(line: &serde_json::Map<String, serde_json::Value>, key: &str, value: &str) -> bool {
+    line.get(key).is_some_and(|found| found == value)
+}
+
 fn is_lower_hex(value: &serde_json::Value, digits: usize) -> bool {
     value.as_str().is_some_and(|text| {
         text.len() == digits
@@ -37,12 +52,16 @@ fn a_vector_line_is_json_with_trace_ids_inside_a_traced_span_and_none_outside() 
     let message = |text: &str| {
         lines
             .iter()
-            .find(|line| line["msg"] == text)
+            .find(|line| has(line, "msg", text))
             .unwrap_or_else(|| panic!("no line {text:?} in\n{}", output.stderr))
     };
     for line in &lines {
-        assert_eq!(line["service"], "elitea-vector", "{line:?}");
-        assert_eq!(line["version"], env!("CARGO_PKG_VERSION"), "{line:?}");
+        assert_eq!(*field(line, "service"), "elitea-vector", "{line:?}");
+        assert_eq!(
+            *field(line, "version"),
+            env!("CARGO_PKG_VERSION"),
+            "{line:?}"
+        );
     }
 
     let outside = message("outside any span");
@@ -50,9 +69,9 @@ fn a_vector_line_is_json_with_trace_ids_inside_a_traced_span_and_none_outside() 
     assert!(outside.get("span_id").is_none(), "{outside:?}");
 
     let inside = message("inside a span");
-    assert!(is_lower_hex(&inside["trace_id"], 32), "{inside:?}");
-    assert!(is_lower_hex(&inside["span_id"], 16), "{inside:?}");
-    assert_eq!(inside["span"], "search");
+    assert!(is_lower_hex(field(inside, "trace_id"), 32), "{inside:?}");
+    assert!(is_lower_hex(field(inside, "span_id"), 16), "{inside:?}");
+    assert_eq!(*field(inside, "span"), "search");
 }
 
 #[tokio::test(flavor = "multi_thread")]

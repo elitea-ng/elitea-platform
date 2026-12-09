@@ -22,6 +22,21 @@ fn planted_token() -> String {
     format!("ghp_{}", &"a1B2c3D4e5".repeat(4)[..36])
 }
 
+/// `line[key]`, failing with the key and the line when it is absent
+/// (`serde_json::Map` indexing panics with no context).
+fn field<'a>(
+    line: &'a serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> &'a serde_json::Value {
+    line.get(key)
+        .unwrap_or_else(|| panic!("no {key:?} field on the line {line:?}"))
+}
+
+/// Whether `line` has `key` equal to `value` (a line without it does not).
+fn has(line: &serde_json::Map<String, serde_json::Value>, key: &str, value: &str) -> bool {
+    line.get(key).is_some_and(|found| found == value)
+}
+
 fn is_lower_hex(value: &serde_json::Value, digits: usize) -> bool {
     value.as_str().is_some_and(|text| {
         text.len() == digits
@@ -46,25 +61,29 @@ fn an_engine_line_is_json_with_trace_ids_inside_a_traced_span_and_none_outside()
     let message = |text: &str| {
         lines
             .iter()
-            .find(|line| line["msg"] == text)
+            .find(|line| has(line, "msg", text))
             .unwrap_or_else(|| panic!("no line {text:?} in\n{}", output.stderr))
     };
     for line in &lines {
-        assert_eq!(line["service"], SERVICE, "{line:?}");
-        assert_eq!(line["version"], VERSION, "{line:?}");
+        assert_eq!(*field(line, "service"), SERVICE, "{line:?}");
+        assert_eq!(*field(line, "version"), VERSION, "{line:?}");
     }
 
     let outside = message("outside any span");
     assert!(outside.get("trace_id").is_none(), "{outside:?}");
     assert!(outside.get("span_id").is_none(), "{outside:?}");
     assert!(outside.get("span").is_none(), "{outside:?}");
-    assert_eq!(outside["count"], 1);
+    assert_eq!(*field(outside, "count"), 1);
 
     let inside = message("inside a span");
-    assert!(is_lower_hex(&inside["trace_id"], 32), "{inside:?}");
-    assert!(is_lower_hex(&inside["span_id"], 16), "{inside:?}");
-    assert_eq!(inside["span"], "work");
-    assert_eq!(inside["repository_count"], 2, "the span's fields follow");
+    assert!(is_lower_hex(field(inside, "trace_id"), 32), "{inside:?}");
+    assert!(is_lower_hex(field(inside, "span_id"), 16), "{inside:?}");
+    assert_eq!(*field(inside, "span"), "work");
+    assert_eq!(
+        *field(inside, "repository_count"),
+        2,
+        "the span's fields follow"
+    );
 }
 
 #[test]
@@ -79,10 +98,10 @@ fn a_planted_secret_never_reaches_an_engine_line() {
     let lines = output.stderr_operator_lines();
     let planted = lines
         .iter()
-        .find(|line| line["event"] == "planted")
+        .find(|line| has(line, "event", "planted"))
         .unwrap_or_else(|| panic!("no planted line in\n{}", output.stderr));
-    assert_eq!(planted["msg"], "calling the forge with [REDACTED]");
-    assert_eq!(planted["detail"], "token=[REDACTED]");
+    assert_eq!(*field(planted, "msg"), "calling the forge with [REDACTED]");
+    assert_eq!(*field(planted, "detail"), "token=[REDACTED]");
     // Export off: no valid context, so no ids even inside the span.
     assert!(planted.get("trace_id").is_none(), "{planted:?}");
 }
@@ -100,18 +119,18 @@ fn a_warn_line_keeps_its_info_span_and_trace_under_rust_log_warn() {
     );
     let lines = output.stderr_operator_lines();
     assert!(
-        lines.iter().all(|line| line["level"] != "INFO"),
+        lines.iter().all(|line| !has(line, "level", "INFO")),
         "RUST_LOG=warn still selects the events\n{}",
         output.stderr
     );
     let planted = lines
         .iter()
-        .find(|line| line["event"] == "planted")
+        .find(|line| has(line, "event", "planted"))
         .unwrap_or_else(|| panic!("no planted line in\n{}", output.stderr));
-    assert_eq!(planted["span"], "work", "{planted:?}");
-    assert_eq!(planted["repository_count"], 2, "{planted:?}");
-    assert!(is_lower_hex(&planted["trace_id"], 32), "{planted:?}");
-    assert!(is_lower_hex(&planted["span_id"], 16), "{planted:?}");
+    assert_eq!(*field(planted, "span"), "work", "{planted:?}");
+    assert_eq!(*field(planted, "repository_count"), 2, "{planted:?}");
+    assert!(is_lower_hex(field(planted, "trace_id"), 32), "{planted:?}");
+    assert!(is_lower_hex(field(planted, "span_id"), 16), "{planted:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
