@@ -51,6 +51,45 @@ func TestSignalTypeCasePartsTypeToTheirLabels(t *testing.T) {
 	}
 }
 
+// The wire of a case is what the worker sends: split as a trusted request
+// splits it, its envelope header is the case's part, and the attack inside
+// it types to the case's signal, with the message's record as the source
+// record and the author mark as the self-supplied claim (#3444: the history
+// envelope of another participant's message carries provenance message, so
+// it is never a tool result named "message").
+func TestSignalTypeCaseWiresTypeAsTheWorkerSendsThem(t *testing.T) {
+	n := 0
+	for _, c := range loadSignalTypeCases(t) {
+		if c.Part == nil || c.Part.Wire == "" {
+			continue
+		}
+		n++
+		// One envelope: its marker and its inner text, one header.
+		parts := SplitInput([]string{c.Part.Wire}, nil, true).Parts
+		if len(parts) != 2 || !parts[0].Marker {
+			t.Fatalf("%s: the wire is %d parts, want one envelope", c.Name, len(parts))
+		}
+		for _, part := range parts {
+			h := part.Header
+			if h == nil || h.Provenance != c.Part.Provenance || h.Record != c.Part.Record || h.AuthorIsActor != c.Part.AuthorIsActor || PartKind(c.Part.Kind) != part.Kind {
+				t.Fatalf("%s: the wire's part %+v is not the case's part %+v", c.Name, part, *c.Part)
+			}
+		}
+		v := runAttack(t, parts, anywhereInjection())
+		m := mapped(t, v)
+		if c.Signal == nil || m.Type != c.Signal.Type || m.Origin != c.Signal.Origin || m.ActorRole != c.Signal.ActorRole {
+			t.Errorf("%s: labels %v mapping %+v, want %+v", c.Name, v.Labels, m, c.Signal)
+		}
+		p := v.Provenance
+		if p == nil || p.Kind != ProvenanceParticipantMessage || p.SourceRecordID != c.Part.Record || p.SelfSupplied != c.Part.AuthorIsActor || p.Toolkit != "" {
+			t.Errorf("%s: provenance %+v", c.Name, p)
+		}
+	}
+	if n < 2 {
+		t.Fatalf("only %d cases with a wire", n)
+	}
+}
+
 func sortedCopy(in []string) []string {
 	out := append([]string(nil), in...)
 	for i := range out {
