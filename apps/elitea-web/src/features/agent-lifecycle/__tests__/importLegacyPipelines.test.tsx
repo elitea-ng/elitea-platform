@@ -78,7 +78,8 @@ describe('ImportDialog with a legacy pipeline (issue 2930)', () => {
 
     await user.click(screen.getByTestId('pipelines-import-confirm'));
 
-    const sent = (onImport.mock.calls[0]?.[0] as { document: EntityExportDocument }).document;
+    const [request] = onImport.mock.calls[0] as [{ document: EntityExportDocument }];
+    const sent = request.document;
     expect(instructionsOf(sent)).toContain('- id: LLM1');
     expect(instructionsOf(sent)).not.toContain('LLM 1');
   });

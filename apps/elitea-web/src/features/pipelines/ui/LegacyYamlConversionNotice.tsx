@@ -43,7 +43,7 @@ function severity(conversion: ReportedConversion): 'info' | 'warning' | 'error' 
 export function LegacyYamlConversionNotice({ conversion, onUndo, onDismiss }: LegacyYamlConversionNoticeProps): ReactNode {
   if (conversion === undefined) return null;
   return (
-    <Alert severity={severity(conversion)} role="status" data-testid="pipeline-yaml-legacy-notice" sx={rootSx}>
+    <Alert component="output" severity={severity(conversion)} data-testid="pipeline-yaml-legacy-notice" sx={rootSx}>
       <AlertTitle>{title(conversion)}</AlertTitle>
       <Box component="ul" sx={listSx}>
         {lines(conversion).map((line) => (

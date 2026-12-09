@@ -49,7 +49,7 @@ nodes:
 `;
 
 /** Issue 2928: pasted into the chat pipeline editor's YAML tab, with the author's comments. */
-export const ISSUE_2928_PASTE = `# Pipeline copied from the old Elitea
+export const ISSUE_2928_PASTE = `# Pipeline copied from the legacy platform
 entry_point: LLM 1
 nodes:
   # first step

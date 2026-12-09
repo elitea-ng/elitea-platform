@@ -131,8 +131,9 @@ export const valueView: TreeView<ValueSlot> = {
     return { value: record[key], set: (next) => (record[key] = next) };
   },
   items: (slot) => {
-    const list = slot.value;
-    return Array.isArray(list) ? list.map((value, index) => ({ value, set: (next: unknown) => (list[index] = next) })) : [];
+    if (!Array.isArray(slot.value)) return [];
+    const list: unknown[] = slot.value;
+    return list.map((value, index) => ({ value, set: (next: unknown) => (list[index] = next) }));
   },
   values: (slot) => {
     const record = slot.value;
@@ -142,7 +143,7 @@ export const valueView: TreeView<ValueSlot> = {
 };
 
 /** `id` is a node's own id; `reference` is any place that names a node (a route target, the entry point, a pause). */
-export type ReferenceRole = 'id' | 'reference';
+type ReferenceRole = 'id' | 'reference';
 
 type Visit<N> = (node: N, role: ReferenceRole) => void;
 
