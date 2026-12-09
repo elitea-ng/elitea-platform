@@ -200,6 +200,7 @@ export function buildOpenInNewTabUrl(params: {
   readonly applicationId: string | number | undefined;
   readonly applicationVersionId: string | number | undefined;
   readonly agentType: string | undefined;
+  /** The toolkit INSTANCE id (`elitea_tools.id`, `resolveToolkitId`), not the attachment row's own `id` (issue 3390). */
   readonly toolId: string | number | undefined;
   readonly projectId: string | number | undefined;
   readonly viewMode: string;
@@ -219,5 +220,8 @@ export function buildOpenInNewTabUrl(params: {
 
   if (!toolId) return undefined;
   const entityPath = isMcp ? 'mcps' : 'toolkits';
-  return `${baseUrl}${basename}/${entityPath}/all/${toolId}?${SearchParams.ViewMode}=${viewMode}&name=${toolkitName}`;
+  // Issue 3390: the toolkit lives in the agent's project, not necessarily the one the new
+  // tab has selected. The `/{projectId}/...` switcher route selects it first (`shared/lib/projectLink.ts`).
+  const projectSegment = projectId ? `/${encodeURIComponent(String(projectId))}` : '';
+  return `${baseUrl}${basename}${projectSegment}/${entityPath}/all/${toolId}?${SearchParams.ViewMode}=${viewMode}&name=${toolkitName}`;
 }
