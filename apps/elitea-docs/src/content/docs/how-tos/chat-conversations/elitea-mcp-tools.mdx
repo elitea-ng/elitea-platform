@@ -1,13 +1,18 @@
 ---
-title: "Elitea MCP Tools (internal tool)"
+title: "Agent & Pipeline Builder (internal tool)"
 description: "Let an agent call other tagged agents and MCP-enabled toolkit tools at runtime through Elitea's own MCP server."
 ---
 
-<Warning>
-Elitea MCP Tools is not run by the platform's agent worker (it ran only on the retired Python worker). The toggle shows disabled with a reason, and a run that still has it on gets a visible notice rather than being skipped silently — the agent still answers, just without this capability (tracked in #866).
-</Warning>
+<Note>
+Agent & Pipeline Builder runs on the platform's agent worker. When it is on, the platform gives the agent its built-in builder MCP server (Elitea Builder) for that run, and the worker calls it on the signed-in user's behalf, so the agent can only reach what that user is allowed to.
+</Note>
 
-Elitea MCP Tools connects an agent to Elitea's own MCP server from inside a conversation, so it can discover and call other agents and toolkit tools that have been explicitly exposed, without you pre-wiring every dependency.
+{/* source: services/elitea-main/internal/application/agentexecution/internal_mcp.go (freezeCurrentInternalMCP: internal_mcp becomes the mcp_elitea_internal_builder toolkit) */}
+{/* source: services/elitea-main/internal/mcpregistry/internal_builders.go ("builder" entry) */}
+{/* source: services/elitea-main/internal/api/v2/toolkits/capabilities_handler.go (internal_mcp rustAvailable: true) */}
+{/* source: apps/elitea-web/e2e/journeys/api/api.runtime-capabilities.spec.ts (RUST_SERVED_INTERNAL_TOOLS) */}
+
+Agent & Pipeline Builder (formerly listed in chat as Elitea MCP Tools; Settings › General already used this name for the same capability) connects an agent to Elitea's own MCP server from inside a conversation, so it can discover and call other agents and toolkit tools that have been explicitly exposed, without you pre-wiring every dependency.
 
 ## What becomes callable
 
@@ -18,7 +23,7 @@ Elitea MCP Tools connects an agent to Elitea's own MCP server from inside a conv
 
 <Steps>
 <Step title="Turn on the module">
-In a conversation, click **+** in the composer, open **Modules**, and toggle **Elitea MCP Tools** on. To make it the default for every new conversation with a given agent, open that agent's configuration, find the module in its tools list, and save.
+In a conversation, click **+** in the composer, open **Modules**, and toggle **Agent & Pipeline Builder** on. To make it the default for every new conversation with a given agent, open that agent's configuration, find the module in its tools list, and save.
 </Step>
 <Step title="Tag the agents you want callable">
 Add the `mcp` tag to any agent you want this module to be able to call.
@@ -28,7 +33,7 @@ On a toolkit, turn on its MCP option and select which of its tools are exposed.
 </Step>
 </Steps>
 
-<Screenshot id="agent-tools-menu-mcp-toggle" alt="An agent's Tools menu with the Elitea MCP Tools toggle visible" />
+<Screenshot id="agent-tools-menu-mcp-toggle" alt="An agent's Tools menu with the Agent & Pipeline Builder toggle visible" />
 
 <Note>
 This page describes calling existing agents and toolkit tools through the module. Whether the module can also create or update agents and pipelines directly could not be verified against the current source and is not documented here as present.

@@ -15,6 +15,8 @@ import { CopyLinkIcon } from '@/shared/ui/icons/copy-link-icon';
 import { FullScreenIcon } from '@/shared/ui/icons/full-screen-icon';
 import { createYamlLanguage } from '../lib/yamlLanguage';
 import { createYamlLinter, YAML_ERROR_MARK_CLASS } from '../lib/yamlLint';
+import { LegacyYamlConversionNotice } from './LegacyYamlConversionNotice';
+import { useLegacyYamlPaste } from './useLegacyYamlPaste';
 
 /** @public features/pipelines UI — the pipeline flow editor's raw-YAML tab. */
 export interface YamlCodeEditorProps {
@@ -179,7 +181,10 @@ export function YamlCodeEditor({
   const [isFullScreen, setIsFullScreen] = useState(false);
   const inlineEditorRef = useRef<CodeMirrorEditorHandle | null>(null);
   const fullScreenEditorRef = useRef<CodeMirrorEditorHandle | null>(null);
-  const extensions = useMemo(() => [createYamlLanguage(), createYamlLinter()], []);
+  // A pasted legacy pipeline is converted in place, with a notice (issue 2930).
+  const legacyPaste = useLegacyYamlPaste();
+  const extensions = useMemo(() => [createYamlLanguage(), createYamlLinter(), legacyPaste.extension], [legacyPaste.extension]);
+  const legacyNotice = <LegacyYamlConversionNotice conversion={legacyPaste.conversion} onUndo={legacyPaste.undo} onDismiss={legacyPaste.dismiss} />;
   const actionIconStyle = useMemo(
     () => ({ width: '1rem', height: '1rem', fill: theme.vars.palette.icon.fill.secondary }),
     [theme.vars.palette.icon.fill.secondary],
@@ -257,6 +262,7 @@ export function YamlCodeEditor({
           </IconButton>
         </Tooltip>
       </Box>
+      {!isFullScreen && legacyNotice}
       <Box
         className="nopan nodrag nowheel"
         data-testid="pipeline-yaml-editor"
@@ -286,6 +292,7 @@ export function YamlCodeEditor({
               className="nopan nodrag nowheel"
               sx={fullScreenSurfaceSx}
             >
+              {legacyNotice}
               <CodeMirrorEditor
                 ref={fullScreenEditorRef}
                 value={code}

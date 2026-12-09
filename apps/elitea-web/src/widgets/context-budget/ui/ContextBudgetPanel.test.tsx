@@ -112,6 +112,32 @@ describe('ContextBudgetPanel', () => {
  * and a short status line there, and nothing else — `ContextBudgetInfo.jsx`'s
  * `if (collapsed) return <ContextBudgetCollapsed/>` branch.
  */
+// Issue 2123 (owner decision): the default applies to new conversations only, so the panel reports THIS
+// conversation's window: the one its latest reply ran with, not the strategy resolved from the reader's default.
+describe('the Window the panel reports (issue 2123)', () => {
+  it('is the window the latest reply of the conversation ran with, over the resolved strategy', () => {
+    const stats = statsFrom({ budget_mode: 'balanced', current_tokens: 4000, max_tokens: 387808, runtime_context: { active: false, measurement: {
+      version: 1, phase: 'measured', budget_mode: 'full', total_tokens: 400000,
+      reserved_output_tokens: 8192, safety_margin_tokens: 4000,
+    } } });
+    const { getByTestId } = renderWithTheme(<ContextBudgetPanel stats={stats} />);
+    expect(getByTestId('context-budget-stat-mode').textContent).toBe('Window:Full');
+    expect(getByTestId('context-budget-stat-window').textContent).toBe(`Total window:400${NBSP}000`);
+    expect(getByTestId('context-budget-utilization').textContent).toBe('1%');
+  });
+
+  it('falls back to the conversation strategy before any reply is measured', () => {
+    const stats = statsFrom({ budget_mode: 'full', max_tokens: 0 });
+    const { getByTestId } = renderWithTheme(<ContextBudgetPanel stats={stats} />);
+    expect(getByTestId('context-budget-stat-mode').textContent).toBe('Window:Full');
+  });
+
+  it('labels the edit control as the default for new conversations', () => {
+    const { getByTestId } = renderWithTheme(<ContextBudgetPanel stats={statsFrom()} onEdit={() => undefined} />);
+    expect(getByTestId('context-budget-edit-button').getAttribute('aria-label')).toBe('Edit the default for new conversations');
+  });
+});
+
 describe('ContextBudgetCollapsed', () => {
   it('shows only the percentage and the status line', () => {
     const { getByTestId, queryByTestId } = renderWithTheme(

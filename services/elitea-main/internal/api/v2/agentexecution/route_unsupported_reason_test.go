@@ -89,6 +89,8 @@ func TestWriteStartRequestErrorTypedRefusalsAndStructuredOperatorLogging(t *test
 		agentexecutionapp.RefusalContinuationMismatch,
 		agentexecutionapp.RefusalToolkitInvalid,
 		agentexecutionapp.RefusalNestedAgentInvalid,
+		// Issue 3360: a "Try it" chat whose model joined as an `llm` participant.
+		agentexecutionapp.RefusalModelParticipant,
 	}
 	for _, code := range codes {
 		t.Run(string(code), func(t *testing.T) {

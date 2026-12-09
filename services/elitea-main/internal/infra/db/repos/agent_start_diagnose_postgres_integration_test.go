@@ -218,6 +218,64 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		}
 	})
 
+	// Issue 3360: a "Try it" chat created its model as an `llm` participant,
+	// which the ad-hoc resolver never admits. The refusal used to read as
+	// "the participant that should answer is not an agent", which named
+	// nothing the sender could act on.
+	t.Run("adhoc llm participant names the model participant", func(t *testing.T) {
+		tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(t.Context()) }()
+		if err := tenant.BindProject(t.Context(), tx, tenant.Project{ID: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `UPDATE p_1.chat_conversations SET meta = '{}'::jsonb WHERE id = 2`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `
+			INSERT INTO p_1.chat_participants (id, uuid, entity_name, entity_meta)
+			VALUES (90, gen_random_uuid(), 'llm', '{"model_name":"gpt-main"}'::jsonb)
+		`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `
+			INSERT INTO p_1.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
+			VALUES (2, 90, '{"model_project_id":1}'::jsonb, now() AT TIME ZONE 'UTC')
+		`); err != nil {
+			t.Fatal(err)
+		}
+
+		refusal := diagnoseAdhocNoRow(
+			t.Context(), pgxExecutor{queryer: tx},
+			mustCurrentPGUUID(t, adhocConversation), 11, 23, 1, mustCurrentPGUUID(t, questionID),
+		)
+		codes := agentexecutionapp.UnsupportedRefusalCodes(refusal)
+		if len(codes) != 1 || codes[0] != agentexecutionapp.RefusalModelParticipant {
+			t.Fatalf("codes = %v, want [%s] (refusal %v)", codes, agentexecutionapp.RefusalModelParticipant, refusal)
+		}
+
+		// A turn addressed to the llm row itself names it too, on both
+		// resolvers, instead of "missing dummy" or "not an agent".
+		targeted := map[string]error{
+			"adhoc": diagnoseAdhocNoRow(
+				t.Context(), pgxExecutor{queryer: tx},
+				mustCurrentPGUUID(t, adhocConversation), 11, 90, 1, mustCurrentPGUUID(t, questionID),
+			),
+			"application": currentApplicationTurnRefusal(
+				t.Context(), pgxExecutor{queryer: tx},
+				mustCurrentPGUUID(t, adhocConversation), 11, 90, 1, 2, mustCurrentPGUUID(t, questionID),
+			),
+		}
+		for path, targetedRefusal := range targeted {
+			codes := agentexecutionapp.UnsupportedRefusalCodes(targetedRefusal)
+			if len(codes) != 1 || codes[0] != agentexecutionapp.RefusalModelParticipant {
+				t.Fatalf("%s: codes = %v, want [%s] (refusal %v)", path, codes, agentexecutionapp.RefusalModelParticipant, targetedRefusal)
+			}
+		}
+	})
+
 	t.Run("regeneration non-participant matches missing response and malformed project_id does not fail cast", func(t *testing.T) {
 		tx, err := pool.BeginTx(t.Context(), pgx.TxOptions{})
 		if err != nil {

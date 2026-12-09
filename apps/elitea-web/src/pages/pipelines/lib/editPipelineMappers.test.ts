@@ -154,6 +154,7 @@ describe('toPipelineVersionSaveBody', () => {
     const version = { name: 'base', instructions: 'stale yaml', meta: {} } as unknown as ApplicationVersionDetail;
     const graph = {
       instructions: 'entry_point: Agent_1\n',
+      baseInstructions: 'stale yaml',
       admission: { document: {}, parseFailed: false, issues: [], hasGraph: true, isAdmissible: true },
       pipelineSettings: { nodes: [{ id: 'Agent_1' }], edges: [], orientation: 'vertical', layout_version: '1.0' },
     };

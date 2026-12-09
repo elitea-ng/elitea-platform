@@ -35,6 +35,16 @@ export interface ContextBudgetPanelProps {
   readonly onEdit?: () => void;
 }
 
+/**
+ * The window THIS conversation runs with (issue 2123): the one its latest reply was measured with, else the
+ * conversation's own strategy. Never the reader's default, which applies to new conversations only.
+ */
+function windowValue(stats: ContextBudgetStats): string {
+  if (stats.runtime?.legacy) return t('widgets.contextBudget.legacy', 'Existing run');
+  const mode = stats.runtime?.budgetMode ?? stats.budgetMode;
+  return mode === 'full' ? t('contextBudget.mode.full', 'Full') : t('contextBudget.mode.balanced', 'Balanced');
+}
+
 /** Unknown runtime usage shows the selected policy without inventing counts. */
 function visibleStatRows(stats: ContextBudgetStats): readonly { readonly key: string; readonly label: string; readonly value: string }[] {
   const messages = {
@@ -42,7 +52,7 @@ function visibleStatRows(stats: ContextBudgetStats): readonly { readonly key: st
     label: t('widgets.contextBudget.messages', 'Messages'),
     value: String(stats.messageGroups),
   };
-  const mode = { key: 'mode', label: t('widgets.contextBudget.mode', 'Window'), value: stats.runtime?.legacy ? t('widgets.contextBudget.legacy', 'Existing run') : stats.budgetMode === 'full' ? t('contextBudget.mode.full', 'Full') : t('contextBudget.mode.balanced', 'Balanced') };
+  const mode = { key: 'mode', label: t('widgets.contextBudget.mode', 'Window'), value: windowValue(stats) };
   if (!stats.usageAvailable) return [mode];
   if (stats.runtime) return [
     mode,
@@ -100,13 +110,13 @@ export function ContextBudgetPanel({ stats, onEdit }: ContextBudgetPanelProps): 
         </Tooltip>
         {onEdit !== undefined && (
           <Tooltip
-            title={t('widgets.contextBudget.editTooltip', 'Edit context settings')}
+            title={t('widgets.contextBudget.editDefaultTooltip', 'Edit the default for new conversations')}
             placement="top"
           >
             <IconButton
               size="small"
               sx={editButtonSx}
-              aria-label={t('widgets.contextBudget.editTooltip', 'Edit context settings')}
+              aria-label={t('widgets.contextBudget.editDefaultTooltip', 'Edit the default for new conversations')}
               data-testid="context-budget-edit-button"
               onClick={onEdit}
             >

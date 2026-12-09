@@ -23,6 +23,7 @@ import { getAllTokens } from '@/features/mcps';
 import { conversationApi } from '@/entities/conversation';
 import { WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
 import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
+import { ErrorToast } from '@/shared/ui/ErrorToast';
 
 import {
   buildCanvasProps,
@@ -31,6 +32,7 @@ import {
   buildChatBoxStateParams,
   buildTtsProps,
   buildUserParticipant,
+  createdParticipantsOf,
   deriveChatBoxIds,
   deriveChatBoxInputState,
   flattenChatBoxProps,
@@ -219,6 +221,7 @@ const ChatBoxInner = memo(function ChatBox({
     onConversationCreated,
     // the client-only welcome row is not history
     hasMessages: messages.some((message) => message.id !== WELCOME_MESSAGE_ID),
+    createdParticipants: createdParticipantsOf(editorCallbacks),
   });
   // `isStreamingNow` is derived from the PERSISTED message groups, which carry no
   // in-flight flag while an SSE turn runs — without the transport's own flag the
@@ -380,6 +383,7 @@ const ChatBoxInner = memo(function ChatBox({
       <ChatBoxWithdrawnNotice withdrawn={state.isActiveParticipantWithdrawn} />
       <ChatBoxDeleteModal alert={deleteAlert} />
       <ChatBoxShareHistoryDialog question={entityParticipantActions.shareHistory} />
+      <ErrorToast message={entityParticipantActions.selectionError.message} onClose={entityParticipantActions.selectionError.onDismiss} testId="chat-participant-selection-error" />
       {llmSettingsDialog.dialog}
       {voiceFeedback.alert}
     </Box>
