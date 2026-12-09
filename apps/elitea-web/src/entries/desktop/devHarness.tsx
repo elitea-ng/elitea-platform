@@ -29,6 +29,7 @@ import { IndexIpcProvider } from '@/features/workspace-index';
 import WorkspaceSessionPage from '@/pages/workspace/WorkspaceSessionPage';
 import WorkspacesPage from '@/pages/workspace/WorkspacesPage';
 import ArchivedChatsPage from '@/pages/chat-archived/ArchivedChatsPage';
+import { RouteError } from '@/routes/-ui/RouteStatus';
 import { configureGeneratedClient } from '@/shared/api/generated/mutator';
 import { BROWSER_PLATFORM } from '@/shared/desktop/appEvents';
 import { installTestEventSource } from '@/shared/api/sse/testing';
@@ -135,6 +136,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
         onSelectProject={() => undefined}
       >
         <Outlet />
+        <HarnessCrash site="route" />
       </DesktopFrame>
     ),
   });
@@ -152,6 +154,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
       createRoute({ getParentRoute: () => rootRoute, path: '/chat/$conversationId', component: () => <HarnessChat title="quick overview" /> }),
     ]),
     history: createMemoryHistory({ initialEntries: [params.get('at') ?? '/workspaces'] }),
+    // The app router's error screen, so a crash in a route shows what the app shows (`crash('route')`).
+    defaultErrorComponent: RouteError,
   });
 
   if (params.has('threads')) {
@@ -197,7 +201,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
     trust,
     additionalFolders,
     telemetry,
-    /** A render error: the app-wide boundary's error screen, with "Send report" when a dump exists (`&dump`). */
+    /** A render error: `crash()` the app-wide boundary's error screen, `crash('route')` the route's; "Send report" when a dump exists (`&dump`). */
     crash: crashHarness,
     ...floorHarness((event) => ipc.emit(event), turnId),
     ...teamTalkHarness((event) => ipc.emit(event), turnId),
@@ -310,7 +314,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
                   <AdditionalFoldersIpcProvider ipc={additionalFolders}>
                     <RouterProvider router={router} />
                     {/* Outside the router: a render error here reaches the app-wide boundary, not the route's. */}
-                    <HarnessCrash />
+                    <HarnessCrash site="app" />
                     {/* `&firstRun`: the one-time notice about error reports, as `App` shows it after the first sign-in. */}
                     {params.has('firstRun') && <TelemetryFirstRunNotice onOpenSettings={() => void router.navigate({ to: '/settings/privacy' })} />}
                   </AdditionalFoldersIpcProvider>

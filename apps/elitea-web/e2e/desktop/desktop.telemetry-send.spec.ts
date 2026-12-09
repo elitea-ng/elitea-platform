@@ -4,7 +4,7 @@
  * (`window.__harness.telemetry`).
  *
  * With a crash dump on the device (`&dump`) the error screen shows "Send
- * report"; the dialog shows the report's text; Send posts that text, once, to
+ * report", both the app-wide one (`crash()`) and a route's (`crash('route')`); the dialog shows the report's text; Send posts that text, once, to
  * the report route, byte for byte the text shown. Under the policy
  * `forbidden` the button is absent and the reason is shown.
  */
@@ -21,11 +21,12 @@ interface Recorded {
 const recorded = (page: Page) =>
   page.evaluate(() => (window as unknown as { __harness: { telemetry: Recorded } }).__harness.telemetry);
 
-async function openAndCrash(page: Page, query: string): Promise<void> {
+/** `site` 'app': the app-wide boundary's screen; 'route': the route's (`RouteError`), where most render errors land. */
+async function openAndCrash(page: Page, query: string, site: 'app' | 'route' = 'app'): Promise<void> {
   await page.goto(`/?harness${query}`);
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 150_000 });
-  await page.evaluate(() => (window as unknown as { __harness: { crash: () => void } }).__harness.crash());
-  await expect(page.getByRole('alert').first()).toBeVisible();
+  await page.evaluate((at) => (window as unknown as { __harness: { crash: (at: string) => void } }).__harness.crash(at), site);
+  await expect(page.getByRole('alert').first()).toContainText(site === 'app' ? 'Something went wrong' : 'the harness route failed to render');
 }
 
 test('with a dump, the error screen sends exactly the previewed text, once', async ({ page }) => {
@@ -44,6 +45,26 @@ test('with a dump, the error screen sends exactly the previewed text, once', asy
   expect(rawSent).toHaveLength(1);
   expect(rawSent[0]).toBe(shown);
   expect(hostCalls.filter((command) => command === 'telemetry_send_dump')).toHaveLength(1);
+});
+
+test('a crash inside a route: its error screen sends the previewed text, once', async ({ page }) => {
+  await openAndCrash(page, '&dump', 'route');
+  await page.getByTestId('error-boundary-send-report').click();
+
+  const preview = page.getByTestId('send-report-preview');
+  await expect(preview).toBeVisible();
+  const shown = await preview.evaluate((element) => element.textContent ?? '');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByTestId('send-report-sent')).toBeVisible();
+  const { rawSent, hostCalls } = await recorded(page);
+  expect(rawSent).toEqual([shown]);
+  expect(hostCalls.filter((command) => command === 'telemetry_send_dump')).toHaveLength(1);
+});
+
+test('under forbidden the route error screen shows the reason, not the button', async ({ page }) => {
+  await openAndCrash(page, '&dump&telemetryPolicy=forbidden', 'route');
+  await expect(page.getByTestId('error-boundary-send-report-forbidden')).toBeVisible();
+  await expect(page.getByTestId('error-boundary-send-report')).toHaveCount(0);
 });
 
 test('under forbidden the button is absent and the reason is shown', async ({ page }) => {
