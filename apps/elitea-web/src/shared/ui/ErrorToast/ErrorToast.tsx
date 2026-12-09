@@ -7,7 +7,7 @@ import Button from '@mui/material/Button';
 import Snackbar from '@mui/material/Snackbar';
 import Typography from '@mui/material/Typography';
 
-import { onSupportRef, recentSupportRef } from '@/shared/api/supportRef';
+import { onSupportRef, recentFailureIds } from '@/shared/api/supportRef';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
 
@@ -26,12 +26,25 @@ interface ErrorToastProps {
 interface Shown {
   readonly message: string | undefined;
   readonly supportRef: string | undefined;
+  /** The trace id beside the reference, when the failed request was traced (ADR-0058 E8.20). */
+  readonly traceId: string | undefined;
+}
+
+/** The trace id line beside the reference. */
+function TraceIdLine({ traceId }: { readonly traceId: string | undefined }): ReactNode {
+  if (traceId === undefined) return null;
+  return (
+    <Typography variant="bodySmall" data-testid="error-toast-trace-id">
+      {t('shared.errorToast.traceId', 'Trace ID: {{id}}', { id: traceId })}
+    </Typography>
+  );
 }
 
 /**
  * The error toast of a page (this app has no global toast host): the message,
  * and the support reference of the request that failed with it, with a Copy
- * action (ADR-0058 E8.13a, issue 2449).
+ * action (ADR-0058 E8.13a, issue 2449), and beside it the request's trace id
+ * when the error body carried one (E8.20, issue 2692).
  *
  * The callers hand over a message string, not the failure, so the reference
  * is the last failed request's, taken when the message appears and only when
@@ -41,18 +54,19 @@ interface Shown {
  * message and reference stay on screen for the exit transition.
  */
 export function ErrorToast({ message, onClose, autoHideDuration = 6000, testId, variant = 'filled', horizontal = 'left' }: ErrorToastProps): ReactNode {
-  const [shown, setShown] = useState<Shown>({ message: undefined, supportRef: undefined });
+  const [shown, setShown] = useState<Shown>({ message: undefined, supportRef: undefined, traceId: undefined });
   if (message !== undefined && message !== shown.message) {
-    setShown({ message, supportRef: recentSupportRef() });
+    const recent = recentFailureIds();
+    setShown({ message, supportRef: recent?.ref, traceId: recent?.traceId });
   }
   const open = message !== undefined;
   useEffect(() => {
     if (!open) return undefined;
-    return onSupportRef((supportRef) => {
-      setShown((current) => ({ ...current, supportRef }));
+    return onSupportRef(({ ref, traceId }) => {
+      setShown((current) => ({ ...current, supportRef: ref, traceId }));
     });
   }, [open]);
-  const { supportRef } = shown;
+  const { supportRef, traceId } = shown;
   return (
     <Snackbar
       open={open}
@@ -75,11 +89,12 @@ export function ErrorToast({ message, onClose, autoHideDuration = 6000, testId, 
             <Typography variant="bodySmall">
               {t('shared.errorToast.supportRef', 'Support ref: {{ref}}', { ref: supportRef })}
             </Typography>
+            <TraceIdLine traceId={traceId} />
             <Button
               size="small"
               color="inherit"
               onClick={() => {
-                void handleCopy(supportRef);
+                void handleCopy(traceId === undefined ? supportRef : `${supportRef}\nTrace ID: ${traceId}`);
               }}
             >
               {t('shared.errorToast.copySupportRef', 'Copy')}

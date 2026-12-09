@@ -185,6 +185,11 @@ where
                 )
                 .instrument(span.clone()),
             )));
+        // ADR-0058 E8.21: the lifecycle span anchors the run's trace on the
+        // tasks its agent stream moves work to (agents::driven).
+        let operation: OwnedFuture<AgentAuthorizedLifecycleCompletion> = Box::pin(
+            crate::agents::driven::with_trace_anchor(span.clone(), operation),
+        );
         Box::pin(async move {
             let publisher = signals.map(|(egress, binding, sender)| {
                 let publisher = super::signal_publisher::SignalPublisher::start(
