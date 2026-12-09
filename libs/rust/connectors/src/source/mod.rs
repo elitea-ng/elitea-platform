@@ -266,7 +266,7 @@ impl Failure {
     /// adds them all at once. A value that is not a plain host name is
     /// left out; with none left the refusal names no host.
     #[must_use]
-    pub fn refused_hosts(hosts: impl IntoIterator<Item = &str>) -> Self {
+    pub fn refused_hosts<'a>(hosts: impl IntoIterator<Item = &'a str>) -> Self {
         let mut named: Vec<String> = Vec::new();
         for host in hosts.into_iter().filter_map(nameable_host) {
             if !named.contains(&host) {
