@@ -23,7 +23,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
-	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/nats-io/nats.go"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -208,10 +207,7 @@ func main() {
 		os.Exit(code)
 	}
 
-	// The shared handler (FU-299): err keeps today's string; typed faults add
-	// code, action and cause; every line in a request carries its
-	// server-generated support_ref. The level stays Info, as before.
-	logger := logx.New(os.Stdout, logx.Options{Describe: describeForLog})
+	logger := newLogger(os.Stdout)
 	slog.SetDefault(logger)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

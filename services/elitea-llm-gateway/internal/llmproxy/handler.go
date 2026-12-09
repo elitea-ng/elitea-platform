@@ -1309,7 +1309,7 @@ func (h *Handler) streamOpenAI(
 		}
 		if chunk.BifrostError != nil {
 			h.logProviderRefusalContext(ctx, chunk.BifrostError)
-			data, _ := json.Marshal(withSupportRef(w.Header(), openAIErrorBody(chunk.BifrostError)))
+			data, _ := json.Marshal(withSupportRef(w, openAIErrorBody(chunk.BifrostError)))
 			_ = sw.Data(string(data))
 			s.settleEarly(lossReasonProviderError)
 			return
@@ -1421,7 +1421,7 @@ func (h *Handler) streamResponses(
 		}
 		if chunk.BifrostError != nil {
 			h.logProviderRefusalContext(ctx, chunk.BifrostError)
-			data, _ := json.Marshal(withSupportRef(w.Header(), openAIErrorBody(chunk.BifrostError)))
+			data, _ := json.Marshal(withSupportRef(w, openAIErrorBody(chunk.BifrostError)))
 			_ = sw.Event("error", string(data))
 			s.settleEarly(lossReasonProviderError)
 			return
