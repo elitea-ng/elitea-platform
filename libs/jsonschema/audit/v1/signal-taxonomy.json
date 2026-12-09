@@ -860,7 +860,12 @@
       ],
       "floor": true,
       "window_seconds": 3600,
-      "window_key": "dedup_key"
+      "window_key": "dedup_key",
+      "dedup_labels": [
+        "chain:",
+        "partition:",
+        "stream:"
+      ]
     },
     {
       "type": "platform.control_disabled",

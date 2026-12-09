@@ -38,7 +38,9 @@ package securitysignal
 // code; never row content. Its event id is new for every pass, so the
 // signal counter keeps counting while the chain stays broken (and its alert
 // keeps firing); the type's coalescing window keeps the repeats out of the
-// ledger. When the broken chain is the signal ledger's own platform
+// ledger. The chain and the partition are in the type's dedup key
+// (Type.DedupLabels), so the window folds only repeats of one break: two
+// chains or partitions that break within the hour are two ledger rows. When the broken chain is the signal ledger's own platform
 // partition, ingest still appends to it: the break stays visible in the
 // counter, the log and the next passes until the re-anchor of E4.15a/b.
 

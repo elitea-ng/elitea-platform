@@ -34,9 +34,13 @@ func one(name, title string, severity Severity, ds ...Disposition) Type {
 // ChainBrokenWindow is the coalescing window of platform.chain_broken.
 const ChainBrokenWindow = time.Hour
 
-// withWindow is t with its own coalescing window.
-func withWindow(t Type, window time.Duration) Type {
-	t.Window = window
+// chainBroken is platform.chain_broken: its own window, and the chain
+// (chain: from the scheduled verifier, stream: from the export relay) and
+// the partition in its dedup key.
+func chainBroken() Type {
+	t := one("platform.chain_broken", "Scheduled chain verification failed", SeverityCritical, observed)
+	t.Window = ChainBrokenWindow
+	t.DedupLabels = []string{LabelChain, LabelPartition, LabelStream}
 	return t
 }
 
@@ -196,10 +200,11 @@ var taxonomyV1 = []Type{
 	one("platform.sink_changed", "Export sink created or widened", SeverityHigh, observed),
 	one("platform.sink_test", "Export sink test event", SeverityInfo, observed),
 	one("platform.inspection_disabled", "No guardrail detector is configured", SeverityMedium, observed),
-	// One window per hour (E3.12 #2386): the scheduled verifier raises a
-	// break on every pass while the chain stays broken; the counter sees
-	// every pass (its alert keeps firing), the ledger one row per hour.
-	withWindow(one("platform.chain_broken", "Scheduled chain verification failed", SeverityCritical, observed), ChainBrokenWindow),
+	// One window per hour and per broken chain and partition (E3.12 #2386):
+	// the scheduled verifier raises a break on every pass while the chain
+	// stays broken; the counter sees every pass (its alert keeps firing),
+	// the ledger one row per hour for each chain and partition that broke.
+	chainBroken(),
 	one("platform.export_degraded", "Export sink dead-lettered or evidence expired before export", SeverityHigh, observed),
 	one("platform.signal_dropped", "Signals were dropped", SeverityHigh, observed),
 }

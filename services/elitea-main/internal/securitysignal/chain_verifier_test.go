@@ -256,3 +256,68 @@ func TestTheChainBrokenWindowIsAnHour(t *testing.T) {
 		t.Fatalf("WindowFor(%s) = %s %s %v, want 1h dedup_key", TypeChainBroken, window, key, err)
 	}
 }
+
+// The dedup key of platform.chain_broken holds the chain (or the export
+// stream) and the partition, so its one-hour window folds only repeats of
+// the same break; every other type keeps the key it always had.
+func TestTheChainBrokenDedupKeyHoldsTheChainAndThePartition(t *testing.T) {
+	ing := NewIngester(IngesterConfig{Keys: testKeys()})
+	pass := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	key := func(chain, partition string, sequence int64, at time.Time) string {
+		t.Helper()
+		in := DeriveVerifiedChainBreak(chain, partition, ChainFault{Sequence: sequence, Reason: ReasonChainVerifyFailed}, at)
+		k, err := DedupKey(testKeys(), DedupFields{Type: in.Type, Disposition: in.Disposition, Labels: ing.dedupLabels(in)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	ledger := key(ChainSignalLedger, "9", 3, pass)
+	if trail := key(ChainAuditTrail, "9", 3, pass); trail == ledger {
+		t.Fatal("two chains share one dedup key: their breaks would fold into one ledger row")
+	}
+	if other := key(ChainSignalLedger, "12", 3, pass); other == ledger {
+		t.Fatal("two partitions share one dedup key")
+	}
+	// The same break on the next pass, or found one row later, is a repeat.
+	if again := key(ChainSignalLedger, "9", 4, pass.Add(15*time.Minute)); again != ledger {
+		t.Fatal("a repeat of the same chain and partition has another dedup key")
+	}
+	// The export relay's break keys on its stream and partition.
+	relay := DeriveChainBreak(ChainBreak{Stream: "security_signal", Partition: "9", Sequence: 3, Reason: ReasonChainLinkMismatch})
+	if got := ing.dedupLabels(relay); !slices.Equal(got, []string{"partition:9", "stream:security_signal"}) {
+		t.Fatalf("relay dedup labels %v", got)
+	}
+	// A type without dedup labels: none, so its key is unchanged.
+	if got := ing.dedupLabels(Input{Type: "platform.sink_changed", Labels: []string{"partition:9"}}); got != nil {
+		t.Fatalf("platform.sink_changed dedup labels %v", got)
+	}
+	plain := DedupFields{Type: "platform.sink_changed", Disposition: DispositionObserved}
+	if got := plain.values(); len(got) != 9 {
+		t.Fatalf("a type without dedup labels has %d key fields, want the 9 of decision 1", len(got))
+	}
+}
+
+// The registry refuses dedup labels that are not label prefixes, or on a
+// type whose window is not keyed by the dedup key.
+func TestDedupLabelsAreValidated(t *testing.T) {
+	base := one("platform.fixture_dedup", "Fixture", SeverityHigh, observed)
+	for name, mutate := range map[string]func(*Type){
+		"no colon":      func(t *Type) { t.DedupLabels = []string{"chain"} },
+		"two colons":    func(t *Type) { t.DedupLabels = []string{"chain::"} },
+		"twice":         func(t *Type) { t.DedupLabels = []string{"chain:", "chain:"} },
+		"subject key":   func(t *Type) { t.DedupLabels = []string{"chain:"}; t.Key = KeySubject },
+		"no coalescing": func(t *Type) { t.DedupLabels = []string{"chain:"}; t.NoCoalesce = true },
+	} {
+		typ := base
+		mutate(&typ)
+		if err := NewRegistry().Register(typ); err == nil {
+			t.Errorf("%s: registered", name)
+		}
+	}
+	ok := base
+	ok.DedupLabels = []string{"chain:", "partition:"}
+	if err := NewRegistry().Register(ok); err != nil {
+		t.Fatalf("valid dedup labels refused: %v", err)
+	}
+}

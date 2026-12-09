@@ -16,8 +16,12 @@
   ledger) and `reason:` on every pass while the chain stays broken. A check
   that cannot run (a database error) is logged and ends the pass in the
   routine's error outcome; it is never a break.
-- `platform.chain_broken` now coalesces per hour (taxonomy version 1.14.0):
-  one ledger row per hour while the signal counter counts every pass.
+- `platform.chain_broken` now coalesces per hour and per chain and
+  partition (taxonomy version 1.14.0): its `chain:` or `stream:` and
+  `partition:` labels are part of its dedup key (`dedup_labels` in the
+  listing), so the ledger keeps one row per hour for each broken chain and
+  partition while the signal counter counts every pass. The dedup key of
+  every other type is unchanged.
 - A new alert, `EliteaSecurityChainBroken`, severity **critical**, in the
   PrometheusRule `<release>-security-signals`. It fires on a
   `platform.chain_broken` signal in the last 30 minutes

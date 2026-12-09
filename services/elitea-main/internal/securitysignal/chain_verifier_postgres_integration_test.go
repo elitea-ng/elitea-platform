@@ -218,3 +218,46 @@ ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`); err !
 		t.Fatal("the chain break carries content of the broken row")
 	}
 }
+
+// Two chains that break within one hour are two ledger rows; the second
+// pass's repeat of each is folded into its own window.
+func TestTwoChainsBrokenWithinTheHourAreTwoLedgerRows(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	clock := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), Now: func() time.Time { return clock }})
+	breaks := map[string]*ChainFault{
+		ChainSecurityAudit: {Sequence: 4, Reason: ReasonChainVerifyFailed},
+		ChainAuditTrail:    {Sequence: 2, Reason: ReasonChainRowMissing},
+	}
+	v := &ChainVerifier{
+		Checks: fakeChecks(func(chain, _ string, _ bool) (*ChainFault, error) { return breaks[chain], nil }),
+		Raise: func(ctx context.Context, in Input) error {
+			return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { _, err := ing.Ingest(ctx, tx, in); return err })
+		},
+		Now:    func() time.Time { return clock },
+		Logger: quietChainLogger(),
+	}
+	// Two passes 15 minutes apart, inside one window. fakeChecks gives the
+	// security audit chain two partitions (0 and 7): three breaks per pass.
+	for range 2 {
+		if p, err := v.Pass(context.Background()); err != nil || p.Raised != 3 || p.Errors != 0 {
+			t.Fatalf("pass: %s, %v", p, err)
+		}
+		clock = clock.Add(15 * time.Minute)
+	}
+	var rows int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.security_signals
+ WHERE signal_type = 'platform.chain_broken'`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 3 {
+		t.Fatalf("%d ledger rows for three breaks seen twice in one hour, want 3 (one per chain and partition)", rows)
+	}
+	for _, labels := range [][]string{
+		{"chain:security_audit", "partition:0"}, {"chain:security_audit", "partition:7"}, {"chain:audit_trail", "partition:0"},
+	} {
+		if n := chainBreakSignals(t, pool, labels...); n != 1 {
+			t.Fatalf("%d ledger rows with %v, want 1", n, labels)
+		}
+	}
+}

@@ -177,6 +177,10 @@ type DedupFields struct {
 	// ClientKey is the limiter's client key. It is part of the key only
 	// when Subject is empty (a signal with no subject, decision 1).
 	ClientKey string
+	// Labels are the signal's labels its type names in Type.DedupLabels,
+	// sorted. Appended only when present, so a type without dedup labels
+	// keeps the key it always had.
+	Labels []string
 }
 
 func (f DedupFields) values() []string {
@@ -188,10 +192,11 @@ func (f DedupFields) values() []string {
 	if f.Subject == "" {
 		clientKey = f.ClientKey
 	}
-	return []string{
+	out := []string{
 		f.Type, strconv.FormatInt(f.ProjectID, 10), f.Subject, f.Agent,
 		component, name, typ, string(f.Disposition), clientKey,
 	}
+	return append(out, f.Labels...)
 }
 
 // DedupKey is signal.dedup_key, made with the current deployment key.
