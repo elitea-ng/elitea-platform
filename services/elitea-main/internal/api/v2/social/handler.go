@@ -112,18 +112,23 @@ func (h *Handler) Routes() chi.Router {
 	r.Put("/author/theme", h.UpdateThemePreference)
 	r.Get("/author/language", h.GetLanguagePreference)
 	r.Put("/author/language", h.UpdateLanguagePreference)
+	membership := apimw.RequireProjectAccess(h.pool)
+	if h.projectAccess != nil {
+		membership = apimw.RequireProjectAccessWith(h.projectAccess)
+	}
+	// Likes: the membership gate, except a like of a listed Marketplace item
+	// in the public project (#3358, marketplace_like.go).
 	r.Group(func(r chi.Router) {
-		if h.projectAccess != nil {
-			r.Use(apimw.RequireProjectAccessWith(h.projectAccess))
-		} else {
-			r.Use(apimw.RequireProjectAccess(h.pool))
-		}
-		r.Get("/authors/{projectID}", h.ListAuthors)
-		r.Get("/trending_authors/prompt_lib/{projectID}", h.TrendingAuthors)
+		r.Use(h.requireLikeAccess(membership))
 		r.Post("/like/prompt_lib/{projectID}/application/{applicationID}", h.Like)
 		r.Delete("/like/prompt_lib/{projectID}/application/{applicationID}", h.Unlike)
 		r.Post("/like/prompt_lib/{projectID}/{entityType}/{entityID}", h.Like)
 		r.Delete("/like/prompt_lib/{projectID}/{entityType}/{entityID}", h.Unlike)
+	})
+	r.Group(func(r chi.Router) {
+		r.Use(membership)
+		r.Get("/authors/{projectID}", h.ListAuthors)
+		r.Get("/trending_authors/prompt_lib/{projectID}", h.TrendingAuthors)
 		r.Post("/pin/prompt_lib/{projectID}/{entityType}/{entityID}", h.Pin)
 		r.Delete("/pin/prompt_lib/{projectID}/{entityType}/{entityID}", h.Unpin)
 		list, create := feedbackHandlers(h.pool)
@@ -873,14 +878,7 @@ func (h *Handler) TrendingAuthors(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Like(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	entityType := chi.URLParam(r, "entityType")
-	entityID := chi.URLParam(r, "entityID")
-	if entityType == "" {
-		entityType = "application"
-	}
-	if entityID == "" {
-		entityID = chi.URLParam(r, "applicationID")
-	}
+	entityType, entityID := likeTarget(r)
 	ctx := r.Context()
 
 	user, ok := auth.UserFromContext(ctx)
@@ -913,14 +911,7 @@ func (h *Handler) Like(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Unlike(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	entityType := chi.URLParam(r, "entityType")
-	entityID := chi.URLParam(r, "entityID")
-	if entityType == "" {
-		entityType = "application"
-	}
-	if entityID == "" {
-		entityID = chi.URLParam(r, "applicationID")
-	}
+	entityType, entityID := likeTarget(r)
 	ctx := r.Context()
 
 	user, ok := auth.UserFromContext(ctx)
