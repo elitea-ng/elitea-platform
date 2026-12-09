@@ -130,8 +130,17 @@ func newRowsDropped(meter metric.Meter) metric.Int64Counter {
 	if err != nil {
 		return nil
 	}
+	// Every reason's series exists at 0 from the start: an alert on
+	// increase() sees the first loss, which it would not for a series that
+	// first appears already non-zero.
+	for _, reason := range dropReasons {
+		counter.Add(context.Background(), 0, metric.WithAttributes(attribute.String("reason", reason)))
+	}
 	return counter
 }
+
+// dropReasons is the closed set of the counter's reason label.
+var dropReasons = []string{dropReasonQueueFull, dropReasonWriteFailed, dropReasonRetryFailed, dropReasonClosed}
 
 // PostgresRecorder persists events to `centry.audit_events` off the request
 // path.
@@ -188,7 +197,13 @@ type PostgresRecorder struct {
 	reported   atomic.Int64
 	lastReport atomic.Int64 // unix nanos
 
-	closeOnce sync.Once
+	// closeMu makes "not closed, then enqueue" atomic against Close: Record
+	// holds it shared across its check and its (non-blocking) send, and
+	// Close takes it exclusively to set closed. Every event Record enqueued
+	// is therefore in the queue before the worker's final drain, and every
+	// event after it is counted under closed.
+	closeMu sync.RWMutex
+	closed  bool
 }
 
 // item is either an event to write or a flush barrier. The barrier is what
@@ -248,12 +263,12 @@ func (r *PostgresRecorder) Record(ctx context.Context, event Event) {
 	fillTraceIdentity(ctx, &event)
 	// After Close no worker reads the queue: the event is counted, not
 	// parked in a buffer where it would vanish without a count.
-	select {
-	case <-r.done:
+	r.closeMu.RLock()
+	defer r.closeMu.RUnlock()
+	if r.closed {
 		r.drop(1, dropReasonClosed)
 		r.reportDrops("audit recorder closed", nil)
 		return
-	default:
 	}
 	select {
 	case r.queue <- item{event: &event}:
@@ -302,20 +317,40 @@ func (r *PostgresRecorder) Flush(ctx context.Context) error {
 // errRecorderClosed is Flush's answer once Close has run.
 var errRecorderClosed = errors.New("audit recorder is closed")
 
-// Close drains the queue and stops the worker. Safe to call more than once:
-// a later call returns nil at once, it never waits on a worker that is gone.
+// Close drains the queue and stops the worker, and returns once the worker
+// has written everything queued (or ctx ends). Safe to call more than once
+// and from several goroutines: every call waits for the same drained,
+// stopped writer, and none waits on a worker that is gone.
 func (r *PostgresRecorder) Close(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
-	select {
-	case <-r.done:
-		return nil
-	default:
+	var err error
+	r.closeMu.RLock()
+	closed := r.closed
+	r.closeMu.RUnlock()
+	if !closed {
+		// A concurrent Close may stop the writer first; then this call
+		// waits for the same drained writer below and is not an error.
+		if err = r.Flush(ctx); errors.Is(err, errRecorderClosed) {
+			err = nil
+		}
+		r.closeMu.Lock()
+		if !r.closed {
+			r.closed = true
+			close(r.done)
+		}
+		r.closeMu.Unlock()
 	}
-	err := r.Flush(ctx)
-	r.closeOnce.Do(func() { close(r.done) })
-	return err
+	if r.stopped == nil {
+		return err
+	}
+	select {
+	case <-r.stopped:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Dropped is the running total of events this recorder could not persist.

@@ -100,3 +100,69 @@ func TestRecordAfterCloseCountsUnderClosed(t *testing.T) {
 		t.Fatalf("dropped counter %v, Dropped() %d; want closed=1 and 1", got, recorder.Dropped())
 	}
 }
+
+// Every reason's series is exported at 0 before the first loss, so an alert
+// on increase() fires on that first loss.
+func TestEveryDropReasonIsExportedAtZeroFromTheStart(t *testing.T) {
+	_, reader, _ := newTestRecorder(t, &fakeSender{})
+	got := droppedSeries(t, reader)
+	if len(got) != len(dropReasons) {
+		t.Fatalf("series %v, want one per reason %v", got, dropReasons)
+	}
+	for _, reason := range dropReasons {
+		if n, ok := got[reason]; !ok || n != 0 {
+			t.Fatalf("series %v: %s must exist at 0", got, reason)
+		}
+	}
+}
+
+// Close returns only once the worker has stopped, so a process that exits
+// after Close does not cut the final drain short.
+func TestCloseReturnsAfterTheWorkerHasStopped(t *testing.T) {
+	recorder, _, _ := newTestRecorder(t, &fakeSender{})
+	if err := recorder.Close(boundedContext(t)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-recorder.stopped:
+	default:
+		t.Fatal("Close returned while the worker was still running")
+	}
+}
+
+// Records racing Close are each either written or counted, never parked in
+// the queue unseen: stored plus dropped is every event recorded. Concurrent
+// Close calls all return nil once the writer has stopped.
+func TestEveryEventRecordedAroundCloseIsWrittenOrCounted(t *testing.T) {
+	sender := &fakeSender{}
+	recorder, _, _ := newTestRecorder(t, sender)
+	const writers, each = 8, 200
+	start := make(chan struct{})
+	finished := make(chan struct{}, writers)
+	for range writers {
+		go func() {
+			<-start
+			for range each {
+				recorder.Record(context.Background(), Event{EventType: EventTypeAPI, Action: "POST /race"})
+			}
+			finished <- struct{}{}
+		}()
+	}
+	closed := make(chan error, 2)
+	close(start)
+	for range 2 {
+		go func() { closed <- recorder.Close(boundedContext(t)) }()
+	}
+	for range 2 {
+		if err := <-closed; err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+	}
+	for range writers {
+		<-finished
+	}
+	// The worker has stopped (Close waited for it); stored is final.
+	if got := int64(sender.stored) + recorder.Dropped(); got != writers*each {
+		t.Fatalf("stored %d + dropped %d = %d, want %d", sender.stored, recorder.Dropped(), got, writers*each)
+	}
+}

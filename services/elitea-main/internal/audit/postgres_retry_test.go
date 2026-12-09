@@ -57,8 +57,21 @@ func (r *fakeResults) Close() error { return r.err }
 
 func (r *fakeResults) Tx() pgx.Tx { return nil }
 
-// droppedRows reads elitea_audit_rows_dropped_total from reader, by reason.
+// droppedRows reads elitea_audit_rows_dropped_total from reader, by reason,
+// leaving out the series still at 0.
 func droppedRows(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
+	t.Helper()
+	counts := droppedSeries(t, reader)
+	for reason, n := range counts {
+		if n == 0 {
+			delete(counts, reason)
+		}
+	}
+	return counts
+}
+
+// droppedSeries is every series of the counter, at 0 included.
+func droppedSeries(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
 	t.Helper()
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
