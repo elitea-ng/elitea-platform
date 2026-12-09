@@ -506,6 +506,22 @@ Signal messages the gateway could not sign for lack of a key are counted in `gat
 
 ## Logs
 
+### Go services
+
+elitea-main, the scheduler, the egress proxy, the sub-application host and the LLM gateway write one JSON object per line to stdout through one shared handler. Besides `time`, `level`, `msg` and the fields of the event, every line can carry:
+
+| Field | Meaning |
+|---|---|
+| `support_ref` | The request's support reference (`sr-` and 16 hex characters), on every line written while serving a request. It is the value of the `X-Elitea-Support-Ref` response header and of `support_ref` in an error body. |
+| `trace_id`, `span_id` | The OpenTelemetry trace (32 lowercase hex digits) and span (16) the line was written in. Only on a line written inside a span with a valid trace context; a line outside any span has neither field (never an empty value). With trace export off, a request that arrived with a trace context from elitea-main still carries that trace id. |
+| `code`, `action`, `cause`, `stack` | For a typed error: its code and what to do, the cause chain made safe, and a bounded stack. |
+
+**From a trace to its log lines.** Search the log store for the trace id: `trace_id="<trace id>"`. Every line of every Go service that worked inside that trace matches, and the agent worker's lines carry the same field (below).
+
+**From a trace to the request-log row.** The LLM gateway writes the request's trace id into the `trace_id` column of `gateway.llm_request_logs` (shared migration 0359). Find the row with `SELECT * FROM gateway.llm_request_logs WHERE trace_id = '<trace id>'`; add a time bound on `occurred_at`, because the column has no index. The column is empty (NULL) when the request had no valid trace context, on rows written before the migration, and while a gateway that is newer than the database writes its rows without the column. The other way round, a row's `trace_id` opens its trace in your tracing backend, and its `trace_id` and `occurred_at` find its log lines.
+
+### Agent worker
+
 The agent worker writes one JSON object per line to stdout (`ELITEA_RUST_LOG` sets the level, `info` by default). Every line has the same leading fields, so a log shipper can index them without parsing the message:
 
 | Field | Meaning |

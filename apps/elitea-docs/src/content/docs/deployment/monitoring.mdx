@@ -1,0 +1,44 @@
+---
+title: "Monitoring"
+description: "Follow one request through traces, logs and the request log: the trace id in error bodies, in log lines and in the gateway's request-log rows, and the chain of spans from the browser to the provider call."
+---
+
+This page is about following one request once you have something to start from: a support reference a person quoted, an error body, a slow trace or a request-log row. Where traces go is set in [Post-install configuration](/deployment/configuration#how-a-trace-crosses-the-services); the log fields are in [Day-2 operations](/deployment/operations#logs).
+
+## The trace id in an error body
+
+An error answered by elitea-main's shared error writer is a JSON body with `error`, `code` and `support_ref`. When the request was traced, it also carries `trace_id`, the trace id of elitea-main's span for the request (32 lowercase hex digits):
+
+```json
+{"error": "…", "code": "…", "support_ref": "sr-0123456789abcdef", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"}
+```
+
+An error of the LLM gateway's `/llm` routes has the same two values inside its `error` object, beside `message`, `type` and `code`: `error.support_ref` and `error.trace_id`.
+
+- `trace_id` is there only beside `support_ref`, and only when the request had a valid trace context. Otherwise the body is exactly what it was before the field existed.
+- It is the server's trace id. A signed-in caller that sent a `traceparent` sees its own trace id, because elitea-main continued that trace. A caller that is not signed in, or whose credential was refused, never sees its own value: its request started a new trace.
+- The span id, `tracestate` and baggage are never in a body, and no response header carries the trace id. The `X-Elitea-Support-Ref` header stays the reliable source of the reference: a 5xx from a proxy in front of Elitea has no JSON body.
+- The web app shows the trace id under the support reference in its error toast, in a failed answer's details for support and on the page shown after an unexpected error, and copies both. People quote the support reference; the trace id saves an operator one search.
+
+## Following one request
+
+With traces exported (the services' `OTEL_EXPORTER_OTLP_ENDPOINT`, and the web client's `VITE_CLIENT_TRACE_CONTEXT` for the browser leg), one chat turn of a signed-in person is one trace:
+
+1. **The browser** sends a W3C `traceparent` with the request that starts the turn. It records no span itself; its span id is the parent of what follows.
+2. **elitea-main's server span** for that request, a child of the browser's span (the person is signed in, so the trace continues).
+3. **The command outbox** stores the request's trace context in the same transaction as the run, and **the worker's run span** is a child of it. Its model request span and the gRPC client span of the model call follow.
+4. **elitea-main's model service** continues the worker's trace, and its call to the LLM gateway is a client span.
+5. **The LLM gateway's server span** for the call, then **the provider-call span** `llm.provider_call` under it.
+
+To follow it:
+
+- **From a support reference:** search the logs for `support_ref="<reference>"`; the lines carry `trace_id`. Open the trace with that id.
+- **From an error body:** open the trace named by `trace_id`.
+- **From a trace:** search the logs for `trace_id="<trace id>"`, and the gateway's request log for the row with that `trace_id` ([Day-2 operations](/deployment/operations#go-services)).
+- **From a request-log row:** its `trace_id` opens the trace.
+
+A request that is not signed in starts its own trace at elitea-main; the browser's span is recorded only as a link. With a ratio sampler, a trace that starts at the platform is kept or dropped as a whole; a signed-in browser that marks its request sampled is always recorded.
+
+Continuous integration checks this chain: a browser journey sends one chat turn with the client's trace context on and reads the spans a test-only recorder wrote. It asserts one trace id covers the browser's `traceparent`, elitea-main's server span, the worker's spans, the gateway's span and the provider-call span in that parent order, and that neither a marker nor a credential typed into the message appears in any span.
+
+{/* source: libs/go/faults/httperr/write.go (trace_id in Main's error body), libs/go/faults/logx/handler.go (trace_id/span_id on log lines), services/elitea-llm-gateway/internal/llmproxy/supportref.go and httpio.go (error.trace_id), services/elitea-llm-gateway/internal/requestlog (trace_id column, shared 0359), services/elitea-main/internal/api/middleware/otel.go (signed-in callers continue the trace), apps/elitea-web/src/shared/api/supportRef.ts (the web display), apps/elitea-web/e2e/observability/chat-trace.spec.ts (the CI journey) */}
