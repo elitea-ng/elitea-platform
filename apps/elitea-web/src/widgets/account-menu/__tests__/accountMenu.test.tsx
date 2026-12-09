@@ -61,6 +61,7 @@ describe('AccountMenu', () => {
     const { go } = mount();
     const button = screen.getByTestId('shell-account');
     await waitFor(() => expect(button).toHaveTextContent('Alex K'));
+    expect(button).toHaveAccessibleName('Alex K , Account menu');
     await user.click(button);
     const menu = await screen.findByRole('menu', { name: 'Account menu' });
     expect(within(menu).getByText('alex@example.com')).toBeInTheDocument();
@@ -74,7 +75,45 @@ describe('AccountMenu', () => {
   it('names an account that has only an email by its email', async () => {
     server.use(http.get('*/social/author', () => HttpResponse.json({ id: 4, name: null, email: 'sso@example.com' })));
     mount();
-    await waitFor(() => expect(screen.getByTestId('shell-account')).toHaveTextContent('sso@example.com'));
+    const button = screen.getByTestId('shell-account');
+    await waitFor(() => expect(button).toHaveTextContent('sso@example.com'));
+    expect(within(button).getByText('S').parentElement).toHaveAttribute('aria-hidden', 'true');
+    expect(button).toHaveAccessibleName('sso@example.com , Account menu');
+  });
+
+  it.each([
+    ['web', false],
+    ['web', true],
+    ['desktop', false],
+    ['desktop', true],
+  ] as const)('shows first and last initials without changing the button name (%s, collapsed=%s)', async (platform, collapsed) => {
+    server.use(http.get('*/social/author', () => HttpResponse.json({ id: 4, name: 'Ada King Lovelace', email: 'ada@example.com', avatar: '' })));
+    mount(platform, collapsed);
+    const button = screen.getByTestId('shell-account');
+    const initials = await within(button).findByText('AL');
+    expect(initials.parentElement).toHaveAttribute('aria-hidden', 'true');
+    expect(initials.parentElement).not.toHaveAttribute('aria-label');
+    expect(button).toHaveAccessibleName(collapsed ? 'Ada King Lovelace, Account menu' : 'Ada King Lovelace , Account menu');
+    expect(within(button).queryByRole('img')).not.toBeInTheDocument();
+    expect(button.querySelector('img')).toBeNull();
+  });
+
+  it.each([
+    ['web', false],
+    ['web', true],
+    ['desktop', false],
+    ['desktop', true],
+  ] as const)('keeps the photo decorative and the button name unchanged (%s, collapsed=%s)', async (platform, collapsed) => {
+    server.use(http.get('*/social/author', () => HttpResponse.json({ id: 4, name: 'Ada King Lovelace', email: 'ada@example.com', avatar: '/portrait.png' })));
+    mount(platform, collapsed);
+    const button = screen.getByTestId('shell-account');
+    await waitFor(() => expect(button).toHaveAccessibleName(collapsed ? 'Ada King Lovelace, Account menu' : 'Ada King Lovelace , Account menu'));
+    const image = button.querySelector('img');
+    expect(image).toHaveAttribute('src', '/portrait.png');
+    expect(image).toHaveAttribute('alt', '');
+    expect(image?.parentElement).toHaveAttribute('aria-hidden', 'true');
+    expect(image?.parentElement).not.toHaveAttribute('aria-label');
+    expect(within(button).queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('saves a new language, stores it on the server and reloads to apply it', async () => {

@@ -15,7 +15,6 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
-import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 import Menu from '@mui/material/Menu';
@@ -26,6 +25,7 @@ import Typography from '@mui/material/Typography';
 import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
+import { Avatar } from '@/shared/ui/avatar';
 import { MenuDivider, MenuHeader, MenuRow, MenuRowHint, MenuRowIcon, MenuRowText, pressToOpen } from '@/shared/ui/native-menu';
 
 export interface AccountIdentity {
@@ -56,15 +56,6 @@ export interface AccountMenuFrameProps {
    * between its direct children.
    */
   readonly children: (close: () => void) => readonly ReactNode[];
-}
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join('')
-    .slice(0, 2);
 }
 
 interface AccountButtonProps {
@@ -109,14 +100,7 @@ function AccountButton({ identity, tenant, collapsed, label, expanded, selected,
         '&.Mui-focusVisible': { outline: `2px solid ${theme.vars.palette.primary.main}`, outlineOffset: '-2px' },
       })}
     >
-      <Avatar
-        src={identity.avatar || undefined}
-        alt=""
-        aria-hidden
-        sx={(theme: Theme) => ({ width: '1.5rem', height: '1.5rem', fontSize: theme.typography.labelSmall.fontSize })}
-      >
-        {initials(name)}
-      </Avatar>
+      <Avatar size={24} name={name} src={identity.avatar} />
       {collapsed && name !== '' && (
         <Box component="span" sx={visuallyHidden}>
           {name}
