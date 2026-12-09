@@ -4,7 +4,13 @@ use serde::{Deserialize, Serialize};
 const METADATA_LIMIT: usize = 128 * 1024;
 const FILE_LIMIT: u64 = 32 * 1024 * 1024;
 const CONTENT_LIMIT: u64 = 128 * 1024 * 1024;
+const SKILL_WHEELS_TOTAL_LIMIT: u64 = 132 * 1024 * 1024;
+const SKILL_WHEELS_TAR_LIMIT: u64 = 128 * 1024 * 1024;
+const SKILL_WHEELS_LOCK_LIMIT: u64 = 4 * 1024 * 1024;
 const LOCK_NAME: &str = "elitea-python-lock.json";
+const SKILL_WHEELS_TAR_NAME: &str = "skill-wheels.tar";
+const PYODIDE_RUNTIME: &str = "pyodide-0.29.0";
+pub(crate) const SKILL_WHEELS_RUNTIME: &str = "cpython-3.12-skill-wheels";
 #[derive(Debug, thiserror::Error)]
 #[error("Dependency metadata does not match its recorded content identity.")]
 pub struct InvalidDependencyBundle;
@@ -29,6 +35,7 @@ pub(crate) struct BundleContent<'a> {
 pub struct PythonDependencyBundle {
     pub(crate) files: Vec<DependencyBundleFile>,
     root: String,
+    runtime: String,
     pub(crate) canonical: Vec<u8>,
 }
 
@@ -50,7 +57,7 @@ impl PythonDependencyBundle {
         }
         let record: Record = serde_json::from_slice(bytes).map_err(|_| InvalidDependencyBundle)?;
         if record.revision != 1
-            || record.runtime != "pyodide-0.29.0"
+            || (record.runtime != PYODIDE_RUNTIME && record.runtime != SKILL_WHEELS_RUNTIME)
             || record.digest != expected_root
             || record.requirements.len() > 128
             || record.files.is_empty()
@@ -63,25 +70,37 @@ impl PythonDependencyBundle {
         {
             return Err(InvalidDependencyBundle);
         }
-        let mut total = 0;
+        let is_skill_wheels = record.runtime == SKILL_WHEELS_RUNTIME;
+        let mut total = 0_u64;
         let mut lock_found = false;
         for (index, file) in record.files.iter().enumerate() {
             let limit = if file.name == LOCK_NAME {
                 lock_found = true;
-                1024 * 1024
+                if is_skill_wheels {
+                    SKILL_WHEELS_LOCK_LIMIT
+                } else {
+                    1024 * 1024
+                }
+            } else if is_skill_wheels && file.name == SKILL_WHEELS_TAR_NAME {
+                SKILL_WHEELS_TAR_LIMIT
             } else {
                 FILE_LIMIT
             };
-            if !safe_name(&file.name)
+            if !safe_name_for_runtime(&record.runtime, &file.name)
                 || !valid_digest(&file.sha256)
                 || file.bytes > limit
                 || index > 0 && file.name <= record.files[index - 1].name
             {
                 return Err(InvalidDependencyBundle);
             }
-            total += file.bytes;
+            total = total.saturating_add(file.bytes);
         }
-        if !lock_found || total > CONTENT_LIMIT {
+        let total_limit = if is_skill_wheels {
+            SKILL_WHEELS_TOTAL_LIMIT
+        } else {
+            CONTENT_LIMIT
+        };
+        if !lock_found || total > total_limit {
             return Err(InvalidDependencyBundle);
         }
         let content = serde_json::to_vec(&BundleContent {
@@ -101,6 +120,7 @@ impl PythonDependencyBundle {
         Ok(Self {
             files: record.files,
             root: record.digest,
+            runtime: record.runtime,
             canonical,
         })
     }
@@ -156,6 +176,10 @@ impl PythonDependencyBundle {
     pub fn file_count(&self) -> usize {
         self.files.len()
     }
+    #[must_use]
+    pub(crate) fn is_skill_wheels(&self) -> bool {
+        self.runtime == SKILL_WHEELS_RUNTIME
+    }
 }
 pub(crate) fn valid_digest(value: &str) -> bool {
     value.len() == 64
@@ -163,10 +187,19 @@ pub(crate) fn valid_digest(value: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
+#[cfg(test)]
 pub(crate) fn safe_name(value: &str) -> bool {
+    safe_name_for_runtime(PYODIDE_RUNTIME, value)
+}
+pub(crate) fn safe_name_for_runtime(runtime: &str, value: &str) -> bool {
+    let valid_ext = if runtime == SKILL_WHEELS_RUNTIME {
+        value == LOCK_NAME || value == SKILL_WHEELS_TAR_NAME
+    } else {
+        value == LOCK_NAME || value.strip_suffix(".whl").is_some()
+    };
     !value.is_empty()
         && value.len() <= 256
-        && (value == LOCK_NAME || value.strip_suffix(".whl").is_some())
+        && valid_ext
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'+' | b'-'))
@@ -274,6 +307,13 @@ impl DependencyBundle {
         match self {
             Self::NativeV2(v) => Some(v),
             Self::PythonV1(_) => None,
+        }
+    }
+    #[must_use]
+    pub(crate) fn is_skill_wheels(&self) -> bool {
+        match self {
+            Self::PythonV1(v) => v.is_skill_wheels(),
+            Self::NativeV2(_) => false,
         }
     }
 }

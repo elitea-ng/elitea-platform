@@ -48,6 +48,15 @@ type CurrentSkillFileManifestEntry struct {
 	SHA256    string `json:"sha256"`
 }
 
+// CurrentSkillRunSettings holds optional frozen LLM/context run settings for a skill version.
+type CurrentSkillRunSettings struct {
+	ModelName            *string  `json:"model_name,omitempty"`
+	Temperature          *float64 `json:"temperature,omitempty"`
+	MaxTokens            *uint32  `json:"max_tokens,omitempty"`
+	ReasoningEffort      *string  `json:"reasoning_effort,omitempty"`
+	IgnoreProjectContext *bool    `json:"ignore_project_context,omitempty"`
+}
+
 // CurrentSkillPackageMetadata holds the immutable package manifest and trust
 // attributes of one frozen skill version.
 type CurrentSkillPackageMetadata struct {
@@ -58,6 +67,8 @@ type CurrentSkillPackageMetadata struct {
 	Untrusted              bool
 	PublisherProjectID     int64
 	FilesManifest          []CurrentSkillFileManifestEntry
+	AllowedTools           []string
+	RunSettings            *CurrentSkillRunSettings
 }
 
 // CurrentProjectSkill is one project skill as read for a turn: its `base`
@@ -92,6 +103,10 @@ type CurrentProjectSkill struct {
 	ArgumentHint string
 	// FilesManifest holds the frozen file inventory for BaseVersionID.
 	FilesManifest []CurrentSkillFileManifestEntry
+	// AllowedTools holds optional Agent Skills Spec allowed-tools narrowing patterns.
+	AllowedTools []string
+	// RunSettings holds optional frozen LLM/context overrides for this skill version.
+	RunSettings *CurrentSkillRunSettings
 }
 
 // CurrentProjectSkillResolver reads the project skills a turn names by id,
@@ -453,6 +468,12 @@ func buildCurrentProjectSkillSnapshot(
 	if len(skill.FilesManifest) > 0 {
 		snapshot["files_manifest"] = skill.FilesManifest
 	}
+	if len(skill.AllowedTools) > 0 {
+		snapshot["allowed_tools"] = skill.AllowedTools
+	}
+	if skill.RunSettings != nil {
+		snapshot["run_settings"] = skill.RunSettings
+	}
 	return snapshot, nil
 }
 
@@ -529,6 +550,8 @@ func buildSkillExecutionItems(
 		disableModelInvocation, _ := raw["disable_model_invocation"].(bool)
 		argumentHint, _ := raw["argument_hint"].(string)
 		files := extractFilesManifestEntries(raw["files_manifest"])
+		allowedTools := extractStringSlice(raw["allowed_tools"])
+		runSettings := extractSkillRunSettings(raw["run_settings"])
 		if versionID > 0 && pkgMeta != nil {
 			if meta, found := pkgMeta[versionID]; found {
 				if meta.ManifestSHA256 != "" {
@@ -548,6 +571,12 @@ func buildSkillExecutionItems(
 				}
 				if len(meta.FilesManifest) > 0 {
 					files = meta.FilesManifest
+				}
+				if len(meta.AllowedTools) > 0 && len(allowedTools) == 0 {
+					allowedTools = meta.AllowedTools
+				}
+				if meta.RunSettings != nil && runSettings == nil {
+					runSettings = meta.RunSettings
 				}
 			}
 		}
@@ -573,6 +602,8 @@ func buildSkillExecutionItems(
 			DisableModelInvocation: disableModelInvocation,
 			ArgumentHint:           argumentHint,
 			FilesManifest:          protoFiles,
+			AllowedTools:           allowedTools,
+			RunSettings:            skillRunSettingsToProto(runSettings),
 		})
 	}
 	if len(out) == 0 {
@@ -625,8 +656,94 @@ func enrichSkillItemsWithPackages(
 			}
 			item.FilesManifest = protoFiles
 		}
+		if len(item.GetAllowedTools()) == 0 && len(meta.AllowedTools) > 0 {
+			item.AllowedTools = append([]string(nil), meta.AllowedTools...)
+		}
+		if item.GetRunSettings() == nil && meta.RunSettings != nil {
+			item.RunSettings = skillRunSettingsToProto(meta.RunSettings)
+		}
 	}
 	return items
+}
+
+func extractStringSlice(raw any) []string {
+	switch v := raw.(type) {
+	case []string:
+		if len(v) == 0 {
+			return nil
+		}
+		return append([]string(nil), v...)
+	case []any:
+		out := make([]string, 0, len(v))
+		for _, item := range v {
+			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, strings.TrimSpace(s))
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func extractSkillRunSettings(raw any) *CurrentSkillRunSettings {
+	switch typed := raw.(type) {
+	case *CurrentSkillRunSettings:
+		return typed
+	case map[string]any:
+		out := &CurrentSkillRunSettings{}
+		if v, ok := typed["ignore_project_context"].(bool); ok {
+			out.IgnoreProjectContext = &v
+		}
+		llmMap := typed
+		if nested, ok := typed["llm_settings"].(map[string]any); ok {
+			llmMap = nested
+		}
+		if v, ok := llmMap["model_name"].(string); ok && strings.TrimSpace(v) != "" {
+			s := strings.TrimSpace(v)
+			out.ModelName = &s
+		}
+		switch t := llmMap["temperature"].(type) {
+		case float64:
+			out.Temperature = &t
+		case int:
+			f := float64(t)
+			out.Temperature = &f
+		}
+		if v, ok := int64Value(llmMap["max_tokens"]); ok && v > 0 && v <= 1_000_000 {
+			u := uint32(v)
+			out.MaxTokens = &u
+		}
+		if v, ok := llmMap["reasoning_effort"].(string); ok && strings.TrimSpace(v) != "" {
+			s := strings.TrimSpace(v)
+			out.ReasoningEffort = &s
+		}
+		if out.ModelName == nil && out.Temperature == nil && out.MaxTokens == nil && out.ReasoningEffort == nil && out.IgnoreProjectContext == nil {
+			return nil
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func skillRunSettingsToProto(rs *CurrentSkillRunSettings) *runtimev1.SkillRunSettingsV1 {
+	if rs == nil {
+		return nil
+	}
+	if rs.ModelName == nil && rs.Temperature == nil && rs.MaxTokens == nil && rs.ReasoningEffort == nil && rs.IgnoreProjectContext == nil {
+		return nil
+	}
+	return &runtimev1.SkillRunSettingsV1{
+		ModelName:            rs.ModelName,
+		Temperature:          rs.Temperature,
+		MaxTokens:            rs.MaxTokens,
+		ReasoningEffort:      rs.ReasoningEffort,
+		IgnoreProjectContext: rs.IgnoreProjectContext,
+	}
 }
 
 func extractFilesManifestEntries(raw any) []CurrentSkillFileManifestEntry {

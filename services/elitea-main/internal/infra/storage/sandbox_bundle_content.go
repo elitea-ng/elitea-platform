@@ -162,9 +162,12 @@ func (service *SandboxBundleContentService) open(ctx context.Context, kind runti
 	return nil, ErrContentRejected
 }
 
-func sandboxFileLimit(kind runtimev1.SandboxBundleKindV1) int64 {
+func sandboxFileLimit(kind runtimev1.SandboxBundleKindV1, name string) int64 {
 	if kind == runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_NATIVE {
 		return nativeSandboxFileLimit
+	}
+	if kind == runtimev1.SandboxBundleKindV1_SANDBOX_BUNDLE_KIND_V1_PYTHON && name == sandboxSkillWheelsTar {
+		return sandboxSkillWheelsTarLimit
 	}
 	return sandboxBundleFileLimit
 }
@@ -263,7 +266,7 @@ func (s *ContentServer) UploadSandboxBundleFile(stream grpc.ClientStreamingServe
 		}
 		chunk, ok := message.GetPart().(*runtimev1.UploadSandboxBundleFileRequestV1_Chunk)
 		return chunkBytes(chunk, ok), ok, nil
-	}, sandboxFileLimit(header.GetKind()))
+	}, sandboxFileLimit(header.GetKind(), header.GetName()))
 	if err := service.store.PutFile(ctx, scope, bundle, header.GetName(), body); err != nil {
 		return sandboxBundleStatus(ctx, err)
 	}

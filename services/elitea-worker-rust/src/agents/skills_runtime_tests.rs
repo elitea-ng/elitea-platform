@@ -42,6 +42,8 @@ fn build_skill(
         argument_hint: Some("--format csv".to_owned()),
         manifest_sha256: Some(manifest_sha256.to_owned()),
         files_manifest: files,
+        allowed_tools: Vec::new(),
+        run_settings: None,
     }
 }
 

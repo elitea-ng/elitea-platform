@@ -129,3 +129,40 @@ func decodeCurrentSkillList(t *testing.T, source json.RawMessage) []map[string]a
 	}
 	return result
 }
+
+func TestBuildSkillExecutionItemsPopulatesAllowedToolsAndRunSettings(t *testing.T) {
+	attached := []map[string]any{
+		{
+			"skill_id":         int64(7),
+			"skill_version_id": int64(70),
+			"name":             "Guard",
+			"description":      "Check issues",
+			"instructions":     "Read only",
+			"scope":            "project:1",
+			"trust":            "trusted",
+			"allowed_tools":    []string{"github/get_issue", "list_issues"},
+			"run_settings": map[string]any{
+				"ignore_project_context": true,
+				"llm_settings": map[string]any{
+					"model_name":       "gpt-4o-mini",
+					"temperature":      0.25,
+					"max_tokens":       1024,
+					"reasoning_effort": "low",
+				},
+			},
+		},
+	}
+	items := buildSkillExecutionItems(attached, nil, nil)
+	if len(items) != 1 {
+		t.Fatalf("items len = %d, want 1", len(items))
+	}
+	item := items[0]
+	if len(item.GetAllowedTools()) != 2 || item.GetAllowedTools()[0] != "github/get_issue" {
+		t.Fatalf("AllowedTools = %#v", item.GetAllowedTools())
+	}
+	rs := item.GetRunSettings()
+	if rs == nil || rs.GetModelName() != "gpt-4o-mini" || rs.GetTemperature() != 0.25 ||
+		rs.GetMaxTokens() != 1024 || rs.GetReasoningEffort() != "low" || !rs.GetIgnoreProjectContext() {
+		t.Fatalf("RunSettings = %#v", rs)
+	}
+}

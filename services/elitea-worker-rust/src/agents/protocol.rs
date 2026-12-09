@@ -1609,6 +1609,49 @@ fn validate_skill_execution_item(
             ));
         }
     }
+    if item.allowed_tools.len() > 128
+        || item.allowed_tools.iter().any(|tool| {
+            tool.trim().is_empty() || tool.len() > 256 || tool.chars().any(char::is_control)
+        })
+    {
+        return Err(AgentProtocolError::InvalidInput(
+            "the agent skill allowed_tools list is invalid",
+        ));
+    }
+    if let Some(rs) = &item.run_settings {
+        if let Some(model) = rs.model_name.as_deref()
+            && (model.trim().is_empty() || model.len() > 256 || model.chars().any(char::is_control))
+        {
+            return Err(AgentProtocolError::InvalidInput(
+                "the agent skill run_settings model_name is invalid",
+            ));
+        }
+        if let Some(temp) = rs.temperature
+            && (!temp.is_finite() || !(0.0..=2.0).contains(&temp))
+        {
+            return Err(AgentProtocolError::InvalidInput(
+                "the agent skill run_settings temperature is invalid",
+            ));
+        }
+        if let Some(max_tokens) = rs.max_tokens
+            && (max_tokens == 0 || max_tokens > 1_000_000)
+        {
+            return Err(AgentProtocolError::InvalidInput(
+                "the agent skill run_settings max_tokens is invalid",
+            ));
+        }
+        if let Some(effort) = rs.reasoning_effort.as_deref() {
+            let normalized = effort.trim().to_ascii_lowercase();
+            if !matches!(
+                normalized.as_str(),
+                "" | "none" | "low" | "medium" | "high" | "auto"
+            ) {
+                return Err(AgentProtocolError::InvalidInput(
+                    "the agent skill run_settings reasoning_effort is invalid",
+                ));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -1741,6 +1784,48 @@ fn enrich_skill_object_from_item(
             })
             .collect::<Vec<_>>();
         obj.insert("files_manifest".to_owned(), Value::Array(entries));
+    }
+    if !item.allowed_tools.is_empty() && !obj.contains_key("allowed_tools") {
+        obj.insert(
+            "allowed_tools".to_owned(),
+            Value::Array(
+                item.allowed_tools
+                    .iter()
+                    .map(|t| Value::String(t.clone()))
+                    .collect(),
+            ),
+        );
+    }
+    if let Some(rs) = &item.run_settings
+        && !obj.contains_key("run_settings")
+    {
+        let mut rs_obj = Map::new();
+        if let Some(model_name) = &rs.model_name {
+            rs_obj.insert("model_name".to_owned(), Value::String(model_name.clone()));
+        }
+        if let Some(temperature) = rs.temperature
+            && let Some(num) = serde_json::Number::from_f64(temperature)
+        {
+            rs_obj.insert("temperature".to_owned(), Value::Number(num));
+        }
+        if let Some(max_tokens) = rs.max_tokens {
+            rs_obj.insert("max_tokens".to_owned(), Value::from(max_tokens));
+        }
+        if let Some(reasoning_effort) = &rs.reasoning_effort {
+            rs_obj.insert(
+                "reasoning_effort".to_owned(),
+                Value::String(reasoning_effort.clone()),
+            );
+        }
+        if let Some(ignore_project_context) = rs.ignore_project_context {
+            rs_obj.insert(
+                "ignore_project_context".to_owned(),
+                Value::Bool(ignore_project_context),
+            );
+        }
+        if !rs_obj.is_empty() {
+            obj.insert("run_settings".to_owned(), Value::Object(rs_obj));
+        }
     }
 }
 

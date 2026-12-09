@@ -655,6 +655,16 @@ pub fn inspect_single_output_bytes(
     })
 }
 
+pub(crate) fn allowed_output_mime_and_kind(rel_path: &str) -> Option<(&'static str, &'static str)> {
+    let ext = rel_path
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())?;
+    ALLOWED_OUTPUT_EXTENSIONS
+        .iter()
+        .find(|(allowed_ext, _, _)| *allowed_ext == ext)
+        .map(|(_, mime_type, kind)| (*mime_type, *kind))
+}
+
 fn has_executable_magic(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x7fELF")
         || bytes.starts_with(b"MZ")

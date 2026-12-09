@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -222,5 +223,91 @@ func TestInputBundleFactoryPreservesFullWindowHistory(t *testing.T) {
 	}
 	if !proto.Equal(input, decoded) {
 		t.Fatal("full history changed during admission")
+	}
+}
+
+func TestInputBundleFactoryValidatesSkillAllowedToolsAndRunSettings(t *testing.T) {
+	valid := validAgentInput()
+	valid.SkillItems = []*runtimev1.SkillExecutionItemV1{
+		{
+			SkillId:      7,
+			Name:         "Release-Check",
+			Instructions: "Check release notes.",
+			TrustState:   "trusted",
+			AllowedTools: []string{"github/get_issue", "read_file"},
+			RunSettings: &runtimev1.SkillRunSettingsV1{
+				ModelName:            proto.String("gpt-4o-mini"),
+				Temperature:          proto.Float64(0.2),
+				MaxTokens:            proto.Uint32(1024),
+				ReasoningEffort:      proto.String("low"),
+				IgnoreProjectContext: proto.Bool(true),
+			},
+		},
+	}
+	if _, _, err := testInputBundleFactory(t).Build(
+		context.Background(), valid, "room", "message", "chat_predict",
+	); err != nil {
+		t.Fatalf("valid skill_items should pass: %v", err)
+	}
+
+	invalidCases := []struct {
+		name string
+		item *runtimev1.SkillExecutionItemV1
+	}{
+		{
+			name: "too_many_allowed_tools",
+			item: func() *runtimev1.SkillExecutionItemV1 {
+				tools := make([]string, 129)
+				for i := range tools {
+					tools[i] = "github/get_issue"
+				}
+				return &runtimev1.SkillExecutionItemV1{Name: "s", AllowedTools: tools}
+			}(),
+		},
+		{
+			name: "blank_allowed_tool",
+			item: &runtimev1.SkillExecutionItemV1{Name: "s", AllowedTools: []string{"   "}},
+		},
+		{
+			name: "temperature_over_max",
+			item: &runtimev1.SkillExecutionItemV1{
+				Name:        "s",
+				RunSettings: &runtimev1.SkillRunSettingsV1{Temperature: proto.Float64(2.5)},
+			},
+		},
+		{
+			name: "temperature_nan",
+			item: &runtimev1.SkillExecutionItemV1{
+				Name:        "s",
+				RunSettings: &runtimev1.SkillRunSettingsV1{Temperature: proto.Float64(math.NaN())},
+			},
+		},
+		{
+			name: "max_tokens_zero",
+			item: &runtimev1.SkillExecutionItemV1{
+				Name:        "s",
+				RunSettings: &runtimev1.SkillRunSettingsV1{MaxTokens: proto.Uint32(0)},
+			},
+		},
+		{
+			name: "invalid_reasoning_effort",
+			item: &runtimev1.SkillExecutionItemV1{
+				Name:        "s",
+				RunSettings: &runtimev1.SkillRunSettingsV1{ReasoningEffort: proto.String("extreme")},
+			},
+		},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := validAgentInput()
+			in.SkillItems = []*runtimev1.SkillExecutionItemV1{tc.item}
+			_, _, err := testInputBundleFactory(t).Build(
+				context.Background(), in, "room", "message", "chat_predict",
+			)
+			if !errors.Is(err, ErrInvalidAuthoritativeAgentInput) {
+				t.Fatalf("Build(%s) error = %v, want %v", tc.name, err, ErrInvalidAuthoritativeAgentInput)
+			}
+		})
 	}
 }

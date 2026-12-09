@@ -72,7 +72,19 @@ impl PreparationJob {
     #[cfg(feature = "sandbox-supervisor")]
     pub(crate) fn manifest(&self) -> Result<adk_sandbox::workspace::Manifest, InvalidRequest> {
         use adk_sandbox::workspace::{Manifest, ManifestEntry};
-        let runner = if self.revision == 2 {
+        let runner = if self.revision == 3 {
+            if self.language != Language::Python {
+                return Err(InvalidRequest);
+            }
+            serde_json::json!({
+                "argv": [
+                    "/usr/local/bin/python3",
+                    "/opt/elitea-code/prepare_skill_python.py",
+                    "--preparation-job"
+                ],
+                "timeout_seconds": self.timeout_seconds,
+            })
+        } else if self.revision == 2 {
             let argv = match self.language {
                 Language::JavaScript | Language::TypeScript => vec![
                     "/usr/local/bin/deno",
@@ -119,6 +131,43 @@ impl PreparationJob {
                 content: serde_json::to_vec(&runner).map_err(|_| InvalidRequest)?,
             },
         ]))
+    }
+
+    /// Construct an immutable skill-script `CPython` wheel preparation job (`revision == 3`).
+    ///
+    /// # Errors
+    /// Returns `InvalidRequest` for invalid skill manifest JSON, runtime identity, or timeout.
+    pub fn new_skill_python(
+        source: String,
+        preparer_image_digest: String,
+        policy_revision: String,
+        timeout_seconds: u32,
+    ) -> Result<Self, InvalidRequest> {
+        if source.trim().is_empty() || source.len() > 768 * 1024 || source.contains('\0') {
+            return Err(InvalidRequest);
+        }
+        PreparedJob::new(
+            Language::Python,
+            "skill-python-preparation".to_owned(),
+            BTreeMap::new(),
+            preparer_image_digest.clone(),
+            policy_revision.clone(),
+            timeout_seconds,
+        )?;
+        let job = Self {
+            revision: 3,
+            language: Language::Python,
+            source,
+            preparer_image_digest,
+            policy_revision,
+            timeout_seconds,
+            platform: None,
+            execution_image_digest: None,
+            execution_policy_revision: None,
+            packages: None,
+        };
+        job.to_transport()?;
+        Ok(job)
     }
 
     /// Select the immutable preparer image and policy before requesting Main authority.
@@ -239,7 +288,13 @@ impl PreparationJob {
     #[must_use]
     pub fn matches_bundle(&self, bundle: &DependencyBundle) -> bool {
         match (self.platform.as_ref(), bundle.native()) {
-            (None, None) => self.language == Language::Python,
+            (None, None) => {
+                if self.revision == 3 {
+                    bundle.is_skill_wheels()
+                } else {
+                    self.language == Language::Python && !bundle.is_skill_wheels()
+                }
+            }
             (Some(p), Some(b)) => {
                 *p == b.record.platform
                     && self.language == b.record.language
@@ -298,6 +353,12 @@ impl PreparationJob {
             wire.execution_policy_revision,
         ) {
             (1, Language::Python, None, None, None) => Self::new(
+                wire.source,
+                wire.preparer_image_digest,
+                wire.policy_revision,
+                wire.timeout_seconds,
+            ),
+            (3, Language::Python, None, None, None) => Self::new_skill_python(
                 wire.source,
                 wire.preparer_image_digest,
                 wire.policy_revision,

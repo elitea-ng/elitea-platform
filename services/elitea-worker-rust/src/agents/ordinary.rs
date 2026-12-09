@@ -1367,6 +1367,23 @@ impl OrdinaryNativeAgentAssembler {
                 "tools of this turn are counted against their envelope limits"
             );
         }
+        let allowed_tool_ceilings = instruction_plan.active_allowed_tool_ceilings();
+        if !allowed_tool_ceilings.is_empty() {
+            let (kept, dropped);
+            (frozen, kept, dropped) =
+                elitea_agent_runtime::tool_envelope::narrow_toolsets_by_allowed_tools(
+                    frozen,
+                    &allowed_tool_ceilings,
+                    toolkit_kinds,
+                );
+            tracing::info!(
+                event = "agent_skill_allowed_tools_narrowed",
+                kept,
+                dropped,
+                ceilings = allowed_tool_ceilings.len(),
+                "active skill allowed-tools narrowed bound toolsets"
+            );
+        }
         // The hand-off tool is bound after the filter, so an unattended turn
         // can still hand the floor on.
         if let Some(turn_taking) = profile.floor().and_then(|floor| {

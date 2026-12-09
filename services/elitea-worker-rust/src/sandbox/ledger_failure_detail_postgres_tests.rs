@@ -44,6 +44,9 @@ async fn database(with_column: bool) -> IsolatedPostgres {
         migrations.push(include_str!(
             "../../../elitea-main/migrations/agentstate/0015_sandbox_failure_detail.sql"
         ));
+        migrations.push(include_str!(
+            "../../../elitea-main/migrations/agentstate/0018_sandbox_skill_outputs.sql"
+        ));
     }
     for source in migrations {
         sqlx::raw_sql(source).execute(&database.pool).await.unwrap();
@@ -165,4 +168,64 @@ async fn postgres_schema_without_the_column_still_finishes_and_reads_failures() 
     assert_eq!(record.phase, Phase::Failed);
     assert_eq!(record.failure_code.as_deref(), Some("sandbox.code_failed"));
     assert_eq!(record.failure_detail, None);
+}
+
+#[tokio::test]
+#[ignore = "requires explicit disposable loopback PG18 administrator and required-mode flag"]
+async fn postgres_skill_outputs_stage_fence_read_and_tamper_detection() {
+    use crate::sandbox::skill_script::{
+        compute_output_manifest_sha256, inspect_single_output_bytes,
+    };
+
+    let db = database(true).await;
+    let ledger = JobLedger::new(db.pool.clone());
+    let (scope, lease) = dispatched(&ledger, 11).await;
+
+    let entry = inspect_single_output_bytes("reports/out.csv", b"col\n42\n".to_vec()).unwrap();
+    let manifest = compute_output_manifest_sha256(std::slice::from_ref(&entry.file)).unwrap();
+
+    // Stale lease epoch fails closed with Fenced.
+    let mut stale_lease = lease.clone();
+    stale_lease.epoch += 1;
+    assert!(matches!(
+        ledger
+            .stage_skill_outputs(&stale_lease, &manifest, std::slice::from_ref(&entry))
+            .await,
+        Err(LedgerError::Fenced)
+    ));
+
+    // Active lease stages verified bytes before Phase::Completed.
+    ledger
+        .stage_skill_outputs(&lease, &manifest, std::slice::from_ref(&entry))
+        .await
+        .unwrap();
+    ledger
+        .finish_with_detail(
+            &lease,
+            Phase::Completed,
+            Some("{\"status\":\"completed\"}"),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+
+    // Another replica with no local disk cache reads and verifies outputs from PG.
+    let replica_b = JobLedger::new(db.pool.clone());
+    let (loaded_manifest, files) = replica_b.read_skill_outputs(&scope).await.unwrap().unwrap();
+    assert_eq!(loaded_manifest, manifest);
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].0.path, "reports/out.csv");
+    assert_eq!(files[0].1, b"col\n42\n");
+
+    // DB content tamper fails closed on SHA-256 verification.
+    sqlx::query("UPDATE elitea_runtime.sandbox_skill_outputs SET content = $1")
+        .bind(b"tampered".as_slice())
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        replica_b.read_skill_outputs(&scope).await,
+        Err(LedgerError::Invalid)
+    ));
 }

@@ -91,3 +91,53 @@ fn pool_protocol_and_row_errors_never_invent_a_schema_sqlstate() {
         assert_eq!(error.to_string(), "sandbox job persistence failed");
     }
 }
+
+#[tokio::test]
+async fn stage_skill_outputs_rejects_bad_manifest_or_path_before_db_tx() {
+    use super::{JobLease, JobLedger, JobScope, Phase};
+    use crate::sandbox::skill_script::{
+        InspectedOutputEntry, compute_output_manifest_sha256, inspect_single_output_bytes,
+    };
+
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_lazy("postgres://user:pass@127.0.0.1:5432/elitea_test")
+        .expect("lazy pool");
+    let ledger = JobLedger::new(pool);
+    let scope = JobScope::new("tenant-1".into(), 7, [1_u8; 32], [2_u8; 32]).unwrap();
+    let lease = JobLease {
+        scope,
+        owner: "worker-a".into(),
+        epoch: 1,
+        observed_phase: Phase::Dispatched,
+    };
+    let entry = inspect_single_output_bytes("reports/summary.csv", b"a,b\n1,2\n".to_vec()).unwrap();
+    let real_manifest = compute_output_manifest_sha256(std::slice::from_ref(&entry.file)).unwrap();
+
+    // Manifest digest mismatch fails closed before beginning a transaction.
+    let wrong_manifest = "f".repeat(64);
+    assert_ne!(wrong_manifest, real_manifest);
+    assert!(matches!(
+        ledger
+            .stage_skill_outputs(&lease, &wrong_manifest, std::slice::from_ref(&entry))
+            .await,
+        Err(LedgerError::Invalid)
+    ));
+
+    // Traversal path fails closed before beginning a transaction.
+    let mut bad_entry: InspectedOutputEntry = entry.clone();
+    bad_entry.file.path = "../escape.csv".into();
+    assert!(matches!(
+        ledger
+            .stage_skill_outputs(&lease, &real_manifest, &[bad_entry])
+            .await,
+        Err(LedgerError::Invalid)
+    ));
+
+    // Migration 0018 declares durable table + foreign key cascade to sandbox_jobs.
+    let sql =
+        include_str!("../../../elitea-main/migrations/agentstate/0018_sandbox_skill_outputs.sql");
+    assert!(sql.contains("sandbox_skill_outputs"));
+    assert!(sql.contains("output_manifest_sha256"));
+    assert!(sql.contains("ON DELETE CASCADE"));
+}

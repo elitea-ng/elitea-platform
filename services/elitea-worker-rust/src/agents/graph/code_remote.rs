@@ -360,7 +360,24 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
             ));
         }
 
-        let (job, chunked_hydration) = build_skill_script_job(&invocation, profile)?;
+        let mut effective_invocation = invocation;
+        let bundle = if skill_requires_wheel_preparation(&effective_invocation.skill_files) {
+            let prepared_bundle = prepare_skill_python_dependencies(
+                &self.control,
+                &self.authority,
+                &self.journal,
+                profile,
+                &effective_invocation,
+            )
+            .await?;
+            effective_invocation.spec.dependency_bundle_sha256 =
+                Some(prepared_bundle.root().to_owned());
+            Some(prepared_bundle)
+        } else {
+            None
+        };
+
+        let (job, chunked_hydration) = build_skill_script_job(&effective_invocation, profile)?;
         let scope = self
             .authority
             .dispatch_scope()
@@ -371,7 +388,7 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
         self.journal
             .register(
                 &scope,
-                &invocation.activation_key,
+                &effective_invocation.activation_key,
                 &digest,
                 profile.client.audience(),
             )
@@ -384,10 +401,11 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
             &self.journal,
             profile,
             &scope,
-            &invocation.activation_key,
+            &effective_invocation.activation_key,
             digest,
             &job,
-            chunked_hydration.then_some(&invocation),
+            bundle.as_ref(),
+            chunked_hydration.then_some(&effective_invocation),
         )
         .await
     }
@@ -400,22 +418,20 @@ pub(super) fn effective_skill_script_timeout_seconds(requested: u32, profile_lim
     )
 }
 
-pub(super) fn build_skill_script_job(
+fn build_skill_script_input(
     invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
-    profile: &CodeRuntimeProfile,
-) -> Result<(PreparedJob, bool), crate::agents::skills_runtime::SkillScriptExecError> {
+    effective_spec: &crate::sandbox::skill_script::SkillScriptSpec,
+) -> Result<
+    (BTreeMap<String, serde_json::Value>, bool),
+    crate::agents::skills_runtime::SkillScriptExecError,
+> {
     use crate::agents::skills_runtime::SkillScriptExecError;
     use base64::Engine as _;
-    let mut effective_spec = invocation.spec.clone();
-    effective_spec.timeout_seconds = effective_skill_script_timeout_seconds(
-        invocation.spec.timeout_seconds,
-        profile.timeout_seconds,
-    );
-    let launcher = format!("# elitea-skill-script:{}\n", effective_spec.script_path);
+
     let mut input = BTreeMap::new();
     input.insert(
         "skill_script_spec".to_owned(),
-        serde_json::to_value(&effective_spec)
+        serde_json::to_value(effective_spec)
             .map_err(|_| SkillScriptExecError::Rejected("invalid_spec".to_owned()))?,
     );
     input.insert(
@@ -489,8 +505,22 @@ pub(super) fn build_skill_script_job(
             serde_json::Value::Object(input_b64),
         );
     }
+    Ok((input, chunked_hydration))
+}
 
-    let prepared = PreparedJob::new(
+pub(super) fn build_skill_script_job(
+    invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
+    profile: &CodeRuntimeProfile,
+) -> Result<(PreparedJob, bool), crate::agents::skills_runtime::SkillScriptExecError> {
+    use crate::agents::skills_runtime::SkillScriptExecError;
+    let mut effective_spec = invocation.spec.clone();
+    effective_spec.timeout_seconds = effective_skill_script_timeout_seconds(
+        invocation.spec.timeout_seconds,
+        profile.timeout_seconds,
+    );
+    let launcher = format!("# elitea-skill-script:{}\n", effective_spec.script_path);
+    let (input, chunked_hydration) = build_skill_script_input(invocation, &effective_spec)?;
+    let base = PreparedJob::new(
         Language::Python,
         launcher,
         input,
@@ -498,9 +528,478 @@ pub(super) fn build_skill_script_job(
         profile.policy_revision.clone(),
         effective_spec.timeout_seconds,
     )
-    .and_then(|base| base.with_skill_script(effective_spec))
     .map_err(|_| SkillScriptExecError::Rejected("invalid_prepared_skill_job".to_owned()))?;
+    let base = if let Some(bundle_sha) = &effective_spec.dependency_bundle_sha256 {
+        base.with_python_dependency_bundle(bundle_sha.clone())
+            .map_err(|_| SkillScriptExecError::Rejected("invalid_skill_wheels_bundle".to_owned()))?
+    } else {
+        base
+    };
+    let prepared = base
+        .with_skill_script(effective_spec)
+        .map_err(|_| SkillScriptExecError::Rejected("invalid_prepared_skill_job".to_owned()))?;
     Ok((prepared, chunked_hydration))
+}
+
+fn has_py_extension(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("py"))
+}
+
+/// Conservatively determine whether a frozen skill package needs isolated wheel preparation.
+/// Never executes any skill code: inspects only manifest file presence and static import tokens.
+pub(super) fn skill_requires_wheel_preparation(
+    skill_files: &[crate::agents::skills_runtime::HydratedSkillFile],
+) -> bool {
+    let mut local_stems = std::collections::BTreeSet::new();
+    for file in skill_files {
+        if let Some(sub) = file.path.strip_prefix("scripts/") {
+            let mut parts = sub.split('/');
+            if let Some(first) = parts.next() {
+                if parts.next().is_none() && has_py_extension(first) {
+                    let stem = &first[..first.len() - 3];
+                    if !stem.is_empty() && stem != "__init__" {
+                        local_stems.insert(stem.to_owned());
+                    }
+                } else if sub.ends_with("/__init__.py") {
+                    local_stems.insert(first.to_owned());
+                }
+            }
+        }
+    }
+    for file in skill_files {
+        if file.path == "requirements.txt" || file.path == "pyproject.toml" {
+            if !file.bytes.iter().all(u8::is_ascii_whitespace) {
+                return true;
+            }
+            continue;
+        }
+        if file.path.starts_with("scripts/")
+            && has_py_extension(&file.path)
+            && let Ok(text) = std::str::from_utf8(&file.bytes)
+        {
+            if text.contains("# /// script") {
+                return true;
+            }
+            for raw_line in text.lines() {
+                let line = raw_line.trim_start();
+                if let Some(rest) = line.strip_prefix("import ") {
+                    for part in rest.split(',') {
+                        let root = part
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or("")
+                            .split('.')
+                            .next()
+                            .unwrap_or("");
+                        if is_potential_third_party_import(root, &local_stems) {
+                            return true;
+                        }
+                    }
+                } else if let Some(rest) = line.strip_prefix("from ")
+                    && !rest.starts_with('.')
+                {
+                    let root = rest
+                        .split_whitespace()
+                        .next()
+                        .unwrap_or("")
+                        .split('.')
+                        .next()
+                        .unwrap_or("");
+                    if is_potential_third_party_import(root, &local_stems) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn is_potential_third_party_import(
+    root: &str,
+    local_stems: &std::collections::BTreeSet<String>,
+) -> bool {
+    const STDLIB: &[&str] = &[
+        "__future__",
+        "abc",
+        "argparse",
+        "array",
+        "ast",
+        "asyncio",
+        "base64",
+        "binascii",
+        "bisect",
+        "builtins",
+        "calendar",
+        "cmath",
+        "collections",
+        "concurrent",
+        "configparser",
+        "contextlib",
+        "copy",
+        "csv",
+        "dataclasses",
+        "datetime",
+        "decimal",
+        "difflib",
+        "email",
+        "enum",
+        "errno",
+        "fnmatch",
+        "fractions",
+        "functools",
+        "gc",
+        "getopt",
+        "getpass",
+        "glob",
+        "gzip",
+        "hashlib",
+        "heapq",
+        "hmac",
+        "html",
+        "http",
+        "importlib",
+        "inspect",
+        "io",
+        "ipaddress",
+        "itertools",
+        "json",
+        "keyword",
+        "logging",
+        "lzma",
+        "math",
+        "mimetypes",
+        "multiprocessing",
+        "numbers",
+        "operator",
+        "os",
+        "pathlib",
+        "pickle",
+        "platform",
+        "pprint",
+        "queue",
+        "random",
+        "re",
+        "secrets",
+        "shlex",
+        "shutil",
+        "signal",
+        "socket",
+        "sqlite3",
+        "ssl",
+        "stat",
+        "statistics",
+        "string",
+        "struct",
+        "subprocess",
+        "sys",
+        "tarfile",
+        "tempfile",
+        "textwrap",
+        "threading",
+        "time",
+        "timeit",
+        "tomllib",
+        "traceback",
+        "types",
+        "typing",
+        "unicodedata",
+        "unittest",
+        "urllib",
+        "uuid",
+        "warnings",
+        "weakref",
+        "xml",
+        "zipfile",
+        "zlib",
+    ];
+    !root.is_empty()
+        && !local_stems.contains(root)
+        && root.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        && !STDLIB.contains(&root)
+}
+
+fn build_skill_preparation_source_json(
+    script_path: &str,
+    skill_files: &[crate::agents::skills_runtime::HydratedSkillFile],
+) -> Result<String, crate::agents::skills_runtime::SkillScriptExecError> {
+    use crate::agents::skills_runtime::SkillScriptExecError;
+    let mut files = serde_json::Map::new();
+    for file in skill_files {
+        let relevant = file.path == "requirements.txt"
+            || file.path == "pyproject.toml"
+            || (file.path.starts_with("scripts/") && has_py_extension(&file.path));
+        if !relevant {
+            continue;
+        }
+        let text = std::str::from_utf8(&file.bytes).map_err(|_| {
+            SkillScriptExecError::Rejected(
+                "Skill Python manifest/script is not valid UTF-8.".to_owned(),
+            )
+        })?;
+        if text.contains('\0') || text.len() > 256 * 1024 {
+            return Err(SkillScriptExecError::Rejected(
+                "Skill Python manifest/script exceeds 256 KiB or contains NUL.".to_owned(),
+            ));
+        }
+        files.insert(
+            file.path.clone(),
+            serde_json::Value::String(text.to_owned()),
+        );
+    }
+    let json = serde_json::to_string(&serde_json::json!({
+        "script_path": script_path,
+        "files": files,
+    }))
+    .map_err(|_| SkillScriptExecError::Rejected("invalid_skill_prep_source".to_owned()))?;
+    if json.len() > 768 * 1024 {
+        return Err(SkillScriptExecError::Rejected(
+            "Skill Python manifests exceed 768 KiB preparation budget.".to_owned(),
+        ));
+    }
+    Ok(json)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn step_skill_wheel_publication(
+    control: &AgentControlClient<TonicControlRpc>,
+    authority: &ClaimBoundSandboxAuthority,
+    journal: &crate::sandbox::dispatch::DispatchJournal,
+    scope: &crate::sandbox::dispatch::DispatchScope,
+    activation: &[u8; 32],
+    digest: [u8; 32],
+    prep_client: &SandboxClient,
+    job: &crate::sandbox::preparation::PreparationJob,
+    recorded: &crate::sandbox::dependency_bundle::DependencyBundle,
+    index: &mut usize,
+    deadline: tokio::time::Instant,
+) -> Result<(bool, bool), crate::agents::skills_runtime::SkillScriptExecError> {
+    use crate::agents::skills_runtime::SkillScriptExecError;
+    use crate::sandbox::client::PublicationOutcome;
+
+    let attempt = control.publish_sandbox_dependencies(
+        prep_client,
+        authority,
+        activation,
+        job,
+        recorded,
+        *index,
+    );
+    match tokio::time::timeout_at(deadline, attempt)
+        .await
+        .map_err(|_| SkillScriptExecError::Uncertain("preparation_timeout".to_owned()))?
+    {
+        Ok(PublicationOutcome::Completed) => {
+            journal
+                .resolve(scope, activation, &digest, prep_client.audience())
+                .await
+                .map_err(|err| SkillScriptExecError::Unavailable(err.to_string()))?;
+            Ok((true, false))
+        }
+        Ok(PublicationOutcome::Pending) => {
+            let mut wait = true;
+            if *index < recorded.file_count() {
+                *index += 1;
+                wait = false;
+            }
+            Ok((false, wait))
+        }
+        Ok(PublicationOutcome::Failed { code }) => {
+            let _ = journal
+                .resolve(scope, activation, &digest, prep_client.audience())
+                .await;
+            Err(SkillScriptExecError::Failed {
+                code,
+                detail: Some("Skill Python dependency wheel preparation failed.".to_owned()),
+            })
+        }
+        Ok(PublicationOutcome::Cancelled) => {
+            let _ = journal
+                .resolve(scope, activation, &digest, prep_client.audience())
+                .await;
+            Err(SkillScriptExecError::Cancelled)
+        }
+        Ok(PublicationOutcome::Uncertain { code }) => Err(SkillScriptExecError::Uncertain(code)),
+        Err(err) if preparation::retryable(&err) => Ok((false, true)),
+        Err(err) => Err(SkillScriptExecError::Rejected(err.to_string())),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn step_skill_wheel_preparation(
+    control: &AgentControlClient<TonicControlRpc>,
+    authority: &ClaimBoundSandboxAuthority,
+    journal: &crate::sandbox::dispatch::DispatchJournal,
+    scope: &crate::sandbox::dispatch::DispatchScope,
+    activation: &[u8; 32],
+    digest: [u8; 32],
+    prep_timeout_seconds: u32,
+    prep_client: &SandboxClient,
+    job: &crate::sandbox::preparation::PreparationJob,
+    deadline: &mut tokio::time::Instant,
+) -> Result<
+    (
+        Option<crate::sandbox::dependency_bundle::DependencyBundle>,
+        bool,
+        bool,
+    ),
+    crate::agents::skills_runtime::SkillScriptExecError,
+> {
+    use crate::agents::skills_runtime::SkillScriptExecError;
+    use crate::sandbox::client::PreparationOutcome;
+
+    let attempt = control.prepare_sandbox_dependencies(prep_client, authority, activation, job);
+    match tokio::time::timeout_at(*deadline, attempt)
+        .await
+        .map_err(|_| SkillScriptExecError::Uncertain("preparation_timeout".to_owned()))?
+    {
+        Ok(PreparationOutcome::Completed(recorded)) => {
+            journal
+                .resolve(scope, activation, &digest, prep_client.audience())
+                .await
+                .map_err(|err| SkillScriptExecError::Unavailable(err.to_string()))?;
+            if !job.matches_bundle(&recorded) {
+                return Err(SkillScriptExecError::Rejected(
+                    "Skill wheel bundle failed verification.".to_owned(),
+                ));
+            }
+            Ok((Some(recorded), true, false))
+        }
+        Ok(PreparationOutcome::Pending(recorded)) => {
+            let wait = recorded.is_none();
+            if recorded.is_some() {
+                *deadline = observation_deadline(prep_timeout_seconds);
+            }
+            if recorded.as_ref().is_some_and(|v| !job.matches_bundle(v)) {
+                return Err(SkillScriptExecError::Rejected(
+                    "Skill wheel bundle failed verification.".to_owned(),
+                ));
+            }
+            Ok((recorded, false, wait))
+        }
+        Ok(PreparationOutcome::Failed { code }) => {
+            let _ = journal
+                .resolve(scope, activation, &digest, prep_client.audience())
+                .await;
+            Err(SkillScriptExecError::Failed {
+                code,
+                detail: Some("Skill Python dependency wheel preparation failed.".to_owned()),
+            })
+        }
+        Ok(PreparationOutcome::Cancelled) => {
+            let _ = journal
+                .resolve(scope, activation, &digest, prep_client.audience())
+                .await;
+            Err(SkillScriptExecError::Cancelled)
+        }
+        Ok(PreparationOutcome::Uncertain { code }) => Err(SkillScriptExecError::Uncertain(code)),
+        Err(err) if preparation::retryable(&err) => Ok((None, false, true)),
+        Err(err) => Err(SkillScriptExecError::Rejected(err.to_string())),
+    }
+}
+
+async fn prepare_skill_python_dependencies(
+    control: &AgentControlClient<TonicControlRpc>,
+    authority: &ClaimBoundSandboxAuthority,
+    journal: &crate::sandbox::dispatch::DispatchJournal,
+    profile: &CodeRuntimeProfile,
+    invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
+) -> Result<
+    crate::sandbox::dependency_bundle::DependencyBundle,
+    crate::agents::skills_runtime::SkillScriptExecError,
+> {
+    use crate::agents::skills_runtime::SkillScriptExecError;
+    use crate::sandbox::preparation::{PreparationJob, preparation_activation};
+
+    let (Some(prep_cfg), Some(prep_client)) = (&profile.preparation, &profile.preparation_client)
+    else {
+        return Err(SkillScriptExecError::Unavailable(
+            "Skill requires Python wheel preparation, but no preparation sandbox is configured."
+                .to_owned(),
+        ));
+    };
+    let source =
+        build_skill_preparation_source_json(&invocation.spec.script_path, &invocation.skill_files)?;
+    let job = PreparationJob::new_skill_python(
+        source,
+        prep_cfg.image_digest.clone(),
+        prep_cfg.policy_revision.clone(),
+        prep_cfg.timeout_seconds,
+    )
+    .map_err(|_| SkillScriptExecError::Rejected("invalid_skill_preparation_job".to_owned()))?;
+    let digest = job.fingerprint().map_err(|_| {
+        SkillScriptExecError::Rejected("invalid_skill_preparation_digest".to_owned())
+    })?;
+    let scope = authority
+        .dispatch_scope()
+        .map_err(|err| SkillScriptExecError::Rejected(err.to_string()))?;
+    let activation = preparation_activation(&invocation.activation_key);
+    journal
+        .register(&scope, &activation, &digest, prep_client.audience())
+        .await
+        .map_err(|err| SkillScriptExecError::Unavailable(err.to_string()))?;
+
+    let mut deadline = observation_deadline(prep_cfg.timeout_seconds);
+    let mut bundle: Option<crate::sandbox::dependency_bundle::DependencyBundle> = None;
+    let mut index = 0;
+    loop {
+        let wait = if let Some(recorded) = &bundle {
+            let (done, should_wait) = step_skill_wheel_publication(
+                control,
+                authority,
+                journal,
+                &scope,
+                &activation,
+                digest,
+                prep_client,
+                &job,
+                recorded,
+                &mut index,
+                deadline,
+            )
+            .await?;
+            if done {
+                return bundle.ok_or_else(|| {
+                    SkillScriptExecError::Uncertain("preparation_bundle_missing".to_owned())
+                });
+            }
+            should_wait
+        } else {
+            let (next_bundle, completed, should_wait) = step_skill_wheel_preparation(
+                control,
+                authority,
+                journal,
+                &scope,
+                &activation,
+                digest,
+                prep_cfg.timeout_seconds,
+                prep_client,
+                &job,
+                &mut deadline,
+            )
+            .await?;
+            if completed {
+                return next_bundle.ok_or_else(|| {
+                    SkillScriptExecError::Uncertain("preparation_bundle_missing".to_owned())
+                });
+            }
+            bundle = next_bundle;
+            should_wait
+        };
+        if tokio::time::Instant::now() >= deadline {
+            return Err(SkillScriptExecError::Uncertain(
+                "preparation_timeout".to_owned(),
+            ));
+        }
+        if wait {
+            tokio::time::sleep_until(
+                (tokio::time::Instant::now() + code_timing::CODE_RECONCILE_INTERVAL).min(deadline),
+            )
+            .await;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -513,6 +1012,7 @@ async fn poll_skill_script_execution(
     activation_key: &[u8; 32],
     digest: [u8; 32],
     job: &PreparedJob,
+    bundle: Option<&crate::sandbox::dependency_bundle::DependencyBundle>,
     mut pending_hydration: Option<&crate::agents::skills_runtime::SkillScriptInvocation>,
 ) -> Result<
     crate::agents::skills_runtime::SkillScriptExecutorOutcome,
@@ -539,8 +1039,13 @@ async fn poll_skill_script_execution(
             }
         }
 
-        let attempt =
-            control.submit_skill_script_job(&profile.client, authority, activation_key, job);
+        let attempt = control.submit_skill_script_job(
+            &profile.client,
+            authority,
+            activation_key,
+            job,
+            bundle,
+        );
         let outcome = tokio::time::timeout_at(deadline, attempt)
             .await
             .map_err(|_| SkillScriptExecError::Uncertain("deadline_exceeded".to_owned()))?;
@@ -1701,3 +2206,87 @@ mod workspace_remote;
 #[cfg(test)]
 #[path = "code_platform_startup_tests.rs"]
 mod platform_startup_tests;
+
+#[cfg(test)]
+mod skill_wheels_tests {
+    use super::*;
+    use crate::agents::skills_runtime::HydratedSkillFile;
+    use crate::sandbox::preparation::PreparationJob;
+
+    #[test]
+    fn skill_requires_wheel_preparation_distinguishes_stdlib_local_and_third_party() {
+        let stdlib_only = vec![
+            HydratedSkillFile {
+                path: "scripts/local_helper.py".into(),
+                sha256: "a".repeat(64),
+                bytes: b"X = 1\n".to_vec(),
+            },
+            HydratedSkillFile {
+                path: "scripts/run.py".into(),
+                sha256: "b".repeat(64),
+                bytes: b"import json, sys\nfrom pathlib import Path\nimport local_helper\nfrom .local_helper import X\n".to_vec(),
+            },
+        ];
+        assert!(!skill_requires_wheel_preparation(&stdlib_only));
+
+        let with_yaml = vec![HydratedSkillFile {
+            path: "scripts/run.py".into(),
+            sha256: "c".repeat(64),
+            bytes: b"import yaml\n".to_vec(),
+        }];
+        assert!(skill_requires_wheel_preparation(&with_yaml));
+
+        let with_reqs = vec![HydratedSkillFile {
+            path: "requirements.txt".into(),
+            sha256: "d".repeat(64),
+            bytes: b"requests>=2.31\n".to_vec(),
+        }];
+        assert!(skill_requires_wheel_preparation(&with_reqs));
+
+        let with_pep723 = vec![HydratedSkillFile {
+            path: "scripts/run.py".into(),
+            sha256: "e".repeat(64),
+            bytes: b"# /// script\n# dependencies = [\"httpx\"]\n# ///\n".to_vec(),
+        }];
+        assert!(skill_requires_wheel_preparation(&with_pep723));
+    }
+
+    #[test]
+    fn preparation_job_skill_python_round_trips_and_selects_cpython_preparer() {
+        let digest = format!("sha256:{}", "a".repeat(64));
+        let source =
+            r#"{"script_path":"scripts/run.py","files":{"scripts/run.py":"import yaml\n"}}"#
+                .to_owned();
+        let job =
+            PreparationJob::new_skill_python(source.clone(), digest, "rev1".into(), 60).unwrap();
+        let wire = job.to_transport().unwrap();
+        let decoded = PreparationJob::from_transport(&wire).unwrap();
+        assert_eq!(decoded.fingerprint().unwrap(), job.fingerprint().unwrap());
+
+        #[cfg(feature = "sandbox-supervisor")]
+        {
+            let manifest = decoded.manifest().unwrap();
+            let job_entry = manifest
+                .entries
+                .iter()
+                .find_map(|e| match e {
+                    adk_sandbox::workspace::ManifestEntry::File { path, content }
+                        if path == ".elitea-job.json" =>
+                    {
+                        Some(content)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            let parsed: serde_json::Value = serde_json::from_slice(job_entry).unwrap();
+            assert_eq!(
+                parsed["argv"],
+                serde_json::json!([
+                    "/usr/local/bin/python3",
+                    "/opt/elitea-code/prepare_skill_python.py",
+                    "--preparation-job"
+                ])
+            );
+        }
+    }
+}

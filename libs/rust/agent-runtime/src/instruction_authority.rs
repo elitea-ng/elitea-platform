@@ -31,6 +31,26 @@ const MAX_SOURCES: usize = 128;
 const MAX_CONTENT_BYTES: usize = 256 * 1024;
 const MAX_TOTAL_BYTES: usize = 1024 * 1024;
 const MAX_SKILL_FILES: usize = 256;
+const MAX_ALLOWED_TOOLS: usize = 128;
+
+/// Frozen skill `run_settings` validated at admission.
+/// Only honored from trusted (`!untrusted`) active skills.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SkillRunSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_project_context: Option<bool>,
+}
+
+impl Eq for SkillRunSettings {}
 
 /// One frozen file entry inside a skill version package manifest.
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -56,6 +76,8 @@ pub struct ResolvedSkillSnapshot {
     pub argument_hint: Option<String>,
     pub manifest_sha256: Option<String>,
     pub files_manifest: Vec<SkillFileManifestEntry>,
+    pub allowed_tools: Vec<String>,
+    pub run_settings: Option<SkillRunSettings>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -96,6 +118,10 @@ struct Snapshot {
     disable_model_invocation: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     argument_hint: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    allowed_tools: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    run_settings: Option<SkillRunSettings>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -167,7 +193,9 @@ impl InstructionPlan {
             let id = plan.resolve_skill(value)?;
             plan.active.insert(id);
         }
-        if let Some(context) = &request.payload.project_context {
+        if let Some(context) = &request.payload.project_context
+            && !plan.ignores_project_context()
+        {
             plan.add_project_context(context)?;
         }
         Ok(plan)
@@ -233,6 +261,8 @@ impl InstructionPlan {
             files_manifest: Vec::new(),
             disable_model_invocation: false,
             argument_hint: None,
+            allowed_tools: Vec::new(),
+            run_settings: None,
         };
         snapshot.validate().map_err(|_| invalid())?;
         if context.activation_description.is_empty() {
@@ -296,6 +326,12 @@ impl InstructionPlan {
                     }
                     if existing.argument_hint.is_none() {
                         existing.argument_hint.clone_from(&snapshot.argument_hint);
+                    }
+                    if existing.allowed_tools.is_empty() && !snapshot.allowed_tools.is_empty() {
+                        existing.allowed_tools.clone_from(&snapshot.allowed_tools);
+                    }
+                    if existing.run_settings.is_none() && snapshot.run_settings.is_some() {
+                        existing.run_settings.clone_from(&snapshot.run_settings);
                     }
                 }
             } else {
@@ -369,6 +405,66 @@ impl InstructionPlan {
             .filter(|source| source.kind == "skill")
             .map(Snapshot::resolved)
             .collect()
+    }
+
+    /// Per-skill `allowed-tools` ceilings for skills currently active in this turn.
+    #[must_use]
+    pub fn active_allowed_tool_ceilings(&self) -> Vec<Vec<String>> {
+        self.catalog
+            .values()
+            .filter(|source| {
+                source.kind == "skill"
+                    && self.active.contains(&source.id)
+                    && !source.allowed_tools.is_empty()
+            })
+            .map(|source| source.allowed_tools.clone())
+            .collect()
+    }
+
+    /// Merged `run_settings` from active trusted (`!untrusted`) skills.
+    /// Untrusted skills are always excluded so foreign content cannot widen or
+    /// alter model execution or suppress project context.
+    #[must_use]
+    pub fn trusted_active_run_settings(&self) -> Option<SkillRunSettings> {
+        let mut merged = SkillRunSettings::default();
+        let mut any = false;
+        for source in self.catalog.values() {
+            if source.kind != "skill" || source.untrusted || !self.active.contains(&source.id) {
+                continue;
+            }
+            let Some(rs) = &source.run_settings else {
+                continue;
+            };
+            any = true;
+            if merged.model_name.is_none() {
+                merged.model_name.clone_from(&rs.model_name);
+            }
+            if merged.temperature.is_none() {
+                merged.temperature = rs.temperature;
+            }
+            if let Some(max_tokens) = rs.max_tokens {
+                merged.max_tokens = Some(match merged.max_tokens {
+                    Some(existing) => existing.min(max_tokens),
+                    None => max_tokens,
+                });
+            }
+            if merged.reasoning_effort.is_none() {
+                merged.reasoning_effort.clone_from(&rs.reasoning_effort);
+            }
+            if rs.ignore_project_context == Some(true) {
+                merged.ignore_project_context = Some(true);
+            } else if merged.ignore_project_context.is_none() {
+                merged.ignore_project_context = rs.ignore_project_context;
+            }
+        }
+        any.then_some(merged)
+    }
+
+    /// True when an active trusted skill suppresses `project_context`.
+    #[must_use]
+    pub fn ignores_project_context(&self) -> bool {
+        self.trusted_active_run_settings()
+            .is_some_and(|rs| rs.ignore_project_context == Some(true))
     }
 
     /// Look up one admitted skill by catalog id or exact/case-insensitive name.
@@ -569,6 +665,8 @@ impl Snapshot {
             argument_hint: self.argument_hint.clone(),
             manifest_sha256: self.manifest_sha256.clone(),
             files_manifest: self.files_manifest.clone(),
+            allowed_tools: self.allowed_tools.clone(),
+            run_settings: self.run_settings.clone(),
         }
     }
     fn has_scripts(&self) -> bool {
@@ -602,6 +700,14 @@ impl Snapshot {
                 .argument_hint
                 .as_deref()
                 .is_some_and(|hint| hint.len() > 256 || hint.contains('\0'))
+            || self.allowed_tools.len() > MAX_ALLOWED_TOOLS
+            || self.allowed_tools.iter().any(|tool| {
+                tool.trim().is_empty() || tool.len() > 256 || tool.chars().any(char::is_control)
+            })
+            || self
+                .run_settings
+                .as_ref()
+                .is_some_and(|rs| !valid_skill_run_settings(rs))
             || !self.files_manifest.iter().all(valid_skill_manifest_entry)
         {
             return Err(corrupt());
@@ -1010,20 +1116,10 @@ pub fn valid_state_delta(delta: &std::collections::HashMap<String, Value>) -> bo
 /// [`InstructionPlan::admit`] reads every skill: `id`, `name`,
 /// `instructions`, `revision` and `scope` present, each within its bound,
 /// and `revision` the digest ([`content_digest`]) of the instructions.
-fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
-    let object = skill.as_object().ok_or_else(invalid)?;
-    // ADR-0058 E1.18a: a malformed author mark refuses the snapshot like any
-    // other malformed field. The marks are kept only on an untrusted
-    // snapshot, the only one the model reads in an envelope.
-    let marks = crate::untrusted::AuthorMarks::from_object(object).map_err(|_| invalid())?;
-    let text = |key: &str| {
-        object
-            .get(key)
-            .and_then(Value::as_str)
-            .ok_or_else(invalid)
-            .map(str::to_owned)
-    };
-    let files_manifest = object
+fn parse_skill_files_manifest(
+    object: &serde_json::Map<String, Value>,
+) -> Result<Vec<SkillFileManifestEntry>, NativeAgentAssemblyError> {
+    object
         .get("files_manifest")
         .and_then(Value::as_array)
         .map(|entries| {
@@ -1058,8 +1154,37 @@ fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
                 })
                 .collect::<Result<Vec<_>, _>>()
         })
-        .transpose()?
-        .unwrap_or_default();
+        .transpose()
+        .map(Option::unwrap_or_default)
+}
+
+fn parse_skill_allowed_tools(
+    object: &serde_json::Map<String, Value>,
+) -> Result<Vec<String>, NativeAgentAssemblyError> {
+    match object.get("allowed_tools") {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|entry| entry.as_str().map(str::to_owned).ok_or_else(invalid))
+            .collect(),
+        Some(_) => Err(invalid()),
+    }
+}
+
+fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
+    let object = skill.as_object().ok_or_else(invalid)?;
+    // ADR-0058 E1.18a: a malformed author mark refuses the snapshot like any
+    // other malformed field. The marks are kept only on an untrusted
+    // snapshot, the only one the model reads in an envelope.
+    let marks = crate::untrusted::AuthorMarks::from_object(object).map_err(|_| invalid())?;
+    let text = |key: &str| {
+        object
+            .get(key)
+            .and_then(Value::as_str)
+            .ok_or_else(invalid)
+            .map(str::to_owned)
+    };
+    let files_manifest = parse_skill_files_manifest(object)?;
     let untrusted = match object.get("trust") {
         Some(value) => value.as_str() != Some("trusted"),
         None => {
@@ -1072,6 +1197,11 @@ fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
         marks
     } else {
         crate::untrusted::AuthorMarks::default()
+    };
+    let allowed_tools = parse_skill_allowed_tools(object)?;
+    let run_settings = match object.get("run_settings") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(serde_json::from_value(value.clone()).map_err(|_| invalid())?),
     };
     let snapshot = Snapshot {
         id: text("id")?,
@@ -1107,6 +1237,8 @@ fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
             .map(str::to_owned),
+        allowed_tools,
+        run_settings,
     };
     snapshot.validate().map_err(|_| invalid())?;
     Ok(snapshot)
@@ -1130,6 +1262,36 @@ fn is_lower_hex_sha256(value: &str) -> bool {
         && value
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn valid_skill_run_settings(rs: &SkillRunSettings) -> bool {
+    if let Some(model_name) = rs.model_name.as_deref()
+        && (model_name.trim().is_empty()
+            || model_name.len() > 256
+            || model_name.chars().any(char::is_control))
+    {
+        return false;
+    }
+    if let Some(temp) = rs.temperature
+        && (!temp.is_finite() || !(0.0..=2.0).contains(&temp))
+    {
+        return false;
+    }
+    if let Some(max_tokens) = rs.max_tokens
+        && (max_tokens == 0 || max_tokens > 1_000_000)
+    {
+        return false;
+    }
+    if let Some(effort) = rs.reasoning_effort.as_deref() {
+        let normalized = effort.trim().to_ascii_lowercase();
+        if !matches!(
+            normalized.as_str(),
+            "" | "none" | "low" | "medium" | "high" | "auto"
+        ) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Whether `skill` is a frozen skill snapshot the runtime would admit
