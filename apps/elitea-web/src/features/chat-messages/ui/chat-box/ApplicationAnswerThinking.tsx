@@ -320,6 +320,7 @@ export function ApplicationAnswerThinking({
       const draft = asDraft(action);
       if (!isFanoutSummaryContainerAction(draft)) continue;
       const summary = draft.toolMeta?.['fanout_summary_v1'] as Record<string, unknown> | undefined;
+      if (summary?.['kind'] === 'parallel') continue;
       const node = typeof summary?.['node'] === 'string' ? summary['node'].trim() : '';
       const activation = typeof summary?.['activation'] === 'string' ? summary['activation'].trim() : '';
       if (node && activation) summaries.set(`${node}:${activation}`, draft);

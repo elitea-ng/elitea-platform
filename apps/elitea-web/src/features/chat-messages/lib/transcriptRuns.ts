@@ -5,7 +5,7 @@ import { actionBlockedNotice } from './answerBlockedNotices';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import { getActionOwnerPath, getSubAgentInstanceKey, getSubAgentName } from './executionHierarchy';
 import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from './stepCategory';
-import { isPipelineStateAction } from './stepNodeCategory';
+import { isFanoutSummaryContainerAction, isPipelineStateAction } from './stepNodeCategory';
 import { partitionActionsIntoBlocks, type SubAgentGroupable } from './subAgentGrouping';
 import { collectCloudLanes } from './transcriptCloudLanes';
 import {
@@ -95,7 +95,10 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
       });
       continue;
     }
-    if (!isReasoningAction(draft) && (isOrchestratorPlumbingAction(draft) || isPipelineStateAction(draft))) {
+    if (
+      !isReasoningAction(draft) &&
+      (isOrchestratorPlumbingAction(draft) || isPipelineStateAction(draft) || isFanoutSummaryContainerAction(draft))
+    ) {
       continue;
     }
     const outputText = typeof draft.content === 'string' && draft.content
@@ -121,17 +124,24 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
   return steps;
 }
 
+function isRootToolAction(draft: ToolActionDraft): boolean {
+  return !draft.parent_agent_call_id && (!Array.isArray(draft.parent_agent_path) || draft.parent_agent_path.length === 0);
+}
+
 function isPipelineMessage(message: ChatMessage, isPipelineConversation: boolean): boolean {
   if (isPipelineConversation || message.isPipeline || message.pipelineStateMeta) return true;
   if (message.pipelineState && Object.keys(message.pipelineState).length > 0) return true;
   return (message.toolActions ?? []).some((raw) => {
-    const meta = asDraft(raw).toolMeta;
+    const draft = asDraft(raw);
+    if (!isRootToolAction(draft)) return false;
+    const meta = draft.toolMeta;
     return Boolean(
       meta?.['pipeline_node_v1'] ||
       meta?.['pipeline_state_v1'] ||
       meta?.['fanout_summary_v1'] ||
       meta?.['code_lifecycle_v1'] ||
-      meta?.['node_type'] === 'pipeline_state',
+      meta?.['node_type'] === 'pipeline_state' ||
+      meta?.['is_pipeline'] === true,
     );
   });
 }

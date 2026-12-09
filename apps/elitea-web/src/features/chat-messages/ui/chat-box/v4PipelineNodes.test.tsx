@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -272,6 +273,9 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
     //    reloaded Code node lazily hydrates resultPreview from trace detail without overwriting toolOutputs with errorMessage
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
+      http.get('*/elitea_core/message_trace/prompt_lib/7/201', () =>
+        HttpResponse.json({ id: 201, message_group_id: 9, kind: 'thinking_step', tool_inputs: null, tool_output: null, text: 'Final plan', thinking: 'Deep reasoning' }),
+      ),
       http.get('*/elitea_core/message_trace/prompt_lib/7/202', () =>
         HttpResponse.json({ id: 202, message_group_id: 9, kind: 'tool_call', tool_inputs: { code: '1+1' }, tool_output: '{"answer":2}', text: null, thinking: null }),
       ),
@@ -281,9 +285,10 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
         id: 201,
         message_group_id: 9,
         kind: 'thinking_step',
+        model_name: 'gpt-4.1',
         started_at: AT,
         finished_at: AT,
-        attrs: { response_metadata: { model_name: 'gpt-4.1', metadata: { node_type: 'llm', langgraph_node: 'PlanNode' } } },
+        attrs: { has_thinking: true, response_metadata: { metadata: { node_type: 'llm', langgraph_node: 'PlanNode' } } },
       },
       {
         id: 202,
@@ -303,16 +308,36 @@ describe('V4 pipeline node rows, collapsed Code nodes, and StaticPauseCard heade
         finished_at: AT,
         attrs: { node_type: 'pipeline_state', pipeline_state_v1: { revision: 1, keys: ['answer'], internal_keys: [], truncated: false } },
       },
+      {
+        id: 204,
+        message_group_id: 9,
+        kind: 'tool_call',
+        tool_name: 'ParallelContainer',
+        started_at: AT,
+        finished_at: AT,
+        attrs: { node_type: 'parallel', fanout_summary_v1: { kind: 'parallel', node: 'ParallelContainer', total: 2, completed: 2 } },
+      },
     ]);
     const actions = buildToolActions(grouped.get('9')!.thinkingSteps, grouped.get('9')!.toolCalls, AT, undefined, undefined);
+    const lazyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderWithTheme(
-      <TraceStepDetailProvider projectId="7">
-        <ApplicationAnswerThinking actions={actions as unknown as SubAgentGroupable[]} />
-      </TraceStepDetailProvider>,
+      <QueryClientProvider client={lazyClient}>
+        <TraceStepDetailProvider projectId="7">
+          <ApplicationAnswerThinking actions={actions as unknown as SubAgentGroupable[]} />
+        </TraceStepDetailProvider>
+      </QueryClientProvider>,
     );
     await user.click(screen.getByRole('button', { name: /Worked for/ }));
-    expect(screen.getByTestId('chat-pipeline-llm-node')).toHaveTextContent('LLM node: PlanNode');
+    const llmNode = screen.getByTestId('chat-pipeline-llm-node');
+    expect(llmNode).toHaveTextContent('LLM node: PlanNode');
+    expect(llmNode).toHaveTextContent('gpt-4.1');
+    expect(within(llmNode).getByTestId('chat-thought-burst')).toBeVisible();
+    expect(within(llmNode).getByTestId('chat-pipeline-llm-view-details')).toBeVisible();
+    await user.click(within(within(llmNode).getByTestId('chat-thought-burst')).getByRole('button'));
+    await waitFor(() => expect(within(llmNode).getByTestId('chat-thought-burst')).toHaveTextContent('Deep reasoning'));
     expect(screen.queryByText('Pipe / state')).toBeNull();
+    expect(screen.queryByText('ParallelContainer')).toBeNull();
+    expect(screen.queryByTestId('chat-fanout-map-group')).toBeNull();
     await waitFor(() => expect(screen.getByTestId('chat-code-node-preview')).toHaveTextContent('"answer": 2'));
     resetGeneratedClient();
   });

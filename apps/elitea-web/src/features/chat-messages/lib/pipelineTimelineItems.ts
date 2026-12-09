@@ -3,6 +3,7 @@ import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 import { groupCodeNodeActions, type GroupedCodeNode } from './codeNodeGrouping';
 import {
   extractPipelineNodeSummary,
+  isFanoutSummaryContainerAction,
   isLlmPipelineAction,
   isPipelineStateAction,
   isPrinterTerminalAction,
@@ -11,6 +12,7 @@ import {
   type PipelineNodeSummary,
   type PipelineTransformKind,
 } from './stepNodeCategory';
+import type { ExecutionRunNode } from './transcriptRuns.types';
 
 export interface PipelineTransformItem {
   readonly id: string;
@@ -37,6 +39,10 @@ function transformItemOf(action: ToolActionDraft, index: number, nodeType: Pipel
   };
 }
 
+function isHiddenTimelineAction(action: ToolActionDraft): boolean {
+  return isPipelineStateAction(action) || isFanoutSummaryContainerAction(action);
+}
+
 /**
  * Pure presentation-layer grouping of an ordered `ToolActionDraft[]` into
  * V4 chronological pipeline items: collapsed `CodeNode`, `LLMNode`, `Router`,
@@ -49,7 +55,7 @@ export function buildPipelineTimelineItems(actions: readonly ToolActionDraft[]):
 
   for (let i = 0; i < actions.length;) {
     const action = actions[i]!;
-    if (foldedActions.has(action) || isPipelineStateAction(action)) {
+    if (foldedActions.has(action) || isHiddenTimelineAction(action)) {
       i += 1;
       continue;
     }
@@ -67,7 +73,7 @@ export function buildPipelineTimelineItems(actions: readonly ToolActionDraft[]):
       let next = i + 1;
       while (next < actions.length) {
         const candidate = actions[next]!;
-        if (foldedActions.has(candidate) || isPipelineStateAction(candidate)) {
+        if (foldedActions.has(candidate) || isHiddenTimelineAction(candidate)) {
           next += 1;
           continue;
         }
@@ -99,4 +105,22 @@ export function buildPipelineTimelineItems(actions: readonly ToolActionDraft[]):
   }
 
   return items;
+}
+
+/**
+ * True only when the run has at least one visible step or grouped pipeline
+ * item after filtering `pipeline_state`, `fanout_summary_v1`, and plumbing rows.
+ */
+export function hasVisibleTranscriptSteps(
+  run: Pick<ExecutionRunNode, 'isPipeline' | 'inPipelineSubtree' | 'rawActions' | 'steps'>,
+): boolean {
+  const usePipelineList = Boolean((run.isPipeline || run.inPipelineSubtree) && run.rawActions?.length);
+  if (!usePipelineList) return run.steps.length > 0;
+  if (run.steps.some((step) => step.kind === 'child_call')) return true;
+  const nonChildIds = new Set(run.steps.filter((step) => step.kind !== 'child_call').map((step) => step.id));
+  return buildPipelineTimelineItems(run.rawActions!).some((item) =>
+    item.kind === 'printer_terminal' || item.kind === 'action'
+      ? Boolean(item.action.id && nonChildIds.has(item.action.id))
+      : true,
+  );
 }

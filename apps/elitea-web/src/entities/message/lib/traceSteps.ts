@@ -52,6 +52,8 @@ export interface TraceStepRow {
   readonly message_group_id: number;
   readonly kind: string;
   readonly tool_name?: string | null;
+  readonly model_name?: string | null;
+  readonly finish_reason?: string | null;
   readonly parent_agent_name?: string | null;
   readonly parent_agent_call_id?: string | null;
   readonly started_at?: string | null;
@@ -99,8 +101,10 @@ function buildStepMetadata(row: TraceStepRow, attrs: Record<string, unknown>): R
   const metadata: Record<string, unknown> = { ...record(attrs['metadata']) };
   const parentAgentName = text(row.parent_agent_name);
   const parentAgentCallId = text(row.parent_agent_call_id);
+  const modelName = text(row.model_name);
   if (parentAgentName !== undefined) metadata['parent_agent_name'] = parentAgentName;
   if (parentAgentCallId !== undefined) metadata['parent_agent_call_id'] = parentAgentCallId;
+  if (metadata['model_name'] === undefined && modelName !== undefined) metadata['model_name'] = modelName;
   for (const key of PIPELINE_ATTR_KEYS) {
     if (metadata[key] === undefined && attrs[key] !== undefined) metadata[key] = attrs[key];
   }
@@ -125,7 +129,7 @@ function toToolCallStep(row: TraceStepRow): ToolCallStepWire {
   const metadata = buildStepMetadata(row, attrs);
   const toolMeta = record(attrs['tool_meta']);
   const status = text(attrs['status']) ?? text(metadata['status']);
-  const finishReason = text(attrs['finish_reason']) ?? text(metadata['finish_reason']);
+  const finishReason = text(attrs['finish_reason']) ?? text(metadata['finish_reason']) ?? text(row.finish_reason);
   return {
     trace_step_id: row.id,
     trace_message_group_id: row.message_group_id,
@@ -156,9 +160,10 @@ function thinkingStepMetadata(
 function thinkingMessageEnvelope(
   rowId: number,
   attrs: Record<string, unknown> | undefined,
+  rowModelName?: string | null,
 ): NonNullable<ThinkingStepWire['message']> {
   const responseMeta = record(attrs?.['response_metadata']);
-  const modelName = text(responseMeta?.['model_name']) ?? text(attrs?.['model_name']);
+  const modelName = text(responseMeta?.['model_name']) ?? text(attrs?.['model_name']) ?? text(rowModelName);
   const toolName = text(responseMeta?.['tool_name']);
   const metadata = thinkingStepMetadata(attrs, responseMeta);
   return {
@@ -194,7 +199,7 @@ function toThinkingStep(row: TraceStepRow): ThinkingStepWire {
     ...(row.finished_at ? { timestamp_finish: row.finished_at } : {}),
     ...(row.is_error === true ? { is_error: true } : {}),
     ...(status === undefined ? {} : { status }),
-    message: thinkingMessageEnvelope(row.id, attrs),
+    message: thinkingMessageEnvelope(row.id, attrs, row.model_name),
   };
 }
 

@@ -5,9 +5,11 @@ import { groupTraceStepsByMessageGroup } from '@/entities/message/lib/traceSteps
 import type { MessageGroupWire } from '@/entities/message/lib/wire';
 
 import { applyChatStreamFrame } from './chatStreamReducer';
+import { sha256Hex } from '@/shared/lib/hash/sha256';
 import { convertMessagesToChatHistory } from './convertMessagesToChatHistory';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import { extractNodeChildPipelineState } from './transcriptPipelineRuns';
+import { buildTranscriptRuns } from './transcriptRuns';
 import {
   buildStateEntries,
   isInternalStateKey,
@@ -248,5 +250,95 @@ describe('V4 pipeline reload metadata forwarding and live state reducer', () => 
       state: { child_out: 'ok' },
       writers: { child_out: 'ChildStep' },
     });
+  });
+
+  it('handles live partial_message fanout_summary_v1 progress, chunked pipeline_state fallback, and child Saved Pipeline scoping', () => {
+    const seed: readonly ChatMessage[] = [
+      { id: MSG_ID, role: 'assistant', name: 'Agent', content: '', createdAt: '2026-12-08T10:00:00Z', isStreaming: true },
+    ];
+    // 1) Ordinary non-trace partial_message leaves history referentially untouched
+    expect(applyChatStreamFrame(seed, { type: 'partial_message', message_id: MSG_ID, response_metadata: { tool_calls: {} } })).toBe(seed);
+
+    // 2) Live partial_message fanout_summary_v1 updates counters while keeping processing status before agent_tool_end
+    const started = applyChatStreamFrame(seed, {
+      type: 'agent_tool_start',
+      message_id: MSG_ID,
+      response_metadata: { tool_run_id: 'fan-1', tool_name: 'MapStep', metadata: { node_type: 'map' } },
+    });
+    const partial1 = applyChatStreamFrame(started, {
+      type: 'partial_message',
+      message_id: MSG_ID,
+      response_metadata: {
+        tool_calls: {
+          'fan-1': {
+            tool_run_id: 'fan-1',
+            tool_name: 'MapStep',
+            finish_reason: null,
+            timestamp_finish: null,
+            metadata: { node_type: 'map', fanout_summary_v1: { kind: 'map', node: 'batch', total: 3, completed: 1, running: 2, remaining: 0 } },
+          },
+        },
+      },
+    });
+    expect((partial1[0]?.toolActions?.[0] as unknown as ToolActionDraft)?.status).toBe('processing');
+    expect((partial1[0]?.toolActions?.[0] as unknown as ToolActionDraft)?.toolMeta?.['fanout_summary_v1']).toMatchObject({ completed: 1, running: 2 });
+
+    // 3) Root steerable Agent calling a child Saved Pipeline keeps isPipeline=false and scopes child state
+    const childPath = [{ name: 'ChildPipe', call_id: 'call-pipe-1' }];
+    const withChildWrapper = applyChatStreamFrame(seed, {
+      type: 'agent_tool_start',
+      message_id: MSG_ID,
+      response_metadata: {
+        tool_run_id: 'call-pipe-1',
+        tool_name: 'ChildPipe',
+        metadata: { original_name: 'ChildPipe', toolkit_type: 'pipeline', parent_agent_call_id: 'call-pipe-1', parent_agent_path: childPath },
+      },
+    });
+    const withChildState = applyChatStreamFrame(withChildWrapper, {
+      type: 'agent_tool_end',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: {
+        tool_run_id: 'child-state-1',
+        tool_name: 'ChildPipe / state',
+        tool_output: JSON.stringify({ child_result: 42 }),
+        metadata: { node_type: 'pipeline_state', pipeline_state_v1: { revision: 1, keys: ['child_result'], internal_keys: [], truncated: false }, parent_agent_path: childPath },
+      },
+    });
+    expect(withChildState[0]?.isPipeline).toBeUndefined();
+    expect(withChildState[0]?.pipelineState).toBeUndefined();
+    expect(withChildState[0]?.childPipelineStates?.[JSON.stringify([['ChildPipe', 'call-pipe-1']])]).toMatchObject({ state: { child_result: 42 } });
+    const runs = buildTranscriptRuns(withChildState);
+    expect(runs.find((r) => r.id.startsWith('pipeline:'))).toBeUndefined();
+    const childRun = runs.find((r) => r.name === 'ChildPipe');
+    expect(childRun).toMatchObject({ isPipeline: true, steerable: false, pipelineState: { child_result: 42 } });
+
+    // 4) Chunked pipeline_state frame falls back to assembled reduced toolOutputs when rm.tool_output is empty
+    const stateJson = '{"chunkedKey":"assembled"}';
+    const withChunkStart = applyChatStreamFrame(seed, {
+      type: 'agent_tool_start',
+      message_id: MSG_ID,
+      response_metadata: { tool_run_id: 'st-chunk', tool_name: 'Pipe / state', metadata: { node_type: 'pipeline_state' } },
+    });
+    const withChunk = applyChatStreamFrame(withChunkStart, {
+      type: 'agent_tool_output_chunk',
+      message_id: MSG_ID,
+      content: stateJson,
+      response_metadata: { tool_output_chunk: { tool_call_id: 'st-chunk', index: 0, total: 1, tool_output_sha256: sha256Hex(stateJson) } },
+    });
+    const afterChunkEnd = applyChatStreamFrame(withChunk, {
+      type: 'agent_tool_end',
+      message_id: MSG_ID,
+      content: null,
+      response_metadata: {
+        tool_run_id: 'st-chunk',
+        tool_name: 'Pipe / state',
+        tool_output: '',
+        tool_output_chunks: { total: 1, tool_output_sha256: sha256Hex(stateJson) },
+        metadata: { node_type: 'pipeline_state', pipeline_state_v1: { revision: 1, keys: ['chunkedKey'], internal_keys: [], truncated: false } },
+      },
+    });
+    expect(afterChunkEnd[0]?.isPipeline).toBe(true);
+    expect(afterChunkEnd[0]?.pipelineState).toEqual({ chunkedKey: 'assembled' });
   });
 });

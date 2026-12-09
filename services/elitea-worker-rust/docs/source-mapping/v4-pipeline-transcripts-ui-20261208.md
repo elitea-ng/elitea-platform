@@ -27,6 +27,7 @@ Deliberately **not ported**: any legacy fallback to client-side steering injecti
 ### Modified (`apps/elitea-web/`)
 - `src/entities/message/lib/toolActions.ts`
 - `src/entities/message/lib/traceSteps.ts`
+- `src/entities/message/lib/traceSteps.test.ts`
 - `src/entities/message/lib/wire.ts`
 - `src/features/chat-input/lib/normalizeNewChatInputProps.ts`
 - `src/features/chat-input/lib/normalizeNewChatInputProps.test.ts`
@@ -34,6 +35,7 @@ Deliberately **not ported**: any legacy fallback to client-side steering injecti
 - `src/features/chat-input/ui/NewChatInput.types.ts`
 - `src/features/chat-input/ui/UserInput.types.ts`
 - `src/features/chat-input/ui/UserInputFooter.tsx`
+- `src/features/chat-messages/lib/chatStreamFrame.ts`
 - `src/features/chat-messages/lib/chatStreamReducer.ts`
 - `src/features/chat-messages/lib/chatStreamThinkingFrames.ts`
 - `src/features/chat-messages/lib/chatStreamToolFrames.ts`
@@ -73,6 +75,8 @@ Deliberately **not ported**: any legacy fallback to client-side steering injecti
 ### Added (`apps/elitea-web/` & docs)
 - `src/entities/message/lib/toolMetaExtract.ts`
 - `src/features/chat-input/ui/UserInputStopping.test.tsx`
+- `src/features/chat-messages/lib/chatStreamCodeDebugCompletion.ts`
+- `src/features/chat-messages/lib/chatStreamPartialTrace.ts`
 - `src/features/chat-messages/lib/chatStreamPipelineFrames.ts`
 - `src/features/chat-messages/lib/codeNodeGrouping.ts`
 - `src/features/chat-messages/lib/executionTreeGrouping.ts`
@@ -107,24 +111,26 @@ Deliberately **not ported**: any legacy fallback to client-side steering injecti
 | Check | Command | Result |
 | --- | --- | --- |
 | TypeScript | `npm run typecheck` | Passed (`tsc --noEmit`, exit `0`) |
-| Oxlint | `npm run lint -- --deny-warnings` | Passed (`0` warnings, `0` errors across `7183` files, `12.0s`, exit `0`) |
-| §3.5 Budgets | `node scripts/check-budgets.mjs` | Passed (`OK — 8145 files` within file-length `<= 400`, props `<= 12`, effects `<= 3`, deps `<= 8`, slice public API, exit `0`) |
-| Theme Gate | `npm run theme-gate -- --base <base>` | Passed (`10/10` gates PASS incl. `10-style-ratchet` exact base/head match and `7-brand-pack` `5/5`, exit `0`) |
-| Layer Cycles | `node scripts/check-layer-cycle.mjs` | Passed (`6539` modules, `28923` deps, `0` errors/warnings, exit `0`) |
-| Dead Code | `node scripts/check-dead-code.mjs` | Passed (Knip `8268` project / `1853` entry files, `0` issues, exit `0`) |
-| i18n Backfill | `node scripts/i18n-backfill.mjs --check` | Passed (`8608` keys across `5833` files / `10694` call sites, exit `0`) |
-| TestID Namespace | `node scripts/check-testid-namespace.mjs` | Passed (`3607` static test IDs across `8139` files, exit `0`) |
+| Oxlint | `npm run lint -- --deny-warnings` | Passed (`0` warnings, `0` errors across `7185` files, `9.0s`, exit `0`) |
+| §3.5 Budgets | `node scripts/check-budgets.mjs` | Passed (`OK — 8147 files` within file-length `<= 400`, props `<= 12`, effects `<= 3`, deps `<= 8`, slice public API, exit `0`) |
+| Theme Gate | `npm run theme-gate -- --base /tmp/w5c-ratchet-base` | Passed (`10/10` gates PASS incl. `10-style-ratchet` exact base/head match and `7-brand-pack` `5/5`, exit `0`) |
+| Layer Cycles | `node scripts/check-layer-cycle.mjs` | Passed (`6541` modules, `28941` deps, `0` errors/warnings, exit `0`) |
+| Dead Code | `node scripts/check-dead-code.mjs` | Passed (Knip `8270` project / `1853` entry files, `0` issues, exit `0`) |
+| i18n Backfill | `node scripts/i18n-backfill.mjs --check` | Passed (`8608` keys across `5835` files / `10694` call sites, exit `0`) |
+| TestID Namespace | `node scripts/check-testid-namespace.mjs` | Passed (`3607` static test IDs across `8141` files, exit `0`) |
 | MSW Handlers | `npm run check-handlers` | Passed (`5` handler files verified, exit `0`) |
-| Legacy Name Check | `node scripts/ci/check-legacy-runtime-name.mjs` | Passed (`25722` tracked files clean, exit `0`) |
-| Production Build | `npm run build:app` | Passed (`vite build` built cleanly in `40.49s`, exit `0`) |
-| Unit Tests (`vitest`) | `npm run test:unit -- --maxWorkers=6` | Passed (`2236/2236` test files passed, `21660 passed \| 6 expected fail` (`21666` total, `0` skipped), `725.47s`, exit `0`) |
+| Legacy Name Check | `node ../../scripts/ci/check-legacy-runtime-name.mjs` | Passed (`25724` tracked files clean, exit `0`) |
+| Production Build | `npm run build:app` | Passed (`vite build` built cleanly in `32.34s`, exit `0`) |
+| Targeted Unit Tests (`vitest`, Node `v24.19.0`) | `npm run test:unit -- --maxWorkers=6 src/entities/message src/features/chat-messages src/widgets/chat-box src/features/chat-input` | Passed (`247/247` test files passed, `2368 passed \| 2 expected fail` (`2370` total), `81.36s`, exit `0`) |
+| Full Unit Suite (`vitest`, prior commit `53463ab6b`) | `npm run test:unit -- --maxWorkers=6` | Passed (`2236/2236` test files passed, `21660 passed \| 6 expected fail` (`21666` total, `0` skipped), `725.47s`, exit `0`) |
 | Dependency Audit | `npm audit --omit=dev --json` | Pre-existing `4` high advisories (`dompurify`, `ws`, `engine.io-client`, `socket.io-client`); `0` dependencies modified or added |
 
 Targeted Wave 5C specs added/updated:
+- `src/entities/message/lib/traceSteps.test.ts` (`10` tests): F5 reload metadata forwarding including top-level `row.model_name` on `thinking_step` and `row.finish_reason` on `tool_call`.
 - `src/features/chat-input/ui/UserInputStopping.test.tsx` (`3` tests): immediate `StopButton` disable & `"Stopping..."`, synchronous `isStopping` in `useChatStreamTransport`, pipeline `steeringTarget === null` suppression.
-- `src/features/chat-messages/lib/v4PipelineStateReload.test.ts` (`4` tests): F5 reload metadata forwarding, Wave 5B `pipeline_state_v1` metadata envelope + `tool_output` JSON split, lazy `traceStepId` preservation, `agent_on_transitional_edge` inertness & `edge-*` deduplication, child `parent_agent_path` state/writer matching, prototype-property & byte-cap safety.
-- `src/features/chat-messages/ui/chat-box/v4PipelineNodes.test.tsx` (`5` tests): collapsed `CodeNodeRow` without raw reducer mutation, missing `code_result_v1` / null output + `[phase]` error inline rendering, Wave 5B `code_result_v1` `phase_error`/`phase_timings_ms` + `finish_reason: 'error'`, F5 lazy `CodeNodeRow` preview hydration without blocking `ToolModal`, `node_type: 'llm'` reload + `node_type: 'pipeline_state'` timeline suppression, `StaticPauseCard` header with all 4 preserved testids.
-- `src/features/chat-messages/ui/chat-box/v4PipelineTranscripts.test.tsx` (`5` tests): `PipelineStateTree` modes/filter/copy + 50-row pagination + prototype safety, pure JSON vs prose final state bar vs normal Markdown, unified `Map -> Reduce` card (`max_concurrency: 1`, `fanout_summary_v1` folding, server counters, `worker`/`on_error`) + worker click, V4 Execution Tree depth grouping + zero-steering tabs + lazy `State` tab hydration + `readOnly`/`hideHitlActions` mutation gating.
+- `src/features/chat-messages/lib/v4PipelineStateReload.test.ts` (`5` tests): F5 reload metadata forwarding, Wave 5B `pipeline_state_v1` metadata envelope + `tool_output` JSON split, lazy `traceStepId` preservation, `agent_on_transitional_edge` inertness & `edge-*` deduplication, child `parent_agent_path` state/writer matching, prototype-property & byte-cap safety, live `partial_message` `fanout_summary_v1` progress updates, chunked `pipeline_state` assembled output fallback, and root steerable Agent calling child Saved Pipeline scoping (`isPipeline: false` root, scoped `childPipelineStates`).
+- `src/features/chat-messages/ui/chat-box/v4PipelineNodes.test.tsx` (`5` tests): collapsed `CodeNodeRow` without raw reducer mutation, missing `code_result_v1` / null output + `[phase]` error inline rendering, Wave 5B `code_result_v1` `phase_error`/`phase_timings_ms` + `finish_reason: 'error'`, F5 lazy `CodeNodeRow` preview hydration without blocking `ToolModal`, persisted `PipelineLlmNodeRow` (`row.model_name`, `hasThinking: true` -> `<ThoughtBurstRow>` lazy hydration, `View details`), `node_type: 'pipeline_state'` & `kind: 'parallel'` `fanout_summary_v1` timeline suppression, `StaticPauseCard` header with all 4 preserved testids.
+- `src/features/chat-messages/ui/chat-box/v4PipelineTranscripts.test.tsx` (`5` tests): `PipelineStateTree` modes/filter/copy + 50-row pagination + prototype safety, pure JSON vs prose final state bar vs normal Markdown, unified `Map -> Reduce` card (`max_concurrency: 1`, `fanout_summary_v1` folding, server counters, `worker`/`on_error`) + worker click, V4 Execution Tree depth grouping + zero-steering tabs + lazy `State` tab hydration + `readOnly`/`hideHitlActions` mutation gating + empty `chat-transcript-steps-card` suppression when filtered actions are empty.
 - `src/widgets/chat-box/ui/ChatBoxContinuation.test.tsx`: `readOnly` gating verifying `hideHitlActions`, `hideContinueButton`, omitted `staticPause` / `onHitlResume` / `onStopRun`, and disabled steering.
 - Updated `CalmTranscripts.test.tsx` and `ApplicationAnswerThinking.mapFrames.test.tsx` for V4 pipeline viewer and `Map -> Reduce` card semantics.
 
@@ -172,6 +178,6 @@ Targeted Wave 5C specs added/updated:
 
 ## 6. Fixtures & Honest Limitations / Follow-Ups
 
-- **Fixtures:** All tests in `apps/elitea-web/` run against Vitest JSDOM/Node unit fixtures, MSW handlers, and synthetic Wave 5B JSON wire payloads (`code_lifecycle_v1`, `code_result_v1`, `pipeline_node_v1`, `fanout_v1`, `fanout_summary_v1`, `pipeline_state_v1`).
-- **Real-browser stack rehearsal:** Not run inside this Web-only worktree track (no Go Main / Rust Worker / Postgres / Docker Compose stack started or edited here). Note also that an unrestricted default-concurrency `npm run test:unit` run hit 2 transient cold-start timeouts (`CreateApplication.test.tsx:168`, `chatCanvasGaps.test.tsx:600`), both verified passing standalone (`31/31`) and across the full `--maxWorkers=6` run (`2236/2236` files, `21660` passed + `6` expected fail, `0` failed, `0` skipped).
+- **Fixtures & Runtime Environment:** All tests in `apps/elitea-web/` run against Vitest JSDOM/Node unit fixtures, MSW handlers, and synthetic Wave 5B JSON wire payloads (`code_lifecycle_v1`, `code_result_v1`, `pipeline_node_v1`, `fanout_v1`, `fanout_summary_v1`, `pipeline_state_v1`). Note: `AgentAvatar.media.test.tsx` requires Node >= 24 (`v24.19.0`, matching `setup.ts`'s Node 24+ assumption) and passes under `/opt/homebrew/bin/node` (`247/247` targeted files green).
+- **Real-browser stack rehearsal:** Not run inside this Web-only worktree track (no Go Main / Rust Worker / Postgres / Docker Compose stack started or edited here). On the latest commit, the targeted Vitest suite (`247/247` files, `2368` passed + `2` expected fail) was re-run in full alongside all static gates and `npm run build:app`, while the full `2236`-file suite (`21660` passed + `6` expected fail) was observed on `53463ab6b`.
 - **Follow-up:** Run an end-to-end Playwright acceptance rehearsal on the integrated Wave 5A + 5B + 5C disposable stack covering live pipeline SSE stop, paused stop, F5 lazy `State` & `CodeNodeRow` hydration, `Map -> Reduce` drill-down, and read-only shared view inspection.

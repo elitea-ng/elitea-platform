@@ -370,6 +370,20 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
     const lazyViewer = within(lazyView.container).getByTestId('chat-transcript-viewer');
     await user.click(within(lazyViewer).getByTestId('chat-pipeline-tab-state'));
     await waitFor(() => expect(within(lazyViewer).getByTestId('chat-pipeline-state-tree')).toHaveTextContent('hydratedKey'));
+
+    // 4) Viewer omits empty chat-transcript-steps-card when filtered rawActions only hold parallel fanout_summary_v1 / pipeline_state
+    const emptyViewerMsg: ChatMessage = {
+      id: 'm-empty-steps', role: 'assistant', name: 'ParallelPipe', content: 'Done', createdAt: AT, isPipeline: true,
+      toolActions: [{ id: 'par-1', type: 'tool', name: 'ParSummary', status: 'complete', created_at: AT, timestamp: AT,
+        toolMeta: { fanout_summary_v1: { kind: 'parallel', node: 'ParSummary', total: 2, completed: 2 } } }] as unknown as ChatMessage['toolActions'],
+    };
+    const emptyStepsView = renderWithTheme(
+      <QueryClientProvider client={lazyClient}>
+        <ChatMessageList chatHistory={[emptyViewerMsg]} projectId="7" steering={{ enabled: false, isPipeline: true }} />
+      </QueryClientProvider>,
+    );
+    await user.click(within(emptyStepsView.container).getByTestId('chat-runs-toggle-btn'));
+    expect(within(within(emptyStepsView.container).getByTestId('chat-transcript-viewer')).queryByTestId('chat-transcript-steps-card')).toBeNull();
     resetGeneratedClient();
   });
 });

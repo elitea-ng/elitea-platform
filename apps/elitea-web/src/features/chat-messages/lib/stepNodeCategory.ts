@@ -92,9 +92,7 @@ export function isFanoutSummaryContainerAction(action: ToolActionDraft): boolean
   const meta = action.toolMeta;
   if (!meta) return false;
   if (meta['fanout_v1'] !== undefined) return false;
-  const summary = asRecord(meta['fanout_summary_v1']);
-  if (!summary) return false;
-  return summary['kind'] === 'map' || actionNodeType(action) === 'map';
+  return asRecord(meta['fanout_summary_v1']) !== undefined;
 }
 
 function formatActionDurationMs(action: ToolActionDraft): string {

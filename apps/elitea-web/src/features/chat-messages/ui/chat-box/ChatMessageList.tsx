@@ -384,7 +384,7 @@ export function ChatMessageList({
                   }}
                 />
               )}
-              {!isUser && steeringEnabled && !isPipelineTarget && (
+              {!isUser && steeringEnabled && !isPipelineTarget && !message.isPipeline && (
                 <SteeringMessages responseMessageId={messageId} transcriptIds={transcriptIds} isLive={messageIsStreaming || Boolean(message.isLoading)} />
               )}
             </Box>

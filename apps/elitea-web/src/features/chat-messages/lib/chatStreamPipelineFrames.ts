@@ -1,7 +1,8 @@
 import { ToolActionStatus, TOOL_ACTION_TYPES } from '@/shared/lib/chat';
 
+import { extractPartialTraceEntries } from './chatStreamPartialTrace';
 import { normalizeExecutionHierarchy } from './executionHierarchy';
-import { findTarget, replaceAt, toolMetadata, type ChatStreamContext, type ToolAction } from './chatStreamShared';
+import { findTarget, findToolAction, replaceAt, toolMetadata, type ChatStreamContext, type ToolAction } from './chatStreamShared';
 import { SocketMessageType, type ChatStreamFrame } from './chatStreamFrame';
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import {
@@ -139,6 +140,105 @@ function hasLivePipelineSignal(rm: Record<string, unknown> | undefined, meta: Re
   return versionDetails?.['agent_type'] === 'pipeline';
 }
 
+function resolveAssembledOutputState(
+  current: ChatMessage,
+  rm: Record<string, unknown> | undefined,
+): Readonly<Record<string, unknown>> | undefined {
+  const direct = parseBoundedJsonRecord(rm?.['tool_output'] ?? rm?.['tool_outputs']);
+  if (direct) return direct;
+  const runId = textValue(rm?.['tool_run_id']) || textValue(rm?.['run_id']);
+  if (!runId) return undefined;
+  const action = findToolAction(current, runId);
+  if (!action || action['toolOutputPartial'] === true) return undefined;
+  return parseBoundedJsonRecord(action['toolOutputs'] ?? action['content']);
+}
+
+function mergeChildPipelineState(
+  baseChildMap: ChatMessage['childPipelineStates'],
+  scopeKey: string,
+  incomingState: Readonly<Record<string, unknown>>,
+  writerName: string,
+  incomingWriters?: Readonly<Record<string, string>>,
+): NonNullable<ChatMessage['childPipelineStates']> {
+  const prevChild = ownProp(baseChildMap as Readonly<Record<string, unknown>> | undefined, scopeKey) as {
+    readonly state?: Readonly<Record<string, unknown>>;
+    readonly writers?: Readonly<Record<string, string>>;
+  } | undefined;
+  const merged = mergeStateWithWriters(prevChild?.state, prevChild?.writers, incomingState, writerName, incomingWriters);
+  const nextChildMap: Record<string, { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> }> = {};
+  if (baseChildMap) {
+    for (const k of Object.keys(baseChildMap)) defineSafeProp(nextChildMap, k, baseChildMap[k]);
+  }
+  defineSafeProp(nextChildMap, scopeKey, { state: merged.state, writers: merged.writers });
+  return nextChildMap;
+}
+
+function applyPipelineMetadataEntry(
+  current: ChatMessage,
+  patch: Partial<ChatMessage>,
+  rm: Record<string, unknown> | undefined,
+  meta: Record<string, unknown>,
+): { readonly changed: boolean; readonly frameScopeKey: string | undefined } {
+  let changed = false;
+  const frameHierarchy = normalizeExecutionHierarchy(meta, rm);
+  const frameScopeKey = scopeKeyOf(frameHierarchy);
+
+  if (!frameScopeKey && !(patch.isPipeline ?? current.isPipeline) && hasLivePipelineSignal(rm, meta)) {
+    Object.assign(patch, { isPipeline: true });
+    changed = true;
+  }
+
+  const rawPipelineState = rm?.['pipeline_state_v1'] ?? meta['pipeline_state_v1'];
+  const parsedEnvelope = rawPipelineState !== undefined ? readPipelineStatePayload(rawPipelineState) : undefined;
+  const isPipelineStateNode = meta['node_type'] === 'pipeline_state' || rm?.['node_type'] === 'pipeline_state';
+  const liveOutputState = isPipelineStateNode ? resolveAssembledOutputState(current, rm) : undefined;
+  const incomingState = liveOutputState ?? parsedEnvelope?.state;
+
+  if (!frameScopeKey) {
+    if (parsedEnvelope?.meta) {
+      const mergedMeta = mergeStateMeta(patch.pipelineStateMeta ?? current.pipelineStateMeta, parsedEnvelope.meta);
+      if (mergedMeta) {
+        Object.assign(patch, { pipelineStateMeta: mergedMeta });
+        changed = true;
+      }
+    }
+    if (incomingState) {
+      const merged = mergeStateWithWriters(
+        patch.pipelineState ?? current.pipelineState,
+        patch.pipelineStateWriters ?? current.pipelineStateWriters,
+        incomingState,
+        '',
+        parsedEnvelope?.writers,
+      );
+      Object.assign(patch, { pipelineState: merged.state, pipelineStateWriters: merged.writers });
+      changed = true;
+    }
+  } else if (incomingState) {
+    const writerName = textValue(rm?.['langgraph_node']) || textValue(meta['langgraph_node']) || textValue(meta['original_name']);
+    Object.assign(patch, {
+      childPipelineStates: mergeChildPipelineState(
+        patch.childPipelineStates ?? current.childPipelineStates,
+        frameScopeKey,
+        incomingState,
+        writerName,
+        parsedEnvelope?.writers,
+      ),
+    });
+    changed = true;
+  }
+
+  const currentActions = (patch.toolActions ?? current.toolActions) as readonly ToolAction[] | undefined;
+  if (meta['pipeline_node_v1'] !== undefined && currentActions?.length) {
+    const pruned = pruneDuplicateEdgeRows(currentActions, meta, frameScopeKey);
+    if (pruned) {
+      Object.assign(patch, { toolActions: pruned });
+      changed = true;
+    }
+  }
+
+  return { changed, frameScopeKey };
+}
+
 /**
  * Captures `agent_on_transitional_edge` state snapshots, deduplicated live
  * `StateModifier` timeline steps, `pipeline_state` `tool_output` JSON maps,
@@ -157,43 +257,22 @@ export function applyPipelineFrame(
   if (!current || current.role === 'user') return history;
 
   const rm = asRecord(frame.response_metadata);
-  const meta = toolMetadata(frame);
   const patch: Partial<ChatMessage> = {};
   let changed = false;
 
-  if (!current.isPipeline && hasLivePipelineSignal(rm, meta)) {
-    Object.assign(patch, { isPipeline: true });
-    changed = true;
-  }
-
-  const rawPipelineState = rm?.['pipeline_state_v1'] ?? meta['pipeline_state_v1'];
-  const parsedEnvelope = rawPipelineState !== undefined ? readPipelineStatePayload(rawPipelineState) : undefined;
-  const isPipelineStateNode = meta['node_type'] === 'pipeline_state' || rm?.['node_type'] === 'pipeline_state';
-  const liveOutputState = isPipelineStateNode ? parseBoundedJsonRecord(rm?.['tool_output'] ?? rm?.['tool_outputs']) : undefined;
-  const incomingState = liveOutputState ?? parsedEnvelope?.state;
-
-  if (parsedEnvelope?.meta) {
-    const mergedMeta = mergeStateMeta(current.pipelineStateMeta, parsedEnvelope.meta);
-    if (mergedMeta) {
-      Object.assign(patch, { pipelineStateMeta: mergedMeta });
-      changed = true;
+  if (type === 'partial_message') {
+    const entries = extractPartialTraceEntries(rm);
+    for (const { runId, entry, meta } of entries) {
+      const entryRm = runId ? { ...entry, tool_run_id: runId } : entry;
+      if (applyPipelineMetadataEntry(current, patch, entryRm, meta).changed) changed = true;
     }
-  }
-  if (incomingState) {
-    const merged = mergeStateWithWriters(current.pipelineState, current.pipelineStateWriters, incomingState, '', parsedEnvelope?.writers);
-    Object.assign(patch, { pipelineState: merged.state, pipelineStateWriters: merged.writers });
-    changed = true;
+    return changed ? replaceAt(history, index, patch) : history;
   }
 
-  const frameHierarchy = normalizeExecutionHierarchy(meta, rm);
-  const frameScopeKey = scopeKeyOf(frameHierarchy);
-  if (meta['pipeline_node_v1'] !== undefined && current.toolActions?.length) {
-    const pruned = pruneDuplicateEdgeRows(current.toolActions as readonly ToolAction[], meta, frameScopeKey);
-    if (pruned) {
-      Object.assign(patch, { toolActions: pruned });
-      changed = true;
-    }
-  }
+  const meta = toolMetadata(frame);
+  const applied = applyPipelineMetadataEntry(current, patch, rm, meta);
+  changed = applied.changed;
+  const frameScopeKey = applied.frameScopeKey;
 
   if (type === SocketMessageType.AgentOnTransitionalEdge) {
     const edgeState = asRecord(rm?.['state']);
@@ -235,14 +314,14 @@ export function applyPipelineFrame(
         Object.assign(patch, { toolActions: [...actions, edgeAction] });
       }
     } else {
-      const prevChild = ownProp(current.childPipelineStates as Readonly<Record<string, unknown>> | undefined, frameScopeKey) as { readonly state?: Readonly<Record<string, unknown>>; readonly writers?: Readonly<Record<string, string>> } | undefined;
-      const merged = mergeStateWithWriters(prevChild?.state, prevChild?.writers, edgeState, nodeName);
-      const nextChildMap: Record<string, { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> }> = {};
-      if (current.childPipelineStates) {
-        for (const k of Object.keys(current.childPipelineStates)) defineSafeProp(nextChildMap, k, current.childPipelineStates[k]);
-      }
-      defineSafeProp(nextChildMap, frameScopeKey, { state: merged.state, writers: merged.writers });
-      Object.assign(patch, { childPipelineStates: nextChildMap });
+      Object.assign(patch, {
+        childPipelineStates: mergeChildPipelineState(
+          patch.childPipelineStates ?? current.childPipelineStates,
+          frameScopeKey,
+          edgeState,
+          nodeName,
+        ),
+      });
       changed = true;
     }
   }

@@ -36,8 +36,14 @@ export function PipelineLlmNodeRow({
 }: PipelineLlmNodeRowProps): ReactNode {
   const [modalOpen, setModalOpen] = useState(false);
   const handleClose = useCallback(() => setModalOpen(false), []);
-  const hasThinking = typeof action.thinking === 'string' && action.thinking.trim() !== '';
-  const hasBody = hasThinking || nestedTools.length > 0 || Boolean(summary.outputText);
+  const hasThinking =
+    (typeof action.thinking === 'string' && action.thinking.trim() !== '') ||
+    action['hasThinking'] === true;
+  const hasBody =
+    hasThinking ||
+    nestedTools.length > 0 ||
+    Boolean(summary.outputText) ||
+    action.traceStepId !== undefined;
 
   return (
     <>

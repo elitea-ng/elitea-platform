@@ -9,6 +9,7 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { ExecutionRunNode, ExecutionRunStep } from '../../lib/transcriptRuns';
+import { hasVisibleTranscriptSteps } from '../../lib/pipelineTimelineItems';
 import { useTranscriptViewer } from '../../model/transcriptViewerContext';
 import { usePipelineStateHydration } from '../../model/usePipelineStateHydration';
 import { PipelineControlStrip } from './PipelineControlStrip';
@@ -301,7 +302,7 @@ export function TranscriptViewerPane(): ReactNode {
               </Typography>
             )}
 
-            {(activeRun.steps.length > 0 || (activeRun.rawActions?.length ?? 0) > 0) && (
+            {hasVisibleTranscriptSteps(activeRun) && (
               <Box
                 data-testid="chat-transcript-steps-card"
                 sx={(theme: Theme) => ({
