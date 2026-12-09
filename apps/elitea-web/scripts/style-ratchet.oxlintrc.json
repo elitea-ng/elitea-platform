@@ -49,7 +49,9 @@
     // A type-only import is not counted. A deeper path such as
     // `@mui/material/Drawer/Drawer` is not listed: MUI 9's package `exports`
     // map has `./Drawer` and no deeper entry, so tsc fails such an import
-    // (TS2307) before the ratchet could count it.
+    // (TS2307) before the ratchet could count it. This also applies to Card parts.
+    // Namespace imports of @mui/material count once per restricted kind,
+    // used or not. There are none in src (checked 2026-12-09).
     "no-restricted-imports": [
       "error",
       {
@@ -107,6 +109,48 @@
             "importNames": ["default", "SwipeableDrawer"],
             "allowTypeImports": true,
             "message": "[mui-drawer] use ResizableDrawer from shared/ui/ResizableDrawer; if it is not enough, extend ResizableDrawer in shared/ui"
+          },
+          {
+            "name": "@mui/material",
+            "importNames": ["Card", "CardActionArea", "CardActions", "CardContent", "CardHeader", "CardMedia"],
+            "allowTypeImports": true,
+            "message": "[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui"
+          },
+          {
+            "name": "@mui/material/Card",
+            "importNames": ["default", "Card"],
+            "allowTypeImports": true,
+            "message": "[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui"
+          },
+          {
+            "name": "@mui/material/CardActionArea",
+            "importNames": ["default", "CardActionArea"],
+            "allowTypeImports": true,
+            "message": "[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui"
+          },
+          {
+            "name": "@mui/material/CardActions",
+            "importNames": ["default", "CardActions"],
+            "allowTypeImports": true,
+            "message": "[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui"
+          },
+          {
+            "name": "@mui/material/CardContent",
+            "importNames": ["default", "CardContent"],
+            "allowTypeImports": true,
+            "message": "[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui"
+          },
+          {
+            "name": "@mui/material/CardHeader",
+            "importNames": ["default", "CardHeader"],
+            "allowTypeImports": true,
+            "message": "[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui"
+          },
+          {
+            "name": "@mui/material/CardMedia",
+            "importNames": ["default", "CardMedia"],
+            "allowTypeImports": true,
+            "message": "[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui"
           }
         ]
       }
