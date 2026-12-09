@@ -678,12 +678,8 @@ var (
 // prepare runs every check that writes nothing: the store switch, the
 // registry, the input's shape, the severity and the deployment key.
 func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, error) {
-	// The store switch first, for summaries too: a non-floor signal is
-	// refused before any statement (no author lookup, no override read, no
-	// row, no rule count). A floor type is never refused for it (ADR-0058
-	// decision 2): the rule is code, not configuration.
-	if i.storeDisabled && !IsFloorType(in.Type) {
-		return prepared{}, reject(ReasonStoreDisabled, ErrStoreDisabled)
+	if err := i.storeRefusal(in); err != nil {
+		return prepared{}, err
 	}
 	if in.summaryOf != nil {
 		return i.prepareSummary(tx, in)
@@ -847,6 +843,41 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	return prepared{in: in, projectID: projectID, severity: effective, defaultSeverity: def, confidence: confidence, origin: origin, drops: drops, window: window,
 		authorClaim: claim, author: author}, nil
 }
+
+// storeRefusal is the store switch (IngesterConfig.StoreDisabled), checked
+// first in prepare, for summaries too, so a refused signal runs no statement
+// (no author lookup, no override read, no row, no rule count). The checks
+// that need no statement run before it, so a signal the registry does not
+// know, or of a bad shape, keeps its own reason (type, disposition,
+// attribute, entry), which alerts, instead of hiding under store_disabled. A
+// floor type is never refused for the switch (ADR-0058 decision 2): the
+// rule is code, not configuration.
+func (i *Ingester) storeRefusal(in Input) error {
+	if !i.storeDisabled || IsFloorType(in.Type) {
+		return nil
+	}
+	t, ok := i.registry.Lookup(in.Type)
+	if !ok {
+		return reject("type", fmt.Errorf("%w: %s", ErrUnknownType, in.Type))
+	}
+	if _, err := t.DefaultSeverity(in.Disposition, in.AttributeValue); err != nil {
+		if errors.Is(err, ErrUnknownDisposition) {
+			return reject("disposition", err)
+		}
+		return reject("attribute", err)
+	}
+	if in.summaryOf == nil {
+		if err := checkInputShape(in); err != nil {
+			return err
+		}
+	}
+	return reject(ReasonStoreDisabled, ErrStoreDisabled)
+}
+
+// StoreDisabled reports whether the store switch is off: every signal but a
+// floor type is refused. The reconcile routine and the window sweeper read
+// it to skip work that could only be refused.
+func (i *Ingester) StoreDisabled() bool { return i != nil && i.storeDisabled }
 
 // owningProject is the ownership rule: the control's project, or the
 // platform partition (0) for no project, a derived signal over several

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestStoreSwitchOffRefusesNonFloorAndKeepsFloorTypes(t *testing.T) {
@@ -77,5 +78,103 @@ func TestStoreSwitchOffRefusesNonFloorAndKeepsFloorTypes(t *testing.T) {
 		if m.Type != TypeControlDisabled {
 			t.Fatalf("a mail for %s with the store off", m.Type)
 		}
+	}
+}
+
+// storeDisabledSignals counts the platform.control_disabled signals with
+// change:store_disabled.
+func storeDisabledSignals(t *testing.T, pool *pgxpool.Pool) int {
+	t.Helper()
+	n := 0
+	for _, s := range signalsOf(t, pool, TypeControlDisabled) {
+		if hasLabel(s, LabelChange+ChangeStoreDisabled) {
+			n++
+		}
+	}
+	return n
+}
+
+// An install whose first start already has the store off still raises
+// store_disabled, once: the switch-off is never silent.
+func TestStoreSwitchOffAtTheFirstBootRaisesStoreDisabled(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), StoreDisabled: true})
+	res := boot(t, ing, pool, baseBoot().with(EnabledEnv, "false"))
+	if !res.FirstBoot || !res.StoreDisabled || res.Raised != 1 {
+		t.Fatalf("first boot with the store off: %+v, want one store_disabled", res)
+	}
+	if n := storeDisabledSignals(t, pool); n != 1 {
+		t.Fatalf("%d store_disabled signals, want 1", n)
+	}
+	if res := boot(t, ing, pool, baseBoot().with(EnabledEnv, "false")); res.Swapped || res.StoreDisabled || storeDisabledSignals(t, pool) != 1 {
+		t.Fatalf("a second boot with the store still off raised again: %+v", res)
+	}
+}
+
+// An upgrade from a release that did not apply the switch: its digest
+// already holds the switch off, so nothing changed, yet the switch now drops
+// signals. The first boot that applies it raises store_disabled once.
+func TestStoreSwitchOffBeforeTheSwitchWasAppliedRaisesOnce(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), StoreDisabled: true})
+	boot(t, ing, pool, baseBoot().with(EnabledEnv, "false"))
+	// The digest as the release before the switch stored it, and no signal.
+	if _, err := pool.Exec(context.Background(), `
+UPDATE centry.platform_config SET value = value - 'store_switch_applied' WHERE section = $1 AND key = $2`,
+		BootDigestSection, BootDigestKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `DELETE FROM elitea_runtime.security_signals`); err != nil {
+		t.Fatal(err)
+	}
+	res := boot(t, ing, pool, baseBoot().with(EnabledEnv, "false"))
+	if !res.Swapped || !res.StoreDisabled || len(res.ControlKeys) != 0 {
+		t.Fatalf("the first boot that applies the switch: %+v, want store_disabled and no changed key", res)
+	}
+	if n := storeDisabledSignals(t, pool); n != 1 {
+		t.Fatalf("%d store_disabled signals, want 1", n)
+	}
+	if res := boot(t, ing, pool, baseBoot().with(EnabledEnv, "false")); res.Swapped || storeDisabledSignals(t, pool) != 1 {
+		t.Fatalf("a later boot raised again: %+v", res)
+	}
+	// With the switch on, an old digest raises nothing.
+	pool2 := newLedgerPool(t, 4)
+	on := NewIngester(IngesterConfig{Keys: testKeys()})
+	boot(t, on, pool2, baseBoot())
+	if _, err := pool2.Exec(context.Background(), `
+UPDATE centry.platform_config SET value = value - 'store_switch_applied' WHERE section = $1 AND key = $2`,
+		BootDigestSection, BootDigestKey); err != nil {
+		t.Fatal(err)
+	}
+	if res := boot(t, on, pool2, baseBoot()); res.Swapped || res.Raised != 0 {
+		t.Fatalf("an old digest with the store on: %+v, want nothing", res)
+	}
+}
+
+// A reported batch keeps its floor type when the store is off: the
+// non-floor signal next to it is counted and left out, not a refusal of
+// the whole batch.
+func TestReportedBatchKeepsItsFloorTypeWithTheStoreOff(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), StoreDisabled: true})
+	floor := validInput()
+	floor.Type = TypeBreakGlassActivated
+	floor.Disposition = DispositionObserved
+	floor.AttributeValue = RatingDefault
+	floor.ProjectID = 0
+	floor.Actor = InputActor{Type: "user", UserID: 11, Role: "subject"}
+	nonFloor := validInput()
+	nonFloor.ProjectID = 0
+	err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
+		return ing.IngestReported(context.Background(), tx, []Input{nonFloor, floor})
+	})
+	if err != nil {
+		t.Fatalf("a reported batch with the store off: %v, want the floor type stored", err)
+	}
+	if got := SignalTypesForTest(t, pool); len(got) != 1 || got[0] != floor.Type {
+		t.Fatalf("ledger types %q, want only %s", got, floor.Type)
+	}
+	if got := scrapeSeries(t, writeText(t, ing.Metrics()))[MetricSignalsDropped][`reason="rejected_store_disabled"`]; got != 1 {
+		t.Fatalf("dropped{reason=rejected_store_disabled} = %v, want 1", got)
 	}
 }

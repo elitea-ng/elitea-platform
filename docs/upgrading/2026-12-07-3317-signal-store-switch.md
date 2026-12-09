@@ -19,6 +19,12 @@
   be read back after the switch is turned on again.
 - The security audit event chain and the agent circuit breaker are not
   affected.
+- An install that already has `enabled: false` raises `platform.control_disabled`
+  (`store_disabled`) once at the first start of this release, though no value
+  changed, and a fresh install that starts with it off does too.
+- While the switch is off, the reconcile routine skips its rounds and
+  coalescing windows with repeats stay open until the switch is on again. A
+  reported batch keeps its floor-type signals.
 - The start-up warning now says the store is off, and the signal posture has
   a new entry (source `store`, reason `store_disabled`). The console does not
   show the switch yet; the posture card comes with a later release.

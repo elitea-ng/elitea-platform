@@ -361,6 +361,9 @@ type Reconciler struct {
 	// windowRaised: this process stored (or found) the
 	// reconcile_window_shortened signal of its window (reconcile_window.go).
 	windowRaised bool
+	// storeOffLogged: the skip of a round for the store switch was logged
+	// (once per off period).
+	storeOffLogged bool
 }
 
 // ReconcileRound is the result of one round.
@@ -469,6 +472,17 @@ func (r *Reconciler) RunOnce(ctx context.Context) (ReconcileRound, error) {
 	if !r.cfg.Ingester.DigestKeyReady() {
 		return out, nil
 	}
+	if off, ok := r.cfg.Ingester.(interface{ StoreDisabled() bool }); ok && off.StoreDisabled() {
+		// The store switch is off: every gateway signal would be refused
+		// and counted again each round. Nothing is read; a row still inside
+		// the window when the switch is on again is rebuilt then.
+		if !r.storeOffLogged {
+			r.storeOffLogged = true
+			r.cfg.Logger.Info("security signal reconcile: skipped while the signal store is switched off")
+		}
+		return out, nil
+	}
+	r.storeOffLogged = false
 	// A window shorter than 7 days is a detection-weakening change: raised
 	// once per window value (E1.9b). A failure never stops the round; the
 	// next round tries again.
