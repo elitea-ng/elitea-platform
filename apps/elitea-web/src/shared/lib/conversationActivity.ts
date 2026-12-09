@@ -251,6 +251,25 @@ export function confirmReadLocally(conversationId: string, readAt: string): void
   if (at !== null) setReadAt(conversationId, (previous) => Math.max(at, previous.readAt ?? 0));
 }
 
+/**
+ * Settle an active `running` overlay entry to `idle` when the open
+ * conversation's turn ends (e.g. `CANCELLED` before a newer `last_activity_at`
+ * is persisted), while keeping `needs_you` and `idle` entries intact.
+ */
+export function settleActivityLocally(conversationId: string): void {
+  useConversationActivityOverlay.setState((state) => {
+    const key = overlayKey(state, conversationId);
+    const previous = state.entries[key];
+    if (previous?.state !== 'running') return {};
+    return {
+      entries: {
+        ...state.entries,
+        [key]: { ...previous, state: 'idle' },
+      },
+    };
+  });
+}
+
 /** Test and sign-out reset. */
 export function resetConversationActivityOverlay(): void {
   useConversationActivityOverlay.setState(() => ({ entries: {}, uuids: {} }));

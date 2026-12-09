@@ -930,7 +930,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		if originalSource != nil {
 			snapshot = originalSource.RuntimeVersionDetails
 		}
-		frozen, err := service.freezeAdmitted(
+		frozen, fellBack, err := service.freezeAdmittedWithFallback(
 			ctx,
 			CurrentApplicationVersionFreezeRequest{
 				ProjectID: projectID, ActorUserID: actorUserID,
@@ -943,7 +943,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 			return nil, nil, "", err
 		}
 		if policy != nil {
-			if err := validateContinuationModelSelection(settings, frozen); err != nil {
+			if err := validateContinuationModelSelection(settings, frozen, fellBack); err != nil {
 				return nil, nil, "", err
 			}
 		}
@@ -965,6 +965,9 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 	}
 
 	restoreContinuationContext(policy, input)
+	if err := service.revalidateContinuationSummaryModel(ctx, projectID, actorUserID, input); err != nil {
+		return nil, nil, "", err
+	}
 	input.ThreadId = stringPointer(target.ThreadID)
 	input.ExecutionGeneration = stringPointer(target.ExecutionGeneration)
 	input.ShouldContinue = true

@@ -836,9 +836,20 @@ func writeStartRequestError(writer http.ResponseWriter, request *http.Request, e
 			"message": "This conversation has several agents. Pick the agent this message is for.",
 		})
 	case errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart):
-		// The full chain (stage names, causes) is for the log; the body
-		// carries only the registered sentences of typed refusals.
-		slog.Warn("agent turn refused as unsupported", "err", err)
+		// The full chain (stage names, causes) and safe diagnostic codes/ids
+		// go to structured logs; the body carries only the registered sentences
+		// of typed refusals (never prompts, secrets, or raw SQL).
+		logCtx := context.Background()
+		if request != nil {
+			logCtx = request.Context()
+		}
+		codes := agentexecutionapp.UnsupportedRefusalCodes(err)
+		logAttrs := make([]any, 0, len(attrs)+2)
+		for _, attr := range attrs {
+			logAttrs = append(logAttrs, attr)
+		}
+		logAttrs = append(logAttrs, slog.Any("refusal_codes", codes), slog.Any("err", err))
+		slog.WarnContext(logCtx, "agent turn refused as unsupported", logAttrs...)
 		writeUnsupportedBecause(writer, agentexecutionapp.UnsupportedReasons(err))
 	case errors.Is(err, agentexecutionapp.ErrCurrentAgentRegenerationStillFinalizing):
 		writer.Header().Set("Retry-After", "1")

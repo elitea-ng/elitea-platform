@@ -3,6 +3,7 @@ package nats
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -49,11 +50,20 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 		t.Fatalf("IncrBudgetIdempotent warm-up: %v\nserver log:\n%s", warmErr, s.Log())
 	}
 
-	subject := BudgetSubject("project", "42", 1700000000)
-	if total, err := incrBudgetOnce(ctx, c, subject, 500); err != nil || total != 500 {
+	// IncrBudget is a plain, non-idempotent increment, and a deadline on it
+	// says nothing about whether it landed: see freshSubjectOnDeadline.
+	var subject string
+	var total int64
+	subject, err = freshSubjectOnDeadline(func(attempt int) string {
+		return BudgetSubject("project", fmt.Sprintf("42a%d", attempt), 1700000000)
+	}, func(subj string) (err error) {
+		total, err = c.IncrBudget(ctx, subj, 500)
+		return err
+	})
+	if err != nil || total != 500 {
 		t.Fatalf("IncrBudget = %d, %v", total, err)
 	}
-	if total, err := c.ReadBudget(ctx, subject); err != nil || total != 500 {
+	if total, err := readOnDeadline(func() (int64, error) { return c.ReadBudget(ctx, subject) }); err != nil || total != 500 {
 		t.Fatalf("ReadBudget = %d, %v", total, err)
 	}
 	// A deadline here (seen in CI on a loaded runner, unrelated to the change
@@ -67,10 +77,17 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	if idemErr != nil {
 		t.Fatalf("IncrBudgetIdempotent: %v\nserver log:\n%s", idemErr, s.Log())
 	}
-	if total, err := c.ReadBudget(ctx, subject); err != nil || total != 600 {
+	if total, err := readOnDeadline(func() (int64, error) { return c.ReadBudget(ctx, subject) }); err != nil || total != 600 {
 		t.Fatalf("ReadBudget after the idempotent increment = %d, %v; want 600 applied once", total, err)
 	}
-	if _, applied, err := c.IncrBudgetIdempotent(ctx, subject, "recovery.1", 100); err != nil || applied {
+	// The replay is suppressed by the duplicate window whichever attempt
+	// reaches the server, so retrying it on a deadline cannot apply it.
+	var applied bool
+	replayErr := retryOnDeadline(func() (err error) {
+		_, applied, err = c.IncrBudgetIdempotent(ctx, subject, "recovery.1", 100)
+		return err
+	})
+	if err := replayErr; err != nil || applied {
 		t.Fatalf("IncrBudgetIdempotent replay: applied=%v err=%v; the bootstrap's duplicate window must suppress it", applied, err)
 	}
 	// The rate-limit counters live in their own stream, whose first write
@@ -87,11 +104,21 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	if rlWarmErr != nil {
 		t.Fatalf("IncrRateLimit warm-up: %v\nserver log:\n%s", rlWarmErr, s.Log())
 	}
-	rl := RateLimitSubject(RateKindRequests, "rule1_p42", WindowStart(time.Now()))
-	if total, err := c.IncrRateLimit(ctx, rl, 1); err != nil || total != 1 {
+	// The warm-up does not make the asserted write fast: every write fsyncs
+	// (see freshSubjectOnDeadline), and that write timed out after a
+	// successful warm-up in CI too. So the asserted increment moves to a
+	// fresh key on a deadline instead of repeating on the same one.
+	window := WindowStart(time.Now())
+	rl, err := freshSubjectOnDeadline(func(attempt int) string {
+		return RateLimitSubject(RateKindRequests, fmt.Sprintf("rule1_p42_a%d", attempt), window)
+	}, func(subj string) (err error) {
+		total, err = c.IncrRateLimit(ctx, subj, 1)
+		return err
+	})
+	if err != nil || total != 1 {
 		t.Fatalf("IncrRateLimit = %d, %v", total, err)
 	}
-	if total, err := c.ReadRateLimit(ctx, rl); err != nil || total != 1 {
+	if total, err := readOnDeadline(func() (int64, error) { return c.ReadRateLimit(ctx, rl) }); err != nil || total != 1 {
 		t.Fatalf("ReadRateLimit = %d, %v", total, err)
 	}
 	// The first write to the cooldown KV bucket creates its file store and
@@ -107,10 +134,25 @@ func TestSecuredGatewayRunsOnTheChartsPermissions(t *testing.T) {
 	if coolErr != nil {
 		t.Fatalf("TryAlertCooldown warm-up: %v\nserver log:\n%s", coolErr, s.Log())
 	}
-	if fire, err := c.TryAlertCooldown(ctx, "project.42.soft"); err != nil || !fire {
+	// The claim moves to a fresh key on a deadline (a timed-out Create may
+	// have landed, and would then read back "exists"). The second claim on
+	// the same key is safe to retry: the key exists by then, so no attempt
+	// of it can create anything, and every attempt answers "suppress".
+	var fire bool
+	coolKey, err := freshSubjectOnDeadline(func(attempt int) string {
+		return fmt.Sprintf("project.42a%d.soft", attempt)
+	}, func(key string) (err error) {
+		fire, err = c.TryAlertCooldown(ctx, key)
+		return err
+	})
+	if err != nil || !fire {
 		t.Fatalf("TryAlertCooldown first = %v, %v", fire, err)
 	}
-	if fire, err := c.TryAlertCooldown(ctx, "project.42.soft"); err != nil || fire {
+	secondErr := retryOnDeadline(func() (err error) {
+		fire, err = c.TryAlertCooldown(ctx, coolKey)
+		return err
+	})
+	if err := secondErr; err != nil || fire {
 		t.Fatalf("TryAlertCooldown second = %v, %v", fire, err)
 	}
 	// The first JetStream publish to GATEWAY_BUDGET_DELTAS on a fresh server
@@ -234,7 +276,8 @@ func TestSecuredGatewayWithoutBootstrapNamesTheJob(t *testing.T) {
 // which a fixed count of short retries did not cover (CI: "IncrRateLimit
 // warm-up: nats: unavailable: context deadline exceeded" with JetStream up).
 // Connect has already read every asset's stream info, so each asset exists;
-// only its first write is slow.
+// its first write is the slowest, but any later write can outlast OpTimeout
+// too (see freshSubjectOnDeadline).
 const warmUpBound = 30 * time.Second
 
 // retryOnDeadline runs op until it returns nil or an error that is not a
@@ -248,7 +291,7 @@ func retryOnDeadline(op func() error) error {
 	pause := 50 * time.Millisecond
 	for {
 		err := op()
-		if err == nil || !strings.Contains(err.Error(), context.DeadlineExceeded.Error()) || time.Now().After(stop) {
+		if !isDeadline(err) || time.Now().After(stop) {
 			return err
 		}
 		time.Sleep(pause)
@@ -274,39 +317,52 @@ func dialAs(t *testing.T, s *natstest.Server, identity string) *nats.Conn {
 	return nc
 }
 
-// incrBudgetOnce applies one plain (not idempotent) increment to a fresh
-// subject, tolerating a deadline on a loaded runner (seen in CI after the
-// warm-up: "IncrBudget = 0, nats: unavailable: context deadline exceeded";
-// OpTimeout is 150ms and pinned on purpose). A plain increment cannot simply
-// be retried: a write that landed but whose ack was late would count twice.
-// So after a deadline the counter is read: delta means the write landed,
-// zero means it did not and is sent again. Any other error fails at once.
-func incrBudgetOnce(ctx context.Context, c *Client, subject string, delta int64) (int64, error) {
-	isDeadline := func(err error) bool {
-		return err != nil && strings.Contains(err.Error(), context.DeadlineExceeded.Error())
-	}
-	var err error
-	for attempt := 0; attempt < 5; attempt++ {
-		var total int64
-		total, err = c.IncrBudget(ctx, subject, delta)
-		if !isDeadline(err) {
-			return total, err
-		}
-		for read := 0; read < 5; read++ {
-			time.Sleep(200 * time.Millisecond)
-			current, readErr := c.ReadBudget(ctx, subject)
-			if isDeadline(readErr) {
-				continue
-			}
-			if readErr != nil {
-				return 0, readErr
-			}
-			if current == delta {
-				return current, nil
-			}
-			break
-		}
-	}
-	return 0, err
+// isDeadline reports whether err is (or wraps, through mapErr's %v) a
+// context deadline.
+func isDeadline(err error) bool {
+	return err != nil && strings.Contains(err.Error(), context.DeadlineExceeded.Error())
 }
 
+// freshSubjectOnDeadline runs a non-idempotent op (a plain Nats-Incr, a KV
+// Create) against subjectFor(0) and, while it answers a deadline, against
+// subjectFor(1), subjectFor(2), ... It answers the subject of the attempt
+// that returned, and that attempt's error.
+//
+// Why: the chart's JetStream runs with sync_interval: always, so every
+// write is fsynced before it is acked. On a loaded CI runner (the whole
+// module's -race suite in parallel on one disk) a single fsync has outlasted
+// the production OpTimeout (150ms, pinned on purpose, not what is under test
+// here) with every asset already warm: CI saw "IncrRateLimit = 0, nats:
+// unavailable: context deadline exceeded" right after a successful warm-up.
+// No warm-up or readiness signal removes that, because it is not a cold
+// start; it is per-write latency.
+//
+// A deadline does not say whether the write landed: it may have been
+// persisted with the ack lost, or still be in flight. Retrying it on the same
+// subject could count it twice, and reading the counter back to decide races
+// a write that lands after the read. A fresh subject per attempt makes the
+// outcome exact: a late write lands on a subject nothing asserts on, and the
+// returned subject has seen exactly one write, the one that answered. What
+// the test proves is unchanged: the chart's permissions let the gateway's
+// identity perform the operation, and it reports the exact value.
+func freshSubjectOnDeadline(subjectFor func(attempt int) string, op func(subject string) error) (string, error) {
+	stop := time.Now().Add(warmUpBound)
+	for attempt := 0; ; attempt++ {
+		subject := subjectFor(attempt)
+		err := op(subject)
+		if !isDeadline(err) || time.Now().After(stop) {
+			return subject, err
+		}
+	}
+}
+
+// readOnDeadline retries an idempotent read on a deadline, exactly like
+// retryOnDeadline.
+func readOnDeadline(read func() (int64, error)) (int64, error) {
+	var total int64
+	err := retryOnDeadline(func() (err error) {
+		total, err = read()
+		return err
+	})
+	return total, err
+}

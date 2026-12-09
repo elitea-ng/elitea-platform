@@ -36,6 +36,8 @@ func securitySignalPostureSources(s *securitySignals, pool *pgxpool.Pool, lookup
 	if s != nil && s.keys != nil {
 		src.Keys = s.keys
 	}
+	// The store switch (#3317): off is a posture entry, never healthy.
+	src.StoreDisabled = s != nil && !s.config.Enabled
 	if lookup != nil {
 		raw, _ := lookup(securitySignalStreamMaxAgeEnv)
 		src.ReconcileWindow, _ = securitysignal.ParseGatewaySignalMaxAge(raw)

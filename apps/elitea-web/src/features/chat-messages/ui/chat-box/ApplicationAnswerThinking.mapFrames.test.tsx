@@ -51,9 +51,9 @@ function streamed(total: number, ended: number): readonly SubAgentGroupable[] {
 
 const groups = () =>
   screen
-    .queryAllByTestId(/chat-answer-nested-agent-accordion-summary-/)
+    .queryAllByTestId(/chat-fanout-map-bucket-summary-/)
     .map((node) => node.textContent)
-    .filter((text) => /^(Waiting|Running|Failed|Completed) \(\d+\)$/u.test(text ?? ''));
+    .filter((text) => /^(Needs you|Running|Failed|Completed) \(\d+\)$/u.test(text ?? ''));
 
 describe('Map member frames of kind "map" for more than 16 items', () => {
   it('stream 17 members into 17 instances that the panel groups by status', () => {
