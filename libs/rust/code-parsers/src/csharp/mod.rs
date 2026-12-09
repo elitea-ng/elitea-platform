@@ -47,6 +47,7 @@ mod visitor;
 mod tests;
 
 use super::LanguageParser;
+use super::ParseOptions;
 use super::java::os_error_text;
 use super::java::source::Source;
 use super::limits;
@@ -73,8 +74,21 @@ impl LanguageParser for CSharpParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult> {
-        let parse_all =
-            || -> Vec<ParseResult> { files.par_iter().map(|f| parse_path(f, sources)).collect() };
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
+        let parse_all = || -> Vec<ParseResult> {
+            files
+                .par_iter()
+                .map(|f| parse_path(f, sources, options))
+                .collect()
+        };
         let mut results = match limits::on_worker_pool("C#", WORKER_STACK, parse_all) {
             Ok(results) => results,
             Err(error) => {
@@ -92,7 +106,7 @@ impl LanguageParser for CSharpParser {
 /// Read and parse one file as `parse_file` does: a missing file is
 /// `File not found: …`, any other failure (an invalid UTF-8 byte above all)
 /// is the exception text.
-fn parse_path(path: &str, sources: Sources<'_>) -> ParseResult {
+fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseResult {
     let bytes = match sources.read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -100,7 +114,7 @@ fn parse_path(path: &str, sources: Sources<'_>) -> ParseResult {
         }
         Err(error) => return visitor::failed(path, os_error_text(&error, path)),
     };
-    match Source::decode(&bytes) {
+    match Source::decode_with(&bytes, options.exact_offsets) {
         Ok(source) => limits::with_output_budget(|| visitor::parse_source(path, &source))
             .unwrap_or_else(|error| visitor::failed(path, error)),
         Err(error) => visitor::failed(path, error),

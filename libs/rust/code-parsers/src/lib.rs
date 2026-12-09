@@ -39,6 +39,33 @@ pub use limits::{LARGEST_PARSER_STACK, parser_threads, set_parser_threads, with_
 use model::ParseResult;
 use std::collections::BTreeMap;
 
+/// How a parse departs from the Python engine's output, each opt-in. The
+/// default is the Python engine's output exactly, so a caller's results
+/// change only when it asks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ParseOptions {
+    /// Node text and positions are the bytes and points tree-sitter's offsets
+    /// name. The Python engine reads C++ and TypeScript node text, and Java,
+    /// C# and JavaScript positions, with byte offsets on code points, which
+    /// shifts every name (C++, TypeScript) or line and column (Java, C#,
+    /// JavaScript) after the file's first multi-byte character. With this
+    /// set, a symbol's name is its source text and its range is where it is:
+    /// lines are 1-based and columns count UTF-8 bytes of the decoded text
+    /// from the line's start (tree-sitter's points), never code points; see
+    /// [`model::Position`].
+    pub exact_offsets: bool,
+}
+
+impl ParseOptions {
+    /// [`Self::exact_offsets`] set.
+    #[must_use]
+    pub const fn with_exact_offsets(mut self) -> Self {
+        self.exact_offsets = true;
+        self
+    }
+}
+
 /// One language's parser.
 pub trait LanguageParser: Send + Sync {
     /// The language name the graph uses (`"python"`, `"typescript"`, …).
@@ -62,6 +89,17 @@ pub trait LanguageParser: Send + Sync {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult>;
+
+    /// [`Self::parse_sources`] with `options` ([`ParseOptions`]). A parser
+    /// with no departure that applies to it parses as [`Self::parse_sources`].
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        _options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
+        self.parse_sources(files, sources)
+    }
 }
 
 /// The parser for `language`, if this engine has one.

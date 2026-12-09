@@ -28,6 +28,7 @@ mod symbols;
 mod tests;
 
 use super::LanguageParser;
+use super::ParseOptions;
 use super::limits;
 use super::model::{ParseResult, RelationshipType, SymbolType};
 use crate::input::Sources;
@@ -53,8 +54,21 @@ impl LanguageParser for TypeScriptParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult> {
-        let parse_all =
-            || -> Vec<ParseResult> { files.par_iter().map(|f| parse_path(f, sources)).collect() };
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
+        let parse_all = || -> Vec<ParseResult> {
+            files
+                .par_iter()
+                .map(|f| parse_path(f, sources, options))
+                .collect()
+        };
         let mut results = match limits::on_worker_pool("TypeScript", WORKER_STACK, parse_all) {
             Ok(results) => results,
             Err(error) => {
@@ -77,10 +91,10 @@ impl LanguageParser for TypeScriptParser {
 
 /// Read and parse one file; a read failure is an `errors` entry, as the
 /// Python `parse_file`'s exception handler records it.
-fn parse_path(path: &str, sources: Sources<'_>) -> ParseResult {
+fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseResult {
     match sources.read(path) {
         Ok(bytes) => {
-            let source = Source::decode(&bytes);
+            let source = Source::decode_with(&bytes, options.exact_offsets);
             limits::with_output_budget(|| parse_file(path, &source)).unwrap_or_else(|error| {
                 let mut result = ParseResult::new(path, "typescript");
                 result.errors.push(error.to_owned());

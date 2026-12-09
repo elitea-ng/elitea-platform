@@ -131,6 +131,15 @@ where
 }
 
 /// A 1-based line and 0-based column, as the Python parsers record them.
+///
+/// The column's unit: with the default options it is the Python engine's,
+/// so for Java, C# and JavaScript after a multi-byte character it mixes bytes
+/// and code points. With [`crate::ParseOptions::exact_offsets`] it counts
+/// UTF-8 bytes from the start of the line, as tree-sitter's points do; it is
+/// never a count of code points or UTF-16 units. The bytes are those of the
+/// decoded text: newlines normalised and, for C++ and
+/// TypeScript, the bytes that are not UTF-8 dropped. A consumer that needs
+/// file bytes, code points or editor columns converts with the line's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct Position {
     pub line: u32,

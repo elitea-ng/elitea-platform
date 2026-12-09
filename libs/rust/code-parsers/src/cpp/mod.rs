@@ -43,6 +43,7 @@ mod symbols;
 mod tests;
 
 use super::LanguageParser;
+use super::ParseOptions;
 use super::limits;
 use super::model::{ParseResult, RelationshipType, SymbolType};
 use crate::input::Sources;
@@ -69,8 +70,21 @@ impl LanguageParser for CppParser {
         files: &[String],
         sources: Sources<'_>,
     ) -> BTreeMap<String, ParseResult> {
-        let parse_all =
-            || -> Vec<ParseResult> { files.par_iter().map(|f| parse_path(f, sources)).collect() };
+        self.parse_with(files, sources, ParseOptions::default())
+    }
+
+    fn parse_with(
+        &self,
+        files: &[String],
+        sources: Sources<'_>,
+        options: ParseOptions,
+    ) -> BTreeMap<String, ParseResult> {
+        let parse_all = || -> Vec<ParseResult> {
+            files
+                .par_iter()
+                .map(|f| parse_path(f, sources, options))
+                .collect()
+        };
         let mut results = match limits::on_worker_pool("C++", WORKER_STACK, parse_all) {
             Ok(results) => results,
             Err(error) => {
@@ -87,10 +101,10 @@ impl LanguageParser for CppParser {
 
 /// `parse_file(path)`: a read failure is `Parse error: <OSError>`; bytes
 /// never fail (`errors='ignore'`).
-fn parse_path(path: &str, sources: Sources<'_>) -> ParseResult {
+fn parse_path(path: &str, sources: Sources<'_>, options: ParseOptions) -> ParseResult {
     match sources.read(path) {
         Ok(bytes) => {
-            let source = Source::decode(&bytes);
+            let source = Source::decode_with(&bytes, options.exact_offsets);
             limits::with_output_budget(|| parse_source(path, &source))
                 .unwrap_or_else(|error| failed(path, error.to_owned()))
         }
