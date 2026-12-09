@@ -93,7 +93,7 @@ func TestSecurityAuditCarriesGapFreeDeliverySeqPerSink(t *testing.T) {
 		c.Sinks, c.FromBeginning, c.BatchSize, c.CheckpointInterval = []Sink{one, two}, true, 50, -1
 	})
 	insertAudit(t, pool, 2, 0)
-	drainUntil(t, tableRelay, 4)
+	drainEach(t, tableRelay, []recordSink{one, two}, 2)
 
 	exporter := SecurityExporter{
 		Sink: Fanout{one, two}, DeadLetters: DeadLetterRecorder{DB: pool},
@@ -120,7 +120,7 @@ func TestSecurityAuditCarriesGapFreeDeliverySeqPerSink(t *testing.T) {
 	// Sink one did not receive the retried rows again: it skips them by
 	// its position (the count below is exact).
 	insertAudit(t, pool, 1, 0)
-	drainUntil(t, tableRelay, 2)
+	drainEach(t, tableRelay, []recordSink{one, two}, 1)
 
 	for _, sink := range []*downableSink{one, two} {
 		var security int

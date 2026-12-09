@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -53,57 +52,6 @@ func linksOf(sink *keepingSink) []Event {
 	return out
 }
 
-// recordsOf counts the audit records a sink received: no link, no checkpoint.
-func recordsOf(sink *keepingSink) int {
-	n := 0
-	for _, e := range sink.all() {
-		if e.EventType != EventTypeChainLink && e.EventType != EventTypeCheckpoint {
-			n++
-		}
-	}
-	return n
-}
-
-// drainEach drains until EVERY sink has received want more audit records
-// than it held at the call, and fails if they do not arrive in time.
-//
-// drainUntil counts what a pass settled summed over the sinks, so with two
-// sinks it can return while one sink has everything and the other nothing:
-// each sink reads from its own position, and a row becomes readable only
-// once no older transaction runs anywhere in the cluster (other packages'
-// tests share it), which can change between the two sinks' reads of one
-// pass. The test then saw the first sink's records arrive in the pass meant
-// for the link alone.
-func drainEach(t *testing.T, relay *AuditEventsRelay, sinks []*keepingSink, want int) {
-	t.Helper()
-	start := make([]int, len(sinks))
-	for i, s := range sinks {
-		start[i] = recordsOf(s)
-	}
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		if _, err := relay.Drain(context.Background()); err != nil {
-			t.Fatalf("drain: %v", err)
-		}
-		done := true
-		for i, s := range sinks {
-			if recordsOf(s)-start[i] < want {
-				done = false
-			}
-		}
-		if done {
-			return
-		}
-		if time.Now().After(deadline) {
-			for i, s := range sinks {
-				t.Logf("sink %s received %d of %d records", s.name, recordsOf(s)-start[i], want)
-			}
-			t.Fatalf("the records did not reach every sink")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
 func TestReanchorSignsALinkAndStopsMarkingAfterTheAcknowledgedPosition(t *testing.T) {
 	signaltest.Install(t)
 	pool := newExportPool(t)
@@ -122,7 +70,7 @@ func TestReanchorSignsALinkAndStopsMarkingAfterTheAcknowledgedPosition(t *testin
 	relay := newRelay(t, pool, one, func(c *AuditEventsConfig) {
 		c.Sinks, c.FromBeginning, c.Chain, c.CheckpointInterval = []Sink{one, two}, true, check, -1
 	})
-	drainEach(t, relay, []*keepingSink{one, two}, 6)
+	drainEach(t, relay, []recordSink{one, two}, 6)
 	if len(raises.all()) != 1 {
 		t.Fatalf("%d raises before the re-anchor", len(raises.all()))
 	}
@@ -252,7 +200,7 @@ SELECT count(*) FROM elitea_runtime.audit_chain_links l
 	// Rows after the acknowledged position carry no status (and the ones
 	// up to it kept the mark).
 	insertAudit(t, pool, 2, 0)
-	drainEach(t, relay, []*keepingSink{one, two}, 2)
+	drainEach(t, relay, []recordSink{one, two}, 2)
 	for _, e := range one.all() {
 		if e.Chain == nil {
 			continue
@@ -278,7 +226,7 @@ SELECT count(*) FROM elitea_runtime.audit_chain_links l
 	newer := insertAudit(t, pool, 3, 0)
 	second := chainSeqOf(t, pool, newer[1])
 	asReplica(t, pool, `UPDATE elitea_runtime.audit_events_chain SET prev_hash = $1 WHERE audit_id = $2`, wrongHash, newer[1])
-	drainEach(t, relay, []*keepingSink{one, two}, 3)
+	drainEach(t, relay, []recordSink{one, two}, 3)
 	if len(raises.all()) != 2 {
 		t.Fatalf("%d raises after a new break, want 2", len(raises.all()))
 	}
