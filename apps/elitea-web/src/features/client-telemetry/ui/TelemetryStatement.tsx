@@ -36,7 +36,7 @@ export function TelemetryStatement(): React.JSX.Element {
         <Typography variant="labelMedium">{t('features.clientTelemetry.neverTitle', 'A report never holds:')}</Typography>
         <List items={neverSentItems()} testId="telemetry-never-sent" />
       </Box>
-      <Typography variant="bodySmall" color="text.secondary" data-testid="telemetry-device-signals">
+      <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="telemetry-device-signals">
         {deviceSignalsNote()}
       </Typography>
     </Stack>

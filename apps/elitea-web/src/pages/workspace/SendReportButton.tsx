@@ -31,7 +31,7 @@ export function SendReportButton({ invoke }: { readonly invoke?: HostInvoke | un
   if (preview === undefined) return null;
   if (preview.forbidden) {
     return (
-      <Typography variant="bodySmall" color="text.secondary" data-testid="troubleshoot-send-report-forbidden">
+      <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="troubleshoot-send-report-forbidden">
         {t('desktop.sendReport.forbiddenShort', 'Error reports are turned off by your organization.')}
       </Typography>
     );
