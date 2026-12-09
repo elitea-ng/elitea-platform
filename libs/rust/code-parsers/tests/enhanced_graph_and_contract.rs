@@ -2055,20 +2055,20 @@ class Service:
 #[test]
 fn python_cross_package_imports_never_bleed_by_bare_name_and_reexports_work() {
     let mut texts = BTreeMap::new();
-    texts.insert("pylon/__init__.py".to_owned(), String::new());
-    texts.insert("pylon/core/__init__.py".to_owned(), String::new());
+    texts.insert("runtime_pkg/__init__.py".to_owned(), String::new());
+    texts.insert("runtime_pkg/core/__init__.py".to_owned(), String::new());
     texts.insert(
-        "pylon/core/tools/__init__.py".to_owned(),
+        "runtime_pkg/core/tools/__init__.py".to_owned(),
         "from centry_logging import log\n".to_owned(),
     );
     texts.insert(
-        "pylon/core/tools/env.py".to_owned(),
+        "runtime_pkg/core/tools/env.py".to_owned(),
         "def get_var(key):\n    return key\n".to_owned(),
     );
     texts.insert(
-        "pylon/service.py".to_owned(),
-        r#"from pylon.core.tools import log, env
-from pylon.core.tools import ghost_fn
+        "runtime_pkg/service.py".to_owned(),
+        r#"from runtime_pkg.core.tools import log, env
+from runtime_pkg.core.tools import ghost_fn
 
 def run():
     log.info("started")
@@ -2107,11 +2107,11 @@ def boot():
     );
 
     let files = vec![
-        "pylon/__init__.py".to_owned(),
-        "pylon/core/__init__.py".to_owned(),
-        "pylon/core/tools/__init__.py".to_owned(),
-        "pylon/core/tools/env.py".to_owned(),
-        "pylon/service.py".to_owned(),
+        "runtime_pkg/__init__.py".to_owned(),
+        "runtime_pkg/core/__init__.py".to_owned(),
+        "runtime_pkg/core/tools/__init__.py".to_owned(),
+        "runtime_pkg/core/tools/env.py".to_owned(),
+        "runtime_pkg/service.py".to_owned(),
         "arbiter/__init__.py".to_owned(),
         "arbiter/log.py".to_owned(),
         "arbiter/other.py".to_owned(),
@@ -2126,22 +2126,22 @@ def boot():
         ParseOptions::ekg_v2(),
     );
 
-    let pylon_rels = &parsed["pylon/service.py"].relationships;
+    let runtime_pkg_rels = &parsed["runtime_pkg/service.py"].relationships;
     assert!(
-        pylon_rels.iter().all(|r| {
+        runtime_pkg_rels.iter().all(|r| {
             r.target_file
                 .as_deref()
                 .is_none_or(|tf| !tf.starts_with("arbiter/"))
         }),
-        "pylon/service.py must never bleed across packages into arbiter/*: {pylon_rels:?}"
+        "runtime_pkg/service.py must never bleed across packages into arbiter/*: {runtime_pkg_rels:?}"
     );
     assert!(
-        pylon_rels.iter().any(|r| {
+        runtime_pkg_rels.iter().any(|r| {
             r.relationship_type == RelationshipType::Calls
-                && r.target_file.as_deref() == Some("pylon/core/tools/env.py")
+                && r.target_file.as_deref() == Some("runtime_pkg/core/tools/env.py")
                 && r.target_symbol == "get_var"
         }),
-        "pylon/service.py env.get_var() must resolve to pylon/core/tools/env.py: {pylon_rels:?}"
+        "runtime_pkg/service.py env.get_var() must resolve to runtime_pkg/core/tools/env.py: {runtime_pkg_rels:?}"
     );
 
     let arbiter_rels = &parsed["arbiter/arbiter.py"].relationships;
@@ -2167,10 +2167,10 @@ def boot():
     let cg = contract_repository(&parsed);
     assert!(
         cg.edges.iter().all(|e| {
-            !(e.source.file_path.starts_with("pylon/")
+            !(e.source.file_path.starts_with("runtime_pkg/")
                 && e.target.file_path.starts_with("arbiter/"))
         }),
-        "contract_repository must not emit cross-package edges from pylon/* to arbiter/*: {:?}",
+        "contract_repository must not emit cross-package edges from runtime_pkg/* to arbiter/*: {:?}",
         cg.edges
     );
 }

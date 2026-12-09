@@ -97,7 +97,7 @@ pub fn link_repository(
     stats.orm_links = orm_links.len();
     push_links(&mut out, orm_links);
 
-    // 4. HTTP, Pylon, ASP.NET, gRPC, and GraphQL API contracts + cross-language links.
+    // 4. HTTP, Flask MethodView, ASP.NET, gRPC, and GraphQL API contracts + cross-language links.
     let (api_contracts, api_rels, cross_count) = api::link_api_surfaces(&out, source_texts);
     stats.api_contracts = api_contracts.len();
     stats.api_cross_language_links = cross_count;

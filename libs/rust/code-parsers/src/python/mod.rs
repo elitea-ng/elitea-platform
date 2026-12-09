@@ -1090,7 +1090,7 @@ fn enhance(
                         }
                     }
 
-                    // Dotted module import path (`pylon.core.tools.env.get_var()`).
+                    // Dotted module import path (`runtime_pkg.core.tools.env.get_var()`).
                     if recv == "attribute"
                         && !target.contains('.')
                         && let Some(rpath) = recv_path.as_deref()

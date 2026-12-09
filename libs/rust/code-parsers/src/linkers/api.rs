@@ -816,7 +816,7 @@ fn find_request_options(
     None
 }
 
-fn detect_pylon_plugin_name(
+fn detect_flask_plugin_name(
     results: &BTreeMap<String, ParseResult>,
     source_texts: &BTreeMap<String, String>,
 ) -> String {
@@ -839,7 +839,7 @@ fn detect_pylon_plugin_name(
     String::new()
 }
 
-fn extract_pylon_api_surfaces(
+fn extract_flask_methodview_surfaces(
     file_path: &str,
     text: &str,
     res: &ParseResult,
@@ -1208,7 +1208,7 @@ pub fn link_api_surfaces(
     let mut servers_by_any_path: HashMap<String, Vec<RouteEndpoint>> = HashMap::new();
     let mut contract_symbols: BTreeMap<String, (String, Symbol)> = BTreeMap::new();
     let mut proto_short_to_full: HashMap<(String, String), String> = HashMap::new();
-    let plugin_name = detect_pylon_plugin_name(results, source_texts);
+    let plugin_name = detect_flask_plugin_name(results, source_texts);
 
     // Index already-parsed `.proto` and `.graphql` contract nodes first.
     for (file_path, res) in results {
@@ -1235,7 +1235,7 @@ pub fn link_api_surfaces(
             continue;
         }
         let mut all_hits = extract_file_http_surfaces(file_path, text, res);
-        all_hits.extend(extract_pylon_api_surfaces(
+        all_hits.extend(extract_flask_methodview_surfaces(
             file_path,
             text,
             res,
