@@ -9,6 +9,7 @@ package output
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	"github.com/google/uuid"
@@ -72,8 +73,8 @@ func workerToolSignalPayloads() []*runtimev1.SecuritySignalV1 {
 	}
 }
 
-// Every worker tool, output contract and egress signal of an agent run is
-// stored once, resolved, with the run's agent as its target and the run's
+// Every worker tool, output contract and egress signal type of an agent run
+// is stored, resolved, with the run's agent as its target and the run's
 // conversation as its correlation.
 func TestWorkerToolSignalsAreStoredWithTheRunsAgentAndConversation(t *testing.T) {
 	pool := newSignalPool(t)
@@ -111,26 +112,33 @@ SELECT signal_type,
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	stored := 0
+	// Equal signals of one type, project, agent and disposition share a
+	// dedup key: the first is a ledger row and the rest fold into its
+	// coalescing window, so the ledger holds one row per type here. Rows
+	// are compared as a set, not in arrival order.
+	want := map[string]string{}
+	for _, p := range payloads {
+		want[p.GetSignalType()] = p.GetDisposition()
+	}
+	got := map[string]string{}
 	for rows.Next() {
 		var signalType, attribution, disposition, target, release, conversationID string
 		if err := rows.Scan(&signalType, &attribution, &disposition, &target, &release, &conversationID); err != nil {
 			t.Fatal(err)
 		}
-		want := payloads[stored]
-		if signalType != want.GetSignalType() || disposition != want.GetDisposition() {
-			t.Fatalf("row %d = %s %s, want %s %s", stored, signalType, disposition, want.GetSignalType(), want.GetDisposition())
+		if _, seen := got[signalType]; seen {
+			t.Fatalf("%s stored twice: equal signals must coalesce", signalType)
 		}
+		got[signalType] = disposition
 		if attribution != "resolved" || target != "42" || release != "8" || conversationID != conversation {
 			t.Fatalf("%s: attribution %q target %q release %q conversation %q, want resolved 42 8 %s",
 				signalType, attribution, target, release, conversationID, conversation)
 		}
-		stored++
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if stored != len(payloads) {
-		t.Fatalf("stored %d signals, want %d", stored, len(payloads))
+	if !maps.Equal(got, want) {
+		t.Fatalf("stored %v, want %v", got, want)
 	}
 }
