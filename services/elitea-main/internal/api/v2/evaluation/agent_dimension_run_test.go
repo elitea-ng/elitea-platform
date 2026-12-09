@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -12,7 +11,10 @@ import (
 // repository does (eval_dimensions.go List): project rows always, platform rows
 // when asked, and an `agent_adhoc` row only for the agent the filter names.
 // The plain dimensionLibrary ignores the filter, which is how a run start that
-// sent no agent passed its tests and failed for every user (#3422).
+// sent no agent passed its tests and failed for every user (#3422). This is a
+// mirror of the SQL predicate: keep it in step with List. The real query is
+// proved by TestEvalRunStartAcceptsOnlyTheRunAgentsAgentOnlyDimension in
+// internal/infra/db/repos, which runs in CI's Postgres integration job.
 type scopedLibrary struct{ rows []Dimension }
 
 func (d scopedLibrary) List(_ context.Context, _ string, filter ListFilter) ([]Dimension, error) {
@@ -92,17 +94,28 @@ func TestRunStartAcceptsTheRunAgentsOwnAgentOnlyDimension(t *testing.T) {
 func TestRunStartStillRefusesAgentOnlyDimensionsOfOtherAgents(t *testing.T) {
 	t.Parallel()
 
-	for name, body := range map[string]string{
-		"another agent": `{"dataset_id":"5","application_id":168,"application_version_id":9,"dimension_ids":["13"]}`,
-		"no agent":      `{"dataset_id":"5","application_version_id":9,"dimension_ids":["12"]}`,
+	for name, tc := range map[string]struct{ body, message string }{
+		"another agent": {
+			body:    `{"dataset_id":"5","application_id":168,"application_version_id":9,"dimension_ids":["13"]}`,
+			message: "dimension 13 is not in this project's library or this agent's own dimensions",
+		},
+		// A run with no agent has no agent dimensions, so the message does not
+		// point at them.
+		"no agent": {
+			body:    `{"dataset_id":"5","application_version_id":9,"dimension_ids":["12"]}`,
+			message: "dimension 12 is not in this project's library",
+		},
 	} {
-		response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/1", body)
+		response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/1", tc.body)
 		if response.Code != http.StatusBadRequest {
 			t.Errorf("%s: code = %d, want 400: %s", name, response.Code, response.Body.String())
 			continue
 		}
-		if !strings.Contains(response.Body.String(), "is not in this project's library") {
-			t.Errorf("%s: the refusal does not name the library: %s", name, response.Body.String())
+		var refusal struct {
+			Message string `json:"error"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &refusal); err != nil || refusal.Message != tc.message {
+			t.Errorf("%s: message = %q, want %q (body %s)", name, refusal.Message, tc.message, response.Body.String())
 		}
 	}
 }

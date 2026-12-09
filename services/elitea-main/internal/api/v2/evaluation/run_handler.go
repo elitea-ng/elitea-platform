@@ -170,6 +170,16 @@ func activeCases(cases []DatasetCase) []DatasetCase {
 	return active
 }
 
+// unknownDimension is the 400 for a dimension id the run's library does not
+// hold. A run of an agent may also use that agent's own dimensions, so the
+// message names them only when the run names an agent.
+func unknownDimension(id string, applicationID *int) error {
+	if applicationID == nil {
+		return apierr.BadRequest("dimension " + id + " is not in this project's library")
+	}
+	return apierr.BadRequest("dimension " + id + " is not in this project's library or this agent's own dimensions")
+}
+
 // buildSnapshot freezes the dimensions a run is scored against.
 //
 // The library a run may name is the one the Runs form offers for the same
@@ -208,7 +218,7 @@ func buildSnapshot(
 			// NOT skipped. A run that quietly dropped a dimension the caller
 			// asked for would report a headline over fewer criteria than the
 			// request named, and nothing would say so.
-			return RunSnapshot{}, apierr.BadRequest("dimension " + id + " is not in this project's library or this agent's dimensions")
+			return RunSnapshot{}, unknownDimension(id, applicationID)
 		}
 		// The ai engine scores a dimension that allows it. A dimension that
 		// allows only the human engine is scored by a reviewer: its results
