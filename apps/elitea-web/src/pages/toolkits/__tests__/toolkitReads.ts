@@ -23,7 +23,7 @@ export function toolkitReads(resolver: HttpResponseResolver) {
     http.get(LIST_PATH, resolver),
     http.get(DETAIL_PATH, async (info) => {
       // The detail request carries the list's `projectId` param too, so the list resolver can answer it.
-      const listed = await resolver(info as Parameters<HttpResponseResolver>[0]);
+      const listed = await resolver(info);
       const body: unknown = listed instanceof Response ? await listed.clone().json() : undefined;
       const row = rowsOf(body).find((item) => String(item['id']) === String(info.params['toolkitId']));
       return row === undefined ? HttpResponse.json({ error: 'not found' }, { status: 404 }) : HttpResponse.json(row);

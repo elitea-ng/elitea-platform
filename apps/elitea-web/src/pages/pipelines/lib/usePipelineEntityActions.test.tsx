@@ -1,60 +1,95 @@
 import type { ReactNode } from 'react';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getListApplicationsQueryKey } from '@/shared/api/generated/applications/applications';
-import { getDeleteApplicationMockHandler } from '@/shared/api/generated/applications/applications.msw';
+import { useListApplications } from '@/shared/api/generated/applications/applications';
+import { getDeleteApplicationMockHandler, getListApplicationsMockHandler } from '@/shared/api/generated/applications/applications.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
 import { usePipelineEntityActions } from './usePipelineEntityActions';
 
-const navigate = vi.fn();
-vi.mock('@tanstack/react-router', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
-  useNavigate: () => navigate,
-}));
+let listReads = 0;
+let deletes = 0;
 
 beforeEach(() => {
-  navigate.mockReset();
+  listReads = 0;
+  deletes = 0;
   configureGeneratedClient({ baseUrl: '/api/v2' });
+  server.use(
+    getListApplicationsMockHandler(() => {
+      listReads += 1;
+      return { rows: [], total: 0, page: 1, page_size: 20, total_pages: 0 };
+    }),
+    getDeleteApplicationMockHandler(() => {
+      deletes += 1;
+    }),
+  );
 });
 
 afterEach(() => {
   resetGeneratedClient();
 });
 
+/** The Pipelines list (an active list query of project 7) beside the editor's delete action. */
+function EditorWithList(): ReactNode {
+  useListApplications('7', { limit: 20, offset: 0 });
+  const { deletePipeline } = usePipelineEntityActions({
+    projectId: '7',
+    applicationId: '5',
+    name: 'My pipeline',
+    versionId: undefined,
+    tab: 'all',
+    onExportError: vi.fn(),
+    onDeleteError: vi.fn(),
+  });
+  return (
+    <button type="button" onClick={() => void deletePipeline()}>
+      delete
+    </button>
+  );
+}
+
+/** The list page the delete returns to: it reads the same cached list. */
+function PipelineList(): ReactNode {
+  useListApplications('7', { limit: 20, offset: 0 });
+  return null;
+}
+
+function renderEditor() {
+  // Never stale on its own: only an invalidation can make the list read again,
+  // so a second read proves the delete invalidated it (a remount alone does not).
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  const rootRoute = createRootRoute();
+  const editorRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pipelines/all/5', component: EditorWithList });
+  const listRoute = createRoute({ getParentRoute: () => rootRoute, path: '/pipelines/$tab', component: PipelineList });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([editorRoute, listRoute]),
+    history: createMemoryHistory({ initialEntries: ['/pipelines/all/5'] }),
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router as never} />
+    </QueryClientProvider>,
+  );
+  return { router };
+}
+
 describe('usePipelineEntityActions', () => {
-  it("issue 3394: deleting the pipeline marks the project's cached lists stale before leaving for the list", async () => {
-    server.use(getDeleteApplicationMockHandler());
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const listKey = getListApplicationsQueryKey('7', { limit: 20, offset: 0 });
-    queryClient.setQueryData(listKey, { data: { rows: [{ id: 5, name: 'My pipeline' }], total: 1 }, status: 200 });
-    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-    const onDeleteError = vi.fn();
+  it("issue 3394: deleting the pipeline refetches the project's pipeline list and leaves for it", async () => {
+    const user = userEvent.setup();
+    const { router } = renderEditor();
 
-    const { result } = renderHook(
-      () =>
-        usePipelineEntityActions({
-          projectId: '7',
-          applicationId: '5',
-          name: 'My pipeline',
-          versionId: undefined,
-          tab: 'all',
-          onExportError: vi.fn(),
-          onDeleteError,
-        }),
-      { wrapper },
-    );
+    await waitFor(() => expect(listReads).toBe(1));
+    await user.click(await screen.findByRole('button', { name: 'delete' }));
 
-    await act(async () => {
-      await result.current.deletePipeline();
-    });
-
-    expect(onDeleteError).not.toHaveBeenCalled();
-    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
-    expect(navigate).toHaveBeenCalledWith({ to: '/pipelines/$tab', params: { tab: 'all' } });
+    await waitFor(() => expect(deletes).toBe(1));
+    // The list read again after the delete: before the fix it kept its cached rows.
+    await waitFor(() => expect(listReads).toBeGreaterThan(1));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/pipelines/all'));
   });
 });
