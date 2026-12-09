@@ -71,6 +71,10 @@ type Derived struct {
 	Subject     string
 	// Target is the group's target, if the group has one.
 	Target *Target
+	// ExecutionID is the group's run, for a rule that groups by run
+	// (derived.egress_probe): the signal's correlation names it. Empty
+	// otherwise.
+	ExecutionID string
 	// Provenance is the group's provenance (kind, toolkit, MCP server,
 	// document id, URL host, digest) and Author its author surrogate; never
 	// self_supplied or claimed.
@@ -234,7 +238,7 @@ func derivedInput(d Derived) Input {
 	}
 	in := Input{
 		EventID: d.EventID, Time: d.Time, ProjectID: d.ProjectID, SpansProjects: d.SpansProjects,
-		Actor: actor, Type: d.Type, Disposition: DispositionObserved, Labels: d.Labels,
+		ExecutionID: d.ExecutionID, Actor: actor, Type: d.Type, Disposition: DispositionObserved, Labels: d.Labels,
 		Origin: OriginServer, derived: facts,
 		Summary: &Summary{Count: d.Count, FirstSeen: d.FirstSeen, LastSeen: d.LastSeen, Folded: d.Contributing},
 	}

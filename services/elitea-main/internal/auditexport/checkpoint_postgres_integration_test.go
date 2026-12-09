@@ -53,6 +53,18 @@ func (k *keepingSink) checkpoints() []Event {
 	return out
 }
 
+// records counts the audit records the sink received: no link, no
+// checkpoint.
+func (k *keepingSink) records() int {
+	n := 0
+	for _, e := range k.all() {
+		if e.EventType != EventTypeChainLink && e.EventType != EventTypeCheckpoint {
+			n++
+		}
+	}
+	return n
+}
+
 func (k *keepingSink) all() []Event {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -77,7 +89,7 @@ func TestChainCheckpointsVouchForEachSinksDelivery(t *testing.T) {
 		c.CheckpointInterval = time.Nanosecond
 	})
 	insertAudit(t, pool, 4, 0)
-	drainUntil(t, relay, 8)
+	drainEach(t, relay, []recordSink{a, b}, 4)
 
 	n, err := relay.Checkpoint(ctx)
 	if err != nil || n != 2 {
@@ -104,7 +116,7 @@ func TestChainCheckpointsVouchForEachSinksDelivery(t *testing.T) {
 		t.Fatalf("unchanged pass: %d, %v", n, err)
 	}
 	insertAudit(t, pool, 1, 0)
-	drainUntil(t, relay, 2)
+	drainEach(t, relay, []recordSink{a, b}, 1)
 	// A break in chain_status: recorded by the chain check of E4.8a.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.audit_export_chain_state (stream, partition_key, broken_since_sequence, reason, signal_event_id)

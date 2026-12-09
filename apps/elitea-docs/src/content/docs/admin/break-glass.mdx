@@ -370,6 +370,8 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `PUT /api/v2/admin/scim_group_bindings/administration/{id}` | refused (`deny`) |
 | `-` | `PUT /api/v2/admin/security_signal_rules/{rule_id}` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/security_signal_rules/{rule_id}/reset` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/security_signals/{signal_id}/actions/{action}` | allowed and flagged (`flag`) |
+| `-` | `PUT /api/v2/admin/security_signals/{signal_id}/review` | allowed and flagged (`flag`) |
 | `-` | `POST /api/v2/admin/user_invite/administration` | allowed and flagged (`flag`) |
 | `-` | `PUT /api/v2/admin/user_project_permissions/administration` | refused (`deny`) |
 | `suspend` | `PUT /api/v2/admin/user_suspend/{mode}/{userID}` | allowed and flagged (`flag`) |

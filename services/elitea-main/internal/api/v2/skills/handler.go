@@ -222,6 +222,28 @@ type ListParams struct {
 	SortOrder string
 }
 
+// Window returns the row window a list reads: an explicit Limit/Offset, or
+// the 1-based Page and a PageSize of at most 100. It is the one paging rule
+// every Repository applies, so a caller (or a test fake) can check its params
+// against the same rule the database reader enforces (#3391).
+func (p ListParams) Window() (limit, offset int, err error) {
+	limit, offset = p.Limit, p.Offset
+	if limit == 0 {
+		if p.Page < 1 || p.PageSize < 1 || p.PageSize > 100 {
+			return 0, 0, apierr.BadRequest("invalid skill pagination")
+		}
+		limit = p.PageSize
+		offset = (p.Page - 1) * p.PageSize
+	}
+	if len(p.IDs) > limit {
+		limit = len(p.IDs)
+	}
+	if limit < 1 || limit > 1000 || offset < 0 || offset > 100000 || len(p.IDs) > 100 || len(p.TagIDs) > 100 {
+		return 0, 0, apierr.BadRequest("invalid skill list bounds")
+	}
+	return limit, offset, nil
+}
+
 type ListResponse struct {
 	Items      []Skill `json:"items"`
 	Total      int     `json:"total"`

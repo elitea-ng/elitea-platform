@@ -307,6 +307,7 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	// injected JSON, and a browser that content-sniffs a mislabelled asset
 	// undoes part of what the policy buys.
 	w.Header().Set("Content-Security-Policy", spaContentSecurityPolicy(inlineConfigScript))
+	w.Header().Set("Reporting-Endpoints", cspReportingEndpoints)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -363,8 +364,23 @@ func spaContentSecurityPolicy(inlineScript string) string {
 		"img-src 'self' data: blob:",
 		"font-src 'self' data:",
 		"connect-src 'self'",
+		cspReportDirectives,
 	}, "; ")
 }
+
+// cspReportDirectives name where a browser sends a report of a blocked load
+// (ADR-0058 E9.9b): `report-uri` for browsers that read only it, `report-to`
+// for those that read the Reporting-Endpoints header. The path is relative,
+// so it resolves to the origin this page is served from, where the route of
+// E9.9a receives it. The web application's nginx policy
+// (apps/elitea-web/nginx/security-headers.conf) and the sign-in pages
+// (internal/api/browserauth) carry the same pair, and
+// scripts/ci/check-csp-report-endpoint.mjs keeps the three in step.
+const cspReportDirectives = "report-uri /api/v2/telemetry/csp; report-to csp"
+
+// cspReportingEndpoints is the Reporting-Endpoints header the `report-to csp`
+// directive names.
+const cspReportingEndpoints = `csp="/api/v2/telemetry/csp"`
 
 // resolveAccess answers whether one user holds any administration-mode
 // permission: granted, denied, or unavailable when the resolver failed. It is

@@ -339,7 +339,7 @@ export function Artifacts(): ReactNode {
         onSubmit={rename.confirm}
       />
       <DeleteArtifactsDialog
-        open={pendingDelete.length > 0}
+        items={pendingDelete}
         pending={mutations.deleteMany.isPending}
         onClose={() => setPendingDelete([])}
         onConfirm={confirmDelete}

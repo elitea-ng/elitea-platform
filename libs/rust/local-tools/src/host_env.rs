@@ -311,21 +311,41 @@ mod tests {
         assert_eq!(kept, ["PATH", "CORP_PROXY", "AWS_PROFILE"]);
     }
 
+    /// Writes an executable script from a child process. Written from this
+    /// process, the write descriptor can be inherited by a process another
+    /// test thread forks at that moment, and exec of the script then fails
+    /// with ETXTBSY ("text file busy") until that child execs: the capture
+    /// reads that as a failed shell and falls back.
+    #[cfg(unix)]
+    fn write_script(path: &std::path::Path, body: &str) {
+        let status = std::process::Command::new("/bin/sh")
+            .args([
+                "-c",
+                "printf '%s' \"$1\" > \"$2\" && chmod 755 \"$2\"",
+                "sh",
+                body,
+            ])
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(status.success(), "write {}", path.display());
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn a_login_shell_is_captured_and_a_slow_one_falls_back() {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().unwrap();
         let shell = dir.path().join("fake-shell");
         // A "login shell" that runs the script it is given, with a profile
         // that exports a variable.
-        std::fs::write(
+        write_script(
             &shell,
             "#!/bin/sh\nexport KUBECONFIG=/home/me/.kube/config\nshift; shift; exec /bin/sh -c \"$1\"\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let env = super::capture_login_shell(&shell, super::CAPTURE_TIMEOUT).await;
+        );
+        // The capture returns as soon as the shell exits, so a generous
+        // bound costs nothing here; CAPTURE_TIMEOUT (5 s) raced the clock on
+        // a busy shared runner. The timeout itself is the slow half's.
+        let env = super::capture_login_shell(&shell, std::time::Duration::from_secs(60)).await;
         assert!(!env.fallback());
         assert!(
             env.vars()
@@ -335,12 +355,13 @@ mod tests {
             env.vars()
         );
         let slow = dir.path().join("slow-shell");
-        std::fs::write(&slow, "#!/bin/sh\nsleep 30\n").unwrap();
-        std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&slow, "#!/bin/sh\nsleep 30\n");
         let started = std::time::Instant::now();
         let env = super::capture_login_shell(&slow, std::time::Duration::from_millis(300)).await;
         assert!(env.fallback() && env.vars().is_empty());
-        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        // Killed at the timeout, long before the 30 s sleep ends; the bound
+        // leaves room for a loaded runner.
+        assert!(started.elapsed() < std::time::Duration::from_secs(20));
         assert_eq!(super::CAPTURE_TIMEOUT, std::time::Duration::from_secs(5));
     }
 }

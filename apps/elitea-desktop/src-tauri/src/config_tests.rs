@@ -445,3 +445,27 @@ fn every_registered_command_is_allowlisted_and_granted() {
         );
     }
 }
+
+/// "Send report" (ADR-0058 E9.4b): the preview and the send are registered,
+/// in the build's allowlist and granted to the window.
+#[test]
+fn the_send_report_commands_are_registered_allowlisted_and_granted() {
+    let lib = source("src/lib.rs");
+    let build = source("build.rs");
+    let granted = granted();
+    for command in ["telemetry_dump_preview", "telemetry_send_dump"] {
+        assert!(
+            lib.contains(&format!("telemetry::{command},")),
+            "{command} is not registered in lib.rs"
+        );
+        assert!(
+            build.contains(&format!("\"{command}\"")),
+            "{command} is not in build.rs"
+        );
+        let permission = format!("allow-{}", command.replace('_', "-"));
+        assert!(
+            granted.contains(&permission),
+            "{permission} is not in capabilities/default.json"
+        );
+    }
+}

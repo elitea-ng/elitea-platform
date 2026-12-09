@@ -1,0 +1,361 @@
+# promtool unit tests for the availability and latency alerts (ADR-0058
+# E8.17, #2455), run by deploy/helm/tests/render-availability-alerts.sh
+# against the rule the elitea chart renders
+# (templates/monitoring/availability-alerts.yaml) with its default thresholds
+# and the certificate rule on. The render step checks the annotations; they
+# are stripped before promtool, so these tests prove the expressions.
+#
+# Defaults: availability 99.5% at burn rate 14.4 over 1h and 5m (an error
+# share above 7.2% in both windows); latency 99% under 1s at burn rate 14.4
+# (a slow share above 14.4% in both windows); run failures above 20% of at
+# least 10 runs in 15m; queue pending above 100 or a p95 wait above 60s, for
+# 10m; provider errors above 20% of at least 20 requests in 10m; a
+# certificate that expires within 7 days.
+#
+# Main's series carry the target labels the Prometheus Operator adds
+# (container, namespace; the release namespace is elitea): the rules select
+# Main's own container, because the other Go servers export the same
+# http_server_* families.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+tests:
+  # ── API availability ───────────────────────────────────────────────────────
+  # A sustained 5xx share of 10/110 (9.1%): above the 7.2% budget in both
+  # windows, and below twice it (a mutation that doubles it must fail).
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_total{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="200"}'
+        values: '0+100x120'
+      - series: 'http_server_requests_total{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="500"}'
+        values: '0+10x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: EliteaApiAvailabilityBurn
+        exp_alerts:
+          - exp_labels: {severity: critical, component: main}
+  # A sustained share of 5/105 (4.8%): below the budget, nothing.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_total{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="200"}'
+        values: '0+100x120'
+      - series: 'http_server_requests_total{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="503"}'
+        values: '0+5x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: EliteaApiAvailabilityBurn
+        exp_alerts: []
+  # A spike in the short window only (60 errors a minute from minute 61):
+  # about 30% over 5m, under 4% over 1h. Nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_total{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="200"}'
+        values: '0+100x120'
+      - series: 'http_server_requests_total{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="500"}'
+        values: '0x60 60+60x10'
+    alert_rule_test:
+      - eval_time: 64m
+        alertname: EliteaApiAvailabilityBurn
+        exp_alerts: []
+  # The errors stopped at minute 60: the 1h share is still above the budget,
+  # the 5m share is 0. The short window keeps a recovered API from firing.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_total{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="200"}'
+        values: '0+100x120'
+      - series: 'http_server_requests_total{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="500"}'
+        values: '0+20x60 1200x30'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: EliteaApiAvailabilityBurn
+        exp_alerts: []
+
+  # Another Go server of the release (the scheduler) answers half of its
+  # requests 5xx while Main is healthy: Main's rule does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_total{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="200"}'
+        values: '0+100x120'
+      - series: 'http_server_requests_total{container="elitea-scheduler",namespace="elitea",http_method="GET",http_route="/healthz",http_status_code="200"}'
+        values: '0+10x120'
+      - series: 'http_server_requests_total{container="elitea-scheduler",namespace="elitea",http_method="GET",http_route="/healthz",http_status_code="503"}'
+        values: '0+10x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: EliteaApiAvailabilityBurn
+        exp_alerts: []
+
+  # ── API down ───────────────────────────────────────────────────────────────
+  # No Main target at all (all pods gone): fires after 5 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'up{container="elitea-scheduler",namespace="elitea"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: EliteaApiDown
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: EliteaApiDown
+        exp_alerts:
+          - exp_labels: {severity: critical, component: main}
+  # Main's target is up: nothing.
+  - interval: 1m
+    input_series:
+      - series: 'up{container="elitea-main",namespace="elitea",pod="elitea-main-a"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EliteaApiDown
+        exp_alerts: []
+  # Main's only target is down for 10 minutes while the scheduler is up:
+  # fires (the scheduler's target does not stand in for Main's).
+  - interval: 1m
+    input_series:
+      - series: 'up{container="elitea-main",namespace="elitea",pod="elitea-main-a"}'
+        values: '1x5 0x15'
+      - series: 'up{container="elitea-scheduler",namespace="elitea"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: EliteaApiDown
+        exp_alerts:
+          - exp_labels: {severity: critical, component: main}
+  # A pod replaced on a rolling update: the old target goes, the new one is
+  # up within a minute, and one of two is up throughout. Nothing.
+  - interval: 1m
+    input_series:
+      - series: 'up{container="elitea-main",namespace="elitea",pod="elitea-main-a"}'
+        values: '1x5 0x15'
+      - series: 'up{container="elitea-main",namespace="elitea",pod="elitea-main-b"}'
+        values: '_x4 1x16'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: EliteaApiDown
+        exp_alerts: []
+
+  # ── API latency ────────────────────────────────────────────────────────────
+  # Half of the requests are slower than 1s, sustained: fires.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="200"}'
+        values: '0+100x120'
+      - series: 'http_server_request_duration_seconds_bucket{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="200",le="1"}'
+        values: '0+50x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: EliteaApiLatencyBurn
+        exp_alerts:
+          - exp_labels: {severity: warning, component: main}
+  # 5% slow on an API route, and an event stream route where every request
+  # is slower than 1s: the stream is left out, 5% is below the budget.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="200"}'
+        values: '0+100x120'
+      - series: 'http_server_request_duration_seconds_bucket{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/x",http_status_code="200",le="1"}'
+        values: '0+95x120'
+      - series: 'http_server_request_duration_seconds_count{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200"}'
+        values: '0+100x120'
+      - series: 'http_server_request_duration_seconds_bucket{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/events/prompt_lib/{projectID}",http_status_code="200",le="1"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: EliteaApiLatencyBurn
+        exp_alerts: []
+
+  # Every request of a route whose name only contains a stream word
+  # (assembler_key holds "sse") is slower than 1s: it is not a stream and
+  # counts, so the rule fires.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/auth/native/devices/{deviceID}/assembler_key",http_status_code="200"}'
+        values: '0+100x120'
+      - series: 'http_server_request_duration_seconds_bucket{container="elitea-main",namespace="elitea",http_method="GET",http_route="/api/v2/auth/native/devices/{deviceID}/assembler_key",http_status_code="200",le="1"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: EliteaApiLatencyBurn
+        exp_alerts:
+          - exp_labels: {severity: warning, component: main}
+
+  # ── Agent run failures ─────────────────────────────────────────────────────
+  # 5 of 15 runs a minute fail: 33%, fires.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_worker_run_duration_seconds_count{outcome="ok"}'
+        values: '0+10x60'
+      - series: 'elitea_worker_run_duration_seconds_count{outcome="failed"}'
+        values: '0+5x60'
+      - series: 'elitea_worker_run_duration_seconds_count{outcome="timeout"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: EliteaRunFailureRate
+        exp_alerts:
+          - exp_labels: {severity: warning, component: worker}
+  # 1 of 21 a minute fails, and cancelled runs do not count: nothing.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_worker_run_duration_seconds_count{outcome="ok"}'
+        values: '0+10x60'
+      - series: 'elitea_worker_run_duration_seconds_count{outcome="failed"}'
+        values: '0+1x60'
+      - series: 'elitea_worker_run_duration_seconds_count{outcome="cancelled"}'
+        values: '0+10x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: EliteaRunFailureRate
+        exp_alerts: []
+  # One run, failed: 100%, but fewer than 10 runs in the window. Nothing.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_worker_run_duration_seconds_count{outcome="ok"}'
+        values: '0x60'
+      - series: 'elitea_worker_run_duration_seconds_count{outcome="failed"}'
+        values: '0x20 1x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: EliteaRunFailureRate
+        exp_alerts: []
+
+  # ── Command queue ──────────────────────────────────────────────────────────
+  # 500 agent commands wait: pending for the first 10 minutes, then fires.
+  # The same count on a stream outside the runtime command streams does not.
+  - interval: 1m
+    input_series:
+      - series: 'nats_consumer_num_pending{stream_name="ELITEA_RT_V1_AGENT",consumer_name="elitea-agent-worker-v1"}'
+        values: '500x30'
+      - series: 'nats_consumer_num_pending{stream_name="KV_ELITEA_RT_V1_DEADLETTER",consumer_name="x"}'
+        values: '500x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EliteaCommandQueuePending
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: EliteaCommandQueuePending
+        exp_alerts:
+          - exp_labels: {severity: warning, component: nats, stream_name: ELITEA_RT_V1_AGENT}
+  # 50 wait: below the threshold.
+  - interval: 1m
+    input_series:
+      - series: 'nats_consumer_num_pending{stream_name="ELITEA_RT_V1_VALIDATE",consumer_name="elitea-configuration-worker-v1"}'
+        values: '50x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: EliteaCommandQueuePending
+        exp_alerts: []
+  # Every command waits 60-120s for a worker: the p95 is above 60s, fires
+  # after 10 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{le="30"}'
+        values: '0x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{le="60"}'
+        values: '0x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{le="120"}'
+        values: '0+10x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{le="+Inf"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: EliteaCommandQueueWait
+        exp_alerts:
+          - exp_labels: {severity: warning, component: worker}
+  # Every command is claimed within 30s: nothing.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{le="30"}'
+        values: '0+10x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{le="60"}'
+        values: '0+10x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{le="120"}'
+        values: '0+10x40'
+      - series: 'elitea_worker_command_queue_wait_seconds_bucket{le="+Inf"}'
+        values: '0+10x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: EliteaCommandQueueWait
+        exp_alerts: []
+
+  # ── Model providers ────────────────────────────────────────────────────────
+  # Half of openai's requests end server_error; anthropic is healthy. One
+  # alert, for openai.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_provider_requests_total{provider="openai",outcome="success"}'
+        values: '0+5x30'
+      - series: 'gateway_provider_requests_total{provider="openai",outcome="server_error"}'
+        values: '0+5x30'
+      - series: 'gateway_provider_requests_total{provider="anthropic",outcome="success"}'
+        values: '0+10x30'
+      - series: 'gateway_provider_requests_total{provider="anthropic",outcome="server_error"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: EliteaProviderErrorRate
+        exp_alerts:
+          - exp_labels: {severity: warning, component: llm-gateway, provider: openai}
+  # 1 of 11 a minute (9%), and a provider with few requests that all failed
+  # (3 in the window, fewer than 20): nothing.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_provider_requests_total{provider="openai",outcome="success"}'
+        values: '0+10x30'
+      - series: 'gateway_provider_requests_total{provider="openai",outcome="server_error"}'
+        values: '0+1x30'
+      - series: 'gateway_provider_requests_total{provider="mistral",outcome="server_error"}'
+        values: '0x10 1 2 3x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: EliteaProviderErrorRate
+        exp_alerts: []
+  # Half of the inference requests are answered 5xx: fires.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_requests_total{route_class="inference",status_class="2xx"}'
+        values: '0+5x30'
+      - series: 'gateway_requests_total{route_class="inference",status_class="5xx"}'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: EliteaGatewayServerErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, component: llm-gateway}
+  # 1 of 11 inference requests a minute, and many 5xx on another route
+  # class: nothing.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_requests_total{route_class="inference",status_class="2xx"}'
+        values: '0+10x30'
+      - series: 'gateway_requests_total{route_class="inference",status_class="5xx"}'
+        values: '0+1x30'
+      - series: 'gateway_requests_total{route_class="metered",status_class="5xx"}'
+        values: '0+50x30'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: EliteaGatewayServerErrors
+        exp_alerts: []
+
+  # ── Certificates ───────────────────────────────────────────────────────────
+  # Expires 5 days after the epoch the test starts at: within 7 days, fires.
+  - interval: 1m
+    input_series:
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{name="elitea-main-tls",namespace="elitea",issuer_name="elitea-internal",issuer_kind="Issuer",issuer_group="cert-manager.io"}'
+        values: '432000x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: EliteaCertificateExpiringSoon
+        exp_alerts:
+          - exp_labels: {severity: warning, component: cert-manager, name: elitea-main-tls, namespace: elitea}
+  # Expires in 10 days, and one not issued yet (0): nothing.
+  - interval: 1m
+    input_series:
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{name="elitea-main-tls",namespace="elitea",issuer_name="elitea-internal",issuer_kind="Issuer",issuer_group="cert-manager.io"}'
+        values: '864000x10'
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{name="elitea-nats-server",namespace="elitea",issuer_name="elitea-internal",issuer_kind="Issuer",issuer_group="cert-manager.io"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: EliteaCertificateExpiringSoon
+        exp_alerts: []

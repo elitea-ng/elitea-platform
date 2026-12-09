@@ -14,6 +14,7 @@ import { t } from '@/shared/i18n';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { ViewFileIcon } from '@/shared/ui/icons/view-file-icon';
 
+import { canPreviewArtifact } from '../lib/artifactParsers';
 import type { ArtifactColumn } from '../model/columns';
 import type { ArtifactListItem } from '../model/types';
 
@@ -39,10 +40,14 @@ interface ArtifactGridRowProps {
  * a hairline bottom border from `border.table`, and the selected/hovered
  * background from `background.userInputBackground`. Files carry no leading
  * icon (only folders do) and the name is plain text, not a link — clicking a
- * FOLDER row navigates, and a file is opened from its own action button.
+ * FOLDER row navigates, and a file is opened from its own action button, which
+ * shows only for a file the preview can display (type and size).
  */
 export function ArtifactGridRow(props: ArtifactGridRowProps): ReactNode {
   const isFolder = props.item.kind === 'folder';
+  // Issue 3385: only a file the preview can show gets the Preview action (the
+  // same predicate the preview canvas uses), so the row never offers a dead end.
+  const canPreview = !isFolder && canPreviewArtifact(props.item.name, props.item.size);
   const dataColumns = props.columns.filter(
     (column) => column.field !== 'name' && column.field !== 'actions',
   );
@@ -103,7 +108,7 @@ export function ArtifactGridRow(props: ArtifactGridRowProps): ReactNode {
         component="td"
         sx={actionsCellSx}
       >
-        {!isFolder && (
+        {canPreview && (
           <Tooltip title={t('artifacts.table.viewFile', 'View/Edit file')}>
             <IconButton
               size="small"

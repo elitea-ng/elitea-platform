@@ -64,14 +64,39 @@ const TYPE_NAMES: Readonly<Record<string, string>> = {
   gv: 'Graphviz', puml: 'PlantUML', plantuml: 'PlantUML',
 };
 
-/** Lower-cased extension without the dot; `''` when the name carries none. */
-function extensionOf(filename: string): string {
-  const dot = filename.lastIndexOf('.');
-  if (dot <= 0 || dot === filename.length - 1) return '';
-  return filename.slice(dot + 1).toLowerCase();
+function basenameOf(filename: string): string {
+  return filename.split('/').pop() ?? filename;
+}
+
+/**
+ * Lower-cased extension without the dot; `''` when the name carries none.
+ * Like the baseline's `getFileExtension`, only "no dot" and a trailing dot mean
+ * no extension: a dotfile such as `.gitignore` reads `gitignore` (issue 3388).
+ */
+function extensionOf(basename: string): string {
+  const dot = basename.lastIndexOf('.');
+  if (dot < 0 || dot === basename.length - 1) return '';
+  return basename.slice(dot + 1).toLowerCase();
+}
+
+/**
+ * A dotfile is named by what follows its leading dot: `.env.local` is an
+ * Environment file, not "LOCAL". A single-segment dotfile with no known name
+ * (`.DS_Store`) is Unknown. `undefined` hands the name to the extension rule
+ * (`.config.json` reads JSON).
+ */
+function dotfileTypeName(basename: string): string | undefined {
+  if (!basename.startsWith('.')) return undefined;
+  const [stem = '', ...more] = basename.slice(1).toLowerCase().split('.');
+  const known = TYPE_NAMES[stem];
+  if (known !== undefined) return known;
+  return more.length === 0 ? 'Unknown' : undefined;
 }
 
 export function getFileTypeName(filename: string): string {
-  const extension = extensionOf(filename);
+  const basename = basenameOf(filename);
+  const dotfile = dotfileTypeName(basename);
+  if (dotfile !== undefined) return dotfile;
+  const extension = extensionOf(basename);
   return TYPE_NAMES[extension] ?? (extension === '' ? 'Unknown' : extension.toUpperCase());
 }

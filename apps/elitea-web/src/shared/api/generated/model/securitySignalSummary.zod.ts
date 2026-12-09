@@ -78,6 +78,11 @@ export const SecuritySignalSummary = zod
     floor: zod.boolean().describe("A floor type (ADR-0058 decision 2)."),
     derived: zod.boolean().describe("A derived signal of a correlation rule."),
     correlation: SecuritySignalCorrelation,
+    triage_state: zod
+      .enum(["new", "acknowledged", "resolved", "false_positive"])
+      .describe(
+        "The signal's triage state, its newest review; new when no one reviewed it.",
+      ),
   })
   .describe("One stored security signal, as the list shows it.");
 
