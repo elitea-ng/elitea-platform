@@ -554,6 +554,6 @@ fn a_span_opened_on_an_owned_task_stays_in_the_anchored_runs_trace() {
                 "without the anchor the span starts a new trace"
             );
             assert_ne!(unanchored, opentelemetry::trace::TraceId::INVALID);
-        })
+        });
     });
 }
