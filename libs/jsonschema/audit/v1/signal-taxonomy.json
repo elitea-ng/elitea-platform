@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.15.0",
+  "taxonomy_version": "1.16.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -247,7 +247,10 @@
       ],
       "floor": false,
       "window_seconds": 60,
-      "window_key": "dedup_key"
+      "window_key": "dedup_key",
+      "dedup_labels": [
+        "entity:"
+      ]
     },
     {
       "type": "access.delegation_refused",

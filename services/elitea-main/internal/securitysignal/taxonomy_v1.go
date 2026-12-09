@@ -45,6 +45,17 @@ func chainBroken() Type {
 	return t
 }
 
+// crossTenant is access.cross_tenant: the foreign entity (entity:, its kind
+// and uuid) is in its dedup key, so each foreign conversation or attachment
+// a caller reaches is its own ledger row, and only repeats of one entity
+// fold into a window (taxonomy 1.16.0, #3446). A refusal that names no
+// entity (a project route, a selector) keeps the key it always had.
+func crossTenant() Type {
+	t := one(TypeCrossTenant, "Request for a project or entity outside the caller's reach was refused", SeverityMedium, rejected)
+	t.DedupLabels = []string{LabelEntity}
+	return t
+}
+
 // uncounted is t in no rule count (Type.Uncounted).
 func uncounted(t Type) Type {
 	t.Uncounted = true
@@ -148,7 +159,7 @@ var taxonomyV1 = []Type{
 		},
 	},
 	one("access.evidence_read", "Stored step content was resolved through the central route", SeverityLow, observed),
-	one("access.cross_tenant", "Request for a project or entity outside the caller's reach was refused", SeverityMedium, rejected),
+	crossTenant(),
 	one("access.credential_denied", "Governed credential decision was a deny", SeverityMedium, rejected),
 	one("access.delegation_refused", "Delegation or remote agent assertion refused", SeverityMedium, rejected),
 

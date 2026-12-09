@@ -6,8 +6,9 @@ package conversations_test
 // project B and for an attachment of another conversation of B. Each answer
 // is the 404 of an id that exists nowhere, byte for byte and query for
 // query, and hands one candidate to the production signal buffer; the
-// buffer's drain checks it and stores one access.cross_tenant in B's
-// partition, with the caller as a surrogate and the route of the request.
+// buffer's drain checks it and stores one access.cross_tenant per foreign
+// item in B's partition, with the caller as a surrogate and the route of the
+// request. A repeat of the same item folds into its row.
 // The audit trail holds the same rows, with the same content, before and
 // after. Runs when ELITEA_TEST_DATABASE_URL is set.
 
@@ -304,32 +305,57 @@ func TestACrossTenantProbeLandsInTheReachedProjectAndLeavesTheAuditTrailAlone(t 
 		})
 	}
 
-	// The drain checks each candidate and stores what is evidence: nothing
-	// for the ids that exist nowhere, one row per caller in B's partition.
+	// The same entity again, from another replica (a buffer with no memory
+	// of the first candidate): the prober asks for a file of the conversation
+	// it already reached. It is the same foreign item, so its signal folds
+	// into that item's row and is counted there.
+	replica, err := securitysignal.NewBuffer(securitysignal.BufferConfig{Ingester: ingester, DB: pool})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go replica.Run(runCtx)
+	repeat := httptest.NewRequest(http.MethodGet, attachmentOf(conversationOfB), nil).
+		WithContext(chatActor(strconv.FormatInt(e2eProber, 10)))
+	response := httptest.NewRecorder()
+	accesssignal.Middleware(securitysignal.AccessRefusalSignals{Buffer: replica}, nil)(router).ServeHTTP(response, repeat)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("the repeat answered %d, want 404", response.Code)
+	}
+
+	// The drains check each candidate and store what is evidence: nothing
+	// for the ids that exist nowhere, one row per foreign item and caller in
+	// B's partition.
 	shutdown, stopShutdown := context.WithTimeout(context.Background(), 30*time.Second)
 	defer stopShutdown()
 	if err := buffer.Shutdown(shutdown); err != nil {
 		t.Fatal(err)
 	}
+	if err := replica.Shutdown(shutdown); err != nil {
+		t.Fatal(err)
+	}
 	prober, fetcher := surrogateOf(t, pool, e2eProber), surrogateOf(t, pool, e2eFetcher)
 	partitionB := strconv.Itoa(e2eProjectB)
-	// The prober's attachment request is inside the window of its
-	// conversation request (same type, partition and subject): it is folded
-	// into that row and counted, as every repeat within the window is.
-	want := []crossTenantRow{
-		{partition: partitionB, actorType: "user", actorID: prober, api: e2eConversationRoute,
+	// Two foreign items of one caller inside one window are two rows
+	// (taxonomy 1.16.0: the entity is in the dedup key); the same item twice
+	// is one row with the repeat counted on it.
+	want := map[string]crossTenantRow{
+		prober + " " + conversationOfB: {partition: partitionB, actorType: "user", actorID: prober, api: e2eConversationRoute,
 			entity: "conversation:" + conversationOfB, folded: 1},
-		{partition: partitionB, actorType: "user", actorID: fetcher, api: e2eAttachmentRoute,
+		prober + " " + attachmentConversationOfB: {partition: partitionB, actorType: "user", actorID: prober, api: e2eAttachmentRoute,
+			entity: "conversation:" + attachmentConversationOfB},
+		fetcher + " " + attachmentConversationOfB: {partition: partitionB, actorType: "user", actorID: fetcher, api: e2eAttachmentRoute,
 			entity: "conversation:" + attachmentConversationOfB},
 	}
 	got := crossTenantRows(t, pool)
 	if len(got) != len(want) {
 		t.Fatalf("access.cross_tenant rows = %+v, want %+v", got, want)
 	}
-	for n := range want {
-		if got[n] != want[n] {
-			t.Fatalf("row %d = %+v, want %+v", n, got[n], want[n])
+	for _, row := range got {
+		key := row.actorID + " " + strings.TrimPrefix(row.entity, "conversation:")
+		if row != want[key] {
+			t.Fatalf("row %+v, want %+v", row, want[key])
 		}
+		delete(want, key)
 	}
 	for _, surrogate := range []string{prober, fetcher} {
 		if surrogate == "" || surrogate == strconv.Itoa(e2eProber) || surrogate == strconv.Itoa(e2eFetcher) {
