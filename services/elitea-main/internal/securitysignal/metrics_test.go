@@ -311,7 +311,7 @@ func TestSignalMetricsTablesCoverTheCode(t *testing.T) {
 	rejectLit := regexp.MustCompile(`reject\("([a-z_]+)"`)
 	rejectConst := regexp.MustCompile(`reject\((Reason[A-Za-z]+)`)
 	dropConst := regexp.MustCompile(`(?m)^\s*(Drop[A-Z][A-Za-z]*)\s*=\s*"([a-z_]+)"`)
-	consts := map[string]string{"ReasonKeyMissing": ReasonKeyMissing, "ReasonSeverityOverrides": ReasonSeverityOverrides, "ReasonProject": ReasonProject, "ReasonCategoryDisabled": ReasonCategoryDisabled}
+	consts := map[string]string{"ReasonKeyMissing": ReasonKeyMissing, "ReasonSeverityOverrides": ReasonSeverityOverrides, "ReasonProject": ReasonProject, "ReasonCategoryDisabled": ReasonCategoryDisabled, "ReasonStoreDisabled": ReasonStoreDisabled}
 	reasons := map[string]bool{}
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {

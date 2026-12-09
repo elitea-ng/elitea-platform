@@ -33,6 +33,7 @@ const (
 	CapabilityNegotiation          = "runtime.capability_negotiation.v1"
 	CapabilityToolkitTypedRefusals = "runtime.toolkit_typed_refusals.v1"
 	CapabilityPausedWriter         = "runtime.paused_writer.v1"
+	CapabilityPipelineTraceV1      = "runtime.pipeline_trace.v1"
 )
 
 var (

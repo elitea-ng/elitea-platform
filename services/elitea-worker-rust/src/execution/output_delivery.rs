@@ -800,6 +800,21 @@ pub(crate) struct FreshAgentProgressPublisher<C: AgentProgressConnector> {
 
 #[allow(dead_code)] // Consumed by the capability-disabled native lifecycle.
 impl<C: AgentProgressConnector> FreshAgentProgressPublisher<C> {
+    #[must_use]
+    pub(crate) fn cursor_handoff(&self) -> Option<super::agent_invocation::InProcessCursorHandoff> {
+        let next_sequence = self.cursor.next_sequence()?;
+        let claim_id = self.cursor.claim_id();
+        (!claim_id.is_empty()).then(|| super::agent_invocation::InProcessCursorHandoff {
+            claim_id: claim_id.to_owned(),
+            next_sequence,
+        })
+    }
+
+    #[must_use]
+    pub(crate) fn has_server_capability(&self, capability: &str) -> bool {
+        self.cursor.server_capabilities().has(capability)
+    }
+
     pub(crate) fn new(
         cursor: AgentExecutionOutputCursor,
         result_binding: AgentResultBinding,
@@ -2032,6 +2047,197 @@ where
 }
 
 /// Publish any sealed failure terminal created before native ADK submission.
+enum BoundFailureAuthority {
+    Output(Box<crate::protocol::control::AgentExecutionOutputAuthority>),
+    Recovery(Box<crate::protocol::control::LeasedAgentOutputRecovery>),
+}
+
+impl BoundFailureAuthority {
+    fn claim_handoff_watermark(&self) -> u64 {
+        match self {
+            Self::Output(auth) => auth.claim_handoff_watermark(),
+            Self::Recovery(auth) => auth.claim_handoff_watermark(),
+        }
+    }
+
+    fn bind_failure_terminal_at(
+        self,
+        verified: &VerifiedAgentCommand,
+        failure: RuntimeFailureKind,
+        occurred_at_unix_millis: i64,
+        sequence: u64,
+    ) -> Result<ExecutionOutputFrameV1, ProtocolError> {
+        match self {
+            Self::Output(auth) => {
+                auth.bind_failure_terminal_at(verified, failure, occurred_at_unix_millis, sequence)
+            }
+            Self::Recovery(auth) => {
+                auth.bind_failure_terminal_at(verified, failure, occurred_at_unix_millis, sequence)
+            }
+        }
+    }
+
+    fn bind_failure_terminal(
+        self,
+        verified: &VerifiedAgentCommand,
+        failure: RuntimeFailureKind,
+        occurred_at_unix_millis: i64,
+    ) -> Result<ExecutionOutputFrameV1, ProtocolError> {
+        match self {
+            Self::Output(auth) => {
+                auth.bind_failure_terminal(verified, failure, occurred_at_unix_millis)
+            }
+            Self::Recovery(auth) => {
+                auth.bind_failure_terminal(verified, failure, occurred_at_unix_millis)
+            }
+        }
+    }
+}
+
+async fn bind_and_hydrate_failure_frame(
+    verified: &VerifiedAgentCommand,
+    output_authority: BoundFailureAuthority,
+    lease: &ClaimLeaseMonitor,
+    proposed_failure: RuntimeFailureKind,
+    next_sequence_override: Option<u64>,
+    clock: &impl UnixMillisClock,
+) -> Result<ExecutionOutputFrameV1, AgentFailureTerminalError> {
+    let mut failure = match lease.check_now().await {
+        Ok(()) => proposed_failure,
+        Err(ClaimLeaseError::Cancelled(_)) => RuntimeFailureKind::Cancelled,
+        Err(error) => return Err(AgentFailureTerminalError::Lease(error)),
+    };
+    let occurred_at_unix_millis = clock.now_unix_millis();
+    if occurred_at_unix_millis <= 0 {
+        return Err(AgentFailureTerminalError::Clock(
+            "the wall clock cannot publish the agent terminal",
+        ));
+    }
+    failure = failure_after_deadline(
+        failure,
+        occurred_at_unix_millis,
+        verified.command().deadline_unix_millis,
+    );
+    if failure == RuntimeFailureKind::PipelineCodeFailed {
+        // #2234: a restart between the node failure and this terminal
+        // emptied the in-memory slot of the failed program's output;
+        // refill it from the durable copy the failing node kept.
+        let command = verified.command();
+        crate::protocol::terminal_detail::hydrate(&ExecutionIdentityV1 {
+            tenant_id: command.tenant_id.clone(),
+            resource_project_id: command.resource_project_id.clone(),
+            execution_id: command.execution_id.clone(),
+            generation: command.generation,
+            ..ExecutionIdentityV1::default()
+        })
+        .await;
+    }
+    match next_sequence_override
+        .filter(|sequence| *sequence > output_authority.claim_handoff_watermark())
+    {
+        Some(sequence) => output_authority.bind_failure_terminal_at(
+            verified,
+            failure,
+            occurred_at_unix_millis,
+            sequence,
+        ),
+        None => output_authority.bind_failure_terminal(verified, failure, occurred_at_unix_millis),
+    }
+    .map_err(AgentFailureTerminalError::InvalidDurableState)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn publish_bound_failure_terminal<R, C, T, K>(
+    control: Arc<AgentControlClient<R>>,
+    retirer: &CommandRetirer<C>,
+    replay: &T,
+    delivery: crate::transport::command_bus::CommandDelivery,
+    verified: VerifiedAgentCommand,
+    output_authority: BoundFailureAuthority,
+    output: PreparedAgentOutput,
+    lease: ClaimLeaseMonitor,
+    proposed_failure: RuntimeFailureKind,
+    next_sequence_override: Option<u64>,
+    clock: &K,
+    recovery_config: AgentTerminalRecoveryConfig,
+) -> Result<AgentFailureTerminalCompletion, AgentFailureTerminalError>
+where
+    R: ControlRpc + 'static,
+    C: CommandRetirementClient,
+    T: AgentTerminalReplay,
+    K: UnixMillisClock,
+{
+    let execution_kind = verified.kind();
+    let result = async {
+        let frame = bind_and_hydrate_failure_frame(
+            &verified,
+            output_authority,
+            &lease,
+            proposed_failure,
+            next_sequence_override,
+            clock,
+        )
+        .await?;
+        tracing::info!(event = "agent_terminal_spool_persistence_started");
+        let (spool, reopener) = output
+            .persist_terminal(&frame)
+            .await
+            .map_err(AgentFailureTerminalError::Output)?;
+        tracing::info!(event = "agent_terminal_output_started");
+        let main_watermark = frame.claim_handoff_watermark;
+        let (acknowledged, frame) = replay_terminal_with_replacement(
+            replay,
+            &verified,
+            frame,
+            spool,
+            reopener,
+            &lease,
+            recovery_config.max_output_sessions,
+            main_watermark,
+        )
+        .await
+        .map_err(failure_replay_error)?;
+        tracing::info!(
+            event = "agent_terminal_output_acknowledged",
+            sequence = frame.sequence,
+        );
+        let failure = restored_terminal_failure_kind(&frame).ok_or(
+            AgentFailureTerminalError::InvalidDurableState(ProtocolError::InvalidInput(
+                "the delivered failure terminal is malformed",
+            )),
+        )?;
+        tracing::info!(event = "agent_settlement_started");
+        let receipt = control
+            .prepare_agent_settlement(acknowledged)
+            .await
+            .map_err(AgentFailureTerminalError::Settlement)?;
+        tracing::info!(event = "agent_settlement_prepared");
+        let settlement_receipt_id = receipt.receipt_id().to_owned();
+        tracing::info!(event = "agent_command_retirement_started");
+        retirer
+            .retire_agent_command(delivery, &verified, receipt.into())
+            .await
+            .map_err(AgentFailureTerminalError::CommandBus)?;
+        tracing::info!(event = "agent_command_retirement_completed");
+        Ok(AgentFailureTerminalCompletion {
+            execution_kind,
+            sequence: frame.sequence,
+            failure,
+            settlement_receipt_id,
+        })
+    }
+    .await;
+
+    if let Err(error) = lease.close().await {
+        tracing::warn!(
+            error_code = error.code().as_str(),
+            "claim lease supervision ended after failure terminal publication"
+        );
+    }
+    result
+}
+
+/// Publish, settle, and retire one canonical failure terminal once.
 ///
 /// This shared owner accepts no request payload or raw fence. Preparation and
 /// authenticated authorization failures therefore follow one final-poll,
@@ -2059,100 +2265,23 @@ where
             output,
             lease,
             proposed_failure,
+            next_sequence_override,
         } = terminal;
-        let execution_kind = verified.kind();
-
-        let result = async {
-            let mut failure = match lease.check_now().await {
-                Ok(()) => proposed_failure,
-                Err(ClaimLeaseError::Cancelled(_)) => RuntimeFailureKind::Cancelled,
-                Err(error) => return Err(AgentFailureTerminalError::Lease(error)),
-            };
-            let occurred_at_unix_millis = clock.now_unix_millis();
-            if occurred_at_unix_millis <= 0 {
-                return Err(AgentFailureTerminalError::Clock(
-                    "the wall clock cannot publish the agent terminal",
-                ));
-            }
-            failure = failure_after_deadline(
-                failure,
-                occurred_at_unix_millis,
-                verified.command().deadline_unix_millis,
-            );
-            if failure == RuntimeFailureKind::PipelineCodeFailed {
-                // #2234: a restart between the node failure and this terminal
-                // emptied the in-memory slot of the failed program's output;
-                // refill it from the durable copy the failing node kept.
-                let command = verified.command();
-                crate::protocol::terminal_detail::hydrate(&ExecutionIdentityV1 {
-                    tenant_id: command.tenant_id.clone(),
-                    resource_project_id: command.resource_project_id.clone(),
-                    execution_id: command.execution_id.clone(),
-                    generation: command.generation,
-                    ..ExecutionIdentityV1::default()
-                })
-                .await;
-            }
-            let frame = output_authority
-                .bind_failure_terminal(&verified, failure, occurred_at_unix_millis)
-                .map_err(AgentFailureTerminalError::InvalidDurableState)?;
-            tracing::info!(event = "agent_terminal_spool_persistence_started");
-            let (spool, reopener) = output
-                .persist_terminal(&frame)
-                .await
-                .map_err(AgentFailureTerminalError::Output)?;
-            tracing::info!(event = "agent_terminal_output_started");
-            let main_watermark = frame.claim_handoff_watermark;
-            let (acknowledged, frame) = replay_terminal_with_replacement(
-                replay,
-                &verified,
-                frame,
-                spool,
-                reopener,
-                &lease,
-                recovery_config.max_output_sessions,
-                main_watermark,
-            )
-            .await
-            .map_err(failure_replay_error)?;
-            tracing::info!(
-                event = "agent_terminal_output_acknowledged",
-                sequence = frame.sequence,
-            );
-            let failure = restored_terminal_failure_kind(&frame).ok_or(
-                AgentFailureTerminalError::InvalidDurableState(ProtocolError::InvalidInput(
-                    "the delivered failure terminal is malformed",
-                )),
-            )?;
-            tracing::info!(event = "agent_settlement_started");
-            let receipt = control
-                .prepare_agent_settlement(acknowledged)
-                .await
-                .map_err(AgentFailureTerminalError::Settlement)?;
-            tracing::info!(event = "agent_settlement_prepared");
-            let settlement_receipt_id = receipt.receipt_id().to_owned();
-            tracing::info!(event = "agent_command_retirement_started");
-            retirer
-                .retire_agent_command(delivery, &verified, receipt.into())
-                .await
-                .map_err(AgentFailureTerminalError::CommandBus)?;
-            tracing::info!(event = "agent_command_retirement_completed");
-            Ok(AgentFailureTerminalCompletion {
-                execution_kind,
-                sequence: frame.sequence,
-                failure,
-                settlement_receipt_id,
-            })
-        }
-        .await;
-
-        if let Err(error) = lease.close().await {
-            tracing::warn!(
-                error_code = error.code().as_str(),
-                "claim lease supervision ended after failure terminal publication"
-            );
-        }
-        result
+        Box::pin(publish_bound_failure_terminal(
+            control,
+            retirer,
+            replay,
+            delivery,
+            verified,
+            BoundFailureAuthority::Output(Box::new(output_authority)),
+            output,
+            lease,
+            proposed_failure,
+            next_sequence_override,
+            clock.as_ref(),
+            recovery_config,
+        ))
+        .await
     })
 }
 
@@ -2173,6 +2302,7 @@ pub(crate) fn reconcile_empty_agent_output_recovery<'a, R, C, T, K>(
     clock: Arc<K>,
     lease_config: ClaimLeaseMonitorConfig,
     recovery_config: AgentTerminalRecoveryConfig,
+    cursor_handoff: Option<&'a super::agent_invocation::InProcessCursorHandoff>,
 ) -> TerminalFuture<'a, Result<AgentFailureTerminalCompletion, AgentFailureTerminalError>>
 where
     R: ControlRpc + 'static,
@@ -2182,92 +2312,34 @@ where
 {
     Box::pin(async move {
         let (delivery, verified, recovery, output) = recovery.into_parts();
-        let execution_kind = verified.kind();
         let (output_authority, lease_handle) = recovery.split_lease_authority();
+        let sequence_override = cursor_handoff.and_then(|handoff| {
+            (handoff.claim_id == output_authority.claim_id()
+                && handoff.next_sequence
+                    > output_authority.claim_handoff_watermark().saturating_add(1))
+            .then_some(handoff.next_sequence)
+        });
         let lease = ClaimLeaseMonitor::start_output_recovery(
             Arc::clone(&control),
             lease_handle,
             Arc::clone(&clock),
             lease_config,
         );
-
-        let result = async {
-            let mut failure = match lease.check_now().await {
-                Ok(()) => proposed_failure,
-                Err(ClaimLeaseError::Cancelled(_)) => RuntimeFailureKind::Cancelled,
-                Err(error) => return Err(AgentFailureTerminalError::Lease(error)),
-            };
-            let occurred_at_unix_millis = clock.now_unix_millis();
-            if occurred_at_unix_millis <= 0 {
-                return Err(AgentFailureTerminalError::Clock(
-                    "the wall clock cannot reconcile the agent terminal",
-                ));
-            }
-            failure = failure_after_deadline(
-                failure,
-                occurred_at_unix_millis,
-                verified.command().deadline_unix_millis,
-            );
-            let frame = output_authority
-                .bind_failure_terminal(&verified, failure, occurred_at_unix_millis)
-                .map_err(AgentFailureTerminalError::InvalidDurableState)?;
-            tracing::info!(event = "agent_output_recovery_terminal_persistence_started");
-            let (spool, reopener) = output
-                .persist_terminal(&frame)
-                .await
-                .map_err(AgentFailureTerminalError::Output)?;
-            tracing::info!(event = "agent_output_recovery_terminal_started");
-            let main_watermark = frame.claim_handoff_watermark;
-            let (acknowledged, frame) = replay_terminal_with_replacement(
-                replay,
-                &verified,
-                frame,
-                spool,
-                reopener,
-                &lease,
-                recovery_config.max_output_sessions,
-                main_watermark,
-            )
-            .await
-            .map_err(failure_replay_error)?;
-            let failure = restored_terminal_failure_kind(&frame).ok_or(
-                AgentFailureTerminalError::InvalidDurableState(ProtocolError::InvalidInput(
-                    "the reconciled failure terminal is malformed",
-                )),
-            )?;
-            tracing::info!(
-                event = "agent_output_recovery_terminal_acknowledged",
-                sequence = frame.sequence,
-            );
-            tracing::info!(event = "agent_settlement_started");
-            let receipt = control
-                .prepare_agent_settlement(acknowledged)
-                .await
-                .map_err(AgentFailureTerminalError::Settlement)?;
-            tracing::info!(event = "agent_settlement_prepared");
-            let settlement_receipt_id = receipt.receipt_id().to_owned();
-            tracing::info!(event = "agent_command_retirement_started");
-            retirer
-                .retire_agent_command(delivery, &verified, receipt.into())
-                .await
-                .map_err(AgentFailureTerminalError::CommandBus)?;
-            tracing::info!(event = "agent_command_retirement_completed");
-            Ok(AgentFailureTerminalCompletion {
-                execution_kind,
-                sequence: frame.sequence,
-                failure,
-                settlement_receipt_id,
-            })
-        }
-        .await;
-
-        if let Err(error) = lease.close().await {
-            tracing::warn!(
-                error_code = error.code().as_str(),
-                "claim lease supervision ended after ambiguous output reconciliation"
-            );
-        }
-        result
+        Box::pin(publish_bound_failure_terminal(
+            control,
+            retirer,
+            replay,
+            delivery,
+            verified,
+            BoundFailureAuthority::Recovery(Box::new(output_authority)),
+            output,
+            lease,
+            proposed_failure,
+            sequence_override,
+            clock.as_ref(),
+            recovery_config,
+        ))
+        .await
     })
 }
 

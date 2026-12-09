@@ -302,6 +302,9 @@ func (service *CurrentApplicationStartService) authorizeStaticFrozenInput(ctx co
 	input.Application = application
 	input.Llm = llm
 	input.ToolkitGuardrails = bytes.Clone(guards)
+	if err := service.revalidateContinuationSummaryModel(ctx, project, actor, input); err != nil {
+		return nil, err
+	}
 	if err := service.attachFrozenDBActionSnapshot(
 		ctx, request.ProjectID, request.ActorUserID,
 		applicationID, applicationVersionID, input,

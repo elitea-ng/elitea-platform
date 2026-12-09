@@ -4,15 +4,23 @@ import (
 	"encoding/json"
 	"log/slog"
 	"math"
+	"regexp"
+	"strings"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
 
+var summaryReasoningSeriesPattern = regexp.MustCompile(`(^|[/.:_ -])o[134]($|[/.:_ -])`)
+
 // freezeCurrentSummaryModel replaces authored snapshots with catalogue authority.
 // An absent selection retains the worker's isolated same-model summarizer.
 func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
-	projectID int32, catalog configurationapp.CurrentModelCatalogResponse, requested map[string]any, version map[string]any,
+	projectID int32,
+	catalog configurationapp.CurrentModelCatalogResponse,
+	requested map[string]any,
+	userDefault map[string]any,
+	version map[string]any,
 ) error {
 	delete(version, "summary_model")
 	if len(requested) == 0 {
@@ -23,43 +31,50 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 	encodedSelection, encodeErr := json.Marshal(requested)
 	var normalized map[string]any
 	if encodeErr != nil || decodeCurrentJSON(encodedSelection, &normalized) != nil {
-		return unsupportedStart("the summary model settings are invalid")
+		return UnsupportedStartRefused(RefusalInvalidSummarySettings)
 	}
 	requested = normalized
 	for key := range requested {
 		switch key {
 		case "model_name", "model_project_id", "max_tokens", "temperature":
 		default:
-			return unsupportedStart("summary settings contain an unsupported field")
+			return UnsupportedStartRefused(RefusalInvalidSummarySettings)
 		}
 	}
-	name, _ := requested["model_name"].(string)
+	name, hasNameStr := requested["model_name"].(string)
 	owner, ownerSet := positiveCurrentAgentJSONInteger(requested["model_project_id"])
-	if name == "" {
+	if requested["model_name"] != nil && !hasNameStr {
+		return UnsupportedStartRefused(RefusalInvalidSummarySettings)
+	}
+	if requested["model_project_id"] != nil && !ownerSet {
+		return UnsupportedStartRefused(RefusalInvalidSummarySettings)
+	}
+	if hasNameStr && name == "" {
+		// Incomplete cleared UI selection (e.g. {"model_name":"","model_project_id":1}):
+		// check foreign tenant isolation first, then treat model identity as unset.
+		if ownerSet && owner != int64(projectID) && owner != int64(service.publicProjectID) {
+			return UnsupportedStartRefused(RefusalForeignProject)
+		}
+		if requested["max_tokens"] == nil && requested["temperature"] == nil {
+			if defName, _ := userDefault["model_name"].(string); defName == "" {
+				return nil
+			}
+		}
+		owner, ownerSet = 0, false
+	} else if name == "" {
 		// Output-only settings select the already authorized task model.
 		settings, ok := version["llm_settings"].(map[string]any)
-		if !ok || requested["model_name"] != nil || requested["model_project_id"] != nil {
-			return unsupportedStart("the summary model selection is incomplete")
+		if !ok || requested["model_project_id"] != nil {
+			return UnsupportedStartRefused(RefusalInvalidSummarySettings)
 		}
 		name, _ = settings["model_name"].(string)
 		owner, ownerSet = positiveCurrentAgentJSONInteger(settings["model_project_id"])
-	} else if requested["model_project_id"] != nil && !ownerSet {
-		return unsupportedStart("the summary model project is invalid")
 	}
-	fellBack := false
-	selected, found := selectCurrentAgentModel(catalog.Items, name, owner, ownerSet, projectID, service.publicProjectID)
-	if !found {
-		if ownerSet && owner != int64(projectID) && owner != int64(service.publicProjectID) {
-			return unsupportedStart("the summary model is not in the authorized project catalogue")
-		}
-		fallback, ok := fallbackLowTierSummaryModel(catalog, projectID, service.publicProjectID)
-		if !ok {
-			return UnsupportedStartRefused(RefusalModelUnavailable)
-		}
-		slog.Warn("summary model not found in authorized catalogue; falling back to low-tier default",
-			"project_id", projectID, "fallback_model", fallback.Name, "fallback_project_id", fallback.ProjectID)
-		selected = fallback
-		fellBack = true
+	selected, fellBack, err := resolveAuthorizedSummaryCatalogItem(
+		projectID, service.publicProjectID, catalog, name, owner, ownerSet, userDefault,
+	)
+	if err != nil {
+		return err
 	}
 	limits, err := catalogModelLimits(selected)
 	if err != nil {
@@ -70,12 +85,9 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 		var ok bool
 		output, ok = positiveCurrentAgentJSONInteger(value)
 		if !ok || output > math.MaxInt32 {
-			return unsupportedStart("the summary output cap exceeds the model limits")
+			return UnsupportedStartRefused(RefusalInvalidSummarySettings)
 		}
 		if output > int64(limits.MaxOutputTokens) {
-			if !fellBack {
-				return unsupportedStart("the summary output cap exceeds the model limits")
-			}
 			output = int64(limits.MaxOutputTokens)
 		}
 	}
@@ -84,13 +96,16 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 		encoded, err := json.Marshal(value)
 		var parsed float64
 		if err != nil || json.Unmarshal(encoded, &parsed) != nil || parsed < 0 || parsed > 1 {
-			return unsupportedStart("the summary temperature is invalid for the selected model")
+			return UnsupportedStartRefused(RefusalInvalidSummarySettings)
 		}
 		temperature = &parsed
 	}
+	if isSamplingRestrictedSummaryModel(selected.Name) || (fellBack && summaryFallbackRefusesTemperature(selected)) {
+		temperature = nil
+	}
 	model, err := frozenCatalogModel(selected, limits, output, temperature)
 	if err != nil {
-		return ErrUnsupportedCurrentAgentStart
+		return UnsupportedStartRefused(RefusalInvalidSummarySettings)
 	}
 	// The control form lets the worker switch thinking off for a summary
 	// (ADR-0038 decision 4); a model that declares none keeps its form.
@@ -98,6 +113,165 @@ func (service *CurrentApplicationToolSnapshotService) freezeCurrentSummaryModel(
 		LlmSettings: model.settings, ModelContextLimits: model.limits, ModelReasoning: model.reasoning,
 	}
 	return nil
+}
+
+func resolveAuthorizedSummaryCatalogItem(
+	projectID, publicProjectID int32,
+	catalog configurationapp.CurrentModelCatalogResponse,
+	name string, owner int64, ownerSet bool,
+	userDefault map[string]any,
+) (configurationapp.CurrentModelCatalogItem, bool, error) {
+	if name != "" {
+		if selected, found := selectCurrentAgentModel(catalog.Items, name, owner, ownerSet, projectID, publicProjectID); found {
+			return selected, false, nil
+		}
+		if ownerSet && owner != int64(projectID) && owner != int64(publicProjectID) {
+			return configurationapp.CurrentModelCatalogItem{}, false, UnsupportedStartRefused(RefusalForeignProject)
+		}
+	}
+	// Check the user's current Settings -> Memory default_summarization model FIRST
+	// (if configured & authorized) before falling back to low-tier shared default.
+	if defName, _ := userDefault["model_name"].(string); defName != "" {
+		defOwner, defOwnerSet := positiveCurrentAgentJSONInteger(userDefault["model_project_id"])
+		if !defOwnerSet || defOwner == int64(projectID) || (publicProjectID > 0 && defOwner == int64(publicProjectID)) {
+			if selected, found := selectCurrentAgentModel(catalog.Items, defName, defOwner, defOwnerSet, projectID, publicProjectID); found {
+				slog.Warn("summary model not found in authorized catalogue; falling back to user default_summarization",
+					"project_id", projectID, "fallback_model", selected.Name, "fallback_project_id", selected.ProjectID)
+				return selected, true, nil
+			}
+		}
+	}
+	fallback, ok := fallbackLowTierSummaryModel(catalog, projectID, publicProjectID)
+	if !ok {
+		return configurationapp.CurrentModelCatalogItem{}, false, UnsupportedStartRefused(RefusalModelUnavailable)
+	}
+	slog.Warn("summary model not found in authorized catalogue; falling back to low-tier default",
+		"project_id", projectID, "fallback_model", fallback.Name, "fallback_project_id", fallback.ProjectID)
+	return fallback, true, nil
+}
+
+func isSamplingRestrictedSummaryModel(modelName string) bool {
+	lower := strings.ToLower(strings.TrimSpace(modelName))
+	if lower == "" || strings.Contains(lower, "gpt-5-chat") || strings.Contains(lower, "gpt-6-chat") {
+		return false
+	}
+	if summaryReasoningSeriesPattern.MatchString(lower) {
+		return true
+	}
+	for _, token := range []string{
+		"gpt-6", "gpt-5",
+		"sonnet-5", "sonnet_5", "opus-5", "opus_5",
+		"opus-4-7", "opus_4_7", "opus-4.7",
+		"opus-4-8", "opus_4_8", "opus-4.8",
+		"fable-5", "fable_5", "mythos-5", "mythos_5", "mythos-preview", "mythos_preview",
+	} {
+		if strings.Contains(lower, token) {
+			return true
+		}
+	}
+	return false
+}
+
+// summaryFallbackRefusesTemperature reports whether falling back to selected
+// must strip an inherited temperature from the retired summary selection.
+func summaryFallbackRefusesTemperature(selected configurationapp.CurrentModelCatalogItem) bool {
+	if isSamplingRestrictedSummaryModel(selected.Name) {
+		return true
+	}
+	if selected.SupportsReasoning != nil && *selected.SupportsReasoning {
+		if control := currentModelReasoningControl(selected); control != configurationapp.ReasoningControlFixedOff {
+			return true
+		}
+	}
+	return false
+}
+
+// revalidateSummaryModelSnapshot re-checks a frozen summary snapshot against the
+// current catalog for Continue and IdleCompaction so retired summary models or
+// lowered output limits are resolved before reaching the Worker.
+func revalidateSummaryModelSnapshot(
+	projectID, publicProjectID int32,
+	catalog configurationapp.CurrentModelCatalogResponse,
+	current *runtimev1.SummaryModelSnapshotV1,
+	userDefault map[string]any,
+) (*runtimev1.SummaryModelSnapshotV1, error) {
+	if current == nil {
+		return nil, nil
+	}
+	var settings map[string]any
+	if err := decodeCurrentJSON(current.LlmSettings, &settings); err != nil || settings == nil {
+		return nil, UnsupportedStartRefused(RefusalInvalidSummarySettings)
+	}
+	name, _ := settings["model_name"].(string)
+	owner, ownerSet := positiveCurrentAgentJSONInteger(settings["model_project_id"])
+	if selected, found := selectCurrentAgentModel(catalog.Items, name, owner, ownerSet, projectID, publicProjectID); found {
+		maxTokens, hasMax := positiveCurrentAgentJSONInteger(settings["max_tokens"])
+		needsClamp := hasMax && selected.MaxOutputTokens != nil && *selected.MaxOutputTokens > 0 && maxTokens > int64(*selected.MaxOutputTokens)
+		stripTemp := isSamplingRestrictedSummaryModel(selected.Name) && settings["temperature"] != nil
+		if !needsClamp && !stripTemp {
+			return current, nil
+		}
+		limits, err := catalogModelLimits(selected)
+		if err != nil {
+			return nil, err
+		}
+		output := defaultFrozenModelOutput(limits)
+		if hasMax && maxTokens <= math.MaxInt32 {
+			output = min(maxTokens, int64(limits.MaxOutputTokens))
+		}
+		var temperature *float64
+		if !isSamplingRestrictedSummaryModel(selected.Name) {
+			if value := settings["temperature"]; value != nil {
+				encoded, encErr := json.Marshal(value)
+				var parsed float64
+				if encErr == nil && json.Unmarshal(encoded, &parsed) == nil && parsed >= 0 && parsed <= 1 {
+					temperature = &parsed
+				}
+			}
+		}
+		model, err := frozenCatalogModel(selected, limits, output, temperature)
+		if err != nil {
+			return nil, UnsupportedStartRefused(RefusalInvalidSummarySettings)
+		}
+		return &runtimev1.SummaryModelSnapshotV1{
+			LlmSettings: model.settings, ModelContextLimits: model.limits, ModelReasoning: model.reasoning,
+		}, nil
+	}
+	if ownerSet && owner != int64(projectID) && (publicProjectID <= 0 || owner != int64(publicProjectID)) {
+		return nil, UnsupportedStartRefused(RefusalForeignProject)
+	}
+	selected, _, err := resolveAuthorizedSummaryCatalogItem(
+		projectID, publicProjectID, catalog, name, owner, ownerSet, userDefault,
+	)
+	if err != nil {
+		return nil, err
+	}
+	limits, err := catalogModelLimits(selected)
+	if err != nil {
+		return nil, err
+	}
+	output := defaultFrozenModelOutput(limits)
+	if maxTokens, ok := positiveCurrentAgentJSONInteger(settings["max_tokens"]); ok && maxTokens <= math.MaxInt32 {
+		output = min(maxTokens, int64(limits.MaxOutputTokens))
+	}
+	var temperature *float64
+	if value := settings["temperature"]; value != nil {
+		encoded, encErr := json.Marshal(value)
+		var parsed float64
+		if encErr == nil && json.Unmarshal(encoded, &parsed) == nil && parsed >= 0 && parsed <= 1 {
+			temperature = &parsed
+		}
+	}
+	if summaryFallbackRefusesTemperature(selected) {
+		temperature = nil
+	}
+	model, err := frozenCatalogModel(selected, limits, output, temperature)
+	if err != nil {
+		return nil, UnsupportedStartRefused(RefusalInvalidSummarySettings)
+	}
+	return &runtimev1.SummaryModelSnapshotV1{
+		LlmSettings: model.settings, ModelContextLimits: model.limits, ModelReasoning: model.reasoning,
+	}, nil
 }
 
 func isAuthorizedCatalogModel(item configurationapp.CurrentModelCatalogItem, projectID, publicProjectID int32) bool {

@@ -8,6 +8,8 @@
 //! compare against the schema fixtures). Frames carry display data the card
 //! shows and nothing else: no checkpoint ids, tokens, headers or values.
 
+use std::sync::Mutex;
+
 use ring::digest;
 use serde::Serialize;
 
@@ -49,11 +51,137 @@ const ACTIVATION_LABEL_DOMAIN: &[u8] = b"elitea.graph.fanout-activation-label.v1
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub(crate) struct FanoutMemberV1 {
     pub(crate) activation: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) destination: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) join: Option<&'static str>,
     pub(crate) kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) max_concurrency: Option<u32>,
     pub(crate) member: String,
     pub(crate) node: String,
     pub(crate) ordinal: usize,
     pub(crate) total: usize,
+}
+
+/// Parent container summary (`fanout_summary_v1`) persisted onto a parent
+/// `tool_call` row via `partial_message` so Map counters & Reduce metadata
+/// survive reload.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub(crate) struct FanoutSummaryV1 {
+    pub(crate) activation: String,
+    pub(crate) cancelled: usize,
+    pub(crate) completed: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) destination: Option<String>,
+    pub(crate) failed: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) join: Option<&'static str>,
+    pub(crate) kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) max_concurrency: Option<u32>,
+    pub(crate) node: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) on_error: Option<&'static str>,
+    pub(crate) paused: usize,
+    pub(crate) remaining: usize,
+    pub(crate) revision: u8,
+    pub(crate) running: usize,
+    pub(crate) total: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) worker: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) worker_kind: Option<&'static str>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FanoutMemberCountState {
+    Remaining,
+    Running,
+    Completed,
+    Paused,
+    Failed,
+    Cancelled,
+}
+
+pub(crate) struct FanoutSummarySpec {
+    pub(crate) activation: String,
+    pub(crate) kind: &'static str,
+    pub(crate) node: String,
+    pub(crate) worker: Option<String>,
+    pub(crate) worker_kind: Option<&'static str>,
+    pub(crate) join: Option<&'static str>,
+    pub(crate) destination: Option<String>,
+    pub(crate) on_error: Option<&'static str>,
+    pub(crate) max_concurrency: Option<u32>,
+}
+
+pub(crate) struct FanoutSummaryTracker {
+    base: FanoutSummaryV1,
+    states: Mutex<Vec<FanoutMemberCountState>>,
+}
+
+impl FanoutSummaryTracker {
+    pub(crate) fn new(spec: FanoutSummarySpec, initial: Vec<FanoutMemberCountState>) -> Self {
+        let total = initial.len();
+        Self {
+            base: FanoutSummaryV1 {
+                activation: spec.activation,
+                cancelled: 0,
+                completed: 0,
+                destination: spec.destination,
+                failed: 0,
+                join: spec.join,
+                kind: spec.kind,
+                max_concurrency: spec.max_concurrency,
+                node: spec.node,
+                on_error: spec.on_error,
+                paused: 0,
+                remaining: total,
+                revision: 1,
+                running: 0,
+                total,
+                worker: spec.worker,
+                worker_kind: spec.worker_kind,
+            },
+            states: Mutex::new(initial),
+        }
+    }
+
+    pub(crate) fn transition(
+        &self,
+        child: usize,
+        lifecycle: MemberLifecycle,
+    ) -> Option<FanoutSummaryV1> {
+        let next = match lifecycle {
+            MemberLifecycle::Start { .. } => FanoutMemberCountState::Running,
+            MemberLifecycle::End => FanoutMemberCountState::Completed,
+            MemberLifecycle::Paused { .. } => FanoutMemberCountState::Paused,
+            MemberLifecycle::Failed => FanoutMemberCountState::Failed,
+            MemberLifecycle::Cancelled => FanoutMemberCountState::Cancelled,
+        };
+        let mut states = self.states.lock().ok()?;
+        let slot = states.get_mut(child)?;
+        *slot = next;
+        let mut summary = self.base.clone();
+        summary.remaining = 0;
+        summary.running = 0;
+        summary.completed = 0;
+        summary.paused = 0;
+        summary.failed = 0;
+        summary.cancelled = 0;
+        for state in states.iter() {
+            match state {
+                FanoutMemberCountState::Remaining => summary.remaining += 1,
+                FanoutMemberCountState::Running => summary.running += 1,
+                FanoutMemberCountState::Completed => summary.completed += 1,
+                FanoutMemberCountState::Paused => summary.paused += 1,
+                FanoutMemberCountState::Failed => summary.failed += 1,
+                FanoutMemberCountState::Cancelled => summary.cancelled += 1,
+            }
+        }
+        Some(summary)
+    }
 }
 
 /// One `parent_agent_path` tier.
@@ -371,10 +499,22 @@ pub(crate) fn interrupt_pending_event(
 }
 
 /// The non-terminal member lifecycle frame.
+#[allow(dead_code)] // Preserves direct unit-test contract without summary.
 pub(crate) fn member_status_event(
     member: &FanoutMemberV1,
     hierarchy: &MemberHierarchy,
     lifecycle: MemberLifecycle,
+) -> Result<NodeEventV1, FanoutFrameError> {
+    member_status_event_with_summary(member, hierarchy, lifecycle, None)
+}
+
+/// The non-terminal member lifecycle frame, optionally carrying the
+/// parent container's `fanout_summary_v1` snapshot outside `fanout_member_status_v1`.
+pub(crate) fn member_status_event_with_summary(
+    member: &FanoutMemberV1,
+    hierarchy: &MemberHierarchy,
+    lifecycle: MemberLifecycle,
+    summary: Option<&FanoutSummaryV1>,
 ) -> Result<NodeEventV1, FanoutFrameError> {
     check_hierarchy(hierarchy, Some(member))?;
     let leaf = hierarchy.leaf().ok_or(FanoutFrameError::InvalidMember)?;
@@ -397,13 +537,21 @@ pub(crate) fn member_status_event(
         schema: MEMBER_STATUS_SCHEMA,
         status,
     };
-    let metadata = serde_json::json!({
+    let mut metadata = serde_json::json!({
         "fanout_member_status_v1": body,
         "fanout_v1": member,
         "parent_agent_call_id": leaf.call_id,
         "parent_agent_name": leaf.name,
         "parent_agent_path": hierarchy.path,
     });
+    if let Some(summary) = summary
+        && let Some(obj) = metadata.as_object_mut()
+    {
+        obj.insert(
+            "fanout_summary_v1".to_owned(),
+            serde_json::to_value(summary).map_err(|_| FanoutFrameError::InvalidMember)?,
+        );
+    }
     Ok(NodeEventV1 {
         r#type: FANOUT_MEMBER_EVENT.to_owned(),
         response_metadata: serde_json::to_vec(&metadata)

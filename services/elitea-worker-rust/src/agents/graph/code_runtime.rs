@@ -134,7 +134,7 @@ pub(in crate::agents) struct CodeInvocation<'a> {
     pub(super) dependencies_toml: Option<&'a str>,
     pub(super) provenance: CodeProvenance,
     pub(super) input_json: Vec<u8>,
-    pub(super) trace: Option<super::code_trace::CodeTraceContext>,
+    pub(super) trace: Option<Arc<super::code_trace::CodeTraceContext>>,
     pub(super) original: Option<super::code_workspace::CodeOriginalDeclaration>,
     pub(super) debug: Option<super::code_debug::CodeDebugSelection>,
     pub(super) workspace: Option<super::code_workspace::CodeWorkspaceInvocation>,
@@ -394,6 +394,78 @@ impl Node for CodeNode {
 }
 
 impl CodeNode {
+    fn new_trace_context(
+        &self,
+        activation: [u8; 32],
+        context: &NodeContext,
+    ) -> Result<Option<Arc<super::code_trace::CodeTraceContext>>, GraphError> {
+        self.events
+            .as_ref()
+            .map(|sender| {
+                super::code_trace::CodeTraceContext::new(
+                    self.definition.id(),
+                    self.definition.language(),
+                    &activation,
+                    context,
+                    sender.clone(),
+                )
+                .map(Arc::new)
+            })
+            .transpose()
+    }
+
+    fn build_invocation<'a>(
+        &'a self,
+        activation: [u8; 32],
+        source: &'a str,
+        provenance: CodeProvenance,
+        input_json: Vec<u8>,
+        trace: Option<Arc<super::code_trace::CodeTraceContext>>,
+        context: &NodeContext,
+    ) -> Result<CodeInvocation<'a>, &'static str> {
+        Ok(CodeInvocation {
+            activation,
+            language: self.definition.language(),
+            platform_client: self.definition.platform_client(),
+            source,
+            dependencies_toml: self.definition.dependencies_toml(),
+            provenance,
+            input_json,
+            trace,
+            original: self.definition.original_declaration(context)?,
+            debug: self.definition.debug_selection(context)?,
+            workspace: self.definition.workspace_selection(context)?,
+            timeout_ms: self.timeout_ms,
+        })
+    }
+
+    async fn emit_failed_result(
+        trace: Option<&Arc<super::code_trace::CodeTraceContext>>,
+        code: Option<&str>,
+    ) {
+        if let Some(trace) = trace {
+            let phase = trace
+                .failed_phase()
+                .unwrap_or(super::code_trace::CodePhase::Execution);
+            let _ =
+                super::code_result_trace::emit_code_result(trace, None, Some((phase, code))).await;
+        }
+    }
+
+    async fn emit_completed_result(
+        trace: Option<&Arc<super::code_trace::CodeTraceContext>>,
+        updates: &BTreeMap<String, serde_json::Value>,
+    ) -> Result<(), GraphError> {
+        if let Some(trace) = trace {
+            let pairs: Vec<(String, serde_json::Value)> = updates
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            super::code_result_trace::emit_code_result(trace, Some(&pairs), None).await?;
+        }
+        Ok(())
+    }
+
     async fn execute_code(
         &self,
         context: &NodeContext,
@@ -408,56 +480,40 @@ impl CodeNode {
             .boundary
             .input_json(&context.state, self.definition.input_keys())
             .map_err(code_error)?;
-        let trace = self
-            .events
-            .as_ref()
-            .map(|sender| {
-                super::code_trace::CodeTraceContext::new(
-                    self.definition.id(),
-                    self.definition.language(),
-                    &activation,
-                    context,
-                    sender.clone(),
-                )
-            })
-            .transpose()?;
-        let receipt = self
-            .runtime
-            .execute_node(CodeInvocation {
+        let trace_context = self.new_trace_context(activation, context)?;
+        let invocation = self
+            .build_invocation(
                 activation,
-                language: self.definition.language(),
-                platform_client: self.definition.platform_client(),
-                source: source.source(),
-                dependencies_toml: self.definition.dependencies_toml(),
-                provenance: source.provenance(),
+                source.source(),
+                source.provenance(),
                 input_json,
-                trace,
-                original: self
-                    .definition
-                    .original_declaration(context)
-                    .map_err(code_error)?,
-                debug: self
-                    .definition
-                    .debug_selection(context)
-                    .map_err(code_error)?,
-                workspace: self
-                    .definition
-                    .workspace_selection(context)
-                    .map_err(code_error)?,
-                timeout_ms: self.timeout_ms,
-            })
-            .await
-            .map_err(|(error, code)| {
+                trace_context.clone(),
+                context,
+            )
+            .map_err(code_error)?;
+        let receipt = match self.runtime.execute_node(invocation).await {
+            Ok(receipt) => receipt,
+            Err((error, code)) => {
                 *typed = code;
-                error
-            })?;
-        let updates = project_code_receipt(
+                if !super::fanout_control::is_lease_lost(&error) {
+                    Self::emit_failed_result(trace_context.as_ref(), code).await;
+                }
+                return Err(error);
+            }
+        };
+        let Ok(updates) = project_code_receipt(
             &receipt,
             &self.boundary,
             self.definition.output_keys(),
             self.definition.structured_output(),
-        )
-        .map_err(code_error)?;
+        ) else {
+            Self::emit_failed_result(trace_context.as_ref(), Some("graph.code.output_invalid"))
+                .await;
+            return Err(code_error(GraphError::Other(
+                "Code output did not match the declared schema.".into(),
+            )));
+        };
+        Self::emit_completed_result(trace_context.as_ref(), &updates).await?;
         let mut output = NodeOutput::new();
         for (key, value) in updates {
             output = output.with_update(&key, value);
@@ -515,75 +571,55 @@ impl NodeAttemptBody for CodeNode {
             .input_json(&context.state, self.definition.input_keys())
             .map_err(|_| reject(NodeFailureClass::InvalidInput))?;
         let activation = authority.dispatch_activation();
-        let trace = self
-            .events
-            .as_ref()
-            .map(|sender| {
-                super::code_trace::CodeTraceContext::new(
-                    self.definition.id(),
-                    self.definition.language(),
-                    &activation,
-                    context,
-                    sender.clone(),
-                )
-            })
-            .transpose()
+        let trace_context = self
+            .new_trace_context(activation, context)
             .map_err(|_| reject(NodeFailureClass::InvalidInput))?;
-        let receipt = self
-            .runtime
-            .execute_attempt(
-                CodeInvocation {
-                    activation,
-                    language: self.definition.language(),
-                    platform_client: self.definition.platform_client(),
-                    source: source.source(),
-                    dependencies_toml: self.definition.dependencies_toml(),
-                    provenance: source.provenance(),
-                    input_json,
-                    trace,
-                    original: self
-                        .definition
-                        .original_declaration(context)
-                        .map_err(|_| reject(NodeFailureClass::InvalidConfiguration))?,
-                    debug: self
-                        .definition
-                        .debug_selection(context)
-                        .map_err(|_| reject(NodeFailureClass::InvalidConfiguration))?,
-                    workspace: self
-                        .definition
-                        .workspace_selection(context)
-                        .map_err(|_| reject(NodeFailureClass::InvalidConfiguration))?,
-                    timeout_ms: self.timeout_ms,
-                },
-                authority,
+        let invocation = self
+            .build_invocation(
+                activation,
+                source.source(),
+                source.provenance(),
+                input_json,
+                trace_context.clone(),
+                context,
             )
-            .await
-            .map_err(|failure| {
+            .map_err(|_| reject(NodeFailureClass::InvalidConfiguration))?;
+        let receipt = match self.runtime.execute_attempt(invocation, authority).await {
+            Ok(receipt) => receipt,
+            Err(failure) => {
                 let terminal_code = failure.terminal_code();
-                NodeAttemptReportedFailure {
+                if failure.failure.class != NodeFailureClass::LeaseLost {
+                    Self::emit_failed_result(trace_context.as_ref(), terminal_code).await;
+                }
+                return Err(NodeAttemptReportedFailure {
                     failure: failure.failure,
                     terminal_code,
                     failure_detail: failure.failure_detail,
                     retry_after_ms: None,
-                }
-            })?;
-        let updates = project_code_receipt(
+                });
+            }
+        };
+        let Ok(updates) = project_code_receipt(
             &receipt,
             &self.boundary,
             self.definition.output_keys(),
             self.definition.structured_output(),
-        )
-        .map_err(|_| NodeAttemptReportedFailure {
-            failure: NodeFailure {
-                class: NodeFailureClass::InvalidResult,
-                replay: ReplaySafety::CompletedExternalEffect {
-                    receipt_id: authority.dispatch_activation(),
+        ) else {
+            Self::emit_failed_result(trace_context.as_ref(), Some("graph.code.output_invalid"))
+                .await;
+            return Err(NodeAttemptReportedFailure {
+                failure: NodeFailure {
+                    class: NodeFailureClass::InvalidResult,
+                    replay: ReplaySafety::CompletedExternalEffect {
+                        receipt_id: authority.dispatch_activation(),
+                    },
                 },
-            },
-            terminal_code: terminal_failure_code(NodeFailureClass::InvalidResult, None),
-            failure_detail: None,
-            retry_after_ms: None,
-        })?;
+                terminal_code: terminal_failure_code(NodeFailureClass::InvalidResult, None),
+                failure_detail: None,
+                retry_after_ms: None,
+            });
+        };
+        let _ = Self::emit_completed_result(trace_context.as_ref(), &updates).await;
         let mut output = NodeOutput::new();
         for (key, value) in updates {
             output = output.with_update(&key, value);
