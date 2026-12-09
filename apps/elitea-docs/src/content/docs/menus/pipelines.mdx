@@ -48,15 +48,15 @@ Pipelines version, publish, export/import, and fork the same way agents do — s
 
 ## Import pipelines from the legacy platform
 
-Pipelines exported from the legacy platform often use node ids that the current runtime does not accept, such as `LLM 1` with a space. Elitea converts this YAML for you when you import an export file and when you paste YAML into the YAML editor.
+Pipelines exported from the legacy platform often use node ids that the current runtime does not accept, such as `LLM 1` with a space. Elitea converts this YAML for you when you import an export file and when you paste a whole pipeline into the YAML editor (into an empty editor, or over the whole text). A snippet pasted into a pipeline you are writing is left as it is.
 
 What the conversion changes:
 
-- **Node ids.** An id that is not valid gets the name the legacy runtime already used for it: the same id with every character other than letters, digits, `_`, `-` and `.` removed. For example, `LLM 1` becomes `LLM1`. Router and condition routes are matched on that same name, so routes keep selecting the same nodes.
+- **Node ids.** An id that is not valid gets the name the legacy runtime already used for it: the same id with every character other than letters, digits, `_`, `-` and `.` removed, and each `.` turned into `_`. For example, `LLM 1` becomes `LLM1` and `Step 1.2` becomes `Step1_2`. Router and condition routes are matched on that same name, so routes keep selecting the same nodes.
 - **References.** Every place that names a node is updated to the new id: `entry_point`, `transition`, conditions, decisions, routers, human-in-the-loop routes, map workers, parallel branches, error transitions and `interrupt_before` / `interrupt_after`.
 - **Entry point.** If `entry_point` is missing, it is set to the first node.
 
-Elitea does not rename state variables. A state variable whose name the runtime reserves, such as `result`, is shown as a warning so you can rename it yourself.
+Elitea does not rename state variables, because templates read them by name. A state variable whose name the runtime reserves, such as `result`, is shown as a warning: the pipeline will not run until you rename it in **State** and in every node that reads it. An import with such a pipeline still goes ahead, and the preview says which pipelines need this fix.
 
 The conversion never changes what the pipeline does, and it changes nothing more if you run it again on its own output. Comments and formatting are kept. If a document cannot be converted safely, Elitea refuses and names the problem: for example, two ids that would end up with the same name, an id with no letters or digits left, an id longer than 128 characters, or an id that becomes `END`. Fix that node by hand and try again.
 

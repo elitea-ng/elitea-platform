@@ -5090,6 +5090,9 @@
   "shared.legacyPipelineYaml.idTooLong": "Nie przekonwertowano: węzeł „{{id}}” ma więcej niż 128 znaków. Zmień jego nazwę i spróbuj ponownie.",
   "shared.legacyPipelineYaml.referencesUpdated": "Zaktualizowane odwołania do węzłów o zmienionych nazwach: {{count}}.",
   "shared.legacyPipelineYaml.renamed": "Węzeł „{{from}}” nazywa się teraz „{{to}}” — pod tą nazwą uruchamiała go starsza platforma.",
-  "shared.legacyPipelineYaml.reservedStateKey": "Zmienna stanu „{{key}}” jest zarezerwowana przez środowisko uruchomieniowe, więc potoku nie można z nią zapisać. Zmień jej nazwę w State i w każdym węźle, który ją odczytuje. Nie zmieniono jej nazwy automatycznie, ponieważ szablony odczytują ją po nazwie.",
-  "shared.legacyPipelineYaml.unverifiable": "Nie przekonwertowano: przekonwertowany YAML nie zostałby odczytany jako ten sam potok. Zmień identyfikatory węzłów ręcznie."
+  "shared.legacyPipelineYaml.reservedStateKey": "Zmienna stanu „{{key}}” jest zarezerwowana przez środowisko uruchomieniowe, więc potok nie uruchomi się, dopóki nie zmienisz jej nazwy. Zmień ją w State i w każdym węźle, który ją odczytuje. Nazwa nie została zmieniona automatycznie, ponieważ szablony odczytują ją po nazwie.",
+  "shared.legacyPipelineYaml.unverifiable": "Nie przekonwertowano: przekonwertowany YAML nie zostałby odczytany jako ten sam potok. Zmień identyfikatory węzłów ręcznie.",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "Starsze potoki są konwertowane podczas importu, ale niektóre nie uruchomią się, dopóki ich nie poprawisz",
+  "processes.chat.pipelineConfig.yamlRefused": "YAML nie został zapisany: środowisko uruchomieniowe by go nie uruchomiło. Węzły i edytor YAML pokazują, co poprawić.",
+  "processes.chat.pipelineConfig.yamlStale": "YAML nie został zapisany: ten potok zmienił się od czasu wczytania go przez edytor. Skopiuj swój YAML, otwórz potok ponownie, a następnie wklej go i zapisz jeszcze raz."
 }

@@ -5090,6 +5090,9 @@
   "shared.legacyPipelineYaml.idTooLong": "לא הומר: הצומת \"{{id}}\" ארוך מ-128 תווים. שנו את שמו ונסו שוב.",
   "shared.legacyPipelineYaml.referencesUpdated": "הפניות לצמתים ששמם שונה עודכנו: {{count}}.",
   "shared.legacyPipelineYaml.renamed": "הצומת \"{{from}}\" נקרא כעת \"{{to}}\", השם שבו הפלטפורמה הקודמת הריצה אותו.",
-  "shared.legacyPipelineYaml.reservedStateKey": "משתנה המצב \"{{key}}\" שמור לסביבת הריצה, ולכן לא ניתן לשמור את הצינור כשהוא כולל אותו. שנו את שמו ב-State ובכל צומת שקורא אותו. שמו לא שונה עבורכם, כי תבניות קוראות אותו לפי שמו.",
-  "shared.legacyPipelineYaml.unverifiable": "לא הומר: ה-YAML המומר לא ייקרא בחזרה כאותו צינור. שנו את מזהי הצמתים ידנית."
+  "shared.legacyPipelineYaml.reservedStateKey": "משתנה המצב \"{{key}}\" שמור לסביבת הריצה, ולכן הצינור לא ירוץ עד שישנו את שמו. שנו את שמו ב-State ובכל צומת שקורא אותו. השם לא שונה עבורכם, כי תבניות קוראות אותו לפי השם.",
+  "shared.legacyPipelineYaml.unverifiable": "לא הומר: ה-YAML המומר לא ייקרא בחזרה כאותו צינור. שנו את מזהי הצמתים ידנית.",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "צינורות מהפלטפורמה הקודמת מומרים בייבוא, אבל חלקם לא ירוצו עד שתתקנו אותם",
+  "processes.chat.pipelineConfig.yamlRefused": "ה-YAML לא נשמר: סביבת הריצה לא תריץ אותו. הצמתים ועורך ה-YAML מראים מה לתקן.",
+  "processes.chat.pipelineConfig.yamlStale": "ה-YAML לא נשמר: הצינור השתנה מאז שהעורך טען אותו. העתיקו את ה-YAML שלכם, פתחו מחדש את הצינור, ואז הדביקו ושמרו שוב."
 }

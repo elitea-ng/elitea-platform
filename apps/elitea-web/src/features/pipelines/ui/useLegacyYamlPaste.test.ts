@@ -47,6 +47,35 @@ describe('useLegacyYamlPaste (issue 2930)', () => {
     expect(result.current.conversion).toBeUndefined();
   });
 
+  it('leaves a snippet pasted into a pipeline being written alone', async () => {
+    const { result } = renderHook(() => useLegacyYamlPaste());
+    const view = editorWith(result.current.extension);
+    const written = 'nodes:\n  - id: LLM_1\n    type: llm\n';
+    act(() => view.dispatch({ changes: { from: 0, insert: written }, userEvent: 'input.type' }));
+
+    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: '  - id: LLM 2\n    type: llm\n' }, userEvent: 'input.paste' }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(view.state.doc.toString()).toBe(`${written}  - id: LLM 2\n    type: llm\n`);
+    expect(result.current.conversion).toBeUndefined();
+  });
+
+  it('Undo conversion still works after the editor it was pasted into is replaced (full screen toggle)', async () => {
+    const { result } = renderHook(() => useLegacyYamlPaste());
+    const inline = editorWith(result.current.extension);
+    act(() => paste(inline, ISSUE_2928_PASTE));
+    await waitFor(() => expect(result.current.conversion?.status).toBe('converted'));
+    const converted = inline.state.doc.toString();
+
+    const fullScreen = new EditorView({ state: EditorState.create({ doc: converted, extensions: result.current.extension }), parent: document.body });
+    views.push(fullScreen);
+    inline.destroy();
+
+    act(() => result.current.undo());
+
+    expect(fullScreen.state.doc.toString()).toBe(ISSUE_2928_PASTE);
+  });
+
   it('leaves typing alone: an id typed with a space is not renamed under the cursor', async () => {
     const { result } = renderHook(() => useLegacyYamlPaste());
     const view = editorWith(result.current.extension);

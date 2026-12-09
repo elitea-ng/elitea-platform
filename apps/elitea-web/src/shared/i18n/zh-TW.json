@@ -5090,6 +5090,9 @@
   "shared.legacyPipelineYaml.idTooLong": "未轉換：節點「{{id}}」超過 128 個字元。請重新命名，然後再試一次。",
   "shared.legacyPipelineYaml.referencesUpdated": "已更新對重新命名節點的參照：{{count}}。",
   "shared.legacyPipelineYaml.renamed": "節點「{{from}}」現在名為「{{to}}」，即舊版平台執行它時使用的名稱。",
-  "shared.legacyPipelineYaml.reservedStateKey": "狀態變數「{{key}}」由執行階段保留，因此含有它的管線無法儲存。請在 State 以及讀取它的每個節點中重新命名。由於範本依名稱讀取它，因此沒有自動為你重新命名。",
-  "shared.legacyPipelineYaml.unverifiable": "未轉換：轉換後的 YAML 重新讀取時不會得到同一個管線。請手動重新命名其節點 ID。"
+  "shared.legacyPipelineYaml.reservedStateKey": "狀態變數「{{key}}」由執行階段保留，因此在重新命名之前管線不會執行。請在 State 以及讀取它的每個節點中重新命名。由於範本依名稱讀取它，因此沒有自動為你重新命名。",
+  "shared.legacyPipelineYaml.unverifiable": "未轉換：轉換後的 YAML 重新讀取時不會得到同一個管線。請手動重新命名其節點 ID。",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "舊版管線會在匯入時轉換，但部分管線需要你修正後才能執行",
+  "processes.chat.pipelineConfig.yamlRefused": "YAML 未儲存：執行階段不會執行它。節點和 YAML 編輯器會說明需要修正的內容。",
+  "processes.chat.pipelineConfig.yamlStale": "YAML 未儲存：自編輯器載入以來，此管線已變更。請複製你的 YAML，重新開啟管線，然後貼上並再次儲存。"
 }

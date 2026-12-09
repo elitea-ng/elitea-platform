@@ -52,6 +52,7 @@ import { usePipelineGraphDraft, type PipelineGraphDraft } from '@/features/pipel
 import type { Tag } from '@/entities/tag';
 import { useGetApplication, useGetApplicationVersionDetail } from '@/shared/api/generated/applications/applications';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
+import { t } from '@/shared/i18n';
 import { EMPTY_DRAFT, TAG_PLACEHOLDER_ID, applyFieldChange, seedDraft, toVersionBody, type ChatPipelineDraft } from './chatPipelineDraft';
 
 /** The participant identity the chat editor opens a pipeline with. */
@@ -82,6 +83,9 @@ export interface UseChatPipelineConfigResult {
   /** Passed straight to `PipelineEditorDeps.onSaveVersion`. */
   readonly onSaveVersion: ((onSuccess: (saved: unknown) => void) => void) | undefined;
   readonly isSavingVersion: boolean;
+  /** Why the last Save stored nothing (a pipeline YAML edit it could not write, issue 2928); shown as a toast. */
+  readonly saveError: string | undefined;
+  readonly clearSaveError: () => void;
   /**
    * `true` once `draft` has actually changed from the last-seeded server
    * snapshot. Passed straight to `PipelineEditorProps.isConfigurationDirty`.
@@ -105,18 +109,33 @@ export interface UseChatPipelineConfigResult {
  * A pipeline's `instructions` IS its YAML, and the person edits that in the
  * Flow/YAML editor beside this form, not in `draft`. Saving `draft`'s copy
  * stored the version as loaded, reported success, and left the YAML edit
- * unsaved with Save and Discard both greyed out. The live YAML is used when
- * the editor was loaded from this very version (its base is the stored text),
- * so a store still holding another pipeline can never be written here.
+ * unsaved with Save and Discard both greyed out.
  *
- * `refused` means the live YAML is one the runtime would not run: nothing is
- * stored (the editor disables Save for the same verdict).
+ * - No YAML edit (the live YAML is the one the editor loaded): `draft`, which
+ *   holds the stored text. A stored graph the runtime refuses does not hold
+ *   back a name or model change.
+ * - A YAML edit on the stored version: the live YAML, or `refused` when the
+ *   runtime would not run it (the editor disables Save for the same verdict).
+ * - A YAML edit made on a different text than the stored one (another
+ *   version, or a save not yet read back): `stale`. It is never written over
+ *   the stored version, and never dropped silently: the person is told.
  */
-type PipelineInstructions = { readonly kind: 'draft' } | { readonly kind: 'live'; readonly instructions: string } | { readonly kind: 'refused' };
+type PipelineInstructions =
+  | { readonly kind: 'draft' }
+  | { readonly kind: 'live'; readonly instructions: string }
+  | { readonly kind: 'refused' | 'stale' };
 
 function pipelineInstructions(graph: PipelineGraphDraft | undefined, storedInstructions: string | undefined): PipelineInstructions {
-  if (graph === undefined || graph.baseInstructions !== (storedInstructions ?? '')) return { kind: 'draft' };
+  const stored = storedInstructions ?? '';
+  if (graph === undefined || graph.instructions === graph.baseInstructions || graph.instructions === stored) return { kind: 'draft' };
+  if (graph.baseInstructions !== stored) return { kind: 'stale' };
   return graph.admission.isAdmissible ? { kind: 'live', instructions: graph.instructions } : { kind: 'refused' };
+}
+
+function unsavedYamlMessage(kind: 'refused' | 'stale'): string {
+  return kind === 'stale'
+    ? t('processes.chat.pipelineConfig.yamlStale', 'The YAML was not saved: this pipeline changed since the editor loaded it. Copy your YAML, reopen the pipeline, then paste and save again.')
+    : t('processes.chat.pipelineConfig.yamlRefused', 'The YAML was not saved: the runtime would not run it. The nodes and the YAML editor say what to fix.');
 }
 
 function numericId(value: string | number | undefined): number | undefined {
@@ -263,9 +282,15 @@ export function useChatPipelineConfig({
   const readGraphDraft = usePipelineGraphDraft();
   // The version body to save, with a pipeline's live YAML (issue 2928);
   // undefined while that YAML is refused, so nothing is sent.
+  const [saveError, setSaveError] = useState<string>();
+  const clearSaveError = useCallback(() => setSaveError(undefined), []);
   const versionBody = useCallback((): ReturnType<typeof toVersionBody> | undefined => {
     const instructions: PipelineInstructions = entityType === 'pipeline' ? pipelineInstructions(readGraphDraft(), storedVersion.instructions) : { kind: 'draft' };
-    if (instructions.kind === 'refused') return undefined;
+    if (instructions.kind === 'refused' || instructions.kind === 'stale') {
+      setSaveError(unsavedYamlMessage(instructions.kind));
+      return undefined;
+    }
+    setSaveError(undefined);
     const body = toVersionBody(draft, storedVersion.name, storedVersion.meta);
     return instructions.kind === 'live' ? { ...body, instructions: instructions.instructions } : body;
   }, [entityType, readGraphDraft, storedVersion, draft]);
@@ -310,5 +335,7 @@ export function useChatPipelineConfig({
     onSaveVersion: active ? onSaveVersion : undefined,
     isSavingVersion: isSaving,
     isConfigurationDirty,
+    saveError,
+    clearSaveError,
   };
 }

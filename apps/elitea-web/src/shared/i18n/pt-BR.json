@@ -5090,6 +5090,9 @@
   "shared.legacyPipelineYaml.idTooLong": "Não convertido: o nó \"{{id}}\" tem mais de 128 caracteres. Renomeie-o e tente novamente.",
   "shared.legacyPipelineYaml.referencesUpdated": "Referências aos nós renomeados atualizadas: {{count}}.",
   "shared.legacyPipelineYaml.renamed": "O nó \"{{from}}\" agora é \"{{to}}\", o nome com que a plataforma legada o executava.",
-  "shared.legacyPipelineYaml.reservedStateKey": "A variável de estado \"{{key}}\" é reservada pelo runtime, então o pipeline não pode ser salvo com ela. Renomeie-a em State e em cada nó que a lê. Ela não foi renomeada automaticamente porque os modelos a leem pelo nome.",
-  "shared.legacyPipelineYaml.unverifiable": "Não convertido: o YAML convertido não seria lido de volta como o mesmo pipeline. Renomeie os IDs dos nós manualmente."
+  "shared.legacyPipelineYaml.reservedStateKey": "A variável de estado \"{{key}}\" é reservada pelo runtime, então o pipeline não será executado até que ela seja renomeada. Renomeie-a em State e em cada nó que a lê. Ela não foi renomeada automaticamente porque os modelos a leem pelo nome.",
+  "shared.legacyPipelineYaml.unverifiable": "Não convertido: o YAML convertido não seria lido de volta como o mesmo pipeline. Renomeie os IDs dos nós manualmente.",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "Pipelines legados são convertidos na importação, mas alguns não serão executados até que você os corrija",
+  "processes.chat.pipelineConfig.yamlRefused": "O YAML não foi salvo: o runtime não o executaria. Os nós e o editor de YAML mostram o que corrigir.",
+  "processes.chat.pipelineConfig.yamlStale": "O YAML não foi salvo: este pipeline mudou desde que o editor o carregou. Copie seu YAML, abra o pipeline novamente e depois cole e salve outra vez."
 }

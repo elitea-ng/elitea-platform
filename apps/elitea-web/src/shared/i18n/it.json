@@ -5090,6 +5090,9 @@
   "shared.legacyPipelineYaml.idTooLong": "Non convertita: il nodo \"{{id}}\" supera i 128 caratteri. Rinominalo, poi riprova.",
   "shared.legacyPipelineYaml.referencesUpdated": "Riferimenti ai nodi rinominati aggiornati: {{count}}.",
   "shared.legacyPipelineYaml.renamed": "Il nodo \"{{from}}\" ora si chiama \"{{to}}\", il nome con cui lo eseguiva la piattaforma legacy.",
-  "shared.legacyPipelineYaml.reservedStateKey": "La variabile di stato \"{{key}}\" è riservata dal runtime, quindi la pipeline non può essere salvata con essa. Rinominala in State e in ogni nodo che la legge. Non è stata rinominata automaticamente perché i modelli la leggono per nome.",
-  "shared.legacyPipelineYaml.unverifiable": "Non convertita: lo YAML convertito non verrebbe riletto come la stessa pipeline. Rinomina a mano gli ID dei nodi."
+  "shared.legacyPipelineYaml.reservedStateKey": "La variabile di stato \"{{key}}\" è riservata dal runtime, quindi la pipeline non verrà eseguita finché non viene rinominata. Rinominala in State e in ogni nodo che la legge. Non è stata rinominata automaticamente perché i modelli la leggono per nome.",
+  "shared.legacyPipelineYaml.unverifiable": "Non convertita: lo YAML convertito non verrebbe riletto come la stessa pipeline. Rinomina a mano gli ID dei nodi.",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "Le pipeline legacy vengono convertite all'importazione, ma alcune non verranno eseguite finché non le correggi",
+  "processes.chat.pipelineConfig.yamlRefused": "Lo YAML non è stato salvato: il runtime non lo eseguirebbe. I nodi e l'editor YAML indicano cosa correggere.",
+  "processes.chat.pipelineConfig.yamlStale": "Lo YAML non è stato salvato: questa pipeline è cambiata da quando l'editor l'ha caricata. Copia il tuo YAML, riapri la pipeline, poi incollalo e salva di nuovo."
 }

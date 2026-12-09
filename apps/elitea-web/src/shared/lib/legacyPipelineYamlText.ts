@@ -22,7 +22,7 @@ export function legacyPipelineChangeText(change: LegacyPipelineChange): string {
 export function legacyPipelineWarningText(warning: LegacyPipelineWarning): string {
   return t(
     'shared.legacyPipelineYaml.reservedStateKey',
-    'State variable "{{key}}" is reserved by the runtime, so the pipeline cannot be saved with it. Rename it in State and in every node that reads it. It was not renamed for you, because templates read it by name.',
+    'State variable "{{key}}" is reserved by the runtime, so the pipeline will not run until it is renamed. Rename it in State and in every node that reads it. It was not renamed for you, because templates read it by name.',
     { key: warning.key },
   );
 }

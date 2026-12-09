@@ -202,6 +202,18 @@ describe('convertLegacyPipelineYaml: refusals name the node', () => {
     expect(convertLegacyPipelineYaml(`nodes:\n  - id: ${id}\n    type: llm\n`)).toMatchObject({ status: 'refused', refusal: { kind: 'idTooLong', id } });
   });
 
+  it('refuses a long id made only of legal characters, which cleaning cannot shorten', () => {
+    const id = 'a'.repeat(150);
+    expect(convertLegacyPipelineYaml(`nodes:\n  - id: ${id}\n    type: llm\n`)).toMatchObject({ status: 'refused', refusal: { kind: 'idTooLong', id } });
+  });
+
+  it('does not count a reference already written in the renamed form', () => {
+    const result = convertLegacyPipelineYaml('entry_point: LLM 1\nnodes:\n  - id: LLM 1\n    type: llm\n    transition: LLM2\n  - id: LLM2\n    type: llm\n    transition: LLM1\n');
+    expect(result).toMatchObject({ status: 'converted' });
+    // Only entry_point needed rewriting: `transition: LLM1` already named the renamed node.
+    expect(result.status === 'converted' ? result.changes : []).toContainEqual({ kind: 'referencesUpdated', count: 1 });
+  });
+
   it('still reports the reserved state keys when it refuses', () => {
     const result = convertLegacyPipelineYaml('state:\n  output:\n    type: str\nnodes:\n  - id: LLM 1\n  - id: LLM1\n');
     expect(result).toMatchObject({ status: 'refused', warnings: [{ kind: 'reservedStateKey', key: 'output' }] });

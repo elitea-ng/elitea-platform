@@ -5090,6 +5090,9 @@
   "shared.legacyPipelineYaml.idTooLong": "Nicht konvertiert: Der Knoten „{{id}}“ ist länger als 128 Zeichen. Benennen Sie ihn um und versuchen Sie es erneut.",
   "shared.legacyPipelineYaml.referencesUpdated": "Aktualisierte Verweise auf die umbenannten Knoten: {{count}}.",
   "shared.legacyPipelineYaml.renamed": "Der Knoten „{{from}}“ heißt jetzt „{{to}}“, der Name, unter dem die Legacy-Plattform ihn ausgeführt hat.",
-  "shared.legacyPipelineYaml.reservedStateKey": "Die Zustandsvariable „{{key}}“ ist von der Laufzeit reserviert, daher kann die Pipeline damit nicht gespeichert werden. Benennen Sie sie unter „State“ und in jedem Knoten um, der sie liest. Sie wurde nicht automatisch umbenannt, weil Vorlagen sie über ihren Namen lesen.",
-  "shared.legacyPipelineYaml.unverifiable": "Nicht konvertiert: Das konvertierte YAML würde nicht als dieselbe Pipeline zurückgelesen. Benennen Sie die Knoten-IDs von Hand um."
+  "shared.legacyPipelineYaml.reservedStateKey": "Die Zustandsvariable „{{key}}“ ist von der Laufzeit reserviert, daher läuft die Pipeline erst, wenn sie umbenannt ist. Benennen Sie sie unter State und in jedem Knoten um, der sie liest. Sie wurde nicht automatisch umbenannt, weil Vorlagen sie über den Namen lesen.",
+  "shared.legacyPipelineYaml.unverifiable": "Nicht konvertiert: Das konvertierte YAML würde nicht als dieselbe Pipeline zurückgelesen. Benennen Sie die Knoten-IDs von Hand um.",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "Legacy-Pipelines werden beim Import konvertiert, aber einige laufen erst, wenn Sie sie korrigieren",
+  "processes.chat.pipelineConfig.yamlRefused": "Das YAML wurde nicht gespeichert: Die Laufzeit würde es nicht ausführen. Die Knoten und der YAML-Editor zeigen, was zu korrigieren ist.",
+  "processes.chat.pipelineConfig.yamlStale": "Das YAML wurde nicht gespeichert: Diese Pipeline hat sich geändert, seit der Editor sie geladen hat. Kopieren Sie Ihr YAML, öffnen Sie die Pipeline erneut, fügen Sie es dann ein und speichern Sie erneut."
 }

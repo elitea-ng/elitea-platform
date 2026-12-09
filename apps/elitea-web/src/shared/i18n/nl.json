@@ -5090,6 +5090,9 @@
   "shared.legacyPipelineYaml.idTooLong": "Niet geconverteerd: knooppunt \"{{id}}\" is langer dan 128 tekens. Geef het een andere naam en probeer het opnieuw.",
   "shared.legacyPipelineYaml.referencesUpdated": "Verwijzingen naar de hernoemde knooppunten bijgewerkt: {{count}}.",
   "shared.legacyPipelineYaml.renamed": "Knooppunt \"{{from}}\" heet nu \"{{to}}\", de naam waaronder het verouderde platform het uitvoerde.",
-  "shared.legacyPipelineYaml.reservedStateKey": "Statusvariabele \"{{key}}\" is gereserveerd door de runtime, dus de pipeline kan er niet mee worden opgeslagen. Hernoem hem in State en in elk knooppunt dat hem leest. Hij is niet automatisch hernoemd, omdat sjablonen hem op naam lezen.",
-  "shared.legacyPipelineYaml.unverifiable": "Niet geconverteerd: de geconverteerde YAML zou niet als dezelfde pipeline worden teruggelezen. Hernoem de knooppunt-ID's handmatig."
+  "shared.legacyPipelineYaml.reservedStateKey": "Statusvariabele \"{{key}}\" is gereserveerd door de runtime, dus de pipeline draait pas als die is hernoemd. Hernoem hem in State en in elke node die hem leest. Hij is niet automatisch hernoemd, omdat sjablonen hem op naam lezen.",
+  "shared.legacyPipelineYaml.unverifiable": "Niet geconverteerd: de geconverteerde YAML zou niet als dezelfde pipeline worden teruggelezen. Hernoem de knooppunt-ID's handmatig.",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "Legacy-pipelines worden bij het importeren geconverteerd, maar sommige draaien pas als je ze herstelt",
+  "processes.chat.pipelineConfig.yamlRefused": "De YAML is niet opgeslagen: de runtime zou hem niet uitvoeren. De nodes en de YAML-editor laten zien wat je moet herstellen.",
+  "processes.chat.pipelineConfig.yamlStale": "De YAML is niet opgeslagen: deze pipeline is gewijzigd sinds de editor hem laadde. Kopieer je YAML, open de pipeline opnieuw, plak hem en sla opnieuw op."
 }

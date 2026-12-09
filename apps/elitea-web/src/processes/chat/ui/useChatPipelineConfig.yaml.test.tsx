@@ -102,15 +102,31 @@ describe('useChatPipelineConfig: Save carries the live pipeline YAML (issue 2928
     });
 
     expect(bodies).toEqual([]);
+    expect(result.current.saveError).toContain('the runtime would not run it');
   });
 
-  it('never writes the YAML of an editor loaded from another version', async () => {
+  it('never writes, and never silently drops, a YAML edit made on another text than the stored one', async () => {
     const bodies = serveStoredPipeline();
     editorHolds('entry_point: Other\nnodes:\n  - id: Other\n    type: llm\n', EDITED);
+    const { result } = await renderLoaded();
+
+    await act(async () => {
+      result.current.onSaveVersion?.(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(bodies).toEqual([]);
+    expect(result.current.saveError).toContain('this pipeline changed since the editor loaded it');
+  });
+
+  it('saves a form-only change over a stored graph the runtime refuses', async () => {
+    const bodies = serveStoredPipeline();
+    editorHolds(REFUSED, REFUSED);
     const { result } = await renderLoaded();
 
     await saveOnce(result.current.onSaveVersion, bodies);
 
     expect(bodies[0]).toMatchObject({ instructions: STORED });
+    expect(result.current.saveError).toBeUndefined();
   });
 });

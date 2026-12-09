@@ -5090,6 +5090,9 @@
   "shared.legacyPipelineYaml.idTooLong": "لم يُحوَّل: يزيد طول العقدة «{{id}}» على 128 حرفًا. أعد تسميتها ثم حاول مرة أخرى.",
   "shared.legacyPipelineYaml.referencesUpdated": "تم تحديث المراجع إلى العقد المعاد تسميتها: {{count}}.",
   "shared.legacyPipelineYaml.renamed": "أصبحت العقدة «{{from}}» الآن «{{to}}»، وهو الاسم الذي كانت المنصة القديمة تشغّلها به.",
-  "shared.legacyPipelineYaml.reservedStateKey": "متغير الحالة «{{key}}» محجوز لبيئة التشغيل، لذلك لا يمكن حفظ المسار وهو فيه. أعد تسميته في State وفي كل عقدة تقرؤه. لم تتم إعادة تسميته تلقائيًا لأن القوالب تقرؤه باسمه.",
-  "shared.legacyPipelineYaml.unverifiable": "لم يُحوَّل: لن يُقرأ YAML المحوَّل مرة أخرى على أنه المسار نفسه. أعد تسمية معرّفات العقد يدويًا."
+  "shared.legacyPipelineYaml.reservedStateKey": "متغير الحالة «{{key}}» محجوز لبيئة التشغيل، لذلك لن يعمل المسار حتى تُعاد تسميته. أعد تسميته في State وفي كل عقدة تقرؤه. لم تتم إعادة تسميته تلقائيًا لأن القوالب تقرؤه بالاسم.",
+  "shared.legacyPipelineYaml.unverifiable": "لم يُحوَّل: لن يُقرأ YAML المحوَّل مرة أخرى على أنه المسار نفسه. أعد تسمية معرّفات العقد يدويًا.",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "تُحوَّل المسارات القديمة عند الاستيراد، لكن بعضها لن يعمل حتى تصلحه",
+  "processes.chat.pipelineConfig.yamlRefused": "لم يُحفظ YAML: بيئة التشغيل لن تشغّله. توضّح العقد ومحرر YAML ما يجب إصلاحه.",
+  "processes.chat.pipelineConfig.yamlStale": "لم يُحفظ YAML: تغيّر هذا المسار منذ أن حمّله المحرر. انسخ YAML الخاص بك، وأعد فتح المسار، ثم الصقه واحفظه من جديد."
 }

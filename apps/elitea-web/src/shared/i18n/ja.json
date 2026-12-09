@@ -5090,6 +5090,9 @@
   "shared.legacyPipelineYaml.idTooLong": "変換されませんでした: ノード「{{id}}」は 128 文字を超えています。名前を変更してから、もう一度お試しください。",
   "shared.legacyPipelineYaml.referencesUpdated": "名前が変更されたノードへの参照を更新しました: {{count}}。",
   "shared.legacyPipelineYaml.renamed": "ノード「{{from}}」は「{{to}}」になりました。これはレガシー プラットフォームがこのノードを実行していた名前です。",
-  "shared.legacyPipelineYaml.reservedStateKey": "状態変数「{{key}}」はランタイムで予約されているため、このままではパイプラインを保存できません。State と、この変数を読み取るすべてのノードで名前を変更してください。テンプレートが名前で読み取るため、自動では変更されていません。",
-  "shared.legacyPipelineYaml.unverifiable": "変換されませんでした: 変換後の YAML を読み込み直すと同じパイプラインになりません。ノード ID の名前を手動で変更してください。"
+  "shared.legacyPipelineYaml.reservedStateKey": "状態変数「{{key}}」はランタイムで予約されているため、名前を変更するまでパイプラインは実行されません。State と、この変数を読み取るすべてのノードで名前を変更してください。テンプレートは名前で読み取るため、自動では変更していません。",
+  "shared.legacyPipelineYaml.unverifiable": "変換されませんでした: 変換後の YAML を読み込み直すと同じパイプラインになりません。ノード ID の名前を手動で変更してください。",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "レガシーパイプラインはインポート時に変換されますが、一部は修正するまで実行されません",
+  "processes.chat.pipelineConfig.yamlRefused": "YAML は保存されませんでした。ランタイムが実行できない内容です。修正点はノードと YAML エディターに表示されます。",
+  "processes.chat.pipelineConfig.yamlStale": "YAML は保存されませんでした。エディターが読み込んだ後にこのパイプラインが変更されています。YAML をコピーし、パイプラインを開き直してから、貼り付けて再度保存してください。"
 }

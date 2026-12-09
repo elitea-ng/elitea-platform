@@ -8637,6 +8637,9 @@
   "shared.legacyPipelineYaml.idTooLong": "Not converted: node \"{{id}}\" is longer than 128 characters. Rename it, then try again.",
   "shared.legacyPipelineYaml.referencesUpdated": "References to the renamed nodes updated: {{count}}.",
   "shared.legacyPipelineYaml.renamed": "Node \"{{from}}\" is now \"{{to}}\", the name the legacy platform ran it under.",
-  "shared.legacyPipelineYaml.reservedStateKey": "State variable \"{{key}}\" is reserved by the runtime, so the pipeline cannot be saved with it. Rename it in State and in every node that reads it. It was not renamed for you, because templates read it by name.",
-  "shared.legacyPipelineYaml.unverifiable": "Not converted: the converted YAML would not read back as the same pipeline. Rename its node ids by hand."
+  "shared.legacyPipelineYaml.reservedStateKey": "State variable \"{{key}}\" is reserved by the runtime, so the pipeline will not run until it is renamed. Rename it in State and in every node that reads it. It was not renamed for you, because templates read it by name.",
+  "shared.legacyPipelineYaml.unverifiable": "Not converted: the converted YAML would not read back as the same pipeline. Rename its node ids by hand.",
+  "features.agentLifecycle.import.legacyNeedsFixTitle": "Legacy pipelines are converted on import, but some will not run until you fix them",
+  "processes.chat.pipelineConfig.yamlRefused": "The YAML was not saved: the runtime would not run it. The nodes and the YAML editor say what to fix.",
+  "processes.chat.pipelineConfig.yamlStale": "The YAML was not saved: this pipeline changed since the editor loaded it. Copy your YAML, reopen the pipeline, then paste and save again."
 }

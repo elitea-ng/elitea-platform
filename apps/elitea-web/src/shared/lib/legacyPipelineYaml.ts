@@ -116,8 +116,10 @@ function planRenames(document: Rec): Plan | LegacyPipelineRefusal {
   const renames: { from: string; to: string }[] = [];
   for (const id of nodeIds(document)) {
     if (finalIds.has(id)) continue;
-    const to = isValidNodeId(id) ? id : legacyNodeName(id);
-    const refused = to === id ? undefined : renameRefusal(id, to);
+    // An id the runtime refuses is either renamed or refused: one only too long cleans to itself and is refused.
+    const valid = isValidNodeId(id);
+    const to = valid ? id : legacyNodeName(id);
+    const refused = valid ? undefined : renameRefusal(id, to);
     if (refused !== undefined) return refused;
     const owner = owners.get(to);
     if (owner !== undefined) return { kind: 'idCollision', ids: [owner, id], to };
@@ -134,7 +136,8 @@ function resolveReference(plan: Plan, reference: unknown): string | undefined {
   const exact = plan.finalIds.get(reference);
   if (exact !== undefined) return exact === reference ? undefined : exact;
   // Not a node as written: the legacy runtime cleaned every reference before resolving it.
-  return plan.byLegacyName.get(legacyNodeName(reference));
+  const resolved = plan.byLegacyName.get(legacyNodeName(reference));
+  return resolved === reference ? undefined : resolved;
 }
 
 /** The first node's id after the conversion, when the document has no entry point. */
