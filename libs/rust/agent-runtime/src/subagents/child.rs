@@ -666,15 +666,24 @@ async fn check_requested(
                 .map(|tool| (toolset.inner.name().to_owned(), tool)),
         );
     }
-    let every_key_granted = requested.iter().all(|key| {
-        offered
+    let ungranted = requested.iter().find(|key| {
+        !offered
             .iter()
             .any(|(toolset, tool)| requested_names(grant, key, toolset, tool.as_ref()))
     });
-    if every_key_granted {
-        Ok(())
-    } else {
-        Err(SUBAGENT_TOOL_NOT_GRANTED)
+    match ungranted {
+        None => Ok(()),
+        Some(key) => {
+            // The parent's grant refused the spawn: one `tool.denied`
+            // (ADR-0058 E3.2) naming the first key outside it.
+            let (toolkit, tool) = key.parts();
+            crate::security_signals::emit(crate::security_signals::tool_denied(
+                crate::security_signals::DeniedControl::Grant,
+                toolkit,
+                tool.unwrap_or_default(),
+            ));
+            Err(SUBAGENT_TOOL_NOT_GRANTED)
+        }
     }
 }
 

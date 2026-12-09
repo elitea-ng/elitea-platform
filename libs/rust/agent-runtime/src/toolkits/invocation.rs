@@ -232,7 +232,8 @@ impl Tool for PolicyBoundTool {
             retryable = tracing::field::Empty,
         );
         let result = async {
-            match self.policy.tool_decision(&self.toolkit_type, &self.name) {
+            // A call-time refusal raises one `tool.denied` (ADR-0058 E3.2).
+            match self.policy.call_decision(&self.toolkit_type, &self.name) {
                 ToolAdmissionDecision::Allowed => {}
                 ToolAdmissionDecision::SuspendedToolkit => return Err(suspended_tool_error()),
                 ToolAdmissionDecision::BlockedToolkit | ToolAdmissionDecision::BlockedTool => {

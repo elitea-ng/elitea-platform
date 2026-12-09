@@ -106,27 +106,39 @@ impl Allowlist {
         self.allows_on(host, None)
     }
 
+    /// Whether an entry names `host` on SOME port: what tells a refused
+    /// port (`port-not-allowed`) from a refused host (`host-not-allowed`)
+    /// in a refusal's reason ([`crate::RefusalVerdict`]). It admits
+    /// nothing.
+    #[must_use]
+    pub fn names_host(&self, host: &str) -> bool {
+        self.matches(host, |_| true)
+    }
+
     fn allows_on(&self, host: &str, port: Option<u16>) -> bool {
+        self.matches(host, |pinned: Option<u16>| match (pinned, port) {
+            (None, _) => true,
+            (Some(pinned), Some(port)) => pinned == port,
+            (Some(_), None) => false,
+        })
+    }
+
+    fn matches(&self, host: &str, port_matches: impl Fn(Option<u16>) -> bool) -> bool {
         let host = normalise_host(&host.to_ascii_lowercase());
         if host.is_empty() {
             return false;
         }
-        let port_matches = |pinned: &Option<u16>| match (pinned, port) {
-            (None, _) => true,
-            (Some(pinned), Some(port)) => *pinned == port,
-            (Some(_), None) => false,
-        };
         let literal = host.parse::<IpAddr>().ok();
         self.entries.iter().any(|entry| match entry {
             Entry::Exact {
                 host: name,
                 port: pinned,
-            } => *name == host && port_matches(pinned),
+            } => *name == host && port_matches(*pinned),
             Entry::Wildcard {
                 suffix,
                 port: pinned,
             } => {
-                host.len() > suffix.len() && host.ends_with(suffix.as_str()) && port_matches(pinned)
+                host.len() > suffix.len() && host.ends_with(suffix.as_str()) && port_matches(*pinned)
             }
             Entry::Cidr { network, prefix } => {
                 literal.is_some_and(|ip| block_contains(*network, *prefix, canonical(ip)))

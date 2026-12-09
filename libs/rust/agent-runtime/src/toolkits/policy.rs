@@ -8,7 +8,7 @@ use crate::approval_policy::{ApprovalPolicy, ApprovalRule};
 use crate::egress::{PermitSet, RunEgress};
 use crate::preamble::ContentControls;
 use crate::run_caps::RunCapsMeter;
-use crate::security_signals::SecuritySignalSink;
+use crate::security_signals::{DeniedControl, SecuritySignalSink};
 use crate::tool_category::tool_category;
 
 const MAX_POLICY_IDENTIFIERS: usize = 16_384;
@@ -477,6 +477,35 @@ impl ToolAdmissionPolicy {
                 ApprovalRule::UntrustedReadThenAct { category },
             )
         })
+    }
+
+    /// [`Self::tool_decision`] for a CALL the model or a direct caller made
+    /// (not a listing that leaves a blocked tool out): a blocked toolkit or
+    /// tool raises one `tool.denied` signal with the control `grant`
+    /// (ADR-0058 E3.2, #2370) on the run's sink. A suspended toolkit raises
+    /// none here (its signal is the suspension's, E3.7c). The decision is
+    /// unchanged.
+    #[must_use]
+    pub fn call_decision(&self, toolkit_type: &str, tool_name: &str) -> ToolAdmissionDecision {
+        let decision = self.tool_decision(toolkit_type, tool_name);
+        match decision {
+            ToolAdmissionDecision::BlockedToolkit | ToolAdmissionDecision::BlockedTool => {
+                self.signal_denied(DeniedControl::Grant, toolkit_type, tool_name);
+            }
+            ToolAdmissionDecision::Allowed | ToolAdmissionDecision::SuspendedToolkit => {}
+        }
+        decision
+    }
+
+    /// Raise one `tool.denied` on the run's sink: `control` refused
+    /// `tool_name` of `toolkit_type`. The one helper every refusal of a tool
+    /// call goes through (a source test holds the refusal sites to it).
+    pub fn signal_denied(&self, control: DeniedControl, toolkit_type: &str, tool_name: &str) {
+        self.signals.emit(crate::security_signals::tool_denied(
+            control,
+            toolkit_type,
+            tool_name,
+        ));
     }
 
     #[must_use]

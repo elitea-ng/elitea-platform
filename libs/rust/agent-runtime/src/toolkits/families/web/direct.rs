@@ -98,6 +98,11 @@ impl DirectFetcher {
         let mut hops = 0;
         let answer = loop {
             if let Some(violation) = url_violation(&url, allow_http, state) {
+                // The first URL's refusal was signalled by `check_url`; a
+                // redirect hop's is this fetch's own (ADR-0058 E3.4).
+                if hops > 0 {
+                    super::capability::fetch::signal_literal_refusal(&url, &self.egress);
+                }
                 return Err(violation.into());
             }
             let host = url.host_str().ok_or(ProviderError::UrlRefused)?.to_owned();
@@ -119,10 +124,27 @@ impl DirectFetcher {
                 self.egress.policy(),
             )
             .await
-            .map_err(|error| match error {
-                elitea_egress_guard::ResolveError::NotPublic => ProviderError::AddressRefused,
-                elitea_egress_guard::ResolveError::NotAllowed => ProviderError::HostNotAllowed,
-                _ => ProviderError::Unavailable,
+            .map_err(|error| {
+                // The guard's SSRF refusals are signals (ADR-0058 E3.4): an
+                // address that is not public, or an answer too large to
+                // check. A name that does not resolve was refused by nobody,
+                // and a host outside the policy was signalled by `check`.
+                if matches!(
+                    error,
+                    elitea_egress_guard::ResolveError::NotPublic
+                        | elitea_egress_guard::ResolveError::TooManyAddresses
+                ) {
+                    self.egress.signal_refusal(
+                        elitea_egress_guard::RefusalVerdict::of_resolve(error),
+                        &host,
+                        port,
+                    );
+                }
+                match error {
+                    elitea_egress_guard::ResolveError::NotPublic => ProviderError::AddressRefused,
+                    elitea_egress_guard::ResolveError::NotAllowed => ProviderError::HostNotAllowed,
+                    _ => ProviderError::Unavailable,
+                }
             })?;
             let client = self.client(port, !allow_http)?;
             let mut outgoing = Request::new(Method::GET, url.clone());

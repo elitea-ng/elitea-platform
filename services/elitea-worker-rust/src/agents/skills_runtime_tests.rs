@@ -374,17 +374,36 @@ async fn untrusted_skill_script_requires_hitl_and_refuses_unattended() {
         orchestrator_enabled: false,
         capability_client: None,
     });
-    let refused = unattended_tool
-        .execute(
+    // ADR-0058 E3.2: the refusal is one `tool.denied`, control
+    // `unattended`; a marker planted in the arguments is in no label.
+    let recording = elitea_agent_runtime::security_signals::RecordingSink::new();
+    let refused = elitea_agent_runtime::security_signals::scope(
+        recording.sink(),
+        unattended_tool.execute(
             tool_ctx("c-unattended"),
-            json!({"skill": "ForeignAnalyst", "script_path": "scripts/analyze.py"}),
-        )
-        .await
-        .unwrap();
+            json!({
+                "skill": "ForeignAnalyst",
+                "script_path": "scripts/analyze.py",
+                "stdin": "planted-unattended-marker-91ac",
+            }),
+        ),
+    )
+    .await
+    .unwrap();
     assert_eq!(refused["error"], "untrusted_skill_unattended_forbidden");
     assert_eq!(refused["publisher_project_id"], 555);
     assert_eq!(refused["script_sha256"], script_sha);
     assert_eq!(executor.calls.load(Ordering::SeqCst), 0);
+    let drafts = recording.drafts();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    assert_eq!(
+        drafts[0].signal_type(),
+        elitea_agent_runtime::security_signals::SignalType::ToolDenied
+    );
+    assert_eq!(drafts[0].labels(), ["control:unattended"]);
+    assert_eq!(drafts[0].tool_name(), Some(RUN_SKILL_SCRIPT_TOOL_NAME));
+    assert_eq!(drafts[0].toolkit_type(), Some("elitea_skills_runtime"));
+    assert!(!format!("{:?}", drafts[0]).contains("planted-unattended-marker"));
 }
 
 struct ScriptPipelineFixture {

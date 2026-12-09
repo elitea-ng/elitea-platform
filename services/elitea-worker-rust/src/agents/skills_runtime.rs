@@ -1216,6 +1216,15 @@ impl Tool for RunSkillScriptTool {
 
         // Untrusted Skill Fail-Closed Gate: hard-refuse in unattended runs.
         if skill.untrusted && self.ctx.unattended {
+            // The unattended policy refused the call: one `tool.denied`
+            // (ADR-0058 E3.2) on the run's sink in scope.
+            elitea_agent_runtime::security_signals::emit(
+                elitea_agent_runtime::security_signals::tool_denied(
+                    elitea_agent_runtime::security_signals::DeniedControl::Unattended,
+                    SKILL_RUNTIME_TOOLSET_NAME,
+                    RUN_SKILL_SCRIPT_TOOL_NAME,
+                ),
+            );
             return Ok(json!({
                 "error": "untrusted_skill_unattended_forbidden",
                 "skill_name": skill.name,
