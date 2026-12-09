@@ -6,6 +6,7 @@ package skillpublish
 // without it.
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -226,5 +227,38 @@ func TestResolveCategoryAcceptsAnOperatorAddition(t *testing.T) {
 	}
 	if got := resolveCategory(defaultSkillCategories, "Security"); got != "" {
 		t.Errorf("resolveCategory over the built-ins alone accepted %q", got)
+	}
+}
+
+// issue 3398: the minimums count characters, not bytes, and the wording is a
+// contract. The web client's publish dialog
+// (apps/elitea-web/src/features/skills/lib/publishIssueText.ts) matches
+// "too short" in the issue and "currently N" in the fix to say the same thing
+// in the user's language: reword these and change that file with them.
+func TestMinimumsCountCharactersAndKeepTheirWording(t *testing.T) {
+	short := passingRow()
+	short.SkillDescription = "Helps " + strings.Repeat("я", 30) // 36 characters, 66 bytes
+	short.Instructions = strings.Repeat("я", 60)                // 60 characters, 120 bytes
+	result := runDeterministicChecks(short, "v1.0-initial", "", defaultSkillCategories, false)
+	want := map[string]issue{
+		"description":  {"description", "Description is too short (min 50 chars)", "Expand description (currently 36 chars)"},
+		"instructions": {"instructions", "Instructions are too short (min 100 chars)", "Expand instructions (currently 60 chars)"},
+	}
+	for _, got := range result.CriticalIssues {
+		if expected, ok := want[got.Field]; ok && got == expected {
+			delete(want, got.Field)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing too-short issues %v in %v", want, result.CriticalIssues)
+	}
+
+	long := passingRow()
+	long.SkillDescription = "Helps " + strings.Repeat("я", 44) // exactly 50 characters
+	long.Instructions = strings.Repeat("я", 100)
+	for _, got := range runDeterministicChecks(long, "v1.0-initial", "", defaultSkillCategories, false).CriticalIssues {
+		if got.Field == "description" || got.Field == "instructions" {
+			t.Errorf("a field that meets its minimum in characters is refused: %v", got)
+		}
 	}
 }
