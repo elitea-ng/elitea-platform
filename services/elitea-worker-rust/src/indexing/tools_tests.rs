@@ -1092,6 +1092,135 @@ async fn the_step_back_model_is_bound_lazily_and_once() {
     assert_eq!(failures.load(Ordering::SeqCst), 2, "one attempt per call");
 }
 
+/// The index runtime's chat binder, recording what each binding was asked
+/// for and answering with one [`FramedModel`].
+struct RecordingChatBinder {
+    model: Arc<FramedModel>,
+    requests: Mutex<Vec<(String, Option<u32>, Option<f32>)>>,
+}
+
+impl super::model_steps::ChatModelBinder for RecordingChatBinder {
+    fn bind_chat(
+        &self,
+        _context: &ClaimScopedEliteaContext,
+        request: &super::model_steps::ChatModelRequest<'_>,
+    ) -> Result<
+        crate::transport::model_text::AdmittedChat,
+        crate::transport::model_facade::ModelFacadeError,
+    > {
+        self.requests.lock().expect("requests").push((
+            request.model_name.to_owned(),
+            request.max_tokens,
+            request.temperature,
+        ));
+        Ok(crate::transport::model_text::AdmittedChat {
+            model: Arc::clone(&self.model) as Arc<dyn Llm>,
+            config: adk_rust::GenerateContentConfig::default(),
+            budget: None,
+        })
+    }
+}
+
+/// #3401: the toolkit page's Run tab (`toolkit.call_tool.v1`) runs the
+/// step-back pair with the model selected on the page. Before, the direct
+/// path built the index host with no model, and both tools refused with
+/// "call it from an agent conversation". The request is parsed as the worker
+/// parses Main's frozen runtime context, and the host's model is the one the
+/// processor builds from it.
+#[tokio::test]
+async fn the_run_tab_binds_the_selected_model_for_the_step_back_tools() {
+    let harness = harness().await;
+    seed(&harness).await;
+    let settings = toolkit_settings("artifact", "files", Some(frozen_catalog()), &[]);
+    let context = Arc::new(ClaimScopedEliteaContext::fixture(1, "pat"));
+    for (tool, expected_binds) in [("stepback_summary_index", 2), ("stepback_search_index", 1)] {
+        let request = DirectToolkitRequest::parse_call(
+            "artifact",
+            &TOOLKIT_ID.to_string(),
+            tool,
+            &settings,
+            &serde_json::to_vec(&json!({"query": "alpha", "index_name": "docs"}))
+                .expect("arguments"),
+            br#"{"toolkit_security":{},"llm_model":"GPT-5.6-Terra","llm_configuration":{"temperature":0.2,"max_tokens":256}}"#,
+        )
+        .expect("request");
+        let binder = Arc::new(RecordingChatBinder {
+            model: Arc::new(FramedModel {
+                streamed: AtomicBool::new(false),
+            }),
+            requests: Mutex::new(Vec::new()),
+        });
+        let model = super::tools::direct_run_stepback_model(
+            Some(Arc::clone(&binder) as Arc<dyn super::model_steps::ChatModelBinder>),
+            Arc::clone(&context),
+            request.llm_model(),
+            request.llm_configuration(),
+            crate::transport::model_text::ModelCallBudget::new(10),
+        );
+        let authority = IndexToolAuthority::new(Arc::new(host_with_lazy_model(
+            &harness,
+            &harness.token,
+            Some(model),
+        )));
+        let answer = DirectToolkitRuntime::default()
+            .execute_test(
+                &request,
+                "execution",
+                "call",
+                IndexToolSupport::Lent(&authority),
+                None,
+            )
+            .await
+            .unwrap_or_else(|error| panic!("{tool} ran: {:?}", error.code()));
+        let text = answer.as_str().expect("text answer");
+        assert!(text.contains("alpha text"), "{tool}: {text}");
+        let requests = binder.requests.lock().expect("requests");
+        assert_eq!(requests.len(), expected_binds, "{tool}");
+        assert!(
+            requests.iter().all(|(model, max_tokens, temperature)| {
+                model == "GPT-5.6-Terra"
+                    && *max_tokens == Some(256)
+                    && temperature.is_some_and(|value| (value - 0.2).abs() < 1e-6)
+            }),
+            "{tool} binds the page's model and settings: {requests:?}"
+        );
+    }
+}
+
+/// #3401: a Run with no model selected says a model is needed, not "call it
+/// from an agent conversation", which a toolkit page cannot do.
+#[tokio::test]
+async fn a_run_with_no_model_selected_says_a_model_is_needed() {
+    let harness = harness().await;
+    seed(&harness).await;
+    let binder = Arc::new(RecordingChatBinder {
+        model: Arc::new(FramedModel {
+            streamed: AtomicBool::new(false),
+        }),
+        requests: Mutex::new(Vec::new()),
+    });
+    let model = super::tools::direct_run_stepback_model(
+        Some(Arc::clone(&binder) as Arc<dyn super::model_steps::ChatModelBinder>),
+        Arc::new(ClaimScopedEliteaContext::fixture(1, "pat")),
+        None,
+        None,
+        crate::transport::model_text::ModelCallBudget::new(10),
+    );
+    assert!(!model.is_configured());
+    let host = host_with_lazy_model(&harness, &harness.token, Some(model));
+    let refused = call(
+        &host,
+        IndexToolName::StepbackSearchIndex,
+        json!({"query": "alpha", "index_name": "docs"}),
+    )
+    .await;
+    let text = refused.as_str().expect("text");
+    assert!(text.contains("needs a chat model"), "{text}");
+    assert!(text.contains("select a model"), "{text}");
+    assert!(!text.contains("agent conversation"), "{text}");
+    assert!(binder.requests.lock().expect("requests").is_empty());
+}
+
 /// A model that behaves like the facade's single-use bound model: a second
 /// completion on the same binding is `model_gateway.completion_reused`.
 struct SingleUseModel {

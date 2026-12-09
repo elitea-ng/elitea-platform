@@ -1438,13 +1438,18 @@ where
     /// The index tools' authority for a `toolkit.call_tool.v1` run that
     /// calls an index tool of a toolkit carrying an index catalog: this
     /// worker's vector store, the claim's vector token and its redeemed
-    /// context, with no chat model (the step-back pair refuse here). Without
-    /// a vector store or token the authority is withheld with that reason,
-    /// and no context is redeemed.
+    /// context, and the chat model the caller selected (`llm_model`, the
+    /// toolkit page's model selector) for the step-back pair (#3401). That
+    /// model is bound per call, under the claim, through the same chat binder
+    /// as an index run's model steps; a run with no model selected leaves the
+    /// step-back pair saying a model is needed. Without a vector store or
+    /// token the authority is withheld with that reason, and no context is
+    /// redeemed.
     async fn index_tool_authority(
         &self,
         authorized: &AuthorizedToolkitExecution,
         lease: &mut ClaimLeaseMonitor,
+        request: &DirectToolkitRequest,
     ) -> Result<Result<crate::toolkits::IndexToolAuthority, IndexToolsWithheld>, RuntimeFailureKind>
     {
         let Some(runtime) = self.index_runtime.as_ref() else {
@@ -1461,12 +1466,22 @@ where
             .await
             .map_err(|error| lease_failure(&error))?
             .map_err(|error| runtime_context_failure(&error))?;
+        let context = Arc::new(context);
+        let model = crate::indexing::tools::direct_run_stepback_model(
+            runtime.chat_models.clone(),
+            Arc::clone(&context),
+            request.llm_model(),
+            request.llm_configuration(),
+            crate::transport::model_text::ModelCallBudget::new(
+                crate::transport::model_text::DEFAULT_TOOLKIT_MODEL_CALLS,
+            ),
+        );
         Ok(Ok(crate::toolkits::IndexToolAuthority::new(Arc::new(
             crate::indexing::tools::ClaimIndexToolHost::new(
                 Arc::clone(runtime),
                 token,
-                Arc::new(context),
-                None,
+                context,
+                Some(model),
                 authorized.runtime_context().index_removal_binding(),
             ),
         ))))
@@ -1563,7 +1578,8 @@ where
         // `read_file` on such a toolkit does not), since the redemption is a
         // platform round trip every other tool call does not need.
         let index_tools = if is_call && request.calls_index_tool() {
-            self.index_tool_authority(authorized, lease).await?
+            self.index_tool_authority(authorized, lease, request)
+                .await?
         } else {
             Err(IndexToolsWithheld::NotRequested)
         };

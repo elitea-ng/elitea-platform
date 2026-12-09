@@ -11,9 +11,13 @@
 //! model path. A bound model is single-use, so one is bound for every model
 //! call, inside the call and only once the arguments and the index have been
 //! checked ([`LazyStepbackModel::bind`]): a turn that only lists or searches,
-//! or whose step-back call is refused before any prompt, never binds one. A host without a model (a direct
-//! `toolkit.call_tool.v1` run, which binds no agent model) refuses the two
-//! step-back tools with a sentence; the other three work there as in a turn.
+//! or whose step-back call is refused before any prompt, never binds one. A
+//! direct `toolkit.call_tool.v1` run (the toolkit page's Run tab) binds the
+//! model the page selected (`llm_model`, with `llm_configuration`'s
+//! settings; #3401, as the legacy toolkit test path did,
+//! [`direct_run_stepback_model`]). A host without a model (a pipeline node,
+//! or a Run with no model selected) refuses the two step-back tools with a
+//! sentence; the other three work there as in a turn.
 //!
 //! The catalog a call reads is the toolkit's [`SharedIndexCatalog`] for the
 //! run: once Main reports an index removed, `remove_index` takes it out, so
@@ -52,6 +56,7 @@ use elitea_vector_index::{
 use serde_json::Value;
 
 use super::IndexIngestRuntime;
+use super::model_steps::{ChatModelBinder, ChatModelRequest};
 use super::slug::vector_space_slug;
 use crate::protocol::control::{IndexRemovalBinding, IndexRemovalOutcome};
 use crate::protocol::vector_token::{VectorClaimToken, VectorSource};
@@ -183,6 +188,52 @@ impl LazyStepbackModel {
             );
         }
     }
+}
+
+/// The step-back model of a direct `toolkit.call_tool.v1` run (#3401): the
+/// model the toolkit page selected (`llm_model`), bound per call through the
+/// index runtime's chat binder with the page's `llm_configuration` settings,
+/// under the claim's context and `budget`, as the index ingest run binds its
+/// chat model. Unbound when the run names no model or the worker has no chat
+/// binder: the step-back tools then say a model is needed.
+#[must_use]
+pub(crate) fn direct_run_stepback_model(
+    binder: Option<Arc<dyn ChatModelBinder>>,
+    context: Arc<ClaimScopedEliteaContext>,
+    model_name: Option<&str>,
+    configuration: Option<&serde_json::Map<String, Value>>,
+    budget: ModelCallBudget,
+) -> LazyStepbackModel {
+    let (Some(binder), Some(model_name)) = (
+        binder,
+        model_name.map(str::trim).filter(|name| !name.is_empty()),
+    ) else {
+        return LazyStepbackModel::unbound();
+    };
+    let model_name = model_name.to_owned();
+    // The settings are bounded by `DirectToolkitRequest`; a value the index
+    // settings parser does not use is left to the model's default.
+    let settings = configuration
+        .and_then(|configuration| serde_json::to_vec(configuration).ok())
+        .and_then(|raw| super::inputs::llm_settings(&raw).ok())
+        .unwrap_or_default();
+    LazyStepbackModel::new(Box::new(move || {
+        let chat = binder.bind_chat(
+            context.as_ref(),
+            &ChatModelRequest {
+                model_name: &model_name,
+                system_instruction: "",
+                max_tokens: settings.max_tokens,
+                temperature: settings.temperature,
+            },
+        )?;
+        Ok(StepbackBinding {
+            model: chat.model,
+            model_name: model_name.clone(),
+            config: chat.config,
+            budget: Some(budget.clone()),
+        })
+    }))
 }
 
 /// An [`IndexToolHost`] for one claim.
@@ -454,7 +505,7 @@ impl IndexToolHost for ClaimIndexToolHost {
             IndexToolName::StepbackSearchIndex | IndexToolName::StepbackSummaryIndex => {
                 let Some(lazy) = self.model.as_ref().filter(|model| model.is_configured()) else {
                     return Err(IndexToolFailure::new(format!(
-                        "{} needs the agent's chat model, which this run does not bind; call it from an agent conversation, or use search_index",
+                        "{} needs a chat model, and this run has none: select a model for the run, or use search_index",
                         call.tool.as_str()
                     )));
                 };
