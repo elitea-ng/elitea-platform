@@ -16,8 +16,9 @@ description = "The document extraction sidecar of the Rust indexing worker: PDF 
 # The extractor, WITH the formats behind `documents` (xberg: PDF, Office,
 # spreadsheets, e-mail, e-books). No `html`: HTML is text to the worker.
 elitea-doc-extract = { path = "../../libs/rust/doc-extract", features = ["documents"] }
-# The socket binder, the cgroup reader and span export (`telemetry`). NOT the
-# default features: the sidecar's engine server and its trace layer stay
+# The socket binder, the cgroup reader and process tracing (`telemetry`: the
+# JSON log lines with the shared secret-pattern redactor, ADR-0058 E8.11c,
+# span export, and the process rustls provider). NOT the default features: the sidecar's engine server and its trace layer stay
 # out. The one network client this binary links is the OTLP span exporter
 # (reqwest), and it exists only while OTEL_EXPORTER_OTLP_ENDPOINT (or the
 # traces variant) names a collector (ADR-0058 E8.5, README "Network"): the
@@ -25,11 +26,16 @@ elitea-doc-extract = { path = "../../libs/rust/doc-extract", features = ["docume
 # nowhere to send anything. Compose runs it with `network_mode: none`.
 elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar", default-features = false, features = ["telemetry"] }
 # `code_name`: the span's status code spelled as every other service spells
-# it. The crate's tower layers are not used here (the extractor reads no
-# trace context).
+# it, and `extract`: the W3C codec that reads the call's `traceparent`. The
+# crate's tower layers are not used here (the handler parents its own span).
 elitea-trace-grpc = { path = "../../libs/rust/trace-grpc" }
 # The client connector over the socket (`healthcheck`, the tests).
 hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
+# The `Extract` span's trace parent from the call's `traceparent` (ADR-0058
+# E8.11c): the OpenTelemetry API and its tracing bridge only (`tracing-
+# opentelemetry` below), the versions elitea-engine-sidecar's `telemetry`
+# already links; no exporter.
+opentelemetry = { version = "=0.33.1", default-features = false, features = ["trace"] }
 prost = "=0.14.4"
 # `getuid`, the default peer uid (the worker runs as this process's user in
 # every shipped deployment). Already in the lock through tempfile.
@@ -41,12 +47,15 @@ tonic = { version = "=0.14.9", default-features = false, features = ["channel", 
 tonic-prost = "=0.14.9"
 tower = { version = "=0.5.3", default-features = false, features = ["util"] }
 tracing = "=0.1.44"
+tracing-opentelemetry = { version = "=0.34.0", default-features = false }
 
 [build-dependencies]
 protoc-bin-vendored = "=3.3.0"
 tonic-prost-build = "=0.14.9"
 
 [dev-dependencies]
+# The JSON line parser of tests/log_format.rs (ADR-0058 E8.11c).
+serde_json = "=1.0.157"
 # The trace export test's OTLP/HTTP receiver reads and writes its socket.
 tokio = { version = "=1.54.1", features = ["io-util"] }
 # Writes the tests' tiny DOCX/XLSX/PPTX fixtures (stored entries, no

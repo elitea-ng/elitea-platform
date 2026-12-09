@@ -41,6 +41,11 @@ use tower::service_fn;
 const USAGE: &str = "usage: elitea-doc-extractor [serve | healthcheck | --version]";
 
 fn main() -> ExitCode {
+    // First: the process rustls provider, explicitly. This build links
+    // aws-lc-rs alone (reqwest's, for the OTLP/HTTP exporter), which
+    // `install_crypto_provider` installs; a build that ever links ring too
+    // would otherwise have no provider and panic at the first TLS client.
+    telemetry::install_crypto_provider();
     match std::env::args().nth(1).as_deref() {
         None | Some("serve") => on_runtime(serve()),
         Some("healthcheck") => on_runtime(healthcheck()),
@@ -131,12 +136,14 @@ async fn probe(
 }
 
 async fn serve() -> ExitCode {
-    // Log lines on stderr as before, and the spans of the Extract calls over
-    // OTLP only while the deployment names a collector (ADR-0058 E8.5): no
-    // endpoint, no exporter and no connection. The events inside the spans
-    // (file names, skip details) are never exported.
+    // JSON log lines on stderr (ADR-0058 E8.11c: the operator stream, with
+    // `trace_id` and `span_id` inside an exported span), and the spans of
+    // the Extract calls over OTLP only while the deployment names a collector
+    // (ADR-0058 E8.5): no endpoint, no exporter and no connection. The events
+    // inside the spans (file names, skip details) are never exported.
     let telemetry = telemetry::init_spans_only(
         "elitea-doc-extractor",
+        env!("CARGO_PKG_VERSION"),
         &[elitea_doc_extractor::service::TRACE_TARGET],
     );
     let exporting = telemetry.exporting();
