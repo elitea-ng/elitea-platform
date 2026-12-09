@@ -4,6 +4,11 @@ import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 
 import type { PipelineStateMeta } from './pipelineStateView';
 
+export interface BriefTraceStepRef {
+  readonly traceStepId: number;
+  readonly traceMessageGroupId: number;
+}
+
 export type ExecutionRunStatus = 'running' | 'stopping' | 'needs_you' | 'failed' | 'stopped' | 'completed';
 
 export interface ExecutionRunStep {
@@ -44,6 +49,7 @@ export interface ExecutionRunNode {
   readonly stepsCount: number;
   readonly tokensLabel?: string | undefined;
   readonly brief: string;
+  readonly briefTraceStep?: BriefTraceStepRef | undefined;
   readonly messageId: string;
   readonly guardrailsCount: number;
   readonly steerable: boolean;
