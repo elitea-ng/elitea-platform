@@ -273,3 +273,155 @@ fn a_long_panic_payload_keeps_the_panic_site() {
         "the site comes first: {message:.80}"
     );
 }
+
+#[tokio::test]
+async fn a_sent_dump_is_posted_as_previewed_once_and_not_offered_again() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_dump(
+        dir.path(),
+        &panic_report("boom-send in /Users/carol/app.rs", ""),
+    )
+    .expect("write");
+    let (dump, text) = prepare_report(dir.path()).expect("a dump is offered");
+    assert!(!text.contains("carol"), "the preview is scrubbed: {text}");
+
+    let reports = SendReports::default();
+    let held = reports.hold(dump, text.clone());
+    let prepared = reports.begin(held.id).expect("the previewed report");
+    assert_eq!(
+        reports.begin(held.id),
+        None,
+        "a second click while sending posts nothing"
+    );
+
+    let server = serve(accepting()).await;
+    let client = reqwest::Client::new();
+    let status = post_report(&client, &server.origin, "tok", "1.2.3", &prepared.text)
+        .await
+        .expect("posted");
+    assert_eq!(status, 202);
+    let seen = server.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].path, "/api/v2/telemetry/client");
+    assert_eq!(
+        seen[0].body, text,
+        "the posted body is the previewed text, byte for byte"
+    );
+
+    mark_dump_sent(&prepared.dump).expect("marked");
+    reports.sent(held.id);
+    assert_eq!(reports.begin(held.id), None, "a report is sent once");
+    assert_eq!(
+        prepare_report(dir.path()),
+        None,
+        "the sent dump is not offered again"
+    );
+    // Nor uploaded again at the next start.
+    let again = upload_pending(
+        &client,
+        dir.path(),
+        Level::Errors,
+        &server.origin,
+        "tok",
+        "1.2.3",
+    )
+    .await;
+    assert_eq!(again, 0);
+    assert_eq!(server.seen().len(), 1);
+}
+
+#[test]
+fn a_failed_send_keeps_the_report_for_another_try() {
+    let reports = SendReports::default();
+    let held = reports.hold(PathBuf::from("a.json"), "a".into());
+    let first = reports.begin(held.id).expect("held");
+    reports.failed(held.id);
+    let again = reports.begin(held.id).expect("held after a failure");
+    assert_eq!(first, again, "the same bytes are tried again");
+}
+
+#[test]
+fn a_later_preview_does_not_take_the_one_a_dialog_holds() {
+    let reports = SendReports::default();
+    let dialog = reports.hold(PathBuf::from("a.json"), "a".into());
+    for _ in 0..HELD_REPORTS - 1 {
+        let _ = reports.hold(PathBuf::from("a.json"), "a".into());
+    }
+    assert!(reports.begin(dialog.id).is_some(), "still held");
+    reports.failed(dialog.id);
+    // More previews than are held drop the oldest one not being sent.
+    let _ = reports.hold(PathBuf::from("a.json"), "a".into());
+    assert_eq!(reports.begin(dialog.id), None);
+}
+
+#[test]
+fn once_sent_no_other_preview_of_the_same_dump_is_sent() {
+    let reports = SendReports::default();
+    let first = reports.hold(PathBuf::from("a.json"), "a".into());
+    let second = reports.hold(PathBuf::from("a.json"), "a".into());
+    let other = reports.hold(PathBuf::from("b.json"), "b".into());
+    let _ = reports.begin(first.id).expect("held");
+    reports.sent(first.id);
+    assert_eq!(
+        reports.begin(second.id),
+        None,
+        "the same dump is not posted twice"
+    );
+    assert!(
+        reports.begin(other.id).is_some(),
+        "another dump stays offered"
+    );
+}
+
+#[test]
+fn a_dump_that_cannot_be_renamed_is_removed_not_offered_again() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let dump = write_dump(dir.path(), &panic_report("rename", "")).expect("write");
+    // A directory where the marked name would go makes the rename fail.
+    std::fs::create_dir(dump.with_extension("sent.json")).expect("block the rename");
+    mark_dump_sent(&dump).expect("removed instead");
+    assert!(!dump.exists());
+    assert_eq!(prepare_report(dir.path()), None);
+}
+
+#[test]
+fn the_webview_error_is_not_offered_the_reporter_sends_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let webview = WebviewErrors::default();
+    webview.record(&serde_json::json!({"error_class": "TypeError", "message": "render failed", "app_version": "1", "platform": "macos"}));
+    assert!(webview.latest().is_some());
+    assert_eq!(
+        prepare_report(dir.path()),
+        None,
+        "only a crash dump is offered"
+    );
+}
+
+#[test]
+fn nothing_is_offered_without_a_dump() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    assert_eq!(prepare_report(dir.path()), None);
+}
+
+#[test]
+fn a_missing_policy_is_told_apart_from_forbidden() {
+    let forbidden =
+        serde_json::json!({"client_telemetry": {"policy": "forbidden", "level": "errors"}});
+    assert!(policy_known(Some(&forbidden)));
+    assert!(!policy_known(None));
+    assert!(!policy_known(Some(&serde_json::json!({}))));
+}
+
+#[test]
+fn the_ceiling_is_the_policy_level_and_off_when_forbidden() {
+    let policy =
+        |p: &str, l: &str| serde_json::json!({"client_telemetry": {"policy": p, "level": l}});
+    let on = policy("default_on", "errors_and_performance");
+    assert_eq!(
+        resolve(Some(&on), None, Some("off")).ceiling,
+        Level::ErrorsAndPerformance
+    );
+    let forbidden = policy("forbidden", "errors");
+    assert_eq!(resolve(Some(&forbidden), None, None).ceiling, Level::Off);
+    assert_eq!(resolve(None, None, None).ceiling, Level::Off);
+}

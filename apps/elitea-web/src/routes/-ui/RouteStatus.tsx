@@ -8,6 +8,7 @@
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
+import { ErrorScreenSendReport } from '@/app/providers/ErrorScreenSendReport';
 import { t } from '@/shared/i18n';
 import { reportClientError } from '@/shared/telemetry';
 
@@ -31,6 +32,8 @@ export function RouteError({ error }: ErrorComponentProps) {
     <div role="alert">
       <p>{t('routes.error', 'Something went wrong.')}</p>
       <p>{message}</p>
+      {/* Desktop only (ADR-0058 E9.4b): most render errors land here, not in AppErrorBoundary. `MODE` is a build-time literal. */}
+      {import.meta.env.MODE === 'desktop' && <ErrorScreenSendReport />}
     </div>
   );
 }

@@ -49,6 +49,8 @@ fn main() {
             "telemetry_level",
             "telemetry_set_level",
             "telemetry_webview_error",
+            "telemetry_dump_preview",
+            "telemetry_send_dump",
             "compaction_settings_set",
             "compaction_idle_hold",
             "agent_prewarm",

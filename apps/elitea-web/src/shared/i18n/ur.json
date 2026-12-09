@@ -5081,5 +5081,13 @@
   "skills.edit.shareSkillLink": "اسکل کا لنک شیئر کریں",
   "skills.form.publishMinimum": "شائع کرنے کے لیے کم از کم {{min}} حروف درکار ہیں (اس وقت {{current}})۔",
   "skills.publish.tooShort": "{{field}} شائع کرنے کے لیے بہت مختصر ہے: کم از کم {{min}} حروف درکار ہیں (اس وقت {{current}})۔ ایڈیٹر میں اسے لمبا کریں، محفوظ کریں اور دوبارہ شائع کریں۔",
-  "skills.try.untrustedListing": "\"آزمائیں\" اور \"چیٹ میں استعمال کریں\" لسٹنگ کو غیر معتبر کے طور پر چلاتے ہیں، آپ کی اپنی کو بھی: ماڈل اس کا متن اقتباس شدہ ڈیٹا کے طور پر لیتا ہے۔ اسے ہدایات کے طور پر استعمال کرنے کے لیے اسے اپنے پروجیکٹ میں شامل کریں اور کاپی پر اعتماد کریں۔"
+  "skills.try.untrustedListing": "\"آزمائیں\" اور \"چیٹ میں استعمال کریں\" لسٹنگ کو غیر معتبر کے طور پر چلاتے ہیں، آپ کی اپنی کو بھی: ماڈل اس کا متن اقتباس شدہ ڈیٹا کے طور پر لیتا ہے۔ اسے ہدایات کے طور پر استعمال کرنے کے لیے اسے اپنے پروجیکٹ میں شامل کریں اور کاپی پر اعتماد کریں۔",
+  "artifacts.page.deleteFileTitle": "{{name}} حذف کریں؟",
+  "artifacts.page.deleteFileDescription": "اس سے {{name}} مستقل طور پر ہٹ جائے گا۔ یہ عمل واپس نہیں لیا جا سکتا۔",
+  "artifacts.page.deleteFolderTitle": "فولڈر {{name}} حذف کریں؟",
+  "artifacts.page.deleteFolderDescription": "اس سے فولڈر {{name}} اور اس کی تمام فائلیں مستقل طور پر ہٹ جائیں گی۔ یہ عمل واپس نہیں لیا جا سکتا۔",
+  "artifacts.page.deleteManyTitle": "{{total}} آئٹمز حذف کریں؟",
+  "artifacts.page.deleteManyDescription": "اس سے {{names}} مستقل طور پر ہٹ جائیں گے۔ یہ عمل واپس نہیں لیا جا سکتا۔",
+  "artifacts.page.deleteManyIncludingFoldersDescription": "اس سے {{names}} مستقل طور پر ہٹ جائیں گے۔ فولڈرز اپنی تمام فائلوں سمیت ہٹا دیے جاتے ہیں۔ یہ عمل واپس نہیں لیا جا سکتا۔",
+  "artifacts.page.deleteManyMore": "{{names}} اور {{rest}} مزید"
 }

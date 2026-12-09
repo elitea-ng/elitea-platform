@@ -41,6 +41,9 @@ const ThemePreferenceSync = lazy(() => import('./ThemePreferenceSync'));
 /** The same for the server-stored language (`./LanguageSync`). */
 const LanguageSync = lazy(() => import('./LanguageSync'));
 
+/** The one-time notice about error reports (ADR-0058 E9.6, `./TelemetryNotice`). */
+const TelemetryNotice = lazy(() => import('./TelemetryNotice'));
+
 /**
  * App shell (spec §9.3 units F1/F3/R1/R2).
  *
@@ -295,6 +298,7 @@ export function App() {
         <Suspense fallback={null}>
           <ThemePreferenceSync key={sessionUserId} userId={String(sessionUserId)} />
           <LanguageSync key={`lang-${String(sessionUserId)}`} />
+          <TelemetryNotice router={router} />
         </Suspense>
       )}
       <RealtimeStatusContext.Provider value={realtimeStatus}>
