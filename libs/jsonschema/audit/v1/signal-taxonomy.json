@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.13.0",
+  "taxonomy_version": "1.14.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -859,7 +859,7 @@
         }
       ],
       "floor": true,
-      "window_seconds": 60,
+      "window_seconds": 3600,
       "window_key": "dedup_key"
     },
     {

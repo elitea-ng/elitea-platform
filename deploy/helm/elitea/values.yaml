@@ -5156,6 +5156,13 @@ main:
     egressRefusalSpike:
       window: 10m
       above: 50
+    # EliteaSecurityChainBroken (E3.12, #2386; critical): a
+    # platform.chain_broken signal within this window. The scheduled chain
+    # verifier raises one on every pass (every 15 minutes by default) while a
+    # chain stays broken: keep the window longer than two passes, or the
+    # alert flaps between them.
+    chainBroken:
+      window: 30m
 
   # Grafana dashboard "Elitea / Agent runs, errors, tool calls and spend"
   # (ADR-0042, #1499): a ConfigMap labelled grafana_dashboard: "1" for a

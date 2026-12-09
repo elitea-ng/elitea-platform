@@ -47,6 +47,10 @@ The routine `main.elevation_reconciler` runs every minute and keeps running in m
 
 The routine `main.access_notice_sender` runs every 30 seconds and keeps running in maintenance. It sends the break-glass notices and the notice to owners of tokens with inherited administration access by e-mail, and retries a notice the mail server refused, after a minute at first and at most every hour. With no outbound e-mail configured it sends nothing and the notices wait. You can change its schedule here; switched off, the notices wait until it runs again. See [Who is told](/admin/break-glass#who-is-told).
 
+## Security chain verifier
+
+The routine `main.security_chain_verifier` runs every 15 minutes (at least one minute apart) and pauses in maintenance. It verifies the three tamper-evident chains, the security signal ledger, the security audit chain and the admin audit trail chain, and raises the critical signal `platform.chain_broken` for a chain that does not verify. What it checks and what a break means are in [Scheduled chain verification](/admin/enterprise-controls/audit-evidence-and-retention#scheduled-chain-verification). Its outcome is an error when a check could not run (a database error); a break is not an error of the routine, it is the signal.
+
 ## See what is running
 
 Open the **Tasks** tab (or, with the six areas off, the separate **Tasks** page) for a live view of background work this platform actually tracks: index runs, agent turns, toolkit tool calls, scheduled occurrences, and evaluation runs.

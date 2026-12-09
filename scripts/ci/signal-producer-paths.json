@@ -68,6 +68,15 @@
         "services/elitea-main/internal/infra/db/repos/local_turns.go",
         "services/elitea-main/internal/infra/db/repos/local_turn_steps.go"
       ]
+    },
+    {
+      "name": "chain-verifier",
+      "note": "The scheduled chain verifier's platform.chain_broken (ADR-0058 E3.12 #2386): the verifier over the three chains and the routine that runs it; registered in the journey as chain-verifier (internal/securitysignal/signaltest/chain_verifier.go).",
+      "paths": [
+        "services/elitea-main/internal/securitysignal/chain_verifier.go",
+        "services/elitea-main/internal/securitysignal/chain_break_signals.go",
+        "services/elitea-main/cmd/elitea-main/security_chain_verifier.go"
+      ]
     }
   ]
 }

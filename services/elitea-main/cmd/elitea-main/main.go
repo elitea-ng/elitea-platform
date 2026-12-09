@@ -477,6 +477,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalAddressSweeper()
+	// The scheduled chain verifier (ADR-0058 E3.12): the routine
+	// main.security_chain_verifier checks the three tamper-evident chains
+	// and raises platform.chain_broken for a break.
+	if err := startSecurityChainVerifier(ctx, installedSecuritySignals.Load(), pool, logger); err != nil {
+		return err
+	}
 	// The notification delivery engine of the signal routes (ADR-0058
 	// E5.6b): joined before the pool closes, like the window sweeper. The
 	// router's run-now route runs the same dispatcher.

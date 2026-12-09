@@ -6,8 +6,9 @@ package securitysignal
 // before it in its chain partition. On a break it records the break in
 // elitea_runtime.audit_export_chain_state and, when that insert is the
 // first, raises one platform.chain_broken in the same transaction, then
-// keeps sending. The scheduled verifier (E3.12) raises the same type through
-// the report service.
+// keeps sending. The scheduled verifier (E3.12, chain_verifier.go) raises
+// the same type from its Main routine, with the label chain: in place of
+// stream:.
 //
 // The signal names the stream, the chain partition, the epoch (signal
 // ledger only) and the sequence of the first row outside the chain, and a

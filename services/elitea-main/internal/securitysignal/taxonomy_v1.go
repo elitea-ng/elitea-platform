@@ -3,6 +3,7 @@ package securitysignal
 import (
 	"fmt"
 	"sync"
+	"time"
 )
 
 // The taxonomy, version 1: one entry per type of ADR-0058 decision 2, with
@@ -28,6 +29,15 @@ func uniform(severity Severity, ds ...Disposition) []SeverityRow {
 // one is a type with one severity for every disposition it can have.
 func one(name, title string, severity Severity, ds ...Disposition) Type {
 	return Type{Name: name, Title: title, Dispositions: ds, Severity: uniform(severity, ds...)}
+}
+
+// ChainBrokenWindow is the coalescing window of platform.chain_broken.
+const ChainBrokenWindow = time.Hour
+
+// withWindow is t with its own coalescing window.
+func withWindow(t Type, window time.Duration) Type {
+	t.Window = window
+	return t
 }
 
 // uncounted is t in no rule count (Type.Uncounted).
@@ -186,7 +196,10 @@ var taxonomyV1 = []Type{
 	one("platform.sink_changed", "Export sink created or widened", SeverityHigh, observed),
 	one("platform.sink_test", "Export sink test event", SeverityInfo, observed),
 	one("platform.inspection_disabled", "No guardrail detector is configured", SeverityMedium, observed),
-	one("platform.chain_broken", "Scheduled chain verification failed", SeverityCritical, observed),
+	// One window per hour (E3.12 #2386): the scheduled verifier raises a
+	// break on every pass while the chain stays broken; the counter sees
+	// every pass (its alert keeps firing), the ledger one row per hour.
+	withWindow(one("platform.chain_broken", "Scheduled chain verification failed", SeverityCritical, observed), ChainBrokenWindow),
 	one("platform.export_degraded", "Export sink dead-lettered or evidence expired before export", SeverityHigh, observed),
 	one("platform.signal_dropped", "Signals were dropped", SeverityHigh, observed),
 }

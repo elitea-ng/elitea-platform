@@ -1,6 +1,7 @@
 /**
  * Every security signal alert names its section of the runbook (ADR-0058
- * decision 9, stories E0.11b, E0.17 and E1.10b, issues 2637, 2643 and 2650):
+ * decision 9, stories E0.11b, E0.17, E1.10b and E3.12, issues 2637, 2643,
+ * 2650 and 2386):
  * each alert of the chart templates
  * deploy/helm/elitea/templates/main/security-signals-monitoring.yaml and
  * deploy/helm/elitea/templates/llmGateway/prometheusrule.yaml carries a
@@ -85,11 +86,12 @@ export function problems(template, mdx) {
 }
 
 describe('security signal alerts and their runbook', () => {
-  it('reads the six alerts of the Main template and its runbook defaults', () => {
+  it('reads the seven alerts of the Main template and its runbook defaults', () => {
     assert.ok(runbookDefaults(TEMPLATE).length >= 2, 'no $runbook default in the template');
     assert.deepEqual(alertsOf(TEMPLATE).map((a) => a.name).sort(), [
       'EliteaAuthFailureBurst',
       'EliteaEgressRefusalSpike',
+      'EliteaSecurityChainBroken',
       'EliteaSecuritySignalHighSeverity',
       'EliteaSecuritySignalIngestLag',
       'EliteaSecuritySignalsDropped',

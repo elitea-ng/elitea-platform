@@ -154,6 +154,24 @@ The match ignores case and takes whole addresses only: deleting `al@x.io` leaves
 
 Each step of a break-glass elevation is a chained security audit event of type `ai.elitea.security.v1.admin.elevation` (OCSF 3005 User Access Management). It is written in the same transaction as the elevation ledger, so an elevation never starts or ends without its evidence. If the security audit store refuses the write, the step is refused. Your SIEM receives these events through the audit export along with the other `security_audit` events. Filter on `type`, or on `action` prefixed `admin.elevation.`. The event carries the reason code and, for a review note, the note's id and length. It never carries the reason text or the note text. The fields and the full action list are in [the audit event schema](/reference/audit-event-schema#adminelevation).
 
+## Scheduled chain verification
+
+Elitea keeps three tamper-evident chains: the admin audit trail chain (above), the security audit chain (`elitea_identity.security_audit_events`, one chain per tenant) and the security signal ledger (below, one chain per partition and epoch). A chain proves its integrity only when someone checks it, so elitea-main checks all three on a schedule. The routine `main.security_chain_verifier` runs every 15 minutes by default (its schedule is on the admin [Schedules & Tasks](/admin/schedules-and-tasks#security-chain-verifier) page, at least one minute apart), one replica per pass, and it skips its pass while maintenance mode is on.
+
+What each pass verifies:
+
+| Chain | Every pass | Once a day, in the partition's hour |
+| --- | --- | --- |
+| Security signal ledger | The open epoch of every partition, from its first row, with its epoch link | Every stored epoch of the partition, with the links between them |
+| Security audit chain | The newest 1,000 stored rows of every tenant partition | The whole partition from its first row, and the rows that must follow the last one |
+| Admin audit trail chain | The newest 1,000 rows | The whole chain from the retention anchor, in steps of one million rows |
+
+The daily slice needs no state: each partition is verified in full in the UTC hour that its name hashes to, so every partition is covered within a day whichever replica runs the passes. Each check is a read-only snapshot transaction that reads in bounded pages, so it never holds a lock that writers wait for. A row whose e-mail was erased through its recorded exception ([Erasure of a deleted person's e-mail](#erasure-of-a-deleted-persons-e-mail)) is not a break: its link is checked, and its remaining content against its erasure record.
+
+**What a break means.** A row whose content, hash or link does not verify, a missing row, or an epoch link that does not verify means a stored record was changed, deleted or put back outside the platform's own writers (or that the database was restored from an inconsistent backup). For each broken chain and partition, every pass raises one `platform.chain_broken` signal (severity `critical`, a floor type, in the platform partition) with the labels `chain:` (`signal_ledger`, `security_audit` or `audit_trail`), `partition:`, `sequence:` (the first row outside the chain), `epoch:` (signal ledger) and `reason:` (`row_missing` or `verify_failed`). It never carries row content. The type's one-hour coalescing window keeps the ledger to one row per hour while the signal counter counts every pass, so the alert `EliteaSecurityChainBroken` keeps firing until the chain verifies again; the runbook entry [EliteaSecurityChainBroken](/deployment/security-signals-runbook#eliteasecuritychainbroken) says how to find the row. A pass that cannot run a check (a database error) logs it and counts it in the routine's outcome; it is never reported as a break.
+
+**What it does not prove.** The verifier runs inside the platform and reads the same database it checks. It finds a change made by hand, by a restore or by a writer that bypassed the chain triggers, but someone who can write the database freely can also rewrite a chain from the changed row onwards, together with its head, and the verifier then sees a consistent chain. Tamper evidence against a database writer needs a copy outside the database: the signed `chain.checkpoint` events of the audit export ([Signed chain checkpoints](/reference/audit-event-schema#signed-chain-checkpoints)), kept by a receiver the database writer cannot change, such as your SIEM. Configure an audit export sink for this.
+
 ## Security signal ledger
 
 Security signals (ADR-0058) are stored in their own ledger, `elitea_runtime.security_signals`, and not in the security audit store. The security audit store refuses every delete and its records name the user, so a signal kept there could never be removed by a retention policy or erased with the person. The signal types are listed in [Security signal types](/reference/security-signal-types).
