@@ -1,9 +1,9 @@
 ---
 title: "Client telemetry"
-description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, the forward to the collector and the recent window, the web reporter, desktop crash dumps, content security policy reports, how the mobile app reports, and the outcome kinds the desktop app records."
+description: "Whether the web, desktop and mobile apps may report errors to this deployment, what a report holds, what the app and the server remove, the limits of the receiving route, the forward to the collector and the recent window, the web reporter, the person's Privacy control and first-run notice, desktop crash dumps and Send report, content security policy reports, how the mobile app reports, and the outcome kinds the desktop app records."
 ---
 
-The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the forward to the deployment's telemetry collector, the recent window, the web application's reporter, the desktop app's crash dumps and the mobile app's reporter (see [The mobile app](#the-mobile-app)) are in place; the Settings control that lets a person choose comes in a later release.
+The Elitea apps can report their own errors (a crash, an unhandled exception) to the deployment they are signed in to, and to nobody else. An administrator decides, per kind of client, whether they may. This page describes that policy, what a report may hold, and what an app removes before a report leaves the device. It grows with the client telemetry stories of ADR-0058 section 12: the server's receiving route, the forward to the deployment's telemetry collector, the recent window, the web application's reporter, the person's choice in **Settings › Privacy** on the web and the desktop app, the desktop app's crash dumps and its **Send report**, and the mobile app's reporter (see [The mobile app](#the-mobile-app)) are in place; the mobile app's Settings control comes in a later release.
 
 ## The policy
 
@@ -148,6 +148,28 @@ The web application reports an error when its level allows it: the `web` policy,
 
 In the desktop app, the same code reports the webview's errors under the **desktop** policy, never the web one: the desktop app answers the level, and it keeps a copy of the latest report without sending it a second time.
 
+## The Privacy control
+
+On the web and in the desktop app, **Settings › Privacy** has one control, **Off**, **Errors** or **Errors and performance**. It offers only the levels the policy allows (never above the policy's level), shows the level in force, and says, in the same words wherever the app explains reporting:
+
+- where reports go: the organization's own server, and nowhere else;
+- what a report holds: the kind of error, its scrubbed message, the app version and platform, the route template, a support reference and a short list of breadcrumbs;
+- what it never holds: conversation content, file paths inside the home folder, screenshots;
+- that the device signals (a desktop app's refusal of a governed tool) are not error reports: they are security records that follow the organization's signal policy, whatever the person chooses here (see [Device signals from a desktop commit](#device-signals-from-a-desktop-commit)).
+
+The control is hidden, with the reason in its place, when the policy is `required` (reporting is on and the organization decides), when it is `forbidden` (reporting is off), or, on a managed desktop, when the device management set the level.
+
+The choice is stored apart from the policy: in the browser (per browser profile), and by the desktop app in its own settings file. A later change of the policy never overwrites it; the policy only caps it, and when the policy lets the person choose again, their earlier choice applies again. A change applies to the next error at once, with no reload.
+
+### The first-run notice
+
+Once, after the first sign-in, the app shows a short notice with the same statement and a link to **Settings › Privacy**. It stays in a corner of the window and blocks nothing.
+
+- **Desktop app:** the desktop default is `default_off`, so the notice says reports are off; nothing is sent until the person turns them on.
+- **Web application:** the web default is `default_on` at `errors`, so the notice says reports are on and how to turn them off.
+
+The notice is not shown when the policy is `forbidden`: nothing is ever sent then. A brand that configures its own report destination will have it named in the same text; no brand can configure one in this release.
+
 ## Desktop crash dumps
 
 A crash of the desktop app's host writes a crash dump on the device: one scrubbed report per crash, at most 64 KiB, readable only by the person's account, the newest five kept, in `crash-dumps/` under the app's data folder. At level `off` a dump never leaves the device.
@@ -163,9 +185,25 @@ When the level is `errors`, the next start sends each dump that was not sent yet
 
 When the level comes from `forbidden`, `required` or a managed value, the app's level control is locked and says why ([Client telemetry level](/admin/managed-devices#client-telemetry-level) on a Mac).
 
+### Send report
+
+A dump that was not sent can be sent by the person, after they look at it. When the app holds a report to offer, its error screen and **Settings › Troubleshoot** show **Send report**. The report on offer is the latest error of the app's own window in this run, else the newest dump not sent yet. (At level `off` the app's window keeps none of its errors, so only a crash dump of an earlier run is offered.)
+
+**Send report** opens a dialog with:
+
+- the report's exact text, the scrubbed report as JSON: the bytes a send posts, built once when the dialog opens and never rebuilt at send time;
+- where it goes: the deployment's address, the organization's own server; nothing else is sent;
+- **Send** and **Cancel**.
+
+**Send** posts the report once to `POST /api/v2/telemetry/client` with the device session, at any level (it is the person's own act), then marks the dump sent: the same dump is not offered again, and it is not sent again at the next start. Under the policy `forbidden` the button is absent and the reason is shown instead; the server would refuse the report anyway.
+
 ## Content security policy reports
 
-A browser that enforces the deployment's content security policy can post a report of what it blocked to `POST /api/v2/telemetry/csp` (the response header that names this address comes in a later release). The route takes no credential, so it treats every report as untrusted:
+A browser that enforces the deployment's content security policy posts a report of what it blocked to `POST /api/v2/telemetry/csp`. The three policies the platform serves to a browser name it: the web application's (sent by its nginx), the admin console's and the sign-in pages' (both sent by Main). Each ends with `report-uri /api/v2/telemetry/csp; report-to csp` and the response carries `Reporting-Endpoints: csp="/api/v2/telemetry/csp"`. The address is relative, so it resolves to the deployment's own origin. No other directive changed, and the endpoint is on the enforcing policy (there is no report-only copy). A reverse proxy in front of the deployment that rewrites these headers must keep both.
+
+The desktop app sends no report: its webview's policy is part of the signed application bundle and runs on the person's own computer, not as a page of a site, so it names no report endpoint. A CI check (`scripts/ci/check-csp-report-endpoint.mjs`) fails when one of the three served policies lacks the endpoint or the desktop policy names one.
+
+The route takes no credential, so it treats every report as untrusted:
 
 - It always answers `204` with no body, reads at most 8 KiB, and accepts the legacy `application/csp-report` object and the Reporting API list (`application/reports+json`).
 - It reads only the effective directive (kept only when it is a known directive name), the blocked host (a host name or address, or one of `inline`, `eval`, `data`, `blob`, `self`) and the disposition. It never reads or stores the page address, the referrer, the code sample or the policy text.

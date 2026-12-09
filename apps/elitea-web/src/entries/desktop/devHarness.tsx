@@ -19,7 +19,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { AppProviders } from '@/app/providers/AppProviders';
+import { BrandThemeProvider } from '@/app/providers/BrandThemeProvider';
 import { AdditionalFoldersIpcProvider } from '@/features/additional-folders';
+import { TelemetryFirstRunNotice } from '@/features/client-telemetry';
 import { TrustIpcProvider } from '@/features/folder-trust';
 import { recordThread, WorkspaceIpcProvider } from '@/features/workspace';
 import { HandoffIpcProvider } from '@/features/workspace-handoff';
@@ -44,6 +46,8 @@ import { FOLDERS, guardrailNoticeReads, HarnessChat, installApiStub, Placeholder
 import { floorHarness } from './devHarnessFloor';
 import { harnessSettingsRoutes } from './devHarnessSettings';
 import { harnessTelemetry } from './devHarnessTelemetry';
+import { crashHarness, HarnessCrash } from './devHarnessCrash';
+import { SendReportHost } from './SendReportHost';
 import { harnessAdditionalFoldersIpc, harnessTrustIpc, teamTalkHarness } from './devHarnessTeamTalk';
 
 export function mountDesktopHarness(container: HTMLElement): void {
@@ -131,6 +135,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
         onSelectProject={() => undefined}
       >
         <Outlet />
+        <HarnessCrash />
       </DesktopFrame>
     ),
   });
@@ -193,6 +198,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
     trust,
     additionalFolders,
     telemetry,
+    /** A render error: the app-wide boundary's error screen, with "Send report" when a dump exists (`&dump`). */
+    crash: crashHarness,
     ...floorHarness((event) => ipc.emit(event), turnId),
     ...teamTalkHarness((event) => ipc.emit(event), turnId),
     /** The host summarized a thread in the background while it was idle. */
@@ -303,6 +310,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
                 <TrustIpcProvider ipc={trust}>
                   <AdditionalFoldersIpcProvider ipc={additionalFolders}>
                     <RouterProvider router={router} />
+                    {/* `&firstRun`: the one-time notice about error reports, as `App` shows it after the first sign-in. */}
+                    {params.has('firstRun') && <TelemetryFirstRunNotice onOpenSettings={() => void router.navigate({ to: '/settings/privacy' })} />}
                   </AdditionalFoldersIpcProvider>
                 </TrustIpcProvider>
               </HandoffIpcProvider>
@@ -310,6 +319,17 @@ export function mountDesktopHarness(container: HTMLElement): void {
           </WorkspaceIpcProvider>
         </AppIpcProvider>
       </AppProviders>
+    </StrictMode>,
+  );
+  // The shell's "Send report" dialog, in a root of its own beside the app's, as in `DesktopShell`: it still opens when
+  // the app shows its error screen.
+  const shell = document.createElement('div');
+  document.body.append(shell);
+  createRoot(shell).render(
+    <StrictMode>
+      <BrandThemeProvider>
+        <SendReportHost />
+      </BrandThemeProvider>
     </StrictMode>,
   );
 }

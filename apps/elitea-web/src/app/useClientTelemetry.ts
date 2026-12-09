@@ -8,8 +8,7 @@
 import type { AnyRouter } from '@tanstack/react-router';
 import { useEffect } from 'react';
 
-import { tauriInvoke } from '@/shared/desktop/hostBridge';
-import { configureClientTelemetry, installGlobalErrorReporting, pauseClientTelemetry, setRouteTemplate } from '@/shared/telemetry';
+import { configureClientTelemetry, installGlobalErrorReporting, pauseClientTelemetry, setRouteTemplate, telemetryHost } from '@/shared/telemetry';
 
 export function useClientTelemetry(router: AnyRouter, sessionUserId: number | string | undefined): void {
   // The window handlers, once per page load; they report nothing while the level is off.
@@ -21,7 +20,7 @@ export function useClientTelemetry(router: AnyRouter, sessionUserId: number | st
       pauseClientTelemetry();
       return;
     }
-    configureClientTelemetry({ invoke: import.meta.env.MODE === 'desktop' ? tauriInvoke() : undefined });
+    configureClientTelemetry({ invoke: telemetryHost() });
   }, [sessionUserId]);
 
   useEffect(() => {

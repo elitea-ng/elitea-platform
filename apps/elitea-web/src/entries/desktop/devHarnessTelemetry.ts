@@ -1,25 +1,43 @@
 /**
  * DEV ONLY: client error reporting on the desktop harness (ADR-0058 E9.3,
- * E9.4a). A fake host answers `telemetry_level` (`&telemetry=errors` is a
- * person who opted in; otherwise the desktop default, `default_off`, is
- * `off`) and records each `telemetry_webview_error`. The report route is
- * answered by the harness's API stub (`telemetryAnswer`, called from
- * `installApiStub` like the other fake endpoints), which records each body.
- * `window.__harness.telemetry` exposes both lists to the desktop journey.
+ * E9.4a, E9.4b, E9.6). A fake host stands in for the four telemetry commands:
+ *
+ * - `telemetry_level` / `telemetry_set_level`: `&telemetry=errors` is a
+ *   person who opted in; otherwise the desktop default, `default_off`, is
+ *   `off`. `&telemetryPolicy=forbidden|required|managed` locks the level
+ *   with that reason (a change is then refused, as the host refuses it).
+ * - `telemetry_webview_error`: recorded.
+ * - `telemetry_dump_preview` / `telemetry_send_dump`: `&dump` puts one crash
+ *   dump of an earlier run on the device. The preview holds the dump's text
+ *   once; the send posts exactly that text to the report route through the
+ *   page's API client (the harness's API stub answers it) and marks it sent.
+ *
+ * The report route is answered by the harness's API stub (`telemetryAnswer`,
+ * called from `installApiStub` like the other fake endpoints), which records
+ * each body, parsed and as sent. `window.__harness.telemetry` exposes the
+ * lists, and every host command called, to the desktop journeys.
  */
+import { eliteaFetch } from '@/shared/api/generated/mutator';
+import { getReportClientErrorUrl } from '@/shared/api/generated/tracing/tracing';
 import type { HostInvoke } from '@/shared/desktop/hostBridge';
-import { configureClientTelemetry, installGlobalErrorReporting } from '@/shared/telemetry';
+import { configureClientTelemetry, installGlobalErrorReporting, setTelemetryHost } from '@/shared/telemetry';
 
 interface HarnessTelemetry {
   readonly webviewErrors: unknown[];
+  /** Each report body the route received, parsed. */
   readonly sent: unknown[];
+  /** Each report body the route received, as sent. */
+  readonly rawSent: string[];
+  /** Every telemetry command the page called on the host, in order. */
+  readonly hostCalls: string[];
 }
 
-const record: HarnessTelemetry = { webviewErrors: [], sent: [] };
+const record: HarnessTelemetry = { webviewErrors: [], sent: [], rawSent: [], hostCalls: [] };
 
 /** The report route's answer for the API stub: 202, with the body recorded. */
 export function telemetryAnswer(method: string, path: string, body: unknown): Response | undefined {
   if (method !== 'POST' || !path.endsWith('/telemetry/client')) return undefined;
+  if (typeof body === 'string') record.rawSent.push(body);
   try {
     record.sent.push(typeof body === 'string' ? JSON.parse(body) : body);
   } catch {
@@ -28,13 +46,72 @@ export function telemetryAnswer(method: string, path: string, body: unknown): Re
   return new Response('{"accepted":true}', { status: 202, headers: { 'content-type': 'application/json' } });
 }
 
-export function harnessTelemetry(params: URLSearchParams): HarnessTelemetry {
-  const level = params.get('telemetry') === 'errors' ? 'errors' : 'off';
-  const invoke: HostInvoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
-    if (command === 'telemetry_level') return Promise.resolve({ level, locked: null } as T);
-    if (command === 'telemetry_webview_error') record.webviewErrors.push(args?.['report']);
-    return Promise.resolve(undefined as T);
+/** The crash dump `&dump` leaves, scrubbed as the host would show it. */
+const DUMP_TEXT = JSON.stringify(
+  {
+    error_class: 'panic',
+    message: 'src/workspace.rs:42: index out of bounds in ~/code/app',
+    app_version: '1.0.0',
+    platform: 'macos',
+    stack: '0: elitea_desktop::workspace::open\n1: tauri::run',
+  },
+  null,
+  2,
+);
+
+type Locked = 'forbidden' | 'required' | 'managed' | null;
+
+function lockedOf(params: URLSearchParams): Locked {
+  const policy = params.get('telemetryPolicy');
+  return policy === 'forbidden' || policy === 'required' || policy === 'managed' ? policy : null;
+}
+
+function createHarnessHost(params: URLSearchParams): HostInvoke {
+  const locked = lockedOf(params);
+  let level = locked === 'forbidden' ? 'off' : params.get('telemetry') === 'errors' || locked === 'required' ? 'errors' : 'off';
+  let dumpSent = !params.has('dump');
+  let held: number | undefined;
+  let nextId = 0;
+  const answer = () => ({ level, locked, ceiling: locked === 'forbidden' ? 'off' : 'errors' });
+  const commands: Record<string, (args?: Record<string, unknown>) => Promise<unknown>> = {
+    telemetry_level: () => Promise.resolve(answer()),
+    telemetry_set_level: (args) => {
+      if (locked !== null) return Promise.reject(new Error(`the telemetry level is locked (${locked})`));
+      level = String(args?.['level']);
+      return Promise.resolve(answer());
+    },
+    telemetry_webview_error: (args) => {
+      record.webviewErrors.push(args?.['report']);
+      return Promise.resolve(null);
+    },
+    telemetry_dump_preview: () => {
+      if (locked === 'forbidden') return Promise.resolve({ forbidden: true, report: null, destination: window.location.origin });
+      nextId += 1;
+      held = dumpSent ? undefined : nextId;
+      const report = held === undefined ? null : { id: held, source: 'crash', text: DUMP_TEXT };
+      return Promise.resolve({ forbidden: false, report, destination: window.location.origin });
+    },
+    telemetry_send_dump: async (args) => {
+      if (locked === 'forbidden') throw new Error('your organization does not allow error reports');
+      if (held === undefined || args?.['id'] !== held) throw new Error('this report is no longer offered');
+      held = undefined;
+      // The host's own HTTP: the held text, as is (here through the page's client, which the API stub answers).
+      await eliteaFetch(getReportClientErrorUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: DUMP_TEXT }, { background: true });
+      dumpSent = true;
+      return null;
+    },
   };
+  return <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
+    record.hostCalls.push(command);
+    const run = commands[command];
+    return (run === undefined ? Promise.resolve(undefined) : run(args)) as Promise<T>;
+  };
+}
+
+export function harnessTelemetry(params: URLSearchParams): HarnessTelemetry {
+  const invoke = createHarnessHost(params);
+  // Settings › Privacy, the first-run notice and "Send report" find the fake host here.
+  setTelemetryHost(invoke);
   configureClientTelemetry({ invoke, platform: 'macos' });
   installGlobalErrorReporting();
   return record;
