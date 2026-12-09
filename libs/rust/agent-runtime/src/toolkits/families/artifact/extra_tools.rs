@@ -49,9 +49,9 @@ use crate::toolkits::families::vcs_text::{
 use super::ArtifactToolAuthority;
 use super::tools::{
     MAX_CONTENT_CHARS, MAX_FILENAME_BYTES, artifact_effect_failure_text, artifact_failure_text,
-    check_bucket_scope, failure_cause, line_range, normalized_key, optional_bool, optional_line,
-    optional_string, over_limit_value, parse_filepath, string_argument, target_bucket,
-    tool_description,
+    check_bucket_scope, empty_range_text, failure_cause, normalized_key, optional_bool,
+    optional_line, optional_string, over_limit_value, parse_filepath, string_argument,
+    target_bucket, tool_description,
 };
 
 const READ_MULTIPLE_FILES: &str = "read_multiple_files";
@@ -378,10 +378,7 @@ impl ExtraTool {
     }
 
     async fn read_text(&self, tool: &str, action: &str, bucket: &str, key: &str) -> Read {
-        let request = ArtifactReadRequest {
-            bucket: bucket.to_owned(),
-            name: key.to_owned(),
-        };
+        let request = ArtifactReadRequest::whole(bucket, key);
         match self.authority.writer().read_artifact(&request).await {
             Ok(outcome) if outcome.over_limit => {
                 let size = if outcome.char_length > 0 {
@@ -487,22 +484,19 @@ impl ExtraTool {
             (default_bucket.to_owned(), normalized_key(path))
         };
         check_bucket_scope(&self.authority, &self.bucket, &bucket)?;
-        let request = ArtifactReadRequest { bucket, name: key };
+        // The range is cut by main before the cap applies (#3374), exactly
+        // as `read_file` sends it.
+        let request = if start.is_some() || end.is_some() {
+            ArtifactReadRequest::lines(bucket, key, start, end)
+        } else {
+            ArtifactReadRequest::whole(bucket, key)
+        };
         match self.authority.writer().read_artifact(&request).await {
-            Ok(outcome) if outcome.over_limit => Ok(over_limit_value(&outcome)),
-            Ok(outcome) => {
-                if start.is_none() && end.is_none() {
-                    return Ok(Value::String(outcome.content));
-                }
-                line_range(&outcome.content, start, end)
-                    .map(Value::String)
-                    .ok_or_else(|| {
-                        format!(
-                            "the line range is empty; the file has {} lines.",
-                            outcome.total_lines
-                        )
-                    })
+            Ok(outcome) if outcome.over_limit => Ok(over_limit_value(&outcome, &request)),
+            Ok(outcome) if request.is_ranged() && outcome.content.is_empty() => {
+                Err(empty_range_text(&outcome))
             }
+            Ok(outcome) => Ok(Value::String(outcome.content)),
             Err(error) => {
                 log_failure(READ_MULTIPLE_FILES, &error);
                 Err(failure_cause(&error, false))
@@ -846,10 +840,7 @@ impl ExtraTool {
         let line_oriented = editable(&key) || extension == ".svg";
         let mut counted = None;
         if line_oriented {
-            let request = ArtifactReadRequest {
-                bucket: bucket.clone(),
-                name: key.clone(),
-            };
+            let request = ArtifactReadRequest::whole(bucket.clone(), key.clone());
             match self.authority.writer().read_artifact(&request).await {
                 Ok(outcome) => counted = Some(outcome),
                 Err(error) => {

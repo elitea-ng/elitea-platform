@@ -251,6 +251,57 @@ async fn a_saved_child_pipelines_artifact_node_assembles_and_office_stays_unsupp
     assert_direct_tool_node_message(&error);
 }
 
+// -- #3375: create_new_bucket through the real assembly ----------------------------
+
+const CREATE_BUCKET_PIPELINE: &str = "state:
+  input: {type: str}
+  messages: {type: list}
+  created: {type: dict}
+entry_point: mk
+nodes:
+  - id: mk
+    type: toolkit
+    toolkit_name: test
+    tool: create_new_bucket
+    input_mapping:
+      bucket_name: {type: fixed, value: qa5-made}
+      expiration_measure: {type: fixed, value: days}
+      expiration_value: {type: fixed, value: 7}
+    output: [created]
+    transition: END
+";
+
+/// #3375: an Artifact-only run whose toolkit serves `create_new_bucket`
+/// assembles WITH the Office host (the platform's bucket API under the claim's
+/// credential) and creates the bucket. Before, the host decision read the
+/// family's catalogue, which marks no artifact tool as needing the file store,
+/// so no host was built and the tool answered "this runtime has no access to
+/// the platform's bucket API". The rig lends no host by hand: the assembler
+/// decides, from the frozen snapshot, exactly as in a run.
+#[tokio::test(flavor = "current_thread")]
+async fn an_artifact_create_new_bucket_node_creates_the_bucket_through_the_assembled_host() {
+    use crate::transport::office_host_tests::ObjectApi;
+    let api = ObjectApi::for_project(&["ephemeral-pipeline-token"], 17);
+    let (assembler, _) = artifact_assembler(&[redeem_response()]);
+    let assembler = assembler.with_office_runtime(Some(Arc::new(api.runtime())));
+    let invocation = assembler
+        .assemble(authorized(&artifact_pipeline_request(
+            CREATE_BUCKET_PIPELINE,
+        )))
+        .await
+        .unwrap_or_else(|error| panic!("a create_new_bucket pipeline was refused: {error}"));
+    let browser = collect_pipeline_completion(invocation).await;
+    let rendered = serde_json::to_string(&browser).expect("browser events");
+    assert!(
+        rendered.contains("Bucket 'qa5-made' created"),
+        "the bucket must be created through the assembled host: {rendered}"
+    );
+    assert!(
+        !rendered.contains("no access to the platform's bucket API"),
+        "{rendered}"
+    );
+}
+
 // -- The Office families in pipeline nodes (ADR-0032 P3) -----------------------
 
 const PPTX_PIPELINE: &str = "state:

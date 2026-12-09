@@ -548,9 +548,11 @@ fn text_body(content: &str, lines: u64) -> String {
 }
 
 /// The SDK's partial read: `start_line`/`end_line`, 1-indexed and inclusive.
+/// The range travels to main in the read request (#3374) and main answers
+/// with just those lines; the tool returns them as they came.
 #[tokio::test]
-async fn a_line_range_returns_those_lines() {
-    let (tools, _) = tools_of(&text_body("one\ntwo\nthree\nfour\n", 4), &["read_file"]).await;
+async fn a_line_range_is_sent_to_main_and_its_lines_returned() {
+    let (tools, rpc) = tools_of(&text_body("two\nthree\n", 4), &["read_file"]).await;
     let slice = tools[0]
         .execute(
             context(),
@@ -559,11 +561,24 @@ async fn a_line_range_returns_those_lines() {
         .await
         .expect("artifact read");
     assert_eq!(slice, json!("two\nthree\n"));
-    let tail = tools[0]
-        .execute(context(), json!({"filename": "notes.txt", "start_line": 4}))
+    let sent = sent_request(&rpc);
+    assert_eq!(sent["start_line"], json!(2));
+    assert_eq!(sent["end_line"], json!(3));
+
+    // A whole-file read sends no range at all (main decodes strictly).
+    let (tools, rpc) = tools_of(&text_body("all of it", 1), &["read_file"]).await;
+    tools[0]
+        .execute(context(), json!({"filename": "notes.txt"}))
         .await
         .expect("artifact read");
-    assert_eq!(tail, json!("four\n"));
+    let sent = sent_request(&rpc);
+    assert!(
+        sent.get("start_line").is_none() && sent.get("end_line").is_none(),
+        "{sent}"
+    );
+
+    // An empty answer to a range is the empty range, with the line count.
+    let (tools, _) = tools_of(&text_body("", 4), &["read_file"]).await;
     let empty = tools[0]
         .execute(context(), json!({"filename": "notes.txt", "start_line": 9}))
         .await
@@ -574,6 +589,123 @@ async fn a_line_range_returns_those_lines() {
             .is_some_and(|text| text.contains("has 4 lines")),
         "{empty}"
     );
+}
+
+/// #3374, the journey's case: lines 1 to 3 of a 292,478-character file. Main
+/// serves the three lines (the cap applies to the slice); before, the tool
+/// asked for the whole file and answered `content_too_large`.
+#[tokio::test]
+async fn a_line_range_of_a_file_over_the_cap_returns_the_lines() {
+    let lines = "First: qa5\nline 00002 of the file padding padding\nline 00003 of the file padding padding\n";
+    let body = json!({
+        "schema_version": "elitea.runtime.artifact-read.v1",
+        "project_id": 17,
+        "bucket": "agent-artifacts",
+        "name": "qa5-xlarge.txt",
+        "media_type": "text/plain",
+        "byte_length": 292_478,
+        "char_length": 292_478,
+        "total_lines": 7_501,
+        "max_chars": 200_000,
+        "over_limit": false,
+        "content": lines,
+    })
+    .to_string();
+    let (tools, rpc) = tools_of(&body, &["read_file"]).await;
+    let answer = tools[0]
+        .execute(
+            context(),
+            json!({"filename": "qa5-xlarge.txt", "start_line": 1, "end_line": 3}),
+        )
+        .await
+        .expect("artifact read");
+    assert_eq!(answer, json!(lines));
+    let sent = sent_request(&rpc);
+    assert_eq!(
+        (sent["start_line"].clone(), sent["end_line"].clone()),
+        (json!(1), json!(3))
+    );
+
+    // A slice still over the cap names the range it was asked for.
+    let over = body
+        .replace("\"over_limit\":false", "\"over_limit\":true")
+        .replace(&serde_json::to_string(lines).expect("json"), "\"\"");
+    let (tools, _) = tools_of(&over, &["read_file"]).await;
+    let refused = tools[0]
+        .execute(
+            context(),
+            json!({"filename": "qa5-xlarge.txt", "start_line": 1, "end_line": 7_000}),
+        )
+        .await
+        .expect("artifact read");
+    assert_eq!(refused["__result_status__"], json!("content_too_large"));
+    assert_eq!(
+        refused["context"]["requested"],
+        json!("start_line=1, end_line=7000")
+    );
+}
+
+/// #3376: `create_file` answers with the SDK's JSON text. The chat's file
+/// item is found by its `filepath` key (apps/elitea-web toolArtifactRefs).
+#[tokio::test]
+async fn create_file_answers_with_the_filepath_the_chat_reads() {
+    let body = json!({
+        "schema_version": "elitea.runtime.artifact-write.v1",
+        "project_id": 17,
+        "bucket": "agent-artifacts",
+        "name": "qa5-note.md",
+        "media_type": "text/markdown",
+        "byte_length": 11,
+    })
+    .to_string();
+    let (tools, _) = tools_of(&body, &["create_file"]).await;
+    let answer = tools[0]
+        .execute(
+            context(),
+            json!({"filename": "qa5-note.md", "filedata": "# QA5 note\n"}),
+        )
+        .await
+        .expect("artifact write");
+    let text = answer.as_str().expect("JSON text, as the SDK returns");
+    let parsed: Value = serde_json::from_str(text).expect("create_file answers JSON");
+    assert_eq!(parsed["filepath"], json!("/agent-artifacts/qa5-note.md"));
+    assert_eq!(parsed["filename"], json!("qa5-note.md"));
+    assert_eq!(parsed["bucket"], json!("agent-artifacts"));
+    assert_eq!(
+        parsed["message"],
+        json!("File 'qa5-note.md' created successfully")
+    );
+}
+
+/// #3381: main's delete is idempotent and says `deleted: false` when nothing
+/// was there; the tool tells the model the file does not exist.
+#[tokio::test]
+async fn delete_file_reads_mains_deleted_flag() {
+    let answer_for = |deleted: bool| {
+        json!({
+            "schema_version": "elitea.runtime.artifact-delete.v1",
+            "project_id": 17,
+            "bucket": "agent-artifacts",
+            "name": "qa5-ghost.txt",
+            "deleted": deleted,
+        })
+        .to_string()
+    };
+    let (tools, _) = tools_of(&answer_for(false), &["delete_file"]).await;
+    let ghost = tools[0]
+        .execute(context(), json!({"filename": "qa5-ghost.txt"}))
+        .await
+        .expect("a missing file is an answer, not a failed turn");
+    let ghost = ghost.as_str().expect("text");
+    assert!(ghost.contains("does not exist"), "{ghost}");
+    assert!(!ghost.contains("deleted successfully"), "{ghost}");
+
+    let (tools, _) = tools_of(&answer_for(true), &["delete_file"]).await;
+    let real = tools[0]
+        .execute(context(), json!({"filename": "qa5-ghost.txt"}))
+        .await
+        .expect("artifact delete");
+    assert_eq!(real, json!("File \"qa5-ghost.txt\" deleted successfully."));
 }
 
 /// The SDK's document options are accepted, and the answer says they were

@@ -175,8 +175,13 @@ pub fn build_artifact_toolset(
 }
 
 /// The SDK's structured `content_too_large` answer for a file over the
-/// agent-path cap (see `ReadFileTool`).
-pub(super) fn over_limit_value(outcome: &ArtifactReadOutcome) -> Value {
+/// agent-path cap (see `ReadFileTool`). `requested` names what was asked for,
+/// the way the SDK names it: the line range of a ranged read (whose slice was
+/// itself over the cap), else `full file read`.
+pub(super) fn over_limit_value(
+    outcome: &ArtifactReadOutcome,
+    request: &ArtifactReadRequest,
+) -> Value {
     json!({
         "__result_status__": "content_too_large",
         "read_limits": {
@@ -187,11 +192,28 @@ pub(super) fn over_limit_value(outcome: &ArtifactReadOutcome) -> Value {
             "limit_chars": outcome.max_chars,
             "actual_chars": outcome.char_length,
             "actual_bytes": outcome.byte_length,
-            "requested": "full file read",
+            "requested": requested_label(request),
         },
         "total_lines": outcome.total_lines,
         "file": outcome.name,
     })
+}
+
+/// What a read asked for, in the SDK's words (`requested`, #3374).
+pub(super) fn requested_label(request: &ArtifactReadRequest) -> String {
+    match (request.start_line, request.end_line) {
+        (None, None) => "full file read".to_owned(),
+        (start, Some(end)) => format!("start_line={}, end_line={end}", start.unwrap_or(1)),
+        (Some(start), None) => format!("start_line={start}"),
+    }
+}
+
+/// The answer to a ranged read whose range selected no line.
+pub(super) fn empty_range_text(outcome: &ArtifactReadOutcome) -> String {
+    format!(
+        "the line range is empty; the file has {} lines.",
+        outcome.total_lines
+    )
 }
 
 pub(super) fn tool_description(toolkit_name: &str, sentence: &str) -> Box<str> {
@@ -410,19 +432,6 @@ pub(super) fn optional_line(arguments: &Value, key: &str) -> Option<i64> {
         .and_then(crate::toolkits::families::integer_like::integer_like)
 }
 
-/// Lines `start..=end` (1-indexed, inclusive; `end` absent reads to the end)
-/// of `content`, as the SDK's partial read returns them. `None` when the range
-/// is empty or inverted, so the caller answers with a sentence.
-pub(super) fn line_range(content: &str, start: Option<i64>, end: Option<i64>) -> Option<String> {
-    let start = usize::try_from(start.unwrap_or(1).max(1)).ok()?;
-    let lines: Vec<&str> = content.split_inclusive('\n').collect();
-    let end = match end {
-        Some(end) => usize::try_from(end).ok()?.min(lines.len()),
-        None => lines.len(),
-    };
-    (start <= end).then(|| lines[start - 1..end].concat())
-}
-
 /// The options of the SDK's `read_file` this runtime reads past rather than
 /// applies (page and sheet selection, per-type options, image capture): the
 /// platform's artifact read returns a file's text, not a parsed document. A
@@ -632,32 +641,34 @@ impl Tool for ReadFileTool {
                 "Could not read the file: the file name is too long.".to_owned(),
             ));
         }
-        let request = ArtifactReadRequest { bucket, name };
+        // The range travels to main (#3374): main cuts it BEFORE it applies
+        // the character cap, so three lines of a file far past the cap are
+        // served, as the SDK serves them. Cutting here could not: main sends
+        // no content at all for a file over the cap.
+        let start = optional_line(&arguments, "start_line");
+        let end = optional_line(&arguments, "end_line");
+        let request = if start.is_some() || end.is_some() {
+            ArtifactReadRequest::lines(bucket, name, start, end)
+        } else {
+            ArtifactReadRequest::whole(bucket, name)
+        };
         match self.authority.writer().read_artifact(&request).await {
             // THE SIZE REFUSAL, in the SDK's own structured shape
             // (`build_over_limit_response`, elitea_sdk/tools/utils/
-            // file_metadata.py). It NAMES the cap and the actual size, because
-            // a refusal that does not leaves the model unable to choose a
-            // slice that would fit — and it carries no content at all, because
-            // a cap that reported itself and returned the file anyway would
-            // have capped nothing.
-            Ok(outcome) if outcome.over_limit => Ok(over_limit_value(&outcome)),
+            // file_metadata.py). It NAMES the cap, the actual size and what
+            // was asked for, because a refusal that does not leaves the model
+            // unable to choose a slice that would fit — and it carries no
+            // content at all, because a cap that reported itself and returned
+            // the file anyway would have capped nothing.
+            Ok(outcome) if outcome.over_limit => Ok(over_limit_value(&outcome, &request)),
             Ok(outcome) => {
-                let start = optional_line(&arguments, "start_line");
-                let end = optional_line(&arguments, "end_line");
-                let content = if start.is_some() || end.is_some() {
-                    match line_range(&outcome.content, start, end) {
-                        Some(slice) => slice,
-                        None => {
-                            return Ok(Value::String(format!(
-                                "Could not read the file: the line range is empty; it has {} lines.",
-                                outcome.total_lines
-                            )));
-                        }
-                    }
-                } else {
-                    outcome.content
-                };
+                if request.is_ranged() && outcome.content.is_empty() {
+                    return Ok(Value::String(format!(
+                        "Could not read the file: {}",
+                        empty_range_text(&outcome)
+                    )));
+                }
+                let content = outcome.content;
                 let unapplied = unapplied_read_options(&arguments);
                 if unapplied.is_empty() {
                     Ok(Value::String(content))
@@ -738,6 +749,7 @@ impl Tool for CreateFileTool {
             .and_then(Value::as_str)
             .filter(|value| !value.is_empty())
             .map(str::to_owned);
+        let copied = given.is_none();
         let filedata = match (given, optional_string(&arguments, "filepath")) {
             (Some(filedata), _) => filedata,
             (None, Some(filepath)) => match self.copied_text(&filepath).await {
@@ -767,9 +779,17 @@ impl Tool for CreateFileTool {
             content: filedata.to_owned(),
         };
         match self.authority.writer().write_artifact(&request).await {
-            Ok(outcome) => Ok(Value::String(format!(
-                "File created successfully at /{}/{} ({} bytes). Tell the user by that path.",
-                outcome.bucket, outcome.name, outcome.byte_length
+            // The SDK's own answer (`json.dumps({"filepath", "filename",
+            // "bucket", "message"})`, #3376): the chat finds the file it made
+            // by the `filepath` key and shows it as a file item the user can
+            // open, live and after a reload; `message` is what the model reads.
+            Ok(outcome) => Ok(Value::String(written_file_answer(
+                &outcome.bucket,
+                &outcome.name,
+                &format!(
+                    "File '{filename}' {} successfully",
+                    if copied { "copied" } else { "created" }
+                ),
             ))),
             Err(error) => {
                 tracing::warn!(
@@ -804,7 +824,7 @@ impl CreateFileTool {
         match self
             .authority
             .writer()
-            .read_artifact(&ArtifactReadRequest { bucket, name })
+            .read_artifact(&ArtifactReadRequest::whole(bucket, name))
             .await
         {
             Ok(outcome) if outcome.over_limit => Err(
@@ -872,6 +892,13 @@ impl Tool for DeleteFileTool {
             name: normalized_key(&filename),
         };
         match self.authority.writer().delete_artifact(&request).await {
+            // Main's delete is idempotent and says whether there was anything
+            // to delete (#3381): a name that matched no file is answered as
+            // such, never as a deletion that did not happen.
+            Ok(outcome) if !outcome.deleted => Ok(Value::String(format!(
+                "Could not delete the file: \"{}\" does not exist in bucket \"{}\". Nothing was deleted. Check the name with list_files.",
+                outcome.name, request.bucket
+            ))),
             Ok(outcome) => Ok(Value::String(format!(
                 "File \"{}\" deleted successfully.",
                 outcome.name
@@ -890,6 +917,20 @@ impl Tool for DeleteFileTool {
             }
         }
     }
+}
+
+/// The SDK's answer for a tool that wrote a file: `json.dumps` of
+/// `{"filepath", "filename", "bucket", "message"}`, with Python's separators.
+/// `filepath` is the key the chat reads to show the file as an item.
+pub(super) fn written_file_answer(bucket: &str, name: &str, message: &str) -> String {
+    let field = |value: &str| serde_json::to_string(value).unwrap_or_default();
+    format!(
+        "{{\"filepath\": {}, \"filename\": {}, \"bucket\": {}, \"message\": {}}}",
+        field(&format!("/{bucket}/{name}")),
+        field(name),
+        field(bucket),
+        field(message)
+    )
 }
 
 /// Every tool this family serves, with whether it needs the run's file store
@@ -926,15 +967,5 @@ mod tests {
         assert!(!listed("draft/notes.md", &include, &skip));
         assert!(!listed("notes.txt", &include, &skip));
         assert!(listed("notes.txt", &[], &[]));
-    }
-
-    #[test]
-    fn line_ranges_are_one_indexed_and_inclusive() {
-        let text = "a\nb\nc";
-        assert_eq!(line_range(text, Some(2), None).as_deref(), Some("b\nc"));
-        assert_eq!(line_range(text, None, Some(1)).as_deref(), Some("a\n"));
-        assert_eq!(line_range(text, Some(3), Some(9)).as_deref(), Some("c"));
-        assert_eq!(line_range(text, Some(3), Some(2)), None);
-        assert_eq!(line_range(text, Some(4), None), None);
     }
 }

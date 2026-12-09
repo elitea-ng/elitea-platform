@@ -113,6 +113,20 @@ impl Bucket {
     }
 }
 
+/// Main's `artifactLineRange`: lines `start..=end`, 1-indexed and inclusive,
+/// each with its own line ending; a range that selects nothing is empty.
+fn main_line_range(content: &str, start: Option<u64>, end: Option<u64>) -> String {
+    let lines: Vec<&str> = content.split_inclusive('\n').collect();
+    let first = usize::try_from(start.unwrap_or(1).max(1)).unwrap_or(usize::MAX);
+    let last = end.map_or(lines.len(), |end| {
+        usize::try_from(end).unwrap_or(usize::MAX).min(lines.len())
+    });
+    if first > last {
+        return String::new();
+    }
+    lines[first - 1..last].concat()
+}
+
 #[async_trait]
 impl PlatformWriter for Bucket {
     async fn list_artifacts(
@@ -173,12 +187,21 @@ impl PlatformWriter for Bucket {
             return Err(HostError::new(code, "fixture"));
         }
         let number = self.tick()?;
-        *self.full_reads.lock().expect("full") += 1;
+        if !request.is_ranged() {
+            *self.full_reads.lock().expect("full") += 1;
+        }
         let found = self.get(&request.bucket, &request.name);
         self.interfere_after(number, &request.bucket);
         let content = found.ok_or_else(|| HostError::new(HostErrorCode::NotFound, "missing"))?;
         let chars = content.chars().count() as u64;
-        let over_limit = chars > READ_LIMIT;
+        // Main's order (#3374): the range is cut first and the cap applies
+        // to the slice; the measurement stays the whole file's.
+        let served = if request.is_ranged() {
+            main_line_range(&content, request.start_line, request.end_line)
+        } else {
+            content.clone()
+        };
+        let over_limit = served.chars().count() as u64 > READ_LIMIT;
         Ok(ArtifactReadOutcome {
             name: request.name.clone(),
             media_type: "text/plain".to_owned(),
@@ -187,7 +210,7 @@ impl PlatformWriter for Bucket {
             total_lines: content.lines().count() as u64,
             max_chars: READ_LIMIT,
             over_limit,
-            content: if over_limit { String::new() } else { content },
+            content: if over_limit { String::new() } else { served },
         })
     }
 
@@ -219,9 +242,16 @@ impl PlatformWriter for Bucket {
         &self,
         request: &ArtifactDeleteRequest,
     ) -> Result<ArtifactDeleteOutcome, HostError> {
+        // Main's idempotent delete (#3381): never an error for a missing
+        // file, but `deleted` says whether there was one.
+        let removed = self
+            .files
+            .lock()
+            .expect("files")
+            .remove(&(request.bucket.clone(), request.name.clone()));
         Ok(ArtifactDeleteOutcome {
             name: request.name.clone(),
-            deleted: true,
+            deleted: removed.is_some(),
         })
     }
 
@@ -1442,4 +1472,136 @@ async fn unpinned_authority_still_honours_explicit_bucket_overrides() {
         .says("read_file", json!({"filepath": "/other/secret.txt"}))
         .await;
     assert!(read.contains("root readable"), "{read}");
+}
+
+// ----- #3374, #3376, #3381: what the core tools answer ---------------------------
+
+/// The journey's `qa5-xlarge.txt`: 7,500 lines, about 292,000 characters.
+fn xlarge() -> String {
+    let mut text = String::from("First: qa5-marker\n");
+    for line in 2..=7_500 {
+        text.push_str(&format!("line {line:05} of the file padding padding\n"));
+    }
+    text
+}
+
+/// #3374: a line range of a file far past the cap is served, because the cap
+/// applies to the slice (the SDK's order). Before, the whole-file refusal
+/// came back for any range.
+#[tokio::test]
+async fn read_file_serves_a_line_range_of_a_file_over_the_cap() {
+    let rig = rig().await;
+    let text = xlarge();
+    assert!(text.chars().count() > 200_000);
+    rig.bucket.put("docs", "qa5-xlarge.txt", &text);
+
+    let slice = rig
+        .says(
+            "read_file",
+            json!({"filename": "qa5-xlarge.txt", "start_line": 1, "end_line": 3}),
+        )
+        .await;
+    assert_eq!(
+        slice,
+        "First: qa5-marker\nline 00002 of the file padding padding\nline 00003 of the file padding padding\n"
+    );
+
+    // A slice that is itself over the cap is refused, naming the range.
+    let wide = rig
+        .call(
+            "read_file",
+            json!({"filename": "qa5-xlarge.txt", "start_line": 1, "end_line": 7_000}),
+        )
+        .await;
+    assert_eq!(wide["__result_status__"], "content_too_large");
+    assert_eq!(wide["context"]["requested"], "start_line=1, end_line=7000");
+
+    // Without a range the file is still refused, as the SDK refuses it.
+    let whole = rig
+        .call("read_file", json!({"filename": "qa5-xlarge.txt"}))
+        .await;
+    assert_eq!(whole["__result_status__"], "content_too_large");
+    assert_eq!(whole["context"]["requested"], "full file read");
+
+    // A range past the end is answered with the file's line count.
+    let empty = rig
+        .says(
+            "read_file",
+            json!({"filename": "qa5-xlarge.txt", "start_line": 9_000}),
+        )
+        .await;
+    assert!(empty.contains("the line range is empty"), "{empty}");
+}
+
+/// #3374: `read_multiple_files` sends its offset/limit the same way.
+#[tokio::test]
+async fn read_multiple_files_serves_a_line_range_of_a_file_over_the_cap() {
+    let rig = rig().await;
+    rig.bucket.put("docs", "qa5-xlarge.txt", &xlarge());
+    let result = rig
+        .call(
+            "read_multiple_files",
+            json!({"file_paths": ["qa5-xlarge.txt"], "offset": 2, "limit": 2}),
+        )
+        .await;
+    assert_eq!(
+        result["qa5-xlarge.txt"],
+        "line 00002 of the file padding padding\nline 00003 of the file padding padding\n"
+    );
+}
+
+/// #3376: `create_file` answers with the SDK's JSON, whose `filepath` the chat
+/// reads to show the file it made as a file item.
+#[tokio::test]
+async fn create_file_answers_with_the_sdks_filepath_json() {
+    let rig = rig().await;
+    let says = rig
+        .says(
+            "create_file",
+            json!({"filename": "qa5-note.md", "filedata": "# QA5 note\n"}),
+        )
+        .await;
+    let answer: Value = serde_json::from_str(&says).expect("create_file answers JSON text");
+    assert_eq!(answer["filepath"], "/docs/qa5-note.md");
+    assert_eq!(answer["filename"], "qa5-note.md");
+    assert_eq!(answer["bucket"], "docs");
+    assert_eq!(answer["message"], "File 'qa5-note.md' created successfully");
+    // Copy mode says so.
+    let copied = rig
+        .says(
+            "create_file",
+            json!({"filename": "copy.md", "filepath": "/docs/qa5-note.md"}),
+        )
+        .await;
+    let copied: Value = serde_json::from_str(&copied).expect("JSON text");
+    assert_eq!(copied["filepath"], "/docs/copy.md");
+    assert_eq!(copied["message"], "File 'copy.md' copied successfully");
+}
+
+/// #3381 (owner decision: the delete stays idempotent): a name that matches
+/// no file is answered as such, never as a deletion; deleting twice says so
+/// the second time and is not an error.
+#[tokio::test]
+async fn delete_file_says_a_missing_file_does_not_exist() {
+    let rig = rig().await;
+    rig.bucket.put("docs", "qa5-real.txt", "real\n");
+    let real = rig
+        .says("delete_file", json!({"filename": "qa5-real.txt"}))
+        .await;
+    assert_eq!(real, "File \"qa5-real.txt\" deleted successfully.");
+    assert!(rig.bucket.get("docs", "qa5-real.txt").is_none());
+
+    let ghost = rig
+        .says("delete_file", json!({"filename": "qa5-ghost.txt"}))
+        .await;
+    assert!(
+        ghost.starts_with("Could not delete the file:") && ghost.contains("does not exist"),
+        "{ghost}"
+    );
+    assert!(!ghost.contains("deleted successfully"), "{ghost}");
+
+    let again = rig
+        .says("delete_file", json!({"filename": "qa5-real.txt"}))
+        .await;
+    assert!(again.contains("does not exist"), "{again}");
 }

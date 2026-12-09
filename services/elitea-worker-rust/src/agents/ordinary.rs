@@ -2070,10 +2070,16 @@ pub(super) fn snapshot_carries_office_family(snapshot: &AdmittedToolSnapshot<'_>
     })
 }
 
+/// The one `artifact` tool that acts through the Office host: bucket creation
+/// is the platform's bucket API under the claim's credential, which only the
+/// host carries (`extra_tools::create_new_bucket`).
+const ARTIFACT_CREATE_NEW_BUCKET: &str = "create_new_bucket";
+
 /// Whether a configured toolkit needs the Office host built for the run. The
 /// Office families and `imagegen` always do; `sharepoint` only when its
 /// selected tools include one that reads a document or an artifact, so a
-/// `get_lists`-only toolkit redeems nothing.
+/// `get_lists`-only toolkit redeems nothing; `artifact` only when it serves
+/// `create_new_bucket` (#3375).
 pub(crate) fn toolkit_needs_office_host(
     tool_type: &str,
     settings: Option<&serde_json::Map<String, serde_json::Value>>,
@@ -2088,6 +2094,22 @@ pub(crate) fn toolkit_needs_office_host(
                     .iter()
                     .filter_map(serde_json::Value::as_str)
                     .any(elitea_agent_runtime::toolkits::sharepoint_tool_uses_office_host)
+            }),
+        // #3375: the family's catalogue marks no tool as needing the file
+        // store (its reads and writes go through the claim's platform
+        // writer), so the fallback below never built the host and
+        // `create_new_bucket` answered as if the run had no bucket API. An
+        // empty selection serves every tool, this one included; a selection
+        // that leaves it out redeems nothing.
+        "artifact" => settings
+            .and_then(|settings| settings.get("selected_tools"))
+            .and_then(serde_json::Value::as_array)
+            .is_none_or(|selected| {
+                selected.is_empty()
+                    || selected
+                        .iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .any(|name| name.trim() == ARTIFACT_CREATE_NEW_BUCKET)
             }),
         // Review round 3: every family whose build serves file-store tools
         // only with the host (the tracker attachment tools, carrier's
@@ -2366,5 +2388,43 @@ mod office_host_need_tests {
         assert!(!carries(
             &json!([{"id": 3, "type": "github", "toolkit_name": "G", "settings": {}}])
         ));
+    }
+
+    fn artifact(selected: Option<&[&str]>) -> serde_json::Value {
+        let mut settings = json!({"bucket": "qa5"});
+        if let Some(selected) = selected {
+            settings["selected_tools"] = json!(selected);
+        }
+        json!({"id": 4, "type": "artifact", "toolkit_name": "Files", "settings": settings})
+    }
+
+    /// #3375: an Artifact-only agent that serves `create_new_bucket` builds
+    /// the Office host its bucket creation acts through. This is the decision
+    /// the ordinary assembly (and the pipeline's) takes from the frozen
+    /// snapshot; before, the family's catalogue said no tool needed it, the
+    /// host was never built, and the tool answered "no access to the
+    /// platform's bucket API" in a web chat.
+    #[test]
+    fn an_artifact_toolkit_serving_create_new_bucket_builds_the_office_host() {
+        // The journey's toolkit, and the product form's whole catalogue.
+        assert!(carries(&json!([artifact(Some(&[
+            "list_files",
+            "read_file",
+            "grep_file",
+            "get_file_metadata",
+            "create_new_bucket",
+            "edit_file",
+            "delete_file"
+        ]))])));
+        // An empty or absent selection serves every tool, this one included.
+        assert!(carries(&json!([artifact(Some(&[]))])));
+        assert!(carries(&json!([artifact(None)])));
+        // A selection without it redeems nothing.
+        assert!(!carries(&json!([artifact(Some(&[
+            "list_files",
+            "read_file",
+            "create_file",
+            "delete_file"
+        ]))])));
     }
 }
