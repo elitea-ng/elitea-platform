@@ -1,15 +1,15 @@
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { ThemeProvider } from '@mui/material/styles';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getListApplicationsQueryKey } from '@/shared/api/generated/applications/applications';
-import { getDeleteApplicationMockHandler } from '@/shared/api/generated/applications/applications.msw';
+import { useListApplications } from '@/shared/api/generated/applications/applications';
+import { getDeleteApplicationMockHandler, getListApplicationsMockHandler } from '@/shared/api/generated/applications/applications.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
@@ -28,7 +28,13 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-function renderButton(props: Partial<ComponentProps<typeof DeleteApplicationButton>> = {}, queryClient = createTestQueryClient()) {
+/** The Agents list of the same project, live beside the button. */
+function AgentList(): ReactNode {
+  useListApplications('proj-1', { limit: 20, offset: 0 });
+  return null;
+}
+
+function renderButton(props: Partial<ComponentProps<typeof DeleteApplicationButton>> = {}, queryClient = createTestQueryClient(), withList = false) {
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={queryClient}>
@@ -41,6 +47,7 @@ function renderButton(props: Partial<ComponentProps<typeof DeleteApplicationButt
             name="My Agent"
             {...props}
           />
+          {withList && <AgentList />}
         </ThemeProvider>
       </QueryClientProvider>
     ),
@@ -75,21 +82,29 @@ describe('DeleteApplicationButton', () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
   });
 
-  it("issue 3394: a successful delete marks the project's cached agent lists stale, so the list drops the agent", async () => {
-    server.use(getDeleteApplicationMockHandler());
-    const queryClient = createTestQueryClient();
-    const listKey = getListApplicationsQueryKey('proj-1', { limit: 20, offset: 0 });
-    queryClient.setQueryData(listKey, { data: { rows: [{ id: 42, name: 'My Agent' }], total: 1 }, status: 200 });
+  it("issue 3394: a successful delete refetches the project's agent list, so the list drops the agent", async () => {
+    let listReads = 0;
+    server.use(
+      getDeleteApplicationMockHandler(),
+      getListApplicationsMockHandler(() => {
+        listReads += 1;
+        return { rows: [], total: 0, page: 1, page_size: 20, total_pages: 0 };
+      }),
+    );
+    // Never stale on its own: only an invalidation makes the list read again.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     const onDeleted = vi.fn();
     const user = userEvent.setup();
-    renderButton({ onDeleted }, queryClient);
+    renderButton({ onDeleted }, queryClient, true);
 
+    await waitFor(() => expect(listReads).toBe(1));
     await user.click(await screen.findByRole('button', { name: 'delete entity' }));
     await user.type(screen.getByLabelText('Name'), 'My Agent');
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
-    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    // Before the fix the list kept its cached rows, the deleted agent among them.
+    await waitFor(() => expect(listReads).toBe(2));
   });
 
   it('calls onError when the delete request fails', async () => {

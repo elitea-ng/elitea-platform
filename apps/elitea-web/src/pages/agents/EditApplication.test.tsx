@@ -968,9 +968,13 @@ describe('leaving the editor', () => {
     const user = userEvent.setup();
     const { router } = renderAgentsRoute(withShell(<EditApplication />), '/agents/all/42', { projectId: '9' });
 
-    const description = await screen.findByTestId('agent-description-input');
-    await user.type(description, ' edited');
+    // Wait for the toolbar first: it renders once the detail has loaded, and the
+    // load resets the form, so an edit typed before it would be wiped and leave
+    // Discard disabled (issue 3396: disabled while clean).
+    await screen.findByTestId('discard-button');
+    await user.type(screen.getByTestId('agent-description-input'), ' edited');
     // Test ids and text, not role: see the next case for why role queries are too slow on this page.
+    await waitFor(() => expect(screen.getByTestId('discard-button')).toBeEnabled());
     await user.click(screen.getByTestId('discard-button'));
     // The bar's trigger and the dialog's confirm both read 'Discard': scope to the dialog.
     const question = await screen.findByText('Are you sure you want to discard changes?');
