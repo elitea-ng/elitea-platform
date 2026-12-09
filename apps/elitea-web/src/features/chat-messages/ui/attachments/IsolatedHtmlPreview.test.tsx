@@ -6,18 +6,17 @@ import type { Attachment } from '@/entities/attachment/model/types';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
-import { server } from '@/test/setup';
-
-import { HtmlPreviewModal } from './HtmlPreviewModal';
-import { IsolatedHtmlPreview } from './IsolatedHtmlPreview';
 import {
   HTML_PREVIEW_CSP,
   HTML_PREVIEW_SANDBOX,
+  IsolatedHtmlPreview,
   MAX_HTML_PREVIEW_BYTES,
   buildSandboxedHtmlSrcDoc,
-  isHtmlAttachment,
-  readDataUrlHtml,
-} from './htmlPreview.helpers';
+} from '@/shared/ui/IsolatedHtmlPreview';
+import { server } from '@/test/setup';
+
+import { HtmlPreviewModal } from './HtmlPreviewModal';
+import { isHtmlAttachment, readDataUrlHtml } from './htmlPreview.helpers';
 import { NormalAttachment } from './NormalAttachment';
 
 const globals = globalThis as unknown as Record<string, unknown>;
