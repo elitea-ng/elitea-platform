@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -23,11 +24,16 @@ import (
 // starts (the table as it was before 0336), and then applies 0336 itself: the
 // widening under its table lock and its cached-plan refresh of the trigger
 // and canonical-form functions. Every row is stored, the dropped counter and
-// Dropped() do not move, and the test logs whether PostgreSQL raised 0A000
-// (the recorder then resent the batch once) or re-planned silently.
+// Dropped() do not move. Whether PostgreSQL raised 0A000 (the recorder then
+// resent the batch once) or re-planned silently is logged: the first CI run
+// (2026-12-08) logged no 0A000, so this test proves the outcome, no loss and
+// no duplicate, and the resend itself is proven by postgres_retry_test.go.
+// Every call is bounded by one deadline, so a regression fails instead of
+// hanging the package.
 func TestABatchPreparedBeforeAColumnTypeChangeIsStored(t *testing.T) {
 	pool := newChainPool(t, 1)
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
 	other, err := pgxpool.NewWithConfig(ctx, pool.Config())
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +47,11 @@ func TestABatchPreparedBeforeAColumnTypeChangeIsStored(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	meter := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")
 	recorder := newPostgresRecorder(pool, slog.New(slog.DiscardHandler), newRowsDropped(meter))
-	t.Cleanup(func() { _ = recorder.Close(context.Background()) })
+	t.Cleanup(func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), time.Minute)
+		defer closeCancel()
+		_ = recorder.Close(closeCtx)
+	})
 
 	entity := func(id int64) *int64 { return &id }
 	recorder.Record(ctx, Event{EventType: EventTypeAPI, Action: "POST /before", EntityType: "user", EntityID: entity(1)})

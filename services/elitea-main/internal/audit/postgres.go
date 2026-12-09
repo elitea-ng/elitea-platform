@@ -102,6 +102,8 @@ const (
 	// dropReasonRetryFailed: the batch failed with a changed cached plan
 	// and its one resend failed too.
 	dropReasonRetryFailed = "retry_failed"
+	// dropReasonClosed: Record ran after Close, when no worker writes.
+	dropReasonClosed = "closed"
 )
 
 // sqlstateCachedPlanChanged is PostgreSQL's feature_not_supported, raised as
@@ -124,7 +126,7 @@ type batchSender interface {
 // recording, and Dropped() and the log keep counting.
 func newRowsDropped(meter metric.Meter) metric.Int64Counter {
 	counter, err := meter.Int64Counter(metricRowsDropped,
-		metric.WithDescription("Admin audit rows the background writer could not persist, by reason (queue_full, write_failed, retry_failed). Non-zero means the Audit Trail has holes."))
+		metric.WithDescription("Admin audit rows the background writer could not persist, by reason (queue_full, write_failed, retry_failed, closed). Non-zero means the Audit Trail has holes."))
 	if err != nil {
 		return nil
 	}
@@ -171,7 +173,11 @@ type PostgresRecorder struct {
 	rowsDropped metric.Int64Counter
 
 	queue chan item
-	done  chan struct{}
+	// done is closed by Close; stopped is closed by the worker when it has
+	// returned. Flush waits on stopped, so a Flush that races or follows the
+	// worker's exit returns instead of waiting for a barrier nobody reads.
+	done    chan struct{}
+	stopped chan struct{}
 
 	batchSize     int
 	flushInterval time.Duration
@@ -216,6 +222,7 @@ func newPostgresRecorder(pool batchSender, logger *slog.Logger, rowsDropped metr
 		rowsDropped:   rowsDropped,
 		queue:         make(chan item, defaultQueueSize),
 		done:          make(chan struct{}),
+		stopped:       make(chan struct{}),
 		batchSize:     defaultBatchSize,
 		flushInterval: defaultFlushInterval,
 		writeTimeout:  defaultWriteTimeout,
@@ -239,6 +246,15 @@ func (r *PostgresRecorder) Record(ctx context.Context, event Event) {
 	// The identity is taken here, on the caller's goroutine, because the span
 	// lives in the caller's context and the worker never sees it.
 	fillTraceIdentity(ctx, &event)
+	// After Close no worker reads the queue: the event is counted, not
+	// parked in a buffer where it would vanish without a count.
+	select {
+	case <-r.done:
+		r.drop(1, dropReasonClosed)
+		r.reportDrops("audit recorder closed", nil)
+		return
+	default:
+	}
 	select {
 	case r.queue <- item{event: &event}:
 	default:
@@ -253,26 +269,49 @@ func (r *PostgresRecorder) Flush(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
+	select {
+	case <-r.done:
+		return errRecorderClosed
+	default:
+	}
 	barrier := make(chan struct{})
 	select {
 	case r.queue <- item{barrier: barrier}:
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-r.done:
-		return errors.New("audit recorder is closed")
+		return errRecorderClosed
 	}
 	select {
 	case <-barrier:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	case <-r.stopped:
+		// The worker drained the queue on its way out: a barrier it reached
+		// is closed, one sent after it returned never will be.
+		select {
+		case <-barrier:
+			return nil
+		default:
+			return errRecorderClosed
+		}
 	}
 }
 
-// Close drains the queue and stops the worker. Safe to call more than once.
+// errRecorderClosed is Flush's answer once Close has run.
+var errRecorderClosed = errors.New("audit recorder is closed")
+
+// Close drains the queue and stops the worker. Safe to call more than once:
+// a later call returns nil at once, it never waits on a worker that is gone.
 func (r *PostgresRecorder) Close(ctx context.Context) error {
 	if r == nil {
 		return nil
+	}
+	select {
+	case <-r.done:
+		return nil
+	default:
 	}
 	err := r.Flush(ctx)
 	r.closeOnce.Do(func() { close(r.done) })
@@ -299,6 +338,7 @@ func (r *PostgresRecorder) drop(n int, reason string) {
 }
 
 func (r *PostgresRecorder) run() {
+	defer close(r.stopped)
 	ticker := time.NewTicker(r.flushInterval)
 	defer ticker.Stop()
 
@@ -311,6 +351,7 @@ func (r *PostgresRecorder) run() {
 	for {
 		select {
 		case <-r.done:
+			r.drain(&pending)
 			flush()
 			return
 		case queued := <-r.queue:
@@ -330,6 +371,30 @@ func (r *PostgresRecorder) run() {
 			if len(pending) > 0 {
 				flush()
 			}
+		}
+	}
+}
+
+// drain takes what is still queued when Close stops the worker: events are
+// written in batches, barriers are released after the events before them.
+// Nothing queued before the worker returns is left unwritten and uncounted.
+func (r *PostgresRecorder) drain(pending *[]Event) {
+	for {
+		select {
+		case queued := <-r.queue:
+			if queued.barrier != nil {
+				r.write(*pending)
+				*pending = (*pending)[:0]
+				close(queued.barrier)
+				continue
+			}
+			*pending = append(*pending, *queued.event)
+			if len(*pending) >= r.batchSize {
+				r.write(*pending)
+				*pending = (*pending)[:0]
+			}
+		default:
+			return
 		}
 	}
 }

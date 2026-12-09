@@ -5,7 +5,8 @@ in background batches. A row it could not store was counted only in memory
 and in a rate-limited log line. It is now also counted on elitea-main's
 metrics port (9464, `ELITEA_AUDIT_EXPORT_METRICS_ADDR`) as
 `elitea_audit_rows_dropped_total{reason}`, with `reason` one of `queue_full`,
-`write_failed` or `retry_failed`. The label carries the reason only, never row
+`write_failed`, `retry_failed` or `closed` (recorded after shutdown began;
+rows already queued at shutdown are written first). The label carries the reason only, never row
 content. A batch the database refuses with SQLSTATE `0A000` ("cached plan must
 not change result type", seen after a migration changes a column type while a
 replica keeps its connections) is sent once more and is stored when the second
