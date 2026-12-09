@@ -680,9 +680,10 @@ describe('Try on a skill listing (skills epic 2169)', () => {
 
     await userEvent.setup().click(await screen.findByTestId('marketplace-try-skill'));
     await waitFor(() => expect(calls).toHaveLength(2));
-    // The project's default model is the one participant, and nothing else (no toolkit, no internal tool): A1.3.
+    // The project's default model rides on the model responder, and nothing else (no toolkit, no internal tool): A1.3.
+    // Issue 3360: an `llm` participant is refused by Main, so the model is the `dummy` participant's settings.
     expect(calls[0]?.body).toMatchObject({
-      participants: [{ entity_name: 'llm', entity_meta: { model_name: 'gpt-main' }, entity_settings: { model_project_id: 1 } }],
+      participants: [{ entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: { model_name: 'gpt-main', model_project_id: 1 } } }],
       meta: { origin: 'skill_try' },
     });
     expect(calls[1]?.url).toMatch(/conversation_skills\/prompt_lib\/[^/]+\/55$/);
@@ -691,12 +692,24 @@ describe('Try on a skill listing (skills epic 2169)', () => {
   });
 });
 
-describe('Try on a skill listing when the project has no model', () => {
+describe('Try on a skill listing when the project has no model (issue 3360)', () => {
   afterEach(() => {
     resetGeneratedClient();
   });
 
-  it('still opens the chat, without a participant, when the model catalogue cannot be read', async () => {
+  // Issue 3360: a Try used to open a conversation with no model, whose first message was then refused.
+  it.each([
+    {
+      reason: 'the model catalogue cannot be read',
+      models: () => HttpResponse.json({ error: 'down' }, { status: 500 }),
+      message: /The chat could not be started\. Try again\./,
+    },
+    {
+      reason: 'the project has no model',
+      models: () => HttpResponse.json({ items: [], default_model_name: '' }),
+      message: /No model is available in this project/,
+    },
+  ])('creates no conversation and says why when $reason', async ({ models, message }) => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const bodies: unknown[] = [];
     mockListing(
@@ -707,12 +720,11 @@ describe('Try on a skill listing when the project has no model', () => {
       ['models.applications.fork.post'],
     );
     server.use(
-      http.get('/api/v2/configurations/models/:projectId', () => HttpResponse.json({ error: 'down' }, { status: 500 })),
+      http.get('/api/v2/configurations/models/:projectId', models),
       http.post('/api/v2/elitea_core/conversations/prompt_lib/:projectId', async ({ request }) => {
         bodies.push(await request.json());
         return HttpResponse.json({ id: 57 }, { status: 201 });
       }),
-      http.post('/api/v2/elitea_core/conversation_skills/prompt_lib/:projectId/:conversationId', () => HttpResponse.json({}, { status: 201 })),
       http.get('/api/v2/elitea_core/public_skill/prompt_lib/41', () =>
         HttpResponse.json({ id: 41, name: 'PR Reviewer', description: 'd', versions: [], version_details: null }),
       ),
@@ -720,9 +732,9 @@ describe('Try on a skill listing when the project has no model', () => {
     mount('/marketplace/skills/7');
 
     await userEvent.setup().click(await screen.findByTestId('marketplace-try-skill'));
-    await waitFor(() => expect(bodies).toHaveLength(1));
-    expect(bodies[0]).toMatchObject({ participants: [] });
-    expect(await screen.findByTestId('chat-page')).toBeInTheDocument();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(bodies).toEqual([]);
+    expect(screen.queryByTestId('chat-page')).not.toBeInTheDocument();
   });
 });
 
@@ -876,6 +888,7 @@ describe('Try on a skill listing that was yanked meanwhile', () => {
   it('removes the empty conversation when the pin is refused, instead of leaving it behind', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const deleted: string[] = [];
+    server.use(http.get('/api/v2/configurations/models/:projectId', () => HttpResponse.json({ items: [{ name: 'gpt-main', project_id: 1, default: true }] })));
     mockListing(
       detailOf({
         listing: { ...LISTING, id: '7', kind: 'skill', entity_id: '41', name: 'PR Reviewer' },

@@ -14,10 +14,10 @@
  * existing-entity picker.
  */
 import { expect, test } from '@playwright/test';
-import type { APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
-import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteAgent, deleteConversation, readCallerIdentity } from '../../fixtures/api';
+import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, createConversation, deleteAgent, deleteConversation, fillComposer, readCallerIdentity } from '../../fixtures/api';
 
 function uniqueName(tag: string): string {
   return `${AUTOTEST_PREFIX}${tag}-${Date.now()}`;
@@ -26,6 +26,7 @@ function uniqueName(tag: string): string {
 const CONVERSATION_PATH = `/elitea_core/conversation/prompt_lib/${DEFAULT_PROJECT_ID}`;
 
 interface ParticipantRow {
+  readonly id?: string | number;
   readonly entity_name?: string;
   readonly entity_meta?: { readonly id?: string | number };
 }
@@ -113,6 +114,95 @@ test('creating an agent from the "+" menu attaches it to the conversation the cl
     expect(attached.filter((participant) => participant.entity_name !== 'application')).toEqual(baseline);
   } finally {
     await deleteConversation(page.request, conversationId);
+    if (createdAgentId !== undefined) await deleteAgent(page.request, createdAgentId);
+  }
+});
+
+/** "+" > Agents > Create new, then save a new agent named `agentName` in the inline editor. */
+async function createAgentFromPlusMenu(page: Page, agentName: string): Promise<void> {
+  const plus = page.getByTestId('plus-menu-button');
+  await expect(plus).toBeEnabled({ timeout: 20_000 });
+  await plus.click();
+  await page.getByTestId('plus-menu-agents').click();
+  await page.getByTestId('plus-submenu-create-new').click();
+  const nameInput = page.getByTestId('agent-name-input');
+  await expect(nameInput).toBeVisible({ timeout: 15_000 });
+  await nameInput.fill(agentName);
+  await page.getByTestId('agent-description-input').fill(`${AUTOTEST_PREFIX}created from the chat composer`);
+  const saveButton = page.getByTestId('agent-save-button');
+  await expect(saveButton).toBeEnabled({ timeout: 10_000 });
+  await saveButton.click();
+}
+
+const START_RE = /\/elitea_core\/messages\/prompt_lib\/\d+\/[0-9a-f-]+/;
+
+test('issue 3361: the agent created from the "+" menu becomes the active participant, and the next message goes to it', async ({ page }) => {
+  const conversationId = await createConversation(page.request, uniqueName('cc-active'));
+  const agentName = uniqueName('cc-act');
+  let createdAgentId: string | undefined;
+  try {
+    await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
+    await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 20_000 });
+    await createAgentFromPlusMenu(page, agentName);
+
+    let agentRow: ParticipantRow | undefined;
+    await expect
+      .poll(async () => {
+        agentRow = (await readParticipants(page.request, conversationId)).find((participant) => participant.entity_name === 'application');
+        return agentRow?.id !== undefined;
+      }, { timeout: 20_000, message: 'the created agent must be attached' })
+      .toBe(true);
+    createdAgentId = await findCreatedAgentId(page.request, agentName);
+
+    // The composer's agent panel only shows for an active agent participant.
+    await expect(page.getByTestId('chat-agent-editor-llm-settings-button')).toBeVisible({ timeout: 15_000 });
+
+    // The next turn is addressed to the new agent's participant row. The start is not let through: this journey
+    // checks the target, not a model reply.
+    let startBody: { participant_id?: number } | undefined;
+    await page.route(START_RE, async (route) => {
+      if (route.request().method() !== 'POST') {
+        await route.continue();
+        return;
+      }
+      startBody = route.request().postDataJSON() as { participant_id?: number };
+      await route.abort();
+    });
+    const sendButton = await fillComposer(page, 'hello new agent');
+    await sendButton.click();
+    await expect.poll(() => startBody?.participant_id, { timeout: 15_000 }).toBe(Number(agentRow?.id));
+  } finally {
+    await deleteConversation(page.request, conversationId);
+    if (createdAgentId !== undefined) await deleteAgent(page.request, createdAgentId);
+  }
+});
+
+test('issue 3395: an agent created from a new, unsent chat is attached to the conversation that chat becomes', async ({ page }) => {
+  const agentName = uniqueName('cc-draft');
+  let conversationId: string | undefined;
+  let createdAgentId: string | undefined;
+  try {
+    await page.goto(`${BASE_URL}/app/chat`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 20_000 });
+    await createAgentFromPlusMenu(page, agentName);
+
+    // The draft chat becomes a real conversation, once, with the created agent on it.
+    await expect(page).toHaveURL(/\/app\/chat\/[^/?#]+/, { timeout: 20_000 });
+    conversationId = /\/app\/chat\/([^/?#]+)/.exec(page.url())?.[1];
+    expect(conversationId).toBeDefined();
+    createdAgentId = await findCreatedAgentId(page.request, agentName);
+    expect(createdAgentId, 'the created agent must be findable server-side by name').toBeDefined();
+    await expect
+      .poll(async () => (await readParticipants(page.request, String(conversationId)))
+        .filter((participant) => participant.entity_name === 'application')
+        .map((participant) => String(participant.entity_meta?.id)), {
+        timeout: 20_000,
+        message: 'an agent created from a draft chat must be attached to the conversation the chat becomes',
+      })
+      .toEqual([String(createdAgentId)]);
+    await expect(page.getByTestId('chat-agent-editor-llm-settings-button')).toBeVisible({ timeout: 15_000 });
+  } finally {
+    if (conversationId !== undefined) await deleteConversation(page.request, conversationId);
     if (createdAgentId !== undefined) await deleteAgent(page.request, createdAgentId);
   }
 });

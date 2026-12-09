@@ -202,7 +202,7 @@ test('unified internal_mcp toggle replaces legacy builder toggles and preserves 
   await expect(rowFor('project_context_builder')).toHaveCount(0);
 
   const unifiedToggle = unifiedMcp.locator('input[type="checkbox"]');
-  await expect(unifiedToggle, 'Elitea MCP Tools must be disabled by default').not.toBeChecked();
+  await expect(unifiedToggle, 'Agent & Pipeline Builder must be disabled by default').not.toBeChecked();
 
   await unifiedToggle.click();
   await expect
@@ -230,3 +230,38 @@ test('unified internal_mcp toggle replaces legacy builder toggles and preserves 
 
   await deleteConversation(page.request, conversationId);
 });
+
+/* Issue 3362: a module this deployment cannot run (`/runtime_capabilities` reports it false: no image model, no
+   code sandbox, not on this worker) is shown off and disabled, with the reason, and a click does not switch it on.
+   The rows used to drop that answer, so Image creation could be switched on with no image model. */
+test('a module the deployment cannot run is shown disabled with the reason, and cannot be switched on', async ({ page }) => {
+  const capabilities = await page.request.get(`${API_BASE}/elitea_core/runtime_capabilities`);
+  expect(capabilities.status()).toBe(200);
+  const body = (await capabilities.json()) as { internal_tools?: Record<string, boolean> };
+  const offeredInChat = new Set<string>([...UNGATED_TOOLS, ...GATED_TOOLS]);
+  const unavailable = Object.entries(body.internal_tools ?? {})
+    .filter(([name, available]) => !available && offeredInChat.has(name))
+    .map(([name]) => name);
+  test.skip(unavailable.length === 0, 'this deployment runs every chat module');
+
+  const conversationId = await createConversation(page.request, `${AUTOTEST_PREFIX}modules-off${SUFFIX}-${Date.now()}`);
+  try {
+    await page.goto(`${BASE_URL}/app/chat/${conversationId}`);
+    await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 20_000 });
+    await openModules(page);
+    for (const name of unavailable) {
+      const row = page.locator(`[data-testid="plus-submenu-item"][data-item-key="${name}"]`);
+      if ((await row.count()) === 0) continue; // a gated module the chat does not offer here
+      await expect(row, `${name} must be disabled`).toHaveAttribute('aria-disabled', 'true');
+      const toggle = row.locator('input[type="checkbox"]');
+      await expect(toggle).toBeDisabled();
+      await expect(toggle).not.toBeChecked();
+      await toggle.click({ force: true });
+    }
+    // Nothing was switched on.
+    expect(await readInternalTools(page.request, conversationId)).toEqual([]);
+  } finally {
+    await deleteConversation(page.request, conversationId);
+  }
+});
+

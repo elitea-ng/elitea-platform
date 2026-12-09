@@ -1,0 +1,19 @@
+# Recorded scrape of the LLM gateway's GET /metrics, the families the dashboards read. Each family
+# must be one the gateway serves (a Name: or Metric... constant in services/elitea-llm-gateway,
+# checked by scripts/ci/dashboard-queries.mjs). A counter's value is its increase per minute in the
+# series the query test builds; a gauge keeps its value.
+# TYPE gateway_first_token_seconds histogram
+gateway_first_token_seconds_bucket{provider="other",le="0.1"} 0
+gateway_first_token_seconds_bucket{provider="other",le="0.25"} 0
+gateway_first_token_seconds_bucket{provider="other",le="0.5"} 8
+gateway_first_token_seconds_bucket{provider="other",le="1"} 24
+gateway_first_token_seconds_bucket{provider="other",le="2"} 36
+gateway_first_token_seconds_bucket{provider="other",le="3"} 36
+gateway_first_token_seconds_bucket{provider="other",le="5"} 40
+gateway_first_token_seconds_bucket{provider="other",le="10"} 40
+gateway_first_token_seconds_bucket{provider="other",le="20"} 40
+gateway_first_token_seconds_bucket{provider="other",le="30"} 40
+gateway_first_token_seconds_bucket{provider="other",le="60"} 40
+gateway_first_token_seconds_bucket{provider="other",le="+Inf"} 40
+gateway_first_token_seconds_sum{provider="other"} 16.0
+gateway_first_token_seconds_count{provider="other"} 40

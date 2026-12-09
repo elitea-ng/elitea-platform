@@ -46,6 +46,7 @@ const ADMITTED = { document: {}, parseFailed: false, issues: [], hasGraph: true,
 
 const liveGraph: PipelineGraphDraft = {
   instructions: 'entry_point: LLM_9\nnodes:\n  - id: LLM_9\n    type: llm\n',
+  baseInstructions: 'entry_point: LLM_1\nnodes: []\n',
   admission: ADMITTED,
   pipelineSettings: {
     nodes: [{ id: 'LLM_9', position: { x: 120, y: 240 } }],

@@ -1,6 +1,6 @@
 ---
 title: "Day-2 operations"
-description: "Upgrades, changing SECRETS_MASTER_KEY, scaling, backups, the CI/CD publish pipeline, security posture, security signal keys and their bootstrap Job, signals on the audit export, and administrative roles from the command line."
+description: "Upgrades, changing SECRETS_MASTER_KEY, scaling, Grafana dashboards, availability and latency alerts, backups, the CI/CD publish pipeline, security posture, security signal keys and their bootstrap Job, signals on the audit export, and administrative roles from the command line."
 ---
 
 Running the platform after install: upgrading it safely, changing its master key, scaling its four independently-scaled components, and where to look when something breaks.
@@ -64,9 +64,22 @@ KEDA's scaler reads `/jsz` on the bundled NATS's headless service, port 8222 (pl
 The agent worker's own replica count stays correct at `>1` — the database enforces one active claim per execution regardless (`execution_claims_active_idx` is unique on `(execution_id, generation)` while a claim is live) — but scaling out is not free capacity by default. Measure the command bus durable's delivery rate before raising it or turning KEDA on; a long `cooldownSeconds` (300s default) is deliberate, because an in-flight agent execution can run for minutes and a short cooldown turns every quiet moment into a round of terminations.
 </Note>
 
+## Grafana dashboards
+
+The chart ships Grafana dashboards as ConfigMaps labelled `grafana_dashboard: "1"`. A Grafana **dashboard sidecar** (for example the `sidecar.dashboards` of the Grafana Helm chart, or of kube-prometheus-stack) picks them up by that label; the chart never installs Grafana. Without a sidecar nothing reads the ConfigMaps, so they are **off by default**. They need no Prometheus Operator API. Each dashboard has a `datasource` variable (pick your Prometheus) and a `namespace` regex variable. The panels select on the target labels the Prometheus Operator adds (`namespace`, and `container="elitea-main"` for elitea-main's HTTP panels, because other Go servers export the same families); a Prometheus that scrapes without those labels shows those panels empty.
+
+| Dashboard | File | Switch | What it charts |
+| --- | --- | --- | --- |
+| Platform overview | `platform-overview.json` | `monitoring.dashboards.enabled` | elitea-main's API availability (share of requests not answered 5xx), requests by status and latency (p50, p95, p99; event streams, model calls and MCP sessions left out), sign-in refusals (`access.authn_failed`, `access.authn_throttled` from the security signal counter), chat time to first token from the LLM gateway (p50, p95), and agent run outcomes from the worker. |
+| Agent runs, errors, tool calls and spend | `agent-runs.json` | `main.grafanaDashboard.enabled` | See [Agent runs dashboard](#agent-runs-dashboard). |
+
+Turn the dashboard set on with `monitoring.dashboards.enabled: true`. Each dashboard is one ConfigMap, `elitea-dashboard-<name>`, holding the JSON file exactly as it is in `deploy/helm/elitea/files/dashboards/`. Leave one out with `monitoring.dashboards.select.<name>: false` (for example `select: {platform-overview: false}`); a dashboard that `select` does not name ships. `monitoring.dashboards.labels` adds labels (for example the one your sidecar's label selector needs) and `monitoring.dashboards.annotations` adds annotations (for example `grafana_folder: Elitea` for a sidecar with `folderAnnotation` set).
+
+A panel charts only what a service exports: a panel over a series nothing scrapes is empty, not an error. Where no series exists, the panel is left out and the dashboard description says so: there is no series for successful sign-ins, only for refusals. CI evaluates every panel query against recorded scrapes of the services and fails on a metric no service exports or a query that returns nothing.
+
 ## Agent runs dashboard
 
-The chart ships a Grafana dashboard of agent runs, errors, tool calls and spend. Turn it on with `main.grafanaDashboard.enabled: true`; it is rendered as a ConfigMap labelled `grafana_dashboard: "1"` for the Grafana sidecar (`main.grafanaDashboard.labels` and `.annotations` adjust the labels and folder).
+The chart ships a Grafana dashboard of agent runs, errors, tool calls and spend. Turn it on with `main.grafanaDashboard.enabled: true` (it keeps its own switch, separate from `monitoring.dashboards`); it is rendered as a ConfigMap labelled `grafana_dashboard: "1"` for the Grafana sidecar (`main.grafanaDashboard.labels` and `.annotations` adjust the labels and folder).
 
 - **Prometheus panels** (`datasource` variable): audit export delivery, backlog, lag and dead letters by stream, concurrent LLM streams, gateway refusals, and budget enforcement health. They are platform-wide: no Elitea metric carries an agent label, because an agent id is unbounded cardinality.
 - **Per-agent panels** (`pgdatasource` variable): runs, model calls, tool calls, retrievals and errors per agent, tool calls per agent and tool, and billed spend per agent. They read the run step records and the billing ledger through a PostgreSQL data source. Give that data source a read-only role with `SELECT` on `elitea_runtime.run_step_heads`, `elitea_runtime.run_steps` and `gateway.llm_usage_events` only.
@@ -86,6 +99,26 @@ elitea-main serves the runtime safety metrics on its metrics port (`ELITEA_AUDIT
 | `EliteaAgentBreakerPassFailing` | warning |
 
 Turn them off with `main.safetyAlerts.podMonitor.enabled` and `main.safetyAlerts.prometheusRule.enabled`; add the labels your Prometheus selects with `.labels`. `main.safetyAlerts.prometheusRule.activeFor` (default `30m`) sets how long a non-platform suspension stays active before it alerts. Without the Prometheus Operator, scrape the port with your own monitoring and copy the rules from `deploy/helm/elitea/templates/main/safety-monitoring.yaml`. Route the alerts to your on-call: Elitea does not page a person. See [Agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker).
+
+## Availability and latency alerts
+
+Wherever the Prometheus Operator API is available and the monitoring switch is on, the chart renders the PrometheusRule `elitea-availability-alerts` (`monitoring.alerts`, on by default) with the operational alerts: `EliteaApiAvailabilityBurn` and `EliteaApiDown` (critical), `EliteaApiLatencyBurn`, `EliteaRunFailureRate`, `EliteaCommandQueuePending`, `EliteaCommandQueueWait`, `EliteaProviderErrorRate`, `EliteaGatewayServerErrors` and, only with `monitoring.alerts.certificateExpiry.enabled: true`, `EliteaCertificateExpiringSoon` (all warning). Each rule renders only while its source is scraped: elitea-main's metrics port for the API rules, the worker's for run failures and the queue wait, the NATS exporter for pending commands, the LLM gateway for provider errors. The certificate rule reads cert-manager's controller metrics, which this chart does not scrape; scrape them first.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `monitoring.alerts.enabled` | `true` | All of the rules. |
+| `monitoring.alerts.labels` | `{}` | Labels on the PrometheusRule (your rule selector). |
+| `monitoring.alerts.runbookUrl` | `""` | The runbook page; empty is `global.publicUrl` + `/docs/deployment/operations-alerts-runbook/`. |
+| `monitoring.alerts.availability` | objective `0.995`, burnRate `14.4`, longWindow `1h`, shortWindow `5m` | Fires when the 5xx share is above `burnRate × (1 − objective)` in both windows. With it, `EliteaApiDown` fires when no elitea-main metrics target is up for 5 minutes. |
+| `monitoring.alerts.latency` | objective `0.99`, thresholdSeconds `1`, burnRate `14.4`, longWindow `1h`, shortWindow `5m`, excludeRoutes `.*/(([a-z0-9]+_)*(events\|stream\|sse\|predict)(_[a-z0-9]+)*\|mcp)(/.*)?` | Fires when the share slower than `thresholdSeconds` (a bucket bound of the duration histogram) is above `burnRate × (1 − objective)` in both windows. `excludeRoutes` is matched against the whole route pattern; the default leaves out whole path segments (`events`, `*_stream`, `predict*`, `mcp`), so a route such as `assets` or `marketplace_upstream` still counts. |
+| `monitoring.alerts.runFailures` | ratio `0.2`, minRuns `10`, window `15m` | Failed and timed-out runs. |
+| `monitoring.alerts.queueLag` | pendingMessages `100`, waitSeconds `60`, window `10m`, for `10m`, exporterScrapedExternally `false` | Commands no worker took; the p95 wait to claim. |
+| `monitoring.alerts.providerErrors` | ratio `0.2`, minRequests `20`, window `10m` | Per provider, and the gateway's 5xx share of inference requests. |
+| `monitoring.alerts.certificateExpiry` | enabled `false`, days `7`, matchers `""` | Certificates that expire soon; `matchers` keeps the rule to yours (`namespace="elitea"`). |
+
+The API rules read only elitea-main's own series: they select `container="elitea-main"` in the release namespace, the target labels the Prometheus Operator adds to a PodMonitor's samples, because the scheduler and the sub-app host export the same `http_server_*` families. Numbers in these values are checked as numbers and rendered in decimal (`1000000`, not `1e+06`).
+
+Each alert has the labels `severity` and `component` only (plus the provider, the stream or the certificate it is about) and a `runbook_url` into the [Operations alerts runbook](/deployment/operations-alerts-runbook), which says what each one means and what to do.
 
 ## Break-glass metrics
 
@@ -113,6 +146,7 @@ The same metrics port serves six security-signal metrics, also when the audit ex
 | `elitea_security_signals_author_claim_refused_total{reason}` | counter | Prompt-attack signals whose author claim Elitea did not verify against its own records, by `reason`: `not_author` (the record names another person) and `unverifiable` (no record, an unknown record, a kind with no author record, a failed read, or a reconciled row, which keeps no record); each is stored as an injection that names no author. `mark_missing` counts an injection whose record names the reading person as its author although the envelope carried no mark; it is counted only, the type is kept. A steady `not_author` means a worker marks parts that Elitea did not mark (see [Author marks](/admin/enterprise-controls/content-controls#author-marks)). `unverifiable` also moves, with no fault of the worker, for each self-supplied jailbreak that reconcile rebuilt after the stream lost it (compare with `elitea_security_signals_reconciled_total`) and for content deleted before its signal was stored. |
 | `elitea_security_signals_reconciled_total` | counter | Signals the reconcile routine rebuilt from the gateway's tables because the stream did not deliver them: each new to the ledger, counted once after its commit (see [Reconciled security signals](#reconciled-security-signals)). |
 | `elitea_security_signal_contact_mail_total{outcome,type}` | counter | Security contact mails of floor-type signals (`main.securitySignals.securityContact`), by `outcome` (`sent`; `failed`, retried; `abandoned` after the last attempt; `not_queued`, the signal stored without a mail) and signal `type`. See [Changes between two starts and the security contact](/admin/enterprise-controls/audit-evidence-and-retention#changes-between-two-starts-and-the-security-contact). |
+| `elitea_security_signal_notification_email_failures_total{outcome}` | counter | Immediate e-mails of notification routes that failed to send, by `outcome` (`retried`, sent again later; `failed`, after the last of 5 attempts). It carries no route, recipient, project or signal label. See [Immediate e-mail](/admin/enterprise-controls/security-signals#immediate-e-mail). |
 
 What the signal counter does not count: a duplicate (an event id stored already, counted the first time), a rejection (on the dropped counter), and the summary row the window sweeper writes when a coalescing window closes. A summary stands for signals that were each counted when they were folded, so counting it would count them twice.
 
@@ -526,4 +560,4 @@ Other fields are specific to the event (`event`, `code`, `action`, `retryable`, 
 
 Operator-facing infrastructure checks (`/healthz`, `/readyz`, the application-level Health tab, common agent/pipeline/toolkit errors) live on one page: see [Troubleshooting](/support/troubleshooting). This page covers the deployment mechanics around those checks; that one covers what each check actually reports.
 
-{/* source: services/elitea-main/cmd/elitea-key-bootstrap (key bootstrap tool), deploy/helm/elitea/templates/securitySignals (key bootstrap Job, key mounts), services/elitea-main/internal/auditexport/signals_switch.go (per-sink signal switch), services/elitea-llm-gateway/internal/signalkeys (gateway keys, gateway_signal_key_state); deploy/README.md:920-976 (SECRETS_MASTER_KEY three states, rewrap script), deploy/README.md:163-231 (hook ordering, migration abort behaviour); deploy/helm/elitea/values.yaml:80-136 (connection budget/reservedConnections), 1567-1573, 1702-1712, 2452-2532 (main/web/gateway HPAs), 2896-3070 (worker.implementation, KEDA autoscaling); .github/workflows/publish.yml:1-20, 155-177, 361-431, 718-934 (release pipeline, scan-then-sign, chart packaging); .github/workflows/helm-install-smoke.yml:1-70 (what the smoke job proves); deploy/README.md:632-679 (runtime material init container), deploy/README.md:106-111 (runtime-session-init recovery) */}
+{/* source: services/elitea-main/cmd/elitea-key-bootstrap (key bootstrap tool), deploy/helm/elitea/templates/securitySignals (key bootstrap Job, key mounts), services/elitea-main/internal/auditexport/signals_switch.go (per-sink signal switch), services/elitea-llm-gateway/internal/signalkeys (gateway keys, gateway_signal_key_state); deploy/README.md:920-976 (SECRETS_MASTER_KEY three states, rewrap script), deploy/README.md:163-231 (hook ordering, migration abort behaviour); deploy/helm/elitea/values.yaml:290-398 (connection budget/reservedConnections), 5292-5298, 5447-5452, 6364-6399 (main/web/gateway HPAs), 8008-8010 (worker.implementation removed), 8110-8150 (worker KEDA autoscaling); .github/workflows/publish.yml:1-20, 155-177, 361-431, 718-934 (release pipeline, scan-then-sign, chart packaging); .github/workflows/helm-install-smoke.yml:1-70 (what the smoke job proves); deploy/README.md:632-679 (runtime material init container), deploy/README.md:106-111 (runtime-session-init recovery) */}

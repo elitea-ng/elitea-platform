@@ -10,18 +10,18 @@ package agentexecution
 type StartRefusal string
 
 const (
-	RefusalConversationMissing    StartRefusal = "conversation_missing"
-	RefusalCallerNotParticipant   StartRefusal = "caller_not_participant"
-	RefusalAgentNotInConversation StartRefusal = "agent_not_in_conversation"
-	RefusalParticipantNotAgent    StartRefusal = "participant_not_agent"
-	RefusalForeignProject         StartRefusal = "foreign_project"
-	RefusalVersionMissing         StartRefusal = "version_missing"
-	RefusalConversationTools      StartRefusal = "conversation_internal_tools"
-	RefusalAgentTools             StartRefusal = "agent_internal_tools"
-	RefusalConversationSummarized StartRefusal = "conversation_summarized"
-	RefusalToolkitParticipant     StartRefusal = "toolkit_participant"
-	RefusalAnswerInProgress       StartRefusal = "answer_in_progress"
-	RefusalContextMessage         StartRefusal = "context_message"
+	RefusalConversationMissing     StartRefusal = "conversation_missing"
+	RefusalCallerNotParticipant    StartRefusal = "caller_not_participant"
+	RefusalAgentNotInConversation  StartRefusal = "agent_not_in_conversation"
+	RefusalParticipantNotAgent     StartRefusal = "participant_not_agent"
+	RefusalForeignProject          StartRefusal = "foreign_project"
+	RefusalVersionMissing          StartRefusal = "version_missing"
+	RefusalConversationTools       StartRefusal = "conversation_internal_tools"
+	RefusalAgentTools              StartRefusal = "agent_internal_tools"
+	RefusalConversationSummarized  StartRefusal = "conversation_summarized"
+	RefusalToolkitParticipant      StartRefusal = "toolkit_participant"
+	RefusalAnswerInProgress        StartRefusal = "answer_in_progress"
+	RefusalContextMessage          StartRefusal = "context_message"
 	RefusalNoTurnRow               StartRefusal = "no_turn_row"
 	RefusalModelUnavailable        StartRefusal = "model_unavailable"
 	RefusalInvalidLLMSettings      StartRefusal = "invalid_llm_settings"
@@ -35,6 +35,10 @@ const (
 	RefusalContinuationMismatch    StartRefusal = "continuation_model_mismatch"
 	RefusalToolkitInvalid          StartRefusal = "toolkit_invalid"
 	RefusalNestedAgentInvalid      StartRefusal = "nested_agent_invalid"
+	// RefusalModelParticipant: a model joined as an `llm` participant
+	// (issue 3360, a "Try it" chat created before the fix). A model answers
+	// through the conversation's model responder, never as a participant.
+	RefusalModelParticipant StartRefusal = "model_participant"
 )
 
 // startRefusalSentences maps each code to the fixed sentence the sender reads.
@@ -65,6 +69,7 @@ var startRefusalSentences = map[StartRefusal]string{
 	RefusalContinuationMismatch:    "the paused turn's model or execution state does not match its original checkpoint",
 	RefusalToolkitInvalid:          "a toolkit participant in this conversation is missing or belongs to another project",
 	RefusalNestedAgentInvalid:      "an agent participant in this conversation is missing, belongs to another project, or has an unsupported configuration",
+	RefusalModelParticipant:        "this conversation was started with a model as a participant, which cannot answer here; start a new chat and pick the model in the composer",
 }
 
 // UnsupportedStartRefused raises an unsupported start the sender is told the

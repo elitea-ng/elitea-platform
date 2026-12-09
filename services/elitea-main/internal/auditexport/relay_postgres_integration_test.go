@@ -244,8 +244,15 @@ func newRelay(t *testing.T, pool *pgxpool.Pool, sink Sink, tweak func(*AuditEven
 // only rows whose transaction is older than every running one, and a test
 // database shares its cluster with other tests' transactions, so a row may
 // wait a moment.
+//
+// It serves a relay with one sink only: the count is summed over the sinks,
+// so with two it can return while one sink has everything and the other
+// nothing. Use drainEach there.
 func drainUntil(t *testing.T, relay *AuditEventsRelay, want int) int {
 	t.Helper()
+	if n := len(relay.cfg.Sinks); n > 1 {
+		t.Fatalf("drainUntil sums what a pass settled over the sinks; use drainEach for a relay with %d sinks", n)
+	}
 	deadline := time.Now().Add(20 * time.Second)
 	total := 0
 	for {
@@ -256,6 +263,54 @@ func drainUntil(t *testing.T, relay *AuditEventsRelay, want int) int {
 		total += n
 		if total >= want || time.Now().After(deadline) {
 			return total
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// recordSink is a test sink that counts the audit records it received.
+type recordSink interface {
+	Name() string
+	records() int
+}
+
+// records counts the delivered events. The tests that drain a flakySink
+// with drainEach sign no chain, so no link is among them.
+func (f *flakySink) records() int { return len(f.refs()) }
+
+// drainEach drains until EVERY sink has received want more audit records
+// than it held at the call, and fails if they do not arrive in time.
+//
+// Each sink reads from its own position, and a row becomes readable only
+// once no older transaction runs anywhere in the cluster (other packages'
+// tests share it). That can change between two sinks' reads of one pass, so
+// one sink may get a row a pass later than the other; a count summed over
+// the sinks (drainUntil) cannot tell.
+func drainEach(t *testing.T, relay *AuditEventsRelay, sinks []recordSink, want int) {
+	t.Helper()
+	start := make([]int, len(sinks))
+	for i, s := range sinks {
+		start[i] = s.records()
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if _, err := relay.Drain(context.Background()); err != nil {
+			t.Fatalf("drain: %v", err)
+		}
+		done := true
+		for i, s := range sinks {
+			if s.records()-start[i] < want {
+				done = false
+			}
+		}
+		if done {
+			return
+		}
+		if time.Now().After(deadline) {
+			for i, s := range sinks {
+				t.Logf("sink %s received %d of %d records", s.Name(), s.records()-start[i], want)
+			}
+			t.Fatalf("the records did not reach every sink")
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

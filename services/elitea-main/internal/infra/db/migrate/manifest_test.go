@@ -1661,7 +1661,25 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 354: shared/0354_model_reasoning_defaults_gpt6.sql, seeds
 	// elitea_runtime.model_reasoning_defaults for gpt-6-chat (fixed_off),
 	// gpt-6 (effort), and dotted-prefix gpt-5.1+ aliases (effort).
-	require.EqualValues(t, 354, Head(shared))
+	//
+	// 355: held by open PR #3418; 356 and 357 are unclaimed.
+	//
+	// 358: shared/0358_security_signal_email_deliveries.sql, the e-mail
+	// channel's states (pending, sending, failed), attempts, next attempt,
+	// lease, suppression reason and payload on
+	// security_signal_notification_deliveries, and the partial index of the
+	// due e-mails (issue 2672, ADR-0058 E5.6c). No permission.
+	//
+	// 359: held by open PR #3411 (gateway.llm_request_logs.trace_id); 360
+	// is unclaimed.
+	//
+	// 361: shared/0361_security_signal_reviews.sql, the table
+	// elitea_runtime.security_signal_reviews (the triage history of a
+	// signal: state, reason code, a bounded note, the action taken and the
+	// reviewer as a user id cleared to a subject surrogate on erasure;
+	// issue 2407, ADR-0058 E5.5a). No permission: security.signals.review is
+	// shared 0327's.
+	require.EqualValues(t, 361, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
