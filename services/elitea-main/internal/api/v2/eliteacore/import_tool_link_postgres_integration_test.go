@@ -53,8 +53,10 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -189,9 +191,12 @@ FROM p_1.entity_tool_mapping`).
 	if rowEntityID != appID {
 		t.Errorf("link entity_id = %d, want the owning application %d", rowEntityID, appID)
 	}
-	if rowEntityType != "application" {
-		t.Errorf("link entity_type = %q, want %q", rowEntityType, "application")
+	// The run reads only `agent` rows (#3349). The import wrote
+	// `application`, and an imported agent ran without its toolkits.
+	if rowEntityType != "agent" {
+		t.Errorf("link entity_type = %q, want %q", rowEntityType, "agent")
 	}
+	assertImportedToolkitReachesTheRun(t, pool, appID, versionID, toolID)
 	if rowToolID != toolID {
 		t.Errorf("link tool_id = %d, want %d", rowToolID, toolID)
 	}
@@ -671,4 +676,42 @@ WHERE attrelid = 'p_1.elitea_tools'::regclass AND attname = 'owner_id' AND NOT a
 	if _, err := pool.Exec(ctx, `ALTER TABLE p_1.elitea_tools ALTER COLUMN owner_id DROP NOT NULL`); err != nil {
 		t.Fatalf("relax p_1.elitea_tools.owner_id: %v", err)
 	}
+}
+
+// assertImportedToolkitReachesTheRun reads the imported version through the
+// projection a run resolves its definition from (ResolveCurrentApplication
+// VersionDetails, the copy of the turn's version block) and requires the
+// imported toolkit among its tools (#3349).
+func assertImportedToolkitReachesTheRun(t *testing.T, pool *pgxpool.Pool, appID, versionID, toolID int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := tenant.BindProject(ctx, tx, tenant.Project{ID: 1}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := sqlcgen.New(tx).ResolveCurrentApplicationVersionDetails(ctx, sqlcgen.ResolveCurrentApplicationVersionDetailsParams{
+		ApplicationVersionID: int32(versionID), ApplicationID: int32(appID),
+	})
+	if err != nil {
+		t.Fatalf("resolve the imported version as a run does: %v", err)
+	}
+	var details struct {
+		Tools []struct {
+			ID int `json:"id"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal([]byte(row.ApplicationVersionDetailsJson), &details); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range details.Tools {
+		if tool.ID == toolID {
+			return
+		}
+	}
+	t.Fatalf("the run's version tools = %+v, want the imported toolkit %d", details.Tools, toolID)
 }

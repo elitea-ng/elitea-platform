@@ -19,6 +19,10 @@ use super::{
 
 pub(crate) const CODE_RESULT_METADATA_KEY: &str = "elitea.code.result.v1";
 const MAX_CODE_RESULT_BYTES: usize = 2048;
+/// Reserve headroom inside the 2048-byte `metadata` budget so `overlay_batch_hierarchy`
+/// (`parent_agent_name` / `parent_agent_call_id` / `parent_agent_path`) never pushes
+/// a fan-out Code member over Go's `currentAgentCodeResultMaxBytes`.
+const MAX_CODE_RESULT_PRE_OVERLAY_BYTES: usize = 1536;
 pub(crate) const MAX_CODE_RESULT_OUTPUT_BYTES: usize = 20 * 1024;
 const MAX_OUTPUT_KEYS: usize = 64;
 const MAX_ERROR_MESSAGE_BYTES: usize = 256;
@@ -117,19 +121,22 @@ impl CodeResultV1 {
                 return Err(invalid());
             }
         }
-        let wrapped = serde_json::json!({
-            "langgraph_node": &self.node_id,
-            "original_name": &self.node_id,
-            "node_type": "code",
-            "language": &self.language,
-            "code_result_v1": self,
-        });
-        let encoded_len = serde_json::to_vec(&wrapped).map_or(usize::MAX, |bytes| bytes.len());
-        if encoded_len > MAX_CODE_RESULT_BYTES {
+        if wrapped_code_result_meta_len(self) > MAX_CODE_RESULT_BYTES {
             return Err(invalid());
         }
         Ok(())
     }
+}
+
+fn wrapped_code_result_meta_len(result: &CodeResultV1) -> usize {
+    let wrapped = serde_json::json!({
+        "langgraph_node": &result.node_id,
+        "original_name": &result.node_id,
+        "node_type": "code",
+        "language": &result.language,
+        "code_result_v1": result,
+    });
+    serde_json::to_vec(&wrapped).map_or(usize::MAX, |bytes| bytes.len())
 }
 
 #[derive(Deserialize, Serialize)]
@@ -267,8 +274,12 @@ pub(in crate::agents) async fn emit_code_result(
     };
 
     let mut result = build_result(output_keys.clone(), output_truncated);
-    // Shrink `output_keys` if long key names push metadata over 2048B.
-    while result.validate().is_err() && !output_keys.is_empty() {
+    // Shrink `output_keys` so pre-overlay metadata fits under 1536B, leaving room
+    // for `parent_agent_*` hierarchy fields inside the 2048B Go limit.
+    while (result.validate().is_err()
+        || wrapped_code_result_meta_len(&result) > MAX_CODE_RESULT_PRE_OVERLAY_BYTES)
+        && !output_keys.is_empty()
+    {
         output_keys.pop();
         output_truncated = true;
         result = build_result(output_keys.clone(), output_truncated);
@@ -379,5 +390,39 @@ mod tests {
         assert_eq!(err.code, "graph.code.execution_failed");
         assert!(!err.message.contains("sk-ant-secret"));
         assert!(parsed.result.run_id().starts_with("code-result-"));
+    }
+
+    #[tokio::test]
+    async fn emit_code_result_reserves_hierarchy_headroom_within_2048_bytes() {
+        let (sender, receiver) = pipeline_node_event_channel();
+        let ctx = NodeContext::new(State::new(), ExecutionConfig::new("root"), 1);
+        let trace = CodeTraceContext::new(
+            "Code_1",
+            CodeLanguage::JavaScript,
+            &[0xbb; 32],
+            &ctx,
+            sender,
+        )
+        .unwrap();
+        let _bound = trace.bind(("execution-1", 7)).unwrap();
+        let updates: Vec<(String, Value)> = (0..32)
+            .map(|i| {
+                (
+                    format!("very_long_output_key_{i:02}_{}", "x".repeat(48)),
+                    json!(i),
+                )
+            })
+            .collect();
+        emit_code_result(&trace, Some(&updates), None)
+            .await
+            .unwrap();
+        let mut drain = receiver
+            .drain("original-invocation", "root-agent", "")
+            .await
+            .unwrap();
+        let event = drain.try_recv().unwrap().unwrap();
+        let parsed = CodeResultEvent::from_event(&event).unwrap().unwrap();
+        assert!(parsed.result.output_truncated);
+        assert!(wrapped_code_result_meta_len(&parsed.result) <= MAX_CODE_RESULT_PRE_OVERLAY_BYTES);
     }
 }

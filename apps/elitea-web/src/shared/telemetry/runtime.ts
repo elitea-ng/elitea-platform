@@ -22,25 +22,12 @@ import { getReportClientErrorUrl } from '@/shared/api/generated/tracing/tracing'
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { appVersion } from '@/shared/config/appVersion';
 import type { HostInvoke } from '@/shared/desktop/hostBridge';
-import { createStorage } from '@/shared/lib/storage';
-
+import { readTelemetryChoice } from './levelStore';
 import { createReporter, type ReportContext, type Reporter, type SendOutcome } from './reporter';
 import { currentRouteTemplate } from './routeTemplate';
 
-/** The saved choice of the web application (`off` or a level). */
-const TELEMETRY_CHOICE_KEY = 'telemetry.level';
-
 let level: EffectiveTelemetryLevel = 'off';
 let reporter: Reporter | undefined;
-
-function savedChoice(): EffectiveTelemetryLevel | null {
-  try {
-    const raw = createStorage('local').get(TELEMETRY_CHOICE_KEY);
-    return raw === 'off' || raw === 'errors' || raw === 'errors_and_performance' ? raw : null;
-  } catch {
-    return null;
-  }
-}
 
 function statusOf(error: unknown): number | undefined {
   const failure = (error as { failure?: { status?: unknown } } | null)?.failure;
@@ -66,7 +53,7 @@ async function webLevel(): Promise<EffectiveTelemetryLevel> {
     { method: 'GET' },
     { background: true },
   );
-  return resolveTelemetryLevel({ policy: answer.data?.client_telemetry, userChoice: savedChoice() }).level;
+  return resolveTelemetryLevel({ policy: answer.data?.client_telemetry, userChoice: readTelemetryChoice() }).level;
 }
 
 async function desktopLevel(invoke: HostInvoke): Promise<EffectiveTelemetryLevel> {
@@ -116,6 +103,15 @@ export function configureClientTelemetry(options: ClientTelemetryOptions = {}): 
     .catch(() => {
       level = 'off';
     });
+}
+
+/**
+ * The person changed the level in Settings › Privacy (E9.6): the new
+ * effective level applies from the next error, without a reload. Does
+ * nothing before `configureClientTelemetry`: no session, nothing to send.
+ */
+export function applyClientTelemetryLevel(next: EffectiveTelemetryLevel): void {
+  if (reporter !== undefined) level = next;
 }
 
 /** The session ended: send nothing until a new session has read its level. */

@@ -8,6 +8,7 @@ import { hasConcreteChildInnerSteps, isChildSelfWrapperAction } from './pipeline
 import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from './stepCategory';
 import { isFanoutMemberEnvelopeAction, isFanoutSummaryContainerAction, isPipelineStateAction } from './stepNodeCategory';
 import { partitionActionsIntoBlocks, type SubAgentGroupable } from './subAgentGrouping';
+import { resolveChildRunBrief } from './transcriptBrief';
 import { collectCloudLanes } from './transcriptCloudLanes';
 import {
   buildRootPipelineNode,
@@ -160,6 +161,7 @@ function collectToolActionRuns(
   usedRunIds: Set<string>,
   isPipelineConversation: boolean,
   assistantName: string | undefined,
+  triggerPrompt: string | undefined,
 ): string | null {
   const actions = message.toolActions ?? [];
   const msgIsPipeline = isPipelineMessage(message, isPipelineConversation);
@@ -180,6 +182,7 @@ function collectToolActionRuns(
       childRuns: [],
       msgStreaming,
       assistantName,
+      triggerPrompt,
     });
     usedRunIds.add(rootNode.id);
     out.push(rootNode);
@@ -253,8 +256,7 @@ function collectToolActionRuns(
       ? `${fanout['kind'] === 'map' ? 'Map' : 'Parallel'} · ${totalStr}`
       : undefined;
 
-    const firstInputs = drafts.find((d) => d.toolInputs !== undefined && d.toolInputs !== '')?.toolInputs;
-    const brief = firstInputs !== undefined ? convertJsonToString(firstInputs) : `${block.name} (Tier ${tier})`;
+    const { brief, briefTraceStep } = resolveChildRunBrief(drafts, block.name);
     const steps = buildRunSteps(drafts, block.name);
     const childState = extractNodeChildPipelineState(message, drafts);
 
@@ -276,6 +278,7 @@ function collectToolActionRuns(
       startedAtMs: extractStartedAtMs(drafts),
       stepsCount: steps.length,
       brief,
+      briefTraceStep,
       messageId: message.id,
       guardrailsCount,
       steerable: !isPipelineNode && !msgIsPipeline && status === 'running',
@@ -298,6 +301,7 @@ function collectToolActionRuns(
         childRuns: builtNodes,
         msgStreaming,
         assistantName,
+        triggerPrompt,
       }),
     );
   }
@@ -341,10 +345,15 @@ export function buildTranscriptRuns(
   const isPipelineConversation = Boolean(options?.isPipelineConversation);
   const assistantName = options?.assistantName;
 
+  let lastUserPrompt: string | undefined;
   for (const message of chatHistory) {
-    if (message.role === 'user') continue;
+    if (message.role === 'user') {
+      const trimmed = typeof message.content === 'string' ? message.content.trim() : '';
+      if (trimmed) lastUserPrompt = trimmed;
+      continue;
+    }
     if (message.isStreaming || message.isLoading) streamingMessageIds.add(message.id);
-    const rootId = collectToolActionRuns(message, runs, usedRunIds, isPipelineConversation, assistantName);
+    const rootId = collectToolActionRuns(message, runs, usedRunIds, isPipelineConversation, assistantName, lastUserPrompt);
     collectCloudLanes(
       message.subAgents,
       message.toolActions,

@@ -238,7 +238,7 @@ func TestImportPathWritesEveryTableItNames(t *testing.T) {
 		{"applications", `SELECT count(*) FROM %s.applications WHERE name = 'corpus-agent'`},
 		{"application_versions", `SELECT count(*) FROM %s.application_versions WHERE name = 'latest'`},
 		{"elitea_tools", `SELECT count(*) FROM %s.elitea_tools WHERE name = 'corpus-toolkit'`},
-		{"entity_tool_mapping", `SELECT count(*) FROM %s.entity_tool_mapping WHERE entity_type = 'application'`},
+		{"entity_tool_mapping", `SELECT count(*) FROM %s.entity_tool_mapping WHERE entity_type = 'agent'`},
 	} {
 		var rows int
 		if err := pool.QueryRow(ctx, fmt.Sprintf(probe.query, schema)).Scan(&rows); err != nil {
