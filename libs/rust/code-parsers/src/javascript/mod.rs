@@ -99,7 +99,7 @@ impl LanguageParser for JavaScriptParser {
                     .collect();
             }
         };
-        let results = resolve::resolve_cross_file(files, outputs);
+        let results = resolve::resolve_cross_file(files, outputs, sources.listing());
         files.iter().cloned().zip(results).collect()
     }
 }

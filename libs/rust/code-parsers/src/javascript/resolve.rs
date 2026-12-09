@@ -12,14 +12,14 @@ use crate::model::{ParseResult, Relationship, RelationshipType, SymbolType};
 use indexmap::IndexMap;
 use rayon::prelude::*;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Bound;
 
 /// The read-only cross-file state every file's enhancement uses.
 struct Index<'a> {
     files: &'a [String],
-    /// The deepest directory holding every file of the pass: no import is
-    /// looked up outside it.
-    root: Option<String>,
+    /// Where a relative import's module is looked up.
+    exists: Exists<'a>,
     /// File path → index (`target_file in per_file_exports`).
     by_path: HashMap<&'a str, usize>,
     /// `per_file_exports`.
@@ -42,8 +42,58 @@ impl Index<'_> {
     }
 }
 
-/// Run the multi-file pass; results come back in `files`' order.
-pub(super) fn resolve_cross_file(files: &[String], outputs: Vec<FileOutput>) -> Vec<ParseResult> {
+/// Where a relative import's module is looked up.
+pub(super) enum Exists<'a> {
+    /// On disk, inside the deepest directory holding every file of the pass
+    /// (`None`: relative paths, or no files; nothing is found).
+    Disk(Option<String>),
+    /// Among the paths passed in, which are all the files there are
+    /// ([`crate::Sources::MemoryOnly`]).
+    Listed(&'a BTreeMap<String, &'a [u8]>),
+}
+
+impl Exists<'_> {
+    fn is_file(&self, path: &str) -> bool {
+        match self {
+            Self::Disk(Some(root)) => lstat_within(root, path).is_some_and(|m| m.is_file()),
+            Self::Disk(None) => false,
+            Self::Listed(files) => files.contains_key(path),
+        }
+    }
+
+    fn is_dir(&self, path: &str) -> bool {
+        match self {
+            Self::Disk(Some(root)) => lstat_within(root, path).is_some_and(|m| m.is_dir()),
+            Self::Disk(None) => false,
+            Self::Listed(files) => {
+                let prefix = format!("{path}/");
+                files
+                    .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))
+                    .next()
+                    .is_some_and(|(file, _)| file.starts_with(&prefix))
+            }
+        }
+    }
+
+    /// A joined path's resolved form: `..` collapsed by name. On disk only
+    /// for an absolute path, as Python's `realpath`; among listed paths for a
+    /// relative one too, since the listed paths never hold `..`.
+    fn collapsed(&self, path: &str) -> Option<String> {
+        match self {
+            Self::Disk(_) => collapse_parents(path),
+            Self::Listed(_) => collapse_parents(path).or_else(|| collapse_relative(path)),
+        }
+    }
+}
+
+/// Run the multi-file pass; results come back in `files`' order. `listing`:
+/// the paths that are all the files there are ([`crate::Sources::MemoryOnly`]),
+/// else the disk says which modules exist.
+pub(super) fn resolve_cross_file(
+    files: &[String],
+    outputs: Vec<FileOutput>,
+    listing: Option<&BTreeMap<String, &[u8]>>,
+) -> Vec<ParseResult> {
     let mut results = Vec::with_capacity(outputs.len());
     let mut imports = Vec::with_capacity(outputs.len());
     let mut exports = Vec::with_capacity(outputs.len());
@@ -102,7 +152,7 @@ pub(super) fn resolve_cross_file(files: &[String], outputs: Vec<FileOutput>) -> 
 
     let index = Index {
         files,
-        root: common_directory(files),
+        exists: listing.map_or_else(|| Exists::Disk(common_directory(files)), Exists::Listed),
         by_path: files
             .iter()
             .enumerate()
@@ -133,12 +183,8 @@ fn resolve_bindings<'a>(
 ) -> HashMap<&'a str, Vec<Candidate<'a>>> {
     let mut resolved = HashMap::new();
     for (local, binding) in bindings {
-        let target = resolve_import_path(
-            &index.files[file],
-            &binding.source_path,
-            index.root.as_deref(),
-        )
-        .and_then(|t| index.by_path.get(t.as_str()).copied());
+        let target = resolve_import_path(&index.files[file], &binding.source_path, &index.exists)
+            .and_then(|t| index.by_path.get(t.as_str()).copied());
         let candidates: Vec<Candidate<'a>> = if let Some(target) = target {
             let entries = index.exports[target].iter().map(|e| (target, e));
             if binding.is_namespace {
@@ -439,46 +485,72 @@ impl PyPath {
 /// the path stays inside `root`, the answer is Python's; any other path is
 /// not a file of the pass, so its import resolves through the global
 /// export index as before.
+///
+/// With listed paths ([`Exists::Listed`]) a module exists when it is one of
+/// them (a directory when one of them is under it), and a relative path's
+/// `..` collapses too, so `../x` finds `x.js`: the listed paths never hold
+/// `..`. Without a `..`, the answer is the one the disk gives for the same
+/// files.
 pub(super) fn resolve_import_path(
     from_file: &str,
     source_path: &str,
-    root: Option<&str>,
+    exists: &Exists<'_>,
 ) -> Option<String> {
     if !(source_path.starts_with("./") || source_path.starts_with("../")) {
         return None;
     }
-    let root = root?;
+    if matches!(exists, Exists::Disk(None)) {
+        return None;
+    }
     let candidate = PyPath::parse(from_file).parent().join(source_path);
     let raw = candidate.render();
     let mut variants = vec![raw.clone()];
-    if let Some(resolved) = collapse_parents(&raw)
+    if let Some(resolved) = exists.collapsed(&raw)
         && resolved != raw
     {
         variants.push(resolved);
     }
-    let is_file = |p: &str| lstat_within(root, p).is_some_and(|m| m.is_file());
     for variant in variants {
-        if is_file(&variant) {
+        if exists.is_file(&variant) {
             return Some(variant);
         }
         let path = PyPath::parse(&variant);
         for ext in [".js", ".jsx", ".mjs", ".cjs"] {
             if let Some(p) = path.with_suffix(ext)
-                && is_file(&p)
+                && exists.is_file(&p)
             {
                 return Some(p);
             }
         }
-        if lstat_within(root, &variant).is_some_and(|m| m.is_dir()) {
+        if exists.is_dir(&variant) {
             for ext in [".js", ".jsx"] {
                 let p = path.join(&format!("index{ext}")).render();
-                if is_file(&p) {
+                if exists.is_file(&p) {
                     return Some(p);
                 }
             }
         }
     }
     None
+}
+
+/// A relative path with `.` and `..` collapsed by name; `None` for an
+/// absolute one, or one that climbs above its start.
+fn collapse_relative(path: &str) -> Option<String> {
+    if path.starts_with('/') {
+        return None;
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for name in path.split('/') {
+        match name {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(name),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 /// The deepest directory that holds every one of `files` (absolute paths),
@@ -608,6 +680,28 @@ mod tests {
         );
         assert_eq!(collapse_parents("/..").as_deref(), Some("/"));
         assert_eq!(collapse_parents("a/../b"), None);
+        assert_eq!(collapse_relative("a/./b/../c").as_deref(), Some("a/c"));
+        assert_eq!(collapse_relative("a/../.."), None, "above its start");
+        assert_eq!(collapse_relative("/a/b"), None);
+    }
+
+    /// Listed paths: a file is one of them, a directory holds one of them;
+    /// nothing else exists, whatever the disk holds.
+    #[test]
+    fn listed_paths_are_all_that_exist() {
+        let files = BTreeMap::from([
+            ("src/a.js".to_owned(), b"".as_slice()),
+            ("src/ui/index.js".to_owned(), b"".as_slice()),
+            ("src/uix.js".to_owned(), b"".as_slice()),
+        ]);
+        let exists = Exists::Listed(&files);
+        assert!(exists.is_file("src/a.js"));
+        assert!(!exists.is_file("src/b.js"));
+        assert!(exists.is_dir("src/ui"));
+        assert!(exists.is_dir("src"));
+        assert!(!exists.is_dir("src/u"), "a name prefix is no directory");
+        assert!(!exists.is_dir("src/a.js"));
+        assert!(!exists.is_file("Cargo.toml"), "the disk is never asked");
     }
 
     #[test]
