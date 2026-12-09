@@ -68,10 +68,11 @@ func decodeJSONRaw(w http.ResponseWriter, r *http.Request, dst interface{}) ([]b
 //
 // An OpenAI-shaped error body gets the request's support reference as
 // error.support_ref (ADR-0058 E8.4), the value of the X-Elitea-Support-Ref
-// response header. code and type are unchanged.
+// response header, and the request's trace id as error.trace_id (E8.20).
+// code and type are unchanged.
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 	if body, ok := v.(openAIError); ok {
-		v = withSupportRef(w.Header(), body)
+		v = withSupportRef(w, body)
 	}
 	finish(w.Header())
 	w.Header().Set("Content-Type", "application/json")
@@ -102,6 +103,12 @@ type openAIErrorFields struct {
 	// and the support_ref field of the request's log lines. writeJSON sets
 	// it; it is empty when no SupportRefScope runs.
 	SupportRef string `json:"support_ref,omitempty"`
+	// TraceID is the trace id of the request's span, 32 lower-case hex
+	// characters (ADR-0058 E8.20), beside SupportRef so a reported error
+	// joins its trace. writeJSON sets it from the request log's writer
+	// (requestlog.TraceIDReporter); it is empty when the request had no
+	// valid span context, and the response gets no header for it.
+	TraceID string `json:"trace_id,omitempty"`
 }
 
 // writeError writes an OpenAI-shaped error body at the given status.

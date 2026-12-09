@@ -540,6 +540,22 @@ Signal messages the gateway could not sign for lack of a key are counted in `gat
 
 ## Logs
 
+### Go services
+
+elitea-main, the scheduler, the egress proxy, the sub-application host and the LLM gateway write one JSON object per line to stdout through one shared handler. Besides `time`, `level`, `msg` and the fields of the event, every line can carry:
+
+| Field | Meaning |
+|---|---|
+| `support_ref` | The request's support reference (`sr-` and 16 hex characters), on every line written while serving a request. It is the value of the `X-Elitea-Support-Ref` response header and of `support_ref` in an error body. |
+| `trace_id`, `span_id` | The OpenTelemetry trace (32 lowercase hex digits) and span (16) the line was written in. Only on a line written inside a span with a valid trace context; a line outside any span has neither field (never an empty value). Like `support_ref`, both stay top-level keys on a line logged inside a group, so a query on `trace_id` finds every line. With trace export off, a request that arrived with a trace context from elitea-main still carries that trace id. |
+| `code`, `action`, `cause`, `stack` | For a typed error: its code and what to do, the cause chain made safe, and a bounded stack. |
+
+**From a trace to its log lines.** Search the log store for the trace id: `trace_id="<trace id>"`. Every line of every Go service that worked inside that trace matches, and the agent worker's lines carry the same field (below).
+
+**From a trace to the request-log row.** The LLM gateway writes the request's trace id into the `trace_id` column of `gateway.llm_request_logs` (shared migration 0365). Find the row with `SELECT * FROM gateway.llm_request_logs WHERE trace_id = '<trace id>'`; add a time bound on `occurred_at`, because the column has no index. The column is empty (NULL) when the request had no valid trace context, on rows written before the migration, and while a gateway that is newer than the database writes its rows without the column. The other way round, a row's `trace_id` opens its trace in your tracing backend, and its `trace_id` and `occurred_at` find its log lines.
+
+### Agent worker
+
 The agent worker writes one JSON object per line to stdout (`ELITEA_RUST_LOG` sets the level, `info` by default). Every line has the same leading fields, so a log shipper can index them without parsing the message:
 
 | Field | Meaning |
@@ -554,7 +570,14 @@ The agent worker writes one JSON object per line to stdout (`ELITEA_RUST_LOG` se
 
 Other fields are specific to the event (`event`, `code`, `action`, `retryable`, `cause`, counts).
 
-**Redaction.** Before a line is written, its message and every string field go through the shared secret patterns, the same rules the cloud handoff check uses (cloud access keys, private keys, forge and chat tokens, LLM provider keys, passwords in connection strings and assignments, JWTs). The secret part of each match is replaced with `[REDACTED]` (a placeholder the rules allow, such as `${DB_PASSWORD}` or an `EXAMPLE` key, is left as it is), and a string longer than 16 KiB is cut back to the last space or separator before that point (so no token is written in part) and marked `[truncated]`. A `cause` chain stays a JSON array, with each element redacted on its own. Numbers and booleans are written as they are. This is a second line of defence: the worker's log events are reviewed to carry no data values in the first place, and its tests plant data in every logging path and check none of it is printed. The `traceparent` and `tracestate` a run carries are never logged.
+**The engines, the vector service and the document extractor** (`elitea-deepwiki-engine`, `elitea-inventory-engine`, `elitea-vector`, `elitea-doc-extractor`) write the same JSON lines, with two differences:
+
+- They write to **stderr**, not stdout. The DeepWiki engine's generation child writes to its parent's stderr. The parent copies each JSON line as it is, and writes anything else (a line cut at 64 KiB and its rest, the runtime's out-of-memory message) as a `child_log_line` line of its own, so the stream stays one JSON object per line. `RUST_LOG` selects the events (`info` by default). A line written inside a span at `info` or above keeps that span's name, fields and trace ids even at `RUST_LOG=warn`, so the warnings and errors you keep still join their traces.
+- Every line also has `service` (one of the four names above) and `version` (the build's version), after `trace_id` and `span_id`. Filter on `service` to tell the four apart.
+
+`trace_id` and `span_id` follow the same rule as the worker's: they appear only when span export is on and the line is inside a traced span. A gRPC call between the platform's services continues the caller's trace, so a line written while serving a call carries the caller's `trace_id`. The document extractor reads the trace of an `Extract` call only from a configured worker uid (`ELITEA_EXTRACTOR_PEER_UIDS`). Span fields follow the event's fields, as on the worker. For example, the extractor's start line has `"msg":"elitea-doc-extractor serving"` and `"span_export":true` or `false`.
+
+**Redaction.** Before a line is written, its message and every string field go through the shared secret patterns, the same rules the cloud handoff check uses (cloud access keys, private keys, forge and chat tokens, LLM provider keys, passwords in connection strings and assignments, JWTs). The secret part of each match is replaced with `[REDACTED]` (a placeholder the rules allow, such as `${DB_PASSWORD}` or an `EXAMPLE` key, is left as it is), and a string longer than 16 KiB is cut back to the last space or separator before that point (so no token is written in part) and marked `[truncated]`. A `cause` chain stays a JSON array, with each element redacted on its own. Numbers and booleans are written as they are. This is a second line of defence: the worker's log events are reviewed to carry no data values in the first place, and its tests plant data in every logging path and check none of it is printed. The `traceparent` and `tracestate` a run carries are never logged. The engines, the vector service and the document extractor apply the same rules, from the same file, to every line. The extractor's events never log document content: they log sizes and counts, and the document line (`extracted` or `skipped`, at `info`) also names the document's file name and content type. File names are not credentials, so redaction leaves them as they are; they never reach the exported spans. Set `RUST_LOG=warn` for the extractor if its file names must not reach your log store.
 
 ## Troubleshooting
 

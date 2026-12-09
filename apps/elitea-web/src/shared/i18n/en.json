@@ -8692,6 +8692,8 @@
   "processes.chat.pipelineConfig.yamlStale": "The YAML was not saved: this pipeline changed since the editor loaded it. Copy your YAML, reopen the pipeline, then paste and save again.",
   "entities.applicationForm.createApplicationTabBar.discard": "Discard",
   "pages.admin.audit.pagination.moreThan": "more than {{total}}",
+  "app.errorBoundary.traceId": "Trace ID: {{id}}",
+  "shared.errorToast.traceId": "Trace ID: {{id}}",
   "features.toolkits.indexHistory.runFailed": "The indexing run failed.",
   "features.toolkits.indexHistory.scheduledFailed": "The system encountered an issue and was unable to complete the scheduled reindexing operation"
 }

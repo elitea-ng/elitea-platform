@@ -103,6 +103,17 @@ fn channel(path: &Path) -> Channel {
 }
 
 async fn extract(channel: Channel, header: ExtractHeader, bytes: Vec<u8>) {
+    extract_with(channel, header, bytes, None).await;
+}
+
+/// [`extract`] with a `traceparent` on the call's metadata, as the worker's
+/// client (`elitea-trace-grpc`) writes it.
+async fn extract_with(
+    channel: Channel,
+    header: ExtractHeader,
+    bytes: Vec<u8>,
+    traceparent: Option<&str>,
+) {
     let messages = [
         ExtractRequest {
             message: Some(extract_request::Message::Header(header)),
@@ -111,8 +122,15 @@ async fn extract(channel: Channel, header: ExtractHeader, bytes: Vec<u8>) {
             message: Some(extract_request::Message::Chunk(Bytes::from(bytes))),
         },
     ];
+    let mut request = tonic::Request::new(tokio_stream::iter(messages));
+    if let Some(traceparent) = traceparent {
+        request.metadata_mut().insert(
+            "traceparent",
+            traceparent.parse().expect("an ASCII traceparent"),
+        );
+    }
     let answer = DocumentExtractServiceClient::new(channel)
-        .extract(tokio_stream::iter(messages))
+        .extract(request)
         .await;
     assert!(answer.is_ok(), "Extract failed: {answer:?}");
 }
@@ -280,10 +298,10 @@ async fn each_extract_call_is_a_span_at_the_collector_with_no_document_content()
 /// How long the child may take to print its serving line.
 const SERVING_LINE_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// The serving line's `span_export` field, read from the child's stderr. A
-/// child that never prints it fails the test after [`SERVING_LINE_TIMEOUT`]
-/// (and is killed) rather than hanging it.
-fn span_export_reported(env: &[(&str, &str)]) -> String {
+/// The serving line's `span_export` field, read from the child's stderr (a
+/// JSON line, ADR-0058 E8.11c). A child that never prints it fails the test
+/// after [`SERVING_LINE_TIMEOUT`] (and is killed) rather than hanging it.
+fn span_export_reported(env: &[(&str, &str)]) -> bool {
     let mut extractor = start(env, Stdio::piped());
     let stderr = extractor.child.stderr.take().expect("stderr");
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -297,30 +315,95 @@ fn span_export_reported(env: &[(&str, &str)]) -> String {
     let line = receiver.recv_timeout(SERVING_LINE_TIMEOUT);
     // Kills the child, which closes its stderr and ends the reader.
     drop(extractor);
-    match line {
+    let line = match line {
         Ok(Some(line)) => line,
         Ok(None) => panic!("the extractor exited without its serving line"),
         Err(error) => panic!("no serving line within {SERVING_LINE_TIMEOUT:?}: {error}"),
-    }
+    };
+    let parsed: serde_json::Value =
+        serde_json::from_str(&line).unwrap_or_else(|error| panic!("{error}: {line}"));
+    parsed["span_export"]
+        .as_bool()
+        .unwrap_or_else(|| panic!("no span_export field: {line}"))
 }
 
 #[test]
 fn without_an_endpoint_or_when_disabled_no_exporter_is_created() {
     assert!(
-        span_export_reported(&[]).contains("span_export=false"),
+        !span_export_reported(&[]),
         "no endpoint: span export must be off"
     );
     assert!(
-        span_export_reported(&[
+        !span_export_reported(&[
             ("OTEL_SDK_DISABLED", "true"),
             ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:9"),
-        ])
-        .contains("span_export=false"),
+        ]),
         "OTEL_SDK_DISABLED=true: span export must be off"
     );
     assert!(
-        span_export_reported(&[("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:9")])
-            .contains("span_export=true"),
+        span_export_reported(&[("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:9")]),
         "an endpoint turns span export on"
+    );
+}
+
+/// The caller's trace: what the worker's client span would write.
+const CALLER_TRACE_ID: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
+const CALLER_SPAN_ID: &str = "00f067aa0ba902b7";
+
+fn hex_bytes(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex"))
+        .collect()
+}
+
+/// ADR-0058 E8.11c: the `traceparent` of an `Extract` call from the worker's
+/// uid becomes the parent of the handler span: the exported span carries
+/// the caller's trace id and the caller's span id as its parent (OTLP
+/// protobuf holds both as raw bytes).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_callers_traceparent_parents_the_extract_span() {
+    let collector = Collector::start().await;
+    let extractor = start(
+        &[
+            ("OTEL_EXPORTER_OTLP_ENDPOINT", collector.address.as_str()),
+            ("OTEL_BSP_SCHEDULE_DELAY", "100"),
+        ],
+        Stdio::null(),
+    );
+    serving(&extractor.socket).await;
+
+    let document = docx_with(&[Block::Text("parented")], &[]);
+    extract_with(
+        channel(&extractor.socket),
+        ExtractHeader {
+            filename: "parented.docx".to_owned(),
+            content_type: DOCX.to_owned(),
+            content_length: u64::try_from(document.len()).expect("small"),
+            ..ExtractHeader::default()
+        },
+        document,
+        Some(&format!("00-{CALLER_TRACE_ID}-{CALLER_SPAN_ID}-01")),
+    )
+    .await;
+
+    let trace_id = hex_bytes(CALLER_TRACE_ID);
+    let parent = hex_bytes(CALLER_SPAN_ID);
+    let mut parented = false;
+    for _ in 0..600 {
+        parented = collector.bodies().iter().any(|(path, body)| {
+            path == "/v1/traces"
+                && contains(body, EXTRACT_SPAN.as_bytes())
+                && contains(body, &trace_id)
+                && contains(body, &parent)
+        });
+        if parented {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(
+        parented,
+        "no exported Extract span carries the caller's trace id and parent span id"
     );
 }

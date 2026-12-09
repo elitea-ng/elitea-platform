@@ -61,7 +61,7 @@ export interface HttpConfig {
 
 /** @public Wave-1 surface: consumed by S4/S6 endpoint modules and R2. */
 export type HttpFailure =
-  | { kind: 'http'; status: number; url: string; body: unknown; /** `X-Elitea-Support-Ref`, else the body's `support_ref` (supportRef.ts). */ supportRef?: string | undefined }
+  | { kind: 'http'; status: number; url: string; body: unknown; /** `X-Elitea-Support-Ref`, else the body's `support_ref` (supportRef.ts). */ supportRef?: string | undefined; /** The body's `trace_id` beside the reference (ADR-0058 E8.20). */ traceId?: string | undefined }
   /** `refusal` is the server's own name for the check that refused it (see `credentialRefusalCode`); absent when the 401 named nothing. */
   | { kind: 'auth'; status: number; url: string; refusal?: string | undefined }
   | { kind: 'network'; url: string; message: string; cause: unknown }

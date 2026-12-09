@@ -248,6 +248,41 @@ export function nativeFilterProblems({ native, composeInputs, nativeInputs }) {
   return errors;
 }
 
+// The producers of the spans the browser-to-provider trace journey asserts
+// (ADR-0058 E8.21, issue 2693; apps/elitea-web/e2e/observability/chat-trace.spec.ts):
+// the browser's traceparent, elitea-main's server span and outbox, the worker,
+// elitea-main's model hop to the gateway, the gateway's spans and the CI
+// recorder. A change to any of them must start the journey, so each is an
+// input of the E2E lanes like a compose build input, and a listed path that
+// no longer exists fails (a stale list gates nothing).
+export const TRACE_JOURNEY_PRODUCERS = [
+  "apps/elitea-web/e2e/observability/chat-trace.spec.ts",
+  "apps/elitea-web/e2e/fixtures/traces.ts",
+  "apps/elitea-web/src/shared/api/http.ts",
+  "apps/elitea-web/src/shared/config/traceContext.ts",
+  "services/elitea-main/internal/api/middleware/otel.go",
+  "services/elitea-main/internal/infra/db/repos/command_outbox.go",
+  "services/elitea-main/internal/transport/modelgrpc/server.go",
+  "services/elitea-main/internal/llmproxy/gateway_client.go",
+  "services/elitea-worker-rust",
+  "libs/go/observability",
+  "services/elitea-llm-gateway/internal/grpcapi/observability.go",
+  "services/elitea-llm-gateway/internal/llmproxy/provider_span.go",
+  "deploy/otel-collector-recorder.yaml",
+  "deploy/docker-compose.trace-recorder.yml",
+];
+
+/**
+ * @param {string[]} producers the listed span producers
+ * @param {(p: string) => boolean} present whether a repository path exists
+ * @returns {string[]} one problem per listed path that does not exist
+ */
+export function traceProducerProblems(producers, present) {
+  return producers
+    .filter((p) => !present(p))
+    .map((p) => `${p} is listed in TRACE_JOURNEY_PRODUCERS but does not exist; update the list with the code that moved`);
+}
+
 // The scripts a set of workflow texts call, through the local actions they use.
 function workflowScripts(files) {
   const texts = new Map(files.map((file) => [relativeToRoot(file), fs.readFileSync(file, "utf8")]));
@@ -295,6 +330,10 @@ export function main(log = console.log) {
         setDefault(file, `${compose} service ${name}`);
       }
     }
+  }
+  errors.push(...traceProducerProblems(TRACE_JOURNEY_PRODUCERS, (p) => exists(path.join(ROOT, p))));
+  for (const producer of TRACE_JOURNEY_PRODUCERS) {
+    if (exists(path.join(ROOT, producer))) setDefault(producer, "a span producer of the chat trace journey (ADR-0058 E8.21)");
   }
   const called = workflowScripts(WORKFLOWS);
   for (const [script, why] of called) setDefault(script, why);

@@ -46,7 +46,8 @@ fn main() -> ExitCode {
         return runtime.block_on(healthcheck());
     }
     runtime.block_on(async {
-        let telemetry = elitea_engine_sidecar::telemetry::init("elitea-vector");
+        let telemetry =
+            elitea_engine_sidecar::telemetry::init("elitea-vector", env!("CARGO_PKG_VERSION"));
         let result = run().await;
         telemetry.shutdown().await;
         match result {

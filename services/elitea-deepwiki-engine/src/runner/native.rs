@@ -825,8 +825,19 @@ async fn read_lines(
     }
 }
 
+/// Whether `text` (one relayed line, newline included or not) is one whole
+/// JSON object: a line of the child's operator stream, copied as it is.
+fn is_json_object_line(text: &str) -> bool {
+    let line = text.trim_end_matches(['\n', '\r']);
+    line.starts_with('{') && matches!(serde_json::from_str::<Value>(line), Ok(Value::Object(_)))
+}
+
 /// Copy the child's log lines to this process's stderr, noting an
-/// allocation failure.
+/// allocation failure. A line of the child's operator stream (one JSON
+/// object) is copied as it is. Anything else (a line cut at
+/// [`MAX_LOG_LINE`] and its rest, the runtime's allocation-failure text) is
+/// written as a line of this process's own stream (`child_log_line`), so
+/// stderr stays one JSON object per line.
 async fn relay_logs(stderr: ChildStderr, out_of_memory: Arc<AtomicBool>) {
     let mut reader = BufReader::new(stderr);
     let mut buffer = Vec::new();
@@ -844,9 +855,18 @@ async fn relay_logs(stderr: ChildStderr, out_of_memory: Arc<AtomicBool>) {
                 if text.contains(ALLOCATION_FAILED) && text.contains("failed") {
                     out_of_memory.store(true, Ordering::Release);
                 }
-                eprint!("{text}");
-                if !text.ends_with('\n') {
-                    eprintln!();
+                if is_json_object_line(&text) {
+                    eprint!("{text}");
+                    if !text.ends_with('\n') {
+                        eprintln!();
+                    }
+                } else {
+                    tracing::warn!(
+                        event = "child_log_line",
+                        line = %text.trim_end_matches(['\n', '\r']),
+                        cut = !text.ends_with('\n'),
+                        "a generation child's log line that is not one JSON object"
+                    );
                 }
             }
         }
@@ -857,6 +877,21 @@ async fn relay_logs(stderr: ChildStderr, out_of_memory: Arc<AtomicBool>) {
 mod tests {
     use super::*;
     use crate::runner::StopSignal;
+
+    #[test]
+    fn only_a_whole_json_object_line_is_relayed_as_it_is() {
+        assert!(is_json_object_line("{\"msg\":\"x\",\"level\":\"INFO\"}\n"));
+        assert!(is_json_object_line("{\"msg\":\"x\"}"));
+        // A line cut at the relay bound, and the rest of it.
+        assert!(!is_json_object_line("{\"msg\":\"a long li"));
+        assert!(!is_json_object_line("ne\"}\n"));
+        // The runtime's text on a failed allocation, and other JSON values.
+        assert!(!is_json_object_line(
+            "memory allocation of 1024 bytes failed\n"
+        ));
+        assert!(!is_json_object_line("[1,2]\n"));
+        assert!(!is_json_object_line("\n"));
+    }
 
     fn context() -> (
         Context,

@@ -148,6 +148,18 @@ if [ "${E2E_STACK:-compose}" != "native" ] && [ "${CHAT_TRACE_RECORDER:-1}" = "1
   TRACE_RECORDER=1
 fi
 
+# The browser-to-provider trace journey (ADR-0058 E8.21, issue 2693,
+# e2e/observability/chat-trace.spec.ts) reads the same file from Playwright,
+# named by E2E_TRACE_SPANS_FILE. The host run reads it where it is; the
+# container run gets it mounted read-only at a fixed path. With no recorder
+# nothing is named, and the journey is skipped.
+TRACE_SPANS_HOST_ENV=()
+TRACE_SPANS_CONTAINER_ARGS=()
+if [ "$TRACE_RECORDER" = "1" ]; then
+  TRACE_SPANS_HOST_ENV=("E2E_TRACE_SPANS_FILE=${CHAT_TRACE_RECORDER_FILE}")
+  TRACE_SPANS_CONTAINER_ARGS=("-v" "${CHAT_TRACE_RECORDER_FILE}:/var/elitea-trace/spans.jsonl:ro" "-e" "E2E_TRACE_SPANS_FILE=/var/elitea-trace/spans.jsonl")
+fi
+
 echo "→ Runtime PKI + secrets (idempotent)…"
 run_stack certs
 
@@ -422,6 +434,7 @@ if [ -n "${PLAYWRIGHT_CONTAINER_IMAGE:-}" ]; then
     -e E2E_CHAT_MODEL="${E2E_CHAT_MODEL:-}" \
     -e E2E_OIDC_PORT="${E2E_OIDC_PORT:-9400}" \
     "${LIVE_ENV_ARGS[@]+"${LIVE_ENV_ARGS[@]}"}" \
+    "${TRACE_SPANS_CONTAINER_ARGS[@]+"${TRACE_SPANS_CONTAINER_ARGS[@]}"}" \
     -e PWTEST_SHARD_WEIGHTS="${PWTEST_SHARD_WEIGHTS:-}" \
     -e PLAYWRIGHT_BASE_URL="http://localhost:${PORT}" \
     "$PLAYWRIGHT_CONTAINER_IMAGE" \
@@ -431,6 +444,7 @@ else
   E2E_REUSE_STACK=1 \
   E2E_CHAT_MODEL="${E2E_CHAT_MODEL:-}" \
   PWTEST_SHARD_WEIGHTS="${PWTEST_SHARD_WEIGHTS:-}" \
+    env "${TRACE_SPANS_HOST_ENV[@]+"${TRACE_SPANS_HOST_ENV[@]}"}" \
     npx playwright test --project="$PLAYWRIGHT_PROJECT" --workers=1 $SHARD_ARGS $REPEAT_ARGS
 fi
 
