@@ -48,6 +48,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { AgentTagEditor, CreateAgentForm, applicationWriteHooks } from '@/features/agents';
+import { usePipelineGraphDraft, type PipelineGraphDraft } from '@/features/pipelines';
 import type { Tag } from '@/entities/tag';
 import { useGetApplication, useGetApplicationVersionDetail } from '@/shared/api/generated/applications/applications';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
@@ -96,6 +97,26 @@ export interface UseChatPipelineConfigResult {
    * ENABLED before that fix, just failing the opposite way.
    */
   readonly isConfigurationDirty: boolean;
+}
+
+/**
+ * What a pipeline save stores as `instructions` (issue 2928).
+ *
+ * A pipeline's `instructions` IS its YAML, and the person edits that in the
+ * Flow/YAML editor beside this form, not in `draft`. Saving `draft`'s copy
+ * stored the version as loaded, reported success, and left the YAML edit
+ * unsaved with Save and Discard both greyed out. The live YAML is used when
+ * the editor was loaded from this very version (its base is the stored text),
+ * so a store still holding another pipeline can never be written here.
+ *
+ * `refused` means the live YAML is one the runtime would not run: nothing is
+ * stored (the editor disables Save for the same verdict).
+ */
+type PipelineInstructions = { readonly kind: 'draft' } | { readonly kind: 'live'; readonly instructions: string } | { readonly kind: 'refused' };
+
+function pipelineInstructions(graph: PipelineGraphDraft | undefined, storedInstructions: string | undefined): PipelineInstructions {
+  if (graph === undefined || graph.baseInstructions !== (storedInstructions ?? '')) return { kind: 'draft' };
+  return graph.admission.isAdmissible ? { kind: 'live', instructions: graph.instructions } : { kind: 'refused' };
 }
 
 function numericId(value: string | number | undefined): number | undefined {
@@ -233,19 +254,24 @@ export function useChatPipelineConfig({
   const storedVersion = useMemo(
     () => ({
       name: version?.name,
+      instructions: version?.instructions,
       meta: entityType === 'application' ? (version?.meta as Record<string, unknown> | undefined) : undefined,
     }),
-    [version?.name, version?.meta, entityType],
+    [version?.name, version?.instructions, version?.meta, entityType],
   );
 
+  const readGraphDraft = usePipelineGraphDraft();
   const onSaveVersion = useCallback(
     (onSuccess: (saved: unknown) => void) => {
       if (projectId === undefined || applicationId === undefined || versionId === undefined) return;
+      const instructions: PipelineInstructions = entityType === 'pipeline' ? pipelineInstructions(readGraphDraft(), storedVersion.instructions) : { kind: 'draft' };
+      if (instructions.kind === 'refused') return;
+      const body = toVersionBody(draft, storedVersion.name, storedVersion.meta);
       void onSave({
         projectId,
         applicationId,
         versionId,
-        version: toVersionBody(draft, storedVersion.name, storedVersion.meta),
+        version: instructions.kind === 'live' ? { ...body, instructions: instructions.instructions } : body,
         applicationName: draft.name,
         applicationDescription: draft.description,
       }).then((result) => {
@@ -268,7 +294,7 @@ export function useChatPipelineConfig({
         }
       });
     },
-    [projectId, applicationId, versionId, onSave, draft, storedVersion, refetch, queryClient],
+    [projectId, applicationId, versionId, onSave, draft, storedVersion, refetch, queryClient, entityType, readGraphDraft],
   );
 
   return {

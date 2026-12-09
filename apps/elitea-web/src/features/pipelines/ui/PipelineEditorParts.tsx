@@ -14,6 +14,7 @@ import { GearIcon } from '@/shared/ui/icons/gear-icon';
 import { EditorPanel, type EditorPanelHandle } from './EditorPanel';
 import { PipelineTriggerScopeContext, type PipelineTriggerScope } from '../lib/flow-editor/flowEditorContext';
 import { useFlowEditorVersionInputs } from '../lib/hooks/useFlowEditorVersionInputs';
+import { useLivePipelineGraphAdmission } from '../lib/livePipelineGraphAdmission';
 import { useValidatePipelineVersion } from '../lib/useValidatePipelineVersion';
 
 export type { EditorPanelHandle } from './EditorPanel';
@@ -142,6 +143,9 @@ interface SaveButtonSlotProps {
 
 /** The create-vs-edit `ApplicationSaveButton` branch — mirrors `AgentEditor.tsx`'s own `AgentEditorSaveButton`. Resolves `deps.onSaveVersion`'s presence/binding itself (rather than the caller doing it) purely to keep `PipelineEditor`'s own complexity under budget. */
 export function PipelineEditorSaveButton({ isCreateMode, onCreateSave, isCreating, canSaveCreate, isSavingVersion, deps, onSaveSuccess, isDirty }: SaveButtonSlotProps): ReactNode {
+  // Issue 2928: never store a graph the runtime refuses (an id with a space, a missing entry point). The nodes
+  // and the YAML editor's paste notice say why; Discard stays available.
+  const { isAdmissible } = useLivePipelineGraphAdmission();
   if (isCreateMode) {
     return (
       <ApplicationSaveButton
@@ -157,7 +161,7 @@ export function PipelineEditorSaveButton({ isCreateMode, onCreateSave, isCreatin
     <ApplicationSaveButton
       onSave={onSaveVersion ? () => onSaveVersion(onSaveSuccess) : noopSave}
       isSaving={isSavingVersion ?? false}
-      disabled={!onSaveVersion || !isDirty}
+      disabled={!onSaveVersion || !isDirty || !isAdmissible}
       testId="pipeline-save-button"
     />
   );

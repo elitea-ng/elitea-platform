@@ -15,6 +15,7 @@ import {
   usePipelineVersionSync,
 } from './usePipelineEditorLifecycle';
 import { useSelectedProjectId } from '../lib/flow-editor/hooks/useSelectedProjectId';
+import { useIsPipelineYamlCodeDirty } from '../lib/hooks/useIsPipelineYamlCodeDirty';
 import {
   PUBLIC_PROJECT_ID,
   canEditPipeline,
@@ -288,7 +289,9 @@ const PipelineEditorInner = (
   const handle = usePipelineEditorHandle<EditorPanelHandle>({ editorPanelRef, pipelineId, activeParticipantId, stopRunOnNodeStop });
   useImperativeHandle(ref, () => handle, [handle]);
 
-  const totalDirty = useMemo(() => isDirty || isYamlDirty || (deps.isConfigurationDirty ?? false), [isDirty, isYamlDirty, deps.isConfigurationDirty]);
+  // Issue 2928: the store says whether the YAML is unsaved; the panel-mounted mirror alone could be cleared over a live edit.
+  const isYamlStoreDirty = useIsPipelineYamlCodeDirty();
+  const totalDirty = useMemo(() => isDirty || isYamlDirty || isYamlStoreDirty || (deps.isConfigurationDirty ?? false), [isDirty, isYamlDirty, isYamlStoreDirty, deps.isConfigurationDirty]);
 
   const onIdentityReset = useCallback(() => {
     setActiveTab(0);
