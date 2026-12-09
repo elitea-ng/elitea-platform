@@ -64,7 +64,10 @@ describe('convertLegacyPipelineYaml: legacy samples', () => {
 
   it('issue 2928: keeps the author\'s comments and quoting, and touches only the ids', () => {
     const { yaml } = converted(ISSUE_2928_PASTE);
-    expect(yaml).toContain('# Pipeline copied from the old Elitea');
+    // Every full-line comment of the paste survives, read from the fixture itself.
+    const comments = ISSUE_2928_PASTE.split('\n').filter((line) => line.trimStart().startsWith('#'));
+    expect(comments.length).toBeGreaterThan(0);
+    for (const comment of comments) expect(yaml).toContain(comment);
     expect(yaml).toContain('  # first step');
     expect(yaml).toContain('transition: LLM2 # then translate');
     expect(yaml).toContain('- id: "LLM2"');
