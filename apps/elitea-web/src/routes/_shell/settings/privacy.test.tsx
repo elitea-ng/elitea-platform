@@ -98,12 +98,12 @@ describe('Settings › Privacy in the browser', () => {
     webPolicy('default_on', 'errors');
     mount(<PrivacyContent />);
     const errors = await screen.findByRole('radio', { name: 'Errors' });
-    expect((errors as HTMLInputElement).checked).toBe(true);
+    expect(errors).toBeChecked();
     // The policy allows errors only: the higher level is not offered.
     expect(screen.queryByRole('radio', { name: 'Errors and performance' })).toBeNull();
     await userEvent.click(screen.getByRole('radio', { name: 'Off' }));
     await waitFor(() => expect(readTelemetryChoice()).toBe('off'));
-    expect((screen.getByRole('radio', { name: 'Off' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('radio', { name: 'Off' })).toBeChecked();
   });
 
   it('names the destination, what is sent and never sent, and the device signals', async () => {
@@ -139,10 +139,10 @@ describe('Settings › Privacy in the desktop build', () => {
     const host = fakeHost({ level: 'off', locked: null, ceiling: 'errors' });
     mount(<PrivacyContent />);
     const off = await screen.findByRole('radio', { name: 'Off' });
-    expect((off as HTMLInputElement).checked).toBe(true);
+    expect(off).toBeChecked();
     await userEvent.click(screen.getByRole('radio', { name: 'Errors' }));
     await waitFor(() => expect(host.calls).toContainEqual(['telemetry_set_level', { level: 'errors' }]));
-    await waitFor(() => expect((screen.getByRole('radio', { name: 'Errors' }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Errors' })).toBeChecked());
     // The web store is not the desktop's: the host keeps the choice.
     expect(readTelemetryChoice()).toBeNull();
   });

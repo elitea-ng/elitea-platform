@@ -41,7 +41,7 @@ function asPreview(answer: unknown): DumpPreview {
   const valid = typeof report?.id === 'number' && typeof report.text === 'string';
   return {
     forbidden: value.forbidden === true,
-    report: valid ? { id: report.id as number, source: String(report.source ?? ''), text: report.text as string } : null,
+    report: valid ? { id: report.id, source: String(report.source ?? ''), text: report.text } : null,
     destination: typeof value.destination === 'string' ? value.destination : null,
   };
 }

@@ -55,7 +55,7 @@ export function TelemetryFirstRunNotice({ onOpenSettings }: TelemetryFirstRunNot
   }, [visible]);
   if (!visible || state === undefined) return null;
   return (
-    <Paper elevation={8} sx={PANEL_SX} role="dialog" aria-modal="false" aria-labelledby="telemetry-first-run-title" data-testid="telemetry-first-run-notice">
+    <Paper component="section" elevation={8} sx={PANEL_SX} aria-labelledby="telemetry-first-run-title" data-testid="telemetry-first-run-notice">
       <Stack spacing={1.5}>
         <Typography id="telemetry-first-run-title" component="h2" variant="headingSmall">
           {t('features.clientTelemetry.notice.title', 'About error reports')}
