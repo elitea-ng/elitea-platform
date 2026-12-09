@@ -69,19 +69,20 @@ func TestSpanPagingTiesTheCursorToTheTimeSort(t *testing.T) {
 	}
 }
 
-func TestNextSpanCursorOnlyOnAFullTimeSortedPage(t *testing.T) {
+func TestNextSpanCursorOnlyWhenARowFollowsATimeSortedPage(t *testing.T) {
 	at := time.Now()
 	full := []auditSpan{{ID: 3, Timestamp: &at}, {ID: 2, Timestamp: &at}}
-	if nextSpanCursor(full, 2, "", "desc") == nil {
-		t.Fatal("a full page has no cursor")
+	if nextSpanCursor(full, true, "", "desc") == nil {
+		t.Fatal("a page with rows after it has no cursor")
 	}
-	if nextSpanCursor(full, 3, "", "desc") != nil {
+	// A full page that ends on the last row: no cursor, no empty next page.
+	if nextSpanCursor(full, false, "", "desc") != nil {
 		t.Fatal("the last page has a cursor")
 	}
-	if nextSpanCursor(full, 2, "action", "desc") != nil {
+	if nextSpanCursor(full, true, "action", "desc") != nil {
 		t.Fatal("an offset-paged sort has a cursor")
 	}
-	got, err := decodeAuditCursor(*nextSpanCursor(full, 2, "timestamp", "asc"))
+	got, err := decodeAuditCursor(*nextSpanCursor(full, true, "timestamp", "asc"))
 	if err != nil || got.id != 2 || !got.ascending {
 		t.Fatalf("cursor %+v %v, want after id 2 ascending", got, err)
 	}

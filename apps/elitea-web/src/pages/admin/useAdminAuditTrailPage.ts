@@ -94,6 +94,8 @@ export interface AdminAuditTrailPageState {
   readonly totalCapped: boolean;
   /** The span list's cursor of the next page, null when there is none. */
   readonly nextCursor: string | null;
+  /** The span list pages by keyset: a null nextCursor means no next page. */
+  readonly keyset: boolean;
   readonly isFetching: boolean;
   readonly isError: boolean;
   readonly heatmap: AuditHeatmap | undefined;
@@ -214,7 +216,7 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
 
   // The span list sorted by time pages by keyset (ADR-0058 E11.6b): after the
   // cursor of the page, not at an offset. The trace list keeps offsets.
-  const { cursor: pageCursor, goTo: goToPage } = useAuditCursorPaging(page, setPage);
+  const { cursor: pageCursor, goTo: goToPage } = useAuditCursorPaging(page, setPage, listParams);
   const spanParams = useMemo(() => withCursor(listParams, pageCursor), [listParams, pageCursor]);
 
   // Only the ACTIVE view queries. The two listings answer different questions
@@ -225,7 +227,7 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
   const heatmapQuery = useAuditHeatmap(viewMode, filters);
 
   const activeQuery = viewMode === 'traces' ? tracesQuery : spansQuery;
-  const spanPaging = spanPagingOf(viewMode, spansQuery.data);
+  const spanPaging = spanPagingOf(viewMode, spansQuery.data, sortField);
 
   const onTabChange = useCallback((_event: unknown, next: AuditTab) => {
     setTab(next);

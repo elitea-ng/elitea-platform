@@ -132,7 +132,7 @@ func (h *Handler) AuditTrail(w http.ResponseWriter, r *http.Request) {
 	}
 	body := map[string]any{
 		"rows": page.rows, "date_from": window.DateFrom, "date_to": window.DateTo,
-		"next_cursor": nextSpanCursor(page.rows, limit, listing.sortBy, listing.sortOrder),
+		"next_cursor": nextSpanCursor(page.rows, page.more, listing.sortBy, listing.sortOrder),
 	}
 	if paging.includeTotal {
 		body["total"], body["total_capped"] = page.total, page.capped
@@ -148,11 +148,13 @@ type spanListing struct {
 	paging    spanPaging
 }
 
-// spanPage is one page of spans and the capped count of every match.
+// spanPage is one page of spans and the capped count of every match. more
+// is true when a time-sorted read found a row after the page.
 type spanPage struct {
 	rows   []auditSpan
 	total  int64
 	capped bool
+	more   bool
 }
 
 func (h *Handler) listAuditSpans(
@@ -183,7 +185,12 @@ func (h *Handler) listAuditSpans(
 	}
 
 	// A cursor replaces the offset: the page starts after the cursor's row.
-	offset := listing.offset
+	// A time-sorted read asks for one row more than the page, to know whether
+	// a next page exists (nextSpanCursor).
+	offset, read := listing.offset, listing.limit
+	if keysetSort(listing.sortBy) {
+		read++
+	}
 	if listing.paging.cursor != nil {
 		where = whereClause(append(conditions, listing.paging.cursor.condition(args)))
 		offset = 0
@@ -208,7 +215,7 @@ FROM (
 ORDER BY %s`,
 		identity.email,
 		identity.source(filters.search != "" || listing.sortBy == "user_email"), where, order,
-		args.add(listing.limit), args.add(offset),
+		args.add(read), args.add(offset),
 		identity.join, order)
 
 	pgRows, err := h.pool.Query(ctx, listSQL, args.values...)
@@ -227,6 +234,9 @@ ORDER BY %s`,
 	}
 	if err := pgRows.Err(); err != nil {
 		return spanPage{}, fmt.Errorf("read audit spans: %w", err)
+	}
+	if len(page.rows) > listing.limit {
+		page.rows, page.more = page.rows[:listing.limit], true
 	}
 	return page, nil
 }

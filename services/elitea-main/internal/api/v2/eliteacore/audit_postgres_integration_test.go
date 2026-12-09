@@ -1455,3 +1455,19 @@ func TestAuditTrailRefusesACursorItCannotPage(t *testing.T) {
 		t.Fatal("a sort by another column carries a cursor")
 	}
 }
+
+// A page that ends exactly on the last row has no next_cursor: the read asks
+// for one row more than the page, so the client offers no empty page.
+func TestAuditTrailLastFullPageHasNoNextCursor(t *testing.T) {
+	pool := newAuditPool(t)
+	router := auditRouter(eliteacore.NewHandler(pool))
+	seedKeysetRows(t, pool, "exact", 4, func(i int) time.Duration { return time.Duration(i) * time.Second })
+	first := readSpans(t, router, "limit=2")
+	if len(first.Rows) != 2 || first.NextCursor == nil {
+		t.Fatalf("first page: %d rows, next_cursor %v", len(first.Rows), first.NextCursor)
+	}
+	last := readSpans(t, router, "limit=2&cursor="+url.QueryEscape(*first.NextCursor))
+	if len(last.Rows) != 2 || last.NextCursor != nil {
+		t.Fatalf("last page: %d rows, next_cursor %v, want 2 rows and none", len(last.Rows), last.NextCursor)
+	}
+}

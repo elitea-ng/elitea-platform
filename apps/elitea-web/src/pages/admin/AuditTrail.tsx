@@ -69,6 +69,7 @@ export function AdminAuditTrail() {
     total: state.total,
     totalCapped: state.totalCapped,
     nextCursor: state.nextCursor,
+    keyset: state.keyset,
     page,
     pageSize,
     rowCount: state.viewMode === 'traces' ? state.traceRows.length : state.spanRows.length,

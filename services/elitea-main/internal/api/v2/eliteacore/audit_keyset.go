@@ -135,11 +135,13 @@ func parseSpanPaging(cursor, includeTotal, sortBy, sortOrder string) (spanPaging
 	return paging, nil
 }
 
-// nextSpanCursor is the cursor after the last row of a full page of a
-// time-sorted listing; nil when the sort is another column or the page is
-// the last one (fewer rows than asked for).
-func nextSpanCursor(spans []auditSpan, limit int, sortBy, sortOrder string) *string {
-	if !keysetSort(sortBy) || len(spans) == 0 || len(spans) < limit {
+// nextSpanCursor is the cursor after the last row of a page of a
+// time-sorted listing when more rows follow it (the read asked for one row
+// more than the page, so a page that ends exactly on the last row has no
+// cursor and no empty page after it); nil when the sort is another column or
+// nothing follows.
+func nextSpanCursor(spans []auditSpan, more bool, sortBy, sortOrder string) *string {
+	if !keysetSort(sortBy) || len(spans) == 0 || !more {
 		return nil
 	}
 	last := spans[len(spans)-1]
