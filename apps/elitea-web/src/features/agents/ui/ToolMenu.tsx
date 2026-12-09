@@ -275,7 +275,9 @@ export function ToolMenu({ applicationId, versionId: pinnedVersionId, currentToo
       setAssociationFailure(outcome.ok ? outcome.warning : outcome.message);
       closeAgentMenu();
       closePipelineMenu();
-      if (outcome.ok) onAssociated();
+      // Fire-and-forget, as before: the refetch only refreshes the lists, and a failed refetch
+      // leaves react-query's own error state, not a rejection to handle here.
+      if (outcome.ok) void onAssociated();
     },
     [onAssociated, closeAgentMenu, closePipelineMenu],
   );

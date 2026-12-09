@@ -76,10 +76,12 @@ describe('EditApplication — Instructions mentions (issue 3423)', () => {
     await user.click(await instructionsEditor());
     await user.keyboard('/');
 
-    expect(await screen.findByText('Mention toolkit, mcp, agent or pipeline')).toBeInTheDocument();
-    expect(screen.getByText('Planner agent')).toBeInTheDocument();
-    expect(screen.getByText('Summarizer pipeline')).toBeInTheDocument();
-    expect(screen.getByText('Github')).toBeInTheDocument();
+    // The tool cards show the same names, so the assertions are scoped to the mention list.
+    const list = (await screen.findByText('Mention toolkit, mcp, agent or pipeline')).closest('div')?.parentElement;
+    if (!(list instanceof HTMLElement)) throw new Error('the "/" mention list is not rendered');
+    expect(within(list).getByText('Planner agent')).toBeInTheDocument();
+    expect(within(list).getByText('Summarizer pipeline')).toBeInTheDocument();
+    expect(within(list).getByText('Github')).toBeInTheDocument();
   }, testTimeout(20_000));
 
   it('lists the version\'s skills on "~"', async () => {
