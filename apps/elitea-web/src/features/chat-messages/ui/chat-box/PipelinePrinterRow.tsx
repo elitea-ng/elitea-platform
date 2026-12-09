@@ -34,7 +34,7 @@ export function PipelinePrinterRow({ action, summary }: PipelinePrinterRowProps)
         data-testid="chat-pipeline-printer-row"
         sx={(theme: Theme) => ({
           px: 1.5,
-          py: 0.75,
+          py: 0.5,
           borderRadius: theme.vars.shape.radiusSm,
           border: `1px solid ${theme.vars.palette.role.border}`,
           backgroundColor: theme.vars.palette.role.bg,
@@ -72,7 +72,7 @@ export function PipelinePrinterRow({ action, summary }: PipelinePrinterRowProps)
             data-testid="chat-pipeline-printer-status"
             sx={(theme: Theme) => ({
               px: 1,
-              py: 0.25,
+              py: 0.5,
               borderRadius: theme.vars.shape.radiusSm,
               backgroundColor: isPaused
                 ? `color-mix(in srgb, ${theme.vars.palette.role.warning} 14%, transparent)`

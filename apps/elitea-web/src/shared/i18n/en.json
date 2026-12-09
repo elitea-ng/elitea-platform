@@ -8606,5 +8606,8 @@
   "features.chatMessages.mapReduceWorker": "worker: {{value}}",
   "features.chatMessages.pipelineStateLoading": "Loading pipeline state…",
   "features.chatMessages.pipelineStateShowMore": "Show more ({{count}} remaining)",
-  "features.chatMessages.pipelineStateTruncated": "truncated"
+  "features.chatMessages.pipelineStateTruncated": "truncated",
+  "features.chatMessages.printerPausedForReply": "Paused for reply",
+  "features.chatMessages.printerPrefix": "Printer:",
+  "features.chatMessages.printerPrinted": "Printed"
 }
