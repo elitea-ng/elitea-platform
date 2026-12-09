@@ -30,18 +30,42 @@ func NewCurrentAgentContextPolicyRepository(pool *pgxpool.Pool) *CurrentAgentCon
 }
 
 func (r *CurrentAgentContextPolicyRepository) ContextStrategy(ctx context.Context, projectID, actorID int64, conversationID string) (contextsettings.Strategy, error) {
+	strategy, _, err := r.ContextStrategyWithUserSummary(ctx, projectID, actorID, conversationID)
+	return strategy, err
+}
+
+// ContextStrategyWithUserSummary resolves the conversation's context strategy
+// alongside the actor's current Settings -> Memory default summarization model in
+// one read pair so retired conversation summary models can fall back to the
+// user's current preference before the low-tier shared default.
+func (r *CurrentAgentContextPolicyRepository) ContextStrategyWithUserSummary(
+	ctx context.Context, projectID, actorID int64, conversationID string,
+) (contextsettings.Strategy, map[string]any, error) {
 	if !validContextPolicyIdentity(projectID, actorID, conversationID) {
-		return contextsettings.Strategy{}, agentexecutionapp.ErrInvalidCurrentAgentStart
+		return contextsettings.Strategy{}, nil, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
 	state, err := r.conversations.GetContextState(ctx, strconv.FormatInt(projectID, 10), conversationID)
 	if err != nil {
-		return contextsettings.Strategy{}, err
+		return contextsettings.Strategy{}, nil, err
 	}
 	defaults, err := r.defaults.ContextDefaults(ctx, actorID)
 	if err != nil {
-		return contextsettings.Strategy{}, err
+		return contextsettings.Strategy{}, nil, err
 	}
-	return contextsettings.Resolve(state.Strategy, defaults), nil
+	return contextsettings.Resolve(state.Strategy, defaults), defaults.SummaryLLMSettings(), nil
+}
+
+// DefaultSummaryLLMSettings reads only the actor's current Settings -> Memory
+// summarization model default for continuation/idle-compaction revalidation.
+func (r *CurrentAgentContextPolicyRepository) DefaultSummaryLLMSettings(ctx context.Context, actorID int64) (map[string]any, error) {
+	if r == nil || actorID <= 0 {
+		return nil, nil
+	}
+	defaults, err := r.defaults.ContextDefaults(ctx, actorID)
+	if err != nil {
+		return nil, err
+	}
+	return defaults.SummaryLLMSettings(), nil
 }
 
 const continuationContextPolicySQL = `

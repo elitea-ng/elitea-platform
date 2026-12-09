@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"sort"
+	"strconv"
 	"testing"
 	"time"
 
@@ -13,45 +15,78 @@ import (
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
-// Every seed of shared 0225 must compile in Go RE2, or Main skips it.
+// Every seed of shared 0225 and 0354 must compile in Go RE2, or Main skips it.
 func TestEveryModelReasoningSeedCompiles(t *testing.T) {
-	raw, err := platformmigrations.Files.ReadFile("shared/0225_model_reasoning_control.sql")
-	if err != nil {
-		t.Fatal(err)
+	seedPattern := regexp.MustCompile(`\('([^']+)',\s*'([a-z_]+)',\s*(TRUE|FALSE),\s*(TRUE|FALSE),\s*([0-9]+)\)`)
+	type seedEntry struct {
+		priority int
+		pattern  string
+		rule     configurationapp.ModelReasoningDefault
 	}
-	seeds := regexp.MustCompile(`\('([^']+)',\s*'([a-z_]+)',\s*(TRUE|FALSE),\s*(TRUE|FALSE),`).FindAllStringSubmatch(string(raw), -1)
-	if len(seeds) < 5 {
-		t.Fatalf("found %d seeds, want the family rows", len(seeds))
-	}
-	var rules []configurationapp.ModelReasoningDefault
-	for _, seed := range seeds {
-		rule, err := configurationapp.CompileModelReasoningDefault(seed[1], seed[2], seed[3] == "TRUE", seed[4] == "TRUE")
+	var entries []seedEntry
+	for _, file := range []string{
+		"shared/0225_model_reasoning_control.sql",
+		"shared/0354_model_reasoning_defaults_gpt6.sql",
+	} {
+		raw, err := platformmigrations.Files.ReadFile(file)
 		if err != nil {
-			t.Fatalf("seed %q: %v", seed[1], err)
+			t.Fatal(err)
 		}
-		rules = append(rules, rule)
+		seeds := seedPattern.FindAllStringSubmatch(string(raw), -1)
+		if len(seeds) == 0 {
+			t.Fatalf("found 0 seeds in %s", file)
+		}
+		for _, seed := range seeds {
+			priority, err := strconv.Atoi(seed[5])
+			if err != nil {
+				t.Fatalf("seed %q priority: %v", seed[1], err)
+			}
+			rule, err := configurationapp.CompileModelReasoningDefault(seed[1], seed[2], seed[3] == "TRUE", seed[4] == "TRUE")
+			if err != nil {
+				t.Fatalf("seed %q: %v", seed[1], err)
+			}
+			entries = append(entries, seedEntry{priority: priority, pattern: seed[1], rule: rule})
+		}
+	}
+	if len(entries) < 8 {
+		t.Fatalf("found %d seeds, want 0225 + 0354 family rows", len(entries))
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].priority != entries[j].priority {
+			return entries[i].priority < entries[j].priority
+		}
+		return entries[i].pattern < entries[j].pattern
+	})
+	rules := make([]configurationapp.ModelReasoningDefault, len(entries))
+	for i, entry := range entries {
+		rules[i] = entry.rule
 	}
 
-	// The seeds in file order are the priority order of the table.
+	// Ordered by (priority, name_pattern) matching listModelReasoningDefaultsSQL.
 	yes := true
 	for name, want := range map[string]string{
-		"Qwen/Qwen3-8B":                      "toggle",
-		"qwen3-30b-a3b":                      "toggle",
-		"Qwen/Qwen3-235B-A22B-Thinking-2507": "fixed_on",
-		"QwQ-32B":                            "fixed_on",
-		"deepseek-reasoner":                  "fixed_on",
-		"gpt-5.1":                            "effort",
-		"openai/gpt-5.2-pro":                 "effort",
-		"gpt-5-mini":                         "",
-		"openai/o3-mini":                     "",
-		"o4-mini":                            "",
-		"claude-sonnet-4-5":                  "budget",
-		"us.anthropic.claude-opus-4-1":       "budget",
-		"gemini-2.5-flash":                   "budget",
-		"gemini-2.5-pro":                     "fixed_on",
-		"gemini-3-flash":                     "",
-		"gpt-4o":                             "",
-		"omni-moderation":                    "",
+		"Qwen/Qwen3-8B":                        "toggle",
+		"qwen3-30b-a3b":                        "toggle",
+		"Qwen/Qwen3-235B-A22B-Thinking-2507":   "fixed_on",
+		"QwQ-32B":                              "fixed_on",
+		"deepseek-reasoner":                    "fixed_on",
+		"gpt-5.1":                              "effort",
+		"openai/gpt-5.2-pro":                   "effort",
+		"global.openai.gpt-5.4":                "effort",
+		"global.openai.gpt-6-luna":             "effort",
+		"global.openai.gpt-6-chat":             "fixed_off",
+		"gpt-5-mini":                           "",
+		"openai/o3-mini":                       "",
+		"o4-mini":                              "",
+		"claude-sonnet-4-5":                    "budget",
+		"us.anthropic.claude-opus-4-1":         "budget",
+		"global.anthropic.claude-haiku-5-5":    "budget",
+		"global.anthropic.claude-sonnet-5-5":   "budget",
+		"gemini-2.5-flash":                     "budget",
+		"gemini-2.5-pro":                       "fixed_on",
+		"gemini-3-flash":                       "",
+		"gpt-4o":                               "",
+		"omni-moderation":                      "",
 	} {
 		item := configurationapp.CurrentModelCatalogItem{Name: name, SupportsReasoning: &yes}
 		configurationapp.ApplyModelReasoningDefaults(&item, rules)

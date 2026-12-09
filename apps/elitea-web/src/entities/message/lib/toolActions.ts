@@ -16,6 +16,7 @@ import { convertJsonToString } from '@/shared/lib/json';
 import { codeDebugToolMeta } from '@/shared/lib/codeDebugArtifact';
 
 import { collapseSubAgentInvocationKeys } from './subAgentGrouping';
+import { extractSemanticToolMeta, resolveFanoutMemberActionType } from './toolMetaExtract';
 import type { PersistedTraceSteps } from './traceSteps';
 import { resolveActionEndedAt, resolveLaunchTargetFromTools, traceStepIdentity } from './toolActionLaunch';
 import type {
@@ -155,6 +156,15 @@ function resolveLlmStatus(step: ThinkingStepWire): { readonly status: string; re
   return { status: ToolActionStatus.complete, isError: false };
 }
 
+function buildLlmToolMeta(step: ThinkingStepWire, modelName: string): Record<string, unknown> {
+  const stepMeta = { ...step.message?.response_metadata?.metadata, ...step.metadata };
+  const llmMeta: Record<string, unknown> = { ls_model_name: modelName };
+  for (const key of ['node_type', 'langgraph_node', 'original_name', 'pipeline_node_v1'] as const) {
+    if (stepMeta[key] !== undefined) llmMeta[key] = stepMeta[key];
+  }
+  return llmMeta;
+}
+
 function buildLlmToolAction(
   step: ThinkingStepWire,
   fallbackCreatedAt: string,
@@ -177,7 +187,7 @@ function buildLlmToolAction(
     ...(step.has_thinking === undefined ? {} : { hasThinking: step.has_thinking }),
     toolInputs: '',
     toolOutputs: text ?? '',
-    toolMeta: { ls_model_name: modelName },
+    toolMeta: buildLlmToolMeta(step, modelName),
     created_at: resolveActionCreatedAt(gatedFirstTimestampStart, step.timestamp_start, step.timestamp_finish, fallbackCreatedAt),
     ended_at: endedAt,
     timestamp: endedAt,
@@ -215,21 +225,6 @@ function resolveToolkitType(
 function resolveToolActionName(step: ToolCallStepWire): string {
   if (step.metadata?.original_name && step.tool_meta?.name) return step.tool_meta.name;
   return step.tool_name || step.name || 'Tool Call';
-}
-
-function extractSemanticToolMeta(step: ToolCallStepWire): Record<string, unknown> {
-  const toolMeta = step.tool_meta ?? {};
-  const nestedMeta = toolMeta.metadata ?? {};
-  const meta = step.metadata ?? {};
-  const out: Record<string, unknown> = {
-    agent_type: toolMeta.agent_type ?? nestedMeta.agent_type ?? meta.agent_type,
-  };
-  if (toolMeta.display_target !== undefined) out.display_target = toolMeta.display_target;
-  if (toolMeta.loaded_skill !== undefined) out.loaded_skill = toolMeta.loaded_skill;
-  const fanout = nestedMeta.fanout_v1 ?? meta.fanout_v1;
-  if (fanout !== undefined) out.fanout_v1 = fanout;
-  if (step.pause) out.pause = step.pause;
-  return out;
 }
 
 /** `toolMeta` object (lines 225-236). */
@@ -298,10 +293,21 @@ function restoredOwner(step: ThinkingStepWire): { parent_agent_call_id?: string;
   };
 }
 
+function isToolCallFailure(step: ToolCallStepWire, rawStatus: string | undefined): boolean {
+  const metaFinish = (step.metadata as Readonly<Record<string, unknown>> | undefined)?.['finish_reason'];
+  const finishReason = step.finish_reason ?? metaFinish;
+  return Boolean(
+    step.error ||
+    step.is_error === true ||
+    finishReason === 'error' ||
+    rawStatus === ToolActionStatus.error ||
+    rawStatus === 'failed',
+  );
+}
+
 function resolveToolCallStatus(step: ToolCallStepWire): { readonly status: string; readonly isError: boolean } {
   const rawStatus = step.status ?? step.metadata?.status;
-  const isError = Boolean(step.error || step.is_error === true || rawStatus === ToolActionStatus.error);
-  if (isError) return { status: ToolActionStatus.error, isError: true };
+  if (isToolCallFailure(step, rawStatus)) return { status: ToolActionStatus.error, isError: true };
   if (rawStatus === ToolActionStatus.cancelled) return { status: ToolActionStatus.cancelled, isError: false };
   if (rawStatus === ToolActionStatus.actionRequired) return { status: ToolActionStatus.actionRequired, isError: false };
   if ((rawStatus === ToolActionStatus.processing || rawStatus === 'running') && !step.timestamp_finish) {
@@ -327,7 +333,7 @@ function buildToolCallAction(
   if (launchTarget) toolMeta['display_target'] = launchTarget;
   return {
     ...traceStepIdentity(step),
-    type: TOOL_ACTION_TYPES.Tool,
+    type: resolveFanoutMemberActionType(toolMeta, TOOL_ACTION_TYPES.Tool),
     name: resolveToolActionName(step),
     original_name: getToolActionOriginalName(step.metadata),
     parent_agent_name: step.metadata?.parent_agent_name,

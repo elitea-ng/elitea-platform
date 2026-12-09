@@ -222,7 +222,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "The store switch. Not honoured yet: false still records every signal and logs a warning at start-up (#3317). A change from true to false between two starts raises platform.control_disabled (store_disabled)."
+              "description": "The store switch. false records only the floor types; every other signal is refused before it is written, counted as rejected_store_disabled, and is seen by no rule, notification, console count or sink. A change from true to false between two starts raises platform.control_disabled (store_disabled)."
             },
             "enabledCategories": {
               "type": "array",
