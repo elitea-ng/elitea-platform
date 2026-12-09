@@ -1,13 +1,17 @@
 # Account menu avatar uses shared colour roles (#3101, ADR-0062)
 
 **What changed.** The account menu avatar no longer reads `background.avatar` or `text.default`.
-Its initials and icons now use `role.selected` for fill and `role.text` for text and icons.
-This change applies to the web app, desktop app, and admin console.
+Its fill now reads `role.selected`, and its initials and icons read `role.text`.
+This change applies to the web app, the desktop app and the admin console.
 
-**Who is affected.** Deployments whose brand packs state `background.avatar` or `text.default` in `scheme_tokens` are affected.
+**Who is affected.** A deployment that states `background.avatar` or `text.default` is affected.
+This applies to a brand pack file (`BRAND_PACK_PATH`) and to `scheme_tokens`.
 The account menu avatar no longer follows these values.
-Other raw avatars still follow these values until they move to the shared component.
+Other avatars still follow them until they move to the shared component.
 
-**What to do.** State `role.selected` and `role.text` in `scheme_tokens` for each scheme that needs custom colours.
-Alternatively, state `text.secondary`, which `role.text` follows through `legacy-roles.json` when no explicit `role.text` value exists.
-These values affect all components that read these roles.
+**What to do.** To tune the avatar fill, state `role.selected`.
+In `scheme_tokens`, `role.selected` takes a six-digit hex colour only, so a tuned fill is opaque.
+To tune the initials, state `role.text` and give `text.secondary` the same colour.
+`role.text` is the row of `text.secondary` on `legacy-roles.json`.
+When `role.text` is not stated, a tuned `text.secondary` also sets `role.text`.
+It also changes all text that reads `text.secondary`.
