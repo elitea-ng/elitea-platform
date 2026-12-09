@@ -339,7 +339,7 @@ fn find_owning_container(
         if !visited.insert(cur) {
             break;
         }
-        if cur != member_idx && is_container_type(entries[cur].symbol.symbol_type) {
+        if cur != member_idx && entries[cur].tier == SymbolTier::ArchContainer {
             return Some(cur);
         }
         if let Some(next) = resolve_via_parent(cur, &entries[cur], by_file_qual, entries) {
@@ -352,7 +352,7 @@ fn find_owning_container(
     let file_indices = by_file.get(member.key.file_path.as_str())?;
     let mut best: Option<(u32, usize)> = None;
     for &idx in file_indices {
-        if idx == member_idx || !is_container_type(entries[idx].symbol.symbol_type) {
+        if idx == member_idx || entries[idx].tier != SymbolTier::ArchContainer {
             continue;
         }
         if encloses(entries[idx].symbol.range, member.symbol.range) {
@@ -572,18 +572,21 @@ fn lookup_target_index(
     );
     let src_is_test = crate::linkers::tests::is_test_path(src_file);
 
-    // Block production code from contracting Calls/Creates onto test targets, and block bare
+    // Block production code from contracting Calls/Creates onto test targets, and block
     // unresolved Python/Java receiver calls when `target_file` wasn't resolved by the parser.
-    if is_callable_rel && rel.target_file.is_none() && !name.contains('.') {
+    if rel.target_file.is_none() {
         let recv = rel
             .annotations
             .get("receiver")
             .and_then(Value::as_str)
             .unwrap_or("");
-        if src_lang == "python" && !matches!(recv, "" | "none" | "self" | "cls" | "super") {
+        if is_callable_rel
+            && src_lang == "python"
+            && !matches!(recv, "" | "none" | "self" | "cls" | "super")
+        {
             return None;
         }
-        if src_lang == "java" && recv == "call" {
+        if is_callable_rel && src_lang == "java" && recv == "call" && !name.contains('.') {
             return None;
         }
     }
@@ -608,6 +611,13 @@ fn lookup_target_index(
         idx_map,
     ) {
         return Some(hit);
+    }
+
+    // In Python, cross-file `Calls` / `Creates` / `References` are resolved by `python::mod::link`
+    // (`target_file: Some(...)`), except explicit `Imports` module edges; avoid guessing by bare name
+    // across aliased `allowed_files`.
+    if src_lang == "python" && rel.relationship_type != RelationshipType::Imports {
+        return None;
     }
 
     // Search ONLY imported / same-package / same-module sibling files (`allowed_files`).
@@ -672,21 +682,39 @@ fn build_scope_indices(results: &BTreeMap<String, ParseResult>) -> ScopeIndices<
         cpp_stem_to_files: HashMap::new(),
         file_pkgs: HashMap::new(),
     };
+    let py_inits: HashSet<&str> = results
+        .keys()
+        .map(String::as_str)
+        .filter(|p| *p == "__init__.py" || p.ends_with("/__init__.py"))
+        .collect();
     for (file_path, res) in results {
         let f = file_path.as_str();
         let stem = own_module_name(f);
-        push_mod_index(&mut out.mod_to_files, stem, f);
-
         let no_ext = f.rsplit_once('.').map_or(f, |(head, _)| head);
-        let dotted = no_ext.replace('/', ".");
-        let parts: Vec<&str> = dotted.split('.').collect();
-        for start in 0..parts.len() {
-            push_mod_index(&mut out.mod_to_files, &parts[start..].join("."), f);
-        }
-        if let Some(dir_no_init) = dotted.strip_suffix(".__init__") {
-            let init_parts: Vec<&str> = dir_no_init.split('.').collect();
-            for start in 0..init_parts.len() {
-                push_mod_index(&mut out.mod_to_files, &init_parts[start..].join("."), f);
+        if res.language == "python" {
+            let mod_path = if no_ext == "__init__" {
+                ""
+            } else {
+                no_ext.strip_suffix("/__init__").unwrap_or(no_ext)
+            };
+            if !mod_path.is_empty() {
+                let parts: Vec<&str> = mod_path.split('/').filter(|p| !p.is_empty()).collect();
+                for start in 0..parts.len() {
+                    if start > 0 {
+                        let prefix = parts[..start].join("/");
+                        if py_inits.contains(format!("{prefix}/__init__.py").as_str()) {
+                            continue;
+                        }
+                    }
+                    push_mod_index(&mut out.mod_to_files, &parts[start..].join("."), f);
+                }
+            }
+        } else {
+            push_mod_index(&mut out.mod_to_files, stem, f);
+            let dotted = no_ext.replace('/', ".");
+            let parts: Vec<&str> = dotted.split('.').collect();
+            for start in 0..parts.len() {
+                push_mod_index(&mut out.mod_to_files, &parts[start..].join("."), f);
             }
         }
         if res.language == "go" {
@@ -701,7 +729,9 @@ fn build_scope_indices(results: &BTreeMap<String, ParseResult>) -> ScopeIndices<
                 && !sym.name.is_empty()
             {
                 let pkg = sym.name.trim().to_owned();
-                push_mod_index(&mut out.mod_to_files, &pkg, f);
+                if res.language != "python" {
+                    push_mod_index(&mut out.mod_to_files, &pkg, f);
+                }
                 if matches!(res.language.as_str(), "java" | "csharp") {
                     out.pkg_to_files
                         .entry((res.language.as_str(), pkg.clone()))
@@ -713,6 +743,57 @@ fn build_scope_indices(results: &BTreeMap<String, ParseResult>) -> ScopeIndices<
         }
     }
     out
+}
+
+fn add_python_import_targets<'a>(
+    src_file: &str,
+    tsym: &str,
+    results: &'a BTreeMap<String, ParseResult>,
+    mod_to_files: &HashMap<String, Vec<&'a str>>,
+    set: &mut HashSet<&'a str>,
+) {
+    let trimmed = tsym.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if trimmed.contains('.') && !trimmed.starts_with('.') {
+        let head = trimmed.rsplit_once('.').map_or(trimmed, |(h, _)| h);
+        for key in [trimmed, head] {
+            if let Some(hits) = mod_to_files.get(key) {
+                for &h in hits {
+                    set.insert(h);
+                }
+            }
+        }
+        return;
+    }
+    let clean = trimmed.trim_start_matches('.');
+    if clean.is_empty() {
+        return;
+    }
+    if let Some(hits) = mod_to_files.get(clean) {
+        for &h in hits {
+            set.insert(h);
+        }
+    }
+    let src_dir = src_file.rsplit_once('/').map_or("", |(d, _)| d);
+    let sub = clean.replace('.', "/");
+    for cand in [
+        if src_dir.is_empty() {
+            format!("{sub}.py")
+        } else {
+            format!("{src_dir}/{sub}.py")
+        },
+        if src_dir.is_empty() {
+            format!("{sub}/__init__.py")
+        } else {
+            format!("{src_dir}/{sub}/__init__.py")
+        },
+    ] {
+        if let Some((k, _)) = results.get_key_value(cand.as_str()) {
+            set.insert(k.as_str());
+        }
+    }
 }
 
 fn build_allowed_target_files<'a>(
@@ -736,33 +817,41 @@ fn build_allowed_target_files<'a>(
                 continue;
             }
             if let Some(tf) = rel.target_file.as_deref()
-                && results.contains_key(tf)
+                && let Some((k, _)) = results.get_key_value(tf)
             {
-                set.insert(tf);
+                set.insert(k.as_str());
             }
-            let tsym = rel.target_symbol.trim();
-            let head = tsym.rsplit_once('.').map_or(tsym, |(h, _)| h);
-            let tail = tsym.rsplit('.').next().unwrap_or(tsym);
-            let tail_stem = tail.rsplit_once('/').map_or(tail, |(_, s)| s);
-            let tail_no_ext = tail_stem.rsplit_once('.').map_or(tail_stem, |(s, _)| s);
-            for key in [tsym, head, tail, tail_no_ext] {
-                if let Some(hits) = mod_to_files.get(key) {
-                    for &h in hits {
-                        set.insert(h);
+            if res.language == "python" {
+                add_python_import_targets(f, &rel.target_symbol, results, &mod_to_files, set);
+            } else {
+                let tsym = rel.target_symbol.trim();
+                let head = tsym.rsplit_once('.').map_or(tsym, |(h, _)| h);
+                let tail = tsym.rsplit('.').next().unwrap_or(tsym);
+                let tail_stem = tail.rsplit_once('/').map_or(tail, |(_, s)| s);
+                let tail_no_ext = tail_stem.rsplit_once('.').map_or(tail_stem, |(s, _)| s);
+                for key in [tsym, head, tail, tail_no_ext] {
+                    if let Some(hits) = mod_to_files.get(key) {
+                        for &h in hits {
+                            set.insert(h);
+                        }
                     }
                 }
             }
         }
         for imp in &res.imports {
-            let cand = imp.trim().trim_start_matches("./");
-            let cand_dotted = cand
-                .rsplit_once('.')
-                .map_or(cand, |(h, _)| h)
-                .replace('/', ".");
-            for key in [cand, cand_dotted.as_str()] {
-                if let Some(hits) = mod_to_files.get(key) {
-                    for &h in hits {
-                        set.insert(h);
+            if res.language == "python" {
+                add_python_import_targets(f, imp, results, &mod_to_files, set);
+            } else {
+                let cand = imp.trim().trim_start_matches("./");
+                let cand_dotted = cand
+                    .rsplit_once('.')
+                    .map_or(cand, |(h, _)| h)
+                    .replace('/', ".");
+                for key in [cand, cand_dotted.as_str()] {
+                    if let Some(hits) = mod_to_files.get(key) {
+                        for &h in hits {
+                            set.insert(h);
+                        }
                     }
                 }
             }
@@ -1059,14 +1148,14 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
             if !is_rollup_relation(rel.relationship_type) {
                 continue;
             }
-            let src_container_idx = if is_container_type(src_entry.symbol.symbol_type) {
+            let src_container_idx = if src_entry.tier == SymbolTier::ArchContainer {
                 src_idx
             } else if let Some(&c_idx) = member_container.get(&src_idx) {
                 c_idx
             } else {
                 continue;
             };
-            let dst_container_idx = if is_container_type(dst_entry.symbol.symbol_type) {
+            let dst_container_idx = if dst_entry.tier == SymbolTier::ArchContainer {
                 dst_idx
             } else if let Some(&c_idx) = member_container.get(&dst_idx) {
                 c_idx

@@ -2051,3 +2051,243 @@ class Service:
         "ParseOptions::default() must preserve bare target_symbol parity"
     );
 }
+
+#[test]
+fn python_cross_package_imports_never_bleed_by_bare_name_and_reexports_work() {
+    let mut texts = BTreeMap::new();
+    texts.insert("pylon/__init__.py".to_owned(), String::new());
+    texts.insert("pylon/core/__init__.py".to_owned(), String::new());
+    texts.insert(
+        "pylon/core/tools/__init__.py".to_owned(),
+        "from centry_logging import log\n".to_owned(),
+    );
+    texts.insert(
+        "pylon/core/tools/env.py".to_owned(),
+        "def get_var(key):\n    return key\n".to_owned(),
+    );
+    texts.insert(
+        "pylon/service.py".to_owned(),
+        r#"from pylon.core.tools import log, env
+from pylon.core.tools import ghost_fn
+
+def run():
+    log.info("started")
+    ghost_fn()
+    return env.get_var("HOME")
+"#
+        .to_owned(),
+    );
+    texts.insert("arbiter/__init__.py".to_owned(), String::new());
+    texts.insert(
+        "arbiter/log.py".to_owned(),
+        "def info(msg):\n    return msg\n".to_owned(),
+    );
+    texts.insert(
+        "arbiter/other.py".to_owned(),
+        "def ghost_fn():\n    return 1\n".to_owned(),
+    );
+    texts.insert(
+        "arbiter/tasknode/__init__.py".to_owned(),
+        "from .tasknode import TaskNode\n".to_owned(),
+    );
+    texts.insert(
+        "arbiter/tasknode/tasknode.py".to_owned(),
+        "class TaskNode:\n    pass\n".to_owned(),
+    );
+    texts.insert(
+        "arbiter/arbiter.py".to_owned(),
+        r#"from arbiter import log
+from .tasknode import TaskNode
+
+def boot():
+    log.info("boot")
+    return TaskNode()
+"#
+        .to_owned(),
+    );
+
+    let files = vec![
+        "pylon/__init__.py".to_owned(),
+        "pylon/core/__init__.py".to_owned(),
+        "pylon/core/tools/__init__.py".to_owned(),
+        "pylon/core/tools/env.py".to_owned(),
+        "pylon/service.py".to_owned(),
+        "arbiter/__init__.py".to_owned(),
+        "arbiter/log.py".to_owned(),
+        "arbiter/other.py".to_owned(),
+        "arbiter/tasknode/__init__.py".to_owned(),
+        "arbiter/tasknode/tasknode.py".to_owned(),
+        "arbiter/arbiter.py".to_owned(),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("python").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+
+    let pylon_rels = &parsed["pylon/service.py"].relationships;
+    assert!(
+        pylon_rels.iter().all(|r| {
+            r.target_file
+                .as_deref()
+                .is_none_or(|tf| !tf.starts_with("arbiter/"))
+        }),
+        "pylon/service.py must never bleed across packages into arbiter/*: {pylon_rels:?}"
+    );
+    assert!(
+        pylon_rels.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("pylon/core/tools/env.py")
+                && r.target_symbol == "get_var"
+        }),
+        "pylon/service.py env.get_var() must resolve to pylon/core/tools/env.py: {pylon_rels:?}"
+    );
+
+    let arbiter_rels = &parsed["arbiter/arbiter.py"].relationships;
+    assert!(
+        arbiter_rels.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("arbiter/log.py")
+                && r.target_symbol == "info"
+        }),
+        "arbiter/arbiter.py log.info() must resolve to arbiter/log.py: {arbiter_rels:?}"
+    );
+    assert!(
+        arbiter_rels.iter().any(|r| {
+            matches!(
+                r.relationship_type,
+                RelationshipType::Calls | RelationshipType::Creates
+            ) && r.target_file.as_deref() == Some("arbiter/tasknode/tasknode.py")
+                && r.target_symbol == "TaskNode"
+        }),
+        "arbiter/arbiter.py TaskNode() must resolve through 1-hop __init__.py re-export: {arbiter_rels:?}"
+    );
+
+    let cg = contract_repository(&parsed);
+    assert!(
+        cg.edges.iter().all(|e| {
+            !(e.source.file_path.starts_with("pylon/")
+                && e.target.file_path.starts_with("arbiter/"))
+        }),
+        "contract_repository must not emit cross-package edges from pylon/* to arbiter/*: {:?}",
+        cg.edges
+    );
+}
+
+#[test]
+fn typescript_nested_hook_functions_roll_up_to_enclosing_top_level_function() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "ttsTimeline.ts".to_owned(),
+        "export function buildCharTimeline() { return []; }\n".to_owned(),
+    );
+    texts.insert(
+        "useModelTtsEngine.ts".to_owned(),
+        r"import { buildCharTimeline } from './ttsTimeline';
+export function useModelTtsEngine() {
+    const speak = () => buildCharTimeline();
+    return speak();
+}
+"
+        .to_owned(),
+    );
+    let files = vec![
+        "ttsTimeline.ts".to_owned(),
+        "useModelTtsEngine.ts".to_owned(),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("typescript").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    let cg = contract_repository(&parsed);
+    let rollup = cg
+        .edges
+        .iter()
+        .find(|e| {
+            e.is_container_rollup
+                && e.source.file_path == "useModelTtsEngine.ts"
+                && e.source.qualified_name == "useModelTtsEngine.useModelTtsEngine"
+                && e.target.file_path == "ttsTimeline.ts"
+                && e.target.qualified_name == "ttsTimeline.buildCharTimeline"
+        })
+        .expect("expected useModelTtsEngine -> buildCharTimeline rollup via nested speak()");
+    assert!(
+        rollup
+            .via
+            .iter()
+            .any(|v| v.role == ViaRole::SourceMember && v.symbol_name == "speak"),
+        "expected ViaHop for nested speak(): {:?}",
+        rollup.via
+    );
+}
+
+#[test]
+fn csharp_external_base_and_unresolved_receiver_do_not_bleed_across_namespaces() {
+    let mut texts = BTreeMap::new();
+    texts.insert(
+        "Entity.cs".to_owned(),
+        r"namespace eShop.Ordering.Domain.SeedWork;
+public abstract class Entity
+{
+    public override int GetHashCode()
+    {
+        return base.GetHashCode();
+    }
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "OtherWorker.cs".to_owned(),
+        r"namespace eShop.Catalog.Workers;
+public class Worker
+{
+    public void ExecuteAsync() {}
+}
+"
+        .to_owned(),
+    );
+    texts.insert(
+        "Caller.cs".to_owned(),
+        r"namespace eShop.Ordering.API;
+public class Caller
+{
+    public void Run(dynamic job)
+    {
+        job.ExecuteAsync();
+    }
+}
+"
+        .to_owned(),
+    );
+    let files = vec![
+        "Entity.cs".to_owned(),
+        "OtherWorker.cs".to_owned(),
+        "Caller.cs".to_owned(),
+    ];
+    let bytes = as_bytes_map(&texts);
+    let parsed = parser_for("csharp").unwrap().parse_with(
+        &files,
+        Sources::MemoryOnly(&bytes),
+        ParseOptions::ekg_v2(),
+    );
+    assert!(
+        parsed["Entity.cs"].relationships.iter().all(|r| {
+            !(r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "Entity.GetHashCode")
+        }),
+        "base.GetHashCode() must not self-match Entity.GetHashCode: {:?}",
+        parsed["Entity.cs"].relationships
+    );
+    assert!(
+        parsed["Caller.cs"]
+            .relationships
+            .iter()
+            .all(|r| r.target_file.as_deref() != Some("OtherWorker.cs")),
+        "untyped receiver in eShop.Ordering.API without using eShop.Catalog.Workers must not bind to OtherWorker.cs: {:?}",
+        parsed["Caller.cs"].relationships
+    );
+}

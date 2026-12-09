@@ -566,32 +566,41 @@ fn resolve_cross_file_enhanced(files: &[String], results: &mut [ParseResult]) {
                                     if fidx != src_idx {
                                         rel.target_file = Some(files[fidx].clone());
                                     }
+                                } else if left == "base" {
+                                    rel.target_file = None;
+                                    rel.target_symbol = format!("<external_base>.{meth}");
                                 }
+                            } else if left == "base" {
+                                rel.target_file = None;
+                                rel.target_symbol = format!("<external_base>.{meth}");
                             }
                             continue;
                         }
-                        let allowed = resolve_cs_type(src_idx, left);
-                        let mut hit = class_methods
-                            .get(&(left.to_owned(), meth.to_owned()))
-                            .filter(|(_, f)| allowed.is_none_or(|af| *f == af) || *f == src_idx)
-                            .cloned();
-                        if hit.is_none() {
-                            for sup in collect_supertypes(left) {
-                                if let Some(m) = class_methods.get(&(sup, meth.to_owned())) {
-                                    hit = Some(m.clone());
-                                    break;
+                        if let Some(af) = resolve_cs_type(src_idx, left) {
+                            let mut hit = class_methods
+                                .get(&(left.to_owned(), meth.to_owned()))
+                                .filter(|(_, f)| *f == af || *f == src_idx)
+                                .cloned();
+                            if hit.is_none() {
+                                for sup in collect_supertypes(left) {
+                                    if let Some(m) = class_methods.get(&(sup, meth.to_owned())) {
+                                        hit = Some(m.clone());
+                                        break;
+                                    }
                                 }
                             }
-                        }
-                        if let Some((def_cls, fidx)) = hit {
-                            rel.target_symbol = format!("{def_cls}.{meth}");
-                            if fidx != src_idx {
-                                rel.target_file = Some(files[fidx].clone());
+                            if let Some((def_cls, fidx)) = hit {
+                                rel.target_symbol = format!("{def_cls}.{meth}");
+                                if fidx != src_idx {
+                                    rel.target_file = Some(files[fidx].clone());
+                                }
                             }
-                        } else if let Some(fidx) = allowed
-                            && fidx != src_idx
+                        } else if class_methods
+                            .get(&(left.to_owned(), meth.to_owned()))
+                            .is_some_and(|(_, f)| *f == src_idx)
                         {
-                            rel.target_file = Some(files[fidx].clone());
+                            // Same-file nested/global class fallback when namespace is empty.
+                            rel.target_symbol = format!("{left}.{meth}");
                         }
                     } else if let Some(cls) = src_cls {
                         // Look on `cls` (including partial class peers) then supertypes
