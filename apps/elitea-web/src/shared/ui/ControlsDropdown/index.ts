@@ -6,3 +6,4 @@ export type {
   ControlsDropdownLeafItem,
   ControlsDropdownProps,
 } from './ControlsDropdown';
+export { useCopyLinkMenuItem } from './useCopyLinkMenuItem';
